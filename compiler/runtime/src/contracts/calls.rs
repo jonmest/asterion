@@ -5,15 +5,11 @@
 //! numbers is called here, and the counts of all of its arguments are compared before and after. What such a function
 //! needs is made from the names of its parameters.
 
-use std::collections::BTreeMap;
-
 use asterion_abi::RuntimeFunction as F;
-use asterion_abi::{
-    First, Kind, Order, PlaceStep, Returns, Runs, RuntimeFunction, with_runtime_functions,
-};
+use asterion_abi::{First, Returns, Runs, RuntimeFunction, with_runtime_functions};
 use asterion_runtime_objects::objects;
-use asterion_runtime_values::{arrays, text, values};
 
+use crate::contracts::arguments::{self, Arguments, Form, Tree};
 use crate::contracts::seen::{self, Seen};
 use crate::exports;
 
@@ -176,15 +172,6 @@ fn called() -> Vec<(F, Gives)> {
     objects.chain(numbers).chain(lent).collect()
 }
 
-/// The two trees that a map can have.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Tree {
-    /// That of `SortedMap`.
-    Ordered,
-    /// That of `Map`.
-    Hashed,
-}
-
 /// The trees with which a function is called. Without a map, it does not matter which.
 fn trees_of(function: F) -> &'static [Tree] {
     if matches!(function, F::MapLeaf | F::MapNextLeaf) {
@@ -199,132 +186,12 @@ fn trees_of(function: F) -> &'static [Tree] {
     }
 }
 
-/// How many entries a map gets: more than one leaf has, and more than a loop gets at once.
-const ENTRIES: usize = 70;
-
-/// The arguments of a call, and everything in them that is counted.
-struct Arguments {
+/// How a function is called.
+#[derive(Debug, Clone, Copy)]
+struct Case {
     tree: Tree,
-    /// The place of a key in the map, if there is one.
-    place: u64,
-    words: Vec<u64>,
-    /// The arguments that are objects, by their position.
-    objects: BTreeMap<usize, u64>,
-    /// The texts inside of them.
-    parts: Vec<u64>,
-}
-
-/// That keys and values are objects, as the functions of maps get it.
-const OBJECTS: u64 = 0b11;
-
-/// The order of texts, as they get it.
-fn of_texts() -> u64 {
-    u64::from(Order::Text.tag())
-}
-
-/// A `SortedMap` with these keys, each put in at the front.
-fn ordered(keys: u64, values: u64) -> u64 {
-    let empty = || arrays::new(&[], Kind::Numbers);
-    let leaf = values::fields(0, &[empty(), empty()], 0b11);
-    let map = values::fields(0, &[leaf, 0], 0b01);
-    (0..ENTRIES).fold(map, |map, at| {
-        let at = u64::try_from(at).unwrap_or(0);
-        let (key, value) = (arrays::element(keys, at), arrays::element(values, at));
-        exports::ast_map_put_owned(map, 0, key, value, OBJECTS)
-    })
-}
-
-impl Arguments {
-    /// A text that something else gets the reference to, and that the test keeps as well.
-    fn part(&mut self, content: &str) -> u64 {
-        let part = text::new(content);
-        objects::retain(part);
-        self.parts.push(part);
-        part
-    }
-
-    /// An array of texts that are all different.
-    fn texts(&mut self, count: usize) -> u64 {
-        let parts: Vec<u64> = (0..count).map(|at| self.part(&format!("t{at}"))).collect();
-        let array = arrays::new(&parts, Kind::Objects);
-        // The array has references of its own.
-        for part in parts {
-            objects::release(part);
-        }
-        array
-    }
-
-    /// A map of texts to texts, and the place of its first key.
-    fn map(&mut self) -> u64 {
-        let (keys, values) = (self.texts(ENTRIES), self.texts(ENTRIES));
-        let map = match self.tree {
-            Tree::Ordered => ordered(keys, values),
-            Tree::Hashed => exports::ast_map_collect(keys, values, of_texts(), OBJECTS).value,
-        };
-        let first = arrays::element(keys, 0);
-        self.place = match self.tree {
-            Tree::Ordered => 1,
-            Tree::Hashed => exports::ast_map_find(map, first, of_texts(), OBJECTS).value,
-        };
-        assert_eq!(self.place & 1, 1, "the key is there");
-        objects::release(keys);
-        objects::release(values);
-        map
-    }
-
-    /// Adds the argument for a parameter with this name. Gives back whether this test knows the name.
-    fn add(&mut self, name: &str) -> bool {
-        let object = match name {
-            "text" => Some(text::new("a b,a\n")),
-            "left" | "first" | "second" | "third" | "fourth" | "fifth" | "sixth" | "part"
-            | "by" | "separator" | "more" | "other" | "start" | "end" | "marks" | "pattern"
-            | "item" | "key" => Some(text::new("a")),
-            "value" | "before" | "after" | "right" => Some(text::new("b")),
-            "array" | "parts" | "others" => Some(self.texts(2)),
-            "keys" | "values" => Some(self.texts(ENTRIES)),
-            "bytes" | "characters" => Some(arrays::new(&[97, 98], Kind::Numbers)),
-            "map" => Some(self.map()),
-            // The loop has the map then.
-            "walk" => {
-                let map = self.map();
-                let walk = exports::ast_map_walk(map).value;
-                objects::release(map);
-                Some(walk)
-            }
-            "cell" => {
-                let part = self.part("in the cell");
-                Some(values::fields(0, &[part], 0b1))
-            }
-            // Under the key that the function gets.
-            "handlers" => {
-                let handler = self.part("handler");
-                Some(values::fields(0, &[text::new("a"), handler], 0b11))
-            }
-            // A record with an array in its first field.
-            "object" => {
-                let array = self.texts(2);
-                Some(values::fields(0, &[array], 0b1))
-            }
-            _ => None,
-        };
-        if let Some(object) = object {
-            self.objects.insert(self.words.len(), object);
-            self.words.push(object);
-            return true;
-        }
-        let number = match name {
-            "place" => Some(self.place),
-            "objects" | "to" | "count" | "most" => Some(1),
-            "position" | "from" | "at" => Some(0),
-            "order" => Some(of_texts()),
-            "kinds" => Some(OBJECTS),
-            "fill" => Some(97),
-            "path" => PlaceStep::path(&[PlaceStep::Field(0)]),
-            _ => None,
-        };
-        self.words.extend(number);
-        number.is_some()
-    }
+    form: Form,
+    others: Others,
 }
 
 /// Whether somebody else has a reference to the first argument besides the one of the call.
@@ -334,30 +201,6 @@ enum Others {
     Some,
     /// Not to it, but to everything inside of it: the nodes of a map and their arrays, or the array in a record.
     Inside,
-}
-
-/// The arguments of a function with this tree.
-fn arguments_of(entry: &Entry, tree: Tree) -> Arguments {
-    let function = entry.function;
-    let mut arguments = Arguments {
-        tree,
-        place: 0,
-        words: Vec::new(),
-        objects: BTreeMap::new(),
-        parts: Vec::new(),
-    };
-    for name in entry.parameters {
-        assert!(
-            arguments.add(name),
-            "{function:?} has a parameter `{name}`, of which this test knows nothing"
-        );
-    }
-    if function == F::MapPutOwned && tree == Tree::Hashed {
-        // The place says what is an object, and the last argument is the order of the keys.
-        arguments.words.pop();
-        arguments.words.push(of_texts());
-    }
-    arguments
 }
 
 fn counts(objects: &[u64]) -> Vec<i64> {
@@ -378,7 +221,11 @@ fn references(function: F, position: usize, others: Others) -> (i64, i64) {
 /// Everything that others have while a function is called, with a reference to each thing. The texts that the test
 /// keeps never change.
 fn seen_by_others(entry: &Entry, arguments: &Arguments, others: Others) -> Vec<Seen> {
-    let mut seen = Vec::new();
+    // Whoever has the whole gave the test its reference.
+    let wholes = arguments.wholes.iter();
+    let mut seen: Vec<Seen> = wholes
+        .map(|whole| Seen::of(*whole, "", arguments.tree))
+        .collect();
     for (position, object) in &arguments.objects {
         let name = entry.parameters.get(*position).copied().unwrap_or_default();
         let is_cell = CHANGE_CELLS.contains(&entry.function) && *position == 0;
@@ -396,9 +243,10 @@ fn seen_by_others(entry: &Entry, arguments: &Arguments, others: Others) -> Vec<S
 }
 
 /// Calls a function, and compares the counts of everything that it got, and what others see of it.
-fn compare(entry: &Entry, gives: Gives, tree: Tree, others: Others) {
+fn compare(entry: &Entry, gives: Gives, case: Case) {
+    let Case { tree, form, others } = case;
     let function = entry.function;
-    let arguments = arguments_of(entry, tree);
+    let arguments = arguments::arguments_of(entry.function, entry.parameters, tree, form);
     for (position, object) in &arguments.objects {
         if references(function, *position, others).0 == 2 {
             objects::retain(*object);
@@ -420,7 +268,7 @@ fn compare(entry: &Entry, gives: Gives, tree: Tree, others: Others) {
         assert_eq!(counts(&arguments.parts), parts, "{function:?}, {others:?}");
     }
     for one in seen {
-        one.assert_same(&format!("{function:?}, {tree:?}, {others:?}"));
+        one.assert_same(&format!("{function:?}, {case:?}"));
         one.release();
     }
     for (position, object) in &arguments.objects {
@@ -451,9 +299,19 @@ fn each_function_does_with_its_references_what_the_table_says() {
         let entry = all.iter().find(|entry| entry.function == *function);
         let entry = entry.unwrap();
         for tree in trees_of(*function) {
-            compare(entry, *gives, *tree, Others::Some);
-            compare(entry, *gives, *tree, Others::None);
-            compare(entry, *gives, *tree, Others::Inside);
+            for form in [Form::Whole, Form::Part, Form::LonePart] {
+                for others in [Others::Some, Others::None, Others::Inside] {
+                    compare(
+                        entry,
+                        *gives,
+                        Case {
+                            tree: *tree,
+                            form,
+                            others,
+                        },
+                    );
+                }
+            }
         }
     }
     // Each function that takes something over is among them, but for those that only the way of a stop needs.

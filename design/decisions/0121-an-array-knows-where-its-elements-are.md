@@ -32,6 +32,41 @@ What changes the result of `slice` makes its own copy (`arrays::copy`), so that 
 
 **Random programs try to tell the difference** (`--kind places`). Several go on from one old array that lives on, and from parts of arrays and parts of those, also in maps and records, and every variable is printed. Old arrays have room behind them, because only there can a wrong `push` go unnoticed. A runtime library with exactly that mistake makes 27 of 40 programs differ from JavaScript.
 
+## Whoever pushes to an array that others have takes the free places behind it
+An array that grows gets free room. If others have it too, a push does not have to copy: the next place is free, and nobody else looks there, because each array has its own length.
+
+- **A part** is an array without elements of its own: an object of 40 bytes with a length, an address, and a reference to the **whole**, the array that has the elements. A part of a part refers to the whole as well, so there are no chains. Compiled code reads a part as it reads any array.
+- **The first one gets the place.** The whole counts how many places were taken, in a word behind its last place, so an array that never grew does not pay for it. Only an array that ends where these places end can take the next ones, and everybody else copies. If tasks share the whole, one atomic comparison decides.
+- **The whole also counts its parts**, in the same word. When the last one is gone, what was put behind the elements of the whole goes too, and the places are free again.
+- **A copy that a push has to make gets free room**, half of its length. So the first push to a shared array copies, and those after it do not.
+- **An array may change if the caller has the only reference to it and to its whole.** This is still one function, `Own::of`. Its first half, `Own::at_once`, finds the usual case with two comparisons.
+
+**What can be closed is never shared.** A file is closed when nobody has it any more. Behind an array it would stay open for as long as any part is there. So the compiler says for each type of elements whether something in it is closed that way: what the runtime library holds, which a module of the library calls `Held` or writes as a record without fields, a function, because it can have captured such a thing, and a type with one of these in it. This is a second bit beside "is an object" in the word about types, so the same code can have 32 type parameters and not 64. The compiler reports code with more; before, nothing counted them in a plain function, and a program with 65 read the bits of other types. In five of the examples, 0 to 7 % of the pushes in the program have it. With `ASTERION_CHECK_OBJECTS=2`, a program stops if the compiler was wrong about it.
+
+The declarations alone do not say what the runtime library holds, because modules of the library write a `Held` themselves, for tests and handlers. So the name is in the table of what the compiler knows of the library. That nobody forgets one is checked: `asterion-abi` lists everything that the runtime library makes as an object of its own, each with its types in the library. One function makes these objects, and only from this list, and a test asks the compiler about each type in it.
+
+A secret, whose memory is overwritten at the end, shares nothing either.
+
+**What it brings.** A program that takes an array out of a map, pushes to it, and puts it back, once for each element:
+
+| Elements | Bytes made before | Now | A step before | Now |
+|---|---|---|---|---|
+| 1,000 | 4.1 MB | 0.1 MB | 143 ns | 124 ns |
+| 10,000 | 401 MB | 1.1 MB | 872 ns | 126 ns |
+| 100,000 | 40,008 MB | 11 MB | 271,679 ns | 274 ns |
+
+The times are the least of many runs on a busy machine. The difference at 1,000 is no larger than what they scatter.
+
+A program that keeps each of the 3,000 versions of an array that grows needs 2.2 MB of memory and not 41 MB.
+
+**What it costs.** Something that was pushed can live longer than before: until the last part of the same whole is gone, and not only until its own array is. There are never more of these than there was free room. Without the count of parts, it would have been until the whole is gone: a program that pushed a large text to each of 100 old arrays, and threw the results away, kept 10 MB of them. The free room of copies is 2.1 % more bytes in `matrices`, 0.7 % in `json_read`, and 0.2 % in `registry`.
+
+`array_push` and `array_write`, whose arrays nobody else has, take 16 and 4 % fewer instructions for each round than before this change, because everything rare is in functions of its own. `sort_numbers` takes 4 % more. `fannkuch` takes between 2.3 % less time and 0.7 % more in three runs, and `matrices` about 2 % less. `json_read` and `registry` have 0.1 and 1.5 % more instructions.
+
+**What the compiler says.** The warning about changes that copy (`[EXP-07]`) is no longer given for `push` and `concat` in a native program, because each step only adds the new elements. If something in the elements can be closed, each step does copy, and the warning says which type that is. In seven programs that lost the warning, a round makes 16 to 215 bytes, however long the array is. For a page, everything is as before.
+
+**How it is tested.** Several tasks push to one array at the same time, and exactly one gets the place; or they push and let go again and again. Both run under Miri too, with many orders of the threads. The test of all functions of the runtime library calls each of them also with parts, whose whole somebody has or nobody. Of the random programs, 23 of 60 differ from JavaScript if a place is given out twice.
+
 ## The way out of a loop comes first
 The address is read once before a loop only if Cranelift takes it out of the loop. It never did, for nothing at all: it visits the second block of a branch before the first one, and once it was outside of a loop, it takes nothing out of that loop any more. Our loops ask whether to go on, so the way out was the second block. Now they ask whether to end. This is a change of its own and does not depend on arrays.
 

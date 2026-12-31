@@ -27,7 +27,7 @@ use crate::checks;
 use crate::reuse::large;
 use crate::reuse::slabs::{self, CLASSES};
 use crate::reuse::watched;
-use crate::{memory, room, samples};
+use crate::{entries, memory, samples};
 
 /// The blocks that a thread keeps of a class, and the part of its slab that is not cut yet.
 #[derive(Clone, Copy)]
@@ -200,7 +200,7 @@ fn allocate_in(class: usize) -> *mut u8 {
 /// A block of a class if `take_from` has none.
 #[inline(never)]
 fn more(class: usize) -> *mut u8 {
-    room::ask(room::FOR_BLOCKS);
+    entries::ask_for_room(entries::FOR_BLOCKS);
     let taken = with_kept(class, |kept| {
         let block = kept.first;
         if block.is_null() {
@@ -235,18 +235,15 @@ fn most(class: usize) -> usize {
 /// slab or a new one. Null when the region is used up.
 #[cold]
 fn refill(class: usize, kept: &mut Kept) -> *mut u8 {
-    // The list is empty, so there is room for all.
-    kept.room = most(class);
     if let Some(first) = slabs::take_batch(class) {
-        let rest = next_of(first);
-        let mut block = rest;
-        while !block.is_null() {
-            kept.room = kept.room.saturating_sub(1);
-            block = next_of(block);
-        }
-        kept.first = rest;
+        // The list has about a batch. Nobody counts it, because none of its blocks is in the cache. A thread that ended
+        // may have given fewer or up to twice as many, and then this one keeps so many fewer or more for a while.
+        kept.room = most(class) - slabs::batch(class) + 1;
+        kept.first = next_of(first);
         return first;
     }
+    // The list is empty, so there is room for all.
+    kept.room = most(class);
     let size = slabs::size(class);
     if kept.next.addr() + size > kept.end.addr() {
         let Some((next, end)) = slabs::take_rest(class).or_else(|| slabs::new_slab(class)) else {
@@ -287,7 +284,7 @@ pub fn free(block: *mut u8) {
 /// Lets go of a block of a class if `put_in` has no room for it.
 #[inline(never)]
 fn make_room(class: usize, block: *mut u8) {
-    room::ask(room::FOR_BLOCKS);
+    entries::ask_for_room(entries::FOR_BLOCKS);
     let kept = with_kept(class, |kept| {
         if kept.room == 0 {
             if kept.first.is_null() {

@@ -12,7 +12,7 @@ use asterion_runtime_values::{arrays, text, values};
 
 use crate::exports;
 
-use crate::contracts::calls::Tree;
+use crate::contracts::arguments::Tree;
 
 /// Everything that an object says, also through what is in it.
 fn looks(object: u64) -> String {

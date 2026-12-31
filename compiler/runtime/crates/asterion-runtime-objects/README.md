@@ -17,12 +17,14 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   counts until they are freed (`Gone`), so this takes no memory, also for a long chain.
 - **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
   `Own::of` is the one place that says whether an array may change (decision 0121).
+- **`objects/parts.rs`** has the arrays that are a part of another one, which has the elements. `Behind::of` gives
+  the free places behind an array that others have too to the first one who asks.
+- **`objects/natives.rs`** makes the objects that only the runtime library knows from inside, such as an open file,
+  from the list of them in `asterion-abi`.
 - **`entries.rs`** makes the entry of each runtime function, through which the program calls it:
   it notes the call for the thread, so that a signal handler finds the calls of the program from
-  anywhere in the runtime library (PRG-55, PRG-56).
-- **`room.rs`** says how much of the stack a function has before it takes a lock (EXP-48). An entry asks for that, and
-  so do letting go of an object and the memory of blocks. If the stack of a task ended under a lock, all others would
-  wait for it for ever.
+  anywhere in the runtime library (PRG-55, PRG-56). It also asks for room on the stack, so that no stack ends while a
+  lock is taken (EXP-48).
 - **`left.rs`** says which objects one leads to: those in its fields, and for handlers also those around
   them. It also shares objects and makes them static, and has the lists of those that are left to visit
   meanwhile.

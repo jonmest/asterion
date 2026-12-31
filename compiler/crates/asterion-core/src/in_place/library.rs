@@ -3,6 +3,7 @@
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::{BuiltIn, CollectionOperation};
+use crate::in_place::refusals::added::Added;
 use crate::in_place::tree::{self, Tree};
 use crate::traits::Used;
 use crate::tree::{Body, Expr, ExprId, Function, Program, Step, VariableId};
@@ -21,6 +22,16 @@ pub(super) struct Library {
     /// The functions of the program that change an array of a parameter, which copies it
     /// (`reasons::copied_parameters`).
     pub(super) copied: Vec<Copied>,
+    /// Those of them that only add to the array.
+    pub(super) growing: UnorderedMap<ItemId, Growing>,
+}
+
+/// A function of the program that only adds elements to an array of a parameter.
+pub(super) struct Growing {
+    /// The names of its type parameters.
+    pub(super) type_parameters: Vec<String>,
+    /// What the elements are.
+    pub(super) element: Added,
 }
 
 /// A function of the program that changes an array of a parameter.
@@ -69,6 +80,7 @@ impl Library {
             readers: readers(&program.functions),
             given,
             copied: Vec::new(),
+            growing: UnorderedMap::default(),
         }
     }
 
