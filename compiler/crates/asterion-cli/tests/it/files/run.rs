@@ -193,8 +193,8 @@ fn main() {
     );
     let message = "panic: this still has to be written\n  src/main.ast:1 in name\n";
     assert!(outcome.errors.contains(message), "{}", outcome.errors);
-    let warning = "warning[PRG-77]: this still has to be written and should be `String`, and the program \
-                   stops here";
+    let warning = "warning[PRG-77]: this code is not written yet and should be `String`, and the \
+                   program stops here";
     assert!(outcome.errors.contains(warning), "{}", outcome.errors);
 }
 

@@ -1329,7 +1329,7 @@ fn count() -> i32 does Async {
 ```
 
 ```text
-error[EFF-31]: the block after the call shares the variable `total`, so it cannot run as a task
+error[EFF-31]: the block after the call uses the variable `total`, which can change, so it cannot run as a task
   = note: to use the value that `total` has now, copy it first, as in `let now = total`
   = note: give what the task found as its result; for a value that several tasks change, write a `handle` around their scope
 ```
@@ -2165,7 +2165,7 @@ fn total() -> i32 {
 ```
 
 ```text
-error[EFF-59]: this closure changes `sum`, and `twice` takes only functions without effects
+error[EFF-59]: this closure changes `sum`, but `twice` takes only functions without effects
   = note: write `fn twice[E](count: fn(i32) -> i32 does E) -> i32 does E`
 ```
 
