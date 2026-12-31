@@ -7,7 +7,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 
 pub(crate) extern "C" fn ast_text_join(left: u64, right: u64) -> u64 {
-    text::join(left, right)
+    text::join_all([left, right])
 }
 
 pub(crate) extern "C" fn ast_text_append_owned(text: u64, more: u64) -> u64 {
@@ -15,7 +15,18 @@ pub(crate) extern "C" fn ast_text_append_owned(text: u64, more: u64) -> u64 {
 }
 
 pub(crate) extern "C" fn ast_text_join_three(first: u64, second: u64, third: u64) -> u64 {
-    text::join_three(first, second, third)
+    text::join_all([first, second, third])
+}
+
+pub(crate) extern "C" fn ast_text_join_six(
+    first: u64,
+    second: u64,
+    third: u64,
+    fourth: u64,
+    fifth: u64,
+    sixth: u64,
+) -> u64 {
+    text::join_all([first, second, third, fourth, fifth, sixth])
 }
 
 pub(crate) extern "C" fn ast_char_text(code: u64) -> u64 {

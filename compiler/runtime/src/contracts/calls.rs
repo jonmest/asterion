@@ -83,6 +83,7 @@ const GIVE_OBJECTS: &[F] = &[
     F::TextJoin,
     F::TextAppendOwned,
     F::TextJoinThree,
+    F::TextJoinSix,
     F::TextReplace,
     F::Quote,
     F::TextSplit,
