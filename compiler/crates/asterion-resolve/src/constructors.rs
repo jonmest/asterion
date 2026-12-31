@@ -264,6 +264,7 @@ fn variants_in_scope(names: &Names<'_>, from: FileId) -> Vec<(String, Symbol)> {
 }
 
 /// The message about code that looks into the `opaque` type `name` of another module.
+#[must_use]
 pub fn opaque_type(name: &str) -> String {
     format!(
         "`{name}` is `opaque`: only the module that declares it can create one or read its fields"
