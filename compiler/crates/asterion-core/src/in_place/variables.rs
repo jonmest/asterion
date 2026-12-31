@@ -110,7 +110,7 @@ fn change_in_place(
     let refusals = function.map(|(function, types)| found::of(&code, &plan, types, function));
     let refusals = refusals.unwrap_or_default();
     apply(body, plan);
-    holds::hold_again(body, library);
+    holds::only_read(body);
     refusals
 }
 
