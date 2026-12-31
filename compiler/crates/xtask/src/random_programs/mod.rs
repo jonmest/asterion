@@ -1,8 +1,10 @@
-//! Random Asterion programs for checking that targets agree. There are three kinds: `program` makes
-//! those about values and calculations, `flows` those about the order in which things happen, and
-//! `shared` those about variables that closures and clauses change while others read their value.
+//! Random Asterion programs for checking that targets agree. There are four kinds: `program` makes
+//! those about values and calculations, `flows` those about the order in which things happen,
+//! `shared` those about variables that closures and clauses change while others read their value, and
+//! `chains` those about loops that hand their elements on in arrays.
 
 mod body;
+mod chains;
 mod command;
 mod expr;
 mod features;
