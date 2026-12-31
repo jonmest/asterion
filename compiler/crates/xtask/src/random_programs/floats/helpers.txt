@@ -1,0 +1,81 @@
+// Numbers with a point go through all that a program has. Each is written with its bits, so that `-0.0` is not `0.0`.
+
+type Pair = { wide: f64, narrow: f32, count: i64 }
+
+type Shape = Dot | Round(f64) | Box(f32, f64)
+
+effect Ask {
+  fn wide(x: f64) -> f64
+  fn narrow(x: f32) -> f32
+}
+
+effect LeaveWide { fn wide(x: f64) -> Never }
+
+effect LeaveNarrow { fn narrow(x: f32) -> Never }
+
+effect LeaveText { fn text(x: String) -> Never }
+
+fn wide_text(x: f64) -> String { if x.is_nan() { "NaN" } else { "${x} ${x.to_bits()}" } }
+
+fn narrow_text(x: f32) -> String { if x.is_nan() { "NaN" } else { "${x} ${x.to_bits()}" } }
+
+fn order(a: f64, b: f64) -> i64 {
+  let mut n: i64 = 0
+  if a < b { n += 1 }
+  if a <= b { n += 2 }
+  if a > b { n += 4 }
+  if a >= b { n += 8 }
+  if a == b { n += 16 }
+  if a != b { n += 32 }
+  n
+}
+
+fn order_narrow(a: f32, b: f32) -> i64 {
+  let mut n: i64 = 0
+  if a < b { n += 1 }
+  if a <= b { n += 2 }
+  if a > b { n += 4 }
+  if a >= b { n += 8 }
+  if a == b { n += 16 }
+  if a != b { n += 32 }
+  n
+}
+
+fn asked_wide(x: f64, rounds: i64) -> f64 does Ask {
+  let mut sum = x
+  for _ in 0..rounds { sum = Ask.wide(sum) - x / 3.0 }
+  sum
+}
+
+fn asked_narrow(x: f32, rounds: i64) -> f32 does Ask {
+  let mut sum = x
+  for _ in 0..rounds { sum = Ask.narrow(sum) * 0.75f32 }
+  sum
+}
+
+fn deep(x: f64, y: f32, left: i64) -> f64 {
+  if left <= 0 { return x + y.to_f64() }
+  deep(x * 0.5, y + 1.0f32, left - 1) - x
+}
+
+fn area(shape: Shape) -> f64 {
+  match shape {
+    Dot => -0.0
+    Round(r) => r * r * 3.0
+    Box(a, b) => a.to_f64() * b
+  }
+}
+
+fn same[T](x: T, again: Bool) -> T { if again { same(x, false) } else { x } }
+
+fn largest(all: Array[f64]) -> f64 {
+  let mut found = -1.0 / 0.0
+  for x in all { if x > found { found = x } }
+  found
+}
+
+fn sum_narrow(all: Array[f32]) -> f32 {
+  let mut sum = 0.0f32
+  for x in all { sum += x }
+  sum
+}
