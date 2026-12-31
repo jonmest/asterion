@@ -16,6 +16,21 @@ Compiled code used only what every x86-64 processor has since 2003. So a functio
 - **One list.** `X64_NEEDS` of `asterion-abi` is what the code generator turns on, and what the start asks for. It is a part of what a start program and the compiler have to agree on.
 - **`asterion` itself runs on older processors,** and builds for others.
 
+**Numbers with a point stay in the registers for them.** Each value in MIR is one word, and each calculation moved both numbers from the registers for words to the others, and its result back. Now a local that is an `f64` or `f32` for certain is one for Cranelift as well. The operations say so that calculate with it.
+
+- **The value beside a stop signal can be of any type,** and only the signal says of which. An `f32` would keep only half of its bits, so a local that can have such a value is never one. With this rule taken out on purpose, 29 of 200 random programs gave other results or crashed.
+- **Around a call, such a number waits on the stack,** because no register for it stays as it is during a call. In the loop of `spectral` that calls a closure, that is one number.
+
+| Benchmark | Time, against before |
+|---|---|
+| `mandelbrot` | 0.46 |
+| `matrices` | 0.58 |
+| `spectral` | 0.89 |
+| `bodies` | 0.91 |
+| `csv` | 0.93 |
+
+Of 50 benchmarks, 39 have the same machine code as before, byte for byte.
+
 **No result changes.** Cranelift does not join a multiplication and an addition into one step with one rounding, so a program calculates the same on both targets.
 
 ## What we looked at

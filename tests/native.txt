@@ -418,6 +418,8 @@ types/TYP_45_usize.ast
 types/TYP_46_conversions.ast
 types/TYP_47_float_functions.ast
 types/TYP_47_floating_point_numbers.ast
+types/TYP_47_numbers_on_their_way.ast
+types/TYP_47_order_of_all_pairs.ast
 types/TYP_48_bits.ast
 types/TYP_48_bits_of_floats.ast
 types/TYP_48_checked_shifts.ast
