@@ -1,6 +1,6 @@
 //! A local that is marked as kept by the caller has no count, and the check proves for each that it needs none.
 
-use asterion_mir::{Function, Holds, Statement, Taken, Value};
+use asterion_mir::{Class, Function, Holds, Statement, Taken, Value};
 use asterion_mir_verify::Stage;
 use asterion_span::Cores;
 
@@ -61,6 +61,9 @@ fn a_kept_value_that_somebody_takes_over_is_refused() {
     let mut set = vec![mir::declare(4), mir::set(4, 3), mir::release(4)];
     set.push(mir::ret(0));
     is_refused(walk(set), "`next`");
+    let mut further = walk(vec![Statement::Further(vec![mir::l(3)]), mir::ret(0)]);
+    further.further = vec![Class::Object];
+    is_refused(further, "`next`");
 }
 
 // [ARC-19]

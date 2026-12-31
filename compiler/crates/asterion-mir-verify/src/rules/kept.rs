@@ -91,6 +91,11 @@ impl Kept<'_, '_> {
             | Statement::Return(value)
             | Statement::Unwind { value, .. }
             | Statement::Panic(value, _) => self.goes_on(*value, here),
+            Statement::Further(values) => {
+                for value in values {
+                    self.goes_on(*value, here);
+                }
+            }
             Statement::Stopped { value, signal, .. } => {
                 for given in [*value, *signal] {
                     self.goes_on(given, here);
