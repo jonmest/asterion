@@ -3,9 +3,9 @@
 
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_mir::{Comparison, LocalId, Operator, StaticId};
-use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
-use cranelift_codegen::ir::types::{F32, F64, I32, I64};
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Value};
+use cranelift_codegen::ir::condcodes::IntCC;
+use cranelift_codegen::ir::types::I64;
+use cranelift_codegen::ir::{InstBuilder, Value};
 
 use crate::conversions;
 use crate::facts::{self, Family, SafetyEntry};
@@ -46,10 +46,10 @@ impl Translator<'_, '_> {
         operands: Operands<LocalId>,
         place: Option<StaticId>,
     ) -> Made<Value> {
-        let (left, right) = (self.get(operands.left)?, self.get(operands.right)?);
         match facts::family(number) {
-            Family::F32 | Family::F64 => self.float_arithmetic(operator, number, left, right),
+            Family::F32 | Family::F64 => self.float_arithmetic(operator, number, operands),
             Family::Signed(..) | Family::Unsigned(_) => {
+                let (left, right) = (self.get(operands.left)?, self.get(operands.right)?);
                 self.integer_arithmetic(operator, number, Operands { left, right }, place)
             }
         }
@@ -314,45 +314,6 @@ impl Translator<'_, '_> {
             .ok_or(Problem::Broken("no block parameter"))
     }
 
-    fn float_arithmetic(
-        &mut self,
-        operator: Operator,
-        number: NumberType,
-        left: Value,
-        right: Value,
-    ) -> Made<Value> {
-        if operator == Operator::Remainder {
-            let code = self.builder.ins().iconst(I64, number.code().cast_signed());
-            return self.runtime(RuntimeFunction::FloatRemainder, &[left, right, code]);
-        }
-        let (left, right) = (self.as_float(number, left), self.as_float(number, right));
-        let result = match operator {
-            Operator::Add => self.builder.ins().fadd(left, right),
-            Operator::Subtract => self.builder.ins().fsub(left, right),
-            Operator::Multiply => self.builder.ins().fmul(left, right),
-            Operator::Divide | Operator::Remainder => self.builder.ins().fdiv(left, right),
-        };
-        Ok(self.as_word(number, result))
-    }
-
-    pub(crate) fn as_float(&mut self, number: NumberType, word: Value) -> Value {
-        let flags = MemFlags::new();
-        if number == NumberType::F32 {
-            let low = self.builder.ins().ireduce(I32, word);
-            return self.builder.ins().bitcast(F32, flags, low);
-        }
-        self.builder.ins().bitcast(F64, flags, word)
-    }
-
-    pub(crate) fn as_word(&mut self, number: NumberType, value: Value) -> Value {
-        let flags = MemFlags::new();
-        if number == NumberType::F32 {
-            let bits = self.builder.ins().bitcast(I32, flags, value);
-            return self.builder.ins().uextend(I64, bits);
-        }
-        self.builder.ins().bitcast(I64, flags, value)
-    }
-
     /// `-operand`.
     pub(crate) fn negate(
         &mut self,
@@ -360,14 +321,13 @@ impl Translator<'_, '_> {
         operand: LocalId,
         place: Option<StaticId>,
     ) -> Made<Value> {
-        let operand = self.get(operand)?;
         match facts::family(number) {
             Family::F32 | Family::F64 => {
-                let value = self.as_float(number, operand);
-                let negated = self.builder.ins().fneg(value);
-                Ok(self.as_word(number, negated))
+                let value = self.get_float(operand, number)?;
+                Ok(self.builder.ins().fneg(value))
             }
             Family::Signed(..) | Family::Unsigned(_) => {
+                let operand = self.get(operand)?;
                 let zero = self.builder.ins().iconst(I64, 0);
                 let operands = Operands {
                     left: zero,
@@ -383,16 +343,21 @@ impl Translator<'_, '_> {
         &mut self,
         operator: Comparison,
         number: NumberType,
-        left: Value,
-        right: Value,
-    ) -> Value {
+        operands: Operands<LocalId>,
+    ) -> Made<Value> {
+        let Operands { left, right } = operands;
         let condition = match facts::family(number) {
-            Family::F32 | Family::F64 => return self.compare_floats(operator, number, left, right),
+            Family::F32 | Family::F64 => {
+                let left = self.get_float(left, number)?;
+                let right = self.get_float(right, number)?;
+                return Ok(self.compare_floats(operator, Operands { left, right }));
+            }
             Family::Signed(..) => conversions::signed_comparison(operator),
             Family::Unsigned(_) => conversions::unsigned_comparison(operator),
         };
+        let (left, right) = (self.get(left)?, self.get(right)?);
         let result = self.builder.ins().icmp(condition, left, right);
-        self.builder.ins().uextend(I64, result)
+        Ok(self.builder.ins().uextend(I64, result))
     }
 
     /// Compares two words that are `Bool`, `Char`, or `()`.
@@ -434,37 +399,5 @@ impl Translator<'_, '_> {
                 Ok(self.builder.ins().uextend(I64, result))
             }
         }
-    }
-
-    /// `NaN` equals itself and is greater than every other number (TYP-47).
-    fn compare_floats(
-        &mut self,
-        operator: Comparison,
-        number: NumberType,
-        left: Value,
-        right: Value,
-    ) -> Value {
-        let (left, right) = (self.as_float(number, left), self.as_float(number, right));
-        let left_nan = self.builder.ins().fcmp(FloatCC::Unordered, left, left);
-        let right_nan = self.builder.ins().fcmp(FloatCC::Unordered, right, right);
-        let ordered = |this: &mut Self, condition| this.builder.ins().fcmp(condition, left, right);
-        let equal = ordered(self, FloatCC::Equal);
-        let both = self.builder.ins().band(left_nan, right_nan);
-        let equal = self.builder.ins().bor(equal, both);
-        let less = ordered(self, FloatCC::LessThan);
-        let only_right = self.builder.ins().band_not(right_nan, left_nan);
-        let less = self.builder.ins().bor(less, only_right);
-        let result = match operator {
-            Comparison::Equal => equal,
-            Comparison::NotEqual => self.builder.ins().bxor_imm(equal, 1),
-            Comparison::Less => less,
-            Comparison::LessOrEqual => self.builder.ins().bor(less, equal),
-            Comparison::Greater => {
-                let either = self.builder.ins().bor(less, equal);
-                self.builder.ins().bxor_imm(either, 1)
-            }
-            Comparison::GreaterOrEqual => self.builder.ins().bxor_imm(less, 1),
-        };
-        self.builder.ins().uextend(I64, result)
     }
 }

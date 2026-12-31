@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use asterion_abi::Machine;
+use asterion_abi::{Machine, X64_NEEDS};
 use asterion_mir::{FunctionId, Program, Site, SiteId};
 use asterion_span::Cores;
 use cranelift_codegen::binemit::Reloc;
@@ -219,7 +219,7 @@ struct Target {
     isa: OwnedTargetIsa,
 }
 
-/// The target for a machine: the oldest processors of the machine, and code that runs at any
+/// The target for a machine: the oldest processors that a program runs on (`X64_NEEDS`), and code that runs at any
 /// address. For a debugger, every line keeps its code. A debug build of the compiler has Cranelift
 /// check its code after its own steps as well (decision 0113).
 fn target(machine: Machine, program: &Program) -> Made<Target> {
@@ -253,7 +253,14 @@ fn target(machine: Machine, program: &Program) -> Made<Target> {
         Machine::X64 => "x86_64-unknown-linux",
         Machine::Arm64 => "aarch64-unknown-linux",
     };
-    let builder = isa::lookup_by_name(name).map_err(|error| refused(error.to_string()))?;
+    let mut builder = isa::lookup_by_name(name).map_err(|error| refused(error.to_string()))?;
+    if machine == Machine::X64 {
+        for needed in X64_NEEDS {
+            let name = format!("has_{}", needed.replace('.', ""));
+            let enabled = builder.enable(&name);
+            enabled.map_err(|error| refused(format!("{name}: {error}")))?;
+        }
+    }
     let isa = builder.finish(settings::Flags::new(flags));
     let isa = isa.map_err(|error| refused(error.to_string()))?;
     Ok(Target { machine, isa })
