@@ -120,7 +120,6 @@ fn a_map_with_other_values_has_the_same_keys() {
             for (key, text) in right.iter().step_by(97) {
                 let found = hashed::value(other, looks::place_of(other, *key, order, 0b10));
                 assert_eq!(found, *text);
-                objects::release(found);
             }
 
             // Without values, and with some again.

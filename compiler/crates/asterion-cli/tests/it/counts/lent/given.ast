@@ -1,0 +1,159 @@
+/// A map lends the values that it gives. Here each of them is needed for longer than it is in the map, in another way.
+
+import std/async (Async)
+import std/core/sorted_map (SortedMap)
+
+type Item = { name: String, parts: Array[i64] }
+
+fn item(number: i64) -> Item {
+  Item { name: "item ${number}", parts: (0..number).to_array() }
+}
+
+fn items(count: i64) -> Map[String, Item] {
+  let mut all: Map[String, Item] = Map.new()
+  for number in 0..count {
+    all = all.insert("key ${number}", item(number))
+  }
+  all
+}
+
+fn shown(item: Option[Item]) -> String {
+  match item {
+    Some(item) => "${item.name} ${item.parts.sum()}"
+    None => "nothing"
+  }
+}
+
+/// The map takes the old value out of its place while `old` still has it.
+fn before_update(count: i64) -> String {
+  let mut all = items(count)
+  let old = all.get("key 3")
+  all = all.update("key 3", fn(item) match item {
+    Some(item) => { ..item, parts: item.parts.push(1000) }
+    None => Item { name: "new", parts: [] }
+  })
+  "${shown(old)}, ${shown(all.get("key 3"))}"
+}
+
+/// Another value comes in its place, and the key goes.
+fn before_insert(count: i64) -> String {
+  let mut all = items(count)
+  let old = all.get("key 2")
+  all = all.insert("key 2", item(9))
+  let newer = all.get("key 2")
+  all = all.remove("key 2")
+  "${shown(old)}, ${shown(newer)}, ${shown(all.get("key 2"))}"
+}
+
+/// The whole map goes, and only the value is left.
+fn alone(count: i64) -> Option[Item] {
+  items(count).get("key 4")
+}
+
+/// The variable with the map belongs to a closure as well, which gives it another one.
+fn through_a_closure(count: i64) -> String {
+  let mut all = items(count)
+  let clear = fn() { all = Map.new() }
+  let old = all.get("key 5")
+  clear()
+  "${shown(old)}, ${all.len()}"
+}
+
+/// The value itself is changed, and the map has the old one.
+fn changed_outside(count: i64) -> String {
+  let all = items(count)
+  let mut parts = match all.get("key 6") {
+    Some(item) => item.parts
+    None => []
+  }
+  for number in 0..3 { parts = parts.push(number * 100) }
+  "${parts.sum()}, ${shown(all.get("key 6"))}"
+}
+
+/// Of many values a loop keeps some, and the map changes in the same loop.
+fn kept_in_a_loop(count: i64) -> String {
+  let mut all = items(count)
+  let mut kept: Array[Item] = []
+
+  for number in 0..count {
+    let key = "key ${number}"
+    if let Some(found) = all.get(key) {
+      if number % 3 == 0 {
+        kept = kept.push(found)
+        all = all.update(key, fn(_) item(1))
+      }
+    }
+  }
+
+  "${kept.map(fn(item) item.parts.sum()).sum()}, ${shown(all.get("key 3"))}"
+}
+
+/// A map in a map, of which the inner one changes while its value is needed.
+fn inside_of_another() -> String {
+  let mut outer: Map[i64, Map[String, Item]] = Map.new()
+  for number in 0..3 { outer = outer.insert(number, items(4 + number)) }
+
+  let old = match outer.get(1) {
+    Some(inner) => inner.get("key 3")
+    None => None
+  }
+
+  outer = outer.update(1, fn(inner) match inner {
+    Some(inner) => inner.insert("key 3", item(8))
+    None => Map.new()
+  })
+
+  let newer = match outer.get(1) {
+    Some(inner) => inner.get("key 3")
+    None => None
+  }
+
+  "${shown(old)}, ${shown(newer)}"
+}
+
+/// A map in its other form, which keeps its keys in order.
+fn sorted(count: i64) -> String {
+  let mut all: SortedMap[String, Item] = SortedMap.new()
+  for number in 0..count {
+    all = all.insert("key ${number}", item(number))
+  }
+  let old = all.get("key 3")
+  all = all.update("key 3", fn(old) match old {
+    Some(old) => { ..old, parts: old.parts.push(1000) }
+    None => item(1)
+  })
+  "${shown(old)}, ${shown(all.get("key 3"))}"
+}
+
+/// All tasks read one map, and keep what it gives for longer than the function has it.
+fn in_tasks() -> i64 does Async {
+  let all = items(40)
+  async.scope(fn(s) {
+    let tasks = (0..8).map(
+      fn(task) s.spawn {
+        let mut kept: Array[Option[Item]] = []
+        for number in 0..200 {
+          kept = kept.push(all.get("key ${(number * 7 + task) % 40}"))
+        }
+        kept.map(fn(item) item.map(fn(item) item.parts.len().to_i64()).unwrap_or(0)).sum()
+      },
+    )
+    tasks.map(fn(task) task.wait()).sum()
+  })
+}
+
+fn main() {
+  // A small map has another form than a large one.
+  for count in [7, 300] {
+    print_line(before_update(count))
+    print_line(before_insert(count))
+    print_line(shown(alone(count)))
+    print_line(through_a_closure(count))
+    print_line(changed_outside(count))
+    print_line(kept_in_a_loop(count))
+    print_line(sorted(count))
+  }
+
+  print_line(inside_of_another())
+  print_line("${in_tasks()}")
+}

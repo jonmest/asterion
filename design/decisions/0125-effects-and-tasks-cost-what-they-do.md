@@ -125,3 +125,7 @@ The check of MIR has a rule for it: what is borrowed comes from a parameter that
 
 Together with the loops, a request of a server with five routes changes shared counts 81 times and not 133. On objects that all threads want, it was 70 times and is 38, of which the handlers have none.
 
+## A map lends what it gives
+`map.get(key)` gave a new reference to the value, and the code that had it let go of it afterwards. For data that all threads read, these were two changes of a shared count for each read, a third of its time. An element of an array never had them, because it is a part of the array for as long as the array is there.
+
+The same is true of a value and of a key in a map. So the runtime library gives them without a reference, as it does with handlers, and the counts add one where the value outlives its place: if the map goes, if the map changes, or if somebody keeps the value. Taking a value out of its place for `map.update` is such a change, also if the map itself stays.

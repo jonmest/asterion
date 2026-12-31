@@ -81,8 +81,8 @@ pub(crate) extern "C" fn ast_map_find(map: u64, key: u64, compare: u64, how: u64
     maps::find(map, key, compare, how)
 }
 
-pub(crate) extern "C" fn ast_map_value(map: u64, place: u64, objects: u64) -> u64 {
-    maps::value(map, place, objects)
+pub(crate) extern "C" fn ast_map_value(map: u64, place: u64, _objects: u64) -> u64 {
+    maps::value(map, place)
 }
 
 pub(crate) extern "C" fn ast_map_hold(map: u64) -> u64 {
