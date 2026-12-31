@@ -102,10 +102,13 @@ impl Pair<'_, '_> {
         }
         let wanted: Vec<_> = wanted.iter().map(|name| self.context.text(*name)).collect();
         Some(if wanted.is_empty() {
-            "in the trait, this function has no bound for a type of `Self`".to_owned()
+            "in the trait, this function requires nothing of the types of `Self`: leave that out \
+             of the `[ ]` here"
+                .to_owned()
         } else {
             format!(
-                "in the trait, this function has a bound for `{}`: write the same here",
+                "in the trait, this function requires something of `{}` in its `[ ]`: write the \
+                 same here",
                 wanted.join("` and `")
             )
         })

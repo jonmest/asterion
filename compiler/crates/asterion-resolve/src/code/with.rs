@@ -123,7 +123,7 @@ impl BodyLowering<'_> {
             | ast::Expr::NamedFieldExpr(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::QuestionExpr(_) => {
-                "`with` takes a call or the name of a function, as in `with f(a)` or `with f`"
+                "write a call or the name of a function after `with`, as in `with f(a)` or `with f`"
             }
         };
         Err(self.base.error(SpecRule::EXP_51, value_node, message))
@@ -150,8 +150,7 @@ impl BodyLowering<'_> {
             self.base.error(SpecRule::EXP_51, node, message);
         }
         if let Some(gap) = gaps::gaps(call).next() {
-            let message =
-                "`with` makes this call at once, so no argument can be left open with `_`";
+            let message = "an argument of the call after `with` cannot be `_`: write its value";
             let gap = self.node(&gap);
             return Err(self.base.error(SpecRule::EXP_51, gap, message));
         }

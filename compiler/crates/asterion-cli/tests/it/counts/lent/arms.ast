@@ -1,0 +1,128 @@
+// A step takes an array out of its place, and then a `match` gives another field its value. Its arms read the variable
+// beside the empty place, and have to find what was there before.
+
+type State = { items: Array[i32], count: i32, text: String, other: Array[i32] }
+type Shelf = { state: State, all: Array[State] }
+
+effect Ask { fn next(n: i32) -> i32 }
+
+fn new_state() -> State {
+  State { items: [1], count: 7, text: "t", other: [9] }
+}
+
+fn show(s: State) -> String {
+  "${s.items.debug()} ${s.count} ${s.text} ${s.other.debug()}"
+}
+
+/// A match after the change reads other fields, in both arms and in a branch inside of one.
+fn folded(maybe: Option[i32], start: State) -> State {
+  (0..4).fold(start, fn(s, n) {
+    State {
+      count: s.count,
+      items: s.items.push(s.count + n),
+      text: match maybe {
+        Some(m) => if m > 2 { s.text } else { "${m}" }
+        None => s.text
+      },
+      other: match maybe {
+        Some(_) => s.other
+        None => s.other
+      },
+    }
+  })
+}
+
+fn in_variable(maybe: Option[i32]) -> String {
+  let mut state = new_state()
+  let mut kept: Array[State] = []
+
+  for n in 0..4 {
+    state = {
+      ..state,
+      items: state.items.push(n),
+      text: match maybe {
+        Some(_) => state.text
+        None => "none"
+      },
+    }
+    if n == 1 { kept = kept.push(state) }
+  }
+
+  "${show(state)} ${kept.map(show).join(" ")}"
+}
+
+fn shared(maybe: Option[i32]) -> String {
+  let mut shelf = Shelf { state: new_state(), all: [new_state(), new_state()] }
+  let step = fn(n: i32) {
+    shelf = Shelf {
+      all: shelf.all.push(shelf.state),
+      state: match maybe {
+        Some(_) => { ..shelf.state, count: n }
+        None => shelf.state
+      },
+    }
+  }
+  for n in 0..3 { step(n) }
+
+  let old = shelf
+  handle {
+    let _ = Ask.next(1)
+    let _ = Ask.next(2)
+  } {
+    Ask.next(n) => {
+      shelf = Shelf {
+        all: shelf.all.take(2),
+        state: match maybe {
+          Some(m) => { ..shelf.state, count: m + n }
+          None => shelf.state
+        },
+      }
+      resume(n)
+    }
+  }
+
+  "${shelf.all.map(show).join(" ")} | ${show(shelf.state)} | ${old.all.len()} ${show(old.state)}"
+}
+
+/// The array of one field is taken out, and the arms read a field of another one, in a clause.
+fn in_clause(maybe: Option[i32]) -> String does Console {
+  let all = handle { Ask.next(6) } {
+    Ask.next(n) => {
+      let mut shelf = Shelf { state: new_state(), all: [new_state(), new_state(), new_state()] }
+      match shelf.state.items {
+        [first, ..] => {
+          shelf = Shelf {
+            all: shelf.all.take(2),
+            state: State {
+              items: shelf.state.items,
+              count: shelf.state.count + first,
+              other: shelf.state.other,
+              text: match maybe {
+                Some(_) => shelf.state.text
+                None => shelf.state.text
+              },
+            },
+          }
+        }
+
+        _ => ()
+      }
+
+      print_line(show(shelf.state))
+      resume(n) + shelf.all.len().to_i32()
+    }
+  }
+
+  "${all}"
+}
+
+fn main() {
+  let first = new_state()
+  for maybe in [None, Some(1), Some(5)] {
+    print_line(show(folded(maybe, first)))
+    print_line(in_variable(maybe))
+    print_line(shared(maybe))
+    print_line(in_clause(maybe))
+  }
+  print_line(show(first))
+}

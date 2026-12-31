@@ -2,7 +2,9 @@
 
 use crate::print;
 use crate::tree::LocalId;
-use crate::values::{BitOperator, Compared, Comparison, FloatOperator, Operator, Value};
+use crate::values::{
+    BitOperator, Compared, Comparison, CountOperator, FloatOperator, Operator, Value,
+};
 
 /// Arithmetic, comparisons, and the other operations on numbers.
 pub(crate) fn calculation(value: &Value) -> String {
@@ -17,6 +19,16 @@ pub(crate) fn calculation(value: &Value) -> String {
         } => format!(
             "{} {} {}",
             float_name(*operator),
+            number.name(),
+            print::local(*operand)
+        ),
+        Value::Count {
+            operator,
+            number,
+            operand,
+        } => format!(
+            "{} {} {}",
+            count_name(*operator),
             number.name(),
             print::local(*operand)
         ),
@@ -92,6 +104,7 @@ fn pair(value: &Value) -> String {
         | Value::Not(_)
         | Value::Convert { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::Call(..)
         | Value::CallClosure(..)
         | Value::Runtime(..)
@@ -139,8 +152,17 @@ fn float_name(operator: FloatOperator) -> &'static str {
         FloatOperator::Floor => "floor",
         FloatOperator::Ceil => "ceil",
         FloatOperator::Trunc => "trunc",
+        FloatOperator::Round => "round",
         FloatOperator::IsNan => "is-nan",
         FloatOperator::IsFinite => "is-finite",
+    }
+}
+
+fn count_name(operator: CountOperator) -> &'static str {
+    match operator {
+        CountOperator::Ones => "count-ones",
+        CountOperator::LeadingZeros => "leading-zeros",
+        CountOperator::TrailingZeros => "trailing-zeros",
     }
 }
 

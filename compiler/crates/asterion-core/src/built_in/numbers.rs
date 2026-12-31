@@ -25,7 +25,7 @@ pub enum NumberOperation {
     /// Whether the whole number in a text, the first argument, fits the type. The text has the form of
     /// one (TYP-53).
     TextFits,
-    /// The number in a text, which fits the type.
+    /// The number in a text, or 0 if there is none of the type for whole numbers in it.
     FromText,
     /// The infinite number above all others.
     Infinity,

@@ -168,6 +168,7 @@ impl Marks<'_, '_> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::Field(..)
             | Value::Tag(_)
             | Value::Length(_)

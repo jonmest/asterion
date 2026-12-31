@@ -2,7 +2,7 @@
 //! function still reads the value that it got (MODE-20).
 
 use asterion_abi::RuntimeFunction;
-use asterion_mir::{Function, FunctionId, PlaceStep, Program, Statement, Value};
+use asterion_mir::{Function, FunctionId, PlaceStep, Program, Statement, Static, Value, ends};
 use asterion_mir_verify::Stage;
 use asterion_span::Cores;
 
@@ -252,6 +252,11 @@ fn a_local_without_counts_that_stands_for_an_object_goes_into_no_other_object() 
 
 /// Takes the array out of the first field of `l1`, adds an item to it, and goes on with these statements.
 fn emptied(after: Vec<Statement>) -> String {
+    emptied_with("hello", after)
+}
+
+/// The same in a program whose static text is this one. All of it is in the block `'9`.
+fn emptied_with(text: &str, after: Vec<Statement>) -> String {
     let path = PlaceStep::path(&[PlaceStep::Field(0)]).unwrap_or(0);
     let place = vec![mir::l(1), mir::l(3), mir::l(4)];
     let pushed = vec![mir::l(2), mir::l(4), mir::l(4)];
@@ -266,11 +271,55 @@ fn emptied(after: Vec<Statement>) -> String {
         mir::define(6, Value::Runtime(RuntimeFunction::ArrayPushOwned, pushed)),
     ];
     body.extend(after);
-    body.extend([mir::release(6), mir::ret(4)]);
-    let names = "items* record* taken* path zero done more* read other* text* cell^ new*";
+    body.push(mir::release(6));
+    let names =
+        "items* record* taken* path zero done more* read other* text* cell^ new* result shown*";
+    let body = vec![mir::labeled(9, body), mir::ret(4)];
     let main = mir::function("main", 0, names, body);
     let called = mir::function("called", 1, "n", vec![mir::ret(0)]);
-    found(&mir::program(vec![main, called]))
+    let mut program = mir::program(vec![main, called]);
+    program.statics = vec![Static::Text(text.to_owned())];
+    found(&program)
+}
+
+/// A `match` with one arm, and the panic that stands behind the last one. Then nobody needs the record.
+fn matched(arm: Vec<Statement>) -> Vec<Statement> {
+    let mut first = vec![mir::when(4, vec![], vec![mir::leave(2)])];
+    first.extend(arm);
+    first.extend([mir::set(12, 4), mir::leave(1)]);
+    let all = vec![
+        mir::labeled(2, first),
+        mir::define(13, mir::static_text()),
+        mir::release(6),
+        mir::release(1),
+        Statement::Panic(mir::l(13), None),
+    ];
+    vec![mir::declare(12), mir::labeled(1, all), mir::release(1)]
+}
+
+/// Another field gets its value from a `match` after the change, as in
+/// `{ items: s.items.push(1), text: match maybe { Some(_) => s.text, None => "" } }`.
+// [ARC-19], [EXP-07]
+#[test]
+fn a_branch_can_read_what_is_beside_an_empty_place() {
+    let shown = ends::NO_ARM_FITS;
+    let beside = mir::define(7, Value::Field(mir::l(1), 1));
+    assert_eq!(emptied_with(shown, matched(vec![beside.clone()])), "");
+    let in_a_branch = mir::when(4, vec![beside.clone()], vec![]);
+    assert_eq!(emptied_with(shown, matched(vec![in_a_branch])), "");
+    let seen =
+        "an array is taken out of it, and other code can run or read it before it has one again";
+    let place = mir::define(8, Value::Field(mir::l(1), 0));
+    let called = mir::define(7, mir::call(1, &[4]));
+    // A block that began before the place was emptied.
+    let left = mir::when(4, vec![mir::leave(9)], vec![]);
+    for wrong in [place, called, left, mir::ret(4)] {
+        let found = emptied_with(shown, matched(vec![wrong]));
+        assert!(found.contains(seen), "{found}");
+    }
+    // A program can come to every other panic.
+    let found = emptied_with("what the program says", matched(vec![beside]));
+    assert!(found.contains(seen), "{found}");
 }
 
 // [ARC-19], [EXP-07]

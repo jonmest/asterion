@@ -1143,6 +1143,38 @@ fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E]
   folder: String,
   answer: kept fn(Request) -> Response does (Files, HttpStream, Fail[X], Fail[Y], Fail[Z], E),
 ) -> Array[Route[(Files, HttpStream, E)]]
+
+/// Answers with the page of `app` at the address of `request`, or with the file of `folder` there, such as the script and the
+/// styles: what `pages` does, for a service that is a function. It is its last arm, and answers other methods than `Get`
+/// and `Head` with 405.
+///
+/// `answer` answers the calls that the page needs to begin, in this process, and what it can fail with is a failure of the
+/// page. The rest is as for `pages`.
+///
+/// ```ml
+/// import std/net/http (HttpStream, Refusal, Request, Response)
+/// import std/system/files (FileError, Files)
+/// import std/web/page (PageRoute, View, h1, text)
+/// import std/web/page/server
+///
+/// fn hello() -> Unit does View { h1 { text("Hello") } }
+///
+/// fn app() -> Array[PageRoute] { [page.route("/", hello)] }
+///
+/// fn answer(
+///   request: Request,
+/// ) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+///   server.page(app(), "page", request, fn(_) http.empty(status: 404))?
+/// }
+/// ```
+///
+/// Also known as `ssr`, `render`.
+fn page[E](
+  app: Array[PageRoute],
+  folder: String,
+  request: Request,
+  answer: fn(Request) -> Response does (Files, HttpStream, E),
+) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError], E
 ```
 
 ## `std/web/page/visit`

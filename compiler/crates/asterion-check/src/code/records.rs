@@ -57,9 +57,9 @@ impl Checker<'_, '_> {
         let Content::Labeled(fields) = instance.content else {
             let name = self.text(instance.name);
             let message = if let Content::Nothing = instance.content {
-                format!("`{name}` contains nothing; leave out the braces")
+                format!("`{name}` has no fields; leave out the braces")
             } else {
-                format!("what `{name}` contains has no names; write `{name}(...)`")
+                format!("the fields of `{name}` have no names; write `{name}(...)`")
             };
             let error = self.fail(SpecRule::TYP_11, node, message);
             self.check_values(values);
@@ -167,7 +167,7 @@ impl Checker<'_, '_> {
         let others = unknown.iter().skip(meant.len());
         problems.extend(others.map(|field| format!("there is no field {}", name(&field.name))));
         let message = format!(
-            "the fields of this `{owner}` are not the right ones: {}",
+            "the fields of this `{owner}` are wrong: {}",
             headline::listed(&problems)
         );
         let difference = self.compare_fields(record, missing, unknown, &meant);

@@ -23,11 +23,11 @@ test "l" { let x: i32 = check(1) }
 => main:7 error[EFF-18] `result?`: `?` needs a `Result`, but this is `Option[i32]` (write `.ok_or(error)?`, which fails with `error` if there is no value)
 => main:8 error[TYP-15] `"no"`: `err` should be `Problem`, but is `String`
 => main:10 error[TYP-15] `check(1)`: `E` of this `Result` should be `String`, but is `Problem` {expected `Result[i32, String]`, actual `Result[i32, Problem]`} [line 10: the type of the result]
-=> main:11 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but a value outside of functions cannot (leave out `?`, and look at the `Result` of the call, or make `i` a function without parameters: `fn i() -> i32 does Fail[Problem]`)
-=> main:12 error[EXP-14] `check(m)`: `check` can fail with `Problem`, but the condition of an arm should not (leave out `?`, and look at the `Result` of the call)
+=> main:11 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but a `let` outside of functions must not (leave out `?`, and look at the `Result` of the call, or make `i` a function without parameters: `fn i() -> i32 does Fail[Problem]`)
+=> main:12 error[EXP-14] `check(m)`: `check` can fail with `Problem`, but the condition of an arm must not (leave out `?`, and look at the `Result` of the call)
 => main:13 error[EFF-06] `Fail.raise(Problem.Empty)`: this can fail with `Problem`, but the type of `k` does not say so (write `does Fail[Problem]` after the type of the result)
-=> main:14 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:14 error[EFF-19] `check(1)`: `check` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `Problem`) (hint: write `?` after it to pass the failure on)
+=> main:14 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
+=> main:14 error[EFF-19] `check(1)`: `check` can fail, so this is a `Result`, but the code needs the `i32` in it (or look at the `Result`, which is `Ok` with the value or `Err` with the `Problem`) (hint: write `?` after it to pass the failure on)
 
 fn run(f: fn() -> i32) -> i32 { f() }
 fn fails() -> i32 does Fail[String] { Fail.raise("no") }
@@ -39,8 +39,8 @@ fn e[E](f: fn() -> i32 does E) -> i32 does Fail[String] { f() }
 fn f[E](f: fn() -> i32 does E) -> Result[i32, String] does E { f() }
 fn g() -> fn() -> i32 { fails }
 => main:3 error[TYP-15] `fails`: `f` of `run` can fail with `String`, which is not allowed here {expected `fn() -> i32`, actual `fn() -> i32 does Fail[String]`}
-=> main:4 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure should not (leave out `?`, and look at the `Result` of the call)
-=> main:5 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure should not (leave out `?`, and look at the `Result` of the call)
+=> main:4 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure must not (leave out `?`, and look at the `Result` of the call)
+=> main:5 error[EFF-06] `fails()`: `fails` can fail with `String`, but this closure must not (leave out `?`, and look at the `Result` of the call)
 => main:6 error[EFF-06] `f()`: `f` can have any effect of `E`, but the type of `d` does not say so (write `does E` after the type of the result)
 => main:7 error[EFF-06] `f()`: `f` can have any effect of `E`, but the type of `e` does not say so (add `E` to the effects of `e`)
 => main:8 error[TYP-15] `f()`: this should be `Result[i32, String]`, but is `i32` (write `Ok(...)` around it) [line 8: the type of the result]
@@ -51,15 +51,15 @@ fn a() -> Unit { let _ = both(1) }
 fn b() -> Result[i32, i32] { attempt { both(1)? }? }
 fn c() -> i32 does Fail[i32], Fail[i64] { Fail.raise(1) }
 => main:2 error[EFF-19] `both(1)`: `both` can fail with `i32` and with `String`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, i32] = both(...)?` keeps it, and `?` passes the others on) (hint: write `?` after it to pass both on)
-=> main:3 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `b` does not say so (write `does Fail[String]` after the type of the result to pass it on, or look at it: `let found: Result[i32, String] = both(...)?`) [line 3: this call passes it on]
-=> main:4 error[EFF-03] `Fail.raise(1)`: it is not clear which of the effects of this function is meant
+=> main:3 error[EFF-06] `both(1)`: `both` can fail with `String`, but the type of `b` does not say so (write `does Fail[String]` after the type of the result to pass it on, or keep it as a value: `let found: Result[i32, String] = both(...)?`) [line 3: this call passes it on]
+=> main:4 error[EFF-03] `Fail.raise(1)`: this function has several effects of the same kind, so write which one is meant
 
 fn a[E](x: E, f: fn() -> i32 does E) -> i32 { 1 }
 fn b() -> i32 does Fail { 1 }
 fn c() -> i32 does Fail[i32, i32] { 1 }
 type Job[E] = { run: fn() -> Unit does E }
 fn d(job: Job[Fail[i32]]) -> Unit {}
-=> main:1 error[EFF-38] `E`: this type parameter stands for effects, so it cannot be a type
+=> main:1 error[EFF-38] `E`: this type parameter is for effects, so it cannot be used as a type
 => main:2 error[EFF-02] `Fail`: `Fail` needs the type of the error, as in `Fail[String]`
 => main:3 error[EFF-02] `Fail[i32, i32]`: `Fail` needs the type of the error, as in `Fail[String]`
 
@@ -68,7 +68,7 @@ fn again[T, X, E](body: fn() -> T does (Fail[X], E)) -> T does Fail[X], E {
 }
 fn a() -> i32 { again { 4 }? }
 fn b() -> i32 does Fail[String] { again { Fail.raise("no") }? }
-=> main:4 error[EFF-06] `again { 4 }`: `again` passes on a failure, but the code that it gets here cannot fail (do the same without `again`, or give it code that can fail)
+=> main:4 error[EFF-06] `again { 4 }`: `again` is for code that can fail, but this code cannot (leave out `again`, and call the code directly)
 
 effect Log { fn write(text: String) -> Unit }
 fn a() -> Unit does Log {
@@ -77,7 +77,7 @@ fn a() -> Unit does Log {
   fine("a")
   none("b")
 }
-=> main:4 error[EFF-06] `Log.write(text)`: `write` can use the effect `Log`, but this closure should not (handle the effect with `handle`, or do it before, as in `let value = ...`, and use the value here)
+=> main:4 error[EFF-06] `Log.write(text)`: `write` can use the effect `Log`, but this closure must not (handle the effect with `handle`, or do it before, as in `let value = ...`, and use the value here)
 
 effect Log { fn write(text: String) -> Unit }
 effect Store { fn load() -> i32 }

@@ -3,4 +3,4 @@ source: crates/asterion-compile/tests/it/problems.rs
 expression: "problems_with_advice(\"import std/text/regex (regex)\\n\\\n         fn good() -> Bool { regex\\\"a\\\".is_match(\\\"b\\\") }\\n\")"
 ---
 main.ast:1 error[MOD-08] this module already has something called `regex`
-  leave `regex` out in the parentheses: the import of the module is enough, and `regex.regex(...)` is the function, or `regex"..."` if it is a tag
+  leave `regex` out of the parentheses: the module is imported already, so write `regex.regex(...)` for the function, or `regex"..."` if it is a tag

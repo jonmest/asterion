@@ -29,17 +29,17 @@ fn secret() -> i32 { 1 }
 //! file: main
 import order (Ordre, secret)
 fn f(x: Ordre) -> i32 { order.secret() + secret() + order.missing }
-=> main:1 error[MOD-08] `Ordre`: `order` does not declare `Ordre` (did you mean `Order`?)
+=> main:1 error[MOD-08] `Ordre`: the module `order` has nothing called `Ordre` (did you mean `Order`?)
 => main:1 error[MOD-10] `secret`: `secret` is private to its module (to use it in other modules of this package, write `pub(pkg)` before it) [order:2: declared here without `pub`]
 => main:2 error[MOD-10] `secret`: `secret` is private to its module (to use it in other modules of this package, write `pub(pkg)` before it) [order:2: declared here without `pub`]
-=> main:2 error[MOD-24] `missing`: `order` does not declare `missing`
+=> main:2 error[MOD-24] `missing`: the module `order` has nothing called `missing`
 
 //! file: order
 pub type Status = | Open | Closed
 //! file: main
 import order (Open)
 fn f() -> i32 { let _ = Open; 1 }
-=> main:1 error[TYP-40] `Open`: `Open` cannot be imported on its own (hint: `Open` is a variant of `Status` in `order`: write `import order (Status)`, and then `Status.Open`, or only `Open` where its type is known)
+=> main:1 error[TYP-40] `Open`: `Open` is not declared by itself, so it cannot be imported by itself (hint: `Open` is a variant of `Status` in `order`: write `import order (Status)`, and then `Status.Open`, or only `Open` where its type is known)
 
 //! file: a
 pub type A = | Open | Other
@@ -52,7 +52,7 @@ fn g() -> B { B.Open }
 fn h() -> A { A.Opens }
 fn i() -> A { a.Open }
 => main:4 error[TYP-40] `Opens`: this type has no variant called `Opens` (did you mean `Open`?)
-=> main:5 error[TYP-40] `Open`: `Open` is a variant, so its type has to be written too (write `a.A.Open`)
+=> main:5 error[TYP-40] `Open`: `Open` is a variant, so write its type before it (write `a.A.Open`)
 
 //! file: a/order
 pub fn f() -> i32 { 1 }
@@ -62,14 +62,14 @@ pub fn f() -> i32 { 2 }
 import a/order
 import b/order
 fn g() -> i32 { order.f() }
-=> main:2 error[MOD-08] `import b/order`: this module already has something called `order` (give the module another name here: `import ... as my_order`) [main:1: the first one]
+=> main:2 error[MOD-08] `import b/order`: this module already has something called `order` (give the module another name here: `import ... as my_order`) [main:1: the first one is here]
 
 //! file: order
 pub fn f() -> i32 { 1 }
 //! file: main
 import order (f)
 fn f() -> i32 { order.f() }
-=> main:1 error[MOD-08] `f`: this module already has something called `f` [main:2: the first one]
+=> main:1 error[MOD-08] `f`: this module already has something called `f` [main:2: the first one is here]
 
 //! file: email
 pub opaque type Email = String
@@ -82,7 +82,7 @@ fn h() -> Point { Point { x: 1 } }
 fn i() -> Choice { Choice.Left }
 fn j() -> Email { email.Email("x") }
 => main:4 error[TYP-40] `Left`: this type has no variant called `Left`
-=> main:5 error[MOD-14] `Email`: only the module that declares `Email` can create or open it
+=> main:5 error[MOD-14] `Email`: `Email` is `opaque`: only the module that declares it can create one or read its fields
 
 type Hidden = { x: i32 }
 pub(pkg) type Internal = { x: i32 }
@@ -90,14 +90,14 @@ pub fn f(x: Internal) -> Option[Hidden] { f(x) }
 pub type Open = { hidden: Hidden }
 pub(pkg) fn g(x: Internal) -> Hidden { g(x) }
 pub opaque type Fine = { hidden: Hidden }
-=> main:3 error[MOD-12] `Internal`: this declaration is for everyone, but `Internal` is not
-=> main:3 error[MOD-12] `Hidden`: this declaration is for everyone, but `Hidden` is not
-=> main:4 error[MOD-12] `Hidden`: this declaration is for everyone, but `Hidden` is not
-=> main:5 error[MOD-12] `Hidden`: this declaration is for the whole package, but `Hidden` is not
+=> main:3 error[MOD-12] `Internal`: everyone can use this declaration, but not the `Internal` in it (write `pub` before `Internal` where it is declared, or leave `Internal` out here)
+=> main:3 error[MOD-12] `Hidden`: everyone can use this declaration, but not the `Hidden` in it (write `pub` before `Hidden` where it is declared, or leave `Hidden` out here)
+=> main:4 error[MOD-12] `Hidden`: everyone can use this declaration, but not the `Hidden` in it (write `pub` before `Hidden` where it is declared, or leave `Hidden` out here)
+=> main:5 error[MOD-12] `Hidden`: the whole package can use this declaration, but not the `Hidden` in it (write `pub(pkg)` before `Hidden` where it is declared, or leave `Hidden` out here)
 
 test "same" { () }
 test "same" { () }
-=> main:2 error[MOD-22] `"same"`: another test in this file has the same name [main:1: the first one]
+=> main:2 error[MOD-22] `"same"`: another test in this file has the same name [main:1: the first one is here]
 
 //! file: order
 pub type Order = { id: i32 }
@@ -128,7 +128,7 @@ import order
 import order (Order)
 import order (Order, Line)
 fn f(_one: Order, _two: Line) -> Unit {}
-=> main:2 error[MOD-08] `import order (Order)`: `order` is imported twice (write one line, which gives the name `order` as well: `import order (Order, Line)`) [main:1: the first one]
+=> main:2 error[MOD-08] `import order (Order)`: `order` is imported twice (write one import, which also gives the module the name `order`: `import order (Order, Line)`) [main:1: the first one is here]
 
 //! file: order
 pub type Order = { id: i32 }
@@ -137,5 +137,5 @@ import order (Order) as o
 import order as o
 import order
 fn f(_one: Order) -> Unit {}
-=> main:2 error[MOD-08] `import order as o`: `order` is imported twice (write one line, which gives the name `o` as well: `import order (Order) as o`) [main:1: the first one]
+=> main:2 error[MOD-08] `import order as o`: `order` is imported twice (write one import, which also gives the module the name `o`: `import order (Order) as o`) [main:1: the first one is here]
 => main:3 warning[ARC-21] `import order`: `order` is imported but not used

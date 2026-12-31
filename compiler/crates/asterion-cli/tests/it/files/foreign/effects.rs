@@ -31,16 +31,16 @@ fn main() -> Unit does IO {}
 fn the_row_of_a_foreign_function_names_the_effects_of_its_callbacks() {
     let outcome = page::run_with_page("foreign_rows", ROWS, "");
     assert_eq!(outcome.code, Some(1));
-    let not_in_row = "error[FFI-27]: foreign code can call this function while the function that \
-                      gets it runs, so the row of that function needs every effect of this one";
+    let not_in_row = "error[FFI-27]: foreign code can call this function, so the function that it \
+                      is passed to needs every effect of it after its own `does`";
     assert_eq!(
         outcome.errors.matches(not_in_row).count(),
         3,
         "{}",
         outcome.errors
     );
-    let extra = "error[FFI-22]: a foreign function can have only the effects `IO` and `Async`, \
-                 and the effects of the functions that it passes to foreign code";
+    let extra = "error[FFI-22]: a foreign function can have only the effects `IO` and `Async`, and \
+                 those of the functions that are passed to it";
     assert!(outcome.errors.contains(extra), "{}", outcome.errors);
     assert!(
         outcome.errors.contains("main.ast:10:75"),

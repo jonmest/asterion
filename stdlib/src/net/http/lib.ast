@@ -55,7 +55,9 @@ pub import std/net/http/cookies (Cookie, SameSite)
 /// The answers of a service
 pub import std/net/http/answers (bytes, empty, html, json, media_type, redirect, text)
 
-pub import std/net/http/refusals (Refusal, refusal, refuse)
+pub import std/net/http/refusals (Refusal, or_refused, refusal, refuse)
+
+pub import std/net/http/addresses (not_found, only)
 
 pub import std/net/http/arrival (Arrival, HttpStream, without_server)
 
@@ -66,7 +68,7 @@ pub import std/net/http/streaming (stream_answer)
 /// Servers
 pub import std/net/http/route (Route)
 
-pub import std/net/http/health (health)
+pub import std/net/http/health (alive, health, ready)
 
 pub import std/net/http/serving (
   ClientCertificates,
