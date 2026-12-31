@@ -68,9 +68,16 @@ pub(super) struct Copied {
     text: &'static str,
 }
 
-/// The C library that static programs contain, of which Rust brings version 1.2.5, and ML-KEM, whose
-/// files are in this repository (decision 0067).
-pub(super) const COPIED: [Copied; 2] = [
+/// The C library that static programs contain, of which Rust brings version 1.2.5, and what has its files in this
+/// repository: ML-KEM (decision 0067), and the functions of LLVM for memory (decision 0133).
+pub(super) const COPIED: [Copied; 3] = [
+    Copied {
+        name: "LLVM libc 23.1.8",
+        license: "Apache-2.0 WITH LLVM-exception",
+        text: include_str!(
+            "../../../../runtime/crates/asterion-runtime-memory/llvm-libc/LICENSE.TXT"
+        ),
+    },
     Copied {
         name: "mlkem-native 2.1.0",
         license: "Apache-2.0 OR ISC OR MIT",

@@ -6,6 +6,6 @@ mod large;
 mod slabs;
 mod watched;
 
-pub(crate) use blocks::free_sampled;
 pub use blocks::{Allocator, allocate, free};
+pub(crate) use blocks::{free_sampled, give_all_back, put, take};
 pub(crate) use freed::Freed;
