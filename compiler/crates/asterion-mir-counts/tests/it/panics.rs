@@ -4,6 +4,7 @@
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_mir::{Block, Operator, Program, Statement, Value};
 use asterion_mir_verify::Stage;
+use asterion_span::Cores;
 
 use crate::mir;
 
@@ -120,7 +121,7 @@ work(l0, l1)
 // [ARC-19]
 #[test]
 fn a_value_that_can_panic_without_a_check_is_a_mistake_where_panics_are_caught() {
-    let mut program = asterion_mir_counts::add_counts(catching());
+    let mut program = asterion_mir_counts::add_counts(catching(), Cores::ONE);
     if let Some(work) = program.functions.get_mut(1) {
         let first = work
             .body
@@ -131,7 +132,7 @@ fn a_value_that_can_panic_without_a_check_is_a_mistake_where_panics_are_caught()
             work.body.0.remove(first);
         }
     }
-    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted, Cores::ONE);
     assert_eq!(
         mir::lines(&mistakes),
         "in f1 `work`, statement 3: no `Stopped` checks the stop signal that this value can give"

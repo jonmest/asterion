@@ -9,12 +9,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
 use asterion_runtime_io::race;
+use asterion_runtime_io::reactor::Begun;
 use hyper::body::Bytes;
 use hyper::rt::{self, Read, Write};
 use hyper::upgrade::{OnUpgrade, Upgraded};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, split};
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
 
 /// How many bytes are read from the connection at once.
 const BUFFER: usize = 16 * 1024;
@@ -136,11 +136,11 @@ impl Carried {
 /// The work of the upgraded connection of a client of a server, if there is one. It counts as the
 /// connection, so that the server has no more open than it may, and stops them with itself.
 #[derive(Default)]
-pub(crate) struct Running(Mutex<Option<JoinHandle<()>>>);
+pub(crate) struct Running(Mutex<Option<Begun<()>>>);
 
 impl Running {
     /// Notes the work.
-    pub(crate) fn set(&self, work: JoinHandle<()>) {
+    pub(crate) fn set(&self, work: Begun<()>) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(work);
     }
 
@@ -149,16 +149,16 @@ impl Running {
         let work = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
         if let Some(work) = work {
             let mut work = Ending(work);
-            drop(Pin::new(&mut work.0).await);
+            Pin::new(&mut work.0).await.ok();
         }
     }
 }
 
 /// A work that ends when nobody waits for it anymore.
-struct Ending(JoinHandle<()>);
+struct Ending(Begun<()>);
 
 impl Drop for Ending {
     fn drop(&mut self) {
-        self.0.abort();
+        self.0.stop();
     }
 }

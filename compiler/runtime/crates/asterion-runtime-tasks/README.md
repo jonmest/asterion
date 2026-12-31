@@ -22,8 +22,12 @@ turns, and the one way in which work outside of the program waits for a task (de
 - **`cells.rs`.** A task: what it is, and what changes while it runs and waits under a lock of its
   own. What the tasks of a scheduler count together without the table (`Counts`).
 - **`scheduler/`.** `run.rs`: a simulation runs its tasks one after the other on the stack that
-  started it, in a fixed order; a scheduler of `main` hands every task that becomes ready to the
-  threads of Tokio (`threads.rs`), and keeps it on its own thread only while no other one is free.
+  started it, in a fixed order; a scheduler of `main` puts every task that becomes ready into the
+  line of the thread on which that happened (`queues.rs`). Tokio runs the rounds in which a thread works
+  through its line (`rounds.rs`), and one thread watches the others and hands on what waits behind a long
+  task (`watcher.rs`). When as many tasks calculate as there are threads, it calls one that rested
+  (`spares.rs`). `work.rs` runs futures of the runtime library, such as connections, in the same lines:
+  whoever starts one uses `begin` or `begin_for`. `threads.rs` starts the threads and runs a task.
   `timers.rs`: the timers, in the order in which they are due.
 - **`scopes/`.** Scopes (`scope.rs`), whose tasks are in 8 parts with a lock each and a count;
   starting and ending tasks (`task.rs`); cancelling either (`cancel.rs`);

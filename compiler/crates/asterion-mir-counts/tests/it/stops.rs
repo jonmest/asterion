@@ -2,6 +2,7 @@
 
 use asterion_mir::{Block, Function, Program, Statement, Value};
 use asterion_mir_verify::Stage;
+use asterion_span::Cores;
 
 use crate::mir;
 
@@ -116,14 +117,18 @@ main(l0)
 // [ARC-19]
 #[test]
 fn the_local_of_a_call_that_was_stopped_holds_nothing_to_let_go_of() {
-    let mut program = asterion_mir_counts::add_counts(calls_make(vec![unwind()]));
+    let mut program = asterion_mir_counts::add_counts(calls_make(vec![unwind()]), Cores::ONE);
     let main = program.functions.first_mut().unwrap();
     let Some(Statement::Stopped { then, .. }) = main.body.0.get_mut(5) else {
         panic!("no `Stopped` at statement 5");
     };
     then.0.insert(0, mir::release(3));
     assert_eq!(
-        mir::lines(&asterion_mir_verify::verify(&program, Stage::Counted)),
+        mir::lines(&asterion_mir_verify::verify(
+            &program,
+            Stage::Counted,
+            Cores::ONE
+        )),
         "in f0 `main`, local l3 `made`, statement 6: it lets go of a value that it does not have yet, which would crash the program"
     );
 }
@@ -150,7 +155,11 @@ fn a_check_for_a_stop_signal_comes_right_after_a_call() {
     );
     let program = mir::program(vec![main]);
     assert_eq!(
-        mir::lines(&asterion_mir_verify::verify(&program, Stage::Lowered)),
+        mir::lines(&asterion_mir_verify::verify(
+            &program,
+            Stage::Lowered,
+            Cores::ONE
+        )),
         "in f0 `main`, statement 1: it checks for a stop signal that no call before it gave"
     );
 }
@@ -245,7 +254,11 @@ fn a_copy_without_counts_never_gives_its_object_to_a_local_with_counts() {
     );
     let program = mir::program(vec![main]);
     assert_eq!(
-        mir::lines(&asterion_mir_verify::verify(&program, Stage::Lowered)),
+        mir::lines(&asterion_mir_verify::verify(
+            &program,
+            Stage::Lowered,
+            Cores::ONE
+        )),
         "in f0 `main`, local l1 `lent`, statement 3: it stands for an object without a reference of its own, and gives it to a local that needs one"
     );
 }
@@ -261,7 +274,11 @@ fn a_local_that_holds_objects_never_gets_a_number() {
     );
     let program = mir::program(vec![main]);
     assert_eq!(
-        mir::lines(&asterion_mir_verify::verify(&program, Stage::Lowered)),
+        mir::lines(&asterion_mir_verify::verify(
+            &program,
+            Stage::Lowered,
+            Cores::ONE
+        )),
         "in f0 `main`, local l0 `shown`, statement 0: it gets a number but holds objects, so letting go of it would crash the program"
     );
 }

@@ -50,27 +50,33 @@ fn a_handler_that_fails_ends_only_its_call() {
     let errors = String::from_utf8(output.stderr).unwrap();
     assert_eq!(said, [once, once].concat(), "{errors}");
     assert!(output.status.success(), "{errors}");
-    // Each reason is there once: the server says it, or the log around the service has it.
+    // Each reason is there once: the first server says it, and for the second one the log around its service has
+    // it. Both write only after the answer was sent, when the next call may already run, so nothing promises
+    // the order of the lines.
     let errors = program::without_times_of_entries(&errors);
-    let lines: Vec<&str> = errors.lines().collect();
-    assert_eq!(lines.len(), 4, "{errors}");
-    assert_eq!(
-        &lines[..2],
-        [
-            "ERROR call failed method=stock.v1.Stock/Count status=UNAVAILABLE \
-             failure=\"the database at 10.0.0.7 is away\"",
-            "ERROR call failed method=stock.v1.Stock/Count status=INTERNAL \
-             failure=\"the secret of the milk\"",
-        ]
-    );
-    assert!(
-        lines[2].contains("UNAVAILABLE") && lines[2].contains("10.0.0.7"),
-        "{errors}"
-    );
-    assert!(
-        lines[3].contains("INTERNAL") && lines[3].contains("the milk"),
-        "{errors}"
-    );
+    let mut lines: Vec<String> = errors.lines().map(without_id_and_millis).collect();
+    lines.sort();
+    let call = "ERROR call request_id=ID method=stock.v1.Stock/Count";
+    let failed = "ERROR call failed method=stock.v1.Stock/Count";
+    let away = "failure=\"the database at 10.0.0.7 is away\"";
+    let secret = "failure=\"the secret of the milk\"";
+    let expected = [
+        format!("{failed} status=INTERNAL {secret}"),
+        format!("{failed} status=UNAVAILABLE {away}"),
+        format!("{call} status=INTERNAL millis=N {secret}"),
+        format!("{call} status=UNAVAILABLE millis=N {away}"),
+    ];
+    assert_eq!(lines, expected, "{errors}");
+}
+
+/// An entry about a call without what is different each time: the number of the request and how long it took.
+fn without_id_and_millis(line: &str) -> String {
+    let words = line.split(' ').map(|word| match word.split_once('=') {
+        Some(("request_id", _)) => "request_id=ID",
+        Some(("millis", _)) => "millis=N",
+        Some(_) | None => word,
+    });
+    words.collect::<Vec<_>>().join(" ")
 }
 
 /// An address of this machine whose port nobody uses.

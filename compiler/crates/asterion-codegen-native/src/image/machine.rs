@@ -4,12 +4,13 @@ use std::fmt::Write;
 
 use asterion_abi::Machine;
 use asterion_mir::{FunctionId, Program, Site, SiteId};
+use asterion_span::Cores;
 use cranelift_codegen::binemit::Reloc;
 use cranelift_codegen::control::ControlPlane;
 use cranelift_codegen::ir::{ExternalName, Function, UserFuncName};
 use cranelift_codegen::isa::{self, OwnedTargetIsa};
 use cranelift_codegen::settings::{self, Configurable};
-use cranelift_codegen::{CompiledCode, Context, FinalizedRelocTarget};
+use cranelift_codegen::{CodegenError, CompiledCode, Context, FinalizedRelocTarget};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 use crate::debug::{self, Built, Code, Start, Watched};
@@ -61,12 +62,16 @@ pub(super) struct SiteLine {
 /// its code in the lines that the processor fetches does not depend on the functions before it.
 pub(super) const FUNCTION_ALIGNMENT: u64 = 32;
 
+/// How many functions a processor takes at once. Most take a tenth of a millisecond to ten, so the largest
+/// ones have others beside them, and a program with a handful of functions starts no thread.
+const TOGETHER: usize = 8;
+
 /// The image of a program for a machine: what `executable` puts after the start program.
 ///
 /// # Errors
 /// If Cranelift refuses the code, which is a mistake in the compiler.
-pub fn compile(program: &Program, machine: Machine) -> Result<Vec<u8>, Problem> {
-    let compiled = functions(program, machine)?;
+pub fn compile(program: &Program, machine: Machine, cores: Cores) -> Result<Vec<u8>, Problem> {
+    let compiled = functions(program, machine, cores)?;
     Layout::new(program, &compiled, machine)?.write(program, &compiled)
 }
 
@@ -80,8 +85,9 @@ pub fn executable_for_debugger(
     program: &Program,
     start: &[u8],
     machine: Machine,
+    cores: Cores,
 ) -> Result<Vec<u8>, Problem> {
-    let compiled = functions(program, machine)?;
+    let compiled = functions(program, machine, cores)?;
     let layout = Layout::new(program, &compiled, machine)?;
     let image = layout.write(program, &compiled)?;
     let mut built = Vec::new();
@@ -99,16 +105,31 @@ pub fn executable_for_debugger(
     Ok(bytes)
 }
 
-/// The machine code of every function.
-fn functions(program: &Program, machine: Machine) -> Made<Vec<Compiled>> {
+/// The machine code of every function, in their order. That of one depends on no other.
+fn functions(program: &Program, machine: Machine, cores: Cores) -> Made<Vec<Compiled>> {
     let target = target(machine, program)?;
+    let parts = program.functions.chunks(TOGETHER).enumerate().collect();
+    let compiled = cores.map(parts, |(part, functions)| {
+        some_functions(program, &target, part * TOGETHER, functions)
+    });
+    let compiled: Vec<Vec<Compiled>> = compiled.into_iter().collect::<Made<_>>()?;
+    Ok(compiled.into_iter().flatten().collect())
+}
+
+/// The machine code of some functions that follow each other, from the one at position `first`.
+fn some_functions(
+    program: &Program,
+    target: &Target,
+    first: usize,
+    functions: &[asterion_mir::Function],
+) -> Made<Vec<Compiled>> {
     let mut builder_context = FunctionBuilderContext::new();
     let mut compiled = Vec::new();
-    for (position, function) in program.functions.iter().enumerate() {
+    for (position, function) in (first..).zip(functions) {
         let index = u32::try_from(position).map_err(problem::too_large)?;
         let (func, watched) = translated(program, function, index, &mut builder_context)?;
         let context = compiled_context(&target.isa, func, &function.name, Disassembly::No)?;
-        compiled.push(machine_code(&context, &target, watched, &program.sites)?);
+        compiled.push(machine_code(&context, target, watched, &program.sites)?);
     }
     Ok(compiled)
 }
@@ -199,7 +220,8 @@ struct Target {
 }
 
 /// The target for a machine: the oldest processors of the machine, and code that runs at any
-/// address. For a debugger, every line keeps its code.
+/// address. For a debugger, every line keeps its code. A debug build of the compiler has Cranelift
+/// check its code after its own steps as well (decision 0113).
 fn target(machine: Machine, program: &Program) -> Made<Target> {
     let refused = |message: String| Problem::Refused {
         function: "the target".to_owned(),
@@ -211,8 +233,14 @@ fn target(machine: Machine, program: &Program) -> Made<Target> {
     } else {
         "speed"
     };
+    let checks_steps = if cfg!(debug_assertions) {
+        "true"
+    } else {
+        "false"
+    };
     let settings = [
         ("opt_level", optimized),
+        ("enable_verifier", checks_steps),
         ("preserve_frame_pointers", "true"),
         ("machine_code_cfg_info", "true"),
     ];
@@ -238,6 +266,8 @@ enum Disassembly {
     Yes,
 }
 
+/// Compiles a function. Cranelift always checks first what it gets, because a mistake there is one of
+/// ours, and code made from it would do something else than the program says.
 fn compiled_context(
     isa: &OwnedTargetIsa,
     func: Function,
@@ -246,12 +276,16 @@ fn compiled_context(
 ) -> Made<Context> {
     let mut context = Context::for_function(func);
     context.set_disasm(matches!(disassembly, Disassembly::Yes));
+    let refused = |error: CodegenError| Problem::Refused {
+        function: name.to_owned(),
+        message: format!("{error:?}"),
+    };
+    context
+        .verify(isa.as_ref())
+        .map_err(|errors| refused(CodegenError::Verifier(errors)))?;
     context
         .compile(isa.as_ref(), &mut ControlPlane::default())
-        .map_err(|error| Problem::Refused {
-            function: name.to_owned(),
-            message: format!("{:?}", error.inner),
-        })?;
+        .map_err(|error| refused(error.inner))?;
     Ok(context)
 }
 

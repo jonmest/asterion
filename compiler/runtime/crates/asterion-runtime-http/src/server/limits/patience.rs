@@ -24,13 +24,20 @@ const STUCK: Duration = Duration::from_secs(60);
 /// the same until something is written to it, and nobody should work for it any more.
 const HALF_CLOSED: Duration = Duration::from_millis(100);
 
+/// The head of a request that began. Nearly all come whole at once, so its timer is set only when more of it has to
+/// be waited for: a timer that is due before all others wakes the thread that waits for them.
+struct Head {
+    began: Instant,
+    limit: Option<Pin<Box<Sleep>>>,
+}
+
 /// A connection with limits of time.
 pub(crate) struct Patient<S> {
     stream: S,
     /// What a connection of HTTP/1.1 notes of its requests. HTTP/2 has heads between bodies, and its idle connections are closed.
     seat: Option<Arc<Seat>>,
-    /// Ends when the head that began has to be whole.
-    head: Option<Pin<Box<Sleep>>>,
+    /// The head that began and is not whole yet.
+    head: Option<Head>,
     /// Ends when the client has to take something.
     stuck: Option<Pin<Box<Sleep>>>,
     /// Ends when a client that sends nothing more counts as one that went away.
@@ -124,11 +131,16 @@ impl<S: AsyncRead + Unpin> AsyncRead for Patient<S> {
         };
         if polled.is_ready() && buffer.filled().len() > before && this.head.is_none() {
             seat.begins();
-            this.head = Some(Box::pin(time::sleep(HEAD)));
+            this.head = Some(Head {
+                began: Instant::now(),
+                limit: None,
+            });
         }
-        if let Some(head) = &mut this.head
-            && head.as_mut().poll(context).is_ready()
+        if polled.is_pending()
+            && let Some(Head { began, limit }) = &mut this.head
         {
+            let limit = limit.get_or_insert_with(|| Box::pin(time::sleep_until(*began + HEAD)));
+            ready!(limit.as_mut().poll(context));
             return Poll::Ready(Err(ErrorKind::TimedOut.into()));
         }
         polled
@@ -181,5 +193,32 @@ impl<S: AsyncRead + AsyncWrite + Unpin> AsyncWrite for Patient<S> {
         }
         let rest = this.rest.get_or_insert_with(Rest::new);
         rest.poll_end(&mut this.stream, context).map(Ok)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_runtime_io::places::Seat;
+    use asterion_runtime_io::reactor;
+    use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
+    use tokio::time;
+
+    use super::{Head, Patient};
+
+    // [PRG-183]
+    #[test]
+    fn only_a_head_that_has_to_be_waited_for_has_a_timer() {
+        let has_timer = |head: &Option<Head>| head.as_ref().map(|head| head.limit.is_some());
+        let (mut client, server) = io::duplex(1024);
+        let mut server = Patient::new(server, Some(Seat::alone()), super::Unread::default());
+        reactor::tokio().block_on(async {
+            client.write_all(b"GET /").await.unwrap();
+            assert_eq!(server.read(&mut [0; 64]).await.unwrap(), 5);
+            assert_eq!(has_timer(&server.head), Some(false));
+            let moment = time::Duration::from_millis(10);
+            let more = time::timeout(moment, server.read(&mut [0; 64])).await;
+            assert!(more.is_err());
+            assert_eq!(has_timer(&server.head), Some(true));
+        });
     }
 }

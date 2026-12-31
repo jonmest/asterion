@@ -1,0 +1,22 @@
+import std/core/secret (Secret)
+import std/encoding (DecodeError)
+import std/encoding/json
+
+type Reader = {
+  name: String,
+  card: Secret[String],
+  email: Option[String],
+} deriving (Debug, Decode)
+
+fn show(text: String) -> Unit does Console {
+  let reader: Result[Reader, DecodeError] = json.decode(text)
+  match reader {
+    Ok(reader) => print_line(reader.debug())
+    Err(error) => print_line("Not a reader: ${error}")
+  }
+}
+
+fn main() {
+  show("{ \"name\": \"Ada\", \"card\": \"4929-1180\" }")
+  show("{ \"name\": \"Ben\", \"card\": 4929 }")
+}

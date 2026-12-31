@@ -1,0 +1,12 @@
+id: no-direct-spawn
+valid:
+  - "fn a() { reactor::begin(work); }"
+  - "fn a() { let begun = reactor::begin_for(work); }"
+  - "fn a() { reactor::tokio().spawn_blocking(code); }"
+  - "fn a() { thread::spawn(code); }"
+invalid:
+  - "fn a() { tokio::spawn(work); }"
+  - "fn a() { task::spawn(work); }"
+  - "fn a() { drop(tokio().spawn(async {})); }"
+  - "fn a() { Handle::current().spawn(work); }"
+  - "fn a() { let mut all = JoinSet::new(); }"

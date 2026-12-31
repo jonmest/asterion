@@ -6,19 +6,20 @@
 //! arms takes a time that grows with the square of their number.
 
 use std::collections::BTreeMap;
-use std::{iter, ptr};
+use std::iter::Peekable;
+use std::{iter, ptr, vec};
 
 use crate::blocks;
 use crate::tree::{Block, Class, Function, Local, LocalId};
 
 /// A local that is at home in a block, with the positions of the first and the last statement of the block that name it
-/// or have a block inside that does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// or have a block inside that does. They are ordered by where they begin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Stay {
-    /// The local.
-    pub local: LocalId,
     /// The position of the first statement.
     pub first: usize,
+    /// The local.
+    pub local: LocalId,
     /// The position of the last one.
     pub last: usize,
 }
@@ -29,6 +30,37 @@ pub struct Homes {
     /// By the address of the block, which stays the same while the function is borrowed. The order of the
     /// addresses decides nothing.
     locals: BTreeMap<*const Block, Vec<Stay>>,
+}
+
+/// The locals that are at home in a block, for a walk over its statements in their order. Each of them comes up once
+/// where it begins and once where it ends, however many others there are in between.
+#[derive(Debug)]
+pub struct Stays {
+    coming: Peekable<vec::IntoIter<Stay>>,
+    /// By the position of the statement after which nothing names them.
+    ending: BTreeMap<usize, Vec<Stay>>,
+}
+
+impl Stays {
+    /// Those that the statement at a position is the first to name.
+    pub fn begin(&mut self, position: usize) -> Vec<Stay> {
+        let mut found = Vec::new();
+        while let Some(stay) = self.coming.next_if(|stay| stay.first <= position) {
+            self.ending.entry(stay.last).or_default().push(stay);
+            found.push(stay);
+        }
+        found
+    }
+
+    /// Those that no statement after the one at a position names.
+    pub fn end(&mut self, position: usize) -> Vec<Stay> {
+        self.ending.remove(&position).unwrap_or_default()
+    }
+
+    /// Lets some of them end only after the statement at a later position.
+    pub fn end_later(&mut self, stays: Vec<Stay>, position: usize) {
+        self.ending.entry(position).or_default().extend(stays);
+    }
 }
 
 /// A block, on the way to its place in the function.
@@ -64,16 +96,19 @@ impl Homes {
             }
         }
         for all in locals.values_mut() {
-            all.sort_by_key(|stay| stay.first);
+            all.sort_unstable();
         }
         Homes { locals }
     }
 
-    /// The locals that are at home in a block of the function, in the order in which it names them.
+    /// The locals that are at home in a block of the function.
     #[must_use]
-    pub fn in_block(&self, block: &Block) -> &[Stay] {
+    pub fn in_block(&self, block: &Block) -> Stays {
         let found = self.locals.get(&ptr::from_ref(block));
-        found.map_or(&[], Vec::as_slice)
+        Stays {
+            coming: found.cloned().unwrap_or_default().into_iter().peekable(),
+            ending: BTreeMap::new(),
+        }
     }
 }
 

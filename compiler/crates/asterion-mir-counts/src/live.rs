@@ -12,6 +12,8 @@ use crate::about::About;
 pub(crate) struct Live {
     /// The locals that something reads.
     read: BTreeSet<LocalId>,
+    /// Those of them that borrow their value. There are few, also if thousands of owners are needed.
+    borrowing: BTreeSet<LocalId>,
     /// The locals that others in `read` borrow from, and how many do.
     lending: BTreeMap<LocalId, u32>,
 }
@@ -36,6 +38,7 @@ impl Live {
     pub(crate) fn add(&mut self, local: LocalId, about: &About) {
         if about.is_counted(local) && self.read.insert(local) {
             for lender in about.lenders(local) {
+                self.borrowing.insert(local);
                 *self.lending.entry(lender).or_insert(0) += 1;
             }
         }
@@ -46,6 +49,7 @@ impl Live {
         if !self.read.remove(&local) {
             return;
         }
+        self.borrowing.remove(&local);
         for lender in about.lenders(local) {
             if let Some(count) = self.lending.get_mut(&lender) {
                 *count = count.saturating_sub(1);
@@ -63,9 +67,9 @@ impl Live {
         }
     }
 
-    /// The locals that something reads.
-    pub(crate) fn read(&self) -> impl Iterator<Item = LocalId> {
-        self.read.iter().copied()
+    /// The locals that something reads and that borrow their value.
+    pub(crate) fn borrowing(&self) -> impl Iterator<Item = LocalId> {
+        self.borrowing.iter().copied()
     }
 
     /// The owners that this needs and `other` does not, the last one first.

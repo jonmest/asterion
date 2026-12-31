@@ -15,8 +15,9 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
 pub use asterion_runtime_tasks::Work;
+pub use asterion_runtime_tasks::{Begun, Stop, Stopped, begin, begin_for};
 use asterion_runtime_tasks::{Deliver, Parked};
-use tokio::runtime::{Handle, Runtime};
+use tokio::runtime::Handle;
 use tokio::task;
 
 use crate::race;
@@ -29,11 +30,11 @@ pub enum Waited<T> {
     Stopped(Pair),
 }
 
-/// The runtime of Tokio, the one that runs the tasks of `main`. It starts at the first use, so
-/// that a test, which runs in a process of its own, starts its own.
+/// The threads of Tokio, which run the tasks of `main` as well. They start at the first use, so that a test, which
+/// runs in a process of its own, starts its own. Work on them starts with [`begin`] or [`begin_for`].
 #[must_use]
-pub fn tokio() -> &'static Runtime {
-    tasks::tokio()
+pub fn tokio() -> tasks::Threads {
+    tasks::threads_of_tokio()
 }
 
 /// Waits for `future` on this thread. A thread of Tokio hands its other work to another thread
@@ -81,17 +82,16 @@ where
             failure::panic("a future was started twice")
         };
         // Work that can be done at once, such as a part that fits into its channel, is done here,
-        // on the stack of the task, without a task of Tokio. Otherwise Tokio polls it again.
+        // on the stack of the task, without a piece of work of its own. Otherwise the threads poll it again.
         let mut future = Box::pin(future);
         let mut there = Context::from_waker(Waker::noop());
         if step(&deliver, future.as_mut(), &mut there).is_ready() {
             return Box::new(|| {});
         }
-        let handle = tokio().spawn(poll_fn(move |context| {
+        let work = begin(poll_fn(move |context| {
             step(&deliver, future.as_mut(), context)
         }));
-        let abort = handle.abort_handle();
-        Box::new(move || abort.abort())
+        Box::new(move || work.stop())
     });
     match parked {
         Parked::Done(value) => match value.downcast::<T>() {

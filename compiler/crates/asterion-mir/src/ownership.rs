@@ -61,6 +61,17 @@ pub fn takes_first(function: RuntimeFunction) -> bool {
     )
 }
 
+/// Whether a function of the runtime library takes over its first argument as the value of a stop, whose one reference
+/// is in a local without counts. Every other function only borrows what it gets, and keeps what it needs for longer by
+/// itself.
+#[must_use]
+pub fn takes_stop(function: RuntimeFunction) -> bool {
+    matches!(
+        function,
+        RuntimeFunction::DeferLeave | RuntimeFunction::StopReplaced
+    )
+}
+
 /// Whether a value only looks a handler up in an object of handlers. It gives the same each time.
 #[must_use]
 pub fn is_lookup(value: &Value) -> bool {
@@ -206,6 +217,18 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
         | Value::Types(_)
         | Value::Token(_) => None,
     }
+}
+
+/// Whether a cell can have another value after a value is computed: other code ran, or the array in it was taken out.
+#[must_use]
+pub fn changes_cells(value: &Value) -> bool {
+    runs_code(value) || empties_place(value)
+}
+
+/// Whether a value takes an array out of its place, right before the array changes.
+#[must_use]
+pub fn empties_place(value: &Value) -> bool {
+    matches!(value, Value::Runtime(RuntimeFunction::EmptyPlace, _))
 }
 
 /// Whether other code of the program can run while a value is computed, and give a variable in a cell another

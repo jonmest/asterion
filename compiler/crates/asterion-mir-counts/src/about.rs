@@ -216,12 +216,29 @@ impl About {
         }
     }
 
-    /// Whether a borrowed local is read from a cell, or from something in one, which any call can change.
-    pub(crate) fn is_from_cell(&self, local: LocalId) -> bool {
-        self.lenders(local).any(|lender| {
-            self.role(lender)
-                .is_some_and(|role| role.holds == Holds::Cell)
-        })
+    /// If a borrowed local is read from a cell, or from something in one, which any call can change: the local that was
+    /// read from the cell itself.
+    pub(crate) fn read_from_cell(&self, local: LocalId) -> Option<LocalId> {
+        let is_cell = |role: &Role| role.holds == Holds::Cell;
+        self.first_reader(local, |lender| self.role(lender).is_some_and(is_cell))
+    }
+
+    /// If a borrowed local needs `lender`: itself, or the local between them that was read from `lender`.
+    pub(crate) fn read_from(&self, local: LocalId, lender: LocalId) -> Option<LocalId> {
+        self.first_reader(local, |other| other == lender)
+    }
+
+    /// The local on the way from a borrowed one to what it needs that was read right from the one that `is_lender`
+    /// finds. With a reference of its own, it keeps everything that is read from it.
+    fn first_reader(&self, local: LocalId, is_lender: impl Fn(LocalId) -> bool) -> Option<LocalId> {
+        let mut reader = local;
+        for lender in self.lenders(local) {
+            if is_lender(lender) {
+                return Some(reader);
+            }
+            reader = lender;
+        }
+        None
     }
 
     /// The borrowed locals of the function that need others.

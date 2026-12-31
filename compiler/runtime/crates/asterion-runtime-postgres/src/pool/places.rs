@@ -90,7 +90,7 @@ impl Pool {
             doubted: Mutex::new(Moment::now()),
         });
         drop(pool.take().await?);
-        drop(reactor::tokio().spawn(care::look_after(Arc::downgrade(&pool))));
+        reactor::begin(care::look_after(Arc::downgrade(&pool)));
         Ok(pool)
     }
 
@@ -158,7 +158,7 @@ impl Pool {
     ) -> Result<(Connection, OwnedSemaphorePermit), Problem> {
         let (sender, opened) = oneshot::channel();
         let pool = Arc::clone(self);
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             let found = pool
                 .opened(until)
                 .await
@@ -167,7 +167,7 @@ impl Pool {
                 pool.keep(connection);
                 drop(place);
             }
-        }));
+        });
         let gone = |_| Problem::NotConnected("the connection could not be opened".to_owned());
         opened.await.map_err(gone)?
     }
@@ -283,7 +283,7 @@ impl Pool {
             return;
         }
         let pool = Arc::clone(self);
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             let mut connection = connection;
             let cleaned = connection.clean(&pool.memory);
             if time::timeout(pool.settings.care.answer, cleaned).await == Ok(true) {
@@ -293,7 +293,7 @@ impl Pool {
             }
             // The next one for this place gets this connection and does not open another one.
             drop(place);
-        }));
+        });
     }
 
     /// Whether a connection belongs to a server that is not the right one any more, or to a pool

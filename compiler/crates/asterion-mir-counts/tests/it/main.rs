@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 mod blocks;
+mod cells;
 #[cfg(test)]
 mod counts;
 #[cfg(test)]

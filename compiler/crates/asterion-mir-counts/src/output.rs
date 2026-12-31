@@ -43,8 +43,19 @@ pub(crate) fn leaves(statement: &Statement) -> bool {
     )
 }
 
-/// The locals that a statement without blocks reads, once for each time.
-pub(crate) fn read_by(statement: &Statement) -> Vec<LocalId> {
+/// The locals that a statement without blocks only reads, once for each time.
+pub(crate) fn lent_by(statement: &Statement) -> Vec<LocalId> {
+    let mut lent = read_by(statement);
+    for local in about::taken_by(statement) {
+        if let Some(position) = lent.iter().position(|other| *other == local) {
+            lent.remove(position);
+        }
+    }
+    lent
+}
+
+/// The locals that a statement without blocks reads or takes over, once for each time.
+fn read_by(statement: &Statement) -> Vec<LocalId> {
     match statement {
         Statement::Let(_, value) => blocks::locals_read(value),
         Statement::SetField { object, value, .. } => vec![*object, *value],

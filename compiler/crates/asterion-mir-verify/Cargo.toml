@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 asterion-mir.workspace = true
+asterion-span.workspace = true
 
 [lints]
 workspace = true

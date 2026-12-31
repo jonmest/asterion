@@ -168,11 +168,11 @@ pub fn finish() {
     let ending: Vec<_> = members
         .iter()
         .map(Arc::clone)
-        .map(|member| reactor::tokio().spawn(async move { member.finished().await }))
+        .map(|member| reactor::begin_for(async move { member.finished().await }))
         .collect();
     let ended = async {
         for member in ending {
-            drop(member.await);
+            member.await.ok();
         }
     };
     let late = async {

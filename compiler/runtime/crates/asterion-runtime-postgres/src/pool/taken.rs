@@ -11,9 +11,9 @@ use asterion_runtime_database::{
 };
 use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::machine::leaving::Owed;
+use asterion_runtime_io::reactor::Begun;
 use asterion_runtime_io::{race, reactor};
 use tokio::sync::OwnedSemaphorePermit;
-use tokio::task::JoinHandle;
 use tokio::time;
 
 use super::places::{Doing, Pool};
@@ -61,7 +61,7 @@ struct End<T> {
     /// Why the server was told to stop, if it was.
     stopped: Option<Stopped>,
     /// The work that tells it.
-    telling: Option<JoinHandle<()>>,
+    telling: Option<Begun<()>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,26 +88,26 @@ impl Drop for Busy {
             let pool = Arc::clone(&self.pool);
             let place = self.place.take();
             let owed = self.owed.take();
-            drop(reactor::tokio().spawn(async move {
+            reactor::begin(async move {
                 tell(&pool, Way::clone(&connection.way), connection.key).await;
                 connection.close();
                 drop((place, owed));
-            }));
+            });
         }
     }
 }
 
 /// Closes a connection when the server was told to stop what it does for it: a pooler only passes
 /// that on while the connection is there.
-fn close_after(mut busy: Busy, telling: Option<JoinHandle<()>>) {
-    drop(reactor::tokio().spawn(async move {
+fn close_after(mut busy: Busy, telling: Option<Begun<()>>) {
+    reactor::begin(async move {
         if let Some(telling) = telling {
             telling.await.ok();
         }
         // It was told already.
         drop(busy.connection.take());
         drop(busy);
-    }));
+    });
 }
 
 /// Tells the server to stop what it does for a connection.
@@ -246,8 +246,7 @@ impl Taken {
             Err(_) => Stopped::Late,
         };
         let pool = Arc::clone(&self.pool);
-        let telling =
-            reactor::tokio().spawn(async move { tell(&pool, Way::clone(&way), key).await });
+        let telling = reactor::begin_for(async move { tell(&pool, Way::clone(&way), key).await });
         End {
             result: time::timeout(self.pool.settings.care.answer, running)
                 .await

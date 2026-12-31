@@ -1,0 +1,16 @@
+/// The squares of the first numbers.
+fn squares(count: i32) -> Array[i32] {
+  let mut found = []
+  for number in 1..=count {
+    found = found.push(number * number)
+  }
+  found
+}
+
+fn main() {
+  let few = squares(3)
+  let more = few.push(16)
+  print_line(few.debug())
+  print_line(more.debug())
+  print_line("${squares(15000).len()} squares")
+}

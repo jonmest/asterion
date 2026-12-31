@@ -31,7 +31,7 @@ pub(crate) struct Session {
 impl Session {
     pub(crate) fn new() -> Self {
         Self {
-            library: Library::for_few(),
+            library: Library::for_few().on(disk::cores()),
             shown: RefCell::default(),
         }
     }
@@ -48,8 +48,9 @@ impl Session {
         let texts = files.flatten().filter_map(|file| disk::read(&file).ok());
         let texts = texts.filter_map(|text| String::from_utf8(text).ok());
         let texts: Vec<String> = texts.collect();
+        let texts = texts.iter().map(String::as_str);
         Self {
-            library: Library::for_texts(texts.iter().map(String::as_str)),
+            library: Library::for_texts(texts).on(disk::cores()),
             shown: RefCell::default(),
         }
     }

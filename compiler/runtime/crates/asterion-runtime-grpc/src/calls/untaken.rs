@@ -111,7 +111,7 @@ mod tests {
         let untaken = Arc::new(Untaken::default());
         let wait = || {
             let untaken = Arc::clone(&untaken);
-            reactor::tokio().spawn(async move { untaken.room(future::pending::<()>()).await })
+            reactor::begin_for(async move { untaken.room(future::pending::<()>()).await })
         };
         reactor::tokio().block_on(async {
             assert_eq!(untaken.room(async { 7 }).await, Some(7));
@@ -126,7 +126,7 @@ mod tests {
             // The other one had less time.
             untaken.make_room_after(Duration::from_millis(60));
             assert_eq!(untaken.state().waiting.len(), 1);
-            second.abort();
+            second.stop();
             assert!(second.await.is_err());
             assert!(untaken.state().waiting.is_empty());
         });

@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::Stop;
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::task::AbortHandle;
 use tokio::time;
 
 /// What passes through.
@@ -23,7 +23,7 @@ pub(super) struct Proxy {
     mute: Arc<AtomicU64>,
     /// How many bytes of the server were passed on.
     passed: Arc<AtomicU64>,
-    connections: Arc<Mutex<Vec<AbortHandle>>>,
+    connections: Arc<Mutex<Vec<Stop>>>,
 }
 
 impl Proxy {
@@ -41,7 +41,7 @@ impl Proxy {
             let mute = Arc::clone(&proxy.mute);
             let passed = Arc::clone(&proxy.passed);
             let connections = Arc::clone(&proxy.connections);
-            drop(reactor::tokio().spawn(async move {
+            reactor::begin(async move {
                 while let Ok((client, _)) = listener.accept().await {
                     let passing = pass(
                         client,
@@ -50,10 +50,10 @@ impl Proxy {
                         Arc::clone(&mute),
                         Arc::clone(&passed),
                     );
-                    let passing = tokio::spawn(passing);
-                    connections.lock().unwrap().push(passing.abort_handle());
+                    let passing = reactor::begin_for(passing);
+                    connections.lock().unwrap().push(passing.stopper());
                 }
-            }));
+            });
             proxy
         })
     }
@@ -66,7 +66,7 @@ impl Proxy {
     /// Closes all connections.
     pub(super) fn cut(&self) {
         for connection in self.connections.lock().unwrap().drain(..) {
-            connection.abort();
+            connection.stop();
         }
     }
 
@@ -99,7 +99,7 @@ async fn pass(
     server.set_nodelay(true).unwrap();
     let (mut from_client, mut to_client) = client.into_split();
     let (mut from_server, mut to_server) = server.into_split();
-    let there = tokio::spawn(async move { io::copy(&mut from_client, &mut to_server).await });
+    let there = reactor::begin_for(async move { io::copy(&mut from_client, &mut to_server).await });
     let mut piece = vec![0; 16 * 1024];
     while left > 0 {
         let Ok(count @ 1..) = from_server.read(&mut piece).await else {
@@ -115,5 +115,5 @@ async fn pass(
             break;
         }
     }
-    there.abort();
+    there.stop();
 }

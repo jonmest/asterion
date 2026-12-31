@@ -1,0 +1,208 @@
+effect Emit { fn item(n: i64) -> i64 }
+type Bag = { items: Array[String], name: String, count: i64 }
+
+fn show_strings(v: Array[String]) -> String { "[${v.join(",")}]" }
+
+fn show_table(v: Map[i64, String]) -> String {
+  v.map(fn((k, s)) "${k}:${s}").join(",")
+}
+
+fn show_bag(v: Bag) -> String {
+  "${v.name} ${v.count} ${show_strings(v.items)}"
+}
+
+fn held[E](v: Array[String], f: fn(i64) -> i64 does E) -> Array[String] does E {
+  let mut out: Array[String] = []
+  for i in 0..v.len() {
+    let n = f(i.to_i64())
+    out = out.push("${v[i]}${n}")
+  }
+  out
+}
+
+fn slowly[E](v: Array[String], f: fn(i64) -> i64 does E, left: i64) -> Array[String] does E {
+  if left == 0 {
+    v
+  } else {
+    let n = f(left)
+    slowly(v, f, left - 1).push("${n}${v.len()}")
+  }
+}
+
+fn emitting(v: Array[String]) -> Array[String] does Emit {
+  let mut out: Array[String] = []
+  for s in v { out = out.push("${s}${Emit.item(1)}") }
+  out
+}
+
+fn failing[E](v: Bag, f: fn(i64) -> i64 does E) -> Bag does Fail[String], E {
+  let n = f(1)
+  if n > 3 { Fail.raise("${v.name}") }
+  { ..v, count: v.count + f(2), name: "${v.name}${n}" }
+}
+
+fn text_of[E](v: String, f: fn(i64) -> i64 does E) -> String does E {
+  let n = f(3)
+  "${v}${n}${v.byte_len()}"
+}
+
+fn table_of[E](v: Map[i64, String], f: fn(i64) -> i64 does E) -> Map[i64, String] does E {
+  let mut out = v
+  for (k, s) in v { out = out.insert(k + 1, "${s}${f(k)}") }
+  out
+}
+
+fn main() {
+  let mut a = ["c", "a", "b"]
+  a = a.sort_by(fn(s) {
+    a = a.push("x")
+    s
+  })
+
+  print_line(show_strings(a))
+  a = held(a, fn(n) {
+    a = ["z${n}"]
+    n
+  })
+
+  print_line(show_strings(a))
+  a = slowly(
+    a,
+    fn(n) {
+      a = a.set(0, "s${n}")
+      n
+    },
+    3,
+  )
+
+  print_line(show_strings(a))
+  a = a.fold(a, fn(all, s) {
+    a = []
+    all.push(s)
+  })
+
+  print_line(show_strings(a))
+  a = handle emitting(a) {
+    Emit.item(n) => {
+      a = a.push("h")
+      resume(n + 1)
+    }
+  }
+
+  print_line(show_strings(a))
+  a = handle emitting(a) {
+    Emit.item(n) => {
+      let r = resume(n + 1)
+      a = []
+      r.push("after")
+    }
+  }
+
+  print_line(show_strings(a))
+  a = handle emitting(a) {
+    Emit.item(n) => {
+      let now = a
+      a = []
+      now
+    }
+  }
+
+  print_line(show_strings(a))
+  for s in a {
+    a = a.concat(["${s}!"]).take(9)
+    print_line("${s} ${a.len()}")
+  }
+
+  let old = a
+  a = held(a, fn(n) {
+    a = a.take(1)
+    n * 2
+  })
+
+  print_line("${show_strings(old)} ${show_strings(a)}")
+  if a.len() > 0 {
+    defer { a = a.push("deferred") }
+    a = held(a, fn(n) {
+      a = []
+      n
+    })
+  }
+
+  print_line(show_strings(a))
+  match a.first() {
+    Some(s) => {
+      let n = held([s], fn(n) {
+        a = []
+        n
+      }).len()
+      print_line("${s}${n}")
+    }
+    None => print_line("none")
+  }
+
+  let mut bag = Bag { items: ["q", "r"], name: "bag", count: 0 }
+  bag.items = held(bag.items, fn(n) {
+    bag = { ..bag, items: [], count: n }
+    n
+  })
+
+  print_line(show_bag(bag))
+  bag = {
+    ..bag,
+    items: held(bag.items, fn(n) {
+      bag.items = bag.items.push("p")
+      n
+    }),
+    name: "new",
+  }
+
+  print_line(show_bag(bag))
+
+  let tried: Result[Bag, String] = attempt {
+    failing(bag, fn(n) {
+      bag = Bag { items: [], name: "gone${n}", count: 5 }
+      n + 2
+    })?
+  }
+
+  bag = tried.unwrap_or(bag)
+  print_line(show_bag(bag))
+
+  let mut t = "text"
+  t = text_of(t, fn(n) {
+    t = "${t}${n}"
+    n
+  })
+
+  print_line(t)
+
+  let mut m = Map.from_array([(1, "one"), (2, "two")])
+  m = table_of(m, fn(n) {
+    m = m.remove(n)
+    n
+  })
+
+  print_line(show_table(m))
+  m = m.update(1, fn(old) {
+    m = Map.new()
+    "${old.unwrap_or("none")}?"
+  })
+
+  print_line(show_table(m))
+
+  let mut grid = [["1", "2"], ["3"]]
+  grid[0] = held(grid[0], fn(n) {
+    grid = [["w"], ["v"]]
+    n
+  })
+
+  print_line(grid.map(show_strings).join(";"))
+
+  let f = fn(n: i64) {
+    a = ["f${n}"]
+    n
+  }
+
+  let kept = held(["k"], f)
+  print_line("${show_strings(kept)}${show_strings(a)}")
+}

@@ -5,12 +5,13 @@ use asterion_abi::RuntimeFunction;
 use asterion_mir::{FunctionId, Program, Statement, Value};
 use asterion_mir_counts::Slip;
 use asterion_mir_verify::Stage;
+use asterion_span::Cores;
 
 use crate::mir;
 
 /// The messages of the check.
 fn found(program: &Program, stage: Stage) -> String {
-    mir::lines(&asterion_mir_verify::verify(program, stage))
+    mir::lines(&asterion_mir_verify::verify(program, stage, Cores::ONE))
 }
 
 /// `main`: makes text, and gives back its length.
@@ -26,7 +27,7 @@ fn length_of_text() -> Program {
             mir::ret(2),
         ],
     );
-    asterion_mir_counts::add_counts(mir::program(vec![main]))
+    asterion_mir_counts::add_counts(mir::program(vec![main]), Cores::ONE)
 }
 
 // [ARC-19]

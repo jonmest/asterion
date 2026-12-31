@@ -221,7 +221,7 @@ fn go_on(number: u64, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> Pai
     let (parts, writer) = writers::for_connection(&from);
     let (work, came) = upgraded::carry(upgrade, parts);
     streams::keep_connection(number, &from, came);
-    waiting.peer.running.set(reactor::tokio().spawn(work));
+    waiting.peer.running.set(reactor::begin_for(work));
     waiting.send(made);
     Pair {
         value: results::ok_object(shapes::outgoing(writer)),

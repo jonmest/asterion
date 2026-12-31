@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::{flows, program};
+use super::{flows, program, shared};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -11,8 +11,17 @@ struct Options {
     seed: u64,
     count: usize,
     out: PathBuf,
-    /// Whether the programs are about the order in which things happen, and not about values.
-    flows: bool,
+    kind: Kind,
+}
+
+/// What the programs are about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Values,
+    /// The order in which things happen.
+    Flows,
+    /// Variables that closures and clauses share.
+    Shared,
 }
 
 impl Options {
@@ -20,7 +29,7 @@ impl Options {
         let mut seed = None;
         let mut count = None;
         let mut out = None;
-        let mut flows = false;
+        let mut kind = Kind::Values;
         let mut parts = arguments.iter();
         while let Some(flag) = parts.next() {
             let value = parts
@@ -41,10 +50,11 @@ impl Options {
                 }
                 "--out" => out = Some(PathBuf::from(value)),
                 "--kind" => {
-                    flows = match value.as_str() {
-                        "values" => false,
-                        "flows" => true,
-                        _ => return Err("--kind is `values` or `flows`".into()),
+                    kind = match value.as_str() {
+                        "values" => Kind::Values,
+                        "flows" => Kind::Flows,
+                        "shared" => Kind::Shared,
+                        _ => return Err("--kind is `values`, `flows`, or `shared`".into()),
                     };
                 }
                 _ => return Err(format!("unknown argument `{flag}`").into()),
@@ -54,7 +64,7 @@ impl Options {
             seed: seed.ok_or("random-programs needs --seed <n>")?,
             count: count.ok_or("random-programs needs --count <k>")?,
             out: out.ok_or("random-programs needs --out <folder>")?,
-            flows,
+            kind,
         })
     }
 }
@@ -77,10 +87,10 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
     let seed = options.seed.wrapping_add(number);
     let manifest = format!("[package]\nname = \"{name}\"\n");
     let package = out.join(&name);
-    let program = if options.flows {
-        flows::generate(seed)
-    } else {
-        program::generate(seed)
+    let program = match options.kind {
+        Kind::Values => program::generate(seed),
+        Kind::Flows => flows::generate(seed),
+        Kind::Shared => shared::generate(seed),
     };
     files::write_file(&package.join("asterion.toml"), &manifest)?;
     files::write_file(&package.join("src/main.ast"), &program)?;

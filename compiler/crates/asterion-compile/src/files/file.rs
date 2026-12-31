@@ -4,15 +4,49 @@ use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{AfterDeriving, Declaration, ItemTree, PackageId};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
 use asterion_syntax::ast::{AstNode, SourceFile};
-use asterion_syntax::{SyntaxElement, SyntaxError};
+use asterion_syntax::{Parse, SyntaxElement, SyntaxError};
 
 use crate::files::{Added, Excerpt, Origin, Parsed, Source, module_path};
 
-/// What the compiler reads as a file.
+/// What the compiler reads as a file, after parsing. That depends on nothing but the text, so several
+/// processors can read files at the same time.
 pub(crate) struct Read {
-    pub(crate) source: Source,
+    source: Source,
     /// What the text of the file does not have, if it is no whole file.
-    pub(crate) added: Option<Added>,
+    added: Option<Added>,
+    /// The text of an excerpt as it was written.
+    written: Option<String>,
+    syntax: Parse,
+}
+
+impl Read {
+    /// A whole file.
+    pub(crate) fn file(source: Source) -> Self {
+        Self {
+            syntax: asterion_syntax::parse(&source.text),
+            source,
+            added: None,
+            written: None,
+        }
+    }
+
+    /// Code that is not a whole file.
+    pub(crate) fn excerpt(excerpt: Excerpt) -> Self {
+        let Excerpt {
+            source,
+            code,
+            added,
+        } = excerpt;
+        Self {
+            syntax: asterion_syntax::parse(&code),
+            added: Some(added),
+            written: Some(source.text),
+            source: Source {
+                text: code,
+                ..source
+            },
+        }
+    }
 }
 
 /// A file after parsing.
@@ -36,59 +70,37 @@ pub(crate) struct File {
 }
 
 impl File {
-    /// Adds a file to `files` and parses it.
-    pub(crate) fn parse(
-        source: Source,
+    /// Adds a file to `files`.
+    pub(crate) fn new(
+        read: Read,
         package: PackageId,
         files: &mut SourceFiles,
         symbols: &SymbolTable,
         diagnostics: &mut Diagnostics,
     ) -> Result<Self, ErrorReported> {
-        let file = files.add(source.path.clone(), source.text.clone());
-        let read = Read {
-            source,
-            added: None,
-        };
-        Self::parse_added(read, package, file, symbols, diagnostics)
+        let text = read.written.as_ref().unwrap_or(&read.source.text);
+        let file = files.add(read.source.path.clone(), text.clone());
+        Self::added(read, package, file, symbols, diagnostics)
     }
 
-    /// Adds code that is not a whole file to `files` and parses it.
-    pub(crate) fn parse_excerpt(
-        excerpt: Excerpt,
-        package: PackageId,
-        files: &mut SourceFiles,
-        symbols: &SymbolTable,
-        diagnostics: &mut Diagnostics,
-    ) -> Result<Self, ErrorReported> {
-        let Excerpt {
-            source,
-            code,
-            added,
-        } = excerpt;
-        let file = files.add(source.path.clone(), source.text);
-        let read = Read {
-            source: Source {
-                text: code,
-                ..source
-            },
-            added: Some(added),
-        };
-        Self::parse_added(read, package, file, symbols, diagnostics)
-    }
-
-    /// Parses a file that has its number already.
-    pub(crate) fn parse_added(
-        Read { source, added }: Read,
+    /// A file that has its number already.
+    pub(crate) fn added(
+        read: Read,
         package: PackageId,
         file: FileId,
         symbols: &SymbolTable,
         diagnostics: &mut Diagnostics,
     ) -> Result<Self, ErrorReported> {
+        let Read {
+            source,
+            added,
+            syntax: parsed,
+            ..
+        } = read;
         let origin = source.origin;
         let shown = shown_path(&source.path, &source.module, origin);
         let folder = module_path::folder_of(&source.path.replace('\\', "/"), &source.module);
         let folder = folder.to_owned();
-        let parsed = asterion_syntax::parse(&source.text);
         let ends = source.text.match_indices('\n');
         let lines = ends.filter_map(|(at, _)| TextSize::try_from(at + 1).ok());
         let lines = lines.collect();

@@ -4,7 +4,9 @@ mod executable;
 mod launch;
 mod memory;
 mod mir;
+mod start_file;
 mod starts;
+mod steps;
 
 pub(crate) use executable::{Prepared, folder_of, prepared};
 pub(crate) use executable::{build, built, for_debugger, run, test, to_run};

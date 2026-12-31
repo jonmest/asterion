@@ -177,7 +177,7 @@ async fn go_on(
     if response.status() == StatusCode::SWITCHING_PROTOCOLS {
         let (work, came) = upgraded::carry(upgrade::on(&mut response), parts);
         response.extensions_mut().insert(Carried::new(came));
-        drop(reactor::tokio().spawn(work));
+        reactor::begin(work);
     }
     Ok(response)
 }
@@ -187,14 +187,14 @@ async fn go_on(
 fn drain(response: Response<Incoming>) {
     let leaving = response.extensions().get::<Leaving>().cloned();
     let body = Limited::new(response.into_body(), DRAINED);
-    drop(reactor::tokio().spawn(async move {
+    reactor::begin(async move {
         let is_whole = body.collect().await.is_ok();
         match leaving {
             Some(leaving) if is_whole => leaving.is_read(),
             Some(leaving) => leaving.leave(),
             None => {}
         }
-    }));
+    });
 }
 
 /// Where a call goes, with the settings of TLS read before the request waits, if it needs them: reading the
@@ -312,7 +312,7 @@ pub fn begin(call: u64) -> Pair {
         proxy: call.proxy,
         is_sent: Arc::default(),
     };
-    let sending = reactor::tokio().spawn(async move {
+    let sending = reactor::begin_for(async move {
         let answered = match parts {
             Some(parts) => go_on(asked, parts).await,
             None => exchange(asked, of_request).await,
@@ -325,7 +325,7 @@ pub fn begin(call: u64) -> Pair {
     let client = Client {
         failure,
         reply: Some(reply),
-        abort: sending.abort_handle(),
+        abort: sending.stopper(),
         limit,
         goes_on,
     };

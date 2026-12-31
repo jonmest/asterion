@@ -6,11 +6,13 @@ from `asterion-mir-lower` and gives one back that does the same, before `asterio
 
 ## How it works
 
-`simplify` goes through the functions, first those that others call (`src/order.rs`). For each one, two
-steps go round until nothing changes, or until a limit (`src/rounds.rs`):
+`simplify` goes through the functions, first those that others call (`src/order.rs`). Several processors share them:
+a function begins when all that it calls is done, and functions that call each other in a circle are done one after
+the other, in one group. For each function, two steps go round until nothing changes, or until a limit (`src/rounds.rs`):
 
 1. **`inline.rs`** puts the code of small functions in the place of their calls. The place of the code goes along
-   (`sites.rs`), so that a panic lists the same calls.
+   (`sites.rs`), so that a panic lists the same calls. A new place gets a number of its group at first, and its last
+   one at the end, so that no number depends on which processor was faster.
 2. The small passes in `src/passes/`, each of which gives the others something to do:
 
 | File | What it does |
@@ -33,10 +35,14 @@ share.
   change a variable outside of it, and a stream, a cache, or a cell gives something else each time.
 - No pass knows a function of the standard library or of the runtime library by its name, but for the lookups of
   handlers, which are a part of the language.
+- The result is the same with one processor and with many, also in the numbers of the places.
 - A program for a debugger does not come here, because it shows each variable.
 
 ## Heads-up when changing it
 
+- **What a function needs of others has to be in `order.rs`.** The code of a function that its text, or a static object
+  in it, does not lead to may be ready or not. A pass that looked at it would make the program depend on the
+  processors.
 - A local without counts (`Class::Number`) can hold an object: the handlers of a function, and the value of a stop,
   which passes its one reference on. `known.rs` says when an object can stand for one.
 - The limits (`SMALL` and `LARGE` in `inline.rs`, `ROUNDS` in `rounds.rs`, `PASSES` in `passes/run.rs`) keep the programs small and the
@@ -44,7 +50,8 @@ share.
 
 ## Tests
 
-`tests/it/` has small functions written by hand, with what is left of them, and the check of MIR after each. What whole
+`tests/it/` has small functions written by hand, with what is left of them, and the check of MIR after each.
+`cores.rs` there compares one processor with many. What whole
 programs make is counted in `asterion-cli/tests/it/counts/waste.rs`, together with programs where these steps must not happen.
 
 ```text

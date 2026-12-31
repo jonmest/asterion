@@ -25,8 +25,9 @@
 //!   The value that `Stopped` gives is in a local without counts: it holds the one reference of the result of a
 //!   `handle`, which the code passes on as it is, to `Unwind` or to the `Set` of the result of the `handle`.
 //! - A variable that can change and that a closure or a clause uses from outside lives in a cell, an object with
-//!   one field that its local owns like any other. Every call can change it, so nothing that is read from it is
-//!   borrowed across a call.
+//!   one field that its local owns like any other. Every call can change it, and so can code that has another
+//!   local with the same cell. So nothing that is read from any cell is borrowed across a call, and nothing is
+//!   lent to one: `a = sorted(a, fn(n) { a = a.push(0); n })` changes the cell while `sorted` still reads the array.
 //! - A call that never comes back ends the way, except into the `Stopped` right after it.
 //! - Inside `catch_panic`, a panic leaves the function with a stop signal (`panics.rs`): every value that can
 //!   panic is checked by a `Stopped`, whose `Unwind` lets go of everything, as any way out does.
@@ -34,10 +35,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use asterion_abi::RuntimeFunction;
 use asterion_mir::ends::{self, Ends, Panics};
 use asterion_mir::ownership;
 use asterion_mir::{Block, Function, LabelId, LocalId, Program, Statement, Value};
+use asterion_span::Cores;
 
 use crate::about::{self, About};
 use crate::live::Live;
@@ -51,15 +52,21 @@ const ROUNDS: usize = 8;
 
 /// Adds reference counts to every function of a program.
 #[must_use]
-pub fn add_counts(mut program: Program) -> Program {
+pub fn add_counts(program: Program, cores: Cores) -> Program {
+    add_counts_but(program, None, cores)
+}
+
+/// Adds reference counts, but for a mistake on purpose: the local at the position `borrowed` among all that need a
+/// reference of their own, because what they borrow from goes or changes, does not get one. A test shows so that the
+/// check of MIR finds each of them. Without a position, or if there are fewer, nothing is wrong.
+#[must_use]
+pub fn add_counts_but(mut program: Program, mut borrowed: Option<usize>, cores: Cores) -> Program {
     let panics = ends::panics(&program);
-    for function in &mut program.functions {
-        match panics {
-            Panics::EndProgram => {}
-            Panics::EndCatch => panics::add_exits(function, Deferred::LeftOut),
-            Panics::EndRequest => panics::add_exits(function, Deferred::Runs),
-        }
-    }
+    cores.each(&mut program.functions, |function| match panics {
+        Panics::EndProgram => {}
+        Panics::EndCatch => panics::add_exits(function, Deferred::LeftOut),
+        Panics::EndRequest => panics::add_exits(function, Deferred::Runs),
+    });
     kept::until_blocks_end(&mut program, panics);
     classes::of_arguments(&mut program);
     takes::find(&mut program);
@@ -70,8 +77,15 @@ pub fn add_counts(mut program: Program) -> Program {
         Shown::Never
     };
     let ends = Ends::of(&program);
-    for function in &mut program.functions {
-        add_to_function(function, &ends, shown);
+    if borrowed.is_some() {
+        // The mistake counts the locals of one function after the other.
+        for function in &mut program.functions {
+            add_to_function(function, &ends, shown, &mut borrowed);
+        }
+    } else {
+        cores.each(&mut program.functions, |function| {
+            add_to_function(function, &ends, shown, &mut None);
+        });
     }
     program
 }
@@ -83,8 +97,14 @@ enum Shown {
     AtTheEnd,
 }
 
-fn add_to_function(function: &mut Function, ends: &Ends, shown: Shown) {
+fn add_to_function(
+    function: &mut Function,
+    ends: &Ends,
+    shown: Shown,
+    borrowed: &mut Option<usize>,
+) {
     let mut about = About::of(function);
+    let mut left_out = None;
     let body = mem::take(&mut function.body);
     let mut round = 0;
     loop {
@@ -99,6 +119,7 @@ fn add_to_function(function: &mut Function, ends: &Ends, shown: Shown) {
         };
         let (Block(mut code), live) = counter.block(&body, Live::default());
         let mut conflicts = counter.conflicts;
+        conflicts.retain(|local| Some(*local) != left_out);
         if conflicts.is_empty() {
             let unused = function
                 .parameters
@@ -114,7 +135,14 @@ fn add_to_function(function: &mut Function, ends: &Ends, shown: Shown) {
             conflicts = about.borrowers();
         }
         for local in conflicts {
-            about.own(local);
+            match borrowed {
+                Some(0) => left_out = borrowed.take().map(|_| local),
+                Some(before) => {
+                    *before -= 1;
+                    about.own(local);
+                }
+                None => about.own(local),
+            }
         }
     }
 }
@@ -135,8 +163,8 @@ struct Checked {
 }
 
 /// The walk through one function, from its end to its start.
-struct Counter<'function> {
-    about: &'function About,
+pub(crate) struct Counter<'function> {
+    pub(crate) about: &'function About,
     /// The calls that never come back.
     ends: &'function Ends,
     shown: Shown,
@@ -144,7 +172,7 @@ struct Counter<'function> {
     /// What each loop needs at the start of its rounds, from the last time that it was walked.
     heads: BTreeMap<LabelId, Live>,
     /// The locals that borrow a value that goes or changes while they are needed.
-    conflicts: BTreeSet<LocalId>,
+    pub(crate) conflicts: BTreeSet<LocalId>,
     /// The value before the `Stopped` that was walked last.
     checked: Option<Checked>,
 }
@@ -259,15 +287,7 @@ impl Counter<'_> {
                 after.push(Statement::Dup(local));
             }
         }
-        if ownership::runs_code(value) {
-            self.changes_cells(live);
-        }
-        if let Value::Runtime(RuntimeFunction::EmptyPlace, arguments) = value {
-            self.changes_cells(live);
-            if let Some(object) = arguments.first() {
-                self.changes(*object, live);
-            }
-        }
+        self.runs(local, value, live);
         // After a call that never comes back, no code lets go of anything.
         let is_followed = comes_back || checked.is_some();
         let statement = Statement::Let(local, value.clone());
@@ -306,12 +326,7 @@ impl Counter<'_> {
         live: &mut Live,
     ) -> Counts {
         let taken = about::taken_by(statement);
-        let mut lent = output::read_by(statement);
-        for local in &taken {
-            if let Some(position) = lent.iter().position(|other| other == local) {
-                lent.remove(position);
-            }
-        }
+        let lent = output::lent_by(statement);
         let mut before = Vec::new();
         let mut moved = BTreeSet::new();
         for (position, local) in taken.iter().enumerate() {
@@ -348,30 +363,6 @@ impl Counter<'_> {
             before,
             after: last.into_iter().rev().map(Statement::Drop).collect(),
         }
-    }
-
-    /// Whether a local that is taken over still lends its value to others that are needed. Those then get a
-    /// reference of their own, so that it need not stay.
-    fn is_lent_on(&mut self, local: LocalId, lent: &[LocalId], live: &Live) -> bool {
-        let needs = |other: &LocalId| self.about.lenders(*other).any(|lender| lender == local);
-        let borrowers = live.read().chain(lent.iter().copied()).filter(needs);
-        let borrowers: Vec<LocalId> = borrowers.collect();
-        self.conflicts.extend(borrowers.iter().copied());
-        !borrowers.is_empty()
-    }
-
-    /// A local gets another value, or its object changes: what borrows from it has to be an owner.
-    fn changes(&mut self, local: LocalId, live: &Live) {
-        if live.lends(local) {
-            let needs = |other: &LocalId| self.about.lenders(*other).any(|lender| lender == local);
-            self.conflicts.extend(live.read().filter(needs));
-        }
-    }
-
-    /// Any cell can change.
-    fn changes_cells(&mut self, live: &Live) {
-        let from_cells = live.read().filter(|local| self.about.is_from_cell(*local));
-        self.conflicts.extend(from_cells);
     }
 
     /// The blocks of an `if` or a `switch`, each of which lets go of what only the others need.

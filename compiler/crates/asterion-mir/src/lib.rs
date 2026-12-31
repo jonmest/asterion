@@ -14,7 +14,7 @@ mod shared;
 mod tree;
 mod values;
 
-pub use homes::{Homes, Stay};
+pub use homes::{Homes, Stay, Stays};
 pub use shared::Shared;
 pub use tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, Holds, LabelId, Local, LocalId,
