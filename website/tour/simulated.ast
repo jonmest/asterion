@@ -14,7 +14,7 @@ fn remind(days: i32) -> i32 does Async, Console {
 
 fn main() {
   let start = Clock.elapsed()
-  let sent = async.simulate { remind(5) }
+  let sent = async.simulated { remind(5) }
   let took = Clock.elapsed() - start
   print_line("${sent} reminders in ${took}")
 }

@@ -23,7 +23,7 @@ pub fn loans(search: Search) -> Response does Database, Fail[DatabaseError] {
 
 fn main() {
   with log.to_standard_error
-  with postgres.connect(Env.variable("DATABASE_URL").ok_or("set DATABASE_URL")?)?
+  with postgres.database(Env.variable("DATABASE_URL").ok_or("set DATABASE_URL")?)?
   let routes = [
     Route.get("/loans", fn(_) loans(All)?),
     Route.get("/loans/late", fn(_) loans(Late)?),

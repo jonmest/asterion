@@ -156,7 +156,7 @@ export const chapters = [
       <p>Functions such as <code>map</code> take on the effects of the function passed to them. Here, a single <code>map</code> works with <span data-find=".map(double)"><code>double</code></span>, which only calculates, and <span data-find=".map(i32.parse)"><code>i32.parse</code></span>, which can fail.</p>
       <p>The same method also accepts <span data-find=".map(fetch)"><code>fetch</code></span>, which performs the <code>Async</code> effect and sleeps before returning. That call waits for each item in turn; <code>async.map</code> can wait for several at the same time.</p>`,
     tries: [
-      { label: "Run all three fetches at once", from: "[1, 2, 3].map(fetch)", to: "async.map([1, 2, 3], at_once: 3, change: fetch)", gives: "[2, 4, 6]\nOk([1, 2])" },
+      { label: "Run all three fetches at once", from: "[1, 2, 3].map(fetch)", to: "async.map([1, 2, 3], parallel: 3, change: fetch)", gives: "[2, 4, 6]\nOk([1, 2])" },
     ],
   },
   {
@@ -175,13 +175,13 @@ export const chapters = [
     title: "Testing with simulated time",
     text: `
       <p>A test supplies its own handlers for the effects a program uses, for time just as for a database. Because sleeping is an operation of the <code>Async</code> effect, a handler can replace wall-clock waiting with virtual time.</p>
-      <p>Inside <span data-find="async.simulate"><code>async.simulate</code></span>, calls to <span data-find="Async.sleep"><code>Async.sleep</code></span> advance a simulated clock immediately, so five days of daily reminders finish in milliseconds. The simulator schedules concurrent tasks in a deterministic order, so tests of timeouts and retries produce identical results on every run.</p>`,
+      <p>Inside <span data-find="async.simulated"><code>async.simulated</code></span>, calls to <span data-find="Async.sleep"><code>Async.sleep</code></span> advance a simulated clock immediately, so five days of daily reminders finish in milliseconds. The simulator schedules concurrent tasks in a deterministic order, so tests of timeouts and retries produce identical results on every run.</p>`,
     tries: [
       { label: "Simulate 365 days of reminders", from: "remind(5)", to: "remind(365)", gives: "365 reminders in" },
       {
         label: "Add a 60-hour timeout",
-        from: "async.simulate { remind(5) }",
-        to: "async.simulate { async.timeout(Duration.hours(60)) { remind(5) } }.unwrap_or(0)",
+        from: "async.simulated { remind(5) }",
+        to: "async.simulated { async.timeout(Duration.hours(60)) { remind(5) } }.unwrap_or(0)",
         gives: "day 2: please return the book\n0 reminders",
       },
     ],

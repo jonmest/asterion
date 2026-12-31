@@ -50,7 +50,7 @@ const notes = [
     title: "Supplying an effect handler",
     text: "The <code>with</code> clause supplies a handler for the <code>Database</code> effect for the rest of the block. Because <code>loans</code> does not name PostgreSQL, the test below uses <code>with sqlite.in_memory</code> in the same place and calls <code>loans</code> unchanged, without a server.",
     sample: tested,
-    find: ["with postgres.connect("],
+    find: ["with postgres.database("],
     more: ["#effects", "Effects and handlers"],
   },
   {
