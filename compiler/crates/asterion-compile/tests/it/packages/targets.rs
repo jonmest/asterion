@@ -88,7 +88,7 @@ fn a_page_that_starts_a_server_has_an_error_at_the_call() {
     assert_eq!(
         problems(package(&[Browser], &[], &[("main", served)])),
         [
-            "main.ast:6 error[PKG-03] `http.serve` needs `HttpServer`, which the browser does not have, and this program is for the browser"
+            "main.ast:6 error[PKG-03] this program is built for the browser, which has no `HttpServer`, and `http.serve` needs it"
         ]
     );
     assert_eq!(
@@ -290,15 +290,15 @@ fn a_main_that_needs_what_one_of_its_targets_does_not_have_names_the_call_and_th
     let report = diagnostic.report();
     assert_eq!(
         report.message(),
-        "`shared.told` needs `HttpStream`, which the browser does not have, and this program is for native \
-         programs and the browser"
+        "this program is also built for the browser, which has no `HttpStream`, and `shared.told` needs it"
     );
     assert_eq!(
-        report.notes().first().map(String::as_str),
-        Some(
-            "call `shared.told` from a program that is only for native programs, or put a handler of \
-             `HttpStream` around it"
-        )
+        report.notes(),
+        [
+            "if it is only a native program, write `targets = [\"native\"]` under `[package]` in its \
+             `asterion.toml`",
+            "otherwise put a handler of `HttpStream` around `shared.told`"
+        ]
     );
 }
 

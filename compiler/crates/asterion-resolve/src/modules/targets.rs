@@ -112,18 +112,14 @@ impl TargetDenial {
                 list(&self.needed)
             );
         };
-        let needed = self.needed.iter().copied();
-        let missing: Vec<_> = needed.filter(|target| !self.has.contains(target)).collect();
-        let have = if missing == [PackageTarget::Browser] {
-            "does not have"
-        } else {
-            "do not have"
+        let also = if self.needed.len() > 1 { " also" } else { "" };
+        let place = match self.has.as_slice() {
+            [PackageTarget::Browser] => "as a native program",
+            _ => "for the browser",
         };
         format!(
-            "`{called}` needs {}, which {} {have}, and this program is for {}",
-            self.what,
-            list(&missing),
-            list(&self.needed)
+            "this program is{also} built {place}, which has no {}, and `{called}` needs it",
+            self.what
         )
     }
 
@@ -131,14 +127,6 @@ impl TargetDenial {
     #[must_use]
     pub fn report(&self, place: Location) -> Report {
         let report = Report::new(SpecRule::PKG_03, place, self.message());
-        let report = match &self.called {
-            None => report,
-            Some(called) => report.note(format!(
-                "call `{called}` from a program that is only for {}, or put a handler of {} around it",
-                list(&self.has),
-                self.what
-            )),
-        };
         let [only] = self.has.as_slice() else {
             return report;
         };
@@ -158,6 +146,21 @@ impl TargetDenial {
                                            unless `--target browser` is there"
                     .to_owned(),
             });
+        }
+        if let Some(called) = &self.called {
+            let kind = match only {
+                PackageTarget::Native => "a native program",
+                PackageTarget::Browser => "a page",
+            };
+            return report
+                .note(format!(
+                    "if it is only {kind}, write `targets = [\"{target}\"]` under `[package]` in its \
+                     `asterion.toml`"
+                ))
+                .note(format!(
+                    "otherwise put a handler of {} around `{called}`",
+                    self.what
+                ));
         }
         let report = report.note(format!(
             "if this package is only for {}, write `targets = [\"{target}\"]` under `[package]` in \
