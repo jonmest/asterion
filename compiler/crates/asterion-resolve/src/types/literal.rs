@@ -42,9 +42,12 @@ impl NeedsType {
             Self::TooLarge(text, wider) => {
                 let write = match wider {
                     Some(ty) => format!("write `let {name}: {} = ...`", ty.name()),
-                    None => "no integer type holds it".to_owned(),
+                    None => "no type for whole numbers is that large".to_owned(),
                 };
-                format!("{start}, because `{text}` does not fit `i32`: {write}")
+                format!(
+                    "{start}, because `{text}` is too large for `i32`, which ends at 2147483647: \
+                     {write}"
+                )
             }
         }
     }

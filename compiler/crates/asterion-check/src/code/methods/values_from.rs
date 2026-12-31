@@ -92,8 +92,8 @@ impl Checker<'_, '_> {
             | Ty::Effect(..)
             | Ty::Shared(_)
             | Ty::Variable(_) => {
-                let message =
-                    "`from` says which trait makes each value of an array, and this is none";
+                let message = "`from` can be used only at a parameter that is an array, as in \
+                               `values: Array[SqlPart] from ToSql`";
                 self.fail(SpecRule::EXP_29, from.node, message);
                 return;
             }

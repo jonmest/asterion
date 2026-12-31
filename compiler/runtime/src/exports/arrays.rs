@@ -15,6 +15,10 @@ pub(crate) extern "C" fn ast_array_new(length: u64, objects: u64) -> u64 {
     objects::new_array(length, kind)
 }
 
+pub(crate) extern "C" fn ast_array_with_room(count: u64) -> u64 {
+    arrays::empty(count)
+}
+
 pub(crate) extern "C" fn ast_array_from_list(list: u64, link: u64, objects: u64) -> u64 {
     lists::to_array(list, link, objects)
 }

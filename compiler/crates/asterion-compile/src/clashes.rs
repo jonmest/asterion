@@ -69,8 +69,8 @@ pub(crate) fn of_files(project: &Project<'_>) -> Option<Diagnostics> {
         );
         let report = Report::new(SpecRule::MOD_01, place, message);
         diagnostics.error(report.note(
-            "a file `lib.ast` is the module of its folder: move what the other file has into it, \
-             or give one of the two another name",
+            "`lib.ast` in a folder has the name of that folder as its module: join the two files, \
+             or rename one of them",
         ));
     }
     let has_problems = diagnostics.iter().next().is_some();

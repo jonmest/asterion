@@ -6,8 +6,8 @@ type A = B
 type B = A
 type C = A
 fn f(x: A) -> C { x }
-=> main:1 error[TYP-13] `B`: the alias `A` stands for itself
-=> main:2 error[TYP-13] `A`: the alias `B` stands for itself
+=> main:1 error[TYP-13] `B`: the alias `A` is declared with itself: write another type after the `=`
+=> main:2 error[TYP-13] `A`: the alias `B` is declared with itself: write another type after the `=`
 
 fn f(x: Option) -> Option[i32, i32] { x }
 type P = { x: Result[i32] }
@@ -20,26 +20,26 @@ fn g(x: P[i32]) -> Same { x }
 => main:4 error[TYP-14] `Same`: `Same` needs a type argument, as in `Same[i32]`
 
 type Nested[T] = | End | More(T, Nested[(T, T)])
-=> main:1 error[TYP-32] `Nested[(T, T)]`: `Nested` needs itself with a larger type each time, so it would need endlessly many types
+=> main:1 error[TYP-32] `Nested[(T, T)]`: `Nested` uses itself with a larger type each time, which would never end; use the same type each time
 
 type Left[T] = | End | Next(Right[Option[T]])
 type Right[T] = | Stop | Back(Left[T])
 type Fine[A, B] = | Nothing | Swapped(Fine[B, A], Fine[Option[i32], A])
-=> main:1 error[TYP-32] `Right[Option[T]]`: `Left` needs `Right` with a larger type each time, so it would need endlessly many types
+=> main:1 error[TYP-32] `Right[Option[T]]`: `Left` uses `Right` with a larger type each time, which would never end; use the same type each time
 
 fn depth[T](x: T, n: i32) -> i32 { if n == 0 { 0 } else { depth(Some(x), n - 1) } }
 fn even[T](x: T, n: i32) -> Bool { if n == 0 { true } else { odd(x, n - 1) } }
 fn odd[T](x: T, n: i32) -> Bool { if n == 0 { false } else { even(x, n - 1) } }
-=> main:1 error[TYP-32] `depth`: `depth` needs itself with a larger type each time, so it would need endlessly many types
+=> main:1 error[TYP-32] `depth`: `depth` uses itself with a larger type each time, which would never end; use the same type each time
 
 let a: i32 = b + 1
 let b: i32 = a + 1
 let uses: i32 = a
 let own: i32 = own
-=> main:1 error[PRG-04] `b`: `a` needs its own value [line 1: `a` uses `b`] [line 2: `b` uses `a`]
-=> main:4 error[PRG-04] `own`: `own` needs its own value
+=> main:1 error[PRG-04] `b`: the value of `a` cannot be calculated, because it needs itself [line 1: `a` uses `b`] [line 2: `b` uses `a`]
+=> main:4 error[PRG-04] `own`: the value of `own` cannot be calculated, because it needs itself
 
 let start: i32 = first(1)
 fn first(x: i32) -> i32 { if x > 5 { x } else { second(x) } }
 fn second(x: i32) -> i32 { first(x + start) }
-=> main:1 error[PRG-04] `first`: `start` needs its own value [line 1: `start` uses `first`] [line 2: `first` uses `second`] [line 3: `second` uses `start`]
+=> main:1 error[PRG-04] `first`: the value of `start` cannot be calculated, because it needs itself [line 1: `start` uses `first`] [line 2: `first` uses `second`] [line 3: `second` uses `start`]

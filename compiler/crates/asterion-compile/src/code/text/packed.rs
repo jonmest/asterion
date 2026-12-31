@@ -45,7 +45,8 @@ impl PackedError {
             ),
             Self::LinkOutside => {
                 format!(
-                    "`{path}` is a link that leads out of the folder of the modules, or has one in it"
+                    "`{path}` is a link to a file outside of the folder of the modules, or \
+                     contains such a link: copy the file into the folder"
                 )
             }
             Self::NotText => {
@@ -99,9 +100,9 @@ pub(crate) fn contents(code: &Code<'_, '_>, diagnostics: &mut Diagnostics) -> Co
         let [argument] = &arguments[..] else { continue };
         let path = &code.body.expressions[argument.value];
         let Expr::Literal(Literal::String(text)) = path.content else {
-            let message = "the path of an embedded file is written out, as in \
-                           `embed.text(\"schema.sql\")`, because it is read when the program is \
-                           built";
+            let message = "write the path of the file as a text in quotes, as in \
+                           `embed.text(\"schema.sql\")`, because the file is read when the program \
+                           is built";
             report(path.node, message.to_owned());
             continue;
         };
@@ -116,7 +117,7 @@ pub(crate) fn contents(code: &Code<'_, '_>, diagnostics: &mut Diagnostics) -> Co
     for (id, expr) in code.body.expressions.iter() {
         if form_of(code, id).is_some() && !called.contains(&id) {
             let message = format!(
-                "a function of `{}` can only be called with the path of a file",
+                "a function of `{}` can only be called directly, with the path of a file in quotes",
                 paths::EMBED
             );
             report(expr.node, message);

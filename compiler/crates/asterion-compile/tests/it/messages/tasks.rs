@@ -81,25 +81,25 @@ fn a_task_under_a_handler_that_goes_on_is_an_error() {
     for code in mistakes {
         compare(
             &format!("pub fn f() -> Unit does Async {{ let _ = {code} }}\n"),
-            &["1 a task uses `Ask` here"],
+            &["1 a task cannot use `Ask` here"],
         );
     }
     compare(
         "pub fn f() -> Unit does Async {\n  let body = fn() in_a_task()\n  let _ = later(body)\n}\n",
-        &["2 a task uses `Ask` here"],
+        &["2 a task cannot use `Ask` here"],
     );
     // The first of the handlers is the one that counts.
     compare(
         "pub fn f() -> Unit does Async { let _ = now { later { in_a_task() } } }\n",
-        &["1 a task uses `Ask` here"],
+        &["1 a task cannot use `Ask` here"],
     );
     compare(
         "pub fn f[G: Go](g: local G) -> Unit does Async { let _ = later { g.go() } }\n",
-        &["1 a task uses `Ask` here"],
+        &["1 a task cannot use `Ask` here"],
     );
     compare(
         "pub fn f(job: Job[Ask]) -> Unit does Async { let _ = later { (job.run)() } }\n",
-        &["1 a task uses `Ask` here"],
+        &["1 a task cannot use `Ask` here"],
     );
 }
 
@@ -111,7 +111,10 @@ fn a_handle_in_the_same_function_and_one_in_a_test_are_named() {
            handle in_a_task() {\n    \
              Ask.ask(n) => { let all = resume(n); all + 1 }\n  }\n}\n\n\
          test \"a\" {\n  with async.simulated\n  let _ = later { in_a_task() }\n}\n",
-        &["2 a task uses `Ask` here", "9 a task uses `Ask` here"],
+        &[
+            "2 a task cannot use `Ask` here",
+            "9 a task cannot use `Ask` here",
+        ],
     );
 }
 
@@ -147,7 +150,7 @@ fn whoever_only_waits_or_runs_the_tasks_itself_can_use_the_handler() {
     compare(
         "pub fn f[T](body: fn() -> T does (Ask, Async)) -> Unit does Async { let _ = later(body) }\n\n\
          pub fn g() -> Unit does Async { f(in_a_task) }\n",
-        &["3 a task uses `Ask` here"],
+        &["3 a task cannot use `Ask` here"],
     );
 }
 
@@ -169,7 +172,7 @@ fn a_long_chain_of_functions_is_followed_to_its_end() {
         .unwrap();
     }
     asking += "fn ask100() -> i32 does (Ask, Async) { in_a_task() }\n";
-    compare(&asking, &["1 a task uses `Ask` here"]);
+    compare(&asking, &["1 a task cannot use `Ask` here"]);
 
     noting += "fn noted100[T, E](note: fn(i32) -> Unit does E, body: fn() -> T does (Ask, E)) -> T does E { \
                noted(note, body) }\n";
@@ -192,7 +195,7 @@ fn closures_that_use_each_other_twice_are_looked_at_once() {
         writeln!(code, "  let call{number} = fn() {twice} + call{before}()").unwrap();
     }
     code += "  let _ = later { async.both(call39, call39) }\n}\n";
-    compare(&code, &["42 a task uses `Ask` here"]);
+    compare(&code, &["42 a task cannot use `Ask` here"]);
 }
 
 /// Functions that call one argument in a clause, and another one under its `handle`.
@@ -291,24 +294,22 @@ fn a_call_whose_functions_share_a_variable_while_tasks_run_is_an_error() {
         ),
     ] {
         let said = said_about_sharing(code);
-        let wanted = format!("1 the functions that `{function}` gets here share `sum`");
+        let wanted = format!("1 two functions that `{function}` gets here use `sum`");
         let [one] = &said[..] else {
             panic!("{code}: {said:?}")
         };
         assert!(one.starts_with(&wanted), "{code}: {said:?}");
     }
     let said = said_about_sharing("  twice(note)");
-    let wanted =
-        "1 this function shares `sum`, and `twice` can call it for a task while another call";
+    let wanted = "1 this function uses `sum`, and `twice` can run it in several tasks";
     assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
     // Nobody knows what this does with two functions.
     let said =
         said_about_sharing("  let way = a_way(); (way.run)(note, fn() { tasks(); sum = 3 })");
-    let wanted = "1 the functions that this call passes share `sum`";
+    let wanted = "1 two functions that this call passes use `sum`";
     assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
     let said = said_about_sharing("  let once = Once { run: twice }; (once.run)(note)");
-    let wanted =
-        "1 `twice` calls the function that it gets for a task while another call of it runs";
+    let wanted = "1 `twice` runs the function that it gets in several tasks at once";
     assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
 }
 

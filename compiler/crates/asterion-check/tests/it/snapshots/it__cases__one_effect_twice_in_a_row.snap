@@ -14,7 +14,7 @@ fn c() -> i32 { one.go() }
 fn d() -> Option[i32] { out(one) }
 fn e() -> Array[fn() -> Unit does (Fail[i32], Fail[String])] { make() }
 fn f() -> Array[fn() -> Unit does Fail[i32]] { make() }
-=> main:2 warning[EFF-03] `fn() -> Unit does (Fail[A], Fail[B])`: `fn() -> Unit does (Fail[A], Fail[B])` has one effect several times, and nothing says which of them is which: a type that has them with different type arguments cannot use this implementation
-=> main:7 error[EFF-03] `both.go()`: this type has one effect several times, and it is not clear which of them is which one in the implementation of the trait
-=> main:8 error[EFF-03] `out`: this type has one effect several times, and it is not clear which of them is which one in the implementation of the trait
-=> main:11 error[EFF-03] `make()`: this is `Array[fn() -> Unit does (Fail[_], Fail[_])]`, and it is not clear which of its effects is which one in `Array[fn() -> Unit does (Fail[i32], Fail[String])]`
+=> main:2 warning[EFF-03] `fn() -> Unit does (Fail[A], Fail[B])`: `fn() -> Unit does (Fail[A], Fail[B])` has the same effect several times, so this implementation cannot be used for a type in which their type arguments differ
+=> main:7 error[EFF-03] `both.go()`: this type has the same effect several times, so the implementation of the trait cannot be used for it; write the effect once
+=> main:8 error[EFF-03] `out`: this type has the same effect several times, so the implementation of the trait cannot be used for it; write the effect once
+=> main:11 error[EFF-03] `make()`: this should be `Array[fn() -> Unit does (Fail[i32], Fail[String])]`, but is `Array[fn() -> Unit does (Fail[_], Fail[_])]`, which has the same effect several times

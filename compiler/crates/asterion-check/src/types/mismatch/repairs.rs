@@ -152,7 +152,7 @@ impl Checker<'_, '_> {
         }
         let names: Vec<_> = traits.iter().map(|of| self.text(of.name)).collect();
         let title = format!(
-            "ask for `{}: {}`",
+            "add the bound `{}: {}`",
             self.text(generic.name),
             names.join(" + ")
         );

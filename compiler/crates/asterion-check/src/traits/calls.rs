@@ -96,7 +96,10 @@ impl Checker<'_, '_> {
             traits.join(", ")
         );
         let report = Report::new(rule_of(form), self.place(node), message);
-        let advice = format!("say which one is meant, as in {}", calls.join(" or "));
+        let advice = format!(
+            "write the trait before the function, as in {}",
+            calls.join(" or ")
+        );
         let error = self.report(report.note(advice));
         Some(Err(self.poison(error)))
     }
@@ -208,7 +211,7 @@ impl Checker<'_, '_> {
             });
             return match own.or(others.first()) {
                 Some(of) => report.note(format!(
-                    "the function `{}` has no `self`, so it is called on a type",
+                    "the function `{}` has no `self`, so call it on the type and not on a value",
                     self.text(of.name) + "." + &self.text(name)
                 )),
                 None => report,
@@ -320,7 +323,7 @@ impl Checker<'_, '_> {
         node: NodeId,
     ) -> Result<Callable, TyId> {
         if functions::is_row(self.item, self.signature, of, &self.context) {
-            let message = "this type parameter stands for effects, so it cannot be a type";
+            let message = "this type parameter is for effects, so it cannot be used as a type";
             let error = self.report(Report::new(SpecRule::EFF_38, self.place(node), message));
             return Err(self.poison(error));
         }
@@ -398,7 +401,10 @@ impl Checker<'_, '_> {
 /// Says that a trait is not the one that has its name here.
 pub(crate) fn hidden(context: &Context<'_>, of: ItemId) -> String {
     let of = context.text(of.name);
-    format!("something else is called `{of}` in this module, and it hides the trait that is meant")
+    format!(
+        "this function needs the trait `{of}`, but something else in this module is called `{of}`; \
+         give that another name"
+    )
 }
 
 /// The declaration in which a type parameter is used.
@@ -428,7 +434,7 @@ pub(crate) fn how_to_ask_for(
     // The first type parameter in a trait is `Self` (TYP-36).
     if let Some(declared) = around.filter(|_| parameter.position() == 0) {
         let (name, of) = (context.text(declared.name), context.text(first.name));
-        return format!("to ask for this in all implementations, write `trait {name}: {of}`");
+        return format!("to require this of all implementations, write `trait {name}: {of}`");
     }
     let names: Vec<_> = ofs.iter().map(|of| context.text(of.name)).collect();
     let of = names.join(" + ");

@@ -71,10 +71,15 @@ pub fn native_freed(object: u64) {
 fn not_installed(message: &[u8]) -> ! {
     write_all(b"panic: ");
     write_all(message);
-    write_all(
+    end(
         b"\nthe upward calls of the runtime library are not installed: the start program, and a \
           test that needs them, calls `upward::install` first\n",
-    );
+    )
+}
+
+/// Writes a message, and ends the process. It only writes, so a signal handler may call it, and so may the allocator.
+pub(crate) fn end(message: &[u8]) -> ! {
+    write_all(message);
     // SAFETY: `_exit` ends the process at once and is safe in a signal handler.
     unsafe { libc::_exit(101) }
 }

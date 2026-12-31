@@ -3278,6 +3278,29 @@ fn routes[E](
   links: FolderLinks,
   most_bytes: usize = 16777216,
 ) -> Array[Route[(Storage, Clock, HttpStream, E)]]
+
+/// Answers a request for the address of the links, for a service that is a function. A link that this program did not make,
+/// or whose time is over, gets the status 403, as from a server.
+///
+/// ```ml
+/// import std/cloud/storage (FolderLinks, Storage, StorageError)
+/// import std/net/http (HttpStream, Refusal, Request, Response)
+/// import std/time (Clock)
+///
+/// fn answer(
+///   request: Request,
+///   links: FolderLinks,
+/// ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
+///   match request.path() {
+///     "/files" => links.answer(request)?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+fn answer(
+  links: FolderLinks,
+  request: Request,
+) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError]
 ```
 
 ### Functions of `StoredObject`
@@ -9261,6 +9284,11 @@ fn redirect(location: String, status: u16 = 303) -> Response
 /// An answer with a text. Use `refuse` to say why a request is refused.
 fn text(text: String, status: u16 = 200) -> Response
 
+/// Runs `body`, and makes the answer of a refusal, for a function that looks at every answer, such as a log of your own.
+///
+/// Also known as `recover`, `catch`.
+fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E
+
 /// A refusal, as in `orders.find(id).ok_or(http.refusal(404, "there is no such order"))?`.
 fn refusal(status: u16, message: String) -> Refusal
 
@@ -9268,6 +9296,29 @@ fn refusal(status: u16, message: String) -> Refusal
 ///
 /// Also known as `abort`, `error`, `throw`.
 fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
+
+/// Refuses a request with 404: there is nothing at its address.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response)
+///
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()) {
+///     (Get, "/hours") => http.text("from 8 to 18")
+///     (_, "/hours") => http.only(request, [Get])
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `fallback`.
+fn not_found() -> Never does Fail[Refusal]
+
+/// The answer to a request whose address has only these `methods`: 405, or 204 for `Options`, which asks for them. Both have
+/// the header `allow`. It comes after the arms for the methods that are there. Panics if `methods` is empty.
+///
+/// Also known as `method_not_allowed`, `allow`.
+fn only(request: Request, methods: Array[Method]) -> Response
 
 /// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
 ///
@@ -9351,6 +9402,24 @@ pub effect HttpServer {
 ```
 
 ```ml
+/// The answer that a service is alive: 200, which no cache keeps. What does not give it is started again.
+///
+/// ```ml
+/// import std/database (Database, sql)
+/// import std/net/http (Refusal, Request, Response)
+///
+/// fn answer(request: Request) -> Response does Database, Fail[Refusal] {
+///   match (request.method, request.path()) {
+///     (Get, "/health/live") => http.alive()
+///     (Get, "/health/ready") => http.ready { let _ = database.execute(sql"select 1")? }?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `liveness`, `healthz`, `livez`.
+fn alive() -> Response
+
 /// The routes `/health/live`, which answers 200 as long as the service answers at all, and `/health/ready`, which
 /// answers 200 if `check` returns, and 503 if it fails. What is not alive is started again, and what is not ready gets
 /// no requests until it is. So `check` asks for what the requests need, such as the database, and not for what the
@@ -9369,6 +9438,15 @@ pub effect HttpServer {
 ///
 /// Also known as `liveness`, `readiness`, `healthz`, `probe`.
 fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]]
+
+/// The answer whether a service is ready for requests: 200 if `check` returns, and 503 if it fails. No cache keeps it, and
+/// only the log says why it failed. `check` asks for what the requests need, such as the database, and not for what the
+/// service can do without.
+///
+/// Also known as `readiness`, `readyz`, `probe`.
+fn ready[X: Display, E](
+  check: fn() -> Unit does (Fail[X], E),
+) -> Response does Fail[Refusal], E
 
 /// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
 /// routes with `HttpStream`, `with http.without_server` comes before it. Panics if two routes answer the same
@@ -10382,6 +10460,33 @@ Works only in native programs.
 ///
 /// Also known as `serve_dir`, `public`, `file_server`.
 fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)]
+
+/// Answers with the file of `folder` that `steps` name, in the same way as `files`, or refuses with 404. No step, and a path
+/// of the request that ends with `/`, mean the file `index.html` there. Other methods than `Get` and `Head` get 405.
+///
+/// Panics for an empty `folder`, as from a variable that is not set: `.` is the current one.
+///
+/// ```ml
+/// import std/net/http (HttpStream, Refusal, Request, Response)
+/// import std/net/http/static
+/// import std/system/files (FileError, Files)
+///
+/// fn answer(
+///   request: Request,
+/// ) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+///   match request.path() {
+///     "/logo" => static.file(request, "public", ["pictures", "logo.svg"])?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `serve_file`, `send_file`.
+fn file(
+  request: Request,
+  folder: String,
+  steps: Array[String],
+) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError]
 ```
 
 ## `std/net/http/upload`
@@ -11100,11 +11205,11 @@ import std/net/remote (Api, CallProblem)
 
 effect Notes { fn add(text: String) -> u32 does Fail[CallProblem] }
 
-let api: Api = remote.api("/api/notes", version: "1")
+fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 /// `Notes`, answered by the service at `address`: `with notes_api.at("https://notes.example.com")` in a `main`.
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
-  let service = remote.service(api, address)
+  let service = remote.service(api(), address)
   handle body() {
     Notes.add(text) => resume(service.call("add").argument("text", text).send())
   }
@@ -11112,7 +11217,7 @@ fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E 
 
 /// The answer to a request that calls `Notes`: `Route.all(notes_api.answer)` in a service.
 fn answer(request: Request) -> Response does Notes {
-  with call = remote.answer(api, request)
+  with call = remote.answer(api(), request)
   match call.operation() {
     "add" => call.reply(Notes.add(call.argument("text")?))
     _ => call.unknown()
@@ -16182,6 +16287,15 @@ fn check(
 /// Also known as `user_info`, `me`.
 fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError]
 
+/// Answers the browser that comes back from the provider with `body`, which gets the person, or why there is none. It is for
+/// the path of the address that `SignIn.new` has, and for the method that the provider uses: `Post` for Apple, and `Get` for
+/// all others. Another method gets 405.
+fn finish[E](
+  sign_in: SignIn,
+  request: Request,
+  body: fn(Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], E),
+) -> Response does OAuth, Clock, Random, E
+
 /// What the browser of somebody gets for a failed sign-in: 502 if nobody can sign in at the moment, and otherwise 403, or
 /// 400 for `NotStarted`. Nothing in it is from the provider: what went wrong is for the log of the service, as
 /// `Refusal.with_cause` says.
@@ -16214,6 +16328,38 @@ fn sign_out(
   id: Option[Secret[String]],
   to: String,
 ) -> Response does OAuth, Fail[OAuthError]
+
+/// Sends the browser to the provider, from where it comes back to the address of the sign-in, which `finish` answers. Where
+/// the person wanted to go is `to` in the query of the request, as in a link to `/sign-in/google?to=/orders`.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response)
+/// import std/system/random (Random)
+/// import std/time (Clock)
+/// import std/web/oauth (OAuth)
+/// import std/web/oauth/sign_in (SignIn)
+/// import std/web/sessions (Session)
+///
+/// fn answer(
+///   request: Request,
+///   google: SignIn,
+/// ) -> Response does OAuth, Clock, Random, Session[Unit], Fail[Refusal] {
+///   match request.path() {
+///     "/sign-in" => sign_in.start(google, request).map_err(sign_in.refusal)?
+///     "/sign-in/back" => {
+///       with found = sign_in.finish(google, request)
+///       let found = found.map_err(sign_in.refusal)?
+///       Session.start(found.person.key())
+///       http.redirect(found.to)
+///     }
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+fn start(
+  sign_in: SignIn,
+  request: Request,
+) -> Response does OAuth, Clock, Random, Fail[OAuthError]
 ```
 
 ## `std/web/oauth/tokens`

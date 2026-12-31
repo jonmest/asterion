@@ -66,15 +66,15 @@ impl Checker<'_, '_> {
         for (id, item, node) in uses {
             let place = self.place(node);
             let report = if self.context.is_echo(item) {
-                let message =
-                    "`echo` is for finding a mistake, and has to go before the program is built";
+                let message = "`echo` is only for finding a mistake: remove it before you run \
+                               `asterion build`";
                 Report::new(SpecRule::PRG_77, place, message)
             } else if self.context.is_todo(item) {
                 let todo = self.todos.iter().find(|todo| todo.function == id);
                 let needed = todo.and_then(|todo| self.needed_type(todo));
                 let needed = needed.map_or(String::new(), |ty| format!(" and should be `{ty}`"));
                 let message =
-                    format!("this still has to be written{needed}, and the program stops here");
+                    format!("this code is not written yet{needed}, and the program stops here");
                 let report = Report::new(SpecRule::PRG_77, place, message);
                 match todo {
                     Some(todo) => self.with_what_is_there(report, todo),

@@ -44,8 +44,8 @@ impl Lowering<'_> {
             if one.takes == Ok(Takes::AllOthers) && position + 1 < variants.len() {
                 one.takes = Err(self.wrong_other_names(
                     variant,
-                    "a variant with `as _` takes every name that the others do not have, so there \
-                     is only one, and it is the last variant",
+                    "`as _` means every name that no other variant has, so only the last variant \
+                     can have it",
                 ));
             }
             lowered.push(one);
@@ -92,10 +92,11 @@ impl Lowering<'_> {
             return Err(*error);
         }
         let problem = if variant.outside().is_some() {
-            "a variant with `as _` takes every name that the others do not have, so it has no name \
-             of its own; leave one of the two out"
+            "`as _` means every name that no other variant has, so this variant cannot have a name \
+             of its own as well; leave one of the two out"
         } else if inside.is_some_and(|ty| ty != Some(&TypeRef::Primitive(Primitive::String))) {
-            "a variant with `as _` holds nothing, or the name that came, as in `Other(String) as _`"
+            "a variant with `as _` has no fields, or only a `String` for the name that was read, \
+             as in `Other(String) as _`"
         } else {
             return Ok(Takes::AllOthers);
         };

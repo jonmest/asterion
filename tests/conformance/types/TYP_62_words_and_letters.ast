@@ -29,3 +29,13 @@ test "capital and small letters of a character" {
     assert(lower == "${letter.to_lower()}")
   }
 }
+
+test "which characters of ASCII are letters" {
+  let mut letters = ""
+  for code in 0..128 {
+    let character = Char.from_code(code).expect("a character")
+    if character.is_letter() { letters = "${letters}${character}" }
+  }
+  assert(letters == "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+  assert(!'\u{80}'.is_letter() && '\u{aa}'.is_letter())
+}

@@ -138,7 +138,7 @@ impl Parser<'_> {
         }
         let tag = self.input.text(self.position.saturating_sub(1));
         let message = format!(
-            "a tag stands alone before its text: import it by its name, with `({tag})` after the \
+            "a tag is written without its module: import it by its name, with `({tag})` after the \
              module, and write `{tag}\"...\"`"
         );
         self.error(SpecRule::GRM_21, message);
@@ -252,8 +252,8 @@ impl Parser<'_> {
             ),
             (
                 "class",
-                "there are no classes: a record is declared with `type Point = { x: i32 }`, and \
-                 its functions stand next to it",
+                "there are no classes: declare a record, as in `type Point = { x: i32 }`, and \
+                 write its functions below it, as in `fn length(point: Point) -> i32`",
             ),
             (
                 "enum",
@@ -261,8 +261,8 @@ impl Parser<'_> {
             ),
             (
                 "interface",
-                "what types have in common is a `trait`, and what a program asks for is an \
-                 `effect`",
+                "there are no interfaces: write a `trait` for functions that several types have, \
+                 or an `effect` for what a program asks of the world outside, such as a store",
             ),
         ];
         let word = WORDS.iter().find(|(word, _)| self.at_word(word));

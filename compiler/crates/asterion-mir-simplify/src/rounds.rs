@@ -5,22 +5,29 @@ use std::mem;
 
 use asterion_abi::Kind;
 use asterion_mir::ends::{self, Panics};
-use asterion_mir::{Function, FunctionId, Program, Site, Static, StaticId};
+use asterion_mir::{Function, FunctionId, LocalId, Program, Site, Static, StaticId};
 use asterion_span::{Cores, Finished};
 
 use crate::inline::{self, Bodies, Body, Inliner};
-use crate::opened;
+use crate::loops::join::lengths;
+use crate::loops::join::{self, Chains};
+use crate::loops::room;
+use crate::loops::wanted::Wanted;
 use crate::order::{self, Group, Order};
 use crate::passes::made::once;
 use crate::passes::{early, emptied, run};
 use crate::reached;
 use crate::sites::{Added, Sites};
-use crate::turns;
 use crate::unread::{self, Forgotten};
+use crate::whole::opened;
+use crate::whole::turns;
 
 /// How often the code of others comes to a function: what a closure or a handler is can be known only after the
 /// functions that make it came.
 const ROUNDS: usize = 4;
+
+/// How often functions are tried in the place of their calls because their loop hands on an array.
+const TRIES: usize = 6;
 
 /// Makes a program simpler. It does the same as before, also in the calls that a panic lists.
 #[must_use]
@@ -161,6 +168,11 @@ impl Whole<'_> {
             if let Some(body) = inline::body_of(function, *id) {
                 inliner.bodies.own.insert(*id, body);
             }
+            // The callers got the code before this, because they may know more about its arrays.
+            if inliner.has_loops(function) {
+                self.join_loops(function, &mut inliner);
+                room::give(function);
+            }
         }
         Done {
             functions,
@@ -178,6 +190,67 @@ impl Whole<'_> {
             }
         }
         finish(function);
+    }
+}
+
+impl Whole<'_> {
+    /// Joins the loops of a function that hand on an array.
+    fn join_loops(&self, function: &mut Function, inliner: &mut Inliner<'_>) {
+        let mut has_changed = self.inline_handing_on(function, inliner);
+        if lengths::count(function) {
+            run::until_nothing_changes(function, self.statics, self.blank);
+            has_changed = true;
+        }
+        let mut chains = Chains::default();
+        while join::join(function, &mut chains) {
+            run::until_nothing_changes(function, self.statics, self.blank);
+            has_changed = true;
+        }
+        if has_changed {
+            finish(function);
+        }
+    }
+
+    /// Puts the functions in the place of their calls that go through an array of this function, as `sum` does, or that
+    /// fill one for it, as `zip` does, if the array goes away then. Otherwise their loops would only share the registers
+    /// with all the code around them. Gives back whether one came.
+    fn inline_handing_on(&self, function: &mut Function, inliner: &mut Inliner<'_>) -> bool {
+        let mut has_changed = false;
+        let mut wanted = Wanted::default();
+        wanted.look_at(function);
+        if !inliner.hands_on(function, &wanted) {
+            return has_changed;
+        }
+        for _ in 0..TRIES {
+            let mut longer = function.clone();
+            let mut handed_on = Vec::new();
+            // A function that goes through an array can come only after the one that fills it.
+            for _ in 0..2 {
+                wanted.look_at(&longer);
+                let more = inliner.inline_handing_on(&mut longer, &wanted);
+                if more.is_empty() {
+                    break;
+                }
+                handed_on.extend(more);
+                run::until_nothing_changes(&mut longer, self.statics, self.blank);
+            }
+            if handed_on.is_empty() {
+                break;
+            }
+            let mut tried = Chains::default();
+            join::join(&mut longer.clone(), &mut tried);
+            let left = handed_on
+                .iter()
+                .filter(|one| !tried.gone.contains(&one.array));
+            let left: Vec<LocalId> = left.map(|one| one.cause).collect();
+            if left.is_empty() {
+                *function = longer;
+                has_changed = true;
+            } else {
+                wanted.give_up(left);
+            }
+        }
+        has_changed
     }
 }
 

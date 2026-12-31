@@ -56,7 +56,7 @@ impl Checker<'_, '_> {
                 "the type of this parameter is not known here".to_owned()
             }
             Origin::Generic { name, of } => format!(
-                "the code does not say what the type `{}` of `{}` is here",
+                "the type `{}` of `{}` is not known here",
                 self.text(name),
                 self.text(of)
             ),
@@ -70,7 +70,8 @@ impl Checker<'_, '_> {
         };
         let report = Report::new(SpecRule::TYP_41, place, what);
         if is_parameter {
-            return self.report(report.note("write it down, as in `fn(x: i32) ...`"));
+            return self
+                .report(report.note("write it after the parameter, as in `fn(x: i32) ...`"));
         }
         let report = self.with_annotation(report, unknown.node, ty);
         self.report(report)
@@ -105,7 +106,7 @@ impl Checker<'_, '_> {
         } else if let Some(whole) = whole {
             report.note(self.named_first(whole))
         } else {
-            report.note("write down its type where it is declared")
+            report.note("write its type where it is declared, as in `let items: Array[i32] = ...`")
         };
         self.unifier.undo(before);
         report
@@ -115,10 +116,10 @@ impl Checker<'_, '_> {
     fn known_part(&self, found: &Unwritten) -> String {
         let name = &found.name;
         if let Ty::Variable(_) = self.unifier.get(found.ty) {
-            return format!("nothing says what type `{name}` has");
+            return format!("the type of `{name}` is not written, and the code does not show it");
         }
         let known = self.writer().text(found.ty);
-        format!("`{name}` is `{known}`, and nothing says what `_` is")
+        format!("`{name}` has the type `{known}`, and the code does not show what `_` is")
     }
 
     /// The type of the items, if the code at `node` is the variable of a `for` that goes through

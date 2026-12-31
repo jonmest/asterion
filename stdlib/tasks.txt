@@ -67,7 +67,8 @@ post json, send json: http.post, Client.post
 web server, http server, start a server, serve http, rest api, web service, create an api: http.serve, Route.get, std/net/http
 serve files, static files, serve a folder: std/net/http/static
 websocket, web socket: std/net/http/socket
-server sent events, sse, live updates: std/net/http/events, Streams.changes
+server sent events, sse: std/net/http/events
+live updates: std/net/remote, page.live, std/net/http/events
 send mail, send email, send an email, mail, email, smtp: std/net/http - The library sends no mail itself (SMTP). A service that sends mail takes it as a request, which `http.post` or a `Client` sends.
 sms, push notification: std/net/http - The library has nothing for it. A service that sends them takes a request, which `http.post` or a `Client` sends.
 ftp, ssh, sftp: std/system/processes - The library has nothing for it. `Command` runs programs such as `ssh` and `rsync`.

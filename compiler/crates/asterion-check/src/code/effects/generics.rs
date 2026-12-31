@@ -317,8 +317,8 @@ impl Checker<'_, '_> {
         let generic = self.signature.generics.get(position);
         let name = generic.map_or_else(String::new, |generic| self.text(generic.name));
         let message = format!(
-            "a value whose type contains `{name}` cannot leave this clause, because `{name}` stands \
-             for another type in each call of the operation"
+            "a value whose type contains `{name}` cannot be used outside of this clause, because \
+             `{name}` can be another type in each call of the operation"
         );
         let report = Report::new(SpecRule::EFF_02, self.place(clause), message);
         self.report(report);

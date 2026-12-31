@@ -21,11 +21,11 @@ let n, err = load(1)
 >>> 1:6 GRM-21 the parts of a tuple are taken apart in parentheses, as in `let (a, b) = pair`; a call that can fail gives one `Result`, and no second value
 
 match x { 1..=9 => 1, _ => 2 }
->>> 1:12 GRM-21 a pattern has no ranges: give the value a name and a condition, as in `n if n >= 1 && n <= 9 => ...`
+>>> 1:12 GRM-21 there are no ranges in patterns: give the value a name and a condition, as in `n if n >= 1 && n <= 9 => ...`
 
 match x { -5..0 => 1, 'a'..='z' => 2, _ => 3 }
->>> 1:13 GRM-21 a pattern has no ranges: give the value a name and a condition, as in `n if n >= 1 && n <= 9 => ...`
-1:26 GRM-21 a pattern has no ranges: give the value a name and a condition, as in `n if n >= 1 && n <= 9 => ...`
+>>> 1:13 GRM-21 there are no ranges in patterns: give the value a name and a condition, as in `n if n >= 1 && n <= 9 => ...`
+1:26 GRM-21 there are no ranges in patterns: give the value a name and a condition, as in `n if n >= 1 && n <= 9 => ...`
 
 match x { [1, ..] => 1, _ => 2 }
 >>> 

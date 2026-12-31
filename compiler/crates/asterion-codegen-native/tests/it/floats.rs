@@ -2,7 +2,9 @@
 
 use asterion_abi::{Machine, NumberType};
 use asterion_mir::{Block, Class, Compared, Comparison, Convention, FloatOperator, Function};
-use asterion_mir::{Holds, LabelId, Local, LocalId, Operator, Program, Statement, Taken, Value};
+use asterion_mir::{
+    Holds, LabelId, Local, LocalId, Operator, Program, Statement, Taken, Unfit, Value,
+};
 use asterion_span::Cores;
 
 const MACHINES: [Machine; 2] = [Machine::X64, Machine::Arm64];
@@ -38,7 +40,7 @@ fn a_sum_stays_in_its_register_in_a_loop() {
             number,
             left: sum,
             right: step,
-            place: None,
+            unfit: Unfit::Panics(None),
         };
         let is_less = Value::Compare {
             operator: Comparison::Less,

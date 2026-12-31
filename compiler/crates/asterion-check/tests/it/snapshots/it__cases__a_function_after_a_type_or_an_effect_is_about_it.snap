@@ -27,8 +27,8 @@ fn f() -> Unit does Screen { Screen.draw("a"); units.show("a") }
 fn e() -> Array[Seconds] { ["1"].map(Meters.parse) }
 => main:8 error[EXP-40] `Meters.parse`: there is no `Meters.parse`: `parse` in `units` gives `Seconds` (for `Meters`, write `units.parse_meters(...)`) (for `Seconds`, write `Seconds.parse(...)`)
 => main:9 error[EXP-40] `Meters.version`: there is no `Meters.version`: `version` in `units` neither takes nor gives `Meters` (write `units.version(...)`)
-=> main:10 error[EXP-40] `Printer.draw`: `draw` is a function of `units` and no operation of `Printer` (hint: write `units.draw(...)`)
-=> main:11 error[EXP-40] `Screen.version`: `version` is a function of `units` and no operation of `Screen` (hint: write `units.version(...)`)
-=> main:12 error[EXP-40] `Screen.draw`: `draw` is a function of `units` and no operation of `Screen` (hint: write `units.draw(...)`)
-=> main:12 error[MOD-24] `show`: `units` does not declare `show` (hint: `show` is an operation of the effect `Screen`: write `Screen.show(...)`)
+=> main:10 error[EXP-40] `Printer.draw`: `draw` is not an operation of `Printer`, but a function of `units` (hint: write `units.draw(...)`)
+=> main:11 error[EXP-40] `Screen.version`: `version` is not an operation of `Screen`, but a function of `units` (hint: write `units.version(...)`)
+=> main:12 error[EXP-40] `Screen.draw`: `draw` is not an operation of `Screen`, but a function of `units` (hint: write `units.draw(...)`)
+=> main:12 error[MOD-24] `show`: the module `units` has nothing called `show` (hint: `show` is an operation of the effect `Screen`: write `Screen.show(...)`)
 => main:13 error[EXP-40] `Meters.parse`: there is no `Meters.parse`: `parse` in `units` gives `Seconds` (for `Meters`, write `units.parse_meters(...)`) (for `Seconds`, write `Seconds.parse(...)`)
