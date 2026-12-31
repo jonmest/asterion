@@ -173,6 +173,11 @@ pub(crate) fn size(statements: &[Statement], most: usize) -> usize {
 
 /// A copy of some code for another place in the same function, with locals and labels of its own.
 pub(crate) fn copy(code: &[Statement], into: &mut Into<'_>) -> Vec<Statement> {
+    copy_with_names(code, into).1
+}
+
+/// The same, and what the locals of the code are called in the copy.
+pub(crate) fn copy_with_names(code: &[Statement], into: &mut Into<'_>) -> (Names, Vec<Statement>) {
     let defined = defined_in(code);
     let mut names = Names::default();
     names.keep_labels_except(&defined.left, &defined.labels);
@@ -187,7 +192,8 @@ pub(crate) fn copy(code: &[Statement], into: &mut Into<'_>) -> Vec<Statement> {
     for copy in into.locals.iter_mut().skip(first) {
         copy.class = names.class(copy.class);
     }
-    names.block(&Block(code.to_vec()), into).0
+    let Block(copy) = names.block(&Block(code.to_vec()), into);
+    (names, copy)
 }
 
 /// The locals that a `Set` gives a value in a block, or in one inside of it.

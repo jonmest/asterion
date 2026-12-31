@@ -70,7 +70,7 @@ fn each_round(name: &str, declarations: &str, main: &str) -> Made {
     }
 }
 
-fn assert_makes_nothing(name: &str, declarations: &str, main: &str) {
+pub(super) fn assert_makes_nothing(name: &str, declarations: &str, main: &str) {
     let made = each_round(name, declarations, main);
     assert_eq!((made.objects, made.bytes), (0, 0), "{name}");
 }

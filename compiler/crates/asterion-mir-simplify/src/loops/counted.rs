@@ -83,6 +83,8 @@ pub(crate) enum Rounds {
 pub(crate) struct Counted {
     pub(crate) label: LabelId,
     pub(crate) rounds: Rounds,
+    /// The position of the last statement in its body that counts. Only the test can leave a round before it.
+    pub(crate) goes_on: usize,
 }
 
 /// The loop that a statement is, if its rounds are counted. A round can still leave it.
@@ -91,11 +93,11 @@ pub(crate) fn counted(statement: &Statement, fixed: &Fixed<'_>) -> Option<Counte
         return None;
     };
     let (rounds, goes_on) = up_to(body, *label, fixed).or_else(|| by(body, *label, fixed))?;
-    // Only the test can leave a round before it counted.
     let jumps = jumps_to(body.get(..goes_on)?, *label);
     (jumps == 1).then_some(Counted {
         label: *label,
         rounds,
+        goes_on,
     })
 }
 

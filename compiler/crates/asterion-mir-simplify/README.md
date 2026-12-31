@@ -24,9 +24,18 @@ the other, in one group. For each function, two steps go round until nothing cha
 | `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals |
 | `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
 
-After that, **`loops/room.rs`** gives an array its room before the loop that fills it, if the loop adds one element in each
-round and says how often it runs (decision 0124). The callers of a function get its code without this. `loops/counted.rs`
-knows the loops that count.
+After that come the loops that fill an array, in `src/loops/` (decision 0124). The callers of a function get its code
+without this, because they may know more about its arrays.
+
+| File | What it does |
+|---|---|
+| `join/pass.rs`, `join/region.rs` | Joins loops of which one only adds to an array and the next one only reads it. The array goes away |
+| `join/scan.rs` | Says what a loop does, and so whether another one may run between its rounds |
+| `join/again.rs`, `join/quiet.rs`, `join/limits.rs` | Lets a joined loop that would panic jump out, so that the loops run again as they were and panic as before |
+| `join/lengths.rs` | Makes a number that counts of an array of which only the length is read |
+| `wanted.rs` | Brings a function with a loop to its call if an array goes away for it: `sum` goes through one, `zip` fills one |
+| `room.rs` | Gives an array its room before the loop that fills it, if the loop adds one element in each round and says how often it runs |
+| `counted.rs` | Knows the loops whose rounds are counted before they begin |
 
 Then two steps look at all functions at once (decision 0120):
 
@@ -60,6 +69,8 @@ share.
   processors.
 - A local without counts (`Class::Number`) can hold an object: the handlers of a function, and the value of a stop,
   which passes its one reference on. `known.rs` says when an object can stand for one.
+- **What a joined loop may do** is in `join/scan.rs`. It says no to everything that it does not know. A new value or
+  statement of MIR belongs there only if nobody can see that it ran more often, earlier, or not at all.
 - The limits (`SMALL` and `LARGE` in `inline.rs`, `ROUNDS` in `rounds.rs`, `PASSES` in `passes/run.rs`) keep the programs small and the
   compiler fast. They are not chosen for one program: decision 0109 has the numbers.
 
@@ -67,7 +78,9 @@ share.
 
 `tests/it/` has small functions written by hand, with what is left of them, and the check of MIR after each.
 `cores.rs` there compares one processor with many. What whole
-programs make is counted in `asterion-cli/tests/it/counts/waste.rs`, together with programs where these steps must not happen.
+programs make is counted in `asterion-cli/tests/it/counts/waste.rs`, together with programs where these steps must not happen, and
+`chains.rs` beside it compares joined loops with the same program for a debugger. Random programs with such loops are
+made by `cargo xtask random-programs --kind chains`.
 
 ```text
 cargo nextest run -p asterion-mir-simplify --locked

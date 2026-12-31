@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod cores;
 #[cfg(test)]
+mod joined;
+#[cfg(test)]
 mod opened;
 #[cfg(test)]
 mod passes;
