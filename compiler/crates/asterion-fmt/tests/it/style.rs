@@ -427,16 +427,6 @@ fn a_function_keeps_the_form_of_its_body() {
     }
 }
 
-// [PRG-20]
-#[test]
-fn an_effect_keeps_deriving_remote() {
-    let code = "pub effect Notes{\n  fn list( query:String )->Array[String]\n}deriving( Remote )\n";
-    let tidy =
-        "pub effect Notes {\n  fn list(query: String) -> Array[String]\n} deriving (Remote)\n";
-    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
-    assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
-}
-
 // [ARC-24]
 #[test]
 fn a_separator_on_its_own_line_does_not_make_a_blank_line() {
@@ -495,15 +485,4 @@ fn a_doc_comment_does_not_make_a_sum_type_take_several_lines() {
     assert_eq!(asterion_fmt::format(several).unwrap(), several);
     let one = "/// About A.\ntype A = | B\n";
     assert_eq!(asterion_fmt::format(one).unwrap(), one);
-}
-
-// [PRG-21]
-#[test]
-fn the_operations_that_only_read_have_a_space_after_each_comma() {
-    let code = "pub effect Notes{\n  fn list( query:String )->Array[String]\n  fn stats()->i32\n}\
-                deriving( Remote( list ,stats ) )\n";
-    let tidy = "pub effect Notes {\n  fn list(query: String) -> Array[String]\n  fn stats() -> i32\n} \
-                deriving (Remote(list, stats))\n";
-    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
-    assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
 }

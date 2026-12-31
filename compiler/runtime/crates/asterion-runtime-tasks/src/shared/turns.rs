@@ -39,7 +39,7 @@ use super::super::cells::Cell;
 use super::super::scheduler::Place;
 use super::super::scopes::{self, Reason};
 use super::super::{
-    Clock, Id, Native, Running, World, answer, id_of, innermost, put_aside, registry, with,
+    Clock, Id, Native, Running, World, answer, id_of, innermost, put_aside, registry, running, with,
 };
 
 /// The bit of the state that says that tasks wait for the turn.
@@ -117,42 +117,66 @@ pub extern "C" fn ast_turn_new() -> u64 {
 
 /// A clause takes the turn of its `handle`, and waits for it if another clause has it.
 pub extern "C" fn ast_turn_take(turn: u64) {
-    let Some(running) = task_of_main() else {
+    let is_done = running::look(|running| {
+        running
+            .filter(|running| running.clock == Clock::Real)
+            .is_none_or(|running| take_at_once(&running.cell, turn))
+    });
+    if is_done {
+        return;
+    }
+    let Some(running) = innermost(&|_| true) else {
         return;
     };
-    let holder = running.task;
-    if !take_free(word(turn, STATE), holder) {
-        if has(&running.cell, turn) {
-            word(turn, INNER).fetch_add(1, Ordering::Relaxed);
-            return;
-        }
-        take(&running, turn, holder);
-    }
+    take(&running, turn, running.task);
     note(&running.cell, turn);
+}
+
+/// Takes the turn for a clause of the task if it is free, or if a clause around this one has it.
+fn take_at_once(cell: &Cell, turn: u64) -> bool {
+    if take_free(word(turn, STATE), cell.id) {
+        note(cell, turn);
+        return true;
+    }
+    let is_inner = has(cell, turn);
+    if is_inner {
+        let inner = word(turn, INNER);
+        let before = inner.load(Ordering::Relaxed);
+        inner.store(before.saturating_add(1), Ordering::Relaxed);
+    }
+    is_inner
 }
 
 /// A clause gives the turn of its `handle` back, if it has it.
 pub extern "C" fn ast_turn_give(turn: u64) {
-    let Some(running) = task_of_main() else {
-        return;
-    };
-    if !has(&running.cell, turn) {
-        return;
+    let holder = running::look(|running| {
+        let running = running.filter(|running| running.clock == Clock::Real)?;
+        is_over(&running.cell, turn).then_some(running.task)
+    });
+    if let Some(holder) = holder {
+        give(turn, holder);
+    }
+}
+
+/// Whether the task has the turn and its outermost clause with it ends now, which is noted.
+fn is_over(cell: &Cell, turn: u64) -> bool {
+    if !has(cell, turn) {
+        return false;
     }
     let inner = word(turn, INNER);
-    match inner.load(Ordering::Relaxed) {
-        0 => {
-            forget(&running.cell, turn);
-            give(turn, running.task);
-        }
-        more => inner.store(more.saturating_sub(1), Ordering::Relaxed),
+    let more = inner.load(Ordering::Relaxed);
+    if more > 0 {
+        inner.store(more.saturating_sub(1), Ordering::Relaxed);
+        return false;
     }
+    forget(cell, turn);
+    true
 }
 
 /// Puts a turn that the task took at the front of its list.
 fn note(cell: &Cell, turn: u64) {
-    let before = cell.turns.swap(turn, Ordering::Relaxed);
-    word(turn, NEXT).store(before, Ordering::Relaxed);
+    word(turn, NEXT).store(cell.turns.load(Ordering::Relaxed), Ordering::Relaxed);
+    cell.turns.store(turn, Ordering::Relaxed);
 }
 
 /// Takes a turn out of the list of the task. It is the first one, because clauses end from the inside out.
@@ -372,11 +396,6 @@ fn join(state: &AtomicU64, holder: Id) -> bool {
             Err(now) => seen = now,
         }
     }
-}
-
-/// The task of `main` that runs on this thread, if the innermost task is one.
-fn task_of_main() -> Option<Running> {
-    innermost(&|_| true).filter(|running| running.clock == Clock::Real)
 }
 
 /// A field of the object of a turn, which the clauses that have the turn or wait for it keep alive.

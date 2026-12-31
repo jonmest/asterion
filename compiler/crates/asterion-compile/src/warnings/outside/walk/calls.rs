@@ -5,6 +5,7 @@ use asterion_check::Ty;
 use asterion_resolve::{Argument, Expr, ExprId, Literal, Primitive};
 use asterion_span::{ItemId, Symbol};
 
+use crate::warnings::outside::found::{Asked, Given, Met, Way};
 use crate::warnings::outside::possible::{Condition, Known, Limit, Numbers, Operation};
 use crate::warnings::outside::table::{Danger, Does, Key};
 use crate::warnings::outside::taint::{Root, Size, Step, Taint};
@@ -93,6 +94,14 @@ impl Walk<'_, '_> {
             }
             return taint.with_condition(condition);
         }
+        if let (Expr::Resume, Some(asked)) = (content, self.clause) {
+            let mut taint = Taint::default();
+            for passed in &passed {
+                taint = taint.with(&self.expr(passed.value).whole());
+            }
+            self.meet_operation(asked, Way::Out, &taint);
+            return Taint::default();
+        }
         let (key, item) = if let Expr::Operation { effect, name } = content {
             (Some(Key::Operation(*effect, *name)), None)
         } else {
@@ -104,7 +113,31 @@ impl Walk<'_, '_> {
                 .map(|used| used.item);
             (item.map(|item| Key::Function(item.file, item.name)), item)
         };
-        self.called(id, key, item, &passed)
+        let result = self.called(id, key, item, &passed);
+        if let Some(Key::Operation(effect, name)) = key {
+            let asked = Asked { effect, name };
+            if let Some(source) = self.known.operations.source(asked, Way::Out) {
+                return result.with(&self.origins.root(Root::Source(source)));
+            }
+        }
+        result
+    }
+
+    /// Notes a value that goes through an operation. One that was compared before is left out: what the
+    /// comparison said is not known on the other side.
+    pub(super) fn meet_operation(&mut self, asked: Asked, way: Way, value: &Taint) {
+        if self.origins.is_compared(value) {
+            return;
+        }
+        for root in self.origins.roots(value) {
+            match root {
+                Root::Source(source) => self.found.met.push(Met { asked, way, source }),
+                Root::Parameter(parameter) if way == Way::In => {
+                    self.found.summary.given.push(Given { parameter, asked });
+                }
+                Root::Parameter(_) => {}
+            }
+        }
     }
 
     /// `a.f(b)`
@@ -127,6 +160,11 @@ impl Walk<'_, '_> {
         let mut taints = Vec::new();
         for value in passed {
             taints.push(self.argument(rows, *value));
+        }
+        if let Some(Key::Operation(effect, name)) = key {
+            for taint in &taints {
+                self.meet_operation(Asked { effect, name }, Way::In, taint);
+            }
         }
         // A question about a value, such as `text.is_empty()`, looks at it.
         if self.is_bool(id) {

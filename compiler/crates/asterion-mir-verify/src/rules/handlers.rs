@@ -423,7 +423,7 @@ impl<'program> Handlers<'_, 'program> {
         for argument in arguments {
             self.same(*argument, None, place);
         }
-        if !ownership::runs_handled(value) {
+        if !ownership::ends_with_handle(value) {
             self.stays(arguments, place);
         }
     }

@@ -2,19 +2,20 @@
 // is 404, and no handler runs.
 
 import std/net/http (Request, Response)
-import std/net/remote (Api)
-import std/net/remote/calling
+import std/net/remote (Api, CallProblem)
 
 effect Shop {
-  fn small(n: u8) -> Unit
-} deriving (Remote)
+  fn small(n: u8) -> Unit does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/borders", version: "1" } }
+let api: Api = remote.api("/api/borders", version: "1")
 
-fn route(request: Request) -> Response does Shop {
-  match calling.answer(api(), request, Shop.serve) {
-    Some(response) => response
-    None => http.text("not found", status: 404)
+/// The answer to a request that calls `Shop`.
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "small" => call.reply(Shop.small(call.argument("n")?))
+    _ => call.unknown()
   }
 }
 
@@ -25,10 +26,10 @@ fn text(response: Response) -> String {
 fn post(path: String, body: String) -> (Response, Array[String]) {
   let request = Request.new(Post, path).with_body(body.to_bytes(), "text/plain; charset=utf-8")
   let mut reached: Array[String] = []
-  let response = handle route(request) {
+  let response = handle answer(request) {
     Shop.small(_) => {
       reached = reached.push("small")
-      resume(())
+      resume(Ok(()))
     }
   }
   (response, reached)

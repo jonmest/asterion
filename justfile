@@ -339,7 +339,7 @@ miri toolchain="nightly-2026-02-23" seeds="64":
     cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
         MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
         cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- \
-        objects:: blocks_that_threads_pass_on a_thread_that_ends \
+        objects:: memory:: blocks_that_threads_pass_on a_thread_that_ends \
         --skip is_overwritten_when_it_is_freed --skip in_the_same_order --skip as_the_inline_code_does
 
 # Comparisons by chance that take longer than a test may (tests/suites/chance): both targets with each other for every

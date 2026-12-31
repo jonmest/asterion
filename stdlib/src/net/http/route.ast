@@ -89,8 +89,10 @@ pub fn all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, 
   made(None, Some(steps_of("/*path")), answer)
 }
 
-/// Answers every method at `path`.
-pub(pkg) fn at[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+/// Answers every method at `path`, as the function that answers the calls of an API needs it:
+/// `Route.at("/api/stock/*call", stock_api.answer)`.
+/// also: any, mount
+pub fn at[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {

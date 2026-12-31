@@ -1,14 +1,14 @@
 /// Data that a part of a page asks a service for, and that stays current.
 
+import std/async (Async, CanRetry)
+import std/core/stream (Stream)
 import std/encoding (Codec, Decode, DecodeError, Encode, Value)
 import std/encoding/json
-import std/net/http (HttpError, Request, Response)
-import std/net/remote (CallProblem, Versioned)
-import std/net/remote/asking (lost)
-import std/net/remote/calling (Heard)
-import std/web/page/action (Calls)
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/remote (CallProblem, Feed, Versioned)
 import std/web/page/controls
 import std/web/page/elements (attribute, p, text)
+import std/web/page/inner/asked (Call, request_of, result_of)
 import std/web/page/inner/effects (
   Acting,
   Drawing,
@@ -47,44 +47,38 @@ pub(pkg) type Load[T] =
   deriving (Eq, Debug)
 
 /// A stream of changes that a page listens to. `changes` makes it.
-pub(pkg) opaque type Changes[C] = {
-  request: Request,
-  heard: fn(calling.Event) -> Heard[Versioned[C]],
-}
+pub(pkg) opaque type Changes[C] = { request: Request, call: Call[Feed[Versioned[C]]] }
 
-/// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
-pub(pkg) type Streams[C, R] = fn(
-  kept fn() -> remote.Feed[C] does R,
-  kept fn(Heard[C]) -> Heard[C],
-) -> (Request, fn(calling.Event) -> Heard[C])
-
-/// The stream of an operation of an API that gives a `Feed`:
-/// `changes(Notes.listen) { Notes.changes() }`.
+/// The changes that a service tells, from the code that asks for them:
+///
+/// `changes { with notes_api.at(remote.here); Notes.changes()? }`
+///
+/// The code runs as that of `load` does: up to its request to know it, and once more to open the stream.
 ///
 /// Each tab keeps a connection for it. Over plain `http`, a browser has six for all tabs of a server together, so with six
 /// tabs open nothing gets an answer any more. Over `https`, which is HTTP/2, there is no such end.
-pub(pkg) fn changes[C, R](
-  api: Streams[Versioned[C], R],
-  call: kept fn() -> remote.Feed[Versioned[C]] does R,
+pub(pkg) fn changes[C](
+  call: kept fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem]),
 ) -> Changes[C] {
-  let (request, heard) = api(call, fn(heard) heard)
-  Changes { request, heard }
+  Changes { request: request_of(call), call }
 }
 
-/// The data that `call` asks the service of an API for, loaded when the part appears and whenever
-/// the request changes: `let stats = load(Notes.exchange) { Notes.stats() }`. What a call depends on
-/// is read before it, as in `let searched = search.get()`. `show` draws it.
-pub(pkg) fn load[T: Codec, R](
-  api: Calls[T, Never, R],
+/// The data that `call` asks a service for, loaded when the part appears and whenever the request changes:
+///
+/// `let stats = load { with notes_api.at(remote.here); Notes.stats()? }`
+///
+/// **`call` runs more than once.** At each draw it runs up to its request, which does not leave the page: only the request
+/// says whether it is another one than before. When the answer is there, `call` runs again, and gets it. It can do nothing
+/// but ask, so nothing happens twice. But what takes long belongs before `load`, and not into it. A `call` that asks for
+/// nothing, or for a second thing, stops the page: each load asks for one thing.
+///
+/// What `call` depends on is read before it, as in `let searched = search.get()`. `show` draws the data.
+pub(pkg) fn load[T: Codec](
   at: String = caller,
-  call: kept fn() -> T does (Fail[Never], R),
+  call: kept fn() -> T does (Http, Fail[CallProblem]),
 ) -> Data[T] does View {
-  let (request, read) = api(call, fn(result) result)
-  wanted(at, request, fn(result) {
-    match read(result) {
-      Ok(value) => Ok(Got { value: value.encode(), version: None })
-      Err(OnTheWay(problem)) => Err(problem)
-    }
+  wanted(at, request_of(call), fn(answer) {
+    result_of(call, answer).map(fn(value) Got { value: value.encode(), version: None })
   })
 }
 
@@ -92,7 +86,11 @@ pub(pkg) fn load[T: Codec, R](
 pub(pkg) fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T] does View {
   wanted(at, request, fn(result) {
     match result {
-      Err(error) => Err(lost(error))
+      Err(error) => Err(Unreachable {
+        address: error.url,
+        reason: error.reason(),
+        repeatable: error.can_retry(),
+      })
 
       Ok(response) if response.status >= 400 => {
         Err(Refused {
@@ -128,37 +126,50 @@ fn wanted[T](
 ///
 /// ```ml
 /// import std/encoding (Codec)
-/// import std/net/remote (Api, Feed, Versioned)
+/// import std/net/remote (CallProblem, Feed, Versioned)
 /// import std/web/page (View, changes, li, live, show, text, ul)
 ///
 /// type Change = | Added { name: String } deriving (Codec(tag: "type"))
 ///
 /// effect Guests {
-///   fn names() -> Versioned[Array[String]]
-///   fn changes() -> Feed[Versioned[Change]]
-/// } deriving (Remote(names))
+///   fn names() -> Versioned[Array[String]] does Fail[CallProblem]
+///   fn changes() -> Feed[Versioned[Change]] does Fail[CallProblem]
+/// }
 ///
-/// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+/// /// As `asterion api write` makes it for the API of `Guests`.
+/// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does http.Http, E {
+///   let service = remote.service(remote.api("/api/guests", version: "1", reads: ["names"]), address)
+///   handle body() {
+///     Guests.names() => resume(service.call("names").send())
+///     Guests.changes() => resume(service.call("changes").send_feed())
+///   }
+/// }
 ///
 /// fn after(names: Array[String], change: Change) -> Option[Array[String]] {
 ///   match change { Added { name } => Some(names.push(name)) }
 /// }
 ///
 /// fn guests() -> Unit does View {
-///   let others = changes(Guests.listen) { Guests.changes() }
-///   show(live(Guests.exchange, others, after) { Guests.names() }, fn(names) {
+///   let others = changes {
+///     with at(remote.here)
+///     Guests.changes()?
+///   }
+///   let names = live(others, after) {
+///     with at(remote.here)
+///     Guests.names()?
+///   }
+///   show(names, fn(names) {
 ///     ul { for name in names { li { text(name) } } }
 ///   })
 /// }
 /// ```
-pub(pkg) fn live[T: Codec, C: Codec, R](
-  api: Calls[Versioned[T], Never, R],
+pub(pkg) fn live[T: Codec, C: Codec](
   changes: Changes[C],
   apply: kept fn(T, C) -> Option[T],
   at: String = caller,
-  call: kept fn() -> Versioned[T] does (Fail[Never], R),
+  call: kept fn() -> Versioned[T] does (Http, Fail[CallProblem]),
 ) -> Data[T] does View {
-  let (request, read) = api(call, fn(result) result)
+  let request = request_of(call)
   let place = Drawing.place(at)
 
   let applied = fn(value: Value, change: Value) -> Option[Value] {
@@ -167,15 +178,13 @@ pub(pkg) fn live[T: Codec, C: Codec, R](
     apply(current, change).map(fn(next) next.encode())
   }
 
-  let read = fn(result: Result[Response, HttpError]) -> Result[Got, CallProblem] {
-    match read(result) {
-      Ok(loaded) => Ok(Got { value: loaded.value.encode(), version: Some(loaded.version) })
-      Err(OnTheWay(problem)) => Err(problem)
-    }
+  let read = fn(answer: Result[Response, HttpError]) {
+    result_of(call, answer).map(fn(loaded) {
+      Got { value: loaded.value.encode(), version: Some(loaded.version) }
+    })
   }
 
-  let stream = listened(changes)
-  let follows = Some(Follow { stream, apply: applied })
+  let follows = Some(Follow { stream: listened(changes), apply: applied })
   Drawing.tell(wish(Asks(Question { place, request, read, follows })))
 
   let stream = Some(effects.key_of(changes.request))
@@ -184,16 +193,18 @@ pub(pkg) fn live[T: Codec, C: Codec, R](
 
 /// `changes` with its values as JSON, so that the runner holds the streams of every type alike.
 pub(pkg) fn listened[C: Encode](changes: Changes[C]) -> Listened {
-  let heard = changes.heard
-  let as_json = fn(event: calling.Event) -> Heard[Versioned[Value]] {
-    match heard(event) {
-      Opened => Opened
-      Next(change) => Next(Versioned { version: change.version, value: change.value.encode() })
-      Ended => Ended
-      Lost(problem) => Lost(problem)
-    }
+  let { request, call } = changes
+  let open = fn() -> Stream[Versioned[Value], (Http, Async, Fail[CallProblem])] does (
+    Http,
+    Fail[CallProblem],
+  ) {
+    call()?.values().map(fn(change) Versioned {
+      version: change.version,
+      value: change.value.encode(),
+    })
   }
-  Listened { request: changes.request, heard: as_json }
+
+  Listened { request, open }
 }
 
 /// What the page has of the data now, for a page that says it in words of its own. Most use `show`.

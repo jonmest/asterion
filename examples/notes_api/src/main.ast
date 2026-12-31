@@ -1,4 +1,4 @@
-/// The notes service. Its API is the effect `Notes` of `notes_shared`, answered by `std/net/remote`;
+/// The notes service. Its API is the effect `Notes` of `notes_shared`;
 /// `/import` is a plain route beside it (`src/importer.ast`).
 ///
 /// Run it with `asterion run examples/notes_api -- <folder> [<page folder>]`, or set
@@ -18,7 +18,6 @@
 import std/async (Async, Publisher)
 import std/net/http (Http, HttpError, HttpStream, Request, Response, Route)
 import std/net/remote (Versioned)
-import std/net/remote/calling
 import std/observe/log
 import std/system/env (Env)
 import std/system/files (FileError, Files)
@@ -26,7 +25,7 @@ import std/time (Clock)
 import std/web/page/server
 
 import notes_components/app
-import notes_shared (Change, Notes)
+import notes_shared (Change)
 import routes (Changes, Requests)
 import storage (Store)
 
@@ -55,17 +54,9 @@ fn address() -> String does Env {
 pub(pkg) fn all_routes(
   folder: Option[String],
 ) -> Array[Route[(Requests, Store, Changes, Http, HttpStream, Async, Files, Fail[FileError])]] {
-  let api = ["/api/*path", "/import"].flat_map(fn(path) {
-    [Route.get(path, routes.route), Route.post(path, routes.route)]
-  })
-
+  let api = ["/api/notes/*call", "/import"].map(fn(path) Route.at(path, routes.route))
   let pages = match folder {
-    Some(folder) => {
-      server.pages(app.app(), folder, fn(call) {
-        let _ = Requests.next()
-        calling.answer(notes_shared.api(), call, fn(call) routes.notes { Notes.serve(call) }?)?
-      })
-    }
+    Some(folder) => server.pages(app.app(), folder, routes.route)
     None => []
   }
 
@@ -83,19 +74,9 @@ fn logged[E](
   let line =
     "${routes.method_name(request.method)} ${request.path()} ${response.status} ${elapsed}ms"
 
-  // A call names its operation, and the request-id that the page sent, by which a problem that a
-  // person reports is found here.
-  let operation = match calling.operation_of(notes_shared.api(), request) {
-    Some(operation) => " ${operation}"
-    None => ""
-  }
-
-  let id = match calling.request_id(request) {
-    Some(id) => " request ${id}"
-    None => ""
-  }
-
-  print_line("${line}${operation}${id}")
+  // By the request-id that the page sent, a problem that a person reports is found here.
+  let id = request.request_id().map(fn(id) " request ${id}").unwrap_or("")
+  print_line("${line}${id}")
   response
 }
 

@@ -7,6 +7,7 @@ import std/net/http/arrival (Arrival, HttpStream, address, certificate, most_byt
 import std/net/http/cookies (sent)
 import std/net/http/headers (Header, Method, added, all, found, kind_of, length_of, replaced)
 import std/net/http/inner/multipart
+import std/net/http/inner/origins as sites
 import std/net/http/refusals (Refusal, refusal, refuse, unfit)
 import std/net/inner/fields
 import std/net/urls (decode_query, encode_query)
@@ -82,6 +83,20 @@ pub fn with_header(request: Request, name: String, value: String) -> Request {
 /// The request with one more header, also if it has one with this name already. Panics as `with_header` does.
 pub fn add_header(request: Request, name: String, value: String) -> Request {
   { ..request, headers: added(request.headers, name, value) }
+}
+
+/// The header `request-id`, which a page sends with each call, so that a problem that a person reports can be found in the
+/// log. `None` for one that has more than 64 characters or others than letters of English, digits, `-`, and `_`, so that
+/// it can be written into a log as it is.
+pub fn request_id(request: local Request) -> Option[String] {
+  headers.request_id(request.headers)
+}
+
+/// Whether a browser says that a page of another site sent the request. `origins` are sites that count as this one, such as
+/// `https://shop.example.com`. A program that is no browser says nothing, and is not from another site.
+/// also: csrf, same_origin
+pub fn is_from_another_site(request: Request, origins: Array[String] = []) -> Bool {
+  sites.is_from_another_site(request.headers, origins)
 }
 
 /// The path, before the `?`, with its `%` codes as they came.

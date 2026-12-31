@@ -60,9 +60,9 @@ test "a restarted engine keeps its open book and answers a known client id with 
       2,
     )))
 
-    let book = Exchange.book(symbol_ok("TEA")).value
-    let orders = Exchange.orders().value
-    let tape = Exchange.tape().value
+    let book = Exchange.book(symbol_ok("TEA"))?.value
+    let orders = Exchange.orders()?.value
+    let tape = Exchange.tape()?.value
     let maker_order = orders.find(fn(order) order.id == 1).map(fn(order) order.filled)
 
     (
@@ -73,7 +73,7 @@ test "a restarted engine keeps its open book and answers a known client id with 
       tape.len(),
       maker_order,
     )
-  })
+  })?
 
   let (id, status, asks, orders, tape, maker_filled) = restarted
   assert(id == 2)

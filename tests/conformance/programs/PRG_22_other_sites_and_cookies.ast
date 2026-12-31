@@ -1,36 +1,31 @@
 // A call that changes something from a page of another site is refused, a browser must send JSON
 // when it sends a body, and a cookie is found in each of several `cookie` headers: [PRG-22].
 
-import std/encoding (Codec)
 import std/net/http (Request, Response)
-import std/net/remote (Api, Caller)
-import std/net/remote/calling (Answer)
+import std/net/remote (Api, CallProblem)
 
 effect Sites {
-  fn read() -> String
-  fn change() -> String
+  fn read() -> String does Fail[CallProblem]
+  fn change() -> String does Fail[CallProblem]
 }
 
-type SitesCall =
-  | Read
-  | Change
-  deriving (Eq, Debug, Codec(tag: "type"))
+let api: Api = remote.api("/api/sites", version: "1", reads: ["read"])
 
-impl calling.Call for SitesCall {
-  fn reads(operation: String) -> Bool { operation == "read" }
-}
-
-fn api() -> Api { Api { path: "/api/sites", version: "1" } }
-
-fn serve(call: SitesCall) -> Answer does Caller {
-  match call {
-    Read => calling.reply(Caller.request().cookie("session").unwrap_or("none"))
-    Change => calling.reply("changed")
+fn answer(request: Request) -> Response does Sites {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "read" => call.reply(Sites.read())
+    "change" => call.reply(Sites.change())
+    _ => call.unknown()
   }
 }
 
+/// The function of the route has the request, so it gives the handler what it needs of it.
 fn route(request: Request) -> Response {
-  calling.answer(api(), request, serve).unwrap_or(http.text("not found", status: 404))
+  handle answer(request) {
+    Sites.read() => resume(Ok(request.cookie("session").unwrap_or("none")))
+    Sites.change() => resume(Ok("changed"))
+  }
 }
 
 fn body(response: Response) -> String {
@@ -78,8 +73,8 @@ test "a browser call with a body must be JSON, and a program sends no such heade
 
 test "a service names the origins that may call it" {
   let request = changing_from("https://other.test", "board.test")
-  let answered = calling.answer(api(), request, serve, origins: ["https://other.test"])
-  assert(answered.map(fn(response) response.status) == Some(200))
+  assert(route(request).status == 403)
+  assert(route(remote.allowing(request, origins: ["https://other.test"])).status == 200)
 }
 
 test "a read is not refused from another site" {

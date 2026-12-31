@@ -1,0 +1,74 @@
+/// Types and API shared by the shop's frontend and backend.
+
+import std/core/decimal (Decimal)
+import std/encoding (Codec, Decode, Encode)
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) opaque type OrderId = String deriving (Eq, Ord, Debug, Display, Encode, Decode(order_id))
+
+pub(pkg) fn order_id(text: String) -> OrderId does Fail[String] {
+  if text.byte_len() == 26 {
+    OrderId(text)
+  } else {
+    Fail.raise("an order ID has 26 characters")
+  }
+}
+
+pub(pkg) opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+
+pub(pkg) fn quantity(count: i32) -> Quantity does Fail[String] {
+  if count >= 1 && count <= 99 {
+    Quantity(count)
+  } else {
+    Fail.raise("the quantity must be 1 to 99")
+  }
+}
+
+pub(pkg) opaque type Money = Decimal deriving (Eq, Ord, Debug, Display, Encode, Decode(money))
+
+pub(pkg) fn money(amount: Decimal) -> Money does Fail[String] {
+  if amount.places() <= 2 {
+    Money(amount)
+  } else {
+    Fail.raise("at most two decimals")
+  }
+}
+
+pub(pkg) let no_money: Money = Money(Decimal.zero())
+
+impl Add for Money {
+  fn add(self, other: Self) -> Self {
+    let Money(a) = self
+    let Money(b) = other
+    Money(a + b)
+  }
+}
+
+pub(pkg) type Item = {
+  product: String,
+  quantity: Quantity,
+  price: Money,
+} deriving (Eq, Debug, Codec)
+
+pub(pkg) type NewOrder = { items: Array[Item], note: Option[String] } deriving (Eq, Debug, Codec)
+
+pub(pkg) type OrderError =
+  | NoItems
+  | AlreadyPaid
+  | NotFound
+  deriving (Eq, Debug, Codec)
+
+pub(pkg) type OrderStatus = Open | Paid | Cancelled deriving (Eq, Debug, Codec)
+
+/// What a page can ask of the shop.
+pub(pkg) effect OrderApi {
+  fn place(order: NewOrder) -> Result[OrderId, OrderError] does Fail[CallProblem]
+  fn status(id: OrderId) -> Result[OrderStatus, OrderError] does Fail[CallProblem]
+}
+
+/// Where the shop answers.
+pub(pkg) let api: Api = remote.api("/api/shop", version: "1", reads: ["status"])
+
+test "a quantity is never zero" {
+  assert(quantity(0).is_err())
+}

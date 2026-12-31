@@ -30,7 +30,7 @@ fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
     postgres.database(config.database, fn() {
       store.in_postgres(fn() {
         async.scope(fn(s) {
-          s.spawn(fn() http.serve(config.port, [Route.all([api.route()])])?)
+          s.spawn(fn() http.serve(config.port, [Route.all(api.answer)])?)
           s.spawn(fn() kafka.consumer(config.brokers, "payments", payments.consume)?)
         })?
       })?

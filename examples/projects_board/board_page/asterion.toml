@@ -2,4 +2,4 @@
 name = "board_page"
 
 [dependencies]
-board_api = { path = "../board_api" }
+board_api = { path = "../board_api", allows = ["Async", "Http", "HttpStream"] }
