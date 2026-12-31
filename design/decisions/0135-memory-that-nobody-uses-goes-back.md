@@ -17,6 +17,19 @@ Blocks that a program freed wait for the next objects of their size, which makes
 - **What a look cannot give back, it sorts by page,** so that what the program needs next gathers on few pages.
 - **Large blocks** come from `malloc`, which gives them back at once. The few that we keep go at the second look.
 
+## What it gives, and what it costs
+| Program | MB at the peak | MB after 30 seconds, before | now |
+|---|---|---|---|
+| 8,000,000 pairs and 800,000 texts, all let go of | 501 | 435 | 1 |
+| A cache of 150,000 entries that keeps every hundredth | 40 | 40 | 26 |
+| Work on all threads | 7 | 7 | 3 |
+| Large arrays | 92 | 5 | 2 |
+
+- **The cache really uses 0.5 of its 26 MB.** The rest are holes: its 1,500 entries lie so far apart that nearly every object keeps a page of its own. Fewer objects for each entry would help there.
+- **A program that goes up and down every 2 seconds** pays nothing: it uses the same pages as before.
+- **One that does so every 22 seconds** fills its pages anew. For 60 MB that takes 60 to 90 milliseconds each time, with the looks.
+- **Making and freeing an object** is as fast as before.
+
 ## What we looked at
 - **To move objects that are in use.** A page with one of them stays, so a cache that keeps every hundredth entry keeps most of its pages. Compiled code has the addresses of objects, so nobody can move them. Go has the same limit.
 - **To give back at once.** A program that goes up and down would pay for each page again and again.
