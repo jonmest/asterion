@@ -197,9 +197,9 @@ fn a_change_in_a_stopped_block_that_falls_through_keeps_the_count() {
 fn an_argument_of_a_call_borrows_from_an_object_that_is_kept() {
     let dummy = mir::function(
         "dummy",
-        0,
-        "result",
-        vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+        1,
+        "x* result",
+        vec![mir::define(1, Value::Number(0)), mir::ret(1)],
     );
     let main = mir::function(
         "main",
@@ -236,9 +236,9 @@ fn an_argument_of_a_call_borrows_from_an_object_that_is_kept() {
 fn an_argument_of_a_closure_call_borrows_from_an_object_that_is_kept() {
     let body = mir::function(
         "body",
-        0,
-        "result",
-        vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+        2,
+        "closure* x* result",
+        vec![mir::define(2, Value::Number(0)), mir::ret(2)],
     );
     let main = mir::function(
         "main",
