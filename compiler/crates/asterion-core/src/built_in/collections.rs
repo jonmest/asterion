@@ -33,11 +33,27 @@ pub enum CollectionOperation {
     MapEntries,
     /// The same in an order that means nothing.
     MapUnsorted,
+    /// The start of a loop over a `Map` or a `Set`, which has the first entries in the order of the keys.
+    MapWalk,
+    /// How many entries such a loop has at the moment.
+    MapWalkCount,
+    /// How many entries come after them.
+    MapWalkLeft,
+    /// One of the keys that it has, by its position.
+    MapWalkKey,
+    /// The value of that key.
+    MapWalkValue,
+    /// The loop with the entries after those that it had, of which there are some, for `walk = ..`.
+    MapWalkOn,
+    /// A `Map` with the keys of another one, and the values in an array for them in their order.
+    MapRevalued,
     /// The key of a `Map` at a place where one is.
     MapKey,
     /// A `Map` with some keys of another one, in an array in their order, and with the values of a second
     /// array.
     MapLike,
+    /// A `Map` with the keys of another one, whose values are positions in an array, and with the elements there.
+    MapPicked,
     /// The hash of a number, a character, a `Bool`, or a text.
     HashOf,
     /// The hash of two things, from their hashes.
@@ -68,7 +84,7 @@ pub enum CollectionOperation {
 
 impl CollectionOperation {
     /// Those that the standard library can call. The compiler writes the others.
-    pub(super) const IN_LIBRARY: [Self; 17] = [
+    pub(super) const IN_LIBRARY: [Self; 19] = [
         Self::ArrayPlaces,
         Self::ArrayInsert,
         Self::ArrayRemove,
@@ -82,6 +98,8 @@ impl CollectionOperation {
         Self::MapUnsorted,
         Self::MapKey,
         Self::MapLike,
+        Self::MapRevalued,
+        Self::MapPicked,
         Self::HashOf,
         Self::HashBoth,
         Self::MapLeaf,
@@ -111,6 +129,14 @@ impl CollectionOperation {
             Self::MapCollect => "map_collect",
             Self::MapEntries => "map_entries",
             Self::MapUnsorted => "map_unsorted",
+            Self::MapWalk => "map_walk",
+            Self::MapWalkCount => "map_walk_count",
+            Self::MapWalkLeft => "map_walk_left",
+            Self::MapWalkKey => "map_walk_key",
+            Self::MapWalkValue => "map_walk_value",
+            Self::MapWalkOn => "map_walk_on",
+            Self::MapRevalued => "map_revalued",
+            Self::MapPicked => "map_picked",
             Self::MapKey => "map_key",
             Self::MapLike => "map_like",
             Self::HashOf => "hash_of",

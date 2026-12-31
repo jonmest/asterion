@@ -61,6 +61,30 @@ pub fn entries(map: u64, kinds: u64) -> Pair {
     hashed::entries(map, kinds)
 }
 
+/// A `Map` with the keys of another one, whose values are positions in an array (`hashed::picked`).
+#[must_use]
+pub fn picked(map: u64, from: u64, kinds: u64) -> u64 {
+    hashed::picked(map, from, kinds)
+}
+
+/// The start of a loop over a `Map` (`hashed::walk`).
+#[must_use]
+pub fn walk(map: u64) -> Pair {
+    hashed::walk(map)
+}
+
+/// The next entries of a loop over a `Map` (`hashed::walk_on`).
+#[must_use]
+pub fn walk_on(walk: u64) -> u64 {
+    hashed::walk_on(walk)
+}
+
+/// A `Map` with the keys of another one and other values (`hashed::revalued`).
+#[must_use]
+pub fn revalued(map: u64, values: u64, kinds: u64) -> Pair {
+    hashed::revalued(map, values, kinds)
+}
+
 /// The same in an order that means nothing (`hashed::unsorted`).
 #[must_use]
 pub fn unsorted(map: u64, kinds: u64) -> Pair {

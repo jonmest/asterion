@@ -93,6 +93,20 @@ impl Branch {
         to
     }
 
+    /// A new branch with another child in place of each.
+    pub(super) fn mapped(self, mut change: impl FnMut(u64) -> u64) -> Self {
+        let to = Self::new(self.room());
+        for field in [THERE, WHICH] {
+            objects::set_field(to.node, field, objects::field(self.node, field));
+        }
+        for field in self.fields() {
+            let child = change(objects::field(self.node, field));
+            nodes::store(to.node, field, child, Class::Object);
+        }
+        to.set_count(self.count());
+        to
+    }
+
     /// Moves all children into a new branch with more room.
     fn moved(self, room: u32) -> Self {
         let to = Self::new(room.min(WIDTH));

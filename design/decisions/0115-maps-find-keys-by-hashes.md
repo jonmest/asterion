@@ -10,9 +10,10 @@
 Record 0079 was against hashes for one reason: the order of a map by hashes is none, or that of adding, and then two equal maps look different. That does not hold if nobody ever sees that order.
 
 ## Choice
-- **`Map` and `Set` find a key by its hash.** `SortedMap` and `SortedSet` are the tree of before, for programs that take the first or the last entry again and again, or that go through the same map more than a few times.
+- **`Map` and `Set` find a key by its hash.** `SortedMap` and `SortedSet` are the tree of before, for programs that take the first or the last entry again and again, or that go through a map after each key that comes or goes.
 - **Nobody sees the order of the hashes.** Whoever goes through a map, prints it, compares it, encodes it, or makes an array of it gets the entries in the order of their keys. So the same program gives the same output each time, and equal maps behave the same.
-- **A walk sorts, each time.** Nothing keeps the order for the next one: it would take half of the memory of the map again, and a write into a value that several tasks can have.
+- **The first walk sorts, and the map keeps the order.** A map never changes for whoever has it, so its order stays right for its whole life. People go through maps all the time, and nobody should have to know that a map sorts. See "The order of the entries".
+- **A map with up to 16 entries is always in order.** Most maps are small.
 - **`first()` and `last()` are gone from `Map` and `Set`**, because each call would look at all keys. The message names `SortedMap`.
 
 ## A hash that cannot be wrong
@@ -27,11 +28,22 @@ It has a second good side. The functions `compare` that people wrote are never c
 - `Option`, `List`, `Decimal`, `Map`, and `Set` have an `Ord` written by hand in the library, and get no exception. `Option` declares `Some` before `None`, and the derived order would be the other way round. A derived `compare` of a `List` would call itself for each element, and a long one has no room for that on the stack of a browser.
 
 ## The tree
-- **A leaf has up to 16 entries**, with one byte of each hash beside them. Eight bytes are compared at once, so a search looks at one key, and seldom at two. A small map is one leaf. A branch has up to 16 children, by four bits of the hash.
+- **A small map is one leaf in the order of the keys.** A search looks at three or four keys, which takes no longer than a hash, for numbers and for texts. The 17th entry makes a tree of it. If a map shrinks to one leaf again, it is put in order, except for keys that only code of the program can compare: taking out a key runs none.
+- **A leaf of the tree has up to 16 entries**, with one byte of each hash beside them. Eight bytes are compared at once, so a search looks at one key, and seldom at two. A branch has up to 16 children, by four bits of the hash.
+- **A key and its value are next to each other.** So who finds a key has its value, and a walk in the order of the keys goes to one place in memory for each entry and not to two.
 - **Both are ordinary objects with fields**, one for each node where there were three. What frees, shares, and checks objects knows nothing of maps.
 - **First the place, then the change**, as in 0079: only finding a place runs code of the program. For that, leaves keep the hashes of keys whose hash is made by code of the program, 8 bytes each. Otherwise, splitting a leaf would have to ask for them in the middle of a change.
 - **The map remembers how its keys are compared.** A loop over a map has no `K: Ord`, and a sort needs it. So the first entry brings the evidence, which is one word in the map. No signature changed.
 - **A set has no room for values.**
+
+## The order of the entries
+A map that is not small has a field for the order of its entries: for each one the number of its leaf and the position there. That takes 2 bytes for each entry, and 4 in a map with 4,096 leaves or more, which has about 20,000 entries. It is not there before the first walk.
+
+- **It is given back** with the map, or when a key comes or goes. Another value for a key that is there changes nothing, also if the map is copied for it. `map_values` gives a map with the same nodes, which shares the order.
+- **If several tasks have the map**, each can find out the order at the same time. The first one puts it into the field in one step, and the others throw theirs away, also from the counts of objects. Which task is first changes nothing that a program sees.
+- **A loop gets 29 entries at a time**, in one object that has a reference to the map. As long as it is there, the map stays as it is. So the loop reads keys and values without counting references to them, which would touch each text.
+- **A map that is walked once** keeps its order in vain. That is a tenth of its memory. To wait for the second walk would mean to sort twice.
+- **A loop that adds a key and walks, each time**, sorts each time, as it would if nothing was kept.
 
 ## The hash is the same in each run
 It is the usual way to take a random number for each run, so that nobody can send keys that all have the same hash and make a service slow. Here such keys do no harm. A leaf that is full is only split if a branch takes its keys apart, and there are at most six branches on a way. Keys beyond that go into the ordered tree. So the worst case is that of a `SortedMap`.
@@ -62,43 +74,44 @@ A page keeps the tree of before under both names. Nobody can see the difference,
 - **An order by when a key was added**, as in Python and JavaScript. Then two equal maps look different.
 
 ## What it gave
-Nanoseconds for one entry in the runtime library alone, before and after, and bytes for one entry. The machine had other work, so small differences mean nothing.
+Nanoseconds for one entry in the runtime library alone, before and after, in turns. The machine had much other work, which makes everything slower and small differences meaningless: in a quieter run, finding one of 8 numbers took 7.0 and 7.6.
 
-| | find | add | remove | bytes |
-|---|---|---|---|---|
-| 8 numbers | 6 → 10 | 97 → 47 | 45 → 32 | 36 → 28 |
-| 1,000 numbers | 46 → 16 | 172 → 73 | 106 → 69 | 34 → 33 |
-| 50,000 numbers | 122 → 38 | 260 → 94 | 193 → 99 | 31 → 29 |
-| 1,000,000 numbers | 320 → 144 | 461 → 203 | 410 → 231 | 31 → 37 |
-| 1,000 texts | 100 → 24 | 230 → 77 | 158 → 74 | 32 → 33 |
-| 50,000 texts | 306 → 62 | 451 → 117 | 355 → 121 | 31 → 29 |
-| 1,000,000 texts | 988 → 163 | 990 → 230 | 862 → 248 | 37 → 37 |
+| | find | add | remove |
+|---|---|---|---|
+| 8 numbers | 12 → 17 | 133 → 96 | 87 → 57 |
+| 16 numbers | 11 → 15 | 121 → 81 | 82 → 58 |
+| 24 numbers | 14 → 22 | 127 → 145 | 90 → 127 |
+| 1,000 numbers | 81 → 27 | 272 → 152 | 177 → 144 |
+| 50,000 numbers | 179 → 56 | 450 → 199 | 326 → 196 |
+| 1,000,000 numbers | 519 → 220 | 901 → 404 | 808 → 444 |
+| 8 texts | 28 → 31 | 158 → 113 | 110 → 74 |
+| 16 texts | 39 → 39 | 182 → 122 | 111 → 77 |
+| 24 texts | 43 → 32 | 208 → 186 | 122 → 142 |
+| 1,000 texts | 149 → 37 | 382 → 161 | 278 → 154 |
+| 50,000 texts | 481 → 120 | 715 → 224 | 586 → 213 |
+| 1,000,000 texts | 1,416 → 315 | 1,536 → 436 | 1,439 → 452 |
 
-The bytes swing with the size, between 26 and 49 for a map, as leaves fill up and split at about the same time. A set takes 17 to 38, and took 31 to 36.
+With 16 texts, a search in their order takes as long as one by hash, so that is the right limit for them. For numbers, it could be higher.
+
+An entry takes between 25 and 45 bytes in a map, as leaves fill up and split at about the same time, and took 31 to 37. In a map of 8 it takes 28, and took 36. In one of 17 to 30 it takes up to 46. The order adds 2 to 4 bytes.
 
 ## Costs
-**Going through a map is much slower**, because the entries are sorted each time. A loop in a compiled program, in nanoseconds for one entry:
+Programs in turns, as a part of the time before. To build means to add each key, or `Map.from_array`.
 
-| entries | numbers | texts such as `key 123` |
-|---|---|---|
-| 8 | 9 → 12 | 16 → 46 |
-| 1,000 | 4 → 11 | 4 → 57 |
-| 50,000 | 5 → 15 | 5 → 121 |
-| 300,000 | 5 → 40 | 4 → 228 |
-| 1,000,000 | 5 → 51 | 5 → 234 |
+| | 8 | 16 | 1,000 | 50,000 | 300,000 |
+|---|---|---|---|---|---|
+| numbers: add all, walk once | 0.57 | 0.64 | 0.55 | 0.52 | 0.67 |
+| numbers: add all, walk 16 times | 0.65 | 0.68 | 0.51 | 0.65 | 1.04 |
+| numbers: `from_array`, walk once | 0.70 | 0.56 | 0.89 | 0.93 | 0.87 |
+| numbers: `from_array`, walk 16 times | 0.84 | 0.72 | 1.66 | 1.52 | 1.95 |
+| texts: add all, walk once | 0.66 | 0.58 | 0.90 | 0.50 | 0.50 |
+| texts: add all, walk 16 times | 0.68 | 0.56 | 1.11 | 0.63 | 0.85 |
+| texts: `from_array`, walk once | 0.56 | 0.60 | 0.52 | 0.61 | 0.61 |
+| texts: `from_array`, walk 16 times | 0.60 | 0.62 | 0.86 | 0.82 | 1.12 |
 
-So what counts is how often a program goes through a map that it built. The time for building one, finding each key once, and going through it, as a part of the time before:
-
-| walks | 1,000 numbers | 50,000 numbers | 300,000 numbers | 1,000 texts | 50,000 texts | 300,000 texts |
-|---|---|---|---|---|---|---|
-| 1 | 0.30 | 0.38 | 0.48 | 0.32 | 0.37 | 0.38 |
-| 4 | 0.45 | 0.49 | 0.53 | 0.57 | 0.79 | 1.01 |
-| 16 | 0.60 | 0.85 | 1.32 | 2.08 | 2.51 | 2.11 |
-
-With texts as keys, a `SortedMap` is faster from about five walks on, and with numbers from more than ten on, or never for small maps.
-
-- Numbers are sorted by their bytes and not by comparing them. Texts are sorted by the eight bytes after what all of them begin with.
-- `filter`, `map_values`, and `==` sort as well, and take 2 to 6 times as long. A function without effects would not need the order, but the library cannot ask whether it has any.
-- `group_by` and `count_by` with numbers as keys take about twice as long, because sorting numbers was fast.
-- Each program has about 70 KB more, of 4.3 MB.
+- **A later walk through a large map is slower than before**, because the entries are not next to each other. With 300,000 entries it takes 9 to 30 ns for each, and took 6. How long depends on how much of the cache of the processor other programs use. A map that keeps its keys and values once more in their order would be as fast as before, for 16 bytes in place of 4 for each entry, and a new value for a key would have to be written twice.
+- `filter` and `==` with numbers take up to twice as long, and with texts up to 1.8 times.
+- `map_values` takes up to 7 times as long for a large map with texts, 260 ns for each entry in place of 46. It makes new leaves, which need a reference to each key. The sorted tree has its keys in arrays of their own, which both maps share.
+- `group_by` and `count_by` take about twice as long for many different numbers, and about as long as before or less for texts.
+- Each program has about 120 KB more, of 4.4 MB.
 - The debugger has to know the tree and to sort. It does so as `deriving (Ord)` does, and shows keys whose order is written by hand after the others.

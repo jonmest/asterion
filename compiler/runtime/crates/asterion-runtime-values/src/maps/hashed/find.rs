@@ -7,6 +7,7 @@ use crate::maps::hashed::branches::Branch;
 use crate::maps::hashed::leaves::Leaf;
 use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ORDER, ROOT, WAYS, WIDTH, kind};
 use crate::maps::hashed::place::{Class, Hash, Kinds, Place, Side};
+use crate::maps::hashed::small;
 use crate::maps::ordered;
 use crate::orders::{self, Compares, WithOrder};
 
@@ -41,6 +42,9 @@ impl WithOrder for Search {
 
     #[inline]
     fn with(self, order: &mut impl Compares) -> Pair {
+        if self.is_empty || kind(self.root) == NodeKind::Small {
+            return self.in_small(order);
+        }
         let hash = order.hash(self.key);
         if let Some(stopped) = order.stopped() {
             return stopped;
@@ -54,6 +58,33 @@ impl WithOrder for Search {
 }
 
 impl Search {
+    /// The hash that the leaf of a small map keeps for a key that is put in.
+    fn hash_to_keep<Order: Compares>(&self, order: &mut Order) -> Hash {
+        Hash::new(if Order::KEEPS_HASHES {
+            order.hash(self.key)
+        } else {
+            0
+        })
+    }
+
+    /// The place in the leaf of a small map.
+    #[inline]
+    fn in_small(&self, order: &mut impl Compares) -> Pair {
+        let leaf = Leaf::of(self.root);
+        let found = small::position(leaf, self.key, order);
+        let place = match found {
+            Ok(at) => Place::there(Hash::new(0), at, self.kinds),
+            Err(at) => {
+                let hash = self.hash_to_keep(order);
+                Place::absent(hash, at, self.kinds)
+            }
+        };
+        order.stopped().unwrap_or(Pair {
+            value: place.0,
+            status: 0,
+        })
+    }
+
     #[inline]
     fn place(&self, hash: u64, order: &mut impl Compares) -> Place {
         let (root, ordered) = nodes::sides(self.root);
@@ -61,15 +92,12 @@ impl Search {
             return self.in_order(ordered, order);
         }
         let hash = Hash::new(hash);
-        let nowhere = Place::hashed(hash, None, self.kinds);
-        if self.is_empty {
-            return nowhere;
-        }
+        let nowhere = Place::absent(hash, 0, self.kinds);
         let end = end_of_way(root, hash);
         if let Some(leaf) = end.leaf
             && let Some(at) = position(leaf, hash, self.key, order)
         {
-            return Place::hashed(hash, Some(at), self.kinds);
+            return Place::there(hash, at, self.kinds);
         }
         let has_room = end.has_room(hash, order);
         if has_room && ordered.is_none() {

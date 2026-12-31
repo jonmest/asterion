@@ -10,8 +10,8 @@
 /// ```
 ///
 /// A `SortedMap` does what a `Map` does, with the same results, and knows its first and its last entry. It
-/// is for programs that take the smallest or the largest key again and again, or that go through the
-/// same map more than a few times: a `Map` sorts its keys for each loop. Finding, adding, and removing a key takes a
+/// is for programs that take the smallest or the largest key again and again, or that go through a map after
+/// each key that comes or goes, for which a `Map` sorts its keys. Finding, adding, and removing a key takes a
 /// time that grows with the logarithm of the number of entries, which is slower than in a `Map`.
 ///
 /// A changed map is a new one, and whoever has the old one keeps it as it was. `map = map.insert(key,

@@ -2132,6 +2132,8 @@ const $ = (() => {
     }
     return { root: nodes[0] ?? makeNode("Leaf", [], []), count: keys.length };
   };
+  const leavesOf = (node) => (node.tag === "Leaf" ? [node] : node._1.flatMap(leavesOf));
+
   const entriesOf = (map) => {
     // Each branch joins what its children have, which is much faster than one element after another.
     const joined = (node, field) =>
@@ -2160,6 +2162,24 @@ const $ = (() => {
       return treeOf(own, last);
     },
     map_like: (_, keys, values) => treeOf(keys, values),
+    map_picked: (map, from) => {
+      const { keys, values } = entriesOf(map);
+      return treeOf(keys, values.map((position) => from[position]));
+    },
+    map_revalued: (map, values) => treeOf(entriesOf(map).keys, values),
+    // A loop has one leaf at a time, and the others in their order.
+    map_walk: (map) => {
+      const leaves = leavesOf(map.root);
+      return { leaves, at: 0, keys: leaves[0]._0, values: leaves[0]._1 };
+    },
+    map_walk_count: (walk) => walk.keys.length,
+    map_walk_left: (walk) => walk.leaves.length - walk.at - 1,
+    map_walk_key: (walk, position) => walk.keys[position],
+    map_walk_value: (walk, position) => walk.values[position],
+    map_walk_on: ({ leaves, at }) => {
+      const next = leaves[at + 1];
+      return { leaves, at: at + 1, keys: next._0, values: next._1 };
+    },
     map_entries: entriesOf,
     map_unsorted: entriesOf,
     map_key: (map, place) => leafAt(map, place)._0[positionIn(place)],

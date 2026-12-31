@@ -4,12 +4,13 @@
 //! The runtime library changes the map itself if nothing else has it, as an array (`arrays.rs`). Finding a key can
 //! run code of the program, so it is a function of its own that runs before.
 
-use asterion_abi::RuntimeFunction;
+use asterion_abi::{RuntimeFunction, WALK_COUNT, WALK_LEFT};
 use asterion_core::{CollectionOperation, ExprId, Integer, Ty};
 use asterion_mir::{LocalId, Value};
 
 use crate::code::arrays::{Change, Extra, Reached};
 use crate::code::function::{Lowering, Valued};
+use crate::code::maps::walks::Part;
 use crate::problem::{Lowered, Problem};
 
 impl Lowering<'_, '_> {
@@ -46,6 +47,14 @@ impl Lowering<'_, '_> {
             Operation::MapCollect => return self.collected(arguments),
             Operation::MapEntries => return self.entries(Runtime::MapEntries, arguments),
             Operation::MapUnsorted => return self.entries(Runtime::MapUnsorted, arguments),
+            Operation::MapWalk => return self.walk(arguments),
+            Operation::MapWalkCount => return self.walk_number(WALK_COUNT, arguments),
+            Operation::MapWalkLeft => return self.walk_number(WALK_LEFT, arguments),
+            Operation::MapWalkKey => return self.walk_entry(Part::Key, arguments),
+            Operation::MapWalkValue => return self.walk_entry(Part::Value, arguments),
+            Operation::MapWalkOn => return self.walk_on(arguments),
+            Operation::MapRevalued => return self.revalued(Runtime::MapRevalued, arguments),
+            Operation::MapPicked => return self.revalued(Runtime::MapPicked, arguments),
             Operation::MapKey => return self.key_at(arguments),
             Operation::MapLike => return self.map_like(arguments),
             Operation::HashOf => return self.hash_of(arguments),

@@ -93,7 +93,7 @@ impl Lowering<'_, '_> {
     }
 
     /// The type `Map` with these arrays of keys and of values.
-    fn map_of(&self, arrays: &[Ty]) -> Lowered<Ty> {
+    pub(super) fn map_of(&self, arrays: &[Ty]) -> Lowered<Ty> {
         let id = self.context.core.known.map;
         let id = id.ok_or(Problem::Broken("a map without the type `Map`"))?;
         let mut arguments = Vec::new();
@@ -240,7 +240,7 @@ impl Context<'_> {
         self.add_static(Static::Object {
             kind: Kind::Fields,
             tag: 0,
-            fields: vec![StaticField::Static(root), nothing, nothing],
+            fields: vec![StaticField::Static(root), nothing, nothing, nothing],
         })
     }
 }

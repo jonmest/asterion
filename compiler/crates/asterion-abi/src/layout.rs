@@ -195,6 +195,13 @@ impl Order {
 /// evidence for `Ord`, which is larger (decision 0115).
 pub const LAST_ORDER_TAG: u64 = 4;
 
+/// The field of a loop over a `Map` that says how many entries it has at the moment (decision 0115).
+pub const WALK_COUNT: u32 = 1;
+/// The field that says how many entries come after those that the loop has.
+pub const WALK_LEFT: u32 = 2;
+/// The field of the first key. Its value is in the next field, and then comes the second key.
+pub const WALK_START: u32 = 5;
+
 /// Where the evidence for `Ord` has its function `compare`, and the one for the hash. The compiler checks that
 /// the standard library declares them so.
 pub const ORD_COMPARE: u32 = 0;

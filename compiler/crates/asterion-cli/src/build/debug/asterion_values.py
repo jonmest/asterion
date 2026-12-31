@@ -192,9 +192,14 @@ def entries_by_hash(node, key):
         elif tag >> 12 == 1:
             waiting.extend(field(2 + at) for at in range(tag & 31))
         else:
-            count, room, has_values = tag & 31, tag >> 5 & 31, tag >> 10 & 1
-            for at in range(count):
-                found.append((field(2 + at), field(2 + room + at) if has_values else 0))
+            # A leaf, or that of a small map. An entry is a key, its value, and its hash.
+            has_values = tag >> 10 & 1
+            each = 1 + has_values + (tag >> 11 & 1)
+            for at in range(2, 2 + (tag & 31) * each, each):
+                found.append((field(at), field(at + 1) if has_values else 0))
+            if tag >> 12 == 3:
+                # A small map keeps them in their order.
+                return found
     found.sort(key=lambda entry: place_in_order(key, entry[0], 0))
     return itertools.chain(found, in_order)
 

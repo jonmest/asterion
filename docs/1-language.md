@@ -346,7 +346,7 @@ more.keys()   // ["bread", "cake", "tea"]
 Set.from_array([2, 1, 2]).contains(1)   // true
 ```
 
-A key can be of any type with `Ord`, as with `deriving (Eq, Ord)`. A map sorts its keys each time when somebody goes through it. A program that takes the first or the last key again and again uses [`SortedMap`](4-library.md#stdcoresorted_map) or `SortedSet`, which keep them sorted.
+A key can be of any type with `Ord`, as with `deriving (Eq, Ord)`. A map sorts its keys when somebody goes through it for the first time, and again after a key was added or removed. A program that takes the first or the last key again and again uses [`SortedMap`](4-library.md#stdcoresorted_map) or `SortedSet`, which keep them sorted.
 
 A range can go backwards or in steps, and be mapped:
 

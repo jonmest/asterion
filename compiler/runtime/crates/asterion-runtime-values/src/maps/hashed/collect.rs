@@ -6,13 +6,14 @@
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 
+use crate::arrays;
 use crate::maps::hashed::branches::Branch;
 use crate::maps::hashed::leaves::{Columns, Entry, Leaf};
-use crate::maps::hashed::nodes::{ORDER, WAYS};
+use crate::maps::hashed::nodes::{self, ORDER, WAYS, WIDTH};
 use crate::maps::hashed::place::{Hash, Kinds};
+use crate::maps::hashed::small;
 use crate::maps::hashed::{find, put};
 use crate::orders::{self, Compares, WithOrder};
-use crate::{arrays, values};
 
 /// The most entries of a group that becomes a leaf.
 const FITS: usize = 16;
@@ -55,7 +56,7 @@ fn done(value: u64) -> Pair {
 
 /// A map without entries.
 fn empty() -> u64 {
-    values::fields(0, &[Leaf::new(0, Columns::none()).node, 0, 0], 0b001)
+    nodes::new_map(Leaf::new(0, Columns::none()).node, 0, 0)
 }
 
 struct Given {
@@ -69,7 +70,11 @@ impl WithOrder for Given {
     type Result = Pair;
 
     fn with(self, order: &mut impl Compares) -> Pair {
-        let mut entries = Vec::new();
+        if arrays::length(self.keys) <= u64::from(WIDTH) {
+            return self.few(order);
+        }
+        let count = usize::try_from(arrays::length(self.keys)).unwrap_or(0);
+        let mut entries = Vec::with_capacity(count);
         for at in 0..arrays::length(self.keys) {
             let entry = self.entry(at, order);
             if let Some(stopped) = order.stopped() {
@@ -89,6 +94,13 @@ impl WithOrder for Given {
         let mut others = entries.clone();
         let root = groups.node(&mut entries, &mut others, 0);
         let count = groups.count;
+        let root = root.map(|root| {
+            if count <= u64::from(WIDTH) {
+                small::from_tree(root, order)
+            } else {
+                root
+            }
+        });
         match (root, order.stopped()) {
             (Ok(root), None) => done(self.map(root, count)),
             (Ok(root) | Err(Together(root)), Some(stopped)) => {
@@ -125,8 +137,40 @@ impl Given {
 
     /// The record of the map, which takes the reference to its root.
     fn map(&self, root: u64, count: u64) -> u64 {
-        let map = values::fields(0, &[root, count, 0], 0b001);
-        put::with_order(map, self.order)
+        put::with_order(nodes::new_map(root, count, 0), self.order)
+    }
+
+    /// A small map.
+    fn few<Order: Compares>(&self, order: &mut Order) -> Pair {
+        let length = arrays::length(self.keys);
+        if length == 0 {
+            return done(empty());
+        }
+        let columns = Columns::for_keys::<Order>(self.kinds);
+        let mut leaf = Leaf::small(u32::try_from(length).unwrap_or(0), columns);
+        for at in 0..length {
+            let (key, value) = (arrays::element(self.keys, at), self.value(at));
+            let found = small::position(leaf, key, order);
+            let hash = if Order::KEEPS_HASHES && found.is_err() {
+                order.hash(key)
+            } else {
+                0
+            };
+            if let Some(stopped) = order.stopped() {
+                objects::release(leaf.node);
+                return stopped;
+            }
+            self.kinds.values().retain(value);
+            match found {
+                Ok(at) => leaf.replace_value(at, value, self.kinds.values()),
+                Err(at) => {
+                    self.kinds.keys().retain(key);
+                    let hash = Hash::new(hash).0;
+                    leaf = small::with(leaf, at, Entry { key, value, hash }, self.kinds);
+                }
+            }
+        }
+        done(self.map(leaf.node, u64::from(leaf.count)))
     }
 
     /// The map as it is when the entries are put in one after another.
@@ -199,6 +243,15 @@ impl<Order: Compares> Groups<'_, Order> {
     fn leaf(&mut self, entries: &[Entry]) -> u64 {
         let columns = Columns::for_keys::<Order>(self.kinds);
         let mut leaf = Leaf::new(u32::try_from(entries.len()).unwrap_or(0), columns);
+        if have_own_bytes(entries) {
+            for entry in entries {
+                self.kinds.keys().retain(entry.key);
+                self.kinds.values().retain(entry.value);
+            }
+            leaf.fill(entries, self.kinds);
+            self.count += u64::from(leaf.count);
+            return leaf.node;
+        }
         for entry in entries {
             self.kinds.values().retain(entry.value);
             if let Some(at) = find::position(leaf, Hash(entry.hash), entry.key, self.order) {
@@ -211,6 +264,21 @@ impl<Order: Compares> Groups<'_, Order> {
         }
         leaf.node
     }
+}
+
+/// Whether no two entries have the same byte of their hashes, so that all keys are different.
+fn have_own_bytes(entries: &[Entry]) -> bool {
+    let mut seen = [0_u64; 4];
+    entries.iter().all(|entry| {
+        let byte = Hash(entry.hash).byte();
+        let Some(word) = seen.get_mut(usize::from(byte / 64)) else {
+            return false;
+        };
+        let bit = 1 << (byte % 64);
+        let is_new = *word & bit == 0;
+        *word |= bit;
+        is_new
+    })
 }
 
 /// Puts the entries into `to`, those with the same part of their hashes together and in their order. Gives

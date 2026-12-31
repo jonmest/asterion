@@ -1,7 +1,7 @@
 //! The nodes of the tree and the record of a map, and how they are read and written.
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::{COUNT, Kind, LAST_ORDER_TAG, MASK, SHAPE, Shape};
+use asterion_runtime_objects::{memory, objects, once};
 
 use crate::maps::hashed::place::Class;
 use crate::values;
@@ -21,13 +21,15 @@ pub(super) const ROOT: u32 = 0;
 pub(super) const ENTRIES: u32 = 1;
 /// How the keys are compared and hashed: the tag of an `Order`, or the evidence for `Ord`. 0 in a new map.
 pub(super) const ORDER: u32 = 2;
-const RECORD: u32 = 3;
+/// Where the entries are in the order of the keys (`walks/order.rs`), or 0 as long as nobody asked.
+pub(super) const PLACES: u32 = 3;
+const RECORD: u32 = 4;
 
 /// The fields of a root with two sides.
 pub(super) const HASHED: u32 = 0;
 pub(super) const IN_ORDER: u32 = 1;
 
-/// What a node is. The tag of its shape says it in bits 12 and 13.
+/// What a node is. The tag of its shape says it from bit 12 on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NodeKind {
     /// Entries.
@@ -36,7 +38,12 @@ pub(super) enum NodeKind {
     Branch,
     /// A root with a tree by hashes and one in the order of the keys.
     Both,
+    /// The entries of a small map, in the order of their keys. It is always the root.
+    Small,
 }
+
+/// The tag of a [`NodeKind::Small`], beside what that of each leaf says.
+pub(super) const SMALL: u32 = 3 << 12;
 
 /// Whether the record of a map is one of this tree, and not of `SortedMap`.
 #[must_use]
@@ -55,7 +62,8 @@ pub(super) fn kind(node: u64) -> NodeKind {
     match tag_of(node) >> 12 {
         0 => NodeKind::Leaf,
         1 => NodeKind::Branch,
-        _ => NodeKind::Both,
+        2 => NodeKind::Both,
+        _ => NodeKind::Small,
     }
 }
 
@@ -128,6 +136,46 @@ pub(super) fn own(node: u64) -> u64 {
     retain_marked(copy);
     objects::release(node);
     copy
+}
+
+/// The record of a map as one that can change: itself, or a copy, which takes the reference to it. Another task
+/// can find out the order of the entries at the same time, so that field is read once.
+pub(super) fn own_map(map: u64) -> u64 {
+    if objects::is_only(map) {
+        return map;
+    }
+    let [root, count, order] = [ROOT, ENTRIES, ORDER].map(|field| objects::field(map, field));
+    let places = once::known(map, PLACES);
+    objects::retain(root);
+    let mut mask = 1 << ROOT;
+    if order > LAST_ORDER_TAG {
+        objects::retain(order);
+        mask |= 1 << ORDER;
+    }
+    if let Some(places) = places {
+        objects::retain(places);
+        mask |= 1 << PLACES;
+    }
+    let copy = values::fields(0, &[root, count, order, places.unwrap_or(0)], mask);
+    objects::release(map);
+    copy
+}
+
+/// A new map, which takes the references to its root and to the order of its keys.
+pub(super) fn new_map(root: u64, count: u64, order: u64) -> u64 {
+    let of_order = u64::from(order > LAST_ORDER_TAG) << ORDER;
+    values::fields(0, &[root, count, order, 0], 1 << ROOT | of_order)
+}
+
+/// Lets go of the order of the entries of a map that can change, because it is another one soon.
+pub(super) fn forget_places(map: u64) {
+    let places = objects::field(map, PLACES);
+    if places != 0 {
+        objects::set_field(map, PLACES, 0);
+        let mask = memory::read(map, MASK);
+        memory::write(map, MASK, mask & !(1 << PLACES));
+        objects::drop_reference(places);
+    }
 }
 
 /// The two sides of a map: the tree by hashes, and the ordered one if there is one.

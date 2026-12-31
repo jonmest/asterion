@@ -55,6 +55,18 @@ macro_rules! with_collection_functions {
             /// The keys and the values of a `Map` in the order of the keys, as a record with two arrays.
             /// `kinds` is as for `ast_map_find`. If all values are `Unit`, their array is empty.
             fn ast_map_entries(map, kinds) -> Pair = MapEntries;
+            /// The start of a loop over a `Map`: an object with the map and with its first entries, in the order of
+            /// the keys, without references to them. `WALK_START` and the constants beside it say what is where.
+            fn ast_map_walk(map) -> Pair = MapWalk;
+            /// The same loop with the entries after those that it had, of which there are some. Takes the object, as
+            /// `ast_map_put_owned`.
+            fn ast_map_walk_on(walk) -> Word = MapWalkOn;
+            /// A `Map` with the keys of another one, and with the values in an array for them in their order.
+            /// `kinds` is as for `ast_map_find`, for the new map.
+            fn ast_map_revalued(map, values, kinds) -> Pair = MapRevalued;
+            /// A `Map` with the keys of another one, whose values are positions in an array, and with the elements
+            /// there. `kinds` is as for `ast_map_find`, for the new map.
+            fn ast_map_picked(map, from, kinds) -> Word = MapPicked;
             /// The same in an order that means nothing.
             fn ast_map_unsorted(map, kinds) -> Pair = MapUnsorted;
             /// The key of a `Map` at a place where one is, which can look different from the one that was

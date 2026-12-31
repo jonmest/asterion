@@ -7,6 +7,7 @@ pub mod hashes;
 mod ordered;
 
 pub use calls::{
-    collected, entries, find, key, like, put_owned, take, unsorted, value, without_owned,
+    collected, entries, find, key, like, picked, put_owned, revalued, take, unsorted, value, walk,
+    walk_on, without_owned,
 };
 pub use ordered::{leaf, next_leaf};

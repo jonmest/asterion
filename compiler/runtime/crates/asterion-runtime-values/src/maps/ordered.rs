@@ -22,7 +22,8 @@ mod remove;
 pub(crate) use find::{find, value};
 pub use find::{leaf, next_leaf};
 pub(crate) use inside::{
-    empty, entries_of, key_in, length_of, place_in, put_in_tree, value_in, without_in_tree,
+    Going, empty, entries_of, key_in, length_of, of_few, place_in, put_in_tree, revalued, value_in,
+    without_in_tree,
 };
 pub(crate) use put::put_owned;
 pub(crate) use remove::without_owned;

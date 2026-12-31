@@ -694,16 +694,24 @@ fn win(#0 race: Cell[Race], #1 number: usize) does Async {
   let #3 others: Map[usize, Task[Unit]] = change[Race, Map[usize, Task[Unit]]](#0, fn(#2 now: Race) (Race { running: new[usize, Task[Unit]](), is_over: true }, remove[Task[Unit]](#2.running, #1)))
   {
     let #4 items: Map[usize, Task[Unit]] = #3
-    let {keys: #8 keys: Array[usize], values: #9 values: Array[Task[Unit]]} = map_entries(#4)
-    let mut #10 position: usize = 0usize
+    let mut #9 walk: Map[usize, Task[Unit]] = map_walk(#4)
+    let mut #8 position: usize = 0usize
     loop0 {
-      match usize.equal(#10, array_length(#8)) {
-        true => break loop0
+      match usize.equal(#8, map_walk_count(#9)) {
+        true => {
+          match usize.equal(map_walk_left(#9), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #9 = map_walk_on(#9)
+          #8 = 0usize
+          ()
+        }
         _ => ()
       }
-      array_element(#8, #10)
-      let #7 task: Task[Unit] = array_element(#9, #10)
-      #10 = wrapping_add_usize(#10, 1usize)
+      map_walk_key(#9, #8)
+      let #7 task: Task[Unit] = map_walk_value(#9, #8)
+      #8 = wrapping_add_usize(#8, 1usize)
       cancel[Unit](#7)
     }
   }
@@ -5628,32 +5636,7 @@ fn best[T, K: Ord](#0 items: Array[T], #1 keys: Array[K], #2 is_better: fn(Order
   get[T](#0, #3)
 }
 fn group_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E grouped[K, T] by {#0}(impl Iter for Array[T].map[T, K, E](#0, #1), #0)
-fn count_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E {
-  let mut #2 counts: Map[K, usize] = new[K, usize]()
-  {
-    let #3 items: Array[K] = impl Iter for Array[T].map[T, K, E](#0, #1)
-    let mut #4 state: usize = impl Iter for Array[T].start[K](#3)
-    loop0 match impl Iter for Array[T].next[K](#3, #4) {
-      Some{_0: (#6 own: K, #5 next: usize)} => {
-        #4 = #5
-        {
-          let #9 key: K = #6
-          let #10 value: usize = 1usize
-          let #11 combine: fn(usize, usize) -> usize = fn(#7 one: usize, #8 other: usize) usize.add(#7, #8)
-          let #12 place: usize = map_find(#2, #9, compare[K] by {#0}, the order of keys[K] by {#0})
-          let #13 combined: usize = match is_there(#12) {
-            true => #11(map_value(#2, #12), #10)
-            false => #10
-          }
-          #2 = map_put_owned(#2, #12, #9, #13, the order of keys[K] by {#0})
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  array_share(#2)
-}
+fn count_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E counted[K] by {#0}(impl Iter for Array[T].map[T, K, E](#0, #1))
 fn index_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E from_array[K, T] by {#0}(impl Iter for Array[T].map[T, (K, T), E](#0, fn(#2 item: T) does E (#1(#2), #2)))
 fn distinct[T: Ord](#0 items: Array[T]) distinct_by[T, T, ()] by {#0}(#0, fn(#1 item: T) #1)
 fn distinct_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E {
@@ -7575,59 +7558,131 @@ fn from_array[K: Ord, V](#0 pairs: Array[(K, V)]) map_collect(impl Iter for Arra
   #4
 }), compare[K] by {#0}, the order of keys[K] by {#0})
 fn grouped[K: Ord, T](#0 keys: Array[K], #1 items: Array[T]) {
-  let mut #2 numbers: Map[K, usize] = new[K, usize]()
-  let mut #3 firsts: Array[K] = Array[K].of()
-  let mut #4 group_of: Array[usize] = Array[usize].of()
+  let {numbers: #2 numbers: Map[K, usize], group_of: #3 group_of: Array[usize], count: #4 count: usize} = numbered[K] by {#0}(#0)
+  let mut #5 next: Array[usize] = repeat[usize](0usize, #4)
   {
-    let #5 items: Array[K] = #0
-    let mut #6 state: usize = impl Iter for Array[T].start[K](#5)
-    loop0 match impl Iter for Array[T].next[K](#5, #6) {
-      Some{_0: (#8 own: K, #7 next: usize)} => {
-        #6 = #7
+    let #6 items: Array[usize] = #3
+    let mut #7 state: usize = impl Iter for Array[T].start[usize](#6)
+    loop0 match impl Iter for Array[T].next[usize](#6, #7) {
+      Some{_0: (#9 group: usize, #8 next: usize)} => {
+        #7 = #8
         {
-          let #10 number: usize = match get[K, usize] by {#0}(#2, #8) {
-            Some{_0: #9 number: usize} => #9
-            None{} => {
-              let #19 key: K = #8
-              let #20 value: usize = len[K](#3)
-              let #21 place: usize = map_find(#2, #19, compare[K] by {#0}, the order of keys[K] by {#0})
-              #2 = map_put_owned(#2, #21, #19, #20, the order of keys[K] by {#0})
-              #3 = array_grow(#3, #8)
-              usize.subtract(len[K](#3), 1usize)
-            }
+          {
+            let #11 old: Array[usize] = #5
+            let #10 position: usize = #9
+            #5 = array_with_owned(#11, #10, usize.add(array_element(#5, #9), 1usize))
           }
-          #4 = array_grow(#4, #10)
           ()
         }
       }
       _ => break loop0
     }
   }
-  let #11 places: Array[usize] = array_places(#4, impl Ord for usize.compare, false)
-  let mut #12 groups: Array[Array[T]] = Array[Array[T]].of()
-  let mut #13 from: usize = 0usize
+  let mut #12 before: usize = 0usize
   {
-    let #14 items: Range[usize] = range_with_end[usize] by {impl Step for usize}(1usize, len[usize](#11))
-    let mut #15 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#14)
-    loop1 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#14, #15) {
-      Some{_0: (#17 to: usize, #16 next: Option[usize])} => {
-        #15 = #16
-        match match usize.equal(#17, len[usize](#11)) {
-          true => true
-          false => usize.not_equal(array_element(#4, array_element(#11, #17)), array_element(#4, array_element(#11, #13)))
-        } {
-          true => {
-            #12 = array_grow(#12, impl Iter for Array[T].map[usize, T, ()](array_slice(#11, #13, #17), fn(#18 place: usize) array_element(#1, #18)))
-            #13 = #17
-            ()
+    let #13 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #4)
+    let mut #14 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#13)
+    loop1 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#13, #14) {
+      Some{_0: (#16 group: usize, #15 next: Option[usize])} => {
+        #14 = #15
+        {
+          let #17 own: usize = array_element(#5, #16)
+          {
+            let #18 position: usize = #16
+            #5 = array_with_owned(#5, #18, #12)
           }
-          false => ()
+          #12 = usize.add(#12, #17)
+          ()
         }
       }
       _ => break loop1
     }
   }
-  map_collect(#3, #12, compare[K] by {#0}, the order of keys[K] by {#0})
+  let mut #19 together: Array[T] = array_slice(#1, 0usize, len[T](#1))
+  {
+    let #20 items: Array[(usize, usize)] = enumerate[usize](#3)
+    let mut #21 state: usize = impl Iter for Array[T].start[(usize, usize)](#20)
+    loop2 match impl Iter for Array[T].next[(usize, usize)](#20, #21) {
+      Some{_0: ((#23 position: usize, #24 group: usize), #22 next: usize)} => {
+        #21 = #22
+        {
+          {
+            let #26 old: Array[T] = #19
+            let #25 position: usize = array_element(#5, #24)
+            #19 = array_with_owned(#26, #25, array_element(#1, #23))
+          }
+          {
+            let #28 old: Array[usize] = #5
+            let #27 position: usize = #24
+            #5 = array_with_owned(#28, #27, usize.add(array_element(#5, #24), 1usize))
+          }
+          ()
+        }
+      }
+      _ => break loop2
+    }
+  }
+  let mut #29 from: usize = 0usize
+  let #32 groups: Array[Array[T]] = impl Iter for Array[T].map[usize, Array[T], ()](#5, fn(#30 end: usize) {
+    let #31 group: Array[T] = array_slice(array_share(#19), #29, #30)
+    #29 = #30
+    #31
+  })
+  map_picked(#2, #32)
+}
+fn numbered[K: Ord](#0 keys: Array[K]) {
+  let mut #1 numbers: Map[K, usize] = new[K, usize]()
+  let mut #2 group_of: Array[usize] = Array[usize].of()
+  let mut #3 count: usize = 0usize
+  {
+    let #4 items: Array[K] = #0
+    let mut #5 state: usize = impl Iter for Array[T].start[K](#4)
+    loop0 match impl Iter for Array[T].next[K](#4, #5) {
+      Some{_0: (#7 own: K, #6 next: usize)} => {
+        #5 = #6
+        {
+          let #8 place: usize = map_find(#1, #7, compare[K] by {#0}, the order of keys[K] by {#0})
+          match is_there(#8) {
+            true => {
+              #2 = array_grow(#2, map_value(#1, #8))
+              ()
+            }
+            false => {
+              #1 = map_put_owned(#1, #8, #7, #3, the order of keys[K] by {#0})
+              #2 = array_grow(#2, #3)
+              #3 = usize.add(#3, 1usize)
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Numbered[K] { numbers: array_share(#1), group_of: #2, count: #3 }
+}
+fn counted[K: Ord](#0 keys: Array[K]) {
+  let {numbers: #1 numbers: Map[K, usize], group_of: #2 group_of: Array[usize], count: #3 count: usize} = numbered[K] by {#0}(#0)
+  let mut #4 counts: Array[usize] = repeat[usize](0usize, #3)
+  {
+    let #5 items: Array[usize] = #2
+    let mut #6 state: usize = impl Iter for Array[T].start[usize](#5)
+    loop0 match impl Iter for Array[T].next[usize](#5, #6) {
+      Some{_0: (#8 group: usize, #7 next: usize)} => {
+        #6 = #7
+        {
+          {
+            let #10 old: Array[usize] = #4
+            let #9 position: usize = #8
+            #4 = array_with_owned(#10, #9, usize.add(array_element(#4, #8), 1usize))
+          }
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  map_picked(#1, array_share(#4))
 }
 fn len[K, V](#0 map: Map[K, V]) #0.count
 fn is_empty[K, V](#0 map: Map[K, V]) usize.equal(#0.count, 0usize)
@@ -7674,6 +7729,7 @@ fn remove[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
 fn keys[K, V](#0 map: Map[K, V]) map_entries(#0).keys
 fn values[K, V](#0 map: Map[K, V]) map_entries(#0).values
 fn unsorted[K, V](#0 map: Map[K, V]) map_unsorted(#0)
+fn kept[K, V](#0 map: Map[K, V]) map_without(#0, 0usize)
 fn own_key[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
   let #2 place: usize = map_find(#0, #1, compare[K] by {#0}, the order of keys[K] by {#0})
   match is_there(#2) {
@@ -7682,35 +7738,68 @@ fn own_key[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
   }
 }
 fn filter[K, V, E](#0 map: Map[K, V], #1 condition: fn((K, V)) -> Bool does E) does E {
-  let #2 all: Entries[K, V] = map_entries(#0)
-  let mut #3 keys: Array[K] = Array[K].of()
-  let mut #4 values: Array[V] = Array[V].of()
+  let mut #2 keys: Array[K] = Array[K].of()
+  let mut #3 values: Array[V] = Array[V].of()
   {
-    let #5 items: Array[(usize, K)] = enumerate[K](#2.keys)
-    let mut #6 state: usize = impl Iter for Array[T].start[(usize, K)](#5)
-    loop0 match impl Iter for Array[T].next[(usize, K)](#5, #6) {
-      Some{_0: ((#8 position: usize, #9 key: K), #7 next: usize)} => {
-        #6 = #7
-        {
-          let #10 entry: (K, V) = (#9, array_element(#2.values, #8))
-          match #1(#10) {
-            true => {
-              #3 = array_grow(#3, #10.0)
-              #4 = array_grow(#4, #10.1)
-              ()
-            }
-            false => ()
+    let #4 items: Map[K, V] = kept[K, V](#0)
+    let mut #9 walk: Map[K, V] = map_walk(#4)
+    let mut #8 position: usize = 0usize
+    loop0 {
+      match usize.equal(#8, map_walk_count(#9)) {
+        true => {
+          match usize.equal(map_walk_left(#9), 0usize) {
+            true => break loop0
+            _ => ()
           }
+          #9 = map_walk_on(#9)
+          #8 = 0usize
+          ()
         }
+        _ => ()
       }
-      _ => break loop0
+      let #7 entry: (K, V) = (map_walk_key(#9, #8), map_walk_value(#9, #8))
+      #8 = wrapping_add_usize(#8, 1usize)
+      match #1(#7) {
+        true => {
+          #2 = array_grow(#2, #7.0)
+          #3 = array_grow(#3, #7.1)
+          ()
+        }
+        false => ()
+      }
     }
   }
-  map_like(#0, #3, #4)
+  map_like(#0, #2, #3)
 }
 fn map_values[K, V, B, E](#0 map: Map[K, V], #1 change: fn(V) -> B does E) does E {
-  let #2 entries: Entries[K, V] = map_entries(#0)
-  map_like(#0, #2.keys, impl Iter for Array[T].map[V, B, E](#2.values, #1))
+  let mut #2 values: Array[B] = Array[B].of()
+  {
+    let #3 items: Map[K, V] = kept[K, V](#0)
+    let mut #8 walk: Map[K, V] = map_walk(#3)
+    let mut #7 position: usize = 0usize
+    loop0 {
+      match usize.equal(#7, map_walk_count(#8)) {
+        true => {
+          match usize.equal(map_walk_left(#8), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #8 = map_walk_on(#8)
+          #7 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      map_walk_key(#8, #7)
+      let #6 value: V = map_walk_value(#8, #7)
+      #7 = wrapping_add_usize(#7, 1usize)
+      {
+        #2 = array_grow(#2, #1(#6))
+        ()
+      }
+    }
+  }
+  map_revalued(#0, #2)
 }
 fn merge[K: Ord, V](#0 map: Map[K, V], #1 other: Map[K, V]) {
   match usize.less_or_equal(len[K, V](#0), usize.divide(len[K, V](#1), few)) {
@@ -7744,16 +7833,24 @@ fn merge_with[K: Ord, V, E](#0 map: Map[K, V], #1 other: Map[K, V], #2 combine: 
       let mut #3 merged: Map[K, V] = #1
       {
         let #4 items: Map[K, V] = #0
-        let {keys: #17 keys: Array[K], values: #18 values: Array[V]} = map_entries(#4)
-        let mut #19 position: usize = 0usize
+        let mut #18 walk: Map[K, V] = map_walk(#4)
+        let mut #17 position: usize = 0usize
         loop0 {
-          match usize.equal(#19, array_length(#17)) {
-            true => break loop0
+          match usize.equal(#17, map_walk_count(#18)) {
+            true => {
+              match usize.equal(map_walk_left(#18), 0usize) {
+                true => break loop0
+                _ => ()
+              }
+              #18 = map_walk_on(#18)
+              #17 = 0usize
+              ()
+            }
             _ => ()
           }
-          let #7 key: K = array_element(#17, #19)
-          let #8 mine: V = array_element(#18, #19)
-          #19 = wrapping_add_usize(#19, 1usize)
+          let #7 key: K = map_walk_key(#18, #17)
+          let #8 mine: V = map_walk_value(#18, #17)
+          #17 = wrapping_add_usize(#17, 1usize)
           {
             let #10 value: V = match get[K, V] by {#0}(#1, #7) {
               Some{_0: #9 theirs: V} => #2(#8, #9)
@@ -7771,26 +7868,34 @@ fn merge_with[K: Ord, V, E](#0 map: Map[K, V], #1 other: Map[K, V], #2 combine: 
   let mut #11 merged: Map[K, V] = #0
   {
     let #12 items: Map[K, V] = #1
-    let {keys: #20 keys: Array[K], values: #21 values: Array[V]} = map_entries(#12)
-    let mut #22 position: usize = 0usize
+    let mut #20 walk: Map[K, V] = map_walk(#12)
+    let mut #19 position: usize = 0usize
     loop1 {
-      match usize.equal(#22, array_length(#20)) {
-        true => break loop1
+      match usize.equal(#19, map_walk_count(#20)) {
+        true => {
+          match usize.equal(map_walk_left(#20), 0usize) {
+            true => break loop1
+            _ => ()
+          }
+          #20 = map_walk_on(#20)
+          #19 = 0usize
+          ()
+        }
         _ => ()
       }
-      let #15 key: K = array_element(#20, #22)
-      let #16 theirs: V = array_element(#21, #22)
-      #22 = wrapping_add_usize(#22, 1usize)
+      let #15 key: K = map_walk_key(#20, #19)
+      let #16 theirs: V = map_walk_value(#20, #19)
+      #19 = wrapping_add_usize(#19, 1usize)
       {
-        let #23 key: K = #15
-        let #24 value: V = #16
-        let #25 combine: fn(V, V) -> V does E = #2
-        let #26 place: usize = map_find(#11, #23, compare[K] by {#0}, the order of keys[K] by {#0})
-        let #27 combined: V = match is_there(#26) {
-          true => #25(map_value(#11, #26), #24)
-          false => #24
+        let #21 key: K = #15
+        let #22 value: V = #16
+        let #23 combine: fn(V, V) -> V does E = #2
+        let #24 place: usize = map_find(#11, #21, compare[K] by {#0}, the order of keys[K] by {#0})
+        let #25 combined: V = match is_there(#24) {
+          true => #23(map_value(#11, #24), #22)
+          false => #22
         }
-        #11 = map_put_owned(#11, #26, #23, #27, the order of keys[K] by {#0})
+        #11 = map_put_owned(#11, #24, #21, #25, the order of keys[K] by {#0})
         ()
       }
     }
@@ -7803,11 +7908,42 @@ fn impl Eq for Map[K,V].eq[K: Eq, V: Eq](#0 self: Map[K, V], #1 other: Map[K, V]
     true => return false
     false => ()
   }
-  let (#2 mine: Entries[K, V], #3 theirs: Entries[K, V]) = (map_entries(#0), map_entries(#1))
-  match impl Eq for Array[T].eq[K] by {#0}(#2.keys, #3.keys) {
-    true => impl Eq for Array[T].eq[V] by {#1}(#2.values, #3.values)
-    false => false
+  let #2 theirs: Entries[K, V] = map_entries(#1)
+  let mut #3 position: usize = 0usize
+  {
+    let #4 items: Map[K, V] = #0
+    let mut #10 walk: Map[K, V] = map_walk(#4)
+    let mut #9 position: usize = 0usize
+    loop0 {
+      match usize.equal(#9, map_walk_count(#10)) {
+        true => {
+          match usize.equal(map_walk_left(#10), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #10 = map_walk_on(#10)
+          #9 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      let #7 key: K = map_walk_key(#10, #9)
+      let #8 value: V = map_walk_value(#10, #9)
+      #9 = wrapping_add_usize(#9, 1usize)
+      {
+        match match not(eq[K] by {#0}(#7, array_element(#2.keys, #3))) {
+          true => true
+          false => not(eq[V] by {#1}(#8, array_element(#2.values, #3)))
+        } {
+          true => return false
+          false => ()
+        }
+        #3 = usize.add(#3, 1usize)
+        ()
+      }
+    }
   }
+  true
 }
 fn impl Ord for Map[K,V].compare[K: Ord, V: Ord](#0 self: Map[K, V], #1 other: Map[K, V]) impl Ord for Array[T].compare[(K, V)] by {impl Ord for (A,B)[K, V] by {#0, #1}}(impl Iter for Map[K,V].to_array[K, V](#0), impl Iter for Map[K,V].to_array[K, V](#1))
 fn impl Debug for Map[K,V].debug[K: Debug, V: Debug](#0 self: Map[K, V]) join("Map.from_array(", impl Debug for Array[T].debug[(K, V)] by {impl Debug for (A,B)[K, V] by {#0, #1}}(impl Iter for Map[K,V].to_array[K, V](#0)), ")")
@@ -33499,7 +33635,7 @@ fn save[T: Decode](#0 request: Request, #1 folder: String, #2 most: usize, #3 mo
     }
     ()
   }
-  let #21 fields: Result[T, DecodeError] = try #20 handler: Fail[DecodeError] read[T] by {#0}(#7) with #20
+  let #21 fields: Result[T, DecodeError] = try #20 handler: Fail[DecodeError] read[T] by {#0}(array_share(#7)) with #20
   let #25 fields: T = match #21 {
     Ok{_0: #22 value: T} => #22
     Err{_0: #23 error: DecodeError} => perform Fail[Refusal].raise(fn(#24 error: DecodeError) unfit(422u16, "the form does not fit", #24)(#23))
@@ -35214,10 +35350,10 @@ fn measured[T, E](#0 body: fn() -> T does (Kafka, E)) does (Kafka, Metrics, E, C
             Some{_0: ({topic: #12 topic: String}, #11 next: usize)} => {
               #10 = #11
               {
-                let #51 key: String = #12
-                let #52 value: usize = usize.add(get_or[String, usize] by {impl Ord for String}(#8, #12, 0usize), 1usize)
-                let #53 place: usize = map_find(#8, #51, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
-                #8 = map_put_owned(#8, #53, #51, #52, the order of keys[String] by {impl Ord for String})
+                let #50 key: String = #12
+                let #51 value: usize = usize.add(get_or[String, usize] by {impl Ord for String}(#8, #12, 0usize), 1usize)
+                let #52 place: usize = map_find(#8, #50, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
+                #8 = map_put_owned(#8, #52, #50, #51, the order of keys[String] by {impl Ord for String})
                 ()
               }
             }
@@ -35226,16 +35362,24 @@ fn measured[T, E](#0 body: fn() -> T does (Kafka, E)) does (Kafka, Metrics, E, C
         }
         {
           let #13 items: Map[String, usize] = array_share(#8)
-          let {keys: #48 keys: Array[String], values: #49 values: Array[usize]} = map_entries(#13)
-          let mut #50 position: usize = 0usize
+          let mut #49 walk: Map[String, usize] = map_walk(#13)
+          let mut #48 position: usize = 0usize
           loop2 {
-            match usize.equal(#50, array_length(#48)) {
-              true => break loop2
+            match usize.equal(#48, map_walk_count(#49)) {
+              true => {
+                match usize.equal(map_walk_left(#49), 0usize) {
+                  true => break loop2
+                  _ => ()
+                }
+                #49 = map_walk_on(#49)
+                #48 = 0usize
+                ()
+              }
               _ => ()
             }
-            let #16 topic: String = array_element(#48, #50)
-            let #17 count: usize = array_element(#49, #50)
-            #50 = wrapping_add_usize(#50, 1usize)
+            let #16 topic: String = map_walk_key(#49, #48)
+            let #17 count: usize = map_walk_value(#49, #48)
+            #48 = wrapping_add_usize(#48, 1usize)
             {
               let #18 counter: Counter = match is_ok[Unit, KafkaError](#6) {
                 true => sent
@@ -35300,12 +35444,12 @@ fn count(#0 known: Cell[Counted]) does (Kafka, Metrics) {
       Some{_0: ((#5 group: String, #6 topic: String, #7 number: i32, #8 messages: i64), #4 next: usize)} => {
         #3 = #4
         {
-          let #41 key: Array[String] = Array[String].of(#5, #6, join(i32.text(#7)))
-          let #42 value: i64 = #8
-          let #43 place: usize = map_find(#1.lag, #41, compare[Array[String]] by {impl Ord for Array[T][String] by {impl Ord for String}}, the order of keys[Array[String]] by {impl Ord for Array[T][String] by {impl Ord for String}})
+          let #38 key: Array[String] = Array[String].of(#5, #6, join(i32.text(#7)))
+          let #39 value: i64 = #8
+          let #40 place: usize = map_find(#1.lag, #38, compare[Array[String]] by {impl Ord for Array[T][String] by {impl Ord for String}}, the order of keys[Array[String]] by {impl Ord for Array[T][String] by {impl Ord for String}})
           #1 = {
             let #9 record: Counted = #1
-            Counted { lag: map_put_owned(#1.lag, #43, #41, #42, the order of keys[Array[String]] by {impl Ord for Array[T][String] by {impl Ord for String}}), changes: #9.changes }
+            Counted { lag: map_put_owned(#1.lag, #40, #38, #39, the order of keys[Array[String]] by {impl Ord for Array[T][String] by {impl Ord for String}}), changes: #9.changes }
           }
           ()
         }
@@ -35320,12 +35464,12 @@ fn count(#0 known: Cell[Counted]) does (Kafka, Metrics) {
       Some{_0: ((#13 group: String, #14 changes: i64), #12 next: usize)} => {
         #11 = #12
         {
-          let #44 key: String = #13
-          let #45 value: i64 = i64.add(get_or[String, i64] by {impl Ord for String}(#1.changes, #13, 0i64), #14)
-          let #46 place: usize = map_find(#1.changes, #44, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
+          let #41 key: String = #13
+          let #42 value: i64 = i64.add(get_or[String, i64] by {impl Ord for String}(#1.changes, #13, 0i64), #14)
+          let #43 place: usize = map_find(#1.changes, #41, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
           #1 = {
             let #15 record: Counted = #1
-            Counted { changes: map_put_owned(#1.changes, #46, #44, #45, the order of keys[String] by {impl Ord for String}), lag: #15.lag }
+            Counted { changes: map_put_owned(#1.changes, #43, #41, #42, the order of keys[String] by {impl Ord for String}), lag: #15.lag }
           }
           ()
         }
@@ -35340,16 +35484,24 @@ fn count(#0 known: Cell[Counted]) does (Kafka, Metrics) {
   })
   {
     let #17 items: Map[Array[String], i64] = #16.lag
-    let {keys: #32 keys: Array[Array[String]], values: #33 values: Array[i64]} = map_entries(#17)
-    let mut #34 position: usize = 0usize
+    let mut #33 walk: Map[Array[String], i64] = map_walk(#17)
+    let mut #32 position: usize = 0usize
     loop2 {
-      match usize.equal(#34, array_length(#32)) {
-        true => break loop2
+      match usize.equal(#32, map_walk_count(#33)) {
+        true => {
+          match usize.equal(map_walk_left(#33), 0usize) {
+            true => break loop2
+            _ => ()
+          }
+          #33 = map_walk_on(#33)
+          #32 = 0usize
+          ()
+        }
         _ => ()
       }
-      let #20 labels: Array[String] = array_element(#32, #34)
-      array_element(#33, #34)
-      #34 = wrapping_add_usize(#34, 1usize)
+      let #20 labels: Array[String] = map_walk_key(#33, #32)
+      map_walk_value(#33, #32)
+      #32 = wrapping_add_usize(#32, 1usize)
       match not(contains[Array[String], i64] by {impl Ord for Array[T][String] by {impl Ord for String}}(#1.lag, #20)) {
         true => set(lag, 0.0f64, #20)
         false => ()
@@ -35358,31 +35510,47 @@ fn count(#0 known: Cell[Counted]) does (Kafka, Metrics) {
   }
   {
     let #21 items: Map[Array[String], i64] = array_share(#1.lag)
-    let {keys: #35 keys: Array[Array[String]], values: #36 values: Array[i64]} = map_entries(#21)
-    let mut #37 position: usize = 0usize
+    let mut #35 walk: Map[Array[String], i64] = map_walk(#21)
+    let mut #34 position: usize = 0usize
     loop3 {
-      match usize.equal(#37, array_length(#35)) {
-        true => break loop3
+      match usize.equal(#34, map_walk_count(#35)) {
+        true => {
+          match usize.equal(map_walk_left(#35), 0usize) {
+            true => break loop3
+            _ => ()
+          }
+          #35 = map_walk_on(#35)
+          #34 = 0usize
+          ()
+        }
         _ => ()
       }
-      let #24 labels: Array[String] = array_element(#35, #37)
-      let #25 messages: i64 = array_element(#36, #37)
-      #37 = wrapping_add_usize(#37, 1usize)
+      let #24 labels: Array[String] = map_walk_key(#35, #34)
+      let #25 messages: i64 = map_walk_value(#35, #34)
+      #34 = wrapping_add_usize(#34, 1usize)
       set(lag, convert_i64_to_f64(#25), #24)
     }
   }
   {
     let #26 items: Map[String, i64] = array_share(#1.changes)
-    let {keys: #38 keys: Array[String], values: #39 values: Array[i64]} = map_entries(#26)
-    let mut #40 position: usize = 0usize
+    let mut #37 walk: Map[String, i64] = map_walk(#26)
+    let mut #36 position: usize = 0usize
     loop4 {
-      match usize.equal(#40, array_length(#38)) {
-        true => break loop4
+      match usize.equal(#36, map_walk_count(#37)) {
+        true => {
+          match usize.equal(map_walk_left(#37), 0usize) {
+            true => break loop4
+            _ => ()
+          }
+          #37 = map_walk_on(#37)
+          #36 = 0usize
+          ()
+        }
         _ => ()
       }
-      let #29 group: String = array_element(#38, #40)
-      let #30 changes: i64 = array_element(#39, #40)
-      #40 = wrapping_add_usize(#40, 1usize)
+      let #29 group: String = map_walk_key(#37, #36)
+      let #30 changes: i64 = map_walk_value(#37, #36)
+      #36 = wrapping_add_usize(#36, 1usize)
       {
         let #31 more: i64 = i64.subtract(#30, get_or[String, i64] by {impl Ord for String}(#16.changes, #29, 0i64))
         match i64.greater(#31, 0i64) {
@@ -47082,16 +47250,24 @@ fn make_links(#0 folder: String, #1 links: Map[String, String]) does (Files, Fai
   }
   {
     let #5 items: Map[String, String] = #1
-    let {keys: #17 keys: Array[String], values: #18 values: Array[String]} = map_entries(#5)
-    let mut #19 position: usize = 0usize
+    let mut #18 walk: Map[String, String] = map_walk(#5)
+    let mut #17 position: usize = 0usize
     loop0 {
-      match usize.equal(#19, array_length(#17)) {
-        true => break loop0
+      match usize.equal(#17, map_walk_count(#18)) {
+        true => {
+          match usize.equal(map_walk_left(#18), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #18 = map_walk_on(#18)
+          #17 = 0usize
+          ()
+        }
         _ => ()
       }
-      let #8 name: String = array_element(#17, #19)
-      let #9 to: String = array_element(#18, #19)
-      #19 = wrapping_add_usize(#19, 1usize)
+      let #8 name: String = map_walk_key(#18, #17)
+      let #9 to: String = map_walk_value(#18, #17)
+      #17 = wrapping_add_usize(#17, 1usize)
       match place_for(#0, #8) {
         Some{_0: #10 path: String} => {
           let #13 place: String = match perform Files.real_path(unwrap_or[String](parent(#10), #0)) {
@@ -58400,15 +58576,23 @@ fn impl Iter for Map[K,V].to_array[K, V](#0 self: Map[K, V]) {
   let mut #1 result: Array[(K, V)] = Array[(K, V)].of()
   {
     let #2 items: Map[K, V] = #0
-    let {keys: #6 keys: Array[K], values: #7 values: Array[V]} = map_entries(#2)
-    let mut #8 position: usize = 0usize
+    let mut #7 walk: Map[K, V] = map_walk(#2)
+    let mut #6 position: usize = 0usize
     loop0 {
-      match usize.equal(#8, array_length(#6)) {
-        true => break loop0
+      match usize.equal(#6, map_walk_count(#7)) {
+        true => {
+          match usize.equal(map_walk_left(#7), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #7 = map_walk_on(#7)
+          #6 = 0usize
+          ()
+        }
         _ => ()
       }
-      let #5 item: (K, V) = (array_element(#6, #8), array_element(#7, #8))
-      #8 = wrapping_add_usize(#8, 1usize)
+      let #5 item: (K, V) = (map_walk_key(#7, #6), map_walk_value(#7, #6))
+      #6 = wrapping_add_usize(#6, 1usize)
       {
         #1 = array_grow(#1, #5)
         ()
@@ -58962,15 +59146,23 @@ fn impl Iter for Map[K,V].map[K, V, B, E](#0 self: Map[K, V], #1 change: fn((K, 
   let mut #2 result: Array[B] = Array[B].of()
   {
     let #3 items: Map[K, V] = #0
-    let {keys: #7 keys: Array[K], values: #8 values: Array[V]} = map_entries(#3)
-    let mut #9 position: usize = 0usize
+    let mut #8 walk: Map[K, V] = map_walk(#3)
+    let mut #7 position: usize = 0usize
     loop0 {
-      match usize.equal(#9, array_length(#7)) {
-        true => break loop0
+      match usize.equal(#7, map_walk_count(#8)) {
+        true => {
+          match usize.equal(map_walk_left(#8), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #8 = map_walk_on(#8)
+          #7 = 0usize
+          ()
+        }
         _ => ()
       }
-      let #6 item: (K, V) = (array_element(#7, #9), array_element(#8, #9))
-      #9 = wrapping_add_usize(#9, 1usize)
+      let #6 item: (K, V) = (map_walk_key(#8, #7), map_walk_value(#8, #7))
+      #7 = wrapping_add_usize(#7, 1usize)
       {
         #2 = array_grow(#2, #1(#6))
         ()
@@ -59645,11 +59837,42 @@ fn impl Eq for Map[K,V].eq(#0 self: Map[String, usize], #1 other: Map[String, us
     true => return false
     false => ()
   }
-  let (#2 mine: Entries[String, usize], #3 theirs: Entries[String, usize]) = (map_entries(#0), map_entries(#1))
-  match impl Eq for Array[T].eq[String] by {impl Eq for String}(#2.keys, #3.keys) {
-    true => impl Eq for Array[T].eq(#2.values, #3.values)
-    false => false
+  let #2 theirs: Entries[String, usize] = map_entries(#1)
+  let mut #3 position: usize = 0usize
+  {
+    let #4 items: Map[String, usize] = #0
+    let mut #10 walk: Map[String, usize] = map_walk(#4)
+    let mut #9 position: usize = 0usize
+    loop0 {
+      match usize.equal(#9, map_walk_count(#10)) {
+        true => {
+          match usize.equal(map_walk_left(#10), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #10 = map_walk_on(#10)
+          #9 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      let #7 key: String = map_walk_key(#10, #9)
+      let #8 value: usize = map_walk_value(#10, #9)
+      #9 = wrapping_add_usize(#9, 1usize)
+      {
+        match match not(String.equal(#7, array_element(#2.keys, #3))) {
+          true => true
+          false => not(usize.equal(#8, array_element(#2.values, #3)))
+        } {
+          true => return false
+          false => ()
+        }
+        #3 = usize.add(#3, 1usize)
+        ()
+      }
+    }
   }
+  true
 }
 fn impl Iter for Range[usize].all[E](#0 self: Range[usize], #1 condition: fn(usize) -> Bool does E) does E {
   {

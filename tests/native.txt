@@ -538,3 +538,4 @@ types/TYP_106_sorted_maps_and_sets.ast
 types/TYP_106_sorted_maps_in_place.ast
 types/TYP_91_keys_with_and_without_a_hash.ast
 types/TYP_91_updates_that_fail.ast
+types/TYP_91_walking_through_maps.ast

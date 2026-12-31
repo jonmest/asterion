@@ -12,9 +12,9 @@
 /// changed map is a new one, and whoever has the old one keeps it as it was. `map = map.insert(key, value)`
 /// still changes the map in place if only this variable has it.
 ///
-/// Everything that goes through a map does it in the order of the keys, and sorts them for that each time.
-/// `SortedMap` of `std/core/sorted_map` always has them in their order: take it for a map that is
-/// gone through more than a few times, or to ask for the first or the last key.
+/// Everything that goes through a map does it in the order of the keys. The map sorts them for that the first
+/// time, and knows their order until a key comes or goes. `SortedMap` of `std/core/sorted_map` always has them in
+/// their order: take it to ask for the first or the last key, or to go through a map after each change.
 ///
 /// A key is found that fast if its order was not written by hand anywhere inside it. A key with an
 /// `impl Ord` by hand is found in the time of a `SortedMap`.
@@ -68,6 +68,12 @@ extern "intrinsic" {
   /// A map with some keys of another one, in their order, and values for them. It has no other keys.
   fn map_like[K, V, B](map: local Map[K, V], keys: Array[K], values: Array[B]) -> Map[K, B] does ()
 
+  /// A map with the keys of another one, and the values in their order.
+  fn map_revalued[K, V, B](map: local Map[K, V], values: Array[B]) -> Map[K, B] does ()
+
+  /// A map with the keys of another one, whose values are positions in an array, and with the elements there.
+  fn map_picked[K, B](map: local Map[K, usize], from: Array[B]) -> Map[K, B] does ()
+
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
   fn array_slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] does ()
 
@@ -107,36 +113,69 @@ pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
 
 /// The items with the same key at their positions together, each group in the order of the items.
 pub(pkg) fn grouped[K: Ord, T](keys: Array[K], items: local Array[T]) -> Map[K, Array[T]] {
-  let mut numbers: Map[K, usize] = Map.new()
-  let mut firsts: Array[K] = []
+  let { numbers, group_of, count } = numbered(keys)
 
-  // The number of the group of each element, by when its key came first.
-  let mut group_of: Array[usize] = []
-  for own in keys {
-    let number = match numbers.get(own) {
-      Some(number) => number
-      None => {
-        numbers = numbers.insert(own, firsts.len())
-        firsts = array_grow(firsts, own)
-        firsts.len() - 1
-      }
-    }
-    group_of = array_grow(group_of, number)
+  // How many elements each group has, and then where the next one of it belongs.
+  let mut next: Array[usize] = Array.repeat(0, count)
+  for group in group_of { next[group] = next[group] + 1 }
+
+  let mut before = 0
+  for group in 0..count {
+    let own = next[group]
+    next[group] = before
+    before += own
   }
 
-  // The places of the elements, group after group. Those of one group keep their order.
-  let places = array_places(group_of, Ord.compare, false)
-  let mut groups: Array[Array[T]] = []
+  // The elements, group after group. Those of one group keep their order.
+  let mut together = array_slice(items, 0, items.len())
+  for (position, group) in group_of.enumerate() {
+    together[next[group]] = items[position]
+    next[group] = next[group] + 1
+  }
+
   let mut from = 0
+  let groups = next.map(fn(end) {
+    let group = array_slice(together, from, end)
+    from = end
+    group
+  })
 
-  for to in 1..=places.len() {
-    if to == places.len() || group_of[places[to]] != group_of[places[from]] {
-      groups = array_grow(groups, array_slice(places, from, to).map(fn(place) items[place]))
-      from = to
+  map_picked(numbers, groups)
+}
+
+/// Different keys, by when each came first.
+type Numbered[K] = {
+  numbers: Map[K, usize],
+  /// The number of the key at each position.
+  group_of: Array[usize],
+  count: usize,
+}
+
+fn numbered[K: Ord](keys: Array[K]) -> Numbered[K] {
+  let mut numbers: Map[K, usize] = Map.new()
+  let mut group_of: Array[usize] = []
+  let mut count = 0
+
+  for own in keys {
+    let place = map_find(numbers, own, Ord.compare)
+    if is_there(place) {
+      group_of = array_grow(group_of, map_value(numbers, place))
+    } else {
+      numbers = map_put(numbers, place, own, count)
+      group_of = array_grow(group_of, count)
+      count += 1
     }
   }
 
-  map_collect(firsts, groups, Ord.compare)
+  Numbered { numbers, group_of, count }
+}
+
+/// How often each key is there.
+pub(pkg) fn counted[K: Ord](keys: Array[K]) -> Map[K, usize] {
+  let { numbers, group_of, count } = numbered(keys)
+  let mut counts: Array[usize] = Array.repeat(0, count)
+  for group in group_of { counts[group] = counts[group] + 1 }
+  map_picked(numbers, counts)
 }
 
 /// How many entries there are.
@@ -249,6 +288,12 @@ pub(pkg) fn unsorted[K, V](map: local Map[K, V]) -> Entries[K, V] {
   map_unsorted(map)
 }
 
+/// The same map, for a function that gives its keys and values to others, which may keep them.
+fn kept[K, V](map: local Map[K, V]) -> Map[K, V] {
+  // Nothing is at the place 0, so this is the map itself.
+  map_without(map, 0)
+}
+
 /// The key of the map that is equal to `key`, which can look different.
 pub(pkg) fn own_key[K: Ord, V](map: local Map[K, V], key: local K) -> Option[K] {
   let place = map_find(map, key, Ord.compare)
@@ -265,12 +310,10 @@ pub fn filter[K, V, E](
   map: local Map[K, V],
   condition: fn((K, V)) -> Bool does E,
 ) -> Map[K, V] does E {
-  let all = map_entries(map)
   let mut keys: Array[K] = []
   let mut values: Array[V] = []
 
-  for (position, key) in all.keys.enumerate() {
-    let entry = (key, all.values[position])
+  for entry in kept(map) {
     if condition(entry) {
       keys = array_grow(keys, entry.0)
       values = array_grow(values, entry.1)
@@ -288,8 +331,11 @@ pub fn filter[K, V, E](
 /// assert(groups.map_values(fn(words) words.len()).to_array() == [("b", 1), ("t", 2)])
 /// ```
 pub fn map_values[K, V, B, E](map: local Map[K, V], change: fn(V) -> B does E) -> Map[K, B] does E {
-  let entries = map_entries(map)
-  map_like(map, entries.keys, entries.values.map(change))
+  let mut values: Array[B] = []
+  for (_, value) in kept(map) {
+    values = array_grow(values, change(value))
+  }
+  map_revalued(map, values)
 }
 
 /// The entries of both maps. If both have a key, the value of `other` counts.
@@ -348,8 +394,15 @@ pub(pkg) let few: usize = 16
 impl[K: Eq, V: Eq] Eq for Map[K, V] {
   fn eq(self, other: Self) -> Bool {
     if self.len() != other.len() { return false }
-    let (mine, theirs) = (map_entries(self), map_entries(other))
-    mine.keys == theirs.keys && mine.values == theirs.values
+    let theirs = map_entries(other)
+    let mut position = 0
+    for (key, value) in self {
+      if key != theirs.keys[position] || value != theirs.values[position] {
+        return false
+      }
+      position += 1
+    }
+    true
   }
 }
 

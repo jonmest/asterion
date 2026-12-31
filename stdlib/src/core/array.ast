@@ -392,11 +392,7 @@ pub fn count_by[T, K: Ord, E](
   items: local Array[T],
   key: fn(T) -> K does E,
 ) -> Map[K, usize] does E {
-  let mut counts: Map[K, usize] = Map.new()
-  for own in items.map(key) {
-    counts = counts.insert_with(own, 1, fn(one, other) one + other)
-  }
-  counts
+  map.counted(items.map(key))
 }
 
 /// The elements by their key, for finding one of them. Of several with the same key, the last one

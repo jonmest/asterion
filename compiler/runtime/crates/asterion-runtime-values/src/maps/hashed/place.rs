@@ -6,14 +6,14 @@ use crate::maps::hashed::nodes::{PART, PARTS, WAYS};
 
 /// Where the position in a leaf is, and how many bits it has.
 const POSITION: u32 = 5;
-const POSITIONS: u64 = 15;
+const POSITIONS: u64 = 31;
 /// Where the hash is, or the place in the ordered tree.
-const REST: u32 = 9;
+const REST: u32 = 10;
 const REST_IN_ORDER: u32 = 5;
 
 /// The bits of a hash that a map uses: those of the way through the branches, and the byte in the leaf above
 /// all others. A place with them fits a `usize` of the language, which ends at 2^53 (TYP-45).
-pub(super) const HASH_BITS: u32 = 43;
+pub(super) const HASH_BITS: u32 = 42;
 const BYTE: u32 = HASH_BITS - 8;
 
 /// What the keys and values of a map are. The place has it too, so that what follows a place knows it.
@@ -65,6 +65,11 @@ impl Kinds {
         self.0
     }
 
+    /// The same with numbers as values.
+    pub(super) fn keys_alone(self) -> Self {
+        Self(self.0 & 5)
+    }
+
     /// As the functions for the ordered tree get them.
     pub(super) fn in_order(self) -> u64 {
         self.0 & 3
@@ -113,11 +118,14 @@ pub(super) enum Side {
 }
 
 impl Place {
-    /// The place of a key with this hash, at a position in its leaf if it is there.
-    pub(super) fn hashed(hash: Hash, position: Option<u32>, kinds: Kinds) -> Self {
-        let at = u64::from(position.unwrap_or(0));
-        let is_there = u64::from(position.is_some());
-        Self(is_there | kinds.0 << 2 | at << POSITION | hash.0 << REST)
+    /// The place of a key with this hash that is at a position in its leaf.
+    pub(super) fn there(hash: Hash, position: u32, kinds: Kinds) -> Self {
+        Self(Self::absent(hash, position, kinds).0 | 1)
+    }
+
+    /// The place where a key with this hash belongs. The position counts only for the leaf of a small map.
+    pub(super) fn absent(hash: Hash, position: u32, kinds: Kinds) -> Self {
+        Self(kinds.0 << 2 | u64::from(position) << POSITION | hash.0 << REST)
     }
 
     /// The place of a key in the ordered tree, which has this place there.
@@ -160,11 +168,11 @@ mod tests {
         for bits in 0..8 {
             let kinds = Kinds::new(bits);
             let hash = Hash::new(u64::MAX);
-            let place = Place::hashed(hash, Some(15), kinds);
+            let place = Place::there(hash, 16, kinds);
             assert!(place.is_there() && place.0 < 1 << 53);
             assert_eq!((place.kinds(), place.side()), (kinds, Side::Hashed));
-            assert_eq!((place.position(), place.hash()), (15, hash));
-            assert!(!Place::hashed(hash, None, kinds).is_there());
+            assert_eq!((place.position(), place.hash()), (16, hash));
+            assert!(!Place::absent(hash, 16, kinds).is_there());
 
             let inside = 0x0003_0000_1234_5679;
             let place = Place::in_order(inside, kinds);

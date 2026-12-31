@@ -2,3 +2,4 @@
 
 mod hashed;
 mod places;
+mod walks;

@@ -57,6 +57,7 @@ pub fn takes_first(function: RuntimeFunction) -> bool {
             | RuntimeFunction::ArrayRemoveOwned
             | RuntimeFunction::MapPutOwned
             | RuntimeFunction::MapWithoutOwned
+            | RuntimeFunction::MapWalkOn
             | RuntimeFunction::TextAppendOwned
     )
 }

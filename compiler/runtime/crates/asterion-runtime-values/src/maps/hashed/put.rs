@@ -9,8 +9,9 @@ use crate::maps::hashed::nodes::{
     self, ENTRIES, HASHED, IN_ORDER, NodeKind, ORDER, ROOT, TOO_MANY, WIDTH, kind,
 };
 use crate::maps::hashed::place::{Class, Hash, Kinds, Place, Side};
+use crate::maps::hashed::small;
 use crate::maps::ordered;
-use crate::orders::{self, Compares, Keyed, WithOrder};
+use crate::orders::{self, Compares, WithOrder};
 
 /// The map with a value at the place that `find` gave for the key. A key that is there stays. It takes the
 /// reference to the map, and changes the map itself if that was the only one. The key and the value stay the
@@ -18,14 +19,26 @@ use crate::orders::{self, Compares, Keyed, WithOrder};
 #[must_use]
 pub(crate) fn put_owned(map: u64, place: u64, key: u64, value: u64, order: u64) -> u64 {
     let place = Place(place);
-    let map = with_order(nodes::own(map), order);
+    let map = with_order(nodes::own_map(map), order);
+    if !place.is_there() {
+        nodes::forget_places(map);
+    }
     let root = objects::field(map, ROOT);
+    let is_empty = objects::field(map, ENTRIES) == 0;
     let entry = Entry {
         key,
         value,
         hash: place.hash().0,
     };
-    let root = orders::with_keys(objects::field(map, ORDER), Putting { root, entry, place });
+    let root = orders::with_keys(
+        objects::field(map, ORDER),
+        Putting {
+            root,
+            entry,
+            place,
+            is_empty,
+        },
+    );
     nodes::store(map, ROOT, root, Class::Object);
     if !place.is_there() {
         let count = objects::field(map, ENTRIES);
@@ -53,6 +66,7 @@ struct Putting {
     root: u64,
     entry: Entry,
     place: Place,
+    is_empty: bool,
 }
 
 impl WithOrder for Putting {
@@ -69,7 +83,12 @@ impl WithOrder for Putting {
 impl Putting {
     /// The root with the entry in the leaf that the hash leads to.
     fn beside_the_ordered(self, order: &mut impl Compares) -> u64 {
-        let Self { root, entry, place } = self;
+        let Self {
+            root,
+            entry,
+            place,
+            is_empty,
+        } = self;
         place.kinds().values().retain(entry.value);
         if !place.is_there() {
             place.kinds().keys().retain(entry.key);
@@ -79,6 +98,14 @@ impl Putting {
             depth: 0,
             order,
         };
+        if is_empty {
+            objects::release(root);
+            let leaf = Leaf::small(1, way.columns());
+            return small::with(leaf, 0, entry, place.kinds()).node;
+        }
+        if kind(root) == NodeKind::Small {
+            return way.put_in_small(Leaf::of(root), entry);
+        }
         if kind(root) != NodeKind::Both {
             return way.put(root, entry);
         }
@@ -97,15 +124,7 @@ fn in_the_ordered(root: u64, place: u64, entry: Entry, kinds: Kinds) -> u64 {
         nodes::both(root, ordered::empty())
     };
     let tree = objects::field(root, IN_ORDER);
-    let tree = ordered::put_in_tree(
-        tree,
-        place,
-        Keyed {
-            key: entry.key,
-            value: entry.value,
-        },
-        kinds.in_order(),
-    );
+    let tree = ordered::put_in_tree(tree, place, entry.keyed(), kinds.in_order());
     nodes::store(root, IN_ORDER, tree, Class::Object);
     root
 }
@@ -143,6 +162,56 @@ impl<Order: Compares> Way<'_, Order> {
         Columns::for_keys::<Order>(self.place.kinds())
     }
 
+    fn put_in_small(&mut self, leaf: Leaf, entry: Entry) -> u64 {
+        let (at, kinds) = (self.place.position(), self.place.kinds());
+        if self.place.is_there() {
+            let leaf = leaf.own(leaf.count);
+            leaf.replace_value(at, entry.value, kinds.values());
+            return leaf.node;
+        }
+        if leaf.count < WIDTH {
+            return small::with(leaf.own(leaf.count + 1), at, entry, kinds).node;
+        }
+        self.grown(leaf, entry)
+    }
+
+    /// The root of a map that is not small any more, from the entries of its leaf and one more.
+    #[cold]
+    fn grown(&mut self, leaf: Leaf, entry: Entry) -> u64 {
+        let kinds = self.place.kinds();
+        let mut all: Vec<Entry> = leaf.entries().collect();
+        leaf.given_away();
+        let at = usize::try_from(self.place.position()).unwrap_or(0);
+        all.insert(at.min(all.len()), entry);
+        if !Order::KEEPS_HASHES {
+            for own in &mut all {
+                own.hash = Hash::new(self.order.hash(own.key)).0;
+            }
+        }
+        let (mut hashed, mut in_order): (Vec<_>, Vec<_>) =
+            all.into_iter().partition(|own| own.hash != 0);
+        let part = |own: &Entry| Hash(own.hash).part(0);
+        let first = hashed.first().map(part);
+        if hashed.len() > usize::try_from(WIDTH).unwrap_or(0)
+            && hashed.iter().all(|own| Some(part(own)) == first)
+        {
+            // No branch takes them apart. The last one goes where more of them would.
+            in_order.extend(hashed.pop());
+        }
+        let root = if hashed.is_empty() {
+            Leaf::new(0, Columns::none()).node
+        } else {
+            self.built(&mut hashed, 0)
+        };
+        if in_order.is_empty() {
+            return root;
+        }
+        nodes::both(
+            root,
+            ordered::of_few(in_order.iter().map(Entry::keyed), kinds.in_order()),
+        )
+    }
+
     fn put_in_leaf(&mut self, leaf: Leaf, entry: Entry) -> u64 {
         let kinds = self.place.kinds();
         if self.place.is_there() {
@@ -151,7 +220,7 @@ impl<Order: Compares> Way<'_, Order> {
             return leaf.node;
         }
         if leaf.room == 0 {
-            // The one of a new map, which has nothing.
+            // That of a map whose keys have no hash so far.
             objects::release(leaf.node);
             let mut leaf = Leaf::new(1, self.columns());
             leaf.push(entry, kinds);
@@ -178,12 +247,7 @@ impl<Order: Compares> Way<'_, Order> {
         if let Some(last) = all.last_mut() {
             *last = entry;
         }
-        if objects::is_only(leaf.node) {
-            nodes::free_shell(leaf.node);
-        } else {
-            nodes::retain_marked(leaf.node);
-            objects::release(leaf.node);
-        }
+        leaf.given_away();
         self.built(&mut all, self.depth)
     }
 

@@ -99,6 +99,22 @@ pub(crate) extern "C" fn ast_map_entries(map: u64, kinds: u64) -> Pair {
     maps::entries(map, kinds)
 }
 
+pub(crate) extern "C" fn ast_map_walk(map: u64) -> Pair {
+    maps::walk(map)
+}
+
+pub(crate) extern "C" fn ast_map_walk_on(walk: u64) -> u64 {
+    maps::walk_on(walk)
+}
+
+pub(crate) extern "C" fn ast_map_revalued(map: u64, values: u64, kinds: u64) -> Pair {
+    maps::revalued(map, values, kinds)
+}
+
+pub(crate) extern "C" fn ast_map_picked(map: u64, from: u64, kinds: u64) -> u64 {
+    maps::picked(map, from, kinds)
+}
+
 pub(crate) extern "C" fn ast_map_unsorted(map: u64, kinds: u64) -> Pair {
     maps::unsorted(map, kinds)
 }

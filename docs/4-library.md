@@ -429,9 +429,9 @@ Finding, adding, and removing a key takes about the same time in a large map as 
 changed map is a new one, and whoever has the old one keeps it as it was. `map = map.insert(key, value)`
 still changes the map in place if only this variable has it.
 
-Everything that goes through a map does it in the order of the keys, and sorts them for that each time.
-`SortedMap` of `std/core/sorted_map` always has them in their order: take it for a map that is
-gone through more than a few times, or to ask for the first or the last key.
+Everything that goes through a map does it in the order of the keys. The map sorts them for that the first
+time, and knows their order until a key comes or goes. `SortedMap` of `std/core/sorted_map` always has them in
+their order: take it to ask for the first or the last key, or to go through a map after each change.
 
 A key is found that fast if its order was not written by hand anywhere inside it. A key with an
 `impl Ord` by hand is found in the time of a `SortedMap`.
@@ -3875,8 +3875,8 @@ assert(prices.keys() == ["milk", "tea"])
 ```
 
 A `SortedMap` does what a `Map` does, with the same results, and knows its first and its last entry. It
-is for programs that take the smallest or the largest key again and again, or that go through the
-same map more than a few times: a `Map` sorts its keys for each loop. Finding, adding, and removing a key takes a
+is for programs that take the smallest or the largest key again and again, or that go through a map after
+each key that comes or goes, for which a `Map` sorts its keys. Finding, adding, and removing a key takes a
 time that grows with the logarithm of the number of entries, which is slower than in a `Map`.
 
 A changed map is a new one, and whoever has the old one keeps it as it was. `map = map.insert(key,

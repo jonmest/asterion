@@ -87,7 +87,7 @@ fn search(keys: u64, from: u64, key: u64, order: &mut impl Compares) -> Found {
 
 /// The leaf that a place is in, which the map keeps. The way to a place of another map can end at a
 /// branch, which is the answer then.
-fn leaf_at(root: u64, place: Place) -> u64 {
+pub(super) fn leaf_at(root: u64, place: Place) -> u64 {
     let mut node = root;
     let mut path = place.path();
     while values::tag(node) == BRANCH {
@@ -134,8 +134,12 @@ pub fn leaf(map: u64, place: u64) -> u64 {
 /// one.
 #[must_use]
 pub fn next_leaf(map: u64, place: u64) -> u64 {
-    let mut node = objects::field(map, ROOT);
-    let mut path = Place::new(place).path();
+    next_leaf_in(objects::field(map, ROOT), Place::new(place))
+}
+
+pub(super) fn next_leaf_in(root: u64, place: Place) -> u64 {
+    let mut node = root;
+    let mut path = place.path();
     let mut passed = Place::default();
     let mut next = 0;
     while values::tag(node) == BRANCH {

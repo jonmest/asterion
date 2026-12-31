@@ -3,9 +3,12 @@
 use asterion_runtime_objects::objects;
 
 use crate::maps::hashed::branches::Branch;
-use crate::maps::hashed::leaves::{self, Leaf};
-use crate::maps::hashed::nodes::{self, ENTRIES, HASHED, IN_ORDER, NodeKind, ROOT, WIDTH, kind};
+use crate::maps::hashed::leaves::Leaf;
+use crate::maps::hashed::nodes::{
+    self, ENTRIES, HASHED, IN_ORDER, NodeKind, ORDER, ROOT, WIDTH, kind,
+};
 use crate::maps::hashed::place::{Class, Kinds, Place, Side};
+use crate::maps::hashed::small;
 use crate::maps::ordered;
 
 /// The children of a branch become one leaf if they have at most this many entries together. It is half of
@@ -20,9 +23,12 @@ pub(crate) fn without_owned(map: u64, place: u64) -> u64 {
     if !place.is_there() {
         return map;
     }
-    let map = nodes::own(map);
+    let map = nodes::own_map(map);
+    nodes::forget_places(map);
     let root = objects::field(map, ROOT);
-    let root = if let Side::InOrder(at) = place.side() {
+    let root = if kind(root) == NodeKind::Small {
+        small::without(Leaf::of(root), place.position())
+    } else if let Side::InOrder(at) = place.side() {
         without_in_order(root, at)
     } else if kind(root) == NodeKind::Both {
         let root = nodes::own(root);
@@ -32,6 +38,7 @@ pub(crate) fn without_owned(map: u64, place: u64) -> u64 {
     } else {
         without_in(root, place, 0)
     };
+    let root = small::again(root, objects::field(map, ORDER));
     nodes::store(map, ROOT, root, Class::Object);
     let count = objects::field(map, ENTRIES);
     nodes::store(map, ENTRIES, count.saturating_sub(1), Class::Number);
@@ -80,18 +87,9 @@ fn without_in(node: u64, place: Place, depth: u32) -> u64 {
 fn without_in_leaf(leaf: Leaf, place: Place) -> u64 {
     let mut leaf = leaf.own(leaf.count);
     let at = place.position();
-    let value = leaf.has.has_values().then(|| leaf.value_field(at));
-    for field in [Some(leaves::key_field(at)), value].into_iter().flatten() {
-        if leaf.holds_object(field) {
-            objects::drop_reference(objects::field(leaf.node, field));
-        }
-    }
+    leaf.drop_entry(at);
     leaf.close(at);
-    // Room comes back only if there is much of it, so that a map does not get and give it in turns.
-    if leaf.room > 2 && leaf.count * 3 <= leaf.room {
-        return leaf.moved(Leaf::new(leaf.count, leaf.has)).node;
-    }
-    leaf.node
+    leaf.fitting().node
 }
 
 /// The branch without a child that is an empty leaf. A leaf that is alone then needs no branch.
@@ -133,12 +131,7 @@ fn joined(branch: Branch, kinds: Kinds) -> u64 {
         for entry in other.entries() {
             leaf.push(entry, kinds);
         }
-        if objects::is_only(other.node) {
-            nodes::free_shell(other.node);
-        } else {
-            nodes::retain_marked(other.node);
-            objects::release(other.node);
-        }
+        other.given_away();
     }
     nodes::free_shell(branch.node);
     leaf.node

@@ -5,10 +5,11 @@ use asterion_runtime_objects::{memory, objects};
 
 use crate::maps::hashed::nodes::{self, WIDTH};
 use crate::maps::hashed::place::{Class, Hash, Kinds};
-use crate::orders::Compares;
+use crate::orders::{Compares, Keyed};
 
-/// The fields of a leaf before its keys: the bytes of the hashes.
-const BYTES: u32 = 2;
+/// The fields of a leaf before its entries: the bytes of the hashes. An entry is a key, its value, and its hash next to
+/// each other, so that whoever finds a key has the value at hand.
+pub(super) const BYTES: u32 = 2;
 
 /// A leaf, as the tag of its shape says it: bits 0 to 4 are the number of entries, bits 5 to 9 the room, bit
 /// 10 whether it has values, and bit 11 whether it has hashes.
@@ -18,6 +19,8 @@ pub(super) struct Leaf {
     pub(super) count: u32,
     pub(super) room: u32,
     pub(super) has: Columns,
+    /// The bits of the tag that say what it is: 0, or `SMALL` for that of a small map.
+    form: u32,
 }
 
 /// What a leaf has beside the keys, as bits: 1 for values, and 2 for hashes.
@@ -41,6 +44,11 @@ impl Columns {
         Self(0)
     }
 
+    /// The same with room for values if these are some that need it.
+    pub(super) fn with_values_of(self, kinds: Kinds) -> Self {
+        Self(self.0 & 2 | Self::new(kinds).0)
+    }
+
     fn count(self) -> u32 {
         1 + (self.0 & 1) + (self.0 >> 1)
     }
@@ -62,6 +70,16 @@ pub(super) struct Entry {
     pub(super) hash: u64,
 }
 
+impl Entry {
+    /// The key and the value.
+    pub(super) fn keyed(&self) -> Keyed {
+        Keyed {
+            key: self.key,
+            value: self.value,
+        }
+    }
+}
+
 /// The room of a leaf that gets this many entries. One without any is that of a new map.
 fn room_for(count: u32) -> u32 {
     match count {
@@ -70,12 +88,6 @@ fn room_for(count: u32) -> u32 {
         9..=12 => 12,
         _ => WIDTH,
     }
-}
-
-/// The field of the key at a position of a leaf.
-#[inline]
-pub(super) fn key_field(at: u32) -> u32 {
-    BYTES + at
 }
 
 impl Leaf {
@@ -87,12 +99,33 @@ impl Leaf {
             count: tag & 31,
             room: tag >> 5 & 31,
             has: Columns(tag >> 10 & 3),
+            form: tag >> 12 << 12,
         }
     }
 
     /// A new leaf with room for this many entries.
     pub(super) fn new(count: u32, has: Columns) -> Self {
-        let room = room_for(count);
+        Self::with_room(room_for(count), has)
+    }
+
+    /// The same for a small map, whose entries are in their order.
+    pub(super) fn small(count: u32, has: Columns) -> Self {
+        let form = nodes::SMALL;
+        Self {
+            form,
+            ..Self::new(count, has)
+        }
+    }
+
+    /// A new leaf of the same form and with the same room, which can have other columns.
+    pub(super) fn alike(self, has: Columns) -> Self {
+        Self {
+            form: self.form,
+            ..Self::with_room(self.room, has)
+        }
+    }
+
+    fn with_room(room: u32, has: Columns) -> Self {
         let fields = BYTES + room * has.count();
         let node = nodes::with_fields(room << 5 | has.0 << 10, fields);
         for field in 0..BYTES {
@@ -103,21 +136,28 @@ impl Leaf {
             count: 0,
             room,
             has,
+            form: 0,
         }
+    }
+
+    /// The field of the key at a position.
+    #[inline]
+    pub(super) fn key_field(self, at: u32) -> u32 {
+        BYTES + self.has.count() * at
     }
 
     #[inline]
     pub(super) fn value_field(self, at: u32) -> u32 {
-        BYTES + self.room + at
+        self.key_field(at) + 1
     }
 
     fn hash_field(self, at: u32) -> u32 {
-        BYTES + self.room * (self.has.count() - 1) + at
+        self.key_field(at) + self.has.count() - 1
     }
 
     #[inline]
     pub(super) fn key(self, at: u32) -> u64 {
-        objects::field(self.node, key_field(at))
+        objects::field(self.node, self.key_field(at))
     }
 
     /// The value at a position, or `Unit` if there is no room for values.
@@ -135,6 +175,15 @@ impl Leaf {
     pub(super) fn hash(self, at: u32) -> Option<Hash> {
         let has = self.has.has_hashes();
         has.then(|| Hash(objects::field(self.node, self.hash_field(at))))
+    }
+
+    /// What its keys and values are, as the mask says it of the first entry.
+    pub(super) fn kinds(self) -> Kinds {
+        let keys = u64::from(self.holds_object(self.key_field(0)));
+        if !self.has.has_values() {
+            return Kinds::new(keys | 4);
+        }
+        Kinds::new(keys | u64::from(self.holds_object(self.value_field(0))) << 1)
     }
 
     /// Whether the mask says that a field holds an object.
@@ -163,7 +212,7 @@ impl Leaf {
 
     fn set_count(&mut self, count: u32) {
         self.count = count;
-        let tag = self.room << 5 | self.has.0 << 10 | count;
+        let tag = self.form | self.room << 5 | self.has.0 << 10 | count;
         let fields = BYTES + self.room * self.has.count();
         memory::write(self.node, SHAPE, nodes::shape(tag, fields));
     }
@@ -171,17 +220,79 @@ impl Leaf {
     /// Puts an entry at the end, whose references it takes. There has to be room.
     pub(super) fn push(&mut self, entry: Entry, kinds: Kinds) {
         let at = self.count;
-        let hash = Hash(entry.hash);
-        self.set_byte(at, hash.byte());
-        nodes::store(self.node, key_field(at), entry.key, kinds.keys());
+        self.set_byte(at, Hash(entry.hash).byte());
+        self.write(at, entry, kinds);
+        self.set_count(at + 1);
+    }
+
+    /// Writes the entries of a new leaf, whose references it takes, all at once.
+    pub(super) fn fill(&mut self, entries: &[Entry], kinds: Kinds) {
+        let mut bytes = [0; 2];
+        for (at, entry) in (0..).zip(entries) {
+            self.write_words(at, *entry);
+            if let Some(word) = bytes.get_mut(at / 8) {
+                *word |= u64::from(Hash(entry.hash).byte()) << (at % 8 * 8);
+            }
+        }
+        for (field, word) in (0..).zip(bytes) {
+            objects::set_field(self.node, field, word);
+        }
+        self.set_count(u32::try_from(entries.len()).unwrap_or(0));
+        let mut of_one = u64::from(kinds.keys() == Class::Object);
         if self.has.has_values() {
-            let field = self.value_field(at);
-            nodes::store(self.node, field, entry.value, kinds.values());
+            of_one |= u64::from(kinds.values() == Class::Object) << 1;
+        }
+        let mask = (0..self.count).fold(0, |mask, at| mask | of_one << self.key_field(at));
+        memory::write(self.node, MASK, mask);
+    }
+
+    fn write_words(self, at: usize, entry: Entry) {
+        let at = u32::try_from(at).unwrap_or(0);
+        objects::set_field(self.node, self.key_field(at), entry.key);
+        if self.has.has_values() {
+            objects::set_field(self.node, self.value_field(at), entry.value);
         }
         if self.has.has_hashes() {
-            nodes::store(self.node, self.hash_field(at), entry.hash, Class::Number);
+            objects::set_field(self.node, self.hash_field(at), entry.hash);
         }
-        self.set_count(at + 1);
+    }
+
+    /// Lets go of what is at a position, before it is closed.
+    pub(super) fn drop_entry(self, at: u32) {
+        let value = self.has.has_values().then(|| self.value_field(at));
+        for field in [Some(self.key_field(at)), value].into_iter().flatten() {
+            if self.holds_object(field) {
+                objects::drop_reference(objects::field(self.node, field));
+            }
+        }
+    }
+
+    /// This leaf, or a smaller one if it has much room. Room comes back only then, so that a map does not get
+    /// and give it in turns.
+    pub(super) fn fitting(self) -> Self {
+        if self.room > 2 && self.count * 3 <= self.room {
+            let form = self.form;
+            return self.moved(Self {
+                form,
+                ..Self::new(self.count, self.has)
+            });
+        }
+        self
+    }
+
+    /// Lets go of a leaf whose entries go to others, which get the references to them.
+    pub(super) fn given_away(self) {
+        if objects::is_only(self.node) {
+            nodes::free_shell(self.node);
+        } else {
+            nodes::retain_marked(self.node);
+            objects::release(self.node);
+        }
+    }
+
+    /// The number of fields that an entry has.
+    pub(super) fn stride(self) -> u32 {
+        self.has.count()
     }
 
     /// Puts another value at a position, whose reference it takes, if the leaf has values. The old one can have
@@ -206,11 +317,48 @@ impl Leaf {
         let byte = self.byte(last);
         self.set_byte(at, byte);
         self.set_byte(last, 0);
-        for column in 0..self.has.count() {
-            let start = BYTES + self.room * column;
-            self.move_field(start + last, start + at);
+        for part in 0..self.has.count() {
+            self.move_field(self.key_field(last) + part, self.key_field(at) + part);
         }
         self.set_count(last);
+    }
+
+    /// Makes a gap at a position, into which an entry can be written. There has to be room.
+    pub(super) fn open(&mut self, at: u32) {
+        let each = self.has.count();
+        let start = self.key_field(at);
+        for field in (start..self.key_field(self.count)).rev() {
+            objects::set_field(self.node, field + each, objects::field(self.node, field));
+        }
+        let mask = memory::read(self.node, MASK);
+        let before = mask & ((1 << start) - 1);
+        memory::write(self.node, MASK, before | mask >> start << (start + each));
+        self.set_count(self.count + 1);
+    }
+
+    /// Closes the gap at a position, whose references are gone already, and keeps the order of the others.
+    pub(super) fn close_in_order(&mut self, at: u32) {
+        let last = self.count.saturating_sub(1);
+        let each = self.has.count();
+        let start = self.key_field(at);
+        for field in start..self.key_field(last) {
+            objects::set_field(self.node, field, objects::field(self.node, field + each));
+        }
+        let mask = memory::read(self.node, MASK);
+        let before = mask & ((1 << start) - 1);
+        memory::write(self.node, MASK, before | mask >> (start + each) << start);
+        self.set_count(last);
+    }
+
+    /// Writes an entry into a gap, or at the end. It takes the references of the entry.
+    pub(super) fn write(self, at: u32, entry: Entry, kinds: Kinds) {
+        nodes::store(self.node, self.key_field(at), entry.key, kinds.keys());
+        if self.has.has_values() {
+            nodes::store(self.node, self.value_field(at), entry.value, kinds.values());
+        }
+        if self.has.has_hashes() {
+            nodes::store(self.node, self.hash_field(at), entry.hash, Class::Number);
+        }
     }
 
     /// Moves a word and its bit of the mask. If both places are one, nothing is there afterwards.
@@ -229,26 +377,19 @@ impl Leaf {
         if objects::is_only(self.node) && count <= self.room {
             return self;
         }
-        self.moved(Self::new(count, self.has))
+        let form = self.form;
+        self.moved(Self {
+            form,
+            ..Self::new(count, self.has)
+        })
     }
 
     /// Moves the entries into a new leaf with enough room. If somebody else has this one, they stay here too.
     pub(super) fn moved(self, mut to: Self) -> Self {
-        let mask = memory::read(self.node, MASK);
-        let mut moved = 0;
-        for column in 0..self.has.count() {
-            let (from, start) = (BYTES + self.room * column, BYTES + to.room * column);
-            for at in 0..self.count {
-                let word = objects::field(self.node, from + at);
-                objects::set_field(to.node, start + at, word);
-            }
-            let bits = mask >> from & ((1 << self.count) - 1);
-            moved |= bits << start;
+        for field in 0..self.key_field(self.count) {
+            objects::set_field(to.node, field, objects::field(self.node, field));
         }
-        for (field, word) in (0..).zip(self.bytes()) {
-            objects::set_field(to.node, field, word);
-        }
-        memory::write(to.node, MASK, moved);
+        memory::write(to.node, MASK, memory::read(self.node, MASK));
         to.set_count(self.count);
         if objects::is_only(self.node) {
             nodes::free_shell(self.node);
