@@ -1295,7 +1295,7 @@ mod tests {
         assert!(!safety.of(LocalId(4)).overflow_safe());
     }
 
-    // [EXP-42]
+    // [TYP-43]
     #[test]
     fn a_stop_that_leaves_the_block_changes_nothing_for_the_code_after_it() {
         let label = asterion_mir::LabelId(0);

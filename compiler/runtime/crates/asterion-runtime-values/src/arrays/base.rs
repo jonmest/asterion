@@ -1,23 +1,41 @@
 //! An array as it is in memory, and what is made of one.
+//!
+//! Only [`Own`] can write into an array, and only `Own::of` says whether one that is there may change. So each change
+//! in place begins with that question, and makes a copy if the answer is no.
 
-use asterion_abi::{Kind, LENGTH, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::{Kind, SHAPE, Shape};
+use asterion_runtime_objects::memory;
+use asterion_runtime_objects::objects::{self, Own};
 
-use crate::values;
+pub use asterion_runtime_objects::objects::{element, length};
 
 /// A new array with these elements and room for at least as many. It takes a reference to each
 /// element if they are objects.
 #[must_use]
 pub fn new(elements: &[u64], kind: Kind) -> u64 {
-    let length = u64::try_from(elements.len()).unwrap_or(u64::MAX);
-    let array = allocate(length, length, kind);
     if kind == Kind::Objects {
         for element in elements {
             objects::retain(*element);
         }
     }
-    words_mut(array).copy_from_slice(elements);
-    array
+    taking(elements, kind)
+}
+
+/// A new array with these elements, whose references it takes over if they are objects.
+pub(crate) fn taking(elements: &[u64], kind: Kind) -> u64 {
+    let mut array = Own::new(u64::try_from(elements.len()).unwrap_or(u64::MAX), kind);
+    array.words().copy_from_slice(elements);
+    array.done()
+}
+
+/// A new array of these numbers.
+pub(crate) fn of_numbers(numbers: impl ExactSizeIterator<Item = u64>) -> u64 {
+    let length = u64::try_from(numbers.len()).unwrap_or(u64::MAX);
+    let mut array = Own::new(length, Kind::Numbers);
+    for (word, number) in array.words().iter_mut().zip(numbers) {
+        *word = number;
+    }
+    array.done()
 }
 
 /// The most elements that an array gets room for before they are there: 128 MiB. A loop that would add more can still
@@ -28,7 +46,9 @@ const MOST_ROOM: u64 = 1 << 24;
 #[must_use]
 pub fn empty(count: u64) -> u64 {
     let room = if count > MOST_ROOM { 0 } else { count };
-    allocate(room, 0, Kind::Numbers)
+    let mut array = Own::new(room, Kind::Numbers);
+    array.set_length(0);
+    array.done()
 }
 
 /// A copy of an array with an element added at the end.
@@ -36,14 +56,14 @@ pub fn empty(count: u64) -> u64 {
 pub fn push(array: u64, item: u64, objects: u64) -> u64 {
     let length = length(array);
     let kind = kind_for(array, objects);
-    let result = allocate(length.saturating_add(1), length.saturating_add(1), kind);
+    let mut result = Own::new(length.saturating_add(1), kind);
     if kind == Kind::Objects {
         retain_range(array, 0, length);
         objects::retain(item);
     }
-    copy_elements(result, 0, array, 0, length);
-    set(result, length, item);
-    result
+    result.copy_from(0, array, 0, length);
+    result.set(length, item);
+    result.done()
 }
 
 /// What a function makes of a copy of an array that others have as well, whose reference this lets go of.
@@ -56,36 +76,32 @@ pub(super) fn copied(array: u64, change: impl FnOnce(u64) -> u64) -> u64 {
 /// `push`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
-    if !objects::is_only(array) {
+    let Some(mut own) = Own::of(array) else {
         return copied(array, |array| push(array, item, objects));
-    }
-    let current = shape(array);
-    let kind = if objects != 0 || current.is_some_and(|shape| shape.kind == Kind::Objects) {
-        Kind::Objects
-    } else {
-        Kind::Numbers
     };
     let length = length(array);
-    let room = current.map_or(0, |shape| u64::from(shape.fields));
-    if length >= room {
-        let changed = with_room(array, length.saturating_add(1), kind);
-        if kind == Kind::Objects {
-            objects::retain(item);
-        }
-        set(changed, length, item);
-        memory::write(changed, LENGTH, length.saturating_add(1));
-        return changed;
+    if objects != 0 || length >= own.room() || kind(array) == Kind::Objects {
+        return push_more(own, item, objects);
     }
-    if current.is_some_and(|shape| shape.kind != kind) {
-        set_kind(array, kind);
-    }
+    own.set(length, item);
+    own.set_length(length.saturating_add(1));
+    own.done()
+}
+
+/// `push_owned` for an array that needs more room, or that gets an object. A function of its own, as `with_object`.
+#[inline(never)]
+fn push_more(own: Own, item: u64, objects: u64) -> u64 {
+    let array = own.array();
+    let length = length(array);
+    let kind = kind_for(array, objects);
+    let mut changed = with_room(own, length.saturating_add(1), kind);
     if kind == Kind::Objects {
         objects::retain(item);
     }
-    set(array, length, item);
-    share_added(array, length, 1);
-    memory::write(array, LENGTH, length.saturating_add(1));
-    array
+    changed.set(length, item);
+    changed.set_length(length.saturating_add(1));
+    share_added(&changed, length, 1);
+    changed.done()
 }
 
 /// The elements of one array and then those of another, as a new array.
@@ -93,37 +109,36 @@ pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
 pub fn concat(array: u64, others: u64, objects: u64) -> u64 {
     let left = length(array);
     let right = length(others);
-    let total = left.saturating_add(right);
     let kind = kind_for(array, objects.max(u64::from(holds_objects(others))));
-    let result = allocate(total, total, kind);
+    let mut result = Own::new(left.saturating_add(right), kind);
     if kind == Kind::Objects {
         retain_range(array, 0, left);
         retain_range(others, 0, right);
     }
-    copy_elements(result, 0, array, 0, left);
-    copy_elements(result, left, others, 0, right);
-    result
+    result.copy_from(0, array, 0, left);
+    result.copy_from(left, others, 0, right);
+    result.done()
 }
 
 /// `concat`, which takes the reference to the first array, and changes that itself if that was the only one.
 #[must_use]
 pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
-    if !objects::is_only(array) {
+    let Some(own) = Own::of(array) else {
         return copied(array, |array| concat(array, others, objects));
-    }
+    };
     let kind = kind_for(array, objects.max(u64::from(holds_objects(others))));
     // `others` is another array, because the caller has a reference to that as well.
     let left = length(array);
     let added = length(others);
     let total = left.saturating_add(added);
-    let changed = with_room(array, total, kind);
+    let mut changed = with_room(own, total, kind);
     if kind == Kind::Objects {
         retain_range(others, 0, added);
     }
-    copy_elements(changed, left, others, 0, added);
-    memory::write(changed, LENGTH, total);
-    share_added(changed, left, added);
-    changed
+    changed.copy_from(left, others, 0, added);
+    changed.set_length(total);
+    share_added(&changed, left, added);
+    changed.done()
 }
 
 /// A copy of an array with another element at a position that it has.
@@ -131,7 +146,7 @@ pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
 pub fn with(array: u64, position: u64, item: u64) -> u64 {
     let length = length(array);
     let kind = kind(array);
-    let result = allocate(length, length, kind);
+    let mut result = Own::new(length, kind);
     let place = valid_position(position, length);
     if kind == Kind::Objects {
         retain_for_with(array, length, place);
@@ -139,11 +154,11 @@ pub fn with(array: u64, position: u64, item: u64) -> u64 {
             objects::retain(item);
         }
     }
-    copy_elements(result, 0, array, 0, length);
+    result.copy_from(0, array, 0, length);
     if let Some(place) = place {
-        set(result, place, item);
+        result.set(place, item);
     }
-    result
+    result.done()
 }
 
 /// A position that fits a place in an array of this length.
@@ -163,19 +178,28 @@ fn retain_for_with(array: u64, length: u64, place: Option<u64>) {
 /// `with`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn with_owned(array: u64, position: u64, item: u64) -> u64 {
-    if !objects::is_only(array) || position >= length(array) {
-        return copied(array, |array| with(array, position, item));
+    if position < length(array)
+        && let Some(mut own) = Own::of(array)
+    {
+        if kind(array) == Kind::Objects {
+            return with_object(own, position, item);
+        }
+        own.set(position, item);
+        return own.done();
     }
-    if kind(array) == Kind::Objects {
-        let old = element(array, position);
-        objects::retain(item);
-        set(array, position, item);
-        share_added(array, position, 1);
-        objects::release(old);
-    } else {
-        set(array, position, item);
-    }
-    array
+    copied(array, |array| with(array, position, item))
+}
+
+/// An array of objects with another one at a position. A function of its own, so that a number is written without the
+/// registers that this needs.
+#[inline(never)]
+fn with_object(mut own: Own, position: u64, item: u64) -> u64 {
+    let old = element(own.array(), position);
+    objects::retain(item);
+    own.set(position, item);
+    share_added(&own, position, 1);
+    objects::release(old);
+    own.done()
 }
 
 /// A copy of an array with its elements in the opposite order.
@@ -183,31 +207,36 @@ pub fn with_owned(array: u64, position: u64, item: u64) -> u64 {
 pub fn reverse(array: u64) -> u64 {
     let length = length(array);
     let kind = kind(array);
-    let result = allocate(length, length, kind);
+    let mut result = Own::new(length, kind);
     if kind == Kind::Objects {
         retain_range(array, 0, length);
     }
     for position in 0..length {
         let source = length.saturating_sub(position).saturating_sub(1);
-        set(result, position, element(array, source));
+        result.set(position, element(array, source));
     }
-    result
+    result.done()
 }
 
 /// The elements from `from` up to, but not including, `to`, as a new array. Positions after the
 /// end count as the end.
 #[must_use]
 pub fn slice(array: u64, from: u64, to: u64) -> u64 {
+    copy(array, from, to).done()
+}
+
+/// `slice`, for somebody who changes the result: it has elements of its own, whatever `slice` does.
+pub(crate) fn copy(array: u64, from: u64, to: u64) -> Own {
     let length = length(array);
     let to = to.min(length);
     let from = from.min(to);
     let count = to.saturating_sub(from);
     let kind = kind(array);
-    let result = allocate(count, count, kind);
+    let mut result = Own::new(count, kind);
     if kind == Kind::Objects {
         retain_range(array, from, to);
     }
-    copy_elements(result, 0, array, from, count);
+    result.copy_from(0, array, from, count);
     result
 }
 
@@ -220,9 +249,9 @@ pub fn take(array: u64, count: u64) -> u64 {
 /// `take`, which takes the reference to the array, and changes the array itself if that was the only one.
 #[must_use]
 pub fn take_owned(array: u64, count: u64) -> u64 {
-    if !objects::is_only(array) {
+    let Some(mut own) = Own::of(array) else {
         return copied(array, |array| take(array, count));
-    }
+    };
     let length = length(array);
     if count < length {
         if kind(array) == Kind::Objects {
@@ -230,14 +259,15 @@ pub fn take_owned(array: u64, count: u64) -> u64 {
                 objects::release(element(array, position));
             }
         }
-        memory::write(array, LENGTH, count);
+        own.set_length(count);
     }
-    array
+    own.done()
 }
 
 /// Marks new elements of an array that tasks share as shared too: an array that one task alone
 /// refers to at this moment keeps that mark when it changes in place.
-pub(super) fn share_added(array: u64, from: u64, count: u64) {
+pub(crate) fn share_added(array: &Own, from: u64, count: u64) {
+    let array = array.array();
     if objects::count(array) < 0 && holds_objects(array) {
         for position in from..from.saturating_add(count) {
             objects::share(element(array, position));
@@ -246,42 +276,27 @@ pub(super) fn share_added(array: u64, from: u64, count: u64) {
 }
 
 /// The array to change in place, with room for `length` elements and of the kind `kind`: the array itself
-/// if it has the room, or else a new one with more room, to which its elements move. It takes the only
-/// reference to the array.
-pub(super) fn with_room(array: u64, length: u64, kind: Kind) -> u64 {
-    if length <= room(array) {
-        set_kind(array, kind);
-        return array;
+/// if it has the room, or else a new one with more room, to which its elements move.
+#[inline]
+pub(super) fn with_room(mut own: Own, length: u64, kind: Kind) -> Own {
+    if length > own.room() {
+        return moved(own, length, kind);
     }
-    let old = self::length(array);
-    let doubled = room(array).saturating_mul(2).min(objects::MOST_ELEMENTS);
-    let room = length.max(doubled).max(4);
-    let moved = allocate(room, old, kind);
-    copy_elements(moved, 0, array, 0, old);
-    memory::write(array, LENGTH, 0);
-    objects::release(array);
+    own.set_kind(kind);
+    own
+}
+
+/// A new array with the elements of another one, and with room for `length` of them and for more.
+fn moved(mut own: Own, length: u64, kind: Kind) -> Own {
+    let old = self::length(own.array());
+    let doubled = own.room().saturating_mul(2).min(objects::MOST_ELEMENTS);
+    let mut moved = Own::new(length.max(doubled).max(4), kind);
+    moved.set_length(old);
+    moved.copy_from(0, own.array(), 0, old);
+    // The elements are in the new array now.
+    own.set_length(0);
+    objects::release(own.done());
     moved
-}
-
-/// A new array with room for `room` elements, of which the first `length` count. The caller fills
-/// them in.
-pub(super) fn allocate(room: u64, length: u64, kind: Kind) -> u64 {
-    let array = objects::new_array(room, kind);
-    if room != length {
-        memory::write(array, LENGTH, length);
-    }
-    array
-}
-
-/// Gives an array another kind, without changing its room.
-fn set_kind(array: u64, kind: Kind) {
-    let room = u32::try_from(room(array)).unwrap_or(u32::MAX);
-    let shape = Shape {
-        kind,
-        tag: 0,
-        fields: room,
-    };
-    memory::write(array, SHAPE, shape.word());
 }
 
 /// The kind of an array with the elements of `array` and more, which are objects if `objects` is
@@ -294,55 +309,19 @@ pub(super) fn kind_for(array: u64, objects: u64) -> Kind {
     }
 }
 
-fn shape(array: u64) -> Option<Shape> {
-    Shape::from_word(memory::read(array, SHAPE))
-}
-
 pub(crate) fn kind(array: u64) -> Kind {
-    shape(array).map_or(Kind::Numbers, |shape| shape.kind)
+    let shape = Shape::from_word(memory::read(array, SHAPE));
+    shape.map_or(Kind::Numbers, |shape| shape.kind)
 }
 
 fn holds_objects(array: u64) -> bool {
     kind(array) == Kind::Objects
 }
 
-fn room(array: u64) -> u64 {
-    shape(array).map_or(0, |shape| u64::from(shape.fields))
-}
-
-/// The number of elements.
-#[must_use]
-pub fn length(array: u64) -> u64 {
-    memory::read(array, LENGTH)
-}
-
-/// The element at a position.
-#[must_use]
-pub fn element(array: u64, position: u64) -> u64 {
-    objects::element(array, position)
-}
-
 /// The words of all elements, which the caller only reads.
 pub(crate) fn words<'array>(array: u64) -> &'array [u64] {
     let length = usize::try_from(length(array)).unwrap_or(0);
-    values::words_at(objects::elements(array), length)
-}
-
-/// The words of all elements, which are changed through this borrow alone.
-pub(crate) fn words_mut<'array>(array: u64) -> &'array mut [u64] {
-    let length = usize::try_from(length(array)).unwrap_or(0);
-    values::words_at_mut(objects::elements(array), length)
-}
-
-/// Puts an object back at a position from which it was taken without a word, into an array that only the
-/// caller has. The array takes the reference.
-pub(crate) fn put_back(array: u64, position: u64, item: u64) {
-    set(array, position, item);
-    share_added(array, position, 1);
-}
-
-pub(super) fn set(array: u64, position: u64, value: u64) {
-    objects::set_element(array, position, value);
+    memory::words(objects::elements(array), length)
 }
 
 /// All elements, without new references.
@@ -356,23 +335,6 @@ pub(super) fn retain_range(array: u64, from: u64, to: u64) {
     for position in from..to {
         objects::retain(element(array, position));
     }
-}
-
-/// Copies words of arrays directly, without making a reference to each element.
-pub(super) fn copy_elements(
-    destination: u64,
-    destination_start: u64,
-    source: u64,
-    source_start: u64,
-    count: u64,
-) {
-    if count == 0 {
-        return;
-    }
-    let length = usize::try_from(count).unwrap_or(0).saturating_mul(8);
-    let from = objects::elements(source).wrapping_add(source_start.wrapping_mul(8));
-    let to = objects::elements(destination).wrapping_add(destination_start.wrapping_mul(8));
-    memory::copy(to, 0, memory::bytes(from, 0, length));
 }
 
 #[cfg(test)]

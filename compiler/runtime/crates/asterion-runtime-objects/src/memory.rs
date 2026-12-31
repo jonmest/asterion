@@ -62,6 +62,22 @@ pub fn bytes<'object>(object: u64, offset: i32, length: usize) -> &'object [u8] 
     unsafe { slice::from_raw_parts(start, length) }
 }
 
+/// `length` words from an address in an object, which the caller only reads.
+#[must_use]
+pub fn words<'object>(address: u64, length: usize) -> &'object [u64] {
+    // SAFETY: the words are elements or fields of a live object, which start at an 8-byte boundary,
+    // and the caller borrows them while nothing changes them.
+    unsafe { slice::from_raw_parts(pointer(address), length) }
+}
+
+/// `length` words from an address in an object, which are changed through this borrow alone.
+#[must_use]
+pub fn words_mut<'object>(address: u64, length: usize) -> &'object mut [u64] {
+    // SAFETY: the words are elements or fields of a live object, which start at an 8-byte boundary,
+    // and the caller changes them while nothing else reaches the object.
+    unsafe { slice::from_raw_parts_mut(pointer(address), length) }
+}
+
 /// Copies `bytes` to `offset` bytes after `object`.
 pub fn copy(object: u64, offset: i32, bytes: &[u8]) {
     let start = pointer::<u8>(shifted(object, offset));

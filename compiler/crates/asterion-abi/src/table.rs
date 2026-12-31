@@ -3,6 +3,7 @@
 
 use crate::generated::SHAPES;
 use crate::image::{HEADER_SIZE, IMAGE_MAGIC};
+use crate::processor::X64_NEEDS;
 
 /// What a function of the runtime library gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +32,8 @@ macro_rules! signatures {
 
 /// A number that differs between two versions of what compiled code and the runtime library agree
 /// on: the list of the functions with their order, parameters, and results, the types of the library
-/// that they take and give, with their fields and variants in order, and the form of the image. The start program has it ([`StartMark`]), so that the compiler can tell whether the
+/// that they take and give, with their fields and variants in order, what compiled code needs of a processor, and the
+/// form of the image. The start program has it ([`StartMark`]), so that the compiler can tell whether the
 /// runtime library fits, and the trailer of an executable has it as well.
 pub const FINGERPRINT: u64 = {
     let functions = fnv(
@@ -39,7 +41,13 @@ pub const FINGERPRINT: u64 = {
         crate::with_runtime_functions!(signatures).as_bytes(),
     );
     let shapes = fnv(functions, SHAPES.as_bytes());
-    let form = fnv(shapes, &IMAGE_MAGIC.to_le_bytes());
+    let mut needs = shapes;
+    let mut left = X64_NEEDS.as_slice();
+    while let [first, rest @ ..] = left {
+        needs = fnv(needs, first.as_bytes());
+        left = rest;
+    }
+    let form = fnv(needs, &IMAGE_MAGIC.to_le_bytes());
     fnv(form, &HEADER_SIZE.to_le_bytes())
 };
 

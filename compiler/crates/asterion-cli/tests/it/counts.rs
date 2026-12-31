@@ -7,5 +7,6 @@ mod chains;
 mod lent;
 mod looked_at;
 mod slips;
+mod steps;
 mod unread;
 mod waste;

@@ -11,12 +11,14 @@ use cranelift_codegen::ir::{
     Signature, SourceLoc, TrapCode, Value,
 };
 use cranelift_codegen::isa::CallConv;
-use cranelift_frontend::{FunctionBuilder, Variable};
+use cranelift_frontend::FunctionBuilder;
 use std::mem;
 
 use super::control::Jump;
 
 use super::exits::Exits;
+use super::kinds::{self, Kind};
+use super::locals::{self, Place};
 use super::once::{self, Times};
 use crate::debug::{Watch, Watched};
 use crate::facts;
@@ -61,7 +63,9 @@ pub(crate) struct Translator<'program, 'builder> {
     /// Where the code goes.
     pub(crate) builder: FunctionBuilder<'builder>,
     /// Where the value of each local is.
-    places: Vec<Place>,
+    pub(super) places: Vec<Place>,
+    /// Which locals are numbers with a point for Cranelift. The value in the place of a local has the type of its kind.
+    pub(super) kinds: Vec<Kind>,
     /// The labels around the current statement, the innermost last.
     pub(super) labels: Vec<Label>,
     /// The call just before, for `Stopped`.
@@ -84,17 +88,6 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(crate) location: SourceLoc,
     /// What a debugger has to know, in a program that is built for one.
     pub(super) watch: Option<Watch<'program>>,
-}
-
-/// Where the value of a local is.
-#[derive(Clone, Copy)]
-enum Place {
-    /// It gets its value once: nothing before that, and this value everywhere after it.
-    Once(Option<Value>),
-    /// The same for an object of the program that nobody counts.
-    Static(Option<Value>),
-    /// It gets a value again and again.
-    Variable(Variable),
 }
 
 /// A value that gave back a stop signal besides it (ARC-26).
@@ -130,11 +123,19 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         named: Option<&'program NamedFunction>,
     ) -> Self {
         let is_watched = program.names.is_some();
-        let given = once::locals(function).into_iter();
-        let places = given.map(|given| match given {
+        // A debugger reads words from the frame, and there each value goes at once.
+        let kinds = if is_watched {
+            vec![Kind::Word; function.locals.len()]
+        } else {
+            kinds::of(function)
+        };
+        let given = once::locals(function).into_iter().zip(&kinds);
+        let places = given.map(|(given, kind)| match given {
             Times::Once => Place::Once(None),
             Times::Static => Place::Static(None),
-            Times::Never | Times::Again => Place::Variable(builder.declare_var(I64)),
+            Times::Never | Times::Again => {
+                Place::Variable(builder.declare_var(locals::type_of(*kind)))
+            }
         });
         let places = places.collect();
         let watch = is_watched.then(|| Watch::new(named, &program.sites, &mut builder));
@@ -143,6 +144,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             function,
             builder,
             places,
+            kinds,
             labels: Vec::new(),
             last_call: None,
             panic_block: None,
@@ -163,8 +165,13 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         self.enter(entry);
         let parameters = self.builder.block_params(entry).to_vec();
         let zero = self.builder.ins().iconst(I64, 0);
-        for place in &self.places {
+        for (place, kind) in self.places.iter().zip(&self.kinds) {
             if let Place::Variable(variable) = place {
+                let zero = match kind {
+                    Kind::Word => zero,
+                    Kind::F32 => self.builder.ins().f32const(0.0),
+                    Kind::F64 => self.builder.ins().f64const(0.0),
+                };
                 self.builder.def_var(*variable, zero);
             }
         }
@@ -197,52 +204,6 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             None => location,
         };
         self.builder.set_srcloc(number);
-    }
-
-    /// The value of a local.
-    pub(crate) fn get(&mut self, local: LocalId) -> Made<Value> {
-        match *self.place_of(local)? {
-            Place::Once(Some(value)) | Place::Static(Some(value)) => Ok(value),
-            // Only in code that is never reached.
-            Place::Once(None) | Place::Static(None) => Ok(self.builder.ins().iconst(I64, 0)),
-            Place::Variable(variable) => Ok(self.builder.use_var(variable)),
-        }
-    }
-
-    /// Gives a local a value.
-    pub(crate) fn set(&mut self, local: LocalId, value: Value) -> Made<()> {
-        match self.place_of(local)? {
-            Place::Once(once) | Place::Static(once) => *once = Some(value),
-            Place::Variable(variable) => {
-                let variable = *variable;
-                self.builder.def_var(variable, value);
-            }
-        }
-        if let Some(slot) = self.watch.as_ref().and_then(|watch| watch.slot(local)) {
-            self.builder.ins().stack_store(value, slot, 0);
-        }
-        Ok(())
-    }
-
-    /// Says that a call was stopped, in the code that runs then: its local is zero there. If that
-    /// code does not name the local, there is nothing to say.
-    pub(super) fn set_stopped(&mut self, call: LocalId) -> Made<()> {
-        if let Place::Once(_) | Place::Static(_) = self.place_of(call)? {
-            return Ok(());
-        }
-        let zero = self.builder.ins().iconst(I64, 0);
-        self.set(call, zero)
-    }
-
-    /// Whether a local holds an object of the program, which nobody counts.
-    pub(crate) fn is_static(&mut self, local: LocalId) -> Made<bool> {
-        Ok(matches!(self.place_of(local)?, Place::Static(_)))
-    }
-
-    fn place_of(&mut self, LocalId(local): LocalId) -> Made<&mut Place> {
-        let position = usize::try_from(local).map_err(|_| Problem::Broken("a local"))?;
-        let found = self.places.get_mut(position);
-        found.ok_or(Problem::Broken("a local that does not exist"))
     }
 
     /// Whether the current block has ended, so that code after it is never reached.
@@ -316,11 +277,11 @@ impl<'program, 'builder> Translator<'program, 'builder> {
                 self.set(*local, zero)
             }
             Statement::Set(local, from) => {
-                let value = self.get(*from)?;
+                let value = self.held(*from)?;
                 self.set(*local, value)
             }
             Statement::SetGlobal(global, from) => {
-                let value = self.get(*from)?;
+                let value = self.get_stored(*from)?;
                 let place = self.global_place(global.0);
                 self.builder.ins().store(trusted(), value, place, 0);
                 Ok(())

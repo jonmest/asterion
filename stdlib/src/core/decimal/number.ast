@@ -1,22 +1,10 @@
 /// `Decimal` and what one can do with it.
 
-import std/core/decimal/parts (
-  compared,
-  difference,
-  digits_each,
-  multiple,
-  product,
-  quotient,
-  sum_of,
-  text_of,
-  times_ten,
-  trailing_zeros,
-  trimmed,
-  whole_of,
-  without_last,
-)
-import std/core/digits (without_exponent)
+import std/core/decimal/long (Digits)
+import std/core/decimal/parts (digits_each, trimmed, whole_of)
+import std/core/digits (most_digits, power_of_ten, with_point, without_exponent)
 import std/core/integer (unsigned_abs)
+import std/core/units
 import std/debug (DebugParts)
 
 extern "intrinsic" {
@@ -25,14 +13,15 @@ extern "intrinsic" {
 
 /// A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value.
 /// also: BigDecimal, Money, Numeric
-///
-/// `parts` are the digits without the point, seven in each, the last ones first. The last digit after
-/// the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form.
-pub(pkg) opaque type Decimal = {
-  is_negative: Bool,
-  parts: Array[usize],
-  places: usize,
-} deriving (Eq)
+pub(pkg) opaque type Decimal =
+  /// A number of at most 18 digits: these without the point, with the sign of the number, and how many of
+  /// them are after the point. The last digit after the point is not 0, and 0 has no places, so each number
+  /// has one form.
+  | Short { digits: i64, places: usize }
+
+  /// A number with more digits than that.
+  | Long(Digits)
+  deriving (Eq)
 
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
 /// reads a number from outside.
@@ -49,7 +38,13 @@ pub(pkg) fn decimal(text: Array[String], _values: Array[Never]) -> Decimal {
 /// assert("${Decimal.new(-3)}" == "-3")
 /// ```
 pub fn new[N: Integer](number: N) -> Decimal {
-  normal(number < 0, whole_of(unsigned_abs(number)), 0)
+  let size = unsigned_abs(number)
+  if size < most.to_u64() {
+    let digits = size.to_i64()
+    Short { digits: if number < 0 { -digits } else { digits }, places: 0 }
+  } else {
+    Long(long.normal(number < 0, whole_of(size), 0))
+  }
 }
 
 /// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
@@ -67,6 +62,36 @@ pub fn from_f64(number: f64) -> Option[Decimal] {
 /// time of `*` and `divide` grows with its square: refuse long texts from strangers before.
 /// also: from_string, from_str
 pub fn parse(text: local String) -> Decimal does Fail[NumberError] {
+  let source = units.new("${text}")
+  let start = if source.unit(0) == 45 { 1 } else { 0 }
+  if source.units() - start > most_digits { return parse_long(text)? }
+
+  let mut digits: i64 = 0
+  let mut places: usize = 0
+  let mut has_point = false
+
+  for at in start..source.units() {
+    let code = source.unit(at)
+    if code >= 48 && code <= 57 {
+      digits = digits * 10 + (code - 48).to_i64()
+      if has_point { places += 1 }
+    } else if code == 46 && !has_point && at > start {
+      has_point = true
+    } else {
+      Fail.raise(NumberError.NotANumber)
+    }
+  }
+
+  // There are digits, and also after a point.
+  if source.units() == start || has_point && places == 0 {
+    Fail.raise(NumberError.NotANumber)
+  }
+
+  short(if start == 1 { -digits } else { digits }, places)
+}
+
+/// `parse` for a text of any length.
+fn parse_long(text: local String) -> Decimal does Fail[NumberError] {
   let characters = text.chars()
   let is_negative = characters.first() == Some('-')
   let digits = if is_negative { characters.skip(1) } else { characters }
@@ -98,13 +123,18 @@ pub fn parse(text: local String) -> Decimal does Fail[NumberError] {
     end = start
   }
 
-  normal(is_negative, trimmed(parts), places)
+  of_long(long.normal(is_negative, trimmed(parts), places))
 }
 
 /// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
 /// also: to_float, to_double
 pub fn to_f64(value: local Decimal) -> f64 {
-  read_f64(text(value, value.places))
+  match value {
+    // Both numbers are exact as an `f64`, so their quotient is the nearest one.
+    Short { digits, places } if digits.abs() <= 9007199254740992 && places <= most_digits =>
+      digits.to_f64() / power_of_ten(places).to_f64()
+    _ => read_f64(text(value, value.places()))
+  }
 }
 
 /// The same number as an `i64`, or `None` if it has a fraction or does not fit.
@@ -118,12 +148,24 @@ pub fn to_f64(value: local Decimal) -> f64 {
 /// assert(decimal"12.34".try_to_i64() == None)
 /// ```
 pub fn try_to_i64(value: local Decimal) -> Option[i64] {
-  if value.places > 0 { None } else { i64.parse(text(value, 0)).ok() }
+  match value {
+    Short { digits, places } => if places > 0 { None } else { Some(digits) }
+    Long(number) => if number.places > 0 {
+      None
+    } else {
+      i64.parse(long.text(number, 0)).ok()
+    }
+  }
 }
 
 /// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
 /// also: scale
-pub fn places(value: local Decimal) -> usize { value.places }
+pub fn places(value: local Decimal) -> usize {
+  match value {
+    Short { places, .. } => places
+    Long(number) => number.places
+  }
+}
 
 /// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
 /// `round` does if it has more.
@@ -134,7 +176,10 @@ pub fn to_fixed(value: local Decimal, places: usize) -> String {
 
 /// The number without its sign.
 pub fn abs(value: local Decimal) -> Decimal {
-  { ..value, is_negative: false }
+  match value {
+    Short { digits, places } => Short { digits: digits.abs(), places }
+    Long(number) => Long({ ..number, is_negative: false })
+  }
 }
 
 /// The nearest whole number, or the nearest number with at most `places` digits after the `.`. In
@@ -146,19 +191,21 @@ pub fn abs(value: local Decimal) -> Decimal {
 /// assert(decimal"2.345".round(places: 2) == decimal"2.35" && decimal"2.5".round() == decimal"3")
 /// ```
 pub fn round(value: local Decimal, places: usize = 0) -> Decimal {
-  if value.places <= places {
-    return { ..value, places: value.places }
+  match value {
+    Short { digits, places: own } => {
+      if own <= places { return Short { digits, places: own } }
+      let extra = own - places
+      // The number is less than half of the last digit that stays.
+      if extra > most_digits { return Decimal.zero() }
+      short(quotient(digits, power_of_ten(extra)), places)
+    }
+
+    Long(number) => if number.places <= places {
+      Long({ ..number, places: number.places })
+    } else {
+      of_long(long.rounded(number, places))
+    }
   }
-
-  let extra = value.places - places
-
-  // Half of the last digit that stays.
-  let half = times_ten([5], extra - 1)
-  normal(
-    value.is_negative,
-    without_last(sum_of(value.parts, half), extra),
-    places,
-  )
 }
 
 /// `value / divisor`, rounded to `places` digits after the `.` as `round` does. `None` if
@@ -171,35 +218,47 @@ pub fn round(value: local Decimal, places: usize = 0) -> Decimal {
 /// assert(decimal"100".divide(decimal"7", 3) == Some(decimal"14.286"))
 /// ```
 pub fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal] {
-  if divisor.parts.is_empty() { return None }
+  if let Short { digits: small, places: of_small } = divisor {
+    if small == 0 { return None }
+    if let Short { digits: large, places: of_large } = value {
+      // Whole numbers with the same quotient, times 10 to the power of `places`.
+      let more = of_small + places
+      if more >= of_large && has_room(large, more - of_large) {
+        return Some(short(quotient(large * power_of_ten(more - of_large), small), places))
+      }
+      if more < of_large && has_room(small, of_large - more) {
+        return Some(short(quotient(large, small * power_of_ten(of_large - more)), places))
+      }
+    }
+  }
 
-  // Whole numbers with the same quotient, times 10 to the power of `places`.
-  let large = times_ten(value.parts, divisor.places + places)
-  let small = times_ten(divisor.parts, value.places)
-  // Half of the divisor more, so that leaving the rest out rounds. Twice of both keeps it whole.
-  let large = sum_of(multiple(large, 2), small)
-  let parts = quotient(large, multiple(small, 2))
-  Some(normal(value.is_negative != divisor.is_negative, parts, places))
+  Some(of_long(long.divided(to_long(value), to_long(divisor), places)))
 }
 
 impl Add for Decimal {
   fn add(self, other: Self) -> Self {
-    let places = self.places.max(other.places)
-    let mine = times_ten(self.parts, places - self.places)
-    let theirs = times_ten(other.parts, places - other.places)
-    if self.is_negative == other.is_negative {
-      normal(self.is_negative, sum_of(mine, theirs), places)
-    } else if compared(mine, theirs) == Less {
-      normal(other.is_negative, difference(theirs, mine), places)
-    } else {
-      normal(self.is_negative, difference(mine, theirs), places)
+    if let Short { digits: one, places: of_one } = self {
+      if let Short { digits: two, places: of_two } = other {
+        if of_one == of_two { return short(one + two, of_one) }
+        if of_one < of_two && has_room(one, of_two - of_one) {
+          return short(one * power_of_ten(of_two - of_one) + two, of_two)
+        }
+        if of_one > of_two && has_room(two, of_one - of_two) {
+          return short(one + two * power_of_ten(of_one - of_two), of_one)
+        }
+      }
     }
+
+    of_long(long.sum(to_long(self), to_long(other)))
   }
 }
 
 impl Neg for Decimal {
   fn neg(self) -> Self {
-    { ..self, is_negative: !self.is_negative && !self.parts.is_empty() }
+    match self {
+      Short { digits, places } => Short { digits: -digits, places }
+      Long(number) => Long({ ..number, is_negative: !number.is_negative })
+    }
   }
 }
 
@@ -207,41 +266,51 @@ impl Sub for Decimal { fn sub(self, other: Self) -> Self { self + -other } }
 
 impl Mul for Decimal {
   fn mul(self, other: Self) -> Self {
-    let is_negative = self.is_negative != other.is_negative
-    normal(
-      is_negative,
-      product(self.parts, other.parts),
-      self.places + other.places,
-    )
+    if let Short { digits: one, places: of_one } = self {
+      if let Short { digits: two, places: of_two } = other {
+        // The square of this number fits, so most products need no division to find out whether they do.
+        if one.abs() <= 3037000499 && two.abs() <= 3037000499 {
+          return short(one * two, of_one + of_two)
+        }
+        if let Some(product) = one.try_mul(two) {
+          return short(product, of_one + of_two)
+        }
+      }
+    }
+
+    of_long(long.times(to_long(self), to_long(other)))
   }
 }
 
 impl Zero for Decimal {
-  fn zero() -> Self {
-    Decimal { is_negative: false, parts: [], places: 0 }
-  }
+  fn zero() -> Self { Short { digits: 0, places: 0 } }
 }
 
 impl One for Decimal {
-  fn one() -> Self {
-    Decimal { is_negative: false, parts: [1], places: 0 }
-  }
+  fn one() -> Self { Short { digits: 1, places: 0 } }
 }
 
 impl Ord for Decimal {
   fn compare(self, other: Self) -> Ordering {
-    if self.is_negative != other.is_negative {
-      return if self.is_negative { Less } else { Greater }
+    if let Short { digits: one, places: of_one } = self {
+      if let Short { digits: two, places: of_two } = other {
+        if of_one == of_two { return one.compare(two) }
+        if of_one < of_two && has_room(one, of_two - of_one) {
+          return (one * power_of_ten(of_two - of_one)).compare(two)
+        }
+        if of_one > of_two && has_room(two, of_one - of_two) {
+          return one.compare(two * power_of_ten(of_one - of_two))
+        }
+      }
     }
-    let places = self.places.max(other.places)
-    let mine = times_ten(self.parts, places - self.places)
-    let theirs = times_ten(other.parts, places - other.places)
-    let order = compared(mine, theirs)
-    if self.is_negative { order.reverse() } else { order }
+
+    long.order(to_long(self), to_long(other))
   }
 }
 
-impl Display for Decimal { fn display(self) -> String { text(self, self.places) } }
+impl Display for Decimal {
+  fn display(self) -> String { text(self, self.places()) }
+}
 
 impl Debug for Decimal {
   fn debug(self) -> String { "decimal\"${self}\"" }
@@ -252,20 +321,79 @@ impl Debug for Decimal {
 
 /// The number as text with `places` digits after the `.`, which are at least as many as it has.
 fn text(value: local Decimal, places: usize) -> String {
-  let digits = text_of(value.parts)
-  let digits = digits.pad_end(digits.byte_len() + places - value.places, fill: '0')
-  // There is at least one digit before the `.`.
-  let digits = digits.pad_start(places + 1, fill: '0')
-  let sign = if value.is_negative { "-" } else { "" }
-  if places == 0 { return "${sign}${digits}" }
-  let point = digits.byte_len() - places
-  "${sign}${digits.take(point)}.${digits.skip(point)}"
+  if let Short { digits, places: own } = value {
+    if places == 0 { return "${digits}" }
+    if places <= most_digits && has_room(digits, places - own) {
+      return with_point(digits * power_of_ten(places - own), places)
+    }
+  }
+  long.text(to_long(value), places)
 }
 
-/// A number in its one form.
-fn normal(is_negative: Bool, parts: Array[usize], places: usize) -> Decimal {
-  if parts.is_empty() { return Decimal.zero() }
-  let zeros = trailing_zeros(parts, places)
-  let parts = if zeros == 0 { parts } else { without_last(parts, zeros) }
-  Decimal { is_negative, parts, places: places - zeros }
+/// The first number that has more digits than a short one, which has `most_digits`. So the sum of two of
+/// them fits an `i64`.
+let most: i64 = 1000000000000000000
+
+/// Whether digits have at most 18 with `count` zeros after them.
+fn has_room(digits: i64, count: usize) -> Bool {
+  count <= most_digits && digits.abs() < power_of_ten(most_digits - count)
+}
+
+/// The nearest whole number to `value / divisor`, and in the middle between two the one that is further from
+/// 0.
+fn quotient(value: i64, divisor: i64) -> i64 {
+  let (large, small) = (value.abs(), divisor.abs())
+  let whole = large / small
+  let rest = large - whole * small
+  let size = if rest >= small - rest { whole + 1 } else { whole }
+  if (value < 0) == (divisor < 0) { size } else { -size }
+}
+
+/// The one form of a number with these digits, `places` of them after the point.
+fn short(digits: i64, places: usize) -> Decimal {
+  if digits == 0 { return Decimal.zero() }
+
+  let mut digits = digits
+  let mut places = places
+
+  while places > 0 && digits % 10 == 0 {
+    digits /= 10
+    places -= 1
+  }
+
+  if digits < most && digits > -most {
+    Short { digits, places }
+  } else {
+    Long(Digits {
+      is_negative: digits < 0,
+      parts: whole_of(unsigned_abs(digits)),
+      places,
+    })
+  }
+}
+
+/// The same for a number that `long.normal` made.
+fn of_long(number: Digits) -> Decimal {
+  let { is_negative, parts, places } = number
+  // Three parts have up to 21 digits.
+  if parts.len() > 3 || parts.len() == 3 && parts[2] >= 10000 {
+    return Long(number)
+  }
+  let mut digits: i64 = 0
+  for part in parts.reverse() {
+    digits = digits * 10000000 + part.to_i64()
+  }
+  Short { digits: if is_negative { -digits } else { digits }, places }
+}
+
+/// A number in the form for any length.
+fn to_long(value: local Decimal) -> Digits {
+  match value {
+    Short { digits, places } => Digits {
+      is_negative: digits < 0,
+      parts: whole_of(unsigned_abs(digits)),
+      places,
+    }
+    Long(number) => { ..number, places: number.places }
+  }
 }

@@ -128,6 +128,14 @@ fn random_programs_do_the_same_if_their_loops_become_one() {
     compare_programs("chains");
 }
 
+/// Programs whose steps change something inside of a variable, while somebody else has the old value, the position
+/// changes, or the step stops in its middle.
+// [ARC-18], [EXP-07]
+#[test]
+fn random_programs_do_the_same_if_steps_change_something_inside_of_a_variable() {
+    compare_programs("places");
+}
+
 fn compare_programs(kind: &str) {
     let seed = setting::number("ASTERION_RANDOM_SEED", 7);
     let count = setting::number("ASTERION_RANDOM_COUNT", 16);

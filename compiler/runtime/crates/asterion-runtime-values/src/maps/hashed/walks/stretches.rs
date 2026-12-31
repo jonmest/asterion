@@ -11,12 +11,12 @@ use asterion_abi::{ELEMENTS, Kind, MASK, WALK_COUNT, WALK_LEFT, WALK_START};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 
+use crate::arrays;
 use crate::maps::hashed::leaves::Leaf;
 use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ROOT, kind};
 use crate::maps::hashed::walks::order::{self, Known, Places, Spot};
 use crate::maps::ordered;
 use crate::orders::Keyed;
-use crate::{arrays, values};
 
 /// The most entries at a time, so that one mask is enough for all fields.
 const MOST: u64 = 29;
@@ -126,7 +126,7 @@ fn fill(walk: u64, leaves: &[u64]) {
     objects::set_field(walk, WALK_LEFT, left - count);
     objects::set_field(walk, WALK_COUNT, count);
     let words = usize::try_from(count * 2).unwrap_or(0);
-    let slots = values::words_at_mut(objects::elements(walk), words).chunks_exact_mut(2);
+    let slots = memory::words_mut(objects::elements(walk), words).chunks_exact_mut(2);
     let root = objects::field(map, ROOT);
     if leaves.is_empty() && kind(root) != NodeKind::Both {
         let leaf = Leaf::of(root);
@@ -206,7 +206,7 @@ pub(super) fn each(map: u64, mut each: impl FnMut(Keyed)) -> Result<(), Pair> {
     let mut walk = started.value;
     loop {
         let count = usize::try_from(objects::field(walk, WALK_COUNT)).unwrap_or(0);
-        let words = values::words_at(objects::elements(walk), count * 2);
+        let words = memory::words(objects::elements(walk), count * 2);
         for entry in words.chunks_exact(2) {
             if let [key, value] = *entry {
                 each(Keyed { key, value });

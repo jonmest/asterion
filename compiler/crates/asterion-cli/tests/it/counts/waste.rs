@@ -18,9 +18,9 @@ const MANY: u64 = 1_100;
 
 /// The objects that a program made, and their bytes.
 #[derive(Debug, Clone, Copy)]
-struct Made {
-    objects: u64,
-    bytes: u64,
+pub(super) struct Made {
+    pub(super) objects: u64,
+    pub(super) bytes: u64,
 }
 
 /// The program `main` with these declarations before it, in a file of its own.
@@ -58,7 +58,7 @@ fn made(file: &Path, expected: Option<&str>) -> Made {
 
 /// How many objects each round of a loop makes, and how many bytes. `main` has `ROUNDS` where the number of its
 /// rounds is.
-fn each_round(name: &str, declarations: &str, main: &str) -> Made {
+pub(super) fn each_round(name: &str, declarations: &str, main: &str) -> Made {
     let [few, many] = [FEW, MANY].map(|rounds| {
         let main = main.replace("ROUNDS", &rounds.to_string());
         made(&written(name, declarations, &main), None)

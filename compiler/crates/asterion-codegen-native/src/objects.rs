@@ -48,7 +48,7 @@ impl Translator<'_, '_> {
 
     /// A new object with fields, of a variant at position `tag`.
     pub(crate) fn new_object(&mut self, tag: u16, fields: &[LocalId]) -> Made<Value> {
-        let values = self.all(fields)?;
+        let values = self.all_stored(fields)?;
         self.fill(Kind::Fields, tag, values, fields)
     }
 
@@ -60,7 +60,7 @@ impl Translator<'_, '_> {
     ) -> Made<Value> {
         let callee = self.callee(function)?;
         let mut values = vec![self.builder.ins().func_addr(I64, callee)];
-        values.extend(self.all(captured)?);
+        values.extend(self.all_stored(captured)?);
         self.fill(Kind::Closure, 0, values, captured)
     }
 
@@ -139,7 +139,7 @@ impl Translator<'_, '_> {
         };
         let array = self.runtime(RuntimeFunction::ArrayNew, &[length, objects])?;
         for (position, element) in elements.iter().enumerate() {
-            let value = self.get(*element)?;
+            let value = self.get_stored(*element)?;
             let position = i32::try_from(position).map_err(|_| Problem::TooLarge)?;
             let offset = position.checked_mul(WORD).ok_or(Problem::TooLarge)?;
             let offset = offset.checked_add(OWN_ELEMENTS).ok_or(Problem::TooLarge)?;

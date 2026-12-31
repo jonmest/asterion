@@ -1,6 +1,6 @@
 //! Splitting text, its lines, and joining an array of texts.
 
-use asterion_runtime_objects::objects;
+use asterion_runtime_objects::objects::Own;
 
 use crate::arrays;
 use crate::text::{base, make};
@@ -21,11 +21,11 @@ pub fn split(text: u64, separator: u64) -> u64 {
 
 /// An array of new texts.
 fn array_of(pieces: &[&str]) -> u64 {
-    let array = make::object_array_length(u64::try_from(pieces.len()).unwrap_or(0));
+    let mut array = make::object_array_length(u64::try_from(pieces.len()).unwrap_or(0));
     for (position, piece) in (0..).zip(pieces) {
-        put_piece(array, position, base::new(piece));
+        put_piece(&mut array, position, base::new(piece));
     }
-    array
+    array.done()
 }
 
 /// The pieces of text between the copies of one byte.
@@ -36,38 +36,38 @@ fn split_byte(text: &[u8], separator: u8) -> u64 {
             count = count.saturating_add(1);
         }
     }
-    let array = make::object_array_length(count.saturating_add(1));
+    let mut array = make::object_array_length(count.saturating_add(1));
     let mut start = 0usize;
     let mut position = 0u32;
     for (at, byte) in text.iter().enumerate() {
         if *byte == separator {
             let piece = text.get(start..at).unwrap_or_default();
-            put_piece(array, position, base::from_bytes(piece));
+            put_piece(&mut array, position, base::from_bytes(piece));
             position = position.saturating_add(1);
             start = at.saturating_add(1);
         }
     }
     let piece = text.get(start..).unwrap_or_default();
-    put_piece(array, position, base::from_bytes(piece));
-    array
+    put_piece(&mut array, position, base::from_bytes(piece));
+    array.done()
 }
 
 /// The pieces of text, one for each Unicode scalar value.
 fn split_characters(text: u64) -> u64 {
     let characters = base::as_str(text);
     let count = characters.chars().count();
-    let array = make::object_array_length(u64::try_from(count).unwrap_or(0));
+    let mut array = make::object_array_length(u64::try_from(count).unwrap_or(0));
     for (position, character) in characters.chars().enumerate() {
         if let Ok(position) = u32::try_from(position) {
-            put_piece(array, position, base::new(&character.to_string()));
+            put_piece(&mut array, position, base::new(&character.to_string()));
         }
     }
-    array
+    array.done()
 }
 
 /// Puts a new reference into a new array at a position.
-fn put_piece(array: u64, position: u32, piece: u64) {
-    objects::set_element(array, u64::from(position), piece);
+fn put_piece(array: &mut Own, position: u32, piece: u64) {
+    array.set(u64::from(position), piece);
 }
 
 /// The two pieces around the first separator, or only the text if there is none.
@@ -94,9 +94,9 @@ fn around(text: u64, found: Option<usize>, length: usize) -> u64 {
     if let Some(pieces) = pieces {
         return array_of(&pieces);
     }
-    let array = make::object_array_length(1);
-    put_piece(array, 0, base::shared(text));
-    array
+    let mut array = make::object_array_length(1);
+    put_piece(&mut array, 0, base::shared(text));
+    array.done()
 }
 
 /// The lines of the text, each ending with `\n` or `\r\n`.
@@ -104,7 +104,7 @@ fn around(text: u64, found: Option<usize>, length: usize) -> u64 {
 pub fn lines(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let count = line_count(bytes);
-    let array = make::object_array_length(count);
+    let mut array = make::object_array_length(count);
     let mut start = 0usize;
     let mut position = 0u32;
     while let Some(offset) = bytes
@@ -114,15 +114,15 @@ pub fn lines(text: u64) -> u64 {
         let at = start.saturating_add(offset);
         let piece = bytes.get(start..at).unwrap_or_default();
         let piece = piece.strip_suffix(b"\r").unwrap_or(piece);
-        put_piece(array, position, base::from_bytes(piece));
+        put_piece(&mut array, position, base::from_bytes(piece));
         position = position.saturating_add(1);
         start = at.saturating_add(1);
     }
     if start < bytes.len() {
         let piece = bytes.get(start..).unwrap_or_default();
-        put_piece(array, position, base::from_bytes(piece));
+        put_piece(&mut array, position, base::from_bytes(piece));
     }
-    array
+    array.done()
 }
 
 /// The pieces of the text between spaces, tabs, and line ends, without empty ones.

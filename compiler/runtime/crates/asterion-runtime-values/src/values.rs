@@ -1,7 +1,5 @@
 //! Objects of the shapes that the system effects of the program answer with.
 
-use std::slice;
-
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
@@ -33,27 +31,10 @@ pub fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
     object
 }
 
-/// `length` words from an address in an object, which are changed through this borrow alone.
-pub(crate) fn words_at_mut<'object>(address: u64, length: usize) -> &'object mut [u64] {
-    // SAFETY: the words are elements or fields of a live object, which start at an 8-byte boundary,
-    // and the caller changes them while nothing else reaches the object.
-    unsafe { slice::from_raw_parts_mut(memory::pointer(address), length) }
-}
-
-/// `length` words from an address in an object, which the caller only reads.
-pub(crate) fn words_at<'object>(address: u64, length: usize) -> &'object [u64] {
-    // SAFETY: the words are elements or fields of a live object, which start at an 8-byte boundary,
-    // and the caller borrows them while nothing changes them.
-    unsafe { slice::from_raw_parts(memory::pointer(address), length) }
-}
-
 /// An array whose elements are the objects in `values`, which it takes over.
 #[must_use]
 pub fn object_array(values: &[u64]) -> u64 {
-    let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
-    let array = objects::new_array(length, Kind::Objects);
-    arrays::words_mut(array).copy_from_slice(values);
-    array
+    arrays::taking(values, Kind::Objects)
 }
 
 /// The variant of an object, by its place in the declaration of its type.

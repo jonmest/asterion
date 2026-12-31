@@ -1,0 +1,81 @@
+// Every operator with every pair of kinds of numbers, against their positions in a list from the smallest to the
+// largest. The numbers come from arrays, from variables, and from the code itself, because the native target compares a
+// number that the code says with fewer instructions.
+
+fn ranked() -> Array[(f64, i32)] {
+  let zero = 0.0
+  [
+    (-1.0 / zero, 0),
+    (-1e308, 1),
+    (-1.5, 2),
+    (-5e-324, 3),
+    (-0.0, 4),
+    (0.0, 4),
+    (5e-324, 5),
+    (1.0, 6),
+    (1.5, 7),
+    (1e308, 8),
+    (1.0 / zero, 9),
+    (zero / zero, 10),
+  ]
+}
+
+fn ranked32() -> Array[(f32, i32)] {
+  let zero = 0.0f32
+  [
+    (-1.0f32 / zero, 0),
+    (-1.5f32, 1),
+    (-0.0f32, 2),
+    (0.0f32, 2),
+    (1.0f32, 3),
+    (3e38f32, 4),
+    (1.0f32 / zero, 5),
+    (zero / zero, 6),
+  ]
+}
+
+test "each pair of `f64`" {
+  for (a, i) in ranked() {
+    for (b, j) in ranked() {
+      assert((a < b) == (i < j) && (a <= b) == (i <= j))
+      assert((a > b) == (i > j) && (a >= b) == (i >= j))
+      assert((a == b) == (i == j) && (a != b) == (i != j))
+      assert(a.compare(b) == i.compare(j) && a.min(b) == b.min(a))
+    }
+  }
+}
+
+test "each pair of `f32`" {
+  for (a, i) in ranked32() {
+    for (b, j) in ranked32() {
+      assert((a < b) == (i < j) && (a <= b) == (i <= j))
+      assert((a > b) == (i > j) && (a >= b) == (i >= j))
+      assert((a == b) == (i == j) && (a != b) == (i != j))
+    }
+  }
+}
+
+test "a number that the code says, on both sides" {
+  for (a, i) in ranked() {
+    assert((a < 1.0) == (i < 6) && (a <= 1.0) == (i <= 6) && (a > 1.0) == (i > 6))
+    assert((a >= 1.0) == (i >= 6) && (a == 1.0) == (i == 6) && (a != 1.0) == (i != 6))
+    assert((1.0 < a) == (6 < i) && (1.0 <= a) == (6 <= i) && (1.0 > a) == (6 > i))
+    assert((1.0 >= a) == (6 >= i) && (1.0 == a) == (6 == i) && (1.0 != a) == (6 != i))
+    assert((a < 0.0) == (i < 4) && (0.0 < a) == (4 < i) && (a == 0.0) == (i == 4))
+  }
+
+  for (a, i) in ranked32() {
+    assert((a < 1.0f32) == (i < 3) && (1.0f32 < a) == (3 < i) && (a == 1.0f32) == (i == 3))
+    assert((a >= 1.0f32) == (i >= 3) && (1.0f32 >= a) == (3 >= i))
+  }
+}
+
+test "a number that is a variable in a loop" {
+  let mut largest = -1.0 / 0.0
+  let mut smallest = 1.0 / 0.0
+  for (a, _) in ranked() {
+    if a > largest { largest = a }
+    if a < smallest { smallest = a }
+  }
+  assert(largest.is_nan() && smallest == -1.0 / 0.0)
+}
