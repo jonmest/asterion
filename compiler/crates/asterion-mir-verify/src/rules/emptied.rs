@@ -49,17 +49,18 @@ impl Walk<'_, '_> {
     /// Finds the locals that are a number, and those that are named elsewhere.
     fn look_ahead(&mut self, Block(statements): &Block) {
         for statement in statements {
-            match statement {
-                Statement::Let(local, Value::Number(number)) => {
+            if let Statement::Let(local, value) = statement {
+                if let Value::Number(number) = value {
                     self.numbers.insert(*local, *number);
                 }
-                Statement::Let(local, value @ Value::New { .. }) => {
+                if let Value::New { .. } = value {
                     self.made.insert(*local);
+                }
+                if ownership::emptied_place(value).is_none() {
                     self.named.extend(blocks::locals_read(value));
                 }
-                Statement::Let(_, value) if ownership::emptied_place(value).is_some() => {}
-                Statement::Drop(_) => {}
-                other => self.named.extend(blocks::locals_of(other)),
+            } else if !matches!(statement, Statement::Drop(_)) {
+                self.named.extend(blocks::locals_of(statement));
             }
             for inner in blocks::inner_blocks(statement) {
                 self.look_ahead(inner);
