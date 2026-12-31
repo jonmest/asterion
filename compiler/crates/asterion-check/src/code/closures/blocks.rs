@@ -79,22 +79,8 @@ impl Checker<'_, '_> {
             (Some(function), _) if function.parameters.len() == given => return None,
             (Some(function), _) => {
                 let count = calls::count(function.parameters.len(), "parameter");
-                if !is_with {
-                    format!(
-                        "{subject} needs a function with {count}, but a block after a call has no \
-                         parameters"
-                    )
-                } else if given == 0 {
-                    format!(
-                        "{subject} needs a function with {count}, but this `with` names no \
-                         parameters"
-                    )
-                } else {
-                    let passed = calls::count(given, "parameter");
-                    format!(
-                        "{subject} needs a function with {count}, but this `with` names {passed}"
-                    )
-                }
+                let passed = passed_parameters(closure);
+                format!("{subject} needs a function with {count}, but {passed}")
             }
             (None, Ty::Variable(_) | Ty::Associated(_) | Ty::Error(_)) => return None,
             (
@@ -143,5 +129,16 @@ pub(crate) fn last_argument_note(form: ClosureForm) -> Option<&'static str> {
         ClosureForm::BlockAfterCall => Some("the block after the call is its last argument"),
         ClosureForm::With => Some("`with` passes the rest of the block as its last argument"),
         ClosureForm::Fn | ClosureForm::Gap => None,
+    }
+}
+
+/// How many parameters a block after a call has, or how many the `with` before the code names.
+fn passed_parameters(closure: &Closure) -> String {
+    match closure.parameters.len() {
+        _ if closure.form != ClosureForm::With => {
+            "a block after a call has no parameters".to_owned()
+        }
+        0 => "this `with` names no parameters".to_owned(),
+        count => format!("this `with` names {}", calls::count(count, "parameter")),
     }
 }
