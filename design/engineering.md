@@ -58,7 +58,7 @@ Our Rust code follows the [Google Rust Style Guide](https://google.github.io/sty
 - **[GRD-05]** `just check` runs everything, and GitHub runs the same.
 - **[TST-09]**, **[TST-10]** Random tests are short in `just check` and long every night. Every night Miri also runs the tests of the memory of objects with 64 orders of their threads (`just miri`), because x86-64 hides an order of memory that is too weak for arm64.
 - **[GRD-06]**, **[GRD-07]** `cargo xtask check` compares crates with `layers.toml`, and the generated rules with `design/spec/`.
-- **[GRD-15]** `compiler/ratchet.toml` contains numbers that may only go down, such as rules without a test.
+- **[GRD-15]** `compiler/ratchet.toml` contains numbers that may only go down, such as rules without a test. `tests/abstractions/costs.txt` has what an abstraction costs beside the same thing by hand (decision 0137).
 - **[GRD-16]** A `TODO` or an ignored test names an issue. *ast-grep*
 - **[GRD-18]** `cargo xtask exceptions` lists every lint that was switched off.
 - **[GRD-19]** All Asterion code in the documents has to parse, and that in the README and in `docs/` for people who write programs has to do what the text says. A block under a line `<!-- file: path -->` is that file, and one under `<!-- from: path -->` a part of it, where an empty line stands for what is left out. All other blocks are compiled and run by the tests in `asterion-cli/tests/it/library/documents/`, which also run the commands in the documents. `documents.rs` there lists the comments that a block can have, such as `<!-- wrong: TYP-15 -->` for a mistake.
