@@ -324,3 +324,26 @@ fn below(x: f64) -> f64 { if x != 0.0 { return x }; 1.0 / x }";
     let expected = "-Infinity Infinity -Infinity Infinity\n";
     assert_writes("sign", declarations, main, expected);
 }
+
+/// The candidates that do not fit end early, and nobody looks at an `Option` that is only asked for.
+// [ARC-11]
+#[test]
+fn an_object_for_a_branch_that_is_not_taken_is_never_made() {
+    let declarations = "type Three = { a: i64, b: i64, c: i64 }
+effect Skip { fn this() -> Never }
+effect Found { fn three(three: Three) -> Unit }
+fn check(three: Three, sum: i64) -> Unit does Skip, Found {
+  if three.a + three.b + three.c != sum { Skip.this() }
+  Found.three(three)
+}";
+    let main = "  let mut found: i64 = 0
+  handle {
+    for n in 0..ROUNDS {
+      handle check(Three { a: n, b: 1, c: 2 }, 7) { Skip.this() => () }
+    }
+  } {
+    Found.three(three) => { found += three.a; resume(()) }
+  }
+  print_line(\"${found}\")";
+    assert_makes_nothing("branch", declarations, main);
+}

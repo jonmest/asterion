@@ -53,3 +53,14 @@ Clauses that change a variable take turns when tasks share their handler (`[EFF-
 |---|---|---|
 | `parsing` | 8 to 13 | 0.6 |
 | `lock` | 4.7 | 2.5 |
+
+## An object is made where it is used
+`check(Triple { a, b, c }, sum)` makes a record, and the function ends early for nearly all of them. Its code comes to the call, but the record was still made first: 225 of 272 instructions for each triple.
+
+An object that only one branch uses is made in that branch now (`passes/later.rs` of `asterion-mir-simplify`). Making it cannot fail, so nobody sees whether it happened. What can be seen is when the parts of an object are let go of, and whether an array changes in its place. So an object with other objects in it passes no call, nothing that changes one of its parts, and nothing of another task. An object of numbers alone passes everything. None goes into a loop.
+
+| Times as long as Go | Before | Now |
+|---|---|---|
+| `triples` | 53 to 57 | 3.5 |
+
+`triples` was thought to be about a clause that resumes several times. It is not: no clause can (`[EFF-14]`). It skips what does not fit, with an effect that never comes back, and the program in Go does the same with an `if`. That is a fair comparison for skipping, and says nothing about resuming more than once.

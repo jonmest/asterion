@@ -2,7 +2,7 @@
 
 use asterion_mir::{Function, Static, StaticId};
 
-use crate::passes::{known, place, scalars, thread, tidy, unused};
+use crate::passes::{known, later, place, scalars, thread, tidy, unused};
 
 /// How often the passes go round in between.
 const PASSES: usize = 12;
@@ -14,6 +14,7 @@ pub(crate) fn until_nothing_changes(function: &mut Function, statics: &[Static],
         has_changed |= tidy::tidy(function);
         has_changed |= place::place(function);
         has_changed |= thread::thread(function);
+        has_changed |= later::make_later(function);
         has_changed |= scalars::take_apart(function, statics, blank);
         has_changed |= unused::remove(function);
         if !has_changed {

@@ -22,6 +22,7 @@ the other, in one group. For each function, two steps go round until nothing cha
 | `tidy.rs` | Takes labels and `Break`s away that are not needed, and moves code after a block into the only branch that goes on |
 | `place.rs` | Lets a local begin where it gets its value |
 | `thread.rs` | Moves a `match` into the branches that say which variant they give |
+| `later.rs` | Makes an object in the one branch that uses it, if nothing on the way there can tell |
 | `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals |
 | `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
 
