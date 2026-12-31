@@ -76,3 +76,11 @@ test "a second loop opens again" {
   }
   assert(notes == ["open", "close", "open", "close"])
 }
+
+/// A stream outside of functions, which is a value like others.
+let few: Stream[i32, ()] = Stream.from_items([3, 1, 2])
+
+test "a stream can be a value outside of functions" {
+  assert(few.to_array() == Some([3, 1, 2]))
+  assert(few.map(fn(number) number + 1).to_array() == Some([4, 2, 3]))
+}

@@ -1689,7 +1689,7 @@ fn made() -> i32 does Fail[Missing] { 1 }
 
 // [PRG-04], [PRG-120]
 #[test]
-fn a_stream_is_no_value_outside_of_functions() {
+fn a_stream_can_be_a_value_outside_of_functions() {
     let source = "import std/core/stream (Stream)
 
 let numbers: Stream[i32, ()] = Stream.from_items([1])
@@ -1698,7 +1698,7 @@ let maybe: Array[(i32, Stream[i32, ()])] = [(1, Stream.from_items([1]))]
 
 let counts: Array[i32] = Stream.from_items([1]).to_array().unwrap_or([])
 ";
-    insta::assert_snapshot!(problems_with_advice(source));
+    assert_eq!(problems_with_advice(source), "");
 }
 
 // [EXP-19], [TYP-41]
