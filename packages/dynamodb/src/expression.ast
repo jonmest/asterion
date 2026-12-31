@@ -35,6 +35,7 @@ pub(pkg) fn expr(text: Array[String], values: Array[Expression] from ToExpressio
 /// What can stand in a `${}` of `expr`. For a type of your own, write `${dynamodb.value(money)}`, or make it one:
 ///
 /// ```ml
+/// import std/encoding (Encode)
 /// import dynamodb (Expression, ToExpression, expr)
 ///
 /// type Money = { cents: i64 } deriving (Encode)

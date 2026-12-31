@@ -2,6 +2,7 @@
 /// no store for it.
 
 import std/crypto (Key, digest)
+import std/encoding (Codec)
 import std/encoding/base64
 import std/encoding/hex
 import std/encoding/json

@@ -2,6 +2,7 @@
 // came back from both.
 
 import std/async
+import std/encoding (Codec)
 import std/encoding/json
 import std/net/http (Client, Header, Http, HttpError, Method, Refusal, Request, Response, Route)
 import std/observe/log

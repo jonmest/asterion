@@ -1,6 +1,7 @@
 // A choice is text in a call, also as the key of a map, and an API without parameters has only
 // names itself: [PRG-20], [PRG-21], [TYP-26].
 
+import std/encoding (Codec)
 import std/net/http (Request, Response)
 import std/net/remote (Api)
 import std/net/remote/calling

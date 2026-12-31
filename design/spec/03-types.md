@@ -118,7 +118,7 @@
 - **[TYP-38]** Traits SHALL NOT have type parameters of their own, and type parameters SHALL stand for complete types, not for generic types such as `List` without its argument. Both MAY be reconsidered after v1.
 
 ## 6. Built-In Deriving
-- **[TYP-24]** Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Debug)`. `Encode` and `Decode` of `std/encoding` can be derived too (`[TYP-39]`), `FromRow` and `ToRow` of `std/database` for a record, and `FromRow`, `FromColumn`, and `ToSql` of `std/database` for an opaque type around another and for a sum type whose variants all hold nothing (`[PRG-216]`, `[PRG-217]`, `[PRG-219]`), `Arguments` of `std/system/args` for a record or a sum type that is not `opaque` (`[PRG-52]`), and `Arbitrary` of `std/testing` for a type that is not `opaque` (`[MOD-44]`). `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it. An effect MAY have `deriving (Remote)`, which writes what carries its operations between two programs (`[PRG-20]`), or `deriving (Remote(list, stats))`, which names the operations that only read (`[PRG-21]`). Nothing else can be derived for an effect, and `Remote` for nothing but an effect.
+- **[TYP-24]** Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Debug)`. A name after `deriving` is known as every other name is: those of the prelude everywhere, and any other one after an import, as with `import std/encoding (Codec)`. If it is missing, the message shows the import. `Encode` and `Decode` of `std/encoding` can be derived too (`[TYP-39]`), `FromRow` and `ToRow` of `std/database` for a record, and `FromRow`, `FromColumn`, and `ToSql` of `std/database` for an opaque type around another and for a sum type whose variants all hold nothing (`[PRG-216]`, `[PRG-217]`, `[PRG-219]`), `Arguments` of `std/system/args` for a record or a sum type that is not `opaque` (`[PRG-52]`), and `Arbitrary` of `std/testing` for a type that is not `opaque` (`[MOD-44]`). `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it. An effect MAY have `deriving (Remote)`, which writes what carries its operations between two programs (`[PRG-20]`), or `deriving (Remote(list, stats))`, which names the operations that only read (`[PRG-21]`). Nothing else can be derived for an effect, and `Remote` for nothing but an effect.
 - **[TYP-25]** Deriving a trait on a record or sum type succeeds if and only if all of its field and payload types implement that trait. Derived `Ord` compares fields in declaration order, and variants by their position.
 - **[TYP-27]** Opaque types MAY forward traits via `deriving (...)` per `[MOD-17]` without exposing their underlying representation.
 
@@ -222,7 +222,10 @@ These rules hold in every build and on every target.
   - **Nothing is invented:** What has no form that another program would expect cannot be derived, and the message says what to write instead. That is a variant that holds a value without a name, as `Paid(Decimal)` does, apart from the one for everything else (`[TYP-80]`), because its field needs a name; and an `Option[T]` where `T` can be `null` itself, such as an `Option[Option[i32]]` or an `Option[Value]`, because both would write `null` for two values that differ; and a `Map` whose keys are no text and no number, such as a record or a tuple.
   - **Nothing is guessed:** A text is no number, also if it consists of digits, and a number is no text. What does not have the form of its type is a mistake.
 - **[TYP-102]** **The name of a variant:** `tag` after a trait in `deriving` is the field in which the name of the variant stands:
-  ```ml
+  <!-- with
+import std/encoding (Codec)
+-->
+```ml
   type Event =
     | Ordered { id: u32, total: Decimal }
     | Cancelled { id: u32 }
@@ -235,17 +238,24 @@ These rules hold in every build and on every target.
   - It is written as it stands there: `names` does not change it. `Encode` and `Decode` of a type have the same `tag`, as they have the same `names`.
   - These are errors: a field of a variant with this name outside, an empty text or one with a control character, `tag` for a type that is no sum type, and `tag` after another trait than `Encode` and `Decode`.
 - **[TYP-103]** **Names that a type does not have:** A field that the type does not declare is a mistake when a value is read, which says where it is and which name of the type is most like it. A type that reads what others send, who add fields when they like, says that it takes no notice of them:
-  ```ml
+  <!-- with
+import std/encoding (Decode)
+-->
+```ml
   type Release = { name: String, published_at: Time } deriving (Decode(unknown: Ignored))
   ```
   - It holds for the fields of a record, and for those of the variants of a sum type. It does not hold for the types inside, each of which says it itself.
   - Only `Decode` has it, also as a part of `Codec`. After another trait, and for a type that has no fields, it is an error.
   - What stands in quotes after a trait is seen outside: the name of a field, and a name in the way that `names` stands for. `Ignored` is a word, because it says what the program does. No other word stands there, because without `unknown` such a name is a mistake.
 - **[TYP-42]** **Decoding limits:** Reading JSON SHALL limit how deep lists and objects are inside of each other to 128, and reject objects with duplicate field names. The same holds for every format. Errors SHALL say where in the input the problem is (`[PRG-142]`).
-- **[TYP-39]** **Derived reading and writing:** `deriving (Encode, Decode)` writes the implementations for a record or a sum type. `Codec` of `std/encoding` is the name for both (`[TYP-101]`). After `deriving`, the names `Encode`, `Decode`, and `Codec` mean those of `std/encoding`, also without an import, unless the module has such a name of its own. Every type inside needs the trait too, and a type parameter gets it as a bound. When decoding a record, a missing field of a type that has `null` is read as `null`, so an `Option[T]` becomes `None`; any other missing field is an error, whose `path` ends with the name of the field. Every field of a record or a variant, every value of a tuple, and every element of an array is read before decoding fails, so that the `DecodeError` has every mistake. Fields that the type does not declare are a mistake, unless it takes no notice of them (`[TYP-103]`). Variants that the type does not declare are an error, which names the one that is most like it, unless the type has one for everything else (`[TYP-80]`). The first of them also writes `Shaped` (`[TYP-56]`), with the names of the fields or variants. An opaque type follows `[MOD-21]`.
+- **[TYP-39]** **Derived reading and writing:** `deriving (Encode, Decode)` writes the implementations for a record or a sum type. `Codec` of `std/encoding` is the name for both (`[TYP-101]`). Every type inside needs the trait too, and a type parameter gets it as a bound. When decoding a record, a missing field of a type that has `null` is read as `null`, so an `Option[T]` becomes `None`; any other missing field is an error, whose `path` ends with the name of the field. Every field of a record or a variant, every value of a tuple, and every element of an array is read before decoding fails, so that the `DecodeError` has every mistake. Fields that the type does not declare are a mistake, unless it takes no notice of them (`[TYP-103]`). Variants that the type does not declare are an error, which names the one that is most like it, unless the type has one for everything else (`[TYP-80]`). The first of them also writes `Shaped` (`[TYP-56]`), with the names of the fields or variants. An opaque type follows `[MOD-21]`.
   - In `( )` after the trait stands first the function that checks the values, if the type needs one (`[MOD-21]`), and then what the trait has to know, each with its name, once, and in any order: `Codec(checked, tag: "kind", names: "camelCase", unknown: Ignored)`.
 - **[TYP-67]** **Names for the outside:** Other programs often have another name for something. `as` and a text after the name of a field or a variant is its name outside of the program. `names` after a trait in `deriving` says how this trait writes all other names in the type:
-  ```ml
+  <!-- with
+import std/database (FromRow)
+import std/encoding (Codec)
+-->
+```ml
   type User = { user_id: u32, first_name: String, home_page as "homepageURL": Option[String] }
     deriving (FromRow, Codec(names: "camelCase"))
 
@@ -257,7 +267,10 @@ These rules hold in every build and on every target.
   - The name is used by everything that `deriving` writes to read or write values: `Encode` and `Decode`, and with them settings (`[PRG-66]`), queries, forms, and calls between programs; `FromRow`, `FromColumn`, `ToRow`, `ToSql`, and `Arguments`. Their messages name what is outside, as in `userId: the field is missing`. In the program, also after the dot of `.user_id` (`[EXP-67]`), in `Debug`, and in the messages of the compiler, the name is the one in the code.
   - These are errors: two fields or two variants with the same name outside for one trait, a name that is empty or has a control character such as the end of a line, another text after `names:`, `names` after a trait that uses none, such as `Eq`, or of a type that has no names inside for it, such as an opaque type around another or a sum type that `FromRow` reads from one column (`[PRG-216]`), any `as` in a type that derives none of the traits above, where nothing would use it, and `as` after the name of a type, which has no name outside. The message about the last one shows the type with `names`.
 - **[TYP-80]** **A variant for everything else:** Another program can get a new kind of message or a new status, and one that reads its messages often wants only a few of them. If the last variant of a sum type ends with `as _`, reading a value gives it for every name that no other variant has:
-  ```ml
+  <!-- with
+import std/encoding (Decode)
+-->
+```ml
   type Event =
     | Opened as "finding.opened.v2" { id: u32 }
     | Resolved as "finding.resolved.v2" { id: u32 }

@@ -3,7 +3,7 @@
 
 import std/async (Async)
 import std/core/secret
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/net/kafka (Kafka, KafkaError, Login)
 import std/observe/log
 import std/system/env (Env, EnvError)

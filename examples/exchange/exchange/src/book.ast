@@ -5,6 +5,8 @@
 /// that cannot be filled completely. It is the part of the exchange that a test can check by
 /// itself, and the invariants below are checked after every scenario of the whole system.
 
+import std/encoding (Codec)
+
 import exchange_api (
   BookLevel,
   BookView,

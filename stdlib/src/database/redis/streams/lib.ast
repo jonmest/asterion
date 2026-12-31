@@ -3,9 +3,10 @@
 ///
 /// ```ml
 /// import std/async (Async)
-/// import std/time (Clock)
 /// import std/database/redis (Redis, RedisError)
 /// import std/database/redis/streams
+/// import std/encoding (Codec)
+/// import std/time (Clock)
 ///
 /// type Letter = { to: String, text: String } deriving (Codec)
 ///

@@ -1,5 +1,6 @@
 // The JSON and redirect helpers of `std/net/http` make answers with the headers that they need.
 
+import std/encoding (Encode)
 import std/net/http
 
 type Done = { ok: Bool } deriving (Encode)

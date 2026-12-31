@@ -1,6 +1,6 @@
 /// The topic of the security team. An app with a severe finding is off until it is resolved.
 
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 import std/time (Time)
 

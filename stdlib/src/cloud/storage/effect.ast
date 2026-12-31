@@ -12,6 +12,7 @@ import std/cloud/storage/kinds (
   UploadedPart,
 )
 import std/cloud/storage/source (OpenObject)
+import std/encoding (Codec)
 import std/time (Duration)
 
 /// A storage of objects: files that many programs read and write, each under a key. Programs call

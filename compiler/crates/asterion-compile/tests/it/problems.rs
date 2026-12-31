@@ -7,7 +7,7 @@ use crate::program;
 
 /// The problems of a program that does not compile.
 fn problems(text: &str) -> String {
-    let compilation = program::compile(text);
+    let compilation = program::compile(&program::with_derived(text));
     assert!(compilation.program.is_none());
     program::problems(&compilation).join("\n")
 }
@@ -192,7 +192,7 @@ fn a_secret_in_a_text_or_json_does_not_compile() {
             "`Secret[String]` does not implement `Display`",
         ),
         (
-            "type A = { key: Secret[String] } deriving (Encode)",
+            "import std/encoding (Encode)\ntype A = { key: Secret[String] } deriving (Encode)",
             "`Secret[String]` does not implement `Encode`",
         ),
     ] {
@@ -768,7 +768,7 @@ fn a_field_with_the_name_of_the_tag_is_an_error() {
         let ty = "type Event = | Added { type: i32 } | Gone";
         format!("{ty}\n  deriving ({traits})\n")
     };
-    let problems = |code: &str| program::problems(&program::compile(code));
+    let problems = |code: &str| program::problems(&program::compile(&program::with_derived(code)));
     for name in ["Encode", "Decode", "Codec"] {
         let found = problems(&code(&format!("{name}(tag: \"type\")")));
         assert_eq!(found, [field], "{name}");
@@ -819,14 +819,14 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
             "`B` cannot have a field with this name outside",
         ),
     ] {
-        let problems = program::problems(&program::compile(code));
+        let problems = program::problems(&program::compile(&program::with_derived(code)));
         assert_eq!(problems.len(), 1, "{code}\n{problems:?}");
         assert!(problems[0].contains(message), "{code}\n{problems:?}");
     }
     // The name in the code does not matter where there is one for the outside.
     let code = "type A = | B { type as \"kind\": u8 } | C deriving (Codec(tag: \"type\"))";
     assert_eq!(
-        program::problems(&program::compile(code)),
+        program::problems(&program::compile(&program::with_derived(code))),
         Vec::<String>::new()
     );
 }
@@ -889,7 +889,7 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
             "this `match` does not cover `Other`",
         ),
     ] {
-        let problems = program::problems(&program::compile(code));
+        let problems = program::problems(&program::compile(&program::with_derived(code)));
         assert_eq!(problems.len(), 1, "{code}\n{problems:?}");
         assert!(problems[0].contains(message), "{code}\n{problems:?}");
     }
@@ -899,7 +899,8 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
 #[test]
 fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
     let refused = |ty: &str, of: &str| {
-        let problems = program::problems(&program::compile(&format!("{ty} deriving ({of})\n")));
+        let code = program::with_derived(&format!("{ty} deriving ({of})\n"));
+        let problems = program::problems(&program::compile(&code));
         assert!(problems.len() <= 1, "{problems:?}");
         problems.first().cloned().unwrap_or_default()
     };
@@ -1297,7 +1298,7 @@ fn a_function_that_nothing_uses_is_a_warning() {
     assert_eq!(found(text), expected);
     // What is used by a test, by an implementation, by a check of `deriving`, by a value, as a value,
     // or from another module has none.
-    let text = "import std/encoding\n\
+    let text = "import std/encoding (Decode)\n\
                 type Name = { text: String }\n\
                 impl Display for Name { fn display(self) -> String { shown(self) } }\n\
                 fn shown(name: Name) -> String { name.text }\n\
@@ -1581,7 +1582,7 @@ fn main() -> Unit does Files, Fail[FileError] { files.create_folder(\"new\") }
 // [TYP-25], [TYP-39]
 #[test]
 fn a_field_without_decode_is_reported_once() {
-    let code = "type B = { c: i32 }\n\
+    let code = "import std/encoding (Decode)\ntype B = { c: i32 }\n\
                 type A = { b: B, d: Option[B] } deriving (Decode)\n\
                 type D = | E { b: B } | F { b: B } deriving (Decode(tag: \"type\"))";
     let compilation = program::compile(code);
@@ -1705,7 +1706,7 @@ let counts: Array[i32] = Stream.from_items([1]).to_array().unwrap_or([])
 #[test]
 fn an_unknown_type_of_the_values_of_a_stream_is_written_in_the_loop() {
     let source = "import std/core/stream (Stream)
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 
 type Sale = { item: String, cents: i64 } deriving (Decode)

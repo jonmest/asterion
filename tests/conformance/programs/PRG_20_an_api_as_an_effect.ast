@@ -3,6 +3,7 @@
 // operation. Code that performs the effect then runs against the real handler of the service in
 // the same process, with every call encoded and decoded on the way.
 
+import std/encoding (Codec)
 import std/net/remote (Api, CallProblem)
 import std/net/remote/calling (Answer)
 

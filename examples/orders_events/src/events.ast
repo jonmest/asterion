@@ -1,5 +1,6 @@
 /// What the service tells others, as messages of the topic `orders`.
 
+import std/encoding (Codec)
 import std/net/kafka (Message)
 
 /// The topic of the events.

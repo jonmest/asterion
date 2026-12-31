@@ -132,6 +132,7 @@ pub(pkg) fn outside_names[T: Shaped, V](field: FieldOf[T, V]) -> Option[Array[St
 /// program has a different one:
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/json
 ///
 /// type Payment =
@@ -170,6 +171,7 @@ pub(pkg) trait Encode: Shaped {
 /// that reads what others send, who add fields when they like, says that it takes no notice of them:
 ///
 /// ```ml
+/// import std/encoding (Decode)
 /// import std/encoding/json
 ///
 /// type Release = { name: String } deriving (Decode(unknown: Ignored))

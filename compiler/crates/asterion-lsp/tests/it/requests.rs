@@ -776,7 +776,7 @@ fn semantic_tokens_name_every_kind_of_word() {
 // [PKG-24], [TYP-67], [TYP-101]
 #[test]
 fn semantic_tokens_know_what_stands_after_deriving() {
-    let text = "trait Kept = Eq + Debug\ntype A = { b: i32 }\n  \
+    let text = "import std/encoding (Codec)\ntrait Kept = Eq + Debug\ntype A = { b: i32 }\n  \
                 deriving (Kept, Codec(names: \"camelCase\"))\n";
     let messages = [
         memory::initialize(&[]),
@@ -790,11 +790,11 @@ fn semantic_tokens_know_what_stands_after_deriving() {
         let found = tokens.find(|(on, from, _, _)| (*on, *from) == (line, character));
         found.map(|(_, _, _, kind)| kind.as_str())
     };
-    assert_eq!(at(0, 6), Some("type"));
-    assert_eq!(at(0, 13), Some("type"));
-    assert_eq!(at(2, 12), Some("type"));
-    assert_eq!(at(2, 18), Some("type"));
-    assert_eq!(at(2, 24), Some("parameter"));
+    assert_eq!(at(1, 6), Some("type"));
+    assert_eq!(at(1, 13), Some("type"));
+    assert_eq!(at(3, 12), Some("type"));
+    assert_eq!(at(3, 18), Some("type"));
+    assert_eq!(at(3, 24), Some("parameter"));
 }
 
 // [PKG-24], [GRM-06]

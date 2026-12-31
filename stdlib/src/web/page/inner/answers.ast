@@ -5,6 +5,7 @@
 /// draw the same components from the same start, so the page asks for the same requests in the same
 /// order, and each recorded answer is used once, for the first request that is the same.
 
+import std/encoding (Codec)
 import std/encoding/json
 import std/net/http (Header, Method, Request, Response)
 

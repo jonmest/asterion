@@ -8,6 +8,7 @@
 /// balances, and the totals of cash and of each symbol never change.
 
 import std/core/decimal (Decimal)
+import std/encoding (Codec)
 
 import clearing_api (ClearingProblem)
 import exchange_api (

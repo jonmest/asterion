@@ -2,7 +2,7 @@
 // program can show a problem beside the part of a form or a file that has it. The same decoding
 // runs at every border: here a configuration file read with `Files`.
 
-import std/encoding (DecodeError, Mistake)
+import std/encoding (Codec, Decode, DecodeError, Encode, Mistake)
 import std/encoding/json
 import std/system/files (FileError, Files)
 

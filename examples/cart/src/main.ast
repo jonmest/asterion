@@ -1,4 +1,4 @@
-import std/encoding (Mistake)
+import std/encoding (Codec, Mistake)
 import std/net/remote (Problem)
 import std/web/page (
   PageRoute,

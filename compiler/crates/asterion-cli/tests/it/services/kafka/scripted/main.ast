@@ -2,7 +2,7 @@
 //! handling one.
 
 import std/async (Async)
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/net/kafka (Kafka, KafkaError, Received)
 import std/observe/log
 import std/system/env (Env)

@@ -2,6 +2,7 @@
 /// names are taken.
 ///
 /// ```ml
+/// import std/encoding (Decode, Encode)
 /// import std/encoding/json
 /// import std/system/uuid (Uuid)
 ///

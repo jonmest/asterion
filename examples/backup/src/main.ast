@@ -2,7 +2,7 @@
 ///
 /// Run it with `asterion run examples/backup -- --help`.
 
-import std/system/args (Program, Stop)
+import std/system/args (Arguments, Program, Stop)
 import std/system/console
 import std/system/env (Env)
 import std/system/files (FileEntry, FileError, Files)

@@ -1,5 +1,6 @@
 /// What the page can ask of the service of the projects board, and the checks that both do.
 
+import std/encoding (Codec)
 import std/net/remote (Api, Feed, Versioned)
 
 /// The name of an account: 1 to 40 characters, without spaces around it.

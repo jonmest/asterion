@@ -7,7 +7,7 @@
 /// already settled. `in_folder` writes the snapshot with `files.write_text`; `ignored` keeps
 /// nothing, for tests and simulation.
 
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/json
 import std/system/files (FileProblem, Files)
 

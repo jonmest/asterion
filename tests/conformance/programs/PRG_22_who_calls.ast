@@ -1,6 +1,7 @@
 // The service learns who calls through the effect `Caller`, which `calling.answer` handles around
 // each call. The API says nothing about HTTP, and the handler of the service decides who may call.
 
+import std/encoding (Codec)
 import std/net/http (Request, Response)
 import std/net/remote (Api, CallProblem, Caller)
 import std/net/remote/calling (Answer)

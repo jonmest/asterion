@@ -1,7 +1,7 @@
 //! Items as records, expressions, and a test that answers itself.
 
 import std/core/decimal (Decimal)
-import std/encoding (Decode, DecodeError, Value)
+import std/encoding (Codec, Decode, DecodeError, Encode, Value)
 import std/time (Date, Time)
 
 import attribute (Attribute, attribute_of, key, value_of)

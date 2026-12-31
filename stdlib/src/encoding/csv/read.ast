@@ -60,6 +60,7 @@ pub(pkg) fn decode[T: Decode](
 /// one.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/csv
 /// import std/system/files
 ///
@@ -103,7 +104,7 @@ pub(pkg) fn decode_stream[T: Decode, E](
 ///
 /// ```ml
 /// import std/core/stream (Stream)
-/// import std/encoding (DecodeError)
+/// import std/encoding (Codec, DecodeError)
 /// import std/encoding/csv
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)

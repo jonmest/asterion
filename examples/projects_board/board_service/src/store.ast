@@ -6,6 +6,7 @@
 /// only the call that wanted the change fails.
 
 import std/async (Async, Channel, Lock, Publisher)
+import std/encoding (Codec)
 import std/encoding/json
 import std/net/remote (Versioned)
 import std/system/files (FileError, Files)

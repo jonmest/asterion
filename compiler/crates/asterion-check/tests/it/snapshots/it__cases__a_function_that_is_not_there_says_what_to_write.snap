@@ -92,7 +92,7 @@ fn seven(x: Option[i32]) -> String { x.show() }
 import std/encoding (Encode)
 type User = { name: String }
 fn one(user: User) -> Unit { let _ = user.encode() }
-=> main:3 error[EXP-39] `user.encode()`: `User` has no function `encode` (`User` does not implement `Encode`: add `deriving (Encode)` to its declaration) [line 157: `Encode` has this function] [line 2: add `deriving (Encode)` to this type]
+=> main:3 error[EXP-39] `user.encode()`: `User` has no function `encode` (`User` does not implement `Encode`: add `deriving (Encode)` to its declaration) [line 158: `Encode` has this function] [line 2: add `deriving (Encode)` to this type]
 
 trait Shape { fn sides(self) -> i32 { self.corners() } }
 fn one[T](x: T) -> i32 { x.size() }

@@ -108,7 +108,7 @@ type Reading =
 /// also: fetch, cursor, iterate, stream
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError, sql)
+/// import std/database (Database, DatabaseError, FromRow, sql)
 ///
 /// type Sale = { item: String, cents: i64 } deriving (FromRow)
 ///
@@ -169,7 +169,7 @@ pub(pkg) fn execute_count(query: Query) -> usize does Database, Fail[DatabaseErr
 /// also: bulk_insert, copy, create_many, insert_many
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError)
+/// import std/database (Database, DatabaseError, ToRow)
 ///
 /// type Sale = { item: String, cents: i64 } deriving (ToRow)
 ///

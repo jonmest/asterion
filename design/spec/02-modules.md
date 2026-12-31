@@ -91,7 +91,10 @@
 - **[MOD-17]** An opaque type MAY selectively forward trait implementations from its underlying type via `deriving (Trait1, Trait2)`, provided the underlying type implements those traits. A trait with a function that gives out a `Self` value SHALL NOT be forwarded, because it could create values that skip the module's checks. Such a function returns one, alone or inside another type (e.g., `Add`), fails with one, or calls a function that it was given with one.
   A function with a body in the trait (`[TYP-36]`) that gives out a `Self` value, such as `max` of `Ord`, does not count, and it is not forwarded: the opaque type gets the function of the trait, also if the underlying type has another one. Such a body does not know which type `Self` is. So the only values of it that it can give out are those that it got, or that functions of the required traits give, which the opaque type has to implement by itself.
 - **[MOD-21]** **Decoding opaque types:** An opaque type derives `Decode` by naming a validating function from its own module. The function returns `Name`, and its only effect is `Fail[X]`, where `X` implements `Display`. Its one parameter is the wrapped type, or the opaque type itself if that is a record or sum type. If it fails, decoding fails with the `Display` text of that error as the problem, at the place of the value, and with `by_check` (`[PRG-142]`). So the error MAY be a text or data that the program words itself. With `Codec(parse)`, the function belongs to `Decode`. All of this holds as well for `FromColumn` (`[PRG-28]`) of an opaque type around another. Its `shape` is that of the wrapped type, so what an opaque type writes it also reads, as the key of a `Map` too (`[TYP-26]`). Plain `Decode` or `Codec` on an opaque type is a compile-time error, and so is a function after `Decode` on any other type. `Encode` needs no function: an opaque type around another passes it on (`[MOD-17]`), and for a record or sum type it is written as for other types.
-  ```ml
+  <!-- with
+import std/encoding (Decode, Encode)
+-->
+```ml
   pub opaque type Email = String deriving (Eq, Encode, Decode(parse))
 
   pub fn parse(text: String) -> Email does Fail[EmailError] {
@@ -196,7 +199,7 @@
   - **Cases that do not count:** `random_cases` tries others in their place, at most ten times as many as it was asked for. If less than were asked for counted, or less than a tenth of those of `every_case`, a line below the result of the test says how many (`[MOD-22]`). If none counted, the test fails.
   - **State outside of the block** is not reset. A variable, a handler, and a database around the block keep what earlier cases did to them. What has to be new for each case is made inside of the block, as with `with sqlite.in_memory` or `with async.simulated`. The block has all effects of the code around it, and handlers MAY be around it and inside of it.
   - **`Arbitrary`** is the trait of types whose values can be made up. `std/testing` has it for `Unit`, `Bool`, `Char`, `String`, all numbers, `Option`, `Result`, `List`, `Array`, tuples of two to four, `Map`, `Set`, `Duration`, `Time`, `Date`, and `Decimal`. By chance, values at the edges, such as the largest number, `NaN`, an empty text, and characters of several bytes, come more often than others. In `every_case`, a type with too many values for it makes the test fail, as said above.
-  - `deriving (Arbitrary)` writes it for a record and a sum type. The name needs no import. Every type inside needs the trait too, and a type parameter gets it as a bound. An `opaque` type cannot derive it, because values that somebody made up could break what its module promises. It is written by hand with the functions above:
+  - `deriving (Arbitrary)` writes it for a record and a sum type. Every type inside needs the trait too, and a type parameter gets it as a bound. An `opaque` type cannot derive it, because values that somebody made up could break what its module promises. It is written by hand with the functions above:
     ```ml
     impl Arbitrary for Email {
       fn arbitrary() -> Email does Choices {

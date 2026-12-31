@@ -1,6 +1,7 @@
 /// The effect `SessionStore` of `std/web/sessions`, and what goes wrong with sessions.
 
 import std/async (CanRetry)
+import std/encoding (Codec)
 import std/time (Time)
 
 /// Why a session was not kept or not found.

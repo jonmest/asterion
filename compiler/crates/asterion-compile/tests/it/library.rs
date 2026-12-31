@@ -180,6 +180,8 @@ import std/encoding (Value)
 fn main() -> Unit does Console { print_line(Value.List([Text("a")]).debug()) }
 "#,
     r"
+import std/encoding (Decode, Encode)
+
 type Point = { x: i32 } deriving (Encode, Decode)
 
 fn main() -> Unit does Console { print_line(Point { x: 1 }.x.debug()) }

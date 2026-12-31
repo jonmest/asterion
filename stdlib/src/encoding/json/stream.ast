@@ -17,6 +17,7 @@ import std/encoding/value (Decode, Encode)
 /// memory.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/json
 /// import std/system/files
 ///

@@ -284,7 +284,12 @@ impl Checker<'_, '_> {
         };
         let title = format!("add `deriving ({derived})` to `{name}`");
         let label = format!("add `deriving ({derived})` to this type");
-        Some(report.label(location, label).fix(Fix::new(title, edit)))
+        let mut fix = Fix::new(title, edit);
+        // [TYP-24] What another module imports is not known here.
+        if item.file == self.item.file && self.text(of.name) == derived {
+            fix.edits.extend(self.import_of(of));
+        }
+        Some(report.label(location, label).fix(fix))
     }
 
     /// The trait to derive for the expression that needs `of`, if one can be added.

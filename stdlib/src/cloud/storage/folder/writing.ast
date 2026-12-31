@@ -12,6 +12,7 @@ import std/cloud/storage/parts (checked_parts, unknown_upload, version_of)
 import std/core/cell (Cell)
 import std/crypto (digest)
 import std/crypto/digest as digests
+import std/encoding (Codec)
 import std/encoding/compress (crc32)
 import std/encoding/hex
 import std/encoding/json

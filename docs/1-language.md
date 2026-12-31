@@ -250,7 +250,7 @@ json.parse(tea)?.at(["item"])   // Some(Text("tea"))
 A backslash is an ordinary character there, so JSON and patterns stay as they are. `${...}` still puts in a value, and `$${` is the text `${`. It works in front of SQL too:
 
 <!-- with
-import std/database (Database, DatabaseError, sql)
+import std/database (Database, DatabaseError, FromRow, sql)
 type Order = { id: i64, total: i64 } deriving (FromRow)
 -->
 ```ml
@@ -690,7 +690,7 @@ test "an index outside of the array stops the program" {
 Two functions run a block again and again, each time with other values. `every_case` tries every combination of a few values. `random_cases` tries as many as you say, by chance, for what has too many:
 
 ```ml
-import std/testing (Choices, any, array_of, every_case, one_of, random_cases)
+import std/testing (Arbitrary, Choices, any, array_of, every_case, one_of, random_cases)
 
 type Role = Owner | Editor | Guest deriving (Eq, Debug, Arbitrary)
 
@@ -741,7 +741,7 @@ The cases are the same ones every time, unless `asterion test --seed 7` asks for
 `Env.arguments()` gives the arguments as text. For options, `std/system/args` reads them into a record. The comment above a field is its help:
 
 ```ml
-import std/system/args (Program)
+import std/system/args (Arguments, Program)
 
 /// Shrinks pictures.
 type Options = {
@@ -781,7 +781,7 @@ error: there is no option `--sise`: did you mean `--size`?
 A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `command` says something about the options of one:
 
 ```ml
-import std/system/args (Program)
+import std/system/args (Arguments, Program)
 
 type Command = Add(NewNote) | List deriving (Arguments, Debug, Eq)
 
@@ -894,7 +894,7 @@ An archive from a stranger can write nothing outside of its folder, and stops at
 `deriving (Codec)` lets a type be written as JSON and read from it:
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/json
 
 type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Codec)
@@ -914,6 +914,7 @@ A type whose variants hold nothing is a text, and also the name of a field when 
 
 ```ml
 import std/core/decimal (Decimal)
+import std/encoding (Codec)
 import std/encoding/json
 
 type Payment =
@@ -930,7 +931,7 @@ There is no usual name for this field, so the compiler asks for one. It asks for
 A field that the type does not have is a mistake. A type that reads what others send, who add fields when they like, says that it takes no notice of them:
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 
 type Release = { name: String } deriving (Eq, Debug, Decode)
@@ -946,6 +947,7 @@ loose.name   // "1.2"
 Other programs often have other names. `names` after `Codec` says how all names in a type are written outside, and `as` gives one field or variant another name:
 
 ```ml
+import std/encoding (Codec)
 import std/encoding/json
 
 type User = { user_id: u32, role: Role, homepage as "homepageURL": Option[String] }
@@ -964,7 +966,7 @@ The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`,
 Another program can send a kind that yours does not know, because it is newer, or because you only want some of them. `as _` at the end of the last variant takes every name that the others do not have:
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 
 type Event =
@@ -1007,6 +1009,7 @@ A number in it keeps the digits that were written, so `9007199254740993` and `19
 YAML, TOML, and CSV have the same functions as JSON, and the same types work with all of them:
 
 ```ml
+import std/encoding (Codec)
 import std/encoding/csv
 import std/encoding/toml
 import std/encoding/yaml
@@ -1021,7 +1024,7 @@ csv.encode([item])   // "name,count\r\ntea,2\r\n"
 CSV has one text in each field, so a list or a record in a row does not work there. A mistake in a file says where it is, and all of them come at once:
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/yaml
 
 type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
@@ -1041,10 +1044,11 @@ For a file that does not fit into the memory, `json.decode_stream` and `csv.deco
 `std/system/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
+import std/core/secret (Secret)
+import std/encoding (Decode)
 import std/system/env (Env)
 import std/system/files (Files)
 import std/system/settings (Settings, SettingsError)
-import std/core/secret (Secret)
 
 type Config = {
   host: String,
@@ -1347,6 +1351,7 @@ A page is made of **components**. A component is a function with the effect `Vie
 What people fill in is a **form**. This part of a page adds a task when a person presses Add, or Enter in the title:
 
 <!-- with
+import std/encoding (Codec)
 import std/web/page (
   State,
   View,
@@ -1413,6 +1418,7 @@ test "Enter adds a task" {
 A form for something that a service gets is a **draft** of its record. Each field of the record has a type that checks its text, and the service checks the same types when it reads the call. So a rule is written once, and a reason stands beside its field, whoever found the mistake:
 
 ```ml
+import std/encoding (Codec, Decode, Encode)
 import std/web/page (Draft, State, View, draft, field, form, submit)
 
 pub opaque type Title = String deriving (Display, Encode, Decode(title))

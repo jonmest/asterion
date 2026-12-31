@@ -148,7 +148,8 @@ fn formatting_replaces_the_whole_text_or_refuses() {
     assert_eq!(memory::answer(&answers, 3)["result"], json!([]));
 }
 
-const REMOTE: &str = "pub type Note = { title: String } deriving (Eq, Debug, Codec)
+const REMOTE: &str =
+    "import std/encoding (Codec); pub type Note = { title: String } deriving (Eq, Debug, Codec)
 
 pub effect Notes {
   fn add(note: Note) -> i32

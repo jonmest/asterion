@@ -46,3 +46,6 @@ Now a capital letter says that a handler answers this call. Everything else is a
 `?` after a call that can fail in several ways kept one of them wherever a `Result` with that error was needed: for a parameter, for the result of a function, and in `resume(sign_up(name)?)`. The reader could only know which one by looking up a type somewhere else, and a change there changed which failures went on.
 
 Now only a `let` with a written type keeps one, so the line itself says which (`[EFF-50]`). Of 58 places in the library, the packages, the examples, and the tests, 51 were such a `let` already. The others are a line longer.
+
+### A name after `deriving` is a name
+`deriving (Codec)` needed no import, and `[T: Codec]` two lines below did. Nine traits had this exception, and a reader who looked for `Codec` in the imports did not find it. Now a name after `deriving` is imported like every other one, and `Eq`, `Ord`, and `Debug` are known everywhere because the prelude has them (`[TYP-24]`). The message for a missing one shows the import, and the editor adds it. `Remote` after an effect is no trait and stays as it is.

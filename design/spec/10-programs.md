@@ -146,8 +146,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - `variable` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`. `variables` returns the names and values of all of them, in the order of the names.
   - **Bytes that are not UTF-8** in an argument or a variable are written as in a path of `Files` (`[PRG-113]`). So the name of a file from there is that of the same file for `Files`, and for a program that gets it (`[PRG-60]`).
   - `env.in_memory(variables: [("PORT", "80")], arguments: ["-l"]) { .. }` runs a function with these variables and arguments and no others, for a test.
-- **[PRG-52]** **Options of a command:** `std/system/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
+- **[PRG-52]** **Options of a command:** `std/system/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`:
   ```ml
+import std/system/args (Arguments)
+
   import std/system/args (Program)
   import std/system/env (Env)
 
@@ -918,7 +920,10 @@ Each effect is in the module of the standard library with its name, such as `std
   pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
   ```
   `deriving (Remote)` is the same as writing these declarations next to the effect, where `CallProblem` is that of `std/net/remote`, and `Answer` and `Call` those of `std/net/remote/calling`, which has what written code calls and what a program needs that sends calls itself:
-  ```ml
+  <!-- with
+import std/encoding (Codec)
+-->
+```ml
   pub type NotesCall =
     | List { query: String }
     | Add { input: NoteInput }
@@ -1099,7 +1104,10 @@ Each effect is in the module of the standard library with its name, such as `std
   } deriving (Remote)
   ```
   For such an operation, the `through` and the `serve` of `[PRG-20]` read the answer with `calling.feed` and give it with `calling.reply_feed`, and the implementation of `Call` says that its calls give a stream. `deriving (Remote)` is the same as writing:
-  ```ml
+  <!-- with
+import std/encoding (Codec)
+-->
+```ml
   pub type NotesCall =
     | List { query: String }
     | Changes
@@ -1178,7 +1186,10 @@ Each effect is in the module of the standard library with its name, such as `std
     ```
   - `remote.answered(api, serve) { body }`, and `Notes.answered(code) { body }` for one API, answer `Http` in `body` in the same process, as `route` would over HTTP, with the values of a stream as they come, so that a test runs a page against the real service. A request that is not a call of `api` gets 404. Closing the stream of an answer ends the stream at the service.
   - **A value that a page keeps live:** The answer of the load after `Opened` and the changes of the stream come on two connections, so a change that the service made after the answer can come first, and the answer would then hide it. So the service gives the value and each change as a `Versioned[T]` of `std/net/remote`, `{ version: u64, value: T }`, where the version is the number of changes that the service had made: the version of a value is read before the value, and each change has the version one higher than the one before. The page keeps a `Live[C]`, starting with `calling.live()` and again at `Opened`, `Ended`, and `Lost`. `changed(live, change)` gives the changes to apply now: none that the page has, and none before the first value after `Opened` or after a change that did not come, which then wait. `loaded(live, version)` gives `Fresh(changes)`, the changes that came after the value, to apply on top of it, or `Stale` for a value that is older than what the page shows or misses changes that the stream did not give, which the page drops because a newer one comes. `misses(live)` says after a change that one before it did not come, as when a copy of the service did not hear of it. Then the page SHALL start again with `calling.live()`, give it that change, and load the value once more: no other change would repair what it shows. `is_current(live, version)` says whether another value, such as a count, is as new as what the page shows. A change can come twice, once in the value and once on the stream, so it says how a thing is now, not what to add.
-    ```ml
+    <!-- with
+import std/encoding (Codec)
+-->
+```ml
     pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
     pub type Load[C] = | Fresh(Array[C]) | Stale deriving (Eq, Debug)
     ```
@@ -1254,7 +1265,10 @@ Each effect is in the module of the standard library with its name, such as `std
   So `check` fails until `api.lock` is the API as it is, and an accepted API that is out of date is noticed where `check` runs. `accept` writes `api.lock` in every case except the fourth, which it refuses with the same error. An effect that is gone can be used by no caller, which no version helps: `accept` refuses it too, and a person removes its lines from `api.lock` when no caller is left. A package without an effect with `deriving (Remote)` has nothing to accept, which is an error of `accept`; without `api.lock` as well, `check` says so and passes.
 - **[PRG-27]** **The check during work:** When a package has an `api.lock`, `asterion build` and `asterion test` compare its API with it after a compilation without errors, and write a warning on the standard error for each change that an older caller cannot use while the version stayed the same, as `check` would. They say nothing about other differences, and their exit code stays the same, so work that is not finished is not stopped, and a change that needs a new version is heard about at the first build. `asterion api check` is the command that fails, for a release and for the checks of a repository.
 - **[PRG-28]** **Databases:** `std/database` has the application effect `Database`, which code that asks a database in SQL performs. It is the same for every database: `postgres.database` (`[PRG-224]`) and `sqlite.database` (`[PRG-70]`) handle it with a system effect of their own, and a test uses `sqlite.in_memory`, `postgres.in_test`, or a function that answers.
-  ```ml
+  <!-- with
+import std/database (FromRow)
+-->
+```ml
   type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
   fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
@@ -1310,7 +1324,6 @@ Each effect is in the module of the standard library with its name, such as `std
   - `deriving (FromRow)` reads each field of a record that is not `opaque` from the column with its name (`[TYP-67]`). The type takes no notice of other columns, which is no mistake as in JSON (`[TYP-103]`): the program writes the statement and gets what it asks for, and `select *` goes on when a table gets a column that an older version of the program does not know. A column that is missing, is there twice, has another type, or is null where the field is no `Option` fails with `BadColumn`, which names the column.
   - A **tuple** of two to six is read by place, and has to have as many as there are columns. Everything with `FromColumn` that the library has is read from a row with one column. An opaque type around another, and a sum type whose variants all hold nothing, derive `FromRow` for that next to `FromColumn`.
   - By hand, `row.column("name")` reads one column.
-  - The names after `deriving` need no import, as `[TYP-39]` says for `Decode`.
   - `query_one` fails with `NoRow` if there is no row, and it and `query_optional` with `ManyRows` if there are several.
   - **An answer** may take 256 MiB of memory, with 32 bytes for each value beside its content. A larger one fails with `TooLarge`, and the program goes on.
 - **[PRG-218]** **Streams of rows:** `database.query_stream(query)` gives the rows one after the other (`[PRG-121]`), and has about 1 MiB of them in memory at a time, however many there are. The statement begins when the first row is read, and ends with the stream, also when the loop is left or the task is cancelled.
@@ -1398,7 +1411,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Rows in parts** (`[PRG-218]`) come in a transaction, about 1 MiB at a time. Whoever does not want the other rows ends the statement, and its connection can be used again.
   - **Many rows for a table** (`[PRG-219]`) are added with `insert` where the server takes no `copy`: in a table with rules for the rows that a user can see, one with rewriting rules, and a view. Adding needs no right to read the table.
 - **[PRG-31]** **Kafka:** `std/net/kafka` sends messages to topics and reads them. Code that does so performs the application effect `Kafka`, and `client` handles it with the system effect `KafkaClient`:
-  ```ml
+  <!-- with
+import std/encoding (Codec)
+-->
+```ml
   type Order = { id: i64, customer: String } deriving (Codec)
 
   fn place(order: Order) -> Unit does Kafka, Fail[KafkaError] {
@@ -2164,7 +2180,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - A list or a map as the name of a field is a mistake, because a `Value` has none. A name can have any length, and one of more than 1000 bytes is written after a `?`, as the specification asks. A nested list may have the indent of its name, as `- ` below `name:` is often written. The closing `]` or `}` can have any indent. A tab cannot indent.
   - `yaml.encode` writes lists and maps by indent, a text over several lines with `|`, and a text plain if the reader takes it for the same text, and in quotes otherwise, such as `"no"` and `"1.0"`. `"no"` has quotes for the readers of YAML 1.1.
 - **[PRG-66]** **Settings:** `std/system/settings` fills a record type of a service through `Decode` from the sources that the program names: default values, files in TOML, YAML, or JSON, environment variables, and the command line. A later source replaces what an earlier one says:
-  ```ml
+  <!-- with
+import std/encoding (Decode)
+-->
+```ml
   type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
     deriving (Decode)
 

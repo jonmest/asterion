@@ -5,7 +5,7 @@ import std/async (Async)
 import std/crypto (Key)
 import std/net/http (Header, Request, Response)
 import std/system/random (Random)
-import std/testing (any, one_of, random_cases)
+import std/testing (Arbitrary, any, one_of, random_cases)
 import std/time (Clock, Duration, Time)
 import std/web/sessions (Session, SessionSettings, SessionStore)
 

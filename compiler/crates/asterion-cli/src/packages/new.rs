@@ -100,6 +100,7 @@ const PAGE: &str = r#"/// The page `PACKAGE_NAME`: a list of things to do, which
 /// `asterion build` writes the page into the folder `dist`. With a file `index.html` next to
 /// `asterion.toml`, it has a title and styles of its own.
 
+import std/encoding (Codec)
 import std/web/page (
   PageRoute,
   State,

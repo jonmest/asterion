@@ -1,6 +1,7 @@
 /// The API of the stock service: how many of an item are on the shelf, and taking some of them
 /// for an order. The stock service handles it with its real code, and the order service calls it.
 
+import std/encoding (Codec)
 import std/encoding/json
 import std/net/remote (Api)
 

@@ -1,5 +1,8 @@
 /// The names that the core knows things by. It never looks inside of them.
 
+import std/database (FromColumn, ToSql)
+import std/encoding (Encode)
+
 pub opaque type AppId = String deriving (Eq, Ord, Debug, Display, Encode, ToSql, FromColumn(app))
 
 pub opaque type OrgId = String deriving (Eq, Ord, Debug, Display, ToSql, FromColumn(org))
