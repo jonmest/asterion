@@ -14,7 +14,7 @@ use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
 
-use asterion_abi::{COUNT, FIELDS, Kind, MASKED, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASKED, SHAPE, STATIC, Shape, WORD};
 
 use crate::checks::{self, Checking};
 use crate::left::{self, Gone, Left, share};
@@ -151,7 +151,8 @@ fn release_any(object: u64) {
             match Kind::from_code(shape & 0xff) {
                 Some(Kind::Native) => upward::native_freed(object),
                 Some(Kind::Numbers) => arrays::wipe_secret(object, shape),
-                Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
+                Some(Kind::Text) => checks::count_text(memory::read(object, LENGTH)),
+                Some(Kind::Fields | Kind::Closure | Kind::Objects) | None => {}
             }
             free(object);
         }

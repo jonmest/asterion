@@ -87,6 +87,7 @@ fn run_image(image: &Image) -> i32 {
         console::print_error_line(message.as_bytes());
         return failure::OBJECTS_LEFT;
     }
+    failure::note_texts();
     if let Some(message) = failure::objects_made() {
         console::print_error_line(message.as_bytes());
     }
