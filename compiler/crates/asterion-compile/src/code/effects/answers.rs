@@ -41,6 +41,13 @@ pub(crate) enum End {
     Nothing,
 }
 
+/// An expression at the end of a clause.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Ending {
+    pub(crate) of: ExprId,
+    pub(crate) end: End,
+}
+
 /// The types of a clause that answers.
 #[derive(Debug, Clone, Copy)]
 struct Types {
@@ -130,7 +137,7 @@ impl Lowering<'_, '_> {
         for value in &inside.stopped {
             self.inside(*value, &mut stopped);
         }
-        let is_end = |id: &ExprId| ends.values.iter().any(|(end, _)| end == id);
+        let is_end = |id: &ExprId| ends.values.iter().any(|ending| ending.of == *id);
         let leaves_early = !stopped.stopped.is_empty()
             || inside
                 .code
@@ -140,7 +147,7 @@ impl Lowering<'_, '_> {
         let at_ends: Vec<_> = ends
             .values
             .iter()
-            .flat_map(|(end, _)| self.failing_end(*end))
+            .flat_map(|ending| self.failing_end(ending.of))
             .collect();
         let fails_early = inside
             .code
@@ -152,8 +159,11 @@ impl Lowering<'_, '_> {
         }
         if fails_early {
             let jumps = ends.values.iter();
-            let jumps = jumps.filter(|(_, end)| matches!(end, End::Value | End::Nothing));
-            self.ends.extend(jumps.map(|(id, _)| (*id, End::Value)));
+            let jumps = jumps.filter(|ending| matches!(ending.end, End::Value | End::Nothing));
+            self.ends.extend(jumps.map(|ending| Ending {
+                of: ending.of,
+                end: End::Value,
+            }));
             let caught = self.caught(types, |this| this.expr(id))?;
             return Ok(self.expressions.alloc(Expr::Resume(caught)));
         }
@@ -166,8 +176,8 @@ impl Lowering<'_, '_> {
     pub(crate) fn stops_of(&mut self, id: ExprId) {
         let mut ends = Ends::default();
         self.ends_of(id, &mut ends);
-        let stops = ends.values.into_iter().filter(|(id, _)| {
-            let content = &self.code.body.expressions[*id].content;
+        let stops = ends.values.into_iter().filter(|ending| {
+            let content = &self.code.body.expressions[ending.of].content;
             matches!(content, asterion_resolve::Expr::Stop(_))
         });
         let stops: Vec<_> = stops.collect();
@@ -208,13 +218,15 @@ impl Lowering<'_, '_> {
                 let unit = |id: &asterion_core::ExprId| {
                     self.expressions[*id] == Expr::Literal(Literal::Unit)
                 };
-                let steps = match &self.expressions[value] {
-                    Expr::Block { steps, value } if unit(value) => steps.clone(),
-                    _ if unit(&value) => Box::default(),
-                    _ => {
-                        let pattern = self.patterns.alloc(Pattern::Any);
-                        [Step { pattern, value }].into()
-                    }
+                let steps = if unit(&value) {
+                    Box::default()
+                } else if let Expr::Block { steps, value } = &self.expressions[value]
+                    && unit(value)
+                {
+                    steps.clone()
+                } else {
+                    let pattern = self.patterns.alloc(Pattern::Any);
+                    [Step { pattern, value }].into()
                 };
                 let unit = self.optional(None)?;
                 let unit = self.succeeded(unit, self.node(id))?;
@@ -279,7 +291,10 @@ impl Lowering<'_, '_> {
         }
         // The branches give their own `Result`s.
         for end in self.branches_of(id) {
-            self.ends.push((end, End::Result));
+            self.ends.push(Ending {
+                of: end,
+                end: End::Result,
+            });
         }
         self.expr(id)
     }
@@ -344,9 +359,10 @@ impl Lowering<'_, '_> {
         failure: TyId,
         node: NodeId,
     ) -> Result<asterion_core::Ty, ErrorReported> {
-        let error = match self.code.checked.types.get(failure) {
-            Ty::Effect(_, arguments) => arguments.first().copied(),
-            _ => None,
+        let error = if let Ty::Effect(_, arguments) = self.code.checked.types.get(failure) {
+            arguments.first().copied()
+        } else {
+            None
         };
         self.ty(error, node)
     }

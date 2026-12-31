@@ -14,7 +14,7 @@ mod parser;
 mod tree;
 mod walk;
 
-pub use answers::{code_range, last_values, without_resume};
+pub use answers::{Answers, Rewritten, code_range, last_values, without_resume};
 pub use error::{Said, SyntaxError, SyntaxFix};
 pub use kind::{SyntaxKind, is_keyword, is_word};
 pub use parse::{Entry, Parse, parse, parse_as};

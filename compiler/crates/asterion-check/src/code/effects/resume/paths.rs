@@ -19,6 +19,14 @@ enum Path {
     Ends,
 }
 
+/// Code of which one branch runs.
+struct Choice {
+    /// What runs before the branches.
+    asked: ExprId,
+    /// `None` is a branch that is not written.
+    branches: Vec<Option<ExprId>>,
+}
+
 impl Checker<'_, '_> {
     /// Checks where a clause that goes on after a `resume` calls it.
     pub(crate) fn check_resumes(&mut self, effect: ItemId, clause: &Clause) {
@@ -83,71 +91,28 @@ impl Checker<'_, '_> {
     /// What `id` does before the code after it. Puts branches without a `resume` beside one with it into
     /// `without`.
     fn path(&self, id: ExprId, without: &mut Vec<ExprId>) -> Path {
-        let found = match &self.body.expressions[id].content {
-            Expr::Call {
-                function,
-                arguments,
-            } if self.body.expressions[*function].content == Expr::Resume => {
-                for argument in arguments {
-                    self.path(argument.value, without);
-                }
-                Path::Resumes
-            }
-            Expr::Block { statements, value } => self.path_of_block(statements, *value, without),
-            Expr::If {
-                condition,
-                then,
-                otherwise,
-            } => {
-                let first = self.path(*condition, without);
-                let branches = [Some(*then), *otherwise];
-                after(first, self.path_of_branches(id, &branches, without))
-            }
-            Expr::IfLet {
-                value,
-                then,
-                otherwise,
-                ..
-            } => {
-                let first = self.path(*value, without);
-                let branches = [Some(*then), *otherwise];
-                after(first, self.path_of_branches(id, &branches, without))
-            }
-            Expr::Match { value, arms } => {
-                let first = self.path(*value, without);
-                let branches: Vec<_> = arms.iter().map(|arm| Some(arm.value)).collect();
-                after(first, self.path_of_branches(id, &branches, without))
-            }
-            Expr::Handle {
-                value, on_return, ..
-            } => {
-                let first = self.path(*value, without);
-                match on_return {
-                    Some(clause) => after(first, self.path(clause.value, without)),
-                    None => first,
-                }
-            }
-            Expr::Binary {
-                operator: BinaryOperator::And | BinaryOperator::Or,
-                left,
-                right,
-            } => {
-                let first = self.path(*left, without);
-                after(
-                    first,
-                    self.path_of_branches(id, &[Some(*right), None], without),
-                )
-            }
-            // `resume` cannot stand in these.
-            Expr::Closure(_) | Expr::For { .. } | Expr::While { .. } | Expr::WhileLet { .. } => {
-                Path::Passes
-            }
-            _ => {
-                let parts = tasks::parts(self.body, id).into_iter();
-                parts.fold(Path::Passes, |found, part| {
-                    after(found, self.path(part, without))
-                })
-            }
+        let content = &self.body.expressions[id].content;
+        let found = if self.is_resume(id) {
+            Path::Resumes
+        } else if let Some(Choice { asked, branches }) = self.choice(id) {
+            let first = self.path(asked, without);
+            after(first, self.path_of_branches(id, &branches, without))
+        } else if let Expr::Block { statements, value } = content {
+            self.path_of_block(statements, *value, without)
+        } else if let Expr::Handle {
+            value, on_return, ..
+        } = content
+        {
+            let then = on_return.as_ref().map(|clause| clause.value);
+            self.path_of_parts([*value].into_iter().chain(then), without)
+        } else if matches!(
+            content,
+            Expr::Closure(_) | Expr::For { .. } | Expr::While { .. } | Expr::WhileLet { .. }
+        ) {
+            // `resume` cannot be in these.
+            Path::Passes
+        } else {
+            self.path_of_parts(tasks::parts(self.body, id), without)
         };
         let ty = self.found.type_of(id);
         let is_over = ty.is_some_and(|ty| self.unifier.is(ty, Primitive::Never));
@@ -156,6 +121,57 @@ impl Checker<'_, '_> {
         } else {
             found
         }
+    }
+
+    fn path_of_parts(
+        &self,
+        parts: impl IntoIterator<Item = ExprId>,
+        without: &mut Vec<ExprId>,
+    ) -> Path {
+        let parts = parts.into_iter();
+        parts.fold(Path::Passes, |found, part| {
+            after(found, self.path(part, without))
+        })
+    }
+
+    /// The parts of `id`, if only one of several branches of it runs.
+    fn choice(&self, id: ExprId) -> Option<Choice> {
+        let content = &self.body.expressions[id].content;
+        if let Expr::If {
+            condition: asked,
+            then,
+            otherwise,
+        }
+        | Expr::IfLet {
+            value: asked,
+            then,
+            otherwise,
+            ..
+        } = content
+        {
+            return Some(Choice {
+                asked: *asked,
+                branches: vec![Some(*then), *otherwise],
+            });
+        }
+        if let Expr::Match { value, arms } = content {
+            return Some(Choice {
+                asked: *value,
+                branches: arms.iter().map(|arm| Some(arm.value)).collect(),
+            });
+        }
+        if let Expr::Binary {
+            operator: BinaryOperator::And | BinaryOperator::Or,
+            left,
+            right,
+        } = content
+        {
+            return Some(Choice {
+                asked: *left,
+                branches: vec![Some(*right), None],
+            });
+        }
+        None
     }
 
     fn path_of_block(
@@ -174,7 +190,7 @@ impl Checker<'_, '_> {
         value.map_or(found, |value| after(found, self.path(value, without)))
     }
 
-    /// `None` stands for a branch that is not written.
+    /// `None` is a branch that is not written.
     fn path_of_branches(
         &self,
         id: ExprId,
@@ -202,28 +218,19 @@ impl Checker<'_, '_> {
 
     /// The calls of `resume` and the `stop`s that are the last thing in `id`.
     fn last_ways_out(&self, id: ExprId, calls: &mut Vec<ExprId>) {
-        match &self.body.expressions[id].content {
-            Expr::Block {
-                value: Some(value), ..
-            } => self.last_ways_out(*value, calls),
-            Expr::If {
-                then, otherwise, ..
+        let content = &self.body.expressions[id].content;
+        if self.is_resume(id) || matches!(content, Expr::Stop(_)) {
+            calls.push(id);
+        } else if let Expr::Block { value, .. } = content {
+            if let Some(value) = value {
+                self.last_ways_out(*value, calls);
             }
-            | Expr::IfLet {
-                then, otherwise, ..
-            } => {
-                for branch in [Some(*then), *otherwise].into_iter().flatten() {
-                    self.last_ways_out(branch, calls);
-                }
+        } else if !matches!(content, Expr::Binary { .. })
+            && let Some(Choice { branches, .. }) = self.choice(id)
+        {
+            for branch in branches.into_iter().flatten() {
+                self.last_ways_out(branch, calls);
             }
-            Expr::Match { arms, .. } => {
-                for arm in arms {
-                    self.last_ways_out(arm.value, calls);
-                }
-            }
-            Expr::Stop(_) => calls.push(id),
-            _ if self.is_resume(id) => calls.push(id),
-            _ => {}
         }
     }
 

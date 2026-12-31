@@ -8,7 +8,7 @@ use asterion_resolve::{
 };
 use asterion_span::{Anchor, Arena, FileId, ItemId, NodeId, UnorderedMap, UnorderedSet};
 
-use crate::code::effects::answers::{Answering, End};
+use crate::code::effects::answers::{Answering, Ending};
 use crate::code::effects::failures::Kept;
 use crate::code::effects::handlers::Handler;
 use crate::code::effects::streams::Around;
@@ -94,7 +94,7 @@ pub(crate) struct Lowering<'code, 'program> {
     /// The clause around the code, in the same function or closure.
     pub(crate) answering: Answering,
     /// What becomes of the values at the ends of clauses.
-    pub(crate) ends: Vec<(ExprId, End)>,
+    pub(crate) ends: Vec<Ending>,
     /// The calls that are lowered and whose failures are kept in a `Result`.
     pub(crate) kept: Vec<Kept>,
     /// The loops around the code. The innermost is the last one.

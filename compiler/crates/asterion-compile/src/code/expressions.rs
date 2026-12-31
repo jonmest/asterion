@@ -7,6 +7,7 @@ use asterion_resolve::{ExprId, PatternId, Sign, Statement};
 use asterion_span::NodeId;
 use asterion_spec::library;
 
+use crate::code::effects::answers::Ending;
 use crate::code::effects::handlers::Operation;
 use crate::code::lowering::Lowering;
 
@@ -15,8 +16,8 @@ const NO_CURRENT: &str = "the value of a place was not read before its assignmen
 
 impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
-        if let Some(position) = self.ends.iter().position(|(end, _)| *end == id) {
-            let (_, end) = self.ends.swap_remove(position);
+        if let Some(position) = self.ends.iter().position(|ending| ending.of == id) {
+            let Ending { end, .. } = self.ends.swap_remove(position);
             let points = self.points.len();
             let value = self.at_end(id, end)?;
             self.place(id, value);

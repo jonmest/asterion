@@ -3,7 +3,7 @@
 use asterion_check::{Ty, TyId};
 use asterion_resolve::{ExprId, Primitive, Statement};
 
-use crate::code::effects::answers::{End, Types};
+use crate::code::effects::answers::{End, Ending, Types};
 use crate::code::lowering::Lowering;
 
 /// Code in a clause.
@@ -18,58 +18,74 @@ pub(super) struct Inside {
 /// How the code of a clause ends.
 #[derive(Debug, Default)]
 pub(super) struct Ends {
-    pub(super) values: Vec<(ExprId, End)>,
+    pub(super) values: Vec<Ending>,
     pub(super) has_stop: bool,
+}
+
+impl Ends {
+    fn add(&mut self, of: ExprId, end: End) {
+        self.values.push(Ending { of, end });
+    }
 }
 
 impl Lowering<'_, '_> {
     /// Finds the values at the end of the code `id`.
     pub(super) fn ends_of(&self, id: ExprId, ends: &mut Ends) {
         use asterion_resolve::Expr as E;
-        match &self.code.body.expressions[id].content {
-            E::Block {
-                statements,
-                value: Some(value),
-            } if !self.code.checked.dropped.contains(value) => {
-                if self.is_last_step(statements, *value) {
-                    ends.values.push((*value, End::Done));
-                } else {
-                    self.ends_of(*value, ends);
-                }
+        let content = &self.code.body.expressions[id].content;
+        if let E::Block { statements, value } = content {
+            match value.filter(|value| !self.code.checked.dropped.contains(value)) {
+                Some(value) if self.is_last_step(statements, value) => ends.add(value, End::Done),
+                Some(value) => self.ends_of(value, ends),
+                None => ends.add(id, End::Done),
             }
-            E::Block { .. } => ends.values.push((id, End::Done)),
-            E::Return(value) => match value {
-                Some(value) => {
-                    ends.values.push((id, End::Value));
-                    self.ends_of(*value, ends);
-                }
-                None => ends.values.push((id, End::Nothing)),
-            },
-            E::Stop(_) => {
-                ends.has_stop = true;
-                ends.values.push((id, End::Value));
+        } else if let E::Return(Some(value)) = content {
+            ends.add(id, End::Value);
+            self.ends_of(*value, ends);
+        } else if let E::Return(None) = content {
+            ends.add(id, End::Nothing);
+        } else if self.is_stop(id) {
+            ends.has_stop = true;
+            ends.add(id, End::Value);
+        } else if let Some(branches) = self.branches(id).filter(|_| self.has_jump(id)) {
+            for branch in branches {
+                self.ends_of(branch, ends);
             }
-            E::If {
-                then,
-                otherwise: Some(otherwise),
-                ..
-            }
-            | E::IfLet {
-                then,
-                otherwise: Some(otherwise),
-                ..
-            } if self.has_jump(id) => {
-                self.ends_of(*then, ends);
-                self.ends_of(*otherwise, ends);
-            }
-            E::Match { arms, .. } if self.has_jump(id) => {
-                for arm in arms {
-                    self.ends_of(arm.value, ends);
-                }
-            }
-            _ if self.is_primitive(id, Primitive::Never) && self.failing_end(id).is_empty() => {}
-            _ => ends.values.push((id, End::Answer)),
+        } else if !self.is_primitive(id, Primitive::Never) || !self.failing_end(id).is_empty() {
+            ends.add(id, End::Answer);
         }
+    }
+
+    /// The branches of `id`, if it is a value that is made in one of several.
+    fn branches(&self, id: ExprId) -> Option<Vec<ExprId>> {
+        use asterion_resolve::Expr as E;
+        let content = &self.code.body.expressions[id].content;
+        if let E::If {
+            then,
+            otherwise: Some(otherwise),
+            ..
+        }
+        | E::IfLet {
+            then,
+            otherwise: Some(otherwise),
+            ..
+        } = content
+        {
+            return Some(vec![*then, *otherwise]);
+        }
+        if let E::Match { arms, .. } = content {
+            return Some(arms.iter().map(|arm| arm.value).collect());
+        }
+        None
+    }
+
+    /// The last expression in the block `id`.
+    fn last_in(&self, id: ExprId) -> Option<ExprId> {
+        if let asterion_resolve::Expr::Block { value, .. } = self.code.body.expressions[id].content
+        {
+            return value;
+        }
+        None
     }
 
     /// Whether the answer `()` comes after `value`, the last expression of a block, instead of being its value. That
@@ -88,25 +104,9 @@ impl Lowering<'_, '_> {
 
     /// Whether a branch of `id` ends with a `return` or `stop`.
     pub(super) fn has_jump(&self, id: ExprId) -> bool {
-        use asterion_resolve::Expr as E;
-        match &self.code.body.expressions[id].content {
-            E::Return(_) | E::Stop(_) => true,
-            E::Block {
-                value: Some(value), ..
-            } => self.has_jump(*value),
-            E::If {
-                then,
-                otherwise: Some(otherwise),
-                ..
-            }
-            | E::IfLet {
-                then,
-                otherwise: Some(otherwise),
-                ..
-            } => self.has_jump(*then) || self.has_jump(*otherwise),
-            E::Match { arms, .. } => arms.iter().any(|arm| self.has_jump(arm.value)),
-            _ => false,
-        }
+        let last = self.last_in(id).into_iter();
+        let mut parts = last.chain(self.branches(id).into_iter().flatten());
+        self.is_jump(id) || parts.any(|part| self.has_jump(part))
     }
 
     pub(super) fn is_stop(&self, id: ExprId) -> bool {
@@ -128,21 +128,20 @@ impl Lowering<'_, '_> {
     pub(super) fn inside(&self, id: ExprId, found: &mut Inside) {
         use asterion_resolve::Expr as E;
         found.code.push(id);
-        match &self.code.body.expressions[id].content {
-            E::Closure(_) => {}
-            E::Stop(value) => found.stopped.extend(value),
-            E::Handle {
-                value, on_return, ..
-            } => {
-                self.inside(*value, found);
-                if let Some(clause) = on_return {
-                    self.inside(clause.value, found);
-                }
+        let content = &self.code.body.expressions[id].content;
+        if let E::Stop(value) = content {
+            found.stopped.extend(value);
+        } else if let E::Handle {
+            value, on_return, ..
+        } = content
+        {
+            self.inside(*value, found);
+            if let Some(clause) = on_return {
+                self.inside(clause.value, found);
             }
-            _ => {
-                for part in asterion_check::parts(self.code.body, id) {
-                    self.inside(part, found);
-                }
+        } else if !matches!(content, E::Closure(_)) {
+            for part in asterion_check::parts(self.code.body, id) {
+                self.inside(part, found);
             }
         }
     }
@@ -165,44 +164,32 @@ impl Lowering<'_, '_> {
         let Some(types) = self.answering.types else {
             return Vec::new();
         };
-        match &self.code.body.expressions[id].content {
-            E::Question(value) if self.fails(id, types) || self.fails(*value, types) => {
-                vec![id, *value]
-            }
-            E::Call { .. } if self.raised(id).is_some() && self.fails(id, types) => vec![id],
-            E::Block {
-                statements,
-                value: Some(value),
-            } if statements.is_empty() => self.failing_end(*value),
-            E::If {
-                then,
-                otherwise: Some(otherwise),
-                ..
-            }
-            | E::IfLet {
-                then,
-                otherwise: Some(otherwise),
-                ..
-            } => [*then, *otherwise]
-                .iter()
-                .flat_map(|branch| self.failing_end_of_branch(*branch))
-                .collect(),
-            E::Match { arms, .. } => arms
-                .iter()
-                .flat_map(|arm| self.failing_end_of_branch(arm.value))
-                .collect(),
-            _ => Vec::new(),
+        let content = &self.code.body.expressions[id].content;
+        if let E::Question(value) = content {
+            let fails = self.fails(id, types) || self.fails(*value, types);
+            return if fails { vec![id, *value] } else { Vec::new() };
         }
+        if self.raised(id).is_some() && self.fails(id, types) {
+            return vec![id];
+        }
+        if let E::Block {
+            statements,
+            value: Some(value),
+        } = content
+            && statements.is_empty()
+        {
+            return self.failing_end(*value);
+        }
+        let branches = self.branches(id).into_iter().flatten();
+        let ends = branches.flat_map(|branch| self.failing_end_of_branch(branch));
+        ends.collect()
     }
 
-    pub(super) fn failing_end_of_branch(&self, id: ExprId) -> Vec<ExprId> {
-        if let asterion_resolve::Expr::Block {
-            value: Some(value), ..
-        } = &self.code.body.expressions[id].content
-        {
-            return self.failing_end_of_branch(*value);
+    fn failing_end_of_branch(&self, id: ExprId) -> Vec<ExprId> {
+        match self.last_in(id) {
+            Some(value) => self.failing_end_of_branch(value),
+            None => self.failing_end(id),
         }
-        self.failing_end(id)
     }
 
     /// The failure in `Fail.raise(failure)`.
@@ -223,40 +210,15 @@ impl Lowering<'_, '_> {
 
     /// The values at the ends of the branches of `id`.
     pub(super) fn branches_of(&self, id: ExprId) -> Vec<ExprId> {
-        use asterion_resolve::Expr as E;
-        match &self.code.body.expressions[id].content {
-            E::Block {
-                value: Some(value), ..
-            } => vec![*value],
-            E::If {
-                then,
-                otherwise: Some(otherwise),
-                ..
-            }
-            | E::IfLet {
-                then,
-                otherwise: Some(otherwise),
-                ..
-            } => {
-                let mut ends = self.last_of(*then);
-                ends.extend(self.last_of(*otherwise));
-                ends
-            }
-            E::Match { arms, .. } => arms
-                .iter()
-                .flat_map(|arm| self.last_of(arm.value))
-                .collect(),
-            _ => Vec::new(),
+        if let Some(value) = self.last_in(id) {
+            return vec![value];
         }
+        let branches = self.branches(id).into_iter().flatten();
+        branches.map(|branch| self.last_of(branch)).collect()
     }
 
-    pub(super) fn last_of(&self, id: ExprId) -> Vec<ExprId> {
-        match &self.code.body.expressions[id].content {
-            asterion_resolve::Expr::Block {
-                value: Some(value), ..
-            } => self.last_of(*value),
-            _ => vec![id],
-        }
+    fn last_of(&self, id: ExprId) -> ExprId {
+        self.last_in(id).map_or(id, |value| self.last_of(value))
     }
 
     /// The effects of the code in a clause, without those that it handles itself.
