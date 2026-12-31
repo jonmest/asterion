@@ -8,6 +8,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{mem, ptr};
 
+use crate::entries;
 use crate::reuse::slabs;
 
 /// How many blocks wait at most.
@@ -61,6 +62,7 @@ fn waiting() -> MutexGuard<'static, Waiting> {
 
 /// Memory for `bytes` bytes, aligned to 16. Null if there is none.
 pub(crate) fn allocate(bytes: usize) -> *mut u8 {
+    entries::ask_for_room(entries::FOR_BLOCKS);
     let found = waiting().take(bytes);
     if let Some(block) = found {
         return ptr::with_exposed_provenance_mut(block.address);
@@ -71,6 +73,7 @@ pub(crate) fn allocate(bytes: usize) -> *mut u8 {
 
 /// Lets go of a block that came from `malloc`.
 pub(crate) fn free(block: *mut u8) {
+    entries::ask_for_room(entries::FOR_BLOCKS);
     // SAFETY: the block came from `malloc` and is still allocated.
     let size = unsafe { libc::malloc_usable_size(block.cast()) };
     let address = block.expose_provenance();
