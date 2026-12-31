@@ -238,7 +238,7 @@ fn a_transaction_goes_on_after_a_part_of_it_that_was_stopped() {
 fn a_large_value_goes_there_and_back() {
     with_schema("heavy", |schema| {
         let count = 8 * 1024 * 1024;
-        let heavy = Value::Text("å".repeat(count));
+        let heavy = Value::Text("å".repeat(count).into());
         let values = vec![heavy.clone(), heavy.clone()];
         let ask = run(&schema.pool, "select ?::text, length(?)", values);
         let rows = wait(ask).unwrap().rows;

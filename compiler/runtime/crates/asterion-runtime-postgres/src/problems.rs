@@ -270,9 +270,10 @@ pub(crate) fn without_values(message: &str, values: &[Value]) -> String {
     let mut message = message.to_owned();
     for value in values {
         match value {
-            Value::Exact(text) | Value::Text(text) | Value::Document(text) | Value::Id(text) => {
+            Value::Exact(text) | Value::Text(text) | Value::Document(text) => {
                 message = without(message, text);
             }
+            Value::Id(digits) => message = without(message, digits),
             Value::Whole(number) => message = without(message, &number.to_string()),
             Value::Large(number) => message = without(message, &number.to_string()),
             Value::Items(items) => message = without_items(&message, items),

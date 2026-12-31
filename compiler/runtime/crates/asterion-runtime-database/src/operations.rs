@@ -232,9 +232,7 @@ pub fn run_query(database: u64, within: u64, query: u64) -> Pair {
         Some(transaction) => Arc::clone(transaction).run(statement),
         None => Arc::clone(&place.database).run(statement),
     });
-    results::answer(place.waited(work), |answer| {
-        result(answer, |answer| answer.object())
-    })
+    results::answer(place.waited(work), |answer| result(answer, Answer::object))
 }
 
 /// `open_rows(pool, within, query)`.

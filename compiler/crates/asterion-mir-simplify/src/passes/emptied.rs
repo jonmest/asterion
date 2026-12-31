@@ -127,6 +127,7 @@ fn can_come_first(statement: &Statement, late: &BTreeSet<LocalId>) -> bool {
         Statement::Set(..)
         | Statement::Declare(_)
         | Statement::SetGlobal(..)
+        | Statement::Further(_)
         | Statement::SetField { .. }
         | Statement::Switch { .. }
         | Statement::Loop(..)

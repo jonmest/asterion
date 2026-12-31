@@ -139,6 +139,12 @@ fn nothing_is_said_where_the_cost_is_small_or_the_change_is_in_place() {
     assert_eq!(warnings(include_str!("../cases/copies/quiet.ast")), "");
 }
 
+/// The same program with changes that write an element and do not only add one. A native program copies an array for
+/// these, but one that is only added to shares its elements with the old one.
+fn with_set(text: &str) -> String {
+    text.replace(".push(", ".set(0, ")
+}
+
 /// The lines and variables that a native program copies, of a program whose lines have a warning in the browser.
 fn native_copies(text: &str) -> Vec<String> {
     let native = warnings_for(&[PackageTarget::Native], text);
@@ -166,7 +172,8 @@ fn a_native_program_gets_no_warning_for_a_change_that_it_makes_in_place() {
     }
     // The loops give the array to the function. The place of a variable that a clause shares keeps it.
     let in_function = include_str!("../cases/copies/in_function.ast");
-    assert_eq!(native_copies(in_function), ["27 state"]);
+    assert_eq!(native_copies(in_function), Vec::<String>::new());
+    assert_eq!(native_copies(&with_set(in_function)), ["27 state"]);
 }
 
 // [EXP-07]
@@ -195,8 +202,20 @@ fn a_native_program_copies_what_is_in_an_element_or_given_away_or_shared_with_a_
             &["7 stack"],
         ),
     ] {
-        assert_eq!(native_copies(text), copies, "{text}");
+        assert_eq!(native_copies(&with_set(text)), copies, "{text}");
+        assert_eq!(native_copies(text), Vec::<String>::new(), "{text}");
     }
+}
+
+/// In a native program, `push` and `concat` give an array that shares the elements with the old one.
+// [EXP-07]
+#[test]
+fn a_native_program_copies_what_is_added_to_only_if_something_in_it_can_be_closed() {
+    let text = include_str!("../cases/copies/closed.ast");
+    assert_snapshot!(warnings_for(&[PackageTarget::Native], text));
+    // A page has nothing that is closed this way, so it says only that it copies.
+    let page = warnings(include_str!("../cases/copies/given_away.ast"));
+    assert!(!page.contains("closed"), "{page}");
 }
 
 // [EXP-07]
@@ -208,7 +227,10 @@ fn a_module_for_both_targets_says_where_a_change_copies() {
         only_pages.contains("[EXP-07] in the browser, each step of this loop copies `node`"),
         "{only_pages}"
     );
-    let everywhere = warnings_for(&both, include_str!("../cases/copies/given_away.ast"));
+    let everywhere = warnings_for(
+        &both,
+        &with_set(include_str!("../cases/copies/given_away.ast")),
+    );
     assert!(
         everywhere.contains("[EXP-07] each step of this loop copies `items`"),
         "{everywhere}"

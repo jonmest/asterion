@@ -322,6 +322,7 @@ impl Context<'_> {
                 convention: Convention::Code,
                 parameters: vec![closure, handlers, micros],
                 taken: Taken::NOTHING,
+                further: Vec::new(),
                 locals,
                 body: Block(statements),
             },

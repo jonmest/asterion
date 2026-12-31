@@ -4,6 +4,7 @@
 use std::fmt::{self, Display, Formatter, Write as _};
 
 use asterion_runtime_database::{DAY, Day, Problem, Value};
+use asterion_runtime_values::text::HeldText;
 use rusqlite::types::{Value as Stored, ValueRef};
 
 /// Why a value cannot be stored.
@@ -58,9 +59,10 @@ fn stored(value: &Value) -> Result<Stored, Unfit> {
         Value::Whole(number) | Value::Length(number) => Stored::Integer(*number),
         Value::Float(number) if number.is_nan() => return Err(Unfit::NoNumber),
         Value::Float(number) => Stored::Real(*number),
-        Value::Exact(text) | Value::Text(text) | Value::Id(text) | Value::Document(text) => {
-            Stored::Text(text.clone())
+        Value::Exact(text) | Value::Text(text) | Value::Document(text) => {
+            Stored::Text(text.to_string())
         }
+        Value::Id(digits) => Stored::Text(digits.clone()),
         Value::Moment(micros) => Stored::Text(moment(*micros)?),
         Value::Day(days) => Stored::Text(day(*days)?),
         Value::Hours(micros) => Stored::Text(asterion_runtime_database::hours_text(*micros)),
@@ -105,12 +107,13 @@ fn array(items: &[Value]) -> Result<String, Unfit> {
                 return Err(Unfit::Endless);
             }
             Value::Float(number) => format!("{number:e}"),
-            Value::Exact(text) | Value::Text(text) | Value::Id(text) => quoted(text),
+            Value::Exact(text) | Value::Text(text) => quoted(text),
+            Value::Id(digits) => quoted(digits),
             Value::Moment(micros) => quoted(&moment(*micros)?),
             Value::Day(days) => quoted(&day(*days)?),
             Value::Hours(micros) => quoted(&asterion_runtime_database::hours_text(*micros)),
             Value::Shown { day, micros } => quoted(&shown(*day, *micros)?),
-            Value::Document(json) => json.clone(),
+            Value::Document(json) => json.to_string(),
             Value::Items(items) => array(items)?,
             Value::Bytes(_) => return Err(Unfit::Bytes),
             Value::Large(_) => return Err(Unfit::Large),
@@ -143,7 +146,7 @@ pub(crate) fn read(value: ValueRef<'_>) -> Value {
         ValueRef::Null => Value::Null,
         ValueRef::Integer(number) => Value::Whole(number),
         ValueRef::Real(number) => Value::Float(number),
-        ValueRef::Text(text) => String::from_utf8(text.to_vec()).map_or(Value::Unread, Value::Text),
+        ValueRef::Text(text) => HeldText::from_bytes(text).map_or(Value::Unread, Value::Text),
         ValueRef::Blob(bytes) => Value::Bytes(bytes.to_vec()),
     }
 }

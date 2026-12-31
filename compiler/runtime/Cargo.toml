@@ -30,6 +30,7 @@ asterion-runtime-http = { path = "crates/asterion-runtime-http", default-feature
 asterion-runtime-inspect = { path = "crates/asterion-runtime-inspect" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io", default-features = false }
 asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka", optional = true }
+asterion-runtime-memory = { path = "crates/asterion-runtime-memory" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }
 asterion-runtime-postgres = { path = "crates/asterion-runtime-postgres", optional = true }
@@ -83,6 +84,7 @@ asterion-runtime-http = { path = "crates/asterion-runtime-http" }
 asterion-runtime-inspect = { path = "crates/asterion-runtime-inspect" }
 asterion-runtime-io = { path = "crates/asterion-runtime-io", default-features = false }
 asterion-runtime-kafka = { path = "crates/asterion-runtime-kafka" }
+asterion-runtime-memory = { path = "crates/asterion-runtime-memory" }
 asterion-runtime-mlkem = { path = "crates/asterion-runtime-mlkem" }
 asterion-runtime-objects = { path = "crates/asterion-runtime-objects" }
 asterion-runtime-panics = { path = "crates/asterion-runtime-panics" }

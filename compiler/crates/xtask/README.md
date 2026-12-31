@@ -41,6 +41,7 @@ patterns, the repository checks, and the specification checker.
   With `--kind floats`, they calculate with `f64` and `f32`, often with `NaN`, infinity, and `-0.0`.
   With `--kind places`, steps change something inside of a variable while somebody else has the old value, the
   position changes, or the step stops in its middle.
+  With `--kind results`, functions give back records, tuples, and variants, which their callers open, keep, or give on.
   With `--kind chains`, loops hand their elements on in arrays, and many of them panic.
 
 ## Main parts

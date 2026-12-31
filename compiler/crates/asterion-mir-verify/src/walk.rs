@@ -16,6 +16,7 @@ use crate::check::{Reporter, Stage};
 use crate::made::Made;
 use crate::mistake::{Place, Since, What};
 use crate::owners;
+use crate::rules::kept;
 
 use crate::changes;
 use crate::state::{self, Disagreement, Flow, Frame, Held, Home, Slot};
@@ -176,6 +177,11 @@ impl Walker<'_, '_> {
             Statement::Loop(label, body) => self.loop_statement(*label, body, place),
             Statement::Labeled(label, body) => self.labeled(*label, body, place),
             Statement::Break(label) | Statement::Continue(label) => self.leave(statement, *label),
+            Statement::Further(values) => {
+                for value in values {
+                    self.hand_over(*value, place);
+                }
+            }
             Statement::Return(value) => {
                 self.hand_over(*value, place);
                 self.end(place);
@@ -201,7 +207,8 @@ impl Walker<'_, '_> {
 
     fn set(&mut self, local: LocalId, value: LocalId, place: Place) {
         self.hand_over(value, place);
-        if self.stage == Stage::Counted {
+        // The caller keeps the old value of such a local, and so all that was read from it (`rules/kept.rs`).
+        if self.stage == Stage::Counted && !kept::is_kept(self.reporter, local) {
             self.invalidate(local, place);
         }
         let held = self.new_value(local);

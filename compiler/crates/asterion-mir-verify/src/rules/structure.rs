@@ -159,6 +159,7 @@ impl Names<'_, '_> {
                 self.block(then);
             }
             Statement::Set(..)
+            | Statement::Further(_)
             | Statement::SetField { .. }
             | Statement::Unwind { .. }
             | Statement::Return(_)
@@ -202,6 +203,7 @@ impl Names<'_, '_> {
             | Value::New { .. }
             | Value::Array(_)
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
@@ -301,6 +303,7 @@ fn signal_after(statement: &Statement) -> Signal {
         Statement::Declare(_)
         | Statement::Set(..)
         | Statement::SetGlobal(..)
+        | Statement::Further(_)
         | Statement::SetField { .. }
         | Statement::If { .. }
         | Statement::Switch { .. }

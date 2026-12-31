@@ -88,3 +88,21 @@ Each task was in two trees: that of all tasks, and that of the tasks of its scop
 Both are a table now in which the number says where the value is (`registry/table.rs` of `asterion-runtime-tasks`). It has no order, and needs none: whoever lists tasks sorts them. It gives memory back when most of its tasks are gone.
 
 **What we also looked at:** no table of all tasks at all, with a reference to the task wherever its number is kept now. That saves two more locks for each task. But cancelling, panics, and the list of what waits all go from number to number, so it would change every one of them.
+
+## What a variable was set to is known until it changes
+After `Skip.this()` in a `handle` that catches it, the program compares the stop signal with the token of that `handle`. The compiler had set the signal to this very token one line before, but knew it only where the variable was copied, and not where it was compared. So `triples` made a token and compared it in each round, though nothing stopped.
+
+The simplifier reads what a variable was set to in place of the variable now, where it only calculates or asks. What is handed over stays as it is.
+
+It also knows that a variable is 0 or 1 if it is never set to anything else. `row == a || row == b` gives such a variable, and the `if` after it asked whether it is 1, then whether it is 0, and had a panic for the rest.
+
+## A variable that walks through what the caller keeps needs no counts
+A loop along a list has a variable for the rest of it. A variable that gets several values owned each of them, so every step counted up for the next part and down for the last one. In `board`, which goes along such a list for each try, that was the largest part.
+
+But if the caller keeps the list, it keeps all of it until the function ends: objects do not change, and what is in a cell is left out. Such a variable is a local without counts now (`walks.rs` of `asterion-mir-counts`). It is so only if all its values come from such a parameter or are a part of the program, and if nobody takes one of them over. For a debugger, all stays as it was.
+
+Each such local is marked (`Holds::Kept`), and the check of MIR proves for every one of them that it is so (`rules/kept.rs`). Without the mark, the check refused right programs: an item of a list is still read after the variable went on to the rest, and it could not know that the caller keeps both.
+
+`board` takes 1.7 times as long as in Go in place of 3.3 to 4.8, together with the step before, and `generator`, which walks through a tree, 1.2 in place of 1.85.
+
+**What we saw besides:** `parsing` swings between 262 and 764 microseconds with nothing but the place of its loop in memory, before and after this. The processor that we measure on, a Core i9-9900K, is one of those on which a jump across a line of 32 bytes is slow. A small difference in such a loop says nothing there.

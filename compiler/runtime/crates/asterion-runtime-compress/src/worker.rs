@@ -5,16 +5,13 @@ use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
+use asterion_abi::Native;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{bytes, text};
 
 use crate::decoding::{Decoder, Encoding};
 use crate::encoding::{Encoder, Level};
-
-/// The first word of such a value, which no other value of the runtime library has.
-const WORKER: u64 = 202;
 
 /// The most bytes that a decoder gives at once.
 const MOST: usize = 64 * 1024;
@@ -120,19 +117,8 @@ pub fn start(name: u64, packs: u64, level: u64) -> u64 {
         };
         Work::Pack(Encoder::new(encoding, level))
     };
-    let object = objects::allocate(40);
-    memory::write(object, COUNT, 1);
-    let shape = Shape {
-        kind: Kind::Native,
-        tag: 0,
-        fields: 2,
-    };
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, 0);
-    memory::write(object, objects::field_offset(0), WORKER);
     let held = memory::arc_word(Arc::new(Mutex::new(work)));
-    memory::write(object, objects::field_offset(1), held);
-    object
+    objects::native(Native::Packer, &[held])
 }
 
 /// The work that a value of the program stands for.
@@ -236,7 +222,7 @@ pub fn crc32(before: u64, part: u64) -> u64 {
 /// Lets go of a value whose last reference went. It is `false` for another value.
 #[must_use]
 pub fn freed(object: u64) -> bool {
-    if objects::field(object, 0) != WORKER {
+    if objects::field(object, 0) != Native::Packer.code() {
         return false;
     }
     drop(memory::arc_take::<Mutex<Work>>(objects::field(object, 1)));

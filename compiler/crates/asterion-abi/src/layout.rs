@@ -38,6 +38,11 @@ pub const FIELDS: i32 = 24;
 /// program has the array.
 pub const ELEMENTS: i32 = 24;
 
+/// In a word that says of several types whether their values are objects, bit `i` is that of type `i`, and the bit this
+/// many places above it says whether something in its values is closed as soon as nobody has them any more, such as a
+/// file (decision 0121). So one word can have this many types.
+pub const CLOSES: u32 = 32;
+
 /// Where the elements of a new array start, which are behind the address in the same object.
 pub const OWN_ELEMENTS: i32 = 32;
 

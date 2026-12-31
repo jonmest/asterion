@@ -180,6 +180,7 @@ Every technical word we use, sorted by where you meet it.
 | **Stub** (of gRPC) | The code that makes a call to another program look like a call of a function, which `asterion proto` writes with `std/net/grpc/stubs` |
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
+| **LLVM libc** | The C library of LLVM. A native program has its functions that copy, fill, and compare memory, and everything else of musl |
 | **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
 | **Values over time**, **feed**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Feed[T]` of `std/net/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
@@ -237,7 +238,7 @@ Every technical word we use, sorted by where you meet it.
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: machine code, which `asterion.toml` calls `native`, or JavaScript for the `browser` |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
-| **Stop signal** | The second of the two words that a function of machine code gives back: zero for a normal result, or the mark of what stopped its code, such as a failure, a handler, or a panic inside `catch_panic` or a request |
+| **Stop signal** | The second word that a function of machine code gives back, after its value: zero for a normal result, or the mark of what stopped its code, such as a failure, a handler, or a panic inside `catch_panic` or a request |
 | **`Dup`, `Drop`** | The two steps of a reference count in MIR: `Dup` says that one more owner holds a value, and `Drop` says that one owner lets go of it |
 | **Runtime** | The JavaScript that the compiler adds to a program, such as the checks of arithmetic and the handlers of system effects. A program gets only the parts of it that it uses. On machine code, the **runtime library**: Rust code built once by us for each kind of machine and joined to every program |
 | **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |
