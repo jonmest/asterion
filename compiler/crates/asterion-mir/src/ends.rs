@@ -16,6 +16,9 @@ use crate::blocks;
 use crate::tree::{Block, FunctionId, LabelId, Program, Statement};
 use crate::values::Value;
 
+/// What a `match` panics with after its last arm. No program comes there, because Core has an arm for every value.
+pub const NO_ARM_FITS: &str = "no arm of a match fits";
+
 /// The functions of a program that never return.
 #[derive(Debug, Clone, Default)]
 pub struct Ends {
@@ -80,6 +83,7 @@ impl Ends {
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
@@ -160,6 +164,7 @@ impl Reach<'_> {
             | Statement::Set(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::Further(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => true,
         }

@@ -91,6 +91,11 @@ impl Uses {
                 self.change(*signal, |found| found.reads += 1);
             }
             Statement::SetGlobal(_, value) | Statement::Return(value) => self.hand_over(*value),
+            Statement::Further(values) => {
+                for value in values {
+                    self.hand_over(*value);
+                }
+            }
             Statement::SetField { object, value, .. } => {
                 self.change(*object, |found| found.reads += 1);
                 self.hand_over(*value);

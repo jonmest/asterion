@@ -5,11 +5,11 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::{handlers, text};
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
-    objects::allocate(bytes)
+    objects::allocate_here(bytes)
 }
 
 pub(crate) extern "C" fn ast_release(object: u64) {
-    objects::release(object);
+    objects::release_here(object);
 }
 
 pub(crate) extern "C" fn ast_retain(object: u64) {

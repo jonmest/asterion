@@ -268,7 +268,7 @@ impl RuntimeFunction {
     pub fn runs(self) -> Runs {
         match self.first() {
             First::Changed | First::Taken => Runs::Nothing,
-            First::Borrowed if self.is_lookup() => Runs::Nothing,
+            First::Borrowed if self.is_lookup() || self == Self::ArrayWithRoom => Runs::Nothing,
             First::Borrowed | First::Stop => Runs::Program,
         }
     }
@@ -336,9 +336,11 @@ mod tests {
         "end",
         "errors",
         "fiber",
+        "fifth",
         "file",
         "fill",
         "first",
+        "fourth",
         "from",
         "group",
         "handler",
@@ -433,6 +435,7 @@ mod tests {
         "settings",
         "signal",
         "signature",
+        "sixth",
         "size",
         "start",
         "status",

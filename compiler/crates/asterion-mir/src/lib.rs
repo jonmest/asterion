@@ -24,5 +24,5 @@ pub use tree::{
 };
 pub use values::{
     BitOperator, Compared, Comparison, CountOperator, FloatOperator, Operator, Taken, TypeBit,
-    Value,
+    Unfit, Value,
 };

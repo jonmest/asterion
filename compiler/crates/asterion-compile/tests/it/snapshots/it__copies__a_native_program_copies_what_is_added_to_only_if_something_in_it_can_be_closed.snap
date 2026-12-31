@@ -2,27 +2,27 @@
 source: crates/asterion-compile/tests/it/copies.rs
 expression: "warnings_for(&[PackageTarget::Native], text)"
 ---
-main.ast:13 warning[EXP-07] each step of this loop copies `open`, because the array is given away in each round, so the next change has to copy it, and a value of the type `File` in it is closed as soon as nobody uses it
-  main.ast:14: the array is given away here
+main.ast:13 warning[EXP-07] each step of this loop copies `open`, because the whole array is used in each round, so the next change has to copy it, and a value of the type `File` in it is closed as soon as nobody uses it
+  main.ast:14: the whole array is used here
   main.ast:12: the loop repeats the change
-  note: give the array away after the loop, or keep a `List`
-main.ast:23 warning[EXP-07] each step of this loop copies `open`, because the array is given away in each round, so the next change has to copy it, and a value of the type `File` in it is closed as soon as nobody uses it
-  main.ast:24: the array is given away here
+  note: use the whole array only after the loop, or keep a `List`
+main.ast:23 warning[EXP-07] each step of this loop copies `open`, because the whole array is used in each round, so the next change has to copy it, and a value of the type `File` in it is closed as soon as nobody uses it
+  main.ast:24: the whole array is used here
   main.ast:22: the loop repeats the change
-  note: give the array away after the loop, or keep a `List`
-main.ast:33 warning[EXP-07] each step of this loop copies `open`, because the array is given away in each round, so the next change has to copy it, and a value of the type `Task` in it is closed as soon as nobody uses it
-  main.ast:34: the array is given away here
+  note: use the whole array only after the loop, or keep a `List`
+main.ast:33 warning[EXP-07] each step of this loop copies `open`, because the whole array is used in each round, so the next change has to copy it, and a value of the type `Task` in it is closed as soon as nobody uses it
+  main.ast:34: the whole array is used here
   main.ast:32: the loop repeats the change
-  note: give the array away after the loop, or keep a `List`
-main.ast:43 warning[EXP-07] each step of this loop copies `open`, because the array is given away in each round, so the next change has to copy it, and a function in it can use a file, which is closed as soon as nobody uses it
-  main.ast:44: the array is given away here
+  note: use the whole array only after the loop, or keep a `List`
+main.ast:43 warning[EXP-07] each step of this loop copies `open`, because the whole array is used in each round, so the next change has to copy it, and a function in it can use a file, which is closed as soon as nobody uses it
+  main.ast:44: the whole array is used here
   main.ast:42: the loop repeats the change
-  note: give the array away after the loop, or keep a `List`
-main.ast:53 warning[EXP-07] each step of this loop copies `open`, because the array is given away in each round, so the next change has to copy it, and a value of the type `T` in it can be a file, which is closed as soon as nobody uses it
-  main.ast:54: the array is given away here
+  note: use the whole array only after the loop, or keep a `List`
+main.ast:53 warning[EXP-07] each step of this loop copies `open`, because the whole array is used in each round, so the next change has to copy it, and a value of the type `T` in it can be a file, which is closed as soon as nobody uses it
+  main.ast:54: the whole array is used here
   main.ast:52: the loop repeats the change
-  note: give the array away after the loop, or keep a `List`
-main.ast:85 warning[EXP-07] each step of this loop copies `some`, because the array is given away in each round, so the next change has to copy it
-  main.ast:86: the array is given away here
+  note: use the whole array only after the loop, or keep a `List`
+main.ast:85 warning[EXP-07] each step of this loop copies `some`, because the whole array is used in each round, so the next change has to copy it
+  main.ast:86: the whole array is used here
   main.ast:84: the loop repeats the change
-  note: give the array away after the loop, or keep a `List`
+  note: use the whole array only after the loop, or keep a `List`

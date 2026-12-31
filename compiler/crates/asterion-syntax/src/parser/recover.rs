@@ -21,11 +21,11 @@ const CLOSING: TokenSet = TokenSet::new(&[
 ]);
 
 /// About an assignment in a larger expression (GRM-10).
-pub(crate) const NO_VALUE: &str = "an assignment is a statement of its own and has no value";
+pub(crate) const NO_VALUE: &str = "an assignment has no value: write it on a line of its own";
 
 /// What is said about `=>` in a block, as in `each(items) { item => ... }`.
-const NO_ARM: &str = "`=>` stands only after the pattern of an arm of a `match`; a function with a \
-                      parameter is written `fn(item) { ... }`";
+const NO_ARM: &str = "`=>` is only for the arms of a `match` and the clauses of a `handle`; a \
+                      function with a parameter is written `fn(item) { ... }`";
 
 impl Parser<'_> {
     /// Whether the current token starts a line with a declaration. Unfinished code before it

@@ -20,15 +20,18 @@ fn a_mistake_is_told_with_its_line() {
             "a.proto:4: expected `;`, found `}`",
         ),
         ("message A { B b = 1; }", "a.proto:2: there is no type `B`"),
-        ("message A {} message A {}", "a.proto:2: `A` is there twice"),
+        (
+            "message A {} message A {}",
+            "a.proto:2: `A` is declared twice",
+        ),
         (
             "message A { int32 a = 1; int32 b = 1; }",
-            "a.proto:2: `b = 1` is there twice",
+            "a.proto:2: `b = 1` is declared twice",
         ),
         (
             "message A { int32 a = 19500; }",
-            "a.proto:2: a field cannot have the number 19500: they go from 1 to 536870911, without \
-             19000 to 19999",
+            "a.proto:2: a field cannot have the number 19500: use one from 1 to 536870911, but not \
+             from 19000 to 19999",
         ),
         (
             "message A { map<double, A> a = 1; }",
@@ -49,7 +52,7 @@ fn a_mistake_is_told_with_its_line() {
         ),
         (
             "import \"c.proto\";\nmessage A { c.C c = 1; }",
-            "a.proto:2: there is no file `c.proto` to import",
+            "a.proto:2: this imports the file `c.proto`, which does not exist",
         ),
         ("message A { \"", "a.proto:2: a text cannot be read"),
         (
@@ -88,7 +91,7 @@ fn text_that_is_no_file_is_never_a_crash() {
         drop(problem(&text));
     }
     let deep = "message A { ".repeat(5000);
-    assert!(problem(&deep).ends_with("too many things are inside of each other"));
+    assert!(problem(&deep).ends_with("the messages in this file are nested too deeply"));
     let deep = format!("option a = {}", "{ a ".repeat(5000));
-    assert!(problem(&deep).ends_with("too many things are inside of each other"));
+    assert!(problem(&deep).ends_with("the messages in this file are nested too deeply"));
 }

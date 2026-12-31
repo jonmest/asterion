@@ -250,6 +250,7 @@ fn start(context: &mut Context<'_>) -> Lowered<FunctionId> {
             convention: Convention::Entry,
             parameters: Vec::new(),
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals,
             body: Block(statements),
         },

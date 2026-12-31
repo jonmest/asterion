@@ -3,7 +3,7 @@
 use asterion_abi::{First, PlaceStep, Returns, Runs, RuntimeFunction};
 
 use crate::tree::LocalId;
-use crate::values::{BitOperator, Value};
+use crate::values::{BitOperator, Unfit, Value};
 
 /// The operands that a value takes over.
 #[must_use]
@@ -36,6 +36,7 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::Field(..)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
@@ -131,7 +132,9 @@ pub fn is_pure(value: &Value) -> bool {
         | Value::Token(_) => true,
         Value::Bits { .. } => !gives_signal(value),
         Value::Runtime(..) => is_lookup(value),
-        Value::Arithmetic { .. }
+        // Who does not take a further word would lose its reference.
+        Value::Further(..)
+        | Value::Arithmetic { .. }
         | Value::Negate { .. }
         | Value::Call(..)
         | Value::CallClosure(..) => false,
@@ -168,12 +171,29 @@ pub fn gives_signal(value: &Value) -> bool {
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
         | Value::Types(_)
         | Value::Token(_) => false,
     }
+}
+
+/// Whether a value is a calculation that says nothing if its result does not fit, and only gives a stop signal, whose
+/// value is no object.
+#[must_use]
+pub fn stops_quietly(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Arithmetic {
+            unfit: Unfit::Stops,
+            ..
+        } | Value::Negate {
+            unfit: Unfit::Stops,
+            ..
+        }
+    ) && gives_signal(value)
 }
 
 /// The local that a value is read from: a part of its object, or the object itself. The value needs no count for as long
@@ -214,6 +234,7 @@ pub fn is_borrowed(value: &Value) -> bool {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Types(_)
@@ -251,6 +272,7 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
@@ -333,6 +355,7 @@ pub fn runs_code(value: &Value) -> bool {
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)

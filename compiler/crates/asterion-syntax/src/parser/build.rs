@@ -118,7 +118,10 @@ impl Builder<'_> {
                     .first()
                     .map(|token| token.range)
                     .unwrap_or_default();
-                let message = format!("code is nested more than {MAX_DEPTH} levels deep");
+                let message = format!(
+                    "code is nested more than {MAX_DEPTH} levels deep; move the inner part into a \
+                     function of its own"
+                );
                 self.errors
                     .push(SyntaxError::new(SpecRule::ARC_20, range, message));
             }

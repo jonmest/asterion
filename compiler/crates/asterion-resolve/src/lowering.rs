@@ -185,8 +185,8 @@ impl<'program> Lowering<'program> {
         token: &SyntaxToken,
     ) -> ErrorReported {
         let note = format!(
-            "without a `|` this makes `{alias}` another name for an existing type; a type with \
-             one variant is written `type {alias} = | {token}`"
+            "without a `|`, `{alias}` is another name for a type, and there is no type `{token}`; \
+             a type with one variant is written `type {alias} = | {token}`"
         );
         self.unknown_with(token, "type", &[], Some(note))
     }
@@ -362,7 +362,11 @@ impl<'program> Lowering<'program> {
         name: &SyntaxToken,
     ) -> Result<&'program Item, ErrorReported> {
         let file = self.module(module)?;
-        let missing = format!("`{}` does not declare `{}`", module.text(), name.text());
+        let missing = format!(
+            "the module `{}` has nothing called `{}`",
+            module.text(),
+            name.text()
+        );
         self.item_of_module(file, name, &missing, &[])
     }
 
@@ -396,7 +400,8 @@ impl<'program> Lowering<'program> {
                     message,
                 );
                 let first = self.place(self.node(first.clone()));
-                self.diagnostics.error(report.label(first, "the first one"));
+                self.diagnostics
+                    .error(report.label(first, "the first one is here"));
             } else {
                 seen.push(token);
             }

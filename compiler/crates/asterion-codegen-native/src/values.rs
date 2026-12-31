@@ -29,13 +29,13 @@ impl Translator<'_, '_> {
                 number,
                 left,
                 right,
-                place,
-            } => self.arithmetic(*operator, *number, Operands::of(*left, *right), *place),
+                unfit,
+            } => self.arithmetic(*operator, *number, Operands::of(*left, *right), *unfit),
             MirValue::Negate {
                 number,
                 operand,
-                place,
-            } => self.negate(*number, *operand, *place),
+                unfit,
+            } => self.negate(*number, *operand, *unfit),
             MirValue::Compare {
                 operator,
                 compared,
@@ -61,6 +61,7 @@ impl Translator<'_, '_> {
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
             MirValue::Closure(function, captured) => self.new_closure(*function, captured),
             MirValue::Array(elements) => self.new_array(local, elements),
+            MirValue::Further(call, position) => self.further_word(*call, *position),
             MirValue::Field(object, field) => self.field(local, *object, *field),
             MirValue::Tag(object) => {
                 let shape = self.load(*object, SHAPE)?;
@@ -243,14 +244,27 @@ impl Translator<'_, '_> {
 
     /// The value that a call gave back. Its stop signal is kept for a `Stopped` after it.
     fn results(&mut self, local: LocalId, call: Inst) -> Made<Value> {
-        let &[value, signal] = self.builder.inst_results(call) else {
+        let [value, signal, further @ ..] = self.builder.inst_results(call) else {
             return Err(Problem::Broken("a call without a value and a signal"));
         };
+        let (value, signal, further) = (*value, *signal, further.to_vec());
+        if !further.is_empty() {
+            self.further.insert(local, further);
+        }
         self.last_call = Some(LastCall {
             local,
             given: Given::Pair { value, signal },
         });
         Ok(value)
+    }
+
+    /// A further word that a call gave back.
+    fn further_word(&self, call: LocalId, position: u32) -> Made<Value> {
+        let position = usize::try_from(position).ok();
+        let words = self.further.get(&call);
+        let word = words.zip(position).and_then(|(words, at)| words.get(at));
+        word.copied()
+            .ok_or(Problem::Broken("a further word that no call gave"))
     }
 
     /// Calls a function of the runtime library that gives back a value and a stop signal.

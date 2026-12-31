@@ -20,5 +20,5 @@ fn f() -> View { 5 }
 => main:6 error[TYP-40] `View.Open`: `View` has no variant called `Open`
 => main:7 error[TYP-40] `Number.Open`: `i32` has no variant called `Open`
 => main:8 error[TYP-40] `Status.Shut`: `Status` has no variant called `Shut` (it has `Closed`, `Open`)
-=> main:9 error[TYP-10] `Open`: a variant is not a type; write the type it belongs to
+=> main:9 error[TYP-10] `Open`: a variant is not a type; write the type that has this variant
 => main:10 error[TYP-15] `5`: this should be `View`, but is `i32` [line 10: the type of the result]

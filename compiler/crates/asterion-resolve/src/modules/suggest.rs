@@ -37,18 +37,20 @@ const FOREIGN: &[(&str, &str)] = &[
     ),
     (
         "len",
-        "how many elements there are is `items.len()`, and `text.char_len()` counts characters",
+        "write `items.len()` for the number of elements, and `text.char_len()` for the number of \
+         characters",
     ),
     ("parseInt", READ),
     ("parseFloat", READ),
-    ("str", "the text of a value is `\"${value}\"`"),
+    ("str", "to make a text of a value, write `\"${value}\"`"),
     (
         "loop",
         "a loop without an end is written `while true { ... }`",
     ),
     (
         "this",
-        "a value that a function works on is one of its parameters",
+        "there is no `this`: a value that a function works on is one of its parameters, as in `fn \
+         area(square: Square) -> i32`",
     ),
     ("Int", WHOLE),
     ("Integer", WHOLE),
@@ -63,7 +65,7 @@ const FOREIGN: &[(&str, &str)] = &[
     ("Boolean", "the type of `true` and `false` is `Bool`"),
     ("Str", "text has the type `String`"),
     ("Text", "text has the type `String`"),
-    ("Void", "the type of nothing is `Unit`"),
+    ("Void", "the type of a function without a result is `Unit`"),
     ("Vec", ARRAY),
 ];
 
@@ -78,7 +80,7 @@ const READ: &str = "a number is read with `i32.parse(text)` or `f64.parse(text)`
 const EQUAL: &str = "a test compares with `assert(a == b)`, and shows both sides if they differ";
 const WHOLE: &str = "whole numbers have types such as `i32`, or `i64` for large ones";
 const FRACTION: &str = "numbers with a fraction have the type `f64`";
-const ARRAY: &str = "values in a row have the type `Array`, as in `Array[i32]`";
+const ARRAY: &str = "a list of values has the type `Array`, as in `Array[i32]`";
 
 /// What to write instead of a name that another language has.
 pub(crate) fn foreign(written: &str) -> Option<&'static str> {
@@ -105,7 +107,7 @@ pub(crate) fn in_its_own_let(token: &SyntaxToken) -> Option<String> {
                  function, with a parameter for each variable that it uses"
             )
         } else {
-            format!("`{name}` is there only after its `let`")
+            format!("`{name}` can be used only after the `let` that declares it")
         });
     }
     None

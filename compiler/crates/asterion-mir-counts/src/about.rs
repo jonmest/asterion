@@ -100,6 +100,7 @@ impl About {
                 Statement::Declare(_)
                 | Statement::Set(..)
                 | Statement::SetGlobal(..)
+                | Statement::Further(_)
                 | Statement::If { .. }
                 | Statement::Switch { .. }
                 | Statement::Loop(..)
@@ -259,6 +260,7 @@ pub(crate) fn taken_by(statement: &Statement) -> Vec<LocalId> {
         | Statement::Return(value)
         | Statement::Unwind { value, .. }
         | Statement::Panic(value, _) => vec![*value],
+        Statement::Further(values) => values.clone(),
         Statement::Declare(_)
         | Statement::If { .. }
         | Statement::Switch { .. }

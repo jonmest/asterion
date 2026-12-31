@@ -310,22 +310,7 @@ impl Checker<'_, '_> {
     fn demand(&mut self, Demand { ability, ty, id }: Demand) -> Result<(), TyId> {
         let missing = self.missing_arithmetic(ability, ty);
         let content = self.unifier.get(ty);
-        let is_supported = match content {
-            Ty::Named(..) | Ty::Tuple(_) | Ty::Array(_) if missing.is_some() => false,
-            // Whether a type of the program implements the trait is checked later.
-            Ty::Error(_)
-            | Ty::Primitive(Primitive::Never)
-            | Ty::Named(..)
-            | Ty::Param(_)
-            | Ty::Associated(_)
-            | Ty::Tuple(_)
-            | Ty::Array(_) => true,
-            Ty::Primitive(primitive) => ability.is_supported_by(*primitive),
-            Ty::Function(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Shared(_) | Ty::Variable(_) => {
-                false
-            }
-        };
-        if is_supported {
+        if is_possible(ability, content, missing) {
             return Ok(());
         }
         let name = self.writer().text(ty);
@@ -348,7 +333,16 @@ impl Checker<'_, '_> {
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
         let adds = ability == Ability::Arithmetic(TraitFunction::new("Add", "add"));
         let mut report = Report::new(rule, self.place(self.node(id)), message);
-        let implement = missing.map(|name| format!("the type would have to implement `{name}`"));
+        let is_named = matches!(content, Ty::Named(..));
+        let implement = missing.map(|of| {
+            if is_named {
+                format!(
+                    "`{name}` does not implement `{of}`: write `impl {of} for {name}` to allow it"
+                )
+            } else {
+                format!("only numbers and types that implement `{of}` can do that")
+            }
+        });
         let wrapped = implement.as_ref().and_then(|_| self.advice_for_wrapped(ty));
         let advice = wrapped.or_else(|| self.instead_of_operator(ability, ty));
         if let Some(advice) = advice.or(implement) {
@@ -367,6 +361,24 @@ impl Checker<'_, '_> {
 
         let error = self.report(report);
         Err(self.poison(error))
+    }
+}
+
+/// Whether values of the type `content` have the ability, where `missing` is the trait of the ability
+/// that the type does not implement.
+fn is_possible(ability: Ability, content: &Ty, missing: Option<&str>) -> bool {
+    match content {
+        Ty::Named(..) | Ty::Tuple(_) | Ty::Array(_) if missing.is_some() => false,
+        // Whether a type of the program implements the trait is checked later.
+        Ty::Error(_)
+        | Ty::Primitive(Primitive::Never)
+        | Ty::Named(..)
+        | Ty::Param(_)
+        | Ty::Associated(_)
+        | Ty::Tuple(_)
+        | Ty::Array(_) => true,
+        Ty::Primitive(primitive) => ability.is_supported_by(*primitive),
+        Ty::Function(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Shared(_) | Ty::Variable(_) => false,
     }
 }
 

@@ -124,6 +124,7 @@ impl Analysis {
             | Statement::Unwind { .. }
             | Statement::Panic(..) => return Flow::Stops,
             Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::SetField { .. }
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
@@ -289,30 +290,29 @@ impl Analysis {
         if only_leaves(then) {
             return;
         }
-        let mut given = BTreeSet::new();
-        given.insert(value);
-        given.insert(signal);
-        if let Some(call) = call {
-            given.insert(call);
-            self.safety.clear(call);
-        }
-        let mut changed = assigned_in(then);
-        changed.extend(given.iter().copied());
+        let mut given = BTreeSet::from([value, signal]);
+        given.extend(call);
         let before = self.facts.clone();
-        let mut entry = before.clone();
-        entry.forget(&given);
-        let saved = mem::replace(&mut self.facts, entry);
-        let _flow = self.block(then);
+        self.facts.forget(&given);
+        let flow = self.block(then);
         let next = self.facts.next;
         self.facts = before;
         self.facts.ensure_next(next);
+        if flow == Flow::Stops {
+            // A `break` out of the block: here, too, the code goes on only if nothing stopped.
+            return;
+        }
+        if let Some(call) = call {
+            self.safety.clear(call);
+        }
+        let mut changed = assigned_in(then);
+        changed.extend(given);
         for array in &changed_arrays_in(then) {
             if let Some(key) = self.facts.key_of(*array) {
                 self.facts.changed_array(key);
             }
         }
         self.facts.forget(&changed);
-        drop(saved);
     }
 
     fn let_value(&mut self, local: LocalId, value: &Value) {
@@ -331,9 +331,7 @@ impl Analysis {
             }
             Value::Arithmetic { .. } => self.arithmetic(local, value),
             Value::Negate {
-                number,
-                operand,
-                place: _,
+                number, operand, ..
             } => self.negate(local, *number, *operand),
             Value::Compare { .. } => self.compare(local, value),
             Value::Not(operand) => {
@@ -368,6 +366,7 @@ impl Analysis {
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Element(..)
             | Value::Types(_)
@@ -434,7 +433,7 @@ mod tests {
     use asterion_abi::{NumberType, RuntimeFunction};
     use asterion_mir::{
         BitOperator, Block, Class, Compared, Comparison, Convention, Function, Local, LocalId,
-        Operator, Statement, Value,
+        Operator, Statement, Unfit, Value,
     };
     use asterion_mir::{Holds, Taken};
 
@@ -470,6 +469,7 @@ mod tests {
             convention: Convention::Code,
             parameters: Vec::new(),
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals: (0..locals)
                 .map(|position| local(&format!("l{position}")))
                 .collect(),
@@ -483,7 +483,7 @@ mod tests {
             number,
             left,
             right,
-            place: None,
+            unfit: Unfit::Panics(None),
         }
     }
 
@@ -515,6 +515,7 @@ mod tests {
             convention: Convention::Code,
             parameters: Vec::new(),
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals,
             body: Block(statements),
         };
@@ -795,7 +796,7 @@ mod tests {
                         Value::Negate {
                             number: NumberType::I32,
                             operand: LocalId(0),
-                            place: None,
+                            unfit: Unfit::Panics(None),
                         },
                     )]),
                     otherwise: Block::default(),
@@ -1295,5 +1296,43 @@ mod tests {
         let safety = analyze(&function);
         assert!(safety.of(LocalId(3)).overflow_safe());
         assert!(!safety.of(LocalId(4)).overflow_safe());
+    }
+
+    // [TYP-43]
+    #[test]
+    fn a_stop_that_leaves_the_block_changes_nothing_for_the_code_after_it() {
+        let label = asterion_mir::LabelId(0);
+        let again = |local: u32| {
+            arithmetic(
+                Operator::Remainder,
+                NumberType::I64,
+                LocalId(0),
+                LocalId(local),
+            )
+        };
+        let function = function(
+            8,
+            vec![
+                Statement::Let(LocalId(2), Value::Number(2)),
+                Statement::Labeled(
+                    label,
+                    Block(vec![
+                        Statement::Let(LocalId(3), again(2)),
+                        Statement::Stopped {
+                            value: LocalId(4),
+                            signal: LocalId(5),
+                            then: Block(vec![Statement::Break(label)]),
+                        },
+                        Statement::Let(LocalId(6), again(2)),
+                        Statement::Let(LocalId(7), again(1)),
+                    ]),
+                ),
+            ],
+        );
+        let safety = analyze(&function);
+        // The value itself is known to be right where the code goes on.
+        assert!(safety.of(LocalId(3)).divisor_nonzero());
+        assert!(safety.of(LocalId(6)).divisor_nonzero());
+        assert!(!safety.of(LocalId(7)).divisor_nonzero());
     }
 }

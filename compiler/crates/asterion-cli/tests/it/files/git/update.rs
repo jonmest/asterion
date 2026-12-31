@@ -90,7 +90,7 @@ fn a_function_that_a_new_version_brings_never_takes_the_place_of_one_of_a_trait(
     );
     let problem = world.problem();
     for part in [
-        "error[EXP-39]: `Order` has a function `total` itself, and so has the trait `Priced`\n",
+        "error[EXP-39]: both the type `Order` and the trait `Priced` have a function `total`\n",
         "shop/src/main.ast:7:24\n",
         "for that of the type, write `Order.total(value)`\n",
         "for that of the trait, write `Priced.total(value)`\n",

@@ -99,17 +99,16 @@ impl Checker<'_, '_> {
             }
         };
         let message = format!(
-            "the code under this `handle` uses `{variable}`{}, and a clause of the `handle` uses \
-             it{}; the code can run tasks, and the clause can run for one of them at the same \
-             time",
+            "the code in this `handle` uses `{variable}`{}, and so does a clause of the \
+             `handle`{}; with tasks, both could run at the same time",
             through(shared.in_handled),
             through(shared.in_clause),
         );
         let in_handled = self.place(self.node(shared.in_handled.at));
         let in_clause = self.place(self.node(shared.in_clause.at));
         let note = format!(
-            "use `{variable}` after the `handle` or in its `return` clause, when the tasks have \
-             ended; to read it earlier, give the effect an operation whose clause gives its value"
+            "use `{variable}` only after the `handle`, or in its `return` clause; to read it \
+             earlier, add an operation to the effect that gives its value"
         );
         let report = Report::new(SpecRule::EFF_33, in_handled, message)
             .label(in_clause, "the clause uses it here")

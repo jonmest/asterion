@@ -6,15 +6,18 @@
 //! gets its other fields from the old one. A record that is made only to take the array out of it is never filled: the
 //! simplifier keeps the fields of a variable apart where it can, and nobody but the step sees such a record.
 //!
-//! One thing is not proven here. The step can check a position again, and only the pass of Core that planned it knows
-//! that this check cannot fail (`asterion-core/src/in_place`).
+//! A step can have branches in between, such as a `match` that gives another field its value. The same holds for each
+//! statement in them, and none may leave a block that began before the place was emptied.
+//!
+//! Two things are not proven here. The step can check a position again, and only the pass of Core that planned it knows
+//! that this check cannot fail (`asterion-core/src/in_place`). And no program comes to the panic after the last arm of a
+//! `match`. Every other panic is a mistake.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::slice::Iter;
 
-use asterion_mir::blocks;
-use asterion_mir::ownership;
-use asterion_mir::{Block, LocalId, PlaceStep, Statement, Value};
+use asterion_mir::{Block, LabelId, LocalId, PlaceStep, Statement, Static, StaticId, Value};
+use asterion_mir::{blocks, ends, ownership};
 
 use crate::check::Reporter;
 use crate::mistake::{Place, Rule, What};
@@ -25,6 +28,7 @@ pub(crate) fn check(reporter: &mut Reporter<'_>) {
     let mut walk = Walk {
         reporter,
         numbers: BTreeMap::new(),
+        never_shown: BTreeSet::new(),
         made: BTreeSet::new(),
         named: BTreeSet::new(),
         next: 0,
@@ -37,6 +41,8 @@ struct Walk<'reporter, 'program> {
     reporter: &'reporter mut Reporter<'program>,
     /// The locals that are a number. Each gets it only once.
     numbers: BTreeMap<LocalId, u64>,
+    /// The locals with the text of a panic that no program comes to.
+    never_shown: BTreeSet<LocalId>,
     /// The locals that hold a new object with fields.
     made: BTreeSet<LocalId>,
     /// The locals that a statement names which does something else than taking an array out of them.
@@ -53,6 +59,11 @@ impl Walk<'_, '_> {
                 if let Value::Number(number) = value {
                     self.numbers.insert(*local, *number);
                 }
+                if let Value::Static(id) = value
+                    && self.is_never_shown(*id)
+                {
+                    self.never_shown.insert(*local);
+                }
                 if let Value::New { .. } = value {
                     self.made.insert(*local);
                 }
@@ -66,6 +77,12 @@ impl Walk<'_, '_> {
                 self.look_ahead(inner);
             }
         }
+    }
+
+    fn is_never_shown(&self, StaticId(id): StaticId) -> bool {
+        let position = usize::try_from(id).ok();
+        let object = position.and_then(|at| self.reporter.program.statics.get(at));
+        matches!(object, Some(Static::Text(text)) if text == ends::NO_ARM_FITS)
     }
 
     /// Whether only the steps that take an array out of it name a new object.
@@ -97,46 +114,74 @@ impl Walk<'_, '_> {
 
     /// Whether the statements after it fill the place in `object` before anybody can see that it is empty.
     fn is_filled(&self, object: LocalId, way: &Way, after: Iter<'_, Statement>) -> bool {
-        // The locals with something on the way, and how many steps of it are behind each.
-        let mut known = BTreeMap::from([(object, 0)]);
+        let mut empty = Empty {
+            object,
+            way,
+            known: BTreeMap::from([(object, 0)]),
+            began: Vec::new(),
+        };
         for statement in after {
-            match statement {
-                Statement::Set(local, _) | Statement::Drop(local) if *local == object => {
-                    return true;
-                }
-                Statement::SetField { object: cell, .. } if *cell == object => return true,
-                Statement::Let(local, value) if is_harmless(value) => {
-                    match self.read(&known, way, value) {
-                        Read::Beside => {}
-                        Read::OnWay(steps) => {
-                            known.insert(*local, steps);
-                        }
-                        Read::Place => return false,
-                    }
-                }
-                Statement::If { .. } if self.only_checks(statement) => {}
-                Statement::Set(_, value) if !known.contains_key(value) => {}
-                // The cell of another variable gets a value. That runs no code.
-                Statement::SetField { object, value, .. }
-                    if !known.contains_key(object) && !known.contains_key(value) => {}
-                Statement::Declare(_) | Statement::Dup(_) | Statement::Drop(_) => {}
-                Statement::Let(..)
-                | Statement::Set(..)
-                | Statement::SetGlobal(..)
-                | Statement::SetField { .. }
-                | Statement::If { .. }
-                | Statement::Switch { .. }
-                | Statement::Loop(..)
-                | Statement::Labeled(..)
-                | Statement::Stopped { .. }
-                | Statement::Break(_)
-                | Statement::Continue(_)
-                | Statement::Return(_)
-                | Statement::Unwind { .. }
-                | Statement::Panic(..) => return false,
+            if fills(statement, object) {
+                return true;
+            }
+            if !self.is_unseen_by(statement, &mut empty) {
+                return false;
             }
         }
         false
+    }
+
+    /// Whether a statement runs no other code, stops nowhere, and does not see the empty place.
+    fn is_unseen_by(&self, statement: &Statement, empty: &mut Empty<'_>) -> bool {
+        match statement {
+            Statement::Let(local, value) => {
+                if !is_harmless(value) {
+                    return false;
+                }
+                match self.read(&empty.known, empty.way, value) {
+                    Read::Beside => true,
+                    Read::OnWay(steps) => {
+                        empty.known.insert(*local, steps);
+                        true
+                    }
+                    Read::Place => false,
+                }
+            }
+            // In a branch, the variable could get its value on one way and not on another one.
+            Statement::Set(local, value) => {
+                *local != empty.object && !empty.known.contains_key(value)
+            }
+            // The cell of another variable gets a value. That runs no code.
+            Statement::SetField { object, value, .. } => {
+                !empty.known.contains_key(object) && !empty.known.contains_key(value)
+            }
+            // One way can let go of the variable, and does not need it any more then.
+            Statement::Declare(_) | Statement::Dup(_) | Statement::Drop(_) => true,
+            Statement::If { .. } | Statement::Switch { .. } => {
+                self.only_checks(statement) || self.are_unseen_in(statement, empty)
+            }
+            Statement::Labeled(label, _) => {
+                empty.began.push(*label);
+                let are_unseen = self.are_unseen_in(statement, empty);
+                empty.began.pop();
+                are_unseen
+            }
+            Statement::Break(label) => empty.began.contains(label),
+            Statement::Panic(message, _) => self.never_shown.contains(message),
+            Statement::SetGlobal(..)
+            | Statement::Loop(..)
+            | Statement::Stopped { .. }
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::Further(_)
+            | Statement::Unwind { .. } => false,
+        }
+    }
+
+    fn are_unseen_in(&self, statement: &Statement, empty: &mut Empty<'_>) -> bool {
+        let inner = blocks::inner_blocks(statement).into_iter();
+        let mut inner = inner.flat_map(|Block(inner)| inner);
+        inner.all(|statement| self.is_unseen_by(statement, empty))
     }
 
     /// Whether an `if` only panics in one branch, and changes nothing but counts in the other.
@@ -171,6 +216,25 @@ impl Walk<'_, '_> {
         }
         read(known, &way.steps, value)
     }
+}
+
+/// Whether a variable gets a new value, or nobody needs its old one any more.
+fn fills(statement: &Statement, object: LocalId) -> bool {
+    matches!(
+        statement,
+        Statement::Set(filled, _) | Statement::Drop(filled) | Statement::SetField { object: filled, .. }
+            if *filled == object
+    )
+}
+
+/// A place without its array.
+struct Empty<'way> {
+    object: LocalId,
+    way: &'way Way,
+    /// The locals with something on the way, and how many steps of it are behind each.
+    known: BTreeMap<LocalId, usize>,
+    /// The blocks around the statement that began after the place was emptied.
+    began: Vec<LabelId>,
 }
 
 /// The way from an object to the place that was emptied.

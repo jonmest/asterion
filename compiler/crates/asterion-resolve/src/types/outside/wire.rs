@@ -167,7 +167,7 @@ impl Lowering<'_> {
             let is_wrong = |own: &String| own.is_empty() || own.contains(char::is_control);
             if own.as_ref().is_some_and(is_wrong) {
                 let message = format!(
-                    "the name of `{}` for the outside is empty or has a character that cannot be \
+                    "the name after `as` for `{}` is empty or has a character that cannot be \
                      shown, such as the end of a line",
                     name.text()
                 );
@@ -189,11 +189,12 @@ impl Lowering<'_> {
                 if is_known || !reported.insert(named.name.text_range()) {
                     continue;
                 }
-                let message = format!("two {what} are called `{outside}` outside");
+                let message = format!("two {what} have the name `{outside}` in JSON and elsewhere");
                 let place = self.place(self.node(named.name.clone()));
                 let report = Report::new(SpecRule::TYP_67, place, message);
                 let first = self.place(self.node(first.name.clone()));
-                self.diagnostics.error(report.label(first, "the first one"));
+                self.diagnostics
+                    .error(report.label(first, "the first one is here"));
             }
         }
     }

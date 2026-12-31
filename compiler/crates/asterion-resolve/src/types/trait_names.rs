@@ -174,7 +174,10 @@ impl Direct {
     }
 
     fn circular(&self) -> Report {
-        let message = format!("`{}` stands for itself, so it names no traits", self.name);
+        let message = format!(
+            "`{}` is declared with itself: write the names of other traits after the `=`",
+            self.name
+        );
         let place = Location::node(self.item, self.node);
         Report::new(SpecRule::TYP_101, place, message)
     }

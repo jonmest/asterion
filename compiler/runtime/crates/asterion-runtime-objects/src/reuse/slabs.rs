@@ -11,7 +11,8 @@ use std::ptr;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, Once, PoisonError};
 
-use crate::dumps;
+use crate::reuse::watched;
+use crate::{checks, dumps, upward};
 
 /// The step between small size classes, which is also the alignment of every block.
 const STEP: usize = 16;
@@ -34,11 +35,21 @@ pub(crate) const LARGEST: usize = (STEP * SMALL) << DOUBLINGS;
 /// The size of the largest small class, as a power of two.
 const SMALL_POWER: u32 = (STEP * SMALL).ilog2();
 
-/// The bytes of a slab, which is aligned to them.
-const SLAB: usize = 256 * 1024;
+/// The bytes of a slab, which is aligned to them. Miri takes long for memory, so it has small ones, in which the
+/// largest classes have no place.
+const SLAB: usize = if cfg!(miri) { 64 } else { 256 } * 1024;
 
 /// The bytes of the region: address space only, until blocks are used.
-const REGION: usize = 64 * 1024 * 1024 * 1024;
+const REGION: usize = if cfg!(miri) {
+    64 * SLAB
+} else {
+    64 * 1024 * 1024 * 1024
+};
+
+/// What a program says that shall check its objects and gets no region.
+const REFUSED: &[u8] = b"error: `ASTERION_CHECK_OBJECTS` is set, but the system does not give this program 64 GiB of \
+    addresses, so it cannot check its own memory\n  note: run `ulimit -v unlimited` first; to limit how much memory it \
+    uses, write `systemd-run --user --scope -p MemoryMax=8G` before the command\n";
 
 /// How many slabs the region has.
 const SLABS: usize = REGION / SLAB;
@@ -63,6 +74,13 @@ pub(crate) fn class_for(bytes: usize) -> Option<usize> {
     let within = (bytes - base).div_ceil(step);
     let doubling = usize::try_from(power.checked_sub(SMALL_POWER)?).ok()?;
     Some(SMALL + doubling * PER_DOUBLING + within - 1)
+}
+
+/// The same for a request that one of the small classes serves.
+#[inline]
+pub(crate) fn small_class_for(bytes: usize) -> Option<usize> {
+    let last = bytes.wrapping_sub(1);
+    (last < STEP * SMALL).then_some(last / STEP)
 }
 
 /// The class that serves a request of `bytes` bytes aligned to `align`, a power of two, if one does:
@@ -127,6 +145,11 @@ fn region() -> Option<*mut u8> {
 fn reserve() -> usize {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        if cfg!(miri) {
+            let base = watched::region(REGION, SLAB).expose_provenance();
+            BASE.store(base, Ordering::Release);
+            return;
+        }
         // SAFETY: a new anonymous private mapping, which touches no memory that exists. Without a
         // reservation of memory, its pages take memory only when they are first written.
         let mapped = unsafe {
@@ -141,6 +164,10 @@ fn reserve() -> usize {
         };
         // The region starts at the first slab boundary inside the mapping.
         let base = if mapped == libc::MAP_FAILED {
+            if checks::is_asked_for() {
+                // The program would run on `malloc` then, and nobody would know that its own allocator is not tested.
+                upward::end(REFUSED);
+            }
             1
         } else {
             dumps::leave_out(mapped.cast(), REGION + SLAB);
@@ -151,11 +178,14 @@ fn reserve() -> usize {
     BASE.load(Ordering::Acquire)
 }
 
-/// The class of a block that `carve` made, or none for any other block.
+/// The class of a block that a slab was cut into, or none for any other block.
+///
+/// Whoever has the address of a block got it after its slab was noted, so the order of memory needs no
+/// care here. Without a region no slab is noted, so its address does not matter then.
+#[inline]
 pub(crate) fn class_of(block: *mut u8) -> Option<usize> {
-    let base = region()?;
-    let offset = block.addr().checked_sub(base.addr())?;
-    let noted = CLASS_OF.get(offset / SLAB)?.load(Ordering::Acquire);
+    let offset = block.addr().wrapping_sub(BASE.load(Ordering::Relaxed));
+    let noted = CLASS_OF.get(offset / SLAB)?.load(Ordering::Relaxed);
     usize::from(noted).checked_sub(1)
 }
 
@@ -234,8 +264,11 @@ pub(crate) fn take_batch(class: usize) -> Option<*mut u8> {
 /// Keeps the rest of the slab of a thread that ends, for the next thread that needs one. If one is
 /// kept already, the rest is left: address space, without memory behind its pages that were not
 /// used.
+///
+/// Most slabs end with some bytes that are too few for a block. Those are no rest: whoever takes one cuts a block from it
+/// without asking again.
 pub(crate) fn give_rest(class: usize, next: *mut u8, end: *mut u8) {
-    if next >= end {
+    if next.addr() + size(class) > end.addr() {
         return;
     }
     shared(class, |shared| {
@@ -263,7 +296,10 @@ pub(crate) fn take_rest(class: usize) -> Option<(*mut u8, *mut u8)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLASSES, LARGEST, aligned_class, batch, class_for, size};
+    use super::{
+        CLASSES, LARGEST, aligned_class, batch, class_for, class_of, size, small_class_for,
+    };
+    use std::ptr;
 
     // [EFF-32]
     #[test]
@@ -273,7 +309,9 @@ mod tests {
             assert!(size(class) >= bytes, "{bytes}");
             assert!(class == 0 || size(class - 1) < bytes, "{bytes}");
             assert_eq!(size(class) % 16, 0);
+            assert_eq!(small_class_for(bytes), (bytes <= 256).then_some(class));
         }
+        assert_eq!(small_class_for(0), None);
         assert_eq!(class_for(LARGEST + 1), None);
         assert_eq!(class_for(LARGEST), Some(CLASSES - 1));
         assert_eq!(
@@ -288,5 +326,15 @@ mod tests {
             }
         }
         assert_eq!(aligned_class(LARGEST, 8192), Some(CLASSES - 1));
+    }
+
+    // [EFF-32]
+    #[test]
+    fn memory_outside_of_the_slabs_has_no_class() {
+        let own = Box::new(0_u64);
+        let own = (&raw const *own).cast_mut().cast::<u8>();
+        for block in [ptr::null_mut(), ptr::dangling_mut(), own] {
+            assert_eq!(class_of(block), None);
+        }
     }
 }

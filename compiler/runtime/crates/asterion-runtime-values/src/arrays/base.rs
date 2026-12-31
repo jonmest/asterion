@@ -39,6 +39,19 @@ pub(crate) fn of_numbers(numbers: impl ExactSizeIterator<Item = u64>) -> u64 {
     array.done()
 }
 
+/// The most elements that an array gets room for before they are there: 128 MiB. A loop that would add more can still
+/// end early.
+const MOST_ROOM: u64 = 1 << 24;
+
+/// An array without elements, and with room for `count` of them.
+#[must_use]
+pub fn empty(count: u64) -> u64 {
+    let room = if count > MOST_ROOM { 0 } else { count };
+    let mut array = Own::new(room, Kind::Numbers);
+    array.set_length(0);
+    array.done()
+}
+
 /// A copy of an array with an element added at the end.
 #[must_use]
 pub fn push(array: u64, item: u64, objects: u64) -> u64 {
@@ -160,6 +173,12 @@ pub fn concat(array: u64, others: u64, objects: u64) -> u64 {
 /// `concat`, which takes the reference to the first array, and changes that itself if that was the only one.
 #[must_use]
 pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
+    if length(array) == 0 && length(others) != 0 {
+        // Values never change, so the result is the other array itself.
+        objects::retain(others);
+        objects::release(array);
+        return others;
+    }
     let kind = kind_for(array, objects.max(u64::from(holds_objects(others))));
     let Some(own) = Own::of(array) else {
         return concat_shared(array, others, kind, objects);
@@ -420,9 +439,14 @@ mod tests {
     use asterion_runtime_objects::{memory, objects};
 
     use super::{
-        concat_owned, elements, new, push, push_owned, slice_owned, take_owned, with_owned,
+        MOST_ROOM, Own, concat_owned, elements, empty, length, new, push, push_owned, slice_owned,
+        take_owned, with_owned,
     };
     use crate::arrays::shift;
+
+    fn room(array: u64) -> u64 {
+        Own::of(array).unwrap().room()
+    }
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
@@ -468,6 +492,48 @@ mod tests {
         assert!(!objects::is_secret(numbers(&[1])));
     }
 
+    // [TYP-60]
+    #[test]
+    fn what_is_added_to_nothing_is_not_copied() {
+        let items = new(&[1, 2], Kind::Numbers);
+        for start in [new(&[], Kind::Numbers), new(&[], Kind::Objects)] {
+            let same = concat_owned(start, items, 0);
+            assert_eq!(same, items);
+            // Somebody else has it too, so what comes next changes only the copy.
+            let longer = push_owned(same, 3, 0);
+            assert_eq!(
+                (elements(items), elements(longer)),
+                (vec![1, 2], vec![1, 2, 3])
+            );
+            objects::release(longer);
+        }
+        assert_eq!(objects::count(items), 1);
+        objects::release(items);
+    }
+
+    /// With `push` and with `concat`, the elements are in the same memory afterwards.
+    // [EXP-07]
+    #[test]
+    fn what_is_added_to_a_shared_array_with_room_shares_the_others() {
+        type Add = fn(u64, u64) -> u64;
+        let open = push_owned(numbers(&[1, 2, 3, 4]), 5, 0);
+        let more = numbers(&[7, 8]);
+        let ways: [Add; 2] = [
+            |array, _| push_owned(array, 6, 0),
+            |array, more| concat_owned(array, more, 0),
+        ];
+        for add in ways {
+            objects::retain(open);
+            let longer = add(open, more);
+            assert_ne!(longer, open);
+            assert_eq!(objects::elements(longer), objects::elements(open));
+            assert_eq!(elements(open), [1, 2, 3, 4, 5]);
+            objects::release(longer);
+        }
+        objects::release(open);
+        objects::release(more);
+    }
+
     // [EXP-07]
     #[test]
     fn an_array_that_only_the_caller_has_changes_in_place() {
@@ -488,6 +554,23 @@ mod tests {
         objects::release(taken);
         assert_eq!(elements(doubled), [1, 9, 1, 9]);
         objects::release(doubled);
+    }
+
+    // [TYP-60]
+    #[test]
+    fn an_array_stays_where_it_is_while_it_has_room_and_a_huge_one_grows() {
+        let array = empty(3);
+        assert_eq!((length(array), room(array)), (0, 3));
+        let full = (1..=3).fold(array, |array, item| push_owned(array, item, 0));
+        assert_eq!((full, elements(full)), (array, vec![1, 2, 3]));
+        let huge = empty(MOST_ROOM + 1);
+        assert_eq!(room(huge), 0);
+        // The number of rounds of a loop that has none.
+        let none = empty(5_u64.wrapping_sub(9));
+        assert_eq!(room(none), 0);
+        for array in [full, huge, none] {
+            objects::release(array);
+        }
     }
 
     // [EXP-07]

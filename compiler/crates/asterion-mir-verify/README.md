@@ -17,7 +17,7 @@ functions, and the mistakes have the order of the program. The parts:
   something that exists, a local gets its value from `Let` or `Declare` at most once, and labels
   are unique and around the `Break` and `Continue` that name them. Once the counts are added to a
   program that calls `catch_panic`, every value that gives a stop signal is checked by a
-  `Stopped`.
+  `Stopped`. A calculation that says nothing if its result does not fit always is.
 - `src/walk.rs`, `src/changes.rs`, and `src/owners.rs`: the checks along the ways through a
   function. The walk keeps what each local holds on all ways that reach a statement, meets the ways
   at `if`, `switch`, labeled blocks, and the start of each round of a loop, and walks a loop again
@@ -39,6 +39,9 @@ functions, and the mistakes have the order of the program. The parts:
   says nothing of a variable that changes, of a field of an ordinary object, and of a type that the code does not know.
   A call and a closure also have as many values as their function takes. Only a debug build of the compiler checks this,
   which is what all tests use, until it was quiet for long enough (decision 0120).
+- `src/rules/words.rs`: checks the further words of functions: each `Return` gives as many as the function says, each call
+  takes every one once and right away, both sides agree on which are objects, and nobody calls such a function without its
+  name.
 - `src/made.rs`: which fields of the objects that a function makes hold objects. A local without
   counts that is read from one needs that object too.
 - `src/rules/emptied.rs`: checks that a place from which `ast_empty_place` took an array has one again before other

@@ -10,6 +10,9 @@ macro_rules! with_collection_functions {
             $($others)*
             /// A new array that the caller fills in. `objects` is one if the elements are objects.
             fn ast_array_new(length, objects) -> Word = ArrayNew;
+            /// A new array without elements that has room for `count`, so that it need not move while a loop adds
+            /// them. The room for a very large number of elements comes as they are added.
+            fn ast_array_with_room(count) -> Word = ArrayWithRoom;
             /// An array with the elements of a list, whose links are the variant at position
             /// `link`. `objects` is one if the elements are objects.
             fn ast_array_from_list(list, link, objects) -> Word = ArrayFromList;

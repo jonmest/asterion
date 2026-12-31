@@ -11,4 +11,6 @@ mod translator;
 
 pub(crate) use self::kinds::Kind;
 pub(crate) use self::locals::type_of;
-pub(crate) use self::translator::{Given, LastCall, RESULTS, Translator, signature, trusted};
+pub(crate) use self::translator::{
+    Given, LastCall, RESULTS, Translator, signature, signature_of, trusted,
+};

@@ -14,13 +14,14 @@ use crate::types::written::{Source, Written};
 /// How deep types are followed that wrap each other.
 const DEPTH: usize = 16;
 
-const HOW_TO_AVOID_TWO_NULLS: &str = "`null` would stand for two values outside, because what is in \
-     this `Option` can be `null` itself; a `Value` has `Null` already, and for everything else, write \
-     a type of your own that says what each of them means";
+const HOW_TO_AVOID_TWO_NULLS: &str = "an `Option` in an `Option` cannot be written, because `None` \
+                                      and `Some(None)` would both be `null`; use `Value`, which \
+                                      has `Null`, or write a type of your own with a variant for \
+                                      each case";
 
-const HOW_TO_KEEP_OTHER_KEYS: &str = "the keys of a map are the names of an object outside, so they \
-     are texts, numbers, or variants that hold nothing; for others, write an `Array` of records that \
-     have the key and the value";
+const HOW_TO_KEEP_OTHER_KEYS: &str = "a map becomes an object in JSON, so its keys can be only \
+                                      texts, numbers, or variants without fields; for other keys, \
+                                      write an `Array` of records with the key and the value";
 
 /// What a derived implementation makes of a type.
 enum Form<'program> {
