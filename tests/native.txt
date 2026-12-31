@@ -290,6 +290,7 @@ programs/PRG_61_routes_that_fail_in_several_ways.ast
 programs/PRG_63_heartbeat.ast
 programs/PRG_20_a_page_and_its_service.ast
 programs/PRG_20_an_api_as_an_effect.ast
+programs/PRG_20_an_api_by_hand.ast
 programs/PRG_20_calls_at_once.ast
 programs/PRG_20_choices_and_maps_in_calls.ast
 programs/PRG_20_derived_and_written_calls_are_the_same.ast
@@ -309,6 +310,7 @@ programs/PRG_21_refused_and_late_calls.ast
 programs/PRG_21_unreadable_responses.ast
 programs/PRG_21_upper_case_operation_reaches_no_handler.ast
 programs/PRG_21_values_a_check_refuses.ast
+programs/PRG_21_what_a_service_answers.ast
 programs/PRG_22_derived_who_calls.ast
 programs/PRG_22_other_sites_and_cookies.ast
 programs/PRG_22_who_calls.ast

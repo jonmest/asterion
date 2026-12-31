@@ -9567,6 +9567,17 @@ fn with_header(request: Request, name: String, value: String) -> Request
 /// The request with one more header, also if it has one with this name already. Panics as `with_header` does.
 fn add_header(request: Request, name: String, value: String) -> Request
 
+/// The header `request-id`, which a page sends with each call, so that a problem that a person reports can be found in the
+/// log. `None` for one that has more than 64 characters or others than letters of English, digits, `-`, and `_`, so that
+/// it can be written into a log as it is.
+fn request_id(request: local Request) -> Option[String]
+
+/// Whether a browser says that a page of another site sent the request. `origins` are sites that count as this one, such as
+/// `https://shop.example.com`. A program that is no browser says nothing, and is not from another site.
+///
+/// Also known as `csrf`, `same_origin`.
+fn is_from_another_site(request: Request, origins: Array[String] = []) -> Bool
+
 /// The path, before the `?`, with its `%` codes as they came.
 ///
 /// Also known as `pathname`.
@@ -9684,6 +9695,10 @@ fn read_text(response: Response) -> String does Fail[HttpError]
 ```ml
 /// The status of the answer, if the failure is about it: `Err(error) if error.status() == Some(404) => None`.
 fn status(error: HttpError) -> Option[u16]
+
+/// What went wrong with a request, as the end of a sentence about the service that was asked. It has no
+/// address, because a person who used a page reads it.
+fn reason(error: HttpError) -> String
 ```
 
 ### Functions of `Cookie`
@@ -10099,6 +10114,12 @@ fn answer[E](
 ///
 /// Also known as `subscribe`, `EventSource`.
 fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventError], E)]
+
+/// The events in the body of an answer, for a request that `listen` does not make, such as one with `Post`:
+/// `events.from_body(client.open(request)?.body)`.
+fn from_body[E](
+  body: Stream[Array[u8], (Http, Fail[HttpError])],
+) -> Stream[Event, (Http, Fail[EventError], E)]
 ```
 
 ## `std/net/http/observed`
@@ -11058,7 +11079,7 @@ pub effect Notes {
 } deriving (Remote)
 
 /// Another version when older callers cannot use the effect any more.
-pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+pub fn api() -> Api { remote.api("/api/notes", version: "1") }
 
 /// What a service does: `http.serve(address, [Notes.route(serving)])?`.
 fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
@@ -11075,17 +11096,9 @@ fn add(text: String) -> u32 does Http, Async, Fail[CallProblem] {
 
 ### The API
 
-```ml
-/// Where a service answers the calls of an API, and the version of the API. Both programs use the
-/// same value, from the package that declares the effect.
-pub type Api = {
-  /// The start of the path of every call, such as `/api/notes`.
-  path: String,
-  /// A text that changes when the effect changes in a way that older callers cannot use.
-  version: String,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
+- `Api`, an opaque type. Where a service answers the calls of an API, and what both programs have to know of it. It stands beside the effect: `let api: Api = remote.api("/api/notes", version: "1", reads: ["list"])`. Traits: `Eq`, `Debug`.
 
+```ml
 /// Why a call gave no result that the caller can use. The failures that an operation declares are
 /// not here: they are part of its result.
 pub type CallProblem =
@@ -11137,9 +11150,54 @@ pub type Versioned[T] = {
 // Traits: Eq, Debug, Encode, Decode
 ```
 
+```ml
+/// An API whose calls have paths below `path`, such as `/api/notes`.
+///
+/// - `version` is a text that changes when the effect changes in a way that older callers cannot use:
+///   `asterion api write` says when.
+/// - `reads` are the operations that only read. They are sent with `GET`, so that anybody can send them
+///   again, and no other operation is ever answered to a link.
+/// - `most_bytes` is how large the arguments of a call may be together.
+fn api(
+  path: String,
+  version: String,
+  reads: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Api
+```
+
 ### Values over time
 
 - `Feed[T]`, an opaque type. What an operation gives that has many values over time, as `fn changes() -> Feed[Change]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes().values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
+
+### What the file that `asterion api write` makes says
+
+- `IncomingCall`, an opaque type. A call that came to the service and may run.
+- `OutgoingCall`, an opaque type. A call before it is sent.
+- `CalledService`, an opaque type. A service that answers the calls of an API.
+- `here: String`, a value. The address of the service that a page came from: `with notes_api.at(remote.here)`.
+
+```ml
+/// `request` as if it came from a page of this service, if it comes from one of `origins`, such as
+/// `https://app.example.com`: `notes_api.answer(remote.allowing(request, origins: [app]))`. Without it, a page of another
+/// site can call only what reads.
+///
+/// Also known as `cors`, `csrf`, `trusted`.
+fn allowing(request: Request, origins: Array[String]) -> Request
+
+/// The answer to `request`, if it is a call of `api` that the service may take: `body` runs the operation of the call and
+/// gives its answer with `reply`. Every other request is refused before `body` runs, with a reason in
+/// `{"problem": ".."}`: one that is no call of `api`, comes from a caller with another version or from a page of another
+/// site, or has more bytes than `api` allows.
+fn answer[E](
+  api: Api,
+  request: Request,
+  body: fn(IncomingCall) -> Response does (Fail[CallProblem], E),
+) -> Response does E
+
+/// The service at `address`, such as `https://notes.example.com`, which answers the calls of `api`.
+fn service(api: Api, address: String) -> CalledService
+```
 
 ### The service
 
@@ -11213,6 +11271,15 @@ fn route[
 ) -> Route[(Http, HttpStream, Async, E)]
 ```
 
+### Functions of `Api`
+
+```ml
+/// What the path of every call begins with, without a `/` at its end.
+fn path(api: Api) -> String
+
+fn version(api: Api) -> String
+```
+
 ### Functions of `CallProblem`
 
 ```ml
@@ -11229,11 +11296,66 @@ fn cause(problem: CallProblem) -> String
 /// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
 fn new[T](values: Stream[T, Async]) -> Feed[T]
 
-/// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of
-/// the first one is a panic, so go on with the stream that `next` gives beside each value. Reading fails with `Unreachable` when the connection breaks,
-/// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
-/// the caller go away.
+/// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of the
+/// first one is a panic. Whoever reads by hand goes on with the stream that `next` gives beside each value. Reading fails
+/// with `Unreachable` when the connection breaks, and with `Unreadable` for a value that the API does not know. When the
+/// loop ends, the service sees the caller go away.
 fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)]
+```
+
+### Functions of `IncomingCall`
+
+```ml
+/// The name of the operation.
+fn operation(call: IncomingCall) -> String
+
+/// The argument `name`. One that is missing is `None` for an `Option`.
+fn argument[T: Decode](call: IncomingCall, name: String) -> T does Fail[CallProblem]
+
+/// The answer with the result of the operation, or that the service cannot give one now.
+fn reply[T: Encode](_call: IncomingCall, result: Result[T, CallProblem]) -> Response
+
+/// The answer with the result of an operation whose result is a `Result`.
+fn reply_result[T: Encode, X: Encode](
+  _call: IncomingCall,
+  result: Result[Result[T, X], CallProblem],
+) -> Response
+
+/// Sends the values of the feed as they come, until it ends or the caller goes away.
+fn reply_feed[T: Encode](
+  call: IncomingCall,
+  result: Result[Feed[T], CallProblem],
+) -> Response does Http, HttpStream, Async
+
+/// The answer to a call of an operation that the service does not have.
+fn unknown(call: IncomingCall) -> Response
+```
+
+### Functions of `CalledService`
+
+```ml
+/// A call of `operation`. Its arguments follow with `argument`, and `send` sends it.
+fn call(service: CalledService, operation: String) -> OutgoingCall
+```
+
+### Functions of `OutgoingCall`
+
+```ml
+/// The call with one more argument.
+fn argument[T: Encode](call: OutgoingCall, name: String, value: T) -> OutgoingCall
+
+/// Sends the call, and gives the result of the operation. The whole answer has 30 seconds and 16 MiB.
+fn send[T: Decode](call: OutgoingCall) -> T does Http, Fail[CallProblem]
+
+/// Sends a call of an operation whose result is a `Result`: what the service says is `Ok` or `Err`, and a call that did
+/// not work is the failure of this function.
+fn send_result[T: Decode, X: Decode](
+  call: OutgoingCall,
+) -> Result[T, X] does Http, Fail[CallProblem]
+
+/// Sends a call of an operation that gives a `Feed`, whose values are read as they come. The service has 30 seconds to
+/// begin, and then has to be heard of every 30 seconds.
+fn send_feed[T: Decode](call: OutgoingCall) -> Feed[T] does Http, Fail[CallProblem]
 ```
 
 ## `std/net/remote/calling`
@@ -11242,10 +11364,10 @@ an API itself, such as a page that keeps its requests as values. Programs use `s
 
 ```ml
 import std/net/http
-import std/net/remote (Api)
+import std/net/remote
 import std/net/remote/calling (Answer)
 
-let api = Api { path: "/api/notes", version: "1" }
+let api = remote.api("/api/notes", version: "1")
 let answer = calling.read(api, Ok(http.json(7))).ok().unwrap_or(Answer.Value(Null))
 assert(calling.value(answer) == Ok(7))
 ```
@@ -11816,6 +11938,12 @@ fn decode_query(text: String) -> Array[(String, String)]
 /// The fields of a record as a query: `None` is left out, and an array is its name several times. Panics for a
 /// value that is no record and no map, and for one with a record in a field, which has no text.
 fn pairs[T: Encode](value: T) -> Array[(String, String)]
+
+/// The text of a URL for a message or a log, with `***` in place of a name and a password before the server. It may be
+/// wrong in other ways, because a message is about one that nobody could read. A password with a `/`, a `?`, or a `#`
+/// that is not written as a `%` code ends the server too early, as in `http://ada:a/b@example.com`, and is left out too.
+/// A line end, or another sign that changes a terminal, is a space, so that a message stays in its line.
+fn without_password(text: String) -> String
 ```
 
 ## `std/observe/inspect`

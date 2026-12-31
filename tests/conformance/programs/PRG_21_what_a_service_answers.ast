@@ -1,0 +1,249 @@
+// What a service answers to a request, and what its caller learns from it, for each status of the table of
+// [PRG-21]. A request that is refused never reaches the code of the service.
+
+import std/encoding (Codec, Decode, Encode, Mistake)
+import std/net/http (Http, Method, Request, Response, Route)
+import std/net/remote (Api, CallProblem)
+
+opaque type Count = i32 deriving (Eq, Debug, Display, Encode, Decode(count))
+
+fn count(number: i32) -> Count does Fail[String] {
+  if number < 1 { Fail.raise("at least one") }
+  Count(number)
+}
+
+type Problem = | Closed deriving (Eq, Debug, Codec(tag: "type"))
+
+effect Shop {
+  fn price(item: String) -> i32 does Fail[CallProblem]
+  fn buy(item: String, count: Count) -> Result[i32, Problem] does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/shop", version: "2", reads: ["price"], most_bytes: 100)
+
+fn at[T, E](api: Api, body: fn() -> T does (Shop, E)) -> T does Http, E {
+  let service = remote.service(api, "")
+  handle body() {
+    Shop.price(item) => resume(service.call("price").argument("item", item).send())
+    Shop.buy(item, count) => resume(
+      service
+        .call("buy")
+        .argument("item", item)
+        .argument("count", count)
+        .send_result(),
+    )
+  }
+}
+
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "price" => call.reply(Shop.price(call.argument("item")?))
+    "buy" => call.reply_result(Shop.buy(call.argument("item")?, call.argument("count")?))
+    _ => call.unknown()
+  }
+}
+
+/// A shop that sells tea, and is out of everything else.
+fn shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
+  handle body() {
+    Shop.price(item) => resume(match item {
+      "tea" => Ok(4)
+      _ => Err(Unreachable {
+        address: "http://inside:7",
+        reason: "nobody listens",
+        repeatable: true,
+      })
+    })
+    Shop.buy(item, _) => resume(Ok(if item == "tea" { Ok(1) } else { Err(Closed) }))
+  }
+}
+
+/// The status and the body of the answer to a request to the shop.
+fn answered(request: Request) -> String {
+  let response = shop { answer(request) }
+  assert(response.header("api-version") == Some("2"))
+  "${response.status} ${response.read_text().unwrap_or("no text")}"
+}
+
+fn post(operation: String, body: String) -> Request {
+  Request.new(Post, "/api/shop/${operation}").with_body(body.to_bytes(), "application/json")
+}
+
+fn problem(text: String) -> String { "{\"problem\":\"${text}\"}" }
+
+test "a call that the service takes" {
+  assert(answered(post("price", "{\"item\":\"tea\"}")) == "200 4")
+  assert(answered(Request.new(Get, "/api/shop/price?item=%22tea%22")) == "200 4")
+  assert(answered(post("buy", "{\"item\":\"tea\",\"count\":1}")) == "200 1")
+  assert(answered(post("buy", "{\"item\":\"cake\",\"count\":1}")) == "422 {\"type\":\"Closed\"}")
+  // What the operation does not know is ignored.
+  assert(answered(post("price", "{\"item\":\"tea\",\"more\":1}")) == "200 4")
+}
+
+test "arguments that do not fit" {
+  let of = fn(body) answered(post("buy", body))
+  assert(of("") == "400 ${problem("item: the argument is missing")}")
+  assert(of("[]") == "400 ${problem("the arguments are not a JSON object")}")
+  assert(of("{\"item\":1}") == "400 ${problem("item: expected a string, found a number")}")
+
+  assert(
+    of("{\"item\":\"tea\",\"count\":0}")
+      == "400 {\"problem\":\"count: at least one\",\"invalid\":[{\"at\":[\"count\"],\"reason\":\"at least one\"}]}",
+  )
+
+  let twice = Request.new(Get, "/api/shop/price?item=1&item=2")
+  assert(answered(twice) == "400 ${problem("the argument `item` is in the query twice")}")
+
+  let no_json =
+    "the argument `item` in the query is not JSON; a text is in quotes, as in `item=%22tea%22`"
+  assert(answered(Request.new(Get, "/api/shop/price?item=tea")) == "400 ${problem(no_json)}")
+}
+
+test "a request that is no call of the service" {
+  assert(answered(post("sell", "{}")) == "404 ${problem("there is no operation `sell`")}")
+  assert(answered(post("Buy", "{}")) == "404 ${problem("there is no operation `Buy`")}")
+  let elsewhere = "404 ${problem("this service answers calls below `/api/shop`")}"
+  assert(answered(Request.new(Get, "/api/other/price")) == elsewhere)
+  assert(answered(Request.new(Get, "/api/shop")) == elsewhere)
+  assert(answered(post("price/more", "{}")) == elsewhere)
+}
+
+test "a method that the operation is not sent with" {
+  let of = fn(method: Method, operation: String) {
+    let response = shop { answer(Request.new(method, "/api/shop/${operation}")) }
+    "${response.status} ${response.header("allow").debug()} ${response.read_text().unwrap_or("")}"
+  }
+  let only_post = "a call of `buy` is sent with POST, and only `price` with GET"
+  assert(of(Get, "buy") == "405 Some(\"POST\") ${problem(only_post)}")
+  let both = "a call of `price` is sent with GET or POST"
+  assert(of(Put, "price") == "405 Some(\"GET, POST\") ${problem(both)}")
+}
+
+test "another version, too many bytes, another site, and another kind" {
+  let tea = post("buy", "{\"item\":\"tea\",\"count\":1}")
+  let older = answered(tea.with_header("api-version", "1"))
+  assert(older == "409 ${problem("the caller has version 1 of the API and the service 2")}")
+  assert(answered(tea.with_header("api-version", "2")) == "200 1")
+
+  let long = post("buy", "{\"item\":\"${"a".repeat(100)}\"}")
+  assert(answered(long) == "413 ${problem("the arguments have more than 100 bytes")}")
+
+  let foreign = tea.with_header("origin", "https://other.example.com").with_header("host", "shop")
+  let refused = "a call that changes something cannot come from another site"
+  assert(answered(foreign) == "403 ${problem(refused)}")
+  assert(answered(remote.allowing(foreign, origins: ["https://other.example.com"])) == "200 1")
+
+  // Nobody is allowed by leaving something out, or all at once.
+  for origins in [[], ["*"], [""], ["https://third.example.com"]] {
+    assert(answered(remote.allowing(foreign, origins:)).starts_with("403"))
+  }
+
+  let form =
+    tea.with_header("sec-fetch-site", "same-origin").with_header("content-type", "text/plain")
+  let kind = "a call with a body is sent with content-type application/json"
+  assert(answered(form) == "415 ${problem(kind)}")
+}
+
+test "a service whose own call did not work" {
+  let response = shop { answer(post("price", "{\"item\":\"cake\"}")) }
+  assert(response.status == 503)
+  let told = problem("The service cannot be reached: nobody listens.")
+  assert(response.read_text() == Ok(told))
+  // Only the log learns the address.
+  assert(response.cause == Some("`http://inside:7` cannot be reached: nobody listens"))
+}
+
+test "the number of a request comes back, and an answer to a read is not kept" {
+  let read = Request.new(Get, "/api/shop/price?item=%22tea%22").with_header("request-id", "a-1")
+  let response = shop { answer(read) }
+  assert(response.header("request-id") == Some("a-1"))
+  assert(response.header("cache-control") == Some("no-store"))
+  let wrong = shop { answer(read.with_header("request-id", "no id")) }
+  assert(wrong.header("request-id") == None)
+}
+
+/// What the caller of `buy` learns if the service answers with `response`.
+fn learned(response: Response) -> Result[Result[i32, Problem], CallProblem] {
+  with http.answered(fn(_) response)
+  with at(api)
+  Shop.buy("tea", Count(1))
+}
+
+fn said(status: u16, text: String) -> Response {
+  http.text(problem(text), status:).with_header("content-type", "application/json")
+}
+
+test "what the caller learns" {
+  assert(learned(http.json(3)) == Ok(Ok(3)))
+  assert(learned(http.json(Closed, status: 422)) == Ok(Err(Closed)))
+  assert(learned(said(401, "who are you?")) == Err(SignedOut))
+  assert(learned(said(403, "not you")) == Err(Denied("not you")))
+  assert(learned(said(404, "no")) == Err(Refused { status: 404, message: "no" }))
+
+  let other = said(409, "no").with_header("api-version", "3")
+  assert(learned(other) == Err(OtherVersion { caller: "2", service: "3" }))
+  assert(learned(said(409, "no")) == Err(Refused { status: 409, message: "no" }))
+
+  let nothing = "the service answered 500"
+  assert(learned(http.text("<h1>", status: 500)) == Err(Refused { status: 500, message: nothing }))
+  assert(learned(http.text("<h1>")).is_err() && learned(http.json("four")).is_err())
+}
+
+test "what is around the API refuses in its own way" {
+  let refuse = fn(status: u16) {
+    with http.answered(
+      fn(_) http.answer(
+        [Route.all(fn(_) http.refuse(status, "not now"))],
+        Request.new(Get, "/"),
+      )?,
+    )
+    with at(api)
+    Shop.buy("tea", Count(1))
+  }
+
+  assert(refuse(401) == Err(SignedOut))
+  assert(refuse(403) == Err(Denied("not now")))
+
+  // It is no `Problem` of the shop.
+  assert(refuse(422) == Err(Refused { status: 422, message: "not now" }))
+}
+
+test "a value that a check refuses comes back with its place" {
+  let refused = {
+    with shop
+    with http.answered(answer)
+    with at(api)
+    // A caller whose own check takes less than that of the service.
+    Shop.buy("tea", Count(0))
+  }
+
+  let mistake = Mistake {
+    path: ["count"],
+    line: None,
+    column: None,
+    problem: "at least one",
+    by_check: true,
+    in_name: false,
+  }
+
+  assert(refused == Err(Invalid([mistake])))
+}
+
+test "a read is sent with GET, and a long one with POST" {
+  let method = fn(item: String) {
+    let mut method: Option[Method] = None
+    let _ = {
+      with http.answered(fn(request) {
+        method = Some(request.method)
+        http.json(1)
+      })
+      with at(api)
+      Shop.price(item)
+    }
+    method
+  }
+
+  assert(method("tea") == Some(Get))
+  assert(method("a".repeat(8000)) == Some(Post))
+}

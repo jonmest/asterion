@@ -31493,22 +31493,22 @@ fn start(#0 boundary: String, #1 head: Head) {
   join("\r\n--", #0, "\r\n", #8, #7, "\r\n")
 }
 fn finish(#0 boundary: String) join("\r\n--", #0, "--\r\n")
-fn is_from_another_site(#0 request: Request, #1 origins: Array[String]) {
-  match header(#0, "origin") {
+fn is_from_another_site(#0 headers: Array[Header], #1 origins: Array[String]) {
+  match found(#0, "origin") {
     Some{_0: #2 origin: String} => {
       let #3 origin: String = to_lower(trim(#2))
       match is_named(#3, #1) {
         true => return false
         false => ()
       }
-      match not(is_own(#3, unwrap_or[String](header(#0, "host"), ""))) {
+      match not(is_own(#3, unwrap_or[String](found(#0, "host"), ""))) {
         true => return true
         false => ()
       }
     }
     _ => ()
   }
-  match header(#0, "sec-fetch-site") {
+  match found(#0, "sec-fetch-site") {
     Some{_0: #4 site: String} => not(contains[String] by {impl Eq for String}(Array[String].of("same-origin", "none"), to_lower(trim(#4))))
     None{} => false
   }
@@ -32350,6 +32350,8 @@ fn header(#0 request: Request, #1 name: String) found(#0.headers, #1)
 fn header_values(#0 request: Request, #1 name: String) all(#0.headers, #1)
 fn with_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: replaced(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, params: #0.params, route: #0.route, arrival: #0.arrival }
 fn add_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: added(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, params: #0.params, route: #0.route, arrival: #0.arrival }
+fn request_id(#0 request: Request) request_id(#0.headers)
+fn is_from_another_site(#0 request: Request, #1 origins: Array[String]) is_from_another_site(#0.headers, #1)
 fn path(#0 request: Request) {
   let #1 before: String = array_element(split(array_element(split(#0.url, "?"), 0usize), "#"), 0usize)
   match starts_with(#1, "/") {
@@ -36983,9 +36985,9 @@ fn from_browser(#0 request: Request) match is_some[String](header(#0, "sec-fetch
 }
 fn call_or_refusal[C: Decode + Call](#0 api: Api, #1 origins: Array[String], #2 request: Request, #3 operation: String, #4 most_bytes: usize) does Fail[Response] {
   match header(#2, "api-version") {
-    Some{_0: #5 version: String} if String.not_equal(#5, #0.version) => {
-      let #6 text: String = join("the caller has version ", #5, " of the API and the service ", #0.version)
-      perform Fail[Response].raise(with_header(problem(409u16, #6), "api-version", #0.version))
+    Some{_0: #5 version: String} if String.not_equal(#5, version(#0)) => {
+      let #6 text: String = join("the caller has version ", #5, " of the API and the service ", version(#0))
+      perform Fail[Response].raise(with_header(problem(409u16, #6), "api-version", version(#0)))
     }
     _ => ()
   }
@@ -37164,7 +37166,7 @@ fn refused(#0 refusal: Refusal) {
   }
   unwrap_or[Response](map[String, Response, ()](#0.cause, fn(#5 cause: String) with_cause(#4, #5)), #4)
 }
-fn versioned(#0 api: Api, #1 response: Response) with_header(#1, "api-version", #0.version)
+fn versioned(#0 api: Api, #1 response: Response) with_header(#1, "api-version", version(#0))
 fn finished(#0 api: Api, #1 request: Request, #2 response: Response) {
   let #3 response: Response = versioned(#0, #2)
   let #5 response: Response = match request_id(#1) {
@@ -37188,13 +37190,30 @@ fn answer[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 serve: fn(C)
   Some{_0: Whole{_0: #5 response: Response}} => Option[Response].Some { _0: #5 }
   (Some{_0: Events{_0: _}} | None{}) => Option[Response].None { }
 }
-fn impl Eq for Api.eq(#0 self: Api, #1 other: Api) match String.equal(#0.path, #1.path) {
+fn impl Eq for Api.eq(#0 self: Api, #1 other: Api) match match String.equal(#0.path, #1.path) {
   true => String.equal(#0.version, #1.version)
   false => false
+} {
+  true => match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.reads, #1.reads) {
+    true => usize.equal(#0.most_bytes, #1.most_bytes)
+    false => false
+  }
+  false => false
 }
-fn impl Debug for Api.debug(#0 self: Api) join("Api { path: ", impl Debug for String.debug(#0.path), ", version: ", impl Debug for String.debug(#0.version), " }")
-fn impl Debug for Api.debug_parts(#0 self: Api) DebugParts.Object { _0: Array[(String, DebugParts)].of(("path", impl Debug for String.debug_parts(#0.path)), ("version", impl Debug for String.debug_parts(#0.version))) }
-fn start_of(#0 api: Api) join(unwrap_or[String](strip_suffix(#0.path, "/"), #0.path), "/")
+fn impl Debug for Api.debug(#0 self: Api) join("Api { path: ", impl Debug for String.debug(#0.path), ", version: ", impl Debug for String.debug(#0.version), ", reads: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.reads), ", most_bytes: ", impl Debug for usize.debug(#0.most_bytes), " }")
+fn impl Debug for Api.debug_parts(#0 self: Api) DebugParts.Object { _0: Array[(String, DebugParts)].of(("path", impl Debug for String.debug_parts(#0.path)), ("version", impl Debug for String.debug_parts(#0.version)), ("reads", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.reads)), ("most_bytes", impl Debug for usize.debug_parts(#0.most_bytes))) }
+fn api(#0 path: String, #1 version: String, #2 reads: Array[String], #3 most_bytes: usize) {
+  match not(starts_with(#0, "/")) {
+    true => panic(join("the path of an API begins with `/`, as in `/api/notes`, and not `", #0, "`"))
+    false => ()
+  }
+  Api { path: unwrap_or[String](strip_suffix(#0, "/"), #0), version: #1, reads: #2, most_bytes: #3 }
+}
+fn path(#0 api: Api) #0.path
+fn version(#0 api: Api) #0.version
+fn reads(#0 api: Api) #0.reads
+fn most_bytes(#0 api: Api) #0.most_bytes
+fn start_of(#0 api: Api) join(#0.path, "/")
 fn impl Eq for CallProblem.eq(#0 self: CallProblem, #1 other: CallProblem) match #0 {
   Unreachable{address: #2 left_address: String, reason: #3 left_reason: String, repeatable: #4 left_repeatable: Bool} => match #1 {
     Unreachable{address: #5 right_address: String, reason: #6 right_reason: String, repeatable: #7 right_repeatable: Bool} => match String.equal(#2, #5) {
@@ -37355,7 +37374,7 @@ fn request[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) {
     true => new(Method.Get { }, #7)
     false => with_body(new(Method.Post { }, #5), to_bytes(encode[Value] by {impl Encode for Value}(Value.Object { _0: #4 }, 0usize)), "application/json")
   }
-  with_header(#8, "api-version", #0.version)
+  with_header(#8, "api-version", version(#0))
 }
 fn problem_text(#0 parsed: Result[Value, String], #1 status: u16) match #0 {
   Ok{_0: #2 json: Value} => match or[Value](field(#2, "problem"), field(#2, "detail")) {
@@ -37405,9 +37424,9 @@ fn read(#0 api: Api, #1 response: Result[Response, HttpError]) {
     (200u16, Ok{_0: #9 json: Value}) => Result[Answer, CallProblem].Ok { _0: Answer.Value { _0: #9 } }
     (422u16, Ok{_0: #10 json: Value}) => Result[Answer, CallProblem].Ok { _0: Answer.Refusal { _0: #10 } }
     ((200u16, Err{_0: #11 reason: String}) | (422u16, Err{_0: #11 reason: String})) => Result[Answer, CallProblem].Err { _0: CallProblem.Unreadable { _0: #11 } }
-    (409u16, _) if String.not_equal(unwrap_or[String](header(#4, "api-version"), #0.version), #0.version) => {
+    (409u16, _) if String.not_equal(unwrap_or[String](header(#4, "api-version"), version(#0)), version(#0)) => {
       let #12 service: String = unwrap_or[String](header(#4, "api-version"), "")
-      Result[Answer, CallProblem].Err { _0: CallProblem.OtherVersion { caller: #0.version, service: #12 } }
+      Result[Answer, CallProblem].Err { _0: CallProblem.OtherVersion { caller: version(#0), service: #12 } }
     }
     (401u16, _) => Result[Answer, CallProblem].Err { _0: CallProblem.SignedOut { } }
     (403u16, #13 parsed: Result[Value, String]) => Result[Answer, CallProblem].Err { _0: CallProblem.Denied { _0: problem_text(#13, 403u16) } }
@@ -37471,18 +37490,19 @@ fn Call.reads[Self: Call](#0 operation: String) false
 fn impl Debug for Feed[T].debug[T](#0 self: Feed[T]) "Feed"
 fn new[T](#0 values: Stream[T, Async]) Feed[T].Own { _0: #0 }
 fn values[T, E](#0 feed: Feed[T]) match #0 {
-  Own{_0: #1 values: Stream[T, Async]} => widened[T, Async, (Async, E, Http, Fail[CallProblem])](#1, fn(#2 values: Stream[T, Async], #3 wish: Wish) does (Async, E, Http, Fail[CallProblem]) asked[T, Async](#2, #3))
-  Read{source: #4 source: Source, decode: #5 decode: fn(Value) -> Result[T, String]} => {
-    let #12 values: Stream[Value, (Async, E, Http, Fail[CallProblem])] = match #4 {
-      Pulled{_0: #6 values: Stream[Value, Async]} => widened[Value, Async, (Async, E, Http, Fail[CallProblem])](#6, fn(#7 values: Stream[Value, Async], #8 wish: Wish) does (Async, E, Http, Fail[CallProblem]) asked[Value, Async](#7, #8))
-      Body{_0: #9 values: Stream[Value, (Async, Http, Fail[CallProblem])]} => widened[Value, (Async, Http, Fail[CallProblem]), (Async, E, Http, Fail[CallProblem])](#9, fn(#10 values: Stream[Value, (Async, Http, Fail[CallProblem])], #11 wish: Wish) does (Async, E, Http, Fail[CallProblem]) asked[Value, (Async, Http, Fail[CallProblem])](#10, #11))
+  Own{_0: #1 values: Stream[T, Async]} => with_effects[T, (E, Http, Fail[CallProblem])](#1)
+  Read{source: #2 source: Source, decode: #3 decode: fn(Value) -> Result[T, String]} => {
+    let #8 values: Stream[Value, (Async, E, Http, Fail[CallProblem])] = match #2 {
+      Pulled{_0: #4 values: Stream[Value, Async]} => with_effects[Value, (E, Http, Fail[CallProblem])](#4)
+      Body{_0: #5 values: Stream[Value, (Async, Http, Fail[CallProblem])]} => unfold[Stream[Value, (Async, Http, Fail[CallProblem])], Value, (Async, E, Http, Fail[CallProblem])](#5, fn(#6 values: Stream[Value, (Async, Http, Fail[CallProblem])]) does (Async, E, Http, Fail[CallProblem]) next[Value, (Async, Http, Fail[CallProblem])](#6), fn(#7 values: Stream[Value, (Async, Http, Fail[CallProblem])]) does (Async, E, Http, Fail[CallProblem]) close[Value, (Async, Http, Fail[CallProblem])](#7))
     }
-    map[Value, T, (Async, E, Http, Fail[CallProblem])](#12, fn(#13 json: Value) does (Async, E, Http, Fail[CallProblem]) match #5(#13) {
-      Ok{_0: #14 value: T} => #14
-      Err{_0: #15 error: String} => perform Fail[CallProblem].raise(fn(#16 value: String) CallProblem.Unreadable { _0: #16 }(#15))
+    map[Value, T, (Async, E, Http, Fail[CallProblem])](#8, fn(#9 json: Value) does (Async, E, Http, Fail[CallProblem]) match #3(#9) {
+      Ok{_0: #10 value: T} => #10
+      Err{_0: #11 error: String} => perform Fail[CallProblem].raise(fn(#12 value: String) CallProblem.Unreadable { _0: #12 }(#11))
     })
   }
 }
+fn with_effects[T, E](#0 values: Stream[T, Async]) unfold[Stream[T, Async], T, (Async, E)](#0, fn(#1 values: Stream[T, Async]) does (Async, E) next[T, Async](#1), fn(#2 values: Stream[T, Async]) does (Async, E) close[T, Async](#2))
 fn encoded[T: Encode](#0 feed: Feed[T]) match #0 {
   Own{_0: #1 values: Stream[T, Async]} => Feed[Value].Own { _0: map[T, Value, Async](#1, fn(#2 value: T) does Async encode[T] by {#0}(#2)) }
   Read{source: #3 source: Source, decode: #4 decode: fn(Value) -> Result[T, String]} => Feed[Value].Read { source: #3, decode: fn(#5 json: Value) map[T, Value, String, ()](#4(#5), fn(#6 value: T) encode[T] by {#0}(#6)) }
@@ -37510,6 +37530,188 @@ fn values_here(#0 feed: Feed[Value]) match #0 {
   }
   Read{source: Body{_0: _}, decode: _} => Option[Stream[Value, Async]].None { }
 }
+fn answer[E](#0 api: Api, #1 request: Request, #2 body: fn(IncomingCall) -> Response does (E, Fail[CallProblem])) does E {
+  let #9 answer: Response = match try #3 handler: Fail[Response] call_in(#0, #1) with #3 {
+    Err{_0: #4 refused: Response} => #4
+    Ok{_0: #5 call: IncomingCall} => match try #6 handler: Fail[CallProblem] #2(#5) with #6 {
+      Ok{_0: #7 answer: Response} => #7
+      Err{_0: #8 problem: CallProblem} => unfit(#8)
+    }
+  }
+  let #10 answer: Response = with_header(#9, "api-version", version(#0))
+  let #12 answer: Response = match request_id(#1) {
+    Some{_0: #11 id: String} => with_header(#10, "request-id", #11)
+    None{} => #10
+  }
+  match impl Eq for Method.eq(#1.method, Method.Get { }) {
+    true => with_header(#12, "cache-control", "no-store")
+    false => #12
+  }
+}
+fn operation(#0 call: IncomingCall) #0.operation
+fn argument[T: Decode](#0 call: IncomingCall, #1 name: String) does Fail[CallProblem] {
+  let #3 read: Result[T, DecodeError] = try #2 handler: Fail[DecodeError] read[T] by {#0}(Value.Object { _0: #0.arguments }, Array[String].of(#1)) with #2
+  match #3 {
+    Ok{_0: #4 value: T} => #4
+    Err{_0: #5 error: DecodeError} => perform Fail[CallProblem].raise(fn(#6 error: DecodeError) {
+      let #8 is_missing: Bool = not(impl Iter for Array[T].any[(String, Value), ()](#0.arguments, fn(#7 argument: (String, Value)) String.equal(#7.0, #1)))
+      match #8 {
+        true => CallProblem.Refused { status: 400u16, message: join(#1, ": the argument is missing") }
+        false => match impl Iter for Array[T].all[Mistake, ()](#6.mistakes, fn(#9 mistake: Mistake) #9.by_check) {
+          true => CallProblem.Invalid { _0: #6.mistakes }
+          false => CallProblem.Refused { status: 400u16, message: join(impl Display for DecodeError.display(#6)) }
+        }
+      }
+    }(#5))
+  }
+}
+fn reply[T: Encode](#0 _call: IncomingCall, #1 result: Result[T, CallProblem]) match #1 {
+  Ok{_0: #2 value: T} => in_json(200u16, encode[T] by {#0}(#2))
+  Err{_0: #3 problem: CallProblem} => unavailable(#3)
+}
+fn reply_result[T: Encode, X: Encode](#0 _call: IncomingCall, #1 result: Result[Result[T, X], CallProblem]) match #1 {
+  Ok{_0: Ok{_0: #2 value: T}} => in_json(200u16, encode[T] by {#0}(#2))
+  Ok{_0: Err{_0: #3 problem: X}} => in_json(422u16, encode[X] by {#1}(#3))
+  Err{_0: #4 problem: CallProblem} => unavailable(#4)
+}
+fn reply_feed[T: Encode](#0 call: IncomingCall, #1 result: Result[Feed[T], CallProblem]) does (Async, Http, HttpStream) match #1 {
+  Ok{_0: #2 feed: Feed[T]} => {
+    let #3 version: Header = Header { name: "api-version", value: version(#0.api) }
+    let #5 sent: Result[Response, CallProblem] = try #4 handler: Fail[CallProblem] answer[(Http, Fail[CallProblem])](map[T, Event, (Async, Http, Fail[CallProblem])](values[T, ()](#2), json[T] by {#0}), Array[Header].of(#3)) with #4
+    unwrap_or_else[Response, CallProblem, ()](#5, unavailable)
+  }
+  Err{_0: #6 problem: CallProblem} => unavailable(#6)
+}
+fn unknown(#0 call: IncomingCall) refused(404u16, join("there is no operation `", #0.operation, "`"))
+fn allowing(#0 request: Request, #1 origins: Array[String]) {
+  match match not(is_from_another_site(#0, Array[String].of())) {
+    true => true
+    false => is_from_another_site(#0, #1)
+  } {
+    true => return #0
+    false => ()
+  }
+  let #3 headers: Array[Header] = impl Iter for Array[T].filter[Header, ()](#0.headers, fn(#2 header: Header) String.not_equal(to_lower(#2.name), "origin"))
+  with_header(Request { headers: #3, method: #0.method, url: #0.url, body: #0.body, params: #0.params, route: #0.route, arrival: #0.arrival }, "sec-fetch-site", "same-origin")
+}
+fn call_in(#0 api: Api, #1 request: Request) does Fail[Response] {
+  let #3 operation: String = match strip_prefix(path(#1), start_of(#0)) {
+    Some{_0: #2 operation: String} if match not(is_empty(#2)) {
+      true => not(contains(#2, "/"))
+      false => false
+    } => #2
+    _ => perform Fail[Response].raise(refused(404u16, join("this service answers calls below `", path(#0), "`")))
+  }
+  match header(#1, "api-version") {
+    Some{_0: #4 version: String} => match String.not_equal(#4, version(#0)) {
+      true => {
+        let #5 text: String = join("the caller has version ", #4, " of the API and the service ", version(#0))
+        perform Fail[Response].raise(refused(409u16, #5))
+      }
+      false => ()
+    }
+    _ => ()
+  }
+  let #6 only_reads: Bool = contains[String] by {impl Eq for String}(reads(#0), #3)
+  match match not(#6) {
+    true => is_from_another_site(#1, Array[String].of())
+    false => false
+  } {
+    true => perform Fail[Response].raise(refused(403u16, "a call that changes something cannot come from another site"))
+    false => ()
+  }
+  let #7 arguments: Array[(String, Value)] = match #1.method {
+    Get{} if #6 => arguments_in_query(#1)
+    Post{} => arguments_in_body(#0, #1)
+    _ => perform Fail[Response].raise(wrong_method(#0, #3))
+  }
+  IncomingCall { api: #0, operation: #3, arguments: #7 }
+}
+fn wrong_method(#0 api: Api, #1 operation: String) {
+  match contains[String] by {impl Eq for String}(reads(#0), #1) {
+    true => return with_header(refused(405u16, join("a call of `", #1, "` is sent with GET or POST")), "allow", "GET, POST")
+    false => ()
+  }
+  let #3 reads: String = join(impl Iter for Array[T].map[String, String, ()](reads(#0), fn(#2 name: String) join("`", #2, "`")), ", ")
+  let #4 others: String = match is_empty(#3) {
+    true => ""
+    false => join(", and only ", #3, " with GET")
+  }
+  with_header(refused(405u16, join("a call of `", #1, "` is sent with POST", #4)), "allow", "POST")
+}
+fn arguments_in_body(#0 api: Api, #1 request: Request) does Fail[Response] {
+  match usize.greater(len[u8](#1.body), most_bytes(#0)) {
+    true => perform Fail[Response].raise(refused(413u16, join("the arguments have more than ", usize.text(most_bytes(#0)), " bytes")))
+    false => ()
+  }
+  match is_empty[u8](#1.body) {
+    true => return Array[(String, Value)].of()
+    false => ()
+  }
+  let #2 kind: String = to_lower(trim(array_element(split(unwrap_or[String](header(#1, "content-type"), ""), ";"), 0usize)))
+  match match is_from_browser(#1) {
+    true => String.not_equal(#2, "application/json")
+    false => false
+  } {
+    true => perform Fail[Response].raise(refused(415u16, "a call with a body is sent with content-type application/json"))
+    false => ()
+  }
+  let #4 read: Result[Value, DecodeError] = try #3 handler: Fail[DecodeError] decode_bytes[Value] by {impl Decode for Value}(#1.body) with #3
+  match #4 {
+    Ok{_0: Object{_0: #5 arguments: Array[(String, Value)]}} => #5
+    Ok{_0: _} => perform Fail[Response].raise(refused(400u16, "the arguments are not a JSON object"))
+    Err{_0: #6 error: DecodeError} => perform Fail[Response].raise(refused(400u16, join(impl Display for DecodeError.display(#6))))
+  }
+}
+fn is_from_browser(#0 request: Request) match is_some[String](header(#0, "sec-fetch-site")) {
+  true => true
+  false => is_some[String](header(#0, "origin"))
+}
+fn arguments_in_query(#0 request: Request) does Fail[Response] match split_once(#0.url, "?") {
+  Some{_0: (_, #1 query: String)} => {
+    let mut #2 arguments: Array[(String, Value)] = Array[(String, Value)].of()
+    {
+      let #3 items: Array[(String, String)] = decode_query(#1)
+      let mut #4 state: usize = impl Iter for Array[T].start[(String, String)](#3)
+      loop0 match impl Iter for Array[T].next[(String, String)](#3, #4) {
+        Some{_0: ((#6 name: String, #7 value: String), #5 next: usize)} => {
+          #4 = #5
+          {
+            match impl Iter for Array[T].any[(String, Value), ()](#2, fn(#8 argument: (String, Value)) String.equal(#8.0, #6)) {
+              true => perform Fail[Response].raise(refused(400u16, join("the argument `", #6, "` is in the query twice")))
+              false => ()
+            }
+            let #14 json: Value = match try #9 handler: Fail[DecodeError] parse(#7) with #9 {
+              Ok{_0: #10 value: Value} => #10
+              Err{_0: #11 error: DecodeError} => perform Fail[Response].raise(fn(#12 value: DecodeError) {
+                let #13 example: String = join("a text is in quotes, as in `", #6, "=%22tea%22`")
+                refused(400u16, join("the argument `", #6, "` in the query is not JSON; ", #13))
+              }(#11))
+            }
+            let #15 item: (String, Value) = (#6, #14)
+            #2 = array_push_owned(#2, #15)
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    array_share(#2)
+  }
+  _ => return Array[(String, Value)].of()
+}
+fn in_json(#0 status: u16, #1 value: Value) json[Value] by {impl Encode for Value}(#1, #0)
+fn refused(#0 status: u16, #1 problem: String) json[Value] by {impl Encode for Value}(Value.Object { _0: Array[(String, Value)].of(("problem", Value.Text { _0: #1 })) }, #0)
+fn unfit(#0 problem: CallProblem) match #0 {
+  Invalid{_0: #1 mistakes: Array[Mistake]} => {
+    let #3 text: String = join(impl Iter for Array[T].map[Mistake, String, ()](#1, fn(#2 mistake: Mistake) join(impl Display for Mistake.display(#2))), "\n")
+    let #5 invalid: Array[Value] = impl Iter for Array[T].map[Mistake, Value, ()](#1, fn(#4 mistake: Mistake) Value.Object { _0: Array[(String, Value)].of(("at", impl Encode for Array[T].encode[String] by {impl Encode for String}(#4.path)), ("reason", Value.Text { _0: #4.problem })) })
+    json[Value] by {impl Encode for Value}(Value.Object { _0: Array[(String, Value)].of(("problem", Value.Text { _0: #3 }), ("invalid", Value.List { _0: #5 })) }, 400u16)
+  }
+  Refused{status: #6 status: u16, message: #7 message: String} => refused(#6, #7)
+  #8 problem: CallProblem => unavailable(#8)
+}
+fn unavailable(#0 problem: CallProblem) with_cause(refused(503u16, join(impl Display for CallProblem.display(#0))), cause(#0))
 fn snake(#0 name: String) {
   let mut #1 written: String = ""
   {
@@ -37848,6 +38050,140 @@ fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http,
     false => break loop0
   }
 }
+fn here() ""
+fn longest_url() 8000usize
+fn service(#0 api: Api, #1 address: String) CalledService { api: #0, address: #1 }
+fn call(#0 service: CalledService, #1 operation: String) OutgoingCall { service: #0, operation: #1, arguments: Array[(String, Value)].of() }
+fn argument[T: Encode](#0 call: OutgoingCall, #1 name: String, #2 value: T) OutgoingCall { arguments: push[(String, Value)](#0.arguments, (#1, encode[T] by {#0}(#2))), service: #0.service, operation: #0.operation }
+fn send[T: Decode](#0 call: OutgoingCall) does (Http, Fail[CallProblem]) {
+  let #1 response: Response = asked(#0)
+  match #1.status {
+    200u16 => decoded[T] by {#0}(#1)
+    422u16 if is_result(#1) => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "the service refused an operation that cannot fail" })
+    _ => perform Fail[CallProblem].raise(problem_in(#0.service.api, #1))
+  }
+}
+fn send_result[T: Decode, X: Decode](#0 call: OutgoingCall) does (Http, Fail[CallProblem]) {
+  let #1 response: Response = asked(#0)
+  match #1.status {
+    200u16 => Result[T, X].Ok { _0: decoded[T] by {#0}(#1) }
+    422u16 if is_result(#1) => Result[T, X].Err { _0: decoded[X] by {#1}(#1) }
+    _ => perform Fail[CallProblem].raise(problem_in(#0.service.api, #1))
+  }
+}
+fn send_feed[T: Decode](#0 call: OutgoingCall) does (Fail[CallProblem], Http) {
+  let #1 request: Request = with_header(request_of(#0), "accept", "text/event-stream")
+  let #6 answer: Download = match try #2 handler: Fail[HttpError] open(client_of(#0), #1) with #2 {
+    Ok{_0: #3 answer: Download} => #3
+    Err{_0: {problem: Status{_0: #4 response: Response}}} => perform Fail[CallProblem].raise(problem_in(#0.service.api, #4))
+    Err{_0: #5 error: HttpError} => perform Fail[CallProblem].raise(lost(#0, #5))
+  }
+  match match u16.not_equal(#6.status, 200u16) {
+    true => true
+    false => String.not_equal(kind(header(#6, "content-type")), "text/event-stream")
+  } {
+    true => {
+      try #7 handler: Fail[HttpError] close[Array[u8], (Http, Fail[HttpError])](#6.body) with #7
+      perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "the service gave one value where the operation gives a feed" })
+    }
+    false => ()
+  }
+  decoded[T] by {#0}(of_body(values_in[Async](#6.body)))
+}
+fn values_in[E](#0 body: Stream[Array[u8], (Http, Fail[HttpError])]) map[Event, Value, (Http, E, Fail[CallProblem])](map_err[Event, EventError, CallProblem, (Http, E)](from_body[E](#0), fn(#1 error: EventError) match #1 {
+  NoAnswer{_0: #2 error: HttpError} => broken(#2)
+  #3 error: EventError => CallProblem.Unreadable { _0: join(impl Display for EventError.display(#3)) }
+}), fn(#4 event: Event) does (Http, E, Fail[CallProblem]) match try #5 handler: Fail[DecodeError] parse(#4.data) with #5 {
+  Ok{_0: #6 value: Value} => #6
+  Err{_0: #7 error: DecodeError} => perform Fail[CallProblem].raise(fn(#8 error: DecodeError) CallProblem.Unreadable { _0: join(impl Display for DecodeError.display(#8)) }(#7))
+})
+fn asked(#0 call: OutgoingCall) does (Fail[CallProblem], Http) match try #1 handler: Fail[HttpError] send(client_of(#0), request_of(#0)) with #1 {
+  Ok{_0: #2 response: Response} => #2
+  Err{_0: {problem: Status{_0: #3 response: Response}}} => #3
+  Err{_0: #4 error: HttpError} => perform Fail[CallProblem].raise(lost(#0, #4))
+}
+fn client_of(#0 call: OutgoingCall) does Fail[CallProblem] {
+  let #1 address: String = #0.service.address
+  let #3 has_scheme: Bool = impl Iter for Array[T].any[String, ()](Array[String].of("http://", "https://"), fn(#2 scheme: String) starts_with(#1, #2))
+  match match not(#3) {
+    true => not(is_empty(#1))
+    false => false
+  } {
+    true => {
+      let #4 reason: String = "its address needs `http://` or `https://`"
+      perform Fail[CallProblem].raise(CallProblem.Unreachable { address: #1, reason: #4, repeatable: false })
+    }
+    false => ()
+  }
+  new(#1, Array[Header].of(), duration(Array[String].of("30s"), Array[Never].of()), 16777216usize, true, Option[Tls].None { }, Option[String].None { }, Option[String].None { })
+}
+fn request_of(#0 call: OutgoingCall) {
+  let {service: #1 service: CalledService, operation: #2 operation: String, arguments: #3 arguments: Array[(String, Value)]} = #0
+  let #4 api: Api = #1.api
+  let #5 path: String = join(start_of(#4), #2)
+  let #9 query: Array[(String, String)] = impl Iter for Array[T].map[(String, Value), (String, String), ()](#3, fn(#6 value: (String, Value)) {
+    let (#7 name: String, #8 value: Value) = #6
+    (#7, encode[Value] by {impl Encode for Value}(#8, 0usize))
+  })
+  let #10 read: String = match is_empty[(String, String)](#9) {
+    true => #5
+    false => join(#5, "?", encode_query(#9))
+  }
+  let #11 request: Request = match match only_reads(#0) {
+    true => usize.less_or_equal(byte_len(#10), longest_url)
+    false => false
+  } {
+    true => new(Method.Get { }, #10)
+    false => with_json[Value] by {impl Encode for Value}(new(Method.Post { }, #5), Value.Object { _0: #3 })
+  }
+  with_header(#11, "api-version", version(#4))
+}
+fn only_reads(#0 call: OutgoingCall) contains[String] by {impl Eq for String}(reads(#0.service.api), #0.operation)
+fn is_result(#0 response: Response) String.not_equal(kind(header(#0, "content-type")), "application/problem+json")
+fn kind(#0 header: Option[String]) to_lower(trim(array_element(split(unwrap_or[String](#0, ""), ";"), 0usize)))
+fn decoded[T: Decode](#0 response: Response) does Fail[CallProblem] {
+  let #2 value: Result[T, DecodeError] = try #1 handler: Fail[DecodeError] decode_bytes[T] by {#0}(#0.body) with #1
+  match #2 {
+    Ok{_0: #3 value: T} => #3
+    Err{_0: #4 error: DecodeError} => perform Fail[CallProblem].raise(fn(#5 error: DecodeError) CallProblem.Unreadable { _0: join(impl Display for DecodeError.display(#5)) }(#4))
+  }
+}
+fn lost(#0 call: OutgoingCall, #1 error: HttpError) match broken(#1) {
+  Unreachable{address: #2 address: String, reason: #3 reason: String, repeatable: #4 repeatable: Bool} => CallProblem.Unreachable { address: #2, reason: #3, repeatable: match #4 {
+    true => true
+    false => only_reads(#0)
+  } }
+  #5 problem: CallProblem => #5
+}
+fn broken(#0 error: HttpError) match #0.problem {
+  TooLarge{most_bytes: #1 most_bytes: usize} => CallProblem.Unreadable { _0: join("it has more than ", usize.text(#1), " bytes") }
+  _ => CallProblem.Unreachable { address: without_password(#0.url), reason: reason(#0), repeatable: impl CanRetry for HttpError.can_retry(#0) }
+}
+fn problem_in(#0 api: Api, #1 response: Response) {
+  let #3 parsed: Value = unwrap_or[Value, DecodeError](try #2 handler: Fail[DecodeError] decode_bytes[Value] by {impl Decode for Value}(#1.body) with #2, Value.Null { })
+  let #5 message: String = match or[Value](at(#3, Array[String].of("problem")), at(#3, Array[String].of("detail"))) {
+    Some{_0: Text{_0: #4 text: String}} => #4
+    _ => answered(#1.status)
+  }
+  match #1.status {
+    409u16 => match header(#1, "api-version") {
+      Some{_0: #6 service: String} if String.not_equal(#6, version(#0)) => CallProblem.OtherVersion { caller: version(#0), service: #6 }
+      _ => CallProblem.Refused { status: 409u16, message: #5 }
+    }
+    401u16 => CallProblem.SignedOut { }
+    403u16 => CallProblem.Denied { _0: #5 }
+    400u16 => match refused_values(#3) {
+      [] => CallProblem.Refused { status: 400u16, message: #5 }
+      #7 mistakes: Array[Mistake] => CallProblem.Invalid { _0: #7 }
+    }
+    #8 status: u16 => CallProblem.Refused { status: #8, message: #5 }
+  }
+}
+fn refused_values(#0 parsed: Value) match at(#0, Array[String].of("invalid")) {
+  Some{_0: List{_0: #1 values: Array[Value]}} => impl Iter for Array[T].filter_map[Value, Mistake, ()](#1, fn(#2 value: Value) ok[Mistake, DecodeError](try #3 handler: Fail[DecodeError] refused_value(#2) with #3))
+  _ => Array[Mistake].of()
+}
+fn refused_value(#0 value: Value) does Fail[DecodeError] Mistake { path: read[Array[String]] by {impl Decode for Array[T][String] by {impl Decode for String}}(#0, Array[String].of("at")), line: Option[usize].None { }, column: Option[usize].None { }, problem: read[String] by {impl Decode for String}(#0, Array[String].of("reason")), by_check: true, in_name: false }
 fn route[C: Decode + Call, X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 api: Api, #1 serve: fn(C) -> Answer does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], Http, HttpStream, Async, E, Caller), #2 origins: Array[String], #3 most_bytes: usize) {
   let #6 route: Route[(Http, HttpStream, Async, E)] = at[X, Y, Z, (Http, HttpStream, Async, E)] by {#2, #3, #4, #5, #6, #7}(join(start_of(#0), "*operation"), fn(#4 request: Request) does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], Http, HttpStream, Async, E) {
     let #5 response: Option[Response] = answer_in_parts[C, (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], Http, HttpStream, Async, E)] by {#0, #1}(#0, #4, #1, #2, #3)
@@ -37860,7 +38196,7 @@ fn answer_in_parts[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 ser
   Some{_0: Events{_0: #6 feed: Feed[Value]}} => Option[Response].Some { _0: send_events(#0, #6) }
   None{} => Option[Response].None { }
 }
-fn version_header(#0 api: Api) Header { name: "api-version", value: #0.version }
+fn version_header(#0 api: Api) Header { name: "api-version", value: version(#0) }
 fn send_events(#0 api: Api, #1 feed: Feed[Value]) does (Http, Async, HttpStream) {
   let #2 values: Stream[Event, (Http, Async, Fail[CallProblem])] = map[Value, Event, (Http, Async, Fail[CallProblem])](values[Value, ()](#1), json[Value] by {impl Encode for Value})
   let #4 sent: Result[Response, CallProblem] = try #3 handler: Fail[CallProblem] answer[(Http, Fail[CallProblem])](#2, Array[Header].of(version_header(#0))) with #3
@@ -37880,7 +38216,7 @@ fn answered[C: Decode + Call, T, E](#0 api: Api, #1 serve: fn(C) -> Answer does 
           Some{_0: Whole{_0: #8 response: Response}} => (#8, Option[Stream[Value, Async]].None { })
           Some{_0: Events{_0: #9 feed: Feed[Value]}} => match values_here(#9) {
             None{} => (problem(501u16, "the feed of another service is only passed on over HTTP"), Option[Stream[Value, Async]].None { })
-            #10 values: Option[Stream[Value, Async]] => (with_header(bytes(Array[u8].of(), "text/event-stream", 200u16), "api-version", #0.version), #10)
+            #10 values: Option[Stream[Value, Async]] => (with_header(bytes(Array[u8].of(), "text/event-stream", 200u16), "api-version", version(#0)), #10)
           }
         }
         let #39 item: Open = Open { number: #6, bytes: #11.body, at: 0usize, values: #12 }
@@ -62252,6 +62588,8 @@ let factor
 let most_bytes
 let empty
 let longest_body
+let longest_url
+let here
 let longest_url
 let on_the_way
 let shortest

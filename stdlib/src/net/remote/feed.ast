@@ -2,7 +2,6 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
-import std/core/stream/moves (widened)
 import std/encoding (Decode, Encode, Value)
 import std/net/http (Http)
 import std/net/remote/api (CallProblem)
@@ -33,21 +32,28 @@ impl[T] Debug for Feed[T] {
 /// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
 pub fn new[T](values: Stream[T, Async]) -> Feed[T] { Own(values) }
 
-/// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of
-/// the first one is a panic, so go on with the stream that `next` gives beside each value. Reading fails with `Unreachable` when the connection breaks,
-/// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
-/// the caller go away.
+/// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of the
+/// first one is a panic. Whoever reads by hand goes on with the stream that `next` gives beside each value. Reading fails
+/// with `Unreachable` when the connection breaks, and with `Unreadable` for a value that the API does not know. When the
+/// loop ends, the service sees the caller go away.
 pub fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)] {
   match feed {
-    Own(values) => widened(values, fn(values, wish) values.asked(wish))
+    Own(values) => with_effects(values)
     Read { source, decode } => {
       let values: Stream[Value, (Http, Async, Fail[CallProblem], E)] = match source {
-        Pulled(values) => widened(values, fn(values, wish) values.asked(wish))
-        Body(values) => widened(values, fn(values, wish) values.asked(wish)?)
+        Pulled(values) => with_effects(values)
+        Body(values) => {
+          Stream.unfold(values, fn(values) values.next()?, fn(values) values.close()?)
+        }
       }
       values.map(fn(json) decode(json).map_err(Unreadable)?)
     }
   }
+}
+
+/// A stream of this program with more effects than it uses.
+fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
+  Stream.unfold(values, fn(values) values.next(), fn(values) values.close())
 }
 
 /// The feed of the JSON of these values.
