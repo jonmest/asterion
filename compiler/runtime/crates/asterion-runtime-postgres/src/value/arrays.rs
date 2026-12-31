@@ -51,7 +51,7 @@ pub(super) fn read(element: &Type, raw: &[u8]) -> Option<Value> {
                 .iter()
                 .map(|value| encode::element(value, element))
                 .collect();
-            Some(Value::Text(grouped(texts?, inner)))
+            Some(Value::Text(grouped(texts?, inner).into()))
         }
     }
 }
