@@ -18,7 +18,7 @@ use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASKED, SHAPE, STATIC, Shape, WO
 
 use crate::checks::{self, Checking};
 use crate::left::{self, Gone, Left, share};
-use crate::objects::arrays;
+use crate::objects::{arrays, parts};
 use crate::reuse::Freed;
 use crate::{memory, reuse, samples, upward};
 
@@ -119,6 +119,31 @@ pub(crate) fn check(object: u64) {
     }
 }
 
+/// Stops the program if objects are marked and something in `object` is closed when nobody has it any more, although the
+/// compiler said that nothing is. It would be closed too late (`parts::Behind`).
+pub(super) fn check_closes_nothing(object: u64) {
+    if !checks::marked() {
+        return;
+    }
+    let mut left = Left::new();
+    left.push(object);
+    let mut looks = 0..MOST_LOOKS;
+    while let (Some(object), Some(_)) = (left.pop(), looks.next()) {
+        let shape = memory::read(object, SHAPE);
+        if shape & 0xff == Kind::Native.code() {
+            upward::panic(
+                "the compiler made a mistake: an array shares its room for something that is closed when nobody has \
+                 it any more",
+            );
+        }
+        left::visit_objects(object, shape, |inner| left.push(inner));
+        left::visit_handlers(object, shape, |inner| left.push(inner));
+    }
+}
+
+/// How many objects one check looks at.
+const MOST_LOOKS: u32 = 1000;
+
 /// Lets go of a reference whose count is not above one.
 #[inline(never)]
 pub fn release(object: u64) {
@@ -146,14 +171,10 @@ fn release_any(object: u64) {
     while let Some(object) = next {
         check(object);
         if is_last(object) {
-            let shape = memory::read(object, SHAPE);
-            left::visit_objects(object, shape, |inner| left.push(inner));
-            match Kind::from_code(shape & 0xff) {
-                Some(Kind::Native) => upward::native_freed(object),
-                Some(Kind::Numbers) => arrays::wipe_secret(object, shape),
-                Some(Kind::Text) => checks::count_text(memory::read(object, LENGTH)),
-                Some(Kind::Fields | Kind::Closure | Kind::Objects) | None => {}
+            if let Some(Kind::Text) = Kind::from_code(memory::read(object, SHAPE) & 0xff) {
+                checks::count_text(memory::read(object, LENGTH));
             }
+            let_go_of_held(object, |inner| left.push(inner));
             free(object);
         }
         next = left.pop();
@@ -167,14 +188,25 @@ fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
     let mut gone = Gone::new();
     gone.let_go(object);
     while let Some(object) = gone.next() {
-        let shape = memory::read(object, SHAPE);
-        left::visit_objects(object, shape, |inner| gone.let_go(inner));
-        match Kind::from_code(shape & 0xff) {
-            Some(Kind::Native) => upward::native_freed(object),
-            Some(Kind::Numbers) => arrays::wipe_secret(object, shape),
-            Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
-        }
+        let_go_of_held(object, |inner| gone.let_go(inner));
         free(memory::pointer(object));
+    }
+}
+
+/// What happens to an object before its memory is freed. `let_go` gets each object that it has a reference to.
+#[inline]
+fn let_go_of_held(object: u64, mut let_go: impl FnMut(u64)) {
+    let shape = memory::read(object, SHAPE);
+    let kind = Kind::from_code(shape & 0xff);
+    if let Some(Kind::Numbers | Kind::Objects) = kind {
+        // While the part still has its reference to the array with the elements.
+        parts::part_is_gone(object, &mut let_go);
+    }
+    left::visit_objects(object, shape, let_go);
+    match kind {
+        Some(Kind::Native) => upward::native_freed(object),
+        Some(Kind::Numbers) => arrays::wipe_secret(object),
+        Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
     }
 }
 
@@ -319,6 +351,20 @@ pub fn field_count(object: u64) -> u32 {
 pub fn retain_shared(object: u64) {
     check(object);
     memory::atomic_count(object).fetch_sub(1, Ordering::Relaxed);
+}
+
+/// Says that a new object is not one of the program yet, only of Rust code that holds it. So whoever ends the program
+/// meanwhile did not forget it, while objects are checked.
+pub fn set_aside(object: u64) {
+    check(object);
+    checks::uncount(0);
+    checks::count_alive(-1);
+}
+
+/// Says that an object from [`set_aside`] is one of the program now, or that it is let go of.
+pub fn take_up(object: u64) {
+    check(object);
+    checks::count_alive(1);
 }
 
 /// The reference count of an object: negative while tasks share it. Read as an atomic number,

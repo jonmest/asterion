@@ -114,7 +114,7 @@ pub fn locals_read(value: &mut Value) -> Vec<&mut LocalId> {
         Value::Types(bits) => {
             let from = bits.iter_mut().filter_map(|bit| match bit {
                 TypeBit::From { types, .. } => Some(types),
-                TypeBit::Number | TypeBit::Object => None,
+                TypeBit::Number | TypeBit::Object | TypeBit::Closing => None,
             });
             from.collect()
         }

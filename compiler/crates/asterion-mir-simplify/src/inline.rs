@@ -377,7 +377,7 @@ impl Caller<'_, '_> {
         };
         match known {
             Some(TypeBit::Number) => Class::Number,
-            Some(TypeBit::Object) => Class::Object,
+            Some(TypeBit::Object | TypeBit::Closing) => Class::Object,
             Some(TypeBit::From { types, bit }) => Class::Unknown { types, bit },
             None => class,
         }

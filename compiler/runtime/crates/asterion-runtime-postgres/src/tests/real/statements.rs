@@ -85,7 +85,7 @@ fn programs_that_share_connections_get_their_own_answers() {
 
 /// Asks for the own name many times.
 async fn asks(program: Arc<Pool>, number: usize) {
-    let own = Value::Text(format!("program {number}"));
+    let own = Value::Text(format!("program {number}").into());
     let ask = format!("select 'program {number}' from pg_sleep(0.001) where ? = 'a'");
     for _ in 0..200 {
         let answer = run(&program, &ask, vec![text("a")]).await.unwrap();

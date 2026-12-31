@@ -212,7 +212,7 @@ impl Check<'_, '_> {
             Some(Class::Object) => true,
             Some(Class::Unknown { types, bit }) => {
                 let bit = given_for(types).and_then(|types| self.values.bit(types, bit));
-                bit == Some(TypeBit::Object)
+                matches!(bit, Some(TypeBit::Object | TypeBit::Closing))
             }
             Some(Class::Number) | None => false,
         };

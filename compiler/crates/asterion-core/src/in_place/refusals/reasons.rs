@@ -6,13 +6,14 @@ use asterion_span::UnorderedMap;
 
 use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::exits;
-use crate::in_place::library::{Copied, Library};
+use crate::in_place::library::{Copied, Growing, Library};
+use crate::in_place::refusals::added::{self, Added};
 use crate::in_place::refusals::found::{Holds, Reason};
 use crate::in_place::tree::{self, Reach};
 use crate::in_place::variables::Code;
 use crate::pattern::Pattern;
 use crate::tree::{Body, Expr, ExprId, Field, Function, Step, VariableId};
-use crate::ty::Ty;
+use crate::ty::{Ty, TypeDeclaration};
 
 /// How a variable gets part of another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,25 +195,48 @@ impl Bindings {
 
 /// Finds the functions of a program that change an array of a parameter, or give it to one that does. The
 /// caller still has the array, so each call copies it.
-pub(in crate::in_place) fn copied_parameters(functions: &[Function], library: &mut Library) {
+pub(in crate::in_place) fn copied_parameters(
+    functions: &[Function],
+    types: &[TypeDeclaration],
+    library: &mut Library,
+) {
     let own = functions.iter();
     let own = own.filter(|function| !function.body.places.is_of_library());
     let mut left: Vec<&Function> = own.collect();
     loop {
         let mut found = Vec::new();
+        let mut growing = Vec::new();
         left.retain(|function| {
-            let copied = copied_parameter(function, library);
-            found.extend(copied);
-            copied.is_none()
+            let Some((copied, element)) = copied_parameter(function, types, library) else {
+                return true;
+            };
+            found.push(copied);
+            growing.extend(element.map(|element| {
+                let type_parameters = function.type_parameters.clone();
+                let growing = Growing {
+                    type_parameters,
+                    element,
+                };
+                (function.id, growing)
+            }));
+            false
         });
         if found.is_empty() {
             return;
         }
         library.copied.extend(found);
+        for (function, element) in growing {
+            library.growing.insert(function, element);
+        }
     }
 }
 
-fn copied_parameter(function: &Function, library: &Library) -> Option<Copied> {
+/// The parameter with the array, and what its elements are if the function only adds some.
+fn copied_parameter(
+    function: &Function,
+    types: &[TypeDeclaration],
+    library: &Library,
+) -> Option<(Copied, Option<Added>)> {
     let body = &function.body;
     let mut expressions = body.expressions.iter();
     let changes = |id| library.changing(body, id).is_some() || library.copying(body, id).is_some();
@@ -224,11 +248,13 @@ fn copied_parameter(function: &Function, library: &Library) -> Option<Copied> {
     let mut parameters = body.parameters.iter().enumerate();
     parameters.find_map(|(position, parameter)| {
         let changes = bindings.changes_of(&code, *parameter, body.value);
-        (!changes.is_empty()).then(|| Copied {
+        let copied = Copied {
             function: function.id,
             position,
             takes: changes.iter().any(|change| change.takes(&code)),
-        })
+        };
+        let added = || added::by(&code, types, changes.iter().map(|change| change.call));
+        (!changes.is_empty()).then(|| (copied, added()))
     })
 }
 

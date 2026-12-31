@@ -53,7 +53,7 @@ impl TypeScope {
     fn class(&self, position: usize) -> Lowered<Class> {
         Ok(match self.bit(position)? {
             TypeBit::Number => Class::Number,
-            TypeBit::Object => Class::Object,
+            TypeBit::Object | TypeBit::Closing => Class::Object,
             TypeBit::From { types, bit } => Class::Unknown { types, bit },
         })
     }
@@ -148,10 +148,11 @@ impl Context<'_> {
         }
     }
 
-    /// Whether a type that a call passes for a type parameter stands for objects.
+    /// Whether a type that a call passes for a type parameter stands for objects, and what they hold.
     pub(crate) fn type_bit(&self, ty: &Ty, scope: &TypeScope) -> Lowered<TypeBit> {
         Ok(match self.class(ty, scope)? {
             Class::Number => TypeBit::Number,
+            Class::Object if self.closes(ty) => TypeBit::Closing,
             Class::Object => TypeBit::Object,
             Class::Unknown { types, bit } => TypeBit::From { types, bit },
         })
