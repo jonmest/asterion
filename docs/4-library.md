@@ -536,6 +536,12 @@ fn keys[K, V](map: local Map[K, V]) -> Array[K]
 /// The values, in the order of their keys.
 fn values[K, V](map: local Map[K, V]) -> Array[V]
 
+/// The entry with the smallest key. `Ord.min(one, other)` is the smaller one of two maps.
+fn min[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)]
+
+/// The entry with the largest key. `Ord.max(one, other)` is the larger one of two maps.
+fn max[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)]
+
 /// The entries for which `condition` is true.
 ///
 /// ```ml
@@ -911,6 +917,12 @@ fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
 ///
 /// Also known as `values`, `to_list`.
 fn to_array[T](set: local Set[T]) -> Array[T]
+
+/// The smallest element. `Ord.min(one, other)` is the smaller one of two sets.
+fn min[T: Ord](set: local Set[T]) -> Option[T]
+
+/// The largest element. `Ord.max(one, other)` is the larger one of two sets.
+fn max[T: Ord](set: local Set[T]) -> Option[T]
 
 /// The elements for which `condition` is true.
 fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E

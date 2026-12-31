@@ -7728,6 +7728,8 @@ fn remove[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
 }
 fn keys[K, V](#0 map: Map[K, V]) map_entries(#0).keys
 fn values[K, V](#0 map: Map[K, V]) map_entries(#0).values
+fn min[K: Ord, V: Ord](#0 map: Map[K, V]) impl Iter for Map[K,V].min[K, V, (K, V)] by {impl Ord for (A,B)[K, V] by {#0, #1}}(#0)
+fn max[K: Ord, V: Ord](#0 map: Map[K, V]) impl Iter for Map[K,V].max[K, V, (K, V)] by {impl Ord for (A,B)[K, V] by {#0, #1}}(#0)
 fn unsorted[K, V](#0 map: Map[K, V]) map_unsorted(#0)
 fn kept[K, V](#0 map: Map[K, V]) map_without(#0, 0usize)
 fn own_key[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
@@ -8701,6 +8703,8 @@ fn unsorted[T](#0 set: Set[T]) {
   let wrapped(#1 map: Map[T, Unit]) = #0
   unsorted[T, Unit](#1).keys
 }
+fn min[T: Ord](#0 set: Set[T]) impl Iter for Array[T].min[T, T] by {#0}(unsorted[T](#0))
+fn max[T: Ord](#0 set: Set[T]) impl Iter for Array[T].max[T, T] by {#0}(unsorted[T](#0))
 fn filter[T, E](#0 set: Set[T], #1 condition: fn(T) -> Bool does E) does E {
   let wrapped(#2 map: Map[T, Unit]) = #0
   Set[T](filter[T, Unit, E](#2, fn(#3 value: (T, Unit)) does E {
@@ -59160,6 +59164,88 @@ fn impl Iter for List[T].max[T, Self.Item: Ord](#0 self: List[T]) {
         }
       }
       _ => break loop0
+    }
+  }
+  #1
+}
+fn impl Iter for Map[K,V].min[K, V, Self.Item: Ord](#0 self: Map[K, V]) {
+  let mut #1 smallest: Option[(K, V)] = Option[(K, V)].None { }
+  {
+    let #2 items: Map[K, V] = #0
+    let mut #9 walk: Map[K, V] = map_walk(#2)
+    let mut #8 position: usize = 0usize
+    loop0 {
+      match usize.equal(#8, map_walk_count(#9)) {
+        true => {
+          match usize.equal(map_walk_left(#9), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #9 = map_walk_on(#9)
+          #8 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      let #5 item: (K, V) = (map_walk_key(#9, #8), map_walk_value(#9, #8))
+      #8 = wrapping_add_usize(#8, 1usize)
+      {
+        let #7 is_better: Bool = match #1 {
+          Some{_0: #6 found: (K, V)} => match compare[(K, V)] by {#0}(#5, #6) {
+            Less{} => true
+            _ => false
+          }
+          None{} => true
+        }
+        match #7 {
+          true => {
+            #1 = Option[(K, V)].Some { _0: #5 }
+            ()
+          }
+          false => ()
+        }
+      }
+    }
+  }
+  #1
+}
+fn impl Iter for Map[K,V].max[K, V, Self.Item: Ord](#0 self: Map[K, V]) {
+  let mut #1 largest: Option[(K, V)] = Option[(K, V)].None { }
+  {
+    let #2 items: Map[K, V] = #0
+    let mut #9 walk: Map[K, V] = map_walk(#2)
+    let mut #8 position: usize = 0usize
+    loop0 {
+      match usize.equal(#8, map_walk_count(#9)) {
+        true => {
+          match usize.equal(map_walk_left(#9), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #9 = map_walk_on(#9)
+          #8 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      let #5 item: (K, V) = (map_walk_key(#9, #8), map_walk_value(#9, #8))
+      #8 = wrapping_add_usize(#8, 1usize)
+      {
+        let #7 is_better: Bool = match #1 {
+          Some{_0: #6 found: (K, V)} => match compare[(K, V)] by {#0}(#5, #6) {
+            Greater{} => true
+            _ => false
+          }
+          None{} => true
+        }
+        match #7 {
+          true => {
+            #1 = Option[(K, V)].Some { _0: #5 }
+            ()
+          }
+          false => ()
+        }
+      }
     }
   }
   #1
