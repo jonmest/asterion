@@ -200,6 +200,7 @@ impl Lowering<'_, '_> {
         Ok(TypeScope {
             names: scope.names.clone(),
             bits,
+            sources: Vec::new(),
             texts,
             rows,
         })

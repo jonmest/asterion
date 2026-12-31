@@ -103,7 +103,7 @@ pub(crate) fn widen<'core>(
         },
         bits: Some(wide),
         texts,
-        rows: Vec::new(),
+        ..TypeScope::default()
     })
 }
 
@@ -121,15 +121,15 @@ impl Lowering<'_, '_> {
             let name = name.ok_or(Problem::Broken("a need without a type parameter"))?;
             collect(self, name, (*position, &[*of]), &mut wanted)?;
         }
-        let Some(types) = self.scope.bits.filter(|_| !wanted.is_empty()) else {
+        if wanted.is_empty() {
             return Ok(());
-        };
+        }
         let before = self.scope.names.parameters.len() + self.scope.names.chosen.len();
         let mut all = Vec::new();
-        for bit in 0..before {
-            let bit = u32::try_from(bit).map_err(|_| Problem::Broken("many"))?;
-            all.push(TypeBit::From { types, bit });
+        for position in 0..before {
+            all.push(self.scope.bit(position)?);
         }
+        self.scope.sources.clone_from(&all);
         if all.len() + wanted.len() > 64 {
             return Err(Problem::NotYet(Feature::ManyTypeParameters));
         }
