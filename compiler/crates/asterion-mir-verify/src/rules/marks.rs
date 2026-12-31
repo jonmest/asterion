@@ -47,7 +47,9 @@ fn held_by(function: &Function, LocalId(local): LocalId) -> Holds {
     let local = position.and_then(|position| function.locals.get(position));
     match local.map(|local| local.holds) {
         Some(Holds::Cell) => Holds::Cell,
-        Some(Holds::Value | Holds::Handler(_) | Holds::Member(_)) | None => Holds::Value,
+        Some(Holds::Value | Holds::Handler(_) | Holds::Member(_) | Holds::Kept) | None => {
+            Holds::Value
+        }
     }
 }
 

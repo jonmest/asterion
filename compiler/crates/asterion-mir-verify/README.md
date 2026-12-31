@@ -29,6 +29,8 @@ functions, and the mistakes have the order of the program. The parts:
   any time (`Holds::Cell`).
 - `src/rules/marks.rs`: checks that a cell goes only to locals that are marked as cells, because only the
   mark says that other code can change what is read there.
+- `src/rules/kept.rs`: checks of each local without counts that is marked as kept by the caller that its value stays
+  until the function ends, and that nobody takes it over.
 - `src/rules/handlers.rs`: checks that a handler is always that of the effect that the code around it means
   (`Holds::Handler`): in both sides of a call, a lookup, what a clause captures, and an operation, which takes one of
   its clauses. It also checks that a handler, which has no count as an argument, goes nowhere where it could live on.

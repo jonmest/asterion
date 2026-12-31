@@ -37,7 +37,7 @@ impl Kept {
             let read = numbers.read_of_closure(id).iter();
             let handlers = read.filter_map(|read| match held_by(read.code, read.local) {
                 Holds::Handler(effect) => Some((read.number, effect)),
-                Holds::Value | Holds::Cell | Holds::Member(_) => None,
+                Holds::Value | Holds::Cell | Holds::Member(_) | Holds::Kept => None,
             });
             handlers.collect()
         });
@@ -285,7 +285,7 @@ impl<'program> Handlers<'_, 'program> {
             self.same(given, own, place);
             let member = |local| match held_by(self.code, local) {
                 Holds::Member(member) => Some(member),
-                Holds::Value | Holds::Cell | Holds::Handler(_) => None,
+                Holds::Value | Holds::Cell | Holds::Handler(_) | Holds::Kept => None,
             };
             if member(given) != member(local) {
                 self.wrong(local, Some(place), Rule::OtherHandler);
@@ -389,7 +389,7 @@ impl<'program> Handlers<'_, 'program> {
         for (argument, parameter) in arguments.iter().zip(&called.parameters) {
             let needed = match held_by(called, *parameter) {
                 Holds::Handler(effect) => Some(effect),
-                Holds::Value | Holds::Cell | Holds::Member(_) => None,
+                Holds::Value | Holds::Cell | Holds::Member(_) | Holds::Kept => None,
             };
             self.same(*argument, needed, place);
         }
@@ -399,7 +399,7 @@ impl<'program> Handlers<'_, 'program> {
         self.stays(arguments, place);
         let wanted = match held_by(self.code, closure) {
             Holds::Member(member) => self.handlers_of(member),
-            Holds::Value | Holds::Cell | Holds::Handler(_) => &[],
+            Holds::Value | Holds::Cell | Holds::Handler(_) | Holds::Kept => &[],
         };
         // The object of handlers comes first.
         let first = [None].into_iter();

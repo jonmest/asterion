@@ -183,6 +183,8 @@ pub enum Rule {
     NoSuchClause,
     /// A handler goes where it could live on after the code that it handles.
     HandlerKept,
+    /// A local is marked as kept by the caller, and its value may go earlier, or goes to somebody who needs a reference.
+    NotKept,
     /// A number is where the code that gets it reads an object.
     NumberPassed,
     /// A call or a closure has fewer or more values than its function reads.
@@ -201,6 +203,9 @@ impl Rule {
             Rule::NoSuchClause => "a handler of this effect has no such clause",
             Rule::HandlerKept => {
                 "it has a handler without a count, and goes where it could live on"
+            }
+            Rule::NotKept => {
+                "it has no count because the caller keeps its value, but this value may go earlier or needs a count here"
             }
             Rule::NumberPassed => {
                 "it is a number, and the code that gets it takes it for an object, which would crash the program"

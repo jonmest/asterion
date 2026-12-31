@@ -226,6 +226,9 @@ pub enum Holds {
     Handler(EffectId),
     /// The closure for a function of a trait, from the object of an implementation.
     Member(MemberId),
+    /// An object that the caller keeps until the function ends, or a part of one. So the local has no count and is of the
+    /// class of a number, and what is read from the object stays, also when the local gets another one.
+    Kept,
 }
 
 /// Whether a local holds objects, which have reference counts.
