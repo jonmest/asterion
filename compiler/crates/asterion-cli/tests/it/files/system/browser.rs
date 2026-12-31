@@ -98,7 +98,8 @@ fn the_codes_of_the_platform_give_the_problems_of_the_language() {
     assert_eq!(
         lines,
         [
-            "`http://a.test/refused` cannot be reached: nobody listens there",
+            "`http://a.test/refused` cannot be reached: nothing is listening there, so the \
+             connection was refused",
             "`http://a.test/name` cannot be reached: there is no server with this name",
             "`http://a.test/time` did not answer in time",
             "the connection to `http://a.test/closed` was lost: the other side closed it",

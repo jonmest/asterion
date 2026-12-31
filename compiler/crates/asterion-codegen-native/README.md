@@ -59,7 +59,7 @@ the result.
   language features are refused earlier, by `asterion-mir-lower`, with `Problem::NotYet`.
 
 - **Further words (`Function::further`).** A function can give back more words after the value and the stop signal. It then
-  has the convention `Tail` of Cranelift, whose calls have eight registers for results; all others have `SystemV`. Nothing
+  has the convention `Tail` of Cranelift, whose calls have more registers for results (`Machine::result_registers`); all others have `SystemV`. Nothing
   but code from here calls such a function.
 
 ## Heads-up when changing it

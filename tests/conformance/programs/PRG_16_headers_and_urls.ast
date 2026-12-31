@@ -117,10 +117,10 @@ test "a URL without a scheme says that it needs a page" {
   let relative = HttpError { url: "/notes", problem: BadUrl, repeatable: false }.display()
   assert(
     relative
-      == "`/notes` is not a whole URL: only a page in a browser can leave out `https://` and the server",
+      == "`/notes` is not a complete URL: write it with `https://` and the server, which only a page in a browser can leave out",
   )
   let other = HttpError { url: "ftp://x", problem: BadUrl, repeatable: false }.display()
-  assert(other == "`ftp://x` is not a URL that can be asked")
+  assert(other == "`ftp://x` is not a URL for HTTP")
 
   // A server that cannot read its address fails with the same problem.
   let port = "${HttpError { url: "8080", problem: BadUrl, repeatable: false }}"
@@ -177,6 +177,6 @@ test "a form is made of a record, and its bytes come back" {
     fn() Request.new(Post, "/").with_form([1, 2]),
     fn() Request.new(Post, "/").with_form("a"),
   ] {
-    assert(assert_panics(wrong).contains("this value has no names"))
+    assert(assert_panics(wrong).contains("this value is neither"))
   }
 }

@@ -19,7 +19,7 @@ use crate::settings::Settings;
 pub fn open(servers: u64, login: u64, roots: u64, within: u64, notices: u64) -> Pair {
     let settings = Settings::from_objects(servers, login, roots, within);
     let notices = notices::of(notices);
-    let waited = reactor::wait_there(Work::Kafka, async move {
+    let waited = reactor::wait(Work::Kafka, async move {
         Client::open(settings?, notices).await
     });
     answers::answer(waited, |client| {
@@ -36,7 +36,7 @@ pub fn keep(client: u64, messages: u64) -> Pair {
     };
     let messages = messages::elements(messages);
     let records = messages.into_iter().map(messages::record).collect();
-    let waited = reactor::wait_there(Work::Kafka, async move { client.send(records).await });
+    let waited = reactor::wait(Work::Kafka, async move { client.send(records).await });
     answers::answer(waited, |_| results::ok_number(0))
 }
 
@@ -62,6 +62,6 @@ pub fn close(client: u64) -> Pair {
     let Some(client) = CLIENTS.remove(client) else {
         return failure::raised(CLOSED);
     };
-    let waited = reactor::wait_there(Work::Kafka, async move { client.close().await });
+    let waited = reactor::wait(Work::Kafka, async move { client.close().await });
     results::answer(waited, |()| 0)
 }

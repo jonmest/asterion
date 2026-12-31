@@ -28,7 +28,7 @@ pub(pkg) fn map[A, B, E](
   change: kept fn(A) -> B does (Async, E),
 ) -> Array[B] does (Async, E) {
   if parallel == 0 {
-    panic("`async.map` needs at least one task at once")
+    panic("`parallel` of `async.map` has to be at least 1")
   }
 
   if items.is_empty() { return [] }
@@ -81,7 +81,7 @@ pub(pkg) fn each[T, E](
   each: kept fn(T) -> Unit does (Async, E),
 ) -> Unit does (Async, E) {
   if parallel == 0 {
-    panic("`async.each` needs at least one task at once")
+    panic("`parallel` of `async.each` has to be at least 1")
   }
 
   scope.scope(fn(tasks) {
@@ -128,7 +128,7 @@ pub(pkg) fn both[A, B, E](
 /// also: race, select, any
 pub(pkg) fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E) {
   if bodies.is_empty() {
-    panic("`async.first` needs at least one body")
+    panic("`async.first` needs at least one function in its array")
   }
 
   scope.scope(fn(tasks) {

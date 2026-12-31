@@ -124,7 +124,7 @@ pub(crate) fn refused(error: &Error, keys: &TlsKeys) -> HttpProblem {
         Error::InconsistentKeys(InconsistentKeys::KeyMismatch)
     ) {
         return HttpProblem::Other(format!(
-            "the key `{key}` does not belong to the certificate `{certificate}`"
+            "the key in `{key}` is not the one for the certificate in `{certificate}`"
         ));
     }
     if matches!(

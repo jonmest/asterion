@@ -81,7 +81,7 @@ test "a stock service that is away costs the caller one order, and only the log 
   with async.simulated
   let down = HttpError {
     url: "",
-    problem: NotConnected("nobody listens there"),
+    problem: NotConnected("nothing is listening there, so the connection was refused"),
     repeatable: false,
   }
 
@@ -89,11 +89,13 @@ test "a stock service that is away costs the caller one order, and only the log 
   assert(answer.status == 503)
 
   assert(
-    answer.read_text()? == "{\"problem\":\"The service cannot be reached: nobody listens there.\"}",
+    answer.read_text()?
+      == "{\"problem\":\"The service cannot be reached: nothing is listening there, so the connection was refused.\"}",
   )
 
   let address = "http://stock.example.com/api/stock/reserve"
-  let reason = "`${address}` cannot be reached: nobody listens there"
+  let reason =
+    "`${address}` cannot be reached: nothing is listening there, so the connection was refused"
   assert(entry.level == Error && entry.fields.last() == Some(Field.new("failure", reason)))
 }
 

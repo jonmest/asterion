@@ -69,7 +69,8 @@ impl Display for GitError {
         match self {
             Self::NoCache => write!(
                 f,
-                "there is no folder to keep it in: set `ASTERION_CACHE` or `HOME`"
+                "there is no folder for downloaded packages: set the environment variable \
+                 `ASTERION_CACHE` or `HOME`"
             ),
             Self::NoGit => write!(f, "the program `git` is not installed"),
             Self::Failed(output) => write!(f, "{}", output.trim_end()),
@@ -80,7 +81,7 @@ impl Display for GitError {
             ),
             Self::Elsewhere(path) => write!(
                 f,
-                "the Git repository around the package has its files in {}",
+                "this is a part of a Git repository in {}, and not a repository of its own",
                 path.display()
             ),
             Self::Disk(error) => write!(f, "{error}"),

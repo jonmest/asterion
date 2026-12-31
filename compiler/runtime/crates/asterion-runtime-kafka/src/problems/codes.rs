@@ -40,8 +40,8 @@ pub(super) fn own_text(code: RDKafkaErrorCode) -> Option<&'static str> {
         ),
         (
             Code::InconsistentGroupProtocol,
-            "another member of the group shares out the partitions in another way: every member needs \
-             `cooperative-sticky` as its `partition.assignment.strategy`",
+            "another member of the group has another `partition.assignment.strategy`: every member \
+             needs `cooperative-sticky`",
         ),
     ];
     let known = TEXTS.iter().find(|(known, _)| *known == code);

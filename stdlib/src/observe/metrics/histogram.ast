@@ -13,7 +13,7 @@ pub(pkg) opaque type Histogram = { of: Metric }
 pub fn new(name: String, help: String, ends: Array[f64], labels: Array[String] = []) -> Histogram {
   let grow = (1..ends.len()).all(fn(position) ends[position - 1] < ends[position])
   if !grow || !ends.all(fn(end) end.is_finite()) {
-    panic("the ends of the ranges of the histogram `${name}` are not numbers that grow")
+    panic("the ends of the ranges of the histogram `${name}` have to be numbers from the smallest to the largest")
   }
   Histogram { of: metric.described(name, help, labels, Sorting(ends)) }
 }

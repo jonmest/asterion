@@ -75,7 +75,7 @@ pub(crate) fn read(folder: &Path, path: &str) -> Result<Vec<u8>, PackedError> {
     }
     // Reading a named pipe would wait for another program.
     if !disk::is_file(&full) {
-        return Err(unreadable(io::Error::other("it is no file")));
+        return Err(unreadable(io::Error::other("it is not a file")));
     }
     disk::read(&full).map_err(unreadable)
 }
@@ -177,7 +177,7 @@ mod tests {
             let Err(PackedError::Unreadable { message, .. }) = problem else {
                 panic!("{path}: {problem:?}")
             };
-            assert_eq!(message, "it is no file", "{path}");
+            assert_eq!(message, "it is not a file", "{path}");
         }
         fs::remove_dir_all(folder).unwrap();
     }

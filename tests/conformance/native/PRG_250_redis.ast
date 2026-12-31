@@ -46,7 +46,7 @@ test "text and bytes are kept as they are, numbers as digits, and the rest as JS
     assert(time == Some(Time.from_unix_millis(0)) && text == Some(Some("null")))
 
     let wrong: Result[Option[Array[i32]], RedisError] = redis.get("e")
-    assert(wrong.map_err(fn(error) "${error}".starts_with("what Redis has")) == Err(true))
+    assert(wrong.map_err(fn(error) "${error}".starts_with("a value in Redis")) == Err(true))
   }
 }
 

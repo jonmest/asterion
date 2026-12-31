@@ -30,7 +30,7 @@ let last_tag: u64 = 4294967295
 
 /// Fails because messages are too deep inside of each other.
 pub(pkg) fn too_deep() -> Never does Fail[DecodeError] {
-  broken("it has messages inside of each other more than ${deepest} deep")
+  broken("more than ${deepest} messages are inside each other")
 }
 
 /// The last eight bits of a number.

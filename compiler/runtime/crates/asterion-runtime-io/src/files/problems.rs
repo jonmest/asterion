@@ -161,8 +161,8 @@ fn words(number: i32) -> Option<&'static str> {
     let found = match number {
         libc::EROFS => "this disk can only be read",
         libc::EMFILE => "this program has too many files open",
-        libc::ENFILE => "all programs together have too many files open",
-        libc::ELOOP => "its links lead in a circle",
+        libc::ENFILE => "all programs on this machine together have too many files open",
+        libc::ELOOP => "its links point to each other in a circle",
         libc::ENAMETOOLONG => "the name is too long",
         libc::EXDEV => "the two are on different disks",
         libc::EIO => "the disk could not be read or written",
@@ -219,7 +219,7 @@ mod tests {
         let error = io::Error::from_raw_os_error;
         assert_eq!(of(&error(libc::ENOENT)), FileProblem::NotFound);
         assert_eq!(of(&error(libc::ENOSPC)), FileProblem::NoSpace);
-        let circle = FileProblem::Other("its links lead in a circle".to_owned());
+        let circle = FileProblem::Other("its links point to each other in a circle".to_owned());
         assert_eq!(of(&error(libc::ELOOP)), circle);
     }
 

@@ -30,15 +30,17 @@ fn a_change_to_a_package_is_compared_with_an_earlier_state() {
     };
     assert_eq!(
         compare(&new, &old),
-        "the first number of the version has to change:\n  \
-         first number: `lib.Money` changed\n    before: type = { cents: i32 }\n    \
+        "raise the first number of the version, because of these changes:\n  \
+         first number: `lib.Money` changed\n    \
+         before: type = { cents: i32 }\n    \
          now:    type = { cents: i64 }\n  \
          first number: `lib.euros` is gone\n  \
          second number: `lib.zero` is new\n"
     );
     assert_eq!(
         compare(&old, &old),
-        "other packages see no change: the third number of the version is enough\n"
+        "nothing changed for other packages, so it is enough to raise the third number of the \
+         version\n"
     );
     let output = program::asterion(&["publish", new.to_str().unwrap()]);
     assert!(!output.status.success());
@@ -74,7 +76,8 @@ fn a_version_that_is_too_low_for_a_change_is_rejected() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "the version is 1.5.0, and the earlier one is 1.4.2: it has to be at least 2.0.0\n"
+        "the version 1.5.0 is too low after 1.4.2, because of these changes: it has to be at least \
+         2.0.0\n"
     );
     fs::write(new.join("asterion.toml"), versioned("2.0.0")).unwrap();
     let output = check();
@@ -82,7 +85,7 @@ fn a_version_that_is_too_low_for_a_change_is_rejected() {
     assert!(output.status.success());
     let said = String::from_utf8(output.stdout).unwrap();
     assert!(
-        said.ends_with("the version 2.0.0 is high enough after 1.4.2\n"),
+        said.ends_with("the version 2.0.0 is right for these changes after 1.4.2\n"),
         "{said}"
     );
 }
@@ -114,8 +117,8 @@ fn the_message_about_a_low_version_fits_a_version_with_a_tag() {
             ("2.0.0-beta.1", old),
             ("2.0.0-beta.1", new)
         ),
-        "the version is 2.0.0-beta.1, and the earlier one is 2.0.0-beta.1: it has to be a later \
-         version with the numbers 2.0.0, or at least 3.0.0\n"
+        "the version 2.0.0-beta.1 is too low after 2.0.0-beta.1, because of these changes: it has \
+         to be a later version with the numbers 2.0.0, or at least 3.0.0\n"
     );
     assert_eq!(
         problem(
@@ -123,15 +126,17 @@ fn the_message_about_a_low_version_fits_a_version_with_a_tag() {
             ("2.0.0", old),
             ("2.0.0-beta.1", old)
         ),
-        "the version is 2.0.0-beta.1, and the earlier one is 2.0.0: it has to be 2.0.0 or higher\n"
+        "the version 2.0.0-beta.1 is too low after 2.0.0, because of these changes: it has to be \
+         2.0.0 or higher\n"
     );
     assert_eq!(
         problem("version_tag_other", ("2.0.0-beta.1", old), ("2.0.1", new)),
-        "the version is 2.0.1, and the earlier one is 2.0.0-beta.1: it has to be a later \
-         version with the numbers 2.0.0, or at least 3.0.0\n"
+        "the version 2.0.1 is too low after 2.0.0-beta.1, because of these changes: it has to be a \
+         later version with the numbers 2.0.0, or at least 3.0.0\n"
     );
     assert_eq!(
         problem("version_same_changed", ("2.0.0", old), ("2.0.0", new)),
-        "the version is 2.0.0, and the earlier one is 2.0.0: it has to be at least 3.0.0\n"
+        "the version 2.0.0 is too low after 2.0.0, because of these changes: it has to be at least \
+         3.0.0\n"
     );
 }

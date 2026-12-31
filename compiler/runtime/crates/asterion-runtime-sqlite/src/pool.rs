@@ -39,6 +39,12 @@ struct Side {
     idle: Mutex<Vec<Link>>,
 }
 
+/// A statement with its text, which is looked at before a connection is there and again with it.
+struct Written {
+    text: String,
+    statement: Statement,
+}
+
 /// Whether somebody can give a connection back while a task waits for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Others {
@@ -174,19 +180,19 @@ impl Pool {
         let wait = self.settings.wait;
         if others == Others::Stand {
             Problem::Conflict(
-                "a transaction or a stream is open, and nothing can end it meanwhile: a database in \
-                 memory has one connection"
+                "a transaction or a stream is still open, and a database in memory has only one \
+                 connection: end it before the next statement"
                     .to_owned(),
             )
         } else if access == Access::Writes {
             Problem::NotConnected(format!(
-                "other transactions of this program change the database, and `wait` was over \
-                 ({wait:?})"
+                "other transactions of this program were changing the database for longer than \
+                 `wait` ({wait:?})"
             ))
         } else {
             let count = self.settings.readers;
             Problem::NotConnected(format!(
-                "all {count} connections that read are in use, and `wait` was over ({wait:?})"
+                "all {count} connections for reading were in use for longer than `wait` ({wait:?})"
             ))
         }
     }
@@ -212,8 +218,11 @@ impl Database for Pool {
     fn run(self: Arc<Self>, statement: Statement) -> Waiting<Answer> {
         let others = self.others();
         Box::pin(async move {
-            let statement = Arc::new(statement);
-            if self.settings.path.is_some() && tables::may_read(&statement.text('?')) {
+            let statement = Arc::new(Written {
+                text: statement.text('?').into_owned(),
+                statement,
+            });
+            if self.settings.path.is_some() && tables::may_read(&statement.text) {
                 let taken = self.take(Access::Reads, others).await?;
                 let answer = taken.run_alone(Arc::clone(&statement), Access::Reads);
                 if let Some(answer) = answer.await? {
@@ -359,10 +368,13 @@ impl Taken {
 
     async fn run_alone(
         &self,
-        statement: Arc<Statement>,
+        written: Arc<Written>,
         access: Access,
     ) -> Result<Option<Answer>, Problem> {
-        let answer = self.work(move |desk| desk.run_alone(&statement, access));
+        let answer = self.work(move |desk| {
+            let Written { text, statement } = &*written;
+            desk.run_alone(text, statement, access)
+        });
         let mut answer = answer.await?;
         if let Some(answer) = &mut answer {
             answer.waited = self.0.waited;

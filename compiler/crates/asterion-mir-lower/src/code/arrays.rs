@@ -392,7 +392,7 @@ impl Lowering<'_, '_> {
         let Some(fail) = fail else {
             return match (elements, length) {
                 ([], Length::SameOrMore) => Ok(()),
-                _ => Err(Problem::Broken("a pattern of an array that may not fit")),
+                _ => Err(Problem::Broken("a pattern of an array that may not match")),
             };
         };
         let count = u64::try_from(elements.len()).map_err(|_| arity())?;

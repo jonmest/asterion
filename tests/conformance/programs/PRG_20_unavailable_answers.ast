@@ -47,7 +47,7 @@ test "a password in the address of the other service is not in the cause" {
 
   assert(problem == Unreachable {
     address: "http://***@stock:8090/api/orders/place",
-    reason: "its address is not a URL that can be asked",
+    reason: "its address is not a URL for HTTP",
     repeatable: false,
   })
 
@@ -58,7 +58,7 @@ test "a password in the address of the other service is not in the cause" {
 
   assert(
     cause
-      == "`http://***@stock:8090/api/orders/place` cannot be reached: its address is not a URL that can be asked",
+      == "`http://***@stock:8090/api/orders/place` cannot be reached: its address is not a URL for HTTP",
   )
 }
 

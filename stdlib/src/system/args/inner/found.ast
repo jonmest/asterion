@@ -120,13 +120,13 @@ fn with_letters(program: About, found: Found, letters: String) -> Found does Fai
 fn with_option(found: Found, option: Argument, written: Option[String]) -> Found does Fail[Stop] {
   match (option.kind.is_flag, written, found.left) {
     (true, None, _) => with_value(found, option, "true")
-    (true, Some(_), _) => wrong(found.level, "`--${option.name}` takes no value")
+    (true, Some(_), _) => wrong(found.level, "`--${option.name}` cannot have a value")
     (false, Some(text), _) => with_value(found, option, text)
     (false, None, [next, ..left]) if !is_option(next) => with_value({ ..found, left }, option, next)
 
     (false, None, [_, ..]) if option.kind.is_secret => wrong(
       found.level,
-      "`--${option.name}` needs a value: one that begins with `-` is written `--${option.name}=<${option.name}>`",
+      "`--${option.name}` needs a value: if it begins with `-`, write `--${option.name}=<${option.name}>`",
     )
 
     (false, None, [next, ..]) => wrong(
@@ -228,7 +228,10 @@ fn with_plain(found: Found, plain: Array[String]) -> Found does Fail[Stop] {
   }
 
   match left.first() {
-    Some(text) => wrong(found.level, "nothing takes the argument `${text}`")
+    Some(text) => wrong(
+      found.level,
+      "the argument `${text}` is one too many for `${found.level.path}`",
+    )
     None => found
   }
 }
@@ -249,7 +252,7 @@ pub(pkg) fn with_sources(
     if given > 1 && count != AnyNumber && !is_flag {
       wrong(
         found.level,
-        "${quoted(argument)} is given ${given} times, and takes one value",
+        "${quoted(argument)} is given ${given} times, but only once is allowed",
       )
     }
 
@@ -273,5 +276,5 @@ pub(pkg) fn with_sources(
 }
 
 pub(pkg) fn wrong(level: Level, problem: String) -> Never does Fail[Stop] {
-  Fail.raise(Wrong("${problem}\n`${level.path} --help` shows what can be given"))
+  Fail.raise(Wrong("${problem}\n`${level.path} --help` lists the options"))
 }

@@ -51,7 +51,7 @@ test "no other folder leads to the root of the machine" {
     assert(
       cause
         == if folder == "nowhere" {
-          Some("the folder `nowhere` is not there")
+          Some("the folder `nowhere` does not exist")
         } else {
           None
         },

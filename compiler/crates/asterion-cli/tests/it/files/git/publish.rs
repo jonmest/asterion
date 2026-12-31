@@ -92,10 +92,12 @@ fn a_version_is_published_as_a_git_tag_once() {
     package.commit("1.4.0", ONE);
     let said = package.published();
     assert!(
-        said.starts_with("`json` 1.4.0 has no earlier version that it has to be compatible with\n")
-            && said.ends_with(
-                "made the Git tag `v1.4.0`. Others get it after `git push <repository> v1.4.0`\n"
-            ),
+        said.starts_with(
+            "`json` 1.4.0 is not compared, because no earlier version has to be compatible with \
+             it\n"
+        ) && said.ends_with(
+            "made the Git tag `v1.4.0`. Others get it after `git push <repository> v1.4.0`\n"
+        ),
         "{said}"
     );
     let at = |name: &str| git(&package.repository, &["rev-parse", name]);
@@ -150,8 +152,9 @@ fn a_new_version_is_compared_and_a_check_makes_no_git_tag() {
     let said = package.published();
     assert!(
         said.starts_with(
-            "the second number of the version has to change:\n  second number: `lib.more` is new\n\
-             the version 1.5.0 is high enough after 1.4.0\n"
+            "raise the second number of the version, because of these changes:\n  \
+             second number: `lib.more` is new\n\
+             the version 1.5.0 is right for these changes after 1.4.0\n"
         ) && said.ends_with("after `git push origin v1.5.0`\n"),
         "{said}"
     );
@@ -219,7 +222,7 @@ fn only_what_is_committed_and_tested_is_published() {
     setup::commit_of(&package.repository, &format!("version = \"{needs}\n"), ONE);
     let problem = package.refused();
     assert!(
-        problem.contains("has to stay inside its commit"),
+        problem.contains("points outside of the Git repository"),
         "{problem}"
     );
 

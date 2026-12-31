@@ -98,7 +98,10 @@ fn add_whole[E](
 ) -> Unit does Fail[ZipError], E {
   let size = bytes.len().to_u64()
   if name.ends_with("/") && size > 0 {
-    Fail.raise(ZipError.Unsupported { name, reason: "a folder has no bytes" })
+    Fail.raise(ZipError.Unsupported {
+      name,
+      reason: "a name that ends with `/` is for a folder, which cannot have content",
+    })
   }
 
   // Sizes that need eight bytes stand after the bytes.
@@ -183,7 +186,8 @@ pub fn add_folder[E](
         add_whole(archive, "${name}/", [], Some(info.changed), info.permissions)?
       }
       Link => Fail.raise(ZipError.Unsupported { name, reason: "it is a link" })
-      Pipe | Socket | Device => Fail.raise(ZipError.Unsupported { name, reason: "it is no file" })
+      Pipe | Socket | Device =>
+        Fail.raise(ZipError.Unsupported { name, reason: "it is not a file" })
     }
   }
 }
@@ -198,7 +202,10 @@ fn begin_stream[E](
   permissions: u32,
 ) -> Packing does Fail[ZipError], E {
   if name.ends_with("/") {
-    Fail.raise(ZipError.Unsupported { name, reason: "a folder has no bytes" })
+    Fail.raise(ZipError.Unsupported {
+      name,
+      reason: "a name that ends with `/` is for a folder, which cannot have content",
+    })
   }
 
   let head = begin(archive, name, changed, permissions)?

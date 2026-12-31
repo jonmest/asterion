@@ -123,7 +123,6 @@ impl Library {
         for (id, file) in self.files().iter() {
             let source = modules.remove(parts::module_in(file))?;
             let path = source.path.clone();
-            compilation.files.add(path.clone(), source.text.clone());
             let is_changed = source.text != file.text();
             let is_wanted = match indexed {
                 Indexed::All => true,
@@ -134,14 +133,12 @@ impl Library {
                 changed.looked_at.push(id);
             }
             if is_changed {
-                let read = Read::file(Source {
-                    path: parts::path_of(&source),
-                    ..source
-                });
+                let read = Read::known(parts::path_of(&source), source.module, &source.text);
                 let syntax = &mut changed.syntax;
                 let parsed = File::added(read, PackageId::LIBRARY, id, symbols, syntax);
                 changed.files.push(parsed.ok()?);
             }
+            compilation.files.add(path, source.text);
         }
         modules.is_empty().then_some(changed)
     }

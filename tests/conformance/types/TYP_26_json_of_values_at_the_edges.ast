@@ -25,16 +25,16 @@ test "small whole numbers at their limits" {
 
   let below8: Result[i8, String] = back("-129")
   let above8: Result[i8, String] = back("128")
-  assert(below8 == Err("line 1, column 1: the number does not fit `i8`"))
-  assert(above8 == Err("line 1, column 1: the number does not fit `i8`"))
+  assert(below8 == Err("line 1, column 1: the number is too large or too small for `i8`"))
+  assert(above8 == Err("line 1, column 1: the number is too large or too small for `i8`"))
 
   let maxByte: u8 = 255
   assert(back("0") == Ok(0u8) && back("255") == Ok(maxByte))
 
   let belowByte: Result[u8, String] = back("-1")
   let aboveByte: Result[u8, String] = back("256")
-  assert(belowByte == Err("line 1, column 1: the number does not fit `u8`"))
-  assert(aboveByte == Err("line 1, column 1: the number does not fit `u8`"))
+  assert(belowByte == Err("line 1, column 1: the number is too large or too small for `u8`"))
+  assert(aboveByte == Err("line 1, column 1: the number is too large or too small for `u8`"))
 
   let min32: i32 = -2147483648
   let max32: i32 = 2147483647
@@ -42,8 +42,8 @@ test "small whole numbers at their limits" {
 
   let below32: Result[i32, String] = back("-2147483649")
   let above32: Result[i32, String] = back("2147483648")
-  assert(below32 == Err("line 1, column 1: the number does not fit `i32`"))
-  assert(above32 == Err("line 1, column 1: the number does not fit `i32`"))
+  assert(below32 == Err("line 1, column 1: the number is too large or too small for `i32`"))
+  assert(above32 == Err("line 1, column 1: the number is too large or too small for `i32`"))
 }
 
 test "long whole numbers at their limits" {
@@ -54,16 +54,16 @@ test "long whole numbers at their limits" {
 
   let below64: Result[i64, String] = back("-9223372036854775809")
   let above64: Result[i64, String] = back("9223372036854775808")
-  assert(below64 == Err("line 1, column 1: the number does not fit `i64`"))
-  assert(above64 == Err("line 1, column 1: the number does not fit `i64`"))
+  assert(below64 == Err("line 1, column 1: the number is too large or too small for `i64`"))
+  assert(above64 == Err("line 1, column 1: the number is too large or too small for `i64`"))
 
   let maxU64: u64 = 18446744073709551615
   assert(back("0") == Ok(0u64) && back("18446744073709551615") == Ok(maxU64))
 
   let belowU64: Result[u64, String] = back("-1")
   let aboveU64: Result[u64, String] = back("18446744073709551616")
-  assert(belowU64 == Err("line 1, column 1: the number does not fit `u64`"))
-  assert(aboveU64 == Err("line 1, column 1: the number does not fit `u64`"))
+  assert(belowU64 == Err("line 1, column 1: the number is too large or too small for `u64`"))
+  assert(aboveU64 == Err("line 1, column 1: the number is too large or too small for `u64`"))
 }
 
 test "a number with a fraction is not a whole number" {
@@ -92,7 +92,7 @@ test "floating-point numbers of 32 bits" {
   assert(back("\"-Infinity\"") == Ok(negative_infinity))
 
   let too_large: Result[f32, String] = back("1e40")
-  assert(too_large == Err("line 1, column 1: the number does not fit `f32`"))
+  assert(too_large == Err("line 1, column 1: the number is too large or too small for `f32`"))
 }
 
 test "a character needs one character of text" {

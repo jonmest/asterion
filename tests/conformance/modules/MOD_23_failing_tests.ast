@@ -1,4 +1,4 @@
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_failing_tests.ast:6: assert(1 == 2)
 // |     left:  1
 // |     right: 2

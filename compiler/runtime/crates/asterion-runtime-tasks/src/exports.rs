@@ -27,7 +27,8 @@ use super::{
     target_of, task_in, with,
 };
 
-const OUTSIDE: &str = "code inside `async.simulated` waited on a task or handler from outside";
+const OUTSIDE: &str = "code inside `async.simulated` cannot wait for a task or a handler outside \
+                       of it";
 
 /// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
 /// the closure of the clause, which says whose scheduler it is.

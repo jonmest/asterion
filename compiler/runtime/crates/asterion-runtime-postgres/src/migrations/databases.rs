@@ -71,13 +71,10 @@ static MADE: AtomicU64 = AtomicU64::new(0);
 pub fn create_test_database(migrations: u64) -> Pair {
     let migrations = database::migrations(migrations);
     let work = async move { created(&migrations).await };
-    results::answer(
-        reactor::wait_there(Work::Database, work),
-        |made| match made {
-            Ok(name) => results::ok_object(text::new(&name)),
-            Err(problem) => problem.failure(),
-        },
-    )
+    results::answer(reactor::wait(Work::Database, work), |made| match made {
+        Ok(name) => results::ok_object(text::new(&name)),
+        Err(problem) => problem.failure(),
+    })
 }
 
 /// `Postgres.open_test_database(name)`.
@@ -100,7 +97,7 @@ pub fn remove_test_database(name: u64) -> Pair {
         let text = format!("drop database if exists \"{name}\" with (force)");
         server.command(&text).await
     };
-    let waited = reactor::wait_there(Work::Database, work);
+    let waited = reactor::wait(Work::Database, work);
     results::answer(waited, |removed| match removed {
         Ok(()) => results::ok_number(0),
         Err(problem) => problem.failure(),

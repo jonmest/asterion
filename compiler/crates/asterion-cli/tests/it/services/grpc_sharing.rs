@@ -11,14 +11,18 @@ use super::grpc::{built_from, free_address};
 use super::proto;
 
 /// What the program prints.
-const SHARED: &str = "\
-beside 6 answers that nobody reads: ok
-beside 200 answers that nobody reads: ok
+const SHARED: &str = "beside 6 answers that nobody reads: ok
+beside 200 answers that nobody reads: \
+                      ok
 beside 6 uploads that nobody reads: ok
 after they were cancelled: ok
-on a connection that dies: ok, the time for the call is up (DEADLINE_EXCEEDED), ok
-to a server that greets late: the time for the call is up (DEADLINE_EXCEEDED), ok
-to a server that closes: [true, true, true, true]
+on a \
+                      connection that dies: ok, the call took longer than its time limit \
+                      (DEADLINE_EXCEEDED), ok
+to a server that greets late: the call took longer \
+                      than its time limit (DEADLINE_EXCEEDED), ok
+to a server that closes: [true, \
+                      true, true, true]
 behind 8 calls that take all places: ok
 ";
 
@@ -113,12 +117,13 @@ fn copy(mut from: &TcpStream, mut to: &TcpStream, is_silent: &AtomicBool) {
 }
 
 /// What the program prints about a failure that says much, a call beside it, and headers that are passed on.
-const HEADERS: &str = "\
-NOT_FOUND 50000 Some(100000)
+const HEADERS: &str = "NOT_FOUND 50000 Some(100000)
 x-seen: Ada, x-right: c
 beside
-passed on: Ada, again
-the URL of a server of gRPC ends after its port, because each method has its own path: `URL/api` (INVALID_ARGUMENT)
+passed on: Ada, \
+                       again
+the URL of a gRPC server cannot have a path, so leave out what comes \
+                       after the port: `URL/api` (INVALID_ARGUMENT)
 ";
 
 // [PRG-75]

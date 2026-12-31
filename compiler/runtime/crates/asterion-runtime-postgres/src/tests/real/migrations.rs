@@ -84,7 +84,7 @@ fn programs_that_start_together_share_the_migrations() {
         let moved = wrong(migrate(schema, &other, seconds(60)));
         assert_eq!(
             moved,
-            "0001-shops.sql was applied, but the program has `0001-other.sql` at its place"
+            "0001-shops.sql was applied, but the program now has `0001-other.sql` at its position"
         );
     });
 }

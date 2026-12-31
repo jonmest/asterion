@@ -28,7 +28,7 @@ fn read_told(text: String) -> Told does Fail[StorageError] {
 }
 
 pub(pkg) fn no_page_after(text: String) -> StorageError {
-  Invalid("a page begins after the `next` of another one, and not after ${text.take(80).debug()}")
+  Invalid("${text.take(80).debug()} is not the `next` of a page")
 }
 
 fn text_of(told: Told) -> String {

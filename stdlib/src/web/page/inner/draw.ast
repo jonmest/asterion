@@ -208,7 +208,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     Drawing.close() => {
       let done = closed(open)
       if tree.is_void(open.name) && !open.children.is_empty() {
-        panic("`${open.name}` cannot have anything in it")
+        panic("the element `${open.name}` cannot contain anything")
       }
       let last = stack.len() - 1
       open = stack[last]
@@ -278,7 +278,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     Drawing.place(at) => {
       let (count, after) = again(part, at)
       if count > 0 {
-        panic("the code at ${at} made two states or loads in one place: draw the items of a list with `each`, and what a function draws twice inside of `keyed`, so that each has its own")
+        panic("the code at ${at} ran twice and made the same state or load again: draw the items of a list with `each`, and put other code that runs twice into `keyed`")
       }
       part = after
       let place = "${part.place}@${at}"
@@ -316,7 +316,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
 
         Named { place, first: texts } => {
           if first.get(place).unwrap_or(texts) != texts {
-            panic("the state `${place}` has two first values on this page: give it one, or two names")
+            panic("the state `${place}` is made twice on this page, with different first values: use the same value, or another name")
           }
           first = first.insert(place, texts)
         }

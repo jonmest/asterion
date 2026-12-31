@@ -58,8 +58,8 @@ pub(pkg) fn every_case[W: Display, X: Display, Y: Display, Z: Display, E](
     if case.end == Held { counted += 1 }
     if !goes_like(case, path) {
       panic(case.text(
-        "case ${tried} of `every_case` could not choose as an earlier case did",
-        "something outside of the block changes what it does; make it new inside of the block",
+        "case ${tried} of `every_case` made other choices than the case before it",
+        "the block uses something from outside that changes: create it inside the block",
       ))
     }
 

@@ -62,6 +62,11 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, unnamed: &Unnamed) {
         reporter,
         next: 0,
     };
+    if code.gives_too_many() {
+        check
+            .reporter
+            .about(None, None, What::Broken(Rule::FurtherMany));
+    }
     check.block(&code.body);
 }
 

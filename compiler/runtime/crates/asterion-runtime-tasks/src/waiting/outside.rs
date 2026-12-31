@@ -18,10 +18,10 @@ use asterion_runtime_panics::failure;
 
 use super::super::cells::Cell;
 use super::super::scopes::{Reason, State};
-use super::super::{Id, Target, answer, cancel, current, stopping, suspend, with};
-use super::deliver::{Deliver, Slot};
+use super::super::{Id, Target, answer, cancel, current, look_for, stopping, suspend, with};
+use super::deliver::{Deliver, Outside, Slot};
 
-/// The result of work outside of the program.
+/// The result of work outside of the program, of any type.
 pub(crate) type Outcome = Box<dyn Any + Send>;
 
 /// Stops the work, because the task that waits for it was cancelled.
@@ -88,12 +88,32 @@ impl Work {
     }
 }
 
+/// Whose code asks for work outside of the program.
+pub enum Asker {
+    /// A task of `main`, which [`park`] puts aside.
+    Task,
+    /// No task of `main`: the caller waits for the work itself.
+    Main,
+    /// Either of them was asked to stop, and does so before anything else: its stop signal (EFF-36).
+    Stopped(Pair),
+}
+
+/// Finds out whose code asks. This makes nothing and takes no lock, so it comes before all work that may be done at
+/// once.
+#[must_use]
+pub fn asker() -> Asker {
+    match look_for(Target::Real, |running| running.cell.stop_if_cancelled()) {
+        Some(stop) => stop.map_or(Asker::Task, Asker::Stopped),
+        None => stopping::stop_main_here().map_or(Asker::Main, Asker::Stopped),
+    }
+}
+
 /// How waiting for work outside of the program ended.
-pub enum Parked {
+pub enum Parked<T = Outcome> {
     /// No task of `main` runs: the caller waits for the work itself.
     Outside,
     /// The work gave its result.
-    Done(Outcome),
+    Done(T),
     /// The task was cancelled: its stop signal (EFF-36).
     Stopped(Pair),
 }
@@ -102,14 +122,14 @@ pub enum Parked {
 /// `start` gets what gives the result, and gives back what stops the work. It runs without the
 /// lock of the table, so the result may come before the task is put aside: then it goes on at once,
 /// without a turn through its scheduler.
-pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
+pub fn park<T: Send + 'static>(work: Work, start: impl FnOnce(Deliver<T>) -> Abort) -> Parked<T> {
     let Some(running) = current(Target::Real) else {
         return stopping::stop_main_here().map_or(Parked::Outside, Parked::Stopped);
     };
     let slot = Slot::new();
     let busy = &running.cell.counts().busy;
     busy.fetch_add(1, Ordering::AcqRel);
-    if let Err(stop) = waits(&running.cell, work, &slot) {
+    if let Err(stop) = waits(&running.cell, work, Arc::<Slot<T>>::clone(&slot)) {
         busy.fetch_sub(1, Ordering::AcqRel);
         return Parked::Stopped(stop);
     }
@@ -120,7 +140,6 @@ pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
     } else {
         suspend(&running)
     };
-    running.cell.hot().outside = None;
     // The task runs, so this does not make the count 0.
     busy.fetch_sub(1, Ordering::AcqRel);
     if answer.status != 0 {
@@ -138,13 +157,13 @@ pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
 /// Notes that the task waits for the work, unless it was cancelled: then it gets its stop signal
 /// instead. Both under the lock of the task, so that a cancel either finds the work or makes the
 /// task stop here.
-fn waits(cell: &Cell, work: Work, slot: &Arc<Slot>) -> Result<(), Pair> {
+fn waits(cell: &Cell, work: Work, slot: Arc<dyn Outside>) -> Result<(), Pair> {
     let mut hot = cell.hot();
     if let Some(stop) = hot.stop() {
         return Err(stop);
     }
     hot.state = State::Waiting(Reason::Outside(work));
-    hot.outside = Some(Arc::clone(slot));
+    hot.outside = Some(slot);
     Ok(())
 }
 
@@ -158,6 +177,7 @@ fn went_on(cell: &Cell) -> bool {
     }
     hot.state = State::Running;
     hot.answer = answer(0);
+    hot.outside = None;
     true
 }
 
@@ -170,6 +190,7 @@ pub fn cancel_task(task: Id) {
 mod tests {
     use std::mem;
     use std::sync::{Arc, Mutex, PoisonError};
+    use std::task::Poll;
     use std::thread;
 
     use asterion_runtime_fibers::fibers::{Caught, Results};
@@ -182,7 +203,7 @@ mod tests {
     use super::super::super::waking::wake_waiter;
     use super::super::super::{Clock, Target, current};
     use super::super::deliver::{Deliver, Slot};
-    use super::{Outcome, Parked, Work, park};
+    use super::{Asker, Outcome, Parked, Work, asker, park};
 
     /// Runs `body` as the first task of a scheduler of `main`, and gives back what it kept.
     fn in_main(body: impl FnOnce() -> Vec<String> + Send + 'static) -> Vec<String> {
@@ -257,6 +278,27 @@ mod tests {
 
     // [EFF-36]
     #[test]
+    fn a_task_that_was_cancelled_learns_so_before_it_asks_for_anything() {
+        let kept = in_main(|| {
+            let Some(running) = current(Target::Real) else {
+                return Vec::new();
+            };
+            let asked = || match asker() {
+                Asker::Task => "goes on".to_owned(),
+                Asker::Main => "main".to_owned(),
+                Asker::Stopped(_) => "stops".to_owned(),
+            };
+            let before = asked();
+            super::cancel_task(running.cell.id);
+            // It gets its signal once: what its deferred code asks for is done.
+            vec![before, asked(), asked()]
+        });
+        assert_eq!(kept, ["goes on", "stops", "goes on"]);
+        assert!(matches!(asker(), Asker::Main));
+    }
+
+    // [EFF-36]
+    #[test]
     fn a_task_that_is_cancelled_after_its_work_was_done_gets_the_result_and_stops_then() {
         let kept = in_main(|| {
             let Some(running) = current(Target::Real) else {
@@ -283,10 +325,11 @@ mod tests {
             };
             let task = running.cell.id;
             let first = park(Work::Connection, |deliver| {
-                let step = deliver.step();
-                super::cancel_task(task);
-                deliver.give(outcome(7));
-                drop(step);
+                let ended = deliver.step(|| {
+                    super::cancel_task(task);
+                    Poll::Ready(outcome(7))
+                });
+                assert!(ended.is_ready());
                 noop()
             });
             let second = park(Work::Connection, |_| noop());
@@ -304,10 +347,17 @@ mod tests {
             };
             let task = running.cell.id;
             let parked = park(Work::Connection, |deliver| {
-                let step = deliver.step();
-                super::cancel_task(task);
-                drop(step);
-                assert!(deliver.step().is_none());
+                let ended = deliver.step(|| {
+                    super::cancel_task(task);
+                    Poll::Pending
+                });
+                assert!(ended.is_ready());
+                let mut runs_again = false;
+                let ended = deliver.step(|| {
+                    runs_again = true;
+                    Poll::Ready(outcome(6))
+                });
+                assert!(ended.is_ready() && !runs_again);
                 deliver.give(outcome(7));
                 noop()
             });

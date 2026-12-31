@@ -2,10 +2,12 @@
 
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
-use std::io::{self, Read};
+use std::io;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+
+use crate::machine::filling;
 
 /// What is asked for. `IN_MODIFY` comes while a file is written, and `IN_CLOSE_WRITE` at the end.
 const WANTED: u32 = libc::IN_CREATE
@@ -89,9 +91,8 @@ impl Inotify {
 
     /// The events that wait. Fails with `WouldBlock` if there are none.
     pub(super) fn read(&self) -> io::Result<Vec<Event>> {
-        let mut bytes = vec![0; 65536];
-        let length = (&self.0).read(&mut bytes)?;
-        bytes.truncate(length);
+        let mut bytes = Vec::new();
+        filling::read(&self.0, &mut bytes, 65536, None)?;
         Ok(events(&bytes))
     }
 }

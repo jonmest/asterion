@@ -77,7 +77,7 @@ pub(pkg) fn read_value(text: local Source, at: usize, depth: usize) -> Read does
 
     // `n`
     110 => word(text, at, "null", Null)?
-    code if code == end => fail(at, "the text ends where a value has to be")
+    code if code == end => fail(at, "the text ends, but a value is missing")
 
     code if code == 45 || code >= 48 && code <= 57 => match scan(text, at) {
       Found { number, end } => Read { value: Number(number), end }
@@ -130,7 +130,7 @@ fn string(text: local Source, at: usize) -> Characters does Fail[Wrong] {
 
 fn check_depth(at: usize, depth: usize) -> Unit does Fail[Wrong] {
   if depth >= deepest {
-    fail(at, "lists and objects are more than ${deepest} deep")
+    fail(at, "more than ${deepest} lists and objects are inside each other")
   }
 }
 
