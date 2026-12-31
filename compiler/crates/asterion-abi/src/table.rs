@@ -181,6 +181,14 @@ impl RuntimeFunction {
         name.is_some_and(|name| OBJECTS.contains(name))
     }
 
+    /// Whether it gets handlers that it can give to a task: it has a parameter with that name, and does more than look
+    /// one up or run code with them right here. Nothing else can make two tasks use one handler.
+    #[must_use]
+    pub fn hands_on_handlers(self) -> bool {
+        let is_here = matches!(self, Self::FiberStart | Self::RestsRun | Self::CatchPanic);
+        self.parameter_names().contains(&"handlers") && !self.is_lookup() && !is_here
+    }
+
     /// Its position in the table.
     #[must_use]
     pub fn index(self) -> usize {

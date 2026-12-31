@@ -32,6 +32,7 @@ effects/EFF_12_state_of_clauses.ast
 effects/EFF_12_type_parameters_in_resumed_code.ast
 effects/EFF_12_ways_out_of_resumed_code.ast
 effects/EFF_12_ways_out_of_two_handles.ast
+effects/EFF_12_what_is_left_after_resume.ast
 effects/EFF_13_stop.ast
 effects/EFF_16_implicit_return_clause.ast
 effects/EFF_17_fail_in_prelude.ast
@@ -65,6 +66,7 @@ effects/EFF_35_failures_that_do_not_go_on.ast
 effects/EFF_35_task_failure.ast
 effects/EFF_36_cancelling.ast
 effects/EFF_36_cancelling_one_task.ast
+effects/EFF_36_deferred_code_of_clauses_that_wait.ast
 effects/EFF_36_deferred_code_that_waits.ast
 effects/EFF_36_nothing_goes_on_after_cancelling.ast
 effects/EFF_36_scopes_inside_of_scopes.ast

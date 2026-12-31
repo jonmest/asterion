@@ -99,7 +99,7 @@ time.
   turns addresses from compiled code back into pointers.
 - **Text, numbers, arrays, and lists.** `asterion-runtime-values`, with the same rules as the
   JavaScript target.
-- **Handlers that pause and resume, and running out of stack.** `asterion-runtime-fibers`.
+- **Handlers that go on after `resume`** (`rests.rs`, and `fibers.rs` where one is inside of another), **and running out of stack.** `asterion-runtime-fibers`.
 - **Panics and `catch_panic`.** `asterion-runtime-panics`.
 - **Tasks.** `asterion-runtime-tasks`.
 - **Files, the network, the clock, input, arguments, random bytes.** `asterion-runtime-io`.

@@ -91,29 +91,26 @@ pub(crate) fn wake_cell(
 /// So a task that ends later finds the waiter waiting and wakes it, also while its code still runs
 /// until it stops (`Cell::queue`), and a task that ended before gives its value at once. A cancel in
 /// between finds the waiter waiting and wakes it with its stop signal, which it then takes.
-pub(crate) fn wait_for_alone(running: &Running, target: Id) -> Option<Pair> {
-    let Some(found) = registry::task(target) else {
-        failure::panic("a task that no longer exists")
-    };
-    if let Err(stop) = running.cell.waits_unless_cancelled(Reason::Task(target)) {
+pub(crate) fn wait_for_alone(running: &Running, found: &Cell) -> Option<Pair> {
+    if let Err(stop) = running.cell.waits_unless_cancelled(Reason::Task(found.id)) {
         return Some(stop);
     }
     let mut hot = found.hot();
     if !matches!(hot.state, State::Done) {
-        hot.waiters.push(running.task);
+        hot.waiters.push(Arc::clone(&running.cell));
         return None;
     }
     let outcome = hot.outcome;
     drop(hot);
     {
         let mut waiter = running.cell.hot();
-        if !waits_for(&waiter, &found) {
+        if !waits_for(&waiter, found) {
             // A cancel woke it already: it stops with its answer.
             return None;
         }
         waiter.state = State::Running;
     }
-    Some(result_of(&found, outcome, &running.cell))
+    Some(result_of(found, outcome, &running.cell))
 }
 
 /// What `waiter` gets at once, which waits for a task that ended.
@@ -163,10 +160,9 @@ fn without_result(outcome: Option<Outcome>) -> Pending {
 
 /// Gives a task that waited for `ended` its result, and gives it back if it has to be scheduled. This
 /// needs no table: a task of `main` that ends with its value does it without.
-pub(crate) fn wake_waiter(waiter: Id, ended: &Cell, outcome: Outcome) -> Option<Woken> {
-    let found = registry::task(waiter)?;
+pub(crate) fn wake_waiter(found: &Arc<Cell>, ended: &Cell, outcome: Outcome) -> Option<Woken> {
     let has_result = matches!(outcome, Outcome::Value(_));
-    let is_stopped = !has_result && is_stopped_from_outside(&found);
+    let is_stopped = !has_result && is_stopped_from_outside(found);
     found.wake_if(|hot| {
         if !waits_for(hot, ended) {
             return None;
@@ -195,22 +191,19 @@ fn waits_for(waiter: &Hot, ended: &Cell) -> bool {
 /// `task.wait()`: gives back the answer at once, or notes that the task waits. Only under the
 /// table, as the end of a task that has waiters is, so that the task ends either before the waiter
 /// looks or after it notes that it waits.
-pub(crate) fn wait_for(_: &mut World, running: &Running, target: Id) -> Option<Pair> {
+pub(crate) fn wait_for(_: &mut World, running: &Running, found: &Cell) -> Option<Pair> {
     if let Some(stop) = running.cell.stop_if_cancelled() {
         return Some(stop);
     }
-    let Some(found) = registry::task(target) else {
-        failure::panic("a task that no longer exists")
-    };
     let mut hot = found.hot();
     if matches!(hot.state, State::Done) {
         let outcome = hot.outcome;
         drop(hot);
-        return Some(result_of(&found, outcome, &running.cell));
+        return Some(result_of(found, outcome, &running.cell));
     }
     // It notes the waiter under its lock, where it notes that it ended.
-    hot.waiters.push(running.task);
+    hot.waiters.push(Arc::clone(&running.cell));
     drop(hot);
-    waits_cell(&running.cell, Reason::Task(target));
+    waits_cell(&running.cell, Reason::Task(found.id));
     None
 }
