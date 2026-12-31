@@ -73,5 +73,5 @@ type Order = { title: String }
 fn a() -> FieldOf[Order, String] { FieldOf { path: "title", read: fn(order) order.title, replace: fn(order, _) order } }
 fn b() -> FieldOf[Order, String] { record.made("title", fn(order) order.title, fn(order, _) order) }
 => main:3 error[MOD-14] `FieldOf { path: "title", read: fn(order) order.title, replace: fn(order, _) order }`: `FieldOf` is `opaque`: only the module that declares it can create one or read its fields
-=> main:3 error[TYP-41] `order`: the type of `order` has to be known before its fields can be used (hint: write it after the parameter: `fn(order: Order)`) [line 3: it is needed here]
+=> main:3 error[TYP-41] `order`: the type of `order` has to be known before its fields can be used (hint: write it after the parameter: `fn(order: Order)`) [line 3: this code needs its type]
 => main:4 error[MOD-24] `made`: the module `record` has nothing called `made` (it has `get`, `names`, `set`)

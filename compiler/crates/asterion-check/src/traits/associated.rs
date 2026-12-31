@@ -386,7 +386,7 @@ impl Checker<'_, '_> {
         match simple {
             Ok(simple) => simple,
             Err(Missing::Implementation { .. }) => {
-                let message = "a type argument does not implement a trait that is needed here";
+                let message = "a type argument does not implement a trait that its type requires";
                 let report = Report::new(SpecRule::TYP_20, self.place(node), message);
                 let error = Diagnostics::default().error(report);
                 self.poison(error)

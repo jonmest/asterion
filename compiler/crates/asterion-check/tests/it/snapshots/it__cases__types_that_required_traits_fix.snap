@@ -60,4 +60,4 @@ trait Takes { fn take[I: Numbers](items: I) -> Unit }
 impl Takes for String { fn take[I: Numbers + Iter[Item = String]](items: I) -> Unit { () } }
 impl Takes for i32 { fn take[I: Iter[Item = String]](items: I) -> Unit { () } }
 => main:3 error[TYP-36] `Iter[Item = String]`: `Item` of `Iter` cannot be both `i32` and `String`
-=> main:4 error[TYP-19] `Item`: the trait has the type `i32` here, and not `String` [line 2: the function in the trait `Takes`]
+=> main:4 error[TYP-19] `Item`: the type in the trait is `i32`, not `String` [line 2: the function in the trait `Takes`]

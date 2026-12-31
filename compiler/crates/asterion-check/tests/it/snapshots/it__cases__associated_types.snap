@@ -85,7 +85,7 @@ impl Consumer for Adder {
 }
 fn wrong_items() -> i32 { Adder { base: 1 }.other(["a"]) }
 => main:7 error[TYP-20] `I`: the trait does not say what `Item` is here, so leave it out [line 2: the function in the trait `Consumer`]
-=> main:8 error[TYP-19] `Item`: the trait has the type `i32` here, and not `String` [line 3: the function in the trait `Consumer`]
+=> main:8 error[TYP-19] `Item`: the type in the trait is `i32`, not `String` [line 3: the function in the trait `Consumer`]
 => main:10 error[TYP-34] `Adder { base: 1 }.other(["a"])`: `Item` of `Array[String]` should be `i32`, but is `String`
 
 trait Runner { type Action; fn get(self) -> Self.Action }

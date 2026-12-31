@@ -25,9 +25,9 @@ fn eleven() -> i32 { let all = get(""); all[0].age }
 => main:10 error[TYP-41] `user`: the type of this has to be known before its fields can be used (give it a name with its type first, as in `let value: Option[User] = ...`)
 => main:11 error[TYP-20] `some`: `Array[i32]` does not implement `Read` (`some` needs this for its type parameter `T`)
 => main:12 warning[ARC-21] `f`: `f` is never used; if that is on purpose, call it `_f`
-=> main:12 error[TYP-41] `user`: the type of `user` has to be known before its fields can be used (hint: write it after the parameter: `fn(user: User)`) [line 12: it is needed here]
+=> main:12 error[TYP-41] `user`: the type of `user` has to be known before its fields can be used (hint: write it after the parameter: `fn(user: User)`) [line 12: this code needs its type]
 => main:12 warning[ARC-21] `g`: `g` is never used; if that is on purpose, call it `_g`
-=> main:12 error[TYP-41] `it`: the type of `it` has to be known before its fields can be used (hint: write it after the parameter, as in `fn(it: User)`) [line 12: it is needed here]
+=> main:12 error[TYP-41] `it`: the type of `it` has to be known before its fields can be used (hint: write it after the parameter, as in `fn(it: User)`) [line 12: this code needs its type]
 => main:13 error[TYP-41] `user`: the type of this has to be known before its fields can be used (hint: write its type after the name, as in `let user: User = ...`) [line 13: the type of `user` is not written, and the code does not show it]
 => main:14 warning[ARC-21] `pair`: `pair` is never used; if that is on purpose, call it `_pair`
 => main:14 error[TYP-41] `None`: the type `T` of `None` is not known here (hint: write its type after the name, with the right one in place of `_`: `let pair: (i32, Option[_]) = ...`) [line 14: `pair` has the type `(i32, Option[_])`, and the code does not show what `_` is]

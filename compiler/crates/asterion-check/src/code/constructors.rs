@@ -373,10 +373,7 @@ impl Checker<'_, '_> {
     /// The report about code that looks into an `opaque` type of another module.
     pub(crate) fn closed(&self, item: ItemId, node: NodeId) -> Report {
         let name = self.text(item.name);
-        let message = format!(
-            "`{name}` is `opaque`: only the module that declares it can create one or read its \
-             fields"
-        );
+        let message = asterion_resolve::opaque_type(&name);
         let report = Report::new(SpecRule::MOD_14, self.place(node), message);
         if self.context.module_type(names::LIST) != Some(item) {
             return report;
@@ -494,10 +491,8 @@ impl Checker<'_, '_> {
 
     /// The error for a block that should end with a value of type `ty` but has none (EXP-02).
     pub(crate) fn fail_missing_value(&mut self, node: NodeId, ty: &str) -> TyId {
-        let message =
-            format!("this block has no value at its end, but it needs one of type `{ty}`");
-        let advice =
-            format!("write the value on the last line of the block, without `let` before it");
+        let message = format!("this block needs a value of type `{ty}` at its end, but has none");
+        let advice = "write the value on the last line of the block, without `let` before it";
         let report = Report::new(SpecRule::EXP_02, self.place(node), message).note(advice);
         let error = self.report(report);
         self.poison(error)

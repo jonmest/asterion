@@ -263,6 +263,13 @@ fn variants_in_scope(names: &Names<'_>, from: FileId) -> Vec<(String, Symbol)> {
     found
 }
 
+/// The message about code that looks into the `opaque` type `name` of another module.
+pub fn opaque_type(name: &str) -> String {
+    format!(
+        "`{name}` is `opaque`: only the module that declares it can create one or read its fields"
+    )
+}
+
 /// The report about the name of a type, trait, or effect where a value is needed.
 fn creates_nothing(
     definition: Definition,
@@ -274,11 +281,7 @@ fn creates_nothing(
         && let Some(item) = names.program.item(id)
         && !item.is_open_to(anchor.item.file)
     {
-        let message = format!(
-            "`{text}` is `opaque`: only the module that declares it can create one or read its \
-             fields"
-        );
-        let report = Report::new(SpecRule::MOD_14, place, message);
+        let report = Report::new(SpecRule::MOD_14, place, opaque_type(text));
         let advice = made_by(id, text, names, anchor.item.file);
         return Some(advice.into_iter().fold(report, Report::note));
     }

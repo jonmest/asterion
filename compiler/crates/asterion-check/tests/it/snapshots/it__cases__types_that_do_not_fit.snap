@@ -30,7 +30,7 @@ fn i(x: i32) -> Option[i32] { x }
 fn j() -> i32 { f }
 fn k() -> Unit { k; () }
 => main:1 error[EXP-45] `x + 1`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
-=> main:2 error[EXP-02] `{ let _ = x }`: this block has no value at its end, but it needs one of type `i32` (write the value on the last line of the block, without `let` before it)
+=> main:2 error[EXP-02] `{ let _ = x }`: this block needs a value of type `i32` at its end, but has none (write the value on the last line of the block, without `let` before it)
 => main:3 error[EXP-45] `5`: this number is not used (write `let _ = ...` to ignore it on purpose)
 => main:4 error[TYP-15] `x`: this should be `Option[i32]`, but is `i32` (write `Some(...)` around it) [line 4: the type of the result]
 => main:5 error[TYP-15] `f`: this should be `i32`, but is `fn(i32) -> i32` (this is a function; add `(...)` to call it) [line 5: the type of the result]
@@ -85,9 +85,9 @@ fn l() -> Unit { let g = fn(x) (x.0, x); let _ = g }
 => main:2 error[TYP-41] `x`: the type of `x` is not known here (hint: write it after the parameter, as in `fn(x: i32)`)
 => main:3 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
 => main:4 error[TYP-15] `f(1)`: this should be `Unit`, but is `i32` (this is the result of the closure)
-=> main:5 error[TYP-41] `x`: the type of `x` has to be known before its fields can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 5: it is needed here]
-=> main:6 error[EXP-39] `x`: the type of `x` has to be known before `.name()` (hint: write it after the parameter, as in `fn(x: i32)`) [line 6: it is needed here]
-=> main:7 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 7: it is needed here]
+=> main:5 error[TYP-41] `x`: the type of `x` has to be known before its fields can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 5: this code needs its type]
+=> main:6 error[EXP-39] `x`: the type of `x` has to be known before `.name()` (hint: write it after the parameter, as in `fn(x: i32)`) [line 6: this code needs its type]
+=> main:7 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 7: this code needs its type]
 
 fn f(x: i32) -> String { let y = "a"; let x = x + 1; todo() }
 fn g() -> Unit { let _ = todo() }

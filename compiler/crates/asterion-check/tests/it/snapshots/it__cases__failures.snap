@@ -160,7 +160,7 @@ fn c[T](run: T) -> i32 { let f = fn(g) g(); 1 }
 => main:9 error[TYP-17] `x`: `n` of `risky` should be `i32`, but is `usize` (numbers are never converted automatically) (to convert it, write `to_i32()`, which stops the program if the number is too large or too small for `i32`, or `try_to_i32()`, which gives `None` then)
 => main:10 error[EFF-19] `read([].len())`: `read` can fail, so this is a `Result`, but the code needs the `i32` in it (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on, and write `does Fail[String]` after the type of the result of `b`)
 => main:12 warning[ARC-21] `f`: `f` is never used; if that is on purpose, call it `_f`
-=> main:12 error[TYP-41] `g`: the type of `g` has to be known before it is called (hint: write it after the parameter, as in `fn(g: i32)`) [line 12: it is needed here]
+=> main:12 error[TYP-41] `g`: the type of `g` has to be known before it is called (hint: write it after the parameter, as in `fn(g: i32)`) [line 12: this code needs its type]
 
 fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
 fn a() -> i32 { match number("a")? { Ok(n) => n, Err(_) => 0 } }

@@ -409,8 +409,7 @@ impl<'program> Pair<'program, '_> {
                 if unifier.compare(found, expected) == Comparison::Different {
                     let place = Location::node(self.item, fixed.node);
                     let (found, expected) = self.writer(unifier).both(found, expected);
-                    let message =
-                        format!("the trait has the type `{expected}` here, and not `{found}`");
+                    let message = format!("the type in the trait is `{expected}`, not `{found}`");
                     self.report(SpecRule::TYP_19, place, message);
                 }
             }
