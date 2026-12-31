@@ -224,6 +224,11 @@ external = ["tokio"]
 internal = ["asterion-abi", "asterion-runtime-objects"]
 external = ["regex"]
 
+# A tool for tests, which counts the instructions of a program. No program and no release has it (decision 0137).
+[crates.asterion-steps]
+internal = []
+external = ["libc"]
+
 [crates.asterion-diag]
 internal = ["asterion-span", "asterion-spec"]
 external = []
