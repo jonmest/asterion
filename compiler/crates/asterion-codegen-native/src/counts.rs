@@ -86,6 +86,25 @@ impl Translator<'_, '_> {
         self.drop_value(old, value)
     }
 
+    /// Takes or gives back the turn of a handler (EFF-33), if another task can have the handler. Its turn is shared
+    /// then: `async.scope` marks the handlers of its tasks when it opens, before anybody can start one, and a clause
+    /// runs as part of the code under its `handle`. So a turn that is not shared when a clause begins has no task
+    /// that waits for it or could take it, also if the clause itself starts tasks.
+    pub(crate) fn turn(&mut self, function: RuntimeFunction, turn: Value) -> Made<Value> {
+        let count = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), turn, COUNT);
+        let (shared, after) = (self.builder.create_block(), self.builder.create_block());
+        let is_shared = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
+        self.builder.ins().brif(is_shared, shared, &[], after, &[]);
+        self.enter(shared);
+        self.runtime(function, &[turn])?;
+        self.builder.ins().jump(after, &[]);
+        self.enter(after);
+        Ok(self.builder.ins().iconst(I64, 0))
+    }
+
     /// Marks the value in a local as shared between tasks when the object that it was stored into
     /// is: other tasks can reach it from there (decision 0027).
     fn share_into(&mut self, object: Value, value: LocalId) -> Made<()> {

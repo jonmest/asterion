@@ -39,3 +39,17 @@ JavaScript has kept its clauses in such a list from the start. So the order of a
 | Objects | 3 | 0 |
 | Times as long as Go | 29 | 3.4 |
 | Memory for a million clauses that wait | 319 MB | 25 MB |
+
+## A clause takes a turn only if another task can have its handler
+Clauses that change a variable take turns when tasks share their handler (`[EFF-33]`). The compiler gives a `handle` a turn if its code *can* run tasks, and a row variable in a type says no more than that it can. So a parser that gets its input from a function paid for a turn at each character, two thirds of all its instructions, in a program without a single task.
+
+- **The code looks first.** An object that tasks share has a negative count (decision 0027), and that holds for a turn as well. The clause reads this one word, and calls the runtime library only if it is negative.
+- **A program without tasks has no turns.** A task gets handlers only from a function of the runtime library that has a parameter for them. If the program calls none, the simplifier takes all turns out, and the code of the clause can come to the operation.
+- **A turn that nobody else wants is two atomic steps.** Before, both functions made a reference to the task that runs, only to look at it, and that is two more atomic steps each. Code that is deferred did the same.
+
+**Why this is safe.** Other tasks can come to have the handler while one of its clauses runs: the code under the `handle` can pass its scope to an operation, and the clause starts tasks with it. But `async.scope` marks the handlers of its tasks as shared when it opens, before anybody has the scope. So the clause has seen the mark when it began. If the mark came only with the first task, the clause would run without a turn beside the others. The test `turns_during_a_clause` counts on two cores and on all. With the mark left out on purpose, 16 of 20 runs counted wrong.
+
+| Times as long as Go | Before | Now |
+|---|---|---|
+| `parsing` | 8 to 13 | 0.6 |
+| `lock` | 4.7 | 2.5 |

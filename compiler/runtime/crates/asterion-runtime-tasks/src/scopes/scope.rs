@@ -377,7 +377,10 @@ fn closure(running: &Running, opening: &Opening, scope: Id, fiber: Fiber) -> Clo
     if fiber == Fiber::Own {
         hand_over(running.clock, opening.body, Results::Objects);
     }
-    // The tasks that the body of `async.scope` starts get its handlers, also on other threads.
+    // The tasks that the body of `async.scope` starts get its handlers, also on other threads. This has to be here, before
+    // the body has the scope, and not where a task starts: the clauses of a handler that is not shared take no turn
+    // (`turn` in `counts.rs` of `asterion-codegen-native`), and a clause that got the scope can start a task that has the
+    // handler while it runs (EFF-33, decision 0125).
     if fiber == Fiber::Own || opening.limit.is_none() {
         hand_over(running.clock, opening.handlers, Results::Objects);
     }

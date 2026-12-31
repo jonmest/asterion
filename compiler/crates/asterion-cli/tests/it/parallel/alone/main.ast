@@ -1,5 +1,8 @@
 // Two handlers whose clauses change a variable from outside. Only the one whose code may run tasks,
-// through the row variable `E`, needs a turn (EFF-33); the other one runs its clauses one at a time.
+// through the row variable `E`, needs a turn (EFF-33); the other one runs its clauses one at a time. Without the
+// task in `main`, no two tasks could use one handler anywhere, and neither would have a turn.
+
+import std/async (Async)
 
 effect Count {
   fn add(n: i64) -> Unit
@@ -27,11 +30,12 @@ fn counted_with[E](code: fn() -> Unit does (Count, E)) -> i64 does E {
   total
 }
 
-fn main() -> Unit does Console {
+fn main() -> Unit does Async, Console {
   let first = counted(fn() {
     Count.add(1)
     Count.add(2)
   })
   let second = counted_with(fn() Count.add(3))
-  print_line("${first} ${second}")
+  let third = async.scope(fn(scope) { scope.spawn { 4 }.wait() })
+  print_line("${first} ${second} ${third}")
 }

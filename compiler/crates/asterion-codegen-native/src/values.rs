@@ -114,6 +114,11 @@ impl Translator<'_, '_> {
         if let (RuntimeFunction::MapHold, [map]) = (function, arguments.as_slice()) {
             return Ok(*map);
         }
+        if let (RuntimeFunction::TurnTake | RuntimeFunction::TurnGive, [turn]) =
+            (function, arguments.as_slice())
+        {
+            return self.turn(function, *turn);
+        }
         if let (RuntimeFunction::Rested, [value, signal]) = (function, arguments.as_slice()) {
             let (value, signal) = (*value, *signal);
             self.last_call = Some(LastCall {

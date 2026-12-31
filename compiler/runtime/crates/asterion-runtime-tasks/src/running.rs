@@ -85,6 +85,13 @@ pub(super) fn is_innermost_task(task: Id) -> bool {
     RUNNING.with_borrow(|running| running.last().is_some_and(|found| found.task == task))
 }
 
+/// Looks at the innermost task on this thread, without a reference to it: two atomic steps less than `innermost`, which
+/// is for a task that is about to wait. The task cannot wait while `look` runs, so it is there for as long.
+#[inline(never)]
+pub(super) fn look<R>(look: impl FnOnce(Option<&Running>) -> R) -> R {
+    RUNNING.with_borrow(|running| look(running.last()))
+}
+
 /// The innermost task that runs on this thread and meets the condition.
 #[inline(never)]
 pub(super) fn innermost(wanted: &dyn Fn(&Running) -> bool) -> Option<Running> {
@@ -114,8 +121,9 @@ pub fn running_task() -> Option<u64> {
 
 /// Whether a task of `main` runs on this thread, which `park` would put aside.
 #[must_use]
+#[inline(never)]
 pub fn in_task() -> bool {
-    current(Target::Real).is_some()
+    RUNNING.with_borrow(|running| running.iter().any(|found| found.clock == Clock::Real))
 }
 
 /// The task that runs for the scheduler on this thread.

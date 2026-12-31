@@ -6,7 +6,8 @@ from `asterion-mir-lower` and gives one back that does the same, before `asterio
 
 ## How it works
 
-`simplify` goes through the functions, first those that others call (`src/order.rs`). Several processors share them:
+First `turns.rs` takes the turns of handlers out of a program that has no tasks (decision 0125). Then `simplify` goes
+through the functions, first those that others call (`src/order.rs`). Several processors share them:
 a function begins when all that it calls is done, and functions that call each other in a circle are done one after
 the other, in one group. For each function, two steps go round until nothing changes, or until a limit (`src/rounds.rs`):
 

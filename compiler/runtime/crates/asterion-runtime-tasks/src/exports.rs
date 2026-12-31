@@ -22,7 +22,7 @@ use super::scopes::{self, Opening, Reason};
 use super::{
     Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
     current_of, id_of, innermost, is_innermost_task, lock_object, native, option, registry,
-    results, stopping, suspend, system_target, target_of, with,
+    results, running, stopping, suspend, system_target, target_of, with,
 };
 
 const OUTSIDE: &str = "code inside `async.simulated` waited on a task or handler from outside";
@@ -189,7 +189,7 @@ pub extern "C" fn ast_async_simulate(body: u64, handlers: u64, key: u64, system:
         Clock::Simulated,
         Frame::here(),
         Box::new(move || {
-            let scheduler = innermost(&|_| true).map(|found| found.scheduler);
+            let scheduler = running::look(|found| found.map(|found| found.scheduler));
             let simulated = simulated_handlers(code, scheduler.unwrap_or(0), key, handlers);
             let ended = calls::call(body, simulated, &[]);
             objects::release(simulated);
