@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::{flows, program, shared};
+use super::{flows, places, program, shared};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -22,6 +22,8 @@ enum Kind {
     Flows,
     /// Variables that closures and clauses share.
     Shared,
+    /// Steps that change something inside of a variable.
+    Places,
 }
 
 impl Options {
@@ -54,7 +56,10 @@ impl Options {
                         "values" => Kind::Values,
                         "flows" => Kind::Flows,
                         "shared" => Kind::Shared,
-                        _ => return Err("--kind is `values`, `flows`, or `shared`".into()),
+                        "places" => Kind::Places,
+                        _ => {
+                            return Err("--kind is `values`, `flows`, `shared`, or `places`".into());
+                        }
                     };
                 }
                 _ => return Err(format!("unknown argument `{flag}`").into()),
@@ -91,6 +96,7 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
         Kind::Values => program::generate(seed),
         Kind::Flows => flows::generate(seed),
         Kind::Shared => shared::generate(seed),
+        Kind::Places => places::generate(seed),
     };
     files::write_file(&package.join("asterion.toml"), &manifest)?;
     files::write_file(&package.join("src/main.ast"), &program)?;
