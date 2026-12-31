@@ -1,0 +1,21 @@
+/// A stream, against a loop over the array.
+
+import std/core/stream (Stream)
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+pub fn map_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in Stream.from_items(items).map(fn(item) item * 3) {
+    sum += item
+  }
+  sum
+}
+
+pub fn map_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += item * 3 }
+  sum
+}
