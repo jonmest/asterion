@@ -10,6 +10,7 @@ mod pad;
 mod split;
 mod trim;
 mod units;
+mod written;
 
 pub use base::{
     TOO_LONG, append_owned, as_str, bytes, find, join, join_three, new, quote, quote_character,
