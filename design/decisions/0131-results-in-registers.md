@@ -24,25 +24,25 @@ The check of MIR (`[ARC-19]`) has a rule of its own, in every build of the compi
 A panic lists the same calls, a stack that runs out is found, and a profile names the functions; there is a test for each.
 
 ## What we measured
-Before the merge with the newest trunk, on a busy machine: the least time of several runs. Counts are sure, times are rough.
+The times are from an earlier state, on a busy machine: the least of several runs, so they are rough. The counts are of the last state.
 
 | | Before | After |
 |---|---|---|
 | A call that gives back a pair | 38.9 ns | 2.9 ns |
 | Reading an expression, a tree of small results (`reader`) | 8.5 ms | 3.3 ms |
 | Evaluating a tree (`walker`) | 7.9 ms | 2.6 to 3.0 ms |
-| Objects in `data/recent` | 154,241 | 120,831 |
-| Objects in `data/scheduler` | 838,359 | 730,365 |
-| Objects in `text/json_read` | 940,654 | 771,819 |
-| Objects in `text/csv` | 900,152 | 830,147 |
-| Objects in `numbers/fannkuch` | 115,939 | 35,300 |
-| Objects in `numbers/sieve` | 157,029 | 78,531 |
-| Instructions in the code of `app_registry` | 126,709 | 126,925 |
-| Instructions in the code of `exchange` | 253,116 | 252,920 |
+| Objects in `data/recent` | 154,226 | 120,816 |
+| Objects in `data/scheduler` | 784,360 | 676,366 |
+| Objects in `text/json_read` | 933,064 | 764,228 |
+| Objects in `text/csv` | 900,090 | 830,084 |
+| Objects in `numbers/fannkuch` | 115,937 | 35,298 |
+| Objects in `numbers/sieve` | 157,010 | 78,512 |
+| Instructions in the code of `app_registry` | 126,542 | 126,692 |
+| Instructions in the code of `exchange` | 239,806 | 239,065 |
 
-In all other benchmarks of that run, the number of objects stayed the same, or was one or two less. In the four with the most to gain, `json_read`, `csv`, `scheduler`, and `fannkuch`, the processor ran 5 to 12 % fewer instructions.
+In all other benchmarks that we counted, the number of objects stayed the same, or was one or two less. In `json_read`, `csv`, `scheduler`, and `fannkuch`, the processor ran 5 to 12 % fewer instructions (earlier state).
 
-**Six words and not four:** with four, `json_read` makes 796,825 objects and `csv` 860,147. The code is up to 0.3 % larger than with four.
+**Six words and not four:** in the earlier state, `json_read` made 796,825 objects with four and 771,819 with six, and `csv` 860,147 and 830,147. The code is up to 0.3 % larger than with four.
 
 **What is open:** `basics/failures` was about 20 % slower in three of four measurements, with the same number of instructions. We do not know why. Nobody measured the time to build after the last changes: the pass took 14 ms of 460 for `app_registry`, and the functions that it changed get simpler once more.
 
