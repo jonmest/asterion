@@ -34,7 +34,10 @@ fn add_programs(path: &Path, found: &mut Vec<PathBuf>) {
             if !is_package || name != "src" {
                 add_programs(&entry, found);
             }
-        } else if entry.extension().is_some_and(|ending| ending == "ast") {
+        } else if entry
+            .extension()
+            .is_some_and(|extension| extension == "ast")
+        {
             let text = String::from_utf8(folder::read(&entry)).unwrap();
             if text.lines().any(|line| line.starts_with("fn main(")) {
                 found.push(entry);
