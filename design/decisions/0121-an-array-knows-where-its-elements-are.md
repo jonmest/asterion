@@ -30,6 +30,8 @@ What changes the result of `slice` makes its own copy (`arrays::copy`), so that 
 
 **A test looks at what everybody else sees.** It goes through all functions of the runtime library that need nothing but texts, arrays, maps, and numbers, and calls each three times: somebody else has the first argument, nobody has, or somebody has all that is inside of it, down to the arrays in the nodes of a map. All of it is written down before the call and after it. Before, the test compared only the counts. Five faults that were put in on purpose, one in each place that decides, are found by it.
 
+**Random programs try to tell the difference** (`--kind places`). Several go on from one old array that lives on, and from parts of arrays and parts of those, also in maps and records, and every variable is printed. Old arrays have room behind them, because only there can a wrong `push` go unnoticed. A runtime library with exactly that mistake makes 27 of 40 programs differ from JavaScript.
+
 ## The way out of a loop comes first
 The address is read once before a loop only if Cranelift takes it out of the loop. It never did, for nothing at all: it visits the second block of a branch before the first one, and once it was outside of a loop, it takes nothing out of that loop any more. Our loops ask whether to go on, so the way out was the second block. Now they ask whether to end. This is a change of its own and does not depend on arrays.
 
