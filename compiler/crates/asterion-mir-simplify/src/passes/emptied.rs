@@ -16,7 +16,7 @@ use std::mem;
 
 use asterion_abi::Returns;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Function, LocalId, Statement, Value};
+use asterion_mir::{Block, Function, LabelId, LocalId, Statement, Value};
 use asterion_mir::{blocks, change};
 
 /// Changes a function.
@@ -39,8 +39,8 @@ fn block(Block(statements): Block) -> Block {
     let changed = changed(&statements);
     let mut output: Vec<Statement> = Vec::new();
     let mut step: Option<Step> = None;
-    // Other names of variables, as long as those have the same value.
-    let mut names: BTreeMap<LocalId, LocalId> = BTreeMap::new();
+    // Other names of each variable, as long as that has the same value.
+    let mut names: BTreeMap<LocalId, BTreeSet<LocalId>> = BTreeMap::new();
     for mut statement in statements {
         for inner in change::inner_blocks(&mut statement) {
             *inner = block(mem::take(inner));
@@ -51,10 +51,11 @@ fn block(Block(statements): Block) -> Block {
                 open.place += 1;
                 continue;
             }
-            for local in change::locals_used(&mut statement) {
-                if names.get(local) == Some(&open.object) {
-                    *local = open.object;
-                }
+            let used = change::locals_used(&mut statement).into_iter();
+            let others = names.get(&open.object);
+            let other = used.filter(|used| others.is_some_and(|names| names.contains(used)));
+            for local in other {
+                *local = open.object;
             }
             if let Statement::Let(local, value) = &statement
                 && !ownership::gives_signal(value)
@@ -63,7 +64,7 @@ fn block(Block(statements): Block) -> Block {
                 open.late.insert(*local);
                 // It looks different before. No other code runs while a place is empty, but nothing here relies on it.
                 open.late.extend(ownership::changes_argument(value));
-            } else if !is_calm_branch(&statement, &mut open.late) {
+            } else if !is_calm_branch(&statement, &mut open.late, &mut Vec::new()) {
                 step = None;
             }
         } else if let Statement::Let(local, value) = &statement
@@ -76,7 +77,7 @@ fn block(Block(statements): Block) -> Block {
             });
         }
         if let Statement::Let(name, Value::Copy(variable)) = &statement {
-            names.insert(*name, *variable);
+            names.entry(*variable).or_default().insert(*name);
         }
         forget_changed(&mut names, &statement);
         output.push(statement);
@@ -84,41 +85,53 @@ fn block(Block(statements): Block) -> Block {
     Block(output)
 }
 
-/// Whether a branch runs no other code, stops nowhere, and leaves nothing. Then `late` gets what it calculates.
-fn is_calm_branch(statement: &Statement, late: &mut BTreeSet<LocalId>) -> bool {
-    let is_branch = matches!(
-        statement,
-        Statement::If { .. } | Statement::Switch { .. } | Statement::Labeled(..)
-    );
+/// Whether a branch runs no other code, and every way through it goes on after it. Then `late` gets what it calculates.
+/// `began` are the blocks around it that are a part of the branch.
+fn is_calm_branch(
+    statement: &Statement,
+    late: &mut BTreeSet<LocalId>,
+    began: &mut Vec<LabelId>,
+) -> bool {
+    let label = if let Statement::Labeled(label, _) = statement {
+        Some(*label)
+    } else if matches!(statement, Statement::If { .. } | Statement::Switch { .. }) {
+        None
+    } else {
+        return false;
+    };
+    began.extend(label);
     let inner = blocks::inner_blocks(statement).into_iter();
-    is_branch
-        && inner
-            .flat_map(|Block(inner)| inner)
-            .all(|statement| match statement {
-                Statement::Let(local, value) => {
-                    late.insert(*local);
-                    late.extend(ownership::changes_argument(value));
-                    !ownership::gives_signal(value) && !ownership::runs_code(value)
-                }
-                Statement::Set(local, _) | Statement::Declare(local) => {
-                    late.insert(*local);
-                    true
-                }
-                Statement::If { .. }
-                | Statement::Switch { .. }
-                | Statement::Labeled(..)
-                | Statement::SetGlobal(..)
-                | Statement::SetField { .. }
-                | Statement::Loop(..)
-                | Statement::Break(_)
-                | Statement::Continue(_)
-                | Statement::Return(_)
-                | Statement::Stopped { .. }
-                | Statement::Unwind { .. }
-                | Statement::Panic(..)
-                | Statement::Dup(_)
-                | Statement::Drop(_) => is_calm_branch(statement, late),
-            })
+    let mut inner = inner.flat_map(|Block(inner)| inner);
+    let is_calm = inner.all(|statement| match statement {
+        Statement::Let(local, value) => {
+            late.insert(*local);
+            late.extend(ownership::changes_argument(value));
+            !ownership::gives_signal(value) && !ownership::runs_code(value)
+        }
+        Statement::Set(local, _) | Statement::Declare(local) => {
+            late.insert(*local);
+            true
+        }
+        Statement::Break(label) => began.contains(label),
+        // Only the one after the last arm of a `match` can stand here, which no program comes to.
+        Statement::Panic(..) => true,
+        Statement::If { .. }
+        | Statement::Switch { .. }
+        | Statement::Labeled(..)
+        | Statement::SetGlobal(..)
+        | Statement::SetField { .. }
+        | Statement::Loop(..)
+        | Statement::Continue(_)
+        | Statement::Return(_)
+        | Statement::Stopped { .. }
+        | Statement::Unwind { .. }
+        | Statement::Dup(_)
+        | Statement::Drop(_) => is_calm_branch(statement, late, began),
+    });
+    if label.is_some() {
+        began.pop();
+    }
+    is_calm
 }
 
 /// The objects that these statements change. One that is read from the cell of a variable has a reference of its own from
@@ -139,9 +152,9 @@ fn gives(statement: &Statement, locals: &BTreeSet<LocalId>) -> bool {
 }
 
 /// A variable that gets another value has no other names any more.
-fn forget_changed(names: &mut BTreeMap<LocalId, LocalId>, statement: &Statement) {
+fn forget_changed(names: &mut BTreeMap<LocalId, BTreeSet<LocalId>>, statement: &Statement) {
     if let Statement::Set(changed, _) | Statement::Declare(changed) = statement {
-        names.retain(|name, variable| name != changed && variable != changed);
+        names.remove(changed);
     }
     for Block(inner) in blocks::inner_blocks(statement) {
         for statement in inner {

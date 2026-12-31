@@ -46,7 +46,7 @@ pub fn simplify_but(mut program: Program, forgotten: Option<Forgotten>, cores: C
     // No code of others comes to them any more: what they call is as it was, only with less to do.
     cores.each(&mut changed, |function| {
         run::until_nothing_changes(function, statics, blank);
-        finish(function);
+        finish(function, statics);
     });
     reached::only_reached(&mut program);
     program
@@ -174,14 +174,14 @@ impl Whole<'_> {
                 break;
             }
         }
-        finish(function);
+        finish(function, self.statics);
     }
 }
 
 /// Puts what a function reads where its values can change in place, and takes out the locals that it does not need. What
 /// comes before knows more objects as locals each time, so this is right only after it.
-fn finish(function: &mut Function) {
-    taken::take_first(function);
+fn finish(function: &mut Function, statics: &[Static]) {
+    taken::take_first(function, statics);
     emptied::read_before(function);
     early::read_first(function);
     reached::only_used_locals(function);

@@ -36,6 +36,9 @@ the result.
   about it, also when the call is in a loop body. Conversions, wrapping
   operations, bit operations, and floating-point operations follow the language's number rules,
   including `NaN` ordering.
+- **Numbers with a point (`function/kinds.rs`, `function/locals.rs`, `function/floats.rs`).** `kinds.rs` finds the
+  locals that are an `f32` or `f64` for certain. They stay in the registers for such numbers, and become words only
+  for calls, `f32` also for objects. The value beside a stop signal can be of any type, so an `f32` never has it.
 - **Objects and counts (`objects.rs`, `counts.rs`).** New records, variants, tuples, closures,
   and arrays allocate through the runtime and fill the object header. `Dup` and `Drop` change
   counts inline while one task owns an object (positive count) or for static objects (count
@@ -56,6 +59,9 @@ the result.
   language features are refused earlier, by `asterion-mir-lower`, with `Problem::NotYet`.
 
 ## Heads-up when changing it
+
+- **Code for x86-64 uses what `X64_NEEDS` of `asterion-abi` says, and nothing else** (decision 0122). The runtime
+  library looks for the same things before any compiled code runs. Never turn on another feature here alone.
 
 - **The ABI comes from `asterion-abi`.** Object offsets, shape words, number codes, runtime
   function order, header fields, and fixup format must match it exactly. Do not duplicate

@@ -9,14 +9,14 @@
 //! such a name, `position`. This part puts the name where the same calculation stands again, as long as nothing in
 //! between can change a variable that it reads. As the first one has not failed, the second one could not fail either.
 
-use asterion_span::UnorderedSet;
+use asterion_span::{UnorderedMap, UnorderedSet};
 
 use crate::built_in::{Arithmetic, BuiltIn};
 use crate::in_place::library::Library;
 use crate::in_place::tree::{self, Reach};
-use crate::in_place::users::Region;
+use crate::in_place::users::{Changers, Region};
 use crate::in_place::variables::Code;
-use crate::tree::{Body, Expr, ExprId, VariableId};
+use crate::tree::{Body, Expr, ExprId, Step, VariableId};
 use crate::ty::Number;
 
 /// Changes a body.
@@ -33,6 +33,7 @@ fn found(body: &Body, library: &Library) -> Vec<(ExprId, VariableId)> {
         return Vec::new();
     }
     let code = Code::new(body, library);
+    let mut regions = Regions::default();
     let mut found = Vec::new();
     // In `grid[n % 2][n % 2]`, two positions have the same calculation. The outer one comes first, and gets it.
     let mut named = UnorderedSet::default();
@@ -40,29 +41,61 @@ fn found(body: &Body, library: &Library) -> Vec<(ExprId, VariableId)> {
         let Expr::Block { steps, value } = &body.expressions[*block] else {
             continue;
         };
-        for (at, step) in steps.iter().enumerate() {
-            let Some(position) = tree::kept(body, *step) else {
-                continue;
-            };
-            let Some(inputs) = inputs(&code, step.value).filter(|_| !is_plain(body, step.value))
-            else {
-                continue;
-            };
-            let later = steps.iter().skip(at + 1).map(|step| step.value);
-            let later: Vec<ExprId> = later.chain([*value]).collect();
-            let walk = Walk {
-                code: &code,
-                position,
-                index: step.value,
-                inputs,
-            };
-            if walk.is_position(&later) {
-                let again = walk.again(later).into_iter();
-                found.extend(again.filter(|(again, _)| named.insert(*again)));
+        let all: Vec<ExprId> = steps
+            .iter()
+            .map(|step| step.value)
+            .chain([*value])
+            .collect();
+        for (last, expr) in all.iter().enumerate() {
+            for position in replaced_in(body, *expr) {
+                let before = steps.iter().take(last);
+                let declares = |step: &Step| tree::kept(body, *step) == Some(position);
+                let Some(at) = before.clone().rposition(declares) else {
+                    continue;
+                };
+                let between = all.get(at + 1..=last).unwrap_or_default();
+                let Some(walk) = all
+                    .get(at)
+                    .and_then(|index| Walk::new(&code, &mut regions, *index))
+                else {
+                    continue;
+                };
+                let again = walk.again(between).into_iter();
+                let again = again.filter(|again| named.insert(*again));
+                found.extend(again.map(|again| (again, position)));
             }
         }
     }
     found
+}
+
+/// The positions at which a step replaces an element.
+fn replaced_in(body: &Body, step: ExprId) -> Vec<VariableId> {
+    let step = &body.expressions[step];
+    if let Expr::Assign { value, .. } = step {
+        replaced_at(body, &body.expressions[*value])
+    } else {
+        replaced_at(body, step)
+    }
+}
+
+/// Which code can change each variable. A long function can use one thousands of times, so each is looked at once.
+#[derive(Default)]
+struct Regions(UnorderedMap<VariableId, Option<Changers>>);
+
+impl Regions {
+    fn of<'code>(&mut self, code: &'code Code<'_>, variable: VariableId) -> Option<Region<'code>> {
+        let known = self.0.get(&variable).copied();
+        let changers = known.unwrap_or_else(|| code.region(variable).map(|region| region.changers));
+        self.0.insert(variable, changers);
+        Some(Region {
+            body: code.body,
+            library: code.library,
+            values: &code.values,
+            variable,
+            changers: changers?,
+        })
+    }
 }
 
 /// The variables with the positions at which an expression replaces an element of an array: two for `grid[i][j] = x`,
@@ -150,54 +183,45 @@ fn is_plain(body: &Body, position: ExprId) -> bool {
     matches!(position, Expr::Literal(_))
 }
 
-/// The variables that a calculation reads and that can change. `None` if it is no such calculation, or if not all code
-/// that changes one of them is known.
-fn inputs<'code>(code: &'code Code<'_>, calculation: ExprId) -> Option<Vec<Region<'code>>> {
-    let mut inputs = Vec::new();
-    let mut left = vec![calculation];
-    while let Some(expr) = left.pop() {
-        let (does, parts) = does(code, expr)?;
-        if let Does::Reads(Expr::Variable(variable)) = does
-            && code.body.variables[*variable].is_mutable
-        {
-            inputs.push(code.region(*variable)?);
-        }
-        left.extend(parts);
-    }
-    Some(inputs)
-}
-
 /// The search in the code after a position was calculated.
 struct Walk<'code, 'body> {
     code: &'code Code<'body>,
-    /// The variable with the position, and its calculation.
-    position: VariableId,
+    /// The calculation of the position.
     index: ExprId,
     /// The variables that it reads and that can change, each with the code that can change it.
     inputs: Vec<Region<'code>>,
 }
 
-impl Walk<'_, '_> {
-    /// Whether one of these expressions replaces an element at the position.
-    fn is_position(&self, later: &[ExprId]) -> bool {
-        let body = self.code.body;
-        later.iter().any(|step| {
-            let step = &body.expressions[*step];
-            let replaced = if let Expr::Assign { value, .. } = step {
-                &body.expressions[*value]
-            } else {
-                step
-            };
-            replaced_at(body, replaced).contains(&self.position)
+impl<'code, 'body> Walk<'code, 'body> {
+    /// `None` if the position is no calculation that gives the same each time, if not all code that changes one of its
+    /// variables is known, or if there is nothing to gain.
+    fn new(code: &'code Code<'body>, regions: &mut Regions, index: ExprId) -> Option<Self> {
+        if is_plain(code.body, index) {
+            return None;
+        }
+        let mut inputs = Vec::new();
+        let mut left = vec![index];
+        while let Some(expr) = left.pop() {
+            let (does, parts) = does(code, expr)?;
+            if let Does::Reads(Expr::Variable(variable)) = does
+                && code.body.variables[*variable].is_mutable
+            {
+                inputs.push(regions.of(code, *variable)?);
+            }
+            left.extend(parts);
+        }
+        Some(Self {
+            code,
+            index,
+            inputs,
         })
     }
 
     /// Where the calculation stands again in code that runs in this order, before one of its variables changes.
-    fn again(&self, code: Vec<ExprId>) -> Vec<(ExprId, VariableId)> {
+    fn again(&self, code: &[ExprId]) -> Vec<ExprId> {
         let body = self.code.body;
         let mut again = Vec::new();
-        let mut left: Vec<(ExprId, bool)> =
-            code.into_iter().rev().map(|expr| (expr, false)).collect();
+        let mut left: Vec<(ExprId, bool)> = code.iter().rev().map(|expr| (*expr, false)).collect();
         while let Some((expr, is_done)) = left.pop() {
             if is_done {
                 if self.changes(expr) {
@@ -207,7 +231,7 @@ impl Walk<'_, '_> {
             }
             if self.is_same(expr) {
                 if !self.code.tree.is_repeated(expr) {
-                    again.push((expr, self.position));
+                    again.push(expr);
                 }
                 continue;
             }

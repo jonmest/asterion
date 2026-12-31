@@ -5,6 +5,9 @@
 //! one after a part of the step, a closure or a clause changes the same place in the middle, and a step fails or stops
 //! before its end. A program writes every variable after each block of steps.
 //!
+//! Others go on from the same old array, which lives on, and from parts of arrays and parts of those, also in maps and
+//! records. Arrays may share elements (decision 0121), and nobody may see what somebody else added or wrote.
+//!
 //! No step makes an array shorter than the positions that the programs use, so a panic is a mistake of the compiler.
 
 mod blocks;

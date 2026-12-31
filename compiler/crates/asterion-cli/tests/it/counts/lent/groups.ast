@@ -112,11 +112,25 @@ fn in_elements() -> String {
   "${rows.map(show).join(" ")} ${show(first)}"
 }
 
+/// The variable with the map gets another one before the step on the old one.
+fn renamed() -> String {
+  let mut groups = some(1).groups
+  let mut results: Array[State] = []
+  for n in 0..3 {
+    let old = groups
+    groups = some(n + 5).groups
+    let more = old.update(1, fn(now) now.unwrap_or([]).push(n))
+    results = results.push(State { groups: more, count: n }).push(State { groups, count: 7 })
+  }
+  results.map(show).join(" ")
+}
+
 fn main() {
   print_line("plain ${plain()}")
   print_line("read ${read_by_function()}")
   print_line("failing ${failing()}")
   print_line("shared ${shared()}")
   print_line("asked ${asked()}")
+  print_line("renamed ${renamed()}")
   print_line("elements ${in_elements()}")
 }

@@ -19,12 +19,12 @@ use std::mem;
 use asterion_abi::{PlaceStep, RuntimeFunction};
 use asterion_mir::ownership;
 use asterion_mir::{Block, Class, Function, Holds, LabelId, Local, LocalId, Statement, Value};
-use asterion_mir::{blocks, change};
+use asterion_mir::{Static, blocks, change, ends};
 
 use crate::passes::emptied;
 
 /// Changes a function.
-pub(crate) fn take_first(function: &mut Function) {
+pub(crate) fn take_first(function: &mut Function, statics: &[Static]) {
     let mut values = BTreeMap::new();
     note_values(&function.body, &mut values);
     let is_find = |value: &Value| matches!(value, Value::Runtime(RuntimeFunction::MapValue, _));
@@ -33,6 +33,7 @@ pub(crate) fn take_first(function: &mut Function) {
     }
     let mut taker = Taker {
         locals: &mut function.locals,
+        statics,
         values,
     };
     let body = mem::take(&mut function.body);
@@ -77,6 +78,8 @@ struct Step {
     map: LocalId,
     place: LocalId,
     way: Way,
+    /// The local that gives the map away.
+    held: LocalId,
     /// The first statement after the place was found.
     start: usize,
     /// Where the map is taken out of the place that it is in.
@@ -87,6 +90,7 @@ struct Step {
 
 struct Taker<'function> {
     locals: &'function mut Vec<Local>,
+    statics: &'function [Static],
     values: BTreeMap<LocalId, Value>,
 }
 
@@ -97,9 +101,11 @@ impl Taker<'_> {
                 *inner = self.block(mem::take(inner));
             }
         }
+        // Most places are only looked at. Those of a change have it soon after.
+        let changed: BTreeSet<LocalId> = statements.iter().filter_map(changed_place).collect();
         let mut at = 0;
         while at < statements.len() {
-            if let Some(step) = self.step(&statements, at) {
+            if let Some(step) = self.step(&statements, at, &changed) {
                 self.take(&mut statements, &step);
             }
             at += 1;
@@ -108,31 +114,40 @@ impl Taker<'_> {
     }
 
     /// The step that begins with the statement at a position, if a value can leave its map.
-    fn step(&self, statements: &[Statement], at: usize) -> Option<Step> {
+    fn step(
+        &self,
+        statements: &[Statement],
+        at: usize,
+        changed: &BTreeSet<LocalId>,
+    ) -> Option<Step> {
         let Statement::Let(place, Value::Runtime(RuntimeFunction::MapFind, arguments)) =
             statements.get(at)?
         else {
             return None;
         };
+        if !changed.contains(place) {
+            return None;
+        }
         let map = *arguments.first()?;
         let way = self.way(map);
         let has_check = matches!(statements.get(at + 1), Some(Statement::Stopped { .. }));
         let start = at + 1 + usize::from(has_check);
         let after = statements.get(start..)?;
-        let is_put = |statement: &Statement| {
-            matches!(
-                statement,
-                Statement::Let(_, Value::Runtime(RuntimeFunction::MapPutOwned, arguments))
-                    if arguments.get(1) == Some(place)
-                        && arguments.first().is_some_and(|map| self.way(*map) == way)
-            )
-        };
+        let is_put = |statement: &Statement| changed_place(statement) == Some(*place);
         let put = start + after.iter().position(is_put)?;
+        if !self.changes_map(statements.get(put)?, &way) {
+            return None;
+        }
         let between = statements.get(start..put)?;
         let empties = |statement: &Statement| matches!(statement, Statement::Let(_, value) if self.emptied(value).as_ref() == Some(&way));
         let empty = between.iter().position(empties).map(|at| start + at);
         let step = Step {
             map,
+            held: if empty.is_none() && self.is_name_of(map, way.root, statements.get(..at)?) {
+                way.root
+            } else {
+                map
+            },
             place: *place,
             way,
             start,
@@ -180,6 +195,26 @@ impl Taker<'_> {
             || inner
                 .flat_map(|Block(inner)| inner)
                 .any(|statement| self.reads_value(step, statement))
+    }
+
+    /// Whether a local is another name of a variable that still has the same value after these statements. It would be one
+    /// more reference to the map, so the variable itself has to give the map away.
+    fn is_name_of(&self, name: LocalId, variable: LocalId, before: &[Statement]) -> bool {
+        let is_copy =
+            matches!(self.values.get(&name), Some(Value::Copy(from)) if *from == variable);
+        let gives =
+            |statement: &Statement| matches!(statement, Statement::Let(local, _) if *local == name);
+        let Some(at) = before.iter().rposition(gives) else {
+            return false;
+        };
+        let since = before.get(at..).unwrap_or_default();
+        is_copy && !since.iter().any(|statement| sets(statement, variable))
+    }
+
+    /// Whether a statement changes the map that is there.
+    fn changes_map(&self, statement: &Statement, way: &Way) -> bool {
+        matches!(statement, Statement::Let(_, value)
+            if ownership::changes_argument(value).is_some_and(|map| self.way(map) == *way))
     }
 
     fn is_value(&self, step: &Step, value: &Value) -> bool {
@@ -244,7 +279,7 @@ impl Taker<'_> {
             }
         }
         let own = self.beside(step.map);
-        let held = Value::Runtime(RuntimeFunction::MapHold, vec![step.map]);
+        let held = Value::Runtime(RuntimeFunction::MapHold, vec![step.held]);
         self.values.insert(own, held.clone());
         before.push(Statement::Let(own, held));
         for statement in statements.iter_mut().take(put + 1).skip(step.start) {
@@ -343,6 +378,10 @@ impl Quiet<'_, '_> {
                 is_quiet
             }
             Statement::Break(label) => self.labels.contains(label),
+            Statement::Panic(message, _) => {
+                let message = self.taker.values.get(message);
+                message.is_some_and(|text| ends::is_never_shown(text, self.taker.statics))
+            }
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
             | Statement::Loop(..)
@@ -350,7 +389,6 @@ impl Quiet<'_, '_> {
             | Statement::Return(_)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
-            | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => false,
         }
@@ -394,6 +432,15 @@ impl Quiet<'_, '_> {
     /// Whether a local has the map or something in it.
     fn is_inside(&self, local: LocalId) -> bool {
         self.taker.way(local).is_in(&self.step.way)
+    }
+}
+
+/// The place in a map where a statement puts a value.
+fn changed_place(statement: &Statement) -> Option<LocalId> {
+    if let Statement::Let(_, Value::Runtime(RuntimeFunction::MapPutOwned, arguments)) = statement {
+        arguments.get(1).copied()
+    } else {
+        None
     }
 }
 

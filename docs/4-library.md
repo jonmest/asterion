@@ -510,9 +510,9 @@ fn insert_with[K: Ord, V, E](
 ) -> Map[K, V] does E
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
-/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
-/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
-/// each time: `group_by` makes groups at once.
+/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place in a
+/// native program if nobody else has the map, also if it is a field, as in `state.groups`. In a browser, it is copied each
+/// time, and so it is if a closure shares the variable and the function calls others: `group_by` makes groups at once.
 ///
 /// ```ml
 /// let counts = Map.from_array([("a", 2)])
@@ -3576,7 +3576,7 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 
 ### More
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Numeral`, `Arguments`, `Arbitrary`, `ToHtml`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Numeral`, `Arguments`, `Arbitrary`, `ToHtml`.
 
 ```ml
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
@@ -3827,9 +3827,9 @@ fn insert_with[K: Ord, V, E](
 ) -> SortedMap[K, V] does E
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
-/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
-/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
-/// each time: `group_by` makes groups at once.
+/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place in a
+/// native program if nobody else has the map, also if it is a field, as in `state.groups`. In a browser, it is copied each
+/// time, and so it is if a closure shares the variable and the function calls others: `group_by` makes groups at once.
 ///
 /// Also known as `upsert`, `modify`, `alter`, `entry`.
 fn update[K: Ord, V, E](
