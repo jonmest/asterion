@@ -7,11 +7,9 @@ mod joined;
 #[cfg(test)]
 mod known;
 #[cfg(test)]
-mod later;
+mod made;
 #[cfg(test)]
 mod maps;
-#[cfg(test)]
-mod once;
 #[cfg(test)]
 mod opened;
 #[cfg(test)]
