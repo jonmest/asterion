@@ -14,7 +14,7 @@ use cranelift_codegen::{CodegenError, CompiledCode, Context, FinalizedRelocTarge
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 use crate::debug::{self, Built, Code, Start, Watched};
-use crate::function::{RESULTS, Translator, signature};
+use crate::function::{self, Translator};
 use crate::problem::{self, Made, Problem};
 use crate::symbols::Symbol;
 
@@ -143,7 +143,7 @@ fn translated(
 ) -> Made<(Function, Option<Watched>)> {
     let mut func = Function::with_name_signature(
         UserFuncName::user(0, index),
-        signature(function.parameters.len(), RESULTS),
+        function::signature_of(function),
     );
     locations::prepare(&mut func);
     let builder = FunctionBuilder::new(&mut func, builder_context);

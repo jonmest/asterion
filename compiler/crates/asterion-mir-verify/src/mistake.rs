@@ -189,6 +189,12 @@ pub enum Rule {
     NumberPassed,
     /// A call or a closure has fewer or more values than its function reads.
     OtherCount,
+    /// A function gives other further words than it says, or a call does not take each of them once, right after it.
+    FurtherCount,
+    /// A further word is an object on one side and a number on the other.
+    FurtherClass,
+    /// A function gives further words, and somebody calls it who does not know that.
+    FurtherUnseen,
 }
 
 impl Rule {
@@ -211,6 +217,15 @@ impl Rule {
                 "it is a number, and the code that gets it takes it for an object, which would crash the program"
             }
             Rule::OtherCount => "it does not get as many values as its function takes",
+            Rule::FurtherCount => {
+                "the further words are not those that the function says, each given and taken once"
+            }
+            Rule::FurtherClass => {
+                "it is a further word, and is an object for only one of the function and its caller"
+            }
+            Rule::FurtherUnseen => {
+                "the function gives further words, and is called by somebody who cannot know that"
+            }
         }
     }
 }

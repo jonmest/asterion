@@ -9,3 +9,4 @@ pub(crate) mod passed;
 mod reached;
 pub(crate) mod stops;
 pub(crate) mod structure;
+pub(crate) mod words;

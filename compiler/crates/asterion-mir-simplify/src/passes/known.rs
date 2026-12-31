@@ -141,6 +141,7 @@ impl Known<'_> {
             }
             Statement::Declare(_)
             | Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)

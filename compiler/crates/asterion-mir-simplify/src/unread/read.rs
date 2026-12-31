@@ -247,6 +247,7 @@ impl Facts {
             | Statement::Break(_)
             | Statement::Continue(_) => {}
             Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
             | Statement::Return(_)
