@@ -6,7 +6,7 @@
 //! waits for: all that a task can wake goes into our lines, from which other threads can take it.
 
 use std::cell::Cell as StdCell;
-use std::future::poll_fn;
+use std::future::{Future, poll_fn};
 use std::ptr;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -83,6 +83,12 @@ pub(super) fn call_one_if_free() -> bool {
         call_one();
     }
     is_free
+}
+
+/// Starts work on Tokio itself, which takes a thread for itself. Only for work that nobody waits for: all other work
+/// goes into the lines (`work.rs`).
+pub(super) fn begin_beside_the_lines(work: impl Future<Output = ()> + Send + 'static) {
+    drop(tokio().spawn(work));
 }
 
 async fn rounds_of(queue: &'static Queue) {

@@ -1,11 +1,14 @@
 //! The threads of Tokio, one for each processor core, which run the tasks of `main` that are ready,
 //! and wait for their timers.
 
+use std::env;
 use std::future::Future;
 use std::mem;
+use std::num::NonZeroUsize;
 use std::panic;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
+use std::thread;
 use std::time::Duration;
 
 use asterion_runtime_fibers::fibers::{self, Step};
@@ -23,7 +26,7 @@ use super::queues::{self, Ready, Turn};
 use super::rounds;
 use super::run::{Place, check_end};
 use super::timers::{fire, rearm, time};
-use super::{watcher, work};
+use super::{spares, watcher, work};
 
 /// The runtime of Tokio, with a thread for each processor core, or as many as
 /// `TOKIO_WORKER_THREADS` says.
@@ -36,7 +39,9 @@ pub(super) fn tokio() -> &'static Runtime {
         panic::set_hook(Box::new(|_| {
             failure::panic("the system gives the program no more threads, and its tasks need them")
         }));
+        let workers = workers();
         let built = Builder::new_multi_thread()
+            .worker_threads(workers + spares::beside(workers))
             .enable_time()
             .enable_io()
             .on_thread_start(|| {
@@ -48,11 +53,31 @@ pub(super) fn tokio() -> &'static Runtime {
             .on_thread_stop(threads::leave)
             .build();
         panic::set_hook(hook);
-        watcher::start();
+        watcher::start(workers);
         built.unwrap_or_else(|problem| {
             failure::panic(&format!("the threads for tasks could not start: {problem}"))
         })
     })
+}
+
+/// How many threads run tasks: one for each processor core that the program may use, or as many as
+/// `TOKIO_WORKER_THREADS` says.
+fn workers() -> usize {
+    match number_of("TOKIO_WORKER_THREADS") {
+        Some(0) => failure::panic("`TOKIO_WORKER_THREADS` has to be a whole number above 0"),
+        Some(asked) => asked,
+        None => thread::available_parallelism().map_or(1, NonZeroUsize::get),
+    }
+}
+
+/// The whole number that a variable of the environment has, if it is set.
+pub(super) fn number_of(variable: &str) -> Option<usize> {
+    let number = env::var_os(variable)?;
+    let number = number.to_str().and_then(|text| text.parse().ok());
+    if number.is_none() {
+        failure::panic(&format!("`{variable}` has to be a whole number"));
+    }
+    number
 }
 
 /// The threads of Tokio, for the rest of the runtime library. This has no way to start work on Tokio itself, which
@@ -228,7 +253,8 @@ mod tests {
     use super::super::super::{Clock, Target, answer, current, registry};
     use super::super::run::{Place, run};
     use super::super::work;
-    use super::tokio;
+    use super::workers;
+    use tokio::time;
 
     /// Only a program that hangs waits for as long.
     const TOO_LONG: Duration = Duration::from_secs(20);
@@ -265,10 +291,9 @@ mod tests {
         cells::schedule(woken.into_iter().collect());
     }
 
-    /// Starts tasks that keep every other thread busy until the sender goes, and waits until they do. Gives
-    /// `None` on a machine with one thread.
-    fn keep_the_others_busy() -> Option<mpsc::Sender<()>> {
-        let others = tokio().metrics().num_workers() - 1;
+    /// Starts tasks that keep every other thread but the spare ones busy until the sender goes, and waits until they do.
+    fn keep_the_others_busy() -> mpsc::Sender<()> {
+        let others = workers() - 1;
         let all = Arc::new(Barrier::new(others + 1));
         let (go, held): (Vec<_>, Vec<Receiver<()>>) = (0..others).map(|_| mpsc::channel()).unzip();
         for held in held {
@@ -284,7 +309,7 @@ mod tests {
             end.recv().ok();
             drop(go);
         });
-        (others > 0).then_some(sender)
+        sender
     }
 
     // A server waits for the next request while the task of the last one calculates.
@@ -293,10 +318,7 @@ mod tests {
     fn what_a_task_waits_for_goes_on_while_the_task_that_it_started_calculates() {
         let (tell, told) = mpsc::channel();
         in_main(move || {
-            let Some(others) = keep_the_others_busy() else {
-                tell.send(true).ok();
-                return;
-            };
+            let others = keep_the_others_busy();
             let (went_on, goes_on) = mpsc::channel();
             // No thread is free, so it runs here once this task waits, and then the others become free.
             start(move || {
@@ -318,10 +340,7 @@ mod tests {
     fn the_tasks_that_a_task_starts_run_while_it_calculates() {
         let (tell, told) = mpsc::channel();
         in_main(move || {
-            let Some(others) = keep_the_others_busy() else {
-                tell.send(true).ok();
-                return;
-            };
+            let others = keep_the_others_busy();
             let (began, begins) = mpsc::channel();
             for _ in 0..3 {
                 let began = began.clone();
@@ -330,6 +349,35 @@ mod tests {
             drop(others);
             let all = (0..3).all(|_| begins.recv_timeout(TOO_LONG).is_ok());
             tell.send(all).ok();
+        });
+        assert_eq!(told.recv_timeout(TOO_LONG), Ok(true));
+    }
+
+    fn waits_for_a_timer() {
+        let parked = park(Work::Request, |deliver| {
+            work::begin(async move {
+                time::sleep(Duration::from_millis(1)).await;
+                deliver.give(Box::new(()));
+            });
+            Box::new(|| {})
+        });
+        assert!(matches!(parked, Parked::Done(_)));
+    }
+
+    // It also waits for a timer meanwhile, which only a thread of Tokio can.
+    // [EFF-32]
+    #[test]
+    fn a_short_task_runs_while_as_many_calculate_as_there_are_threads() {
+        let (tell, told) = mpsc::channel();
+        in_main(move || {
+            let others = keep_the_others_busy();
+            let (went_on, goes_on) = mpsc::channel();
+            start(move || {
+                waits_for_a_timer();
+                went_on.send(()).ok();
+            });
+            tell.send(goes_on.recv_timeout(TOO_LONG).is_ok()).ok();
+            drop(others);
         });
         assert_eq!(told.recv_timeout(TOO_LONG), Ok(true));
     }

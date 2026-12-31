@@ -7,6 +7,7 @@
 mod queues;
 mod rounds;
 mod run;
+mod spares;
 mod threads;
 mod timers;
 mod watcher;

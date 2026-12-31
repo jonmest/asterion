@@ -65,6 +65,8 @@ pub(super) struct Queue {
     pub(super) turns: AtomicU64,
     /// Whether the thread runs a round (`rounds.rs`).
     pub(super) in_round: AtomicBool,
+    /// Whether the thread is a spare one that rests (`spares.rs`).
+    pub(super) rests: AtomicBool,
     pub(super) rounds: Rounds,
 }
 
