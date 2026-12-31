@@ -1,0 +1,83 @@
+# 0125 — Effects and Tasks Cost What They Do
+
+**Date:** 2026-12-31
+
+**Status:** decided. It goes on from decisions 0114, 0117, and 0120. The first part is built.
+
+## Context
+A clause that ends with `resume` is a call since decision 0117. Other clauses, and what tasks share, still cost many times as much as the work that they do.
+
+## What a clause has left to do after `resume` waits in a list
+A clause can do something after `resume`, with the result of all code that comes after the operation:
+
+```ml
+handle steps(count, last) {
+  Operator.step(number) => {
+    let later = resume(())
+    (number * 503 + later * 37) % 1009
+  }
+}
+```
+
+The code of such a `handle` had a stack of its own. Each operation left that stack, ran the clause on the other one, and came back. That took 835 instructions and three objects.
+
+**A clause is two functions now.** The first one is its code up to `resume`. It runs where the operation happens, as every other clause does, puts the second one into a list of the `handle`, and gives the operation its answer. Once the code of the `handle` ended, the runtime library calls what is in the list, the last one first. Each gets what the one before it gave: a value, or the stop signal that leaves the `handle`, for which it only runs its deferred code.
+
+This is allowed because `resume` is called at most once, in no loop, and is no value (`[EFF-14]`). So nothing can go on with the code twice or later, and nobody needs its stack to be kept.
+
+JavaScript has kept its clauses in such a list from the start. So the order of all that happens is the same as before on both targets.
+
+- **What goes along.** The lowering makes the whole clause first and then takes it apart (`handle/rest.rs`). Two numbers go along as they are. All else that the second function reads is in a closure.
+- **What still has a stack.** If `resume` is inside of another `handle` in the clause, or of a call whose failure is caught, a stop signal can still end that one. Its token is a place on the stack of the clause, which would be gone. A program for a debugger keeps the stack as well, because a debugger shows the variables of a function.
+- **Tasks.** A task cannot use such a handler (`[EFF-58]`). If the compiler ever misses one, the list notices that it is used from elsewhere, and the program panics as before.
+
+**At most 5 million clauses of one `handle` can wait.** Each took a part of the stack before, so an endless loop ended with `the program ran out of stack`. A list would grow until the machine has no memory left. The limit is what the main stack had room for; a task ended after 30,000 to 50,000. Both targets have the same limit and the same message. At the limit, a list of clauses that keep numbers has 120 MB.
+
+| One step of `after_resume` | Before | Now |
+|---|---|---|
+| Instructions | 835 | 150 |
+| Objects | 3 | 0 |
+| Times as long as Go | 29 | 3.4 |
+| Memory for a million clauses that wait | 319 MB | 25 MB |
+
+## A clause takes a turn only if another task can have its handler
+Clauses that change a variable take turns when tasks share their handler (`[EFF-33]`). The compiler gives a `handle` a turn if its code *can* run tasks, and a row variable in a type says no more than that it can. So a parser that gets its input from a function paid for a turn at each character, two thirds of all its instructions, in a program without a single task.
+
+- **The code looks first.** An object that tasks share has a negative count (decision 0027), and that holds for a turn as well. The clause reads this one word, and calls the runtime library only if it is negative.
+- **A program without tasks has no turns.** A task gets handlers only from a function of the runtime library that has a parameter for them. If the program calls none, the simplifier takes all turns out, and the code of the clause can come to the operation.
+- **A turn that nobody else wants is two atomic steps.** Before, both functions made a reference to the task that runs, only to look at it, and that is two more atomic steps each. Code that is deferred did the same.
+
+**Why this is safe.** Other tasks can come to have the handler while one of its clauses runs: the code under the `handle` can pass its scope to an operation, and the clause starts tasks with it. But `async.scope` marks the handlers of its tasks as shared when it opens, before anybody has the scope. So the clause has seen the mark when it began. If the mark came only with the first task, the clause would run without a turn beside the others. The test `turns_during_a_clause` counts on two cores and on all. With the mark left out on purpose, 16 of 20 runs counted wrong.
+
+| Times as long as Go | Before | Now |
+|---|---|---|
+| `parsing` | 8 to 13 | 0.6 |
+| `lock` | 4.7 | 2.5 |
+
+## An object is made where it is used
+`check(Triple { a, b, c }, sum)` makes a record, and the function ends early for nearly all of them. Its code comes to the call, but the record was still made first: 225 of 272 instructions for each triple.
+
+An object that only one branch uses is made in that branch now (`passes/made/later.rs` of `asterion-mir-simplify`). Making it cannot fail, so nobody sees whether it happened. What can be seen is when the parts of an object are let go of, and whether an array changes in its place. So an object with other objects in it passes no call, nothing that changes one of its parts, and nothing of another task. An object of numbers alone passes everything. None goes into a loop.
+
+| Times as long as Go | Before | Now |
+|---|---|---|
+| `triples` | 53 to 57 | 3.5 |
+
+`triples` was thought to be about a clause that resumes several times. It is not: no clause can (`[EFF-14]`). It skips what does not fit, with an effect that never comes back, and the program in Go does the same with an `if`. That is a fair comparison for skipping, and says nothing about resuming more than once.
+
+## What is the same in each round of a loop is made once
+`board` tries each row of a chessboard, with a `handle` around each try. Each round made three objects for that handler, though nothing in them changes: the clause, the handler, and the object of handlers.
+
+A closure, a handler, or an object of handlers that a loop would make in the same way in each round is made before the loop now (`passes/made/once.rs` of `asterion-mir-simplify`). Nothing changes such an object, and nobody can tell two of them apart. An ordinary record stays in the loop, because somebody could change it in its place, and then it would have to be copied. So does what stands in a branch, because many loops never come by it.
+
+`board` makes 7,964 objects in place of 49,229.
+
+**What we looked at again:** the handler of an operation that never comes back as an argument, so that no object of handlers is needed. Decision 0117 found no gain, but since decision 0120 nobody makes what nobody reads. `board` took 9.6 times as long as in Go in place of 9.8, so it stays as it is.
+
+## Channels and tasks are looked at and not copied
+`ping_pong` and `many` cost the same on one core as on ten. So the time was not in waking threads, but in the locks and atomic steps of our own path. Each takes about 5 nanoseconds, also if nobody else wants it.
+
+- **A send or a receive that does not wait makes no reference** to the channel or to the task. Whoever calls it has both.
+- **The object of a task holds the task itself,** as those of channels and locks do. `wait`, the end of a task, and its object found it in a table with a lock before. The table stays for what only has a number, such as the list of what waits.
+- **A task that goes on after a receive takes its lock once** and not twice.
+- **How many wait in the line of a thread is no part of the strict order** of the marks for the watcher. Only the thread itself puts something in, before its round ends or before one begins.

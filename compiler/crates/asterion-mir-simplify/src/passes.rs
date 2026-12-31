@@ -4,6 +4,7 @@ pub(crate) mod early;
 pub(crate) mod emptied;
 mod groups;
 mod known;
+pub(crate) mod made;
 mod place;
 pub(crate) mod run;
 mod scalars;

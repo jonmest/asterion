@@ -27,6 +27,54 @@ impl Clause {
     }
 }
 
+/// Whether a clause of these handlers calls `resume` inside of the code of another `handle`, or of a call whose failure
+/// becomes a `Result`. Then what the clause does after `resume` is not only the rest of its own code: a stop can still
+/// end the inner one.
+#[must_use]
+pub fn resumes_inside_handle(body: &Body, handlers: &[Handler]) -> bool {
+    let clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
+    let mut left: Vec<(ExprId, Around)> = clauses
+        .map(|clause| (clause.value, Around::Clause))
+        .collect();
+    while let Some((id, around)) = left.pop() {
+        let expression = &body.expressions[id];
+        if let Expr::Resume(_) = expression
+            && around == Around::Handle
+        {
+            return true;
+        }
+        // A closure cannot `resume`, and the clauses of another `handle` resume their own code.
+        if let Expr::Closure { .. } = expression {
+            continue;
+        }
+        if let Expr::Handle {
+            value, on_return, ..
+        } = expression
+        {
+            let inside = on_return.iter().map(|finish| finish.value).chain([*value]);
+            left.extend(inside.map(|inside| (inside, Around::Handle)));
+            continue;
+        }
+        let around = if let Expr::Try { .. } = expression {
+            Around::Handle
+        } else {
+            around
+        };
+        let inside = in_place::children(expression).into_iter();
+        left.extend(inside.map(|link| (link.expr, around)));
+    }
+    false
+}
+
+/// What is around an expression in a clause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Around {
+    /// Only the clause.
+    Clause,
+    /// Another `handle` in it, or a call whose failure is caught.
+    Handle,
+}
+
 /// Whether a clause calls `resume` and then does something more.
 fn resumes_later(body: &Body, id: ExprId, position: Position) -> bool {
     let expression = &body.expressions[id];
