@@ -41,9 +41,16 @@ A map that is not small has a field for the order of its entries: for each one t
 
 - **It is given back** with the map, or when a key comes or goes. Another value for a key that is there changes nothing, also if the map is copied for it. `map_values` gives a map with the same nodes, which shares the order.
 - **If several tasks have the map**, each can find out the order at the same time. The first one puts it into the field in one step, and the others throw theirs away, also from the counts of objects. Which task is first changes nothing that a program sees.
-- **A loop gets 29 entries at a time**, in one object that has a reference to the map. As long as it is there, the map stays as it is. So the loop reads keys and values without counting references to them, which would touch each text.
+- **A loop gets 28 entries at a time**, in one object that has a reference to the map. As long as it is there, the map stays as it is. So the loop reads keys and values without counting references to them, which would touch each text.
 - **A map that is walked once** keeps its order in vain. That is a tenth of its memory. To wait for the second walk would mean to sort twice.
 - **A loop that adds a key and walks, each time**, sorts each time, as it would if nothing was kept.
+
+**A map that stays as it is keeps its entries next to each other** (`walks/lined.rs`, 31 December). To find an entry through its place takes a loop three times as many instructions as to read the next one of an array. So a loop that came to its end leaves a note in the map. The next loop through the same map writes all keys and values into one array, which the map keeps, and later ones only read that.
+
+- **It takes 16 bytes for each entry**, so a map gets it only in its second loop from start to end. A map that changes in between, or whose loops stop early, never has it.
+- **Every change of the map throws it away**, also another value for a key. Nobody writes a value twice. All changes in place go through one function (`own_map`), which does that, and a copy of the map begins without it.
+- **The keys and values in it have no references of their own.** They are those of the leaves, which nobody changes while the map stays as it is.
+- **A small map has this form already**, if its leaf has only keys and values. There, each loop reads the leaf itself.
 
 ## The hash is the same in each run
 It is the usual way to take a random number for each run, so that nobody can send keys that all have the same hash and make a service slow. Here such keys do no harm. A leaf that is full is only split if a branch takes its keys apart, and there are at most six branches on a way. Keys beyond that go into the ordered tree. So the worst case is that of a `SortedMap`.
@@ -109,7 +116,7 @@ Programs in turns, as a part of the time before. To build means to add each key,
 | texts: `from_array`, walk once | 0.57 | 0.68 | 0.68 | 0.65 | 0.74 |
 | texts: `from_array`, walk 16 times | 0.63 | 0.68 | 1.03 | 0.83 | 1.28 |
 
-- **A later walk through a large map is slower than before**, because the entries are not next to each other. With 300,000 entries it takes 9 to 50 ns for each, and took 6. With 1,000 it takes 5 to 9, and took 3 or 4. How long depends on how much of the cache of the processor other programs use. A map that keeps its keys and values once more in their order would be as fast as before, for 16 bytes in place of 4 for each entry, and a new value for a key would have to be written twice.
+- **A later walk through a large map is slower than before**, because the entries are not next to each other. With 300,000 entries it takes 9 to 50 ns for each, and took 6. With 1,000 it takes 5 to 9, and took 3 or 4. How long depends on how much of the cache of the processor other programs use. From the second loop on, a map that stays as it is has them next to each other now.
 - A map of 17 to about 30 entries is a tree already, and takes up to 1.5 times as long to build and to walk.
 - `filter` takes up to twice as long, `==` with numbers up to 2.5 times, and with texts up to 1.3 times.
 - `map_values` takes up to 7 times as long for a large map with texts, 260 ns for each entry in place of 46. It makes new leaves, which need a reference to each key. The sorted tree has its keys in arrays of their own, which both maps share.
