@@ -1,6 +1,8 @@
 //! Translates the values that `Let` gives locals.
 
-use asterion_abi::{CLOSES, ELEMENTS, FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
+use asterion_abi::{
+    CLOSES, ELEMENTS, FIELDS, LENGTH, PANICKED, Returns, RuntimeFunction, SHAPE, TOKEN_MARK,
+};
 use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::immediates::{Ieee32, Ieee64};
@@ -149,6 +151,15 @@ impl Translator<'_, '_> {
             Returns::Pair => self.runtime_pair(local, function, &arguments),
             Returns::Panic => {
                 let message = self.runtime(function, &arguments)?;
+                if self.lets_go_first {
+                    let signal = self.builder.ins().iconst(I64, PANICKED.cast_signed());
+                    let value = message;
+                    self.last_call = Some(LastCall {
+                        local,
+                        given: Given::Pair { value, signal },
+                    });
+                    return Ok(self.builder.ins().iconst(I64, 0));
+                }
                 self.panicked(message);
                 let unreached = self.builder.create_block();
                 self.enter(unreached);
@@ -387,6 +398,21 @@ pub(crate) fn field_offset(field: u32) -> Made<i32> {
         .checked_mul(8)
         .and_then(|offset| offset.checked_add(FIELDS))
         .ok_or(Problem::TooLarge)
+}
+
+/// Whether the statement at `position` is a call that only panics, whose check comes after letting go of something. That
+/// has to happen on the way of the panic, as there is no other one.
+pub(crate) fn lets_go_first(statements: &[Statement], position: usize) -> bool {
+    let mut left = statements.iter().skip(position);
+    let Some(Statement::Let(_, MirValue::Runtime(function, _))) = left.next() else {
+        return false;
+    };
+    let is_count =
+        |statement: &&Statement| matches!(statement, Statement::Dup(_) | Statement::Drop(_));
+    let counts = left.clone().take_while(is_count).count();
+    function.returns() == Returns::Panic
+        && counts > 0
+        && matches!(left.nth(counts), Some(Statement::Stopped { .. }))
 }
 
 /// Where the rarely run code of a block starts: if a block ends in a panic or leaves the function,
