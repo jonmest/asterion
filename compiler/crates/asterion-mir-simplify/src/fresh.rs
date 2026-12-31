@@ -204,3 +204,16 @@ pub(crate) fn set_in(Block(statements): &Block) -> Vec<LocalId> {
     }
     found
 }
+
+/// How many `Set`s in some code give a local a value.
+pub(crate) fn sets_in(statements: &[Statement], local: LocalId) -> usize {
+    let mut count = 0;
+    let mut left: Vec<&Statement> = statements.iter().collect();
+    while let Some(statement) = left.pop() {
+        count += usize::from(matches!(statement, Statement::Set(set, _) if *set == local));
+        for Block(inner) in blocks::inner_blocks(statement) {
+            left.extend(inner);
+        }
+    }
+    count
+}

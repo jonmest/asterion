@@ -5659,8 +5659,42 @@ fn slice_at[T](#0 place: String, #1 items: Array[T], #2 from: usize, #3 to: usiz
   }
   array_slice(#1, #2, #3)
 }
-fn zip[A, B](#0 items: Array[A], #1 others: Array[B]) impl Iter for Range[usize].map[(A, B), ()](range[usize] by {impl Step for usize}(0usize, impl Ord for usize.min(len[A](#0), len[B](#1))), fn(#2 position: usize) (array_element(#0, #2), array_element(#1, #2)))
-fn enumerate[T](#0 items: Array[T]) impl Iter for Range[usize].map[(usize, T), ()](range[usize] by {impl Step for usize}(0usize, len[T](#0)), fn(#1 position: usize) (#1, array_element(#0, #1)))
+fn zip[A, B](#0 items: Array[A], #1 others: Array[B]) {
+  let mut #2 result: Array[(A, B)] = Array[(A, B)].of()
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, impl Ord for usize.min(len[A](#0), len[B](#1)))
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 position: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          #2 = array_grow(#2, (array_element(#0, #6), array_element(#1, #6)))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn enumerate[T](#0 items: Array[T]) {
+  let mut #1 result: Array[(usize, T)] = Array[(usize, T)].of()
+  {
+    let #2 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[T](#0))
+    let mut #3 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#2)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#2, #3) {
+      Some{_0: (#5 position: usize, #4 next: Option[usize])} => {
+        #3 = #4
+        {
+          #1 = array_grow(#1, (#5, array_element(#0, #5)))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
 fn partition[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
   let mut #2 fitting: Array[T] = Array[T].of()
   let mut #3 others: Array[T] = Array[T].of()
@@ -59676,24 +59710,6 @@ fn impl Iter for Range[usize].to_array(#0 self: Range[usize]) {
   }
   #1
 }
-fn impl Iter for Range[usize].map[B, E](#0 self: Range[usize], #1 change: fn(usize) -> B does E) does E {
-  let mut #2 result: Array[B] = Array[B].of()
-  {
-    let #3 items: Range[usize] = #0
-    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
-      Some{_0: (#6 item: usize, #5 next: Option[usize])} => {
-        #4 = #5
-        {
-          #2 = array_grow(#2, #1(#6))
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #2
-}
 fn impl Iter for Array[T].min[T, Self.Item: Ord](#0 self: Array[T]) {
   let mut #1 smallest: Option[T] = Option[T].None { }
   {
@@ -59753,6 +59769,24 @@ fn impl Iter for Array[T].max[T, Self.Item: Ord](#0 self: Array[T]) {
     }
   }
   #1
+}
+fn impl Iter for Range[usize].map[B, E](#0 self: Range[usize], #1 change: fn(usize) -> B does E) does E {
+  let mut #2 result: Array[B] = Array[B].of()
+  {
+    let #3 items: Range[usize] = #0
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 item: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          #2 = array_grow(#2, #1(#6))
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
 }
 fn impl Eq for Array[T].eq(#0 self: Array[usize], #1 other: Array[usize]) {
   match usize.not_equal(len[usize](#0), len[usize](#1)) {

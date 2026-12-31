@@ -9,6 +9,7 @@ use asterion_mir::{Function, FunctionId, Program, Site, Static, StaticId};
 use asterion_span::{Cores, Finished};
 
 use crate::inline::{self, Bodies, Body, Inliner};
+use crate::loops::room;
 use crate::opened;
 use crate::order::{self, Group, Order};
 use crate::passes::{early, run};
@@ -159,6 +160,8 @@ impl Whole<'_> {
             if let Some(body) = inline::body_of(function, *id) {
                 inliner.bodies.own.insert(*id, body);
             }
+            // The callers got the code before this, because they may know more about its arrays.
+            room::give(function);
         }
         Done {
             functions,

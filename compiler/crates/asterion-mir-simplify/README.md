@@ -24,6 +24,10 @@ the other, in one group. For each function, two steps go round until nothing cha
 | `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals |
 | `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
 
+After that, **`loops/room.rs`** gives an array its room before the loop that fills it, if the loop adds one element in each
+round and says how often it runs (decision 0124). The callers of a function get its code without this. `loops/counted.rs`
+knows the loops that count.
+
 Then two steps look at all functions at once (decision 0120):
 
 - **`opened.rs`** gives a function the fields of an object in its place, if it only reads them and some caller makes the

@@ -109,6 +109,35 @@ fn both(n: i64) -> (i64, i64) { (n + 1, n * 2) }";
     assert_makes_nothing("opened", half, main);
 }
 
+/// Each round makes one array, of 100 numbers, at its place for good: 32 bytes for the array, and 8 for each number.
+// [ARC-11], [TYP-60]
+#[test]
+fn an_array_whose_length_is_known_never_moves() {
+    let loops = [
+        ("mapped", "numbers.map(fn(n) n + round)"),
+        ("counted", "(0..100).map(fn(n) n + round)"),
+        ("later", "(5..=104).map(fn(n) n + round)"),
+        (
+            "backwards",
+            "(0..200).step_by(2).reverse().map(fn(n) n + round)",
+        ),
+        ("repeated", "Array.repeat(round, 100)"),
+    ];
+    for (name, made) in loops {
+        let main = format!(
+            "  let numbers: Array[i64] = (0..100).to_array()
+  let mut sum: i64 = 0
+  for round in 0..ROUNDS {{
+    let made = {made}
+    sum += made[0] + made[99]
+  }}
+  print_line(\"${{sum}}\")"
+        );
+        let made = each_round(&format!("room_{name}"), "", &main);
+        assert_eq!((made.objects, made.bytes), (1, 832), "{name}");
+    }
+}
+
 /// The usual form of code that writes a format: a trait says how each type is written, and a function runs a block between
 /// two operations. What it writes goes through all of that to one `handle`.
 // [ARC-11], [EFF-08]

@@ -7,4 +7,6 @@ mod opened;
 #[cfg(test)]
 mod passes;
 #[cfg(test)]
+mod room;
+#[cfg(test)]
 mod unread;
