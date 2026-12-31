@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::reactor::Stop;
 use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
@@ -16,7 +17,6 @@ use asterion_runtime_values::bytes;
 use hyper::Response;
 use hyper::body::{Bytes, Incoming};
 use tokio::sync::{mpsc, oneshot};
-use tokio::task::AbortHandle;
 use tokio::time;
 
 use crate::client::{self, Limit};
@@ -37,7 +37,7 @@ pub(super) struct Client {
     /// The answer, until `reply` takes it.
     pub(super) reply: Option<oneshot::Receiver<Answered>>,
     /// Stops the request.
-    pub(super) abort: AbortHandle,
+    pub(super) abort: Stop,
     /// How long the answer may take, from the end of the body on.
     pub(super) limit: Limit,
     /// Whether the request asks to go on in another protocol, so that the writer goes on after the
@@ -319,7 +319,7 @@ fn remove(number: u64) -> bool {
         removed.broken.store(true, Ordering::Relaxed);
     }
     if let Some(client) = removed.client {
-        client.abort.abort();
+        client.abort.stop();
     }
     true
 }

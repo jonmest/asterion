@@ -65,10 +65,10 @@ where
         .map_err(|error| problems::of_hyper(&error))?;
     let connection = Arc::new(Mutex::new(connection));
     let running = Arc::clone(&connection);
-    drop(reactor::tokio().spawn(future::poll_fn(move |context| {
+    reactor::begin(future::poll_fn(move |context| {
         let mut running = running.lock().unwrap_or_else(PoisonError::into_inner);
         Pin::new(&mut *running).poll(context).map(drop)
-    })));
+    }));
     let most = move || {
         let connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
         connection.current_max_send_streams()

@@ -1,0 +1,16 @@
+id: no-direct-spawn
+language: rust
+severity: error
+message: "Work of the runtime library starts with `reactor::begin` or `begin_for`: what Tokio starts itself can lie where only one thread finds it, and wait for as long as a task calculates there (decision 0114)."
+files: ["runtime/**"]
+ignores: ["runtime/crates/asterion-runtime-tasks/src/scheduler/rounds.rs", "runtime/**/tests/**"]
+rule:
+  any:
+    - pattern: tokio::spawn($$$)
+    - pattern: tokio::task::spawn($$$)
+    - pattern: task::spawn($$$)
+    - pattern: tokio().spawn($$$)
+    - pattern: $RUNTIME.tokio().spawn($$$)
+    - pattern: Handle::current().spawn($$$)
+    - pattern: JoinSet::new()
+    - pattern: JoinSet::default()

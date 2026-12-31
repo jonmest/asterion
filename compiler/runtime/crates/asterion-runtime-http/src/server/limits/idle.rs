@@ -119,7 +119,7 @@ mod tests {
         let start = Instant::now();
         let busy = seat.another();
         let of_test = Arc::clone(&seat);
-        let ended = reactor::tokio().spawn(async move {
+        let ended = reactor::begin_for(async move {
             time::sleep(Duration::from_millis(120)).await;
             drop(busy);
         });

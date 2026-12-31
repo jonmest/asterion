@@ -11,6 +11,7 @@ use asterion_runtime_http::shared::Connection;
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::places::{Busy, Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
+use asterion_runtime_io::reactor::Begun;
 use asterion_runtime_io::{addresses, reactor, told};
 use bytes::Bytes;
 use h2::server::{self, SendResponse};
@@ -18,7 +19,6 @@ use h2::{Reason, RecvStream};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex as Lock, Semaphore, mpsc, watch};
-use tokio::task::JoinHandle;
 use tokio::time::{self, Instant};
 
 use crate::alive::{self, Over};
@@ -58,7 +58,7 @@ pub(crate) struct Server {
     /// Its end when the program is asked to stop.
     ending: Arc<Ending>,
     /// The task that takes connections and owns the socket that listens.
-    taking: Mutex<Option<JoinHandle<Option<()>>>>,
+    taking: Mutex<Option<Begun<Option<()>>>>,
 }
 
 /// A call that came, until the program takes it.
@@ -107,7 +107,7 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
         server: Arc::clone(&server),
     };
     let taking = race::unless(taking.run(listener), server.stopped.stopped());
-    let taking = reactor::tokio().spawn(taking);
+    let taking = reactor::begin_for(taking);
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
     told::ready();
     let number = handles::number(Handle::GrpcServer);
@@ -127,7 +127,7 @@ pub(crate) fn find(number: u64) -> Option<Arc<Server>> {
 }
 
 /// What owned the socket of a server that was stopped. Once it ended, the address is free again.
-pub(crate) type Stopping = JoinHandle<Option<()>>;
+pub(crate) type Stopping = Begun<Option<()>>;
 
 /// Stops a server. `None` if it was stopped already.
 pub(crate) fn stop(number: u64) -> Option<Stopping> {
@@ -222,10 +222,10 @@ impl Taking {
             serve(stream, began, peer, &shared, (&ending, &seat)).await;
         };
         let stopped = self.server.stopped.stopped();
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             Box::pin(race::unless(connection, stopped)).await;
             drop(place);
-        }));
+        });
     }
 }
 
@@ -341,7 +341,7 @@ fn arrived(
         Arc::clone(&telling),
         future::pending(),
     );
-    drop(reactor::tokio().spawn(sending));
+    reactor::begin(sending);
     let limit = match limit(&parts.headers) {
         Ok(limit) => limit,
         Err(refusal) => {

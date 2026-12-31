@@ -1,10 +1,10 @@
 //! The threads of Tokio, one for each processor core, which run the tasks of `main` that are ready,
 //! and wait for their timers.
 
-use std::cell::Cell as StdCell;
+use std::future::Future;
 use std::mem;
 use std::panic;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -12,20 +12,23 @@ use asterion_runtime_fibers::fibers::{self, Step};
 use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
-use tokio::runtime::{Builder, Runtime};
+use tokio::runtime::{Builder, EnterGuard, Runtime};
+use tokio::task::JoinHandle;
 use tokio::time;
 
 use super::super::cells::{Cell, Hot, Thread};
 use super::super::scopes::{self, Code, State};
 use super::super::{After, Running, answer, enter, leave, with};
-use super::kept_back::{self, Place};
-use super::run::check_end;
+use super::queues::{self, Ready, Turn};
+use super::rounds;
+use super::run::{Place, check_end};
 use super::timers::{fire, rearm, time};
+use super::{watcher, work};
 
 /// The runtime of Tokio, with a thread for each processor core, or as many as
 /// `TOKIO_WORKER_THREADS` says.
-/// Input and output run on it as well (`system/reactor.rs`).
-pub fn tokio() -> &'static Runtime {
+/// Input and output run on it as well (`reactor.rs` of `asterion-runtime-io`).
+pub(super) fn tokio() -> &'static Runtime {
     static TOKIO: OnceLock<Runtime> = OnceLock::new();
     TOKIO.get_or_init(|| {
         // Tokio panics if the system refuses a thread, and has no other way to say so.
@@ -40,123 +43,56 @@ pub fn tokio() -> &'static Runtime {
                 stack::guard_fibers_of_this_thread();
                 threads::enter();
             })
-            .on_thread_park(|| {
-                if !HAS_PARKED.replace(true) {
-                    PARKED_ONCE.fetch_add(1, Ordering::Relaxed);
-                }
-                PARKED.fetch_add(1, Ordering::SeqCst);
-                look_after_kept();
-            })
-            .on_thread_unpark(|| {
-                PARKED.fetch_sub(1, Ordering::SeqCst);
-            })
+            .on_thread_park(rounds::parks)
+            .on_thread_unpark(rounds::goes_on)
             .on_thread_stop(threads::leave)
             .build();
         panic::set_hook(hook);
+        watcher::start();
         built.unwrap_or_else(|problem| {
             failure::panic(&format!("the threads for tasks could not start: {problem}"))
         })
     })
 }
 
-thread_local! {
-    /// Whether this thread runs a task of `main` (`run_on_thread`).
-    static RUNS: StdCell<bool> = const { StdCell::new(false) };
-    /// Whether this thread has had nothing to do before.
-    static HAS_PARKED: StdCell<bool> = const { StdCell::new(false) };
+/// The threads of Tokio, for the rest of the runtime library. This has no way to start work on Tokio itself, which
+/// would lie where only one thread finds it: [`begin`](super::work::begin) is how work starts.
+#[derive(Clone, Copy)]
+pub struct Threads(&'static Runtime);
+
+/// The threads that run the tasks of `main`, and input and output.
+#[must_use]
+pub fn threads_of_tokio() -> Threads {
+    Threads(tokio())
 }
 
-/// How many threads of Tokio have nothing to do now, and how many had so before: the others are
-/// new, and look for something.
-static PARKED: AtomicUsize = AtomicUsize::new(0);
-static PARKED_ONCE: AtomicUsize = AtomicUsize::new(0);
-
-/// Whether a thread of Tokio is free for another task.
-fn one_is_free() -> bool {
-    PARKED.load(Ordering::SeqCst) > 0
-        || PARKED_ONCE.load(Ordering::Relaxed) < tokio().metrics().num_workers()
-}
-
-/// The place for the task that this thread runs next, if it runs one now.
-fn own_place() -> Option<&'static Place> {
-    RUNS.get().then(kept_back::of_this_thread).flatten()
-}
-
-/// Hands a task of `main` that is ready to a thread that has nothing to do, if there is one. Otherwise,
-/// this thread keeps it back, if it runs a task and has none to run next, and runs it once that task
-/// waits or ended, as Tokio does with the task that a task woke last: a task that waits for another often
-/// wakes it and then waits.
-pub(crate) fn spawn(cell: Arc<Cell>) {
-    if one_is_free() {
-        to_others(cell);
-        return;
+impl Threads {
+    /// Waits for `future` on this thread, which is none of them.
+    pub fn block_on<T>(self, future: impl Future<Output = T>) -> T {
+        self.0.block_on(future)
     }
-    let Some(place) = own_place() else {
-        to_tokio(cell);
-        return;
+
+    /// Lets this thread make timers and connections until what this gives is dropped.
+    pub fn enter(self) -> EnterGuard<'static> {
+        self.0.enter()
+    }
+
+    /// Runs `code`, which blocks its thread, on a thread for such work.
+    pub fn spawn_blocking<T: Send + 'static>(
+        self,
+        code: impl FnOnce() -> T + Send + 'static,
+    ) -> JoinHandle<T> {
+        self.0.spawn_blocking(code)
+    }
+}
+
+/// Hands a task of `main` that is ready to this thread, or to another one if this one runs no tasks.
+pub(crate) fn hand_on(cell: Arc<Cell>, place: Place) {
+    let turn = match place {
+        Place::Front => Turn::Next,
+        Place::Back => Turn::Last,
     };
-    match place.put(cell) {
-        // A thread that became free just now did not see the task.
-        Ok(()) if one_is_free() => {
-            look_after_kept();
-            free_the_slot();
-        }
-        Ok(()) => {}
-        // Another task was here first, and stays.
-        Err(cell) => to_others(cell),
-    }
-}
-
-/// How long a thread keeps a task back while another one is free.
-const KEPT: Duration = Duration::from_millis(1);
-
-/// Whether `free_kept` runs.
-static LOOKS: AtomicBool = AtomicBool::new(false);
-
-/// Sees to it that no thread keeps a task back for long, now that a thread is free.
-fn look_after_kept() {
-    if kept_back::is_any() && !LOOKS.swap(true, Ordering::SeqCst) {
-        drop(tokio().spawn(free_kept()));
-    }
-}
-
-/// Hands on the tasks that other threads keep back for too long, for as long as a thread is free.
-async fn free_kept() {
-    loop {
-        let before = kept_back::numbers();
-        time::sleep(KEPT).await;
-        for cell in kept_back::take_old(&before) {
-            to_tokio(cell);
-        }
-        if kept_back::is_any() && one_is_free() {
-            continue;
-        }
-        LOOKS.store(false, Ordering::SeqCst);
-        // Somebody can have kept a task just before, and seen that this still ran.
-        let goes_on = kept_back::is_any() && one_is_free();
-        if !goes_on || LOOKS.swap(true, Ordering::SeqCst) {
-            return;
-        }
-    }
-}
-
-/// Hands a task of `main` that is ready to the first thread that has nothing to do.
-fn to_others(cell: Arc<Cell>) {
-    to_tokio(cell);
-    free_the_slot();
-}
-
-/// Tokio keeps what a thread started last for this thread, and no other one can take it from there. So this
-/// takes its place, and what was there goes to where others look. It also wakes a thread, which matters when
-/// no task runs here: this thread then waited for connections and timers, and if it calculated now, nobody
-/// would wait for them.
-fn free_the_slot() {
-    drop(tokio().spawn(async {}));
-}
-
-/// Hands a task of `main` that is ready to the queue of Tokio.
-fn to_tokio(cell: Arc<Cell>) {
-    tokio().spawn(async move { run_on_thread(&cell) });
+    queues::put(Ready::Task(cell), turn);
 }
 
 /// Does what the table put aside for the time after its lock.
@@ -168,7 +104,7 @@ pub(crate) fn after(action: After) {
             micros,
             mut waiting,
         } => {
-            tokio().spawn(async move {
+            work::begin(async move {
                 let time_is_up = time::timeout(Duration::from_micros(micros), waiting.changed());
                 if time_is_up.await.is_ok() {
                     return;
@@ -187,24 +123,8 @@ pub(crate) fn after(action: After) {
     }
 }
 
-/// Runs a task of `main` on the thread of Tokio that this is. A task that was woken while it ran goes back
-/// into the queue; when the last task that runs stops, the scheduler may have ended.
-///
-/// Tokio then runs what it keeps for this thread, before all else: work that this task began, such as waiting
-/// for the next request of a server. No other thread can take it from there, so a task that this thread kept
-/// back does not run before it, but takes its place: the work goes to where a free thread finds it, and
-/// Tokio runs the task here next. Otherwise the work would wait for as long as that task calculates.
-fn run_on_thread(cell: &Arc<Cell>) {
-    RUNS.set(true);
-    run_one(cell);
-    RUNS.set(false);
-    if let Some(next) = kept_back::of_this_thread().and_then(Place::take) {
-        to_tokio(next);
-    }
-}
-
 /// Runs a task of `main` until it waits or ended.
-fn run_one(cell: &Arc<Cell>) {
+pub(super) fn run_one(cell: &Arc<Cell>) {
     let cell = &step(cell);
     let again = {
         let mut hot = cell.hot();
@@ -213,7 +133,7 @@ fn run_one(cell: &Arc<Cell>) {
         again
     };
     if again {
-        to_tokio(Arc::clone(cell));
+        queues::put(Ready::Task(Arc::clone(cell)), Turn::Last);
         return;
     }
     if cell.counts.busy.fetch_sub(1, Ordering::AcqRel) == 1 {
@@ -294,7 +214,6 @@ fn running(hot: &mut Hot) -> Pair {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::Ordering;
     use std::sync::mpsc::{self, Receiver};
     use std::sync::{Arc, Barrier, Mutex, PoisonError};
     use std::thread;
@@ -308,20 +227,17 @@ mod tests {
     use super::super::super::scopes::Code;
     use super::super::super::{Clock, Target, answer, current, registry};
     use super::super::run::{Place, run};
-    use super::{PARKED_ONCE, tokio};
+    use super::super::work;
+    use super::tokio;
 
     /// Only a program that hangs waits for as long.
     const TOO_LONG: Duration = Duration::from_secs(20);
 
-    /// Runs `body` as the first task of a scheduler of `main`, once every thread has had nothing to do: one that is
-    /// new counts as free.
+    /// Runs `body` as the first task of a scheduler of `main`.
     fn in_main(body: impl FnOnce() + Send + 'static) {
         // Each of these tests needs all threads for itself.
         static ONE: Mutex<()> = Mutex::new(());
         let _alone = ONE.lock().unwrap_or_else(PoisonError::into_inner);
-        while PARKED_ONCE.load(Ordering::Relaxed) < tokio().metrics().num_workers() {
-            thread::sleep(Duration::from_millis(1));
-        }
         let root = Box::new(move || {
             body();
             answer(0)
@@ -388,7 +304,7 @@ mod tests {
                 tell.send(goes_on.recv_timeout(TOO_LONG).is_ok()).ok();
             });
             let parked = park(Work::Request, |deliver| {
-                tokio().spawn(async move { deliver.give(Box::new(())) });
+                work::begin(async move { deliver.give(Box::new(())) });
                 Box::new(|| {})
             });
             assert!(matches!(parked, Parked::Done(_)));

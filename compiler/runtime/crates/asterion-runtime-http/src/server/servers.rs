@@ -12,6 +12,7 @@ use asterion_runtime_io::ending;
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::places::{AFTER_A_REFUSAL, Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
+use asterion_runtime_io::reactor::Begun;
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_io::told;
@@ -27,7 +28,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex as Lock;
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
 use tokio::time;
 
 use super::answers::{self, Waiting};
@@ -54,7 +54,7 @@ struct Server {
     /// Its end when the program is asked to stop.
     finishing: Arc<Finishing>,
     /// The task of Tokio that takes connections and owns the socket that listens.
-    taking: Mutex<Option<JoinHandle<Option<()>>>>,
+    taking: Mutex<Option<Begun<Option<()>>>>,
 }
 
 /// The most bytes of the head of a request of HTTP/1.1, with its first line. A longer one gets 431, or 414 if it is
@@ -129,7 +129,7 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
         server: Arc::clone(&server),
     };
     let taking = race::unless(taking.run(listener), stopped);
-    let taking = reactor::tokio().spawn(taking);
+    let taking = reactor::begin_for(taking);
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
     told::ready();
     let number = handles::number(Handle::Server);
@@ -196,10 +196,10 @@ impl Taking {
         };
         if let Some(keys) = &self.setup.keys {
             let connection = secure::serve(keys, stream, from, arrival, around);
-            reactor::tokio().spawn(until_closed(connection, stopped, place));
+            reactor::begin(until_closed(connection, stopped, place));
         } else {
             let connection = serve(stream, from, arrival, around);
-            reactor::tokio().spawn(until_closed(connection, stopped, place));
+            reactor::begin(until_closed(connection, stopped, place));
         }
     }
 }
@@ -402,7 +402,7 @@ pub fn stop(server: u64) -> Pair {
         .unwrap_or_else(PoisonError::into_inner)
         .take();
     if let Some(taking) = taking {
-        drop(reactor::wait(Work::Request, taking));
+        reactor::wait(Work::Request, async move { taking.await.is_ok() });
     }
     results::unit()
 }

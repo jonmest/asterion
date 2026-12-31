@@ -3,8 +3,8 @@
 //!
 //! Each task runs on a fiber of its own. The scheduler of `async.simulated` runs the tasks that are
 //! ready one after the other, on the stack that started it, in a fixed order. The scheduler of
-//! `main` hands every task that becomes ready to the threads of Tokio, one for each processor
-//! core, so tasks run at the same time; the first `async.scope` of `main` waits until its body
+//! `main` has a thread of Tokio for each processor core, and every task that becomes ready goes into
+//! the line of one of them, so tasks run at the same time; the first `async.scope` of `main` waits until its body
 //! ended. When a task waits, it notes what it waits for, and its fiber is put aside until a
 //! scheduler goes on with it, on any thread. A scheduler can run inside a task of another one:
 //! then a wait of the outer scheduler puts the inner one aside as a whole.
@@ -43,7 +43,7 @@ pub use kept::{Answers, Kept, find_kept, keep};
 pub use natives::freed;
 pub use outside::{Parked, Work, cancel_task, park};
 pub use running::{in_task, running_task};
-pub use scheduler::tokio;
+pub use scheduler::{Begun, Stop, Stopped, Threads, begin, begin_for, threads_of_tokio};
 pub use scopes::{
     Asked, Limit, ast_defer_enter, ast_defer_leave, ast_stop_replaced, defers_now, end_limit,
     limit_of, restore_defers, time_left, to_the_end, without_stop,

@@ -88,6 +88,43 @@ fn a_request_that_calculates_after_a_wait_holds_up_no_other_one() {
     assert!(answer(&mut quick, "/quick", SOON));
 }
 
+/// A server that sends a part of an answer, and then calculates for longer than anybody should wait for that part.
+const IN_PARTS: &str = r#"import std/net/http (HttpServer, HttpStream, Request, Response, Route)
+import std/net/tcp
+import std/observe/log
+import std/time (Clock, Duration)
+
+fn calculate(seconds: i64) -> i32 does Clock {
+  let start = Clock.elapsed()
+  let mut rounds = 0
+  while Clock.elapsed() - start < Duration.seconds(seconds) { rounds = (rounds + 1) % 7 }
+  rounds
+}
+
+fn parts(_request: Request) -> Response does Clock, HttpStream {
+  with out = http.stream_answer("text/plain")
+  out.write_text("first")
+  out.write_text("${calculate(6)}")
+}
+
+fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  HttpServer.serve(address, [Route.get("/parts", parts)])?
+}
+"#;
+
+// [PRG-19]
+#[test]
+fn a_part_of_an_answer_goes_out_while_the_task_that_sent_it_calculates() {
+    let server = serving("slow_parts", IN_PARTS);
+    let mut client = connect(&server.port);
+    ask(&mut client, "/parts");
+    // The part of HTTP/1.1 has its length before it and a new line after it.
+    assert!(answer(&mut client, "first\r\n", SOON));
+}
+
 /// Opens two connections that take both places of a server, then ten that wait and are reset, and
 /// closes the two. Then says what two new connections get, which need both places.
 const RESETS: &str = r#"
