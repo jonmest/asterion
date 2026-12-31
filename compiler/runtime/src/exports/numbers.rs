@@ -9,7 +9,7 @@ pub(crate) extern "C" fn ast_integer_text(value: u64, number: u64) -> u64 {
 }
 
 pub(crate) extern "C" fn ast_float_text(bits: u64, number: u64) -> u64 {
-    text::new(&numbers::float_text(bits, number))
+    text::new(numbers::float_text(bits, number).as_str())
 }
 
 pub(crate) extern "C" fn ast_float_remainder(left: u64, right: u64, number: u64) -> u64 {
