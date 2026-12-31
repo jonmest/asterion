@@ -336,7 +336,7 @@ fn squares(count: i32) -> Array[i32] {
 squares(4)   // [1, 4, 9, 16]
 ```
 
-A `Map` keeps values by key, and a `Set` keeps different values. Both are in the order of their keys, and change in place in a loop as an array does:
+A `Map` keeps values by key, and a `Set` keeps different values. Whoever goes through one gets the keys in their order, and both change in place in a loop as an array does:
 
 ```ml
 let stock = Map.from_array([("tea", 4), ("cake", 2)])
@@ -345,6 +345,8 @@ more.get("tea")   // Some(14)
 more.keys()   // ["bread", "cake", "tea"]
 Set.from_array([2, 1, 2]).contains(1)   // true
 ```
+
+A key can be of any type with `Ord`, as with `deriving (Eq, Ord)`. A map sorts its keys each time when somebody goes through it. A program that takes the first or the last key again and again uses [`SortedMap`](4-library.md#stdcoresorted_map) or `SortedSet`, which keep them sorted.
 
 A range can go backwards or in steps, and be mapped:
 
