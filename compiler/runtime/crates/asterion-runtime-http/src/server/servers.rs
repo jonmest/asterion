@@ -312,12 +312,14 @@ pub fn next(server: u64) -> Pair {
                 None => future::pending().await,
             }
         };
-        let arrived = race::unless(taking, stopped).await;
-        arrived.ok_or_else(|| found.address.clone())
+        race::unless(taking, stopped).await
     });
-    results::answer(waited, |arrived| match arrived {
-        Ok(arrived) => results::ok_object(request_of(arrived)),
-        Err(address) => HttpProblem::Other(STOPPED.to_owned()).failure_at(&address),
+    let stopped = || {
+        let problem = HttpProblem::Other(STOPPED.to_owned());
+        problem.failure_at(text::as_str(shapes::address_of(server)))
+    };
+    results::answer(waited, |arrived| {
+        arrived.map_or_else(stopped, |arrived| results::ok_object(request_of(arrived)))
     })
 }
 

@@ -84,7 +84,6 @@ pub fn accept(listener: u64) -> Pair {
     let Some(found) = handles::find::<Listener>(listener) else {
         return failure::raised(STOPPED);
     };
-    let address = found.address.clone();
     let waited = reactor::wait(Work::Connection, async move {
         let stopped = found.stopped.stopped();
         let accepted = race::unless(taken(&found), stopped).await;
@@ -92,7 +91,7 @@ pub fn accept(listener: u64) -> Pair {
     });
     results::answer(waited, |accepted| match accepted {
         Ok(stream) => results::ok_object(connections::opened(stream)),
-        Err(problem) => problem.failure(&address),
+        Err(problem) => problem.failure(text::as_str(objects::field(listener, 1))),
     })
 }
 

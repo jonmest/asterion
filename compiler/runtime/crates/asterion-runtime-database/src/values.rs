@@ -1,6 +1,8 @@
 //! `ColumnValue` of `std/database/driver`, as a Rust value and as an object of the program, and the
 //! answers and the rows that hold such values.
 
+use std::borrow::Cow;
+use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_abi::{SHAPE, Shape};
@@ -57,10 +59,10 @@ pub enum Value {
 /// The name of a column and the name of its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Column {
-    /// The name of the column.
-    pub name: String,
+    /// The name of the column, which each part of an answer has.
+    pub name: Arc<str>,
     /// The name of its type in the database.
-    pub kind: String,
+    pub kind: Cow<'static, str>,
 }
 
 /// The answer to a statement.

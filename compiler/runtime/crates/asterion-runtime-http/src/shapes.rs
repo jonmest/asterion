@@ -428,6 +428,11 @@ fn open(opened: Opened, status: u16, headers: u64, address: u64) -> u64 {
     values::fields(0, &made, 0b1_1100)
 }
 
+/// The address in an `HttpOpen`, as a text.
+pub(super) fn address_of(open: u64) -> u64 {
+    objects::field(open, 3)
+}
+
 /// An `HttpOpen` of a server.
 pub(super) fn server(opened: Opened, address: &str) -> u64 {
     open(opened, 0, shared().nothing, text::new(address))

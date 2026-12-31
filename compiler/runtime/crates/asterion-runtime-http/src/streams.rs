@@ -238,14 +238,13 @@ pub fn read(stream: u64, count: u64) -> Pair {
         }
         Readable::Closed => return failure::raised(CLOSED),
     };
-    let about = found.about.clone();
     if count == 0 {
         return results::answer(Waited::Done(()), |()| results::ok_object(bytes::array(&[])));
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(Work::BodyRead, async move {
         let mut reading = found.reading.lock().await;
-        match &found.of {
+        let read = match &found.of {
             Of::Request(None) => next(&mut reading, count).await.map(|part| vec![part]),
             Of::Request(Some(of)) => of_request(&mut reading, count, of, asked.as_deref()).await,
             Of::Client(OfClient { leaving, limit }) => {
@@ -264,11 +263,12 @@ pub fn read(stream: u64, count: u64) -> Pair {
                 }
                 read.map(|part| vec![part])
             }
-        }
+        };
+        read.map_err(|problem| (problem, found.about.clone()))
     });
     results::answer(waited, |read| match read {
         Ok(parts) => results::ok_object(bytes::joined(&parts)),
-        Err(problem) => problem.failure(&about),
+        Err((problem, about)) => problem.failure(&about),
     })
 }
 

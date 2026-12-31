@@ -3,6 +3,7 @@
 //! before its bytes are there.
 
 use std::io;
+use std::sync::Arc;
 
 use asterion_runtime_database::MOST_BYTES;
 use bytes::{Bytes, BytesMut};
@@ -67,7 +68,7 @@ pub(crate) enum Asks {
 /// A column of an answer, as the server describes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Field {
-    pub(crate) name: String,
+    pub(crate) name: Arc<str>,
     /// The number of its type.
     pub(crate) kind: u32,
 }
@@ -128,7 +129,7 @@ fn read(message: Message) -> Result<Incoming, Unreadable> {
         Message::RowDescription(body) => {
             let fields = body.fields().map(|field| {
                 Ok(Field {
-                    name: field.name().to_owned(),
+                    name: field.name().into(),
                     kind: field.type_oid(),
                 })
             });

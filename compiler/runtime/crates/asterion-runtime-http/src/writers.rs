@@ -204,29 +204,27 @@ fn refused(about: &About, failed: Option<&(Failed, bool)>) -> u64 {
 /// take more.
 #[must_use]
 pub fn write(writer: u64, bytes: u64) -> Pair {
-    let used = with_writer(writer, |found| {
+    let Some(kept) = handles::find::<Kept>(writer) else {
+        return failure::raised(Misused::Stopped.message());
+    };
+    let (parts, patience, failed) = {
+        let found = kept.lock();
         let Some(parts) = &found.parts else {
-            return Err(Misused::BodyEnded);
+            return failure::raised(Misused::BodyEnded.message());
         };
         let failed = found
             .client
             .as_ref()
             .map(|client| (Arc::clone(&client.failure), client.goes_on));
-        let of_part = (found.about.clone(), found.patience, found.gone.clone());
-        Ok((parts.clone(), of_part, failed))
-    });
-    let (parts, (about, patience, gone), failed) = match used {
-        Ok(used) => used,
-        Err(misused) => return failure::raised(misused.message()),
+        (parts.clone(), found.patience, failed)
     };
+    let refused = || refused(&kept.lock().about, failed.as_ref());
+    if parts.is_closed() {
+        return done(refused());
+    }
     let bytes = bytes::to_vec(bytes);
-    if bytes.is_empty() || parts.is_closed() {
-        let value = if parts.is_closed() {
-            refused(&about, failed.as_ref())
-        } else {
-            results::ok_number(0)
-        };
-        return done(value);
+    if bytes.is_empty() {
+        return done(results::ok_number(0));
     }
     let waited = reactor::wait(Work::BodyWritten, async move {
         let sending = parts.send(Bytes::from(bytes));
@@ -237,8 +235,12 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
     });
     results::answer(waited, |sent| match sent {
         Some(Ok(())) => results::ok_number(0),
-        Some(Err(_)) => refused(&about, failed.as_ref()),
+        Some(Err(_)) => refused(),
         None => {
+            let (about, gone) = {
+                let writer = kept.lock();
+                (writer.about.clone(), writer.gone.clone())
+            };
             // Nobody waits for the next part either.
             if let Some(gone) = gone {
                 gone.left();

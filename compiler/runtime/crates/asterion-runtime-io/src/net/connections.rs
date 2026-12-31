@@ -43,7 +43,6 @@ struct Reader {
 
 /// A connection that is open.
 pub(super) struct Connection {
-    peer: String,
     reader: Lock<Reader>,
     writer: Lock<Box<dyn AsyncWrite + Send + Unpin>>,
     /// The connection was lost: reading fails from then on.
@@ -82,7 +81,6 @@ fn peer(stream: &TcpStream) -> String {
 /// Keeps both directions as an open connection, and gives back its `Open`.
 fn kept(peer: &str, halves: Halves) -> u64 {
     let connection = Connection {
-        peer: peer.to_owned(),
         reader: Lock::new(Reader {
             stream: halves.reader,
             room: Room::new(),
@@ -95,11 +93,15 @@ fn kept(peer: &str, halves: Halves) -> u64 {
     values::fields(0, &[number, text::new(peer), held], 0b110)
 }
 
+/// The failure of a connection, whose record has the address of the other side for it.
+fn fails(connection: u64, problem: &NetProblem) -> u64 {
+    problem.failure(text::as_str(objects::field(connection, 1)))
+}
+
 /// The failure for the use of a connection that was closed. Another task can have closed it, so it is no panic.
 fn closed(connection: u64) -> Pair {
-    let peer = text::string(objects::field(connection, 1));
     results::answer(reactor::Waited::Done(()), |()| {
-        NetProblem::Closed.failure(&peer)
+        fails(connection, &NetProblem::Closed)
     })
 }
 
@@ -185,7 +187,6 @@ pub fn read(connection: u64, count: u64) -> Pair {
     let Some(found) = handles::find::<Connection>(connection) else {
         return closed(connection);
     };
-    let peer = found.peer.clone();
     if count == 0 {
         return results::answer(reactor::Waited::Done(()), |()| {
             results::ok_object(bytes::array(&[]))
@@ -212,7 +213,7 @@ pub fn read(connection: u64, count: u64) -> Pair {
     });
     results::answer(waited, |read| match read {
         Ok(bytes) => results::ok_object(bytes::array(&bytes)),
-        Err(problem) => problem.failure(&peer),
+        Err(problem) => fails(connection, &problem),
     })
 }
 
@@ -222,7 +223,6 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
     let Some(found) = handles::find::<Connection>(connection) else {
         return closed(connection);
     };
-    let peer = found.peer.clone();
     let bytes = bytes::to_vec(bytes);
     let waited = reactor::wait(Work::Connection, async move {
         if found.lost.load(Ordering::Relaxed) {
@@ -250,7 +250,7 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
     });
     results::answer(waited, |written| match written {
         Ok(()) => results::ok_number(0),
-        Err(problem) => problem.failure(&peer),
+        Err(problem) => fails(connection, &problem),
     })
 }
 
