@@ -2,6 +2,7 @@
 //! other one to the program as soon as its head has come, keeps its body to be read in parts, and waits for the
 //! answer of the program.
 
+use std::future::Future;
 use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
@@ -216,24 +217,54 @@ fn status_has_body(status: StatusCode) -> bool {
     )
 }
 
-/// Gives a request to the program, and gives back its answer. A method that `Method` does not have
-/// gets 501.
-pub(crate) async fn arrived(
+/// A request that the program has or gets, and how its answer comes back.
+struct Waiting {
+    answered: oneshot::Receiver<Response<Outgoing>>,
+    /// Dropped by hyper while it waits when the client goes away.
+    watch: Watch,
+}
+
+/// Why a request does not wait for an answer of the program.
+enum Unasked {
+    Refused(Refusal),
+    /// The server takes no more.
+    Broken,
+}
+
+/// Gives a request to the program, and gives back its answer. The program has it before this is waited for: hyper reads
+/// on in between, and takes new memory for that as long as anybody still has the head of this request.
+pub(crate) fn arrived(
+    request: Request<Incoming>,
+    peer: Arc<Peer>,
+    arrival: &Arrival,
+) -> impl Future<Output = Result<Response<Outgoing>, Broken>> + use<> {
+    let asked = request.method().clone();
+    let handed_on = hand_on(request, peer, arrival);
+    async move {
+        match handed_on {
+            Ok(waiting) => answer(waiting, &asked).await,
+            Err(Unasked::Refused(refusal)) => Ok(refused(&refusal)),
+            Err(Unasked::Broken) => Err(Broken),
+        }
+    }
+}
+
+/// Gives a request to the program. A method that `Method` does not have gets 501.
+fn hand_on(
     mut request: Request<Incoming>,
     peer: Arc<Peer>,
-    arrival: Arc<Arrival>,
-) -> Result<Response<Outgoing>, Broken> {
+    arrival: &Arrival,
+) -> Result<Waiting, Unasked> {
     peer.unread.came(request.body());
     if let Some(refusal) = wrong(&request) {
-        return Ok(refused(&refusal));
+        return Err(Unasked::Refused(refusal));
     }
     let Some(method) = shapes::method_tag(request.method().as_str()) else {
-        return Ok(refused(&Refusal {
+        return Err(Unasked::Refused(Refusal {
             status: StatusCode::NOT_IMPLEMENTED,
             reason: "there is no such method here",
         }));
     };
-    let asked = request.method().clone();
     let asks = request.headers().contains_key(UPGRADE) && request.version() == Version::HTTP_11;
     let upgrade = asks.then(|| upgrade::on(&mut request));
     let came = shapes::Came {
@@ -257,21 +288,29 @@ pub(crate) async fn arrived(
         answer,
         gone: Arc::clone(&gone),
     };
-    arrival.queue.send(arrived).map_err(|_| Broken)?;
-    // Dropped by hyper while it waits when the client goes away.
-    let watch = Watch::new(gone);
+    let sent = arrival.queue.send(arrived);
+    sent.map_err(|_| Unasked::Broken)?;
+    Ok(Waiting {
+        answered,
+        watch: Watch::new(gone),
+    })
+}
+
+/// The answer of the program to a request that `asked` for it with this method.
+async fn answer(waiting: Waiting, asked: &Method) -> Result<Response<Outgoing>, Broken> {
+    let Waiting { answered, watch } = waiting;
     let mut response = answered.await;
     if let Ok(response) = &mut response {
         // hyper leaves the body out with HTTP/1.1 only, and a client of HTTP/2 can refuse the answer for it.
         if !status_has_body(response.status()) {
             *response.body_mut() = Outgoing::Whole(None);
         }
-        lengths::keep_right(response, &asked);
+        lengths::keep_right(response, asked);
     }
     // A whole answer is sent now; a body in parts has a watch of its own.
     match &response {
         // hyper drops a body that such an answer cannot have, and the client is still there.
-        Ok(response) if response.body().is_in_parts() && asked != Method::HEAD => {
+        Ok(response) if response.body().is_in_parts() && *asked != Method::HEAD => {
             watch.pass_on();
         }
         Ok(_) | Err(_) => watch.sent(),

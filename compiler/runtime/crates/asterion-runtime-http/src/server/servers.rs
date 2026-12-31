@@ -255,7 +255,7 @@ where
     let of_reading = Arc::clone(&seat);
     let of_answers = Arc::clone(&finishing);
     let service = service_fn(move |request| {
-        let answer = arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival));
+        let answer = arrived::arrived(request, Arc::clone(&peer), &arrival);
         let answer = busy::counted(&of_service, answer);
         let finishing = Arc::clone(&of_answers);
         let seat = Arc::clone(&of_service);
