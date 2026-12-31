@@ -6,11 +6,13 @@
 
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
+use crate::in_place::refusals::added::{self, Added};
 use crate::in_place::refusals::natively::{self, Held, Natively, Shared};
 use crate::in_place::refusals::{reasons, recursive};
 use crate::in_place::tree::Reach;
 use crate::in_place::variables::{Code, Plan};
 use crate::tree::{Body, Expr, ExprId, Handler, VariableId};
+use crate::ty::TypeDeclaration;
 
 /// What a target may keep for a variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,7 +116,12 @@ struct Changing {
 type Shortened = UnorderedMap<Changing, bool>;
 
 /// The changes of arrays in a body that copy them, and what repeats each.
-pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) -> Vec<Refusal> {
+pub(in crate::in_place) fn of(
+    code: &Code<'_>,
+    plan: &Plan,
+    types: &[TypeDeclaration],
+    function: ItemId,
+) -> Vec<Refusal> {
     let mut found = Vec::new();
     let mut planned = UnorderedSet::default();
     for change in &plan.changes {
@@ -130,6 +137,7 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
         };
         let calls = bindings.changes_of(code, variable, value);
         let unplanned = calls.iter().filter(|call| !planned.contains(&call.call));
+        let added = added::by(code, types, unplanned.clone().map(|call| call.call));
         let is_element = unplanned.clone().any(reasons::Found::comes_from_element);
         let held = is_element.then_some(Held::Longer);
         let reasons = unplanned.map(|call| reasons::why(code, &bindings, (variable, value), call));
@@ -139,6 +147,7 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
                 assign: *assign,
                 variable,
                 around,
+                added: added::by(code, types, calls.iter().map(|call| call.call)),
             }));
             continue;
         };
@@ -149,7 +158,7 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
             variable,
             reason,
             around: around(code, &bindings, &mut shortened, *assign),
-            natively: natively::of(held, reason),
+            natively: natively::of(held, reason, added),
         });
     }
     let copies = later_copies(code, plan, function, &found, &kept);
@@ -167,6 +176,8 @@ struct Kept {
     assign: ExprId,
     variable: VariableId,
     around: Around,
+    /// What the elements are if the change only adds some.
+    added: Option<Added>,
 }
 
 /// The changes in place of which the next one copies, because a read in the same loop or clause gives the array away.
@@ -191,13 +202,16 @@ fn later_copies(
             given.insert(key, given_away(code, plan, variable, around, &refused));
         }
         let read = given.get(&key).copied().flatten();
-        copies.extend(read.map(|read| Refusal {
-            function,
-            assign: change.assign,
-            variable,
-            reason: Reason::GivenAway(read),
-            around: Some(around),
-            natively: Natively::Copies,
+        copies.extend(read.map(|read| {
+            let reason = Reason::GivenAway(read);
+            Refusal {
+                function,
+                assign: change.assign,
+                variable,
+                reason,
+                around: Some(around),
+                natively: natively::of(Held::Longer, reason, change.added.clone()),
+            }
         }));
     }
     copies

@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use asterion_abi::{COUNT, LENGTH, MASK, STATIC};
+use asterion_abi::{COUNT, MASK, STATIC};
 
 use crate::{checks, memory, objects};
 
@@ -54,6 +54,6 @@ fn unmake(array: u64) {
         checks::uncount(0);
     }
     memory::write(array, COUNT, 1);
-    checks::uncount(objects::array_bytes(memory::read(array, LENGTH)));
+    checks::uncount(objects::bytes_of(array));
     objects::release(array);
 }
