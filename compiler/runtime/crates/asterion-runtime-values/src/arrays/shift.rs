@@ -89,9 +89,13 @@ pub fn remove_owned(array: u64, position: u64) -> u64 {
 
 /// Moves `count` elements of an array to another place in it, which has room for them.
 fn move_within(array: u64, from: u64, to: u64, count: u64) {
-    let place = |position: u64| usize::try_from(base::offset(position)).unwrap_or(0);
-    let bytes = usize::try_from(count.saturating_mul(8)).unwrap_or(0);
-    memory::copy_within(array, place(from), place(to), bytes);
+    let place = |position: u64| usize::try_from(position.saturating_mul(8)).unwrap_or(0);
+    memory::copy_within(
+        objects::elements(array),
+        place(from),
+        place(to),
+        place(count),
+    );
 }
 
 #[cfg(test)]

@@ -5,6 +5,8 @@ use std::slice;
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
+use crate::arrays;
+
 /// A record or variant with fields at a variant position. `mask` has bit `i` set for each
 /// field that holds an object.
 #[must_use]
@@ -31,22 +33,18 @@ pub fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
     object
 }
 
-/// The words of an array's elements, which are changed through this borrow alone.
-pub(crate) fn field_words_mut<'array>(object: u64, length: usize) -> &'array mut [u64] {
-    let start = u64::try_from(objects::field_offset(0)).unwrap_or(0);
-    let pointer = memory::pointer::<u64>(object.wrapping_add(start));
-    // SAFETY: `object` is a live array with room for `length` elements, whose fields start at
-    // an 8-byte boundary, and the caller changes them while nothing else reaches the array.
-    unsafe { slice::from_raw_parts_mut(pointer, length) }
+/// `length` words from an address in an object, which are changed through this borrow alone.
+pub(crate) fn words_at_mut<'object>(address: u64, length: usize) -> &'object mut [u64] {
+    // SAFETY: the words are elements or fields of a live object, which start at an 8-byte boundary,
+    // and the caller changes them while nothing else reaches the object.
+    unsafe { slice::from_raw_parts_mut(memory::pointer(address), length) }
 }
 
-/// The words of an array's elements, which the caller only reads.
-pub(crate) fn field_words<'array>(object: u64, length: usize) -> &'array [u64] {
-    let start = u64::try_from(objects::field_offset(0)).unwrap_or(0);
-    let pointer = memory::pointer::<u64>(object.wrapping_add(start));
-    // SAFETY: `object` is a live array with `length` elements, whose fields start at an
-    // 8-byte boundary, and the caller borrows them while nothing changes the array.
-    unsafe { slice::from_raw_parts(pointer, length) }
+/// `length` words from an address in an object, which the caller only reads.
+pub(crate) fn words_at<'object>(address: u64, length: usize) -> &'object [u64] {
+    // SAFETY: the words are elements or fields of a live object, which start at an 8-byte boundary,
+    // and the caller borrows them while nothing changes them.
+    unsafe { slice::from_raw_parts(memory::pointer(address), length) }
 }
 
 /// An array whose elements are the objects in `values`, which it takes over.
@@ -54,11 +52,7 @@ pub(crate) fn field_words<'array>(object: u64, length: usize) -> &'array [u64] {
 pub fn object_array(values: &[u64]) -> u64 {
     let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Objects);
-    for (position, value) in values.iter().enumerate() {
-        if let Ok(position) = u32::try_from(position) {
-            memory::write(array, objects::field_offset(position), *value);
-        }
-    }
+    arrays::words_mut(array).copy_from_slice(values);
     array
 }
 
@@ -94,8 +88,8 @@ mod tests {
         let second = text::new("b");
         let array = object_array(&[first, second]);
         assert_eq!(objects::field_count(array), 2);
-        assert_eq!(objects::field(array, 0), first);
-        assert_eq!(objects::field(array, 1), second);
+        assert_eq!(objects::element(array, 0), first);
+        assert_eq!(objects::element(array, 1), second);
         let shape = Shape::from_word(memory::read(array, SHAPE));
         assert_eq!(shape.map(|shape| shape.kind), Some(Kind::Objects));
         objects::release(array);

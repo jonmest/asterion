@@ -7,13 +7,13 @@ use asterion_abi::LAST_ORDER_TAG;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{objects, once};
 
+use crate::arrays;
 use crate::maps::hashed::branches::Branch;
 use crate::maps::hashed::leaves::{Entry, Leaf};
 use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ORDER, PLACES, ROOT, kind};
 use crate::maps::hashed::place::{Class, Kinds};
 use crate::maps::hashed::walks::order::{self, Spot};
 use crate::maps::ordered;
-use crate::{arrays, values};
 
 /// A map with the keys of another one, and the values in an array for them in their order, or the stop signal of a
 /// function of the program. `kinds` is what the keys and values of the new map are.
@@ -23,7 +23,11 @@ pub(crate) fn revalued(map: u64, new: u64, kinds: u64) -> Pair {
     let root = objects::field(map, ROOT);
     let (hashed, in_order) = nodes::sides(root);
     let count = usize::try_from(objects::field(map, ENTRIES)).unwrap_or(0);
-    let given = values::field_words(new, if kinds.has_values() { count } else { 0 });
+    let given = if kinds.has_values() {
+        arrays::words(new)
+    } else {
+        &[]
+    };
     let mut copy = Copying {
         kinds,
         leaves: Vec::new(),
@@ -78,7 +82,7 @@ fn beside(map: u64, root: u64) -> u64 {
 #[must_use]
 pub(crate) fn picked(map: u64, from: u64, kinds: u64) -> u64 {
     let kinds = Kinds::new(kinds);
-    let given = values::field_words(from, usize::try_from(arrays::length(from)).unwrap_or(0));
+    let given = arrays::words(from);
     let pick = |position: u64| {
         let position = usize::try_from(position).unwrap_or(0);
         given.get(position).copied().unwrap_or(0)

@@ -6,7 +6,6 @@ use asterion_runtime_objects::pair::Pair;
 
 use crate::arrays::base;
 use crate::orders::{self, Compares, Direction, WithOrder};
-use crate::values;
 
 /// A copy of an array, ordered by a closure that compares two elements. Equal elements keep their
 /// order. Gives back the stop signal of the closure instead, if it panics inside `catch_panic` or a
@@ -55,7 +54,7 @@ impl WithOrder for Sorting {
     type Result = Option<Pair>;
 
     fn with(self, order: &mut impl Compares) -> Option<Pair> {
-        order.sort(values::field_words_mut(self.0, count(self.0)));
+        order.sort(base::words_mut(self.0));
         order.stopped()
     }
 }
@@ -71,13 +70,8 @@ impl WithOrder for Placing {
     type Result = Option<Pair>;
 
     fn with(self, order: &mut impl Compares) -> Option<Pair> {
-        let count = count(self.keys);
-        let found = order.places(values::field_words(self.keys, count), self.direction);
-        values::field_words_mut(self.places, count).copy_from_slice(&found);
+        let found = order.places(base::words(self.keys), self.direction);
+        base::words_mut(self.places).copy_from_slice(&found);
         order.stopped()
     }
-}
-
-fn count(array: u64) -> usize {
-    usize::try_from(base::length(array)).unwrap_or(0)
 }

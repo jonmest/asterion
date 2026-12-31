@@ -40,7 +40,7 @@ class Lldb:
                 return values.Kind(name, "wrapper", inner=to)
             of = to.GetPointeeType()
             is_union = of.GetTypeClass() == lldb.eTypeClassUnion
-            return values.object_kind(name, is_union, lambda ty=of: fields_of(ty), lambda ty: ty.GetArrayElementType())
+            return values.object_kind(name, is_union, lambda ty=of: fields_of(ty), lambda ty: ty.GetPointeeType())
         if ty.GetTypeClass() == lldb.eTypeClassStruct:
             return values.structure_kind(name, fields_of(ty))
         return values.number_kind(NAMES.get(ty.GetBasicType(), name), ty.GetByteSize())

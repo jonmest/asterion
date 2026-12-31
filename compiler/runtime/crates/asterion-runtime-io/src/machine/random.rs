@@ -5,7 +5,7 @@ use std::io::{self, ErrorKind};
 use std::mem;
 
 use asterion_abi::Kind;
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 use asterion_runtime_panics::failure;
 
 /// The size of the part that is made and put into the array at a time.
@@ -33,9 +33,7 @@ pub fn bytes(count: u64) -> u64 {
         }
         for (offset, byte) in part.iter().enumerate() {
             let position = done.saturating_add(u64::try_from(offset).unwrap_or(0));
-            if let Ok(position) = u32::try_from(position) {
-                memory::write(array, objects::field_offset(position), u64::from(*byte));
-            }
+            objects::set_element(array, position, u64::from(*byte));
         }
         done = done.saturating_add(u64::try_from(wanted).unwrap_or(0));
     }
@@ -119,8 +117,8 @@ mod tests {
         objects::release(empty);
         let some = bytes(300);
         assert_eq!(objects::field_count(some), 300);
-        let mut positions = 0..300u32;
-        let all_are_bytes = positions.all(|position| objects::field(some, position) <= 255);
+        let mut positions = 0..300u64;
+        let all_are_bytes = positions.all(|position| objects::element(some, position) <= 255);
         assert!(all_are_bytes);
         objects::release(some);
     }

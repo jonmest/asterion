@@ -3,6 +3,9 @@
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
+#[cfg(test)]
+use crate::arrays;
+
 /// An object with fields, its shape, and the mask of fields that hold objects.
 fn object(tag: u16, values: &[u64], mask: u64) -> u64 {
     let fields = u32::try_from(values.len()).unwrap_or(0);
@@ -47,11 +50,7 @@ pub fn none() -> u64 {
 pub(crate) fn object_array(values: &[u64]) -> u64 {
     let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Objects);
-    for (position, value) in values.iter().enumerate() {
-        if let Ok(position) = u32::try_from(position) {
-            memory::write(array, objects::field_offset(position), *value);
-        }
-    }
+    arrays::words_mut(array).copy_from_slice(values);
     array
 }
 

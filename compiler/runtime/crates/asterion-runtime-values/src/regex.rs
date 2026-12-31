@@ -10,7 +10,7 @@ use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
 use regex::{Regex, RegexBuilder};
 
-use crate::{text, values};
+use crate::{arrays, text, values};
 
 /// How many compiled patterns are kept that have [`SMALL`] bytes at most, as nearly all have.
 const KEPT: usize = 256;
@@ -90,7 +90,7 @@ fn compiled(pattern: &str) -> Result<Arc<Regex>, regex::Error> {
 fn numbers(values: &[i64]) -> u64 {
     let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Numbers);
-    let words = values::field_words_mut(array, values.len());
+    let words = arrays::words_mut(array);
     for (word, value) in words.iter_mut().zip(values) {
         *word = u64::from_ne_bytes(value.to_ne_bytes());
     }

@@ -68,12 +68,12 @@ impl Writing {
     }
 
     /// Writes an entry, to which the arrays get references of their own.
-    fn write(&self, at: u32, entry: Keyed) {
+    fn write(&self, at: u64, entry: Keyed) {
         self.kinds.keys().retain(entry.key);
-        objects::set_field(self.keys, at, entry.key);
+        objects::set_element(self.keys, at, entry.key);
         if self.kinds.has_values() {
             self.kinds.values().retain(entry.value);
-            objects::set_field(self.values, at, entry.value);
+            objects::set_element(self.values, at, entry.value);
         }
     }
 

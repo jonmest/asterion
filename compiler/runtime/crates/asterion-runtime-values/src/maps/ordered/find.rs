@@ -2,9 +2,8 @@
 
 use std::cmp::Ordering;
 
-use asterion_abi::LENGTH;
+use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_objects::{memory, objects};
 
 use crate::maps::ordered::nodes::{BRANCH, KEYS, REST, ROOT};
 use crate::maps::ordered::place::{Found, Place};
@@ -60,9 +59,8 @@ pub(super) fn place_in(root: u64, key: u64, order: &mut impl Compares) -> Place 
 /// Looks for a key in an array of keys, from a position on.
 #[inline]
 fn search(keys: u64, from: u64, key: u64, order: &mut impl Compares) -> Found {
-    let count = usize::try_from(memory::read(keys, LENGTH)).unwrap_or(0);
-    let words = values::field_words(keys, count);
-    let (mut low, mut high) = (from, u64::try_from(count).unwrap_or(0));
+    let words = arrays::words(keys);
+    let (mut low, mut high) = (from, arrays::length(keys));
     while low < high {
         let middle = low.midpoint(high);
         let Some(other) = usize::try_from(middle).ok().and_then(|at| words.get(at)) else {
