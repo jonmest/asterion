@@ -12,4 +12,4 @@ pub use base::{
     try_allocate,
 };
 
-pub use crate::checks::{alive, bytes_made, sample};
+pub use crate::checks::{alive, bytes_made, sample, texts};

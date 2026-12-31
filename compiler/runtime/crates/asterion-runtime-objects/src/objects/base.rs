@@ -116,7 +116,8 @@ pub fn release(object: u64) {
             match Kind::from_code(shape & 0xff) {
                 Some(Kind::Native) => upward::native_freed(object),
                 Some(Kind::Numbers) => arrays::wipe_secret(object, shape),
-                Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
+                Some(Kind::Text) => checks::count_text(memory::read(object, LENGTH)),
+                Some(Kind::Fields | Kind::Closure | Kind::Objects) | None => {}
             }
             free(object);
         }
