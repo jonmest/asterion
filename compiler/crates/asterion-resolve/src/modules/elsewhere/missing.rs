@@ -362,7 +362,7 @@ impl<'program> Missing<'program> {
             });
         is_known.then(|| Hint {
             message: format!(
-                "every module knows `{}`: leave it out of the import",
+                "`{}` needs no import: leave it out, because it can be used everywhere",
                 self.program.text(self.name)
             ),
             edits: vec![Edit::DropImported(imported)],

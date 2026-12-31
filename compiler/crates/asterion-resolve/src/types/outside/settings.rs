@@ -150,12 +150,12 @@ impl Lowering<'_> {
                 traits.push(form("Codec", None, style, symbols));
             }
             format!(
-                "a type has no name outside, so it has no `as`; how the names in it are written \
-                 there stands after the trait that writes them: `deriving ({})`",
+                "a type cannot have `as`, only its fields and variants; to change how all their \
+                 names are written in JSON and elsewhere, write `deriving ({})`",
                 traits.join(", ")
             )
         } else {
-            "a type has no name outside, so it has no `as`".to_owned()
+            "a type cannot have `as`, only its fields and variants".to_owned()
         };
         let node = self.node(outside.syntax().clone());
         self.error(SpecRule::TYP_67, node, message);
@@ -194,18 +194,16 @@ impl Lowering<'_> {
         let has_names = item.fields().is_some() || item.variants().next().is_some();
         let message = if !own.iter().any(|one| is_for_the_outside(&one)) {
             format!(
-                "`{name}` does not use names for the outside, so `names` has no meaning here; it \
-                 stands after a trait that reads or writes values, such as `Codec`"
+                "`names` has no effect on `{name}`; write it at a trait that reads or writes \
+                 values, as in `Codec(names: \"camelCase\")`"
             )
         } else if has_names {
             // Only `FromRow` leaves the names of such a type to another trait.
-            "`FromRow` reads this type from one column with `FromColumn`, so `names` stands after \
+            "`FromRow` reads this type from one column with `FromColumn`, so write `names` at \
              `FromColumn`"
                 .to_owned()
         } else {
-            "`names` says how the names in a type are written outside, and this type has no fields \
-             or variants"
-                .to_owned()
+            "`names` has no effect here, because this type has no fields or variants".to_owned()
         };
         self.error(SpecRule::TYP_67, node, message);
         false
@@ -225,7 +223,7 @@ impl Lowering<'_> {
             };
             let (written, read) = (writing.outside, reading.outside);
             let (rule, what, difference) = if written.style != read.style {
-                (SpecRule::TYP_67, "names", "this one writes other names")
+                (SpecRule::TYP_67, "names", "this one has other `names`")
             } else if written.tag != read.tag {
                 (SpecRule::TYP_102, "tag", "this one has another `tag`")
             } else {
@@ -292,8 +290,8 @@ impl Lowering<'_> {
             one.of.is_err() || writes.is_some_and(Derivable::is_for_the_outside)
         };
         if !derived.iter().any(is_used) {
-            let message = "nothing reads or writes values of this type with its names for the \
-                           outside; add what does, such as `deriving (Codec)`";
+            let message = "the name after `as` has no effect, because nothing reads or writes this \
+                           type; add a trait that does, such as `deriving (Codec)`";
             self.error(SpecRule::TYP_67, self.node(first), message);
         }
     }
@@ -303,8 +301,5 @@ impl Lowering<'_> {
 fn unknown_style() -> String {
     let [first, second, third, fourth, last] =
         NameStyle::ALL.map(|style| format!("`\"{}\"`", style.text()));
-    format!(
-        "after `names:` stands how the names in the type are written outside: {first}, {second}, \
-         {third}, {fourth}, or {last}"
-    )
+    format!("the value of `names` can only be {first}, {second}, {third}, {fourth}, or {last}")
 }

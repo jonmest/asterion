@@ -22,7 +22,7 @@ pub(crate) fn wrong_form(
     let path = &import.path;
     if import.names.is_empty() {
         let message =
-            "an import with `pub` passes on the names in its parentheses, and this one has none";
+            "`pub import` needs names in parentheses, which other modules then import from here";
         let report = Report::new(SpecRule::MOD_33, place, message);
         return Some(
             report
@@ -31,13 +31,13 @@ pub(crate) fn wrong_form(
                     import.head(path)
                 ))
                 .note(format!(
-                    "a whole module is not passed on: others write `import {path}`, if `{path}` \
-                     has something for them"
+                    "`pub import` cannot export a whole module; others import it with `import \
+                     {path}`"
                 )),
         );
     }
     import.binding.map(|_| {
-        let message = "an import with `pub` gives the module no name, so it has no `as`";
+        let message = "`pub import` cannot have `as`";
         let names = Import {
             binding: None,
             ..import.clone()
@@ -65,7 +65,9 @@ pub(crate) fn problem(
     let name = program.text(imported.name);
     let path = modules.path_of(given.module).unwrap_or_default();
     if modules.package_of(given.module) != modules.package_of(index) {
-        let message = format!("`{name}` is from another package, so this one cannot pass it on");
+        let message = format!(
+            "`{name}` is from another package, so it cannot be exported here with `pub import`"
+        );
         let report = Report::new(SpecRule::MOD_34, place, message);
         return Some(report.note(format!(
             "others write `import {path} ({name})`; to use it here, import it without `pub`"
@@ -78,14 +80,14 @@ pub(crate) fn problem(
     let mut same = ways.filter(|way| way.from == given.module);
     let first = same.next().filter(|first| first.index != index)?;
     let other = modules.path_of(first.index).unwrap_or_default();
-    let message = format!("`{other}` passes on `{name}` already");
+    let own = modules.path_of(index).unwrap_or_default();
+    let message = format!("`{name}` is exported from `{other}` and from `{own}`");
     let there = Location::node((program.trees)(first.index).imports_id, first.node);
     Some(
         Report::new(SpecRule::MOD_34, place, message)
-            .label(there, "here")
+            .label(there, format!("`{other}` exports it here"))
             .note(format!(
-                "a declaration has one module that others import it from: leave it out of one of \
-                 the two, or pass on what `{other}` has with `pub(pkg) import`"
+                "keep only one of the two `pub import`, or write `pub(pkg) import` in `{other}`"
             )),
     )
 }
@@ -95,20 +97,18 @@ fn public_already(program: &Program<'_>, given: &Given<'_>, place: Location) -> 
     let item = given.item;
     let name = program.text(item.id.name);
     let path = program.modules.path_of(given.module).unwrap_or_default();
-    let message = format!("others can import `{name}` from `{path}` already");
+    let message = format!("`{name}` is already exported from `{path}`, so leave it out here");
     let report = Report::new(SpecRule::MOD_34, place, message);
     if item.id.file != given.module {
         return report.note(format!(
-            "a declaration has one module that others import it from: write `pub(pkg) import` in \
-             `{path}`, or leave `{name}` out here"
+            "or keep it here, and write `pub(pkg) import` in `{path}`"
         ));
     }
     let declared = Location::node(item.id, item.name);
     report
         .label(declared, "declared here with `pub`")
         .note(format!(
-            "a declaration has one module that others import it from: write `pub(pkg)` before \
-             `{name}` there, and only this module gives it to others"
+            "or keep it here, and write `pub(pkg)` before `{name}` in `{path}`"
         ))
 }
 
@@ -142,14 +142,14 @@ pub(crate) fn nothing_for_others(
         return if modules.is_in_library(file) {
             report
         } else {
-            report.note("what other packages use has `pub` before it, or an index passes it on")
+            report.note("only declarations with `pub` before them can be used by other packages")
         };
     };
     // An example says the name of its own package, as other packages do.
     let index = modules.path_from(from, index).unwrap_or_default();
     let line = import.written(&index, program.symbols);
     report.hint(Hint {
-        message: format!("`{index}` passes on what it has: write `{line}`"),
+        message: format!("import it from `{index}`: write `{line}`"),
         edits: vec![Edit::Replace {
             location: place,
             replacement: line,
@@ -179,7 +179,8 @@ fn part_of_index(
     // The prelude is the index that has no path.
     let Some(index_path) = modules.path_from(from, index) else {
         let hint = Hint {
-            message: "every module knows its names: leave out this import".to_owned(),
+            message: "leave out this import: its names can be used everywhere without one"
+                .to_owned(),
             edits: vec![Edit::Replace {
                 location: place,
                 replacement: String::new(),
@@ -190,7 +191,8 @@ fn part_of_index(
     let is_there = |name: &ImportedName| program.given(index, name.name).is_some();
     let (names, others): (Vec<_>, Vec<_>) = import.names.iter().copied().partition(is_there);
     let mut report = report(format!(
-        "`{path}` is a part of `{index_path}`, and only its own package can import it"
+        "`{path}` can be imported only in its own package; other packages import from \
+         `{index_path}`"
     ));
     // Functions of types alone need no import.
     if !names.is_empty() || others.is_empty() {
@@ -214,7 +216,7 @@ fn part_of_index(
         report = report.note(if is_function {
             by_the_dot(&name)
         } else {
-            format!("`{index_path}` has no `{name}` for other packages")
+            format!("`{index_path}` does not export `{name}`, so other packages cannot use it")
         });
     }
     report
@@ -224,7 +226,7 @@ fn part_of_index(
 /// effect that a module of the core has is known everywhere.
 pub(crate) fn by_the_dot(name: &str) -> String {
     if name.starts_with(char::is_uppercase) {
-        return format!("`{name}` needs no import: every module knows it");
+        return format!("`{name}` needs no import: it can be used everywhere");
     }
     format!(
         "`{name}` needs no import: it is called on a value, as in `value.{name}(...)`, or on its \

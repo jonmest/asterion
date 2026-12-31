@@ -45,9 +45,9 @@ pub(crate) fn warnings(
         let place = Location::node(id, item.name);
         let report = Report::new(SpecRule::MOD_40, place, message);
         diagnostics.warning(report.note(format!(
-            "`{part}` is a part of `{index}`, which passes on neither `{name}` nor a type or effect \
-             that `{name}` belongs to: write `pub(pkg)` here, and let `{index}` pass it on if others \
-             need it"
+            "other packages import from `{index}`, which does not export `{name}`: write \
+             `pub(pkg)` here, or add `{name}` to a `pub import` in `{index}` (`{part}` itself \
+             cannot be imported by them)"
         )));
     }
     diagnostics

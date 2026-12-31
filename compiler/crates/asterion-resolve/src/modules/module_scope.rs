@@ -128,7 +128,7 @@ impl<'program> Builder<'program> {
                 "another test in this file has the same name",
             );
             if let Some(first) = first {
-                report = report.label(first, "the first one");
+                report = report.label(first, "the first one is here");
             }
             self.diagnostics.error(report);
         } else {
@@ -154,7 +154,7 @@ impl<'program> Builder<'program> {
                 place,
                 format!("this module already has something called `{text}`"),
             )
-            .label(first, "the first one");
+            .label(first, "the first one is here");
             if matches!(definition, Definition::Module(_)) {
                 report = report.note(format!(
                     "give the module another name here: `import ... as my_{text}`"
@@ -166,8 +166,8 @@ impl<'program> Builder<'program> {
             {
                 // [EXP-29]
                 report = report.note(format!(
-                    "leave `{text}` out in the parentheses: the import of the module is enough, and \
-                     `{text}.{text}(...)` is the function, or `{text}\"...\"` if it is a tag"
+                    "leave `{text}` out of the parentheses: the module is imported already, so \
+                     write `{text}.{text}(...)` for the function, or `{text}\"...\"` if it is a tag"
                 ));
             }
             self.diagnostics.error(report);
@@ -250,7 +250,7 @@ impl<'program> Builder<'program> {
         {
             let report = imports::imported_twice(&self.program, &same, at(import.node));
             self.diagnostics
-                .error(report.label(at(first.node), "the first one"));
+                .error(report.label(at(first.node), "the first one is here"));
         }
         for imported in &import.names {
             let earlier = same.iter().take_while(|other| other.node != import.node);
@@ -422,10 +422,11 @@ impl<'program> Builder<'program> {
             visibility: module.visibility,
         };
         if let Some(part) = missing.part_of(module.path, module.file) {
-            let message = format!("`{text}` cannot be imported on its own");
+            let message =
+                format!("`{text}` is not declared by itself, so it cannot be imported by itself");
             return Report::new(SpecRule::TYP_40, place, message).hint(part);
         }
-        let message = format!("`{}` does not declare `{text}`", module.path);
+        let message = format!("the module `{}` has nothing called `{text}`", module.path);
         let report = Report::new(SpecRule::MOD_08, place, message);
         let (program, file) = (&self.program, module.file);
         if let Some(called) = other_names::called_in(file, &text, program, self.file) {

@@ -84,12 +84,11 @@ impl Checker<'_, '_> {
             let Some(message) = self.problem(number.value, ty) else {
                 continue;
             };
-            let mut report = Report::new(SpecRule::LEX_13, self.place(number.node), message);
-            if let Some(range) = ty.integer_range() {
-                let (name, smallest, largest) = (ty.name(), range.start(), range.end());
-                report = report.note(format!("`{name}` goes from {smallest} to {largest}"));
-            }
-            self.report(report);
+            self.report(Report::new(
+                SpecRule::LEX_13,
+                self.place(number.node),
+                message,
+            ));
         }
     }
 
@@ -169,28 +168,39 @@ impl Checker<'_, '_> {
 
     fn problem(&self, value: Value, ty: Primitive) -> Option<String> {
         let name = ty.name();
-        let fits = match value {
-            Value::Integer(value) => match ty.integer_range() {
-                Some(range) => range.contains(&value),
-                None if is_exact(value, ty) => true,
-                None => return Some(format!("`{name}` cannot represent this number exactly")),
-            },
+        match value {
+            Value::Integer(value) if ty.is_float() => (!is_exact(value, ty)).then(|| {
+                let largest = 1_u64 << whole_digits(ty);
+                format!(
+                    "`{name}` does not have the number `{value}`, because it skips some whole numbers \
+                     above {largest}"
+                )
+            }),
+            Value::Integer(value) => {
+                let outside = ty.outside(value)?;
+                Some(format!("`{value}` is {outside}"))
+            }
             Value::Float(digits) => {
                 let digits = self.text(digits);
-                if ty == Primitive::F32 {
+                let is_finite = if ty == Primitive::F32 {
                     digits.parse::<f32>().is_ok_and(f32::is_finite)
                 } else {
                     digits.parse::<f64>().is_ok_and(f64::is_finite)
-                }
+                };
+                (!is_finite).then(|| format!("`{digits}` is too large for `{name}`"))
             }
-        };
-        (!fits).then(|| format!("this number does not fit `{name}`"))
+        }
     }
+}
+
+/// How many binary digits a whole number can have so that a floating-point type has it in any case.
+fn whole_digits(ty: Primitive) -> u32 {
+    if ty == Primitive::F32 { 24 } else { 53 }
 }
 
 /// Whether a whole number is a value of a floating-point type.
 pub(super) fn is_exact(value: i128, ty: Primitive) -> bool {
-    let digits = if ty == Primitive::F32 { 24 } else { 53 };
+    let digits = whole_digits(ty);
     let value = value.unsigned_abs();
     let used = u128::BITS - value.leading_zeros();
     value == 0 || used - value.trailing_zeros() <= digits

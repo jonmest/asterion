@@ -40,7 +40,7 @@ fn k() -> Shape { square(1) }
 => main:6 error[EXP-40] `shapes.Shape.side`: there is no `Shape.side`: `side` in `std/shapes` neither takes nor gives `Shape` (write `shapes.side(...)`)
 => main:7 error[TYP-15] `square(2)`: this should be `i32`, but is `Shape` [line 7: the type of the result]
 => main:8 error[EFF-06] `shapes.Draw.line(1)`: `line` can use the effect `Draw`, but the type of `g` does not say so (write `does Draw` after the type of the result)
-=> main:9 error[MOD-14] `Hidden`: only the module that declares `Hidden` can create or open it
-=> main:10 error[MOD-24] `corner`: `shapes` does not declare `corner` (it has `area`, `hide`, `side`, `square`, `twice`)
-=> main:11 error[EXP-40] `shapes.Draw.area`: `area` is a function of `std/shapes` and no operation of `Draw` (hint: write `shapes.area(...)`)
+=> main:9 error[MOD-14] `Hidden`: `Hidden` is `opaque`: only the module that declares it can create one or read its fields
+=> main:10 error[MOD-24] `corner`: the module `shapes` has nothing called `corner` (it has `area`, `hide`, `side`, `square`, `twice`)
+=> main:11 error[EXP-40] `shapes.Draw.area`: `area` is not an operation of `Draw`, but a function of `std/shapes` (hint: write `shapes.area(...)`)
 => main:13 error[TYP-15] `square(1)`: this should be `main.Shape`, but is `std/shapes.Shape` [line 13: the type of the result]

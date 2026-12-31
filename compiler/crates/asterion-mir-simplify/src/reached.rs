@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use asterion_mir::Unfit;
 use asterion_mir::blocks;
 use asterion_mir::change;
 use asterion_mir::{
@@ -122,10 +123,12 @@ impl Reached {
                     self.function(*id);
                 } else if let Value::Static(id)
                 | Value::Arithmetic {
-                    place: Some(id), ..
+                    unfit: Unfit::Panics(Some(id)),
+                    ..
                 }
                 | Value::Negate {
-                    place: Some(id), ..
+                    unfit: Unfit::Panics(Some(id)),
+                    ..
                 } = value
                 {
                     self.object(program, *id);
@@ -159,10 +162,12 @@ impl Rename {
                     self.function(id);
                 } else if let Value::Static(id)
                 | Value::Arithmetic {
-                    place: Some(id), ..
+                    unfit: Unfit::Panics(Some(id)),
+                    ..
                 }
                 | Value::Negate {
-                    place: Some(id), ..
+                    unfit: Unfit::Panics(Some(id)),
+                    ..
                 } = value
                 {
                     self.object(id);

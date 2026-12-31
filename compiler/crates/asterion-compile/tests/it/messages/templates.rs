@@ -47,9 +47,9 @@ fn a_tag_says_which_trait_makes_its_values() {
 // [EXP-29]
 #[test]
 fn the_trait_for_the_values_stands_at_one_place_and_can_make_them() {
-    let place = "EXP-29] `from` says which trait makes the values of a text with a tag, so it stands \
-                 after the second of the two parameters of a function, as in `fn sql(text: \
-                 Array[String], values: Array[SqlPart] from ToSql)`";
+    let place = "EXP-29] `from` is only for a function that is the tag of a text, after the second \
+                 of its two parameters, as in `fn sql(text: Array[String], values: Array[SqlPart] \
+                 from ToSql)`";
     let cannot = |name: &str, made: &str| {
         format!(
             "EXP-29] `{name}` cannot make the values of this template: it needs one function without a \
@@ -89,7 +89,10 @@ fn the_trait_for_the_values_stands_at_one_place_and_can_make_them() {
     );
     assert_eq!(
         problems(&values("i32 from A", "")),
-        ["EXP-29] `from` says which trait makes each value of an array, and this is none"]
+        [
+            "EXP-29] `from` can be used only at a parameter that is an array, as in `values: \
+             Array[SqlPart] from ToSql`"
+        ]
     );
     assert_eq!(
         problems(&values("Array[i32] from B", "type B = { c: i32 }")).len(),

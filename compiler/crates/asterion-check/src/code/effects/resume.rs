@@ -115,8 +115,8 @@ impl Checker<'_, '_> {
                 "this clause does not call `resume`, so the code after `{operation}(...)` never runs"
             );
             let note = format!(
-                "write `{resume}` to go on, or stop on purpose with a value other than `()`, such \
-                 as `false`"
+                "write `{resume}` to continue that code, or end the clause with a value other than \
+                 `()`, such as `false`, to stop it on purpose"
             );
             let report = Report::new(SpecRule::EFF_13, self.place(stopping.node), message);
             self.diagnostics.warning(report.note(note));
@@ -248,9 +248,9 @@ impl Checker<'_, '_> {
         self.expr(argument.value, Some(want));
         self.found.arguments.insert(id, Box::new([0]));
         if let Some(earlier) = self.resumed() {
-            let message = "`resume` may have been called already, and can be called only once";
+            let message = "`resume` can be called only once, and it may have been called already";
             let report = Report::new(SpecRule::EFF_14, self.place(node), message);
-            self.report(report.label(self.place(earlier), "the first call"));
+            self.report(report.label(self.place(earlier), "the first call is here"));
         }
         self.set_resumed(Some(node));
         answer.result
@@ -265,7 +265,8 @@ impl Checker<'_, '_> {
     fn cannot_resume(&mut self, why: Impossible, node: NodeId) -> TyId {
         let (rule, message) = match why {
             Impossible::Outside => {
-                let error = self.broken(node, "`resume` is outside of a clause");
+                let error =
+                    self.broken(node, "`resume` can be used only in a clause of a `handle`");
                 return self.poison(error);
             }
             Impossible::Closure => {
@@ -273,20 +274,22 @@ impl Checker<'_, '_> {
                 (SpecRule::EFF_14, message.to_owned())
             }
             Impossible::Guard => {
-                let message = "the condition of an arm cannot `resume`";
+                let message = "`resume` cannot be called in the condition of an arm";
                 (SpecRule::EFF_14, message.to_owned())
             }
             Impossible::Deferred => {
-                let message = "the code of a `defer` cannot `resume`";
+                let message = "`resume` cannot be called in a `defer`";
                 (SpecRule::EFF_14, message.to_owned())
             }
             Impossible::Loop => {
-                let message = "a loop cannot `resume`, because it could do that more than once";
+                let message = "`resume` cannot be called in a loop, because it can be called only \
+                               once";
                 (SpecRule::EFF_14, message.to_owned())
             }
             Impossible::Never(operation) => {
                 let operation = self.text(operation);
-                let message = format!("`{operation}` never returns, so its clause cannot `resume`");
+                let message =
+                    format!("`{operation}` never returns, so its clause cannot call `resume`");
                 (SpecRule::EFF_13, message)
             }
         };

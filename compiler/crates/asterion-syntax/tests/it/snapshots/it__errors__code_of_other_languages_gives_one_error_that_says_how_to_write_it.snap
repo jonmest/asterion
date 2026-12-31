@@ -68,7 +68,7 @@ let x = [(1, 450 as i64), (2, -5)]
 >>> 1:8 GRM-10 only variables and their fields and elements can be assigned, one with each `=`
 
 fn second(_: i32, b: i32) -> i32 { b }
->>> 1:11 GRM-21 a parameter needs a name, which begins with `_` if nothing uses it
+>>> 1:11 GRM-21 `_` is not a name for a parameter; if nothing uses it, write a name that starts with `_`, such as `_unused`
 
 /// A program.
 import std/async
@@ -81,7 +81,7 @@ struct Point { x: i32 }
 >>> 1:1 GRM-21 a record is declared with `type Point = { x: i32, y: i32 }`
 
 class Point { x: i32 }
->>> 1:1 GRM-21 there are no classes: a record is declared with `type Point = { x: i32 }`, and its functions stand next to it
+>>> 1:1 GRM-21 there are no classes: declare a record, as in `type Point = { x: i32 }`, and write its functions below it, as in `fn length(point: Point) -> i32`
 
 enum Color { Red, Green }
 >>> 1:1 GRM-21 a type with several cases is declared with `type Color = | Red | Green`

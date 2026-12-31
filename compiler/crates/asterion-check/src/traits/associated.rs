@@ -386,7 +386,7 @@ impl Checker<'_, '_> {
         match simple {
             Ok(simple) => simple,
             Err(Missing::Implementation { .. }) => {
-                let message = "a type argument does not fit the bounds";
+                let message = "a type argument does not implement a trait that its type requires";
                 let report = Report::new(SpecRule::TYP_20, self.place(node), message);
                 let error = Diagnostics::default().error(report);
                 self.poison(error)
@@ -466,11 +466,11 @@ impl Checker<'_, '_> {
                 } else if self.unifier.is(ty, Primitive::String)
                     && self.context.prelude_trait("Iter") == Some(of)
                 {
-                    let advice = "the characters of a text are `text.chars()`, and its lines \
-                                  `text.lines()`: both are arrays";
+                    let advice = "write `text.chars()` for its characters, or `text.lines()` for \
+                                  its lines";
                     Some(advice.to_owned())
                 } else if self.is_number(ty) && self.context.prelude_trait("Iter") == Some(of) {
-                    Some("a loop goes through the numbers of a range, as in `0..count`".to_owned())
+                    Some("to count, write a range, as in `for i in 0..count { ... }`".to_owned())
                 } else {
                     None
                 };

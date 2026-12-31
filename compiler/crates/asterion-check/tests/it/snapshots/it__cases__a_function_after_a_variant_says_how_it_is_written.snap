@@ -10,6 +10,6 @@ fn also_fine() -> Light { Light.Red.next() }
 fn a() -> i32 { None.unwrap_or_else(fn() 1) }
 fn b() -> Light { Red.next() }
 fn c() -> Light { Rot.next() }
-=> main:5 error[EXP-40] `None`: `None` is a variant of `Option`, and here stands a type: write `Option.None.unwrap_or_else(...)`
-=> main:6 error[EXP-40] `Red`: `Red` is a variant of `Light`, and here stands a type: write `Light.Red.next(...)`
+=> main:5 error[EXP-40] `None`: `None` is a variant and not a type; its type is `Option`: write `Option.None.unwrap_or_else(...)`
+=> main:6 error[EXP-40] `Red`: `Red` is a variant and not a type; its type is `Light`: write `Light.Red.next(...)`
 => main:7 error[MOD-24] `Rot`: there is no type called `Rot` here
