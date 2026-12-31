@@ -14,7 +14,7 @@ use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
 
-use asterion_abi::{COUNT, FIELDS, Kind, MASKED, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASKED, SHAPE, STATIC, Shape, WORD};
 
 use crate::checks::{self, Checking};
 use crate::left::{self, Gone, Left, share};
@@ -171,6 +171,9 @@ fn release_any(object: u64) {
     while let Some(object) = next {
         check(object);
         if is_last(object) {
+            if memory::read(object, SHAPE) & 0xff == Kind::Text.code() {
+                checks::count_text(memory::read(object, LENGTH));
+            }
             let_go_of_held(object, |inner| left.push(inner));
             free(object);
         }

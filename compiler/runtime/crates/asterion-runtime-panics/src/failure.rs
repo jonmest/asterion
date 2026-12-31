@@ -7,6 +7,8 @@
 
 use std::env;
 use std::ffi::{OsStr, c_void};
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::mem;
 use std::process;
 use std::ptr;
@@ -323,6 +325,22 @@ pub fn objects_made() -> Option<String> {
     Some(format!(
         "objects made: {made}, with {bytes} bytes\nblocks made: {blocks}, with {of_blocks} bytes"
     ))
+}
+
+/// Adds a line to the file that `ASTERION_COUNT_TEXTS` names, with how many texts of this process had at most 7 bytes, 8
+/// to 16, 17 to 32, and more. One file is for many programs, which can end at the same time. They are only counted while
+/// objects are checked.
+pub fn note_texts() {
+    let Some(path) = env::var_os("ASTERION_COUNT_TEXTS") else {
+        return;
+    };
+    let [seven, sixteen, thirty_two, more] = objects::texts();
+    let line = format!("{seven} {sixteen} {thirty_two} {more}\n");
+    let noted = OpenOptions::new().append(true).create(true).open(path);
+    if let Err(error) = noted.and_then(|mut file| file.write_all(line.as_bytes())) {
+        let message = format!("the lengths of texts could not be written: {error}");
+        console::print_error_line(message.as_bytes());
+    }
 }
 
 /// Writes all bytes to a file that the process has open.
