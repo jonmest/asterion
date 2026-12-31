@@ -65,7 +65,7 @@ pub(crate) async fn serve_http2<S>(
     let untaken = Untaken::new();
     let of_answers = Arc::clone(&untaken);
     let service = service_fn(move |request| {
-        let answer = arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival));
+        let answer = arrived::arrived(request, Arc::clone(&peer), &arrival);
         let answer = busy::counted(&of_service, answer);
         let waits = of_answers.request();
         async move { Ok::<_, Broken>(answer.await?.map(|body| waits.answered(body))) }

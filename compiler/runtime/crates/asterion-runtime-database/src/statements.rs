@@ -1,6 +1,10 @@
 //! `Query` of `std/database`: a statement and its values, which go to the database apart from its
 //! text. A program puts it together from pieces, and it is written once, when it is sent.
 
+use std::borrow::Cow;
+use std::fmt::Write;
+use std::iter;
+
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::{arrays, text};
 
@@ -10,8 +14,10 @@ use crate::values::{self, Value};
 /// A statement and its values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Statement {
-    /// The text between the values, with one piece more than there are values.
-    pieces: Vec<String>,
+    /// The text without what stands for the values.
+    written: String,
+    /// Where each value stands in it.
+    places: Vec<usize>,
     /// The values, in order.
     pub values: Vec<Value>,
     /// The program gave no rows where the statement adds some, so it adds none.
@@ -106,12 +112,11 @@ impl Written {
         }
     }
 
-    fn text(&self, position: u64) -> String {
-        let texts = self.texts;
-        if position < arrays::length(texts) {
-            text::string(arrays::element(texts, position))
+    fn text(&self, position: u64) -> &str {
+        if position < arrays::length(self.texts) {
+            text::as_str(arrays::element(self.texts, position))
         } else {
-            String::new()
+            ""
         }
     }
 
@@ -130,11 +135,30 @@ impl Statement {
     /// A statement of its text and its values, which stand for `$1` and so on in it.
     #[must_use]
     pub fn new(pieces: &[&str], values: Vec<Value>) -> Statement {
-        Statement {
-            pieces: pieces.iter().map(|&piece| piece.to_owned()).collect(),
+        let mut statement = Statement {
+            written: String::new(),
+            places: Vec::new(),
             values,
             adds_nothing: false,
+        };
+        for (position, piece) in pieces.iter().enumerate() {
+            if position > 0 {
+                statement.places.push(statement.written.len());
+            }
+            statement.written.push_str(piece);
         }
+        statement
+    }
+
+    /// The text between the values, with one piece more than there are values.
+    fn pieces(&self) -> impl DoubleEndedIterator<Item = &str> {
+        let starts = iter::once(0).chain(self.places.iter().copied());
+        let ends = self.places.iter().copied();
+        let ends = ends.chain(iter::once(self.written.len()));
+        let ends: Vec<usize> = ends.collect();
+        let starts: Vec<usize> = starts.collect();
+        let pieces = starts.into_iter().zip(ends);
+        pieces.map(|(start, end)| self.written.get(start..end).unwrap_or_default())
     }
 
     /// The statement in a `Query` of the program, whose pieces can be in each other as deep as the
@@ -144,14 +168,14 @@ impl Statement {
     /// The query has a mistake that was seen when it was made.
     pub fn from_object(query: u64) -> Result<Statement, Problem> {
         let first = Written::begin(query);
-        let mut last = first.text(0);
         let mut statement = Statement::new(&[], Vec::new());
+        statement.written.push_str(first.text(0));
         let mut open = vec![first];
         while let Some(query) = open.last_mut() {
             let Some(part) = query.next() else {
                 open.pop();
                 if let Some(around) = open.last() {
-                    last.push_str(&around.text(around.done));
+                    statement.written.push_str(around.text(around.done));
                 }
                 continue;
             };
@@ -160,33 +184,30 @@ impl Statement {
                 0 => {
                     let value = Value::from_object(objects::field(part, 0));
                     statement.values.push(value);
-                    statement.pieces.push(last);
-                    last = after;
+                    statement.places.push(statement.written.len());
+                    statement.written.push_str(after);
                 }
                 1 => {
                     let piece = Written::begin(objects::field(part, 0));
-                    last.push_str(&piece.text(0));
+                    statement.written.push_str(piece.text(0));
                     open.push(piece);
                 }
                 2 => return Err(Problem::BadValue(text::string(objects::field(part, 0)))),
                 3 => {
                     statement.adds_nothing = true;
-                    last.push_str(NO_ROWS);
-                    last.push_str(&after);
+                    statement.written.push_str(NO_ROWS);
+                    statement.written.push_str(after);
                 }
-                _ if is_in_not_in(statement.pieces.iter().chain([&last]).map(String::as_str)) => {
+                _ if is_in_not_in(statement.pieces()) => {
                     return Err(Problem::BadValue(NOT_IN_NOTHING.to_owned()));
                 }
                 _ => {
-                    last.push_str("null");
-                    last.push_str(&after);
+                    statement.written.push_str("null");
+                    statement.written.push_str(after);
                 }
             }
         }
-        statement.pieces.push(last);
-        if let [text] = statement.pieces.as_slice()
-            && says_nothing(text)
-        {
+        if statement.places.is_empty() && says_nothing(&statement.written) {
             return Err(Problem::BadValue(NOTHING.to_owned()));
         }
         Ok(statement)
@@ -194,16 +215,22 @@ impl Statement {
 
     /// Its text, with `mark` and 1 for its first value, as in `$1`.
     #[must_use]
-    pub fn text(&self, mark: char) -> String {
-        let mut text = String::new();
-        for (position, piece) in self.pieces.iter().enumerate() {
-            if position > 0 {
-                text.push(mark);
-                text.push_str(&position.to_string());
-            }
-            text.push_str(piece);
+    pub fn text(&self, mark: char) -> Cow<'_, str> {
+        /// How long a mark and its number mostly are.
+        const MARK: usize = 3;
+        if self.places.is_empty() {
+            return Cow::Borrowed(&self.written);
         }
-        text
+        let mut text = String::with_capacity(self.written.len() + self.places.len() * MARK);
+        let mut done = 0;
+        for (number, place) in (1..).zip(&self.places) {
+            text.push_str(self.written.get(done..*place).unwrap_or_default());
+            // Writing to a `String` cannot fail.
+            write!(text, "{mark}{number}").unwrap_or(());
+            done = *place;
+        }
+        text.push_str(self.written.get(done..).unwrap_or_default());
+        Cow::Owned(text)
     }
 }
 

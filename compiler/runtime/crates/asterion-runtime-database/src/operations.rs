@@ -3,10 +3,10 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use asterion_runtime_io::handles::Handle;
+use asterion_runtime_io::handles::{self, Handle, HasHandle};
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
@@ -15,7 +15,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 
 use crate::migrations::{Migration, Runs};
-use crate::opened::Opened;
+use crate::opened;
 use crate::problems::Problem;
 use crate::sessions::Isolation;
 use crate::statements::Statement;
@@ -106,9 +106,28 @@ pub trait Rows: Send + Sync {
     fn wait(&self) -> Wait;
 }
 
-static DATABASES: Opened<dyn Database> = Opened::new(Handle::Pool);
-static TRANSACTIONS: Opened<dyn Transaction> = Opened::new(Handle::Transaction);
-static ROWS_IN_PARTS: Opened<dyn Rows> = Opened::new(Handle::Rows);
+impl HasHandle for dyn Database {
+    const HANDLE: Handle = Handle::Pool;
+    const FIELD: u32 = 1;
+}
+
+impl HasHandle for dyn Transaction {
+    const HANDLE: Handle = Handle::Transaction;
+    const FIELD: u32 = 1;
+}
+
+impl HasHandle for dyn Rows {
+    const HANDLE: Handle = Handle::Rows;
+    const FIELD: u32 = 1;
+}
+
+/// The databases that are open, in the order in which they were opened, for whoever asks how much of them is used. A
+/// statement does not look here.
+static DATABASES: Mutex<Vec<Arc<dyn Database>>> = Mutex::new(Vec::new());
+
+fn databases() -> MutexGuard<'static, Vec<Arc<dyn Database>>> {
+    DATABASES.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 const CLOSED: &str = "the connections to the database were closed";
 const ENDED: &str = "the transaction has ended";
@@ -117,7 +136,7 @@ const READ: &str = "the rows of this statement were already read to their end or
 /// Waits for the end of some work.
 fn waited<T: Send + 'static>(wait: Wait, work: Waiting<T>) -> Waited<Result<T, Problem>> {
     match wait {
-        Wait::Aside => reactor::wait_there(Work::Database, work),
+        Wait::Aside => reactor::wait(Work::Database, work),
         Wait::Here => Waited::Done(reactor::block_on(work)),
     }
 }
@@ -135,7 +154,7 @@ type Shared = Arc<dyn Transaction>;
 
 /// The transaction of a record, if it has not ended.
 fn open_transaction(record: u64) -> Option<Shared> {
-    TRANSACTIONS.find(record).filter(|found| !found.is_kept())
+    handles::find::<dyn Transaction>(record).filter(|found| !found.is_kept())
 }
 
 /// The transaction in an `Option[Transaction]`, or `Err` if it has ended.
@@ -153,28 +172,29 @@ struct Ended;
 /// `open(..)` of each effect.
 #[must_use]
 pub fn open(opening: Waiting<Arc<dyn Database>>) -> Pair {
-    let waited = reactor::wait_there(Work::Database, opening);
+    let waited = reactor::wait(Work::Database, opening);
     results::answer(waited, |opened| result(opened, keep))
 }
 
 /// Keeps a database that is open, and gives back its `Pool`.
 #[must_use]
 pub fn keep(database: Arc<dyn Database>) -> u64 {
-    DATABASES.keep(database, &[])
+    databases().push(Arc::clone(&database));
+    opened::keep(database, &[])
 }
 
 /// How much of the connections to each database is used now, in the order in which they were opened.
 #[must_use]
 pub fn usage() -> Vec<Usage> {
-    let databases = DATABASES.everything();
-    let usage = databases.iter().filter_map(|database| database.usage());
+    let all = databases().clone();
+    let usage = all.iter().filter_map(|database| database.usage());
     usage.collect()
 }
 
 /// `Postgres.unchecked(pool)`: an `Option` of the server and its database, if nobody checks who answers there.
 #[must_use]
 pub fn unchecked(database: u64) -> Pair {
-    let Some(database) = DATABASES.find(database) else {
+    let Some(database) = handles::find::<dyn Database>(database) else {
         return failure::raised(CLOSED);
     };
     let server = database.unchecked();
@@ -185,11 +205,17 @@ pub fn unchecked(database: u64) -> Pair {
 /// `close(pool)`.
 #[must_use]
 pub fn close(database: u64) -> Pair {
-    let Some(database) = DATABASES.take(database) else {
+    let Some(database) = handles::close::<dyn Database>(database) else {
         return failure::raised(CLOSED);
     };
-    database.close();
+    end(&database);
     results::unit()
+}
+
+/// Closes a database that no value stands for any more.
+fn end(database: &Arc<dyn Database>) {
+    databases().retain(|open| !Arc::ptr_eq(open, database));
+    database.close();
 }
 
 /// Where a statement runs.
@@ -202,9 +228,8 @@ impl Place {
     /// The place that a `Pool` and an `Option[Transaction]` stand for, or the panic of a program that
     /// uses one after its end.
     fn find(database: u64, within: u64) -> Result<Place, Pair> {
-        let database = DATABASES
-            .find(database)
-            .ok_or_else(|| failure::raised(CLOSED))?;
+        let database =
+            handles::find::<dyn Database>(database).ok_or_else(|| failure::raised(CLOSED))?;
         let within = self::within(within).map_err(|Ended| failure::raised(ENDED))?;
         Ok(Place { database, within })
     }
@@ -247,14 +272,14 @@ pub fn open_rows(database: u64, within: u64, query: u64) -> Pair {
         None => Arc::clone(&place.database).open_rows(statement),
     });
     results::answer(place.waited(work), |opened| {
-        result(opened, |rows| ROWS_IN_PARTS.keep(rows, &[]))
+        result(opened, |rows| opened::keep(rows, &[]))
     })
 }
 
 /// `next_rows(rows)`: the next part, or `None` after the last one.
 #[must_use]
 pub fn next_rows(rows: u64) -> Pair {
-    let Some(rows) = ROWS_IN_PARTS.find(rows) else {
+    let Some(rows) = handles::find::<dyn Rows>(rows) else {
         return failure::raised(READ);
     };
     let waited = waited(rows.wait(), rows.next());
@@ -269,7 +294,7 @@ pub fn next_rows(rows: u64) -> Pair {
 /// `close_rows(rows)`. The statement ends when nothing uses it any more.
 #[must_use]
 pub fn close_rows(rows: u64) -> Pair {
-    drop(ROWS_IN_PARTS.take(rows));
+    drop(handles::close::<dyn Rows>(rows));
     results::unit()
 }
 
@@ -311,7 +336,7 @@ fn done(ended: Result<(), Problem>) -> u64 {
 /// `apply(pool, migrations, within)`, with the microseconds that each migration can take.
 #[must_use]
 pub fn apply(database: u64, migrations: u64, within: u64) -> Pair {
-    let Some(database) = DATABASES.find(database) else {
+    let Some(database) = handles::find::<dyn Database>(database) else {
         return failure::raised(CLOSED);
     };
     let wait = database.wait();
@@ -355,7 +380,7 @@ pub fn begin(database: u64, within: u64, isolation: u64, read_only: u64) -> Pair
     results::answer(place.waited(Ok(work)), |begun| {
         result(begun, |begun| {
             let waited = u64::try_from(begun.waited().as_micros()).unwrap_or(u64::MAX);
-            TRANSACTIONS.keep(begun, &[waited])
+            opened::keep(begun, &[waited])
         })
     })
 }
@@ -373,27 +398,27 @@ pub fn commit(transaction: u64) -> Pair {
 /// operation of the transaction has ended.
 #[must_use]
 pub fn finish(transaction: u64) -> Pair {
-    let Some(transaction) = TRANSACTIONS.take(transaction) else {
+    let Some(transaction) = handles::close::<dyn Transaction>(transaction) else {
         return failure::raised(ENDED);
     };
     transaction.end();
     results::unit()
 }
 
-/// Lets go of something of a database whose last value went, if it is still open.
-pub fn unused(handle: Handle, number: u64) {
+/// Lets go of something of a database whose `Held` has no reference any more, if it is still open.
+pub fn unused(handle: Handle, held: u64) {
     match handle {
         Handle::Pool => {
-            if let Some(database) = DATABASES.remove(number) {
-                database.close();
+            if let Some(database) = handles::take_back::<dyn Database>(held) {
+                end(&database);
             }
         }
         Handle::Transaction => {
-            if let Some(transaction) = TRANSACTIONS.remove(number) {
+            if let Some(transaction) = handles::take_back::<dyn Transaction>(held) {
                 transaction.end();
             }
         }
-        Handle::Rows => drop(ROWS_IN_PARTS.remove(number)),
+        Handle::Rows => drop(handles::take_back::<dyn Rows>(held)),
         Handle::File
         | Handle::Walk
         | Handle::Watch

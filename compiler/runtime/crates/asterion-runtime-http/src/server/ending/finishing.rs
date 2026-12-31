@@ -114,15 +114,18 @@ pub(crate) fn begins(number: u64, gone: &Arc<Gone>) {
     if !gone.has_task() {
         return;
     }
+    gone.is_endless.store(true, Ordering::SeqCst);
     endless().insert(number, Arc::clone(gone));
     if ENDING.load(Ordering::SeqCst) {
         gone.stop();
     }
 }
 
-/// Forgets the request `number`, whose function ended.
-pub(crate) fn ended(number: u64) {
-    endless().remove(&number);
+/// Forgets the request `number`, whose function ended. Nearly all answers have an end, and those leave the table alone.
+pub(crate) fn ended(number: u64, gone: &Gone) {
+    if gone.is_endless.load(Ordering::SeqCst) {
+        endless().remove(&number);
+    }
 }
 
 /// Has all servers take no more connections, and waits until the requests that run have ended, for at

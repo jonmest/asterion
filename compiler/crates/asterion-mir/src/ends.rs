@@ -13,11 +13,21 @@ use std::collections::BTreeSet;
 use asterion_abi::{Returns, RuntimeFunction};
 
 use crate::blocks;
-use crate::tree::{Block, FunctionId, LabelId, Program, Statement};
+use crate::tree::{Block, FunctionId, LabelId, Program, Statement, Static, StaticId};
 use crate::values::Value;
 
 /// What a `match` panics with after its last arm. No program comes there, because Core has an arm for every value.
 pub const NO_ARM_FITS: &str = "no arm of a `match` matches the value";
+
+/// Whether a value is the text of a panic that no program comes to.
+#[must_use]
+pub fn is_never_shown(value: &Value, statics: &[Static]) -> bool {
+    let Value::Static(StaticId(id)) = value else {
+        return false;
+    };
+    let object = usize::try_from(*id).ok().and_then(|at| statics.get(at));
+    matches!(object, Some(Static::Text(text)) if text == NO_ARM_FITS)
+}
 
 /// The functions of a program that never return.
 #[derive(Debug, Clone, Default)]

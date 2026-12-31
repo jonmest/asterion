@@ -8458,12 +8458,11 @@ fn merge_with[K: Ord, V, E](#0 map: Map[K, V], #1 other: Map[K, V], #2 combine: 
         let #22 value: V = #16
         let #23 combine: fn(V, V) -> V does E = #2
         let #24 place: usize = map_find(#11, #21, compare[K] by {#0}, the order of keys[K] by {#0})
-        let #26 merged: Map[K, V] = map_hold(#11)
         let #25 combined: V = match is_there(#24) {
-          true => #23(map_take(#26, #24), #22)
+          true => #23(map_value(#11, #24), #22)
           false => #22
         }
-        #11 = map_put_owned(#26, #24, #21, #25, the order of keys[K] by {#0})
+        #11 = map_put_owned(#11, #24, #21, #25, the order of keys[K] by {#0})
         ()
       }
     }
@@ -9714,12 +9713,11 @@ fn merge_with[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], 
             let #28 value: V = #8
             let #29 combine: fn(V, V) -> V does E = #2
             let #30 place: usize = map_find(#3, #27, compare[K] by {#0})
-            let #32 merged: SortedMap[K, V] = map_hold(#3)
             let #31 combined: V = match is_there(#30) {
-              true => #29(map_take(#32, #30), #28)
+              true => #29(map_value(#3, #30), #28)
               false => #28
             }
-            #3 = map_put_owned(#32, #30, #27, #31)
+            #3 = map_put_owned(#3, #30, #27, #31)
             ()
           }
         }

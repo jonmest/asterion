@@ -1,7 +1,6 @@
 //! Listeners: listening, taking connections, and stopping.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -14,7 +13,7 @@ use super::connections;
 use super::names;
 use super::problems::{self, NetProblem};
 use crate::addresses;
-use crate::handles::{self, Handle};
+use crate::handles::{self, Handle, HasHandle, Opened};
 use crate::race::{self, Stopper};
 use crate::reactor::{self, Waited, Work};
 use crate::results;
@@ -30,8 +29,10 @@ struct Listener {
     notices: Arc<Notices>,
 }
 
-/// The listeners that listen, by their number.
-static OPEN: Mutex<BTreeMap<u64, Arc<Listener>>> = Mutex::new(BTreeMap::new());
+impl HasHandle for Listener {
+    const HANDLE: Handle = Handle::Listener;
+    const FIELD: u32 = 2;
+}
 
 /// `Tcp.listen(address, notices)`.
 #[must_use]
@@ -64,16 +65,13 @@ fn listening(listener: TcpListener, address: &str, notices: Arc<Notices>) -> u64
     let address = listener
         .local_addr()
         .map_or_else(|_| address.to_owned(), addresses::text);
-    let number = handles::number(Handle::Listener);
     let kept = Listener {
         address: address.clone(),
         taking: listener,
         stopped: Stopper::new(),
         notices,
     };
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.insert(number, Arc::new(kept));
-    let held = handles::held(Handle::Listener, number);
+    let Opened { number, held } = handles::opened(Arc::new(kept));
     values::fields(0, &[number, text::new(&address), held], 0b110)
 }
 
@@ -81,16 +79,11 @@ fn listening(listener: TcpListener, address: &str, notices: Arc<Notices>) -> u64
 const STOPPED: &str = "the listener was stopped";
 
 /// `Tcp.accept(listener)`: waits for the next connection.
+#[must_use]
 pub fn accept(listener: u64) -> Pair {
-    let number = objects::field(listener, 0);
-    let found = {
-        let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-        open.get(&number).map(Arc::clone)
-    };
-    let Some(found) = found else {
+    let Some(found) = handles::find::<Listener>(listener) else {
         return failure::raised(STOPPED);
     };
-    let address = found.address.clone();
     let waited = reactor::wait(Work::Connection, async move {
         let stopped = found.stopped.stopped();
         let accepted = race::unless(taken(&found), stopped).await;
@@ -98,7 +91,7 @@ pub fn accept(listener: u64) -> Pair {
     });
     results::answer(waited, |accepted| match accepted {
         Ok(stream) => results::ok_object(connections::opened(stream)),
-        Err(problem) => problem.failure(&address),
+        Err(problem) => problem.failure(text::as_str(objects::field(listener, 1))),
     })
 }
 
@@ -119,25 +112,21 @@ async fn taken(listener: &Listener) -> TcpStream {
 /// `Tcp.stop(listener)`. Stopping a listener that was stopped is a panic.
 #[must_use]
 pub fn stop(listener: u64) -> Pair {
-    if remove(objects::field(listener, 0)) {
+    if ends(handles::close(listener)) {
         results::unit()
     } else {
         failure::raised(STOPPED)
     }
 }
 
-/// Stops the listener with a number if it listens, when the last reference to its `Listener` went.
-pub fn unused(number: u64) {
-    remove(number);
+/// Stops the listener of a `Held` if it listens, when the last reference to that went.
+pub fn unused(held: u64) {
+    ends(handles::take_back(held));
 }
 
-/// Stops the listener with a number, and says whether it listened.
-fn remove(number: u64) -> bool {
-    let removed = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number);
-    removed.is_some_and(|found| {
+/// Stops a listener, and says whether there was one.
+fn ends(listener: Option<Arc<Listener>>) -> bool {
+    listener.is_some_and(|found| {
         found.stopped.stop();
         true
     })
