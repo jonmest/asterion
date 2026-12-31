@@ -18,7 +18,7 @@ pub use asterion_runtime_tasks::Work;
 use asterion_runtime_tasks::{Asker, Parked};
 pub use asterion_runtime_tasks::{Begun, Stop, Stopped, begin, begin_for};
 use tokio::runtime::Handle;
-use tokio::task;
+use tokio::task::{self, coop};
 
 use crate::race;
 
@@ -97,6 +97,28 @@ fn wait_here<T>(future: impl Future<Output = T>) -> Waited<T> {
         Some(value) => Waited::Done(value),
         None => Waited::Stopped(tasks::stop_main()),
     }
+}
+
+/// The stop signal of the task or of `main`, if it was asked to stop: for an operation that takes something which is
+/// there already, and so does not wait.
+#[must_use]
+pub fn stops() -> Option<Pair> {
+    match tasks::asker() {
+        Asker::Stopped(stop) => Some(stop),
+        Asker::Task | Asker::Main => None,
+    }
+}
+
+/// Whether the task may do something on its thread that would not have to wait. Tokio gives it a number of turns, which
+/// connections and channels count as well. After them, it has to wait once, so that others on the thread get theirs.
+#[must_use]
+pub fn has_turn() -> bool {
+    let mut nobody = Context::from_waker(Waker::noop());
+    let Poll::Ready(turn) = coop::poll_proceed(&mut nobody) else {
+        return false;
+    };
+    turn.made_progress();
+    true
 }
 
 /// Runs `code`, which does `work` and blocks its thread, on a thread of Tokio for such work, and

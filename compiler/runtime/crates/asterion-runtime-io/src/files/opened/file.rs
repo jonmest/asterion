@@ -27,8 +27,21 @@ pub(super) struct OpenFile {
     /// the end, and in what is no file on a disk, such as a pipe.
     pub(super) position: Option<u64>,
     pub(super) waiting: Waiting,
+    /// How many bytes it had when it was opened. This only says how much memory a read is worth.
+    pub(super) size: u64,
+    /// Whether the thread of a task reads what the system has in memory itself.
+    pub(super) at_once: AtOnce,
     /// The lock that the file has.
     pub(super) lock: Option<LockKind>,
+}
+
+/// Whether the system reads from a file without waiting for a disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AtOnce {
+    /// It did, or was not asked yet.
+    Perhaps,
+    /// This system, or the file system, has no such read. It is not asked again.
+    Never,
 }
 
 /// The variants of `LockKind`.

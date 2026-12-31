@@ -11,7 +11,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{text, values};
 
-use super::file::{Mode, OPEN, OpenFile, Waiting};
+use super::file::{AtOnce, Mode, OPEN, OpenFile, Waiting};
 use crate::files::paths::Place;
 use crate::files::permissions::{self, Access, NEW_FILE, PRIVATE};
 use crate::files::problems::{self, Failed, FileProblem};
@@ -92,15 +92,17 @@ pub(super) fn open_file(path: String, mode: Mode, access: Access) -> Result<Open
         }
     };
     let (file, replacing) = opened.map_err(|error| refused(&place, mode, &error))?;
-    let is_file = check(&place, &file)?;
+    let size = check(&place, &file)?;
     Ok(OpenFile {
         file,
         path,
         mode,
         replacing,
         is_kept: false,
-        position: (mode != Mode::Append && is_file).then_some(0),
+        position: size.filter(|_| mode != Mode::Append).map(|_| 0),
         waiting: Waiting::default(),
+        size: size.unwrap_or(0),
+        at_once: AtOnce::Perhaps,
         lock: None,
     })
 }
@@ -113,8 +115,8 @@ pub(crate) fn to_read(place: &Place) -> Result<File, Failed> {
     Ok(file)
 }
 
-/// Fails for what was opened and is no file for this program. Says whether it is a file on a disk.
-fn check(place: &Place, file: &File) -> Result<bool, Failed> {
+/// Fails for what was opened and is no file for this program. Gives the size of a file on a disk.
+fn check(place: &Place, file: &File) -> Result<Option<u64>, Failed> {
     let found = file.metadata().map_err(|error| place.failed(&error))?;
     if found.is_dir() {
         return Err(place.problem(FileProblem::IsFolder));
@@ -123,7 +125,7 @@ fn check(place: &Place, file: &File) -> Result<bool, Failed> {
         return Err(place.problem(FileProblem::Other(PIPE.to_owned())));
     }
     wait_again(file).map_err(|error| place.failed(&error))?;
-    Ok(found.is_file())
+    Ok(found.is_file().then_some(found.len()))
 }
 
 /// The failure to open what is at a path.

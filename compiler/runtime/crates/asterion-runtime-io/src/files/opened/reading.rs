@@ -1,58 +1,81 @@
 //! Reading of files that are open.
+//!
+//! The thread of a task takes what is there already itself: bytes that were read before, and those that the system
+//! has in memory. Only a read that has to wait for a disk goes to another thread, which takes many times as long as
+//! most of these reads.
 
-use std::fs::File;
-use std::io::Read;
+use std::io::ErrorKind;
 use std::mem;
-use std::os::unix::fs::FileExt;
+use std::str;
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{bytes, text};
 
-use super::file::{OpenFile, at_once, wait_for, with_file};
+use super::file::{AtOnce, OpenFile, at_once, wait_for, with_file};
 use crate::files::problems::{self, Failed, FileProblem};
+use crate::machine::filling;
+use crate::reactor;
 use crate::results;
 
 /// The most that one read of the system takes.
 const PART: usize = 1 << 20;
 
-/// What `read_line` reads of the system at a time.
+/// What `read_line` reads of the system at a time, and what a file keeps of its memory for the next read.
 const LINE_PART: usize = 65536;
 
-/// What a read takes at a time from a file whose size says nothing.
-const UNKNOWN_PART: usize = 4096;
+/// Whether a read may wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Patience {
+    /// It waits for a disk, or for a program that writes into a pipe.
+    Waits,
+    /// It takes only what the system has in memory.
+    AtOnce,
+}
 
-/// How many bytes are worth asking for at `position`: one more than are left, so that a small file
-/// needs only a small part of the memory. A size of zero can also be that of a file that the system
-/// makes up while it is read, such as those in `/proc`.
-fn useful(file: &File, position: u64) -> usize {
-    let Ok(found) = file.metadata() else {
-        return PART;
-    };
-    match usize::try_from(found.len().saturating_sub(position)) {
-        Ok(0) => UNKNOWN_PART,
-        Ok(left) => left.saturating_add(1),
-        Err(_) => PART,
-    }
+/// What a read added to the bytes that wait for the program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Filled {
+    Some,
+    /// Nothing, because the file has ended.
+    End,
+    /// Nothing, because the read would have to wait.
+    WouldWait,
 }
 
 impl OpenFile {
-    /// Reads up to `count` bytes of the system.
-    fn read_part(&mut self, count: usize) -> Result<Vec<u8>, Failed> {
-        if !self.mode.can_read() {
-            return Err(self.wrong_mode("read"));
+    fn check_read(&self) -> Result<(), Failed> {
+        if self.mode.can_read() {
+            Ok(())
+        } else {
+            Err(self.wrong_mode("read"))
         }
-        let most = self.position.map_or(PART, |at| useful(&self.file, at));
-        let mut part = vec![0; count.min(PART).min(most)];
-        let found = match self.position {
-            Some(position) => self.file.read_at(&mut part, position),
-            None => self.file.read(&mut part),
-        };
-        let found = found.map_err(|error| self.failed("read", &error))?;
-        if let Some(position) = self.position.as_mut() {
-            *position += u64::try_from(found).unwrap_or(0);
+    }
+
+    /// How much room a read of `count` bytes at `position` is worth, so that a small file does not take the memory of
+    /// a large part: one byte more than the file had there when it was opened. The system is not asked again: a file
+    /// that has grown gives its new part in several reads.
+    fn room(&self, count: usize, position: u64) -> usize {
+        let left = usize::try_from(self.size.saturating_sub(position)).unwrap_or(PART);
+        count.min(PART).min(left.saturating_add(1).max(LINE_PART))
+    }
+
+    /// Reads up to `count` bytes at `position` into `bytes` on this thread. `false` says that it would have to wait.
+    fn read_now(&mut self, bytes: &mut Vec<u8>, count: usize, position: u64) -> bool {
+        // A task that finds everything in memory still lets the others have their turn.
+        if self.at_once == AtOnce::Never || !reactor::has_turn() {
+            return false;
         }
-        part.truncate(found);
-        Ok(part)
+        match filling::read_at_once(&self.file, bytes, self.room(count, position), position) {
+            // Whether this is the end, only the usual read says for sure.
+            Ok(0) => false,
+            Ok(_) => true,
+            Err(error) => {
+                if error.kind() != ErrorKind::WouldBlock {
+                    self.at_once = AtOnce::Never;
+                }
+                false
+            }
+        }
     }
 
     /// The bytes that wait for the program.
@@ -61,135 +84,231 @@ impl OpenFile {
         left.unwrap_or_default()
     }
 
-    /// Takes up to `count` of the bytes that wait, if there are some.
-    fn take(&mut self, count: usize) -> Option<Vec<u8>> {
-        if self.waiting.used == 0 && count >= self.waiting.read.len() {
-            let all = mem::take(&mut self.waiting.read);
-            return (!all.is_empty() || count == 0).then_some(all);
+    /// Notes that the program got the first `count` of the bytes that wait.
+    fn is_given(&mut self, count: usize) {
+        self.waiting.used += count;
+        if self.waiting.used >= self.waiting.read.len() {
+            self.waiting.used = 0;
+            self.waiting.read.clear();
+            self.waiting.read.shrink_to(LINE_PART);
         }
-        let left = self.left();
-        let taken = left.get(..count.min(left.len()))?.to_vec();
-        self.waiting.used += taken.len();
-        (!taken.is_empty() || count == 0).then_some(taken)
     }
 
-    /// Takes the next line of the bytes that wait, if the whole line does.
-    fn take_line(&mut self) -> Option<Vec<u8>> {
-        let end = self.left().iter().position(|byte| *byte == b'\n')?;
-        let mut line = self.take(end + 1)?;
-        line.pop();
-        if line.last() == Some(&b'\r') {
-            line.pop();
-        }
-        Some(line)
-    }
-
-    /// Reads up to `count` bytes for the program, unless some wait for it. Gives whether the file is at its end.
-    fn fill(&mut self, count: usize) -> Result<bool, Failed> {
-        if !self.left().is_empty() {
-            return Ok(false);
-        }
-        let part = self.read_part(count)?;
-        let is_over = part.is_empty();
-        self.waiting.read = part;
+    /// Reads up to `count` bytes of the system behind those that wait for the program.
+    fn read_more(&mut self, count: usize, patience: Patience) -> Result<Filled, Failed> {
+        self.check_read()?;
+        let mut bytes = mem::take(&mut self.waiting.read);
+        bytes.drain(..self.waiting.used);
         self.waiting.used = 0;
-        Ok(is_over)
+        let before = bytes.len();
+        let read = match (patience, self.position) {
+            (Patience::AtOnce, Some(position)) if self.read_now(&mut bytes, count, position) => {
+                Ok(Filled::Some)
+            }
+            (Patience::AtOnce, _) => Ok(Filled::WouldWait),
+            (Patience::Waits, position) => {
+                let room = position.map_or(count.min(PART), |at| self.room(count, at));
+                let read = filling::read(&self.file, &mut bytes, room, position);
+                read.map(|read| if read == 0 { Filled::End } else { Filled::Some })
+            }
+        };
+        let read_bytes = bytes.len() - before;
+        self.waiting.read = bytes;
+        if let Some(position) = self.position.as_mut() {
+            *position += u64::try_from(read_bytes).unwrap_or(0);
+        }
+        read.map_err(|error| self.failed("read", &error))
     }
 
-    /// Reads until a whole line waits for the program. Gives whether the file ended before that.
-    fn fill_line(&mut self) -> Result<bool, Failed> {
+    /// Reads up to `count` bytes for the program, unless some wait for it.
+    fn fill(&mut self, count: usize, patience: Patience) -> Result<Filled, Failed> {
+        if self.left().is_empty() {
+            self.read_more(count, patience)
+        } else {
+            Ok(Filled::Some)
+        }
+    }
+
+    /// Reads until a whole line waits for the program, unless the file ends before that.
+    fn fill_line(&mut self, patience: Patience) -> Result<Filled, Failed> {
         let mut looked = 0;
         loop {
             let new = self.left().get(looked..).unwrap_or_default();
             if new.contains(&b'\n') {
-                return Ok(false);
+                return Ok(Filled::Some);
             }
             looked = self.left().len();
-            let part = self.read_part(LINE_PART)?;
-            if part.is_empty() {
-                return Ok(true);
+            let filled = self.read_more(LINE_PART, patience)?;
+            if filled != Filled::Some {
+                return Ok(filled);
             }
-            self.waiting.read.drain(..self.waiting.used);
-            self.waiting.used = 0;
-            self.waiting.read.extend(part);
         }
     }
+
+    /// Gives the program up to `count` of the bytes that wait, as an `Array[u8]`, if there are some.
+    fn give(&mut self, count: usize) -> Option<u64> {
+        let left = self.left();
+        let given = left.get(..count).unwrap_or(left);
+        if given.is_empty() && count > 0 {
+            return None;
+        }
+        let (length, given) = (given.len(), bytes::array(given));
+        self.is_given(length);
+        Some(given)
+    }
+
+    /// Gives the program the next line of the bytes that wait, as an `Option[String]`, if the whole line does. After
+    /// the end of the file, the last line may have no end.
+    fn give_line(&mut self, filled: Filled) -> Option<Result<u64, Failed>> {
+        let left = self.left();
+        let end = left.iter().position(|byte| *byte == b'\n');
+        let (line, length) = match end {
+            Some(end) => {
+                let line = left.get(..end).unwrap_or_default();
+                (line.strip_suffix(b"\r").unwrap_or(line), end + 1)
+            }
+            None if filled != Filled::End => return None,
+            None if left.is_empty() => return Some(Ok(text::none())),
+            None => (left, left.len()),
+        };
+        let line = str::from_utf8(line).map(|line| text::some_object(text::new(line)));
+        self.is_given(length);
+        Some(line.map_err(|_| Failed::new("read a line of", &self.path, FileProblem::NotText)))
+    }
+}
+
+fn made(value: u64) -> Pair {
+    Pair { value, status: 0 }
 }
 
 /// `Files.read_part(file, count)`. The task takes the bytes itself, so what came after it was cancelled waits for the
 /// next one: a pipe gives each byte once.
 #[must_use]
 pub fn read(file: u64, count: u64) -> Pair {
+    if let Some(stop) = reactor::stops() {
+        return stop;
+    }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let made = |bytes: &[u8]| Pair {
-        value: results::ok_object(bytes::array(bytes)),
-        status: 0,
-    };
     loop {
-        if let Some(bytes) = at_once(file, |file| {
-            file.mode.can_read().then(|| file.take(count)).flatten()
-        }) {
-            return made(&bytes);
+        let given = at_once(file, |file| {
+            file.check_read().ok()?;
+            file.fill(count, Patience::AtOnce).ok()?;
+            file.give(count)
+        });
+        if let Some(bytes) = given {
+            return made(results::ok_object(bytes));
         }
-        match wait_for(file, move |file| file.fill(count)) {
-            Ok(false) => {}
-            Ok(true) => return made(&[]),
+        match wait_for(file, move |file| file.fill(count, Patience::Waits)) {
+            Ok(Filled::End) => return made(results::ok_object(bytes::array(&[]))),
+            Ok(Filled::Some | Filled::WouldWait) => {}
             Err(answer) => return answer,
         }
     }
 }
 
 /// `Files.next_line(file)`: the next line without its line end, or `None` at the end. The task takes it itself, as in
-/// [`read`]. A line that was read already needs no other thread, which would take longer than the line.
+/// [`read`].
 #[must_use]
 pub fn read_line(file: u64) -> Pair {
-    let mut is_over = false;
+    if let Some(stop) = reactor::stops() {
+        return stop;
+    }
+    let mut filled = Filled::Some;
     loop {
-        if let Some(line) = at_once(file, |file| {
-            let line = file.take_line();
-            if line.is_none() && !is_over {
-                return None;
-            }
-            // The last line may have no end.
-            let line = line.or_else(|| file.take(usize::MAX));
-            Some(as_text(file, line))
-        }) {
-            return Pair {
-                value: problems::answer(line, line_object),
-                status: 0,
-            };
+        let line = at_once(file, |file| {
+            file.give_line(filled).or_else(|| {
+                file.fill_line(Patience::AtOnce).ok()?;
+                file.give_line(filled)
+            })
+        });
+        if let Some(line) = line {
+            return made(problems::answer(line, results::ok_object));
         }
-        match wait_for(file, OpenFile::fill_line) {
-            Ok(ended) => is_over = ended,
+        match wait_for(file, |file| file.fill_line(Patience::Waits)) {
+            Ok(ended) => filled = ended,
             Err(answer) => return answer,
         }
-    }
-}
-
-fn as_text(file: &OpenFile, line: Option<Vec<u8>>) -> Result<Option<String>, Failed> {
-    let text = line.map(String::from_utf8).transpose();
-    text.map_err(|_| Failed::new("read a line of", &file.path, FileProblem::NotText))
-}
-
-fn line_object(line: Option<String>) -> u64 {
-    match line {
-        Some(line) => results::ok_object(text::some_object(text::new(&line))),
-        None => results::ok_object(text::none()),
     }
 }
 
 /// `Files.read_part_at(file, position, count)`.
 #[must_use]
 pub fn read_at(file: u64, position: u64, count: u64) -> Pair {
+    if let Some(stop) = reactor::stops() {
+        return stop;
+    }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
+    let mut bytes = Vec::new();
+    let is_read = at_once(file, |file| {
+        file.check_read().ok()?;
+        file.read_now(&mut bytes, count, position).then_some(())
+    });
+    if is_read.is_some() {
+        return made(results::ok_object(bytes::array(&bytes)));
+    }
     let work = move |file: &mut OpenFile| {
-        if !file.mode.can_read() {
-            return Err(file.wrong_mode("read"));
-        }
-        let mut part = vec![0; count.min(PART).min(useful(&file.file, position))];
-        let found = file.file.read_at(&mut part, position);
-        part.truncate(found.map_err(|error| file.failed("read", &error))?);
-        Ok(part)
+        file.check_read()?;
+        let mut bytes = Vec::new();
+        let read = filling::read(
+            &file.file,
+            &mut bytes,
+            file.room(count, position),
+            Some(position),
+        );
+        read.map_err(|error| file.failed("read", &error))?;
+        Ok(bytes)
     };
     with_file(file, work, |bytes| results::ok_object(bytes::array(&bytes)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, process};
+
+    use super::super::file::Mode;
+    use super::super::opening::open_file;
+    use super::{AtOnce, Filled, LINE_PART, OpenFile, PART, Patience};
+    use crate::files::permissions::Access;
+
+    fn opened(path: &str) -> OpenFile {
+        let opened = open_file(path.to_owned(), Mode::Read, Access::Usual);
+        opened.unwrap_or_else(|failed| panic!("{:?}", failed.problem))
+    }
+
+    // The files of `/proc` are made up while they are read, so nothing of them is in memory.
+    // [PRG-13]
+    #[test]
+    fn a_file_system_without_reads_at_once_is_asked_once() {
+        let mut file = opened("/proc/self/status");
+        let mut bytes = Vec::new();
+        assert!(!file.read_now(&mut bytes, 100, 0));
+        assert_eq!((file.at_once, bytes.len()), (AtOnce::Never, 0));
+        assert!(matches!(
+            file.fill(100, Patience::AtOnce),
+            Ok(Filled::WouldWait)
+        ));
+        assert!(matches!(file.fill(100, Patience::Waits), Ok(Filled::Some)));
+        assert_eq!(file.left().len(), 100);
+    }
+
+    // [PRG-13]
+    #[test]
+    fn a_file_is_read_to_its_end_also_after_it_has_grown() {
+        let path = env::temp_dir().join(format!("asterion-reading-{}", process::id()));
+        fs::write(&path, "ab\ncd").unwrap();
+        let mut file = opened(path.to_str().unwrap());
+        assert_eq!(file.room(PART, 0), LINE_PART);
+        assert!(matches!(file.fill_line(Patience::Waits), Ok(Filled::Some)));
+        assert_eq!((file.left(), file.place()), (&b"ab\ncd"[..], Some(0)));
+        file.is_given(3);
+        fs::write(&path, "ab\ncdef").unwrap();
+        assert!(matches!(file.fill_line(Patience::Waits), Ok(Filled::End)));
+        assert_eq!((file.left(), file.place()), (&b"cdef"[..], Some(3)));
+        // At the end, only the usual read says so.
+        assert!(matches!(
+            file.fill_line(Patience::AtOnce),
+            Ok(Filled::WouldWait)
+        ));
+        fs::remove_file(path).unwrap();
+    }
 }

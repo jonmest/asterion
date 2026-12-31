@@ -21,7 +21,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
 - **`handles.rs`.** The numbers of files, connections, and the values of `std/net/http`, and the object
   `Held` in each of these values, which tells the runtime library when its last reference goes.
 - **`files.rs` and `files/`.** The file system (PRG-13, PRG-53, PRG-110 to PRG-113, decision 0069):
-  open files with their positions, buffers, and locks (`opened/`), files that take the place of others
+  open files with their positions, buffers, and locks (`opened/`), which read what the system has in memory on the
+  thread of the task and wait for a disk on another one, files that take the place of others
   (`replacing.rs`), moving and copying (`moving.rs`, `copying.rs`), what is known about a path
   (`facts.rs`), links, the folders of a user (`places.rs`), paths as text (`names.rs`), and what went
   wrong (`problems.rs`). In `tree/`, a folder is open and what is in it is found from there
@@ -43,7 +44,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
   (decision 0067).
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clocks and the zone of
   the machine (`clock.rs`, whose `start` runs before the program does), arguments and environment
-  variables (`env.rs`), standard input (`input.rs`), what tasks write (`output.rs`), and secure random bytes (`random.rs`).
+  variables (`env.rs`), standard input (`input.rs`), what tasks write (`output.rs`), secure random bytes (`random.rs`), and
+  reads into memory that was not zeroed (`filling.rs`).
 - **`machine/crypto.rs` and `machine/crypto/`.** Cryptography (PRG-30, PRG-36 to PRG-41), with the
   functions of `ring` and `argon2`: digests, hiding bytes, signatures, agreeing on a secret, and
   keys of passwords. Copies of secrets are overwritten (`secrets.rs`).
