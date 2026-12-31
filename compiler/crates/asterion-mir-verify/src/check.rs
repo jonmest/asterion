@@ -4,6 +4,8 @@
 use crate::handlers::{self, Kept};
 use crate::marks::{self, Captured};
 use crate::mistake::{Mistake, Named, Place, What};
+use crate::numbers::Numbers;
+use crate::passed;
 use crate::structure;
 use crate::walk;
 use asterion_mir::ends;
@@ -30,6 +32,7 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
     let panics = ends::panics(program);
     let captured = Captured::of(program);
     let kept = Kept::of(program);
+    let numbers = Numbers::of(program, &ends);
     let unchecked = match (stage, panics) {
         (Stage::Counted, Panics::EndCatch | Panics::EndRequest) => Unchecked::Mistake,
         (Stage::Lowered, _) | (Stage::Counted, Panics::EndProgram) => Unchecked::Allowed,
@@ -48,6 +51,7 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
             structure::check(&mut reporter, unchecked);
             marks::check(&mut reporter, &captured);
             handlers::check(&mut reporter, &kept);
+            passed::check(&mut reporter, &numbers);
             walk::check(&mut reporter, stage);
             mistakes.append(&mut reporter.mistakes);
         }

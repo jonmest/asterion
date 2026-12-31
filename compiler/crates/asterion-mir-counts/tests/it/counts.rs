@@ -289,13 +289,16 @@ main()
 6  return l3
 "
     );
-    assert_eq!(mir::counted(program, 1), "\
+    assert_eq!(
+        mir::counted(program, 1),
+        "\
 closure(l0, l1)
   locals: l0 closure (object), l1 x (object), l2 t (object), l3 result (object)
 0  l2 = field l0.1
 1  l3 = runtime ast_text_join(l2, l1)
 2  return l3
-");
+"
+    );
 }
 
 /// The program of the test below.
