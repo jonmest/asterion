@@ -49,3 +49,6 @@ Now only a `let` with a written type keeps one, so the line itself says which (`
 
 ### A name after `deriving` is a name
 `deriving (Codec)` needed no import, and `[T: Codec]` two lines below did. Nine traits had this exception, and a reader who looked for `Codec` in the imports did not find it. Now a name after `deriving` is imported like every other one, and `Eq`, `Ord`, and `Debug` are known everywhere because the prelude has them (`[TYP-24]`). The message for a missing one shows the import, and the editor adds it. `Remote` after an effect is no trait and stays as it is.
+
+### A calculation with numbers of the code that does not fit
+A number is an `i32` if nothing says otherwise, so `1000 * 60 * 60 * 24 * 30` stops the program when it runs, although the compiler has all it needs to see it. It gives a warning now, as for `x / 0` (`[TYP-106]`). `i32` stays the type of a number: another one would be a much larger change, and lengths and positions would still need a conversion.

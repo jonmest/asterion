@@ -283,7 +283,9 @@ i32.parse("12")?   // 12
 [1, 2, 3].sum()   // 6
 ```
 
-`to_i32()` stops the program if the number does not fit, as a sum that does not fit and a division by zero do. With numbers from outside, use `try_to_i32()`, `try_add`, `try_div`, and the [others that cannot stop it](5-safe.md).
+To write a number of another type, put the name of the type behind it, as in `0i64`, `255u8`, and `1.5f32`. That is the short way for a sum in a loop: `let mut sum = 0i64`.
+
+`to_i32()` stops the program if the number does not fit, as a sum that does not fit and a division by zero do. If all numbers of a calculation are written in the code, as in `1000 * 60 * 60 * 24 * 30`, the compiler warns. With numbers from outside, use `try_to_i32()`, `try_add`, `try_div`, and the [others that cannot stop it](5-safe.md).
 
 One function works for every type of number. `Integer` stands for whole numbers, `Float` for `f32` and `f64`, and `Numeric` for both:
 

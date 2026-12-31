@@ -16,7 +16,7 @@ use crate::code::effects::bounds::Bounded;
 use crate::code::effects::operations::Within;
 use crate::code::effects::resume::Resume;
 use crate::code::effects::scopes::{Allowed, Limit, Need, Performed, Scope};
-use crate::code::literals::{Number, ZeroDivision};
+use crate::code::literals::{Calculation, Number, ZeroDivision};
 use crate::code::methods::named_fields::WithoutRecord;
 use crate::code::operators::Demand;
 use crate::context::Context;
@@ -72,6 +72,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) numbers: Vec<Number>,
     /// The divisions by the number zero in the code, whose types may not be known yet.
     pub(crate) zero_divisions: Vec<ZeroDivision>,
+    /// The calculations with numbers of the code only.
+    pub(crate) calculations: Vec<Calculation>,
     pub(crate) choices: Vec<Choice>,
     /// The type parameters of the operations of clauses, which `signature` has after its own.
     pub(crate) clause_types: Vec<ClauseTypes>,
@@ -382,6 +384,7 @@ impl<'program> Checker<'program, '_> {
         self.check_demands();
         self.check_numbers();
         self.check_zero_divisions();
+        self.check_calculations();
         self.report_holes();
         self.warn_about_stopping();
         self.warn_about_nested();

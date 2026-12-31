@@ -89,6 +89,7 @@ impl<'program, 'body> Code<'program, 'body> {
             without_trait: Vec::new(),
             numbers: Vec::new(),
             zero_divisions: Vec::new(),
+            calculations: Vec::new(),
             choices: Vec::new(),
             clause_types: self.clause_types.clone(),
             lets: Vec::new(),
