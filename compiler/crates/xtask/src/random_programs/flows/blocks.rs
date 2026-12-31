@@ -144,7 +144,7 @@ impl Writer {
     /// Leaves the loop, the function, or all code up to where the failure is looked at.
     fn leave(&mut self, scope: &Scope) -> String {
         let condition = self.condition(scope, 1);
-        if scope.around == Around::Loop && self.once_in(2) {
+        if scope.around == Around::Loop && !self.once_in(4) {
             let way = ["break", "continue"].get(self.below(2)).copied();
             return format!("if ({condition}) {{ {} }}", way.unwrap_or("break"));
         }
