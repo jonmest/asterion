@@ -217,8 +217,8 @@ pub(crate) fn not_a_target(f: &mut Formatter<'_>, name: &str) -> fmt::Result {
 pub(crate) fn browser_modules(f: &mut Formatter<'_>) -> fmt::Result {
     write!(
         f,
-        "`browser_modules` is for a package that is for both targets: write `targets = \
-         [\"native\", \"browser\"]` too, or leave it out"
+        "`browser_modules` works only in a package for both targets: write `targets = [\"native\", \
+         \"browser\"]` too, or leave it out"
     )
 }
 

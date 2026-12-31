@@ -148,7 +148,7 @@ fn integer_bits(value: i128) -> Lowered<u64> {
     if let Ok(value) = i64::try_from(value) {
         return Ok(value.cast_unsigned());
     }
-    u64::try_from(value).map_err(|_| Problem::Broken("a whole number that does not fit 64 bits"))
+    u64::try_from(value).map_err(|_| Problem::Broken("a whole number that needs more than 64 bits"))
 }
 
 /// The bits of a floating-point number. An `f32` has its bits in the lower half.

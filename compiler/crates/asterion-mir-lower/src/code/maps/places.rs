@@ -90,7 +90,7 @@ impl Lowering<'_, '_> {
             let place = Value::Runtime(RuntimeFunction::MapFind, locals);
             return self.assign("place", Ty::Integer(Integer::Usize), place);
         }
-        let compares = self.compares(*compare)?;
+        let compares = self.compares(*compare, &key.ty)?;
         let locals = vec![map.local, key.local, compares.function, compares.how];
         let place = Value::Runtime(RuntimeFunction::MapFind, locals);
         self.assign("place", Ty::Integer(Integer::Usize), place)

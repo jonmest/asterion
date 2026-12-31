@@ -65,7 +65,7 @@ pub(super) struct Broken;
 
 impl fmt::Display for Broken {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("the body was broken off")
+        formatter.write_str("the body ended before it was complete")
     }
 }
 

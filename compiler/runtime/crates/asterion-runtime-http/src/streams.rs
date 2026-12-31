@@ -209,13 +209,13 @@ fn open(about: About, body: Body, of: Of) -> Open {
 }
 
 /// The message of the panic for the use of a stream that was closed.
-const CLOSED: &str =
-    "this body was closed: it comes only once, so keep in an array what is needed twice";
+const CLOSED: &str = "this body was already read or closed: it can be read only once, so keep it \
+                      in an array if you need it twice";
 
 /// Why the body of a request cannot be read again after its end. A second loop would find nothing without a word
 /// otherwise. It is a failure and no panic, because a server that throws away the rest of a body asks as well.
-const READ: &str = "the body of this request was read to its end: it comes only once, so keep in an array what is \
-                    needed twice";
+const READ: &str = "the body of this request was already read: it can be read only once, so keep \
+                    it in an array if you need it twice";
 
 /// `Http.download(incoming, count)`, or the same for the body of a request of a server: the next bytes, at most
 /// `count`, and none at the end.

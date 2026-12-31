@@ -52,7 +52,9 @@ fn modules_follow_their_proto_files() {
     };
     let (output, errors) = proto(&["--check"]);
     assert_eq!(output, "");
-    assert!(errors.starts_with("src/shop/v1/tea.ast is not what its `.proto` file says\n"));
+    assert!(
+        errors.starts_with("src/shop/v1/tea.ast is out of date: its `.proto` file was changed\n")
+    );
     assert_eq!(proto(&[]).0, "wrote src/shop/v1/tea.ast\n");
     assert_eq!(proto(&[]).0, "nothing changed\n");
     assert_eq!(asterion(&["build"], &folder).1.matches("PRG-74").count(), 0);
@@ -61,7 +63,8 @@ fn modules_follow_their_proto_files() {
         &folder.join("proto/shop/v1/tea.proto"),
         TEA.replace("name", "sort"),
     );
-    let warning = "warning: `src/shop/v1/tea.ast` is not what the `.proto` files say";
+    let warning = "warning: `src/shop/v1/tea.ast` is out of date, because the `.proto` files were \
+                   changed";
     assert!(asterion(&["build"], &folder).1.contains(warning));
     proto(&[]);
     folder::rename(
@@ -115,5 +118,5 @@ fn a_package_says_where_its_proto_files_are() {
     // A module that a person wrote stays.
     manifest("");
     put(&folder.join("src/shop/v1/tea.ast"), "pub type Tea = i32\n");
-    assert!(run(&[]).1.contains("but a person wrote it"));
+    assert!(run(&[]).1.contains("which it did not make"));
 }

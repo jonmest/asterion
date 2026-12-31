@@ -84,7 +84,7 @@ pub(pkg) fn check_type(shape: Shape) -> Unit {
       Entries(_) | Fields { .. } | Variants { .. } => "a value with names of its own"
       _ => continue
     }
-    panic("a field of CSV is one text, and `${name}` is ${what}: give each part a column")
+    panic("a column of CSV can have only one text, but `${name}` is ${what}: make a column of each part")
   }
 }
 

@@ -117,13 +117,14 @@ test "a parameter of the wrong type, or a bad Char, is refused" {
 
 test "a number that does not fit its type is refused" {
   assert(
-    text(refused("small", "{\"n\":300}")) == "{\"problem\":\"n: the number does not fit `u8`\"}",
+    text(refused("small", "{\"n\":300}"))
+      == "{\"problem\":\"n: the number is too large or too small for `u8`\"}",
   )
   assert(
     text(refused("whole", "{\"n\":1.5}"))
       == "{\"problem\":\"n: expected a whole number, found one with a fraction\"}",
   )
-  let huge = "{\"problem\":\"n: the number does not fit `i64`\"}"
+  let huge = "{\"problem\":\"n: the number is too large or too small for `i64`\"}"
   assert(text(refused("big", "{\"n\":9223372036854775808}")) == huge)
 }
 
@@ -173,7 +174,7 @@ test "deep nesting and duplicate keys are refused before the service" {
   let nested = refused("list", "{\"values\":${deep}}")
   assert(
     text(nested)
-      == "{\"problem\":\"line 1, column 138: lists and objects are more than 128 deep\"}",
+      == "{\"problem\":\"line 1, column 138: more than 128 lists and objects are inside each other\"}",
   )
   let repeated = refused("whole", "{\"n\":1,\"n\":2}")
   assert(text(repeated) == "{\"problem\":\"line 1, column 8: the field `n` is there twice\"}")

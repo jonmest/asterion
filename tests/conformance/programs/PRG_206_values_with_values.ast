@@ -74,7 +74,7 @@ test "a state in the address is one text, and a record is none" {
     let said = assert_panics(fn() {
       let _ = visit.open([route("/", showing)])
     })
-    assert(said.contains("a query and a form have texts"))
+    assert(said.contains("a query or a form can contain only texts"))
   }
 }
 

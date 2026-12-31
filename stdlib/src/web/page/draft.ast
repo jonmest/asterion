@@ -78,7 +78,7 @@ fn is_text(shape: Shape) -> Bool {
 
 fn made[T: Codec](at: String, value: Value) -> Draft[T] does View {
   let Fields { fields: shape, .. } = T.shape() else {
-    return panic("a draft is one of a record, whose fields have names")
+    return panic("a draft works only for a record whose fields have names")
   }
 
   let shape = shape()
@@ -165,7 +165,7 @@ fn state_of[T: Decode, V, S: Codec](
   }
 
   if !fits(shape) {
-    panic("`.${field}` has a value that this kind of field cannot show")
+    panic("this kind of field cannot show the value of `.${field}`")
   }
 
   let is_text = is_text(shape)

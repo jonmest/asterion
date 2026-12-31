@@ -112,7 +112,11 @@ test "bytes in both forms of base64, and numbers of 64 bits as texts" {
   assert(again(largest, Int64Value.empty()) == Ok(largest))
   assert(again("\"9223372036854775808\"", Int64Value.empty()).is_err())
   assert(again("\"18446744073709551615\"", UInt64Value.empty()) == Ok("\"18446744073709551615\""))
-  assert(again("-1", UInt64Value.empty()) == Err("the number does not fit"))
+
+  assert(
+    again("-1", UInt64Value.empty()) == Err("the number is too large or too small for its field"),
+  )
+
   assert(again("1.5", Int64Value.empty()) == Err("expected a whole number"))
   assert(again("1e3", Int64Value.empty()) == Ok("\"1000\""))
   assert(again("\"-Infinity\"", DoubleValue.empty()) == Ok("\"-Infinity\""))
@@ -139,7 +143,7 @@ test "the message in an `Any` has to be of a known type" {
 
   assert(
     refused.map_err(fn(error) "${error}")
-      == Err("the type `google.protobuf.Empty` is not known: name its file in `types`"),
+      == Err("the type `google.protobuf.Empty` is not known: add its file to `types`"),
   )
 
   let text = "{\"@type\":\"type.googleapis.com/google.protobuf.Empty\"}"
@@ -207,7 +211,11 @@ test "an `f32` is the nearest one to all of its digits" {
     assert(single(text) == direct.map_err(fn(error) "${error}"))
   }
 
-  assert(single("3.4028236e38") == Err("the number does not fit") && single("\"NaN\"")?.is_nan())
+  assert(
+    single("3.4028236e38") == Err("the number is too large or too small for its field")
+      && single("\"NaN\"")?.is_nan(),
+  )
+
   assert(single("\"-Infinity\"") == Ok(-1.0 / 0.0))
 }
 

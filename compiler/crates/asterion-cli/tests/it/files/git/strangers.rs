@@ -81,7 +81,10 @@ fn a_build_writes_into_no_folder_that_is_a_link() {
     let (shop, home) = package("strangers_folders");
     symlink(&home, shop.join("dist")).unwrap();
     let said = fails(&["build"], &shop);
-    assert!(said.contains("shop/dist is a link, and nothing"), "{said}");
+    assert!(
+        said.contains("shop/dist is a link, and `asterion` never writes to a link"),
+        "{said}"
+    );
     is_untouched(&home);
     fs::remove_file(shop.join("dist")).unwrap();
     fs::create_dir(shop.join("dist")).unwrap();
@@ -98,7 +101,10 @@ fn a_build_takes_along_no_file_behind_a_link_out_of_the_package() {
     fs::remove_file(shop.join("src/page.js")).unwrap();
     symlink(home.join("file"), shop.join("src/page.js")).unwrap();
     let said = fails(&["build"], &shop);
-    assert!(said.contains("leads out of the package"), "{said}");
+    assert!(
+        said.contains("is a link to a file outside of the package"),
+        "{said}"
+    );
     assert!(!shop.join("dist").exists());
     // Another name for a file of the package is no way out.
     fs::remove_file(shop.join("src/page.js")).unwrap();
@@ -145,7 +151,7 @@ fn the_build_of_an_app_stays_in_its_folder() {
     symlink(home.join("page/file"), app.join("page/icon")).unwrap();
     let said = fails(&build, &app);
     assert!(
-        said.contains("page/icon is a link that leads out"),
+        said.contains("page/icon is a link to a file outside of the package"),
         "{said}"
     );
 }

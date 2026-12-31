@@ -28,11 +28,11 @@ pub struct Statement {
 const NO_ROWS: &str = "select where false";
 
 /// What a list without items is after `not in`. `std/database/query` says the same.
-const NOT_IN_NOTHING: &str = "`not in` without items finds nothing, because `null` stands for \
-                              them: leave the condition out if there are none";
+const NOT_IN_NOTHING: &str = "`not in` with an empty array would find nothing: leave the condition \
+                              out if the array is empty";
 
 /// What is wrong with a statement of which Postgres takes no notice, and `SQLite` says that it was used wrongly.
-const NOTHING: &str = "the statement is empty: there is nothing in it but white space and comments";
+const NOTHING: &str = "the statement is empty, or contains only comments";
 
 /// Whether `text` has no statement. A comment that does not end is one up to the end of the text.
 fn says_nothing(text: &str) -> bool {

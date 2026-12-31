@@ -6,7 +6,6 @@
 
 use std::cmp::Ordering;
 
-use asterion_abi::LAST_ORDER_TAG;
 use asterion_runtime_objects::objects;
 
 use crate::maps::hashed::branches::Branch;
@@ -57,7 +56,7 @@ pub(super) fn of(entries: &[Entry], has: Columns, kinds: Kinds) -> Leaf {
 /// The root of a map that lost an entry, as that of a small one if it is a single leaf. If only code of the
 /// program can compare the keys, it stays, because a change of a map cannot run any.
 pub(super) fn again(root: u64, order: u64) -> u64 {
-    if kind(root) != NodeKind::Leaf || order > LAST_ORDER_TAG {
+    if kind(root) != NodeKind::Leaf || orders::is_called(order) {
         return root;
     }
     orders::with_keys(order, Again(Leaf::of(root)))

@@ -17,7 +17,7 @@ import std/time (Clock, Duration, Time, duration)
 pub(pkg) fn sign(claims: Claims, key: local TokenKey, kind: String = "JWT") -> String does Random {
   let issuer = claims.issuer.or(key.issuer())
   if key.issuer().is_some() && issuer != key.issuer() {
-    panic("the claims name another issuer than the key, so `check` would refuse the token")
+    panic("the claims have another `issuer` than the key, so `check` would refuse the token")
   }
 
   let mut header = [
@@ -70,10 +70,10 @@ impl Display for TokenError {
       NotGenuine => "the token is not genuine"
       Expired(time) => "the token ended at ${time}"
       NotYetValid(time) => "the token begins at ${time}"
-      NoEnd => "the token has no end"
-      WrongAudience => "the token is for someone else"
-      WrongIssuer => "the token is from someone else"
-      WrongKind => "the token is for another use"
+      NoEnd => "the token does not say when it ends"
+      WrongAudience => "the token is for another audience"
+      WrongIssuer => "the token is from another issuer"
+      WrongKind => "the token is of another kind"
       Unreadable => "a claim of the token cannot be read"
     }
   }

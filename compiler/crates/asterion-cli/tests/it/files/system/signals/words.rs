@@ -77,7 +77,8 @@ fn main() -> Unit does Console {
   }
 }
 ";
-    let errors = "panic: the program ran out of stack
+    let errors = "panic: the program ran out of stack: too many calls are inside each other, as \
+                  when a function calls itself without end
   src/main.ast:2 in endless
   ... the same call many more times
   src/main.ast:7 in main

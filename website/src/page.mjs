@@ -100,7 +100,7 @@ const audit = `$ asterion audit
 the program uses Console, Http
 titles  uses Http`;
 const publish = `$ asterion publish
-the first number of the version has to change:
+raise the first number of the version, because of these changes:
   first number: \`lib.format\` changed
     before: fn(title: String) -> String
     now:    fn(title: String) -> String does @std/net/http.Http

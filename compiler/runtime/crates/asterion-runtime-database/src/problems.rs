@@ -83,8 +83,8 @@ impl Problem {
     #[must_use]
     pub fn places(places: usize, given: usize) -> Problem {
         Problem::BadValue(format!(
-            "the statement has {places} places for values, and {given} were given; a `${{}}` cannot \
-             stand inside of quotes"
+            "the statement needs {places} values, but has {given}; write a `${{}}` without quotes \
+             around it"
         ))
     }
 

@@ -68,8 +68,8 @@ pub(crate) fn missing(start: Start, machine: Machine, reason: &str) -> String {
     let recipe = recipe(start, machine);
     if start == Start::Kafka {
         return format!(
-            "this program connects to Kafka, and the runtime library with the client of Kafka is \
-             not installed: {reason}\n  {}",
+            "this program uses Kafka, and the runtime library for Kafka is not installed: \
+             {reason}\n  {}",
             source(&recipe)
         );
     }

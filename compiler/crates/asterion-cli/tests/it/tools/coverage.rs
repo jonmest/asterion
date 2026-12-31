@@ -85,6 +85,7 @@ fn the_lines_that_no_test_reaches_are_shown_and_written_for_other_programs() {
     assert!(lcov.contains("\nDA:15,0\n") && lcov.ends_with("\nLF:13\nLH:9\nend_of_record\n"));
 
     let page = commands::asterion(&["test", "--coverage", "--target", "browser"], &folder);
-    let message = "there is no coverage of tests that run as JavaScript\n";
+    let message =
+        "`--coverage` works only for native programs, and these tests run as JavaScript\n";
     assert!(page.errors.starts_with(message), "{}", page.errors);
 }

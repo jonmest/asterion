@@ -268,7 +268,10 @@ pub(pkg) fn scan(text: local Source, at: usize) -> Scanned {
   }
 
   if text.unit(start) == 48 && whole.end > start + 1 {
-    return Malformed { at: start, problem: "a number has no `0` in front" }
+    return Malformed {
+      at: start,
+      problem: "a number cannot start with `0` and another digit",
+    }
   }
 
   let next = text.unit(whole.end)

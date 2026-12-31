@@ -128,7 +128,9 @@ pub(super) fn identity(trust: &Trust) -> Result<Option<Identity>, HttpProblem> {
 
 /// The problem of a connection that could not be encrypted, with the reason.
 fn no_answer(message: &str) -> HttpProblem {
-    HttpProblem::Other(format!("there is no safe connection to it: {message}"))
+    HttpProblem::Other(format!(
+        "an encrypted connection to it is not possible: {message}"
+    ))
 }
 
 /// Makes `stream` a TLS connection to `host`, whose certificate is checked.
@@ -191,7 +193,7 @@ mod tests {
     // [PRG-16]
     #[test]
     fn certificates_that_are_not_accepted_give_the_reason() {
-        let expired = "there is no safe connection to it: certificate has expired";
+        let expired = "an encrypted connection to it is not possible: certificate has expired";
         let expired = HttpProblem::Other(expired.into());
         assert_eq!(problem(CertificateError::Expired), expired);
         let named = problem(CertificateError::NotValidForName);

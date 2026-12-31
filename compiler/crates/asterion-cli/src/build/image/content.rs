@@ -45,20 +45,20 @@ impl Display for ContentError {
         match self {
             Self::File { path, error } => write!(
                 f,
-                "cannot take {} along, which `files` of `[image]` names: {error}",
+                "cannot copy {} into the image, which `files` of `[image]` lists: {error}",
                 path.display()
             ),
             Self::Link(path) => write!(
                 f,
-                "{} is a link to something that is no file of the package: an image takes only \
-                 files of the package along",
+                "{} is a link to a file outside of the package, and an image can contain only \
+                 files of the package: copy the file into the package",
                 path.display()
             ),
             Self::NoCertificates => write!(
                 f,
-                "this program can open connections with TLS, and this machine has no root \
-                 certificates for its image: install the package `ca-certificates`, or name a file \
-                 with them in `{NAMED}`"
+                "this program can open connections with TLS, so its image needs root certificates, \
+                 and this machine has none: install the package `ca-certificates`, or write the \
+                 path of a file with them into `{NAMED}`"
             ),
             Self::NotCertificates(path) => write!(
                 f,

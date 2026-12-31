@@ -43,7 +43,7 @@ pub(pkg) fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Dis
   each: fn(Array[Received]) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
 ) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E {
   if most == 0 {
-    panic("`most` is how many messages a batch can have: at least 1")
+    panic("`most`, which says how many messages a batch can have, has to be at least 1")
   }
 
   let work = handling.begin(group, topics, start, within, retry_for, set_aside)?

@@ -10,7 +10,7 @@ pub(pkg) type Marks = { separator: u32, of_field: String }
 pub(pkg) fn marks(separator: Char) -> Marks {
   let code = separator.code()
   if code >= 128 || code == 34 || code == 10 || code == 13 {
-    panic("a separator of CSV is one character such as `;` or a tab, and not ${separator.debug()}")
+    panic("the separator of CSV has to be one character, such as `;` or a tab, and not ${separator.debug()}")
   }
   Marks { separator: code, of_field: "\"${separator}" }
 }

@@ -48,7 +48,9 @@ pub fn shared(
   id: Option[String] = None,
   hash: Hash = Sha256,
 ) -> TokenKey does Fail[KeyError] {
-  if hash == Sha1 { panic("tokens are not signed with SHA-1") }
+  if hash == Sha1 {
+    panic("a token cannot be signed with SHA-1: use `Sha256`")
+  }
 
   let least = digest.length(hash)
   if secret.len() < least {
@@ -96,7 +98,7 @@ fn algorithm(kind: KeyKind, scheme: Option[Scheme]) -> (String, Scheme) {
   })
   match name_of(kind, scheme) {
     Some(name) => (name, scheme)
-    None => panic("tokens are not signed with `${scheme.debug()}` and a key of the kind `${kind.debug()}`")
+    None => panic("a token cannot be signed with `${scheme.debug()}` and a key of the kind `${kind.debug()}`")
   }
 }
 
@@ -175,7 +177,8 @@ pub(pkg) fn made(key: local TokenKey, bytes: local Array[u8]) -> Array[u8] does 
   match key.content {
     Shared(hash, secret) => digest.hmac(hash, secret, bytes)
     Signing(scheme, private) => private.sign(bytes, scheme: Some(scheme))
-    Checking(_, _) => panic("this key only checks tokens: sign with one of `TokenKey.signing`")
+    Checking(_, _) =>
+      panic("this key can only check tokens: make one with `TokenKey.signing` to sign them")
   }
 }
 

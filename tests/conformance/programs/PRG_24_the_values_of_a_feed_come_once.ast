@@ -42,7 +42,7 @@ test "a second loop through a feed of another service is no loop through nothing
     for _ in changes.values()? {}
     for _ in changes.values()? {}
   }?
-  assert(message.contains("it comes only once"))
+  assert(message.contains("it can be read only once"))
 }
 
 test "closing before the first value ends the feed" {

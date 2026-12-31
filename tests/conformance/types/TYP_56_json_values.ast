@@ -76,13 +76,13 @@ test "values are written without spaces, with the fields in their order" {
 }
 
 test "what is not JSON says where the problem is" {
-  assert(problem("") == "line 1, column 1: the text ends where a value has to be")
+  assert(problem("") == "line 1, column 1: the text ends, but a value is missing")
   assert(problem("[1, 2") == "line 1, column 6: expected `,` or `]`")
   assert(problem("{\"a\" 1}") == "line 1, column 6: expected `:` after the name of a field")
   assert(problem("{a: 1}") == "line 1, column 2: expected the name of a field in `\"`")
   assert(problem("nul") == "line 1, column 1: this is not a value. Did you mean `null`?")
   assert(problem("1 2") == "line 1, column 3: there is more text after the value")
-  assert(problem("01") == "line 1, column 1: a number has no `0` in front")
+  assert(problem("01") == "line 1, column 1: a number cannot start with `0` and another digit")
   assert(problem("\"a") == "line 1, column 3: the text ends inside of a string")
   assert(problem("\"\\x\"") == "line 1, column 2: this is not an escape")
   assert(problem("\"\\ud83d\"") == "line 1, column 2: half of a character, without its other half")

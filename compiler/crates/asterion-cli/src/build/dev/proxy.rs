@@ -259,7 +259,7 @@ impl Forwarded {
                 start.extend(bytes);
                 let Some(end) = start.windows(4).position(|window| window == b"\r\n\r\n") else {
                     return if start.len() > MAX_HEAD {
-                        let long = io::Error::other("the head of its answer is too long");
+                        let long = io::Error::other("the headers of its answer are too long");
                         Err(Stop::Server(long))
                     } else {
                         Ok(())

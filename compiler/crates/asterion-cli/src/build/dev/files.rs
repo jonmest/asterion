@@ -50,12 +50,18 @@ pub(crate) fn answer(request: &Request, folder: &Folder, api: Api) -> Answer {
         return Answer::Events;
     }
     let Some(parts) = parts(path) else {
-        return Answer::Response(status("403 Forbidden", "this path leaves the folder"));
+        return Answer::Response(status(
+            "403 Forbidden",
+            "this path is outside of the folder",
+        ));
     };
     if !is_read {
         return match api {
             Api::Given => Answer::Forward,
-            Api::None => Answer::Response(status("405 Method Not Allowed", "only files are here")),
+            Api::None => Answer::Response(status(
+                "405 Method Not Allowed",
+                "this server only sends files, so only `GET` and `HEAD` work",
+            )),
         };
     }
     let root = &folder.root;

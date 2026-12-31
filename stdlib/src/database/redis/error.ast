@@ -78,12 +78,12 @@ impl Display for RedisError {
   fn display(self) -> String {
     match self {
       NotConnected(message) => "no connection to Redis: ${message}"
-      ConnectionLost(message) => "nobody knows whether Redis did it: ${message}"
+      ConnectionLost(message) => "it is not known whether Redis did it: ${message}"
       TimedOut(message) => "Redis did not answer in time: ${message}"
       Rejected { code, message } => "Redis refused it: ${message} (${code})"
       Partly { done, code, message } =>
         "Redis did ${done} of the commands and refused another one: ${message} (${code})"
-      Unreadable(message) => "what Redis has cannot be read: ${message}"
+      Unreadable(message) => "a value in Redis cannot be read: ${message}"
       TooLarge { most_bytes } => "the replies of Redis have more than ${most_bytes} bytes"
       BadValue(message) => message
       Unhandled { entry, problem } => "the entry ${entry} of the stream was not handled: ${problem}"

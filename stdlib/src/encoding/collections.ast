@@ -15,7 +15,7 @@ impl[T: Shaped] Shaped for Option[T] { fn shape() -> Shape { Nullable(fn() T.sha
 /// The compiler refuses an `Option[T]` where it knows that `T` can be `null` itself (TYP-26). Code for any
 /// `T` finds out while it runs.
 let two_nulls: String =
-  "`null` stands for two values that differ here, as for `None` and `Some(None)`"
+  "`null` would mean two different values here, such as `None` and `Some(None)`"
 
 impl[T: Encode] Encode for Option[T] {
   fn encode(self) -> Value {
@@ -117,7 +117,7 @@ fn object_of[K: Encode, V: Encode](entries: Array[(K, V)]) -> Value {
       Text(name) | Moment(name) => name
       Number(number) => "${number}"
       Boolean(value) => "${value}"
-      other => panic("the key of a map is a text or a number outside, and not ${other.kind()}")
+      other => panic("the key of a map has to be written as a text or a number, and not as ${other.kind()}")
     }
     (name, value.encode())
   }))
@@ -181,7 +181,7 @@ fn entries[K: Decode + Ord, V: Decode](
 }
 
 fn same_key(name: String, first: String) -> DecodeError {
-  let same = wrong([name], "this is the same key as `${first}`")
+  let same = wrong([name], "this key is there twice: it is the same as `${first}`")
   DecodeError { mistakes: [{ ..same, in_name: true }] }
 }
 

@@ -84,7 +84,7 @@ fn audit_lists_a_foreign_dependency_that_is_not_allowed_and_then_fails() {
         "{stdout}"
     );
     let stderr = String::from_utf8(output.stderr).unwrap();
-    let wanted = "error[PKG-11]: `ui` uses `IO`, which its line does not allow";
+    let wanted = "error[PKG-11]: `ui` uses `IO`, which `allows` in `asterion.toml` does not list";
     assert!(stderr.contains(wanted), "{stderr}");
 }
 
@@ -131,7 +131,7 @@ fn a_dependency_for_tests_has_to_be_allowed_only_in_tests() {
     let tested = program::asterion(&["test", shop.to_str().unwrap()]);
     assert_eq!(tested.status.code(), Some(1));
     let errors = String::from_utf8(tested.stderr).unwrap();
-    let wanted = "`fake` uses `IO`, which its line does not allow";
+    let wanted = "`fake` uses `IO`, which `allows` in `asterion.toml` does not list";
     assert!(errors.contains(wanted), "{errors}");
     fs::write(
         shop.join("asterion.toml"),

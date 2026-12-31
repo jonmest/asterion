@@ -49,7 +49,7 @@ pub(pkg) fn depth(all: Tables, table: usize) -> usize {
   table_of(all, table).depth
 }
 
-pub(pkg) let too_deep: String = "lists and tables are more than ${deepest} deep"
+pub(pkg) let too_deep: String = "more than ${deepest} lists and tables are inside each other"
 
 fn table(made_by: MadeBy, at: usize, depth: usize) -> Table {
   Table { made_by, at, fields: Map.new(), last: None, before: None, depth }
@@ -129,7 +129,8 @@ pub(pkg) fn with_header(
   for part in name.take(last) {
     match found(all, table, part) {
       Some({ held: Inner(inner) | Several(inner), .. }) => table = inner
-      Some({ held: Single(_), .. }) => fail(at, "`${part}` is a value already, and no table")
+      Some({ held: Single(_), .. }) =>
+        fail(at, "`${part}` already has a value, so it cannot be a table")
       None => {
         let added = with_table(all, table, part, at, Way)?
         all = added.all
@@ -191,7 +192,7 @@ pub(pkg) fn with_value(
       Some({ held: Inner(inner), .. }) if table_of(all, inner).made_by == Points => table = inner
       Some(_) => fail(
         at,
-        "`${part}` is there already, and a name with a point cannot add to it",
+        "`${part}` is already complete, so a name with a dot cannot add to it",
       )
       None => {
         let added = with_table(all, table, part, at, Points)?

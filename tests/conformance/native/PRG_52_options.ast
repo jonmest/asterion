@@ -135,15 +135,16 @@ test "one clear message says what is wrong" {
       == "`--without` needs a value: if that is `-v`, write `--without=-v`",
   )
 
-  assert(problem(["--verbose=yes", "to"]) == "`--verbose` takes no value")
-  assert(problem(["-n1", "-n2", "to"]) == "`--at-once` is given 2 times, and takes one value")
+  assert(problem(["--verbose=yes", "to"]) == "`--verbose` cannot have a value")
+  assert(problem(["-n1", "-n2", "to"]) == "`--at-once` is given 2 times, but only once is allowed")
   assert(problem(["-nx", "to"]) == "`--at-once` cannot be `x`: this is not a number")
 
   assert(
-    problem(["--ask=no", "to"]) == "`--ask` cannot be `no`: it is one of `always` or `never-ask`",
+    problem(["--ask=no", "to"])
+      == "`--ask` cannot be `no`: it has to be one of `always` or `never-ask`",
   )
 
-  let whole = "`<folder>` is missing\n`copy --help` shows what can be given"
+  let whole = "`<folder>` is missing\n`copy --help` lists the options"
   assert(read([]) == Err(Wrong(whole)))
 }
 
@@ -156,7 +157,7 @@ test "variables come after arguments and before defaults" {
   let wrong: Result[Options, Stop] =
     args.parse(program(), ["to"], variables: [("COPY_AT_ONCE", "many")])
   let expected = "`COPY_AT_ONCE` cannot be `many`: this is not a number"
-  assert(wrong == Err(Wrong("${expected}\n`copy --help` shows what can be given")))
+  assert(wrong == Err(Wrong("${expected}\n`copy --help` lists the options")))
 }
 
 test "the help is made from the comments and the program" {
@@ -215,7 +216,7 @@ test "a record in a record adds its fields, and a type can read itself" {
   assert(args.parse(program, ["-h", "a", "--name", "b"]) == Ok(expected))
 
   let problem = "`--port` cannot be `0`: a port is a number from 1 to 65535"
-  let help = "`server --help` shows what can be given"
+  let help = "`server --help` lists the options"
   assert(read(["--port", "0", "--host", "a"]) == Err(Wrong("${problem}\n${help}")))
 }
 
@@ -240,7 +241,7 @@ test "a mistake in the description is a panic whatever the arguments are" {
     let read: Result[Server, Stop] = args.parse(program, [])
     read
   })
-  assert(group == "${start}`.at` holds options of its own: say it for one of them")
+  assert(group == "${start}`.at` has options of its own: describe one of them instead")
 
   let nested = assert_panics(fn() {
     let read: Result[Nested, Stop] = args.parse(Program.new("a"), [])
@@ -249,7 +250,7 @@ test "a mistake in the description is a panic whatever the arguments are" {
 
   assert(
     nested
-      == "the options of `a` are described wrongly: `deep`: an `Option` holds what is given once",
+      == "the options of `a` are described wrongly: `deep`: an `Option` can contain only a type whose value is given once",
   )
 }
 
@@ -276,7 +277,7 @@ fn started(arguments: Array[String]) -> (Bool, String, String) {
 test "`run` writes help to the output, and what is wrong to the standard error" {
   assert(started(["to"]) == (true, "to\n", ""))
   assert(started(["--version"]) == (true, "copy 1.2\n", ""))
-  let wrong = "error: `<folder>` is missing\n`copy --help` shows what can be given\n"
+  let wrong = "error: `<folder>` is missing\n`copy --help` lists the options\n"
   assert(started([]) == (true, "", wrong))
 }
 

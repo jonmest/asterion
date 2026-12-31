@@ -136,7 +136,7 @@ impl Zstd {
         if length != 0 && length != self.count {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "the length at the start does not fit the bytes",
+                "the length at the start is not the number of bytes that came",
             ));
         }
         let given = self.decoder.get_checksum_from_data();
@@ -144,7 +144,7 @@ impl Zstd {
         if given.is_some() && given != right {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "the check at the end does not fit the bytes",
+                "the checksum at the end is wrong, so the bytes were changed",
             ));
         }
         Ok(())
@@ -262,11 +262,11 @@ fn invalid(error: &FrameDecoderError) -> io::Error {
     let invalid = |text: String| io::Error::new(io::ErrorKind::InvalidData, text);
     if let FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::BadMagicNumber(_)) = error
     {
-        return invalid("they do not begin as zstd does".to_owned());
+        return invalid("they do not start as zstd always does".to_owned());
     }
     if let FrameDecoderError::WindowSizeTooBig { requested, max } = error {
         return invalid(format!(
-            "they need a window of {requested} bytes, and {max} are the most"
+            "they need a window of {requested} bytes, but at most {max} are allowed"
         ));
     }
     if let FrameDecoderError::DictNotProvided { .. } = error {

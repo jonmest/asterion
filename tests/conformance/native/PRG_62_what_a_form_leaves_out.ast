@@ -70,5 +70,5 @@ test "the content of a part is there until the next part is asked for" {
       "${part("name=\"a\"", "1")}${part("name=\"b\"", "2")}--b--\r\n",
     )
   }
-  assert(late.contains("the content of `a` is read after the next part was asked for"))
+  assert(late.contains("the content of `a` has to be read before the next part"))
 }
