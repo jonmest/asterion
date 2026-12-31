@@ -24,36 +24,29 @@ use asterion_mir::{
 
 use crate::check::Reporter;
 use crate::mistake::{Place, Rule, What};
+use crate::numbers::Numbers;
 
 /// The effects whose handlers the code of each function reads from its own closure, by the field.
 #[derive(Debug, Default)]
 pub(crate) struct Kept(Vec<BTreeMap<u32, EffectId>>);
 
 impl Kept {
-    pub(crate) fn of(program: &Program) -> Self {
-        Self(program.functions.iter().map(read_from_closure).collect())
+    pub(crate) fn of(program: &Program, numbers: &Numbers<'_>) -> Self {
+        let functions = (0..).map(FunctionId).zip(&program.functions);
+        let functions = functions.map(|(id, _)| {
+            let read = numbers.read_of_closure(id).iter();
+            let handlers = read.filter_map(|read| match held_by(read.code, read.local) {
+                Holds::Handler(effect) => Some((read.number, effect)),
+                Holds::Value | Holds::Cell | Holds::Member(_) => None,
+            });
+            handlers.collect()
+        });
+        Self(functions.collect())
     }
 
     fn of_function(&self, FunctionId(function): FunctionId) -> Option<&BTreeMap<u32, EffectId>> {
         self.0.get(usize::try_from(function).ok()?)
     }
-}
-
-fn read_from_closure(function: &Function) -> BTreeMap<u32, EffectId> {
-    let mut found = BTreeMap::new();
-    let mut left = vec![&function.body];
-    while let Some(Block(statements)) = left.pop() {
-        for statement in statements {
-            if let Statement::Let(local, Value::Field(object, field)) = statement
-                && function.parameters.first() == Some(object)
-                && let Holds::Handler(effect) = held_by(function, *local)
-            {
-                found.insert(*field, effect);
-            }
-            left.extend(blocks::inner_blocks(statement));
-        }
-    }
-    found
 }
 
 fn held_by(function: &Function, LocalId(local): LocalId) -> Holds {

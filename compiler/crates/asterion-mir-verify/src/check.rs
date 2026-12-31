@@ -30,9 +30,9 @@ const TOGETHER: usize = 32;
 pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
     let ends = Ends::of(program);
     let panics = ends::panics(program);
-    let captured = Captured::of(program);
-    let kept = Kept::of(program);
     let numbers = Numbers::of(program, &ends);
+    let captured = Captured::of(program, &numbers);
+    let kept = Kept::of(program, &numbers);
     let unchecked = match (stage, panics) {
         (Stage::Counted, Panics::EndCatch | Panics::EndRequest) => Unchecked::Mistake,
         (Stage::Lowered, _) | (Stage::Counted, Panics::EndProgram) => Unchecked::Allowed,

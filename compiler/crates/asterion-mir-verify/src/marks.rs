@@ -12,15 +12,24 @@ use asterion_mir::{Block, Function, FunctionId, Holds, LocalId, Program, Stateme
 
 use crate::check::Reporter;
 use crate::mistake::{Place, What};
+use crate::numbers::Numbers;
 
 /// The fields of the closure of each function that its code reads, with what the locals that get one hold.
 #[derive(Debug, Default)]
 pub(crate) struct Captured(Vec<BTreeMap<u32, Vec<Holds>>>);
 
 impl Captured {
-    pub(crate) fn of(program: &Program) -> Self {
-        let functions = program.functions.iter();
-        Self(functions.map(read_from_closure).collect())
+    pub(crate) fn of(program: &Program, numbers: &Numbers<'_>) -> Self {
+        let functions = (0..).map(FunctionId).zip(&program.functions);
+        let functions = functions.map(|(id, _)| {
+            let mut found: BTreeMap<u32, Vec<Holds>> = BTreeMap::new();
+            for read in numbers.read_of_closure(id) {
+                let marks = found.entry(read.number).or_default();
+                marks.push(held_by(read.code, read.local));
+            }
+            found
+        });
+        Self(functions.collect())
     }
 
     /// Whether the code of a function reads a field in a way that does not fit.
@@ -30,23 +39,6 @@ impl Captured {
         let read = fields.and_then(|fields| fields.get(&field));
         read.is_some_and(|marks| marks.iter().any(|other| *other != holds))
     }
-}
-
-fn read_from_closure(function: &Function) -> BTreeMap<u32, Vec<Holds>> {
-    let mut found: BTreeMap<u32, Vec<Holds>> = BTreeMap::new();
-    let mut left = vec![&function.body];
-    while let Some(Block(statements)) = left.pop() {
-        for statement in statements {
-            if let Statement::Let(local, Value::Field(object, field)) = statement
-                && function.parameters.first() == Some(object)
-            {
-                let marks = found.entry(*field).or_default();
-                marks.push(held_by(function, *local));
-            }
-            left.extend(blocks::inner_blocks(statement));
-        }
-    }
-    found
 }
 
 /// Whether a local holds a cell. What else it says about its value is for `handlers.rs`.
