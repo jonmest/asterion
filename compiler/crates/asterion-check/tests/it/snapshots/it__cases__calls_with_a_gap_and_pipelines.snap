@@ -25,7 +25,7 @@ fn c() -> i32 { 3 |> (fn(a, b) a + b) }
 fn d() -> String { "a" |> (fn(text) text + 1) }
 fn e() -> i32 { "a" |> add(_, 1) }
 fn f() -> i32 { 1 |> add("a", _) }
-=> main:2 error[GRM-21] `2`: a function stands after `|>`: a name, a call with `_` for the value, or code in parentheses, as in `x |> f`, `x |> f(_, y)`, or `x |> (fn(n) n + 1)`
+=> main:2 error[GRM-21] `2`: write a function after `|>`: a name, a call with `_` for the value, or code in parentheses, as in `x |> f`, `x |> f(_, y)`, or `x |> (fn(n) n + 1)`
 => main:3 error[EXP-08] `first`: this is `i32`, not a function
 => main:4 error[EXP-08] `3 |> (fn(a, b) a + b)`: this function needs 2 arguments, but gets 1
 => main:5 error[TYP-23] `text + 1`: it is not possible to calculate with values of type `String` (hint: to join text, write `"${a}${b}"`)

@@ -383,8 +383,8 @@ fn a_record_that_takes_over_fields_and_an_impl_without_a_trait_have_one_message(
         ),
         (
             "type Point = { x: i32 }\n\nimpl Point { fn sum(self) -> i32 { self.x } }",
-            "`impl` is for a trait, as in `impl Display for Point`; a function of `Point` stands \
-             beside the type, as in `fn show(value: Point) -> String`, and is called as \
+            "`impl` is for a trait, as in `impl Display for Point`; to add a function to `Point`, \
+             write it without `impl`, as in `fn show(value: Point) -> String`, and call it with \
              `value.show()`: ",
         ),
     ]);
@@ -396,20 +396,20 @@ fn an_impl_of_a_type_with_parameters_and_a_bound_of_an_associated_type_have_one_
     compare(&[
         (
             "type Box[T] = { item: T }\n\nimpl[T] Box[T] {\n  fn get(self) -> T { self.item }\n}",
-            "`impl` is for a trait, as in `impl[T] Display for Box[T]`; a function of `Box` stands \
-             beside the type, as in `fn show[T](value: Box[T]) -> String`, and is called as \
-             `value.show()`: ",
+            "`impl` is for a trait, as in `impl[T] Display for Box[T]`; to add a function to \
+             `Box`, write it without `impl`, as in `fn show[T](value: Box[T]) -> String`, and call \
+             it with `value.show()`: ",
         ),
         (
             "type Pair[A, B] = { a: A, b: B }\n\nimpl Pair[i32, B] { fn sum(self) -> i32 { 1 } }",
-            "`impl` is for a trait, as in `impl[B] Display for Pair[i32, B]`; a function of `Pair` \
-             stands beside the type, as in `fn show[B](value: Pair[i32, B]) -> String`, and is \
-             called as `value.show()`: ",
+            "`impl` is for a trait, as in `impl[B] Display for Pair[i32, B]`; to add a function to \
+             `Pair`, write it without `impl`, as in `fn show[B](value: Pair[i32, B]) -> String`, \
+             and call it with `value.show()`: ",
         ),
         (
             "trait Graph {\n  type Node: Eq + Ord\n  fn next(self) -> Self.Node\n}",
-            "a type that a trait declares has no bound; a function that needs one gives the type a \
-             name, as in `fn f[T: Ord, A: Trait[Node = T]](a: A)`: ",
+            "`type Node` in a trait cannot say which traits it needs; write that at the function \
+             that needs them, as in `fn f[T: Ord, A: Trait[Node = T]](a: A)`: ",
         ),
     ]);
 }
@@ -438,7 +438,7 @@ fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {
 fn a_tag_with_its_module_says_how_a_tag_is_written() {
     compare(&[(
         "import std/text/regex\n\nfn f() -> Bool { regex.regex\"a+\".is_match(\"a\") }",
-        "a tag stands alone before its text: import it by its name, with `(regex)` after the \
+        "a tag is written without its module: import it by its name, with `(regex)` after the \
          module, and write `regex\"...\"`: ",
     )]);
 }

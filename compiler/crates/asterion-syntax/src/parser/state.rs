@@ -445,7 +445,10 @@ impl Parser<'_> {
         if self.nesting == MAX_NESTING {
             self.error(
                 SpecRule::ARC_20,
-                format!("code is nested more than {MAX_NESTING} levels deep"),
+                format!(
+                    "code is nested more than {MAX_NESTING} levels deep; move the inner part into \
+                     a function of its own"
+                ),
             );
             let rest = self.start();
             while !self.at_end() {

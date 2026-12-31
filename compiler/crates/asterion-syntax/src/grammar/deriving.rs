@@ -112,8 +112,8 @@ fn function_and_settings(p: &mut Parser<'_>, trait_name: &str) -> bool {
             p.error(
                 SpecRule::TYP_39,
                 format!(
-                    "a text after `{trait_name}` has a name before it, as in `{trait_name}(tag: \
-                     \"type\")` or `{trait_name}(names: \"camelCase\")`"
+                    "a text in `{trait_name}(...)` needs a name before it, as in \
+                     `{trait_name}(tag: \"type\")` or `{trait_name}(names: \"camelCase\")`"
                 ),
             );
             p.skip_until(ENDS);
@@ -156,7 +156,8 @@ fn setting(p: &mut Parser<'_>, seen: &mut Vec<Setting>) -> bool {
     let Some(found) = found else {
         let [tag, names, unknown] = Setting::ALL.map(Setting::example);
         let message = format!(
-            "`{}` means nothing here; a trait can have `{tag}`, `{names}`, and `{unknown}`",
+            "there is no setting `{}`; the settings of a trait are `{tag}`, `{names}`, and \
+             `{unknown}`",
             p.current_text()
         );
         p.error(SpecRule::TYP_39, message);
@@ -164,7 +165,7 @@ fn setting(p: &mut Parser<'_>, seen: &mut Vec<Setting>) -> bool {
         return false;
     };
     if seen.contains(&found) {
-        let message = format!("`{}` is there twice", found.label());
+        let message = format!("`{}` is given twice; leave one out", found.label());
         p.error(SpecRule::TYP_39, message);
         p.skip_until(ENDS);
         return false;
@@ -186,9 +187,9 @@ fn value(p: &mut Parser<'_>, of: Setting) {
     match of {
         Setting::Names | Setting::Tag if is_word => {
             let what = if of == Setting::Tag {
-                "the name of the field"
+                "the value of `tag`"
             } else {
-                "how names are written"
+                "the value of `names`"
             };
             let message = format!("{what} is a text in quotes, as in `{example}`");
             p.error(of.rule(), message);
@@ -200,8 +201,8 @@ fn value(p: &mut Parser<'_>, of: Setting) {
             p.error(
                 of.rule(),
                 format!(
-                    "a name that the type does not have is a mistake, or it is ignored: \
-                     `{example}`"
+                    "the only value of `unknown` is `Ignored`, as in `{example}`; without it, a \
+                     name that the type does not have is an error"
                 ),
             );
             p.skip_token();
@@ -209,7 +210,7 @@ fn value(p: &mut Parser<'_>, of: Setting) {
         Setting::Unknown => {
             p.error(
                 of.rule(),
-                format!("after `unknown:` stands the word `Ignored`, as in `{example}`"),
+                format!("write `Ignored` after `unknown:`, as in `{example}`"),
             );
             if is_text {
                 let text = p.start();

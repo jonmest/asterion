@@ -222,7 +222,7 @@ fn a_declaration_in_a_function_is_one_mistake() {
     let code = "fn outer() -> i32 {\n  fn inner(a: i32) -> i32 { if a == 0 { 1 } else { inner(a - 1) } }\n  \
                 inner(1)\n}\n";
     assert_eq!(found_in_file(code), [format!("2:3 GRM-21 {recursive}")]);
-    let outside = "goes outside of functions";
+    let outside = "cannot be inside a function: move it out of the function";
     for word in [
         "type A = i32",
         "pub fn b() -> Unit { }",
