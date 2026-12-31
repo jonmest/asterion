@@ -97,7 +97,8 @@ fn a_package_says_where_its_proto_files_are() {
     );
     manifest("folders = [\"own\"]");
     let (_, errors) = run(&[]);
-    let missing = "error[PRG-74]: order.proto:3: there is no file `shop/v1/tea.proto` to import\n";
+    let missing = "error[PRG-74]: order.proto:3: this imports the file `shop/v1/tea.proto`, which \
+                   does not exist\n";
     assert_eq!(errors, missing);
     manifest("folders = [\"gone\"]");
     assert!(run(&[]).1.contains("there is no `gone`"));
