@@ -1,4 +1,4 @@
-import std/encoding (DecodeError)
+import std/encoding (Codec, Decode, DecodeError, Encode)
 import std/encoding/json
 
 type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)

@@ -68,6 +68,14 @@ impl Checker<'_, '_> {
             return Some(Err(self.poison(error)));
         }
         let text = self.text(name);
+        // [MOD-32] The function that is meant has another name here, so none of the traits is.
+        let own = self.other_names(ty, &text);
+        if let Some(own) = asterion_resolve::called(&text, &own) {
+            let message = format!("`{}` has no function `{text}`", self.writer().text(ty));
+            let report = Report::new(rule_of(form), self.place(node), message);
+            let error = self.report(report.note(own));
+            return Some(Err(self.poison(error)));
+        }
         let traits: Vec<_> = found
             .iter()
             .map(|of| format!("`{}`", self.text(of.name)))
@@ -89,13 +97,7 @@ impl Checker<'_, '_> {
         );
         let report = Report::new(rule_of(form), self.place(node), message);
         let advice = format!("say which one is meant, as in {}", calls.join(" or "));
-        let report = report.note(advice);
-        // [MOD-32]
-        let own = self.other_names(ty, &text);
-        let error = self.report(match asterion_resolve::called(&text, &own) {
-            Some(own) => report.note(own),
-            None => report,
-        });
+        let error = self.report(report.note(advice));
         Some(Err(self.poison(error)))
     }
 

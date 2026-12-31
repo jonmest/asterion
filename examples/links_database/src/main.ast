@@ -1,6 +1,7 @@
 /// A web service that keeps short links in DynamoDB. `README.md` says how to run it.
 
 import std/cloud/aws
+import std/encoding (Decode)
 import std/net/http (HttpError, Refusal, Request, Response, Route)
 import std/net/urls
 import std/observe/log

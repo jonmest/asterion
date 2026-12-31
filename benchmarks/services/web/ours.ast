@@ -2,8 +2,9 @@
 /// row of a table, many rows, a page, and rows that are changed. It is started with its port, and
 /// `DATABASE_URL` says where its Postgres is.
 
-import std/database (Database, DatabaseError, sql)
+import std/database (Database, DatabaseError, FromRow, sql)
 import std/database/postgres
+import std/encoding (Encode)
 import std/net/http (Refusal, Request, Response, Route)
 import std/observe/log
 import std/system/env (Env)

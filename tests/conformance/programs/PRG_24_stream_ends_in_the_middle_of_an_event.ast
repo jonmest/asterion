@@ -2,6 +2,7 @@
 // the end of the stream.
 
 import std/async
+import std/encoding (Codec)
 import std/net/http (Header, Response)
 import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling

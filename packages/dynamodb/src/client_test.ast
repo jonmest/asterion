@@ -2,6 +2,7 @@
 
 import std/async (Async)
 import std/cloud/aws (Credentials)
+import std/encoding (Codec)
 import std/net/http (HttpError, HttpProblem, Request)
 import std/system/random (Random)
 import std/testing (every_case, one_of)

@@ -1,7 +1,7 @@
 //! A file of CSV with mistakes, whose other rows are still read.
 
 import std/core/stream (Stream)
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/csv
 
 type Visit = { page: String, seconds: i32 } deriving (Eq, Debug, Codec)

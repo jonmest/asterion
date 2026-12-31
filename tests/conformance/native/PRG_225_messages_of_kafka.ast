@@ -1,4 +1,4 @@
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/net/kafka (KafkaHeader, KafkaPlace, Message, Received)
 import std/time (Time)
 

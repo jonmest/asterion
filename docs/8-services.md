@@ -36,6 +36,7 @@ A status from 400 on is a failure, and `error.status()` says which one it is. So
 A **client** is for asking one service many times. It keeps the address, the headers, and the limits:
 
 ```ml
+import std/encoding (Codec)
 import std/net/http (Client, Http, HttpError)
 import std/net/urls
 
@@ -56,8 +57,9 @@ fn rename(id: String, title: String) -> Book does Http, Fail[HttpError] {
 A service that is asked over a network does not always answer. `async.retry` runs a block again if that helps:
 
 <!-- with
-import std/net/http (Client, Http, HttpError)
 import std/async (Async)
+import std/encoding (Codec)
+import std/net/http (Client, Http, HttpError)
 type Book = { id: u32, title: String } deriving (Codec)
 -->
 ```ml
@@ -92,8 +94,8 @@ A failure of your own needs one line, which says that another try does not help,
 
 <!-- with
 import std/async (Async)
-import std/time (Clock)
 import std/net/http (Refusal, Request, Response)
+import std/time (Clock)
 -->
 ```ml
 import std/async/rate (Rate)
@@ -112,8 +114,9 @@ The program makes `logins` once where it starts, with `Rate.new(most: 5, each: D
 
 <!-- with
 import std/async (Async)
-import std/time (Clock, Duration)
+import std/encoding (Codec)
 import std/net/http (Client, Http, HttpError)
+import std/time (Clock, Duration)
 type Book = { id: u32, title: String } deriving (Codec)
 -->
 ```ml
@@ -139,6 +142,7 @@ The type of the cache names what can go wrong. A failure is not kept, so the nex
 A web server is an array of **routes**. Each says which requests a function answers. `http.serve` runs that function in a task of its own, so a slow request does not hold up the others:
 
 ```ml
+import std/encoding (Codec)
 import std/net/http (Refusal, Request, Response, Route)
 
 type Order = { id: u32, item: String } deriving (Eq, Debug, Codec)
@@ -453,7 +457,7 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 `std/database` asks a database in SQL. Code has the effect `Database`, and `main` decides which one it is. `sqlite.database` takes a file, so there is no server to run. A small service needs nothing else:
 
 ```ml
-import std/database (Database, DatabaseError, Migration, sql)
+import std/database (Database, DatabaseError, FromRow, Migration, sql)
 import std/database/sqlite
 
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
@@ -497,7 +501,7 @@ test "an order moves to somebody else" {
 - `type Status = Open | InProgress deriving (ToSql(names: "snake_case"), FromColumn(names: "snake_case"))` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL. A page can use such a type too, so write it once, in a package for both targets.
 
 ```ml
-import std/database (Database, DatabaseError, sql)
+import std/database (Database, DatabaseError, FromRow, sql)
 
 type Sale = { item: String, cents: i64 } deriving (FromRow)
 
@@ -532,6 +536,7 @@ A test asks a real server with `with postgres.in_test(tables())`, which gives it
 ```ml
 import std/database/redis (Redis, RedisError, cmd)
 import std/database/redis/sorted_sets
+import std/encoding (Codec)
 import std/system/env (Env)
 import std/time (Duration)
 
@@ -567,9 +572,10 @@ fn main() {
 
 ```ml
 import std/async (Async)
-import std/time (Clock)
 import std/database/redis (Redis, RedisError)
 import std/database/redis/streams
+import std/encoding (Codec)
+import std/time (Clock)
 
 type Letter = { to: String, text: String } deriving (Codec)
 
@@ -706,10 +712,10 @@ If somebody changed the file or cut its end off, `restore` fails, and the old `o
 `std/web/sessions` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
 
 ```ml
-import std/time (Clock)
 import std/crypto (Key)
 import std/net/http (Request, Response, Route)
 import std/system/random (Random)
+import std/time (Clock)
 import std/web/sessions (Session, SessionSettings)
 
 fn me(_request: Request) -> Response does Session[Unit] {
@@ -752,10 +758,10 @@ The route of a form begins with `sessions.check_form(request)?`, and the page ha
 
 ```ml
 import std/core/secret (Secret)
-import std/time (Clock)
 import std/crypto (Key)
 import std/net/http (Route)
 import std/system/random (Random)
+import std/time (Clock)
 import std/web/oauth (App, OAuth, Provider)
 import std/web/oauth/sign_in (SignIn)
 import std/web/sessions (Session)
@@ -812,9 +818,9 @@ What a provider gave for a person is `found.tokens`. `tokens.renewed(app)?` give
 `std/crypto/jwt` makes and checks signed tokens (JWT) without a provider:
 
 ```ml
-import std/time (Clock, Duration)
 import std/crypto/jwt (Claims, TokenError, TokenKey)
 import std/system/random (Random)
+import std/time (Clock, Duration)
 
 fn made(name: String, key: TokenKey) -> String does Clock, Random {
   jwt.sign(Claims.new(name, "board", Duration.minutes(10)), key)
@@ -910,9 +916,9 @@ All entries of its code have the trace and the number of the request, which is i
 `std/observe/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them, as at an address that only this machine can reach:
 
 ```ml
-import std/time (Duration)
 import std/net/http (Request, Response)
 import std/observe/inspect (Inspect, InspectError)
+import std/time (Duration)
 
 fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
   match request.path() {
@@ -931,6 +937,7 @@ fn file(bytes: Array[u8]) -> Response {
 Kafka keeps messages in topics, and other programs read them later. `std/net/kafka` sends them:
 
 ```ml
+import std/encoding (Codec)
 import std/net/kafka (Kafka, KafkaError)
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
@@ -947,6 +954,7 @@ This program reads them, and writes a bill for each into a database:
 ```ml
 import std/database (sql)
 import std/database/postgres
+import std/encoding (Codec)
 import std/net/kafka
 import std/observe/log
 import std/system/env (Env)
@@ -981,7 +989,7 @@ A test needs no server. Every topic has three partitions there, and `twice` give
 
 ```ml
 import std/async (Async)
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/net/kafka (Kafka, KafkaError)
 import std/observe/log
 
@@ -1093,10 +1101,11 @@ pub fn parcels[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, A
 A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpStream`. A form with files, for example, needs one line, and a route that is `streamed`:
 
 ```ml
-import std/system/files (FileError, Files)
-import std/system/random (Random)
+import std/encoding (Decode)
 import std/net/http (HttpStream, Refusal, Request, Response, Route)
 import std/net/http/upload (SavedForm)
+import std/system/files (FileError, Files)
+import std/system/random (Random)
 
 type About = { album: String } deriving (Decode)
 
@@ -1131,7 +1140,8 @@ An answer can be packed while it goes out, such as a zip file with the rows of a
 
 ```ml
 import std/core/stream (Writer)
-import std/database (Database, DatabaseError, sql)
+import std/database (Database, DatabaseError, FromRow, sql)
+import std/encoding (Encode)
 import std/encoding/csv
 import std/net/http (HttpStream, Request, Response)
 import std/system/zip (ZipError)

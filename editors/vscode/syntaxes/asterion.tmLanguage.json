@@ -10,7 +10,6 @@
     { "include": "#declarations" },
     { "include": "#keywords" },
     { "include": "#types" },
-    { "include": "#holes" },
     { "include": "#named-fields" },
     { "include": "#functions" },
     { "include": "#operators" },
@@ -340,14 +339,6 @@
         {
           "name": "entity.name.type.asterion",
           "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
-        }
-      ]
-    },
-    "holes": {
-      "patterns": [
-        {
-          "name": "variable.other.hole.asterion",
-          "match": "\\?[a-z_][a-zA-Z0-9_]*"
         }
       ]
     },

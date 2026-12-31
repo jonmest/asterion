@@ -1,6 +1,6 @@
 //! A mistake says its line, its column, and its path, in the same way in every format.
 
-import std/encoding (Decode, DecodeError, Value)
+import std/encoding (Codec, Decode, DecodeError, Value)
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml

@@ -18,7 +18,7 @@ import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 /// `deriving (FromColumn(check))` for an opaque type around another.
 ///
 /// ```ml
-/// import std/database (DatabaseError, sql)
+/// import std/database (DatabaseError, FromColumn, ToSql, sql)
 /// import std/database/driver
 ///
 /// type Size = | Small | Large deriving (Eq, Debug, ToSql, FromColumn)

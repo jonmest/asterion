@@ -1,6 +1,7 @@
 // The same program as `PRG_23_calls_as_values.ast`, with what carries the calls written by
 // `deriving (Remote)`.
 
+import std/encoding (Codec)
 import std/net/http (HttpError, Request, Response)
 import std/net/remote (Api, Problem)
 import std/net/remote/calling

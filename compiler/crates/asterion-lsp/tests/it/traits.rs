@@ -74,14 +74,15 @@ fn a_name_for_several_traits_is_shown_and_found_where_it_is_used() {
 
 // [PKG-24], [TYP-39]
 #[test]
-fn codec_leads_into_the_library_with_and_without_an_import() {
-    let text = "type A = { b: u8 } deriving (Eq, Codec(names: \"camelCase\"), Decode)\n";
+fn codec_leads_into_the_library() {
+    let text = "import std/encoding (Codec, Decode)\n\
+                type A = { b: u8 } deriving (Eq, Codec(names: \"camelCase\"), Decode)\n";
     let messages = [
         memory::initialize(&[]),
         memory::open("src/main.ast", text),
-        memory::at(1, "textDocument/hover", "src/main.ast", 0, 35),
-        memory::at(2, "textDocument/definition", "src/main.ast", 0, 35),
-        memory::at(3, "textDocument/hover", "src/main.ast", 0, 62),
+        memory::at(1, "textDocument/hover", "src/main.ast", 1, 35),
+        memory::at(2, "textDocument/definition", "src/main.ast", 1, 35),
+        memory::at(3, "textDocument/hover", "src/main.ast", 1, 62),
     ];
     let mut package = Memory::new(&[("src/main.ast", text)]);
     let (found, _) = memory::session(&mut package, &messages);
@@ -161,19 +162,19 @@ fn offered(text: &str) -> Vec<(String, bool)> {
 
 // [PKG-24], [TYP-39]
 #[test]
-fn completion_offers_codec_as_a_bound_and_after_deriving() {
+fn completion_offers_codec_with_its_import_as_a_bound_and_after_deriving() {
     let codec = |needs_import| ("Codec".to_owned(), needs_import);
-    let bound = offered("fn main() -> Unit {}\n\nfn f[T: Cod");
-    assert!(bound.contains(&codec(true)), "{bound:?}");
     for text in [
+        "fn f[T: Cod",
         "type A = { b: u8 } deriving (Cod",
-        "type A = { b: u8 }\n  deriving (Eq, Codec(names: \"camelCase\"), Cod",
+        "type A = { b: u8 }\n  deriving (Eq, Debug, Cod",
     ] {
-        let derived = offered(&format!("fn main() -> Unit {{}}\n\n{text}"));
-        assert!(derived.contains(&codec(false)), "{text}: {derived:?}");
-        assert!(!derived.contains(&codec(true)), "{text}: {derived:?}");
-        let encode = ("Encode".to_owned(), false);
-        assert!(derived.contains(&encode), "{text}: {derived:?}");
+        let found = offered(&format!("fn main() -> Unit {{}}\n\n{text}"));
+        assert!(found.contains(&codec(true)), "{text}: {found:?}");
+        let imported = format!("import std/encoding (Codec)\n\nfn main() -> Unit {{}}\n\n{text}");
+        let found = offered(&imported);
+        assert!(found.contains(&codec(false)), "{text}: {found:?}");
+        assert!(!found.contains(&codec(true)), "{text}: {found:?}");
     }
 }
 
@@ -205,15 +206,15 @@ fn completion_offers_what_a_trait_after_deriving_has_to_know() {
 // [TYP-102], [TYP-103], [TYP-67]
 #[test]
 fn a_word_after_a_derived_trait_shows_what_it_means() {
-    let text =
-        "type A = B | C deriving (Codec(tag: \"kind\", names: \"camelCase\", unknown: Ignored))\n";
+    let text = "import std/encoding (Codec)\ntype A = B | C \
+                deriving (Codec(tag: \"kind\", names: \"camelCase\", unknown: Ignored))\n";
     let messages = [
         memory::initialize(&[]),
         memory::open("src/main.ast", text),
-        memory::at(1, "textDocument/hover", "src/main.ast", 0, 32),
-        memory::at(2, "textDocument/hover", "src/main.ast", 0, 46),
-        memory::at(3, "textDocument/hover", "src/main.ast", 0, 66),
-        memory::at(4, "textDocument/hover", "src/main.ast", 0, 77),
+        memory::at(1, "textDocument/hover", "src/main.ast", 1, 32),
+        memory::at(2, "textDocument/hover", "src/main.ast", 1, 46),
+        memory::at(3, "textDocument/hover", "src/main.ast", 1, 66),
+        memory::at(4, "textDocument/hover", "src/main.ast", 1, 77),
     ];
     let mut package = Memory::new(&[("src/main.ast", text)]);
     let (found, _) = memory::session(&mut package, &messages);

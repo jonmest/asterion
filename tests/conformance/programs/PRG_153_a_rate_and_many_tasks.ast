@@ -3,7 +3,7 @@
 
 import std/async (Async)
 import std/async/rate (Rate)
-import std/testing (any, array_of, one_of, random_cases)
+import std/testing (Arbitrary, any, array_of, one_of, random_cases)
 import std/time (Clock, Duration)
 
 type Step =

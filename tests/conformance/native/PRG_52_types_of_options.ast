@@ -2,7 +2,7 @@
 
 import std/core/decimal (Decimal)
 import std/core/secret (Secret)
-import std/system/args (Program, Stop)
+import std/system/args (Arguments, Program, Stop)
 import std/system/uuid (Uuid)
 import std/testing (assert_panics)
 import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, date, duration)

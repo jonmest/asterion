@@ -1,6 +1,7 @@
 // `answer` takes a request body of at most 1 MiB and refuses a larger one with status 413 before
 // it is decoded; `most_bytes` changes the limit for one API. [PRG-21].
 
+import std/encoding (Codec)
 import std/net/http (Request, Response)
 import std/net/remote (Api, CallProblem)
 import std/net/remote/calling (Answer)

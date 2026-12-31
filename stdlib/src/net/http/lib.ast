@@ -1,6 +1,7 @@
 /// HTTP: services that answer requests, and requests to other services.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/net/http (Refusal, Request, Response, Route)
 /// import std/observe/log
 ///

@@ -36,6 +36,7 @@ type Handled =
 
 /// Servers that answer requests. Its operations are for a handler, and can change:
 /// call `http.serve`.
+/// handlers: HttpServer
 pub(pkg) effect HttpServer {
   /// Starts to take requests at `address`. Port 0 lets the system choose.
   fn listen_at(address: String, settings: HttpSettings) -> HttpOpen does Fail[HttpError]
@@ -75,6 +76,7 @@ pub(pkg) fn asked_in_vain(tls: Option[Tls], clients: ClientCertificates) -> Opti
 }
 
 /// For a handler of `HttpServer`: how a server listens. Lengths of time are in milliseconds.
+/// handlers: HttpServer
 pub(pkg) opaque type HttpSettings = {
   most: usize,
   idle: u64,

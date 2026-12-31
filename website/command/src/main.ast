@@ -1,4 +1,4 @@
-import std/system/args (Program)
+import std/system/args (Arguments, Program)
 
 /// Puts books on a shelf.
 type Options = {

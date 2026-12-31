@@ -84,7 +84,7 @@ fn seven(x: Option[i32]) -> String { x.show() }
 => main:5 error[EXP-39] `user.show()`: `User` has no function `show` (`User` does not implement `Show`: to add it, write `impl Show for User`) [line 1: `Show` has this function]
 => main:6 error[EXP-39] `user.debug()`: `User` has no function `debug` (`User` does not implement `Debug`: add `deriving (Debug)` to its declaration) [line 57: `Debug` has this function] [line 3: add `deriving (Debug)` to this type]
 => main:7 error[EXP-39] `user.display()`: `User` has no function `display` (`User` does not implement `Display`: to add it, write `impl Display for User`) [line 51: `Display` has this function]
-=> main:8 error[EXP-39] `name.debug()`: `Name` has no function `debug` (`Name` does not implement `Debug`: to add it, write `impl Debug for Name`) [line 57: `Debug` has this function]
+=> main:8 error[EXP-39] `name.debug()`: `Name` has no function `debug` (`Name` does not implement `Debug`: add `deriving (Debug)` to its declaration) [line 57: `Debug` has this function] [line 4: add `deriving (Debug)` to this type]
 => main:9 error[EXP-39] `x.show()`: `i32` has no function `show` (`i32` does not implement `Show`: to add it, write `impl Show for i32`) [line 1: `Show` has this function]
 => main:10 error[EXP-39] `both.show()`: `(i32, i32)` has no function `show` (`(i32, i32)` does not implement `Show`: to add it, write `impl Show for (i32, i32)`) [line 1: `Show` has this function]
 => main:11 error[EXP-39] `x.show()`: `Option` has no function `show` (`Option[i32]` does not implement `Show`) [line 1: `Show` has this function]
@@ -92,7 +92,7 @@ fn seven(x: Option[i32]) -> String { x.show() }
 import std/encoding (Encode)
 type User = { name: String }
 fn one(user: User) -> Unit { let _ = user.encode() }
-=> main:3 error[EXP-39] `user.encode()`: `User` has no function `encode` (`User` does not implement `Encode`: add `deriving (Encode)` to its declaration) [line 157: `Encode` has this function] [line 2: add `deriving (Encode)` to this type]
+=> main:3 error[EXP-39] `user.encode()`: `User` has no function `encode` (`User` does not implement `Encode`: add `deriving (Encode)` to its declaration) [line 158: `Encode` has this function] [line 2: add `deriving (Encode)` to this type]
 
 trait Shape { fn sides(self) -> i32 { self.corners() } }
 fn one[T](x: T) -> i32 { x.size() }

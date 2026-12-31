@@ -190,27 +190,12 @@ fn main() {
     );
     let message = "panic: this still has to be written\n  src/main.ast:1 in name\n";
     assert!(outcome.errors.contains(message), "{}", outcome.errors);
-}
-
-// [TYP-18], [PRG-77]
-#[test]
-fn a_program_with_a_hole_runs_until_it_comes_to_it() {
-    let program = "fn price(name: String) -> i32 { if name == \"tea\" { 3 } else { ?price } }
-
-fn main() {
-  print_line(price(\"tea\"))
-  print_line(price(\"milk\"))
-}
-";
-    let outcome = run_main("run_hole", program);
-    assert_eq!((outcome.output.as_str(), outcome.code), ("3\n", Some(101)));
-    let warning = "warning[TYP-18]: `?price` still has to be written, and should be `i32`";
+    let warning = "warning[PRG-77]: this still has to be written and should be `String`, and the program \
+                   stops here";
     assert!(outcome.errors.contains(warning), "{}", outcome.errors);
-    let message = "panic: this still has to be written\n  src/main.ast:1 in price\n";
-    assert!(outcome.errors.contains(message), "{}", outcome.errors);
 }
 
-// [PRG-77], [TYP-18]
+// [PRG-77]
 #[test]
 fn a_build_refuses_what_is_still_being_worked_on() {
     let folder = folder::empty("run_unfinished");
@@ -225,9 +210,9 @@ fn a_build_refuses_what_is_still_being_worked_on() {
         assert_eq!(built.code, Some(1));
         assert!(!folder.join("dist").exists());
     }
-    write("fn main() { print_line(1 + ?more) }\n");
+    write("fn main() { print_line(1 + todo()) }\n");
     let built = outcome(&["build", path]);
-    let why = "it uses `?more` at src/main.ast:1. Take that out first";
+    let why = "it uses `todo` at src/main.ast:1. Take that out first";
     assert!(built.errors.contains(why), "{}", built.errors);
     assert_eq!(built.code, Some(1));
     // A test is no part of what is built.

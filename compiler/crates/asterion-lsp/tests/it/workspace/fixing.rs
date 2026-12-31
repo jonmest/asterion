@@ -482,6 +482,41 @@ fn traits_that_are_missing_are_asked_for_or_derived() {
     }
 }
 
+// [PKG-24], [TYP-24]
+#[test]
+fn a_trait_to_derive_comes_with_its_import() {
+    let missing = "pub type User = { name: String } deriving (Eq, ^Codec)\n";
+    let title = "Import `Codec` from `std/encoding`";
+    assert!(fixed(missing, title).starts_with("import std/encoding (Codec)\n"));
+    let code = "import std/encoding (Value)\n\npub type User = { name: String }\n\n\
+                pub fn written(user: User) -> Value { ^user.encode() }\n";
+    let main = fixed(code, "Add `deriving (Encode)` to `User`");
+    assert!(
+        main.contains("import std/encoding (Encode, Value)\n"),
+        "{main}"
+    );
+    assert!(
+        main.contains("{ name: String } deriving (Encode)\n"),
+        "{main}"
+    );
+}
+
+// [PKG-24], [MOD-17]
+#[test]
+fn an_opaque_type_passes_on_what_is_missing() {
+    let start = "pub opaque type Id = i32\n\n";
+    for (code, derived) in [
+        ("pub fn f(a: Id, b: Id) -> Bool { ^a == b }\n", "Eq"),
+        ("pub fn f(a: Id) -> String { \"${^a}\" }\n", "Display"),
+        ("pub fn f(a: Id) -> String { ^a.debug() }\n", "Debug"),
+    ] {
+        let title = format!("Add `deriving ({derived})` to `Id`");
+        let main = fixed(&format!("{start}{code}"), &title);
+        let wanted = format!("pub opaque type Id = i32 deriving ({derived})\n");
+        assert!(main.contains(&wanted), "{main}");
+    }
+}
+
 // [PKG-24], [EXP-07], [EXP-45], [TYP-16]
 #[test]
 fn small_words_that_are_missing_are_written() {

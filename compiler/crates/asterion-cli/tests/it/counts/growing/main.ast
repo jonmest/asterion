@@ -8,6 +8,7 @@ import std/database/redis (Redis, RedisError)
 import std/database/redis/lists
 import std/database/redis/sorted_sets
 import std/database/redis/streams
+import std/encoding (Decode)
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml

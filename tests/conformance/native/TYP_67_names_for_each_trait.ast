@@ -1,9 +1,10 @@
 // One type is a row with some names, JSON with others, and an option with the words of a third kind.
 
-import std/database (FromRow, ToRow, sql)
+import std/database (FromColumn, FromRow, ToRow, ToSql, sql)
 import std/database/driver (ColumnValue, rows)
+import std/encoding (Codec, Encode)
 import std/encoding/json
-import std/system/args (Program)
+import std/system/args (Arguments, Program)
 
 type User = {
   user_id: i64,

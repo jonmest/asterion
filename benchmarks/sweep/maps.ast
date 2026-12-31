@@ -81,6 +81,8 @@ fn of_maps() -> Array[Case] {
     }),
     once("map.keys", table, fn(table) table.map.keys()),
     once("map.values", table, fn(table) table.map.values()),
+    once("map.min", table, fn(table) table.map.min()),
+    once("map.max", table, fn(table) table.map.max()),
     once("map.filter", table, fn(table) table.map.filter(fn((_, value)) value % 2 == 0)),
     once("map.map_values", table, fn(table) table.map.map_values(fn(value) value + 1)),
     once("map.merge", table, fn(table) table.map.merge(table.map)),
@@ -119,6 +121,8 @@ fn of_sets() -> Array[Case] {
       set
     }),
     once("set.to_array", set, fn(set) set.to_array()),
+    once("set.min", set, fn(set) set.min()),
+    once("set.max", set, fn(set) set.max()),
     once("set.filter", set, fn(set) set.filter(fn(item) item % 2 == 0)),
     once("set.union", halves, fn((one, other)) one.union(other)),
     once("set.intersection", halves, fn((one, other)) one.intersection(other)),

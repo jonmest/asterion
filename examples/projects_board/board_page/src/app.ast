@@ -1,5 +1,6 @@
 /// The page: a form to sign in, and the projects, which stay current while others change them.
 
+import std/encoding (Codec)
 import std/web/page (
   Changes,
   Draft,

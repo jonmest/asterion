@@ -2,6 +2,7 @@
 // for a 500, never a wrong value and never a panic: [PRG-21], [PRG-24].
 
 import std/async
+import std/encoding (Codec, Decode, Encode)
 import std/net/http (Header, Response)
 import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling

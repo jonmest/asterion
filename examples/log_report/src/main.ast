@@ -4,7 +4,7 @@
 ///
 /// Run it with `asterion run examples/log_report -- --help`.
 
-import std/system/args (Program)
+import std/system/args (Arguments, Program)
 import std/system/console
 import std/system/embed
 import std/system/env (Env)

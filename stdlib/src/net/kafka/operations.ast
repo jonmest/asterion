@@ -18,6 +18,7 @@ pub(pkg) type KafkaStart =
   deriving (Eq, Debug)
 
 /// For a handler of `Kafka`: what a member of a group wants to read, and how it works.
+/// handlers: Kafka
 pub(pkg) type KafkaMembership = {
   group: String,
   topics: Array[String],
@@ -29,6 +30,7 @@ pub(pkg) type KafkaMembership = {
 }
 
 /// For a handler of `Kafka`: a member of a group.
+/// handlers: Kafka
 pub(pkg) opaque type KafkaMember = { number: i64, group: String }
 
 pub(pkg) fn new_member(number: i64, group: String) -> KafkaMember {
@@ -44,6 +46,7 @@ pub(pkg) fn member_group(member: KafkaMember) -> String {
 }
 
 /// For a handler of `Kafka`: someone who reads a topic without a group.
+/// handlers: Kafka
 pub(pkg) opaque type KafkaReader = { number: i64 }
 
 pub(pkg) fn new_reader(number: i64) -> KafkaReader {
@@ -63,6 +66,7 @@ pub(pkg) type Followed =
 
 /// Topics of messages: call `kafka.send(message)` and the others. Its operations are for a handler, and can
 /// change.
+/// handlers: Kafka
 pub(pkg) effect Kafka {
   /// Sends messages in their order, and waits until every one is kept.
   fn keep(messages: Array[Message]) -> Unit does Fail[KafkaError]

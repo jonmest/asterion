@@ -68,7 +68,7 @@ test "somebody from a provider gets an account, and has the same one the next ti
   async.simulated {
     async.scope(fn(scope) {
       let mut count: u8 = 0
-      with store.holding(store.nothing(), fn(_) (), scope.publisher())
+      with store.in_memory(store.nothing(), fn(_) (), scope.publisher())
 
       handle {
         with pretend.oauth([there])

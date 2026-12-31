@@ -9,6 +9,7 @@ import std/async (Async)
 import std/cloud/aws
 import std/cloud/storage (About, FolderLinks, Storage, StorageError)
 import std/crypto (Key)
+import std/encoding (Codec)
 import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
 import std/observe/log
 import std/system/env (Env)

@@ -58,7 +58,6 @@
 (self) @variable.builtin
 (self_type) @type.builtin
 (wildcard) @variable.builtin
-(typed_hole) @variable.special
 (boolean_literal) @boolean
 
 ; Types

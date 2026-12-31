@@ -96,6 +96,12 @@ fn unsorted[T](set: local Set[T]) -> Array[T] {
   map_mod.unsorted(map).keys
 }
 
+/// The smallest element. `Ord.min(one, other)` is the smaller one of two sets.
+pub fn min[T: Ord](set: local Set[T]) -> Option[T] = Iter.min(set.unsorted())
+
+/// The largest element. `Ord.max(one, other)` is the larger one of two sets.
+pub fn max[T: Ord](set: local Set[T]) -> Option[T] = Iter.max(set.unsorted())
+
 /// The elements for which `condition` is true.
 pub fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
   let Set(map) = set

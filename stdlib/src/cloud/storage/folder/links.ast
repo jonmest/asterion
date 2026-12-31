@@ -8,6 +8,7 @@ import std/cloud/storage/kinds (ObjectInfo, UploadLink)
 import std/cloud/storage/reading
 import std/cloud/storage/s3/headers (headers_of_link)
 import std/crypto (Key, hmac, is_same)
+import std/encoding (Codec)
 import std/encoding/base64
 import std/encoding/json
 import std/net/http (Header, HttpStream, Refusal, Request, Response, Route)

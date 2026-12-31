@@ -40,7 +40,7 @@ let x = match a { A | B => 1, C => 2 }
 2
 ====
 x
-?todo
+todo()
 ----
 2
 ====

@@ -2,7 +2,7 @@
 ///
 /// Run it with `asterion run examples/static_site -- --help`.
 
-import std/system/args (Program)
+import std/system/args (Arguments, Program)
 import std/system/console
 import std/system/env (Env)
 import std/system/files (FileError, Files)

@@ -239,26 +239,27 @@ impl Checker<'_, '_> {
         rows.find(|within| self.unifier.effects(within.row).rest == Some(rest))
     }
 
-    /// Makes each effect of a call the version of it that the code here can have, if it can have
-    /// only one, so that the variants among the arguments and the code in the closures know their
-    /// types (TYP-40). Then the effects that the variable for more effects of the call stands for
-    /// are known to be among those that the code here can have. What does not fit is reported
-    /// when the effects of the call are added to those of the code here.
+    /// Makes the failure of a call the one that the code here can have, if it can have only one, so that the
+    /// code in the closures knows its type. Then the effects that the variable for more effects of the call
+    /// stands for are known to be among those that the code here can have, which says which type a variant in
+    /// `Fail.raise(Empty)` belongs to (TYP-40). What does not fit is reported when the effects of the call are
+    /// added to those of the code here.
     pub(crate) fn decide_effects(&mut self, row: TyId, failures: Destination) {
         let effects = self.unifier.effects(row);
         for effect in effects.known {
             let Ty::Effect(item, _) = *self.unifier.get(effect) else {
                 continue;
             };
+            if self.context.fail() != Some(item) {
+                continue;
+            }
             let only = match failures {
-                Destination::Result(wanted) if self.context.fail() == Some(item) => wanted,
-                Destination::Either(kept) if self.context.fail() == Some(item) => {
+                Destination::Result(wanted) => wanted,
+                Destination::Either(kept) => {
                     let only = self.only_effect(item);
                     only.filter(|only| self.unifier.compare(*only, kept) == Comparison::Equal)
                 }
-                Destination::Result(_) | Destination::Either(_) | Destination::Around => {
-                    self.only_effect(item)
-                }
+                Destination::Around => self.only_effect(item),
             };
             if let Some(only) = only
                 && self.unifier.compare(effect, only) == Comparison::Possible

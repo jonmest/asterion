@@ -1,7 +1,7 @@
 // The same program as `PRG_21_calls_over_http.ast`, with what carries the calls written by
 // `deriving (Remote)`. The requests and the answers have to be the same.
 
-import std/encoding (Encode)
+import std/encoding (Codec, Encode)
 import std/net/http (HttpError, Request, Response)
 import std/net/remote (Api)
 import std/net/remote/calling

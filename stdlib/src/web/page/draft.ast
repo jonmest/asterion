@@ -32,6 +32,7 @@ type Entered = {
 /// type into it, and `field` its value.
 ///
 /// ```ml
+/// import std/encoding (Codec, Decode, Encode)
 /// import std/web/page (Draft, View, draft, field, form, submit)
 ///
 /// pub opaque type Title = String deriving (Display, Encode, Decode(title))
@@ -338,8 +339,9 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
 /// it: then the page says why, beside the field that the service refused or below the form.
 ///
 /// ```ml
-/// import std/web/page (Draft, Run, View, ask, draft, field, form, submit)
+/// import std/encoding (Codec)
 /// import std/net/remote (Api)
+/// import std/web/page (Draft, Run, View, ask, draft, field, form, submit)
 ///
 /// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///

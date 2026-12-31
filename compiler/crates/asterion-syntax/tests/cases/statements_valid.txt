@@ -63,10 +63,6 @@ f(g(_), h(_, 1)).i(_)
 ----
 f(_) { a }
 ----
-let x = ?hole
-----
-foo(?)
-----
 let y = if a { 1 } else { 2 } + 3
 ----
 defer { a(); b() }

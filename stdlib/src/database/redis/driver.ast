@@ -25,6 +25,7 @@ pub(pkg) type TopicEvent =
   deriving (Eq, Debug)
 
 /// For a handler of `Redis`: somebody who listens. `Redis.unsubscribe` ends it.
+/// handlers: Redis
 pub(pkg) opaque type Subscription = Source
 
 /// Where the messages of a subscription come from.
@@ -48,11 +49,13 @@ pub(pkg) fn source(subscription: Subscription) -> Source {
 
 /// For a handler of `Redis`: the reply to each command, and how long the commands waited for a
 /// connection.
+/// handlers: Redis
 pub(pkg) type Answers = { replies: Array[Reply], waited: Duration }
 
 /// A server of Redis or Valkey: call `redis.get(key)` and the others, also those of the modules below this one.
 /// `redis.client` and `redis.in_memory` handle it. Its operations are for a handler, and can change. While one
 /// waits, other tasks run.
+/// handlers: Redis
 pub(pkg) effect Redis {
   /// Sends commands one right after the other over one connection, and gives the reply to each.
   /// `wait` is how long the server may take because a command asks it to wait.

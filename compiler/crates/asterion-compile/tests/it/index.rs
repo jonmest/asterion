@@ -182,6 +182,8 @@ fn the_outline_lists_declarations() {
 }
 
 const REMOTE: &str = r#"//! file: shared
+import std/encoding (Codec)
+
 pub type Note = { title: String } deriving (Eq, Debug, Codec)
 
 /// What the service can do.
@@ -211,7 +213,7 @@ fn what_deriving_remote_writes_points_at_remote_and_is_not_in_the_outline() {
     let through = at_main("through(", 0);
     assert!(through.starts_with("fn(fn(NotesCall) -> "), "{through}");
     assert!(
-        through.contains("=> pub fn through[T, E](") && through.ends_with("@ shared.ast:6"),
+        through.contains("=> pub fn through[T, E](") && through.ends_with("@ shared.ast:8"),
         "{through}"
     );
     let serve = at_main("serve(call)", 0);
@@ -224,7 +226,7 @@ fn what_deriving_remote_writes_points_at_remote_and_is_not_in_the_outline() {
         ty.contains("=> pub type NotesCall =\n  | Add { note: Note }"),
         "{ty}"
     );
-    assert!(ty.ends_with("@ shared.ast:6"), "{ty}");
+    assert!(ty.ends_with("@ shared.ast:8"), "{ty}");
     // In the effect, the names are the effect's own, and `Remote` has nothing of its own.
     let at_shared = |needle, offset| at(&compilation, "shared.ast", needle, offset);
     assert_eq!(

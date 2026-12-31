@@ -27,7 +27,7 @@ fn board[T](
   async.simulated {
     async.scope(fn(scope) {
       let mut count = 0
-      with store.holding(store.nothing(), fn(_) (), scope.publisher())
+      with store.in_memory(store.nothing(), fn(_) (), scope.publisher())
 
       whole {
         handle body()? {
@@ -147,7 +147,7 @@ test "a change that cannot be saved fails alone, and changes nothing" {
   async.simulated {
     with scope = async.scope
     let save = fn(_) { if is_full { Fail.raise("the disk is full") } }
-    with store.holding(store.nothing(), save, scope.publisher())
+    with store.in_memory(store.nothing(), save, scope.publisher())
 
     let add = fn(title: String) {
       Store.change(fn(stored) store.with_project(stored, title, "Ada"))

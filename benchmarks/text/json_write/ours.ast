@@ -1,5 +1,6 @@
 /// Records as JSON, as every answer of a service is written.
 
+import std/encoding (Codec)
 import std/encoding/json
 
 import rounds

@@ -82,22 +82,13 @@ pub struct Failure {
     pub text: Use,
 }
 
-/// A use of `echo` or `todo` of the prelude, or a hole (PRG-77).
+/// A use of `echo` or `todo` of the prelude (PRG-77).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unfinished {
-    /// What it is.
-    pub kind: UnfinishedKind,
+    /// The function.
+    pub name: Symbol,
     /// Its place.
     pub node: NodeId,
-}
-
-/// What shows that a program is not finished.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnfinishedKind {
-    /// A use of the function with this name.
-    Function(Symbol),
-    /// A hole, which can have a name (TYP-18).
-    Hole(Option<Symbol>),
 }
 
 /// What a call of `assert` or `panic` from the prelude calls in its place, so that the message of
@@ -116,8 +107,7 @@ pub enum Placed {
     /// `page.shows("tea")`. The function also takes that value.
     Asked(Use),
     /// For a call of a function of the standard library that stops the program on behalf of its
-    /// caller, such as `expect`: its twin, which takes the place before the other arguments. For a
-    /// hole (TYP-18): the twin of `todo`, as if that was called there.
+    /// caller, such as `expect`: its twin, which takes the place before the other arguments.
     Library(Use),
 }
 

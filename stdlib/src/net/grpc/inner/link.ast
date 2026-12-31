@@ -40,6 +40,7 @@ extern "intrinsic" {
 type Held = { number: i32 }
 
 /// For a handler of `Grpc`: a call that is open, on either side.
+/// handlers: Grpc
 pub(pkg) opaque type Link = { number: i32, held: Held }
 
 /// The number of a call among those that are open.

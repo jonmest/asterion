@@ -59,6 +59,7 @@ pub(pkg) effect Dynamo { fn run(request: Request) -> Answer does Fail[DynamoErro
 /// Runs `body` with a DynamoDB that is only a function from a request to its answer, for tests.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import dynamodb (DynamoError, key)
 ///
 /// type Link = { code: String, url: String } deriving (Eq, Debug, Codec)
