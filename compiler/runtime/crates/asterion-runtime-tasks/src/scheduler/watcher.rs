@@ -15,6 +15,7 @@ use asterion_runtime_panics::failure;
 
 use super::queues::{self, FOR_ALL, Queue, queues};
 use super::rounds;
+use super::spares::{self, Spares, Threads};
 
 /// How long it pauses between two looks: at first, and at most.
 const SHORT: Duration = Duration::from_micros(50);
@@ -30,9 +31,10 @@ const UNTIL_ASLEEP: u32 = 40;
 static ASLEEP: AtomicBool = AtomicBool::new(false);
 static THREAD: OnceLock<Thread> = OnceLock::new();
 
-/// Starts the thread that watches.
-pub(super) fn start() {
-    let started = Builder::new().name("watcher".to_owned()).spawn(watch);
+/// Starts the thread that watches `workers` others and the spare ones.
+pub(super) fn start(workers: usize) {
+    let started = Builder::new().name("watcher".to_owned());
+    let started = started.spawn(move || watch(workers));
     match started {
         Ok(started) => drop(THREAD.set(started.thread().clone())),
         Err(_) => {
@@ -86,18 +88,23 @@ enum Found {
     /// No thread runs a round.
     Rest,
     Work,
-    /// Somebody was held up.
+    /// A long task holds up others. Lines in which somebody waits while the thread works through them are none: they are
+    /// there all the time under load, and to look more often would not help.
     HeldUp,
 }
 
-fn watch() {
+fn watch(workers: usize) {
+    spares::start(queues().len().saturating_sub(workers));
+    let mut spares = Spares::new(workers);
     let mut seen = vec![Seen::default(); queues().len() + 1];
     let mut pause = SHORT;
     let mut quiet = 0;
     let mut rest = 0;
     loop {
         thread::sleep(pause);
-        match look(&mut seen) {
+        let (found, threads) = look(&mut seen);
+        spares.after_look(threads);
+        match found {
             Found::HeldUp => {
                 pause = SHORT;
                 quiet = 0;
@@ -142,15 +149,21 @@ fn is_at_rest() -> bool {
 }
 
 /// Looks at all threads, and wakes one if somebody waits for longer than from one look to the next.
-fn look(seen: &mut [Seen]) -> Found {
+fn look(seen: &mut [Seen]) -> (Found, Threads) {
     let mut calls = false;
+    let mut threads = Threads::default();
+    let mut is_held_up = false;
     let Some((for_all, seen)) = seen.split_first_mut() else {
-        return Found::Rest;
+        return (Found::Rest, threads);
     };
     for (queue, seen) in queues().iter().zip(seen) {
         let turns = queue.turns.load(Ordering::Acquire);
         let waits = queue.waiting() > 0;
         let is_long = turns % 2 == 1 && turns == seen.turns;
+        if !queue.rests.load(Ordering::SeqCst) {
+            threads.active += 1;
+            threads.held += usize::from(is_long);
+        }
         let is_left = seen.waited && !queue.in_round.load(Ordering::SeqCst);
         if waits && (is_long || is_left) {
             queues::give_away(queue);
@@ -160,6 +173,7 @@ fn look(seen: &mut [Seen]) -> Found {
             // It may be the one that waited for connections and timers.
             seen.called_for = turns;
             calls = true;
+            is_held_up = true;
         }
         calls |= waits && seen.waited;
         seen.turns = turns;
@@ -168,12 +182,13 @@ fn look(seen: &mut [Seen]) -> Found {
     let waits = FOR_ALL.waiting() > 0;
     calls |= waits && for_all.waited;
     for_all.waited = waits;
-    if calls && rounds::call_one_if_free() {
-        return Found::HeldUp;
+    if calls && rounds::call_one_if_free() && is_held_up {
+        return (Found::HeldUp, threads);
     }
-    if is_at_rest() {
+    let found = if is_at_rest() {
         Found::Rest
     } else {
         Found::Work
-    }
+    };
+    (found, threads)
 }

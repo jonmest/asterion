@@ -25,7 +25,8 @@ turns, and the one way in which work outside of the program waits for a task (de
   started it, in a fixed order; a scheduler of `main` puts every task that becomes ready into the
   line of the thread on which that happened (`queues.rs`). Tokio runs the rounds in which a thread works
   through its line (`rounds.rs`), and one thread watches the others and hands on what waits behind a long
-  task (`watcher.rs`). `work.rs` runs futures of the runtime library, such as connections, in the same lines:
+  task (`watcher.rs`). When as many tasks calculate as there are threads, it calls one that rested
+  (`spares.rs`). `work.rs` runs futures of the runtime library, such as connections, in the same lines:
   whoever starts one uses `begin` or `begin_for`. `threads.rs` starts the threads and runs a task.
   `timers.rs`: the timers, in the order in which they are due.
 - **`scopes/`.** Scopes (`scope.rs`), whose tasks are in 8 parts with a lock each and a count;

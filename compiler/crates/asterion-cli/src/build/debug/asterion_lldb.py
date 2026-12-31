@@ -162,7 +162,7 @@ def __lldb_init_module(debugger, _session):
     values.host = Lldb()
     for command in (
         # All tasks run on one thread, so that a step goes on with the task that it is in.
-        "settings set target.env-vars TOKIO_WORKER_THREADS=1",
+        "settings set target.env-vars TOKIO_WORKER_THREADS=1 ASTERION_SPARE_THREADS=0",
         f'settings set target.process.thread.step-avoid-regexp "^{NOT_CODE}"',
         f"type summary add -v -w asterion -F {__name__}.summary -x .",
         "type category enable asterion",
