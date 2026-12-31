@@ -78,6 +78,22 @@ fn a_task_that_runs_out_of_stack_on_another_thread_panics() {
     same_in_every_run("deep");
 }
 
+/// JavaScript finds keys by their order, which needs no stack, so this is only about the native target.
+// [EXP-48], [TYP-91]
+#[test]
+fn a_key_that_is_too_deep_for_the_stack_of_its_task_panics() {
+    let output = Command::new(build("deep_keys"))
+        .env("ASTERION_CHECK_OBJECTS", "2")
+        .output()
+        .unwrap();
+    let printed = vec!["compared: true".to_owned()];
+    assert_eq!(seen(&output), (printed, Some(101)));
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let calls = "panic: the program ran out of stack\n  main.ast:4 in Chain._hash\n  ... the same call many \
+                 more times\n  main.ast:6 in Named._hash\n  main.ast:21 in a function in main\n";
+    assert!(errors.starts_with(calls), "{errors}");
+}
+
 // [EFF-33]
 #[test]
 fn clauses_that_tasks_on_all_cores_share_take_turns() {
