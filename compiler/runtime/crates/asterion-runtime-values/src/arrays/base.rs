@@ -442,11 +442,6 @@ mod tests {
         new(elements, Kind::Numbers)
     }
 
-    /// How many elements an array has room for that nobody else has.
-    fn room(array: u64) -> u64 {
-        Own::of(array).unwrap().room()
-    }
-
     // [EXP-07]
     #[test]
     fn an_array_that_only_the_caller_has_changes_in_place() {
