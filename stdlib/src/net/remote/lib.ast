@@ -1,43 +1,56 @@
 /// An API that is an effect: one program performs it, and another one answers it, over HTTP with JSON.
-/// Both have the package that declares the effect with `deriving (Remote)`.
+///
+/// Both have the package that declares the effect. Every operation says that a call can fail, and beside the effect
+/// stands where a service answers:
 ///
 /// ```ml
-/// import std/async (Async)
-/// import std/net/http (Http)
-/// import std/net/remote (Api, CallProblem, Caller)
+/// import std/net/remote (Api, CallProblem)
 ///
 /// pub effect Notes {
-///   fn add(text: String) -> u32
-/// } deriving (Remote)
-///
-/// /// Another version when older callers cannot use the effect any more.
-/// pub fn api() -> Api { remote.api("/api/notes", version: "1") }
-///
-/// /// What a service does: `http.serve(address, [Notes.route(serving)])?`.
-/// fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
-///   if Caller.request().cookie("session").is_none() { Caller.sign_in() }
-///   handle body() { Notes.add(_) => resume(1) }
+///   fn add(text: String) -> u32 does Fail[CallProblem]
 /// }
 ///
-/// /// What another program does.
-/// fn add(text: String) -> u32 does Http, Async, Fail[CallProblem] {
-///   with Notes.at("https://notes.example.com")?
-///   Notes.add(text)
+/// /// Another version when older callers cannot use the effect any more.
+/// pub let api: Api = remote.api("/api/notes", version: "1")
+/// ```
+///
+/// If this is the file `notes.ast`, `asterion api write` writes two functions into `notes_remote.ast` beside it, which
+/// everybody can read. This module is what they are made of:
+///
+/// ```ml
+/// import std/net/http (Http, Request, Response)
+/// import std/net/remote (Api, CallProblem)
+///
+/// effect Notes { fn add(text: String) -> u32 does Fail[CallProblem] }
+///
+/// let api: Api = remote.api("/api/notes", version: "1")
+///
+/// /// `Notes`, answered by the service at `address`: `with notes_api.at("https://notes.example.com")` in a `main`.
+/// fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+///   let service = remote.service(api, address)
+///   handle body() {
+///     Notes.add(text) => resume(service.call("add").argument("text", text).send())
+///   }
+/// }
+///
+/// /// The answer to a request that calls `Notes`: `Route.all(notes_api.answer)` in a service.
+/// fn answer(request: Request) -> Response does Notes {
+///   with call = remote.answer(api, request)
+///   match call.operation() {
+///     "add" => call.reply(Notes.add(call.argument("text")?))
+///     _ => call.unknown()
+///   }
 /// }
 /// ```
 
 /// The API
-pub import std/net/remote/api (Api, CallProblem, Problem, Versioned, api)
+pub import std/net/remote/api (Api, CallProblem, Versioned, api)
 
 /// Values over time
 pub import std/net/remote/feed (Feed)
 
-/// What the file that `asterion api write` makes says
+/// The side that calls
+pub import std/net/remote/service (CalledService, OutgoingCall, here, service)
+
+/// The side that answers
 pub import std/net/remote/incoming (IncomingCall, allowing, answer)
-
-pub import std/net/remote/service (OutgoingCall, CalledService, here, service)
-
-/// The service
-pub import std/net/remote/caller (Caller)
-
-pub import std/net/remote/serving (answered, route)

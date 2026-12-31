@@ -1,22 +1,25 @@
 // A caller of an API reads at most 16 MiB of an answer, so that a service cannot fill its memory.
 
-import std/async (Async)
 import std/net/http (Http)
 import std/net/remote (Api, CallProblem)
-import std/time (duration)
 
 effect Notes {
-  fn text() -> String
-} deriving (Remote)
+  fn text() -> String does Fail[CallProblem]
+}
 
-fn api() -> Api { remote.api("/api/notes", version: "1") }
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.text() => resume(service.call("text").send())
+  }
+}
 
 /// Runs `body` with a service whose answers have 17 MiB. Gives how many bytes were read of it, and
-/// whether the caller closed the answer. `slowly` runs before each part that is read.
-fn long[T, E](
-  slowly: fn() -> Unit does E,
-  body: fn() -> T does (Http, E),
-) -> (T, usize, Bool) does E {
+/// whether the caller closed the answer.
+fn long[T, E](body: fn() -> T does (Http, E)) -> (T, usize, Bool) does E {
   let mut read: usize = 0
   let mut is_closed = false
   let whole = "A".repeat(17825792).to_bytes()
@@ -30,7 +33,6 @@ fn long[T, E](
     Http.drop_call(upload) => resume(Http.drop_call(upload))
 
     Http.download(incoming, most) => {
-      slowly()
       let part = Http.download(incoming, most)
       read += part.map(fn(part) part.len()).unwrap_or(0)
       resume(part)
@@ -46,37 +48,12 @@ fn long[T, E](
 }
 
 test "an answer that is too long is given up" {
-  let (result, read, is_closed) = async.simulated {
-    long(fn() ()) {
-      let text: Result[String, CallProblem] = attempt {
-        with Notes.at("http://notes")?
-        Notes.text()
-      }
-      text
-    }
+  let (result, read, is_closed) = long {
+    with at("http://notes")
+    Notes.text()
   }
 
   assert(result == Err(Unreadable("it has more than 16777216 bytes")))
   assert(is_closed)
   assert(read <= 16777216 + 1048576)
-}
-
-test "an answer that stops in its middle is closed when the time is up" {
-  let (result, _, is_closed) = async.simulated {
-    long(fn() Async.sleep(duration"5m")) {
-      let text: Result[String, CallProblem] = attempt {
-        with Notes.at("http://notes")?
-        Notes.text()
-      }
-      text
-    }
-  }
-
-  assert(result == Err(Unreachable {
-    address: "http://notes/api/notes/text",
-    reason: "it did not answer in time",
-    repeatable: false,
-  }))
-
-  assert(is_closed)
 }

@@ -1,53 +1,65 @@
-// `calling.unavailable(api, request, problem)` answers a request whose own call of another service
-// did not work: status 503 with the text of the problem, and the headers `api-version` and
-// `request-id` that every other answer of the service has. The address of the other service is only in the
-// cause, which the log of the service gets.
+// A service whose own call of another service did not work answers with status 503 and the text of the problem, and with the
+// headers `api-version` and `request-id` that every other answer of it has. The address of the other service is only in the
+// cause, which the log of the service gets: [PRG-20].
 
 import std/async (CanRetry)
-import std/net/http (HttpError, Request)
+import std/net/http (HttpError, Request, Response)
 import std/net/remote (Api, CallProblem)
-import std/net/remote/calling
 
-fn api() -> Api { remote.api("/api/orders", version: "2") }
+let api: Api = remote.api("/api/orders", version: "2")
 
-fn incoming() -> Request {
-  Request.new(Post, "/api/orders/place").with_header("request-id", "3fa9c0d2e1b4a7f6")
+/// The answer of a service whose code gave `problem`.
+fn unavailable(problem: CallProblem) -> Response {
+  let request = Request.new(Post, "/api/orders/place").with_header("request-id", "3fa9c0d2e1b4a7f6")
+  with call = remote.answer(api, request)
+  let placed: Result[i32, CallProblem] = Err(problem)
+  call.reply(placed)
+}
+
+/// What a caller learns if its request is answered with `answer`.
+fn learned(address: String, answer: fn(Request) -> Response does Fail[HttpError]) -> CallProblem {
+  with http.answered(answer)
+  let placed: Result[i32, CallProblem] = remote.service(api, address).call("place").send()
+  placed.err().expect("a problem")
 }
 
 test "the answer 503 has the text of the problem, the version, and the request-id" {
   let cause = CallProblem.Unreachable {
     address: "http://stock:8090/api",
     reason: "no route",
-    repeatable: false,
+    repeatable: true,
   }
 
-  let response = calling.unavailable(api(), incoming(), cause)
+  assert(cause.can_retry())
+
+  let response = unavailable(cause)
   assert(response.status == 503)
   assert(response.header("api-version") == Some("2"))
   assert(response.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
 
-  let read = calling.read(api(), Ok(response)).err()
   let message = "The service cannot be reached: no route."
-  assert(read == Some(CallProblem.Refused { status: 503, message }))
+  assert(learned("", fn(_) response) == Refused { status: 503, message })
   assert(response.cause == Some("`http://stock:8090/api` cannot be reached: no route"))
 }
 
 test "a password in the address of the other service is not in the cause" {
-  let url = "http://ada:secret@stock:8090/api/stock/left"
-  let down = HttpError { url, problem: NotConnected("no route"), repeatable: true }
-  let problem = calling.read(api(), Err(down)).err().expect("the service is down")
+  let problem = learned("http://ada:secret@stock:8090", fn(_) panic("it is not asked"))
 
   assert(problem == Unreachable {
-    address: "http://***@stock:8090/api/stock/left",
-    reason: "no route",
-    repeatable: true,
+    address: "http://***@stock:8090/api/orders/place",
+    reason: "its address is not a URL that can be asked",
+    repeatable: false,
   })
 
-  assert(problem.can_retry() && !"${problem}".contains("stock"))
+  assert(!problem.can_retry() && !"${problem}".contains("stock"))
 
-  let cause = calling.unavailable(api(), incoming(), problem).cause.unwrap_or("")
+  let cause = unavailable(problem).cause.unwrap_or("")
   assert(problem.cause() == cause)
-  assert(cause == "`http://***@stock:8090/api/stock/left` cannot be reached: no route")
+
+  assert(
+    cause
+      == "`http://***@stock:8090/api/orders/place` cannot be reached: its address is not a URL that can be asked",
+  )
 }
 
 test "an address with a line end does not begin a new line in a message" {
@@ -66,11 +78,6 @@ test "a refusal without a reason says its status once" {
   let both = "The service failed with status 503: The service failed with status 502."
   assert(with_reason.display() == both)
 
-  let unavailable = calling.unavailable(api(), incoming(), refused)
   let message = "The service failed with status 502."
-
-  assert(
-    calling.read(api(), Ok(unavailable)).err()
-      == Some(CallProblem.Refused { status: 503, message }),
-  )
+  assert(learned("", fn(_) unavailable(refused)) == Refused { status: 503, message })
 }

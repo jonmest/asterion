@@ -1,43 +1,46 @@
-import std/net/http (HttpError, Request, Response)
-import std/net/remote (Api, Problem)
-import std/net/remote/calling
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
 
 /// What the page can ask of the service, in the package that both use.
-pub effect Notes {
-  fn list(query: String) -> Array[String]
-  fn add(title: String) -> Unit does Fail[String]
-} deriving (Remote)
+effect Notes {
+  fn list(query: String) -> Array[String] does Fail[CallProblem]
+  fn add(title: String) -> Result[Unit, String] does Fail[CallProblem]
+}
 
-pub fn api() -> Api { remote.api("/api/notes", version: "1") }
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.list(query) => resume(service.call("list").argument("query", query).send())
+    Notes.add(title) => resume(service.call("add").argument("title", title).send_result())
+  }
+}
+
+/// The answer to a request that calls `Notes`.
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "list" => call.reply(Notes.list(call.argument("query")?))
+    "add" => call.reply_result(Notes.add(call.argument("title")?))
+    _ => call.unknown()
+  }
+}
 
 /// The service: its real code handles `Notes`.
 fn notes[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
-    Notes.list(query) => resume(titles.filter(fn(title) title.contains(query)))
-    Notes.add(title) => resume(if title.is_empty() { Err("a note needs a title") } else { Ok(()) })
+    Notes.list(query) => resume(Ok(titles.filter(fn(title) title.contains(query))))
+    Notes.add(title) =>
+      resume(Ok(if title.is_empty() { Err("a note needs a title") } else { Ok(()) }))
   }
 }
 
-/// The service answers each call with it.
-fn route(request: Request) -> Response does Notes {
-  calling.answer(api(), request, Notes.serve).unwrap_or(http.text("not found", status: 404))
-}
-
-/// The page: the request for a call, and what reads its answer.
-type Call[T, X] = (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
-
-fn load(query: String) -> Call[Array[String], Never] {
-  calling.exchange(api(), Notes.through, fn() Notes.list(query), fn(result) result)
-}
-
-fn save(title: String) -> Call[Unit, String] {
-  calling.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
-}
-
 test "the page's calls are answered by the service's code in this process" {
-  let (request, answer) = load("t")
-  let response = notes(["tea", "cake", "toast"]) { route(request) }
-  assert(answer(Ok(response)) == Ok(["tea", "toast"]))
-  let (request, answer) = save("")
-  assert(answer(Ok(notes([]) { route(request) })) == Err(Failed("a note needs a title")))
+  with notes(["tea", "cake", "toast"])
+  with http.answered(answer)
+  with at("")
+  assert(Notes.list("t")? == ["tea", "toast"])
+  assert(Notes.add("")? == Err("a note needs a title"))
 }

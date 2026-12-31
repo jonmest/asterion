@@ -4,24 +4,28 @@
 
 import std/encoding (Codec)
 import std/net/http (Request, Response)
-import std/net/remote (Api)
-import std/net/remote/calling
+import std/net/remote (Api, CallProblem)
 
 type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec(unknown: Ignored))
 
 effect Shop {
-  fn whole(n: i32) -> i32
-  fn title(text: String) -> String
-  fn item(item: Item) -> Item
-  fn optional(note: Option[String]) -> Option[String]
-} deriving (Remote)
+  fn whole(n: i32) -> i32 does Fail[CallProblem]
+  fn title(text: String) -> String does Fail[CallProblem]
+  fn item(item: Item) -> Item does Fail[CallProblem]
+  fn optional(note: Option[String]) -> Option[String] does Fail[CallProblem]
+}
 
-fn api() -> Api { remote.api("/api/borders", version: "1") }
+let api: Api = remote.api("/api/borders", version: "1")
 
-fn route(request: Request) -> Response does Shop {
-  match calling.answer(api(), request, Shop.serve) {
-    Some(response) => response
-    None => http.text("not found", status: 404)
+/// The answer to a request that calls `Shop`.
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "whole" => call.reply(Shop.whole(call.argument("n")?))
+    "title" => call.reply(Shop.title(call.argument("text")?))
+    "item" => call.reply(Shop.item(call.argument("item")?))
+    "optional" => call.reply(Shop.optional(call.argument("note")?))
+    _ => call.unknown()
   }
 }
 
@@ -33,25 +37,25 @@ fn post(path: String, body: String) -> (Response, Array[String]) {
 
   let mut reached: Array[String] = []
 
-  let response = handle route(request) {
+  let response = handle answer(request) {
     Shop.whole(n) => {
       reached = reached.push("whole")
-      resume(n)
+      resume(Ok(n))
     }
 
     Shop.title(text) => {
       reached = reached.push("title")
-      resume(text)
+      resume(Ok(text))
     }
 
     Shop.item(item) => {
       reached = reached.push("item")
-      resume(item)
+      resume(Ok(item))
     }
 
     Shop.optional(note) => {
       reached = reached.push("optional")
-      resume(note)
+      resume(Ok(note))
     }
   }
 

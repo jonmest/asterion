@@ -123,13 +123,14 @@ pub(pkg) fn allowing(request: Request, origins: Array[String]) -> Request {
 fn call_in(api: Api, request: Request) -> IncomingCall does Fail[Response] {
   let operation = match request.path().strip_prefix(api.start_of()) {
     Some(operation) if !operation.is_empty() && !operation.contains("/") => operation
-    _ => Fail.raise(refused(404, "this service answers calls below `${api.path()}`"))
+    _ => Fail.raise(refused(404, "this service only answers calls under `${api.path()}/`"))
   }
 
   // Before the method: an older caller can send `GET` for an operation that changes something now.
   if let Some(version) = request.header("api-version") {
     if version != api.version() {
-      let text = "the caller has version ${version} of the API and the service ${api.version()}"
+      let text =
+        "the caller has version ${version} of the API, but the service has version ${api.version()}"
       Fail.raise(refused(409, text))
     }
   }
@@ -150,18 +151,24 @@ fn call_in(api: Api, request: Request) -> IncomingCall does Fail[Response] {
 
 fn wrong_method(api: Api, operation: String) -> Response {
   if api.reads().contains(operation) {
-    return refused(405, "a call of `${operation}` is sent with GET or POST")
+    return refused(405, "send `${operation}` with GET or POST")
       .with_header("allow", "GET, POST")
   }
-  let reads = api.reads().map(fn(name) "`${name}`").join(", ")
-  let others = if reads.is_empty() { "" } else { ", and only ${reads} with GET" }
-  refused(405, "a call of `${operation}` is sent with POST${others}").with_header("allow", "POST")
+
+  let reads = api.reads().map(fn(name) "`${name}`").join(" and ")
+  let others = if reads.is_empty() {
+    ""
+  } else {
+    ": only ${reads} can be sent with GET"
+  }
+
+  refused(405, "send `${operation}` with POST${others}").with_header("allow", "POST")
 }
 
 /// The arguments in the body of a call: a JSON object, or nothing for none.
 fn arguments_in_body(api: Api, request: Request) -> Array[(String, Value)] does Fail[Response] {
   if request.body.len() > api.most_bytes() {
-    Fail.raise(refused(413, "the arguments have more than ${api.most_bytes()} bytes"))
+    Fail.raise(refused(413, "the arguments are larger than ${api.most_bytes()} bytes"))
   }
 
   if request.body.is_empty() { return [] }
@@ -175,7 +182,10 @@ fn arguments_in_body(api: Api, request: Request) -> Array[(String, Value)] does 
     .to_lower()
 
   if is_from_browser(request) && kind != "application/json" {
-    Fail.raise(refused(415, "a call with a body is sent with content-type application/json"))
+    Fail.raise(refused(
+      415,
+      "send the arguments with the header content-type: application/json",
+    ))
   }
 
   let read: Result[Value, DecodeError] = json.decode_bytes(request.body)
@@ -201,8 +211,8 @@ fn arguments_in_query(request: Request) -> Array[(String, Value)] does Fail[Resp
       Fail.raise(refused(400, "the argument `${name}` is in the query twice"))
     }
     let json = json.parse(value).map_err(fn(_) {
-      let example = "a text is in quotes, as in `${name}=%22tea%22`"
-      refused(400, "the argument `${name}` in the query is not JSON; ${example}")
+      let example = "write a text in quotes, as in `${name}=%22tea%22`"
+      refused(400, "the argument `${name}` in the query is not JSON: ${example}")
     })?
     arguments = arguments.push((name, json))
   }

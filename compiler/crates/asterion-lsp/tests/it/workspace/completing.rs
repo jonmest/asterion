@@ -15,31 +15,20 @@ fn labels(items: &[Value]) -> Vec<&str> {
     labels.collect()
 }
 
-const REMOTE: &str = "\
-import std/net/remote (Api)
-
+const EFFECT: &str = "\
 pub effect Notes {
   fn count() -> i32
-} deriving (Remote)
-
-pub fn api() -> Api { remote.api(\"/api\", version: \"1\") }
+}
 
 pub fn all() -> i32 does Notes { Notes.^count() }
 ";
 
-// [PKG-24], [PRG-20]
+// [PKG-24]
 #[test]
 fn an_effect_offers_what_can_be_written_after_its_dot() {
-    let items = offered(&World::file(REMOTE));
+    let items = offered(&World::file(EFFECT));
     let labels = labels(&items);
-    assert_eq!(labels.first(), Some(&"count"));
-    assert!(labels.contains(&"exchange"), "{labels:?}");
-    let is_name = |label: &&str| {
-        label
-            .chars()
-            .all(|letter| letter.is_alphanumeric() || letter == '_')
-    };
-    assert!(labels.iter().all(is_name), "{labels:?}");
+    assert_eq!(labels, ["count"]);
 }
 
 /// The files after the item called `label` was chosen at the marked place.

@@ -1,23 +1,48 @@
-// `Stock.route(code)`, which `deriving (Remote)` writes for a server, next to other routes.
+// The function that answers the calls of an API, as a route of a server next to others.
 
 import std/async (CanRetry)
-import std/net/http (Route)
-import std/net/remote (Api, CallProblem, Caller)
+import std/net/http (Http, Method, Request, Response, Route)
+import std/net/remote (Api, CallProblem)
 
 effect Stock {
-  fn left(item: String) -> i32
-} deriving (Remote(left))
+  fn left(item: String) -> i32 does Fail[CallProblem]
+}
 
-fn api() -> Api { remote.api("/api/stock", version: "1") }
+let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
 
-fn serving[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, E {
+/// `Stock`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
+  let service = remote.service(api, address)
   handle body() {
-    Stock.left(item) => resume(item.char_len().to_i32())
+    Stock.left(item) => resume(service.call("left").argument("item", item).send())
+  }
+}
+
+/// The answer to a request that calls `Stock`.
+fn answer(request: Request) -> Response does Stock {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "left" => call.reply(Stock.left(call.argument("item")?))
+    _ => call.unknown()
   }
 }
 
 test "a route has all operations of the API" {
-  assert(Route.list([Stock.route(serving)]) == ["any /api/stock/*operation"])
+  let routes = [
+    Route.at("/api/stock/*call", fn(request) answered_by_length(request)),
+    Route.get("/", fn(_) http.text("the page")),
+  ]
+  assert(Route.list(routes) == ["any /api/stock/*call", "GET /"])
+  let status =
+    fn(method: Method, path: String) http.answer(routes, Request.new(method, path))?.status
+  assert(status(Get, "/api/stock/left?item=%22tea%22")? == 200)
+  assert(status(Post, "/api/stock/gone")? == 404 && status(Put, "/api/stock/left")? == 405)
+}
+
+fn answered_by_length(request: Request) -> Response {
+  handle answer(request) {
+    Stock.left(item) => resume(Ok(item.char_len().to_i32()))
+  }
 }
 
 type Away = {}
@@ -30,39 +55,26 @@ impl Display for Away {
   fn display(self) -> String { "the secret address of the database" }
 }
 
-/// A handler that fails in ways of its own.
-fn failing[T, E](body: fn() -> T does (Stock, E)) -> T does Fail[Away], Fail[String], E {
-  handle body() {
-    Stock.left(item) => resume(match item {
+/// A service whose code fails in ways of its own.
+fn failing(request: Request) -> Response does Fail[Away], Fail[String] {
+  handle answer(request) {
+    Stock.left(item) => resume(Ok(match item {
       "tea" => Fail.raise(Away {})
       "milk" => Fail.raise("the secret of the milk")
       _ => 3
-    })
+    }))
   }
 }
 
-test "a handler that fails ends only its call, and the caller learns whether it goes away" {
-  with async.simulated
-  with http.answered(fn(request) {
-    with http.without_server
-    with http.answered(fn(_) http.empty(status: 404))
-    http.answer([Stock.route(failing)], request)?
-  })
+test "code that fails ends only its call, and the caller learns whether it goes away" {
+  with http.answered(fn(request) http.answer([Route.all(failing)], request)?)
+  with at("http://stock")
+  assert(Stock.left("bread") == Ok(3))
 
-  let left = fn(item: String) {
-    let left: Result[i32, CallProblem] = Stock.at("http://stock") { Stock.left(item) }
-    left
-  }
-  assert(left("bread") == Ok(3))
+  let message = "the service cannot answer this at the moment"
+  assert(Stock.left("tea") == Err(Refused { status: 503, message }))
 
-  let away = CallProblem.Refused {
-    status: 503,
-    message: "the service cannot answer this at the moment",
-  }
-  assert(left("tea") == Err(away))
-
-  let wrong =
-    CallProblem.Refused { status: 500, message: "the server could not answer this request" }
-  assert(left("milk") == Err(wrong))
-  assert(left("bread") == Ok(3))
+  let message = "the server could not answer this request"
+  assert(Stock.left("milk") == Err(Refused { status: 500, message }))
+  assert(Stock.left("bread") == Ok(3))
 }

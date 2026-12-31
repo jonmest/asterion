@@ -352,33 +352,3 @@ extern \"js\" from \"./a.js\" { pub(pkg) fn draw() -> Unit does IO }
         ]
     );
 }
-
-// [PRG-20], [EXP-40], [MOD-33]
-#[test]
-fn an_effect_with_remote_is_passed_on_with_what_was_written_for_it() {
-    let text = "\
-//! package: page -> notes
-//! file: main
-import notes (Notes)
-import std/net/http (Http, HttpError)
-
-fn count() -> i32 does Http, Fail[HttpError] {
-  Notes.through(\"http://localhost\") { Notes.count() + notes.twice() }
-}
-fn main() -> Unit { let _ = count }
-//! package: notes
-//! file: lib
-pub import board/notes (Notes, twice)
-//! file: board/notes
-import std/net/remote (Api)
-
-pub(pkg) effect Notes { fn count() -> i32 } deriving (Remote)
-pub(pkg) fn api() -> Api { remote.api(\"/api\", version: \"1\") }
-pub(pkg) fn twice() -> i32 does Notes { Notes.count() * 2 }
-";
-    let problems = program::problems(&compile(text));
-    let about_names = problems.iter().filter(|problem| {
-        problem.contains("MOD-") || problem.contains("EXP-40") || problem.contains("PRG-20")
-    });
-    assert_eq!(about_names.count(), 0, "{problems:#?}");
-}

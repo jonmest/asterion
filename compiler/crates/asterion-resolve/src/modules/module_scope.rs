@@ -326,7 +326,7 @@ impl<'program> Builder<'program> {
             && paths.iter().any(|other| other == from)
         {
             return report.hint(Hint {
-                message: format!("run `asterion api write`, which makes it from `{from}.ast`"),
+                message: format!("run `asterion api write`, which writes it from `{from}.ast`"),
                 edits: Vec::new(),
             });
         }
@@ -433,6 +433,7 @@ impl<'program> Builder<'program> {
         }
         let advice = missing.function_of_a_part(file);
         let advice = advice.or_else(|| missing.function_of_a_trait(file));
+        let advice = advice.or_else(|| moved::without_a_place(module.path, &text));
         if let Some(advice) = advice.or_else(|| missing.advice()) {
             return advice.on(report);
         }

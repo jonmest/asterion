@@ -1,77 +1,11 @@
-//! What the description of an API reads from the code itself: the path and the version in `api`,
-//! and the hash of code that it cannot describe (PRG-25).
+//! The hash of code that the description of an API cannot describe (PRG-265).
 
-use asterion_resolve::{Declaration, SignatureKind, TypeRef};
+use asterion_resolve::Declaration;
 use asterion_span::{FileId, ItemId};
-use asterion_spec::library::names;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::surface::public::View;
-use crate::surface::wire::{Place, Unread};
-
-/// The name of the function with the path and the version (PRG-20).
-const API: &str = "api";
-
-/// The path and the version of the API in `file`, from `fn api() -> Api { remote.api(...) }`.
-pub(super) fn place(view: View<'_>, file: FileId) -> Result<Place, Unread> {
-    let declarations = &view.project.file(file).declarations();
-    let function = declarations.iter().find_map(|declaration| {
-        let ast::Item::Fn(function) = &declaration.syntax else {
-            return None;
-        };
-        is_api(view, declaration, function).then_some(function)
-    });
-    let function = function.ok_or(Unread::NoFunction)?;
-    literal_place(function).ok_or(Unread::OtherShape)
-}
-
-/// Whether `function` is `fn api() -> Api` with the `Api` of `std/net/remote`.
-fn is_api(view: View<'_>, declaration: &Declaration, function: &ast::Fn) -> bool {
-    let is_named = function.name().is_some_and(|name| name.text() == API);
-    let Some(signature) = (view.signatures)(declaration.id).filter(|_| is_named) else {
-        return false;
-    };
-    let SignatureKind::Function(function) = &signature.kind else {
-        return false;
-    };
-    let TypeRef::Named(item, _) = &signature.types[function.result].content else {
-        return false;
-    };
-    view.modules
-        .is(*item, names::REMOTE_API, view.project.symbols)
-}
-
-/// The path and the version of a body that is only `remote.api("...", version: "...")`.
-fn literal_place(function: &ast::Fn) -> Option<Place> {
-    let body = function.body()?;
-    let mut statements = body.statements();
-    let (Some(ast::Statement::ExprStmt(only)), None) = (statements.next(), statements.next())
-    else {
-        return None;
-    };
-    let Some(ast::Expr::CallExpr(call)) = only.value() else {
-        return None;
-    };
-    let (mut path, mut version) = (None, None);
-    for argument in call.arguments()?.arguments() {
-        let name = argument.name();
-        let name = name.as_ref().map_or("path", SyntaxToken::text);
-        let text = || match argument.value() {
-            Some(ast::Expr::StringLit(text)) => asterion_resolve::plain_text(&text),
-            Some(_) | None => None,
-        };
-        match name {
-            "path" => path = Some(text()?),
-            "version" => version = Some(text()?),
-            _ => {}
-        }
-    }
-    Some(Place {
-        path: path?,
-        version: version?,
-    })
-}
 
 /// The hash of a function, from the tokens after its name (PRG-25).
 pub(super) fn function_hash(view: View<'_>, function: ItemId) -> String {

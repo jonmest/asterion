@@ -48,7 +48,9 @@ pub fn send[T: Decode](call: OutgoingCall) -> T does Http, Fail[CallProblem] {
   match response.status {
     200 => decoded(response)?
     422 if is_result(response) => {
-      Fail.raise(Unreadable("the service refused an operation that cannot fail"))
+      Fail.raise(
+        Unreadable("the service sent status 422, but this operation does not return a `Result`"),
+      )
     }
     _ => Fail.raise(problem_in(call.service.api, response))
   }
@@ -81,22 +83,22 @@ pub fn send_feed[T: Decode](call: OutgoingCall) -> Feed[T] does Http, Fail[CallP
 
   if answer.status != 200 || kind(answer.header("content-type")) != "text/event-stream" {
     let _ = answer.body.close()
-    Fail.raise(Unreadable("the service gave one value where the operation gives a feed"))
+    Fail.raise(Unreadable("the service sent a single value, but the operation returns a feed"))
   }
 
-  feeds.decoded(feeds.of_body(values_in(answer.body)))
+  feeds.of_answer(values_in(answer.body))
 }
 
-/// The JSON values in the events of an answer.
-fn values_in[E](
+/// The values in the events of an answer.
+fn values_in[T: Decode, E](
   body: Stream[Array[u8], (Http, Fail[HttpError])],
-) -> Stream[Value, (Http, Fail[CallProblem], E)] {
+) -> Stream[T, (Http, Fail[CallProblem], E)] {
   events.from_body(body)
     .map_err(fn(error) match error {
       NoAnswer(error) => broken(error)
       error => CallProblem.Unreadable("${error}")
     })
-    .map(fn(event) json.parse(event.data).map_err(fn(error) CallProblem.Unreadable("${error}"))?)
+    .map(fn(event) json.decode(event.data).map_err(fn(error) CallProblem.Unreadable("${error}"))?)
 }
 
 /// The answer to the call, whatever its status is.
@@ -112,7 +114,7 @@ fn client_of(call: OutgoingCall) -> Client does Fail[CallProblem] {
   let address = call.service.address
   let has_scheme = ["http://", "https://"].any(fn(scheme) address.starts_with(scheme))
   if !has_scheme && !address.is_empty() {
-    let reason = "its address needs `http://` or `https://`"
+    let reason = "its address must start with `http://` or `https://`"
     Fail.raise(Unreachable { address, reason, repeatable: false })
   }
   Client.new(address)

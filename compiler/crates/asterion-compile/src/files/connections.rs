@@ -11,4 +11,4 @@ mod problem;
 mod written;
 
 pub use made::{Connection, MADE};
-pub(crate) use made::{of_files, old_files};
+pub(crate) use made::{MadeFiles, made_files, of_files};

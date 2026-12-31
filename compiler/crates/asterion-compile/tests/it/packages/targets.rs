@@ -210,13 +210,22 @@ fn a_dependency_has_every_target_of_the_module_that_imports_it() {
     );
 }
 
-// [PKG-03], [PRG-20]
+// [PKG-03], [PRG-20], [PRG-25]
 #[test]
-fn an_api_with_derived_calls_works_everywhere() {
-    let api = "import std/net/remote (Api)\n\n\
-               pub effect Notes {\n  fn count() -> i32\n} deriving (Remote)\n\n\
-               pub fn api() -> Api { remote.api(\"/api/notes\", version: \"1\") }\n";
-    let found = problems(package(&[Native, Browser], &[], &[("lib", api)]));
+fn an_api_works_everywhere() {
+    let api = "import std/net/remote (Api, CallProblem, Feed)\n\n\
+               pub(pkg) effect Notes {\n  \
+               fn count() -> i32 does Fail[CallProblem]\n  \
+               fn changes() -> Feed[i32] does Fail[CallProblem]\n}\n\n\
+               pub(pkg) let api: Api = remote.api(\"/api/notes\", version: \"1\")\n";
+    let index = "pub import notes (Notes)\npub import notes_remote (answer, at)\n";
+    let made = asterion_compile::connections(package(&[Native, Browser], &[], &[("notes", api)]));
+    let modules = [
+        ("lib", index),
+        ("notes", api),
+        ("notes_remote", &made.connections[0].text),
+    ];
+    let found = problems(package(&[Native, Browser], &[], &modules));
     assert_eq!(found, [""; 0]);
 }
 

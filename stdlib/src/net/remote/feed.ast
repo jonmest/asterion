@@ -2,26 +2,19 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
-import std/encoding (Decode, Encode, Value)
 import std/net/http (Http)
 import std/net/remote/api (CallProblem)
 
-/// What an operation gives that has many values over time, as `fn changes() -> Feed[Change]`.
-/// The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values
-/// with `for change in Notes.changes().values()? { .. }`.
+/// What an operation gives that has many values over time, as
+/// `fn changes() -> Feed[Change] does Fail[CallProblem]`. The service makes one with
+/// `Feed.new(channel.stream())`, and the caller goes through its values with
+/// `for change in Notes.changes()?.values()? { .. }`.
 /// also: Subscription, EventSource
 pub(pkg) opaque type Feed[T] =
   /// The values of a stream of this program.
   | Own(Stream[T, Async])
-  /// Values in JSON, and how one of them is read.
-  | Read { source: Source, decode: fn(Value) -> Result[T, String] }
-
-/// Where the JSON values of a feed come from.
-pub(pkg) type Source =
-  /// A stream of this program, as for a call that `serve` answers in the same process.
-  | Pulled(Stream[Value, Async])
-  /// The events of the body of a response.
-  | Body(Stream[Value, (Http, Async, Fail[CallProblem])])
+  /// Those that another service sends.
+  | Sent(Stream[T, (Http, Async, Fail[CallProblem])])
 
 impl[T] Debug for Feed[T] {
   fn debug(local self) -> String { "Feed" }
@@ -32,78 +25,18 @@ impl[T] Debug for Feed[T] {
 /// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
 pub fn new[T](values: Stream[T, Async]) -> Feed[T] { Own(values) }
 
+/// The feed of the values that come in the answer to a call.
+pub(pkg) fn of_answer[T](values: Stream[T, (Http, Async, Fail[CallProblem])]) -> Feed[T] {
+  Sent(values)
+}
+
 /// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of the
 /// first one is a panic. Whoever reads by hand goes on with the stream that `next` gives beside each value. Reading fails
 /// with `Unreachable` when the connection breaks, and with `Unreadable` for a value that the API does not know. When the
 /// loop ends, the service sees the caller go away.
 pub fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)] {
   match feed {
-    Own(values) => with_effects(values)
-    Read { source, decode } => {
-      let values: Stream[Value, (Http, Async, Fail[CallProblem], E)] = match source {
-        Pulled(values) => with_effects(values)
-        Body(values) => {
-          Stream.unfold(values, fn(values) values.next()?, fn(values) values.close()?)
-        }
-      }
-      values.map(fn(json) decode(json).map_err(Unreadable)?)
-    }
-  }
-}
-
-/// A stream of this program with more effects than it uses.
-fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
-  Stream.unfold(values, fn(values) values.next(), fn(values) values.close())
-}
-
-/// The feed of the JSON of these values.
-pub(pkg) fn encoded[T: Encode](feed: Feed[T]) -> Feed[Value] {
-  match feed {
-    Own(values) => Own(values.map(fn(value) value.encode()))
-    Read { source, decode } => Read {
-      source,
-      decode: fn(json) decode(json).map(fn(value) value.encode()),
-    }
-  }
-}
-
-/// The feed of the values in this JSON.
-pub(pkg) fn decoded[T: Decode](feed: Feed[Value]) -> Feed[T] {
-  let read = fn(json) T.decode(json).map_err(fn(error) error.display())
-  match feed {
-    Own(values) => Read { source: Pulled(values), decode: read }
-    Read { source, decode } => Read {
-      source,
-      decode: fn(json) decode(json).and_then(read),
-    }
-  }
-}
-
-/// The feed of the values that come in the body of a response.
-pub(pkg) fn of_body(values: Stream[Value, (Http, Async, Fail[CallProblem])]) -> Feed[Value] {
-  Read { source: Body(values), decode: fn(json) Ok(json) }
-}
-
-/// How one value of a feed is read that another service sends.
-pub(pkg) fn reader[T](feed: Feed[T]) -> Option[fn(Value) -> Result[T, String]] {
-  match feed {
-    Read { source: _, decode } => Some(decode)
-    Own(_) => None
-  }
-}
-
-/// The JSON values of a feed of this program, without `Http`. One that cannot be read ends them.
-/// `None` for a feed that another service sends, because `Http` is what this module answers here.
-pub(pkg) fn values_here(feed: Feed[Value]) -> Option[Stream[Value, Async]] {
-  match feed {
-    Own(values) => Some(values)
-    Read { source: Pulled(values), decode } => {
-      let read = values.map(fn(json) decode(json)).take_while(fn(value) value.is_ok())
-      Some(read.flat_map(fn(value) match value {
-        Ok(json) => [json]
-        Err(_) => []
-      }))
-    }
-    Read { source: Body(_), decode: _ } => None
+    Own(values) => Stream.unfold(values, fn(values) values.next(), fn(values) values.close())
+    Sent(values) => Stream.unfold(values, fn(values) values.next()?, fn(values) values.close()?)
   }
 }

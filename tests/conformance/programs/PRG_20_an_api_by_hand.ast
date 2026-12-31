@@ -126,5 +126,8 @@ test "an address without a scheme" {
   with http.answered(answer)
   with at("stock:8090")
   let said = Stock.left("tea").map_err(fn(problem) "${problem}")
-  assert(said == Err("The service cannot be reached: its address needs `http://` or `https://`."))
+  assert(
+    said
+      == Err("The service cannot be reached: its address must start with `http://` or `https://`."),
+  )
 }

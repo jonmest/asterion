@@ -23,21 +23,6 @@ pub struct Operation {
     pub function: FunctionSignature,
     /// Its place.
     pub node: NodeId,
-    /// What `deriving (Remote)` sends for it, so that those types need to be sent (PRG-20).
-    pub sent: Sent,
-    /// Whether `deriving (Remote( ))` names it as an operation that only reads (PRG-21).
-    pub only_reads: bool,
-}
-
-/// What another program gets of an operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sent {
-    /// The effect has no `deriving (Remote)`, or the operation cannot be sent.
-    Nothing,
-    /// Its parameters, and its result and failure in one answer (PRG-20).
-    Answer,
-    /// Its parameters, and each value of its result `Feed[T]` (PRG-24).
-    Values,
 }
 
 impl Lowering<'_> {
@@ -69,8 +54,6 @@ impl Lowering<'_> {
                 generics,
                 function: signature,
                 node: self.node(name),
-                sent: Sent::Nothing,
-                only_reads: false,
             });
         }
         operations

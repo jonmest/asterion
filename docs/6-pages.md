@@ -295,7 +295,7 @@ pub effect Form {
 /// `Save` to `Saving...`. With `disabled`, it cannot be pressed.
 ///
 /// If `run` fails, the reason stands after the button until it is pressed again:
-/// `button("Delete") { ask(Notes.exchange) { Notes.delete(id)? }? }`.
+/// `button("Delete") { with notes_api.at(remote.here); Notes.delete(id)?? }`.
 fn button[X: Display, Y: Display](
   label: String,
   kind: ButtonKind = Plain,
@@ -561,22 +561,22 @@ pub type Load[T] =
   /// The last load failed. `before` is what was there until then.
   | Failed { problem: CallProblem, before: Option[T] }
   deriving (Eq, Debug)
-
-/// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
-pub type Streams[C, R] = fn(
-  kept fn() -> remote.Feed[C] does R,
-  kept fn(Heard[C]) -> Heard[C],
-) -> (Request, fn(calling.Event) -> Heard[C])
 ```
 
 ```ml
-/// The data that `call` asks the service of an API for, loaded when the part appears and whenever
-/// the request changes: `let stats = load(Notes.exchange) { Notes.stats() }`. What a call depends on
-/// is read before it, as in `let searched = search.get()`. `show` draws it.
-fn load[T: Codec, R](
-  api: Calls[T, Never, R],
+/// The data that `call` asks a service for, loaded when the part appears and whenever the request changes:
+///
+/// `let stats = load { with notes_api.at(remote.here); Notes.stats()? }`
+///
+/// **`call` runs more than once.** At each draw it runs up to its request, which does not leave the page: only the request
+/// says whether it is another one than before. When the answer is there, `call` runs again, and gets it. It can do nothing
+/// but ask, so nothing happens twice. But what takes long belongs before `load`, and not into it. A `call` that asks for
+/// nothing, or for a second thing, stops the page: each load asks for one thing.
+///
+/// What `call` depends on is read before it, as in `let searched = search.get()`. `show` draws the data.
+fn load[T: Codec](
   at: String = caller,
-  call: kept fn() -> T does (Fail[Never], R),
+  call: kept fn() -> T does (Http, Fail[CallProblem]),
 ) -> Data[T] does View
 
 /// The data that `call` asks for, as `load` gives it, kept current with a stream of changes: `apply`
@@ -585,35 +585,48 @@ fn load[T: Codec, R](
 ///
 /// ```ml
 /// import std/encoding (Codec)
-/// import std/net/remote (Api, Feed, Versioned)
+/// import std/net/remote (CallProblem, Feed, Versioned)
 /// import std/web/page (View, changes, li, live, show, text, ul)
 ///
 /// type Change = | Added { name: String } deriving (Codec(tag: "type"))
 ///
 /// effect Guests {
-///   fn names() -> Versioned[Array[String]]
-///   fn changes() -> Feed[Versioned[Change]]
-/// } deriving (Remote(names))
+///   fn names() -> Versioned[Array[String]] does Fail[CallProblem]
+///   fn changes() -> Feed[Versioned[Change]] does Fail[CallProblem]
+/// }
 ///
-/// fn api() -> Api { remote.api("/api/guests", version: "1") }
+/// /// As `asterion api write` makes it for the API of `Guests`.
+/// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does http.Http, E {
+///   let service = remote.service(remote.api("/api/guests", version: "1", reads: ["names"]), address)
+///   handle body() {
+///     Guests.names() => resume(service.call("names").send())
+///     Guests.changes() => resume(service.call("changes").send_feed())
+///   }
+/// }
 ///
 /// fn after(names: Array[String], change: Change) -> Option[Array[String]] {
 ///   match change { Added { name } => Some(names.push(name)) }
 /// }
 ///
 /// fn guests() -> Unit does View {
-///   let others = changes(Guests.listen) { Guests.changes() }
-///   show(live(Guests.exchange, others, after) { Guests.names() }, fn(names) {
+///   let others = changes {
+///     with at(remote.here)
+///     Guests.changes()?
+///   }
+///   let names = live(others, after) {
+///     with at(remote.here)
+///     Guests.names()?
+///   }
+///   show(names, fn(names) {
 ///     ul { for name in names { li { text(name) } } }
 ///   })
 /// }
 /// ```
-fn live[T: Codec, C: Codec, R](
-  api: Calls[Versioned[T], Never, R],
+fn live[T: Codec, C: Codec](
   changes: Changes[C],
   apply: kept fn(T, C) -> Option[T],
   at: String = caller,
-  call: kept fn() -> Versioned[T] does (Fail[Never], R),
+  call: kept fn() -> Versioned[T] does (Http, Fail[CallProblem]),
 ) -> Data[T] does View
 
 /// Draws `body` with the data, and says in words that it is on its way, that it cannot be had, with a
@@ -632,14 +645,16 @@ fn show[T: Decode](
 /// The JSON that another service answers `request` with, as `load` gives it.
 fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T] does View
 
-/// The stream of an operation of an API that gives a `Feed`:
-/// `changes(Notes.listen) { Notes.changes() }`.
+/// The changes that a service tells, from the code that asks for them:
+///
+/// `changes { with notes_api.at(remote.here); Notes.changes()? }`
+///
+/// The code runs as that of `load` does: up to its request to know it, and once more to open the stream.
 ///
 /// Each tab keeps a connection for it. Over plain `http`, a browser has six for all tabs of a server together, so with six
 /// tabs open nothing gets an answer any more. Over `https`, which is HTTP/2, there is no such end.
-fn changes[C, R](
-  api: Streams[Versioned[C], R],
-  call: kept fn() -> remote.Feed[Versioned[C]] does R,
+fn changes[C](
+  call: kept fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem]),
 ) -> Changes[C]
 ```
 
@@ -648,25 +663,6 @@ fn changes[C, R](
 - `PageFile`, an opaque type. A file that a person chose with a `file_field`.
 
 ```ml
-/// What `deriving (Remote)` writes as `exchange` for an API, such as `Notes.exchange`: it makes a
-/// call of the code of one operation, and reads its answer.
-pub type Calls[T, X, R] = fn(
-  kept fn() -> T does (Fail[X], R),
-  kept fn(Result[T, Problem[X]]) -> Result[T, Problem[X]],
-) -> (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
-```
-
-```ml
-/// Calls the service of an API and waits for the answer: `ask(Notes.exchange) { Notes.add(input)? }?`
-/// gives the note. Without the last `?`, it gives a `Result` that says why there is none, and with it
-/// the button or the form says so. What the call needs is read before it, as in
-/// `let written = title.get()`. An answer has 30 seconds to come. `Http` calls other services, and a
-/// `Client` of it waits longer, as for a large file.
-fn ask[T, X, R](
-  api: Calls[T, X, R],
-  call: kept fn() -> T does (Fail[X], R),
-) -> T does Action, Fail[Problem[X]]
-
 /// Goes to `address`, as a `link` does: what no route of the app has, the browser loads, and an address
 /// that is code, such as `javascript:alert(1)`, leads nowhere.
 fn go(address: String) -> Unit does Action
@@ -841,9 +837,6 @@ pub effect Acting {
   /// Says why the code with this key failed, or that it did not.
   fn end_code(key: String, problem: Option[String]) -> Unit
 
-  /// Sends the request of a call, and waits for its answer.
-  fn call(request: Request) -> Result[Response, HttpError]
-
   /// Goes to `address`, as a link does.
   fn visit(address: String) -> Unit
 
@@ -974,19 +967,27 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 ///
 /// ```ml
 /// import std/encoding (Codec)
-/// import std/net/remote (Api)
-/// import std/web/page (Draft, Run, View, ask, draft, field, form, submit)
+/// import std/net/http (Http)
+/// import std/net/remote (CallProblem)
+/// import std/web/page (Draft, Run, View, draft, field, form, submit)
 ///
 /// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///
-/// effect Guests { fn sign(name: Name) -> i32 } deriving (Remote)
+/// effect Guests { fn sign(name: Name) -> Result[i32, String] does Fail[CallProblem] }
 ///
-/// fn api() -> Api { remote.api("/api/guests", version: "1") }
+/// /// As `asterion api write` makes it for the API of `Guests`.
+/// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does Http, E {
+///   let service = remote.service(remote.api("/api/guests", version: "1"), address)
+///   handle body() {
+///     Guests.sign(name) => resume(service.call("sign").argument("name", name).send_result())
+///   }
+/// }
 ///
 /// fn sign_form(on_signed: Run) -> Unit does View {
 ///   let guest: Draft[Name] = draft()
 ///   let sign = fn() {
-///     if let Some(_) = guest.send(fn(name) ask(Guests.exchange) { Guests.sign(name) }) {
+///     with at(remote.here)
+///     if let Some(_) = guest.send(fn(name) Guests.sign(name)??) {
 ///       guest.clear()
 ///       on_signed()
 ///     }
@@ -997,14 +998,14 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 ///   }
 /// }
 /// ```
-fn send[T: Decode, R, X: Display](
+fn send[T: Decode, R, X: Display, E](
   draft: Draft[T],
-  call: fn(T) -> Result[R, Problem[X]] does Action,
-) -> Option[R] does Action
+  call: fn(T) -> R does (Fail[CallProblem], Fail[X], E),
+) -> Option[R] does Action, E
 
-/// Shows why a call with the record failed: beside each field that the service refused, and the rest
+/// Shows why a call with the record did not work: beside each field that the service refused, and the rest
 /// below the form.
-fn refuse[T, X: Display](draft: Draft[T], problem: Problem[X]) -> Unit does Action
+fn refuse[T](draft: Draft[T], problem: CallProblem) -> Unit does Action
 
 /// Makes the fields what they were at first, and takes all reasons away.
 fn clear[T](draft: Draft[T]) -> Unit does Action
@@ -1118,7 +1119,7 @@ fn hello() -> Unit does View { h1 { text("Hello") } }
 fn app() -> Array[PageRoute] { [page.route("/", hello)] }
 
 fn routes() -> Array[Route[(Files, HttpStream)]] {
-  server.pages(app(), "page", fn(_) None)
+  server.pages(app(), "page", fn(_) http.empty(status: 404))
 }
 ```
 
@@ -1130,23 +1131,16 @@ Works only in native programs.
 /// id `app`, which is empty in the file.
 ///
 /// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
-/// `fn(request) calling.answer(api(), request, fn(call) notes { Notes.serve(call) })` with
-/// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
-/// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
+/// `fn(request) { with notes; notes_api.answer(request) }`. Each has the cookies of whoever asked for the page, so it
+/// shows what that person may see. A call that gets status 404 is left for the script. If it fails, this page does, as a
+/// route that fails.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
 /// if the app has a page `*` for those. Panics for an empty `folder`: `.` is the current one.
 fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   app: Array[PageRoute],
   folder: String,
-  answer: kept fn(Request) -> Option[Response] does (
-    Files,
-    HttpStream,
-    Fail[X],
-    Fail[Y],
-    Fail[Z],
-    E,
-  ),
+  answer: kept fn(Request) -> Response does (Files, HttpStream, Fail[X], Fail[Y], Fail[Z], E),
 ) -> Array[Route[(Files, HttpStream, E)]]
 ```
 

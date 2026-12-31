@@ -2,72 +2,101 @@
 // names itself: [PRG-20], [PRG-21], [TYP-26].
 
 import std/encoding (Codec)
-import std/net/http (Request, Response)
-import std/net/remote (Api)
-import std/net/remote/calling
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
 
 type Color = Red | Green deriving (Eq, Ord, Debug, Codec)
 
 type Problem = Sold | Closed deriving (Eq, Debug, Codec)
 
 effect Shop {
-  fn count(colors: Set[Color], limits: Map[Color, i32]) -> Map[Color, i32] does Fail[Problem]
-  fn find(color: Color) -> Option[Color]
-} deriving (Remote(find))
-
-effect Lamp {
-  fn is_on() -> Bool
-  fn switch() -> Unit
-} deriving (Remote(is_on))
-
-fn shop() -> Api { remote.api("/api/shop", version: "1") }
-
-fn lamp() -> Api { remote.api("/api/lamp", version: "1") }
-
-fn route(request: Request) -> Response does Shop, Lamp {
-  let answered = match calling.answer(shop(), request, Shop.serve) {
-    Some(response) => Some(response)
-    None => calling.answer(lamp(), request, Lamp.serve)
-  }
-  answered.unwrap_or(http.text("not found", status: 404))
+  fn count(
+    colors: Set[Color],
+    limits: Map[Color, i32],
+  ) -> Result[Map[Color, i32], Problem] does Fail[CallProblem]
+  fn find(color: Color) -> Option[Color] does Fail[CallProblem]
+  fn is_open() -> Bool does Fail[CallProblem]
+  fn close() -> Unit does Fail[CallProblem]
 }
 
-fn answer(request: Request) -> String {
-  let mut is_on = false
-  let response = handle route(request) {
+let api: Api = remote.api("/api/shop", version: "1", reads: ["find", "is_open"])
+
+fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Shop.count(colors, limits) => resume(
+      service
+        .call("count")
+        .argument("colors", colors)
+        .argument("limits", limits)
+        .send_result(),
+    )
+    Shop.find(color) => resume(service.call("find").argument("color", color).send())
+    Shop.is_open() => resume(service.call("is_open").send())
+    Shop.close() => resume(service.call("close").send())
+  }
+}
+
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "count" => call.reply_result(Shop.count(call.argument("colors")?, call.argument("limits")?))
+    "find" => call.reply(Shop.find(call.argument("color")?))
+    "is_open" => call.reply(Shop.is_open())
+    "close" => call.reply(Shop.close())
+    _ => call.unknown()
+  }
+}
+
+/// What one call gives, and what was sent for it and came back.
+fn told[T](call: fn() -> T does (Shop, Fail[CallProblem])) -> (Result[T, CallProblem], String) {
+  let mut told = ""
+  let mut is_open = true
+
+  let result = handle {
+    with http.answered(fn(request) {
+      let response = answer(request)
+      let body = fn(bytes: Array[u8]) String.from_bytes(bytes).unwrap_or("")
+      told = "${request.method} ${request.url} ${body(request.body)} ${response.status} ${body(response.body)}"
+      response
+    })
+    with at("")
+    call()
+  } {
     Shop.count(colors, limits) =>
-      resume(if colors.contains(Green) { Err(Sold) } else { Ok(limits) })
-    Shop.find(color) => resume(Some(color))
-    Lamp.is_on() => resume(is_on)
-    Lamp.switch() => {
-      is_on = !is_on
-      resume(())
+      resume(Ok(if colors.contains(Green) { Err(Sold) } else { Ok(limits) }))
+    Shop.find(color) => resume(Ok(Some(color)))
+    Shop.is_open() => resume(Ok(is_open))
+    Shop.close() => {
+      is_open = false
+      resume(Ok(()))
     }
   }
 
-  "${response.status} ${String.from_bytes(response.body).unwrap_or("")}"
+  (result, told)
 }
 
 test "a choice is text in the arguments, the result, and the failure" {
   let limits = Map.from_array([(Color.Red, 2)])
-  let call = ShopCall.Count { colors: Set.from_array([Red]), limits }
-  let request = calling.request(shop(), "", call)
-  assert(String.from_bytes(request.body) == Some("{\"colors\":[\"Red\"],\"limits\":{\"Red\":2}}"))
-  assert(answer(request) == "200 {\"Red\":2}")
-  let call = ShopCall.Count { colors: Set.from_array([Green]), limits }
-  assert(answer(calling.request(shop(), "", call)) == "422 \"Sold\"")
+  let (found, sent) = told { Shop.count(Set.from_array([Red]), limits)? }
+  assert(found == Ok(Ok(limits)))
+  assert(
+    sent == "POST /api/shop/count {\"colors\":[\"Red\"],\"limits\":{\"Red\":2}} 200 {\"Red\":2}",
+  )
+
+  let (refused, sent) = told { Shop.count(Set.from_array([Green]), limits)? }
+  assert(refused == Ok(Err(Sold)) && sent.ends_with(" 422 \"Sold\""))
 }
 
 test "a choice is text in the query of a call that only reads" {
-  let request = calling.request(shop(), "", ShopCall.Find { color: Green })
-  assert(request.url == "/api/shop/find?color=%22Green%22")
-  assert(answer(request) == "200 \"Green\"")
+  let (found, sent) = told { Shop.find(Green)? }
+  assert(found == Ok(Some(Green)))
+  assert(sent == "GET /api/shop/find?color=%22Green%22  200 \"Green\"")
 }
 
-test "an API whose operations have no parameters" {
-  assert(answer(calling.request(lamp(), "", LampCall.Switch)) == "200 null")
-  let request = calling.request(lamp(), "", LampCall.IsOn)
-  assert(request.url == "/api/lamp/is_on")
-  assert(answer(request) == "200 false")
-  assert(answer({ ..request, url: "/api/lamp/is_of" }).starts_with("404"))
+test "operations without parameters" {
+  let (closed, sent) = told { Shop.close()? }
+  assert(closed == Ok(()) && sent == "POST /api/shop/close {} 200 null")
+  let (is_open, sent) = told { Shop.is_open()? }
+  assert(is_open == Ok(true) && sent == "GET /api/shop/is_open  200 true")
 }

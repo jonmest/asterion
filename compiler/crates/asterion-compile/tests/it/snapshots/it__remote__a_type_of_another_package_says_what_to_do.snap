@@ -1,0 +1,18 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: "report_dependency(&program, \"pub type Note = { id: i32 }\\n\")"
+---
+import std/encoding (Codec, Encode)
+import std/net/remote (Api, CallProblem, Feed)
+import model (Note)
+
+effect Notes {
+  fn add(note: Note) -> i32 does Fail[CallProblem]
+}
+let api: Api = remote.api("/api/notes", version: "1")
+----
+pub type Note = { id: i32 }
+
+=> 6:16 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Encode` and `Decode`
+   at `Note`
+   note: `Note` is a type of another package: write `deriving (Codec)` there, or use a type of your own with it

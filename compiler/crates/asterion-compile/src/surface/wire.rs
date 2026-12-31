@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 
-/// The APIs of a package: its effects with `deriving (Remote)`, by their names.
+/// The APIs of a package: its effects with an `api`, by their names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Apis {
     pub(crate) apis: BTreeMap<String, Api>,
@@ -14,8 +14,6 @@ pub struct Apis {
 pub(crate) struct Api {
     /// Where the service answers, and the version, if they could be read.
     pub(crate) place: Option<Place>,
-    /// Why they could not be read. Not part of the text.
-    pub(crate) unread: Option<Unread>,
     /// The operations, by their names on the way.
     pub(crate) calls: BTreeMap<String, Call>,
     /// The types that the operations reach, by their names.
@@ -27,26 +25,6 @@ pub(crate) struct Api {
 pub(crate) struct Place {
     pub(crate) path: String,
     pub(crate) version: String,
-}
-
-/// Why the path and the version of an API cannot be read (PRG-25).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Unread {
-    /// The module of the effect has no function `api`.
-    NoFunction,
-    /// The body of `api` is not `remote.api("...", version: "...")`.
-    OtherShape,
-}
-
-impl Display for Unread {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::NoFunction => "its module has no function `api`",
-            Self::OtherShape => {
-                "the body of `api` is not only `remote.api(\"...\", version: \"...\")`"
-            }
-        })
-    }
 }
 
 /// An operation as a call.
@@ -173,17 +151,6 @@ impl Apis {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.apis.is_empty()
-    }
-
-    /// The APIs whose path and version cannot be read, each with its name and why.
-    #[must_use]
-    pub fn unread(&self) -> Vec<String> {
-        let apis = self.apis.iter();
-        let unread = apis.filter_map(|(name, api)| Some((name, api.unread?)));
-        let unread = unread.map(|(name, why)| {
-            format!("the path and the version of `{name}` cannot be read: {why}")
-        });
-        unread.collect()
     }
 }
 

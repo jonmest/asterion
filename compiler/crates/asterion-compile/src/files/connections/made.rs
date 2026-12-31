@@ -1,7 +1,8 @@
 //! Which files a package needs beside its effects, and which of those that it has are old.
 
 use asterion_diag::{Diagnostics, Report};
-use asterion_span::{FileId, Span, TextRange, UnorderedSet};
+use asterion_span::{FileId, Span, TextRange, UnorderedMap, UnorderedSet};
+use asterion_spec::SpecRule;
 use asterion_syntax::ast::SourceFile;
 
 use crate::files::connections::declared::Declared;
@@ -59,9 +60,35 @@ pub(crate) fn of_files(files: &[File]) -> Connections {
     found
 }
 
-/// The files that are not what `asterion api write` would make now, with an error for each.
-pub(crate) fn old_files(project: &Project<'_>, found: &mut Diagnostics) -> UnorderedSet<FileId> {
-    let mut files = UnorderedSet::default();
+/// The files that `asterion api write` made.
+#[derive(Debug, Default)]
+pub(crate) struct MadeFiles {
+    /// Those that it has to make again. Every other mistake in one of them comes from that.
+    old: UnorderedSet<FileId>,
+    /// The file of the effect of each.
+    from: UnorderedMap<FileId, FileId>,
+}
+
+impl MadeFiles {
+    /// Whether what `rule` says about `file` comes from something else, which has a message of its own.
+    /// `unsent` are the files with an effect that cannot be sent (PRG-20).
+    pub(crate) fn explains(
+        &self,
+        file: FileId,
+        rule: Option<SpecRule>,
+        unsent: &UnorderedSet<FileId>,
+    ) -> bool {
+        let is_unsent = self
+            .from
+            .get(&file)
+            .is_some_and(|from| unsent.contains(from));
+        rule != Some(SpecRule::PRG_27) && (is_unsent || self.old.contains(&file))
+    }
+}
+
+/// The files that `asterion api write` made, with an error for each that it would make differently now.
+pub(crate) fn made_files(project: &Project<'_>, found: &mut Diagnostics) -> MadeFiles {
+    let mut files = MadeFiles::default();
     let here = project.packages.iter().filter(|link| !link.is_fetched);
     for link in here {
         let own = project.others.iter();
@@ -75,9 +102,12 @@ pub(crate) fn old_files(project: &Project<'_>, found: &mut Diagnostics) -> Unord
                 continue;
             }
             let from = own.iter().find(|other| other.module == source);
+            if let Some(from) = from {
+                files.from.insert(file.id, from.id);
+            }
             if let Some(report) = old::report(file, from.copied()) {
                 found.error(report);
-                files.insert(file.id);
+                files.old.insert(file.id);
             }
         }
     }

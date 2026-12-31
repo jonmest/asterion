@@ -96,14 +96,14 @@ test "arguments that do not fit" {
   assert(answered(twice) == "400 ${problem("the argument `item` is in the query twice")}")
 
   let no_json =
-    "the argument `item` in the query is not JSON; a text is in quotes, as in `item=%22tea%22`"
+    "the argument `item` in the query is not JSON: write a text in quotes, as in `item=%22tea%22`"
   assert(answered(Request.new(Get, "/api/shop/price?item=tea")) == "400 ${problem(no_json)}")
 }
 
 test "a request that is no call of the service" {
   assert(answered(post("sell", "{}")) == "404 ${problem("there is no operation `sell`")}")
   assert(answered(post("Buy", "{}")) == "404 ${problem("there is no operation `Buy`")}")
-  let elsewhere = "404 ${problem("this service answers calls below `/api/shop`")}"
+  let elsewhere = "404 ${problem("this service only answers calls under `/api/shop/`")}"
   assert(answered(Request.new(Get, "/api/other/price")) == elsewhere)
   assert(answered(Request.new(Get, "/api/shop")) == elsewhere)
   assert(answered(post("price/more", "{}")) == elsewhere)
@@ -114,20 +114,24 @@ test "a method that the operation is not sent with" {
     let response = shop { answer(Request.new(method, "/api/shop/${operation}")) }
     "${response.status} ${response.header("allow").debug()} ${response.read_text().unwrap_or("")}"
   }
-  let only_post = "a call of `buy` is sent with POST, and only `price` with GET"
+  let only_post = "send `buy` with POST: only `price` can be sent with GET"
   assert(of(Get, "buy") == "405 Some(\"POST\") ${problem(only_post)}")
-  let both = "a call of `price` is sent with GET or POST"
+  let both = "send `price` with GET or POST"
   assert(of(Put, "price") == "405 Some(\"GET, POST\") ${problem(both)}")
 }
 
 test "another version, too many bytes, another site, and another kind" {
   let tea = post("buy", "{\"item\":\"tea\",\"count\":1}")
   let older = answered(tea.with_header("api-version", "1"))
-  assert(older == "409 ${problem("the caller has version 1 of the API and the service 2")}")
+
+  assert(
+    older == "409 ${problem("the caller has version 1 of the API, but the service has version 2")}",
+  )
+
   assert(answered(tea.with_header("api-version", "2")) == "200 1")
 
   let long = post("buy", "{\"item\":\"${"a".repeat(100)}\"}")
-  assert(answered(long) == "413 ${problem("the arguments have more than 100 bytes")}")
+  assert(answered(long) == "413 ${problem("the arguments are larger than 100 bytes")}")
 
   let foreign = tea.with_header("origin", "https://other.example.com").with_header("host", "shop")
   let refused = "a call that changes something cannot come from another site"
@@ -141,7 +145,7 @@ test "another version, too many bytes, another site, and another kind" {
 
   let form =
     tea.with_header("sec-fetch-site", "same-origin").with_header("content-type", "text/plain")
-  let kind = "a call with a body is sent with content-type application/json"
+  let kind = "send the arguments with the header content-type: application/json"
   assert(answered(form) == "415 ${problem(kind)}")
 }
 

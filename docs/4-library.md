@@ -9787,6 +9787,15 @@ fn all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
+/// Answers every method at `path`, as the function that answers the calls of an API needs it:
+/// `Route.at("/api/stock/*call", stock_api.answer)`.
+///
+/// Also known as `any`, `mount`.
+fn at[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  path: String,
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E]
+
 /// The route with `most_bytes` as the largest body of a request. A larger one gets 413.
 fn at_most[E](route: Route[E], most_bytes: usize) -> Route[E]
 
@@ -11067,30 +11076,47 @@ fn forward(received: Received, topic: String) -> Message
 
 ## `std/net/remote`
 An API that is an effect: one program performs it, and another one answers it, over HTTP with JSON.
-Both have the package that declares the effect with `deriving (Remote)`.
+
+Both have the package that declares the effect. Every operation says that a call can fail, and beside the effect
+stands where a service answers:
 
 ```ml
-import std/async (Async)
-import std/net/http (Http)
-import std/net/remote (Api, CallProblem, Caller)
+import std/net/remote (Api, CallProblem)
 
 pub effect Notes {
-  fn add(text: String) -> u32
-} deriving (Remote)
-
-/// Another version when older callers cannot use the effect any more.
-pub fn api() -> Api { remote.api("/api/notes", version: "1") }
-
-/// What a service does: `http.serve(address, [Notes.route(serving)])?`.
-fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
-  if Caller.request().cookie("session").is_none() { Caller.sign_in() }
-  handle body() { Notes.add(_) => resume(1) }
+  fn add(text: String) -> u32 does Fail[CallProblem]
 }
 
-/// What another program does.
-fn add(text: String) -> u32 does Http, Async, Fail[CallProblem] {
-  with Notes.at("https://notes.example.com")?
-  Notes.add(text)
+/// Another version when older callers cannot use the effect any more.
+pub let api: Api = remote.api("/api/notes", version: "1")
+```
+
+If this is the file `notes.ast`, `asterion api write` writes two functions into `notes_remote.ast` beside it, which
+everybody can read. This module is what they are made of:
+
+```ml
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
+
+effect Notes { fn add(text: String) -> u32 does Fail[CallProblem] }
+
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`: `with notes_api.at("https://notes.example.com")` in a `main`.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.add(text) => resume(service.call("add").argument("text", text).send())
+  }
+}
+
+/// The answer to a request that calls `Notes`: `Route.all(notes_api.answer)` in a service.
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "add" => call.reply(Notes.add(call.argument("text")?))
+    _ => call.unknown()
+  }
 }
 ```
 
@@ -11128,17 +11154,6 @@ pub type CallProblem =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
-/// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
-/// operation declares. For an operation that declares none, `X` is `Never`.
-pub type Problem[X] =
-  /// The call itself did not work: it did not get through, the service did not take it or one of
-  /// its values, or its answer could not be read.
-  | OnTheWay(CallProblem)
-  /// The operation failed, for the reason that it declares with `Fail[X]`.
-  | Failed(X)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
 /// A value with the version of the service when it was made: the number of changes that the
 /// service had made then, so that each change has the version one higher than the one before. A
 /// page that loads a value and listens to its changes puts them together with `std/web/page`, because the
@@ -11168,14 +11183,22 @@ fn api(
 
 ### Values over time
 
-- `Feed[T]`, an opaque type. What an operation gives that has many values over time, as `fn changes() -> Feed[Change]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes().values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
+- `Feed[T]`, an opaque type. What an operation gives that has many values over time, as `fn changes() -> Feed[Change] does Fail[CallProblem]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes()?.values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
 
-### What the file that `asterion api write` makes says
+### The side that calls
+
+- `CalledService`, an opaque type. A service that answers the calls of an API.
+- `OutgoingCall`, an opaque type. A call before it is sent.
+- `here: String`, a value. The address of the service that a page came from: `with notes_api.at(remote.here)`.
+
+```ml
+/// The service at `address`, such as `https://notes.example.com`, which answers the calls of `api`.
+fn service(api: Api, address: String) -> CalledService
+```
+
+### The side that answers
 
 - `IncomingCall`, an opaque type. A call that came to the service and may run.
-- `OutgoingCall`, an opaque type. A call before it is sent.
-- `CalledService`, an opaque type. A service that answers the calls of an API.
-- `here: String`, a value. The address of the service that a page came from: `with notes_api.at(remote.here)`.
 
 ```ml
 /// `request` as if it came from a page of this service, if it comes from one of `origins`, such as
@@ -11194,81 +11217,6 @@ fn answer[E](
   request: Request,
   body: fn(IncomingCall) -> Response does (Fail[CallProblem], E),
 ) -> Response does E
-
-/// The service at `address`, such as `https://notes.example.com`, which answers the calls of `api`.
-fn service(api: Api, address: String) -> CalledService
-```
-
-### The service
-
-```ml
-/// Who makes the call that the code of the service answers. It is handled around each call, so the API
-/// itself says nothing about HTTP.
-///
-/// Also known as `context`, `session`, `user`.
-pub effect Caller {
-  /// The request of the call, for its headers and cookies: `Caller.request().cookie("session")`.
-  fn request() -> Request
-
-  /// Ends the call, because nobody is signed in. The caller gets `SignedOut`, so a page can ask the
-  /// person to sign in.
-  fn sign_in() -> Never
-
-  /// Ends the call with the answer that this caller may not make it, with the reason.
-  fn deny(reason: String) -> Never
-
-  /// Ends the call because the service cannot answer it now, as when its database is away:
-  /// `Caller.refuse(http.refusal(503, "try again in a moment").with_cause("${error}"))`. The caller
-  /// gets `Refused` with the status and the message, and only the log of the service gets the cause.
-  /// Status 422 belongs to the failures that an operation declares, so 400 takes its place.
-  /// also: unavailable, abort
-  fn refuse(refusal: Refusal) -> Never
-}
-```
-
-```ml
-/// Runs `body` with `Http` answered by `serve` in this process, as `answer_in_parts` answers the
-/// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
-/// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
-/// the side of the service too.
-fn answered[C: Decode + Call, T, E](
-  api: Api,
-  serve: fn(C) -> Answer does (Caller, E),
-  body: fn() -> T does (Http, E),
-) -> T does Async, E
-
-/// The route of a server that answers the calls of `api` with `serve`, the values of a `Feed` as events:
-/// `http.serve(address, [Notes.route(serving), static.files("/", folder)])`. `deriving (Remote)` writes
-/// `Notes.route`, which is this for the API of `Notes`.
-///
-/// A browser says from which site a call comes, and one of another site that changes something is
-/// refused, unless `origins` has it, as `https://app.example.com`. A body of more than `most_bytes` is
-/// refused before it is read.
-///
-/// `serve` can fail in the ways that the function of a route can (`Route.get`), and then this one call fails: with 503
-/// if the failure `is_temporary`, and otherwise with 500.
-fn route[
-  C: Decode + Call,
-  X: Display + CanRetry,
-  Y: Display + CanRetry,
-  Z: Display + CanRetry,
-  E,
-](
-  api: Api,
-  serve: kept fn(C) -> Answer does (
-    Caller,
-    Http,
-    HttpStream,
-    Async,
-    Fail[Refusal],
-    Fail[X],
-    Fail[Y],
-    Fail[Z],
-    E,
-  ),
-  origins: Array[String] = [],
-  most_bytes: usize = 1048576,
-) -> Route[(Http, HttpStream, Async, E)]
 ```
 
 ### Functions of `Api`
@@ -11303,34 +11251,6 @@ fn new[T](values: Stream[T, Async]) -> Feed[T]
 fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)]
 ```
 
-### Functions of `IncomingCall`
-
-```ml
-/// The name of the operation.
-fn operation(call: IncomingCall) -> String
-
-/// The argument `name`. One that is missing is `None` for an `Option`.
-fn argument[T: Decode](call: IncomingCall, name: String) -> T does Fail[CallProblem]
-
-/// The answer with the result of the operation, or that the service cannot give one now.
-fn reply[T: Encode](_call: IncomingCall, result: Result[T, CallProblem]) -> Response
-
-/// The answer with the result of an operation whose result is a `Result`.
-fn reply_result[T: Encode, X: Encode](
-  _call: IncomingCall,
-  result: Result[Result[T, X], CallProblem],
-) -> Response
-
-/// Sends the values of the feed as they come, until it ends or the caller goes away.
-fn reply_feed[T: Encode](
-  call: IncomingCall,
-  result: Result[Feed[T], CallProblem],
-) -> Response does Http, HttpStream, Async
-
-/// The answer to a call of an operation that the service does not have.
-fn unknown(call: IncomingCall) -> Response
-```
-
 ### Functions of `CalledService`
 
 ```ml
@@ -11358,271 +11278,32 @@ fn send_result[T: Decode, X: Decode](
 fn send_feed[T: Decode](call: OutgoingCall) -> Feed[T] does Http, Fail[CallProblem]
 ```
 
-## `std/net/remote/calling`
-What the code that `deriving (Remote)` writes calls, and what a program needs that sends the calls of
-an API itself, such as a page that keeps its requests as values. Programs use `std/net/remote`.
+### Functions of `IncomingCall`
 
 ```ml
-import std/net/http
-import std/net/remote
-import std/net/remote/calling (Answer)
+/// The name of the operation.
+fn operation(call: IncomingCall) -> String
 
-let api = remote.api("/api/notes", version: "1")
-let answer = calling.read(api, Ok(http.json(7))).ok().unwrap_or(Answer.Value(Null))
-assert(calling.value(answer) == Ok(7))
-```
+/// The argument `name`. One that is missing is `None` for an `Option`.
+fn argument[T: Decode](call: IncomingCall, name: String) -> T does Fail[CallProblem]
 
-### The side that calls
+/// The answer with the result of the operation, or that the service cannot give one now.
+fn reply[T: Encode](_call: IncomingCall, result: Result[T, CallProblem]) -> Response
 
-```ml
-/// What the response of the service to a call says, or why the caller cannot use it.
-fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem]
+/// The answer with the result of an operation whose result is a `Result`.
+fn reply_result[T: Encode, X: Encode](
+  _call: IncomingCall,
+  result: Result[Result[T, X], CallProblem],
+) -> Response
 
-/// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
-/// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
-/// reads. `address` is empty for a page that calls the service it came from.
-fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request
+/// Sends the values of the feed as they come, until it ends or the caller goes away.
+fn reply_feed[T: Encode](
+  call: IncomingCall,
+  result: Result[Feed[T], CallProblem],
+) -> Response does Http, HttpStream, Async
 
-/// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
-/// `Feed`, the answer has the feed, whose values are read as they come.
-fn send[C: Encode + Call](
-  api: Api,
-  address: String,
-  call: C,
-) -> Answer does Http, Fail[CallProblem]
-
-/// `send`, waiting at most `within` for the answer. A service that does not answer in time is
-/// `Unreachable`. For an operation that gives a `Feed`, that time is for the start of the answer, not for
-/// its values.
-fn send_within[C: Encode + Call](
-  api: Api,
-  address: String,
-  within: Duration,
-  call: C,
-) -> Answer does Http, Async, Fail[CallProblem]
-
-/// How long a call that `at` sends waits for its answer, unless `send_within` is given another
-/// limit: 30 seconds, as a page waits.
-fn waiting_time() -> Duration
-```
-
-### The side that answers
-
-```ml
-/// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with `Caller`
-/// handled for this request, and writes what it gave. `None` for another path. A call of an operation
-/// that gives a `Feed` gets 501 before `serve` runs, because its values are sent by `route`.
-fn answer[C: Decode + Call, E](
-  api: Api,
-  request: Request,
-  serve: fn(C) -> Answer does (Caller, E),
-  origins: Array[String] = [],
-  most_bytes: usize = 1048576,
-) -> Option[Response] does E
-
-/// The call that `request` asks for, if it is a call of `api` that the service would accept.
-fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
-
-/// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
-/// service has such an operation, so that the log of a service names each call without reading
-/// paths. Its status says whether the service took the call.
-fn operation_of(api: Api, request: Request) -> Option[String]
-
-/// The header `request-id` of a request, which a page sends with each call so that a
-/// problem that a person reports can be found in the log of the service. `None` without one, or
-/// for one that has more than 64 characters or others than letters of English, digits, `-`, and
-/// `_`, so that it can be written into a log as it is.
-fn request_id(request: Request) -> Option[String]
-
-/// The answer of a service of `api` to `request` when its own call of another service did not
-/// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
-/// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
-/// of the service has. So one service that cannot be reached costs one request, and the service
-/// goes on. The address of the other service is not in the answer, but in the log.
-fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response
-
-/// `answer` for a server that has one function for all requests: it also sends the values of a feed as
-/// events, as `route` does. `None` for a request that is no call of `api`.
-fn answer_in_parts[C: Decode + Call, E](
-  api: Api,
-  request: Request,
-  serve: fn(C) -> Answer does (Caller, E),
-  origins: Array[String] = [],
-  most_bytes: usize = 1048576,
-) -> Option[Response] does Http, HttpStream, Async, E
-```
-
-### Answers
-
-```ml
-/// What the code of the service gave for one call: the result of the operation, the failure that
-/// its type declares, or the values of an operation that gives a `Feed`.
-pub type Answer =
-  | Value(Value)
-  | Refusal(Value)
-  | Values(Feed[Value])
-  deriving (Debug)
-// Traits: Eq, Debug
-
-/// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
-/// `answer` the calls of an operation that gives a `Feed` before the code of the service runs,
-/// and which operations only read.
-pub trait Call {
-  /// Whether the operation of the call gives a `Feed`.
-  fn gives_stream(local self) -> Bool
-  /// Whether the operation with this name on the way only reads, so that it is sent with `GET`.
-  fn reads(operation: String) -> Bool
-}
-
-/// A call that `exchange` found in the body that it was given.
-pub type Sent[C] = { call: C }
-```
-
-```ml
-/// The feed in the answer to an operation that gives a `Feed`.
-fn feed[T: Decode](answer: Answer) -> Feed[T] does Fail[CallProblem]
-
-/// The result or the failure in the answer to an operation that can fail.
-fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem]
-
-/// The answer with the result of an operation that cannot fail.
-fn reply[T: Encode](value: T) -> Answer
-
-/// The answer with the result of `body`, or with the failure that it raised.
-fn reply_failing[T: Encode, X: Encode, E](
-  body: fn() -> T does (Fail[X], E),
-) -> Answer does E
-
-/// The answer with the values of `feed`, for an operation that gives a `Feed`.
-fn reply_feed[T: Encode](feed: Feed[T]) -> Answer
-
-/// The result in the answer to an operation that cannot fail.
-fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
-```
-
-### Pages
-
-- `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
-
-```ml
-/// Counts the calls that the body of `exchange` makes. What is sent for a call gets it from the handler
-/// around, because its type was written before there was anything to count.
-pub effect CallNumber {
-  /// The number of this call, from 1.
-  fn next() -> i32
-}
-
-/// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
-/// message.
-pub type Event =
-  /// The service answered: with status 200 and `text/event-stream` the stream is open, and
-  /// otherwise this is the whole answer that refused the call.
-  | Answered(Response)
-
-  /// The data of the next event, which is one value in JSON.
-  | Data(String)
-
-  /// The service ended the stream.
-  | End
-
-  /// The request failed, or the connection broke.
-  | Broken(HttpError)
-
-  /// An event could not be read, and nothing more comes: it was longer than a stream may send,
-  /// 1 MiB, or the body ended in the middle of it. The text says which.
-  | Garbled(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a page learns about a stream that it listens to.
-pub type Heard[T] =
-  /// The service took the call. What happens from now on comes through the stream.
-  | Opened
-  /// The next value.
-  | Next(T)
-  /// The service ended the stream.
-  | Ended
-  /// The stream did not open, or it broke. Nothing more comes.
-  | Lost(CallProblem)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a page does with a value that it loaded.
-pub type Load[C] =
-  /// Show the value, and then apply these changes to it, which came after it was made.
-  | Fresh(Array[C])
-  /// Keep what the page shows: the value is older than it, or misses changes that the stream did
-  /// not give, as a value that was made before the stream opened. A newer value comes.
-  | Stale
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// The request for the one call that `ask` makes, and the function that makes a message of its
-/// response, for a page that keeps its requests as values. `through` is the handler of
-/// the API that turns an operation into a call. The message gets the result of the operation, or
-/// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
-///
-/// `ask` runs once to find the call, which stops it, and once more with the answer, which gives
-/// its result. One that makes no call is a panic; a second call gets `Unreadable`.
-fn exchange[C: Encode + Call, T, X, R, Msg](
-  api: Api,
-  through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
-    fn() -> Result[T, X] does R,
-  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
-  ask: kept fn() -> T does (Fail[X], R),
-  message: kept fn(Result[T, Problem[X]]) -> Msg,
-) -> (Request, fn(Result[Response, HttpError]) -> Msg)
-
-/// Sends `request`, and gives `each` what comes back, until the stream ends or breaks: first the
-/// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
-/// stream is given whole, and nothing comes after it.
-fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E
-
-/// The request for the stream that `ask` asks for, and the function that makes a message of each
-/// thing that a page hears on it, for a page that keeps what it sends as values.
-/// `through` is the handler of the API that turns an operation into a call. `follow` reads the
-/// stream and gives what it hears to the function.
-///
-/// `ask` runs once to find the call, which stops it, and once more to learn how a value of the
-/// stream is read. One that makes no call is a panic.
-fn listen[C: Encode + Call, T, R, Msg](
-  api: Api,
-  through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Feed[T] does R,
-  ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  ask: kept fn() -> Feed[T] does R,
-  message: kept fn(Heard[T]) -> Msg,
-) -> (Request, fn(Event) -> Msg)
-
-/// The changes that the page applies now for `change` of the stream: none if what it shows has the
-/// change already, and none before the first value or after a change that did not come, because
-/// the change then waits for a value that has those.
-fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C])
-
-/// Whether a value made at `version` is as new as what the page shows, as for a value that is
-/// loaded apart from the one that the changes change.
-fn is_current[C](live: Live[C], version: u64) -> Bool
-
-/// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
-/// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
-/// a service that started again counts its versions from the start.
-fn live[C]() -> Live[C]
-
-/// What the page does with a value that was loaded at `version`: show it with the changes that
-/// came after it, or keep what it shows.
-fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C])
-
-/// Whether a change before the last one did not come, though what the page shows needs it. Then it starts again with
-/// `live()`, gives it the change that came, and loads the value once more. A service can lose one when its copies tell
-/// each other what they change, as with `redis.publish`.
-fn misses[C](live: Live[C]) -> Bool
-
-/// The version of what the page shows, if it shows something.
-fn shown[C](live: Live[C]) -> Option[u64]
+/// The answer to a call of an operation that the service does not have.
+fn unknown(call: IncomingCall) -> Response
 ```
 
 ## `std/net/tcp`

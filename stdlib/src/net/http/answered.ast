@@ -79,7 +79,8 @@ pub(pkg) fn answered[T, X, E](
 
   let find = fn(number: i32) match open.find(fn(entry) entry.number == number) {
     Some(entry) => entry
-    None => panic("this was closed")
+    None =>
+      panic("this body was closed: it comes only once, so keep in an array what is needed twice")
   }
 
   let change = fn(changed: Open) {

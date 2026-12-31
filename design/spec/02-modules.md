@@ -35,7 +35,7 @@
   pub import yaml/writer (encode_text, to_text)
   ```
   Others write `import yaml` and `yaml.parse(text)`, or `import yaml (parse)`, and do not have to know the files. For them, `[MOD-31]` and `[MOD-32]` work as if `parse` were declared in `yaml`.
-  - Everything with a name of its own can be passed on: types, effects, traits, functions, and top-level values. A type comes with its variants, its fields, and the functions for it in its file (`[MOD-45]`), an effect with its operations and what `deriving (Remote)` wrote for it, and a trait with its functions. An opaque type stays opaque (`[MOD-14]`).
+  - Everything with a name of its own can be passed on: types, effects, traits, functions, and top-level values. A type comes with its variants, its fields, and the functions for it in its file (`[MOD-45]`), an effect with its operations, and a trait with its functions. An opaque type stays opaque (`[MOD-14]`).
   - The names in parentheses are needed. A whole module is not passed on: others import `net/route` by its path, if it has something for them. A name is passed on as it is, and not under another one.
   - The names can also be used in the index itself, but the import gives the module no name there: `import yaml/parser` does, next to it. So `pub import shapes/area (area)` is fine, and `as` is an error.
   - A name that is passed on is never unused (`[ARC-21]`). An index can have declarations and other imports of its own, and several imports that pass on names of one module.

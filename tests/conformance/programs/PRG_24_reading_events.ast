@@ -3,16 +3,23 @@
 import std/async (Async)
 import std/encoding (Codec)
 import std/net/http (Http)
-import std/net/remote (Api, Feed)
-import std/net/remote/calling
+import std/net/remote (Api, CallProblem, Feed)
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn changes() -> Feed[Change]
-} deriving (Remote)
+  fn changes() -> Feed[Change] does Fail[CallProblem]
+}
 
-fn api() -> Api { remote.api("/api/notes", version: "1") }
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.changes() => resume(service.call("changes").send_feed())
+  }
+}
 
 /// Runs `body` with a service that answers with the events in `bytes`.
 fn read[T](bytes: Array[u8], body: fn() -> T does (Http, Async)) -> T {
@@ -22,37 +29,20 @@ fn read[T](bytes: Array[u8], body: fn() -> T does (Http, Async)) -> T {
   }
 }
 
-/// The titles of all values of the stream, read with a loop, and how it ended.
+/// The titles of the values that came, read with a loop, and how it ended.
 fn titles() -> (Array[String], String) does Http, Async {
-  let read = Notes.through(fn(call) calling.send(api(), "", call)?) {
-    let mut got: Array[String] = []
-    for change in Notes.changes().values()? {
+  let mut got: Array[String] = []
+  let read = attempt {
+    with at("")
+    for change in Notes.changes()?.values()? {
       got = got.push(change.title)
     }
-    got
   }
 
   match read {
-    Ok(got) => (got, "the end")
-    Err(problem) => ([], problem.display())
+    Ok(()) => (got, "the end")
+    Err(problem) => (got, problem.display())
   }
-}
-
-/// What `follow` hears, as text.
-fn followed() -> Array[String] does Http {
-  let mut heard: Array[String] = []
-  calling.follow(calling.request(api(), "", NotesCall.Changes), fn(event) {
-    let text = match event {
-      Answered(response) => "answered ${response.status}"
-      Data(data) => data
-      End => "end"
-      Broken(error) => "broken ${error.display()}"
-      Garbled(reason) => "garbled: ${reason}"
-    }
-    heard = heard.push(text)
-  })
-
-  heard
 }
 
 /// A comment, a value, a value with `\r\n` and letters of more than one byte, a value on two lines
@@ -76,14 +66,6 @@ fn expected() -> Array[String] {
 
 test "a comment, letters of more than one byte, other fields, and either end of a line" {
   assert(read(events().to_bytes(), titles) == (expected(), "the end"))
-  assert(read(events().to_bytes(), followed) == [
-    "answered 200",
-    "{\"title\":\"tea\"}",
-    "{\"title\":\"caf\u{e9} \u{2615}\"}",
-    "{\"title\":\n\"two lines\"}",
-    "{\"title\":\"last\"}",
-    "end",
-  ])
 }
 
 /// How often `body` asks for the next part of an answer.
@@ -143,12 +125,6 @@ test "an event longer than 1 MiB is unreadable, with or without the end of its l
   let (_, whole) = read("${endless}\n\n".to_bytes(), titles)
   assert(whole == end)
 
-  let heard = read(endless.to_bytes(), followed)
-  assert(heard == [
-    "answered 200",
-    "garbled: an event of the stream is longer than 1 MiB",
-  ])
-
   let (fits, _) = read("${data_line(1000000)}\n\n".to_bytes(), titles)
   assert(fits.is_empty())
 }
@@ -161,12 +137,9 @@ test "a body that ends in the middle of a line is unreadable, wherever it ends" 
   for at in 1..last.len() {
     let body = whole.concat(last.take(at))
     let (got, end) = read(body, titles)
-    let heard = read(body, followed)
-    let right = got.is_empty()
+    let right = got == expected().take(3)
       && end
         == "The answer of the service cannot be read: the stream ended in the middle of an event."
-      && heard.len() == 5
-      && heard.last() == Some("garbled: the stream ended in the middle of an event")
     if !right { wrong = wrong.push(at) }
   }
 

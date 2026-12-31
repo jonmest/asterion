@@ -26,7 +26,7 @@ Three more things were hard to see:
 `fn left(item: String) -> u32 does Fail[CallProblem]`, also for a handler in the same program. So a failure belongs to one call, `at` stands once in `main`, around the server too, and moving a service to another program changes one line. What the service says is the result, a `Result` if it can say no. The cost is a `?` at each call, also in a program where nothing can go wrong on the way, and `resume(Ok(taken))` in a handler, where `taken` is a `Result` itself.
 
 ### Nothing that a package cannot do
-`std/net/remote` is an ordinary module: what the file calls are functions, and the compiler knows none of them. A test copies it into a package and runs the same programs with it, calls and feeds. That needed five things of the library that only the library could use before. They are for everybody now:
+`std/net/remote` is an ordinary module: what the file calls are functions, and the compiler knows none of them. A test copies it into a package and runs the same programs with it, calls and feeds. That needed six things of the library that only the library could use before. They are for everybody now:
 
 | Now public | What it is for |
 |---|---|
@@ -35,6 +35,7 @@ Three more things were hard to see:
 | `request.request_id()` | The number of a request, checked so that a log can show it |
 | `urls.without_password(text)` | An address for a log |
 | `events.from_body(body)` | The events in any answer, and not only in one to a `Get` |
+| `Route.at(path, answer)` | A route for every method, for an API beside other routes |
 
 What still knows an API by its form is the command, as `asterion proto` knows a `.proto` file, and the check for old files.
 
@@ -43,7 +44,16 @@ What still knows an API by its form is the command, as `asterion proto` knows a 
 
 The mistake is found further away than before: not where a package names the effect, but where the `main` of a page needs it. So the message there names the call, the effect, and the target.
 
+### What is gone
+`deriving (Remote)`, the module `std/net/remote/calling`, the effect `Caller`, the type `Problem[X]`, and `ask` of `std/web/page`. After an effect, `deriving` is an error that names the command. What the library had in their place:
+
+- **Who calls** is in the request. A function around `answer` looks at it and gives the handler what it found (`[PRG-22]`).
+- **A call of a page** is a call like any other, with `with notes_api.at(remote.here)` before it. A `load` runs its block to learn the request, which its documentation says first.
+- **The types of an effect** are checked at the effect, and not in the made file: `let api: Api` beside it says that they are sent.
+- **Values from outside** were known to the compiler by the code that it wrote. Now the warnings follow every value through the operations of an effect, from the call into the handler and with `resume` back. So they find more than before, also for effects that have nothing to do with an API.
+
 ## What a reader could miss
+- **The code of a page repeats `with notes_api.at(remote.here)`** in each event and each load that calls the service. A page has no `main` around its events that could say it once.
 - **The effect and `api` have a file of their own,** and cannot stand in `lib.ast`: what is made imports the effect, and the index passes on what is made. The command says so, with the name of the file.
 - **Of several wrong arguments, the answer names the first.** They are read one after the other now. Inside of one argument, such as a form, it still names all.
 - **A `GET` of an operation that does not exist gets 405 and not 404,** because the library knows only the reads. The text names them.

@@ -13,7 +13,7 @@ use asterion_span::{
 use asterion_spec::SpecRule;
 
 use crate::code::text::packed::{PackedError, ReadPacked};
-use crate::files::connections::{self, Connection};
+use crate::files::connections::{self, Connection, MadeFiles};
 use crate::files::{Added, File, Package, Parsed, Read, Source};
 use crate::library::{Library, Part};
 use crate::project::{Index, Link, LookedAt, Prepared, Project};
@@ -72,9 +72,8 @@ pub struct Compilation {
     packages: UnorderedMap<FileId, usize>,
     /// The files of the standard library.
     library_files: UnorderedSet<FileId>,
-    /// The files that `asterion api write` has to make again. Every other mistake in one of them comes
-    /// from that.
-    old: UnorderedSet<FileId>,
+    /// The files that `asterion api write` made.
+    made: MadeFiles,
 }
 
 impl Compilation {
@@ -133,13 +132,23 @@ impl Compilation {
     /// uses them may still be missing.
     fn sort(&mut self) {
         let mut diagnostics = mem::take(&mut self.diagnostics);
-        diagnostics.retain(|diagnostic| {
-            let rule = diagnostic.report().rule();
-            let file = match diagnostic.report().location() {
+        let of = |diagnostic: &Diagnostic| {
+            let report = diagnostic.report();
+            let file = match report.location() {
                 Location::Text(span) => span.file,
                 Location::Node(anchor) => anchor.item.file,
             };
-            rule == Some(SpecRule::PRG_27) || !self.old.contains(&file)
+            (file, report.rule())
+        };
+        let mut unsent = UnorderedSet::default();
+        for (file, rule) in diagnostics.iter().map(of) {
+            if rule == Some(SpecRule::PRG_20) {
+                unsent.insert(file);
+            }
+        }
+        diagnostics.retain(|diagnostic| {
+            let (file, rule) = of(diagnostic);
+            !self.made.explains(file, rule, &unsent)
         });
         diagnostics.sort_by_cached_key(|diagnostic| self.position(diagnostic));
         let file_of = |diagnostic: &Diagnostic| self.position(diagnostic).map(|(file, _)| file);
@@ -370,7 +379,7 @@ fn run_with(
             return None;
         }
         let mut old = Diagnostics::default();
-        compilation.old = connections::old_files(&project, &mut old);
+        compilation.made = connections::made_files(&project, &mut old);
         found.push(old);
         let mut index = Index::default();
         let wanted = (wanted == Wanted::Index).then_some(&mut index);

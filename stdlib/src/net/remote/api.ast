@@ -26,7 +26,7 @@ pub(pkg) fn api(
   most_bytes: usize = 1048576,
 ) -> Api {
   if !path.starts_with("/") {
-    panic("the path of an API begins with `/`, as in `/api/notes`, and not `${path}`")
+    panic("the path of an API must start with `/`: write `/${path}`")
   }
   Api {
     path: path.strip_suffix("/").unwrap_or(path),
@@ -152,25 +152,6 @@ impl CanRetry for CallProblem {
 /// The text of a refusal without a reason, which its `Display` does not say twice.
 pub(pkg) fn answered(status: u16) -> String {
   "the service answered ${status}"
-}
-
-/// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
-/// operation declares. For an operation that declares none, `X` is `Never`.
-pub(pkg) type Problem[X] =
-  /// The call itself did not work: it did not get through, the service did not take it or one of
-  /// its values, or its answer could not be read.
-  | OnTheWay(CallProblem)
-  /// The operation failed, for the reason that it declares with `Fail[X]`.
-  | Failed(X)
-  deriving (Eq, Debug)
-
-impl[X: Display] Display for Problem[X] {
-  fn display(self) -> String {
-    match self {
-      OnTheWay(problem) => problem.display()
-      Failed(reason) => reason.display()
-    }
-  }
 }
 
 /// A value with the version of the service when it was made: the number of changes that the
