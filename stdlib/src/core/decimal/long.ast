@@ -1,0 +1,102 @@
+/// Numbers with decimal places of any length: what `Decimal` calculates with where 18 digits are not
+/// enough.
+
+import std/core/decimal/parts (
+  compared,
+  difference,
+  multiple,
+  product,
+  quotient,
+  sum_of,
+  text_of,
+  times_ten,
+  trailing_zeros,
+  without_last,
+)
+
+/// `parts` are the digits without the point, seven in each, the last ones first, and `places` of them are
+/// after the point. No part at the end is 0. In the form that `normal` makes, the last digit after the
+/// point is not 0, and zero is not negative, so each number has one form.
+pub(pkg) type Digits = {
+  is_negative: Bool,
+  parts: Array[usize],
+  places: usize,
+} deriving (Eq)
+
+/// A number in its one form.
+pub(pkg) fn normal(is_negative: Bool, parts: Array[usize], places: usize) -> Digits {
+  if parts.is_empty() {
+    return Digits { is_negative: false, parts: [], places: 0 }
+  }
+  let zeros = trailing_zeros(parts, places)
+  let parts = if zeros == 0 { parts } else { without_last(parts, zeros) }
+  Digits { is_negative, parts, places: places - zeros }
+}
+
+pub(pkg) fn sum(one: Digits, other: Digits) -> Digits {
+  let places = one.places.max(other.places)
+  let mine = times_ten(one.parts, places - one.places)
+  let theirs = times_ten(other.parts, places - other.places)
+  if one.is_negative == other.is_negative {
+    normal(one.is_negative, sum_of(mine, theirs), places)
+  } else if compared(mine, theirs) == Less {
+    normal(other.is_negative, difference(theirs, mine), places)
+  } else {
+    normal(one.is_negative, difference(mine, theirs), places)
+  }
+}
+
+pub(pkg) fn times(one: Digits, other: Digits) -> Digits {
+  normal(
+    one.is_negative != other.is_negative,
+    product(one.parts, other.parts),
+    one.places + other.places,
+  )
+}
+
+pub(pkg) fn order(one: Digits, other: Digits) -> Ordering {
+  if one.is_negative != other.is_negative {
+    return if one.is_negative { Less } else { Greater }
+  }
+  let places = one.places.max(other.places)
+  let mine = times_ten(one.parts, places - one.places)
+  let theirs = times_ten(other.parts, places - other.places)
+  let order = compared(mine, theirs)
+  if one.is_negative { order.reverse() } else { order }
+}
+
+/// The nearest number with at most `places` digits after the point, which are fewer than it has.
+pub(pkg) fn rounded(value: Digits, places: usize) -> Digits {
+  let extra = value.places - places
+
+  // Half of the last digit that stays.
+  let half = times_ten([5], extra - 1)
+  normal(
+    value.is_negative,
+    without_last(sum_of(value.parts, half), extra),
+    places,
+  )
+}
+
+/// `value / divisor` with `places` digits after the point, rounded as `rounded` does. The divisor is not 0.
+pub(pkg) fn divided(value: Digits, divisor: Digits, places: usize) -> Digits {
+  // Whole numbers with the same quotient, times 10 to the power of `places`.
+  let large = times_ten(value.parts, divisor.places + places)
+  let small = times_ten(divisor.parts, value.places)
+  // Half of the divisor more, so that leaving the rest out rounds. Twice of both keeps it whole.
+  let large = sum_of(multiple(large, 2), small)
+  let parts = quotient(large, multiple(small, 2))
+  normal(value.is_negative != divisor.is_negative, parts, places)
+}
+
+/// The number as text with `places` digits after the `.`, which are at least as many as it has.
+pub(pkg) fn text(value: Digits, places: usize) -> String {
+  let digits = text_of(value.parts)
+  let digits = digits.pad_end(digits.byte_len() + places - value.places, fill: '0')
+  // There is at least one digit before the `.`.
+  let digits = digits.pad_start(places + 1, fill: '0')
+  let sign = if value.is_negative { "-" } else { "" }
+  if places == 0 { return "${sign}${digits}" }
+  let point = digits.byte_len() - places
+  "${sign}${digits.take(point)}.${digits.skip(point)}"
+}
