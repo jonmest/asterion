@@ -167,31 +167,39 @@ fn formatting_changes_no_file_behind_a_link_in_a_folder() {
     assert!(src.join("link.ast").is_symlink());
 }
 
-// [PKG-10], [PRG-26]
+// [PKG-10], [PRG-25], [PRG-26]
 #[test]
-fn accepting_an_api_replaces_a_link_and_not_what_it_leads_to() {
+fn writing_an_api_replaces_links_and_not_what_they_lead_to() {
     let folder = folder::empty("strangers_api");
     let home = folder.join("home");
     fs::create_dir_all(&home).unwrap();
-    let main = "import std/net/remote (Api)\n\n\
-                pub effect Shop { fn count() -> i32 } deriving (Remote)\n\n\
-                pub fn api() -> Api { Api { path: \"/api/shop\", version: \"1\" } }\n";
-    folder::write(&folder.join("src/lib.ast"), main);
+    let effect = "import std/net/remote (Api, CallProblem)\n\n\
+                  pub(pkg) effect Shop {\n  fn count() -> i32 does Fail[CallProblem]\n}\n\n\
+                  pub(pkg) let api: Api = remote.api(\"/api/shop\", version: \"1\")\n";
+    folder::write(&folder.join("src/shop.ast"), effect);
     let toml = "[package]\nname = \"shop\"\nversion = \"1.0.0\"\n";
     folder::write(&folder.join("asterion.toml"), toml);
-    works(&["api", "accept"], &folder);
-    let accepted = fs::read_to_string(folder.join("api.lock")).unwrap();
-    folder::write(&home.join("new"), &accepted);
-    fs::remove_file(folder.join("api.lock")).unwrap();
-    symlink(home.join("new"), folder.join("api.lock")).unwrap();
-    let more = main.replace(
-        "{ fn count() -> i32 }",
-        "{\n  fn names() -> Array[String]\n  fn count() -> i32\n}",
+    works(&["api", "write"], &folder);
+    let written = ["api.lock", "src/shop_remote.ast"];
+    let read = |path: PathBuf| fs::read_to_string(path).unwrap();
+    let before = written.map(|file| read(folder.join(file)));
+    for (file, text) in written.iter().zip(&before) {
+        let elsewhere = home.join(file.replace('/', "_"));
+        folder::write(&elsewhere, text);
+        fs::remove_file(folder.join(file)).unwrap();
+        symlink(elsewhere, folder.join(file)).unwrap();
+    }
+    let more = effect.replace(
+        "{\n  fn",
+        "{\n  fn names() -> Array[String] does Fail[CallProblem]\n  fn",
     );
-    folder::write(&folder.join("src/lib.ast"), &more);
-    works(&["api", "accept"], &folder);
-    assert_eq!(fs::read_to_string(home.join("new")).unwrap(), accepted);
-    assert!(!folder.join("api.lock").is_symlink());
+    folder::write(&folder.join("src/shop.ast"), &more);
+    works(&["api", "write"], &folder);
+    for (file, text) in written.iter().zip(&before) {
+        assert_eq!(read(home.join(file.replace('/', "_"))), *text);
+        assert!(!folder.join(file).is_symlink(), "{file}");
+        assert_ne!(read(folder.join(file)), *text);
+    }
 }
 
 // [ARC-22], [PKG-10]

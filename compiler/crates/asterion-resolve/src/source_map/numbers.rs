@@ -67,11 +67,7 @@ impl Declaration {
     #[must_use]
     pub fn places(&self) -> Vec<TextRange> {
         let roots = self.roots();
-        let places = roots.iter().flat_map(Root::places);
-        match &self.origin {
-            Some(origin) => places.map(|range| origin.source_of(range)).collect(),
-            None => places.collect(),
-        }
+        roots.iter().flat_map(Root::places).collect()
     }
 }
 

@@ -12,6 +12,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::handlers;
 
 use super::Id;
+use super::cells::Answered;
 use super::shape;
 use super::{cells, scopes, turns};
 
@@ -85,6 +86,22 @@ pub(super) fn is_innermost_task(task: Id) -> bool {
     RUNNING.with_borrow(|running| running.last().is_some_and(|found| found.task == task))
 }
 
+/// Looks at the innermost task on this thread, without a reference to it: two atomic steps less than `innermost`, which
+/// is for a task that is about to wait. The task cannot wait while `look` runs, so it is there for as long.
+#[inline(never)]
+pub(super) fn look<R>(look: impl FnOnce(Option<&Running>) -> R) -> R {
+    RUNNING.with_borrow(|running| look(running.last()))
+}
+
+/// The same for the innermost task of a scheduler.
+#[inline(never)]
+pub(super) fn look_of<R>(scheduler: Id, look: impl FnOnce(Option<&Running>) -> R) -> R {
+    RUNNING.with_borrow(|running| {
+        let mut running = running.iter().rev();
+        look(running.find(|found| found.scheduler == scheduler))
+    })
+}
+
 /// The innermost task that runs on this thread and meets the condition.
 #[inline(never)]
 pub(super) fn innermost(wanted: &dyn Fn(&Running) -> bool) -> Option<Running> {
@@ -114,8 +131,9 @@ pub fn running_task() -> Option<u64> {
 
 /// Whether a task of `main` runs on this thread, which `park` would put aside.
 #[must_use]
+#[inline(never)]
 pub fn in_task() -> bool {
-    current(Target::Real).is_some()
+    RUNNING.with_borrow(|running| running.iter().any(|found| found.clock == Clock::Real))
 }
 
 /// The task that runs for the scheduler on this thread.
@@ -163,14 +181,17 @@ pub(super) fn cancelled(fiber: u64) -> Pair {
 /// Puts the task aside until its scheduler goes on with it, and gives back the answer. Other tasks have
 /// the turns of its clauses meanwhile (EFF-33).
 pub(super) fn suspend(running: &Running) -> Pair {
+    suspend_to_receive(running).0
+}
+
+/// The same, and gives back whether a channel handed the task its answer (EFF-23).
+pub(super) fn suspend_to_receive(running: &Running) -> (Pair, bool) {
     let given = turns::give_all(&running.cell);
     let answer = put_aside(running);
-    let message = running.cell.answered(answer);
+    let Answered { message, is_handed } = running.cell.answered(answer);
     turns::take_back(running, &given);
-    match message {
-        Some(message) => failure::raised(message),
-        None => answer,
-    }
+    let answer = message.map_or(answer, failure::raised);
+    (answer, is_handed)
 }
 
 /// Puts the task aside with all that it has, and gives back what it was woken with.

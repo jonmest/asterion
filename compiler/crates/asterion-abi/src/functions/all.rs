@@ -73,6 +73,21 @@ macro_rules! with_runtime_functions {
             fn ast_fiber_suspend(fiber, request) -> Pair = FiberSuspend;
             /// Frees a fiber after its `handle` ended.
             fn ast_fiber_free(fiber) -> Nothing = FiberFree;
+            /// A new list for a `handle` whose clauses go on after `resume`, for what each of them has
+            /// left to do (EFF-12). Its address is the stop signal of the `handle`.
+            fn ast_rests_new() -> Word = RestsNew;
+            /// Runs the closure `body` with `handlers`, then the rests that wait in the list, the last
+            /// one first, and gives back the result of the `handle`. `objects` is 1 if its results are
+            /// objects.
+            fn ast_rests_run(rests, body, handlers, objects) -> Pair = RestsRun;
+            /// Puts the rest of a clause into the list: a closure, which the list keeps, and two
+            /// numbers for it. It is called with what the code gave, its value and its stop signal,
+            /// and then the two numbers. A panic if there are too many. `text` is the operation, for its message.
+            fn ast_rests_add(rests, closure, one, two, text) -> Pair = RestsAdd;
+            /// Frees a list after its `handle` ended.
+            fn ast_rests_free(rests) -> Nothing = RestsFree;
+            /// A value and a stop signal as one result: what `resume` gives in the rest of a clause.
+            fn ast_rested(value, signal) -> Pair = Rested;
             /// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
             /// the closure of the clause, which says whose scheduler it is.
             fn ast_async_sleep(closure, micros) -> Pair = AsyncSleep;

@@ -3,6 +3,7 @@
 
 pub(crate) mod api;
 pub(crate) mod commands;
+mod connections;
 pub(crate) mod proto;
 pub(crate) mod publish;
 pub(crate) mod release;

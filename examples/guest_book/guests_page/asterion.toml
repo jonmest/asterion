@@ -3,4 +3,4 @@ name = "guests_page"
 version = "0.1.0"
 
 [dependencies]
-guests_api = { path = "../guests_api", allows = ["Async"] }
+guests_api = { path = "../guests_api", allows = ["Http"] }

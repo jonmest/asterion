@@ -150,7 +150,7 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         SyntaxKind::PatternList,
     ];
     if parent == SyntaxKind::DerivedTrait {
-        // `Remote(list, stats)`: a space only after a comma.
+        // `Decode(parse, tag: "type")`: a space only after a comma.
         return left == SyntaxKind::Comma;
     }
     if TIGHT.contains(&parent) || NONE_BEFORE.contains(&right) {

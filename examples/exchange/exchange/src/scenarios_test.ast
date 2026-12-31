@@ -9,7 +9,7 @@ fn has_line(lines: Array[String], part: String) -> Bool {
 }
 
 test "the calm market fills at the maker's price, refuses what it cannot fill, and is idempotent" {
-  let report = sim.simulated(0, fn() scenarios.calm())
+  let report = sim.simulated(0, fn() scenarios.calm()?)?
   assert(report.problems.is_empty())
   assert(has_line(report.lines, "ben buys 2 at 10.50: order 2 is filled, filled 2"))
   assert(has_line(report.lines, "best ask is 10, 3 shares left"))
@@ -20,7 +20,7 @@ test "the calm market fills at the maker's price, refuses what it cannot fill, a
 }
 
 test "a hold is placed and freed, and impossible orders are refused" {
-  let report = sim.simulated(0, fn() scenarios.holds())
+  let report = sim.simulated(0, fn() scenarios.holds()?)?
   assert(report.problems.is_empty())
   assert(has_line(report.lines, "maker holds 4 TEA shares"))
   assert(has_line(report.lines, "cancel 1: status cancelled"))
@@ -31,7 +31,7 @@ test "a hold is placed and freed, and impossible orders are refused" {
 }
 
 test "a trade whose settlement fails stays unsettled, then settles once on the next tick" {
-  let report = sim.simulated(1, fn() scenarios.outage())
+  let report = sim.simulated(1, fn() scenarios.outage()?)?
   assert(report.problems.is_empty())
   assert(has_line(report.lines, "trade 1 settled=false"))
   assert(has_line(report.lines, "while unsettled, checks report 0 problems"))
@@ -41,7 +41,7 @@ test "a trade whose settlement fails stays unsettled, then settles once on the n
 }
 
 test "with the clearing house down, an order is refused and nothing changes" {
-  let report = sim.offline(fn() scenarios.offline_orders())
+  let report = sim.offline(fn() scenarios.offline_orders()?)?
   assert(report.problems.is_empty())
   assert(has_line(report.lines, "the clearing house is not running"))
   assert(has_line(report.lines, "book after refusal: 0 bids, 0 asks"))

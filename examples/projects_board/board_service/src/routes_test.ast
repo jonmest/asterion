@@ -2,8 +2,8 @@
 
 import std/async (Async)
 import std/crypto (Key)
-import std/net/http (Http, HttpError, HttpStream, Request, Response)
-import std/net/remote (Problem)
+import std/net/http (Request, Route)
+import std/net/remote (CallProblem)
 import std/system/random (Random)
 import std/time (Clock, Duration, Time, Zone)
 import std/web/sessions (SessionSettings)
@@ -13,66 +13,66 @@ import elsewhere
 import routes
 import store (Store)
 
-/// `Http` and `HttpStream` for calls whose answers come whole.
-fn whole[T, E](body: fn() -> T does (Http, HttpStream, E)) -> T does E {
-  with http.answered(fn(_) panic("the service asks nobody"))
-  with http.without_server
-  body()
-}
-
 /// Runs `body` with an empty board in memory, at one moment, with random bytes that count up.
 fn board[T](
-  body: kept fn() -> T does (Store, Clock, Random, Http, HttpStream, Async, Fail[String]),
+  body: kept fn() -> T does (Store, Clock, Random, Async, Fail[String]),
 ) -> T does Fail[String] {
   async.simulated {
     async.scope(fn(scope) {
       let mut count = 0
       with store.in_memory(store.nothing(), fn(_) (), scope.publisher())
 
-      whole {
-        handle body()? {
-          Clock.now() => resume(Time.from_unix_millis(1000))
-          Clock.elapsed() => resume(Duration.zero())
-          Clock.zone() => resume(Ok(Zone.utc()))
+      handle body()? {
+        Clock.now() => resume(Time.from_unix_millis(1000))
+        Clock.elapsed() => resume(Duration.zero())
+        Clock.zone() => resume(Ok(Zone.utc()))
 
-          Random.bytes(length) => {
-            let mut bytes: Array[u8] = []
-            while bytes.len() < length {
-              count = (count + 1) % 251
-              bytes = bytes.push(count.to_u8())
-            }
-            resume(bytes)
+        Random.bytes(length) => {
+          let mut bytes: Array[u8] = []
+          while bytes.len() < length {
+            count = (count + 1) % 251
+            bytes = bytes.push(count.to_u8())
           }
+          resume(bytes)
         }
-      }?
+      }
     })?
   }?
 }
 
 /// What a call of the page gives, and the cookie that the browser has after it.
-type Called[T, X] = { result: Result[T, Problem[X]], cookie: String }
+type Called[T] = { result: Result[T, CallProblem], cookie: String }
 
-/// Sends the call of `exchange` with `cookie`, as a browser does.
-fn called[T, X](
+/// Runs the call of a page whose browser has `cookie`.
+fn called[T](
   cookie: String,
-  exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
-) -> Called[T, X] does Store, Clock, Random, Http, HttpStream, Async, Fail[String] {
-  let (request, read) = exchange
-  let request = request.with_header("cookie", cookie)
+  call: fn() -> T does (Board, Fail[CallProblem], Store, Clock, Random, Async),
+) -> Called[T] does Store, Clock, Random, Async {
+  let mut cookie = cookie
 
-  let response = {
+  let service = fn(request: Request) {
+    let request = request.with_header("cookie", cookie)
+    with http.answered(fn(_) panic("the service asks nobody"))
     with store.session_store
     with elsewhere.named(None)
     with sessions.in_store(SessionSettings.new(key()), request)
-    routes.answer(request).expect("no failure").expect("an answer")
+    http.answer([Route.all(routes.answer)], request)?
   }
 
-  let set = response.header("set-cookie").map(fn(set) {
-    assert(set.ends_with("SameSite=Lax; Secure; HttpOnly"))
-    set.split_once(";").map(fn(split) split.0).unwrap_or("")
-  })
+  let result = {
+    with http.answered(fn(request) {
+      let response = service(request)?
+      if let Some(set) = response.header("set-cookie") {
+        assert(set.ends_with("SameSite=Lax; Secure; HttpOnly"))
+        cookie = set.split_once(";").map(fn(split) split.0).unwrap_or("")
+      }
+      response
+    })
+    with board_api.at("https://board.example.com")
+    call()
+  }
 
-  Called { result: read(Ok(response)), cookie: set.unwrap_or(cookie) }
+  Called { result, cookie }
 }
 
 fn key() -> Key {
@@ -94,23 +94,21 @@ fn title(text: String) -> Title {
 test "an account is made once, and only its password signs in" {
   board {
     let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))?
-    let made = called("", Board.exchange(sign_up, fn(result) result))?
-    assert(made.result == Ok(()) && made.cookie.starts_with("__Host-session="))
+    let made = called("", sign_up)
+    assert(made.result == Ok(Ok(())) && made.cookie.starts_with("__Host-session="))
 
-    let me = called(made.cookie, Board.exchange(fn() Board.me(), fn(result) result))?
-    assert(me.result == Ok(Some("Ada")))
-    assert(called("", Board.exchange(sign_up, fn(result) result))?.result == Err(Failed(NameTaken)))
+    assert(called(made.cookie, fn() Board.me()?).result == Ok(Some("Ada")))
+    assert(called("", sign_up).result == Ok(Err(NameTaken)))
 
-    let enter = fn(name_text: String, secret: String) {
-      let sign_in = fn() Board.sign_in(name(name_text), password(secret))?
-      called("", Board.exchange(sign_in, fn(result) result))?
+    let enter = fn(text: String, secret: String) {
+      called("", fn() Board.sign_in(name(text), password(secret))?)
     }
 
-    assert(enter("Ada", "wrong horses")?.result == Err(Failed(WrongPassword)))
-    assert(enter("Bo", "correct horse")?.result == Err(Failed(WrongPassword)))
+    assert(enter("Ada", "wrong horses").result == Ok(Err(WrongPassword)))
+    assert(enter("Bo", "correct horse").result == Ok(Err(WrongPassword)))
 
-    let again = enter("Ada", "correct horse")?
-    assert(again.result == Ok(()) && again.cookie != made.cookie)
+    let again = enter("Ada", "correct horse")
+    assert(again.result == Ok(Ok(())) && again.cookie != made.cookie)
 
     // The password itself is stored nowhere.
     assert(!Store.now().value.debug().contains("correct horse"))
@@ -119,26 +117,22 @@ test "an account is made once, and only its password signs in" {
 
 test "the projects are for those who are signed in" {
   board {
-    let add = Board.exchange(fn() Board.add(title("Tea")), fn(result) result)
-    let denied = called("__Host-session=guess", add)?
-    assert(denied.result == Err(OnTheWay(SignedOut)))
+    let add = fn() Board.add(title("Tea"))?
+    assert(called("__Host-session=guess", add).result == Err(SignedOut))
 
-    let sign_up = fn() Board.sign_up(name("Ada"), password("correct horse"))?
-    let ada = called("", Board.exchange(sign_up, fn(result) result))?.cookie
-    assert(called(ada, add)?.result.map(fn(project) project.owner) == Ok("Ada"))
+    let ada = called("", fn() Board.sign_up(name("Ada"), password("correct horse"))?).cookie
+    assert(called(ada, add).result.map(fn(project) project.owner) == Ok("Ada"))
 
-    let start = Board.exchange(fn() Board.move_to(1, Active)?, fn(result) result)
-    assert(called(ada, start)?.result.map(fn(project) project.stage) == Ok(Active))
+    let start = fn() Board.move_to(1, Active)?
+    let started = called(ada, start).result.expect("an answer")
+    assert(started.map(fn(project) project.stage) == Ok(Active))
+    assert(called(ada, fn() Board.delete(9)?).result == Ok(Err(NoProject { id: 9 })))
 
-    let gone = Board.exchange(fn() Board.delete(9)?, fn(result) result)
-    assert(called(ada, gone)?.result == Err(Failed(NoProject { id: 9 })))
-
-    let sign_out = Board.exchange(fn() Board.sign_out(), fn(result) result)
-    let out: Called[Unit, Never] = called(ada, sign_out)?
+    let out = called(ada, fn() Board.sign_out()?)
     assert(out.cookie == "__Host-session=")
 
     // The old cookie is worth nothing any more.
-    assert(called(ada, start)?.result == Err(OnTheWay(SignedOut)))
+    assert(called(ada, start).result == Err(SignedOut))
   }?
 }
 

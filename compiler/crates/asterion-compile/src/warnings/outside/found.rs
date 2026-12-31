@@ -17,13 +17,74 @@ pub(crate) struct Known<'program> {
     /// Functions whose first parameter a function of the standard library gives a value from
     /// outside, as `route.get` gives a request.
     pub(crate) requests: UnorderedMap<ItemId, Source>,
-    /// Functions that answer requests with a `receive` of `deriving (Remote)`, and the effects
-    /// whose operations get their arguments from the request there.
-    pub(crate) handlers: UnorderedMap<ItemId, Vec<ItemId>>,
+    /// The operations of effects that pass on values from outside.
+    pub(crate) operations: Operations,
     /// The values outside of functions that are a whole number.
     pub(crate) constants: UnorderedMap<ItemId, i128>,
     /// `Result` and `Option`.
     pub(crate) wrappers: Vec<ItemId>,
+}
+
+/// An operation of an effect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Asked {
+    pub(crate) effect: ItemId,
+    pub(crate) name: Symbol,
+}
+
+/// Which way a value goes through an operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Way {
+    /// From the code that performs it to the clause of its handler.
+    In,
+    /// From `resume` back to that code.
+    Out,
+}
+
+/// The operations whose arguments or results come from outside somewhere in the program, so that nobody
+/// knows it of the clause or of the code that gets them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Operations {
+    arguments: UnorderedMap<Asked, Source>,
+    results: UnorderedMap<Asked, Source>,
+}
+
+impl Operations {
+    pub(crate) fn source(&self, asked: Asked, way: Way) -> Option<Source> {
+        let found = match way {
+            Way::In => &self.arguments,
+            Way::Out => &self.results,
+        };
+        found.get(&asked).copied()
+    }
+
+    /// Adds a value, and says whether it is the first one there.
+    pub(crate) fn add(&mut self, met: Met) -> bool {
+        if self.source(met.asked, met.way).is_some() {
+            return false;
+        }
+        let found = match met.way {
+            Way::In => &mut self.arguments,
+            Way::Out => &mut self.results,
+        };
+        found.insert(met.asked, met.source);
+        true
+    }
+}
+
+/// A value from outside that goes through an operation, and that nobody compared before.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Met {
+    pub(crate) asked: Asked,
+    pub(crate) way: Way,
+    pub(crate) source: Source,
+}
+
+/// A parameter that a function gives to an operation as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Given {
+    pub(crate) parameter: usize,
+    pub(crate) asked: Asked,
 }
 
 /// An operation that panics for some values.
@@ -88,6 +149,7 @@ pub(crate) struct Returned {
 pub(crate) struct Summary {
     pub(crate) returned: Vec<Returned>,
     pub(crate) reaches: Vec<Reach>,
+    pub(crate) given: Vec<Given>,
     /// What is known about the parameters where the result is `true`, `Ok`, or `Some`, or whatever it
     /// is if it is none of these. `None` if it never is.
     pub(crate) yes: Option<Vec<Carried>>,
@@ -145,4 +207,5 @@ pub(crate) struct Warning {
 pub(crate) struct Found {
     pub(crate) summary: Summary,
     pub(crate) warnings: Vec<Warning>,
+    pub(crate) met: Vec<Met>,
 }

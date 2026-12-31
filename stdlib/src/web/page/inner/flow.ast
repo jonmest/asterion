@@ -21,7 +21,7 @@ pub(pkg) effect Flow {
   /// Makes this the session.
   fn keep(session: Session) -> Unit
 
-  /// Sends the request of a call of the page, and waits for its answer.
+  /// Sends the request of a load, and waits for its answer.
   fn call(request: Request) -> Result[Response, HttpError]
 
   /// The bytes of a file that a person chose.
@@ -84,7 +84,6 @@ fn acted(run: fn() -> Unit does Action) -> Unit does Now, Flow, Http, Async, Clo
 
     Acting.load_again(place) => resume(Flow.keep(session.again(Now.session(), place)))
     Acting.visit(address) => resume(Flow.keep(session.went(Now.session(), address)))
-    Acting.call(request) => resume(Flow.call(request))
     Acting.move_focus(label) => resume(order(Focus(label)))
     Acting.move_focus_to(place) => resume(order(FocusField(place)))
     Acting.put_in_clipboard(content) => resume(order(Copy(content)))

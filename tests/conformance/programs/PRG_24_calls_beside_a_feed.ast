@@ -1,0 +1,60 @@
+// A feed that one task reads keeps none of the others waiting that call the same service. [PRG-20], [PRG-24].
+
+import std/async (Async, Publisher)
+import std/net/http (Http)
+import std/net/remote (CallProblem, Feed)
+import std/time (Duration)
+
+effect Notes {
+  fn text(number: i32) -> String does Fail[CallProblem]
+  fn changes() -> Feed[i32] does Fail[CallProblem]
+  fn change(number: i32) -> Unit does Fail[CallProblem]
+}
+
+/// A service whose answers take longer the smaller their number is.
+fn serving[T, E](changes: Publisher[i32], body: fn() -> T does (Notes, E)) -> T does Async, E {
+  handle body() {
+    Notes.text(number) => {
+      Async.sleep(Duration.millis(100 - number.to_i64()))
+      resume(Ok("note ${number}"))
+    }
+    Notes.changes() => resume(Ok(Feed.new(changes.subscribe(8).stream())))
+    Notes.change(number) => {
+      changes.publish(number)
+      resume(Ok(()))
+    }
+  }
+}
+
+fn first_two(feed: Feed[i32]) -> Array[i32] does Http, Async, Fail[CallProblem] {
+  feed.values().take(2).to_array()?.unwrap_or([])
+}
+
+test "a task that reads a feed lets others call meanwhile" {
+  with async.simulated
+  with scope = async.scope
+
+  let changes: Publisher[i32] = scope.publisher()
+  with alone
+  with serving(changes)
+
+  let heard = async.scope(fn(inner) {
+    // This call is still being answered when the feed opens, and its answer comes while it is open.
+    let early = inner.spawn { Notes.text(1)? }
+    Async.sleep(Duration.millis(10))
+
+    let reader = inner.spawn { first_two(Notes.changes()?)? }
+    let text = early.wait()
+    Notes.change(7)?
+    Notes.change(8)?
+    (text, reader.wait())
+  })?
+
+  assert(heard == ("note 1", [7, 8]))
+}
+
+/// `Http` for code that sends nothing.
+fn alone[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  with http.answered(fn(_) panic("nothing is sent"))
+  body()
+}

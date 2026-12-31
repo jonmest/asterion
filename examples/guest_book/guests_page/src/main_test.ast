@@ -1,25 +1,29 @@
 /// The page as a person uses it, with a service that is only a handler in this process.
 
 import std/async
+import std/net/http
 import std/web/page/visit
 
 import guests_api (Guests)
 import main
 
 test "a person signs, and sees the name" {
-  let mut names = ["Ada"]
   with async.simulated
+  with guests_in_memory(["Ada"])
+  with http.answered(guests_api.answer)
+  let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")
+  assert(page.shows("Ada") && page.shows("Bo"))
+  assert(page.click("Sign").shows("Write a name first."))
+}
 
-  handle Guests.answered(fn(call) call(), fn() {
-    let page = visit.open(main.app()).type_into("Your name", "Bo").press("Enter")
-    assert(page.shows("Ada") && page.shows("Bo"))
-    assert(page.click("Sign").shows("Write a name first."))
-  }) {
-    Guests.all() => resume(names)
+fn guests_in_memory[T, E](names: Array[String], body: fn() -> T does (Guests, E)) -> T does E {
+  let mut names = names
+  handle body() {
+    Guests.all() => resume(Ok(names))
     Guests.sign(name) => {
       let checked = guests_api.checked(name)
       if let Ok(name) = checked { names = names.push(name) }
-      resume(checked.map(fn(_) ()))
+      resume(Ok(checked.map(fn(_) ())))
     }
   }
 }

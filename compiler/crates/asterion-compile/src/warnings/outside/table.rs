@@ -101,7 +101,8 @@ const CLIENT: &[&str] = &[paths::HTTP_CLIENT];
 const ROUTE: &[&str] = &[paths::HTTP_ROUTE];
 const URLS: &[&str] = &[paths::URLS];
 const JSON: &[&str] = &[paths::JSON_READ];
-const REMOTE: &[&str] = &[paths::REMOTE_CALLING];
+const REMOTE_IN: &[&str] = &[paths::REMOTE_INCOMING];
+const REMOTE_OUT: &[&str] = &[paths::REMOTE_SERVICE];
 const STRING: &[&str] = &[paths::STRING];
 const ARRAY: &[&str] = &[paths::ARRAY];
 const RANDOM: &[&str] = &[paths::RANDOM];
@@ -167,7 +168,10 @@ const ROWS: &[Row] = &[
     row(URLS, "decode_query", Does::Takes(0)),
     row(JSON, "decode", Does::Takes(0)),
     row(JSON, "parse", Does::Takes(0)),
-    row(REMOTE, "call_of", Does::Takes(1)),
+    row(REMOTE_IN, "argument", Does::Gives(Source::Request)),
+    row(REMOTE_OUT, "send", Does::Gives(Source::Answer)),
+    row(REMOTE_OUT, "send_result", Does::Gives(Source::Answer)),
+    row(REMOTE_OUT, "send_feed", Does::Gives(Source::Answer)),
     row(INTEGER, "Integer.parse", Does::Keeps(0)),
     row(INTEGER, "Integer.parse_base", Does::Keeps(0)),
     row(FLOAT, "Float.parse", Does::Keeps(0)),

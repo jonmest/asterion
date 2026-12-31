@@ -272,7 +272,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     files.read_text(path)        // error: write `files.read_text(path)`
     files.remove(path)           // error: write `Files.remove(path)`
     ```
-    The messages for the last two SHALL say what to write. Only what `deriving (Remote)` writes for an effect is named after it (`[PRG-20]`).
+    The messages for the last two SHALL say what to write.
 - **[EXP-41]** To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`.
 - **[EXP-42]** `items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead.
 - **[EXP-52]** **A position that is not in the array in the code:** `[1, 2, 3][3]`, an array written in the code with an index that is a number written in the code and is not less than the number of its elements, always panics (`[EXP-42]`). The compiler gives a warning at it (`[ARC-21]`), which says how many elements the array has and names `get` as the function that gives `None`. It is a warning and not an error, because the program is valid.

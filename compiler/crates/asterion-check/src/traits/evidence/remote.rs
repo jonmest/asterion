@@ -1,17 +1,15 @@
-//! Reports the traits that the types of an effect with `deriving (Remote)` need, once for each
+//! Reports the types of an effect with an `api` that cannot be sent to another program, once for each
 //! type (PRG-20).
 //!
-//! The code that `deriving (Remote)` writes is checked like any other code, but its errors point at
-//! the parts of the effect that the code copied. Checking the types of the operations here gives
-//! one message for all the traits of one type, at the type in the operation, and points at the
-//! declaration of the type that needs to change.
+//! The file that `asterion api write` makes would have errors about them too, but nobody wrote that. Here
+//! the message is at the type in the operation, and points at the declaration that needs to change.
 
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
-    ItemKind, Operation, Payload, Sent, Signature, SignatureKind, TypeDefinition, TypeId,
+    ItemKind, Payload, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::{ItemId, NodeId};
-use asterion_spec::library::paths;
+use asterion_spec::library::{names, paths};
 
 use crate::context::Context;
 use crate::traits::search::{Missing, Search};
@@ -19,18 +17,19 @@ use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Unifier;
 use crate::types::written::{Source, Written};
 
-/// What a type of a parameter needs to be compared and sent.
-const CALL_TRAITS: [&str; 4] = ["Eq", "Debug", "Encode", "Decode"];
-/// What a type of a result or a failure needs to be sent.
-const ANSWER_TRAITS: [&str; 2] = ["Encode", "Decode"];
+/// What a type needs to be sent.
+const TRAITS: [&str; 2] = ["Encode", "Decode"];
 
-/// Checks the types of the operations that `deriving (Remote)` sends.
+/// Checks the types of the operations of an effect that another program answers.
 pub(crate) fn check(
     item: ItemId,
     signature: &Signature,
     context: Context<'_>,
     diagnostics: &mut Diagnostics,
 ) {
+    if !has_api(item, context) {
+        return;
+    }
     let mut scan = Scan::new(item, signature, context);
     let uses = scan.uses();
     let groups = scan.groups(&uses);
@@ -65,13 +64,6 @@ impl Role {
         match self {
             Self::Call => "a call",
             Self::Answer => "an answer",
-        }
-    }
-
-    fn traits(self) -> &'static [&'static str] {
-        match self {
-            Self::Call => &CALL_TRAITS,
-            Self::Answer => &ANSWER_TRAITS,
         }
     }
 }
@@ -126,14 +118,17 @@ impl<'program, 'state> Scan<'program, 'state> {
         uses.push(UseSite { ty, node, role });
     }
 
-    /// The `T` of a result `Feed[T]`, which is what the answer carries (PRG-24).
-    fn value_of_stream(&self, stream: TypeId) -> TypeId {
-        if let asterion_resolve::TypeRef::Named(_, arguments) =
-            &self.signature.types[stream].content
-        {
-            return arguments.first().copied().unwrap_or(stream);
+    /// What the answer of an operation carries: the `T` of `Feed[T]`, both types of `Result[T, X]`, or the
+    /// whole result (PRG-20, PRG-24).
+    fn answered(&self, result: TypeId) -> Vec<TypeId> {
+        let context = self.context;
+        if let TypeRef::Named(item, arguments) = &self.signature.types[result].content {
+            let is_result = context.prelude_type("Result") == Some(*item);
+            if is_result || context.is(*item, names::FEED) {
+                return arguments.to_vec();
+            }
         }
-        stream
+        vec![result]
     }
 
     fn uses(&mut self) -> Vec<UseSite> {
@@ -142,22 +137,12 @@ impl<'program, 'state> Scan<'program, 'state> {
             return Vec::new();
         };
         let mut uses = Vec::new();
-        let remote = operations
-            .iter()
-            .filter(|operation| operation.sent != Sent::Nothing);
-        for operation in remote {
+        for operation in operations {
             for parameter in &operation.function.parameters {
                 self.add(&mut uses, parameter.ty, Role::Call);
             }
-            let result = operation.function.result;
-            let sent = if operation.sent == Sent::Values {
-                self.value_of_stream(result)
-            } else {
-                result
-            };
-            self.add(&mut uses, sent, Role::Answer);
-            if let Some(failure) = failure(self.context, operation) {
-                self.add(&mut uses, failure, Role::Answer);
+            for sent in self.answered(operation.function.result) {
+                self.add(&mut uses, sent, Role::Answer);
             }
         }
         uses
@@ -167,7 +152,7 @@ impl<'program, 'state> Scan<'program, 'state> {
         let context = self.context;
         let mut groups = Vec::new();
         for site in uses {
-            for name in site.role.traits().iter().copied() {
+            for name in TRAITS {
                 let Some(of) = trait_named(context, name) else {
                     continue;
                 };
@@ -312,11 +297,22 @@ impl<'program, 'state> Scan<'program, 'state> {
     }
 }
 
-fn failure(context: Context<'_>, operation: &Operation) -> Option<TypeId> {
-    let fail = context.fail()?;
-    let mut effects = operation.function.effects.effects.iter();
-    let effect = effects.find(|effect| effect.effect == fail)?;
-    effect.arguments.first().copied()
+/// Whether `let api: Api` stands beside the effect.
+fn has_api(effect: ItemId, context: Context<'_>) -> bool {
+    let program = context.program();
+    let api = program.symbols.find("api");
+    let api = api.and_then(|name| (program.trees)(effect.file).named(name));
+    let signature = api.and_then(|api| (context.signatures)(api.id));
+    let Some(signature) = signature else {
+        return false;
+    };
+    let SignatureKind::Const(ty) = signature.kind else {
+        return false;
+    };
+    let TypeRef::Named(item, _) = signature.types[ty].content else {
+        return false;
+    };
+    context.is(item, names::REMOTE_API)
 }
 
 fn trait_named(context: Context<'_>, name: &str) -> Option<ItemId> {

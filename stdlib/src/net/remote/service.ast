@@ -1,0 +1,235 @@
+/// The side that calls: what the file that `asterion api write` makes says for each operation of an effect.
+
+import std/async (CanRetry)
+import std/core/stream (Stream)
+import std/encoding (Decode, DecodeError, Encode, Mistake, Value)
+import std/encoding/json
+import std/net/http (Client, Download, Http, HttpError, Request, Response)
+import std/net/http/events
+import std/net/remote/api (Api, CallProblem, answered, start_of)
+import std/net/remote/feed (Feed) as feeds
+import std/net/urls
+
+/// The address of the service that a page came from: `with notes_api.at(remote.here)`.
+pub(pkg) let here: String = ""
+
+/// How many bytes the URL of a read may have. A longer one is sent with `POST`, because servers and proxies refuse
+/// URLs that are much longer.
+let longest_url: usize = 8000
+
+/// A service that answers the calls of an API.
+pub(pkg) opaque type CalledService = { api: Api, address: String }
+
+/// The service at `address`, such as `https://notes.example.com`, which answers the calls of `api`.
+pub(pkg) fn service(api: Api, address: String) -> CalledService {
+  CalledService { api, address }
+}
+
+/// A call before it is sent.
+pub(pkg) opaque type OutgoingCall = {
+  service: CalledService,
+  operation: String,
+  arguments: Array[(String, Value)],
+}
+
+/// A call of `operation`. Its arguments follow with `argument`, and `send` sends it.
+pub fn call(service: CalledService, operation: String) -> OutgoingCall {
+  OutgoingCall { service, operation, arguments: [] }
+}
+
+/// The call with one more argument.
+pub fn argument[T: Encode](call: OutgoingCall, name: String, value: T) -> OutgoingCall {
+  { ..call, arguments: call.arguments.push((name, value.encode())) }
+}
+
+/// Sends the call, and gives the result of the operation. The whole answer has 30 seconds and 16 MiB.
+pub fn send[T: Decode](call: OutgoingCall) -> T does Http, Fail[CallProblem] {
+  let response = asked(call)?
+  match response.status {
+    200 => decoded(response)?
+    422 if is_result(response) => {
+      Fail.raise(
+        Unreadable("the service sent status 422, but this operation does not return a `Result`"),
+      )
+    }
+    _ => Fail.raise(problem_in(call.service.api, response))
+  }
+}
+
+/// Sends a call of an operation whose result is a `Result`: what the service says is `Ok` or `Err`, and a call that did
+/// not work is the failure of this function.
+pub fn send_result[T: Decode, X: Decode](
+  call: OutgoingCall,
+) -> Result[T, X] does Http, Fail[CallProblem] {
+  let response = asked(call)?
+  match response.status {
+    200 => Ok(decoded(response)?)
+    422 if is_result(response) => Err(decoded(response)?)
+    _ => Fail.raise(problem_in(call.service.api, response))
+  }
+}
+
+/// Sends a call of an operation that gives a `Feed`, whose values are read as they come. The service has 30 seconds to
+/// begin, and then has to be heard of every 30 seconds.
+pub fn send_feed[T: Decode](call: OutgoingCall) -> Feed[T] does Http, Fail[CallProblem] {
+  let request = request_of(call).with_header("accept", "text/event-stream")
+  let answer: Download = match client_of(call)?.open(request) {
+    Ok(answer) => answer
+    Err({ problem: Status(response), .. }) => {
+      Fail.raise(problem_in(call.service.api, response))
+    }
+    Err(error) => Fail.raise(lost(call, error))
+  }
+
+  if answer.status != 200 || kind(answer.header("content-type")) != "text/event-stream" {
+    let _ = answer.body.close()
+    Fail.raise(Unreadable("the service sent a single value, but the operation returns a feed"))
+  }
+
+  feeds.of_answer(values_in(answer.body))
+}
+
+/// The values in the events of an answer.
+fn values_in[T: Decode, E](
+  body: Stream[Array[u8], (Http, Fail[HttpError])],
+) -> Stream[T, (Http, Fail[CallProblem], E)] {
+  events.from_body(body)
+    .map_err(fn(error) match error {
+      NoAnswer(error) => broken(error)
+      error => CallProblem.Unreadable("${error}")
+    })
+    .map(fn(event) json.decode(event.data).map_err(fn(error) CallProblem.Unreadable("${error}"))?)
+}
+
+/// The answer to the call, whatever its status is.
+fn asked(call: OutgoingCall) -> Response does Http, Fail[CallProblem] {
+  match client_of(call)?.send(request_of(call)) {
+    Ok(response) => response
+    Err({ problem: Status(response), .. }) => response
+    Err(error) => Fail.raise(lost(call, error))
+  }
+}
+
+fn client_of(call: OutgoingCall) -> Client does Fail[CallProblem] {
+  let address = call.service.address
+  let has_scheme = ["http://", "https://"].any(fn(scheme) address.starts_with(scheme))
+  if !has_scheme && !address.is_empty() {
+    let reason = "its address must start with `http://` or `https://`"
+    Fail.raise(Unreachable { address, reason, repeatable: false })
+  }
+  Client.new(address)
+}
+
+/// `POST <path>/<operation>` with the arguments as a JSON object, or `GET` with each argument as JSON in the query for an
+/// operation that only reads.
+fn request_of(call: OutgoingCall) -> Request {
+  let { service, operation, arguments } = call
+  let api = service.api
+  let path = "${api.start_of()}${operation}"
+
+  let query = arguments.map(fn((name, value)) (name, json.encode(value)))
+  let read = if query.is_empty() {
+    path
+  } else {
+    "${path}?${urls.encode_query(query)}"
+  }
+
+  let request = if only_reads(call) && read.byte_len() <= longest_url {
+    Request.new(Get, read)
+  } else {
+    Request.new(Post, path).with_json(Value.Object(arguments))
+  }
+
+  request.with_header("api-version", api.version())
+}
+
+fn only_reads(call: OutgoingCall) -> Bool {
+  call.service.api.reads().contains(call.operation)
+}
+
+/// Whether an answer with status 422 is the `Err` of an operation, and not a refusal of what is around the API, as
+/// `http.refuse` sends it.
+fn is_result(response: Response) -> Bool {
+  kind(response.header("content-type")) != "application/problem+json"
+}
+
+/// The media type in a header, without what comes after it.
+fn kind(header: Option[String]) -> String {
+  header.unwrap_or("").split(";")[0].trim().to_lower()
+}
+
+fn decoded[T: Decode](response: Response) -> T does Fail[CallProblem] {
+  let value: Result[T, DecodeError] = json.decode_bytes(response.body)
+  value.map_err(fn(error) Unreadable("${error}"))?
+}
+
+/// Why a call has no answer. One that only reads can be made again, also if it was sent with `POST` because it is long.
+fn lost(call: OutgoingCall, error: HttpError) -> CallProblem {
+  match broken(error) {
+    Unreachable { address, reason, repeatable } => {
+      Unreachable { address, reason, repeatable: repeatable || only_reads(call) }
+    }
+    problem => problem
+  }
+}
+
+/// Why an answer never came or broke off. One that is too long is not `Unreachable`, because another try does not make
+/// it shorter.
+fn broken(error: HttpError) -> CallProblem {
+  match error.problem {
+    TooLarge { most_bytes } => Unreadable("it has more than ${most_bytes} bytes")
+    _ => Unreachable {
+      address: urls.without_password(error.url),
+      reason: error.reason(),
+      repeatable: error.can_retry(),
+    }
+  }
+}
+
+/// Why the service did not take the call.
+fn problem_in(api: Api, response: Response) -> CallProblem {
+  let parsed = json.decode_bytes(response.body).unwrap_or(Value.Null)
+  let message = match parsed.at(["problem"]).or(parsed.at(["detail"])) {
+    Some(Text(text)) => text
+    _ => answered(response.status)
+  }
+
+  match response.status {
+    // Every answer of the service has its version, also one with which the code of the service refuses a call.
+    409 => match response.header("api-version") {
+      Some(service) if service != api.version() => {
+        OtherVersion { caller: api.version(), service }
+      }
+      _ => Refused { status: 409, message }
+    }
+
+    401 => SignedOut
+    403 => Denied(message)
+
+    400 => match refused_values(parsed) {
+      [] => Refused { status: 400, message }
+      mistakes => Invalid(mistakes)
+    }
+
+    status => Refused { status, message }
+  }
+}
+
+/// The values that the checks of the service refused.
+fn refused_values(parsed: Value) -> Array[Mistake] {
+  match parsed.at(["invalid"]) {
+    Some(List(values)) => values.filter_map(fn(value) refused_value(value).ok())
+    _ => []
+  }
+}
+
+fn refused_value(value: Value) -> Mistake does Fail[DecodeError] {
+  Mistake {
+    path: value.read(["at"])?,
+    line: None,
+    column: None,
+    problem: value.read(["reason"])?,
+    by_check: true,
+    in_name: false,
+  }
+}
