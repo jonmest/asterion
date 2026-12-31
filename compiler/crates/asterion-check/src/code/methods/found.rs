@@ -258,6 +258,9 @@ impl Checker<'_, '_> {
         let around = mem::replace(&mut self.makes_values, makes_values);
         let ty = self.finish_call(call, &callable);
         self.makes_values = around;
+        if let Some(fragments) = arguments.first() {
+            self.steps_in_text(fragments.value, function, ty, self.node(id));
+        }
         ty
     }
 

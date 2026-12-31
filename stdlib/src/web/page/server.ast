@@ -18,7 +18,6 @@
 
 import std/async (CanRetry)
 import std/net/http (HttpError, HttpStream, Refusal, Request, Response, Route)
-import std/net/http/inner/steps (steps_in)
 import std/net/http/route (failed)
 import std/net/http/static
 import std/system/files (FileError, Files)
@@ -112,11 +111,10 @@ pub fn page[E](
     return http.only(request, [Get])
   }
 
-  let is_page = routes.found(app, request.path()).is_some()
+  let is_page = routes.found(app, request.raw_path()).is_some()
   if !is_page {
-    let read: Result[Array[String], String] = steps_in(request.path())
-    let file = match read {
-      Ok(steps) => static.at(folder, static.steps_to_file(request, steps), request)?
+    let file = match request.path() {
+      Ok(path) => static.at(folder, static.steps_to_file(request, path.steps()), request)?
       Err(_) => None
     }
     if let Some(file) = file { return file }

@@ -1,0 +1,124 @@
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { "/orders" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { "/orders/${id}" => id, _ => "" } }
+----
+fn f(p: String) -> String { match p { "${name}@${host}" => name, _ => "" } }
+----
+fn sql(text: Array[String], values: Array[i32]) -> i32 { values.len().to_i32() + text.len().to_i32() }
+fn f(p: i32) -> i32 { match p { sql"/a/${id}" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: String) -> String { match p { path"/a/${id}" => id, _ => "" } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { path"/files/${name}.json" => name, _ => "" } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders/" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"orders" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders//new" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders/../new" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(id: i32) -> Path { path"/orders?id=${id}" }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(id: i32) -> Path { path"/orders/${id}.json" }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/files/${..}/a" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> Path { path"/files/${..p}" }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders/${1 + 2}" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/orders/:id" => 1, path"/a/{id}" => 3, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/a%20b" => 1, _ => 2 } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path, id: String) -> String { match p { path"/orders/${id}" => id, _ => "" } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { path"/orders/${id}" => id, path"/orders/new" => "new", _ => "" } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { path"/orders/${id}" => id } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> i32 { match p { path"/files/${..rest}" => match rest { path"/${..}" => 1, path"/a" => 2 } } }
+----
+import std/core/steps (Steps)
+opaque type Path = Array[String]
+impl Steps for Path {}
+fn path(text: Array[String], values: Array[String] from Display) -> Path { Path(steps.put_together(text, values)) }
+fn f(p: Path) -> String { match p { path"/a/${id}/${id}" => id, _ => "" } }

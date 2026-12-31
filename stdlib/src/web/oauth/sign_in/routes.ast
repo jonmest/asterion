@@ -105,7 +105,7 @@ pub(pkg) fn refusal(error: OAuthError) -> Refusal {
 ///   request: Request,
 ///   google: SignIn,
 /// ) -> Response does OAuth, Clock, Random, Session[Unit], Fail[Refusal] {
-///   match request.path() {
+///   match request.raw_path() {
 ///     "/sign-in" => sign_in.start(google, request).map_err(sign_in.refusal)?
 ///     "/sign-in/back" => {
 ///       with found = sign_in.finish(google, request)

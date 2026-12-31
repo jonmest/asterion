@@ -342,7 +342,7 @@ impl Coverage<'_, '_> {
     /// Whether patterns here can look into a type. Every module can look into lists.
     fn is_open(&self, item: ItemId) -> bool {
         let list = self.context.list().map(|list| list.item);
-        self.context.is_open(item, self.item) || list == Some(item)
+        self.context.has_patterns(item, self.item) || list == Some(item)
     }
 
     /// The first of `all` that no pattern looks for. One is enough: a type can have thousands of

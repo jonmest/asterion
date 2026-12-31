@@ -152,7 +152,10 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
         if kind == SyntaxKind::TypeName {
             return self.type_name(token, parent);
         }
-        if matches!(kind, SyntaxKind::NameExpr | SyntaxKind::TemplateExpr) {
+        if matches!(
+            kind,
+            SyntaxKind::NameExpr | SyntaxKind::TemplateExpr | SyntaxKind::TextPat
+        ) {
             return self.name(token, parent);
         }
         if kind == SyntaxKind::FieldExpr {

@@ -1260,3 +1260,9 @@ fn a_function_that_is_not_there_says_what_to_write() {
     assert!(!report.contains(" dot"), "{report}");
     assert_snapshot!(report);
 }
+
+// [EXP-68]
+#[test]
+fn texts_in_patterns() {
+    assert_snapshot!(report(include_str!("../cases/text_patterns.txt")));
+}
