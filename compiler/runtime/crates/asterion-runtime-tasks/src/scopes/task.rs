@@ -139,7 +139,7 @@ fn begin(scope: &Arc<Scope>, closure: u64, results: Results) -> Arc<Cell> {
     registry::add_task(&created);
     if scope.join(task) {
         let woken = created.queue(&mut created.hot(), Place::Back);
-        cells::schedule(woken.into_iter().collect());
+        cells::schedule(woken);
     } else if let Some(closure) = never_starts(&created) {
         // The scope was cancelled at the same moment, on another thread.
         closure.release();
@@ -201,7 +201,7 @@ fn end_alone(task: &Cell, value: u64) -> bool {
     };
     let left = scope.leave(task.id);
     let wake = |waiter: Arc<Cell>| wake_waiter(&waiter, task, Outcome::Value(value));
-    cells::schedule(waiters.into_iter().filter_map(wake).collect());
+    cells::schedule(waiters.into_iter().filter_map(wake));
     if !kept {
         registry::remove_task(task.id);
         if task.results == Results::Objects {
@@ -245,7 +245,7 @@ pub(super) fn finish_one(world: &mut World, task: &Cell, outcome: Outcome) -> Op
         cancel_scope(world, scope);
     }
     let wake = |waiter: Arc<Cell>| wake_waiter(&waiter, task, outcome);
-    cells::schedule_in(world, waiters.into_iter().filter_map(wake).collect());
+    cells::schedule_in(world, waiters.into_iter().filter_map(wake));
     keep(world, task, kept);
     match &task.scope {
         Some(scope) if left == Some(0) => finish_scope(world, scope),
