@@ -316,7 +316,7 @@ pub(super) fn why(
     }
     let root = &found.root;
     let is_deep = match root.ops.as_slice() {
-        [] | [Op::Field] => false,
+        [] | [Op::Field | Op::Element] => false,
         [first, rest @ ..] => *first != Op::Element || rest != [Op::Field],
     };
     let ops_are_fields = root.ops.iter().all(|op| *op == Op::Field);

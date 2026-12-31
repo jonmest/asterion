@@ -94,6 +94,14 @@ fn random_programs_do_the_same_if_other_code_changes_what_a_function_reads() {
     compare_programs("shared");
 }
 
+/// Programs whose steps change something inside of a variable, while somebody else has the old value, the position
+/// changes, or the step stops in its middle.
+// [ARC-18], [EXP-07]
+#[test]
+fn random_programs_do_the_same_if_steps_change_something_inside_of_a_variable() {
+    compare_programs("places");
+}
+
 /// Programs that sort values of random types and use them as keys of maps. They say themselves what `<` and `==` do not
 /// agree with.
 // [TYP-25], [TYP-91]

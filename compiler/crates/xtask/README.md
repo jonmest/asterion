@@ -38,6 +38,8 @@ patterns, the repository checks, and the specification checker.
   happen: handlers, code after `resume`, `defer`, failures, and code that is left early. With `--kind
   shared`, closures and clauses change a variable while a function still reads its value.
   With `--kind floats`, they calculate with `f64` and `f32`, often with `NaN`, infinity, and `-0.0`.
+  With `--kind places`, steps change something inside of a variable while somebody else has the old value, the
+  position changes, or the step stops in its middle.
   With `--kind keys`, they sort values of random types with a derived order, and use them as keys of maps.
 
 ## Main parts

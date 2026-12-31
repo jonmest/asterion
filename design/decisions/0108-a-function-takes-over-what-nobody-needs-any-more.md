@@ -58,6 +58,6 @@ What the check does not see: whether a program calculates the right thing, wheth
 
 ## What it does not do
 - JavaScript has no counts. There, `bag = bag.added(item)` still copies. So the warning of `[EXP-07]` depends on the targets of the module: it comes for a page, and for a native program only where that one copies as well.
-- An array that is an element of another one (`grid[0] = grid[0].push(item)`, if no pass can change it in place), one that was given away before, and a variable that a clause or closure shares and that a function changes are still copied. They keep their warning.
+- An array deeper in others (`cube[0][0] = cube[0][0].push(item)`), one that was given away before, and a variable that a clause or closure shares and that a function changes are still copied. They keep their warning.
 - `map.update(key, change)` copies an array that is the value, because the map still has it while `change` runs. This needs a place in the map that is empty for that long, also when `change` fails.
 - The memory of an old object is no longer used for a new one. The pass that did this worked only outside of loops, and no program that we measured got slower without it.
