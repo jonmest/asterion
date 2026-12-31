@@ -54,6 +54,6 @@ fn unmake(array: u64) {
         checks::uncount(0);
     }
     memory::write(array, COUNT, 1);
-    checks::uncount(memory::read(array, LENGTH) * 8 + 24);
+    checks::uncount(objects::array_bytes(memory::read(array, LENGTH)));
     objects::release(array);
 }

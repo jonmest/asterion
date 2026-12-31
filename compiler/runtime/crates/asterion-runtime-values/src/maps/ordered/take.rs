@@ -1,6 +1,6 @@
 //! Taking a value out of a map before another one is put there.
 
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 
 use crate::maps::ordered::find;
 use crate::maps::ordered::nodes::{BRANCH, REST, ROOT};
@@ -18,9 +18,9 @@ pub(crate) fn take(map: u64, place: u64, objects: u64) -> u64 {
     if objects != 0
         && let Some(values) = own_values(map, Place::new(place))
     {
-        let offset = arrays::offset(Place::new(place).position());
-        let value = memory::read(values, offset);
-        memory::write(values, offset, places::nothing());
+        let position = Place::new(place).position();
+        let value = arrays::element(values, position);
+        objects::set_element(values, position, places::nothing());
         return value;
     }
     find::value(map, place, objects)

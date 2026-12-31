@@ -4,7 +4,7 @@
 //! and values are read as the elements of an array are, so they are borrowed from it, and nobody counts
 //! references to them unless the body of the loop keeps one.
 
-use asterion_abi::{RuntimeFunction, WALK_START};
+use asterion_abi::RuntimeFunction;
 use asterion_core::{ExprId, Integer, Ty};
 use asterion_mir::{LocalId, Operator, Value};
 
@@ -60,15 +60,20 @@ impl Lowering<'_, '_> {
         let Ty::Named { arguments, .. } = &walk.ty else {
             return Err(arity());
         };
-        let (first, ty) = match part {
-            Part::Key => (WALK_START, arguments.first().cloned()),
-            Part::Value => (WALK_START + 1, arguments.get(1).cloned()),
-        };
-        let ty = ty.unwrap_or(Ty::Unit);
         let twice = self.calculated(Operator::Add, position.local, position.local)?;
-        let first = self.number(Ty::Integer(Integer::Usize), u64::from(first))?;
-        let field = self.calculated(Operator::Add, twice, first.local)?;
-        self.assign("entry", ty, Value::Element(walk.local, field))
+        let (place, ty) = match part {
+            Part::Key => (twice, arguments.first().cloned()),
+            Part::Value => {
+                let one = self.number(Ty::Integer(Integer::Usize), 1)?;
+                let next = self.calculated(Operator::Add, twice, one.local)?;
+                (next, arguments.get(1).cloned())
+            }
+        };
+        self.assign(
+            "entry",
+            ty.unwrap_or(Ty::Unit),
+            Value::Element(walk.local, place),
+        )
     }
 
     fn calculated(

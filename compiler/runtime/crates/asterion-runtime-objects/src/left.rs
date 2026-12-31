@@ -56,8 +56,8 @@ impl Left {
             }
             Kind::Objects => {
                 let length = memory::read(object, LENGTH);
-                for element in 0..u32::try_from(length).unwrap_or(0) {
-                    self.push(memory::read(object, objects::field_offset(element)));
+                for position in 0..length {
+                    self.push(objects::element(object, position));
                 }
             }
             Kind::Text | Kind::Numbers | Kind::Native => {}

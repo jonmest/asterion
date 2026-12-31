@@ -1,6 +1,6 @@
 //! Translates the values that `Let` gives locals.
 
-use asterion_abi::{FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
+use asterion_abi::{ELEMENTS, FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
 use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
@@ -167,11 +167,11 @@ impl Translator<'_, '_> {
         let array = self.get(array)?;
         let position = self.get(position)?;
         let offset = self.builder.ins().ishl_imm(position, 3);
-        let place = self.builder.ins().iadd(array, offset);
-        Ok(self
-            .builder
-            .ins()
-            .load(I64, function::trusted(), place, FIELDS))
+        // The address never changes while the function has the array, so Cranelift may read it once before a loop.
+        let once = function::trusted().with_readonly().with_can_move();
+        let first = self.builder.ins().load(I64, once, array, ELEMENTS);
+        let place = self.builder.ins().iadd(first, offset);
+        Ok(self.builder.ins().load(I64, function::trusted(), place, 0))
     }
 
     fn global(&mut self, global: u32) -> Made<Value> {

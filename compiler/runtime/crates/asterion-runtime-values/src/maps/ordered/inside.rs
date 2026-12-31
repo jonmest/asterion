@@ -26,7 +26,7 @@ pub(crate) fn of_few(entries: impl Iterator<Item = Keyed> + Clone, kinds: u64) -
             Kind::Numbers
         };
         let array = objects::new_array(count, kind);
-        values::field_words_mut(array, words.len()).copy_from_slice(&words);
+        arrays::words_mut(array).copy_from_slice(&words);
         array
     };
     let keys = array(
@@ -46,9 +46,9 @@ pub(crate) fn revalued(root: u64, values: &[u64], kinds: u64) -> u64 {
 fn copied(node: u64, left: &mut &[u64], kinds: u64) -> u64 {
     let (keys, rest) = (objects::field(node, KEYS), objects::field(node, REST));
     objects::retain(keys);
-    let count = usize::try_from(arrays::length(rest)).unwrap_or(0);
+    let children = arrays::words(rest);
     if values::tag(node) == LEAF {
-        let (own, others) = left.split_at(count.min(left.len()));
+        let (own, others) = left.split_at(children.len().min(left.len()));
         *left = others;
         let kind = if kinds & 2 == 0 {
             Kind::Numbers
@@ -57,7 +57,7 @@ fn copied(node: u64, left: &mut &[u64], kinds: u64) -> u64 {
         };
         return nodes::new(LEAF, keys, arrays::new(own, kind));
     }
-    let children = values::field_words(rest, count).iter();
+    let children = children.iter();
     let children: Vec<u64> = children.map(|child| copied(*child, left, kinds)).collect();
     nodes::new(BRANCH, keys, values::object_array(&children))
 }

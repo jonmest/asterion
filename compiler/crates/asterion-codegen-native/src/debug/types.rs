@@ -67,7 +67,7 @@ impl Info {
                 info.array_of(basic.byte, basic.position)
             })?,
             Form::Array(element) => self.sequence(name, "elements", basic, |info| {
-                info.array_of_type(*element, basic.position)
+                info.pointer_to_type(*element)
             })?,
             Form::Record(fields) => {
                 let start = self.fields(Entry::Structure, name, fields)?;
@@ -108,7 +108,7 @@ impl Info {
         Ok(start)
     }
 
-    /// Text or an array: a length, and then what it holds.
+    /// Text or an array: a length, and then what it holds, or the address of that.
     fn sequence(
         &mut self,
         name: &str,

@@ -30,9 +30,16 @@ pub const MASKED: u32 = u64::BITS;
 /// Where the length of text, in bytes, or of an array, in elements, is.
 pub const LENGTH: i32 = 16;
 
-/// Where the first field is. Field `i` is at `FIELDS + i * WORD`. The bytes of text and the
-/// elements of an array start here as well.
+/// Where the first field is. Field `i` is at `FIELDS + i * WORD`. The bytes of text start here as
+/// well.
 pub const FIELDS: i32 = 24;
+
+/// Where an array has the address of its first element (decision 0121). It never changes while a
+/// program has the array.
+pub const ELEMENTS: i32 = 24;
+
+/// Where the elements of a new array start, which are behind the address in the same object.
+pub const OWN_ELEMENTS: i32 = 32;
 
 /// How many words an object with this many fields has after its first three: its fields, and the
 /// masks after them.
@@ -195,12 +202,13 @@ impl Order {
 /// evidence for `Ord`, which is larger (decision 0115).
 pub const LAST_ORDER_TAG: u64 = 4;
 
-/// The field of a loop over a `Map` that says how many entries it has at the moment (decision 0115).
+/// The field of a loop over a `Map` that says how many entries it has at the moment (decision 0115). The field before
+/// it is the address of the first key, as that of the first element of an array, so entries are read as elements are.
 pub const WALK_COUNT: u32 = 1;
 /// The field that says how many entries come after those that the loop has.
 pub const WALK_LEFT: u32 = 2;
 /// The field of the first key. Its value is in the next field, and then comes the second key.
-pub const WALK_START: u32 = 5;
+pub const WALK_START: u32 = 6;
 
 /// Where the evidence for `Ord` has its function `compare`, and the one for the hash. The compiler checks that
 /// the standard library declares them so.

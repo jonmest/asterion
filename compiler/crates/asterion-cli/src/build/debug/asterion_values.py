@@ -20,7 +20,7 @@ MOST_ELEMENTS, MOST_BYTES, MOST_DEPTH = 100, 2000, 6
 IN_CALLS = 3, 60, 2
 
 # Where the parts of an object are, and its kinds.
-SHAPE, LENGTH, FIELDS = 8, 16, 24
+SHAPE, LENGTH, FIELDS, ELEMENTS = 8, 16, 24, 24
 RECORD, CLOSURE, TEXT, NUMBERS, OBJECTS, NATIVE = range(1, 7)
 
 
@@ -240,7 +240,7 @@ def elements_at(address):
     """The words of an array, and `...` if there are more than are shown."""
     length = word_at(address + LENGTH)
     count = min(length, MOST_ELEMENTS)
-    words = struct.unpack(f"<{count}Q", host.read(address + FIELDS, count * 8))
+    words = struct.unpack(f"<{count}Q", host.read(word_at(address + ELEMENTS), count * 8))
     return words, [f"... {length - count} more"] if length > count else []
 
 

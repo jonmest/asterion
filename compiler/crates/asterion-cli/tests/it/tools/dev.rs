@@ -90,11 +90,7 @@ fn a_service_starts_again_at_its_port_after_each_change() {
     assert_eq!(answer(port), "one");
 
     folder::write(&main, &service("two"));
-    let lines = watch.until("two starts");
-    let place = |text: &str| lines.iter().position(|line| line.contains(text));
-    assert!(place("changed: ").is_some(), "{lines:#?}");
-    assert!(place("one ends").is_some(), "{lines:#?}");
-    assert!(place(", started again").is_some(), "{lines:#?}");
+    watch.until_all(&["changed: ", "one ends", ", started again", "two starts"]);
     assert_eq!(answer(port), "two");
 
     // A mistake: the service from before goes on.
@@ -105,7 +101,7 @@ fn a_service_starts_again_at_its_port_after_each_change() {
     // Not one start for each of these, but one.
     folder::write(&folder.join("src/more.ast"), "pub fn more() -> i32 { 1 }\n");
     folder::write(&main, &service("three"));
-    let lines = watch.until("three starts");
+    let lines = watch.until_all(&["three starts", "started again"]);
     let starts = lines.iter().filter(|line| line.contains("started again"));
     assert_eq!(starts.count(), 1, "{lines:#?}");
 

@@ -1,6 +1,6 @@
 //! New objects: records, variants, tuples, closures, and arrays.
 
-use asterion_abi::{COUNT, Kind, MASKED, RuntimeFunction, SHAPE, Shape};
+use asterion_abi::{COUNT, Kind, MASKED, OWN_ELEMENTS, RuntimeFunction, SHAPE, Shape, WORD};
 use asterion_mir::{Class, FunctionId, LocalId};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{InstBuilder, SourceLoc, Value};
@@ -140,8 +140,9 @@ impl Translator<'_, '_> {
         let array = self.runtime(RuntimeFunction::ArrayNew, &[length, objects])?;
         for (position, element) in elements.iter().enumerate() {
             let value = self.get(*element)?;
-            let offset =
-                values::field_offset(u32::try_from(position).map_err(|_| Problem::TooLarge)?)?;
+            let position = i32::try_from(position).map_err(|_| Problem::TooLarge)?;
+            let offset = position.checked_mul(WORD).ok_or(Problem::TooLarge)?;
+            let offset = offset.checked_add(OWN_ELEMENTS).ok_or(Problem::TooLarge)?;
             self.builder
                 .ins()
                 .store(function::trusted(), value, array, offset);

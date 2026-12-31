@@ -16,7 +16,7 @@ pub fn new(elements: &[u64], kind: Kind) -> u64 {
             objects::retain(*element);
         }
     }
-    values::field_words_mut(array, elements.len()).copy_from_slice(elements);
+    words_mut(array).copy_from_slice(elements);
     array
 }
 
@@ -308,7 +308,19 @@ pub fn length(array: u64) -> u64 {
 /// The element at a position.
 #[must_use]
 pub fn element(array: u64, position: u64) -> u64 {
-    memory::read(array, offset(position))
+    objects::element(array, position)
+}
+
+/// The words of all elements, which the caller only reads.
+pub(crate) fn words<'array>(array: u64) -> &'array [u64] {
+    let length = usize::try_from(length(array)).unwrap_or(0);
+    values::words_at(objects::elements(array), length)
+}
+
+/// The words of all elements, which are changed through this borrow alone.
+pub(crate) fn words_mut<'array>(array: u64) -> &'array mut [u64] {
+    let length = usize::try_from(length(array)).unwrap_or(0);
+    values::words_at_mut(objects::elements(array), length)
 }
 
 /// Puts an object back at a position from which it was taken without a word, into an array that only the
@@ -319,18 +331,13 @@ pub(crate) fn put_back(array: u64, position: u64, item: u64) {
 }
 
 pub(super) fn set(array: u64, position: u64, value: u64) {
-    memory::write(array, offset(position), value);
-}
-
-pub(crate) fn offset(position: u64) -> i32 {
-    objects::field_offset(u32::try_from(position).unwrap_or(u32::MAX))
+    objects::set_element(array, position, value);
 }
 
 /// All elements, without new references.
 #[cfg(test)]
 pub(super) fn elements(array: u64) -> Vec<u64> {
-    let count = usize::try_from(length(array)).unwrap_or(0);
-    values::field_words(array, count).to_vec()
+    words(array).to_vec()
 }
 
 /// Adds a reference to each element in the range.
@@ -352,8 +359,9 @@ pub(super) fn copy_elements(
         return;
     }
     let length = usize::try_from(count).unwrap_or(0).saturating_mul(8);
-    let words = memory::bytes(source, offset(source_start), length);
-    memory::copy(destination, offset(destination_start), words);
+    let from = objects::elements(source).wrapping_add(source_start.wrapping_mul(8));
+    let to = objects::elements(destination).wrapping_add(destination_start.wrapping_mul(8));
+    memory::copy(to, 0, memory::bytes(from, 0, length));
 }
 
 #[cfg(test)]

@@ -503,8 +503,9 @@ mod tests {
         let found = header_list(objects::field(first, 2));
         let names: Vec<&str> = found.iter().map(|header| header.name.as_str()).collect();
         assert_eq!(names, ["host", "accept", "x-mine"]);
-        let accept = |request: u64, place: u32| {
-            objects::field(objects::field(objects::field(request, 2), place), 0)
+        let accept = |request: u64, place: u64| {
+            let headers = objects::field(request, 2);
+            objects::field(objects::element(headers, place), 0)
         };
         assert_eq!(accept(first, 1), accept(second, 0));
         assert_eq!(objects::field(first, 0), objects::field(second, 0));

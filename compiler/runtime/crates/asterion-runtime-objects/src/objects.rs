@@ -14,7 +14,9 @@ use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, MASKED, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{
+    COUNT, ELEMENTS, FIELDS, Kind, LENGTH, MASK, MASKED, OWN_ELEMENTS, SHAPE, STATIC, Shape, WORD,
+};
 
 use crate::checks::{self, Checking};
 use crate::left::Left;
@@ -110,7 +112,7 @@ pub fn new_array(length: u64, kind: Kind) -> u64 {
         upward::panic("the array is too large");
     }
     let capacity = u32::try_from(length).unwrap_or(u32::MAX);
-    let object = allocate(length.saturating_mul(8).saturating_add(24));
+    let object = allocate(array_bytes(length));
     let shape = Shape {
         kind,
         tag: 0,
@@ -119,7 +121,42 @@ pub fn new_array(length: u64, kind: Kind) -> u64 {
     memory::write(object, COUNT, 1);
     memory::write(object, SHAPE, shape.word());
     memory::write(object, LENGTH, length);
+    memory::write(
+        object,
+        ELEMENTS,
+        object + u64::from(OWN_ELEMENTS.unsigned_abs()),
+    );
     object
+}
+
+/// The size of a new array of `length` elements, in bytes.
+pub(crate) fn array_bytes(length: u64) -> u64 {
+    let start = u64::from(OWN_ELEMENTS.unsigned_abs());
+    length.saturating_mul(8).saturating_add(start)
+}
+
+/// The address of the first element of an array. The other elements are behind it.
+#[must_use]
+#[inline]
+pub fn elements(array: u64) -> u64 {
+    memory::read(array, ELEMENTS)
+}
+
+/// The element at a position that an array has.
+#[must_use]
+#[inline]
+pub fn element(array: u64, position: u64) -> u64 {
+    memory::read(elements(array).wrapping_add(position.wrapping_mul(8)), 0)
+}
+
+/// Writes the element at a position that an array has room for, while nobody else reads it.
+#[inline]
+pub fn set_element(array: u64, position: u64, word: u64) {
+    memory::write(
+        elements(array).wrapping_add(position.wrapping_mul(8)),
+        0,
+        word,
+    );
 }
 
 /// The tag of an array of numbers that is a secret, so that its memory is overwritten when it is
@@ -136,9 +173,8 @@ pub fn hidden(array: u64) -> u64 {
         array
     } else {
         let copy = new_array(length, Kind::Numbers);
-        for element in 0..u32::try_from(length).unwrap_or(0) {
-            let place = field_offset(element);
-            memory::write(copy, place, memory::read(array, place));
+        for position in 0..length {
+            set_element(copy, position, element(array, position));
         }
         copy
     };
@@ -150,7 +186,7 @@ pub fn hidden(array: u64) -> u64 {
 /// Overwrites the elements of an array with this shape that is freed, if it is a secret.
 fn wipe_secret(array: u64, shape: u64) {
     if Shape::tag_of(shape) == u64::from(SECRET) {
-        memory::wipe(array, FIELDS, shape >> 32);
+        memory::wipe(elements(array), 0, shape >> 32);
     }
 }
 
@@ -208,9 +244,9 @@ fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
             }
             Some(Kind::Objects) => {
                 let length = memory::read(next, LENGTH);
-                for element in 0..u32::try_from(length).unwrap_or(0) {
+                for position in 0..length {
                     left.get_or_insert_with(Left::new)
-                        .push(memory::read(next, field_offset(element)));
+                        .push(element(next, position));
                 }
             }
             Some(Kind::Native) => upward::native_freed(next),
@@ -463,9 +499,9 @@ fn free(object: u64) {
 mod tests {
     use std::thread;
 
-    use asterion_abi::{COUNT, FIELDS, Kind, MASK, SHAPE, Shape, WORD};
+    use asterion_abi::{COUNT, FIELDS, Kind, MASK, OWN_ELEMENTS, SHAPE, Shape, WORD};
 
-    use super::{MOST_ELEMENTS, field, field_offset, is_only};
+    use super::{MOST_ELEMENTS, array_bytes, element, field, field_offset, is_only, set_element};
     use super::{alive, allocate, count, drop_reference, hidden, make_static, new_array, release};
     use super::{read_cell, replace_cell, retain, share, swap_cell};
     use crate::checks::{self, Checking};
@@ -505,20 +541,20 @@ mod tests {
             return;
         }
         let array = new_array(4, Kind::Numbers);
-        for field in 0..4 {
-            memory::write(array, field_offset(field), 7);
+        for position in 0..4 {
+            set_element(array, position, 7);
         }
         let shown = hidden(array);
         assert_eq!(shown, array);
         let copy = hidden(array);
         assert_ne!(copy, array);
-        assert_eq!(memory::read(copy, field_offset(3)), 7);
+        assert_eq!(element(copy, 3), 7);
         release(copy);
         // A thread takes back the block that it freed last, whose first word links free blocks.
-        let again = allocate(24 + 4 * 8);
+        let again = allocate(array_bytes(4));
         assert_eq!(again, copy);
         for field in 0..4 {
-            assert_eq!(memory::read(again, field_offset(field)), 0);
+            assert_eq!(memory::read(again, OWN_ELEMENTS + field * WORD), 0);
         }
         drop_reference(shown);
         drop_reference(array);

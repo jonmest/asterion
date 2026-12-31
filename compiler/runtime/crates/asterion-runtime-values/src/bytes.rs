@@ -3,14 +3,14 @@
 use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
 
-use crate::{arrays, values};
+use crate::arrays;
 
 /// A new array of `u8` with these bytes.
 #[must_use]
 pub fn array(bytes: &[u8]) -> u64 {
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Numbers);
-    let words = values::field_words_mut(array, bytes.len());
+    let words = arrays::words_mut(array);
     for (word, byte) in words.iter_mut().zip(bytes) {
         *word = u64::from(*byte);
     }
@@ -30,9 +30,7 @@ pub fn secret(bytes: &[u8]) -> u64 {
 /// The bytes of an array of `u8`.
 #[must_use]
 pub fn to_vec(array: u64) -> Vec<u8> {
-    let length = usize::try_from(arrays::length(array)).unwrap_or(0);
-    let words = values::field_words(array, length).iter();
-    let bytes = words.map(|word| {
+    let bytes = arrays::words(array).iter().map(|word| {
         let [low, ..] = word.to_le_bytes();
         low
     });

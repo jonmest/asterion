@@ -2,11 +2,11 @@
 
 use std::str;
 
-use asterion_abi::{Kind, LENGTH};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::Kind;
+use asterion_runtime_objects::objects;
 
+use crate::arrays;
 use crate::text::{base, make};
-use crate::values;
 
 /// How many Unicode scalar values the text has.
 #[must_use]
@@ -56,7 +56,7 @@ pub fn chars(text: u64) -> u64 {
     if bytes.is_ascii() {
         let count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         let array = objects::new_array(count, Kind::Numbers);
-        let words = values::field_words_mut(array, bytes.len());
+        let words = arrays::words_mut(array);
         for (word, byte) in words.iter_mut().zip(bytes) {
             *word = u64::from(*byte);
         }
@@ -65,7 +65,7 @@ pub fn chars(text: u64) -> u64 {
     let source = base::as_str(text);
     let count = u64::try_from(source.chars().count()).unwrap_or(u64::MAX);
     let array = objects::new_array(count, Kind::Numbers);
-    let words = values::field_words_mut(array, source.chars().count());
+    let words = arrays::words_mut(array);
     for (word, character) in words.iter_mut().zip(source.chars()) {
         *word = u64::from(u32::from(character));
     }
@@ -75,13 +75,8 @@ pub fn chars(text: u64) -> u64 {
 /// A text with the characters whose Unicode scalar values the array holds, in order.
 #[must_use]
 pub fn from_chars(characters: u64) -> u64 {
-    let length = memory::read(characters, LENGTH);
-    let count = u32::try_from(length).unwrap_or(0);
-    let mut text = String::new();
-    for position in 0..count {
-        let code = memory::read(characters, objects::field_offset(position));
-        text.push(base::character(code));
-    }
+    let codes = arrays::words(characters).iter();
+    let text: String = codes.map(|code| base::character(*code)).collect();
     base::new(&text)
 }
 
@@ -91,7 +86,7 @@ pub fn text_bytes(text: u64) -> u64 {
     let bytes = base::bytes(text);
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Numbers);
-    let words = values::field_words_mut(array, bytes.len());
+    let words = arrays::words_mut(array);
     for (word, byte) in words.iter_mut().zip(bytes) {
         *word = u64::from(*byte);
     }
@@ -101,10 +96,9 @@ pub fn text_bytes(text: u64) -> u64 {
 /// The text that the bytes are in UTF-8, or `None` if they are not UTF-8.
 #[must_use]
 pub fn from_bytes_array(array: u64) -> u64 {
-    let length = memory::read(array, LENGTH);
-    let count = usize::try_from(length).unwrap_or(0);
-    let mut bytes = Vec::with_capacity(count);
-    for &word in values::field_words(array, count) {
+    let words = arrays::words(array);
+    let mut bytes = Vec::with_capacity(words.len());
+    for &word in words {
         bytes.push(u8::try_from(word).unwrap_or(0));
     }
     match str::from_utf8(&bytes) {
@@ -119,6 +113,7 @@ mod tests {
     use asterion_runtime_objects::{memory, objects};
 
     use super::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
+    use crate::arrays;
     use crate::text::base;
 
     fn tag(object: u64) -> u16 {
@@ -154,9 +149,9 @@ mod tests {
         let text = base::new("añ😀");
         let array = chars(text);
         assert_eq!(memory::read(array, LENGTH), 3);
-        assert_eq!(memory::read(array, objects::field_offset(0)), 97);
-        assert_eq!(memory::read(array, objects::field_offset(1)), 0xf1);
-        assert_eq!(memory::read(array, objects::field_offset(2)), 0x1f600);
+        assert_eq!(arrays::element(array, 0), 97);
+        assert_eq!(arrays::element(array, 1), 0xf1);
+        assert_eq!(arrays::element(array, 2), 0x1f600);
         let back = from_chars(array);
         assert_eq!(base::string(back), "añ😀");
         for object in [text, array, back] {
@@ -170,8 +165,8 @@ mod tests {
         let text = base::new("é😀");
         let array = text_bytes(text);
         assert_eq!(memory::read(array, LENGTH), 6);
-        assert_eq!(memory::read(array, objects::field_offset(0)), 195);
-        assert_eq!(memory::read(array, objects::field_offset(5)), 128);
+        assert_eq!(arrays::element(array, 0), 195);
+        assert_eq!(arrays::element(array, 5), 128);
         let back = from_bytes_array(array);
         assert_eq!(tag(back), 0);
         let field = memory::read(back, objects::field_offset(0));
@@ -180,7 +175,7 @@ mod tests {
             objects::release(object);
         }
         let invalid = objects::new_array(1, Kind::Numbers);
-        memory::write(invalid, objects::field_offset(0), 255);
+        objects::set_element(invalid, 0, 255);
         let none = from_bytes_array(invalid);
         assert_eq!(tag(none), 1);
         for object in [invalid, none] {

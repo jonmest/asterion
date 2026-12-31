@@ -176,10 +176,10 @@ impl Info {
         Ok(at)
     }
 
-    pub(super) fn array_of_type(&mut self, element: TypeId, index: Place) -> Made<Place> {
-        let at = self.start(Entry::Array)?;
-        self.refer(element)?;
-        self.finish_array(index)?;
+    pub(super) fn pointer_to_type(&mut self, to: TypeId) -> Made<Place> {
+        let at = self.start(Entry::Pointer)?;
+        self.refer(to)?;
+        self.entries.number(8);
         Ok(at)
     }
 

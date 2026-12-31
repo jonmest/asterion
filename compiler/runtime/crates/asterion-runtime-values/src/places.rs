@@ -2,10 +2,8 @@
 
 use std::sync::OnceLock;
 
-use asterion_abi::{Kind, PlaceStep};
+use asterion_abi::{FIELDS, Kind, PlaceStep};
 use asterion_runtime_objects::{memory, objects};
-
-use crate::arrays;
 
 /// An array without elements that every place can hold. It is static, so letting go of it does nothing.
 pub(crate) fn nothing() -> u64 {
@@ -25,17 +23,18 @@ pub fn empty(object: u64, path: u64, position: u64) {
     let mut around = object;
     let mut left = path;
     while let Some((step, rest)) = PlaceStep::first(left) {
-        let offset = match step {
-            PlaceStep::Cell => objects::field_offset(0),
-            PlaceStep::Field(field) => objects::field_offset(field),
-            PlaceStep::Element => arrays::offset(position),
-        };
         if step != PlaceStep::Cell && !objects::is_only(around) {
             return;
         }
-        let inside = memory::read(around, offset);
+        let field = |field: u32| around.wrapping_add(u64::from(field) * 8);
+        let (object, offset) = match step {
+            PlaceStep::Cell => (around, FIELDS),
+            PlaceStep::Field(number) => (field(number), FIELDS),
+            PlaceStep::Element => (objects::elements(around).wrapping_add(position * 8), 0),
+        };
+        let inside = memory::read(object, offset);
         if rest == 0 {
-            memory::write(around, offset, nothing());
+            memory::write(object, offset, nothing());
             objects::release(inside);
             return;
         }

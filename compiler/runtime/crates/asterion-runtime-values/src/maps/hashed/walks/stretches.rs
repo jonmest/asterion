@@ -7,7 +7,7 @@
 
 use std::slice::ChunksExactMut;
 
-use asterion_abi::{Kind, MASK, WALK_COUNT, WALK_LEFT, WALK_START};
+use asterion_abi::{ELEMENTS, Kind, MASK, WALK_COUNT, WALK_LEFT, WALK_START};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 
@@ -22,11 +22,11 @@ use crate::{arrays, values};
 const MOST: u64 = 29;
 
 /// The field with the map.
-const MAP: u32 = 0;
+const MAP: u32 = 3;
 /// The field with an array of the leaves of the map as words, or 0 if it needs none.
-const LEAVES: u32 = 3;
+const LEAVES: u32 = 4;
 /// The place in the ordered tree of the next entry that comes from there.
-const NEXT: u32 = 4;
+const NEXT: u32 = 5;
 
 /// The start of a loop over a map, or the stop signal of a function of the program.
 #[must_use]
@@ -86,8 +86,7 @@ pub(crate) fn walk_on(walk: u64) -> u64 {
     if leaves == 0 {
         fill(walk, &[]);
     } else {
-        let length = usize::try_from(arrays::length(leaves)).unwrap_or(0);
-        fill(walk, values::field_words(leaves, length));
+        fill(walk, arrays::words(leaves));
     }
     walk
 }
@@ -97,7 +96,7 @@ pub(crate) fn walk_on(walk: u64) -> u64 {
 fn copied(walk: u64) -> u64 {
     let left = objects::field(walk, WALK_LEFT);
     let copy = room_for(left.min(MOST));
-    for field in 0..WALK_START {
+    for field in WALK_COUNT..WALK_START {
         objects::set_field(copy, field, objects::field(walk, field));
     }
     memory::write(copy, MASK, memory::read(walk, MASK));
@@ -112,7 +111,10 @@ fn has_nothing(hashed: u64) -> bool {
 }
 
 fn room_for(entries: u64) -> u64 {
-    nodes::with_fields(0, WALK_START + u32::try_from(entries).unwrap_or(0) * 2)
+    let walk = nodes::with_fields(0, WALK_START + u32::try_from(entries).unwrap_or(0) * 2);
+    let first = u64::from(objects::field_offset(WALK_START).unsigned_abs());
+    memory::write(walk, ELEMENTS, walk + first);
+    walk
 }
 
 /// Writes the next entries. `leaves` has all leaves as words if the entries are found by their places.
@@ -123,15 +125,8 @@ fn fill(walk: u64, leaves: &[u64]) {
     let rank = objects::field(map, ENTRIES).saturating_sub(left);
     objects::set_field(walk, WALK_LEFT, left - count);
     objects::set_field(walk, WALK_COUNT, count);
-    let (start, count) = (
-        usize::try_from(WALK_START).unwrap_or(0),
-        usize::try_from(count).unwrap_or(0),
-    );
-    let words = values::field_words_mut(walk, start + count * 2);
-    let slots = words
-        .get_mut(start..)
-        .unwrap_or_default()
-        .chunks_exact_mut(2);
+    let words = usize::try_from(count * 2).unwrap_or(0);
+    let slots = values::words_at_mut(objects::elements(walk), words).chunks_exact_mut(2);
     let root = objects::field(map, ROOT);
     if leaves.is_empty() && kind(root) != NodeKind::Both {
         let leaf = Leaf::of(root);
@@ -211,9 +206,8 @@ pub(super) fn each(map: u64, mut each: impl FnMut(Keyed)) -> Result<(), Pair> {
     let mut walk = started.value;
     loop {
         let count = usize::try_from(objects::field(walk, WALK_COUNT)).unwrap_or(0);
-        let start = usize::try_from(WALK_START).unwrap_or(0);
-        let words = values::field_words(walk, start + count * 2);
-        for entry in words.get(start..).unwrap_or_default().chunks_exact(2) {
+        let words = values::words_at(objects::elements(walk), count * 2);
+        for entry in words.chunks_exact(2) {
             if let [key, value] = *entry {
                 each(Keyed { key, value });
             }

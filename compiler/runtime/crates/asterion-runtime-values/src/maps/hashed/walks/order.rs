@@ -13,12 +13,12 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::once;
 use asterion_runtime_objects::pair::Pair;
 
+use crate::arrays;
 use crate::maps::hashed::branches::Branch;
 use crate::maps::hashed::leaves::{BYTES, Leaf};
 use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ORDER, PLACES, ROOT, WIDTH, kind};
 use crate::maps::ordered;
 use crate::orders::{self, Compares, Keyed, WithOrder};
-use crate::{arrays, values};
 
 /// The leaves of a map whose places fit into two bytes are fewer than this.
 const FEW_LEAVES: usize = 4_096;
@@ -88,7 +88,7 @@ const WIDE: u32 = 32;
 impl Places {
     fn of(array: u64, count: usize) -> Self {
         let length = usize::try_from(arrays::length(array)).unwrap_or(0);
-        let words = values::field_words(array, length);
+        let words = arrays::words(array);
         if length == count.div_ceil(4) {
             Self::Narrow(words)
         } else {
@@ -219,7 +219,7 @@ fn written(sorted: &[Keyed], bits: u32) -> u64 {
     let each = if bits == NARROW { 4 } else { 2 };
     let length = u64::try_from(sorted.len().div_ceil(each)).unwrap_or(0);
     let array = objects::new_array(length, Kind::Numbers);
-    let words = values::field_words_mut(array, sorted.len().div_ceil(each));
+    let words = arrays::words_mut(array);
     for (word, places) in words.iter_mut().zip(sorted.chunks(each)) {
         *word = places.iter().rev().fold(0, |word, entry| {
             word << bits | entry.value & ((1 << bits) - 1)

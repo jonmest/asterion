@@ -1,8 +1,8 @@
 //! Splitting text, its lines, and joining an array of texts.
 
-use asterion_abi::LENGTH;
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 
+use crate::arrays;
 use crate::text::{base, make};
 
 /// The pieces of the text between the separators, from the left.
@@ -67,7 +67,7 @@ fn split_characters(text: u64) -> u64 {
 
 /// Puts a new reference into a new array at a position.
 fn put_piece(array: u64, position: u32, piece: u64) {
-    memory::write(array, objects::field_offset(position), piece);
+    objects::set_element(array, u64::from(position), piece);
 }
 
 /// The two pieces around the first separator, or only the text if there is none.
@@ -150,8 +150,7 @@ fn line_count(bytes: &[u8]) -> u64 {
 #[must_use]
 pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
     let separator = base::bytes(separator);
-    let length = memory::read(parts, LENGTH);
-    let count = u32::try_from(length).unwrap_or(0);
+    let count = arrays::length(parts);
     let total = join_length(separator.len(), parts, count);
     let object = base::try_text(total)?;
     let mut at = 0usize;
@@ -160,7 +159,7 @@ pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
             base::put(object, at, separator);
             at = at.saturating_add(separator.len());
         }
-        let part = memory::read(parts, objects::field_offset(position));
+        let part = arrays::element(parts, position);
         let bytes = base::bytes(part);
         base::put(object, at, bytes);
         at = at.saturating_add(bytes.len());
@@ -169,12 +168,12 @@ pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
 }
 
 /// How many bytes joining these parts with this separator gives.
-fn join_length(separator: usize, parts: u64, count: u32) -> u64 {
+fn join_length(separator: usize, parts: u64, count: u64) -> u64 {
     let separator = u64::try_from(separator).unwrap_or(0);
-    let gaps = u64::from(count.saturating_sub(1));
+    let gaps = count.saturating_sub(1);
     let mut total = separator.saturating_mul(gaps);
     for position in 0..count {
-        let part = memory::read(parts, objects::field_offset(position));
+        let part = arrays::element(parts, position);
         let length = u64::try_from(base::bytes(part).len()).unwrap_or(0);
         total = total.saturating_add(length);
     }
@@ -187,6 +186,7 @@ mod tests {
     use asterion_runtime_objects::objects;
 
     use super::{join_parts, lines, split, split_first, words};
+    use crate::arrays;
     use crate::text::{base, make};
 
     /// The texts of an array of objects, as Rust strings.
@@ -195,7 +195,7 @@ mod tests {
         let count = u32::try_from(length).unwrap_or(0);
         let mut found = Vec::new();
         for position in 0..count {
-            let part = memory::read(array, objects::field_offset(position));
+            let part = arrays::element(array, u64::from(position));
             found.push(base::string(part));
         }
         found
