@@ -80,6 +80,7 @@ fn add_function(context: &mut Context<'_>, name: &str, value: Value) -> Lowered<
             convention: Convention::Entry,
             parameters: Vec::new(),
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals: vec![result],
             body: Block(body),
         },

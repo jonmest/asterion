@@ -1,0 +1,52 @@
+// Functions give back several words at once. All of them are written in the end, and so is what somebody kept.
+
+type Pair = { count: i64, name: String }
+
+type Deep = { pair: Pair, last: i64 }
+
+type Shape = Nothing | One(i64) | Named(String) | Both(i64, String) | Other(String, i64)
+
+effect Leave { fn leave(n: i64) -> Never }
+
+fn show_pair(p: Pair) -> String { "${p.count}/${p.name}" }
+
+fn show_deep(d: Deep) -> String { "${show_pair(d.pair)}+${d.last}" }
+
+fn show_shape(s: Shape) -> String {
+  match s {
+    Nothing => "nothing"
+    One(n) => "one ${n}"
+    Named(t) => "named ${t}"
+    Both(n, t) => "both ${n} ${t}"
+    Other(t, n) => "other ${t} ${n}"
+  }
+}
+
+fn show_tuple(t: (i64, String)) -> String { "(${t.0}, ${t.1})" }
+
+fn show_maybe(o: Option[(i64, String)]) -> String {
+  match o {
+    Some((n, t)) => "some ${n} ${t}"
+    None => "none"
+  }
+}
+
+fn show_number(o: Option[i64]) -> String { match o { Some(n) => "some ${n}", None => "none" } }
+
+fn show_result(r: Result[Pair, String]) -> String {
+  match r {
+    Ok(p) => "ok ${show_pair(p)}"
+    Err(e) => "failed ${e}"
+  }
+}
+
+fn kept[T](items: Array[T], item: T) -> Array[T] { items.push(item) }
+
+fn wrapped[T](item: T, is_there: Bool) -> Option[T] { if is_there { Some(item) } else { None } }
+
+fn turned[A, B](pair: (A, B)) -> (B, A) { let (a, b) = pair; (b, a) }
+
+fn small(n: i64) -> i64 { n % 1000 }
+
+/// Without this, a text could double with each call and fill the memory.
+fn short(text: String) -> String { if text.byte_len() > 60 { "${text.byte_len()} bytes" } else { text } }

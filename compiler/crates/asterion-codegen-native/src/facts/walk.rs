@@ -124,6 +124,7 @@ impl Analysis {
             | Statement::Unwind { .. }
             | Statement::Panic(..) => return Flow::Stops,
             Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::SetField { .. }
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
@@ -330,9 +331,7 @@ impl Analysis {
             }
             Value::Arithmetic { .. } => self.arithmetic(local, value),
             Value::Negate {
-                number,
-                operand,
-                unfit: _,
+                number, operand, ..
             } => self.negate(local, *number, *operand),
             Value::Compare { .. } => self.compare(local, value),
             Value::Not(operand) => {
@@ -367,6 +366,7 @@ impl Analysis {
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Element(..)
             | Value::Types(_)
@@ -469,6 +469,7 @@ mod tests {
             convention: Convention::Code,
             parameters: Vec::new(),
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals: (0..locals)
                 .map(|position| local(&format!("l{position}")))
                 .collect(),
@@ -514,6 +515,7 @@ mod tests {
             convention: Convention::Code,
             parameters: Vec::new(),
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals,
             body: Block(statements),
         };

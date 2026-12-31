@@ -115,6 +115,7 @@ impl Marks<'_, '_> {
             | Statement::Return(value)
             | Statement::Unwind { value, .. }
             | Statement::Panic(value, _) => self.none(&[*value], place),
+            Statement::Further(values) => self.none(values, place),
             Statement::Declare(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
@@ -170,6 +171,7 @@ impl Marks<'_, '_> {
             | Value::Float { .. }
             | Value::Count { .. }
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)

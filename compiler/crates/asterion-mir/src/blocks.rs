@@ -36,6 +36,7 @@ pub fn inner_blocks(statement: &Statement) -> Vec<&Block> {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
+        | Statement::Further(_)
         | Statement::Panic(..)
         | Statement::Dup(_)
         | Statement::Drop(_) => Vec::new(),
@@ -92,6 +93,7 @@ pub fn locals_of(statement: &Statement) -> Vec<LocalId> {
         | Statement::Panic(local, _)
         | Statement::Dup(local)
         | Statement::Drop(local) => vec![*local],
+        Statement::Further(locals) => locals.clone(),
         Statement::Loop(..)
         | Statement::Labeled(..)
         | Statement::Break(_)
@@ -111,6 +113,7 @@ pub fn locals_read(value: &Value) -> Vec<LocalId> {
         | Value::Count { operand: local, .. }
         | Value::Field(local, _)
         | Value::Tag(local)
+        | Value::Further(local, _)
         | Value::Length(local) => vec![*local],
         Value::Arithmetic { left, right, .. }
         | Value::Compare { left, right, .. }

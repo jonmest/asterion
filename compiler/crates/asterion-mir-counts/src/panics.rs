@@ -127,6 +127,7 @@ impl Exits<'_> {
             | Statement::Declare(_)
             | Statement::Set(..)
             | Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
@@ -226,6 +227,7 @@ fn is_unchecked(statements: &[Statement], position: usize) -> bool {
             | Statement::Declare(_)
             | Statement::Set(..)
             | Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
             | Statement::Loop(..)

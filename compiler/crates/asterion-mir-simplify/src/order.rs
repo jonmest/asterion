@@ -6,7 +6,10 @@ use std::collections::BTreeSet;
 use std::mem;
 
 use asterion_mir::blocks;
-use asterion_mir::{Block, FunctionId, Program, Statement, Static, StaticField, StaticId, Value};
+use asterion_mir::{
+    Block, Function, FunctionId, Local, LocalId, Program, Statement, Static, StaticField, StaticId,
+    Value,
+};
 
 /// The functions of a program in groups, each after those that it calls.
 pub(crate) struct Order {
@@ -131,6 +134,10 @@ fn enter(
 
 pub(crate) fn position(FunctionId(id): FunctionId) -> Option<usize> {
     usize::try_from(id).ok()
+}
+
+pub(crate) fn local_of(function: &Function, LocalId(local): LocalId) -> Option<&Local> {
+    function.locals.get(usize::try_from(local).ok()?)
 }
 
 /// The functions that a block calls or makes closures of, and those of the static closures that it names.

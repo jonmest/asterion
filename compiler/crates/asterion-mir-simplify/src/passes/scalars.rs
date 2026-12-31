@@ -160,6 +160,7 @@ impl Splitter<'_> {
             }
             Statement::Let(..)
             | Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
             | Statement::Loop(..)
@@ -215,6 +216,15 @@ impl Splitter<'_> {
         scalars.parts.get(&Part { field, class }).copied()
     }
 
+    /// The variant of an object that is a part of the program.
+    fn tag_of(&self, StaticId(id): StaticId) -> u16 {
+        let position = usize::try_from(id).ok();
+        match position.and_then(|position| self.statics.get(position)) {
+            Some(Static::Object { tag, .. }) => *tag,
+            Some(Static::Text(_)) | None => 0,
+        }
+    }
+
     /// The parts of an object that is made or copied.
     fn define(&mut self, local: LocalId, mut value: Value, output: &mut Vec<Statement>) {
         if !matches!(value, Value::Copy(_)) {
@@ -234,13 +244,7 @@ impl Splitter<'_> {
         let (tag, first, fields) = match &value {
             Value::New { tag, fields } => (*tag, 0, fields.as_slice()),
             Value::Closure(_, captured) => (0, 1, captured.as_slice()),
-            Value::Static(StaticId(id)) => {
-                let position = usize::try_from(*id).ok();
-                match position.and_then(|position| self.statics.get(position)) {
-                    Some(Static::Object { tag, .. }) => (*tag, 0, &[][..]),
-                    Some(Static::Text(_)) | None => (0, 0, &[][..]),
-                }
-            }
+            Value::Static(id) => (self.tag_of(*id), 0, &[][..]),
             Value::Copy(_)
             | Value::Number(_)
             | Value::Global(_)
@@ -258,6 +262,7 @@ impl Splitter<'_> {
             | Value::Runtime(..)
             | Value::Array(_)
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
