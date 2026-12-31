@@ -1,7 +1,6 @@
 /// Entries of a stream: adding them, and reading them without a group.
 
 import std/async (Async, CanRetry)
-import std/core/cell (Cell)
 import std/core/stream (Stream)
 import std/database/redis/asking (ask)
 import std/database/redis/command (cmd)
@@ -84,24 +83,17 @@ pub(pkg) fn follow[E](
   stream: String,
   after: Option[String] = None,
 ) -> Stream[StreamEntry, (Redis, Async, Fail[RedisError], E)] {
-  let line = Cell { value: Line { after, waiting: [], was_there: false } }
-
-  let next = fn(_) {
+  let next = fn(line: Line) {
+    let mut line = line
     let mut pause = duration"100ms"
-    while true {
-      let { after, waiting, .. } = line.now()
-      if let Some(entry) = waiting.first() {
-        let rest = waiting.skip(1)
-        let _ = line.swap(Line { after: Some(entry.id), waiting: rest, was_there: true })
-        return Some((entry, ()))
-      }
 
-      match more(stream, after) {
-        Ok((after, waiting)) => {
-          let _ = line.swap(Line { after: Some(after), waiting, was_there: true })
+    while line.at == line.found.len() {
+      match more(stream, line.after) {
+        Ok((after, found)) => {
+          line = Line { after: Some(after), found, at: 0, was_there: true }
           pause = duration"100ms"
         }
-        Err(error) if !line.now().was_there || !error.is_temporary() => Fail.raise(error)
+        Err(error) if !line.was_there || !error.is_temporary() => Fail.raise(error)
         Err(_) => {
           async.sleep_about(pause)
           pause = pause.times(2).min(duration"5s")
@@ -109,16 +101,19 @@ pub(pkg) fn follow[E](
       }
     }
 
-    None
+    let entry = line.found[line.at]
+    Some((entry, { ..line, after: Some(entry.id), at: line.at + 1 }))
   }
 
-  Stream.unfold((), next, fn(_) ())
+  Stream.unfold(Line { after, found: [], at: 0, was_there: false }, next, fn(_) ())
 }
 
-/// Where somebody who follows a stream is: the last entry that they got, and what they get next.
+/// Where somebody who follows a stream is: the last entry that they got, what was found after it, and how much of
+/// that they have.
 type Line = {
   after: Option[String],
-  waiting: Array[StreamEntry],
+  found: Array[StreamEntry],
+  at: usize,
   was_there: Bool,
 }
 
