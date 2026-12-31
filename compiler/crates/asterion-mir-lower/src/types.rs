@@ -7,7 +7,6 @@ use asterion_core::{Associated, Definition, Fixed, Float, Integer, Number, Ty};
 
 use crate::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::type_words::closing;
 use asterion_mir::TypeBit;
 use asterion_mir::{Class, LocalId};
 
@@ -153,7 +152,7 @@ impl Context<'_> {
     pub(crate) fn type_bit(&self, ty: &Ty, scope: &TypeScope) -> Lowered<TypeBit> {
         Ok(match self.class(ty, scope)? {
             Class::Number => TypeBit::Number,
-            Class::Object if closing::closes(self, ty)? => TypeBit::Closing,
+            Class::Object if self.closes(ty) => TypeBit::Closing,
             Class::Object => TypeBit::Object,
             Class::Unknown { types, bit } => TypeBit::From { types, bit },
         })

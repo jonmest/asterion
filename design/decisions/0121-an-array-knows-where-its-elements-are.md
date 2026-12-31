@@ -63,6 +63,8 @@ A program that keeps each of the 3,000 versions of an array that grows needs 2.2
 
 `array_push` and `array_write`, whose arrays nobody else has, take 16 and 4 % fewer instructions for each round than before this change, because everything rare is in functions of its own. `sort_numbers` takes 4 % more. `fannkuch` takes between 2.3 % less time and 0.7 % more in three runs, and `matrices` about 2 % less. `json_read` and `registry` have 0.1 and 1.5 % more instructions.
 
+**What the compiler says.** The warning about changes that copy (`[EXP-07]`) is no longer given for `push` and `concat` in a native program, because each step only adds the new elements. If something in the elements can be closed, each step does copy, and the warning says which type that is. In seven programs that lost the warning, a round makes 16 to 215 bytes, however long the array is. For a page, everything is as before.
+
 **How it is tested.** Several tasks push to one array at the same time, and exactly one gets the place; or they push and let go again and again. Both run under Miri too, with many orders of the threads. The test of all functions of the runtime library calls each of them also with parts, whose whole somebody has or nobody. Of the random programs, 23 of 60 differ from JavaScript if a place is given out twice.
 
 ## The way out of a loop comes first

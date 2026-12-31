@@ -12,7 +12,6 @@ mod lines;
 mod machine;
 mod natives;
 mod places;
-mod processor;
 mod signals;
 mod table;
 mod variants;
@@ -24,10 +23,9 @@ pub use layout::{
     WALK_COUNT, WALK_LEFT, WALK_START, WORD, mask_offset, words_of,
 };
 pub use lines::{Line, Lines, Place, write_lines};
-pub use machine::Machine;
+pub use machine::{Machine, X64_NEEDS};
 pub use natives::{LibraryType, Native};
 pub use places::PlaceStep;
-pub use processor::X64_NEEDS;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, RESTS_MARK, TOKEN_MARK};
 pub use table::{FINGERPRINT, First, Returns, Runs, RuntimeFunction, StartMark};
 pub use variants::{is_variant, variant};

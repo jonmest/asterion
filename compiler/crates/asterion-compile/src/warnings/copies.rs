@@ -3,11 +3,15 @@
 //! A native program changes more of them in place than JavaScript, so what is said depends on the targets of the module
 //! (PKG-03). Where nobody says them, as for a single file that is only checked, the program is a native one.
 
-use asterion_core::{Expr, ExprId, Function, Holds, InPlace, Natively, Reason, Refusal, Repeat};
+use asterion_core::{
+    Closing, Declarations, Expr, ExprId, Function, Holds, InPlace, Natively, Reason, Refusal,
+    Repeat, Ty,
+};
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{Modules, PackageTarget};
 use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
+use asterion_spec::library::HELD;
 
 use crate::code::lowering::Places;
 use crate::project::Project;
@@ -21,6 +25,17 @@ pub(crate) fn warnings(
     modules: &Modules,
 ) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
+    let mut types = UnorderedMap::default();
+    if !changed.refusals.is_empty() {
+        for ty in &changed.program.declared.types {
+            types.insert(ty.id, ty);
+        }
+    }
+    let declarations = Declarations {
+        types: &types,
+        is_library: &|file| modules.is_in_library(file),
+        held: HELD,
+    };
     for refusal in &changed.refusals {
         let item = refusal.function;
         let is_looked_at = project.file(item.file).package == project.looked_at.package();
@@ -33,11 +48,12 @@ pub(crate) fn warnings(
         if !refusal.is_worth_saying() || !is_looked_at || modules.is_test_file(item.file) {
             continue;
         }
-        let Some(copied) = copied_in(refusal, modules.targets_with(item.file)) else {
+        let copied = copied_in(refusal, modules.targets_with(item.file), &declarations);
+        let Some(copied) = copied else {
             continue;
         };
         if let (Some(function), Some(places)) = (function, places.get(&item))
-            && let Some(report) = report(functions, function, places, refusal, copied)
+            && let Some(report) = report(functions, function, places, refusal, &copied)
         {
             diagnostics.warning(report);
         }
@@ -46,24 +62,39 @@ pub(crate) fn warnings(
 }
 
 /// The programs in which a change copies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Where {
     /// All that the module is for.
     Everywhere,
+    /// All that the module is for. A native program only copies because this in the elements can be closed.
+    Closing(Closing),
     /// Only pages, and the module is also for native programs.
     InPages,
 }
 
 /// Where a change copies, in a module with these targets. `None` if it does nowhere.
-fn copied_in(refusal: &Refusal, targets: Option<Vec<PackageTarget>>) -> Option<Where> {
+fn copied_in(
+    refusal: &Refusal,
+    targets: Option<Vec<PackageTarget>>,
+    declarations: &Declarations<'_>,
+) -> Option<Where> {
     let targets = targets.unwrap_or_else(|| vec![PackageTarget::Native]);
-    if refusal.natively == Natively::Copies {
-        return Some(Where::Everywhere);
+    let is_native = targets.contains(&PackageTarget::Native);
+    match &refusal.natively {
+        Natively::Copies => return Some(Where::Everywhere),
+        // A type parameter that is the element itself: only who calls the function knows what it stands for.
+        Natively::Shares(Ty::Parameter(_)) | Natively::InPlace => {}
+        Natively::Shares(element) => {
+            let closing = declarations.closing(element).filter(|_| is_native);
+            if let Some(closing) = closing {
+                return Some(Where::Closing(closing));
+            }
+        }
     }
     if !targets.contains(&PackageTarget::Browser) {
         return None;
     }
-    if targets.contains(&PackageTarget::Native) {
+    if is_native {
         Some(Where::InPages)
     } else {
         Some(Where::Everywhere)
@@ -75,7 +106,7 @@ fn report(
     function: &Function,
     places: &Places,
     refusal: &Refusal,
-    copied: Where,
+    copied: &Where,
 ) -> Option<Report> {
     let item = function.id;
     let at = |expr: ExprId| -> Option<Location> {
@@ -103,11 +134,12 @@ fn report(
         found.map_or_else(String::new, |function| function.name.clone())
     };
     let cause = cause(refusal.reason, function, array, &name, &called);
-    let pages = match copied {
-        Where::Everywhere => "",
-        Where::InPages => "in the browser, ",
+    let (pages, closed) = match copied {
+        Where::Everywhere => ("", String::new()),
+        Where::Closing(closing) => ("", format!(", and {}", is_closed(closing))),
+        Where::InPages => ("in the browser, ", String::new()),
     };
-    let message = format!("{pages}{what} `{array}`, because {}", cause.because);
+    let message = format!("{pages}{what} `{array}`, because {}{closed}", cause.because);
     let mut report = Report::new(SpecRule::EXP_07, changed, message);
     if let Reason::GivenAway(read) = refusal.reason
         && let Some(place) = at(read)
@@ -129,6 +161,19 @@ fn report(
         report = report.label(place, format!("{repeats} repeats the change"));
     }
     Some(report.note(cause.fix))
+}
+
+/// Why the new array cannot share the elements with the old one.
+fn is_closed(closing: &Closing) -> String {
+    let what = match closing {
+        Closing::Library(name) => format!("a value of the type `{name}` in it is"),
+        Closing::Function => "a function in it can use a file, which is".to_owned(),
+        Closing::Parameter(name) => {
+            format!("a value of the type `{name}` in it can be a file, which is")
+        }
+        Closing::Unknown => "a value in it can be a file, which is".to_owned(),
+    };
+    format!("{what} closed as soon as nobody uses it")
 }
 
 /// The state of a `fold` is a variable of the library, which nobody can move or give another type.

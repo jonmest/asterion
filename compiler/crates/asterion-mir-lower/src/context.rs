@@ -2,8 +2,8 @@
 
 use asterion_abi::Order;
 use asterion_core::{
-    BuiltIn, Choice, Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed,
-    Place, RunOperation, Trait, Ty, TypeDeclaration,
+    BuiltIn, Choice, Declarations, Definition, EffectDeclaration, Expr, FunctionType,
+    Implementation, Listed, Place, RunOperation, Trait, Ty, TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
@@ -194,16 +194,22 @@ impl<'core> Context<'core> {
         found.ok_or(Problem::Broken("a type has no declaration"))
     }
 
-    /// Whether the values of a type are something of the runtime library that notices when nobody has it any more. In
-    /// the standard library, such a type has the name `Held`, or it is a record without fields, as a lock is.
-    pub(crate) fn is_held(&self, id: ItemId) -> Lowered<bool> {
-        if !self.standard.contains(&id.file) {
-            return Ok(false);
-        }
-        let declaration = self.declaration(id)?;
-        let has_no_fields =
-            matches!(&declaration.definition, Definition::Record(fields) if fields.is_empty());
-        Ok(has_no_fields || declaration.name == HELD)
+    /// Whether something in the values of a type can be closed as soon as nobody has it any more.
+    pub(crate) fn closes(&self, ty: &Ty) -> bool {
+        self.asked(|declarations| declarations.closing(ty).is_some())
+    }
+
+    /// The same for the values of a declared type.
+    pub(crate) fn closes_in(&self, id: ItemId) -> bool {
+        self.asked(|declarations| declarations.closing_in(id).is_some())
+    }
+
+    fn asked(&self, ask: impl FnOnce(&Declarations<'_>) -> bool) -> bool {
+        ask(&Declarations {
+            types: &self.types,
+            is_library: &|file| self.standard.contains(&file),
+            held: HELD,
+        })
     }
 
     /// The declaration of an effect.
