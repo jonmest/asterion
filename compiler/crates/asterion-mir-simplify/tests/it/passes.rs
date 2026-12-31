@@ -62,6 +62,7 @@ pub(crate) fn function(
         convention: Convention::Code,
         parameters: (0..parameters).map(LocalId).collect(),
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: locals.collect(),
         body: Block(body),
     }

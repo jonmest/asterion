@@ -101,7 +101,7 @@ impl Translator<'_, '_> {
                 let stop = [value.into(), signal.into()];
                 self.builder.ins().jump(next, &stop);
             } else {
-                self.builder.ins().return_(&[value, signal]);
+                self.give_back(value, signal);
             }
         }
         Ok(())
@@ -134,7 +134,7 @@ impl Translator<'_, '_> {
             let stop = [value.into(), signal.into()];
             self.builder.ins().jump(*next, &stop);
         } else {
-            self.builder.ins().return_(&[value, signal]);
+            self.give_back(value, signal);
         }
     }
 

@@ -385,7 +385,7 @@ mod tests {
             Value::Text("NULL".into()),
             Value::Text("say \"\\\"}".into()),
             Value::Text("plain".into()),
-            Value::Text(String::new()),
+            Value::Text("".into()),
         ];
         let written = sent(Value::Items(items), "text[]");
         assert_eq!(

@@ -62,6 +62,7 @@ fn read_by(statement: &Statement) -> Vec<LocalId> {
         Statement::Declare(_)
         | Statement::Set(..)
         | Statement::SetGlobal(..)
+        | Statement::Further(_)
         | Statement::If { .. }
         | Statement::Switch { .. }
         | Statement::Loop(..)

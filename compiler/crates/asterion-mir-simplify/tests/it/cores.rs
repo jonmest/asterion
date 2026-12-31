@@ -47,6 +47,7 @@ fn function(id: u32) -> Function {
         convention: Convention::Code,
         parameters: vec![LocalId(0)],
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals,
         body: Block(body),
     }

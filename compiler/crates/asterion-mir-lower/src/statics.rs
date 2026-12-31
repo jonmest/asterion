@@ -208,6 +208,7 @@ impl<'core> Context<'core> {
                 convention: Convention::Code,
                 parameters,
                 taken: Taken::NOTHING,
+                further: Vec::new(),
                 locals,
                 body: Block(statements),
             },

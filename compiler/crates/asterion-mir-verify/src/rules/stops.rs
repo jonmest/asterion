@@ -136,6 +136,12 @@ impl Walk<'_, '_> {
         }
     }
 
+    fn pass_all(&mut self, values: &[LocalId], place: Place) {
+        for value in values {
+            self.pass(*value, place);
+        }
+    }
+
     fn statement(&mut self, statement: &Statement, place: Place) {
         match statement {
             Statement::Let(local, value) => self.value(*local, value, place),
@@ -144,6 +150,7 @@ impl Walk<'_, '_> {
                 self.pass(*value, place);
                 self.now = None;
             }
+            Statement::Further(values) => self.pass_all(values, place),
             Statement::Return(value) => {
                 // A `return` inside of a `handle` is a stop, whose value is the result of the function.
                 self.pass(*value, place);
