@@ -275,11 +275,15 @@ fn most(class: usize) -> usize {
 /// slab or a new one. Null when the region is used up.
 #[cold]
 fn refill(class: usize, kept: &mut Kept) -> *mut u8 {
+    if let Some(first) = slabs::take_batch(class) {
+        // The list has about a batch. Nobody counts it, because none of its blocks is in the cache. A thread that ended
+        // may have given fewer or up to twice as many, and then this one keeps so many fewer or more for a while.
+        kept.room = most(class) - slabs::batch(class) + 1;
+        kept.first = next_of(first);
+        return first;
+    }
     // The list is empty, so there is room for all.
     kept.room = most(class);
-    if let Some(first) = slabs::take_batch(class) {
-        return keep_rest(kept, first);
-    }
     let size = slabs::size(class);
     if kept.next.addr() + size > kept.end.addr() {
         if let Some(first) = slabs::take_back(class) {
