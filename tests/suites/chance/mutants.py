@@ -3,8 +3,12 @@ target, and Node: the compiler never makes a mistake of its own, and both target
 
 python3 mutants.py <asterion> <folder> [seed] [seconds]
 """
-import os, random, re, resource, subprocess, sys, time
+import os, random, re, subprocess, sys, time
 from collections import Counter
+
+from memory import limited
+
+limited()
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.join(HERE, "..", "..", "..")
@@ -66,15 +70,9 @@ def changed(text):
     return "\n".join(lines)
 
 
-def with_limit():
-    """A program can ask for more memory than there is. Node takes addresses that it does not use, and has a limit."""
-    resource.setrlimit(resource.RLIMIT_AS, (8 << 30, 8 << 30))
-
-
 def run(*words):
-    limit = None if "browser" in words else with_limit
     try:
-        done = subprocess.run([asterion, *words], capture_output=True, text=True, errors="replace", timeout=25, cwd=folder, preexec_fn=limit)
+        done = subprocess.run([asterion, *words], capture_output=True, text=True, errors="replace", timeout=25, cwd=folder)
     except subprocess.TimeoutExpired:
         return None, "", ""
     return done.returncode, done.stdout, done.stderr
@@ -115,7 +113,7 @@ while time.time() < until:
             # A browser leaves some calls out of the list of a panic.
             out = re.sub(r"(?m)^\s+(\S+:\d+( in .*)?|\.\.\. the same.*)\n", "", re.sub(r" \(\d+\.\d+s\)", "", out))
         ends.append((code, out, re.sub(r"(?s)warning\[.*?\n\n", "", err)))
-    if any("did not end within" in out or "no memory left" in out or "ran out of memory" in out for _, out, _ in ends):
+    if any("did not end within" in out or "no memory left" in out or "no memory is left" in out or "ran out of memory" in out for _, out, _ in ends):
         count["too much"] += 1
     elif any(is_bad(code, out + err) for code, out, err in ends):
         found("crash", ends[0][1][-300:] + ends[0][2][-300:] + " ### " + ends[1][1][-300:] + ends[1][2][-300:])

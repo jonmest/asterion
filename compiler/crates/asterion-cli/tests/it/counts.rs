@@ -2,6 +2,8 @@
 //! make; how often they copy a text; and the calls of the system.
 
 #[cfg(target_os = "linux")]
+mod addresses;
+#[cfg(target_os = "linux")]
 mod calls;
 mod chains;
 mod copies;
