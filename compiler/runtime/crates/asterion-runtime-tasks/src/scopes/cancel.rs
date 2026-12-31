@@ -129,7 +129,7 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
             stops = matches!(hot.state, State::Waiting(_)) && hot.defers == 0;
             stops.then(|| (cancelled(hot.fiber), Results::Numbers))
         });
-        cells::schedule_in(world, woken.into_iter().collect());
+        cells::schedule_in(world, woken);
         if stops {
             return;
         }

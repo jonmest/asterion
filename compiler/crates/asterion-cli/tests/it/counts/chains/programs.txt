@@ -1,0 +1,184 @@
+=== declarations
+effect Note { fn note(n: i64) -> i64 }
+
+fn picky(n: i64) -> i64 {
+  if n == 4 { panic("picky about ${n}") }
+  n
+}
+
+fn shown(n: i64) -> i64 does Console {
+  print_line("sees ${n}")
+  n
+}
+
+fn half(n: i64) -> i64 does Fail[String] {
+  if n % 2 == 1 { Fail.raise("no half of ${n}") }
+  n / 2
+}
+
+fn largest() -> i64 { 9223372036854775807 }
+=== both_first_panics
+fn main() {
+  let numbers = [1, 2, largest() / 2, 4]
+  print_line("${numbers.map(fn(n) n * 3).filter(fn(n) picky(n - 2) != 9).sum()}")
+}
+--- writes
+panic: the result does not fit `i64`
+21 in a function in main
+21 in main
+=== both_second_panics
+fn main() {
+  let numbers = [1, 2, 3, 4]
+  print_line("${numbers.map(fn(n) n * 3).map(fn(n) 10 / (n - 9)).sum()}")
+}
+--- writes
+panic: division by zero
+21 in a function in main
+21 in main
+=== both_panic_first_wins
+fn main() {
+  // The second step fails for the first number, but all of the first step runs before it.
+  let numbers = [3, 7, largest()]
+  print_line("${numbers.map(fn(n) n + 1).map(fn(n) picky(n)).sum()}")
+}
+--- writes
+panic: the result does not fit `i64`
+22 in a function in main
+22 in main
+=== the_sum_is_too_large
+fn main() {
+  let numbers = [largest() - 5, 3, 9]
+  print_line("${numbers.map(fn(n) n + 1).sum()}")
+}
+--- writes
+panic: the result does not fit `i64`
+21 in main
+=== three_steps_panic
+fn main() {
+  for last in [1, 2, 3] {
+    let numbers = [5, 6, last]
+    let result = numbers.map(fn(n) 6 / (n - 2)).filter(fn(n) 10 / (n + 6) > 0).map(fn(n) n * largest()).max()
+    print_line(result.debug())
+  }
+}
+--- writes
+panic: division by zero
+22 in a function in main
+22 in main
+=== loops_in_loops
+fn main() {
+  let rows = [[1, 2], [3], [], [4, 5, 6]]
+  print_line("${rows.map(fn(row) row.map(fn(n) n * 2).filter(fn(n) n != 6).sum()).filter(fn(n) n > 0).sum()}")
+  print_line("${rows.flat_map(fn(row) row.map(fn(n) n + 1)).filter(fn(n) n % 2 == 0).debug()}")
+  let mut total: i64 = 0
+  for n in (1i64..=4).map(fn(n) n * n) { for m in (0i64..n).filter(fn(m) m % 2 == 0) { if m > 6 { break }; if m == 2 { continue }; total += m } }
+  print_line("${total}")
+  let deep = rows.map(fn(row) row.map(fn(n) picky(n)).sum()).map(fn(n) n * 2).sum()
+  print_line("${deep}")
+}
+--- writes
+36
+[2, 4, 6]
+20
+panic: picky about 4
+4 in picky
+26 in a function in main
+26 in a function in main
+26 in main
+=== a_variable_that_both_change
+fn main() {
+  let mut seen: i64 = 0
+  let sum = [1, 2, 3].map(fn(n) { seen += 1; n * 2 }).map(fn(n) { seen += n; n + seen }).sum()
+  print_line("${sum} ${seen}")
+  let mut last: i64 = 7
+  let kept = [4, 5, 6].filter(fn(n) { last = n; n != 5 }).map(fn(n) n * last)
+  print_line("${kept.debug()} ${last}")
+}
+--- writes
+41 15
+[24, 36] 6
+=== a_variable_that_one_changes
+fn main() {
+  let mut seen: i64 = 0
+  let sum = [1, 2, 3].map(fn(n) { seen += n; n * 2 }).filter(fn(n) n != 4).sum()
+  print_line("${sum} ${seen}")
+  let mut total: i64 = 100
+  for n in [largest() - 100, 5].filter(fn(n) n % 3 != 100) { total += n / 2; total = total - n / 2 }
+  print_line("${total}")
+  // The second step fails, and what the first one changed has to be right for the message.
+  let mut steps: i64 = 0
+  let broken = [1, 2, 3].map(fn(n) { steps += 1; n }).map(fn(n) if n == 2 { panic("after ${n}") } else { n }).sum()
+  print_line("${broken}")
+}
+--- writes
+8 6
+100
+panic: after 2
+28 in a function in main
+28 in main
+=== effects_in_one
+fn main() {
+  print_line("${[1, 2, 3].map(fn(n) shown(n)).filter(fn(n) n > 1).sum()}")
+  print_line("${[1, 2, 3].map(fn(n) n + 1).filter(fn(n) shown(n) > 2).sum()}")
+  let noted = handle [1, 2, 3].map(fn(n) Note.note(n)).map(fn(n) n * 2).sum() {
+    Note.note(n) => { print_line("note ${n}"); if n == 3 { 0 } else { resume(n + 1) } }
+  }
+  print_line("${noted}")
+}
+--- writes
+sees 1
+sees 2
+sees 3
+5
+sees 2
+sees 3
+sees 4
+7
+note 1
+note 2
+note 3
+0
+=== effects_in_both
+fn main() {
+  print_line("${[1, 2].map(fn(n) shown(n)).map(fn(n) shown(n * 10)).sum()}")
+}
+--- writes
+sees 1
+sees 2
+sees 10
+sees 20
+30
+=== failures
+fn halves(numbers: Array[i64]) -> i64 does Fail[String] {
+  numbers.map(fn(n) n + 1).map(fn(n) half(n)?)?.sum()
+}
+fn main() {
+  print_line("${halves([1, 3]).debug()} ${halves([1, 2, largest()]).debug()}")
+}
+--- writes
+panic: the result does not fit `i64`
+20 in a function in halves
+20 in halves
+23 in main
+=== early_ends
+fn first_large(numbers: Array[i64]) -> i64 {
+  for n in numbers.map(fn(n) n * 2) { if n > 5 { return n } }
+  0
+}
+fn main() {
+  let numbers = [1, 2, 3, 4]
+  print_line("${numbers.map(fn(n) n + 1).find(fn(n) n > 2).debug()} ${numbers.map(fn(n) n * 2).any(fn(n) n == 4)}")
+  print_line("${numbers.filter(fn(n) n > 1).all(fn(n) n < 3)} ${first_large(numbers)}")
+  let mut seen: i64 = 0
+  let found = numbers.map(fn(n) { seen += 1; n }).find(fn(n) n == 2)
+  print_line("${found.debug()} ${seen}")
+  // It finds one before the number that is too large, but the first step comes to that number as well.
+  print_line("${[1, 2, largest()].map(fn(n) n + 1).find(fn(n) n > 1).debug()}")
+}
+--- writes
+Some(3) true
+false 6
+Some(2) 4
+panic: the result does not fit `i64`
+31 in a function in main
+31 in main

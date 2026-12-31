@@ -72,7 +72,7 @@ test "nothing happens" {
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:14 in MODE_42_calls_of_code_that_is_passed_on.object
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:37 in MODE_42_calls_of_code_that_is_passed_on.Array[T].encode
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:46 in MODE_42_calls_of_code_that_is_passed_on.summed
-// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:78 in test "a function that the block calls"
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:77 in test "a function that the block calls"
 test "a function that the block calls" {
   assert(summed([Line { count: 1, price: 8 }, Line { count: 0, price: 1 }]) == 0)
 }
@@ -85,7 +85,7 @@ test "a function that the block calls" {
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:14 in MODE_42_calls_of_code_that_is_passed_on.object
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:37 in MODE_42_calls_of_code_that_is_passed_on.Array[T].encode
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:46 in MODE_42_calls_of_code_that_is_passed_on.summed
-// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:91 in test "the block itself"
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:90 in test "the block itself"
 test "the block itself" {
   assert(summed([Line { count: 3, price: 1 }]) == 0)
 }
@@ -97,16 +97,16 @@ test "the block itself" {
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:14 in MODE_42_calls_of_code_that_is_passed_on.object
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:28 in MODE_42_calls_of_code_that_is_passed_on.Line.encode
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:46 in MODE_42_calls_of_code_that_is_passed_on.summed
-// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:103 in test "a clause"
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:102 in test "a clause"
 test "a clause" {
   assert(summed(Line { count: 5, price: 1 }) == 0)
 }
 
 // panics: there is no element at position 4 in an array with 2 elements
-// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:60 in MODE_42_calls_of_code_that_is_passed_on.passed
 // |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:59 in MODE_42_calls_of_code_that_is_passed_on.passed
-// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:59 in MODE_42_calls_of_code_that_is_passed_on.passed
-// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:112 in test "a function that gets what nobody reads"
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:58 in MODE_42_calls_of_code_that_is_passed_on.passed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:58 in MODE_42_calls_of_code_that_is_passed_on.passed
+// |   effects/MODE_42_calls_of_code_that_is_passed_on.ast:111 in test "a function that gets what nobody reads"
 test "a function that gets what nobody reads" {
   assert(passed(2, [Line { count: 1, price: 2 }], [1, 2]) == 3)
 }

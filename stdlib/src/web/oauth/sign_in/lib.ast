@@ -31,4 +31,4 @@ pub import std/web/oauth/sign_in/plan (SignIn)
 
 pub import std/web/oauth/sign_in/person (Person, check, person_of)
 
-pub import std/web/oauth/sign_in/routes (Returned, refusal, routes, sign_out)
+pub import std/web/oauth/sign_in/routes (Returned, finish, refusal, routes, sign_out, start)

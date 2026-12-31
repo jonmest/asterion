@@ -5,15 +5,15 @@
 
 mod fresh;
 mod inline;
-mod opened;
+mod loops;
 mod order;
 mod passes;
 mod reached;
 mod rounds;
 mod sites;
-mod turns;
 mod unread;
 mod uses;
+mod whole;
 
 pub use rounds::{simplify, simplify_but};
 pub use unread::Forgotten;

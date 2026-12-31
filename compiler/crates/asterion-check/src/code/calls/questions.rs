@@ -209,7 +209,7 @@ impl Checker<'_, '_> {
         let is_call = self.is_call(value) && !self.is_constructor(value);
         let message = if is_call && !is_option {
             format!(
-                "`{}` cannot fail, so there is nothing for `?` to pass on",
+                "`{}` cannot fail, so it needs no `?`",
                 self.called_text(value)
             )
         } else {
@@ -254,8 +254,8 @@ impl Checker<'_, '_> {
             return self.report_question_of_several(id, several);
         }
         let message = format!(
-            "the `Result` of `{called}` is needed here, but `?` takes the value out and passes the \
-             failure on"
+            "the code around this takes the whole `Result` of `{called}`, but `?` takes only the \
+             value out of it"
         );
         let report = Report::new(SpecRule::EFF_18, self.place(self.node(id)), message);
         let error = self.report(report.note("leave out `?`"));
@@ -265,7 +265,8 @@ impl Checker<'_, '_> {
     /// Reports a `?` after a call that never gives a value, such as `Fail.raise(error)`.
     pub(crate) fn report_question_after_stop(&mut self, id: ExprId) {
         let called = self.called_text(id);
-        let message = format!("`{called}` never gives a value, so its failure goes on without `?`");
+        let message =
+            format!("`{called}` always fails and never gives a value, so it needs no `?`");
         let report = Report::new(SpecRule::EFF_18, self.place(self.node(id)), message);
         self.report(report.note("leave out `?`"));
     }
@@ -290,7 +291,9 @@ impl Checker<'_, '_> {
         let place = self.place(self.node(id));
         let hint = Hint {
             message: if is_kept {
-                format!("write `?` after it: the `Result` keeps `{one}`, and `{other}` goes on")
+                format!(
+                    "write `?` after it: `{one}` stays in the `Result`, and `{other}` is passed on"
+                )
             } else {
                 "write `?` after it to pass both on".to_owned()
             },
@@ -340,8 +343,8 @@ impl Checker<'_, '_> {
             }
             None if is_marked => {
                 let message = format!("`{called}` itself cannot fail, so this `with` needs no `?`");
-                let advice = "leave out `?`: the failures of the code after a `with` go on without it, \
-                              because they have a `?` there";
+                let advice = "leave out `?`: the code after the `with` already passes its failures \
+                              on, with a `?` of its own";
                 self.report(Report::new(SpecRule::EXP_51, place, message).note(advice));
             }
             Some(_) | None => {}

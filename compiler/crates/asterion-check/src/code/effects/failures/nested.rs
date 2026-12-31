@@ -120,7 +120,7 @@ impl Checker<'_, '_> {
         let mut report = Report::new(SpecRule::EFF_52, place, message);
         if let Some(inner) = self.kept_at_the_end(id) {
             let message = format!(
-                "write `?` after `{}`, so that its failure is one of `{called}`",
+                "write `?` after `{}`, so that `{called}` fails if it fails",
                 self.call_text(inner)
             );
             let edits = vec![Edit::Insert {

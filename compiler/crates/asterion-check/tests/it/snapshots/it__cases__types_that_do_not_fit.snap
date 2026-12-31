@@ -8,7 +8,7 @@ fn h(x: i64) -> i32 { x }
 => main:1 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 1: the type of the result]
 => main:2 error[TYP-15] `true`: this should be `i32`, but is `Bool` [line 2: because of this type]
 => main:2 error[TYP-15] `x`: this should be `String`, but is `i32` (`i32` can be shown as text: write `value.display()` or `"${value}"`) [line 2: the type of the result]
-=> main:3 error[TYP-17] `x`: this should be `i32`, but is `i64` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 3: the type of the result]
+=> main:3 error[TYP-17] `x`: this should be `i32`, but is `i64` (numbers are never converted automatically) (to convert it, write `to_i32()`, which stops the program if the number is too large or too small for `i32`, or `try_to_i32()`, which gives `None` then) [line 3: the type of the result]
 
 fn f(x: i32) -> i32 { if x { 1 } else { "a" } }
 fn g(x: i32) -> i32 { if x > 1 { 1 } }
@@ -18,10 +18,10 @@ fn j(x: Option[i32]) -> i32 { if let Some(n) = x { n } }
 fn k(x: Bool) -> Unit { if x { () } }
 => main:1 error[EXP-17] `x`: the condition should be `Bool`, but is `i32` (write a comparison, as in `value == 1`)
 => main:1 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 1: the type of the result]
-=> main:2 error[EXP-18] `if x > 1 { 1 }`: without `else`, this `if` has no value, but it should be `i32`
+=> main:2 error[EXP-18] `if x > 1 { 1 }`: this `if` needs an `else`, because it has to give a value of type `i32` in both cases
 => main:3 error[EXP-18] `x`: this should be `Unit`, but is `i32` (an `if` without `else` has no value)
 => main:4 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 4: this is `i32`, and all results need the same type]
-=> main:5 error[EXP-18] `if let Some(n) = x { n }`: without `else`, this `if` has no value, but it should be `i32`
+=> main:5 error[EXP-18] `if let Some(n) = x { n }`: this `if` needs an `else`, because it has to give a value of type `i32` in both cases
 
 fn f(x: i32) -> i32 { x + 1; x }
 fn g(x: i32) -> i32 { let _ = x }
@@ -30,7 +30,7 @@ fn i(x: i32) -> Option[i32] { x }
 fn j() -> i32 { f }
 fn k() -> Unit { k; () }
 => main:1 error[EXP-45] `x + 1`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
-=> main:2 error[EXP-02] `{ let _ = x }`: this block should end with a value of type `i32`, but has none (write a last expression of type `i32`)
+=> main:2 error[EXP-02] `{ let _ = x }`: this block needs a value of type `i32` at its end, but has none (write the value on the last line of the block, without `let` before it)
 => main:3 error[EXP-45] `5`: this number is not used (write `let _ = ...` to ignore it on purpose)
 => main:4 error[TYP-15] `x`: this should be `Option[i32]`, but is `i32` (write `Some(...)` around it) [line 4: the type of the result]
 => main:5 error[TYP-15] `f`: this should be `i32`, but is `fn(i32) -> i32` (this is a function; add `(...)` to call it) [line 5: the type of the result]
@@ -49,8 +49,8 @@ fn m[T](x: T) -> T { x + x }
 => main:2 error[TYP-23] `"3" * x`: it is not possible to calculate with values of type `String` (write `value.repeat(count)`)
 => main:4 error[TYP-23] `true + false`: it is not possible to calculate with values of type `Bool`
 => main:5 error[TYP-23] `true < false`: it is not possible to order values of type `Bool`
-=> main:6 error[LEX-13] `-5u8`: this number does not fit `u8` (`u8` goes from 0 to 255)
-=> main:7 error[TYP-17] `y`: this should be `i32`, but is `i64` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 7: this is `i32`]
+=> main:6 error[LEX-13] `-5u8`: `-5` is too small for `u8`, which starts at 0
+=> main:7 error[TYP-17] `y`: this should be `i32`, but is `i64` (numbers are never converted automatically) (to convert it, write `to_i32()`, which stops the program if the number is too large or too small for `i32`, or `try_to_i32()`, which gives `None` then) [line 7: this is `i32`]
 => main:7 error[TYP-23] `1`: this should be `Bool`, but is `i32` (write a comparison, as in `value == 1`)
 => main:8 error[TYP-23] `-"a"`: it is not possible to negate values of type `String`
 => main:9 error[TYP-23] `x + x`: `T` does not implement `Add` (write `T: Add` where `T` is declared)
@@ -64,14 +64,14 @@ fn k() -> i32 { let x = 3000000000; x }
 fn l() -> f32 { 1e40 }
 fn m() -> usize { 9007199254740992 }
 fn o() -> String { "a" + "b" }
-=> main:1 error[LEX-13] `256`: this number does not fit `u8` (`u8` goes from 0 to 255)
-=> main:2 error[LEX-13] `-129`: this number does not fit `i8` (`i8` goes from -128 to 127)
-=> main:3 error[LEX-13] `16777217`: `f32` cannot represent this number exactly
-=> main:4 error[LEX-13] `-1`: this number does not fit `u64` (`u64` goes from 0 to 18446744073709551615)
-=> main:5 error[TYP-17] `1.5`: this should be `i32`, but is `f64` (numbers are never converted on their own) [line 5: the type of the result]
-=> main:6 error[LEX-13] `3000000000`: this number does not fit `i32` (`i32` goes from -2147483648 to 2147483647)
-=> main:7 error[LEX-13] `1e40`: this number does not fit `f32`
-=> main:8 error[LEX-13] `9007199254740992`: this number does not fit `usize` (`usize` goes from 0 to 9007199254740991)
+=> main:1 error[LEX-13] `256`: `256` is too large for `u8`, which ends at 255
+=> main:2 error[LEX-13] `-129`: `-129` is too small for `i8`, which starts at -128
+=> main:3 error[LEX-13] `16777217`: `f32` does not have the number `16777217`, because it skips some whole numbers above 16777216
+=> main:4 error[LEX-13] `-1`: `-1` is too small for `u64`, which starts at 0
+=> main:5 error[TYP-17] `1.5`: this should be `i32`, but is `f64` (numbers are never converted automatically) [line 5: the type of the result]
+=> main:6 error[LEX-13] `3000000000`: `3000000000` is too large for `i32`, which ends at 2147483647
+=> main:7 error[LEX-13] `1e40`: `1e40` is too large for `f32`
+=> main:8 error[LEX-13] `9007199254740992`: `9007199254740992` is too large for `usize`, which ends at 9007199254740991
 => main:9 error[TYP-23] `"a" + "b"`: it is not possible to calculate with values of type `String` (hint: to join text, write `"${a}${b}"`)
 
 fn f() -> Unit { let _ = None }
@@ -81,13 +81,13 @@ fn i() -> Unit { let g = fn(f) f(1); g(fn(x: i32) x) }
 fn j() -> Unit { let g = fn(x) x.name; let _ = g }
 fn k() -> Unit { let g = fn(x) x.name(); let _ = g }
 fn l() -> Unit { let g = fn(x) (x.0, x); let _ = g }
-=> main:1 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
+=> main:1 error[TYP-41] `None`: the type `T` of `None` is not known here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
 => main:2 error[TYP-41] `x`: the type of `x` is not known here (hint: write it after the parameter, as in `fn(x: i32)`)
 => main:3 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
 => main:4 error[TYP-15] `f(1)`: this should be `Unit`, but is `i32` (this is the result of the closure)
-=> main:5 error[TYP-41] `x`: the type of `x` has to be known before its fields can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 5: it is needed here]
-=> main:6 error[EXP-39] `x`: the type of `x` has to be known before `.name()` (hint: write it after the parameter, as in `fn(x: i32)`) [line 6: it is needed here]
-=> main:7 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 7: it is needed here]
+=> main:5 error[TYP-41] `x`: the type of `x` has to be known before its fields can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 5: this code needs its type]
+=> main:6 error[EXP-39] `x`: the type of `x` has to be known before `.name()` (hint: write it after the parameter, as in `fn(x: i32)`) [line 6: this code needs its type]
+=> main:7 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 7: this code needs its type]
 
 fn f(x: i32) -> String { let y = "a"; let x = x + 1; todo() }
 fn g() -> Unit { let _ = todo() }
@@ -102,22 +102,22 @@ fn deferred() -> Unit does Fail[String] { defer todo(); () }
 fn tried() -> Result[i32, String] { attempt { todo() } }
 fn in_closure() -> fn() -> i32 does Ask { fn() todo() }
 fn unknown() -> i32 { let f = fn() todo(); f() }
-=> main:1 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
-=> main:1 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:1 warning[PRG-77] `todo`: this still has to be written and should be `String`, and the program stops here (`x` is `i32`) (`y` is `String`) (the code here can have no effects)
-=> main:2 warning[PRG-77] `todo`: this still has to be written, and the program stops here (the code here can have no effects)
-=> main:3 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have no effects)
-=> main:5 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (`f` is `fn() -> i32 does E`) (the code here can have the effects `E`, `Ask`, `Fail[String]`)
-=> main:6 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have the effects `Ask`)
-=> main:6 error[EFF-30] `ask`: the code does not have the effect `Ask`, so this never runs
-=> main:8 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have the effects `Log`, `Ask`)
-=> main:8 error[EFF-30] `write`: the code does not have the effect `Log`, so this never runs
-=> main:9 warning[PRG-77] `todo`: this still has to be written, and the program stops here
-=> main:9 error[EFF-30] `ask`: the code does not have the effect `Ask`, so this never runs
-=> main:10 warning[PRG-77] `todo`: this still has to be written and should be `Unit`, and the program stops here
-=> main:11 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here
-=> main:12 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have the effects `Ask`)
-=> main:13 warning[PRG-77] `todo`: this still has to be written, and the program stops here
+=> main:1 warning[ARC-21] `y`: `y` is never used; if that is on purpose, call it `_y`
+=> main:1 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
+=> main:1 warning[PRG-77] `todo`: this code is not written yet and should be `String`, and the program stops here (`x` is `i32`) (`y` is `String`) (the code here can have no effects)
+=> main:2 warning[PRG-77] `todo`: this code is not written yet, and the program stops here (the code here can have no effects)
+=> main:3 warning[PRG-77] `todo`: this code is not written yet and should be `i32`, and the program stops here (the code here can have no effects)
+=> main:5 warning[PRG-77] `todo`: this code is not written yet and should be `i32`, and the program stops here (`f` is `fn() -> i32 does E`) (the code here can have the effects `E`, `Ask`, `Fail[String]`)
+=> main:6 warning[PRG-77] `todo`: this code is not written yet and should be `i32`, and the program stops here (the code here can have the effects `Ask`)
+=> main:6 error[EFF-30] `ask`: the code in this `handle` does not use the effect `Ask`, so this clause never runs
+=> main:8 warning[PRG-77] `todo`: this code is not written yet and should be `i32`, and the program stops here (the code here can have the effects `Log`, `Ask`)
+=> main:8 error[EFF-30] `write`: the code in this `handle` does not use the effect `Log`, so this clause never runs
+=> main:9 warning[PRG-77] `todo`: this code is not written yet, and the program stops here
+=> main:9 error[EFF-30] `ask`: the code in this `handle` does not use the effect `Ask`, so this clause never runs
+=> main:10 warning[PRG-77] `todo`: this code is not written yet and should be `Unit`, and the program stops here
+=> main:11 warning[PRG-77] `todo`: this code is not written yet and should be `i32`, and the program stops here
+=> main:12 warning[PRG-77] `todo`: this code is not written yet and should be `i32`, and the program stops here (the code here can have the effects `Ask`)
+=> main:13 warning[PRG-77] `todo`: this code is not written yet, and the program stops here
 
 type Seq[T] = | Empty | Link(T, Seq[T])
 fn f[T](x: Seq[T]) -> Seq[T] { Link(x, Empty) }
@@ -167,13 +167,13 @@ import std/core/list (List)
 
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
-=> main:3 error[MOD-24] `map`: `list` does not declare `map` (`map` is a function of the trait `Iter`: write `value.map(...)`)
+=> main:3 error[MOD-24] `map`: the module `list` has nothing called `map` (`map` is a function of the trait `Iter`: write `value.map(...)`)
 => main:4 error[MOD-24] `map`: there is no function called `map` here (`map` is called on a value of `Option` or `Result`, or of a type with `Iter`: write `value.map(...)`)
 
 fn risky(n: i32) -> i32 does Fail[String] { Fail.raise("no") }
 fn a() -> i32 { if risky(1) { 1 } else { 2 } }
 fn b(x: Option[i32]) -> i32 { let mut n = 0; while x { n += 1 }; n }
 fn c(x: Option[i32]) -> Bool { x && true }
-=> main:2 error[EXP-17] `risky(1)`: the condition should be `Bool`, but is `Result[i32, String]` (`value.is_ok()` says whether it went well, and `if let Ok(value) = ...` also takes the value out)
-=> main:3 error[EXP-17] `x`: the condition should be `Bool`, but is `Option[i32]` (`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it out, and `value.unwrap_or(other)` gives another one if there is none)
-=> main:4 error[TYP-23] `x`: this should be `Bool`, but is `Option[i32]` (`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it out, and `value.unwrap_or(other)` gives another one if there is none)
+=> main:2 error[EXP-17] `risky(1)`: the condition should be `Bool`, but is `Result[i32, String]` (write `value.is_ok()` to ask whether it worked, or `if let Ok(value) = ...` to use the value as well)
+=> main:3 error[EXP-17] `x`: the condition should be `Bool`, but is `Option[i32]` (write `value.is_some()` to ask whether there is a value, or `if let Some(value) = ...` to use it as well)
+=> main:4 error[TYP-23] `x`: this should be `Bool`, but is `Option[i32]` (write `value.is_some()` to ask whether there is a value, or `if let Some(value) = ...` to use it as well)

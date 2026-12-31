@@ -12,7 +12,8 @@ extern "intrinsic" {
 
 /// Runs `body` with a `request-id` for each request that it sends to this service, so that a problem that a person
 /// reports can be found in the log of the service. Another service gets none, because a browser would ask it first
-/// whether it takes such a header. The console of the browser gets each failure with its address.
+/// whether it takes such a header. The console of the browser gets each failure with its address, also
+/// one in the middle of an answer, as when the service stops while a page listens to it.
 pub(pkg) fn identified[T, E](body: fn() -> T does (Http, E)) -> T does Http, Random, E {
   handle body() {
     Http.ask(call) => {
@@ -30,11 +31,11 @@ pub(pkg) fn identified[T, E](body: fn() -> T does (Http, E)) -> T does Http, Ran
       }
     }
 
-    Http.begin_call(call) => Http.begin_call(call)?
-    Http.upload(upload, bytes) => Http.upload(upload, bytes)?
-    Http.reply(upload) => Http.reply(upload)?
+    Http.begin_call(call) => Http.begin_call(call).map_err(noted)?
+    Http.upload(upload, bytes) => Http.upload(upload, bytes).map_err(noted)?
+    Http.reply(upload) => Http.reply(upload).map_err(noted)?
     Http.drop_call(upload) => Http.drop_call(upload)
-    Http.download(incoming, count) => Http.download(incoming, count)?
+    Http.download(incoming, count) => Http.download(incoming, count).map_err(noted)?
     Http.drop_answer(incoming) => Http.drop_answer(incoming)
   }
 }

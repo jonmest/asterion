@@ -78,8 +78,8 @@ fn uses_parameter(make: fn() -> i32) -> i32 { (of_parameter(make))() }
 => main:11 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
 => main:12 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
 => main:13 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
-=> main:14 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `current`, which holds values that may be kept (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
-=> main:18 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `current`, which holds values that may be kept (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:14 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `current`, whose values may be kept (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:18 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `current`, whose values may be kept (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
 => main:21 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
 => main:23 error[MODE-05] `make`: `make` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
 => main:26 error[MODE-05] `make`: `make` is `local`, so it cannot be passed to a parameter that may keep it (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
@@ -101,13 +101,13 @@ fn shared_outer() -> i32 {
 }
 fn copied() -> fn() -> i32 { let mut count = 0; count = 1; let now = count; fn() now }
 fn own() -> fn() -> i32 { fn() { let mut count = 0; count = count + 1; count } }
-=> main:5 error[MODE-20] `fn() { count = count + 1; count }`: this closure shares the variable `count`, so it cannot leave the block of `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:6 error[MODE-20] `fn() count`: this closure shares the variable `count`, so it cannot leave the block of `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:7 error[MODE-20] `fn() count`: this closure shares the variable `count`, so it cannot be passed to a parameter that may keep it (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:8 error[MODE-20] `fn() count`: this closure shares the variable `count`, so it cannot be put into another value (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:9 error[MODE-20] `fn() count`: this closure shares the variable `count`, so it cannot be returned (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:10 error[MODE-20] `fn() { let inner = fn() count; inner() }`: this closure shares the variable `count`, so it cannot leave the block of `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
-=> main:13 error[MODE-20] `fn() count`: this closure shares the variable `count`, so it cannot be put into `keep`, which holds values that may be kept (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:5 error[MODE-20] `fn() { count = count + 1; count }`: this closure uses the variable `count`, which can change, so it cannot be used outside of the block that declares `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:6 error[MODE-20] `fn() count`: this closure uses the variable `count`, which can change, so it cannot be used outside of the block that declares `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:7 error[MODE-20] `fn() count`: this closure uses the variable `count`, which can change, so it cannot be passed to a parameter that may keep it (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:8 error[MODE-20] `fn() count`: this closure uses the variable `count`, which can change, so it cannot be put into another value (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:9 error[MODE-20] `fn() count`: this closure uses the variable `count`, which can change, so it cannot be returned (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:10 error[MODE-20] `fn() { let inner = fn() count; inner() }`: this closure uses the variable `count`, which can change, so it cannot be used outside of the block that declares `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:13 error[MODE-20] `fn() count`: this closure uses the variable `count`, which can change, so it cannot be put into `keep`, whose values may be kept (to use the value that `count` has now, copy it first, as in `let now = count`)
 
 type Tx = { id: i32 }
 effect Ask { fn ask(make: fn() -> i32) -> i32 }
@@ -115,20 +115,20 @@ effect Give { fn give(tx: local Tx) -> i32 }
 effect Take { fn take() -> Tx }
 fn kept_in_clause() -> fn() -> i32 {
   let mut saved = fn() 0
-  let _ = handle Ask.ask(fn() 1) { Ask.ask(make) => { saved = make; make() } }
+  let _ = handle Ask.ask(fn() 1) { Ask.ask(make) => { saved = make; resume(make()) } }
   saved
 }
-fn used_in_clause() -> i32 { handle Ask.ask(fn() 1) { Ask.ask(make) => make() } }
-fn clause_value() -> Tx { handle { let _ = Give.give(Tx { id: 1 }); Tx { id: 2 } } { Give.give(tx) => stop tx } }
-fn clause_reads() -> i32 { handle Give.give(Tx { id: 1 }) { Give.give(tx) => tx.id } }
-fn answer_is_local(tx: local Tx) -> i32 { handle Take.take().id { Take.take() => tx } }
-fn value_is_local(make: fn() -> i32) -> fn() -> i32 { handle { let _ = Take.take(); make } { Take.take() => stop make } }
+fn used_in_clause() -> i32 { handle Ask.ask(fn() 1) { Ask.ask(make) => resume(make()) } }
+fn clause_value() -> Tx { handle { let _ = Give.give(Tx { id: 1 }); Tx { id: 2 } } { Give.give(tx) => tx } }
+fn clause_reads() -> i32 { handle Give.give(Tx { id: 1 }) { Give.give(tx) => resume(tx.id) } }
+fn answer_is_local(tx: local Tx) -> i32 { handle Take.take().id { Take.take() => resume(tx) } }
+fn value_is_local(make: fn() -> i32) -> fn() -> i32 { handle { let _ = Take.take(); make } { Take.take() => make } }
 fn value_through_return(tx: local Tx) -> Tx {
-  handle { let _ = Take.take(); tx } { Take.take() => Tx { id: 1 }, return value => value }
+  handle { let _ = Take.take(); tx } { Take.take() => resume(Tx { id: 1 }), return value => value }
 }
-=> main:7 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `saved`, which holds values that may be kept
-=> main:11 error[MODE-04] `tx`: `tx` is `local`, so it cannot leave the code that it was passed to
-=> main:13 error[MODE-05] `tx`: `tx` is `local`, so it cannot be the answer of an operation
+=> main:7 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `saved`, whose values may be kept
+=> main:11 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used outside of the code that it was passed to
+=> main:13 error[MODE-05] `tx`: `tx` is `local`, so it cannot be given to `resume`
 => main:14 error[MODE-05] `make`: `make` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
 => main:16 error[MODE-05] `value`: `tx` is `local`, so it cannot be returned
 
@@ -153,10 +153,10 @@ fn right() -> i32 { transaction(load) + ordinary(load) + ordinary(keep) + transa
 fn annotated() -> i32 { ordinary(fn(tx: local Tx) load(tx)) + transaction(fn(tx: Tx) keep(tx)) }
 fn shown(keeps: fn(kept fn() -> i32) -> i32) -> i32 { keeps }
 fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
-=> main:8 error[MODE-17] `kept fn() -> i32`: the trait does not keep this argument, so this function cannot either [line 4: the function in the trait `Runner`]
-=> main:10 error[MODE-17] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it (the trait `Reader` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
-=> main:17 error[TYP-15] `keep`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`: write `local` before the type of its parameter)
-=> main:19 error[TYP-15] `fn(tx: Tx) keep(tx)`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`: write `local` before the type of its parameter)
+=> main:8 error[MODE-17] `kept fn() -> i32`: the trait promises not to keep this argument (`local`), so this function may not keep it either: leave out `kept` [line 4: the function in the trait `Runner`]
+=> main:10 error[MODE-17] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it (the trait `Reader` promises not to keep this argument (`local`), so this function may not keep it either)
+=> main:17 error[TYP-15] `keep`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (this function may keep its argument, but the argument is `local` here: write `local` before the type of its parameter)
+=> main:19 error[TYP-15] `fn(tx: Tx) keep(tx)`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (this function may keep its argument, but the argument is `local` here: write `local` before the type of its parameter)
 => main:20 error[TYP-15] `keeps`: this should be `i32`, but is `fn(kept fn() -> i32) -> i32` (this is a function; add `(...)` to call it) [line 20: the type of the result]
 => main:21 error[TYP-15] `all`: the first parameter of a function inside this `List` should be `Tx`, but is `local Tx` {expected `List[fn(Tx) -> i32]`, actual `List[fn(local Tx) -> i32]`} [line 21: the type of the result]
 
@@ -175,7 +175,7 @@ type Alias = local Tx
 => main:4 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
 => main:5 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
 => main:5 error[MODE-41] `kept fn() -> i32`: `kept` is written only before the function type of a parameter
-=> main:6 error[MODE-41] `local fn() -> i32`: a function that is passed is `local` already, so the word is not written here
+=> main:6 error[MODE-41] `local fn() -> i32`: leave out `local`: a function that is passed as an argument always is
 => main:7 error[MODE-41] `kept Tx`: `kept` is written only before the type of a function
 => main:8 error[MODE-36] `local kept fn() -> i32`: only one of `local` and `kept` can be written before a type
 => main:9 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
@@ -186,25 +186,26 @@ type Alias = local Tx
 effect Ask { fn ask(body: fn() -> i32) -> Unit }
 fn work() -> i32 does Ask { let mut x = 1; Ask.ask(fn() x); 0 }
 fn after() -> i32 { handle work() { Ask.ask(body) => { let _ = resume(()); body() } } }
-fn deferred() -> i32 { handle work() { Ask.ask(body) => { defer { let _ = body() } } } }
+fn deferred() -> i32 { handle work() { Ask.ask(body) => { defer { let _ = body() }; resume(()) } } }
 fn in_closure() -> i32 { handle work() { Ask.ask(body) => { let later = fn() body(); let _ = resume(()); later() } } }
 fn in_one_branch(first: Bool) -> i32 { handle work() { Ask.ask(body) => { if first { let _ = resume(()) }; body() } } }
 fn in_one_arm(first: Option[i32]) -> i32 { handle work() { Ask.ask(body) => { match first { Some(_) => { let _ = resume(()) }, None => () }; body() } } }
 fn before() -> i32 { handle work() { Ask.ask(body) => { let n = body(); resume(()) + n } } }
-fn either(first: Bool) -> i32 { handle work() { Ask.ask(body) => if first { () } else { stop body() } } }
-=> main:3 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:5 error[MODE-04] `later`: this closure uses `body`, which is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:6 error[EFF-14] `if first { let _ = resume(()) }`: this branch does not answer `Ask.ask`, but another one does with `resume` (write `resume(...)` here too, or `stop ...` to end the `handle` with a value)
-=> main:7 error[EFF-14] `()`: this branch does not answer `Ask.ask`, but another one does with `resume` (write `resume(...)` here too, or `stop ...` to end the `handle` with a value)
+fn either(first: Bool) -> i32 { handle work() { Ask.ask(body) => if first { resume(()) } else { body() } } }
+=> main:3 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:4 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:5 error[MODE-04] `later`: this closure uses `body`, which is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:6 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:7 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
 
 type Tx = { id: i32 }
 effect Two { fn a() -> i32; fn b() -> i32 }
-fn through_resume(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); tx } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => stop Tx { id: 3 } }; leaked }
-fn through_clause(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); Tx { id: 1 } } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => stop tx }; leaked }
-fn through_return(tx: local Tx) -> Tx { handle Two.a() { Two.a() => 1, Two.b() => 2, return _ => tx } }
-fn fine(tx: local Tx) -> i32 { let found = handle { let _ = Two.a(); tx } { Two.a() => 1, Two.b() => 2 }; found.id }
-=> main:3 error[MODE-05] `resume(1)`: `tx` is `local`, so it cannot be put into `leaked`, which holds values that may be kept
-=> main:4 error[MODE-05] `resume(1)`: `tx` is `local`, so it cannot be put into `leaked`, which holds values that may be kept
+fn through_resume(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); tx } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => Tx { id: 3 } }; leaked }
+fn through_clause(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); Tx { id: 1 } } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => tx }; leaked }
+fn through_return(tx: local Tx) -> Tx { handle Two.a() { Two.a() => resume(1), Two.b() => resume(2), return _ => tx } }
+fn fine(tx: local Tx) -> i32 { let found = handle { let _ = Two.a(); tx } { Two.a() => resume(1), Two.b() => resume(2) }; found.id }
+=> main:3 error[MODE-05] `resume(1)`: `tx` is `local`, so it cannot be put into `leaked`, whose values may be kept
+=> main:4 error[MODE-05] `resume(1)`: `tx` is `local`, so it cannot be put into `leaked`, whose values may be kept
 => main:5 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
 
 type Tx = { id: i32 }
@@ -225,7 +226,7 @@ fn through_name() -> fn() -> i32 { let b: Box[fn() -> i32] = make(); let mut cou
 type Maker = fn() -> i32
 type Other = Maker
 fn named(make: Other) -> Maker { make }
-=> main:4 error[MODE-20] `fn() count`: this closure shares the variable `count`, so it cannot be passed to a parameter that may keep it (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:4 error[MODE-20] `fn() count`: this closure uses the variable `count`, which can change, so it cannot be passed to a parameter that may keep it (to use the value that `count` has now, copy it first, as in `let now = count`)
 => main:7 error[MODE-05] `make`: `make` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
 
 type Tx = { id: i32 }
@@ -235,8 +236,8 @@ fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does E { body(Tx { id:
 fn outer(tx: local Tx) -> i32 { let mut current = tx; transaction(fn(inner) { current = inner; 0 }) }
 fn broken(tx: local Tx) -> Tx { let _ = unknown_name; tx }
 => main:3 error[MODE-41] `kept self`: `kept` is written only before the type of a function
-=> main:5 warning[ARC-21] `current`: `current` gets values, but they are never used
-=> main:5 error[MODE-04] `inner`: `inner` is `local`, so it cannot be put into `current`, which can be used for longer
+=> main:5 warning[ARC-21] `current`: `current` is assigned but never read
+=> main:5 error[MODE-04] `inner`: `inner` is `local`, so it cannot be put into `current`, which can still be used later, when it is not valid any more
 => main:6 error[MOD-24] `unknown_name`: there is no name called `unknown_name` here
 
 type Tx = { id: i32 }
@@ -293,7 +294,7 @@ fn own(countdown: local Countdown) -> i32 {
   for number in countdown { total = total + number }
   total
 }
-=> main:5 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be put into `saved`, which holds values that may be kept
+=> main:5 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be put into `saved`, whose values may be kept
 => main:9 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be returned
 => main:13 error[MODE-05] `fn() item`: this closure uses `item`, which is `local`, so it cannot be returned
 => main:13 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be returned
@@ -418,7 +419,7 @@ fn through_another_clause() -> i32 {
       let mut saved = fn(n) n + count
       let _ = handle { run_inner(); fn(n) n + count } {
         Inner.a() => { saved = resume(()); fn(n) n + count }
-        Inner.b() => stop body
+        Inner.b() => body
       }
       let _ = resume(0)
       saved(1)
@@ -428,8 +429,8 @@ fn through_another_clause() -> i32 {
 fn outer_parameter_is_fine() -> i32 {
   handle run_outer() {
     Outer.outer(f) => {
-      let found = handle work() { Ask.ask(g) => { let mut x = g; let one = x(1); x = f; one + x(2) } }
-      found
+      let found = handle work() { Ask.ask(g) => { let mut x = g; let one = x(1); x = f; resume(one + x(2)) } }
+      resume(found)
     }
   }
 }
@@ -457,8 +458,8 @@ fn outer_parameter_leaves() -> i32 {
     Outer.outer(f) => {
       let mut count = 0
       let leaked = handle { run_inner(); fn(n) n + count } {
-        Inner.a() => { let mut x = fn(n) n + count; x = f; stop x }
-        Inner.b() => stop fn(n) n + count
+        Inner.a() => { let mut x = fn(n) n + count; x = f; x }
+        Inner.b() => fn(n) n + count
       }
       let _ = resume(0)
       leaked(1)
@@ -469,25 +470,25 @@ type Shelf = { items: Array[i32] }
 effect Fill { fn fill(shelf: local Shelf) -> i32 }
 fn fills() -> i32 does Fill { Fill.fill(Shelf { items: [1, 2] }) }
 fn index_in_a_field_after() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[first(resume(0))] = 9; 0 } } }
-fn index_in_a_field_before() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[0] = 9; 0 } } }
-=> main:11 error[MODE-04] `f`: this closure uses `body`, which is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:20 error[MODE-04] `body`: `body` is `local`, so it cannot be put into `f`, which can be used for longer
-=> main:26 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:27 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:35 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:49 error[MODE-04] `body`: `body` is `local`, so it cannot be put into `f`, which can be used for longer
-=> main:55 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:56 error[MODE-04] `copy.id = resume(0)`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:67 error[MODE-04] `resume(())`: this closure uses `body`, which is `local`, so it cannot be put into `saved`, which can be used for longer
-=> main:83 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:86 error[MODE-04] `items`: `items` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:87 error[MODE-04] `copy[0] = resume(0)`: `items` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:90 error[MODE-04] `copy.0 = resume(0)`: `pair` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:93 warning[ARC-21] `body`: `body` is never used; write `_` if that is on purpose
+fn index_in_a_field_before() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[0] = 9; resume(0) } } }
+=> main:11 error[MODE-04] `f`: this closure uses `body`, which is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:20 error[MODE-04] `body`: `body` is `local`, so it cannot be put into `f`, which can still be used later, when it is not valid any more
+=> main:26 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:27 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:35 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:49 error[MODE-04] `body`: `body` is `local`, so it cannot be put into `f`, which can still be used later, when it is not valid any more
+=> main:55 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:56 error[MODE-04] `copy.id = resume(0)`: `tx` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:67 error[MODE-04] `resume(())`: this closure uses `body`, which is `local`, so it cannot be put into `saved`, which can still be used later, when it is not valid any more
+=> main:83 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:86 error[MODE-04] `items`: `items` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:87 error[MODE-04] `copy[0] = resume(0)`: `items` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:90 error[MODE-04] `copy.0 = resume(0)`: `pair` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
+=> main:93 warning[ARC-21] `body`: `body` is never used; if that is on purpose, call it `_body`
 => main:100 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
 => main:101 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
-=> main:107 error[MODE-04] `f`: `f` is `local`, so it cannot be put into `x`, which can be used for longer
-=> main:118 error[MODE-04] `copy.items[first(resume(0))] = 9`: `shelf` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:107 error[MODE-04] `f`: `f` is `local`, so it cannot be put into `x`, which can still be used later, when it is not valid any more
+=> main:118 error[MODE-04] `copy.items[first(resume(0))] = 9`: `shelf` is `local`, so it cannot be used after `resume`: do what needs it before `resume`
 
 trait Reader { fn read(local self) -> fn() -> i32 }
 impl Reader for fn() -> i32 { fn read(local self) -> fn() -> i32 { self } }
@@ -542,12 +543,12 @@ impl Ord for Name {
 }
 impl Display for Name { fn display(local self) -> String { if keep(self) { "a" } else { "b" } } }
 impl Debug for Name { fn debug(kept self) -> String { self.text } }
-=> main:7 error[MODE-17] `other`: `other` is `local`, so it cannot be put into `saved`, which holds values that may be kept (the trait `Eq` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
-=> main:8 error[MODE-17] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it (the trait `Eq` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
-=> main:13 error[MODE-17] `self`: `self` is `local`, so it cannot be put into another value (the trait `Ord` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
-=> main:14 error[MODE-17] `fn() other.text`: this closure uses `other`, which is `local`, so it cannot be passed to a parameter that may keep it (the trait `Ord` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
+=> main:7 error[MODE-17] `other`: `other` is `local`, so it cannot be put into `saved`, whose values may be kept (the trait `Eq` promises not to keep this argument (`local`), so this function may not keep it either)
+=> main:8 error[MODE-17] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it (the trait `Eq` promises not to keep this argument (`local`), so this function may not keep it either)
+=> main:13 error[MODE-17] `self`: `self` is `local`, so it cannot be put into another value (the trait `Ord` promises not to keep this argument (`local`), so this function may not keep it either)
+=> main:14 error[MODE-17] `fn() other.text`: this closure uses `other`, which is `local`, so it cannot be passed to a parameter that may keep it (the trait `Ord` promises not to keep this argument (`local`), so this function may not keep it either)
 => main:17 error[MODE-05] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it
-=> main:18 error[MODE-17] `kept self`: the trait does not keep this argument, so this function cannot either [line 58: the function in the trait `Debug`]
+=> main:18 error[MODE-17] `kept self`: the trait promises not to keep this argument (`local`), so this function may not keep it either: leave out `kept` [line 58: the function in the trait `Debug`]
 => main:18 error[MODE-41] `kept self`: `kept` is written only before the type of a function
 
 type Name = { text: String }

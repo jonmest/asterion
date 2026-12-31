@@ -6,7 +6,7 @@ f(.)
 >>> 1:4 GRM-21 expected the name of a field, found `)`
 
 f(.Paid)
->>> 1:3 EXP-67 a variant is written by its name alone, and the name of a field starts with a lowercase letter
+>>> 1:3 EXP-67 a variant is written without the dot, as in `Paid`; after a dot, write a field, which starts with a lowercase letter, as in `.title`
 
 f(.pool.Size)
 >>> 1:8 EXP-67 the names of fields start with a lowercase letter

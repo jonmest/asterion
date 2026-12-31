@@ -80,8 +80,8 @@ impl Parser<'_> {
         }
         self.error(
             SpecRule::GRM_21,
-            "a pattern has no ranges: give the value a name and a condition, as in \
-             `n if n >= 1 && n <= 9 => ...`",
+            "there are no ranges in patterns: give the value a name and a condition, as in `n if n \
+             >= 1 && n <= 9 => ...`",
         );
         self.skip_token();
         if self.at(SyntaxKind::Minus) {
@@ -150,9 +150,9 @@ impl Parser<'_> {
             format!("[{}]", parameters.join(", "))
         };
         let message = format!(
-            "`impl` is for a trait, as in `impl{generics} Display for {written}`; a function of `{name}` \
-             stands beside the type, as in `fn show{generics}(value: {written}) -> String`, and is \
-             called as `value.show()`"
+            "`impl` is for a trait, as in `impl{generics} Display for {written}`; to add a \
+             function to `{name}`, write it without `impl`, as in `fn show{generics}(value: \
+             {written}) -> String`, and call it with `value.show()`"
         );
         self.error(SpecRule::GRM_21, message);
     }
@@ -160,8 +160,8 @@ impl Parser<'_> {
     /// Reports the bound of a type that a trait declares, as in `type Item: Ord`, and skips the `:`.
     pub(crate) fn skip_bound_of_associated_type(&mut self, name: &str) {
         let message = format!(
-            "a type that a trait declares has no bound; a function that needs one gives the type a \
-             name, as in `fn f[T: Ord, A: Trait[{name} = T]](a: A)`"
+            "`type {name}` in a trait cannot say which traits it needs; write that at the function \
+             that needs them, as in `fn f[T: Ord, A: Trait[{name} = T]](a: A)`"
         );
         self.error(SpecRule::GRM_21, message);
         self.skip_token();

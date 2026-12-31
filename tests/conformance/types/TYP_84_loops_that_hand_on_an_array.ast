@@ -1,0 +1,245 @@
+import std/async (Async)
+import std/testing (assert_panics)
+import std/time (Duration)
+
+// `numbers.map(f).filter(g).sum()` can become one loop. Then its steps take turns, and nobody may notice.
+
+effect Log { fn write(text: String) -> Unit }
+
+fn logged[T](run: fn() -> T does Log) -> (T, Array[String]) {
+  let mut lines: Array[String] = []
+  let value = handle run() {
+    Log.write(text) => {
+      lines = lines.push(text)
+    }
+  }
+  (value, lines)
+}
+
+/// A number that is noted when somebody comes to it.
+fn noted(number: i64) -> i64 does Log {
+  Log.write("${number}")
+  number
+}
+
+fn largest() -> i64 { 9223372036854775807 }
+
+fn half(number: i64) -> i64 does Fail[String] {
+  if number % 2 == 1 { Fail.raise("no half of ${number}") }
+  number / 2
+}
+
+test "the first step that panics is the one that says so" {
+  // The second step fails for the first number, but all of the first step comes before it.
+  let numbers = [1, 2, largest()]
+  let added = assert_panics(fn() { let _ = numbers.map(fn(n) n + 1).map(fn(n) 6 / (n - 2)).sum() })
+  assert(added.starts_with("the result does not fit `i64`"))
+
+  let divided = assert_panics(fn() { let _ = [1, 2].map(fn(n) n + 1).map(fn(n) 6 / (n - 3)).sum() })
+  assert(divided.starts_with("division by zero"))
+
+  let own = assert_panics(fn() {
+    let _ = [1, 2, 3]
+      .map(fn(n) n * 2)
+      .map(fn(n) if n == 4 { panic("four") } else { n })
+      .sum()
+  })
+
+  assert(own.starts_with("four"))
+}
+
+test "a sum that is too large panics after all steps" {
+  let total = assert_panics(fn() { let _ = [largest() - 1, 5].map(fn(n) n + 1).sum() })
+  assert(total.starts_with("the result does not fit `i64`"))
+}
+
+test "a panic leaves the variables of the steps as they were" {
+  let mut seen: i64 = 0
+  let sum = [1, 2, 3]
+    .map(fn(n) {
+      seen += n
+      n * 2
+    })
+    .filter(fn(n) n != 4)
+    .sum()
+  assert(sum == 8 && seen == 6)
+
+  let mut total: i64 = 100
+  for n in [1, 2, 3].map(fn(n) n * 10) { total += n }
+  assert(total == 160)
+}
+
+test "steps that change the same variable do not take turns" {
+  let mut last: i64 = 7
+  let kept = [4, 5, 6].filter(fn(n) {
+    last = n
+    n != 5
+  }).map(fn(n) n * last)
+  assert(kept == [24, 36] && last == 6)
+
+  let mut seen: i64 = 0
+  let all = [1, 2, 3].map(fn(n) {
+    seen += 1
+    n * 2
+  }).map(fn(n) {
+    seen += n
+    n + seen
+  })
+
+  assert(all == [7, 13, 21] && seen == 15)
+}
+
+test "what happens in steps stays in its order" {
+  let (both, order) = logged(fn() [1, 2].map(fn(n) noted(n)).map(fn(n) noted(n * 10)).sum())
+  assert(both == 30 && order == ["1", "2", "10", "20"])
+
+  let (one, once) = logged(fn() [1, 2, 3].map(fn(n) noted(n) + 1).filter(fn(n) n != 3).sum())
+  assert(one == 6 && once == ["1", "2", "3"])
+
+  let (found, until) = logged(fn() [1, 2, 3].map(fn(n) n + 1).find(fn(n) noted(n) == 3))
+  assert(found == Some(3) && until == ["2", "3"])
+}
+
+test "a step that fails ends the steps after it" {
+  let numbers = [2, 4, 5, 6]
+  let halves: Result[i64, String] = attempt { numbers.map(fn(n) half(n)?)?.map(fn(n) n + 1).sum() }
+  assert(halves == Err("no half of 5"))
+
+  let mut seen: i64 = 0
+  let counted: Result[Array[i64], String] = attempt {
+    numbers.map(fn(n) {
+      seen += 1
+      n + 1
+    }).map(fn(n) half(n)?)?
+  }
+
+  assert(counted == Err("no half of 3") && seen == 4)
+}
+
+fn first_large(numbers: Array[i64], limit: i64) -> i64 {
+  for n in numbers.map(fn(n) n * 2) {
+    if n > limit { return n }
+  }
+  0
+}
+
+test "an early end finds the same" {
+  let numbers = [1, 2, 3, 4]
+  assert(numbers.map(fn(n) n + 1).find(fn(n) n > 2) == Some(3))
+
+  assert(
+    numbers.map(fn(n) n * 2).any(fn(n) n == 4) && !numbers.filter(fn(n) n > 1).all(fn(n) n < 3),
+  )
+
+  assert(first_large(numbers, 5) == 6 && first_large(numbers, 9) == 0)
+
+  let mut seen: i64 = 0
+  let found = numbers.map(fn(n) {
+    seen += 1
+    n
+  }).find(fn(n) n == 2)
+  assert(found == Some(2) && seen == 4)
+
+  // It finds one before the number that is too large, but the first step comes to that number as well.
+  let late = assert_panics(fn() { let _ = [1, 2, largest()].map(fn(n) n + 1).find(fn(n) n > 1) })
+  assert(late.starts_with("the result does not fit `i64`"))
+}
+
+test "an array that somebody still needs is there" {
+  let kept = [1, 2, 3].map(fn(n) n * 2)
+  assert(kept.sum() == 12 && kept.len() == 3 && kept == [2, 4, 6])
+
+  let others = [1, 2, 3].filter(fn(n) n != 2)
+  let doubled = others.map(fn(n) n * 2)
+  assert(others == [1, 3] && doubled == [2, 6])
+}
+
+test "there can be no elements" {
+  let none: Array[i64] = []
+  assert(
+    none.map(fn(n) n * 2).filter(fn(n) n > 1).sum() == 0 && none.map(fn(n) n * 2).max() == None,
+  )
+  assert([1, 2].filter(fn(n) n > 5).map(fn(n) n * 2) == [] && [1, 2].filter(fn(n) n > 5).len() == 0)
+  assert((5..5).map(fn(n) n + 1).sum() == 0 && (9..5).map(fn(n) n + 1).sum() == 0)
+}
+
+test "steps can have steps of their own" {
+  let rows = [[1, 2], [3], [], [4, 5, 6]]
+  let doubled = rows.map(fn(row) row.map(fn(n) n * 2).filter(fn(n) n != 6).sum())
+  assert(doubled == [6, 0, 0, 30] && rows.map(fn(row) row.map(fn(n) n + 1).sum()).sum() == 27)
+  assert(rows.flat_map(fn(row) row.map(fn(n) n + 1)).filter(fn(n) n % 2 == 0) == [2, 4, 6])
+
+  let mut total = 0
+  for n in (1..=4).map(fn(n) n * n) {
+    for m in (0..n).filter(fn(m) m % 2 == 0) {
+      if m > 6 { break }
+      if m == 2 { continue }
+      total += m
+    }
+  }
+
+  assert(total == 20)
+}
+
+type User = { name: String, age: i64 }
+
+test "elements can be values of any kind" {
+  let users = [
+    User { name: "ada", age: 36 },
+    User { name: "bo", age: 9 },
+    User { name: "cy", age: 70 },
+  ]
+
+  assert(users.filter(fn(user) user.age > 10).map(fn(user) user.name) == ["ada", "cy"])
+  assert(users.zip([1, 2]).map(fn((user, n)) user.age * n) == [36, 18])
+
+  assert(
+    users
+      .enumerate()
+      .filter(fn((at, _)) at != 1)
+      .map(fn((at, user)) "${at}${user.name}")
+      == ["0ada", "2cy"],
+  )
+
+  assert(users.map(fn(user) user.name).max() == Some("cy"))
+}
+
+test "ranges have as many rounds as they say" {
+  assert((1..=10).map(fn(n) n * n).filter(fn(n) n % 3 == 0).sum() == 126)
+  assert((0..10).step_by(3).reverse().map(fn(n) n + 1) == [10, 7, 4, 1])
+  assert(
+    (250u8..=255).map(fn(n) n - 1).max() == Some(254)
+      && (-3..3).filter(fn(n) n % 2 == 0).sum() == 0,
+  )
+}
+
+test "a task that is cancelled ends between the elements" {
+  let mut lines: Array[String] = []
+  let result = async.simulated {
+    handle async.timeout(Duration.millis(25), fn() {
+      let numbers = [1, 2, 3].map(fn(n) n + 1)
+      numbers.map(fn(n) {
+        Async.sleep(Duration.millis(10))
+        noted(n)
+      }).sum()
+    }) {
+      Log.write(text) => {
+        lines = lines.push(text)
+      }
+    }
+  }
+
+  assert(result.is_none() && lines == ["2", "3"])
+}
+
+test "tasks can have joined steps beside each other" {
+  let sums = async.simulated {
+    async.scope(fn(s) {
+      let tasks = (1..=4).to_array().map(
+        fn(k) s.spawn { (0..100).map(fn(n) n * k).filter(fn(n) n % 2 == 0).sum() },
+      )
+      tasks.map(fn(task) task.wait())
+    })
+  }
+  assert(sums == [2450, 9900, 7350, 19800])
+}

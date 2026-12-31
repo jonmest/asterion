@@ -1,0 +1,23 @@
+effect Note { fn note(n: i64) -> i64 }
+
+type Item = { name: String, count: i64 } deriving (Debug)
+
+fn picky(n: i64) -> i64 {
+  if n % 11 == 4 { panic("picky about ${n}") }
+  n
+}
+
+fn deep(n: i64) -> i64 { if n <= 0 { 0 } else { deep(n - 1) + 1 } }
+
+fn half(n: i64) -> i64 does Fail[String] {
+  if n % 7 == 5 { Fail.raise("no half of ${n}") }
+  n / 2
+}
+
+fn doubled(all: Array[i64]) -> Array[i64] { all.map(fn(n) n * 2) }
+
+fn total(all: Array[i64]) -> i64 {
+  let mut sum: i64 = 0
+  for n in all { sum += n }
+  sum
+}

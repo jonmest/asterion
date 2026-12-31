@@ -2,7 +2,7 @@
 source: crates/asterion-render/tests/it/differences.rs
 expression: "shown(THREE_VALUES, three_values(), Color::Plain)"
 ---
-error[TYP-15]: `update` of `run_page` returns a group of 3 values, but one of 2 is needed
+error[TYP-15]: `update` of `run_page` returns a tuple of 3 values, but should have 2
  --> src/main.ast:2:21
   |
 2 |   ui.run_page(init, update, view)

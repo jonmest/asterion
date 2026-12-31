@@ -212,18 +212,18 @@ impl BodyLowering<'_> {
                 continue;
             }
             let message = if self.written.contains(&id) {
-                format!("`{name}` gets values, but they are never used")
+                format!("`{name}` is assigned but never read")
             } else {
-                format!("`{name}` is never used; write `_` if that is on purpose")
+                format!("`{name}` is never used; if that is on purpose, call it `_{name}`")
             };
             let place = self.base.place(local.node);
             let report = Report::new(SpecRule::ARC_21, place, message);
             let edit = Edit::Rename {
                 location: place,
                 to: format!("_{name}"),
-                from: name,
+                from: name.clone(),
             };
-            let fix = Fix::new("say with `_` that it is not used", edit);
+            let fix = Fix::new(format!("change it to `_{name}`"), edit);
             self.base.diagnostics.warning(report.fix(fix));
         }
     }

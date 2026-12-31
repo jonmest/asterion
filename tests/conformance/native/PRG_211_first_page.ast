@@ -1,7 +1,7 @@
 /// The first page of an app, written by a service: its elements, its title, its data, and its status.
 
 import std/encoding/json
-import std/net/http (Http, HttpError, Request, Response)
+import std/net/http (Http, HttpError, Request, Response, Route)
 import std/net/remote (Api, CallProblem)
 import std/system/files
 import std/web/page (
@@ -227,4 +227,44 @@ test "a page whose service is away is a failure of the page, and the server goes
 
   let missing: Result[Response, HttpError] = http.answer(pages, get("/nothing.js"))
   assert(missing.map(fn(answer) answer.status) == Ok(404))
+}
+
+test "a service that is one function answers with the same pages and files" {
+  let asked = fn(request: Request) -> u16 {
+    with files.in_memory(contents: [
+      ("web/index.html", index()),
+      ("web/main.js", "run()"),
+      ("web/docs/index.html", "docs"),
+    ])
+
+    with http.without_server
+    let serve = fn(call: Request) handle answer(call) {
+      Notes.all() => ["Tea"]
+      Notes.one(id) => if id == 1 { Some("Tea") } else { None }
+      Notes.who() => "nobody"
+      Notes.forget() => panic("a page that is loaded changes nothing")
+    }
+
+    let old = http.answer(server.pages(app(), "web", serve), request).expect("an answer")
+    let service = fn(request: Request) server.page(app(), "web", request, serve)?
+    let new = http.answer([Route.all(service)], request).expect("an answer")
+    assert((new.status, new.headers, new.body) == (old.status, old.headers, old.body))
+    new.status
+  }
+
+  assert(asked(get("/")) == 200 && asked(get("/notes/1")) == 200 && asked(get("/notes/2")) == 404)
+  assert(asked(get("/main.js")) == 200 && asked(get("/docs/")) == 200 && asked(get("/docs")) == 404)
+
+  for path in [
+    "/nowhere",
+    "/a//b",
+    "/../secret",
+    "/docs/%2e%2e/main.js",
+    "/docs%2Findex.html",
+  ] {
+    assert(asked(get(path)) == 404)
+    assert(asked(get(path).with_header("accept", "text/html")) == 404)
+  }
+
+  assert(asked(Request.new(Post, "/")) == 405 && asked(Request.new(Options, "/main.js")) == 204)
 }

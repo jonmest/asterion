@@ -8,7 +8,7 @@ fn make() -> Unit { let _: Firsts[Array[i32]] = Firsts { first: Some("one") } }
 
 type Firsts[I: Iter] = { first: Option[I.Item] }
 fn make() -> Unit { let _ = Firsts { first: Some(1) } }
-=> main:2 error[TYP-41] `Firsts { first: Some(1) }`: the code does not say what the type `I` of `Firsts` is here (give it a name with its type first, as in `let value: Firsts[_] = ...` with the right type in place of `_`)
+=> main:2 error[TYP-41] `Firsts { first: Some(1) }`: the type `I` of `Firsts` is not known here (give it a name with its type first, as in `let value: Firsts[_] = ...` with the right type in place of `_`)
 
 type Firsts[I: Iter] = { first: Option[I.Item] }
 fn make() -> Unit {
@@ -36,8 +36,8 @@ fn same[I: Iter](one: Firsts[I], other: Firsts[I]) -> Bool { one.first == other.
 => main:2 error[TYP-23] `one.first == other.first`: `I.Item` does not implement `Eq` (so `Option[I.Item]` does not implement `Eq` either) (write `T: Eq` and `I: Iter[Item = T]` where `I` is declared)
 
 type Firsts[I: Iter] = { first: Option[I.Item] } deriving (Eq, Debug)
-=> main:1 error[TYP-25] `first`: `I.Item` does not implement `Debug` (so `Option[I.Item]` does not implement `Debug` either) (`deriving` asks for traits only of type parameters, not of `I.Item`; fix the type with a bound such as `I: Iter[Item = i32]`, or write the implementation by hand for the types that need it)
-=> main:1 error[TYP-25] `first`: `I.Item` does not implement `Eq` (so `Option[I.Item]` does not implement `Eq` either) (`deriving` asks for traits only of type parameters, not of `I.Item`; fix the type with a bound such as `I: Iter[Item = i32]`, or write the implementation by hand for the types that need it)
+=> main:1 error[TYP-25] `first`: `I.Item` does not implement `Debug` (so `Option[I.Item]` does not implement `Debug` either) (`deriving` cannot require a trait of `I.Item`; say which type it is, as in `I: Iter[Item = i32]`, or write the `impl` yourself)
+=> main:1 error[TYP-25] `first`: `I.Item` does not implement `Eq` (so `Option[I.Item]` does not implement `Eq` either) (`deriving` cannot require a trait of `I.Item`; say which type it is, as in `I: Iter[Item = i32]`, or write the `impl` yourself)
 
 type Keep[I: Iter] = { keep: fn(I.Item) -> Bool }
 fn hold[I: Iter](check: fn(I.Item) -> Bool) -> Keep[I] { Keep { keep: check } }
@@ -48,4 +48,4 @@ type Outer[I: Iter] = { inner: Sorted[I.Item] }
 => main:2 error[TYP-20] `Sorted[I.Item]`: `I.Item` does not implement `Ord` (`Sorted` needs this for its type parameter `T`)
 
 type Grow[I: Iter] = { next: Option[Grow[Array[Array[I.Item]]]] }
-=> main:1 error[TYP-32] `Option[Grow[Array[Array[I.Item]]]]`: `Grow` needs itself with a larger type each time, so it would need endlessly many types
+=> main:1 error[TYP-32] `Option[Grow[Array[Array[I.Item]]]]`: `Grow` uses itself with a larger type each time, which would never end; use the same type each time

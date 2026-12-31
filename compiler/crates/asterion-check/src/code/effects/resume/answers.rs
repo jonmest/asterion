@@ -168,7 +168,7 @@ impl Checker<'_, '_> {
                 };
                 (
                     SpecRule::EFF_14,
-                    format!("{what} cannot leave a clause that has a `resume`"),
+                    format!("{what} cannot be used in a clause with a `resume`"),
                     format!("{first}{}", self.advice_to_stop(error, is_raise)),
                 )
             }

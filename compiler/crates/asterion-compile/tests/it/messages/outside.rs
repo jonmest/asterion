@@ -20,8 +20,8 @@ fn compare(cases: &[(&str, &[&str])]) {
 fn a_type_with_a_variant_that_holds_something_says_where_its_name_stands() {
     let needs = |clause: &str| {
         format!(
-            "TYP-102] a value of `A` is an object outside, because `B` holds something, and the name \
-             of the variant needs a field there; write what this field is called, as in `{clause}`"
+            "TYP-102] `B` has fields, so a value of `A` becomes an object in JSON, and one field \
+             of it has to say which variant it is; write the name of that field, as in `{clause}`"
         )
     };
     let both = needs("Codec(tag: \"type\")");
@@ -73,15 +73,15 @@ fn a_tag_that_says_nothing_or_two_things_is_an_error() {
         (
             "type A = { b: u8 } deriving (Codec(tag: \"type\"))",
             &[
-                "TYP-102] `tag` is the field with the name of the variant, and this type has no \
-               variants",
+                "TYP-102] `tag` is the name of the field that says which variant it is, and this \
+                 type has no variants",
             ],
         ),
         (
             "type A = B | D deriving (ToSql(tag: \"type\"))",
             &[
-                "TYP-102] `ToSql` writes no field with the name of a variant, so `tag` has no meaning \
-               here; it stands after `Encode`, `Decode`, or `Codec`",
+                "TYP-102] `tag` has no effect on `ToSql`; write it at `Encode`, `Decode`, or \
+                 `Codec`",
             ],
         ),
         ("type A = B | D deriving (Codec(tag: \"\"))", &[empty]),
@@ -95,16 +95,13 @@ fn only_what_reads_fields_takes_no_notice_of_others() {
     compare(&[
         (
             "type A = { b: u8 } deriving (Encode(unknown: Ignored), Decode)",
-            &[
-                "TYP-103] `Encode` meets no names that the type does not have, so `unknown` has no \
-               meaning here; it stands after `Decode` or `Codec`",
-            ],
+            &["TYP-103] `unknown` has no effect on `Encode`; write it at `Decode` or `Codec`"],
         ),
         (
             "type A = B | D deriving (Decode(unknown: Ignored))",
             &[
-                "TYP-103] a value of this type is no object outside, so it has no names that could be \
-               ignored",
+                "TYP-103] a value of this type is not written as an object with fields, so there \
+                 are no unknown fields to ignore",
             ],
         ),
         (
@@ -123,8 +120,8 @@ fn only_what_reads_fields_takes_no_notice_of_others() {
 fn a_value_without_a_name_has_no_form_outside() {
     let nameless = |example: &str| {
         format!(
-            "TYP-26] `B` holds a value without a name, and no other program could know what it is \
-             called outside; give it a name, as in `{example}`"
+            "TYP-26] the value in `B` needs a name, because it becomes a field in JSON; give it \
+             one, as in `{example}`"
         )
     };
     compare(&[

@@ -332,8 +332,8 @@ test "a million clauses wait" {
 fn divided(a: i64, b: i64) -> i64 { a / b }
 
 // panics: division by zero
-// |   effects/EFF_12_what_is_left_after_resume.ast:330 in EFF_12_what_is_left_after_resume.divided
-// |   effects/EFF_12_what_is_left_after_resume.ast:339 in a handler in test "a panic in what is left"
+// |   effects/EFF_12_what_is_left_after_resume.ast:332 in EFF_12_what_is_left_after_resume.divided
+// |   effects/EFF_12_what_is_left_after_resume.ast:341 in a handler in test "a panic in what is left"
 test "a panic in what is left" {
   let result = handle three() {
     Ask.ask(x) => {

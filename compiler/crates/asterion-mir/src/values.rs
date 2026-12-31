@@ -15,7 +15,7 @@ pub enum Value {
     Static(StaticId),
     /// A value outside of functions.
     Global(GlobalId),
-    /// Calculates with two numbers, and panics if the result does not fit (TYP-43, TYP-44).
+    /// Calculates with two numbers, and mostly panics if the result does not fit (TYP-43, TYP-44).
     Arithmetic {
         /// What is calculated.
         operator: Operator,
@@ -25,17 +25,17 @@ pub enum Value {
         left: LocalId,
         /// The right number.
         right: LocalId,
-        /// The place in the code, as text, for the message.
-        place: Option<StaticId>,
+        /// What happens if the result does not fit.
+        unfit: Unfit,
     },
-    /// Changes the sign of a number, and panics if the result does not fit.
+    /// Changes the sign of a number, and mostly panics if the result does not fit.
     Negate {
         /// The type of the number.
         number: NumberType,
         /// The number.
         operand: LocalId,
-        /// The place in the code, as text, for the message.
-        place: Option<StaticId>,
+        /// What happens if the result does not fit.
+        unfit: Unfit,
     },
     /// Compares two values: 1 if the comparison holds, otherwise 0.
     Compare {
@@ -90,6 +90,15 @@ pub enum Value {
         /// The number.
         operand: LocalId,
     },
+    /// Counts bits of a whole number, in the width of its type (TYP-48).
+    Count {
+        /// Which bits are counted.
+        operator: CountOperator,
+        /// The type of the number.
+        number: NumberType,
+        /// The number.
+        operand: LocalId,
+    },
     /// Calls a function, which takes over the arguments that it says. It gives back a new value.
     Call(FunctionId, Vec<LocalId>, Taken),
     /// Calls a closure with arguments. The closure is the first argument of its function.
@@ -123,6 +132,16 @@ pub enum Value {
     /// that a stop with it carries is of the class, so that the runtime library can let go of a
     /// failure of a task that no one catches (EFF-35).
     Token(Class),
+}
+
+/// What happens if the result of a calculation does not fit into its type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unfit {
+    /// A panic, whose message has the place in the code, as text.
+    Panics(Option<StaticId>),
+    /// The value gives a stop signal and says nothing. The `Stopped` that comes right after it leads to other code that
+    /// says what is wrong (decision 0124).
+    Stops,
 }
 
 /// Whether a type parameter of a called function stands for objects.
@@ -171,6 +190,17 @@ pub enum BitOperator {
     ShiftRight,
 }
 
+/// Which bits of a whole number are counted (TYP-48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountOperator {
+    /// Those that are 1.
+    Ones,
+    /// Those that are 0 before the first 1.
+    LeadingZeros,
+    /// Those that are 0 after the last 1.
+    TrailingZeros,
+}
+
 /// What an operation on a floating-point number calculates with a machine instruction (TYP-47).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FloatOperator {
@@ -184,6 +214,8 @@ pub enum FloatOperator {
     Ceil,
     /// The number without its fraction.
     Trunc,
+    /// The nearest whole number, with a half going away from zero.
+    Round,
     /// Whether it is `NaN`.
     IsNan,
     /// Whether it is finite, which is neither infinite nor `NaN`.

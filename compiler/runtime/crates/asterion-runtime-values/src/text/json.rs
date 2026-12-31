@@ -178,10 +178,18 @@ fn number_into(out: &mut Vec<u8>, number: u64) {
     if tag(number) == WHOLE {
         out.extend_from_slice(format!("{value:.0}").as_bytes());
     } else if value.is_finite() {
-        out.extend_from_slice(numbers::float_text(content, NumberType::F64.code()).as_bytes());
+        out.extend_from_slice(
+            numbers::float_text(content, NumberType::F64.code())
+                .as_str()
+                .as_bytes(),
+        );
     } else {
         out.push(b'"');
-        out.extend_from_slice(numbers::float_text(content, NumberType::F64.code()).as_bytes());
+        out.extend_from_slice(
+            numbers::float_text(content, NumberType::F64.code())
+                .as_str()
+                .as_bytes(),
+        );
         out.push(b'"');
     }
 }

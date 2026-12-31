@@ -154,9 +154,9 @@ test "a variable that only the closure changes" {
 }
 
 // panics: the result does not fit `i32`
-// |   types/TYP_84_closures_at_the_call.ast:116 in a function in TYP_84_closures_at_the_call.largest_sum
-// |   types/TYP_84_closures_at_the_call.ast:115 in TYP_84_closures_at_the_call.largest_sum
-// |   types/TYP_84_closures_at_the_call.ast:162 in test "the calls of a panic in a closure"
+// |   types/TYP_84_closures_at_the_call.ast:115 in a function in TYP_84_closures_at_the_call.largest_sum
+// |   types/TYP_84_closures_at_the_call.ast:114 in TYP_84_closures_at_the_call.largest_sum
+// |   types/TYP_84_closures_at_the_call.ast:161 in test "the calls of a panic in a closure"
 test "the calls of a panic in a closure" {
   let _ = largest_sum([2147483647, 1])
 }

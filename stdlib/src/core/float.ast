@@ -10,7 +10,7 @@
 /// assert((y.atan2(x) * 180.0 / f64.pi()).round() == 53.0)
 /// ```
 
-import std/core/digits (rounded_text, without_exponent)
+import std/core/digits (most_digits, power_of_ten, rounded_text, with_point, without_exponent)
 
 extern "intrinsic" {
   /// A number with a fraction, in 32 bits. It has the functions of `Float` and of `Numeric`.
@@ -107,6 +107,9 @@ pub(pkg) trait Float: Numeric + Neg {
   /// assert((2.0 / 3.0).to_fixed(1) == "0.7")
   /// ```
   fn to_fixed(self, places: usize) -> String {
+    if let Some(digits) = rounded_digits(self, places) {
+      return with_point(digits.to_i64(), places)
+    }
     let text = "${self}"
     if self.is_finite() {
       rounded_text(without_exponent(text), places)
@@ -176,6 +179,9 @@ pub(pkg) trait Float: Numeric + Neg {
       number_round(self)
     } else if places > most_places {
       self
+    } else if let Some(digits) = rounded_digits(self, places) {
+      // Both numbers are exact, so their quotient is the nearest number to the rounded one.
+      digits / Self.from_u64(power_of_ten(places).to_u64())
     } else {
       Self.parse(self.to_fixed(places)).unwrap_or(self)
     }
@@ -204,3 +210,30 @@ impl Float for f64 { type Bits = u64 }
 /// No number shows more digits after the `.`: the last digit of the smallest one, `5e-324`, is the
 /// 324th.
 let most_places: usize = 324
+
+/// The nearest whole number to `number` times 10 to the power of `places`, for `to_fixed` and `round`. In the
+/// middle between two, it is the one that is further from 0. `None` where calculating does not say it for sure:
+/// then the digits have to be looked at.
+///
+/// What is rounded are the digits that the text of a number shows. They are less than half of its last bit away
+/// from it, and the product is as well. So together they are at most as far from the product as its last bit, and
+/// if the middle is further away than twice of that, the digits are on the same side of it. The power of ten
+/// is exact, and so are all steps after the product.
+fn rounded_digits[F: Float](number: F, places: usize) -> Option[F] {
+  // How many bits the numbers have, given as 2 to the power of 2 less, and up to where a power of ten is exact.
+  let is_double = F.largest().to_f64() > 1.0e300
+  let bits: F = if is_double { 2251799813685248.0 } else { 4194304.0 }
+  if places > if is_double { most_digits } else { 10 } { return None }
+
+  let size = (number * F.from_u64(power_of_ten(places).to_u64())).abs()
+
+  // This is false for `NaN` as well.
+  if !(size < bits / 2.0) { return None }
+
+  let whole = size.floor()
+  let rest = size - whole
+  if (rest - 0.5).abs() <= size / bits { return None }
+
+  let digits = if rest > 0.5 { whole + 1.0 } else { whole }
+  Some(if number < 0.0 { 0.0 - digits } else { digits })
+}

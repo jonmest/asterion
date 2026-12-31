@@ -34,7 +34,7 @@ fn answer(request: Request) -> Response does Seats {
 fn full(request: Request) -> Response does Fail[Refusal] {
   handle answer(request) {
     Seats.find(_) => 0
-    Seats.take(_) => Fail.raise(http.refusal(409, "somebody has this seat"))
+    Seats.take(_) => stop Fail.raise(http.refusal(409, "somebody has this seat"))
   }
 }
 

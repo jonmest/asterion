@@ -68,27 +68,27 @@ impl BodyLowering<'_> {
         let (problem, advice) = match around.next() {
             Some(Surrounding::Clause(_)) => return Expr::Stop(value),
             Some(Surrounding::ReturnClause) => (
-                "`stop` has no meaning in the `return` clause, because the handled code has ended there",
+                "`stop` cannot be used in the `return` clause, because the code of the `handle` has ended there",
                 "write the value alone",
             ),
             Some(Surrounding::Closure) => (
-                "`stop` cannot leave a closure, which can run when the `handle` has ended",
+                "`stop` cannot be used in a closure, because the closure can run when the `handle` has ended",
                 "write `stop` in the clause itself, for example after the call that gets the closure",
             ),
             Some(Surrounding::BlockAfterCall) => (
-                "`stop` cannot leave the block after a call",
+                "`stop` cannot be used in the block after a call, because the block is a function of its own",
                 "write `stop` in the clause itself, after the call",
             ),
             Some(Surrounding::With) => (
-                "`stop` cannot leave the code after `with`",
+                "`stop` cannot be used after `with`, because the rest of the block is a function of its own",
                 "write the `with` and its code in a block of its own, and `stop` after it",
             ),
             Some(Surrounding::Defer) => (
-                "`stop` cannot leave a `defer`",
+                "`stop` cannot be used in a `defer`",
                 "write `stop` in the clause itself",
             ),
             Some(Surrounding::Value | Surrounding::Loop) | None => (
-                "`stop` has a meaning only in the clauses of `handle`",
+                "`stop` can be used only in a clause of `handle`",
                 "write `return` to leave a function",
             ),
         };

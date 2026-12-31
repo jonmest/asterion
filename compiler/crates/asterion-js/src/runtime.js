@@ -1048,7 +1048,7 @@ const $ = (() => {
     };
   };
 
-  // Finds out whether the number in a text fits a type, and reads it.
+  // Finds out whether the number in a text fits a type, and reads it. What is no number of the type is 0.
   const reading = (type) => {
     const { smallest, largest, big } = integers[type];
     return {
@@ -1057,8 +1057,9 @@ const $ = (() => {
         return value >= smallest && value <= largest;
       },
       [`read_${type}`]: (text) => {
-        const value = BigInt(text);
-        return big ? value : Number(value);
+        const value = /^-?[0-9]+$/.test(text) ? BigInt(text) : 0n;
+        const fitting = value >= smallest && value <= largest ? value : 0n;
+        return big ? fitting : Number(fitting);
       },
     };
   };

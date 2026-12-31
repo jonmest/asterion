@@ -350,7 +350,8 @@ impl Checker<'_, '_> {
             when,
         };
         let Ok(included) = self.unifier.include(inclusion) else {
-            let message = "the effects here are too large to compare";
+            let message = "this code has too many effects to compare; split it into smaller \
+                           functions";
             self.fail(SpecRule::ARC_20, need.performed.node, message);
             return;
         };
@@ -398,7 +399,8 @@ impl Checker<'_, '_> {
             if need.waiting != Waiting::ForTypes || is_open {
                 self.needs.push(need);
             } else if self.error.is_none() {
-                let message = "it is not clear which of the effects of this function is meant";
+                let message = "this function has several effects of the same kind, so write which \
+                               one is meant";
                 self.fail(SpecRule::EFF_03, need.performed.node, message);
             }
         }
@@ -421,15 +423,15 @@ impl Checker<'_, '_> {
             None => format!("is `{}` here", writer.text(unclear.target)),
         };
         let message = format!(
-            "{subject} has the effects `{first}` and `{second}`, and it is not clear which one \
-             {which} and which one goes on with the other effects"
+            "{subject} has the effects `{first}` and `{second}`, and only one of them {which}, but \
+             the code does not say which one"
         );
         let note = if self.unifier.like(unclear.target).is_some() {
-            "it can fail in more ways than there is room for: make one failure of two with `map_err`, or \
-             handle one of them"
+            "it can fail in too many ways: turn one failure into another with `map_err`, or handle \
+             one of them"
         } else if self.error_of(unclear.target).is_some() {
-            "write the type of what the call gives if this failure is in it, or pass a function that \
-             has only one of the two"
+            "write the type of the result of this call, with the failure that it has, or pass a \
+             function that has only one of the two"
         } else {
             "pass a function that has only one of the two"
         };

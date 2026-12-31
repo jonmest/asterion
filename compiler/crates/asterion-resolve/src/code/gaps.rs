@@ -142,8 +142,8 @@ impl BodyLowering<'_> {
         let shown = as_closure(call, "?");
         let shown = shown.map_or(String::new(), |shown| format!(", or write `{shown}`"));
         let message = format!(
-            "with `_`, this is a function that does not call {called} yet, so there is no failure \
-             for `?`; write the `?` where the function is called{shown}"
+            "`_` makes this a function, which has not called {called} yet, so nothing has failed \
+             that `?` could pass on; write the `?` where the function is called{shown}"
         );
         let error = self.base.error(SpecRule::EXP_11, node, message);
         self.add(Expr::Error(error), node)

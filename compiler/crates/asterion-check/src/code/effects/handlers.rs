@@ -194,7 +194,7 @@ impl<'program> Checker<'program, '_> {
                     let (one, other) = self.writer().both(one, other);
                     let message = format!("the code has the effects `{one}` and `{other}`");
                     let report = Report::new(SpecRule::EFF_30, self.place(node), message);
-                    let advice = format!("write down which one this is for, as in `{one}.`");
+                    let advice = format!("write the one that this clause handles, as in `{one}.`");
                     self.report(report.note(advice));
                     is_complete = false;
                 }
@@ -203,8 +203,10 @@ impl<'program> Checker<'program, '_> {
                         Some(version) => self.writer().text(version),
                         None => self.text(group.handled.effect.name),
                     };
-                    let message =
-                        format!("the code does not have the effect `{name}`, so this never runs");
+                    let message = format!(
+                        "the code in this `handle` does not use the effect `{name}`, so this \
+                         clause never runs"
+                    );
                     if self.error.is_none() {
                         self.fail(SpecRule::EFF_30, node, message);
                     }

@@ -27,7 +27,7 @@ impl Checker<'_, '_> {
         let Some(kept) = self.kept_at_the_end(id).filter(|_| is_result) else {
             return false;
         };
-        let message = "nobody looks at the `Result` of this task, so its failure would be lost";
+        let message = "this task can fail, but the code ignores its `Result`";
         let report = Report::new(SpecRule::EXP_63, self.place(self.node(id)), message);
         let hint = Hint {
             message: format!(

@@ -81,9 +81,10 @@ impl<'source> Layout<'source> {
     fn answer(self, range: TextRange, answers: Answers) -> Option<Vec<Change>> {
         let call = ast::CallExpr::cast(self.exactly(range)?)?;
         let changes = asterion_syntax::without_resume(&call, answers)?;
-        let changes = changes
-            .into_iter()
-            .map(|(range, text)| Change { range, text });
+        let changes = changes.into_iter().map(|new| Change {
+            range: new.range,
+            text: new.text,
+        });
         Some(changes.collect())
     }
 

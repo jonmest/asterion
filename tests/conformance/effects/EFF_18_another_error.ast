@@ -161,8 +161,8 @@ fn no_result(number: i32) -> i32 does Fail[Problem] {
 
 // panics: it failed with Empty
 // |   effects/EFF_18_another_error.ast:18 in EFF_18_another_error.half
-// |   effects/EFF_18_another_error.ast:159 in EFF_18_another_error.no_result
-// |   effects/EFF_18_another_error.ast:168 in test "the calls that led to the first failure"
+// |   effects/EFF_18_another_error.ast:158 in EFF_18_another_error.no_result
+// |   effects/EFF_18_another_error.ast:167 in test "the calls that led to the first failure"
 test "the calls that led to the first failure" {
   let _ = no_result(3)?
 }

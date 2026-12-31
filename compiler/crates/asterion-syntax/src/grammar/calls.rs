@@ -138,15 +138,15 @@ fn block(p: &mut Parser<'_>) {
     if starts_with_field {
         p.error(
             SpecRule::EXP_50,
-            "a block after a call holds statements, not fields; a record starts with the name of \
-             its type, as in `Point { x: 1 }`",
+            "`{ }` after a call is a block of code; to pass a record, start with the name of its \
+             type, as in `f(Point { x: 1 })`",
         );
         records::fields(p);
     } else if p.nth(1) == SyntaxKind::DotDot {
         p.error(
             SpecRule::EXP_50,
-            "a block after a call holds statements; a record as an argument goes in parentheses, \
-             as in `f({ ..order, total: 5 })`",
+            "`{ }` after a call is a block of code; to pass a record, put it in parentheses, as in \
+             `f({ ..order, total: 5 })`",
         );
         records::block_or_update(p);
     } else {
@@ -172,7 +172,10 @@ pub(super) enum Tail {
 /// cause more errors.
 pub(super) fn misplaced_block(p: &mut Parser<'_>, tail: Tail) {
     let message = match tail {
-        Tail::Block => "only one block can follow a call",
+        Tail::Block => {
+            "a call can have only one block after it; pass other functions inside the parentheses, \
+             as in `f(fn() { ... }) { ... }`"
+        }
         Tail::Stage => {
             "a stage of a pipeline cannot have a block after it; call the function without `|>`"
         }
@@ -247,7 +250,7 @@ fn stage(p: &mut Parser<'_>) {
     } else {
         return p.error(
             SpecRule::GRM_21,
-            "a function stands after `|>`: a name, a call with `_` for the value, or code in \
+            "write a function after `|>`: a name, a call with `_` for the value, or code in \
              parentheses, as in `x |> f`, `x |> f(_, y)`, or `x |> (fn(n) n + 1)`",
         );
     }

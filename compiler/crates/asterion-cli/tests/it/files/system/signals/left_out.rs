@@ -77,6 +77,47 @@ fn a_debugger_shows_what_nobody_reads() {
     );
 }
 
+/// The two steps are one loop in every other program (decision 0124). Here, the first one runs to its end before the
+/// second one begins.
+// [PRG-76], [ARC-11]
+#[test]
+fn a_debugger_stops_in_each_step_of_a_chain() {
+    if !debugger::has("gdb") {
+        return;
+    }
+    let chain = folder::empty("left_out_chain");
+    let main = "fn main() {
+  let numbers = [5, 6]
+  let sum = numbers
+    .map(fn(n) {
+      let third = n * 3
+      third + 1
+    })
+    .filter(fn(n) {
+      let half = n / 2
+      half * 2 == n
+    })
+    .sum()
+  print_line(\"${sum}\")
+}
+";
+    folder::write(&chain.join("src/main.ast"), main);
+    let path = debugger::only("left_out_chain_gdb", &["gdb"]);
+    let mut commands = vec!["break main.ast:6", "break main.ast:10", "run"];
+    for _ in 0..4 {
+        commands.extend(["info locals", "continue"]);
+    }
+    let printed = debugger::debug(&path, &[chain.to_str().unwrap()], &commands);
+    let stops = [
+        "third = 15\n",
+        "third = 18\n",
+        "half = 8\n",
+        "half = 9\n",
+        "16\n",
+    ];
+    debugger::assert_in_order(&printed, &stops);
+}
+
 // [PRG-57], [ARC-11]
 #[test]
 fn a_profile_names_what_still_makes_objects() {

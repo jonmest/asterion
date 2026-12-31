@@ -23,11 +23,11 @@
 ///
 /// effect Notes { fn add(text: String) -> u32 does Fail[CallProblem] }
 ///
-/// let api: Api = remote.api("/api/notes", version: "1")
+/// fn api() -> Api { remote.api("/api/notes", version: "1") }
 ///
 /// /// `Notes`, answered by the service at `address`: `with notes_api.at("https://notes.example.com")` in a `main`.
 /// fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
-///   let service = remote.service(api, address)
+///   let service = remote.service(api(), address)
 ///   handle body() {
 ///     Notes.add(text) => service.call("add").argument("text", text).send()?
 ///   }
@@ -35,7 +35,7 @@
 ///
 /// /// The answer to a request that calls `Notes`: `Route.all(notes_api.answer)` in a service.
 /// fn answer(request: Request) -> Response does Notes {
-///   with call = remote.answer(api, request)
+///   with call = remote.answer(api(), request)
 ///   match call.operation() {
 ///     "add" => call.reply(Notes.add(call.argument("text")?))
 ///     _ => call.unknown()

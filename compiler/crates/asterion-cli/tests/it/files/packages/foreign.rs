@@ -276,7 +276,7 @@ fn main() -> Unit does IO, Console { print_line(\"${embedded()} ${total()}\") }
     assert!(
         outcome
             .errors
-            .contains("error[PKG-06]: `count` can only be used inside of its package"),
+            .contains("error[PKG-06]: `count` can be used only in the package that declares it"),
         "{}",
         outcome.errors
     );
