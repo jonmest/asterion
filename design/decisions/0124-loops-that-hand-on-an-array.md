@@ -61,6 +61,22 @@ Instructions for each of 300 `i64`, and how many objects a chain makes, before a
 
 The loop by hand for the first one takes 22 instructions as well.
 
+### What a loop by hand still loses against Go
+Go needs 0.7 ns for an element of `map(n * 3)`, `filter(n % 2 == 0)`, `sum()` over a million numbers. We wrote our loop in assembly as the compiler makes it, and changed one thing after the other. The machine was busy, so only the differences count:
+
+| The loop, each with one more change | every second number is even | even by chance |
+|---|---|---|
+| as it is | 2.2 ns | 6.4 ns |
+| the jump looks at the overflow flag itself, and not at a copy of it | 1.6 | 5.3 |
+| `% 2 == 0` looks at one bit | 1.8 | 5.0 |
+| the test stands at the end of the loop, and the position is not masked | 1.5 | 4.7 |
+| it chooses between the number and zero, in place of a jump over the addition | 1.2 | 1.2 |
+| no question whether a result fits (with the jump again) | 0.9 | 3.6 |
+
+- **The choice is worth the most**, because a processor cannot guess a jump that depends on chance. It needs a pass that turns a short branch into a choice, and only where the calculation inside cannot panic for a value that is not chosen. It is not part of this record.
+- **The jump on the flag** is a matter of Cranelift, which copies the flag first. It needs a change there.
+- **The question whether a result fits** is what the language promises (`[TYP-43]`). It costs about 0.3 ns here, and stays.
+
 ### How we know that it is right
 - `Unfit::Stops` in MIR marks a calculation that says nothing if its result does not fit. The check of MIR refuses a program in which nobody asks after one.
 - Tests run programs in three ways: joined, as for a debugger, where nothing is joined, and in JavaScript. All write the same, and the first two list the same calls.
