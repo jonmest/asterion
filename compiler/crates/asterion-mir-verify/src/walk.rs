@@ -253,6 +253,7 @@ impl Walker<'_, '_> {
                 self.lend(operand, place);
             }
         }
+        self.keep(value, place);
         self.note_escapes(value, place);
         self.invalidate_changed(value, place);
         if let Value::Field(object, 0) = value

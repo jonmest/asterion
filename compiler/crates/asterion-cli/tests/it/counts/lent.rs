@@ -58,6 +58,17 @@ fn a_value_stays_while_a_clause_waits_that_tasks_share() {
     assert_eq!(written("tasks.ast"), "12 3\n5\n1\n7\n");
 }
 
+/// The clause of `Ask` starts a fiber for its own `handle`, and gives it the handlers that it has itself. After the clause
+/// came to its call, the function lets go of the clause, and nobody else had these handlers.
+// [ARC-14], [EFF-12]
+#[test]
+fn the_handlers_of_a_clause_stay_while_a_handle_in_it_goes_on() {
+    assert_eq!(
+        written("handlers.ast"),
+        "20: notes 4, noted 8, rest 18, rest 19\n"
+    );
+}
+
 /// The counts leave out one reference at a time that a value needs because a cell can change, or because what it is a
 /// part of goes away. The check has to refuse each of these programs without running it.
 // [ARC-19], [MODE-20]

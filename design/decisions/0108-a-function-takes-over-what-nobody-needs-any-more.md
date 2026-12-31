@@ -27,7 +27,9 @@ The check of MIR (`[ARC-19]`) had the same gap as the pass, so it said nothing. 
 - Code that runs gets nothing that is borrowed from a cell.
 - After code ran, or a cell got a new value, nothing that was borrowed from *any* cell is used, because two locals can have the same one.
 - A cell goes only to locals that are marked as cells, also through a closure, a call, or a copy.
-- A local without counts that stands for an object, such as the handlers of a function, needs the object that it was read from.
+- A local without counts that stands for an object, such as the handlers of a function, needs the object that it was read from, and goes into no other object.
+
+The last rule found a second fault of the simplifier (decision 0109). If a clause has a `handle` that goes on after `resume`, its fiber gets the handlers of the clause. When the clause came to its call, these handlers stayed in a local without counts, and the function let go of the clause that had them. Now the object itself stands there. Only the value of a stop is passed on without a count, and only two functions of the runtime library take one.
 
 A test makes the pass leave out one reference after the other, and the check has to refuse the program each time. With the pass as it was at first, 47 of 761 programs of the repository break the first rule. Random programs of a kind of their own (`--kind shared`) change a variable while others read its value, and the native ones write over the memory that they free.
 
