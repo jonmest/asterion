@@ -18,7 +18,8 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
 - **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
   `Own::of` is the one place that says whether an array may change (decision 0121).
 - **`objects/parts.rs`** has the arrays that are a part of another one, which has the elements. `Behind::of` gives
-  the free places behind an array that others have too to the first one who asks.
+  the free places behind an array that others have too to the first one who asks, `some_of` a part of an array for
+  `slice` and `take`, and `less_of` lets a part that nobody else has begin later.
 - **`objects/natives.rs`** makes the objects that only the runtime library knows from inside, such as an open file,
   from the list of them in `asterion-abi`.
 - **`entries.rs`** makes the entry of each runtime function, through which the program calls it:

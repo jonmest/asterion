@@ -990,7 +990,7 @@ mod tests {
                             LocalId(5),
                             Value::Runtime(
                                 RuntimeFunction::ArrayTakeOwned,
-                                vec![LocalId(0), LocalId(2)],
+                                vec![LocalId(0), LocalId(2), LocalId(2)],
                             ),
                         ),
                         Statement::Let(LocalId(6), Value::Length(LocalId(0))),
@@ -1056,7 +1056,7 @@ mod tests {
                                 LocalId(5),
                                 Value::Runtime(
                                     RuntimeFunction::ArrayTakeOwned,
-                                    vec![LocalId(0), LocalId(2)],
+                                    vec![LocalId(0), LocalId(2), LocalId(2)],
                                 ),
                             )]),
                         ),

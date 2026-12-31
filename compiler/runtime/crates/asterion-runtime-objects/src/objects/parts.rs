@@ -133,6 +133,9 @@ pub fn some_of(array: u64, from: u64, count: u64, holds: u64) -> Option<u64> {
     if !is_large || can_close(holds) || shape & SECRET != 0 {
         return None;
     }
+    if shape & 0xff == Kind::Objects.code() {
+        base::check_closes_nothing(arrays::element(array, from));
+    }
     one_more(whole);
     objects::retain(whole);
     Some(part(whole, arrays::place(array, from), count))

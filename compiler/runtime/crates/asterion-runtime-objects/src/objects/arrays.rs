@@ -34,6 +34,7 @@ pub(super) const EMPTYING: u64 = 1 << 31;
 
 /// Where a part has the address of the whole.
 pub(super) const WHOLE: i32 = OWN_ELEMENTS;
+
 /// An array whose elements nobody else sees, so that they may change.
 ///
 /// Everything that writes into an array needs one of these, and there are two ways to get it: a new array
