@@ -328,9 +328,6 @@ impl Checker<'_, '_> {
         if let Some(report) = self.with_field_for_text(&report, want.ty, node) {
             return report;
         }
-        if let Some(advice) = self.advice_for_answer(found, want.ty) {
-            return report.note(advice);
-        }
         // What follows is for the code at `node`, and not for each value of it.
         if let Because::Item(_) = want.because {
             return self.advice_for_items(report, found, want.ty, node);

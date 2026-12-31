@@ -318,7 +318,7 @@ impl<'program> Context<'program> {
     }
 
     /// The type of the call of a function that can fail (EFF-19).
-    pub(crate) fn result(&self) -> Option<ItemId> {
+    pub fn result(&self) -> Option<ItemId> {
         if let Definition::Type(item) = self.in_prelude("Result")? {
             return Some(item);
         }

@@ -16,7 +16,7 @@ use crate::code::effects;
 use crate::code::effects::failures::Nested;
 use crate::code::effects::failures::streams::Through;
 use crate::code::effects::missing::Missing;
-use crate::code::effects::resume::Stopping;
+use crate::code::effects::resume::Answering;
 use crate::code::effects::sources::InClosure;
 use crate::code::effects::tasks::HandledCode;
 use crate::program::start;
@@ -135,8 +135,11 @@ pub(crate) struct Found {
     pub(crate) of_main: Vec<effects::scopes::Performed>,
     /// The effects that the function has and its signature does not say, for one message at the end.
     pub(crate) missing: Vec<Missing>,
-    /// The clauses that end without `resume` (EFF-13).
-    pub(crate) stopping: Vec<Stopping>,
+    /// The clauses whose failures go to whoever called their operations (EFF-12).
+    pub(crate) answering: Vec<Answering>,
+    /// For the code of each clause that answers, the type of the answer, that of the `handle`, and the failure that
+    /// the operation can have.
+    pub(crate) answers: Vec<TypesAt>,
     /// The calls with a `?` after them (EFF-18).
     pub(crate) marked: UnorderedSet<ExprId>,
     /// Those of them, and others without a `Result`, whose failures go on.
@@ -400,7 +403,7 @@ impl Checker<'_, '_> {
             let ty = self.finish_type(*ty, &mut checked.types, done, node);
             checked.rounds.insert(*id, ty);
         }
-        for TypesAt { id, types } in &found.handled {
+        for TypesAt { id, types } in found.handled.iter().chain(&found.answers) {
             let node = self.node(*id);
             let mut types = types.clone();
             for ty in &mut types {

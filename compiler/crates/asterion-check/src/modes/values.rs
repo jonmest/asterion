@@ -76,6 +76,8 @@ pub(crate) enum Use {
     Circle(LocalId),
     /// It is the value of a block that ends before the value may be used no more.
     Leaves,
+    /// A clause of `handle` answers with it.
+    Answered,
     /// A clause of `handle` uses it after `resume`.
     AfterResume,
 }
@@ -250,6 +252,7 @@ impl Values<'_> {
             | E::List { .. }
             | E::Record { .. }
             | E::Update { .. } => self.built(id),
+            E::Stop(value) => self.stop(*value),
             E::Return(_)
             | E::Binary { .. }
             | E::Unary { .. }

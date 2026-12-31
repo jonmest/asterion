@@ -89,6 +89,9 @@ fn edits_to_json(edits: &[Edit], sources: &Sources<'_>) -> Vec<Value> {
         Edit::Effects { function, effects } => {
             json!({ "location": place(function), "effects": effects })
         }
+        Edit::Answer { location, can_fail } => {
+            json!({ "location": place(location), "answer": { "can_fail": can_fail } })
+        }
         Edit::Arms { location, arms } => json!({ "location": place(location), "arms": arms }),
         Edit::Fields { location, fields } => {
             json!({ "location": place(location), "fields": fields })

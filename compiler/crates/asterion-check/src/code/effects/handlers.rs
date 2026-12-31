@@ -10,7 +10,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls;
 use crate::code::effects::operations::{Handled, Version};
-use crate::code::effects::resume::{Answer, Impossible, Resume};
+use crate::code::effects::resume::{Answer, Answered, Impossible, Resume};
 use crate::code::effects::scopes::{Performed, Scope};
 use crate::code::effects::tasks::HandledCode;
 use crate::found::TypesAt;
@@ -323,15 +323,21 @@ impl<'program> Checker<'program, '_> {
             self.report(report.note(format!("write `{effect}.{name}({names}) => ...`")));
             return;
         }
-        let resume = if self.unifier.is(types.result, Primitive::Never) {
+        let is_never = self.unifier.is(types.result, Primitive::Never);
+        let resume = if is_never {
             Resume::Impossible(Impossible::Never(name))
         } else {
             Resume::Possible(Answer {
                 operation: name,
                 value: self.answer(types.result, types.row),
+                can_fail: self.can_fail(types.row),
                 result: want.ty,
                 called: None,
             })
+        };
+        let answered = Answered {
+            result: types.result,
+            row: types.row,
         };
         let before = self.unifier.variable_count();
         self.scoped(|checker| {
@@ -342,10 +348,16 @@ impl<'program> Checker<'program, '_> {
                     checker.found.passed.local.insert(*pattern);
                 }
             }
+            checker.stops.push(want);
             checker.with_resume(resume, |checker| {
-                checker.expr(clause.value, Some(want));
-                checker.note_stopping(handled.effect, clause);
+                if is_never {
+                    checker.clause_without_answer(handled.effect, clause, want);
+                } else {
+                    checker.clause_code(handled, clause, &answered, want);
+                    checker.check_resumes(handled.effect, clause);
+                }
             });
+            checker.stops.pop();
         });
         self.check_escape(clause.node, before);
     }
@@ -363,6 +375,11 @@ impl<'program> Checker<'program, '_> {
             self.report(report);
         }
         found
+    }
+
+    fn can_fail(&self, row: TyId) -> bool {
+        let known = self.unifier.effects(row).known;
+        known.iter().any(|effect| self.error_of(*effect).is_some())
     }
 
     /// The type of the argument of `resume`: a `Result` if the operation can fail.

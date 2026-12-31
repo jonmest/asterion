@@ -26,6 +26,7 @@ impl<'source> Layout<'source> {
             },
             Edit::Insert { side, text, .. } => insert(range, *side, text),
             Edit::Follow { text, .. } => return self.follow(range, text),
+            Edit::Answer { can_fail, .. } => return self.answer(range, *can_fail),
             Edit::Rename { from, to, .. } => {
                 self.rename(range, from, to, &format!("{from}: {to}"))?
             }
@@ -67,6 +68,16 @@ impl<'source> Layout<'source> {
         let end = if is_one { "" } else { ")" };
         changes.push(insert(range, Edge::After, &format!("{end}{text}")));
         Some(changes)
+    }
+
+    /// Writes the call of `resume` at `range` as the answer alone.
+    fn answer(self, range: TextRange, can_fail: bool) -> Option<Vec<Change>> {
+        let call = ast::CallExpr::cast(self.exactly(range)?)?;
+        let changes = asterion_syntax::without_resume(&call, can_fail)?;
+        let changes = changes
+            .into_iter()
+            .map(|(range, text)| Change { range, text });
+        Some(changes.collect())
     }
 
     /// Adds a trait to the `deriving` of the type whose name is at `range`.

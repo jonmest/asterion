@@ -222,7 +222,10 @@ impl Lowering<'_, '_> {
         let node = self.node(id);
         let content = &self.code.body.expressions[id].content;
         if let asterion_resolve::Expr::Return(value) = *content {
-            return self.return_(value).map(Some);
+            return self.return_(value, "Ok").map(Some);
+        }
+        if let asterion_resolve::Expr::Stop(value) = *content {
+            return self.return_(value, "Err").map(Some);
         }
         let is_break = matches!(content, asterion_resolve::Expr::Break);
         if is_break || matches!(content, asterion_resolve::Expr::Continue) {

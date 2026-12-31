@@ -300,6 +300,7 @@ impl Lowering<'_, '_> {
     pub(crate) fn return_(
         &mut self,
         value: Option<asterion_resolve::ExprId>,
+        variant: &str,
     ) -> Result<Expr, ErrorReported> {
         let ty = match value {
             Some(value) => self.code.ty(value),
@@ -314,6 +315,8 @@ impl Lowering<'_, '_> {
         if never_ends {
             return Ok(Expr::Return(value));
         }
+        let ty = self.answering.outcome_or(ty);
+        let value = self.left_with(variant, value);
         self.return_from_loop(value, ty)
     }
 

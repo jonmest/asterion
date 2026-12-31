@@ -61,6 +61,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) deferred: Vec<Performed>,
     /// Whether `resume` can be called.
     pub(crate) resume: Resume,
+    /// For each clause around the code, the type of its `handle`, which `stop` gives.
+    pub(crate) stops: Vec<Want>,
     /// The variables that can be used right now.
     pub(crate) visible: Vec<LocalId>,
     pub(crate) todos: Vec<Todo>,
@@ -357,6 +359,7 @@ impl<'program> Checker<'program, '_> {
         self.settle_associated_types();
         self.settle_effects(When::Last);
         self.check_open_calls();
+        self.check_failures_of_clauses();
         self.check_effects_of_test();
         self.check_effects_of_main();
         self.check_deferred();
@@ -374,7 +377,6 @@ impl<'program> Checker<'program, '_> {
         self.check_numbers();
         self.check_zero_divisions();
         self.check_calculations();
-        self.warn_about_stopping();
         self.warn_about_nested();
         self.check_evidence();
         self.note_placed_calls();

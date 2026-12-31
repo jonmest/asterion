@@ -408,7 +408,9 @@ impl Lowering<'_, '_> {
         // A closure uses the handlers of the place where it is called (EFF-30).
         let around = mem::take(&mut self.handlers);
         let streams = mem::take(&mut self.streams);
+        let answering = mem::take(&mut self.answering);
         let value = self.after_steps(steps, closure.value);
+        self.answering = answering;
         self.handlers = around;
         self.streams = streams;
         Ok(Expr::Closure {

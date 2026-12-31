@@ -91,6 +91,7 @@ fn directly_in(expression: &Expr) -> Vec<ExprId> {
         | Expr::Record { .. }
         | Expr::Update { .. }
         | Expr::Return(_)
+        | Expr::Stop(_)
         | Expr::Break
         | Expr::Continue
         | Expr::Binary { .. }

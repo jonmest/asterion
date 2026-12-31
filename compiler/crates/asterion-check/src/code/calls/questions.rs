@@ -38,10 +38,6 @@ impl Checker<'_, '_> {
                 edits: Vec::new(),
             });
         }
-        if let Some(message) = self.advice_for_failure(error) {
-            let edits = Vec::new();
-            return Some(Hint { message, edits });
-        }
         let way = self.way_out(error);
         let text = match &way {
             WayOut::Other(change) => format!("{change}?"),

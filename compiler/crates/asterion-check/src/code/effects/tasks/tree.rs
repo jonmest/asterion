@@ -182,7 +182,7 @@ impl<'body> Tree<'body> {
 }
 
 /// The expressions directly inside of `id`, in the order of the code.
-pub(in crate::code) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
+pub fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
     use Expr as E;
     let content = &body.expressions[id].content;
     match content {
@@ -200,7 +200,8 @@ pub(in crate::code) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
         | E::Break
         | E::Continue
         | E::NamedField(NamedField { value: None, .. })
-        | E::Return(None) => Vec::new(),
+        | E::Return(None)
+        | E::Stop(None) => Vec::new(),
         E::Display(value)
         | E::Embedded(value)
         | E::NamedField(NamedField {
@@ -208,6 +209,7 @@ pub(in crate::code) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
         })
         | E::Question(value)
         | E::Return(Some(value))
+        | E::Stop(Some(value))
         | E::Unary { operand: value, .. }
         | E::Field { value, .. }
         | E::Element { value, .. } => vec![*value],

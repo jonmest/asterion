@@ -115,6 +115,13 @@ pub enum Edit {
         /// The traits.
         names: Vec<String>,
     },
+    /// Writes a call of `resume` at the end of a clause as the value alone (EFF-14).
+    Answer {
+        /// The call.
+        location: Location,
+        /// Whether the operation can fail, so that the call has a `Result`.
+        can_fail: bool,
+    },
     /// Adds fields to a record.
     Fields {
         /// The whole record.
@@ -133,6 +140,7 @@ impl Edit {
             | Self::DropImported(location)
             | Self::Insert { location, .. }
             | Self::Follow { location, .. }
+            | Self::Answer { location, .. }
             | Self::Rename { location, .. }
             | Self::RenameField { location, .. }
             | Self::Effects {

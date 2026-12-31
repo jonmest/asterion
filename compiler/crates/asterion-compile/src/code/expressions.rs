@@ -15,6 +15,10 @@ const NO_CURRENT: &str = "the value of a place was not read before its assignmen
 
 impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
+        if let Some(position) = self.ends.iter().position(|(end, _)| *end == id) {
+            let (_, end) = self.ends.swap_remove(position);
+            return self.at_end(id, end);
+        }
         if let Some(variable) = self.asked.get(&id) {
             return Ok(self.expressions.alloc(Expr::Variable(*variable)));
         }

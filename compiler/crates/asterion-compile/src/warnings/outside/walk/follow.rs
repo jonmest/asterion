@@ -81,6 +81,10 @@ pub(crate) struct Walk<'code, 'program> {
     phase: Phase,
     /// The operation whose clause the walk is in.
     pub(super) clause: Option<Asked>,
+    /// Whether the value of that clause is the answer.
+    pub(super) is_answering: bool,
+    /// What the clauses of the `handle` around the walk give with `stop`.
+    pub(super) stopped: Taint,
     pub(super) exits: Vec<Exit>,
     /// What is known where a `break` leaves each loop around the walk, the innermost last.
     pub(super) breaks: Vec<Facts>,
@@ -102,6 +106,8 @@ impl<'code, 'program> Walk<'code, 'program> {
             waiting: Vec::new(),
             phase: Phase::Body,
             clause: None,
+            is_answering: false,
+            stopped: Taint::default(),
             exits: Vec::new(),
             breaks: Vec::new(),
             found: Found::default(),
@@ -226,6 +232,7 @@ impl<'code, 'program> Walk<'code, 'program> {
             | Expr::Handle { .. }
             | Expr::For { .. }
             | Expr::Return(_)
+            | Expr::Stop(_)
             | Expr::Break
             | Expr::Continue => self.control(id),
             Expr::Binary { .. }
