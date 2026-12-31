@@ -9,6 +9,7 @@ mod coverage;
 mod exports;
 mod freeing;
 mod load;
+mod processor;
 mod start;
 mod stopping;
 mod table;
