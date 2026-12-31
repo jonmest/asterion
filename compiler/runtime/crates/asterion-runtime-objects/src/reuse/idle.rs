@@ -242,7 +242,7 @@ mod tests {
         give_all_back();
     }
 
-    // Each test has a size that no other test uses, since all threads share the lists.
+    // Each test has a size of its own, since all threads share the lists.
     #[test]
     #[cfg_attr(miri, ignore = "its blocks come from no slab")]
     fn slabs_that_nobody_used_between_two_looks_go_back() {
@@ -251,7 +251,12 @@ mod tests {
         let count = 4 * slabs::blocks_in_one(class);
         free_all(made(SIZE, count));
         assert_eq!(give_class(class), 0, "they were used since the last look");
-        assert_eq!(give_class(class), 4 * SLAB);
+        // The test about the ends of slabs uses blocks of all sizes, which can keep a page or two of this one.
+        let bytes = give_class(class);
+        assert!(
+            bytes <= 4 * SLAB && bytes + 2 * 4096.max(SLAB / 64) >= 4 * SLAB,
+            "{bytes}"
+        );
         assert_eq!(give_class(class), 0, "nothing is left");
         // They can be used again, each only once.
         let again = made(SIZE, count);
