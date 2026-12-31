@@ -226,10 +226,10 @@ fn missing_files_are_reported() {
 fn a_warning_about_a_copy_is_printed_once_and_not_for_each_test() {
     let folder = folder::empty("test_copy_warning");
     let main = "fn grow(n: i32) -> Array[Array[i32]] {
-  let mut out: Array[i32] = []
+  let mut out: Array[i32] = [0]
   let mut all: Array[Array[i32]] = []
   for i in 0..n {
-    out = out.push(i)
+    out = out.set(0, i)
     all = all.push(out)
   }
   all
