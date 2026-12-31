@@ -129,7 +129,7 @@ impl Compares for Signed {
     }
 
     fn sort_keys(&mut self, keys: &mut [Keyed]) {
-        bytes::sort(keys, |word| word ^ SIGN);
+        bytes::sort_near(keys, |word| word ^ SIGN, |number| number ^ SIGN);
     }
 }
 
@@ -147,7 +147,7 @@ impl Compares for Unsigned {
     }
 
     fn sort_keys(&mut self, keys: &mut [Keyed]) {
-        bytes::sort(keys, |word| word);
+        bytes::sort_near(keys, |word| word, |number| number);
     }
 }
 
