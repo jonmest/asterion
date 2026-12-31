@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc;
 use std::thread::{self, sleep};
-use std::time::Duration as Time;
+use std::time::{Duration as Time, Instant};
 
 use crate::files::folder;
 use crate::files::system::deadline::DEADLINE;
@@ -109,14 +109,28 @@ impl Server {
         receiver
     }
 
+    /// Asks the program to end, as a machine does, and gives what it wrote to the standard error. No request waits for
+    /// the log, so a program that is killed after an answer can lose the entry about it.
     pub(super) fn stop(mut self) -> String {
-        kill_group(&mut self.child);
-        self.stopped = true;
-        let mut errors = String::new();
-        if let Some(mut stderr) = self.stderr.take() {
-            drop(stderr.read_to_string(&mut errors));
+        let stderr = self.stderr.take();
+        let errors = thread::spawn(move || {
+            let mut errors = String::new();
+            if let Some(mut stderr) = stderr {
+                drop(stderr.read_to_string(&mut errors));
+            }
+            errors
+        });
+        signal_group(&self.child, "-TERM");
+        let asked = Instant::now();
+        while self.child.try_wait().unwrap().is_none() {
+            if asked.elapsed() > ENDS {
+                kill_group(&mut self.child);
+                break;
+            }
+            sleep(Time::from_millis(5));
         }
-        errors
+        self.stopped = true;
+        errors.join().unwrap()
     }
 }
 
@@ -142,12 +156,18 @@ fn forward(stdout: BufReader<ChildStdout>, sender: &mpsc::Sender<String>) {
     }
 }
 
+/// How long a program may take to end when it is asked to. A request that runs on purpose could take longer.
+const ENDS: Time = Time::from_secs(5);
+
+fn signal_group(child: &Child, signal: &str) {
+    let group = format!("-{}", child.id());
+    let sent = Command::new("kill").args([signal, "--", &group]).output();
+    // It fails if the program ended on its own.
+    drop(sent);
+}
+
 fn kill_group(child: &mut Child) {
-    drop(
-        Command::new("kill")
-            .args(["-KILL", "--", &format!("-{}", child.id())])
-            .status(),
-    );
+    signal_group(child, "-KILL");
     drop(child.wait());
 }
 
