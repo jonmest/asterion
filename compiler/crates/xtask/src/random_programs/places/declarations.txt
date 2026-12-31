@@ -35,6 +35,12 @@ fn top(i: usize) -> usize { i % 3 }
 fn given(items: Array[usize]) -> usize { items.len() }
 fn same(items: Array[usize]) -> Array[usize] { items }
 fn grown(items: Array[usize], more: usize) -> Array[usize] { items.push(more) }
+/// The same elements with room for more behind them, as in an array that has grown.
+fn roomy[T](items: Array[T], more: T) -> Array[T] {
+  let mut all = items
+  for _ in 0..5 { all = all.push(more) }
+  all.take(items.len())
+}
 fn checked(n: usize) -> usize does Fail[String] {
   if n % 3 == 2 { Fail.raise("no ${n}") }
   n

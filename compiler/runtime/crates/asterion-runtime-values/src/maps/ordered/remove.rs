@@ -126,8 +126,8 @@ fn join(branch: &mut Node, position: u64) {
     let part = |from: u64, to: u64| {
         nodes::new(
             tag,
-            arrays::slice(keys, from, to),
-            arrays::slice(rest, from, to),
+            arrays::copy(keys, from, to).done(),
+            arrays::copy(rest, from, to).done(),
         )
     };
     put_child(branch, position, part(0, half));
