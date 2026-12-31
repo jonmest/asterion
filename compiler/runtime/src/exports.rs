@@ -67,11 +67,10 @@ pub(crate) use http::{
     ast_notices_forget, ast_notices_next, ast_notices_next_now, ast_notices_say,
 };
 pub(crate) use numbers::{
-    ast_count_ones, ast_fits, ast_float_acos, ast_float_asin, ast_float_atan, ast_float_atan2,
-    ast_float_bits, ast_float_cos, ast_float_exp, ast_float_hypot, ast_float_ln, ast_float_log2,
-    ast_float_log10, ast_float_pow, ast_float_remainder, ast_float_round, ast_float_sin,
-    ast_float_tan, ast_float_text, ast_integer_text, ast_leading_zeros, ast_read_float,
-    ast_read_integer, ast_shift_too_wide, ast_trailing_zeros,
+    ast_fits, ast_float_acos, ast_float_asin, ast_float_atan, ast_float_atan2, ast_float_cos,
+    ast_float_exp, ast_float_hypot, ast_float_ln, ast_float_log2, ast_float_log10, ast_float_pow,
+    ast_float_remainder, ast_float_sin, ast_float_tan, ast_float_text, ast_integer_text,
+    ast_read_float, ast_read_integer, ast_shift_too_wide,
 };
 pub(crate) use objects::{
     ast_alloc, ast_callee_handlers, ast_cell_read, ast_cell_replace, ast_cell_swap, ast_drop,
@@ -106,13 +105,13 @@ pub(crate) use system::{
     ast_zone_is_known, ast_zone_names, ast_zone_offset,
 };
 pub(crate) use text::{
-    ast_char_code, ast_char_from_code, ast_char_is_letter, ast_char_text, ast_is_decimal_number,
-    ast_is_whole_number, ast_json_text, ast_quote, ast_quote_character, ast_text_append_owned,
-    ast_text_bytes, ast_text_char_count, ast_text_chars, ast_text_compare, ast_text_contains,
-    ast_text_ends_with, ast_text_equal, ast_text_from_bytes, ast_text_from_chars, ast_text_join,
-    ast_text_join_parts, ast_text_join_three, ast_text_json_escaped, ast_text_lines,
-    ast_text_pad_end, ast_text_pad_start, ast_text_part, ast_text_repeat, ast_text_replace,
-    ast_text_skip, ast_text_split, ast_text_split_first, ast_text_split_last, ast_text_stands_at,
+    ast_char_is_letter, ast_char_text, ast_is_decimal_number, ast_is_whole_number, ast_json_text,
+    ast_quote, ast_quote_character, ast_text_append_owned, ast_text_bytes, ast_text_char_count,
+    ast_text_chars, ast_text_compare, ast_text_contains, ast_text_ends_with, ast_text_equal,
+    ast_text_from_bytes, ast_text_from_chars, ast_text_join, ast_text_join_parts,
+    ast_text_join_three, ast_text_json_escaped, ast_text_lines, ast_text_pad_end,
+    ast_text_pad_start, ast_text_part, ast_text_repeat, ast_text_replace, ast_text_skip,
+    ast_text_split, ast_text_split_first, ast_text_split_last, ast_text_stands_at,
     ast_text_starts_with, ast_text_take, ast_text_to_lower, ast_text_to_upper, ast_text_trim_end,
     ast_text_trim_start, ast_text_unit, ast_text_until, ast_text_without_end,
     ast_text_without_start, ast_text_words,

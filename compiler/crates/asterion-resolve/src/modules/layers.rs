@@ -204,7 +204,7 @@ pub(crate) fn report(denial: LayerDenial, place: Location) -> Report {
         LayerDenial::ForeignOutside => Report::new(
             SpecRule::PKG_09,
             place,
-            "this module is in no layer, so it cannot contain `extern` declarations",
+            "a module that is in no layer cannot contain `extern` declarations",
         )
         .note("move the declaration to a module of a layer with `foreign = true`"),
         LayerDenial::Foreign { layer } => Report::new(

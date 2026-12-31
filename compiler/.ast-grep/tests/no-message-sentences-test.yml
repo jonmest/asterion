@@ -3,7 +3,7 @@ valid:
   - |
     fn f() { g("this is not a record"); }
   - |
-    fn f() { g("`Open` contains nothing; leave out the parentheses"); }
+    fn f() { g("`Open` has no fields; leave out the parentheses"); }
   - |
     fn f() { g("Option"); }
 invalid:

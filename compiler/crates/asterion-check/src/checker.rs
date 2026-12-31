@@ -277,7 +277,6 @@ impl<'program> Checker<'program, '_> {
             if self.context.cannot_fail(generic) {
                 self.bounded.push(Bounded {
                     row: ty,
-                    parameter: name,
                     function: of,
                     node,
                 });

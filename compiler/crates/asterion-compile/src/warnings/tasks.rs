@@ -61,34 +61,35 @@ fn shared(program: &Program, lowered: &LoweredAll, problem: &SharedArguments) ->
     let (message, label) = if problem.under == problem.at {
         (
             format!(
-                "{function} calls the function that it gets for a task while another call of it runs, \
-                 so it cannot be used as a value: nobody would see that the function shares a variable"
+                "{function} runs the function that it gets in several tasks at once, so it cannot \
+                 be passed as a value: two tasks could then change the same variable without an \
+                 error"
             ),
             "",
         )
     } else if problem.in_clause == problem.at {
         (
             format!(
-                "this code and a clause of the `handle` around it can share {variable}; the code can \
-                 run tasks, and the clause can run for one of them at the same time"
+                "this code uses {variable}, and so does a clause of the `handle` around it; with \
+                 tasks, both could run at the same time"
             ),
             "this `handle`",
         )
     } else if problem.in_clause == problem.under {
         (
             format!(
-                "this function shares {variable}, and {function} can call it for a task while another \
-                 call of it runs"
+                "this function uses {variable}, and {function} can run it in several tasks at the \
+                 same time"
             ),
             "",
         )
     } else {
         (
             format!(
-                "the functions that {passed} share {variable}, and one of them can run for a task while \
-                 the other one runs"
+                "two functions that {passed} use {variable}, and they can run in two tasks at the \
+                 same time"
             ),
-            "the other function",
+            "the other function is here",
         )
     };
     let mut report = Report::new(SpecRule::EFF_33, place(problem.under)?, message);
@@ -98,11 +99,14 @@ fn shared(program: &Program, lowered: &LoweredAll, problem: &SharedArguments) ->
         report = report.label(place, label);
     }
     if problem.under == problem.at {
-        return Some(report.note("write a closure that calls it with the function that is meant"));
+        return Some(report.note(
+            "write a closure that calls it, as in `fn() f(work)`, with the function that it should \
+             run",
+        ));
     }
     Some(report.note(
-        "use the variable in one of them only, and look at it after the call, when the tasks have \
-         ended; where several places have to change it, give an effect an operation for that",
+        "use the variable in only one of them, and read it after the call, when the tasks have \
+         ended; to change it in several places, write an effect with an operation for that",
     ))
 }
 
@@ -112,15 +116,15 @@ fn report(program: &Program, lowered: &LoweredAll, problem: &Unreachable) -> Opt
     let used = place(problem.used)?;
     let message = match problem.handler {
         HandlerOf::Handle(_) => format!(
-            "a task uses `{effect}` here, but the `handle` for it goes on after `resume`, and a task \
-             cannot reach such a handler"
+            "a task cannot use `{effect}` here, because a clause of the `handle` for it has code \
+             after `resume`"
         ),
         HandlerOf::Function(function) => {
             let mut functions = program.functions.iter();
             let function = functions.find(|found| found.id == function)?;
             format!(
-                "a task uses `{effect}` here, but `{}` handles it and goes on after `resume`, and a \
-                 task cannot reach such a handler",
+                "a task cannot use `{effect}` here, because `{}`, which handles it, has code after \
+                 `resume`",
                 short(&function.name)
             )
         }
@@ -132,7 +136,7 @@ fn report(program: &Program, lowered: &LoweredAll, problem: &Unreachable) -> Opt
         report = report.label(place, "this `handle`");
     }
     Some(report.note(
-        "put the `handle` inside of the function of the task, or let each clause end with \
-         `resume(...)` and keep what it collects in a `mut` variable",
+        "put the `handle` inside the function of the task, or make `resume(...)` the last call in \
+         each clause and collect values in a `mut` variable",
     ))
 }

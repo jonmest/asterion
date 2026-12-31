@@ -203,6 +203,7 @@ fn makes_number(value: &Value) -> bool {
         | Value::Wrapping { .. }
         | Value::Bits { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Types(_)

@@ -90,8 +90,8 @@ impl Checker<'_, '_> {
             String::new()
         };
         format!(
-            "`{name}` can be any type, so it has only the functions of its traits: write a trait with \
-             `{text}`, and ask for it{place}"
+            "`{name}` can be any type, so only the functions of its traits can be called: write a \
+             trait with `{text}`, and add it as in `{name}: Trait`{place}"
         )
     }
 

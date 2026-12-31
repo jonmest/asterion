@@ -88,7 +88,8 @@ impl Checker<'_, '_> {
             let findings = shapes.map(|shapes| coverage.examine(&shapes, ty));
             checked.types = unifier.types;
             let Ok(Ok(findings)) = findings else {
-                let message = "these patterns are too complex to check";
+                let message = "these patterns are too complex to check; split this into several \
+                               `match`";
                 let place = self.place(choice.node);
                 self.report(Report::new(SpecRule::ARC_20, place, message));
                 continue;
@@ -166,9 +167,9 @@ impl Checker<'_, '_> {
         let mut warnings = Vec::new();
         let unused = unused.iter().filter_map(|index| choice.options.get(*index));
         let message = if choice.kind == ChoiceKind::Match {
-            "this arm is never used, because the arms before it cover it"
+            "this arm never runs, because the arms before it already cover its values"
         } else {
-            "this pattern never fits"
+            "this pattern never matches"
         };
         for Candidate { node, .. } in unused {
             warnings.push(Report::new(SpecRule::EXP_15, self.place(*node), message));
@@ -176,18 +177,19 @@ impl Checker<'_, '_> {
         let place = self.place(choice.node);
         let error = match choice.kind {
             ChoiceKind::IfLet if forgotten.is_empty() => {
-                let message = "this pattern always fits; write `let` instead of `if let`";
+                let message = "this pattern always matches, so write `let` instead of `if let`";
                 warnings.push(Report::new(SpecRule::EXP_15, place, message));
                 None
             }
             ChoiceKind::WhileLet if forgotten.is_empty() => {
-                let message = "this pattern always fits, so the condition never ends the loop";
+                let message = "this pattern always matches, so the condition never ends this loop; \
+                               write `while true`, and a `let` in its block";
                 warnings.push(Report::new(SpecRule::EXP_15, place, message));
                 None
             }
             ChoiceKind::LetElse if forgotten.is_empty() => {
-                let message = "this pattern always fits, so the block after `else` never runs; \
-                               leave the `else` out";
+                let message = "this pattern always matches, so leave out the `else`, which never \
+                               runs";
                 warnings.push(Report::new(SpecRule::EXP_53, place, message));
                 None
             }
@@ -209,9 +211,9 @@ impl Checker<'_, '_> {
                     Report::new(SpecRule::EXP_15, place, message)
                 } else {
                     let message = if forgotten.contains(&Shape::Any) {
-                        "this pattern does not fit every value".to_owned()
+                        "this pattern does not match every value".to_owned()
                     } else {
-                        format!("this pattern does not fit {examples}")
+                        format!("this pattern does not match {examples}")
                     };
                     Report::new(SpecRule::EXP_04, place, message).note(instead(choice.kind))
                 };
@@ -314,11 +316,10 @@ impl Checker<'_, '_> {
 /// What to write instead of a pattern that does not fit every value.
 fn instead(kind: ChoiceKind) -> &'static str {
     if kind == ChoiceKind::Let {
-        "write what happens otherwise, as in `let ... = ... else { return }`, or give the value a \
-         name here, and look at it with `match`, or with `if let ... { } else { }`"
+        "add an `else` for the other values, as in `let ... = ... else { return }`, or write a \
+         `match` that covers all of them"
     } else {
-        "give the value a name here, and look at it with `match`, or with \
-         `if let ... { } else { }`"
+        "write a name here instead of the pattern, and a `match` in the code that covers all values"
     }
 }
 

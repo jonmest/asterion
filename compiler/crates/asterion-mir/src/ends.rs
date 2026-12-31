@@ -77,6 +77,7 @@ impl Ends {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::CallClosure(..)
             | Value::New { .. }
             | Value::Closure(..)

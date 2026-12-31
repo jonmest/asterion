@@ -161,7 +161,7 @@ impl Checker<'_, '_> {
         let name = self.text(name);
         let message = format!("the type of `{name}` has to be known{need}");
         let report = Report::new(rule, self.place(parameter), message);
-        let report = report.label(self.place(node), "it is needed here");
+        let report = report.label(self.place(node), "this code needs its type");
         Some(report.hint(self.annotated_parameter(&name, parameter, node)))
     }
 
