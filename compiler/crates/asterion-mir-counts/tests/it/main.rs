@@ -3,6 +3,8 @@
 
 #[cfg(test)]
 mod blocks;
+#[cfg(test)]
+mod callers;
 mod cells;
 #[cfg(test)]
 mod counts;
@@ -20,7 +22,5 @@ mod rules;
 mod simplify;
 #[cfg(test)]
 mod stops;
-#[cfg(test)]
-mod takes;
 #[cfg(test)]
 mod verify;

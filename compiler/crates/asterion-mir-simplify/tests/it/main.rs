@@ -5,6 +5,8 @@ mod cores;
 #[cfg(test)]
 mod joined;
 #[cfg(test)]
+mod known;
+#[cfg(test)]
 mod later;
 #[cfg(test)]
 mod maps;

@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::Native;
+use asterion_runtime_objects::objects;
 
 /// What a `Held` keeps open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,26 +68,31 @@ impl Handle {
         Handle::Watch,
     ];
 
-    /// The first word of its `Held`, which no value of `asterion-runtime-tasks` has.
-    fn code(self) -> u64 {
+    /// What its `Held` is.
+    fn native(self) -> Native {
         match self {
-            Handle::File => 101,
-            Handle::Connection => 102,
-            Handle::Listener => 103,
-            Handle::Server => 104,
-            Handle::Stream => 105,
-            Handle::Asked => 106,
-            Handle::Writer => 107,
-            Handle::Pool => 108,
-            Handle::Transaction => 109,
-            Handle::Process => 110,
-            Handle::GrpcServer => 111,
-            Handle::GrpcCall => 112,
-            Handle::Walk => 113,
-            Handle::Watch => 114,
-            Handle::Rows => 115,
-            Handle::Listening => 116,
+            Handle::File => Native::File,
+            Handle::Connection => Native::Connection,
+            Handle::Listener => Native::Listener,
+            Handle::Server => Native::Server,
+            Handle::Stream => Native::Stream,
+            Handle::Asked => Native::Asked,
+            Handle::Writer => Native::Writer,
+            Handle::Pool => Native::Pool,
+            Handle::Transaction => Native::Transaction,
+            Handle::Process => Native::Process,
+            Handle::GrpcServer => Native::GrpcServer,
+            Handle::GrpcCall => Native::GrpcCall,
+            Handle::Walk => Native::Walk,
+            Handle::Watch => Native::Watch,
+            Handle::Rows => Native::Rows,
+            Handle::Listening => Native::Listening,
         }
+    }
+
+    /// The first word of its `Held`.
+    fn code(self) -> u64 {
+        self.native().code()
     }
 }
 
@@ -216,18 +221,7 @@ pub fn let_go(handle: Handle, number: u64) {
 /// The `Held` of a handle.
 #[must_use]
 pub fn held(handle: Handle, number: u64) -> u64 {
-    let object = objects::allocate(40);
-    memory::write(object, COUNT, 1);
-    let shape = Shape {
-        kind: Kind::Native,
-        tag: 0,
-        fields: 2,
-    };
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, 0);
-    memory::write(object, objects::field_offset(0), handle.code());
-    memory::write(object, objects::field_offset(1), number);
-    object
+    objects::native(handle.native(), &[number])
 }
 
 /// The handle and the number of a value of the runtime library whose last reference went, if it is

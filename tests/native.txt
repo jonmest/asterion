@@ -155,6 +155,7 @@ expressions/EXP_26_closures_with_fn.ast
 expressions/EXP_26_functions_with_one_expression.ast
 expressions/EXP_27_closure_inference.ast
 expressions/EXP_28_text_with_values.ast
+expressions/EXP_28_texts_of_many_parts.ast
 expressions/EXP_29_backslashes_in_templates.ast
 expressions/EXP_29_tags_with_the_name_of_their_module.ast
 expressions/EXP_29_template_forms.ast
