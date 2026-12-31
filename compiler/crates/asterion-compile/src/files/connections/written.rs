@@ -63,6 +63,7 @@ impl Display for Sent<'_> {
             name,
             parameters,
             answer,
+            ..
         } = self.operation;
         let own = |parameter: &str| {
             let is_taken = parameter == SERVICE;
@@ -98,6 +99,7 @@ impl Display for Taken<'_> {
             name,
             parameters,
             answer,
+            ..
         } = self.operation;
         let reply = match answer {
             Answer::Value => "reply",

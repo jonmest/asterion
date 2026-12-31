@@ -89,7 +89,7 @@ impl Apis {
                 (Some(before), Some(now)) => compare(name, before, now),
                 (Some(before), None) => ApiChange {
                     older: vec![format!(
-                        "the API `{name}` is gone: an older caller gets `Refused` for every call"
+                        "`{name}` was removed, so an older caller gets `Refused` for every call"
                     )],
                     version: VersionChange::Gone,
                     ..change(name, &before.lines(name), &[])
@@ -170,8 +170,8 @@ fn methods(meeting: &Meeting<'_>) -> Vec<String> {
     });
     let sent = sent.map(|(operation, _)| {
         format!(
-            "{caller_name} sends `{operation}` with `GET`, as an operation that only reads, and \
-             {service_name} takes it only with `POST`: `Refused`"
+            "{caller_name} sends `{operation}` with `GET`, but {service_name} accepts only `POST` for it: \
+             `Refused`"
         )
     });
     sent.collect()
@@ -190,8 +190,8 @@ fn unheard(meeting: &Meeting<'_>) -> Vec<String> {
             let name = &parameter.name;
             if !served.parameters.iter().any(|other| other.name == *name) {
                 found.push(format!(
-                    "{service_name} takes no notice of the parameter `{name}` of `{operation}`, and \
-                     nobody is told"
+                    "{service_name} ignores the parameter `{name}` of `{operation}`, and the caller gets no \
+                     error"
                 ));
             }
         }
@@ -208,8 +208,8 @@ fn notices(before: &Api, now: &Api) -> Vec<String> {
             // same on the way, and can refuse what was accepted.
             if let Shape::Checked(checked) = &declared.shape {
                 notices.push(format!(
-                    "`{name}` is checked by `{}`, which the accepted API does not have: if it \
-                     refuses what was accepted before, the version has to change",
+                    "`{}` now checks `{name}`: change the version if it refuses values that were \
+                     allowed before",
                     checked.function
                 ));
             }
@@ -218,20 +218,19 @@ fn notices(before: &Api, now: &Api) -> Vec<String> {
         match (&earlier.shape, &declared.shape) {
             (Shape::Checked(earlier), Shape::Checked(checked)) if earlier.hash == checked.hash => {}
             (Shape::Checked(_), Shape::Checked(checked)) => notices.push(format!(
-                "the function `{}` that checks `{name}` changed: if it accepts less than \
-                 before, a caller or a service that is not updated can send what it refuses, \
-                 and the version has to change",
+                "`{}`, which checks `{name}`, was changed: change the version if it refuses \
+                 values that were allowed before",
                 checked.function
             )),
             (_, Shape::Checked(checked)) => notices.push(format!(
-                "`{name}` is checked by `{}` now: if it refuses what was accepted before, the \
-                 version has to change",
+                "`{}` now checks `{name}`: change the version if it refuses values that were \
+                 allowed before",
                 checked.function
             )),
             (Shape::ByHand(earlier), Shape::ByHand(hash)) if earlier == hash => {}
             (Shape::ByHand(_), _) | (_, Shape::ByHand(_)) => notices.push(format!(
-                "the JSON of `{name}`, which is written by hand, may have changed: if an older \
-                 caller cannot use it, the version has to change"
+                "the implementation of `Encode` or `Decode` for `{name}` was changed: change the \
+                 version if older callers cannot read the new JSON"
             )),
             (
                 Shape::Record(_) | Shape::Sum(_) | Shape::Alias(_) | Shape::Checked(_),

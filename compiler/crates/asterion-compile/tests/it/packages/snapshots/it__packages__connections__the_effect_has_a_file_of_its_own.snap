@@ -2,14 +2,14 @@
 source: crates/asterion-compile/tests/it/packages/connections.rs
 expression: "[of(\"lib\"), of(\"shop/lib\"), of(\"main\"), of(\"remote\")].join(\"\\n\")"
 ---
-src/lib.ast error[PRG-25] what is made from this effect imports the file of the effect, and `lib.ast` imports what is made: put the effect, its types, and `api` into a file of their own, such as `stock.ast`
+src/lib.ast error[PRG-25] an effect with an `api` cannot be in `lib.ast`: move `Stock`, its types, and `api` to a file of their own, such as `stock.ast`
   at `pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])`
 
-src/shop/lib.ast error[PRG-25] what is made from this effect imports the file of the effect, and `lib.ast` imports what is made: put the effect, its types, and `api` into a file of their own, such as `stock.ast`
+src/shop/lib.ast error[PRG-25] an effect with an `api` cannot be in `lib.ast`: move `Stock`, its types, and `api` to a file of their own, such as `stock.ast`
   at `pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])`
 
-src/main.ast error[PRG-25] what is made from this effect imports the file of the effect, and `main.ast` imports what is made: put the effect, its types, and `api` into a file of their own, such as `stock.ast`
+src/main.ast error[PRG-25] an effect with an `api` cannot be in `main.ast`: move `Stock`, its types, and `api` to a file of their own, such as `stock.ast`
   at `pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])`
 
-src/remote.ast error[PRG-25] what is made from this file uses the module `remote` of the standard library: give the file another name than `remote.ast`
+src/remote.ast error[PRG-25] a file with an `api` cannot be called `remote.ast`, because `asterion api write` imports `remote` of the standard library beside it: rename the file
   at `pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])`

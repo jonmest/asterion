@@ -207,10 +207,13 @@ fn an_added_parameter_breaks_older_callers_unless_it_may_be_missing() {
     let optional = "fn find(query: String, limit: Option[i32]) -> Unit";
     assert_eq!(
         outcomes(("", one), ("", required)),
-        [gets("Refused"), gets("told")]
+        [gets("Refused"), gets("error")]
     );
     // An older service answers as if it was not there, and nobody is told.
-    assert_eq!(outcomes(("", one), ("", optional)), [works(), gets("told")]);
+    assert_eq!(
+        outcomes(("", one), ("", optional)),
+        [works(), gets("error")]
+    );
 }
 
 // [PRG-26]
@@ -611,9 +614,8 @@ fn a_changed_checking_function_asks_a_person_to_look() {
     assert_eq!(
         change.notices,
         [
-            "the function `lib.count` that checks `lib.Count` changed: if it accepts less than \
-          before, a caller or a service that is not updated can send what it refuses, and the \
-          version has to change"
+            "`lib.count`, which checks `lib.Count`, was changed: change the version if it refuses \
+          values that were allowed before"
         ]
     );
     assert!(!change.needs_version());
@@ -637,8 +639,8 @@ fn a_value_that_gets_a_check_asks_a_person_to_look() {
     assert_eq!(
         change.notices,
         [
-            "`lib.Title` is checked by `lib.title`, which the accepted API does not have: if it \
-          refuses what was accepted before, the version has to change"
+            "`lib.title` now checks `lib.Title`: change the version if it refuses values that were \
+          allowed before"
         ]
     );
 }
@@ -733,8 +735,8 @@ fn marking_a_read_breaks_only_newer_callers_and_unmarking_it_older_ones() {
     assert_eq!(
         marked.newer,
         [
-            "a newer caller sends `show` with `GET`, as an operation that only reads, and an older \
-          service takes it only with `POST`: `Refused`"
+            "a newer caller sends `show` with `GET`, but an older service accepts only `POST` for it: \
+          `Refused`"
         ]
     );
     assert!(!marked.needs_version());

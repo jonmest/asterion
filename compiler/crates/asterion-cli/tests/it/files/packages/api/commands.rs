@@ -90,7 +90,7 @@ fn the_file_of_the_example_is_written_letter_for_letter() {
     let checked = asterion(&["api", "check"], &folder);
     assert_eq!(
         (checked.code, checked.out.as_str()),
-        (Some(0), "the APIs are those in `api.lock`\n")
+        (Some(0), "`api.lock` is up to date\n")
     );
 }
 
@@ -124,7 +124,7 @@ fn an_api_is_written_and_compared() {
     assert_eq!(checked.code, Some(1));
     assert_eq!(
         checked.err,
-        "`notes/src/notes_remote.ast` is not there\n`asterion api write` makes them again\n"
+        "`notes/src/notes_remote.ast` is missing\nrun `asterion api write`\n"
     );
     assert_eq!(asterion(&["api", "write"], &folder).code, Some(0));
     assert_eq!(
@@ -139,7 +139,7 @@ fn an_api_is_written_and_compared() {
     assert_eq!(checked.code, Some(1));
     assert_eq!(
         checked.err,
-        "there is no `api.lock` next to `asterion.toml`: `asterion api write` writes it\n"
+        "`api.lock` is missing: run `asterion api write`\n"
     );
 }
 
@@ -151,11 +151,11 @@ fn a_change_that_older_callers_can_use_is_said_and_written() {
     write(&folder, BOTH, "1");
     // First the file, whose difference is an error for every other command too.
     assert_eq!(asterion(&["api", "check"], &folder).code, Some(1));
-    let said = "`notes.Notes` differs from `api.lock`:\n  \
+    let said = "`notes.Notes` was changed:\n  \
                   + call count(of: String) -> i32\n\
-                an older caller can use these changes, so the version can stay\n\
-                a newer caller cannot use these changes while a copy of the service is not updated \
-                yet, so update the service before its callers:\n  \
+                older callers still work, so the version can stay the same\n\
+                update the service before its callers, because a newer caller does not work with an \
+                older service:\n  \
                   - a newer caller can call `count`, which an older service does not have: `Refused`\n";
     let written = asterion(&["api", "write"], &folder);
     assert_eq!(written.code, Some(0), "{}", written.err);
@@ -180,8 +180,8 @@ fn a_parameter_that_an_older_service_does_not_hear_is_named() {
     assert_eq!(written.code, Some(0), "{}", written.err);
     assert!(
         written.out.contains(
-            "update the service before its callers:\n  \
-             - an older service takes no notice of the parameter `year` of `count`, and nobody is told\n"
+            "with an older service:\n  \
+             - an older service ignores the parameter `year` of `count`, and the caller gets no error\n"
         ),
         "{}",
         written.out
@@ -195,12 +195,12 @@ fn a_change_that_older_callers_cannot_use_needs_another_version() {
     assert_eq!(asterion(&["api", "write"], &folder).code, Some(0));
     let accepted = read(&folder, "api.lock");
     write(&folder, STATS, "1");
-    let error = "error: an older caller cannot use these changes of `notes.Notes`, whose version \
+    let error = "error: older callers will fail because `notes.Notes` was changed, but its version \
                  is still \"1\":\n  \
                    - an older caller can call `count`, which the service does not have: \
                  `Refused`\n\
-                 change the version in `api`, so that older callers get `OtherVersion` and load \
-                 again (PRG-26)\n";
+                 change the version in `api`, so that older callers get `OtherVersion` instead \
+                 (PRG-26)\n";
     // The code is written, so that the work can go on, and the API is not.
     let refused = asterion(&["api", "write"], &folder);
     assert_eq!((refused.code, refused.err.as_str()), (Some(1), error));
@@ -210,21 +210,21 @@ fn a_change_that_older_callers_cannot_use_needs_another_version() {
     assert_eq!((checked.code, checked.err.as_str()), (Some(1), error));
     assert_eq!(
         checked.out,
-        "`notes.Notes` differs from `api.lock`:\n  - call count(of: String) -> i32\n"
+        "`notes.Notes` was changed:\n  - call count(of: String) -> i32\n"
     );
     write(&folder, STATS, "2");
     let checked = asterion(&["api", "check"], &folder);
     assert_eq!((checked.code, checked.err.as_str()), (Some(1), ""));
     assert_eq!(
         checked.out,
-        "`notes.Notes` differs from `api.lock`:\n  \
+        "`notes.Notes` was changed:\n  \
            - api notes.Notes at \"/api/notes\" version \"1\"\n  \
            - call count(of: String) -> i32\n  \
            + api notes.Notes at \"/api/notes\" version \"2\"\n\
-         the version changed from \"1\" to \"2\", so an older caller gets `OtherVersion` and \
-         loads again instead of meeting these changes:\n  \
+         the version changed from \"1\" to \"2\", so an older caller gets `OtherVersion`. \
+         Without that, it would fail because of these changes:\n  \
            - an older caller can call `count`, which the service does not have: `Refused`\n\
-         `asterion api write` writes them to `api.lock`\n"
+         run `asterion api write` to update `api.lock`\n"
     );
     assert_eq!(asterion(&["api", "write"], &folder).code, Some(0));
     assert_eq!(asterion(&["api", "check"], &folder).code, Some(0));
@@ -247,8 +247,8 @@ fn a_package_that_does_not_compile_gets_its_file_and_shows_why() {
     assert!(written.err.contains("error[TYP-15]"), "{}", written.err);
     assert!(
         written.err.ends_with(
-            "`api.lock` is not written because of these errors: run `asterion api write` again without \
-             them\n"
+            "`api.lock` was not written because of these errors: correct them, and run \
+             `asterion api write` again\n"
         ),
         "{}",
         written.err
@@ -267,8 +267,8 @@ fn a_file_of_a_person_stays_and_one_without_an_effect_goes() {
         (refused.code, refused.err.as_str()),
         (
             Some(1),
-            "`notes/src/notes_remote.ast` would be made from an effect, but a person wrote it: give it \
-             another name\n"
+            "`asterion api write` needs the name `notes/src/notes_remote.ast` for its own file, but this \
+             file was written by hand: rename it\n"
         )
     );
     assert_eq!(read(&folder, "src/notes_remote.ast"), own);
@@ -295,7 +295,7 @@ fn there_is_nothing_to_write_without_an_api() {
             ("src/lib.ast", "pub fn one() -> i32 { 1 }\n"),
         ],
     );
-    let nothing = "no file of the package has a `let api: Api` beside an effect\n";
+    let nothing = "this package has no API: no file has an effect and `let api: Api`\n";
     let written = asterion(&["api", "write"], &folder);
     assert_eq!((written.code, written.err.as_str()), (Some(1), nothing));
     let checked = asterion(&["api", "check"], &folder);
@@ -317,8 +317,8 @@ fn an_api_lock_that_cannot_be_read_is_an_error() {
     assert_eq!(checked.code, Some(1));
     assert_eq!(
         checked.err,
-        "`api.lock` cannot be read: line 2 does not have the form of the description. Remove it, \
-         and `asterion api write` writes it anew\n"
+        "`api.lock` cannot be read: line 2 does not have the form of the description. Delete it, \
+         and run `asterion api write`\n"
     );
 }
 
@@ -333,14 +333,14 @@ fn an_old_file_stops_every_command_and_a_change_without_a_version_warns() {
         assert_eq!(stopped.code, Some(1), "{command}");
         assert!(
             stopped.err.contains(
-                "`notes_remote.ast` does not fit `notes.ast` any more: it still has `count`"
+                "`notes_remote.ast` is out of date: it still has `count`, which `notes.ast` no longer has"
             ) && stopped.err.contains("help: run `asterion api write`"),
             "{}",
             stopped.err
         );
     }
     assert_eq!(asterion(&["api", "write"], &folder).code, Some(1));
-    let warning = "warning: an older caller cannot use a change of `notes.Notes`, whose version is \
+    let warning = "warning: older callers will fail because `notes.Notes` was changed, but its version is \
                    still \"1\" (PRG-27): an older caller can call `count`, which the service \
                    does not have: `Refused`\n";
     let tested = asterion(&["test"], &folder);

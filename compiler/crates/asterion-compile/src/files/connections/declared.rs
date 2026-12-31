@@ -1,11 +1,11 @@
 //! What an effect and its `api` say, as the code of their file has it.
 
 use asterion_span::TextRange;
-use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode, SourceFile};
+use asterion_syntax::{SyntaxNode, SyntaxToken};
 
 use crate::files;
-use crate::files::connections::problem::{Kind, Problem, Why};
+use crate::files::connections::problem::{Kind, Problem, Unsent, Why};
 
 /// The names of the modules that the made file uses.
 const USED: [&str; 3] = ["async", "http", "remote"];
@@ -22,6 +22,8 @@ pub(crate) struct Operation {
     pub(crate) name: String,
     pub(crate) parameters: Vec<String>,
     pub(crate) answer: Answer,
+    /// The type of its result, as it is written.
+    pub(crate) result: String,
 }
 
 /// What an operation gives besides that a call can fail.
@@ -180,12 +182,13 @@ impl Reader {
         let (effect, name) = effect;
         if ["lib", "main"].contains(&last) {
             let (file, own) = (format!("{last}.ast"), file_name(&name));
-            self.problem(value, Kind::Imported { file, own });
+            let effect = name.clone();
+            self.problem(value, Kind::Imported { effect, file, own });
         } else if USED.contains(&last) {
             self.problem(value, Kind::Name(last.to_owned()));
         }
         if let Some(generics) = effect.generics() {
-            self.problem(&generics, Kind::Generic(name.clone()));
+            self.problem(&generics, generic(&name, &generics));
         }
         let operations = effect.members().into_iter();
         let operations = operations.flat_map(|members| members.functions());
@@ -222,14 +225,15 @@ impl Reader {
     fn operation(&mut self, operation: &ast::Fn) -> Option<Operation> {
         let name = operation.name()?.text().to_owned();
         if let Some(generics) = operation.generics() {
-            self.problem(&generics, Kind::Generic(name.clone()));
+            self.problem(&generics, generic(&name, &generics));
         }
         let parameters = operation.params().into_iter();
         let parameters = parameters.flat_map(|parameters| parameters.params());
         let parameters = parameters.filter_map(|parameter| self.parameter(&parameter));
         let parameters = parameters.collect();
         let result = operation.return_type();
-        self.effects(operation, &name, result.as_ref());
+        let given = result.as_ref().map_or_else(|| "Unit".to_owned(), code);
+        self.effects(operation, &name, &given);
         let answer = match named(result.as_ref()).as_ref().map(SyntaxToken::text) {
             Some("Result") => Answer::Result,
             Some("Feed") => Answer::Feed,
@@ -238,35 +242,43 @@ impl Reader {
         let is_inside = answer != Answer::Feed && result.as_ref().is_some_and(has_feed);
         if let Some(result) = result.filter(|_| is_inside) {
             let name = name.clone();
-            let why = Why::FeedInside;
+            let why = Why::FeedInside {
+                result: code(&result),
+                feed: feed_in(result.syntax()).unwrap_or_default(),
+            };
             self.problem(&result, Kind::Operation { name, why });
         }
         Some(Operation {
             name,
             parameters,
             answer,
+            result: given,
         })
     }
 
     fn parameter(&mut self, parameter: &ast::Param) -> Option<String> {
         let name = parameter.name()?.text().to_owned();
         let ty = parameter.annotation()?;
-        let what = match &ty {
-            ast::Type::ModeType(_) => Some("it is only lent for the call"),
-            ast::Type::FnType(_) => Some("it is a function"),
-            _ if has_feed(&ty) => Some("a service cannot read a feed of its caller"),
+        let why = match &ty {
+            ast::Type::ModeType(ty) => {
+                let mode = asterion_syntax::descendant_tokens(ty.syntax()).next();
+                Some(Unsent::Mode(
+                    mode.map_or_else(String::new, |mode| mode.text().to_owned()),
+                ))
+            }
+            ast::Type::FnType(_) => Some(Unsent::Function),
+            _ if has_feed(&ty) => Some(Unsent::Feed),
             ast::Type::PathType(_) | ast::Type::TupleType(_) => None,
         };
-        if let Some(what) = what {
+        if let Some(why) = why {
             let name = name.clone();
-            self.problem(parameter, Kind::Parameter { name, what });
+            self.problem(parameter, Kind::Parameter { name, why });
         }
         Some(name)
     }
 
     /// Looks for `Fail[CallProblem]` after `does`, and for nothing else.
-    fn effects(&mut self, operation: &ast::Fn, name: &str, result: Option<&ast::Type>) {
-        let given = result.map_or_else(|| "Unit".to_owned(), code);
+    fn effects(&mut self, operation: &ast::Fn, name: &str, given: &str) {
         let row = operation.effects();
         let effects = row.iter().flat_map(ast::Row::effects);
         let mut can_fail = false;
@@ -283,7 +295,7 @@ impl Reader {
             let why = match failure.filter(|_| is_fail) {
                 Some(failure) => Why::OtherFailure {
                     failure: code(&failure),
-                    result: given.clone(),
+                    result: given.to_owned(),
                 },
                 None => Why::OtherEffect(code(&effect)),
             };
@@ -292,10 +304,28 @@ impl Reader {
         }
         if !can_fail && !is_told {
             let name = name.to_owned();
-            let why = Why::CannotFail { result: given };
+            let why = Why::CannotFail {
+                result: given.to_owned(),
+            };
             self.problem(operation, Kind::Operation { name, why });
         }
     }
+}
+
+/// That `name` has the type parameters `generics`.
+fn generic(name: &str, generics: &ast::GenericParams) -> Kind {
+    let names = generics.params().filter_map(|parameter| parameter.name());
+    Kind::Generic {
+        name: name.to_owned(),
+        parameters: names.map(|name| name.text().to_owned()).collect(),
+    }
+}
+
+/// The first `Feed` inside of a type, as it is written.
+fn feed_in(ty: &SyntaxNode) -> Option<String> {
+    let mut types = ty.descendants().filter_map(ast::Type::cast);
+    let feed = types.find(|ty| named(Some(ty)).is_some_and(|name| name.text() == "Feed"))?;
+    Some(code(&feed))
 }
 
 /// The name of an effect as that of a file: `OrderBook` as `order_book`.

@@ -22,11 +22,18 @@ pub(crate) enum Kind {
     /// The file has several effects, with their names.
     Effects(Vec<String>),
     /// The effect is in the file that passes on the names of the others, or in that of `main`.
-    Imported { file: String, own: String },
+    Imported {
+        effect: String,
+        file: String,
+        own: String,
+    },
     /// The file is called like a module that the made one needs.
     Name(String),
     /// The effect or an operation has type parameters.
-    Generic(String),
+    Generic {
+        name: String,
+        parameters: Vec<String>,
+    },
     /// `reads` names something that is no operation of the effect.
     UnknownRead {
         name: String,
@@ -36,7 +43,7 @@ pub(crate) enum Kind {
     /// An operation that no other program can answer.
     Operation { name: String, why: Why },
     /// A parameter that cannot be sent.
-    Parameter { name: String, what: &'static str },
+    Parameter { name: String, why: Unsent },
 }
 
 /// What keeps an operation from being answered by another program.
@@ -49,7 +56,16 @@ pub(crate) enum Why {
     /// It has an effect that no other program can use.
     OtherEffect(String),
     /// It gives a feed with something around it.
-    FeedInside,
+    FeedInside { result: String, feed: String },
+}
+
+/// What keeps a parameter from being sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Unsent {
+    /// It has a mode, such as `local`.
+    Mode(String),
+    Function,
+    Feed,
 }
 
 impl Problem {
@@ -66,34 +82,33 @@ impl Display for Kind {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::OtherForm => f.write_str(
-                "the path and the version are read without running the program: write \
-                 `let api: Api = remote.api(\"/api/notes\", version: \"1\")`, with texts and names \
-                 of operations that stand there",
+                "`asterion api write` reads the path, the version, and `reads` from the code without running it, \
+                 so write them as text: `let api: Api = remote.api(\"/api/notes\", version: \"1\")`",
             ),
             Self::NoEffect => f.write_str(
-                "`api` says where an effect is answered, and there is none in this file: put both \
-                 into one file",
+                "this file has an `api` but no effect: move `api` to the file with the effect",
             ),
             Self::Effects(names) => write!(
                 f,
-                "`api` can belong to {}: give each effect a file of its own",
-                list(names, "or to")
+                "this file has the effects {}, but an `api` is for one effect: move the others to \
+                 another file",
+                list(names)
             ),
-            Self::Imported { file, own } => write!(
+            Self::Imported { effect, file, own } => write!(
                 f,
-                "what is made from this effect imports the file of the effect, and `{file}` imports what \
-                 is made: put the effect, its types, and `api` into a file of their own, such as \
-                 `{own}.ast`"
+                "an effect with an `api` cannot be in `{file}`: move `{effect}`, its types, and `api` to \
+                 a file of their own, such as `{own}.ast`"
             ),
             Self::Name(name) => write!(
                 f,
-                "what is made from this file uses the module `{name}` of the standard library: give \
-                 the file another name than `{name}.ast`"
+                "a file with an `api` cannot be called `{name}.ast`, because `asterion api write` imports \
+                 `{name}` of the standard library beside it: rename the file"
             ),
-            Self::Generic(name) => write!(
+            Self::Generic { name, parameters } => write!(
                 f,
-                "`{name}` has type parameters, and the other program has to know the types: write \
-                 them out"
+                "`{name}` has type parameters ({}), but the other program needs to know the types: \
+                 replace them with types such as `String`",
+                list(parameters)
             ),
             Self::UnknownRead {
                 name,
@@ -102,15 +117,25 @@ impl Display for Kind {
             } => write!(
                 f,
                 "`{effect}` has no operation `{name}`: it has {}",
-                list(operations, "and")
+                list(operations)
             ),
             Self::Operation { name, why } => why.write(name, f),
-            Self::Parameter { name, what } => {
-                write!(
+            Self::Parameter { name, why } => match why {
+                Unsent::Mode(mode) => write!(
                     f,
-                    "`{name}` cannot be sent to another program, because {what}"
-                )
-            }
+                    "`{name}` is `{mode}`, but a value that is sent to another program is copied: remove \
+                     `{mode}`"
+                ),
+                Unsent::Function => write!(
+                    f,
+                    "`{name}` is a function, which cannot be sent to another program: send the data \
+                     that it needs"
+                ),
+                Unsent::Feed => write!(
+                    f,
+                    "`{name}` is a `Feed`, but only a result can be one: send an `Array`"
+                ),
+            },
         }
     }
 }
@@ -126,29 +151,29 @@ impl Why {
             ),
             Self::OtherFailure { failure, result } => write!(
                 f,
-                "a call of `{name}` fails only when it does not get through, and what the service says \
-                 is its result: write `-> Result[{result}, {failure}] does Fail[CallProblem]`"
+                "a call of another program can only fail with `CallProblem`, so return the `{failure}`: \
+                 write `-> Result[{result}, {failure}] does Fail[CallProblem]`"
             ),
             Self::OtherEffect(effect) => write!(
                 f,
-                "`{name}` is answered by another program, which cannot use `{effect}` of this one: \
-                 leave out `{effect}`"
+                "`{name}` runs in another program, which cannot use `{effect}` of this program: remove \
+                 `{effect}`"
             ),
-            Self::FeedInside => write!(
+            Self::FeedInside { result, feed } => write!(
                 f,
-                "`{name}` gives a feed inside of something else: a feed is the whole result, and what \
-                 goes wrong before its first value is a `CallProblem`"
+                "`{name}` returns `{result}`, but a `Feed` must be the whole result: write `-> {feed} \
+                 does Fail[CallProblem]`"
             ),
         }
     }
 }
 
 /// Names in a sentence, such as `` `left` and `take` ``.
-fn list(names: &[String], last: &str) -> String {
+fn list(names: &[String]) -> String {
     let quoted: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
     match quoted.split_last() {
         None => "none".to_owned(),
         Some((only, [])) => only.clone(),
-        Some((end, before)) => format!("{} {last} {end}", before.join(", ")),
+        Some((end, before)) => format!("{} and {end}", before.join(", ")),
     }
 }

@@ -73,7 +73,7 @@ pub(crate) fn differences(path: &Path, err: &mut impl Write) -> io::Result<Optio
         {
             writeln!(
                 err,
-                "`{}` would be made from an effect, but a person wrote it: give it another name",
+                "`asterion api write` needs the name `{}` for its own file, but this file was written by hand: rename it",
                 file.display()
             )?;
             return Ok(None);
@@ -120,16 +120,16 @@ impl Differences {
     pub(crate) fn say(&self, err: &mut impl Write) -> io::Result<bool> {
         for change in &self.different {
             let why = if disk::exists(&change.file)? {
-                "is not what its effect says"
+                "is out of date"
             } else {
-                "is not there"
+                "is missing"
             };
             writeln!(err, "`{}` {why}", change.file.display())?;
         }
         for file in &self.left {
             writeln!(
                 err,
-                "`{}` belongs to an effect that is gone",
+                "`{}` is no longer needed, because its effect or `api` was removed",
                 file.display()
             )?;
         }

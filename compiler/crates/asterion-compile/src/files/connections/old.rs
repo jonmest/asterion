@@ -9,6 +9,7 @@ use asterion_syntax::ast::{AstNode, SourceFile};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::files::File;
+use crate::files::connections::declared::Declared;
 use crate::files::connections::made::{self, MADE};
 
 /// Whether `asterion api write` made a file. Another one belongs to whoever wrote it.
@@ -30,11 +31,19 @@ pub(crate) fn report(file: &File, from: Option<&File>) -> Option<Report> {
     };
     let made = from.and_then(|from| Some((from, made::made(&from.module, from.syntax())?)));
     let Some((from, made)) = made else {
-        let message = format!(
-            "`{shown}` was made for an effect with `let api: Api`, which is not there any more"
-        );
+        let source = format!("{}.ast", shown.strip_suffix("_remote.ast").unwrap_or(shown));
+        let why = if from.is_none() {
+            "does not exist any more"
+        } else {
+            "no longer has an effect with `let api: Api`"
+        };
+        let message = format!("`{shown}` is no longer needed, because `{source}` {why}");
         let report = Report::new(SpecRule::PRG_27, place(file), message);
-        return Some(report.hint(write_it()));
+        let message = "run `asterion api write`, which removes the file".to_owned();
+        return Some(report.hint(Hint {
+            message,
+            edits: Vec::new(),
+        }));
     };
     let connection = match made {
         Ok(connection) => connection,
@@ -49,11 +58,21 @@ pub(crate) fn report(file: &File, from: Option<&File>) -> Option<Report> {
     if tokens(&parsed) == tokens(written) {
         return None;
     }
-    let why = difference(&calls(written), &calls(&parsed));
-    let message = format!(
-        "`{shown}` does not fit `{}` any more: {why}",
-        name_of(&from.shown)
-    );
+    let source = name_of(&from.shown);
+    let message = match difference(&calls(written), &calls(&parsed)) {
+        Some(difference) => {
+            let why = Told {
+                difference,
+                source,
+                declared: Declared::read(&from.module, from.syntax())?.ok()?,
+            };
+            format!("`{shown}` is out of date: {why}")
+        }
+        None => format!(
+            "`{shown}` is out of date or was changed by hand: it is not what `asterion api write` \
+             writes for `{source}`"
+        ),
+    };
     Some(Report::new(SpecRule::PRG_27, place(file), message).hint(write_it()))
 }
 
@@ -156,17 +175,27 @@ enum Difference {
         operation: String,
         parameter: String,
     },
-    /// The result is another kind of thing.
-    Result(String),
-    /// The calls are the same, and something else is not.
-    Other,
+    /// The result is another kind of thing. The file expects what `sent` says.
+    Result {
+        operation: String,
+        sent: String,
+    },
 }
 
-fn difference(before: &[Call], now: &[Call]) -> Difference {
+/// A difference in words.
+struct Told<'file> {
+    difference: Difference,
+    /// The name of the file with the effect.
+    source: &'file str,
+    declared: Declared,
+}
+
+/// What is different first. `None` if the calls are the same, and something else is not.
+fn difference(before: &[Call], now: &[Call]) -> Option<Difference> {
     for call in now {
         let operation = call.operation.clone();
         let Some(old) = before.iter().find(|old| old.operation == operation) else {
-            return Difference::New(operation);
+            return Some(Difference::New(operation));
         };
         let missing = |from: &Call, other: &Call| {
             let mut arguments = other.arguments.iter();
@@ -176,70 +205,83 @@ fn difference(before: &[Call], now: &[Call]) -> Difference {
         };
         match (missing(old, call), missing(call, old)) {
             (Some(now), Some(sent)) => {
-                return Difference::Renamed {
+                return Some(Difference::Renamed {
                     operation,
                     now,
                     sent,
-                };
+                });
             }
             (Some(parameter), None) => {
-                return Difference::Added {
+                return Some(Difference::Added {
                     operation,
                     parameter,
-                };
+                });
             }
             (None, Some(parameter)) => {
-                return Difference::Removed {
+                return Some(Difference::Removed {
                     operation,
                     parameter,
-                };
+                });
             }
             (None, None) => {}
         }
         if old.sent != call.sent {
-            return Difference::Result(operation);
+            let sent = old.sent.clone();
+            return Some(Difference::Result { operation, sent });
         }
     }
     let gone = before.iter().find(|old| {
         let mut now = now.iter();
         !now.any(|call| call.operation == old.operation)
     });
-    gone.map_or(Difference::Other, |old| {
-        Difference::Gone(old.operation.clone())
-    })
+    gone.map(|old| Difference::Gone(old.operation.clone()))
 }
 
-impl Display for Difference {
+impl Display for Told<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::New(operation) => write!(f, "`{operation}` is new, and nothing sends it"),
-            Self::Gone(operation) => write!(f, "it still has `{operation}`"),
-            Self::Renamed {
+        let source = self.source;
+        match &self.difference {
+            Difference::New(operation) => write!(f, "it has no `{operation}` yet"),
+            Difference::Gone(operation) => write!(
+                f,
+                "it still has `{operation}`, which `{source}` no longer has"
+            ),
+            Difference::Renamed {
                 operation,
                 now,
                 sent,
             } => write!(
                 f,
-                "`{operation}` has the parameter `{now}`, and the file sends `{sent}`"
+                "`{operation}` now has the parameter `{now}`, but the file still sends `{sent}`"
             ),
-            Self::Added {
+            Difference::Added {
                 operation,
                 parameter,
             } => write!(
                 f,
-                "`{operation}` has the parameter `{parameter}`, and the file does not send it"
+                "`{operation}` now has the parameter `{parameter}`, but the file does not send it yet"
             ),
-            Self::Removed {
+            Difference::Removed {
                 operation,
                 parameter,
             } => write!(
                 f,
-                "the file sends `{parameter}`, and `{operation}` has no such parameter"
+                "`{operation}` no longer has the parameter `{parameter}`, but the file still sends it"
             ),
-            Self::Result(operation) => {
-                write!(f, "`{operation}` gives another kind of result")
+            Difference::Result { operation, sent } => {
+                let mut operations = self.declared.operations.iter();
+                let now = operations.find(|other| other.name == *operation);
+                let now = now.map_or("another type", |now| &now.result);
+                let before = match sent.as_str() {
+                    "send_result" => "a `Result`",
+                    "send_feed" => "a `Feed`",
+                    _ => "a value that is no `Result` or `Feed`",
+                };
+                write!(
+                    f,
+                    "`{operation}` now returns `{now}`, but the file still expects {before}"
+                )
             }
-            Self::Other => f.write_str("it is not what `asterion api write` makes of it now"),
         }
     }
 }

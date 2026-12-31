@@ -4,7 +4,7 @@
 use std::fmt::Write;
 use std::ops::Range;
 
-use asterion_compile::{Compilation, Origin, Package, Source};
+use asterion_compile::{Compilation, Dependency, Origin, Package, Source, Used};
 use asterion_diag::{Diagnostic, Location};
 use insta::assert_snapshot;
 
@@ -155,7 +155,7 @@ fn checked(stock: &str, made: &str) -> String {
 
 // [PRG-27]
 #[test]
-fn a_file_that_does_not_fit_its_effect_any_more_is_one_error() {
+fn a_file_that_is_out_of_date_is_one_error() {
     let number = TAKE.replace("count: u32", "number: i64");
     let more = TAKE.replace("count: u32", "count: u32, discount: u32");
     let less = TAKE.replace(", count: u32", "");
@@ -188,7 +188,7 @@ fn a_file_is_compared_by_what_it_says_and_not_by_its_lines() {
         assert_ne!(text, made);
         let found = checked(&stock, &text);
         assert!(
-            found.contains("is not what `asterion api write` makes"),
+            found.contains("is not what `asterion api write` writes"),
             "{found}"
         );
     }
@@ -204,7 +204,33 @@ fn a_file_whose_effect_is_gone_or_wrong_says_so() {
     let made = made(&text);
     let gone = checked("pub(pkg) fn nothing() -> i32 { 1 }\n", &made);
     let wrong = checked(&text.replace(" does Fail[CallProblem]", ""), &made);
-    assert_snapshot!([gone, wrong].join("\n"));
+    let removed = all(&program::compile_packages(vec![package(&[(
+        "stock_remote",
+        &made,
+    )])]));
+    assert_snapshot!([gone, removed, wrong].join("\n"));
+}
+
+// [PRG-20], [PRG-27]
+#[test]
+fn a_type_that_cannot_be_sent_is_reported_at_the_effect_and_not_in_the_file() {
+    let operation = "fn keep(note: Note) -> Note does Fail[CallProblem]";
+    let text = format!(
+        "{}\ntype Note = {{ id: u32 }}\n",
+        stock(&effect(&[LEFT, operation]))
+    );
+    let found = checked(
+        &text.replace("type Note", "pub(pkg) type Note"),
+        &made(&text),
+    );
+    assert_eq!(found.matches("error[").count(), 1, "{found}");
+    assert!(
+        found.starts_with(
+            "src/stock.ast error[PRG-20] `Note` cannot be sent in a call of `Stock`: it does not \
+             implement `Encode` and `Decode`"
+        ),
+        "{found}"
+    );
 }
 
 // [PRG-27]
@@ -233,6 +259,56 @@ fn an_import_of_a_file_that_was_not_made_yet_says_how_it_is_made() {
         all(&found),
         "src/lib.ast error[MOD-08] there is no module `stock_remote`\n  \
          at `pub import stock_remote (answer, at)`\n  \
-         help: run `asterion api write`, which makes it from `stock.ast`\n"
+         help: run `asterion api write`, which writes it from `stock.ast`\n"
+    );
+}
+
+/// The problems of a program that uses the package of `stock`, which came from elsewhere, with the file that is made for it.
+fn used_by(main: &str) -> String {
+    let text = stock(&effect(&[LEFT, TAKE]));
+    let made = made(&text);
+    let index = "pub import stock (Stock)\npub import stock_remote (answer, at)\n";
+    let mut api = package(&[("lib", index), ("stock", &text), ("stock_remote", &made)]);
+    api.is_fetched = true;
+    let mut program = package(&[("main", main)]);
+    program.name = Some("shop".to_owned());
+    program.dependencies = vec![Dependency {
+        name: "stock_api".to_owned(),
+        package: 1,
+        used: Used::Everywhere,
+    }];
+    all(&program::compile_packages(vec![program, api]))
+}
+
+// [TYP-65], [PRG-20]
+#[test]
+fn what_comes_through_the_file_of_another_package_is_from_outside() {
+    let service = "import std/net/http (Route)\nimport std/observe/log\n\nimport stock_api (Stock)\n\n\
+                   fn shelf[T, E](body: fn() -> T does (Stock, E)) -> T does E {\n  \
+                     handle body() {\n    \
+                       Stock.left(item) => resume(Ok(if item == \"\" { 0 } else { 100 }))\n    \
+                       Stock.take(_, count) => resume(Ok(Ok(100u32 / count)))\n  \
+                     }\n\
+                   }\n\n\
+                   fn main() {\n  \
+                     with log.to_standard_error\n  \
+                     with shelf\n  \
+                     http.serve(\"127.0.0.1:8080\", [Route.all(stock_api.answer)])?\n\
+                   }\n";
+    let caller = "import stock_api (Stock)\n\n\
+                  fn main() {\n  \
+                    with stock_api.at(\"http://127.0.0.1:8080\")\n  \
+                    print_line(\"${100u32 / Stock.left(\"tea\")?}\")\n\
+                  }\n";
+    let found = used_by(service);
+    assert_eq!(
+        found,
+        "src/main.ast warning[TYP-65] a request can cause a panic here\n  at `100u32 / count`\n"
+    );
+    let found = used_by(caller);
+    assert_eq!(
+        found,
+        "src/main.ast warning[TYP-65] the answer of another server can stop the program here\n  \
+             at `100u32 / Stock.left(\"tea\")?`\n"
     );
 }
