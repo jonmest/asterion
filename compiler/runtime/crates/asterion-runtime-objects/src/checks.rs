@@ -1,6 +1,7 @@
 //! What `ASTERION_CHECK_OBJECTS` asks for, and how many objects there are while it is set.
 
 use std::env;
+use std::ffi::CStr;
 use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering};
 
 /// How many objects are alive: made, and not freed or made static. Only counted while objects are
@@ -58,6 +59,15 @@ pub(crate) fn checking() -> Checking {
             read
         }
     }
+}
+
+/// Whether `ASTERION_CHECK_OBJECTS` asks for a check, for the allocator: it cannot make a `String` for that.
+pub(crate) fn is_asked_for() -> bool {
+    // SAFETY: the name ends with a zero byte. What is found stays as it is while it is read: nothing in a program changes
+    // its environment.
+    let value = unsafe { libc::getenv(c"ASTERION_CHECK_OBJECTS".as_ptr()) };
+    // SAFETY: a variable that is found is a text that ends with a zero byte.
+    !value.is_null() && unsafe { CStr::from_ptr(value) } != c"0"
 }
 
 fn set_checking(checking: Checking) {

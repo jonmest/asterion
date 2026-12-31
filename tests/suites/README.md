@@ -62,7 +62,7 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 ## Comparing with another program
 `compare.py` makes values by chance with a seed, and shows the smallest ones that our library and PyYAML, `tomllib`, or `csv` of Python see differently: `python3 tests/suites/compare.py yaml 2000 1`, after the tests of the suite ran once. `compare.py store` wrote `yaml/python.json`, which the tests read, so that they need no Python.
 
-`just chance` runs the programs in `chance/`, which need more time than a test has, with a seed. Each prints what differs, and fails then. They run every night with another seed:
+`just chance` runs the programs in `chance/`, which need more time than a test has, with a seed. Each prints what differs, and fails then. `races.py` and `mutants.py` run programs that can ask for any amount of memory, so `memory.py` lets each of the two and all that it starts use 8 GiB together. It limits memory and not addresses, as the allocator of a native program reserves 64 GiB of those. They run every night with another seed:
 
 | Program | What it compares |
 |---|---|

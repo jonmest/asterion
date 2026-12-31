@@ -98,16 +98,13 @@ fn shared(program: &Program, lowered: &LoweredAll, problem: &SharedArguments) ->
     {
         report = report.label(place, label);
     }
-    if problem.under == problem.at {
-        return Some(report.note(
-            "write a closure that calls it, as in `fn() f(work)`, with the function that it should \
-             run",
-        ));
-    }
-    Some(report.note(
+    let advice = if problem.under == problem.at {
+        "write a closure that calls it, as in `fn() f(work)`, with the function that it should run"
+    } else {
         "use the variable in only one of them, and read it after the call, when the tasks have \
-         ended; to change it in several places, write an effect with an operation for that",
-    ))
+         ended; to change it in several places, write an effect with an operation for that"
+    };
+    Some(report.note(advice))
 }
 
 fn report(program: &Program, lowered: &LoweredAll, problem: &Unreachable) -> Option<Report> {
