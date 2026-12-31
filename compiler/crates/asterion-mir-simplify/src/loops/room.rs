@@ -11,6 +11,7 @@
 use std::mem;
 
 use asterion_abi::{NumberType, RuntimeFunction};
+use asterion_mir::Unfit;
 use asterion_mir::{
     Block, Class, Function, Holds, LabelId, Local, LocalId, Operator, Statement, Value,
 };
@@ -141,7 +142,7 @@ impl Giver<'_> {
             number: NumberType::U64,
             left,
             right: step,
-            place: None,
+            unfit: Unfit::Panics(None),
         };
         let divides = vec![
             Statement::Let(others, others_fit),

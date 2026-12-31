@@ -25,13 +25,13 @@ impl Translator<'_, '_> {
                 number,
                 left,
                 right,
-                place,
-            } => self.arithmetic(*operator, *number, Operands::of(*left, *right), *place),
+                unfit,
+            } => self.arithmetic(*operator, *number, Operands::of(*left, *right), *unfit),
             MirValue::Negate {
                 number,
                 operand,
-                place,
-            } => self.negate(*number, *operand, *place),
+                unfit,
+            } => self.negate(*number, *operand, *unfit),
             MirValue::Compare {
                 operator,
                 compared,

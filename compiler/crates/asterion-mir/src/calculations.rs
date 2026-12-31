@@ -2,14 +2,21 @@
 
 use crate::print;
 use crate::tree::LocalId;
-use crate::values::{BitOperator, Compared, Comparison, FloatOperator, Operator, Value};
+use crate::values::{BitOperator, Compared, Comparison, FloatOperator, Operator, Unfit, Value};
 
 /// Arithmetic, comparisons, and the other operations on numbers.
 pub(crate) fn calculation(value: &Value) -> String {
     match value {
         Value::Negate {
-            number, operand, ..
-        } => format!("negate {} {}", number.name(), print::local(*operand)),
+            number,
+            operand,
+            unfit,
+        } => format!(
+            "{}negate {} {}",
+            quietly(*unfit),
+            number.name(),
+            print::local(*operand)
+        ),
         Value::Float {
             operator,
             number,
@@ -58,8 +65,11 @@ fn pair(value: &Value) -> String {
             number,
             left,
             right,
-            ..
-        } => two(operator_name(*operator), number.name(), *left, *right),
+            unfit,
+        } => {
+            let name = format!("{}{}", quietly(*unfit), operator_name(*operator));
+            two(&name, number.name(), *left, *right)
+        }
         Value::Wrapping {
             operator,
             number,
@@ -104,6 +114,13 @@ fn pair(value: &Value) -> String {
         | Value::Element(..)
         | Value::Types(_)
         | Value::Token(_) => String::new(),
+    }
+}
+
+fn quietly(unfit: Unfit) -> &'static str {
+    match unfit {
+        Unfit::Panics(_) => "",
+        Unfit::Stops => "quietly ",
     }
 }
 

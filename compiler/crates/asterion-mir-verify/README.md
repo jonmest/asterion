@@ -17,7 +17,7 @@ functions, and the mistakes have the order of the program. The parts:
   something that exists, a local gets its value from `Let` or `Declare` at most once, and labels
   are unique and around the `Break` and `Continue` that name them. Once the counts are added to a
   program that calls `catch_panic`, every value that gives a stop signal is checked by a
-  `Stopped`.
+  `Stopped`. A calculation that says nothing if its result does not fit always is.
 - `src/walk.rs`, `src/changes.rs`, and `src/owners.rs`: the checks along the ways through a
   function. The walk keeps what each local holds on all ways that reach a statement, meets the ways
   at `if`, `switch`, labeled blocks, and the start of each round of a loop, and walks a loop again

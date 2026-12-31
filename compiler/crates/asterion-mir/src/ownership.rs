@@ -3,7 +3,7 @@
 use asterion_abi::{First, PlaceStep, Returns, Runs, RuntimeFunction};
 
 use crate::tree::LocalId;
-use crate::values::{BitOperator, Value};
+use crate::values::{BitOperator, Unfit, Value};
 
 /// The operands that a value takes over.
 #[must_use]
@@ -169,6 +169,22 @@ pub fn gives_signal(value: &Value) -> bool {
         | Value::Types(_)
         | Value::Token(_) => false,
     }
+}
+
+/// Whether a value is a calculation that says nothing if its result does not fit, and only gives a stop signal, whose
+/// value is no object.
+#[must_use]
+pub fn stops_quietly(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Arithmetic {
+            unfit: Unfit::Stops,
+            ..
+        } | Value::Negate {
+            unfit: Unfit::Stops,
+            ..
+        }
+    ) && gives_signal(value)
 }
 
 /// The local that a value is read from: a part of its object, or the object itself. The value needs no count for as long
