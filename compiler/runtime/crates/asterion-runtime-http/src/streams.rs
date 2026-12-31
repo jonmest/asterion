@@ -34,12 +34,21 @@ enum Body {
     Connection(Came),
 }
 
+/// Whether a body has ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum End {
+    NotYet,
+    Ended,
+    /// And the program knows it.
+    Told,
+}
+
 /// A body that is read.
 struct Reading {
     body: Body,
     /// What came and was not read yet.
     buffered: Bytes,
-    ended: bool,
+    end: End,
     /// How many bytes came, and how long the program waited for them.
     came: usize,
     waited: Duration,
@@ -95,7 +104,7 @@ impl Drop for Open {
     fn drop(&mut self) {
         let reading = self.reading.get_mut();
         let is_cut = match &reading.body {
-            Body::Answer(body) => !reading.ended && !body.is_whole(),
+            Body::Answer(body) => reading.end == End::NotYet && !body.is_whole(),
             // The writer of a connection closes it.
             Body::Request(_) | Body::Connection(_) => false,
         };
@@ -153,7 +162,7 @@ fn insert(number: u64, about: About, body: Body, of: Of) {
     let reading = Reading {
         body,
         buffered: Bytes::new(),
-        ended: false,
+        end: End::NotYet,
         came: 0,
         waited: Duration::ZERO,
     };
@@ -167,7 +176,13 @@ fn insert(number: u64, about: About, body: Body, of: Of) {
 }
 
 /// The message of the panic for the use of a stream that was closed.
-const CLOSED: &str = "the stream was closed";
+const CLOSED: &str =
+    "this body was closed: it comes only once, so keep in an array what is needed twice";
+
+/// Why the body of a request cannot be read again after its end. A second loop would find nothing without a word
+/// otherwise. It is a failure and no panic, because a server that throws away the rest of a body asks as well.
+const READ: &str = "the body of this request was read to its end: it comes only once, so keep in an array what is \
+                    needed twice";
 
 /// `Http.download(incoming, count)`, or the same for the body of a request of a server: the next bytes, at most
 /// `count`, and none at the end.
@@ -195,7 +210,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
                 if let (Err(HttpProblem::TimedOut), Some(leaving)) = (&read, leaving) {
                     leaving.is_late();
                 }
-                if reading.ended
+                if reading.end != End::NotYet
                     && let Some(leaving) = leaving
                 {
                     if read.is_ok() {
@@ -225,13 +240,16 @@ async fn of_request(
     of: &OfRequest,
     number: u64,
 ) -> Result<Bytes, HttpProblem> {
+    if reading.end == End::Told && reading.came > 0 {
+        return Err(HttpProblem::Other(READ.to_owned()));
+    }
     let mut whole = Vec::new();
     loop {
         let begun = Instant::now();
         let patience = reading.patience();
         let read = time::timeout(patience, next(reading, count - whole.len())).await;
         reading.waited += begun.elapsed();
-        if reading.ended {
+        if reading.end != End::NotYet {
             of.unread.is_read();
         }
         let part = read.unwrap_or_else(|_| {
@@ -239,6 +257,9 @@ async fn of_request(
             of.gone.left();
             Err(HttpProblem::client_gone())
         })?;
+        if part.is_empty() {
+            reading.end = End::Told;
+        }
         if count <= PART {
             return Ok(part);
         }
@@ -255,7 +276,7 @@ async fn next(reading: &mut Reading, count: usize) -> Result<Bytes, HttpProblem>
         let taken = count.min(reading.buffered.len());
         return Ok(reading.buffered.split_to(taken));
     }
-    while !reading.ended {
+    while reading.end == End::NotYet {
         let frame = match &mut reading.body {
             Body::Request(body) => {
                 let frame = body.frame().await;
@@ -265,9 +286,9 @@ async fn next(reading: &mut Reading, count: usize) -> Result<Bytes, HttpProblem>
             Body::Connection(came) => came.recv().await.map(|bytes| Ok(Frame::data(bytes))),
         };
         match frame {
-            None => reading.ended = true,
+            None => reading.end = End::Ended,
             Some(Err(problem)) => {
-                reading.ended = true;
+                reading.end = End::Ended;
                 return Err(problem);
             }
             Some(Ok(frame)) => {

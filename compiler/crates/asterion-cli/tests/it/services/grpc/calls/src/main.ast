@@ -105,6 +105,10 @@ fn carrying[T, E](body: fn() -> T does (Post, E)) -> T does Seen, GrpcCaller, As
           wait_for(request)
           count += 1
         }
+        // A second loop says that nothing comes any more.
+        if count == 3 {
+          if let Err(status) = requests.to_array() { Seen.saw(status.message) }
+        }
         { ..Count.empty(), letters: count }
       },
     )

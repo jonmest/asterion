@@ -133,6 +133,8 @@ impl Call {
         let mut coming = self.coming.lock().await;
         let reader = match &*coming {
             Coming::Open(reader) => reader,
+            // A second loop would find nothing without a word.
+            Coming::Over(_, status) if status.code == 0 => return Came::End(Status::read_before()),
             Coming::Over(_, status) => return Came::End(status.clone()),
         };
         let status = match self.in_time(reader.next()).await {
