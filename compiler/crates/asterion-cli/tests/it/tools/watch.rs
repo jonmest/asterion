@@ -73,6 +73,19 @@ impl Watch {
         }
     }
 
+    /// The lines up to the one with which each of `texts` has come, in any order, as the two streams can mix.
+    pub(super) fn until_all(&self, texts: &[&str]) -> Vec<String> {
+        let mut lines: Vec<String> = Vec::new();
+        while !texts
+            .iter()
+            .all(|text| lines.iter().any(|line| line.contains(text)))
+        {
+            let line = self.lines.recv_timeout(DEADLINE);
+            lines.push(line.unwrap_or_else(|error| panic!("{error} after {lines:#?}")));
+        }
+        lines
+    }
+
     /// The lines of one run and a line that the run is over, sorted, as the two streams can mix.
     fn run(&self) -> Vec<String> {
         let mut lines = self.until(WAITS);
