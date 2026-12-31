@@ -140,6 +140,10 @@ impl Checker<'_, '_> {
                 shape.ok_or(NoShape::Mistake)?
             }
             Pattern::Or(alternatives) => Shape::Or(all(alternatives)?),
+            Pattern::Text(text) => {
+                let creator = checked.expected.get(&id).ok_or(NoShape::Mistake)?;
+                Shape::One(Head::Creator(*creator), all(&[text.steps])?)
+            }
             Pattern::Constructor { payload, .. } => {
                 let creator = checked.expected.get(&id).ok_or(NoShape::Mistake)?;
                 let parts = payload.as_deref().unwrap_or_default();
@@ -164,6 +168,7 @@ impl Checker<'_, '_> {
 
     fn describe(&self, choice: &Choice, findings: &Findings) -> Reports {
         let Findings { unused, forgotten } = findings;
+        let forgotten = &self.told(forgotten)[..];
         let mut warnings = Vec::new();
         let unused = unused.iter().filter_map(|index| choice.options.get(*index));
         let message = if choice.kind == ChoiceKind::Match {
@@ -198,31 +203,35 @@ impl Checker<'_, '_> {
                 None
             }
             ChoiceKind::Match | ChoiceKind::Let | ChoiceKind::Parameter => {
-                let examples = forgotten.iter().take(EXAMPLES);
-                let examples = examples.map(|shape| format!("`{}`", self.example(shape)));
-                let examples = examples.collect::<Vec<_>>().join(", ");
-                let report = if choice.kind == ChoiceKind::Match && forgotten.contains(&Shape::Any)
-                {
-                    let message = "this `match` does not cover all values";
-                    Report::new(SpecRule::EXP_15, place, message)
-                        .note("add an arm for the rest, as in `_ => ...`")
-                } else if choice.kind == ChoiceKind::Match {
-                    let message = format!("this `match` does not cover {examples}");
-                    Report::new(SpecRule::EXP_15, place, message)
-                } else {
-                    let message = if forgotten.contains(&Shape::Any) {
-                        "this pattern does not match every value".to_owned()
-                    } else {
-                        format!("this pattern does not match {examples}")
-                    };
-                    Report::new(SpecRule::EXP_04, place, message).note(instead(choice.kind))
-                };
-                let fix =
-                    (choice.kind == ChoiceKind::Match).then(|| self.arms_to_add(place, forgotten));
-                Some(fix.into_iter().fold(report, Report::fix))
+                Some(self.not_covered(choice, forgotten))
             }
         };
         Reports { warnings, error }
+    }
+
+    /// The error for a choice that forgets values.
+    fn not_covered(&self, choice: &Choice, forgotten: &[Shape]) -> Report {
+        let place = self.place(choice.node);
+        let examples = forgotten.iter().take(EXAMPLES);
+        let examples = examples.map(|shape| format!("`{}`", self.example(shape)));
+        let examples = examples.collect::<Vec<_>>().join(", ");
+        let report = if choice.kind == ChoiceKind::Match && forgotten.contains(&Shape::Any) {
+            let message = "this `match` does not cover all values";
+            Report::new(SpecRule::EXP_15, place, message)
+                .note("add an arm for the rest, as in `_ => ...`")
+        } else if choice.kind == ChoiceKind::Match {
+            let message = format!("this `match` does not cover {examples}");
+            Report::new(SpecRule::EXP_15, place, message)
+        } else {
+            let message = if forgotten.contains(&Shape::Any) {
+                "this pattern does not match every value".to_owned()
+            } else {
+                format!("this pattern does not match {examples}")
+            };
+            Report::new(SpecRule::EXP_04, place, message).note(instead(choice.kind))
+        };
+        let fix = (choice.kind == ChoiceKind::Match).then(|| self.arms_to_add(place, forgotten));
+        fix.into_iter().fold(report, Report::fix)
     }
 
     /// Adds an arm for each forgotten value.
@@ -261,6 +270,41 @@ impl Checker<'_, '_> {
         let owner = self.text(creator.variant.unwrap_or(creator.item.name));
         let names: Vec<_> = names.iter().map(|name| self.text(*name)).collect();
         Some(format!("{owner} {{ {} }}", names.join(", ")))
+    }
+
+    /// The forgotten values that a message names, each once.
+    fn told(&self, forgotten: &[Shape]) -> Vec<Shape> {
+        let mut told: Vec<Shape> = Vec::new();
+        let seen = forgotten.iter().map(|shape| self.as_seen(shape));
+        for shape in seen {
+            if !told.contains(&shape) {
+                told.push(shape);
+            }
+        }
+        told
+    }
+
+    /// A forgotten value without what is inside of an opaque type of another module, which no pattern here can name.
+    fn as_seen(&self, shape: &Shape) -> Shape {
+        match shape {
+            Shape::One(Head::Creator(creator), _)
+                if creator.variant.is_none()
+                    && !self.is_list(*creator)
+                    && !self.context.is_open(creator.item, self.item) =>
+            {
+                Shape::Any
+            }
+            Shape::One(head, parts) => {
+                Shape::One(*head, parts.iter().map(|part| self.as_seen(part)).collect())
+            }
+            Shape::Or(alternatives) => Shape::Or(
+                alternatives
+                    .iter()
+                    .map(|shape| self.as_seen(shape))
+                    .collect(),
+            ),
+            Shape::Any => Shape::Any,
+        }
     }
 
     /// Writes a forgotten value as a pattern.

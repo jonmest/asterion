@@ -1,0 +1,39 @@
+/// Values that are steps, such as the path of an address, and the texts that write them.
+///
+/// ```ml
+/// import std/core/steps (Steps)
+///
+/// /// The key of a file in a storage: `key"/photos/${person}/${number}"`.
+/// opaque type Key = Array[String]
+///
+/// impl Steps for Key {}
+///
+/// fn key(text: Array[String], values: Array[String] from Display) -> Key {
+///   Key(steps.put_together(text, values))
+/// }
+///
+/// fn owner(key: Key) -> Option[String] {
+///   match key {
+///     key"/photos/${person}/${_}" => Some(person)
+///     _ => None
+///   }
+/// }
+///
+/// assert(owner(key"/photos/ada/${7}") == Some("ada"))
+/// ```
+
+/// An opaque type around an `Array[String]` whose tag puts each value into one step of its own. The same text with the tag
+/// then takes such a value apart in a pattern, where each `${name}` is one step.
+pub trait Steps {}
+
+/// The steps that a text with a tag writes, for the function of the tag. The fixed text is cut at each `/`, and each value is
+/// one step, whatever is in it.
+pub fn put_together(text: Array[String], values: Array[String]) -> Array[String] {
+  let mut steps: Array[String] = []
+  for (at, fixed) in text.enumerate() {
+    // What is before the first `/` and after the last one is empty beside a value, because each value is a whole step.
+    steps = steps.concat(fixed.split("/").filter(fn(step) !step.is_empty()))
+    if let Some(value) = values.get(at) { steps = steps.push(value) }
+  }
+  steps
+}
