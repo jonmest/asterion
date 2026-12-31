@@ -57,11 +57,12 @@ impl<'core> Lowering<'_, 'core> {
             [Ty::Parameter(name)] => Some(name.as_str()),
             [..] => return Err(Problem::NotYet(Feature::HiddenEffects)),
         };
+        let known = &self.context.core.known;
         if parameter.is_none()
             && marks.is_empty()
             && effects.handlers.is_empty()
             && self.marked_handlers == HandlersMark::Plain
-            && !row.iter().any(Ty::never_fails)
+            && !row.iter().any(|effect| known.never_fails(effect))
         {
             return self.handlers.ok_or(Problem::Broken(
                 "a call with effects in a function without them",

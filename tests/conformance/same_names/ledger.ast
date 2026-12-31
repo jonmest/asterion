@@ -1,0 +1,11 @@
+pub effect Log {
+  fn first() -> String
+  fn write(entry: i32) -> String
+}
+
+pub type Problem = { code: i32, count: i32 } deriving (Eq, Debug)
+
+pub fn logged(count: i32) -> String does Log {
+  if count == 0 { return Log.first() }
+  "${logged(count - 1)}${Log.write(count)}"
+}
