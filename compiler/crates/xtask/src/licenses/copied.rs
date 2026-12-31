@@ -7,8 +7,11 @@ use sha2::{Digest, Sha256};
 use crate::Result;
 use crate::files::Repository;
 
-/// A folder with such files. It has a list of them with their digests, as `sha256sum` writes it.
-const CODE: &str = "compiler/runtime/crates/asterion-runtime-mlkem/mlkem-native";
+/// The folders with such files. Each has a list of them with their digests, as `sha256sum` writes it.
+const CODE: [&str; 2] = [
+    "compiler/runtime/crates/asterion-runtime-memory/llvm-libc",
+    "compiler/runtime/crates/asterion-runtime-mlkem/mlkem-native",
+];
 
 /// The folder with the public test suites. Each folder in it that has such a list is a copy.
 const SUITES: &str = "tests/suites";
@@ -26,7 +29,7 @@ pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
         let folder = file.name.strip_suffix(LIST)?.strip_suffix('/')?;
         Some(format!("{SUITES}/{folder}"))
     });
-    for folder in suites.chain([CODE.to_owned()]) {
+    for folder in suites.chain(CODE.map(str::to_owned)) {
         let listed = listed(&repository.read(&format!("{folder}/{LIST}"))?)?;
         let files = repository.all_files(&folder)?.into_iter();
         let mut found: Digests = files.map(|file| (file.name, digest(&file.bytes))).collect();

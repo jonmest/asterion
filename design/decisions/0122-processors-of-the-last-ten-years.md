@@ -12,7 +12,7 @@ Compiled code used only what every x86-64 processor has since 2003. So a functio
 
 **The cost:** some small processors of Intel do not have it, although they are younger: Celeron, Pentium, and Atom up to about 2021, as in cheap laptops and small servers at home. Native programs do not run there any more.
 
-- **An older processor gives a sentence, not a crash.** The runtime library is built for every x86-64 processor. It asks for each thing that compiled code uses before it runs any, says what is missing, and ends with 70.
+- **An older processor gives a sentence, not a crash.** The first code of a program asks for each thing that compiled code uses, says what is missing, and ends with 70. It uses none of them itself. (Since [0133](0133-llvm-for-memory.md) this is before the start of musl, because the functions that copy memory use them as well.)
 - **One list.** `X64_NEEDS` of `asterion-abi` is what the code generator turns on, and what the start asks for. It is a part of what a start program and the compiler have to agree on.
 - **`asterion` itself runs on older processors,** and builds for others.
 

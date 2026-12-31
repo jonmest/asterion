@@ -431,7 +431,7 @@ mod tests {
     };
     use crate::checks::{self, Checking};
     use crate::memory;
-    use crate::reuse::slabs;
+    use crate::reuse::slabs::{self, CLASSES};
 
     // [EFF-32]
     #[test]
@@ -538,6 +538,27 @@ mod tests {
         });
         let again: BTreeSet<u64> = marked(class, at_once, 0).into_iter().collect();
         assert_eq!(again.len(), at_once);
+    }
+
+    /// At the end of most slabs, some bytes are left that are too few for a block. A thread that ends gave them to the
+    /// next one as the rest of its slab, which cut a block from them that went on into the slab of somebody else.
+    // [EFF-32]
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "it needs many blocks, and slabs for the largest classes"
+    )]
+    fn no_block_goes_past_the_end_of_its_slab() {
+        const SLAB: usize = 256 * 1024;
+        let _ = checks::checking();
+        for class in 0..CLASSES {
+            let size = slabs::size(class);
+            let end_of = move || (block_of(class).addr() % SLAB) + size;
+            let uses_up_a_slab = move || while end_of() + size <= SLAB {};
+            thread::spawn(uses_up_a_slab).join().unwrap();
+            let end = thread::spawn(end_of).join().unwrap();
+            assert!(end <= SLAB, "a block of {size} bytes ends at {end}");
+        }
     }
 
     // [EFF-32]

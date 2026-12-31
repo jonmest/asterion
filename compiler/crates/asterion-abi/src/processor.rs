@@ -4,7 +4,7 @@
 /// no compiled code uses (decision 0122). Intel makes such processors since 2013, AMD since 2015, and every large cloud has
 /// them. The names are those of the instruction sets, as Rust writes them.
 ///
-/// Compiled code runs only after the runtime library found all of them, so an older processor gives a sentence and not a
+/// A program asks for all of them before anything else, so an older processor gives a sentence and not a
 /// crash.
 pub const X64_NEEDS: [&str; 12] = [
     "sse3",

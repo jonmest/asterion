@@ -39,6 +39,7 @@ jobs:
             tools-${{ runner.os }}-${{ matrix.part }}-
             tools-${{ runner.os }}-
       - run: command -v just || cargo install --locked just
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: just tools
       # Tests compare what native programs do with what this version of Node does. Others differ, such
       # as in what they say about a broken body, and an older one has no zstd.
@@ -69,6 +70,9 @@ jobs:
             compiler/runtime/target
           key: arm64-${{ hashFiles('justfile', 'compiler/Cargo.lock', 'compiler/runtime/Cargo.lock', 'compiler/rust-toolchain.toml') }}
           restore-keys: arm64-
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: command -v just || cargo install --locked just
       - run: just runtime
       - run: just native-on linux-arm64
+      # Nobody else runs the ways of these functions for this processor (decision 0133).
+      - run: cd compiler/runtime && cargo test --package asterion-runtime-memory --locked --target aarch64-unknown-linux-musl
