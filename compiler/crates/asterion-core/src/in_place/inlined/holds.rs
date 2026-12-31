@@ -15,7 +15,7 @@ use asterion_span::UnorderedMap;
 
 use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::library::Library;
-use crate::in_place::refusals::Shared;
+use crate::in_place::refusals::natively::Shared;
 use crate::in_place::tree;
 use crate::in_place::variables::Code;
 use crate::pattern::Pattern;
@@ -53,7 +53,8 @@ fn held(body: &Body) -> UnorderedMap<VariableId, VariableId> {
     let mut held = UnorderedMap::default();
     for (_, expr) in body.expressions.iter() {
         if let Expr::Block { steps, .. } = expr {
-            for (own, of) in steps.iter().filter_map(|step| hold(body, *step)) {
+            let holds = steps.iter().filter_map(|step| hold(body, *step));
+            for (own, of) in holds {
                 held.insert(own, of);
             }
         }
