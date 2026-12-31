@@ -6,7 +6,7 @@
 //! `insert`: the step is changed in place on every target, also in a field and in a variable that a closure shares.
 //!
 //! In the step, the value is only read. A target that counts who has a map finds out itself where the value can leave
-//! it (`asterion-mir-simplify/src/passes/taken.rs`).
+//! it (`asterion-mir-simplify/src/passes/first/taken.rs`).
 
 use std::borrow::Cow;
 

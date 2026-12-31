@@ -21,7 +21,7 @@ use asterion_mir::ownership;
 use asterion_mir::{Block, Class, Function, Holds, LabelId, Local, LocalId, Statement, Value};
 use asterion_mir::{Static, blocks, change, ends};
 
-use crate::passes::emptied;
+use crate::passes::first::emptied;
 
 /// Changes a function.
 pub(crate) fn take_first(function: &mut Function, statics: &[Static]) {

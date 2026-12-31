@@ -47,8 +47,8 @@ Then two steps look at all functions at once (decision 0120):
 
 The functions that changed go through the small passes once more, so that nobody makes what was passed.
 
-At the end of both times, and after loops became one, `taken.rs` lets a value leave its map before `update` changes it.
-`emptied.rs` reads what a step still needs of a variable before the step takes an array out of it, `early.rs` reads the
+At the end of both times, and after loops became one, `first/taken.rs` lets a value leave its map before `update` changes it.
+`first/emptied.rs` reads what a step still needs of a variable before the step takes an array out of it, `first/early.rs` reads the
 fields of an object before something takes one of them over, and `made/once.rs` makes a closure or a handler before a loop
 if each round would make the same one. `reached.rs` takes out the functions, static objects, and locals that nothing names
 any more. `uses.rs` and `fresh.rs` are what the passes

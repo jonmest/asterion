@@ -5,21 +5,24 @@
 use asterion_abi::{PlaceStep, RuntimeFunction};
 use asterion_mir::{GlobalId, Statement, Value};
 
-use crate::passes::{define, function, l, main_of, object, simplified, when};
+use crate::passes;
 
 fn runtime(function: RuntimeFunction, arguments: &[u32]) -> Value {
-    Value::Runtime(function, arguments.iter().map(|local| l(*local)).collect())
+    Value::Runtime(
+        function,
+        arguments.iter().map(|local| passes::l(*local)).collect(),
+    )
 }
 
 /// `map = map.update(key, …)`, where `map` is the local 2, the place 3, the old value 4, and the new one 5. `between`
 /// stands after the value was read.
 fn step(map: u32, between: Vec<Statement>) -> Vec<Statement> {
     let mut step = vec![
-        define(3, runtime(RuntimeFunction::MapFind, &[map, 1, 1, 1])),
-        define(4, runtime(RuntimeFunction::MapValue, &[map, 3, 1])),
+        passes::define(3, runtime(RuntimeFunction::MapFind, &[map, 1, 1, 1])),
+        passes::define(4, runtime(RuntimeFunction::MapValue, &[map, 3, 1])),
     ];
     step.extend(between);
-    step.push(define(
+    step.push(passes::define(
         5,
         runtime(RuntimeFunction::ArrayPushOwned, &[4, 1, 1]),
     ));
@@ -31,14 +34,22 @@ const LOCALS: &str =
 
 /// In a variable of its own.
 fn in_variable(between: Vec<Statement>) -> String {
-    let mut body = vec![Statement::Declare(l(2)), Statement::Set(l(2), l(0))];
+    let mut body = vec![
+        Statement::Declare(passes::l(2)),
+        Statement::Set(passes::l(2), passes::l(0)),
+    ];
     body.extend(step(2, between));
-    body.push(define(
+    body.push(passes::define(
         6,
         runtime(RuntimeFunction::MapPutOwned, &[2, 3, 1, 5, 1]),
     ));
-    body.extend([Statement::Set(l(2), l(6)), Statement::Return(l(2))]);
-    main_of(&simplified(vec![function("main", 2, LOCALS, body)]))
+    body.extend([
+        Statement::Set(passes::l(2), passes::l(6)),
+        Statement::Return(passes::l(2)),
+    ]);
+    passes::main_of(&passes::simplified(vec![passes::function(
+        "main", 2, LOCALS, body,
+    )]))
 }
 
 /// In the field 0 of a record in a cell.
@@ -46,24 +57,26 @@ fn in_cell(between: Vec<Statement>) -> String {
     let locals = LOCALS.replace("given*", "given^");
     let way = [PlaceStep::Cell, PlaceStep::Field(0)];
     let mut body = vec![
-        define(8, Value::Field(l(0), 0)),
-        define(2, Value::Field(l(8), 0)),
+        passes::define(8, Value::Field(passes::l(0), 0)),
+        passes::define(2, Value::Field(passes::l(8), 0)),
     ];
     body.extend(step(2, between));
     body.extend([
-        define(9, Value::Number(PlaceStep::path(&way).unwrap_or(0))),
-        define(10, Value::Number(0)),
-        define(11, runtime(RuntimeFunction::EmptyPlace, &[0, 9, 10])),
-        define(6, runtime(RuntimeFunction::MapPutOwned, &[2, 3, 1, 5, 1])),
-        define(13, object(0, &[6])),
+        passes::define(9, Value::Number(PlaceStep::path(&way).unwrap_or(0))),
+        passes::define(10, Value::Number(0)),
+        passes::define(11, runtime(RuntimeFunction::EmptyPlace, &[0, 9, 10])),
+        passes::define(6, runtime(RuntimeFunction::MapPutOwned, &[2, 3, 1, 5, 1])),
+        passes::define(13, passes::object(0, &[6])),
         Statement::SetField {
-            object: l(0),
+            object: passes::l(0),
             field: 0,
-            value: l(13),
+            value: passes::l(13),
         },
-        Statement::Return(l(1)),
+        Statement::Return(passes::l(1)),
     ]);
-    main_of(&simplified(vec![function("main", 2, &locals, body)]))
+    passes::main_of(&passes::simplified(vec![passes::function(
+        "main", 2, &locals, body,
+    )]))
 }
 
 /// Where a text begins, one after the other.
@@ -89,7 +102,7 @@ fn a_value_leaves_the_map_of_a_variable_after_that_was_held() {
         "{text}"
     );
     // What the call needs of the variable has a reference of its own, so it can stand in between.
-    let called = define(12, Value::CallClosure(l(0), vec![l(1)]));
+    let called = passes::define(12, Value::CallClosure(passes::l(0), vec![passes::l(1)]));
     let text = in_variable(vec![called]);
     assert!(
         is_in_order(
@@ -126,11 +139,11 @@ fn a_map_leaves_its_cell_before_the_value_leaves_the_map() {
 // [TYP-91], [EFF-04]
 #[test]
 fn a_map_stays_in_its_cell_while_other_code_can_look() {
-    let called = define(12, Value::CallClosure(l(1), vec![l(1)]));
-    let in_a_branch = when(1, vec![called.clone()], vec![]);
+    let called = passes::define(12, Value::CallClosure(passes::l(1), vec![passes::l(1)]));
+    let in_a_branch = passes::when(1, vec![called.clone()], vec![]);
     // Somebody else gets the record with the map.
-    let looked = Statement::SetGlobal(GlobalId(0), l(8));
-    let ended = when(1, vec![Statement::Return(l(1))], vec![]);
+    let looked = Statement::SetGlobal(GlobalId(0), passes::l(8));
+    let ended = passes::when(1, vec![Statement::Return(passes::l(1))], vec![]);
     for between in [called, in_a_branch, looked, ended] {
         let text = in_cell(vec![between]);
         assert!(!text.contains("ast_map_take"), "{text}");
@@ -146,18 +159,20 @@ fn a_map_stays_in_its_cell_while_other_code_can_look() {
 #[test]
 fn a_variable_with_another_map_by_now_is_not_held() {
     let mut body = vec![
-        Statement::Declare(l(2)),
-        Statement::Set(l(2), l(0)),
-        define(7, Value::Copy(l(2))),
-        define(8, runtime(RuntimeFunction::MapHold, &[0])),
-        Statement::Set(l(2), l(8)),
+        Statement::Declare(passes::l(2)),
+        Statement::Set(passes::l(2), passes::l(0)),
+        passes::define(7, Value::Copy(passes::l(2))),
+        passes::define(8, runtime(RuntimeFunction::MapHold, &[0])),
+        Statement::Set(passes::l(2), passes::l(8)),
     ];
     body.extend(step(7, vec![]));
     body.extend([
-        define(6, runtime(RuntimeFunction::MapPutOwned, &[7, 3, 1, 5, 1])),
-        define(13, object(0, &[6, 2])),
-        Statement::Return(l(13)),
+        passes::define(6, runtime(RuntimeFunction::MapPutOwned, &[7, 3, 1, 5, 1])),
+        passes::define(13, passes::object(0, &[6, 2])),
+        Statement::Return(passes::l(13)),
     ]);
-    let text = main_of(&simplified(vec![function("main", 2, LOCALS, body)]));
+    let text = passes::main_of(&passes::simplified(vec![passes::function(
+        "main", 2, LOCALS, body,
+    )]));
     assert!(!text.contains("ast_map_hold(l2)"), "{text}");
 }
