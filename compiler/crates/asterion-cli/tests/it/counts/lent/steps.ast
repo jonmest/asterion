@@ -162,7 +162,7 @@ fn stopped() -> String {
       state = { ..state, items: state.items.push(n), count: Ask.next(n) }
       rows[n - n] = { ..rows[n - n], items: rows[n - n].items.push(n), count: Ask.next(n + 1) }
     } {
-      Ask.next(asked) => if asked < 2 { asked }
+      Ask.next(asked) => if asked < 2 { asked } else { stop }
     }
   }
   "${show(state)} ${all(rows)}"

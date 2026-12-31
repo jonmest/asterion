@@ -155,22 +155,21 @@ test "resume in nested handles inside match and if and loop" {
   let result = handle { Ask.ask(3) } {
     Ask.ask(x) => handle {
       let checked = check(10, x)?
-      let inner = match checked {
+      match checked {
         3 => if x == 3 {
-          handle {
+          let inner = handle {
             Log.note("m ${x}")
             resume(checked * 2)
           } {
             Log.note(_) => ()
           }
+          inner + 1
         } else {
-          -1
+          Fail.raise(x)
         }
 
-        _ => -2
+        _ => Fail.raise(x)
       }
-
-      inner + 1
     } {
       Fail.raise(_) => stop -1
     }

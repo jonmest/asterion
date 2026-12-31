@@ -28,6 +28,9 @@ patterns, the repository checks, and the specification checker.
 - **`rename`** writes programs anew after names of the library changed, with `asterion-rename`. It
   needs the compiler, so it is only there with a feature: `cargo run -p xtask --features rename --
   rename`. Without it, a wrong generated file could keep `codegen` from being built.
+- **`clauses <folder>...`** writes the clauses of `handle` in programs of earlier versions anew: there,
+  `resume(value)` answered, and a value alone ended the `handle` (decision 0136). It knows no types, so the
+  compiler has to look at the result, and it lists what a person has to look at.
 - **`spec-coverage`** lists specification rules that have no test. A test is recognized by its
   file name under `tests/conformance/` or by a `// [RULE-ID]` comment above a Rust test.
 - **`exceptions`** lists every suppressed lint and its reason.

@@ -128,7 +128,7 @@ fn left(rng: &mut Random, text: &mut String, depth: u32) -> fmt::Result {
     writeln!(text, "  {}\n  }} {{", result(rng, Width::Wide))?;
     writeln!(
         text,
-        "  LeaveWide.wide(x) => x + {}\n  }}",
+        "  LeaveWide.wide(x) => stop x + {}\n  }}",
         result(rng, Width::Wide)
     )?;
     if rng.below(2) == 0 {
@@ -137,10 +137,13 @@ fn left(rng: &mut Random, text: &mut String, depth: u32) -> fmt::Result {
     writeln!(text, "  {}\n  }} {{", result(rng, Width::Narrow))?;
     writeln!(
         text,
-        "  LeaveNarrow.narrow(x) => x * {}\n  }}",
+        "  LeaveNarrow.narrow(x) => stop x * {}\n  }}",
         result(rng, Width::Narrow)
     )?;
-    writeln!(text, "  \"whole\"\n  }} {{\n  LeaveText.text(x) => x\n  }}")?;
+    writeln!(
+        text,
+        "  \"whole\"\n  }} {{\n  LeaveText.text(x) => stop x\n  }}"
+    )?;
     writeln!(text, "  print_line(said)")
 }
 

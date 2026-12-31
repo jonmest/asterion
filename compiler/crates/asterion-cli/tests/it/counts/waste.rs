@@ -340,7 +340,7 @@ fn check(three: Three, sum: i64) -> Unit does Skip, Found {
     let main = "  let mut found: i64 = 0
   handle {
     for n in 0..ROUNDS {
-      handle check(Three { a: n, b: 1, c: 2 }, 7) { Skip.this() => () }
+      handle check(Three { a: n, b: 1, c: 2 }, 7) { Skip.this() => stop }
     }
   } {
     Found.three(three) => found += three.a

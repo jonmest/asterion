@@ -33,7 +33,9 @@ A clause is like the function that the operation stands for: the same result, th
 - **`resume` as the last thing is an error,** and not another way to answer. Two ways would both live on, and a `resume` would no longer say that something follows.
 - **A clause with `resume` has it on every path.** Nobody has to know what the value of the other half means.
 - **`?` has one meaning in all clauses.** In one with `resume` it is an error.
-- **Only the front of the compiler knows of this.** Core has the clauses that it had, and the generated code of all examples is the same byte for byte.
+- **The value of a `stop` is the value of the `handle`, so what fails in it fails there.** A clause has two ways to fail, and each is written where it is meant: `load(id)?` answers with the failure, and `stop Fail.raise(refusal)` ends the `handle` with it. In 13 clauses of our examples, the second was meant, as for a request without a session.
+- **A clause of an operation that never returns answers nobody,** so its failures go to the code around the `handle` as well.
+- **Only the front of the compiler knows of this.** Core has the clauses that it had. A clause that ends with its answer becomes the same code as before. One with a `stop` or `return` before its end becomes a closure that is called at once.
 
 Koka, OCaml, and Effekt let a clause say each time how the code goes on, with `resume` or `continue`, and Koka has a word of its own, `fun`, for clauses that only answer. We have the usual case without a word.
 

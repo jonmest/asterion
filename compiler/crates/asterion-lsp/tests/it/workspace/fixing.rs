@@ -593,7 +593,9 @@ fn a_resume_at_the_end_of_a_clause_becomes_the_value() {
             "{main}"
         );
         let left = changed.problems();
-        let is_left = left.iter().any(|problem| problem.contains("nothing comes after"));
+        let is_left = left
+            .iter()
+            .any(|problem| problem.contains("nothing comes after"));
         assert_eq!(is_left, after.contains("resume"), "{left:?}");
     }
 }

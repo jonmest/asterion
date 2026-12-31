@@ -270,6 +270,39 @@ fn convert(clause: &ast::Clause, file: &str, operations: &Operations, changes: &
             _ => stop(end, changes),
         }
     }
+    stop_without_else(&body, changes);
+}
+
+/// Without an `else`, an `if` that answered in its block ended the `handle` where its condition does not hold.
+fn stop_without_else(value: &Expr, changes: &mut Changes) {
+    match value {
+        Expr::Block(block) => {
+            if let Some(Statement::ExprStmt(last)) = block.statements().last()
+                && let Some(last) = last.value()
+            {
+                stop_without_else(&last, changes);
+            }
+        }
+        Expr::IfExpr(whole) => {
+            let other = whole.else_if().map(Expr::IfExpr);
+            let other = other.or_else(|| whole.else_block().map(Expr::Block));
+            if let Some(then) = whole.then_block() {
+                stop_without_else(&Expr::Block(then), changes);
+            }
+            if let Some(other) = other {
+                stop_without_else(&other, changes);
+            } else if let Some(range) = asterion_syntax::code_range(whole.syntax()) {
+                changes.insert(range.end().into(), " else { stop }");
+            }
+        }
+        Expr::MatchExpr(whole) => {
+            let arms = whole.arms().into_iter().flat_map(|arms| arms.arms());
+            for body in arms.filter_map(|arm| arm.body()) {
+                stop_without_else(&body, changes);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Whether one of the calls is in `end`, or in what runs before it.
@@ -490,6 +523,10 @@ mod tests {
             (
                 "Stock.left(a) => { h(a); 2 }",
                 "Stock.left(a) => { h(a); stop 2 }",
+            ),
+            (
+                "Stock.left(a) => if a { resume(1) }",
+                "Stock.left(a) => if a { 1 } else { stop }",
             ),
         ];
         for (before, after) in same {

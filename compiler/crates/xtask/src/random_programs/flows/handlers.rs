@@ -27,6 +27,8 @@ struct Clause<'names> {
     /// The name of the number that an operation gets.
     number: &'names str,
     clauses: Clauses,
+    /// Whether the code around the `handle` can fail, as the value of a `stop` can then.
+    can_fail: bool,
 }
 
 impl Writer {
@@ -58,6 +60,7 @@ impl Writer {
             ty,
             number: &number,
             clauses,
+            can_fail: false,
         };
         let ask = self.clause(scope, clause, Type::Int);
         let find = self.clause(scope, clause, Type::Text);
@@ -106,7 +109,13 @@ impl Writer {
     }
 
     fn clause(&mut self, scope: &Scope, clause: Clause<'_>, answer: Type) -> String {
+        let clause = Clause {
+            can_fail: scope.fails,
+            ..clause
+        };
         let mut scope = scope.closed();
+        // A failure in a clause is an answer, and not each operation can have each one.
+        scope.fails = false;
         scope.add(clause.number, Type::Int);
         let before = self.statements(&mut scope, 1);
         let early = self.answer(&scope, answer);
@@ -115,7 +124,13 @@ impl Writer {
     }
 
     fn keep_clause(&mut self, scope: &Scope, clause: Clause<'_>, kept: &str) -> String {
+        let clause = Clause {
+            can_fail: scope.fails,
+            ..clause
+        };
         let mut scope = scope.closed();
+        // A failure in a clause is an answer, and not each operation can have each one.
+        scope.fails = false;
         scope.add(clause.number, Type::Int);
         let before = format!("Tell.tell(\"kept ${{{kept}.debug()}}\")\n");
         let answer = || Answer {
@@ -145,18 +160,24 @@ impl Writer {
         }
         if way < 6 {
             let condition = self.condition(&scope, 1);
-            let stopped = self.value(&scope, ty, 1);
+            let stopped = match self.below(6) {
+                0 if clause.can_fail => format!("Fail.raise({})", self.below(9)),
+                1 if clause.can_fail => {
+                    format!("Fail.raise({})", self.value(&scope, Type::Text, 1))
+                }
+                _ => self.value(&scope, ty, 1),
+            };
             let Answer { value, .. } = answer;
             let early = &early.value;
             return match way {
                 2 => format!("{before}if ({condition}) {{ stop {stopped} }} else {{ {value} }}"),
-                3 => format!("if ({condition}) {{ stop {stopped} }}\n{before}{value}"),
-                4 => format!("if ({condition}) {{ return {early} }}\n{before}{value}"),
+                3 => format!("{before}if ({condition}) {{ stop {stopped} }}\n{value}"),
+                4 => format!("{before}if ({condition}) {{ return {early} }}\n{value}"),
                 _ => {
                     let other = self.condition(&scope, 1);
                     format!(
-                        "for turn in 0..3 {{\nif turn == 1 && ({condition}) {{ return {early} }}\n\
-                         if ({other}) {{ stop {stopped} }}\n}}\n{before}{value}"
+                        "{before}for turn in 0..3 {{\nif turn == 1 && ({condition}) {{ return {early} }}\n\
+                         if ({other}) {{ stop {stopped} }}\n}}\n{value}"
                     )
                 }
             };

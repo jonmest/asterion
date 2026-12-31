@@ -123,16 +123,18 @@
     return _ => []
   }
   ```
-  - Every path of such a clause SHALL call `resume` exactly once, unless it ends with `stop`, which is the last thing of a branch there, or never returns. It cannot be called twice, because continuing the same code twice would also run its cleanup twice. `resume` SHALL be called directly in the clause: it is not a value, and it SHALL NOT be used in a closure, a loop, or a `defer` expression.
+  - Every path of such a clause SHALL call `resume` exactly once, unless it ends with `stop` or never returns. A `stop` is the last thing of a branch of such a clause, and not in the handled code of another `handle` in it. It cannot be called twice, because continuing the same code twice would also run its cleanup twice. `resume` SHALL be called directly in the clause: it is not a value, and it SHALL NOT be used in a closure, a loop, or a `defer` expression.
   - `resume(value)` as the last thing that a clause does is a compile-time error, because the value alone says the same. So wherever `resume` stands, something follows.
   - Such a clause does not answer with its value, so `return`, `?`, and `Fail.raise` are a compile-time error in it. An operation that can fail is answered with `resume(Ok(value))` or `resume(Err(error))`.
 - **[EFF-61]** **A `handle` in a clause:** `stop` and `resume` belong to the innermost clause that they are written in. The handled code of a `handle` is not in one of its clauses, so there they belong to the clause around it, and leave both, as `return` leaves a `handle`:
   ```ml
-  Store.load(id) => {
-    let found = handle Some(read(id)?) { Fail.raise(_) => stop None }   // ends the inner `handle`
-    match found {
-      Some(note) => note
-      None => stop "a note is lost"                                    // ends the outer one
+  handle body() {
+    Store.load(id) => {
+      let found = handle Some(read(id)?) { Fail.raise(_) => stop None }   // ends the inner `handle`
+      match found {
+        Some(note) => note
+        None => stop "a note is lost"                                    // ends the outer one
+      }
     }
   }
   ```
