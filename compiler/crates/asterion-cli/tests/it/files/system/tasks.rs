@@ -95,18 +95,18 @@ fn main() -> Unit does Async, Clock, Console {
   let total = async.scope(fn(s) {
     let a = s.spawn(fn() {
       Async.sleep(Duration.millis(200))
-      Console.print_line("a ends")
+      print_line("a ends")
       1
     })
     let b = s.spawn(fn() {
       Async.sleep(Duration.millis(400))
-      Console.print_line("b ends")
+      print_line("b ends")
       2
     })
     a.wait() + b.wait()
   })
   let elapsed = Clock.now().to_unix_millis() - start
-  Console.print_line("${total} ${elapsed >= 300}")
+  print_line("${total} ${elapsed >= 300}")
 }
 "#;
     // Both tasks have started before the first one ends: the order shows that they run
@@ -158,16 +158,16 @@ fn main() -> Unit does Async, Clock, Console {
   let result = async.timeout(Duration.millis(25), fn() {
     async.scope(fn(s) {
       s.spawn(fn() {
-        defer Console.print_line("cancelled")
+        defer print_line("cancelled")
         Async.sleep(Duration.seconds(60))
-        Console.print_line("late")
+        print_line("late")
       })
       Async.sleep(Duration.seconds(60))
       99
     })
   })
   let elapsed = Clock.now().to_unix_millis() - start
-  Console.print_line("${result == None} ${elapsed < 30000}")
+  print_line("${result == None} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -188,7 +188,7 @@ import std/time (Duration)
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     s.spawn(fn() {
-      defer Console.print_line("cleaned")
+      defer print_line("cleaned")
       Async.sleep(Duration.seconds(5))
     })
     s.spawn(fn() {
@@ -214,7 +214,7 @@ fn main() -> Unit does Async, Console {
     s.spawn(fn() {
       defer {
         Async.sleep(Duration.millis(10))
-        Console.print_line("waiting-defer")
+        print_line("waiting-defer")
       }
       Async.sleep(Duration.seconds(5))
     })
@@ -242,7 +242,7 @@ fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
     let channel = s.channel(1)
     s.spawn(fn() {
-      defer Console.print_line("last")
+      defer print_line("last")
       defer panic("in a defer")
       Async.sleep(Duration.seconds(60))
     })
@@ -250,7 +250,7 @@ fn main() -> Unit does Async, Console {
       defer { let _: Option[i64] = channel.receive() }
       Async.sleep(Duration.seconds(60))
     })
-    defer Console.print_line("never")
+    defer print_line("never")
     Async.sleep(Duration.millis(10))
     panic("first")
   })
@@ -276,7 +276,7 @@ fn main() -> Unit does Async, Console {
     s.spawn(fn() {
       defer {
         Async.sleep(Duration.seconds(1))
-        Console.print_line("cleaned")
+        print_line("cleaned")
       }
       Async.sleep(Duration.seconds(60))
     })
@@ -363,10 +363,10 @@ fn failure_in_a_task_exits_1_after_defer() {
 import std/time (Duration)
 
 fn main() -> Unit does Async, Console, Fail[String] {
-  defer Console.print_line("main-defer")
+  defer print_line("main-defer")
   async.scope(fn(s) {
     s.spawn(fn() {
-      defer Console.print_line("task-defer")
+      defer print_line("task-defer")
       Async.sleep(Duration.seconds(5))
     })
     s.spawn(fn() {
@@ -412,7 +412,7 @@ fn main() -> Unit does Async, Clock, Console {
     }
   }
   let elapsed = Clock.now().to_unix_millis() - start
-  Console.print_line("${waiting_sim} ${elapsed < 30000}")
+  print_line("${waiting_sim} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -433,16 +433,16 @@ import std/time (Clock, Duration)
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
   let result = async.timeout(Duration.millis(20), fn() {
-    defer Console.print_line("stopped")
+    defer print_line("stopped")
     let mut i = 0
     while i < 100000000 {
       i = i + 1
-      Async.check()
+      async.check()
     }
     i
   })
   let elapsed = Clock.now().to_unix_millis() - start
-  Console.print_line("${result == None} ${elapsed < 30000}")
+  print_line("${result == None} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -466,7 +466,7 @@ import std/time (Duration)
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
   let path = "{}"
-  Files.open(path, Write)?.write_text("0")?
+  files.open(path, Write)?.write_text("0")?
   let lock = Lock.new()
   let last = async.scope(fn(s) {{
     let mut tasks: Array[Task[i32]] = []
@@ -480,7 +480,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
             Ok(number) => number
             Err(_) => panic("the file is not a number")
           }}
-          Files.open(path, Write)?.write_text("${{value + 1}}")?
+          files.open(path, Write)?.write_text("${{value + 1}}")?
           value + 1
         }})?
       }}))
@@ -493,7 +493,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
     }}
     last
   }})?
-  Console.print_line("${{last}} ${{files.read_text(path)?}}")
+  print_line("${{last}} ${{files.read_text(path)?}}")
 }}
 "#,
         counter.display()
@@ -524,8 +524,8 @@ fn main() -> Unit does Async, Console {
         numbers.send(n)?
       } }
     })
-    while let Some(n) = numbers.receive() { Console.print_line("got ${n}") }
-    Console.print_line("closed")
+    while let Some(n) = numbers.receive() { print_line("got ${n}") }
+    print_line("closed")
   })
 }
 "#;
@@ -550,7 +550,7 @@ fn main() -> Unit does Async, Console {
       let _ = numbers.send(1)
       let _ = numbers.send(2)
     })
-    Console.print_line("waiting")
+    print_line("waiting")
     let _ = numbers.receive()
   })
   async.scope(fn(s) {

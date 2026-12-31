@@ -1,11 +1,11 @@
 // Locks on files, which end with the file.
 
-import std/system/files (Files)
+import std/system/files
 
 test "one writes alone, and several read" {
   with files.in_memory(contents: [("data", "")])
-  let one = Files.open("data", ReadWrite)?
-  let other = Files.open("data", Read)?
+  let one = files.open("data", ReadWrite)?
+  let other = files.open("data", Read)?
   assert(one.lock_now(Shared)? && other.lock_now(Shared)?)
   assert(!one.lock_now(Alone)?)
   other.unlock()?
@@ -14,8 +14,8 @@ test "one writes alone, and several read" {
 
 test "a block has the lock until it ends" {
   with files.in_memory(contents: [])
-  let inner = Files.locked("lock") { Files.locked_now("lock", fn() 1)? }?
-  assert(inner == None && Files.locked_now("lock", fn() 1)? == Some(1))
-  let failed: Result[Unit, String] = attempt { Files.locked("lock") { Fail.raise("no") }? }?
-  assert(failed == Err("no") && Files.locked_now("lock", fn() 1)? == Some(1))
+  let inner = files.locked("lock") { files.locked_now("lock", fn() 1)? }?
+  assert(inner == None && files.locked_now("lock", fn() 1)? == Some(1))
+  let failed: Result[Unit, String] = attempt { files.locked("lock") { Fail.raise("no") }? }?
+  assert(failed == Err("no") && files.locked_now("lock", fn() 1)? == Some(1))
 }

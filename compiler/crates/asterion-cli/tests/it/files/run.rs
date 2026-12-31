@@ -49,12 +49,12 @@ fn run_main(folder: &str, text: &str) -> Outcome {
 #[test]
 fn a_program_writes_to_the_console() {
     let folder = folder::empty("run_console");
-    let greeting = "pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
+    let greeting = "pub fn greet(name: String) -> Unit does Console { print_line(name) }
 ";
     let main = "import greeting
 
 fn main() -> Unit does Console {
-  Console.print_line(\"%s \\\"hello\\\"\")
+  print_line(\"%s \\\"hello\\\"\")
   greeting.greet(\"Anna\")
 }
 
@@ -243,7 +243,7 @@ fn a_build_refuses_what_is_still_being_worked_on() {
 fn own_handlers_come_first() {
     let outcome = run_main(
         "run_own_handler",
-        "fn work() -> Unit does Console { Console.print_line(\"a\") }
+        "fn work() -> Unit does Console { print_line(\"a\") }
 
 fn main() -> Unit does Console {
   handle work() {
@@ -273,7 +273,7 @@ fn a_failure_ends_the_program() {
     ] {
         let program = format!(
             "fn main() -> Unit does Console, Fail[{ty}] {{
-  defer Console.print_line(\"closed\")
+  defer print_line(\"closed\")
   Fail.raise({value})
 }}
 "
@@ -301,7 +301,7 @@ impl[T: Display] Display for Wrapped[T] {
 }
 
 fn main() -> Unit does Console, Fail[Problem], Fail[Wrapped[Problem]] {
-  defer Console.print_line(\"done\")
+  defer print_line(\"done\")
   if CONDITION { Fail.raise(NotFound(3)) }
   Fail.raise(Wrapped { cause: Closed })
 }
@@ -515,7 +515,7 @@ fn main() -> Unit does Clock, Console {
   for i in 0..count { CHANGE }
   let took = Clock.now().to_unix_millis() - start
   assert(items.len() == count && items[count - 1] == count - 1)
-  Console.print_line(\"${took}\")
+  print_line(\"${took}\")
 }
 ";
 
@@ -591,7 +591,7 @@ fn main() -> Unit does Clock, Console {
   }
   let took = Clock.now().to_unix_millis() - start
   assert(state.items.len() == count && state.items[count - 1] == count - 1 && state.count == count)
-  Console.print_line(\"${took}\")
+  print_line(\"${took}\")
 }
 ";
 
@@ -654,7 +654,7 @@ fn main() -> Unit does Clock, Console {
   }
   let took = Clock.now().to_unix_millis() - start
   assert(stack.len() == 1 && stack[0].children == [count + count / 2])
-  Console.print_line(\"${took}\")
+  print_line(\"${took}\")
 }
 ";
 
@@ -687,7 +687,7 @@ fn main() -> Unit does Clock, Console {
   }
   let took = Clock.now().to_unix_millis() - start
   assert(sum == 300000 && last == [1999999])
-  Console.print_line(\"${took}\")
+  print_line(\"${took}\")
 }
 ";
 
@@ -709,7 +709,7 @@ fn main() -> Unit does Clock, Console {
   let all = Writer.in_memory(fn(out) for _ in 0..200000 { out.write([1]) })
   let took = Clock.now().to_unix_millis() - start
   assert(all.len() == 200000)
-  Console.print_line(\"${took}\")
+  print_line(\"${took}\")
 }
 ";
 
@@ -768,7 +768,7 @@ fn left_behind(name: &str, arguments: &[&str], stack: Option<&str>) -> Vec<Strin
 #[test]
 fn no_run_or_test_leaves_a_file_for_temporary_files() {
     let ok = "fn main() -> Unit does Console { \
-              Console.print_line(\"hi\") }\ntest \"a\" { assert(true) }\n";
+              print_line(\"hi\") }\ntest \"a\" { assert(true) }\n";
     let panics = "fn main() -> Unit { panic(\"x\") }\ntest \"a\" { assert(false) }\n";
     let fails = "fn main() -> Unit does Fail[String] { Fail.raise(\"x\") }\n";
     let throws = "throw new Error(\"at load\");\nexport const go = () => {};\n";
@@ -878,7 +878,7 @@ fn arguments_that_start_with_a_minus_reach_the_program() {
     let program = "import std/system/env (Env)
 
 fn main() -> Unit does Console, Env {
-  for argument in Env.arguments() { Console.print_line(argument) }
+  for argument in Env.arguments() { print_line(argument) }
 }
 ";
     fs::write(folder.join("src/main.ast"), program).unwrap();
@@ -938,7 +938,7 @@ fn main() -> Unit does Async {
 fn main_chooses_the_exit_code_and_deferred_code_still_runs() {
     let folder = folder::empty("run_exit_code");
     let program = "fn main() -> ExitCode does Console {
-  defer Console.print_line(\"closed\")
+  defer print_line(\"closed\")
   print(\"before\")
   exit_code(7)
 }
@@ -964,7 +964,7 @@ fn a_main_that_waits_can_choose_the_exit_code_too() {
 import std/time (Duration)
 
 fn main() -> ExitCode does Async, Console {
-  defer Console.print_line(\"closed\")
+  defer print_line(\"closed\")
   print(\"waiting \")
   Async.sleep(Duration.millis(1))
   exit_code(3)

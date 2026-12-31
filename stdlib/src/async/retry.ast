@@ -143,6 +143,6 @@ fn waited[X: CanRetry](
   if !helps || asked > longest { return false }
 
   if asked > Duration.zero() { Async.sleep(asked) }
-  Async.sleep_about(pause)
+  waiting.sleep_about(pause)
   true
 }

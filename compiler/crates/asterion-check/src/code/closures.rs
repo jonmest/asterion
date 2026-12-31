@@ -3,6 +3,7 @@
 
 mod blocks;
 mod checked;
+mod failing;
 mod gaps;
 mod later;
 mod mutate;

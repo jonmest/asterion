@@ -2,6 +2,7 @@
 ///
 /// Run it with `asterion run examples/repositories -- . ../another`.
 
+import std/system/console
 import std/system/env (Env)
 import std/system/processes (Command, Finished, ProcessError, ProcessProblem, Processes)
 
@@ -11,7 +12,7 @@ type Repository = { branch: String, changed: usize, last: String } deriving (Eq,
 /// What `git` writes for some arguments in a folder. Without `--no-optional-locks` it could be in
 /// the way of a `git` that somebody else runs there.
 fn git(folder: String, arguments: Array[String]) -> String does Processes, Fail[ProcessError] {
-  Processes.output(Command.new(
+  processes.output(Command.new(
     "git",
     ["--no-optional-locks"].concat(arguments),
     folder: Some(folder),
@@ -45,7 +46,7 @@ fn main() -> ExitCode does Env, Processes, Console {
     match read(folder) {
       Ok(repository) => print_line(line(folder, repository))
       Err(error) => {
-        Console.print_error("${folder}: ${error}")
+        console.print_error("${folder}: ${error}")
         failed = true
       }
     }

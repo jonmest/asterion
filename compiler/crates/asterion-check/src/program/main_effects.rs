@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_span::NodeId;
+use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 use asterion_spec::library::{names, paths};
 
@@ -32,11 +32,27 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Reports `http.serve(..)` in the `main` of a page: the system handles the effect only in native programs.
+    /// Code that names the effect has a message there.
+    // [PKG-03]
+    fn check_target(&mut self, performed: &Performed, effect: TyId, item: ItemId) {
+        let source = self.source(performed, effect);
+        let modules = self.context.program().modules;
+        let (file, name) = (modules.place_of(item), self.text(item.name));
+        let called = source.call.map(|call| self.called_text(call));
+        let called = called.unwrap_or_else(|| name.clone());
+        let denial = modules.call_without_target(self.item.file, file, &name, &called);
+        if let Some(denial) = denial {
+            self.report(denial.report(self.place(source.node)));
+        }
+    }
+
     fn check_effect_of_main(&mut self, performed: &Performed, effect: TyId) {
         let Ty::Effect(item, _) = *self.unifier.get(effect) else {
             return;
         };
         if self.context.is_system_effect(item) {
+            self.check_target(performed, effect, item);
             return;
         }
         let source = self.source(performed, effect);

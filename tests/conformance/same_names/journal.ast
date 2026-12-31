@@ -1,0 +1,32 @@
+pub effect Log {
+  fn write(line: String, times: i32) -> i32
+}
+
+pub effect Store[T] {
+  fn get() -> T
+  fn put(value: T) -> Unit
+}
+
+pub type Problem = { line: String } deriving (Eq, Debug)
+
+/// An effect that is called like one of the library, and whose operations come back also with `Never`.
+pub effect Fail[E] {
+  fn raise(error: E) -> i32
+  fn count() -> i32
+}
+
+fn count_failures() -> i32 does Fail[Never] { Fail.count() + 1 }
+
+pub fn count_twice() -> i32 does Fail[Never] {
+  count_failures() + count_failures()
+}
+
+/// Has nothing to do with tasks, but for its name.
+pub effect Async {
+  fn sleep(count: i32) -> i32
+}
+
+pub fn logged(count: i32) -> i32 does Log {
+  if count == 0 { return 0 }
+  Log.write("line ${count}", 2) + logged(count - 1)
+}

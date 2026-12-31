@@ -8,7 +8,7 @@ import std/database/driver (Rows)
 import std/database/observed as statements
 import std/database/postgres
 import std/database/redis (Redis)
-import std/net/http (Http, HttpServer, Refusal, Request, Response, Route)
+import std/net/http (Http, Refusal, Request, Response, Route)
 import std/net/http/observed
 import std/observe/log (Field, Log, LogEntry)
 import std/observe/metrics (Counter, Metrics)
@@ -73,7 +73,7 @@ fn place(request: Request) -> Response does App, Session[Unit], Fail[Refusal], F
     orders.place(customer, order)?
   }?
   let id = placed.map_err(refused)?
-  Log.info("order placed", fields: [Field.new("order", id), Field.new("customer", customer)])
+  log.info("order placed", fields: [Field.new("order", id), Field.new("customer", customer)])
   orders_placed.count()
   http.json(Placed { id }, status: 201)
 }
@@ -91,7 +91,7 @@ fn refused(problem: OrderError) -> Refusal {
 fn find(request: Request) -> Response does App, Fail[Refusal], Fail[DatabaseError] {
   let id: i64 = request.param("id")?
   let found: Option[Order] =
-    Redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
+    redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
   http.json(found.ok_or(http.refusal(404, "there is no order ${id}"))?)
 }
 
@@ -120,8 +120,8 @@ fn main() {
   with sessions.in_redis
 
   with statements.logged
-  Database.migrate(tables.migrations())?
-  HttpServer.serve(config.address, service(settings))?
+  database.migrate(tables.migrations())?
+  http.serve(config.address, service(settings))?
 }
 
 /// Answers as a database would that has 10 of each item and no order.

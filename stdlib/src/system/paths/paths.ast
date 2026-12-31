@@ -124,7 +124,7 @@ pub(pkg) fn is_inside(path: String, folder: String) -> Bool {
 }
 
 /// `path` in `folder`, for a path that comes from outside, such as a name in an archive. `None` if it
-/// starts at the root or goes out of the folder with `..`. `Files.inside` also
+/// starts at the root or goes out of the folder with `..`. `files.inside` also
 /// looks where links lead.
 /// also: safe_join, secure_join
 pub(pkg) fn inside(folder: String, path: String) -> Option[String] {

@@ -1,7 +1,7 @@
 /// A web service that keeps short links in DynamoDB. `README.md` says how to run it.
 
 import std/cloud/aws
-import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
+import std/net/http (HttpError, Refusal, Request, Response, Route)
 import std/net/urls
 import std/observe/log
 import std/system/env (Env)
@@ -54,9 +54,9 @@ fn main() {
     endpoint: Env.variable("AWS_ENDPOINT_URL_DYNAMODB").ok(),
   )
   if dynamodb.create_table(links.table())? {
-    Console.print_line("made the table `links`")
+    print_line("made the table `links`")
   }
-  HttpServer.serve("127.0.0.1:8085", routes())?
+  http.serve("127.0.0.1:8085", routes())?
 }
 
 /// Answers as a table would in which only the code `tea` is taken.

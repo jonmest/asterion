@@ -13,7 +13,7 @@ import std/time (Duration)
 pub(pkg) type Tls = { certificate: String, key: String } deriving (Eq, Debug)
 
 /// Requests to other services. Its operations are for a handler, and can change: call
-/// `Http.get(url)` and a `Client`, and answer them in a test with `http.answered`.
+/// `http.get(url)` and a `Client`, and answer them in a test with `http.answered`.
 /// also: HttpClient, Fetch, Requests
 pub(pkg) effect Http {
   /// Sends a request with its whole body, and waits for the status and the headers of the answer.
@@ -93,18 +93,18 @@ pub(pkg) fn only_here(within: Duration, most_bytes: usize) -> Ways {
 /// The answer to a `Get` of `url`. It has 30 seconds and 16 MiB, and a status from 400 on is a failure, here
 /// and everywhere: `error.status()` says which one.
 /// also: fetch, download
-pub fn get(url: String) -> Response does Http, Fail[HttpError] {
+pub(pkg) fn get(url: String) -> Response does Http, Fail[HttpError] {
   send(Request.new(Get, url))?
 }
 
 /// Sends `value` to `url` in JSON.
-pub fn post[T: Encode](url: String, value: T) -> Response does Http, Fail[HttpError] {
+pub(pkg) fn post[T: Encode](url: String, value: T) -> Response does Http, Fail[HttpError] {
   send(Request.new(Post, url).with_json(value))?
 }
 
 /// Sends a request with a method, headers, or a body of its own, in the same way as `get`.
 /// also: request, fetch
-pub fn send(request: Request) -> Response does Http, Fail[HttpError] {
+pub(pkg) fn send(request: Request) -> Response does Http, Fail[HttpError] {
   accepted(request, exchange(request, usual_ways())?)?
 }
 

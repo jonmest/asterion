@@ -45,7 +45,7 @@ fn main() -> Unit does Console {
   print_line("a,b".split(",").len().display())
 }
 ----
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { if count == 0 { 0 } else { total / count } }
@@ -60,10 +60,10 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 fn down(total: i32, count: i32) -> i32 { if total > 100 { up(total, count) } else { total / count } }
@@ -77,10 +77,10 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 type Page = { size: usize, number: usize }
@@ -94,7 +94,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
 import std/net/http (Request)
@@ -343,7 +343,7 @@ fn hex(byte: u8) -> Array[Char] {
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
-  let bytes = Files.read_bytes("frames")?
+  let bytes = files.read_bytes("frames")?
   if bytes.is_empty() { return print_line("empty") }
   let at = bytes[0].to_usize() * 1000
   print_line("${read_head(bytes, at).debug()} ${hex(bytes[0]).len()} ${bytes.len().to_i32()}")

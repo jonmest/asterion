@@ -193,9 +193,15 @@ impl Missing<'_> {
                 continue;
             };
             let passed_on = |name| import.names.iter().any(|imported| imported.name == name);
-            let others = self.program.known_as(file, written, self.from).into_iter();
+            // The prelude gives it to every module, whoever else can import it.
+            let others = self.program.known_as(file, written, prelude).into_iter();
             let others = others.filter(|other| other.owner.is_none() && passed_on(other.name));
-            known.extend(others.map(|other| self.program.text(other.name)));
+            let names = others.map(|other| self.program.text(other.name));
+            for other in names {
+                if !known.contains(&other) {
+                    known.push(other);
+                }
+            }
         }
         known
     }

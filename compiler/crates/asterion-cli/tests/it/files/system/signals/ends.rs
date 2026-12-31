@@ -84,7 +84,10 @@ fn a_main_without_a_scope_runs_its_deferred_code_when_it_is_asked_to_stop() {
     let between = "  while true { async.scope(fn(_) { Async.sleep(Duration.millis(1)) }) }";
     let between = that_does("ends_between", between);
     assert_eq!(started(&between).stopped_by("TERM", 15), "cleaned up\n");
-    let writes = that_does("ends_writes", "  while true { Console.print_error(\"\") }");
+    let writes = that_does(
+        "ends_writes",
+        "  while true { Console.write_error(\"\\n\") }",
+    );
     assert_eq!(started(&writes).stopped_by("TERM", 15), "cleaned up\n");
 }
 
@@ -135,7 +138,7 @@ fn endless(name: &str, lines: &str) -> PathBuf {
     let source = format!(
         "import std/async (Async)\nimport std/system/files (Files)\n\n\
          fn main() -> Unit does Async, Console, Files {{\n  \
-         defer {{ let _ = Files.write_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
+         defer {{ let _ = files.write_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
     );
     built(name, &source)
 }
@@ -235,7 +238,7 @@ import std/system/files (FileError, Files)
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
     scope.spawn { print("") }
-    print_line(Files.read_text("/proc/self/smaps")?)
+    print_line(files.read_text("/proc/self/smaps")?)
   })?
 }
 "#;

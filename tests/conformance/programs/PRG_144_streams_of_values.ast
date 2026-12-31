@@ -202,3 +202,14 @@ test "whether a value is too large does not depend on how its bytes come" {
     }
   }
 }
+
+test "a row in parts has the same line as in the whole text" {
+  let text = "a,b\r\n\n1,\"x\ny\r\nz\"\r\r\n2,3\n\n\n4,5\n\"6\n\",7"
+  let all = csv.parse(text)?.map(fn(row) (row.line(), row.values()))
+  assert(all.map(fn(row) row.0) == [3, 7, 10, 11])
+
+  for size in 1..40 {
+    let rows = csv.parse_stream(parts(text, size)).to_array()?.unwrap_or([])
+    assert(rows.map(fn(row) (row.line(), row.values())) == all)
+  }
+}

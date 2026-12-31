@@ -37,7 +37,7 @@ test "a handler catches the functions under async.simulated as well" {
 }
 
 test "the operations and the functions write the same" {
-  let by_operation = written(fn() Console.print_line("a"))
+  let by_operation = written(fn() print_line("a"))
   assert(by_operation == written(fn() print_line("a")))
 }
 

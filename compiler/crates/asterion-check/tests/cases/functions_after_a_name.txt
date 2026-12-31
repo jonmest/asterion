@@ -10,7 +10,8 @@ pub fn draw(text: String) -> Unit does Screen { Screen.show(text) }
 //! file: main
 import units (Meters, Seconds, Screen, Printer)
 fn fine() -> Seconds does Screen {
-  Screen.draw("a")
+  Screen.show("a")
+  units.draw("a")
   let _ = Meters.parse_meters("1")
   Seconds.parse("1")
 }
@@ -18,4 +19,5 @@ fn a() -> Seconds { Meters.parse("1") }
 fn b() -> i32 { Meters.version() }
 fn c() -> Unit does Screen, Printer { Printer.draw("a") }
 fn d() -> i32 { Screen.version() }
+fn f() -> Unit does Screen { Screen.draw("a"); units.show("a") }
 fn e() -> Array[Seconds] { ["1"].map(Meters.parse) }

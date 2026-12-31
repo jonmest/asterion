@@ -300,7 +300,7 @@ fn the_last_argument_hugs_the_call_only_if_the_others_fit() {
                   http.request(Get, \"https://example.test/parts\"),\n    fn(stream) {\n      \
                   stream.status()\n      done()\n    },\n  )\n}\n";
     assert_eq!(tidy(code), broken);
-    let hugged = "fn g() -> Unit {\n  Async.scope(fn(s) {\n    s.spawn(fn() work(1))\n    \
+    let hugged = "fn g() -> Unit {\n  async.scope(fn(s) {\n    s.spawn(fn() work(1))\n    \
                   s.join_everything()\n  })\n}\n";
     assert_eq!(tidy(hugged), hugged);
 }
@@ -319,8 +319,10 @@ fn a_value_moves_to_the_next_line_before_its_type_breaks() {
 #[test]
 fn a_question_mark_stays_at_its_call() {
     let tidy_code = "\
+import std/system/files (Files)
+
 fn f(path: String) -> Array[String] does Files, Fail[String] {
-  let names = Files.read_text(path)?
+  let names = files.read_text(path)?
     .lines()
     .filter(fn(line) !line.is_empty())?
     .map(fn(line) purchase(line)?)?

@@ -202,6 +202,27 @@ fn calls_with_several_failures() {
     assert_snapshot!(report(include_str!("../cases/several_failures.txt")));
 }
 
+// [EXP-39]
+#[test]
+fn a_type_and_a_trait_with_the_same_function() {
+    assert_snapshot!(report(include_str!("../cases/trait_beside_type.txt")));
+}
+
+// [EFF-60]
+#[test]
+fn a_closure_that_is_only_a_call_needs_its_question_mark() {
+    assert_snapshot!(report(include_str!("../cases/failures_as_values.txt")));
+}
+
+// [EFF-60]
+#[test]
+fn a_failure_can_be_a_value_on_purpose() {
+    for case in split(include_str!("../cases/failures_as_values_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+}
+
 // [EFF-52]
 #[test]
 fn results_in_results() {
@@ -997,7 +1018,7 @@ fn what_other_languages_do_with_letters_and_the_values_of_maps_is_answered() {
             "[1].last_index_of(1)",
             "`items.reverse().find(fn(item) ...)`",
         ),
-        ("[1].shuffle()", "`Random.shuffle(items)`"),
+        ("[1].shuffle()", "`random.shuffle(items)`"),
         ("String.new()", "an empty text is `\"\"`"),
         ("let _ = 'a' + 'b'", "`character.code()`"),
         ("let _: Char = \"a\"", "a character has `'` around it"),

@@ -20,7 +20,7 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 | `code/maps.rs` | Changes of arrays, maps, and texts that go through the runtime library, and what a map has at a place |
 | `code/names.rs` | For a debugger: the names of functions and variables, the descriptions of their types, and a local for each variable |
 | `control/` | `match`, and the loops that `for` makes (counting, walking arrays and lists, asking an iterator) |
-| `effects/` | Handlers, `handle` (`effects/handle/`), `try`, the stop signal that leaves code, and the text of types and rows as keys of handlers (`effects/keys/`) |
+| `effects/` | Handlers, `handle` (`effects/handle/`), `try`, the stop signal that leaves code, and the text of types and rows as keys of handlers (`effects/keys/`, where two with the same name in different modules differ) |
 | `evidence/` | The objects that say how a type implements a trait, which generic code gets as arguments |
 | `built_in/` | The functions that every target has itself: text, characters, numbers, the effects of the system, and showing a value for the message of a failed test |
 | `problem.rs` | `Problem` and `Feature` |

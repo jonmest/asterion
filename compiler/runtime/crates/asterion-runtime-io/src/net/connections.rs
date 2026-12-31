@@ -181,7 +181,7 @@ pub fn connect_tls(address: u64, millis: u64) -> Pair {
     })
 }
 
-/// `Tcp.read(connection, count)`: at most `count` bytes, and none at the end.
+/// `tcp.read(connection, count)`: at most `count` bytes, and none at the end.
 #[must_use]
 pub fn read(connection: u64, count: u64) -> Pair {
     let Some(found) = connection_of(connection) else {
@@ -225,7 +225,7 @@ pub fn read(connection: u64, count: u64) -> Pair {
     })
 }
 
-/// `Tcp.write(connection, bytes)`: writes all bytes.
+/// `tcp.write(connection, bytes)`: writes all bytes.
 #[must_use]
 pub fn write(connection: u64, bytes: u64) -> Pair {
     let Some(found) = connection_of(connection) else {

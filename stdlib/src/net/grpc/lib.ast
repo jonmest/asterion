@@ -31,7 +31,7 @@ pub import std/net/grpc/serving (serve)
 
 pub import std/net/grpc/service (Service)
 
-pub import std/net/grpc/caller (GrpcCaller, called_with)
+pub import std/net/grpc/caller (GrpcCaller, header, called_with)
 
 /// Messages one after the other
 pub import std/net/grpc/stream (MessageStream, failed, messages)

@@ -21,10 +21,10 @@ pub(pkg) opaque type OpenFile = { number: i32, held: Held }
 /// stands for when the last reference to it goes.
 type Held = { number: i32 }
 
-/// For a handler of `Files`: a walk through a folder that it goes on with. `Files.walk` uses it.
+/// For a handler of `Files`: a walk through a folder that it goes on with. `files.walk` uses it.
 pub(pkg) opaque type FileWalk = { number: i32, held: Held }
 
-/// For a handler of `Files`: a folder that it watches. `Files.watch` uses it.
+/// For a handler of `Files`: a folder that it watches. `files.watch` uses it.
 pub(pkg) opaque type FileWatch = { number: i32, held: Held }
 
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
@@ -147,10 +147,10 @@ pub(pkg) effect Files {
   /// also: rename, mv
   fn move(from: String, to: String) -> Unit does Fail[FileError]
 
-  /// `Files.copy` with all of its parameters.
+  /// `files.copy` with all of its parameters.
   fn copy_file(from: String, to: String, keep_dates: Bool) -> Unit does Fail[FileError]
 
-  /// `Files.copy_folder` with all of its parameters.
+  /// `files.copy_folder` with all of its parameters.
   fn copy_tree(
     from: String,
     to: String,
@@ -177,7 +177,7 @@ pub(pkg) effect Files {
   /// also: chown
   fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
 
-  /// `Files.set_dates` with all of its parameters.
+  /// `files.set_dates` with all of its parameters.
   fn change_dates(
     path: String,
     changed: Option[Time],
@@ -198,7 +198,7 @@ pub(pkg) effect Files {
   /// also: disk_usage, statvfs, free_space
   fn space(path: String) -> DiskSpace does Fail[FileError]
 
-  /// `Files.walk` with all of its parameters, which `next_entry` goes on with.
+  /// `files.walk` with all of its parameters, which `next_entry` goes on with.
   fn start_walk(
     folder: String,
     leave_out: Array[String],
@@ -208,7 +208,7 @@ pub(pkg) effect Files {
   /// What a walk finds next, or why a folder could not be read. `None` at the end.
   fn next_entry(walk: local FileWalk) -> Option[Result[FileEntry, FileError]]
 
-  /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
+  /// `files.watch` with all of its parameters, which `next_changes` goes on with.
   fn start_watch(path: String, leave_out: Array[String]) -> FileWatch does Fail[FileError]
 
   /// Waits until something changes. `None` when nothing is left to watch.

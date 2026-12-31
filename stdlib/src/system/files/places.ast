@@ -24,7 +24,7 @@ pub(pkg) fn is_same(path: String, other: String) -> Bool does Files, Fail[FileEr
 }
 
 /// Changes when a file or folder was changed and read. `None` keeps a date.
-/// `Files.set_dates(path, changed: Some(Clock.now()))`
+/// `files.set_dates(path, changed: Some(Clock.now()))`
 /// also: utime, set_times, touch
 pub(pkg) fn set_dates(
   path: String,

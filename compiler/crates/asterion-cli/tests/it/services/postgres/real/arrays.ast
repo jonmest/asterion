@@ -11,7 +11,7 @@ import std/time (Date)
 fn is_same(kind: String, items: Array[Option[String]]) -> Bool does Database {
   let kind = Query.from_text(kind)
   let back: Result[Array[Option[String]], DatabaseError] =
-    Database.query_one(sql"select ${Query.array(items)}::${kind}[]")
+    database.query_one(sql"select ${Query.array(items)}::${kind}[]")
   back == Ok(items)
 }
 
@@ -33,16 +33,16 @@ fn main() {
     print_line("${kind} ${is_same(kind, [Some(text), None, Some(text)])} ${is_same(kind, [])}")
   }
 
-  let shifted: Array[String] = Database.query_one(sql"select '[0:1]={10.0.0.1,10.0.0.2}'::inet[]")?
-  let square: String = Database.query_one(sql"select '{{10.0.0.1},{10.0.0.2}}'::inet[]")?
-  let line: String = Database.query_one(sql"select '{10.0.0.1}'::inet[]")?
+  let shifted: Array[String] = database.query_one(sql"select '[0:1]={10.0.0.1,10.0.0.2}'::inet[]")?
+  let square: String = database.query_one(sql"select '{{10.0.0.1},{10.0.0.2}}'::inet[]")?
+  let line: String = database.query_one(sql"select '{10.0.0.1}'::inet[]")?
   print_line("${shifted.debug()} ${square} ${line}")
 
   for query in [
     sql"select '{{10.0.0.1},{10.0.0.2}}'::inet[]",
     sql"select '{(3,4),(1,2);(3,4),(1,2)}'::box[]",
   ] {
-    let refused: Result[Array[String], DatabaseError] = Database.query_one(query)
+    let refused: Result[Array[String], DatabaseError] = database.query_one(query)
     print_line(refused.map_err(fn(error) "${error}").debug())
   }
 
@@ -53,7 +53,7 @@ fn main() {
     sql"select ${day}::date::text::int8",
     sql"select ${"secret".to_bytes()}::bytea::text::int8",
   ] {
-    let refused = Database.execute(query)
+    let refused = database.execute(query)
     print_line(refused.map_err(fn(error) "${error}").debug())
   }
 }

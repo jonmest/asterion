@@ -1,6 +1,6 @@
 import std/database (Database, DatabaseError, sql)
 import std/database/postgres
-import std/net/http (HttpServer, Response, Route)
+import std/net/http (Response, Route)
 import std/observe/log
 import std/system/env (Env)
 
@@ -17,7 +17,7 @@ pub fn loans(search: Search) -> Response does Database, Fail[DatabaseError] {
     Late => sql"select title, reader from loans where due < current_date"
     Reader(name) => sql"select title, reader from loans where reader = ${name}"
   }
-  let found: Array[Loan] = Database.query(query)?
+  let found: Array[Loan] = database.query(query)?
   http.json(found)
 }
 
@@ -29,5 +29,5 @@ fn main() {
     Route.get("/loans/late", fn(_) loans(Late)?),
     Route.get("/loans/:reader", fn(request) loans(Reader(request.param("reader")?))?),
   ]
-  HttpServer.serve("0.0.0.0:8080", routes)?
+  http.serve("0.0.0.0:8080", routes)?
 }

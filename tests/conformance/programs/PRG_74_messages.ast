@@ -63,7 +63,7 @@ test "of a choice the last field counts that has the form of its type" {
   let bytes = hex.decode("1a016111000000000000f83f220162").unwrap_or([])
   let read: Result[Value, DecodeError] = proto.decode(bytes)
   assert(read.map(fn(read) read.kind) == Ok(Some(NumberValue(1.5))))
-  assert(read.map(fn(read) proto.encode_json(read)) == Ok(Ok("1.5")))
+  assert(read.map(fn(read) attempt { proto.encode_json(read)? }) == Ok(Ok("1.5")))
 }
 
 test "messages can be only so deep inside of each other" {

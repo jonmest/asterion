@@ -3,8 +3,7 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
-import std/net/http (
-  Client, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route)
+import std/net/http (Client, Http, HttpError, HttpStream, Refusal, Request, Response, Route)
 import std/net/http/events (Event)
 import std/net/http/socket
 import std/observe/log
@@ -108,7 +107,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let arguments = Env.arguments()
   match (arguments.first(), arguments.get(1)) {
-    (Some("serve"), Some(address)) => HttpServer.serve(address, routes(), proxies: ["127.0.0.1"])?
+    (Some("serve"), Some(address)) => http.serve(address, routes(), proxies: ["127.0.0.1"])?
     (Some("ask"), Some(address)) => ask(address)
     _ => print_line("serve <address>, or ask <url>")
   }

@@ -82,7 +82,7 @@ fn until_done[E](
       pause = (pause + pause).min(duration"2s")
     }
 
-    Async.sleep_about(pause)
+    async.sleep_about(pause)
   }
 
   Fail.raise(Throttled("${rest.len()} of ${items.len()} were not taken ${most_idle} times"))

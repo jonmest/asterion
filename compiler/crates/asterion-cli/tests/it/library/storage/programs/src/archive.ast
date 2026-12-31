@@ -18,9 +18,9 @@ fn write(key: String, count: i32) -> Unit does Storage, Async, Fail[StorageError
 
 pub fn run() -> Unit does Storage, Async, Console, Fail[StorageError], Fail[CompressError], Fail[DecodeError] {
   write("ten/events/2026-12-24.jsonl.gz", 50000)?
-  let packed = Storage.get_stream("ten/events/2026-12-24.jsonl.gz")
+  let packed = storage.get_stream("ten/events/2026-12-24.jsonl.gz")
   let mut sum: i64 = 0
   for event: Event in json.decode_stream(compress.unpack_stream(Gzip, packed))? { sum += event.number.to_i64() }
-  let info = Storage.info("ten/events/2026-12-24.jsonl.gz")?
+  let info = storage.info("ten/events/2026-12-24.jsonl.gz")?
   print_line("archive: ${sum} ${info.size < 400000} ${info.about.encoding.debug()}")
 }

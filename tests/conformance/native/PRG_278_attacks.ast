@@ -286,7 +286,7 @@ test "nobody is sent back to an address that the provider does not have in its l
   world {
     let evil = SignIn.new(id_app(), "https://evil.test/in/back", key())
     let link = started(evil).header("location").expect("a link")
-    let refused = Http.get("${link}&person=7").map_err(fn(error) error.status())
+    let refused = http.get("${link}&person=7").map_err(fn(error) error.status())
     assert(refused.map(fn(answer) answer.status) == Err(Some(400)))
   }
 }

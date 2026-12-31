@@ -28,35 +28,35 @@ fn uses(code: fn() -> Unit does (Files, Fail[FileError])) -> Array[String] {
 }
 
 test "saving a text writes a file and then keeps it" {
-  let saved = uses(fn() Files.write_text("notes.json", "é")?)
+  let saved = uses(fn() files.write_text("notes.json", "é")?)
   assert(saved == ["changes notes.json", "changes notes.json", "changes notes.json"])
 }
 
 test "reading only reads" {
-  assert(uses(fn() { let _ = Files.read_text("a")? }).distinct() == ["reads a"])
-  assert(uses(fn() { let _ = Files.find("in/*")? }) == ["reads in", "reads in", "reads in"])
-  assert(uses(fn() Files.copy("a", "in/b")?) == ["reads a", "changes in/b"])
+  assert(uses(fn() { let _ = files.read_text("a")? }).distinct() == ["reads a"])
+  assert(uses(fn() { let _ = files.find("in/*")? }) == ["reads in", "reads in", "reads in"])
+  assert(uses(fn() files.copy("a", "in/b")?) == ["reads a", "changes in/b"])
 }
 
 test "code that only reads can change nothing" {
   with files.in_memory(contents: [("a", "1")])
   with files.only_reading
 
-  assert(Files.read_text("a")? == "1" && Files.list(".")? == ["a"])
-  assert(shown(Files.write_text("a", "2")) == "cannot open `a`: there is no permission")
-  assert(shown(Files.append_text("a", "2")) == "cannot open `a`: there is no permission")
+  assert(files.read_text("a")? == "1" && files.list(".")? == ["a"])
+  assert(shown(files.write_text("a", "2")) == "cannot open `a`: there is no permission")
+  assert(shown(files.append_text("a", "2")) == "cannot open `a`: there is no permission")
   assert(shown(Files.remove("a")) == "cannot remove `a`: there is no permission")
   assert(shown(Files.move("a", "b")) == "cannot move `a`: there is no permission")
 
   assert(shown(Files.create_folder("b")) == "cannot create the folder `b`: there is no permission")
 
-  assert(shown(Files.copy("a", "b")) == "cannot copy `a` to `b`: there is no permission")
+  assert(shown(files.copy("a", "b")) == "cannot copy `a` to `b`: there is no permission")
   assert(
     shown(Files.create_temporary_folder())
       == "cannot create a folder in `/tmp`: there is no permission",
   )
 
-  assert(Files.read_text("a")? == "1")
+  assert(files.read_text("a")? == "1")
 }
 
 test "a disk that is full while a file is written" {
@@ -67,9 +67,9 @@ test "a disk that is full while a file is written" {
       if use.writes { left -= 1 }
       if left < 0 { Err(NoSpace) } else { Ok(()) }
     },
-  ) { Files.write_text("a", "new")? }
+  ) { files.write_text("a", "new")? }
   assert(shown(saved) == "cannot keep `a`: the disk is full")
-  assert(Files.read_text("a")? == "old" && Files.list(".")? == ["a"])
+  assert(files.read_text("a")? == "old" && files.list(".")? == ["a"])
 }
 
 // [EFF-33]

@@ -54,7 +54,7 @@ impl Display for UuidError {
 /// A new UUID of random bits (version 4), which says nothing about when it was made.
 /// also: v4, new_v4, random, generate
 pub fn new() -> Uuid does Random {
-  marked(Random.number(), Random.number(), 4)
+  marked(random.number(), random.number(), 4)
 }
 
 /// A new UUID that begins with the time (version 7). One that is made in a later millisecond is
@@ -64,7 +64,7 @@ pub fn new() -> Uuid does Random {
 pub fn v7() -> Uuid does Clock, Random {
   let millis = Clock.now().to_unix_millis().max(0).to_u64()
   let time = millis.bit_and(281474976710655).shift_left(16)
-  marked(time.bit_or(Random.number().bit_and(65535)), Random.number(), 7)
+  marked(time.bit_or(random.number().bit_and(65535)), random.number(), 7)
 }
 
 /// The two halves with the version, and with the bits that say who defined it: RFC 9562.

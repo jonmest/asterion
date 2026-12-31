@@ -30,7 +30,7 @@ use corosensei::stack::Stack;
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
 use crate::asleep::Asleep;
-use crate::fiber_stack::FiberStack;
+use crate::fiber_stack::{self, FiberStack};
 use crate::frames::{self, Frame};
 use crate::{calls, stack};
 
@@ -153,7 +153,7 @@ pub fn start(fiber: u64, body: u64, handlers: u64, results: Results) -> Pair {
     objects::retain(body);
     objects::retain(handlers);
     let stack = FiberStack::new(STACK_SIZE)
-        .unwrap_or_else(|_| upward::panic("the program ran out of memory"));
+        .unwrap_or_else(|error| upward::panic(&fiber_stack::why_there_is_none(&error)));
     let range = stack.limit().get()..stack.base().get();
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
         // SAFETY: the fiber lives until `free`, which comes after its code ended; the yielder
@@ -189,7 +189,7 @@ pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught, opener: Frame) -> u
     // SAFETY: as above.
     unsafe { (*memory::pointer::<Fiber>(fiber)).runs = Runs::Task };
     let stack = FiberStack::new(STACK_SIZE)
-        .unwrap_or_else(|_| upward::panic("the program ran out of memory"));
+        .unwrap_or_else(|error| upward::panic(&fiber_stack::why_there_is_none(&error)));
     let range = stack.limit().get()..stack.base().get();
     let code = Coroutine::with_stack(stack, move |yielder: &Yielder<Pair, Aside>, _: Pair| {
         // SAFETY: as in `start`.

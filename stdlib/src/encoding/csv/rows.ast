@@ -207,7 +207,7 @@ pub(pkg) fn before(header: Bool) -> Header {
 }
 
 /// The rows of a text that comes in parts and need not fit into the memory, such as that of
-/// `Files.parts`. A row of more than `most_bytes` is a mistake.
+/// `files.parts`. A row of more than `most_bytes` is a mistake.
 /// also: iter, reader
 pub(pkg) fn parse_stream[E](
   bytes: Stream[Array[u8], E],
@@ -219,23 +219,33 @@ pub(pkg) fn parse_stream[E](
   pieces(
     bytes,
     most_bytes,
-    before(header),
-    fn(window, at, header, is_last) {
+    Before { header: before(header), line: 1 },
+    fn(window, at, before, is_last) {
+      let { header, line } = before
       match next_right_row(window, at, header, is_last, marks)? {
         Found { value, begin, end, state } => {
-          let line = window.base.line + window.text.breaks(window.from, value.at)
+          // The line is counted on, because counting from the start of the window for each row takes long.
+          let line = line + window.text.breaks(at, value.at)
           Found {
             value: CsvRow { line, names: value.names, values: value.texts },
             begin,
             end,
-            state,
+            state: Before { header: state, line: line + window.text.breaks(value.at, end) },
           }
         }
 
-        More { at, state, open } => More { at, state, open }
+        More { at: next, state, open } => More {
+          at: next,
+          state: Before { header: state, line: line + window.text.breaks(at, next) },
+          open,
+        }
+
         Over => Over
       }
     },
     fn(text, open) goes_on(text, 0, open, marks),
   )
 }
+
+/// What is known before a row of `parse_stream`: the header, and the line in which reading goes on.
+type Before = { header: Header, line: usize }

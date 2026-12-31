@@ -12,7 +12,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::values;
 
 use super::{Id, with};
-use super::{channels, publishers, scopes};
+use super::{channels, locks, publishers, scopes};
 
 /// What a value of the runtime library is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +95,16 @@ pub(super) fn native(what: Native, id: Id) -> u64 {
 
 /// A new value for a channel, which holds a reference to the channel itself.
 pub(super) fn channel_object(channel: Arc<channels::Channel>) -> u64 {
+    native_with(Native::Channel, channel.id, memory::arc_word(channel))
+}
+
+/// The same for a lock.
+pub(super) fn lock_object(lock: Arc<locks::Lock>) -> u64 {
+    native_with(Native::Lock, lock.id, memory::arc_word(lock))
+}
+
+/// A new value of the runtime library that holds `reference` as well.
+fn native_with(what: Native, id: Id, reference: u64) -> u64 {
     let object = objects::allocate(48);
     memory::write(object, COUNT, 1);
     let shape = Shape {
@@ -104,9 +114,9 @@ pub(super) fn channel_object(channel: Arc<channels::Channel>) -> u64 {
     };
     memory::write(object, SHAPE, shape.word());
     memory::write(object, MASK, 0);
-    memory::write(object, objects::field_offset(0), Native::Channel.code());
-    memory::write(object, objects::field_offset(1), channel.id);
-    memory::write(object, objects::field_offset(2), memory::arc_word(channel));
+    memory::write(object, objects::field_offset(0), what.code());
+    memory::write(object, objects::field_offset(1), id);
+    memory::write(object, objects::field_offset(2), reference);
     object
 }
 
@@ -115,6 +125,19 @@ pub(super) fn channel_from(object: u64) -> Arc<channels::Channel> {
     id_of(object, Native::Channel);
     // The value holds a reference to the channel from `channel_object` until it is freed.
     memory::arc_clone(objects::field(object, 2))
+}
+
+/// The lock of a value for one, with a reference of its own.
+pub(super) fn lock_from(object: u64) -> Arc<locks::Lock> {
+    id_of(object, Native::Lock);
+    // The value holds a reference to the lock from `lock_object` until it is freed.
+    memory::arc_clone(objects::field(object, 2))
+}
+
+/// Takes back the reference that a value for a lock holds, when the value is freed.
+fn lock_of(object: u64) -> Arc<locks::Lock> {
+    // The value held this reference from `lock_object`, and is freed now.
+    memory::arc_take(objects::field(object, 2))
 }
 
 /// Takes back the reference that a value for a channel holds, when the value is freed.
@@ -140,10 +163,11 @@ pub fn freed(object: u64) {
     };
     match what {
         Native::Channel => drop(channel_of(object)),
+        Native::Lock => drop(lock_of(object)),
         // A task and a scope have locks of their own.
         Native::Task => return scopes::let_go(id),
         Native::Scope => return,
-        Native::Lock | Native::Publisher | Native::Turn => {}
+        Native::Publisher | Native::Turn => {}
     }
     with(|world| match what {
         Native::Task | Native::Scope => {}

@@ -9668,17 +9668,21 @@ fn digit(#0 code: u32) match match u32.greater_or_equal(#0, 48u32) {
 }
 fn breaks(#0 text: Source, #1 from: usize, #2 to: usize) {
   let mut #3 count: usize = 0usize
-  let mut #4 next: usize = until(#0, #1, "")
+  let mut #4 at: usize = #1
   loop0 match usize.less(#4, #2) {
     true => {
-      match ends_line(#0, #4) {
+      let #5 next: usize = until(#0, #4, "")
+      match match usize.less(#5, #2) {
+        true => ends_line(#0, #5)
+        false => false
+      } {
         true => {
           #3 = usize.add(#3, 1usize)
           ()
         }
         false => ()
       }
-      #4 = until(#0, usize.add(#4, 1usize), "")
+      #4 = usize.add(#5, 1usize)
       ()
     }
     false => break loop0
@@ -12012,7 +12016,7 @@ fn impl Display for DatabaseError.display(#0 self: DatabaseError) match #0 {
   BadColumn{column: #9 column: String, problem: #10 problem: String} => join("the column `", #9, "`: ", #10)
   NoRow{} => "there is no row"
   ManyRows{} => "there are several rows, and only one was expected"
-  TooLarge{most_bytes: #11 most_bytes: usize} => join("the rows take more than ", usize.text(usize.divide(#11, 1048576usize)), " MiB of memory: `limit` asks for fewer, and `Database.query_stream` reads any number")
+  TooLarge{most_bytes: #11 most_bytes: usize} => join("the rows take more than ", usize.text(usize.divide(#11, 1048576usize)), " MiB of memory: `limit` asks for fewer, and `database.query_stream` reads any number")
   BadMigration{name: #12 name: String, problem: #13 problem: String} => join("the migration `", #12, "` ", #13)
 }
 fn transaction_of(#0 number: i64) Transaction { number: #0, held: Held { number: 0i32 }, waited: impl Zero for Duration.zero() }
@@ -13983,9 +13987,9 @@ fn check(#0 command: RedisCommand) does Fail[RedisError] {
   let #1 instead: String = match word(#0, 0usize) {
     "" => perform Fail[RedisError].raise(RedisError.BadValue { _0: "a command needs at least one word" })
     "select" => "the number of the database is in the address, as in `redis://localhost:6379/2`"
-    ("multi" | "exec" | "discard") => "`Redis.transaction` runs several commands together"
-    ("watch" | "unwatch") => "`Redis.script` decides by what is there, with nothing in between"
-    ("subscribe" | "psubscribe" | "ssubscribe" | "unsubscribe" | "punsubscribe" | "sunsubscribe") => "`Redis.listen` gives what is published"
+    ("multi" | "exec" | "discard") => "`redis.transaction` runs several commands together"
+    ("watch" | "unwatch") => "`redis.script` decides by what is there, with nothing in between"
+    ("subscribe" | "psubscribe" | "ssubscribe" | "unsubscribe" | "punsubscribe" | "sunsubscribe") => "`redis.listen` gives what is published"
     ("auth" | "hello") => "the user and the password are in the address"
     ("monitor" | "sync" | "psync" | "replconf" | "quit" | "reset" | "asking" | "readonly" | "readwrite") => "it is for a connection of its own"
     "client" => match word(#0, 1usize) {
@@ -17854,7 +17858,7 @@ fn transaction[T, E](#0 isolation: Isolation, #1 read_only: Bool, #2 body: fn() 
       next_rows(#11 rows: OpenRows) => resume(perform Database.next_rows(#11))
       close_rows(#12 rows: OpenRows) => resume(perform Database.close_rows(#12))
       copy_rows(#13 transaction: Option[Transaction], #14 table: String, #15 columns: Array[String], #16 rows: Array[Array[ColumnValue]]) => resume(perform Database.copy_rows(or[Transaction](#13, Option[Transaction].Some { _0: #5 }), #14, #15, #16))
-      apply(#17 value: Array[Migration], #18 value: Duration) => resume(Result[Unit, DatabaseError].Err { _0: DatabaseError.Rejected { code: "25001", message: "`Database.migrate` has transactions of its own, so it cannot be inside of one" } })
+      apply(#17 value: Array[Migration], #18 value: Duration) => resume(Result[Unit, DatabaseError].Err { _0: DatabaseError.Rejected { code: "25001", message: "`database.migrate` has transactions of its own, so it cannot be inside of one" } })
       begin(#19 transaction: Option[Transaction], #20 inner: Isolation, #21 only_reads: Bool) => resume(perform Database.begin(or[Transaction](#19, Option[Transaction].Some { _0: #5 }), #20, #21))
       commit(#22 inner: Transaction) => resume(perform Database.commit(#22))
       finish(#23 inner: Transaction) => resume(perform Database.finish(#23))
@@ -19214,14 +19218,17 @@ fn before(#0 header: Bool) match #0 {
 }
 fn parse_stream[E](#0 bytes: Stream[Array[u8], E], #1 separator: Char, #2 header: Bool, #3 most_bytes: usize) {
   let #4 marks: Marks = marks(#1)
-  pieces[Header, Open, CsvRow, E](#0, #3, before(#2), fn(#5 window: Window, #6 at: usize, #7 header: Header, #8 is_last: Bool) does Fail[DecodeError] match next_right_row(#5, #6, #7, #8, #4) {
-    Found{value: #9 value: Placed, begin: #10 begin: usize, end: #11 end: usize, state: #12 state: Header} => {
-      let #13 line: usize = usize.add(#5.base.line, breaks(#5.text, #5.from, #9.at))
-      Step[Header, Open, CsvRow].Found { value: CsvRow { line: #13, names: #9.names, values: #9.texts }, begin: #10, end: #11, state: #12 }
+  pieces[Before, Open, CsvRow, E](#0, #3, Before { header: before(#2), line: 1usize }, fn(#5 window: Window, #6 at: usize, #7 before: Before, #8 is_last: Bool) does Fail[DecodeError] {
+    let {header: #9 header: Header, line: #10 line: usize} = #7
+    match next_right_row(#5, #6, #9, #8, #4) {
+      Found{value: #11 value: Placed, begin: #12 begin: usize, end: #13 end: usize, state: #14 state: Header} => {
+        let #15 line: usize = usize.add(#10, breaks(#5.text, #6, #11.at))
+        Step[Before, Open, CsvRow].Found { value: CsvRow { line: #15, names: #11.names, values: #11.texts }, begin: #12, end: #13, state: Before { header: #14, line: usize.add(#15, breaks(#5.text, #11.at, #13)) } }
+      }
+      More{at: #16 next: usize, state: #17 state: Header, open: #18 open: Option[Open]} => Step[Before, Open, CsvRow].More { at: #16, state: Before { header: #17, line: usize.add(#10, breaks(#5.text, #6, #16)) }, open: #18 }
+      Over{} => Step[Before, Open, CsvRow].Over { }
     }
-    More{at: #14 at: usize, state: #15 state: Header, open: #16 open: Option[Open]} => Step[Header, Open, CsvRow].More { at: #14, state: #15, open: #16 }
-    Over{} => Step[Header, Open, CsvRow].Over { }
-  }, fn(#17 text: Source, #18 open: Open) goes_on(#17, 0usize, #18, #4))
+  }, fn(#19 text: Source, #20 open: Open) goes_on(#19, 0usize, #20, #4))
 }
 fn marks(#0 separator: Char) {
   let #1 code: u32 = code(#0)
@@ -19956,7 +19963,7 @@ fn all_of(#0 text: String) {
   let #1 text: String = join(#0)
   Window { text: new(without_mark(#1)), base: Position { line: 1usize, column: 1usize }, from: 0usize }
 }
-fn far() 4096usize
+fn far() 256usize
 fn moved_to(#0 window: Window, #1 at: usize) {
   match usize.less(#1, usize.add(#0.from, far)) {
     true => return #0

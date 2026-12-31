@@ -89,20 +89,20 @@ fn other_tasks_run_while_one_waits_for_a_promise() {
         r#"fn main() -> Unit does IO, Async, Console {
   async.scope(fn(scope) {
     scope.spawn(fn() {
-      Console.print_line("waits")
+      print_line("waits")
       let value = next_value()
-      Console.print_line("got ${value}")
+      print_line("got ${value}")
     })
     scope.spawn(fn() {
       for count in [1, 2, 3] {
-        Console.print_line("counts ${count}")
+        print_line("counts ${count}")
         Async.sleep(Duration.millis(1))
       }
       release_with(42)
-      Console.print_line("released")
+      print_line("released")
     })
   })
-  Console.print_line("plain ${plain(1)} ${apply(plain, 2)}")
+  print_line("plain ${plain(1)} ${apply(plain, 2)}")
 }
 
 fn apply(f: fn(i32) -> i32 does (IO, Async), value: i32) -> i32 does IO, Async { f(value) }
@@ -120,9 +120,9 @@ fn a_rejected_promise_is_an_exception_of_foreign_code() {
     let main = program(
         "",
         r#"fn main() -> Unit does IO, Async, Console {
-  defer Console.print_line("deferred")
+  defer print_line("deferred")
   let value = rejected()
-  Console.print_line("got ${value}")
+  print_line("got ${value}")
 }
 "#,
     );
@@ -139,7 +139,7 @@ fn the_value_of_a_promise_is_checked() {
     let main = program(
         "",
         r#"fn main() -> Unit does IO, Async, Console {
-  Console.print_line("got ${wrong()}")
+  print_line("got ${wrong()}")
 }
 "#,
     );
@@ -158,13 +158,13 @@ fn a_time_limit_ends_a_wait_for_a_promise() {
         CLOCK,
         r#"fn main() -> Unit does IO, Async, Console {
   let ended = async.timeout(Duration.millis(10), fn() {
-    defer Console.print_line("deferred")
+    defer print_line("deferred")
     never()
-    Console.print_line("never settled")
+    print_line("never settled")
   })
   match ended {
-    Some(_) => Console.print_line("done")
-    None => Console.print_line("too late")
+    Some(_) => print_line("done")
+    None => print_line("too late")
   }
 }
 "#,
@@ -181,9 +181,9 @@ fn a_promise_that_is_rejected_after_its_task_was_cancelled_is_dropped() {
         CLOCK,
         r#"fn main() -> Unit does IO, Async, Console {
   let ended = async.timeout(Duration.millis(1), fn() reject_later())
-  Console.print_line("cancelled ${ended.is_none()}")
+  print_line("cancelled ${ended.is_none()}")
   Async.sleep(Duration.millis(50))
-  Console.print_line("still here")
+  print_line("still here")
 }
 "#,
     );
@@ -240,7 +240,7 @@ fn main() -> Unit does IO, Async, Console {
   handle call_while_pending(fn() { let _ = Counter.next() }) {
     Counter.next() => resume(1)
   }
-  Console.print_line("not reached")
+  print_line("not reached")
 }
 "#;
     let page = "export const call_while_pending = (run) => new Promise((resolve) => {\n  \
@@ -260,9 +260,9 @@ fn a_program_that_ends_while_main_waits_for_a_promise_is_a_panic() {
     let main = program(
         "",
         r#"fn main() -> Unit does IO, Async, Console {
-  Console.print_line("before")
+  print_line("before")
   never()
-  Console.print_line("after")
+  print_line("after")
 }
 "#,
     );
@@ -281,11 +281,11 @@ fn a_program_that_ends_while_a_task_waits_for_a_promise_is_a_panic() {
         r#"fn main() -> Unit does IO, Async, Console {
   async.scope(fn(scope) {
     scope.spawn(fn() {
-      Console.print_line("task")
+      print_line("task")
       never()
     })
   })
-  Console.print_line("after")
+  print_line("after")
 }
 "#,
     );

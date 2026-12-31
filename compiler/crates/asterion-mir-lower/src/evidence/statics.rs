@@ -90,7 +90,7 @@ impl Context<'_> {
         let mut fields = vec![StaticField::Number(self.static_bits(&chosen)?)];
         for ty in &chosen {
             let text = if self.type_texts.is_chosen() {
-                ty.to_string()
+                self.key_names.text(ty)
             } else {
                 String::new()
             };

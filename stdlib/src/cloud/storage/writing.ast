@@ -112,7 +112,7 @@ pub(pkg) fn put_file(
 ) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError] {
   let size = Files.info(path)?.size
   with out = write(key, about, only:, size: Some(size), parallel:)?
-  for part in Files.parts(path)? { out.write(part)? }
+  for part in files.parts(path)? { out.write(part)? }
 }
 
 /// Copies an object inside of the storage, with what is said about it unless there is something new to say. Its

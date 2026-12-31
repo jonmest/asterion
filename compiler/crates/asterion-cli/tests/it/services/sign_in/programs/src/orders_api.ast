@@ -30,14 +30,14 @@ fn routes() -> Array[Route[(Bearer, Database)]] {
     Route.get("/orders", fn(_) {
       bearer.needs("orders:read")?
       let who = owner()?
-      let all: Array[Order] = Database.query(sql"select id, item from orders where owner = ${who}")?
+      let all: Array[Order] = database.query(sql"select id, item from orders where owner = ${who}")?
       http.json(all)
     }),
     Route.post("/orders", fn(request) {
       bearer.needs("orders:write")?
       let who = owner()?
       let new: NewOrder = request.read_json()?
-      Database.execute(sql"insert into orders (owner, item) values (${who}, ${new.item})")?
+      database.execute(sql"insert into orders (owner, item) values (${who}, ${new.item})")?
       http.empty(status: 201)
     }),
   ]
@@ -67,7 +67,7 @@ test "everybody has their own orders" {
   with pretend.oauth([there])
   with sqlite.in_memory
 
-  Database.execute(sql"create table orders (id integer primary key, owner text, item text) strict")?
+  database.execute(sql"create table orders (id integer primary key, owner text, item text) strict")?
 
   let ask = fn(request: Request, who: String, scopes: Array[String]) -> Response {
     let token = pretend.token_for(there, who, name, scopes)

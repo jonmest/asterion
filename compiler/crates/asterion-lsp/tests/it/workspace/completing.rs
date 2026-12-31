@@ -77,7 +77,7 @@ import std/async (Async)
 import std/core/list
 import std/net/http (Http, Response)
 
-pub fn ask(request: Req^) -> Response does Http, Async { Http.send(request)? }
+pub fn ask(request: Req^) -> Response does Http, Async { http.send(request)? }
 
 pub fn none() -> usize { list.len([1]) }
 ";
@@ -165,8 +165,8 @@ fn what_follows_a_name_without_an_import_brings_it() {
             .module("shop", "main")
             .starts_with("import std/system/paths\n")
     );
-    let text = "pub fn read() -> String does Files { Files.read_te^ }\n";
-    let effect = chosen(&World::file(text), "read_text");
+    let text = "pub fn read() -> String does Files { Files.remo^ }\n";
+    let effect = chosen(&World::file(text), "remove");
     assert!(
         effect
             .module("shop", "main")

@@ -1,13 +1,15 @@
 //! How a function is called that a name is not enough for: it belongs to a type, a trait, or an
 //! effect.
 
+use asterion_diag::{Edit, Hint, Location};
 use asterion_span::FileId;
 use asterion_spec::library;
 
 use crate::modules::checks::indexes;
-use crate::modules::elsewhere::missing::{Advice, Missing, OPERATION, Role};
+use crate::modules::elsewhere::Written;
+use crate::modules::elsewhere::missing::{Advice, Meant, Missing, OPERATION, Role};
 use crate::modules::item_tree::{Item, ItemKind};
-use crate::modules::names::Primitive;
+use crate::modules::names::{Names, Primitive};
 use crate::modules::suggest;
 
 /// Whether a function of the library with this name makes a value, and is not called on one.
@@ -24,19 +26,40 @@ struct OfTrait {
 
 impl Missing<'_> {
     /// Says how to perform the operation with this name of an effect of the module `file`, which was
-    /// called like a function of the module.
-    pub(crate) fn operation_of(&self, file: FileId) -> Option<Advice> {
-        let Some(Role::Part {
-            what: OPERATION,
-            owner,
-        }) = self.role_in(file)
+    /// called like a function of the module. `whole` is the module and the name, as they are written.
+    // [EXP-40]
+    pub(crate) fn operation_of(
+        &self,
+        file: FileId,
+        names: &Names<'_>,
+        whole: Option<Location>,
+    ) -> Option<Advice> {
+        let Meant {
+            item: effect,
+            role: Role::Part {
+                what: OPERATION, ..
+            },
+        } = self.meant_in(file)?
         else {
             return None;
         };
-        let name = self.program.text(self.name);
-        Some(Advice::Note(format!(
-            "`{name}` is an operation of the effect `{owner}`: write `{owner}.{name}(...)`"
-        )))
+        let (name, effect_name) = (self.program.text(self.name), self.program.text(effect.name));
+        let Written {
+            text: owner,
+            import,
+            edit,
+        } = names.written(effect, self.from);
+        let mut edits = Vec::from_iter(edit);
+        edits.extend(whole.map(|location| Edit::Replace {
+            location,
+            replacement: format!("{owner}.{name}"),
+        }));
+        Some(Advice::Changes(vec![Hint {
+            message: format!(
+                "`{name}` is an operation of the effect `{effect_name}`: write {import}`{owner}.{name}(...)`"
+            ),
+            edits,
+        }]))
     }
 
     /// Says how to call a function with this name that belongs to a type of the index `file`, which
@@ -46,23 +69,12 @@ impl Missing<'_> {
         let mut parts = modules.parts_of(file);
         let is_it =
             |item: &&Item| item.kind == ItemKind::Function && item.visible_to(self.from, modules);
-        let part = parts.find(|part| {
+        parts.find(|part| {
             let item = (program.trees)(*part).named(self.name);
             item.as_ref().is_some_and(is_it)
         })?;
         let name = program.text(self.name);
-        // The functions next to an effect are those of the effect.
-        let mut given = program.all_given(file).into_iter();
-        let effect = given.find(|given| {
-            matches!(given.item.kind, ItemKind::Effect(_)) && given.item.id.file == part
-        });
-        Some(Advice::Note(match effect {
-            Some(effect) => {
-                let owner = program.text(effect.item.id.name);
-                format!("`{name}` belongs to the effect `{owner}`: write `{owner}.{name}(...)`")
-            }
-            None => indexes::by_the_dot(&name),
-        }))
+        Some(Advice::Note(indexes::by_the_dot(&name)))
     }
 
     /// Says that the name is a function of a trait that every module knows, such as `map` of `Iter`,

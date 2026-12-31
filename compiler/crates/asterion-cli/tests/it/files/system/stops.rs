@@ -45,13 +45,13 @@ fn run_browser(folder: &Path, before: &str, after: &str) -> Output {
 
 const DEEP_SYNC: &str = r#"fn deep_defer(n: i32) -> i32 does Console {
   defer {
-    if n == 100000000 { Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
+    if n == 100000000 { print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
   }
   if n == 0 { 0 } else { 1 + deep_defer(n - 1) }
 }
 
 fn main() -> Unit does Console {
-  defer Console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
+  defer print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
   let _ = deep_defer(100000000)
 }
 "#;
@@ -62,7 +62,7 @@ import std/time (Duration)
 fn deep_defer(n: i32) -> i32 does Async, Console {
   defer {
     if n == 100000000 {
-      Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW")
+      print_line("DEFER_RAN_ON_STACK_OVERFLOW")
       Async.sleep(Duration.millis(0))
     }
   }
@@ -72,7 +72,7 @@ fn deep_defer(n: i32) -> i32 does Async, Console {
 fn main() -> Unit does Async, Console {
   defer {
     Async.sleep(Duration.millis(5))
-    Console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
+    print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
   }
   let _ = deep_defer(100000000)
 }
@@ -113,10 +113,10 @@ extern "js" from "./native.js" {
 }
 
 fn main() -> Unit does Async, Console, IO {
-  Console.print("buffered:")
+  print("buffered:")
   later(5, fn() panic("cb_boom"))
   Async.sleep(Duration.millis(120000))
-  Console.print_line("after")
+  print_line("after")
 }
 "#;
 
@@ -204,7 +204,7 @@ extern "js" from "./native.js" {
 }
 
 fn main() -> Unit does Async, Console, IO {
-  Console.print("before:")
+  print("before:")
   Async.sleep(Duration.millis(5))
   throw_js()
 }
@@ -217,7 +217,7 @@ extern "js" from "./native.js" {
 }
 
 fn main() -> Unit does Console, IO {
-  Console.print("before:")
+  print("before:")
   throw_js()
 }
 "#;

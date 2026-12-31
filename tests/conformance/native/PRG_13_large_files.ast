@@ -1,18 +1,18 @@
 // Lines and parts of files, one after the other.
 
-import std/system/files (FileError, Files)
+import std/system/files (FileError)
 
 test "a loop goes through the lines of a file" {
   with files.in_memory(contents: [("log", "one\r\ntwo\n\nlast")])
   let mut found: Array[String] = []
-  for line in Files.lines("log")? { found = found.push(line) }
+  for line in files.lines("log")? { found = found.push(line) }
   assert(found == ["one", "two", "", "last"])
 }
 
 test "a loop can end before the file does" {
   with files.in_memory(contents: [("log", "one\ntwo\nthree\n")])
   let mut count = 0
-  for line in Files.lines("log")? {
+  for line in files.lines("log")? {
     if line == "one" { continue }
     count += 1
     if line == "two" { break }
@@ -22,10 +22,10 @@ test "a loop can end before the file does" {
 
 test "a line that is no text fails where it is reached" {
   with files.in_memory(contents: [])
-  Files.write_bytes("log", [97, 10, 255, 10])?
+  files.write_bytes("log", [97, 10, 255, 10])?
   let mut found: Array[String] = []
   let read: Result[Unit, FileError] = attempt {
-    for line in Files.lines("log")? { found = found.push(line) }
+    for line in files.lines("log")? { found = found.push(line) }
   }
   assert(found == ["a"])
   assert(read == Err(FileError { path: "log", tried: "read a line of", problem: NotText }))
@@ -33,8 +33,8 @@ test "a line that is no text fails where it is reached" {
 
 test "the parts of a file" {
   with files.in_memory(contents: [("data", "0123456789")])
-  assert(Files.parts("data", size: 4).map(fn(part) part.len()).to_array()? == Some([4, 4, 2]))
-  let parts = Files.parts("data", size: 6)
+  assert(files.parts("data", size: 4).map(fn(part) part.len()).to_array()? == Some([4, 4, 2]))
+  let parts = files.parts("data", size: 6)
   assert(parts.next()?.map(fn(part) part.len()) == Some(6))
   assert(parts.to_array()? == Some(["6789".to_bytes()]))
   assert(parts.next()? == None)
@@ -44,9 +44,9 @@ test "text is read in parts, even in the middle of a character" {
   with files.in_memory(contents: [])
   for before in 65533..=65536 {
     let text = "${"x".repeat(before)}😀é"
-    Files.write_text("a", text)?
-    assert(Files.read_text("a")? == text)
+    files.write_text("a", text)?
+    assert(files.read_text("a")? == text)
   }
-  Files.write_bytes("a", "é".to_bytes().take(1))?
-  assert(Files.read_text("a").is_err())
+  files.write_bytes("a", "é".to_bytes().take(1))?
+  assert(files.read_text("a").is_err())
 }

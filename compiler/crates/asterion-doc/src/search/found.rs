@@ -15,7 +15,7 @@ pub enum Found<'modules> {
 }
 
 impl<'modules> Found<'modules> {
-    /// How code writes the name, such as `list.map` or `Files.open`. Names of the prelude have
+    /// How code writes the name, such as `list.map` or `files.open`. Names of the prelude have
     /// nothing before them, and a module is written as an import has it.
     #[must_use]
     pub fn name(&self) -> String {

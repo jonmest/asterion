@@ -71,7 +71,7 @@ pub fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](
       }
     }
 
-    Async.sleep_about(wait)
+    async.sleep_about(wait)
     if failed > 0 {
       let longest = longest.max(each)
       wait = match longest.try_sub(wait) {

@@ -40,7 +40,7 @@ fn place(photo: Photo) -> Response does Storage, Random, Fail[StorageError], Fai
     http.refuse(413, "a photo has at most 10 MiB")
   }
 
-  let link = Storage.upload_link(
+  let link = storage.upload_link(
     "photos/${uuid.new()}",
     Duration.minutes(5),
     About.new(photo.kind, cache: Some("private, max-age=3600")),
@@ -54,10 +54,10 @@ fn place(photo: Photo) -> Response does Storage, Random, Fail[StorageError], Fai
 
 /// The page, with a link for each photo that lasts an hour.
 fn album() -> Response does Storage, Fail[StorageError] {
-  let found = Storage.page("photos/", most: 100)?.items
+  let found = storage.page("photos/", most: 100)?.items
   let newest = found.sort_by(fn(photo) photo.changed, descending: true)
   let photos = newest.map(fn(photo) {
-    let url = Storage.download_link(photo.key, Duration.hours(1))?
+    let url = storage.download_link(photo.key, Duration.hours(1))?
     html"<img src=\"${url}\" alt=\"\" width=\"240\">"
   })?
   http.html(page(photos))
@@ -115,12 +115,12 @@ fn main() {
   if let Ok(address) = Env.variable("PHOTOS_ADDRESS") {
     with aws.machine_keys?
     with storage.in_s3(address, Env.variable("PHOTOS_BUCKET")?, aws.region()?)
-    HttpServer.serve("127.0.0.1:8092", routes())?
+    http.serve("127.0.0.1:8092", routes())?
   } else {
     // A folder has no server, so the service answers its links itself.
     let links = FolderLinks.new("http://localhost:8092/files", Key.new())
     with storage.in_folder("photos", links: Some(links))
-    HttpServer.serve(
+    http.serve(
       "127.0.0.1:8092",
       routes().concat(links.routes(most_bytes: most.to_usize())),
     )?
@@ -159,7 +159,7 @@ test "what is no photo gets no link" {
 
 test "the page shows the photos" {
   with in_test
-  Storage.put("photos/a", [], About.new("image/png"))?
+  storage.put("photos/a", [], About.new("image/png"))?
   let page = http.answer(routes(), Request.new(Get, "/"))?.read_text()?
   assert(page.contains("<img src=\"https://storage.example/photos/a?lives=3600\""))
 }

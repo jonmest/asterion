@@ -1,19 +1,20 @@
-/// Files and folders. What needs the disk is called with the name of the effect, and what one does
-/// with an open file stands behind its dot. `std/system/paths` changes paths as text.
+/// Files and folders: whole files with `files.read_text`, folders with `files.find`, and what one does with
+/// an open file behind its dot. What handlers answer is an operation of `Files`, such as `Files.remove`.
+/// `std/system/paths` changes paths as text.
 ///
 /// ```ml
 /// import std/system/files (Files, FileError)
 ///
 /// fn main() {
-///   Files.write_text("tea.txt", "green\nblack\n")?
-///   print_line(Files.read_text("tea.txt")?)
+///   files.write_text("tea.txt", "green\nblack\n")?
+///   print_line(files.read_text("tea.txt")?)
 ///   Files.remove("tea.txt")?
 /// }
 ///
 /// fn count_words(folder: String) -> usize does Files, Fail[FileError] {
 ///   let mut words: usize = 0
-///   for path in Files.find("${folder}/**/*.txt")? {
-///     for line in Files.lines(path)? { words += line.split(" ").len() }
+///   for path in files.find("${folder}/**/*.txt")? {
+///     for line in files.lines(path)? { words += line.split(" ").len() }
 ///   }
 ///   words
 /// }
@@ -21,7 +22,7 @@
 /// test "the words of all texts are counted" {
 ///   with files.in_memory(contents: [("notes/a.txt", "one two"), ("notes/old/b.txt", "three")])
 ///   assert(count_words("notes") == Ok(3))
-///   Files.write_text("notes/c.txt", "four five")?
+///   files.write_text("notes/c.txt", "four five")?
 ///   assert(count_words("notes") == Ok(5))
 /// }
 /// ```

@@ -11,7 +11,7 @@ fn main() -> Unit does (Console, Async) {
         s.spawn(fn() {
           for number in 0u8..200 {
             out.write([task, number])
-            if number % 50 == task { Async.check() }
+            if number % 50 == task { async.check() }
           }
         })
       }

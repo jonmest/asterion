@@ -57,7 +57,7 @@ impl Signature {
     }
 }
 
-/// The type or the effect of the same file that a function comes with, which others can use (MOD-45): the
+/// The type of the same file that a function comes with, which others can use (MOD-45): the
 /// one that it takes first, or else the first one that it takes or gives.
 #[must_use]
 pub fn comes_with(
@@ -72,8 +72,8 @@ pub fn comes_with(
         let is_it = match of.kind {
             ItemKind::Type(..) | ItemKind::BuiltIn(_) => crate::owner_of(of, all)
                 .is_some_and(|owner| signature.fits(owner, CalledOn::Type, all)),
-            ItemKind::Effect(_) => signature.has_effect(of.id, all),
-            ItemKind::Function
+            ItemKind::Effect(_)
+            | ItemKind::Function
             | ItemKind::ExternFunction(_)
             | ItemKind::TraitFunction { .. }
             | ItemKind::ImplFunction
@@ -121,7 +121,7 @@ impl<'program> Program<'program> {
         imported.last().unwrap_or(item.file)
     }
 
-    /// The files whose functions a dot finds for the type or effect `item`: its own, and then its module,
+    /// The files whose functions a dot finds for the type `item`: its own, and then its module,
     /// which is another one if an index passes it on.
     pub fn files_for(&self, item: ItemId) -> impl Iterator<Item = FileId> + use<> {
         let module = self.module_of(item);

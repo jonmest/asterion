@@ -100,8 +100,8 @@ fn program() -> Unit does Chance, Storage, Async, Console, Fail[StorageError] {
     match Chance.below(16) {
       0 | 1 | 2 => {
         let (bytes, about, only) = (content(), about(), condition())
-        say("put ${short}", fn() Storage.put(key, bytes, about, only:)?, fn(_) "done")
-        if let Some(info) = Storage.find(key)? { old = old.insert(key, versions.push(info.version)) }
+        say("put ${short}", fn() storage.put(key, bytes, about, only:)?, fn(_) "done")
+        if let Some(info) = storage.find(key)? { old = old.insert(key, versions.push(info.version)) }
       }
       3 => {
         let (one, two, about, only) = (content(), content(), about(), condition())
@@ -112,34 +112,34 @@ fn program() -> Unit does Chance, Storage, Async, Console, Fail[StorageError] {
           out.write(two)?
           one.len() + two.len()
         }, fn(size) "${size}")
-        if let Some(info) = Storage.find(key)? { old = old.insert(key, versions.push(info.version)) }
+        if let Some(info) = storage.find(key)? { old = old.insert(key, versions.push(info.version)) }
       }
-      4 | 5 => say("get ${short}", fn() Storage.get(key)?, fn(found) {
+      4 | 5 => say("get ${short}", fn() storage.get(key)?, fn(found) {
         "${shown(found.info)} ${String.from_bytes(found.bytes).map(fn(text) text.take(30)).debug()}"
       })
       6 => {
         let (from, count) = (Chance.below(12).to_u64(), Chance.below(9).to_usize())
-        say("part ${short} ${from} ${count}", fn() Storage.get_range(key, from, count)?, fn(found) {
+        say("part ${short} ${from} ${count}", fn() storage.get_range(key, from, count)?, fn(found) {
           "${found.info.size} ${found.bytes.debug()}"
         })
       }
       7 => say("stream ${short}", fn() {
         let mut size = 0
-        for part in Storage.get_stream(key, version: versions.last())? { size += part.len() }
+        for part in storage.get_stream(key, version: versions.last())? { size += part.len() }
         size
       }, fn(size) "${size}")
-      8 => say("info ${short}", fn() Storage.find(key)?, fn(found) found.map(shown).unwrap_or("-"))
+      8 => say("info ${short}", fn() storage.find(key)?, fn(found) found.map(shown).unwrap_or("-"))
       9 => {
         let (to, about) = (other, if Chance.below(2) == 0 { None } else { Some(about()) })
-        say("copy ${short} ${to.skip(7).take(12)}", fn() Storage.copy(key, to, about:)?, fn(_) "done")
+        say("copy ${short} ${to.skip(7).take(12)}", fn() storage.copy(key, to, about:)?, fn(_) "done")
       }
-      10 => say("remove ${short}", fn() Storage.remove(key)?, fn(_) "done")
+      10 => say("remove ${short}", fn() storage.remove(key)?, fn(_) "done")
       11 | 12 => pages()?
       13 => {
         if let Some({ upload, .. }) = open { say("cancel", fn() upload.cancel()?, fn(_) "done") }
         // Garage ends an upload when somebody writes an object with its key, so these have keys of their own.
         let key = "${start}own/${Chance.below(3)}"
-        open = Storage.start_upload(key, about()).ok().map(fn(upload) Open { upload, parts: Map.new() })
+        open = storage.start_upload(key, about()).ok().map(fn(upload) Open { upload, parts: Map.new() })
       }
       14 => {
         if let Some({ upload, parts }) = open {
@@ -159,7 +159,7 @@ fn program() -> Unit does Chance, Storage, Async, Console, Fail[StorageError] {
           let only = one([PutCondition.Always, PutCondition.IfAbsent])
           say("finish", fn() upload.finish(last, only:)?, fn(_) "done")
           say("finish again", fn() upload.finish(last, only:)?, fn(_) "done")
-          say("again", fn() Storage.find(upload.key)?, fn(found) found.map(shown).unwrap_or("-"))
+          say("again", fn() storage.find(upload.key)?, fn(found) found.map(shown).unwrap_or("-"))
           let _ = upload.cancel()
           open = None
         }
@@ -177,7 +177,7 @@ fn pages() -> Unit does Chance, Storage, Console, Fail[StorageError] {
   let mut folders: Array[String] = []
   let mut next = Some(None)
   while let Some(after) = next {
-    let page = Storage.page(prefix, by_folder:, most:, after:)?
+    let page = storage.page(prefix, by_folder:, most:, after:)?
     assert(page.items.len() + page.folders.len() <= most)
     keys = keys.concat(page.items.map(fn(item) "${item.key.skip(7)} ${item.size}"))
     folders = folders.concat(page.folders)
@@ -188,11 +188,11 @@ fn pages() -> Unit does Chance, Storage, Console, Fail[StorageError] {
 
 fn programs(first: i64, count: i64, within: Bool) -> Unit does Storage, Async, Console, Fail[StorageError] {
   for seed in first..first + count {
-    for item in Storage.list(start)? { Storage.remove(item.key)? }
+    for item in storage.list(start)? { storage.remove(item.key)? }
     print_line("seed ${seed}")
     from_seed(seed, within) { program()? }?
   }
-  for item in Storage.list(start)? { Storage.remove(item.key)? }
+  for item in storage.list(start)? { storage.remove(item.key)? }
 }
 
 fn main() {

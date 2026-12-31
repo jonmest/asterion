@@ -12,10 +12,10 @@ import std/time (Clock, Duration, duration)
 
 /// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
 /// than `longest`, with how long it ran and how long it waited for a connection. It also shows
-/// what `Redis.cached` says to nobody, such as that Redis is away.
+/// what `redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
-/// import std/database/redis (Redis)
+/// import std/database/redis
 /// import std/system/env (Env)
 /// import std/observe/log
 ///
@@ -23,7 +23,7 @@ import std/time (Clock, Duration, duration)
 ///   with log.to_standard_error
 ///   with redis.client(Env.variable("REDIS_URL")?)?
 ///   with redis.logged
-///   Redis.set("greeting", "Good evening")?
+///   redis.set("greeting", "Good evening")?
 /// }
 /// ```
 pub(pkg) fn logged[T, E](

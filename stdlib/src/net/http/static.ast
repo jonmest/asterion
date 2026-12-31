@@ -187,7 +187,7 @@ fn answer(
   }
 
   let unsent = fn(reason: String) Unsent { path, reason }
-  let file = Files.open(path, Read).map_err(fn(error) unsent("${error}"))?
+  let file = disk.open(path, Read).map_err(fn(error) unsent("${error}"))?
   defer file.close()
   file.seek(first).map_err(fn(error) unsent("${error}"))?
 

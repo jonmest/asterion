@@ -29,13 +29,13 @@ type Ear = { number: usize, topics: Array[Topic], waiting: Array[TopicEvent] }
 ///
 /// ```ml
 /// import std/async
-/// import std/database/redis (Redis)
+/// import std/database/redis
 ///
 /// test "each visit counts" {
 ///   with async.simulated
 ///   with redis.in_memory
-///   let _ = Redis.increment("visits:Ada")?
-///   assert(Redis.increment("visits:Ada")? == 2)
+///   let _ = redis.increment("visits:Ada")?
+///   assert(redis.increment("visits:Ada")? == 2)
 /// }
 /// ```
 pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E {

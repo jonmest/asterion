@@ -14,19 +14,19 @@ import std/testing (any, every_case, one_of)
 import std/time (duration)
 
 fn letter() -> Unit does Storage, Async, Fail[StorageError] {
-  Storage.put(
+  storage.put(
     "letters/7",
     "a secret".to_bytes(),
     About.new("text/plain", metadata: [("to", "Ada")]),
   )?
 
-  for _ in Storage.get_stream("letters/7")? {
+  for _ in storage.get_stream("letters/7")? {
     Async.sleep(duration"3s")
   }
 
-  let _ = Storage.find("none")?
-  let _ = Storage.find("away")
-  let _ = Storage.download_link("letters/7", duration"1h")?
+  let _ = storage.find("none")?
+  let _ = storage.find("away")
+  let _ = storage.download_link("letters/7", duration"1h")?
 }
 
 test "the log has what fails and what is slow, and no bytes and links" {
@@ -75,9 +75,9 @@ test "the spans of a request are parts of its own" {
     with storage.in_memory
 
     let answer = fn(_request: Request) {
-      Storage.put("a", "tea".to_bytes(), About.new("text/plain"))?
-      let _ = Storage.get("a")?
-      let _ = Storage.find("b")?
+      storage.put("a", "tea".to_bytes(), About.new("text/plain"))?
+      let _ = storage.get("a")?
+      let _ = storage.find("b")?
       http.empty()
     }
 
@@ -119,9 +119,9 @@ test "a password in the address of a server is shown nowhere" {
       with files.logged
       with files.traced
 
-      let read = Storage.get("a").err()
-      let written = Storage.put("a", [1], About.new("text/plain")).err()
-      let listed = Storage.page("a").err()
+      let read = storage.get("a").err()
+      let written = storage.put("a", [1], About.new("text/plain")).err()
+      let listed = storage.page("a").err()
 
       [read, written, listed].map(fn(error) {
         let error = error.expect("the server is away")

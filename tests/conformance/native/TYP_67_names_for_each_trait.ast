@@ -1,6 +1,6 @@
 // One type is a row with some names, JSON with others, and an option with the words of a third kind.
 
-import std/database (Database, FromRow, ToRow, sql)
+import std/database (FromRow, ToRow, sql)
 import std/database/driver (ColumnValue, rows)
 import std/encoding/json
 import std/system/args (Program)
@@ -42,7 +42,7 @@ fn columns[T: ToRow](value: T) -> Array[String] {
 }
 
 fn read[T: FromRow](names: Array[String], values: Array[ColumnValue]) -> T {
-  driver.answered(fn(_) rows(names, [values])) { Database.query_one(sql"")? }.expect("a row")
+  driver.answered(fn(_) rows(names, [values])) { database.query_one(sql"")? }.expect("a row")
 }
 
 test "a row and JSON have names of their own" {

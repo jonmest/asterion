@@ -1,7 +1,7 @@
 /// Does the same at the edges of what a file can be, on the disk and in memory, and writes what differs.
 
 import std/system/console (Written)
-import std/system/files (FileError, FileMode, Files)
+import std/system/files (FileError, Files)
 
 fn tell[T: Debug, E](act: fn() -> Result[T, FileError] does E) -> Unit does Console, E {
   print_line(act().debug())
@@ -9,7 +9,7 @@ fn tell[T: Debug, E](act: fn() -> Result[T, FileError] does E) -> Unit does Cons
 
 /// Reads, writes, and cuts at places that no file reaches.
 fn far() -> Unit does Console, Files, Fail[FileError] {
-  Files.write_text("f", "0123456789")?
+  files.write_text("f", "0123456789")?
 
   let places: Array[u64] = [
     8,
@@ -42,7 +42,7 @@ fn far() -> Unit does Console, Files, Fail[FileError] {
     file.close()
   }
 
-  tell(fn() Files.read_text("f"))
+  tell(fn() files.read_text("f"))
 }
 
 /// A file that is much longer than what was written to it.

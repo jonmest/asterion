@@ -194,11 +194,11 @@ mod tests {
 
     // [CMD-06]
     #[test]
-    fn an_effect_names_the_functions_that_are_called_with_its_name() {
+    fn an_effect_names_the_functions_that_use_it() {
         let text = "/// Chance.\n\n/// What nobody can guess.\npub effect Chance {\n  \
                     fn bytes(count: i32) -> Array[u8]\n}\n\n/// The one or the other.\n\
                     pub fn coin() -> Bool does Chance { Chance.bytes(1)[0] > 127 }\n\n\
-                    fn both() -> Bool does Chance { Chance.coin() && Chance.coin() }\n";
+                    fn both() -> Bool does Chance { coin() && coin() }\n";
         let modules = crate::read(&[ModuleText {
             package: "shop",
             path: "shop/chance",
@@ -208,7 +208,7 @@ mod tests {
             panic!("the effect is found");
         };
         let page: String = found.iter().map(super::page).collect();
-        let functions = "\nFunctions\n  Chance.coin  The one or the other.\n";
+        let functions = "\nFunctions\n  chance.coin  The one or the other.\n";
         assert!(page.ends_with(functions), "{page}");
     }
 

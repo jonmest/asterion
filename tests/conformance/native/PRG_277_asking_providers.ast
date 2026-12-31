@@ -239,7 +239,7 @@ test "tasks that wait for a provider that is away share its failure, and the nex
 }
 
 fn got(url: String) -> String does Http {
-  let answer = match Http.get(url) {
+  let answer = match http.get(url) {
     Ok(answer) => answer
     Err({ problem: Status(answer), .. }) => answer
     Err(error) => panic("${error}")

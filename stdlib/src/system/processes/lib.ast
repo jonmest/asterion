@@ -5,12 +5,12 @@
 /// import std/system/processes (Command, ProcessError, Processes)
 ///
 /// fn main() -> Unit does Processes, Console, Fail[ProcessError] {
-///   print_line(Processes.output(Command.new("uname", ["-s"]))?)
+///   print_line(processes.output(Command.new("uname", ["-s"]))?)
 ///
 ///   // `printf .. | sort | uniq -c` in a shell.
 ///   let words = Command.new("printf", ["pear\\napple\\npear\\n"])
 ///   let sorted = words.pipe(Command.new("sort", [])).pipe(Command.new("uniq", ["-c"]))
-///   assert(Processes.output(sorted)?.contains("2 pear"))
+///   assert(processes.output(sorted)?.contains("2 pear"))
 ///
 ///   // A program that runs beside this one, and is stopped at the end of the block.
 ///   with clock = processes.started(Command.new("sh", ["-c", "while true; do date; sleep 1; done"]))?

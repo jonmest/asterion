@@ -14,7 +14,7 @@
 /// ```ml
 /// import std/core/secret (Secret)
 /// import std/crypto (Key)
-/// import std/net/http (HttpServer)
+/// import std/net/http
 /// import std/observe/log
 /// import std/web/oauth (App, Provider)
 /// import std/web/oauth/sign_in (SignIn)
@@ -24,7 +24,7 @@
 ///   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
 ///   let google = SignIn.new(app, "https://shop.example.com/sign-in/back", Key.new())
 ///   with oauth.client
-///   HttpServer.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
+///   http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
 ///     Ok(found) => http.text("hello ${found.person.name.unwrap_or("you")}")
 ///     Err(problem) => Fail.raise(sign_in.refusal(problem))
 ///   }))?

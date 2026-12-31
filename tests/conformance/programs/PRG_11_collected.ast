@@ -10,7 +10,7 @@ fn greet() -> usize does Console {
     print("Hello, ")
     print_line("${name}!")
   }
-  Console.print_error("done")
+  console.print_error("done")
   count
 }
 
@@ -22,7 +22,7 @@ test "both outputs are collected with the result" {
 
 test "without an input there is nothing to read, and nothing is a terminal" {
   let (_, written) = console.collected {
-    print_line("${Console.read_line().is_none()} ${Console.read_all().is_empty()}")
+    print_line("${Console.read_line().is_none()} ${console.read_all().is_empty()}")
     print_line("${Console.terminal(Output).is_some()} ${Console.terminal(Errors).is_some()}")
   }
   assert(written.output == "true true\nfalse false\n")
@@ -43,7 +43,7 @@ test "only a whole line end is taken off a line, as from a real input" {
 test "the rest of the input comes after the lines that were read" {
   let ((first, rest), _) = console.collected(input: "\na\nb\n") {
     let first = Console.read_line()
-    (first, Console.read_all())
+    (first, console.read_all())
   }
   assert(first == Some("") && rest == "a\nb\n")
 }

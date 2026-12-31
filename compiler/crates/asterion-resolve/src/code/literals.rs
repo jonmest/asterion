@@ -1,5 +1,6 @@
 //! The values of numbers, characters, and strings (section 5 of the lexical chapter).
 
+use asterion_diag::{Edge, Edit, ErrorReported, Hint, Location, Report};
 use asterion_span::NodeId;
 use asterion_span::SymbolTable;
 use asterion_spec::SpecRule;
@@ -11,6 +12,42 @@ use crate::code::tree::{Argument, Expr, Literal, Located, TextPart};
 use crate::modules::names::Primitive;
 
 impl BodyLowering<'_> {
+    /// Reports `-5.0.max(0.0)`, which is the negative of `5.0.max(0.0)`, and looks like a call on `-5.0`.
+    // [GRM-17]
+    pub(crate) fn negative_number(
+        &mut self,
+        unary: &ast::UnaryExpr,
+        node: NodeId,
+    ) -> Option<ErrorReported> {
+        let operand = unary.operand()?;
+        let number = number_before_dot(&operand)?;
+        let is_minus = asterion_syntax::child_tokens(unary.syntax())
+            .any(|token| token.kind() == SyntaxKind::Minus);
+        if !is_minus {
+            return None;
+        }
+        let digits = number.syntax().text().to_string();
+        let whole = operand.syntax().text().to_string();
+        let rest = whole.strip_prefix(&digits).unwrap_or_default();
+        let rest = if rest.contains('\n') { ".f(...)" } else { rest };
+        let place = |node: NodeId| self.base.place(node);
+        let (start, end) = (place(node), place(self.node(&number)));
+        let of_number = Hint {
+            message: format!("to begin with the negative number, write `(-{digits}){rest}`"),
+            edits: around(start, end),
+        };
+        let inner = place(self.node(&operand));
+        let of_result = Hint {
+            message: format!("for the negative of the result, write `-({digits}{rest})`"),
+            edits: around(inner, inner),
+        };
+        let message =
+            format!("here the `-` is for all of `{digits}{rest}`, and not for `{digits}`");
+        let report = Report::new(SpecRule::GRM_17, start, message);
+        let report = report.hint(of_number).hint(of_result);
+        Some(self.base.diagnostics.error(report))
+    }
+
     /// The value of the number, character, or `Bool` in `parent`.
     pub(crate) fn literal_token(&mut self, parent: &impl AstNode, node: NodeId) -> Expr {
         let mut tokens = asterion_syntax::child_tokens(parent.syntax())
@@ -303,6 +340,46 @@ fn raw_text(text: &str, indentation: &str, [before, after]: [Neighbor; 2]) -> St
         kept.pop();
     }
     kept.join("\n").replace("$${", "${")
+}
+
+/// The number that `5.0.max(0.0)` begins with.
+fn number_before_dot(expr: &ast::Expr) -> Option<ast::Literal> {
+    let mut has_dot = false;
+    let mut expr = expr.clone();
+    loop {
+        expr = if let ast::Expr::FieldExpr(field) = &expr {
+            has_dot = true;
+            field.value()?
+        } else if let ast::Expr::CallExpr(call) = &expr {
+            call.function()?
+        } else if let ast::Expr::IndexExpr(index) = &expr {
+            index.value()?
+        } else if let ast::Expr::QuestionExpr(question) = &expr {
+            question.value()?
+        } else {
+            break;
+        };
+    }
+    let ast::Expr::Literal(literal) = expr else {
+        return None;
+    };
+    let mut tokens = asterion_syntax::child_tokens(literal.syntax());
+    let is_number =
+        tokens.any(|token| matches!(token.kind(), SyntaxKind::Integer | SyntaxKind::Float));
+    (has_dot && is_number).then_some(literal)
+}
+
+/// Parentheses before `start` and after `end`.
+fn around(start: Location, end: Location) -> Vec<Edit> {
+    let insert = |location, side, text: &str| Edit::Insert {
+        location,
+        side,
+        text: text.to_owned(),
+    };
+    vec![
+        insert(start, Edge::Before, "("),
+        insert(end, Edge::After, ")"),
+    ]
 }
 
 #[cfg(test)]

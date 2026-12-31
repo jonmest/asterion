@@ -72,8 +72,8 @@ test "`map_err` changes what goes wrong, also while closing" {
   assert(changed.close() == Err(Short("b")))
 }
 
-test "a function that can fail in another way gives its `Result` as the value" {
-  let numbers = Stream.from_items(["1", "x", "3"]).map(fn(text) i32.parse(text))
+test "a stream has a `Result` for each value that can fail" {
+  let numbers = Stream.from_items(["1", "x", "3"]).map(fn(text) attempt { i32.parse(text)? })
   let mut good = 0
   for number in numbers { good += number.unwrap_or(0) }
   assert(good == 4)

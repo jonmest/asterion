@@ -22,6 +22,7 @@ import std/encoding (Decode, DecodeError, Encode, Number, Shape, Shaped, Value)
 import std/encoding/inner/derived (checked)
 import std/encoding/json/write as json
 import std/encoding/number
+import std/system/console
 import std/time (Clock, Duration, Time)
 
 /// How much an entry matters. A later one matters more.
@@ -95,7 +96,7 @@ pub effect Log {
 }
 
 /// For a handler of an effect such as `HttpServer`: where a server or a client says what is for the log. It comes from
-/// threads that must not wait for one, so a task of `HttpServer.serve` writes it.
+/// threads that must not wait for one, so a task of `http.serve` writes it.
 pub opaque type Notices = { number: i64 }
 
 pub(pkg) fn notices_of(number: i64) -> Notices { Notices { number } }
@@ -215,7 +216,7 @@ pub fn to_standard_error[T, E](
 /// that is slow.
 fn write(entry: LogEntry, is_readable: Bool) -> Unit does Console, Clock {
   let time = Clock.now()
-  Console.print_error(if is_readable {
+  console.print_error(if is_readable {
     readable_line(time, entry)
   } else {
     json_line(time, entry)

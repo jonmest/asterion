@@ -15,7 +15,7 @@ import std/net/remote/caller (Call, Caller)
 import std/net/remote/feed (Feed, values_here)
 
 /// The route of a server that answers the calls of `api` with `serve`, the values of a `Feed` as events:
-/// `HttpServer.serve(address, [Notes.route(serving), static.files("/", folder)])`. `deriving (Remote)` writes
+/// `http.serve(address, [Notes.route(serving), static.files("/", folder)])`. `deriving (Remote)` writes
 /// `Notes.route`, which is this for the API of `Notes`.
 ///
 /// A browser says from which site a call comes, and one of another site that changes something is

@@ -37,12 +37,12 @@ fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
       while tick < 15 {
         Async.sleep(Duration.millis(20))
         tick = tick + 1
-        Console.print_line("tick ${tick}")
+        print_line("tick ${tick}")
       }
     })
     scope.spawn(fn() {
       let text = files.read_text("book.txt")?
-      Console.print_line("read ${text.byte_len()}")
+      print_line("read ${text.byte_len()}")
     })
   })?
 }
@@ -79,20 +79,20 @@ const WAITING_INPUT: &str = r#"import std/async (Async)
 import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
-  Console.print_line("ready")
+  print_line("ready")
   async.scope(fn(scope) {
     scope.spawn(fn() {
       let mut tick = 0
       while tick < 12 {
         Async.sleep(Duration.millis(20))
         tick = tick + 1
-        Console.print_line("tick ${tick}")
+        print_line("tick ${tick}")
       }
     })
     scope.spawn(fn() {
       match Console.read_line() {
-        Some(line) => Console.print_line("line ${line}")
-        None => Console.print_line("none")
+        Some(line) => print_line("line ${line}")
+        None => print_line("none")
       }
     })
   })
@@ -164,7 +164,7 @@ import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console {
   let result = async.timeout(Duration.millis(30), fn() Console.read_line())
-  Console.print_line("${result == None}")
+  print_line("${result == None}")
 }
 "#;
 
@@ -221,15 +221,15 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   let second = "B".repeat(250000)
   async.scope(fn(scope) {
     scope.spawn(fn() {
-      Files.open("one.txt", Write)?.write_text(first)?
+      files.open("one.txt", Write)?.write_text(first)?
     })
     scope.spawn(fn() {
-      Files.open("two.txt", Write)?.write_text(second)?
+      files.open("two.txt", Write)?.write_text(second)?
     })
   })?
   let one = files.read_text("one.txt")?
   let two = files.read_text("two.txt")?
-  Console.print_line("${one == first} ${two == second} ${one.byte_len()} ${two.byte_len()}")
+  print_line("${one == first} ${two == second} ${one.byte_len()} ${two.byte_len()}")
 }
 "#;
 
@@ -285,15 +285,17 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
     );
 }
 
-const ASKED: &str = r#"fn main() -> Unit does Console {
-  Console.print("Lines: ")
+const ASKED: &str = r#"import std/system/console
+
+fn main() -> Unit does Console {
+  print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }
-    Console.print_line("[${line}]")
+    print_line("[${line}]")
   }
-  Console.print("rest: ${Console.read_all().byte_len()} ")
-  Console.print_line("${Console.read_line() == None} ${Console.read_all() == ""}")
-  Console.print("end")
+  print("rest: ${console.read_all().byte_len()} ")
+  print_line("${Console.read_line() == None} ${console.read_all() == ""}")
+  print("end")
 }
 "#;
 
@@ -341,13 +343,14 @@ fn a_line_keeps_the_sign_that_some_files_begin_with() {
     }
 }
 
-const BROWSER: &str = r#"import std/async (Async)
+const BROWSER: &str = r#"import std/system/console
+import std/async (Async)
 import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   let line = Console.read_line()
-  let rest = Console.read_all()
-  Console.print_line("${line == None} ${rest == ""}")
+  let rest = console.read_all()
+  print_line("${line == None} ${rest == ""}")
 }
 "#;
 
@@ -381,12 +384,12 @@ import std/system/files (FileError, Files)
 import std/time (Clock, Duration)
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
-  Console.print_line("start")
+  print_line("start")
   let result = async.timeout(Duration.millis(30), fn() {
-    let _ = Files.read_text("/dev/stdin")?
-    Console.print_line("read")
+    let _ = files.read_text("/dev/stdin")?
+    print_line("read")
   })?
-  Console.print_line("${result == None}")
+  print_line("${result == None}")
 }
 "#;
 
@@ -411,13 +414,14 @@ fn a_task_that_waits_for_a_file_is_cancelled_at_once() {
     assert_eq!(ran.status.code(), Some(0));
 }
 
-const CANCELLED_INPUT: &str = r#"import std/async (Async)
+const CANCELLED_INPUT: &str = r#"import std/system/console
+import std/async (Async)
 import std/time (Duration)
 
 fn main() -> Unit does Async, Console {
   print_line("${async.timeout(Duration.millis(30), fn() Console.read_line()) == None}")
   print_line(Console.read_line().unwrap_or("nothing"))
-  print_line(Console.read_all())
+  print_line(console.read_all())
 }
 "#;
 
@@ -452,11 +456,11 @@ import std/system/files (FileError, Files)
 import std/time (Clock, Duration)
 
 fn take_turns() -> Unit does Async, Files, Console, Fail[FileError] {
-  let first = Files.open("lock", ReadWrite)?
+  let first = files.open("lock", ReadWrite)?
   first.lock(Alone)?
   with scope = async.scope
   scope.spawn(fn() {
-    let second = Files.open("lock", ReadWrite)?
+    let second = files.open("lock", ReadWrite)?
     print_line("the second waits")
     second.lock(Alone)?
     print_line("the second has it")
@@ -469,14 +473,14 @@ fn take_turns() -> Unit does Async, Files, Console, Fail[FileError] {
 
 fn look() -> Unit does Async, Files, Console, Fail[FileError] {
   Files.create_folder("in")?
-  let changes = Files.watch("in")
+  let changes = files.watch("in")
   with scope = async.scope
   scope.spawn(fn() {
     let found = changes.next()?.unwrap_or([])
     print_line("${found.len()} change")
   })
   Async.sleep(Duration.millis(200))
-  Files.write_text("in/a.txt", "a")?
+  files.write_text("in/a.txt", "a")?
 }
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
@@ -514,23 +518,23 @@ fn main() {
   let mut wrong = 0
 
   for wait in 1..=10 {
-    let done = async.timeout(Duration.millis(wait * 12)) { Files.write_text("note.txt", long)? }?
+    let done = async.timeout(Duration.millis(wait * 12)) { files.write_text("note.txt", long)? }?
     if done == None { given_up += 1 }
-    Files.write_text("note.txt", "new")?
+    files.write_text("note.txt", "new")?
     Async.sleep(duration"60ms")
-    if Files.read_text("note.txt")? != "new" { wrong += 1 }
+    if files.read_text("note.txt")? != "new" { wrong += 1 }
   }
 
-  let left = Files.list(".")?.filter(fn(name) name.starts_with(".asterion"))
+  let left = files.list(".")?.filter(fn(name) name.starts_with(".asterion"))
   print_line("${given_up > 0} ${wrong} ${left.len()}")
 
   let part = "x".repeat(1000000)
   Files.create_folder("from")?
-  for n in 0..100 { Files.write_text("from/${n}.txt", part)? }
-  let copied = async.timeout(duration"5ms") { Files.copy_folder("from", "to")? }?
-  let before = Files.list("to").unwrap_or([]).len()
+  for n in 0..100 { files.write_text("from/${n}.txt", part)? }
+  let copied = async.timeout(duration"5ms") { files.copy_folder("from", "to")? }?
+  let before = files.list("to").unwrap_or([]).len()
   Async.sleep(duration"100ms")
-  let after = Files.list("to").unwrap_or([]).len()
+  let after = files.list("to").unwrap_or([]).len()
   print_line("${copied == None} ${before < 100} ${after == before}")
 }
 "#;

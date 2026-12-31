@@ -139,7 +139,8 @@ header      = expr ;
 - **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.
 - **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`.
 - **[GRM-16]** In a pipeline, a trailing `?` applies to what the function gives: `x |> parse?` means `parse(x)?`, and `x |> read(_, limit)?` means `read(x, limit)?`. In an expression, `_` SHALL stand only for a whole argument of a call (`[EXP-11]`). In `f((_))`, `f(_ + 1)`, `f(_.name)`, `[_]`, and `"${_}"` it does not, and the message says to write a closure. In a pattern, `_` is something else (`[EXP-13]`), and no text can be both a pattern and an expression.
-- **[GRM-17]** The range check for a number literal includes a `-` directly before it, so `-2147483648` is a valid `i32`. Precedence is not affected: `-2.abs()` means `-(2.abs())`.
+- **[GRM-17]** The range check for a number literal includes a `-` directly before it, so `-2147483648` is a valid `i32`. Precedence is not affected (`[GRM-11]`), so `-2.abs()` would mean `-(2.abs())`, which is -2.
+  - **A dot after a negative number:** A person who writes `-5.0.max(0.0)` means the number -5.0. So a `-` before a written number with a dot after it is a compile-time error, and the message shows both forms: `(-5.0).max(0.0)` and `-(5.0.max(0.0))`. After any other value, `-` means the same as ever: `-x.abs()` is `-(x.abs())`.
 - **[GRM-18]** `(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates a `List` or an `Array` (`[EXP-49]`). `..` may appear once there, before the last item. In `{ ..e, name: e }`, it stands before the first item, and only there (`[EXP-23]`). A `{` with `..` after it always begins a record update, because no statement starts with `..`.
 
 ## 6. Patterns

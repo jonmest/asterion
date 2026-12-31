@@ -10,14 +10,14 @@ import std/time (duration)
 
 /// Takes an entry away, and claims it for whoever has it, as the program itself does after ten seconds.
 fn take_away(id: String) -> Unit does Redis, Fail[RedisError] {
-  let _: i64 = Redis.ask(cmd"xdel work ${id}")?
-  let held: Array[Array[String]] = Redis.ask(cmd"xpending work all - + 1")?
-  Redis.ask(cmd"xclaim work all ${held[0][1]} 0 ${id} justid")?
+  let _: i64 = redis.ask(cmd"xdel work ${id}")?
+  let held: Array[Array[String]] = redis.ask(cmd"xpending work all - + 1")?
+  redis.ask(cmd"xclaim work all ${held[0][1]} 0 ${id} justid")?
 }
 
 fn main() {
   with redis.client(Env.arguments()[0])?
-  let _: Reply = Redis.ask(cmd"flushdb")?
+  let _: Reply = redis.ask(cmd"flushdb")?
   let first = streams.add("work", "first")?
 
   let _ = async.timeout(duration"14s") {

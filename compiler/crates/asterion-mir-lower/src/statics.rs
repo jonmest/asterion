@@ -104,7 +104,7 @@ impl<'core> Context<'core> {
 
     /// The text that finds the handler of an effect.
     pub(crate) fn effect_key(&mut self, effect: &Ty) -> Lowered<StaticId> {
-        let key = effect.to_string();
+        let key = self.key_names.text(effect);
         if let Ty::Effect { arguments, .. } = effect
             && arguments.iter().any(has_parameter)
         {

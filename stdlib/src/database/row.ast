@@ -51,9 +51,9 @@ fn columns_of(all: Array[Column]) -> Columns {
 /// type Shop = { id: i64, name: String, city: Option[String] } deriving (FromRow)
 ///
 /// fn report() -> String does Database, Fail[DatabaseError] {
-///   let count: i64 = Database.query_one(sql"select count(*) from shops")?
-///   let cities: Array[(String, i64)] = Database.query(sql"select city, count(*) from shops where city is not null group by city order by city")?
-///   let newest: Option[Shop] = Database.query_optional(sql"select id, name, city from shops order by id desc limit 1")?
+///   let count: i64 = database.query_one(sql"select count(*) from shops")?
+///   let cities: Array[(String, i64)] = database.query(sql"select city, count(*) from shops where city is not null group by city order by city")?
+///   let newest: Option[Shop] = database.query_optional(sql"select id, name, city from shops order by id desc limit 1")?
 ///   "${count} shops in ${cities.len()} cities, the last one is ${newest.map(fn(shop) shop.name).unwrap_or("none")}"
 /// }
 /// ```

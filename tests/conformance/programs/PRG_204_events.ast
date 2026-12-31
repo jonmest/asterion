@@ -1,7 +1,7 @@
 /// What the code of an event does, when it runs, and what a person sees meanwhile.
 
 import std/async (Async)
-import std/net/http (Http)
+import std/net/http
 import std/system/random
 import std/testing
 import std/time (Clock, Duration)
@@ -49,7 +49,7 @@ fn saving() -> Unit does View {
   p { text("saved ${count.get()} times") }
   button(if is_saving.get() { "Saving..." } else { "Save" }) {
     is_saving.set(true)
-    let _ = Http.get("/save")
+    let _ = http.get("/save")
     count.update(fn(old) old + 1)
     is_saving.set(false)
   }

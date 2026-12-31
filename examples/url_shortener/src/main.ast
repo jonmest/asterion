@@ -6,7 +6,7 @@
 /// in-memory handler of `Links`, without sockets.
 
 import std/core/list (List)
-import std/net/http (HttpError, HttpServer, Method, Refusal, Request, Response, Route)
+import std/net/http (HttpError, Method, Refusal, Request, Response, Route)
 import std/observe/log
 
 /// A URL that a link may lead to, checked when the JSON is read.
@@ -120,7 +120,7 @@ pub fn routes() -> Array[Route[Links]] {
 
 fn main() {
   with log.to_standard_error
-  links_in_memory { HttpServer.serve("127.0.0.1:8083", routes())? }?
+  links_in_memory { http.serve("127.0.0.1:8083", routes())? }?
 }
 
 fn ask(method: Method, path: String) -> Response does Links, Fail[HttpError] {

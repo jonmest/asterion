@@ -23,12 +23,12 @@ fn main() -> Unit does (Console, Async) {
       s.spawn { Fail.raise("stopped after ${work(seed)}") }
       while true {
         s.spawn { let _ = never.receive() }
-        Async.check()
+        async.check()
       }
     })
     match outcome {
-      Ok(()) => Console.print_line("no failure")
-      Err(text) => if text.starts_with("stopped") { Console.print_line("stopped") }
+      Ok(()) => print_line("no failure")
+      Err(text) => if text.starts_with("stopped") { print_line("stopped") }
     }
     round = round + 1
   }
