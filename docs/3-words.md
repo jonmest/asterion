@@ -15,8 +15,8 @@ Every technical word we use, sorted by where you meet it.
 | **Opaque type** | A type whose content only its own file can see. An `Email` can then only be made by the function that checks it |
 | **Generic**, **type parameter** | Code that works for many types. In `Option[T]`, `T` stands for any type |
 | **Trait** | A list of functions that a type has to offer, such as "can be compared". Called an interface elsewhere |
-| **Implementation** | The functions of a trait for one type: `impl Show for Order { ... }` |
-| **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
+| **Implementation** | The functions of a trait for one type: `impl Display for Order { ... }` |
+| **Bound** | What a type parameter has to offer: the `Display` in `[T: Display]` |
 | **Name for several traits** | A short name for traits that are often needed together: `trait Codec = Encode + Decode` |
 | **Name for the outside** | What a field or a variant is called in JSON, a database, and everywhere else outside of the program: `"userId"` in `user_id as "userId"` |
 | **Tag of a variant** | The field that has the name of the variant where a value is an object outside of the program: `"kind"` in `{"kind": "Paid", "amount": 5}`, for a type with `Codec(tag: "kind")` |

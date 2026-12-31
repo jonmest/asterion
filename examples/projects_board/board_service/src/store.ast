@@ -227,13 +227,13 @@ pub fn changes_between(before: Array[Project], after: Array[Project]) -> Array[C
 /// its stream, and loads the projects again when it listens again.
 fn waiting_changes() -> usize { 64 }
 
-/// Runs `body` with `start` as what is stored, and `save` called with each new value before it
+/// A `Store` in memory that begins with `start`. `save` is called with each new value before it
 /// counts. Changes are made one at a time.
 ///
 /// The clause of `change` resumes with the `Result` of the save, so the code that asked for the
 /// change gets its failure. With a `?`, the failure would go to where this handler stands, around the
 /// server, and end the service.
-pub fn holding[T, E](
+pub fn in_memory[T, E](
   start: Stored,
   save: fn(Stored) -> Unit does (Fail[String], E),
   changes: Publisher[Versioned[Change]],
@@ -369,7 +369,7 @@ test "a session that is over goes when the next one comes" {
       Entry { id: "over", session: session("Ada", 1000) },
       Entry { id: "still there", session: session("Ada", 1001) },
     ]
-    with holding({ ..nothing(), sessions: entries }, fn(_) (), scope.publisher())
+    with in_memory({ ..nothing(), sessions: entries }, fn(_) (), scope.publisher())
     with session_store
     assert(SessionStore.add("new", session("Ada", 9000)).is_ok())
     Store.now().value.sessions.map(fn(one) one.id)
@@ -382,7 +382,7 @@ test "a session is changed, renewed, and removed alone, or with all others of it
   let mut saves = 0
   async.simulated {
     with scope = async.scope
-    with holding(nothing(), fn(_) saves += 1, scope.publisher())
+    with in_memory(nothing(), fn(_) saves += 1, scope.publisher())
     with session_store
 
     for (id, person) in [("a1", "Ada"), ("a2", "Ada"), ("b", "Bo")] {

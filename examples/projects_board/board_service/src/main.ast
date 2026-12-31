@@ -77,7 +77,7 @@ fn main() {
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
 
-  with store.holding(start, fn(stored) save(data, stored)?, changes)
+  with store.in_memory(start, fn(stored) save(data, stored)?, changes)
   with store.session_store
   with oauth.client
   with elsewhere.named(entrance.map(fn(entrance) entrance.name))

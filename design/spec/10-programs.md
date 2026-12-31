@@ -61,7 +61,8 @@
   | `HttpServer` | A web server that listens (`[PRG-18]`) |
   | `HttpStream` | A request and its answer in parts (`[PRG-19]`) |
   | `Postgres` | Connections to a Postgres database |
-  | `Kafka` | Connections to servers of Kafka |
+  | `Sqlite` | Files of a SQLite database |
+  | `KafkaClient` | Connections to servers of Kafka (`[PRG-31]`) |
   | `Grpc` | Servers and calls of gRPC (`[PRG-75]`) |
   | `Browser` | The window of a browser with a page in it (`[PRG-200]`) |
   | `Async` | Waiting |
@@ -276,7 +277,17 @@ import std/system/args (Arguments)
   | `close` | `fn() -> Unit`, which cannot fail |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in. Links are followed, except where a rule says something else.
-  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
+  - **`open`** takes one of these modes:
+
+    | Mode | If the file is there | If it is not |
+    |---|---|---|
+    | `Read` | Reads it | Fails with `NotFound` |
+    | `Write` | Empties it, and writes | Creates it |
+    | `Append` | Writes at its end | Creates it |
+    | `CreateNew` | Fails with `Exists` | Creates it |
+    | `ReadWrite` | Reads and writes it, and leaves what is in it | Creates it |
+
+    A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
   - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `write`, `write_text`, `write_bytes`, and `append_text`, only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
     ```ml
     files.write_text("service.key", key.to_text(), private: true)?
