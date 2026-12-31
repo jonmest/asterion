@@ -1,0 +1,94 @@
+// A clause of an operation with type parameters of its own also uses types of the function around it. A variable that it
+// shares with that function and a value that it captured have the same type, whatever the operation is called with.
+
+effect Seen {
+  fn seen[U](value: U) -> Bool
+  fn most[J: Iter](items: J) -> usize
+}
+
+fn told() -> usize does Seen {
+  if Seen.seen("text") && Seen.seen(3) {
+    Seen.most([1, 2]) + Seen.most(["a"])
+  } else {
+    0
+  }
+}
+
+fn swapped[T](first: T, second: T) -> (T, T, usize) {
+  let mut now = first
+  let mut before = first
+
+  let count = handle told() {
+    Seen.seen(_) => {
+      before = now
+      now = second
+      resume(true)
+    }
+    Seen.most(items) => {
+      now = before
+      before = second
+      resume(items.fold(0, fn(n, _) n + 1))
+    }
+  }
+
+  (before, now, count)
+}
+
+fn ends[I: Iter](items: I, other: I.Item) -> (Array[I.Item], usize) {
+  let mut last = other
+  let mut all: Array[I.Item] = []
+
+  for item in items {
+    let count = handle told() {
+      Seen.seen(_) => {
+        all = all.push(last)
+        last = item
+        resume(true)
+      }
+      Seen.most(more) => {
+        all = all.push(last)
+        last = other
+        resume(more.fold(0, fn(n, _) n + 1))
+      }
+    }
+
+    if count != 3 { return ([], count) }
+  }
+
+  (all, all.len())
+}
+
+fn later[T](first: T, second: T) -> (T, usize) {
+  let mut now = first
+  let count = handle told() {
+    Seen.seen(_) => {
+      let old = now
+      let count = resume(true)
+      now = if count == 3 { second } else { old }
+      count
+    }
+
+    Seen.most(items) => {
+      let count = resume(items.fold(0, fn(n, _) n + 1))
+      now = first
+      count
+    }
+  }
+
+  (now, count)
+}
+
+test "a variable and a captured value of the same type" {
+  assert(swapped("a", "b") == ("b", "b", 3))
+  assert(swapped(1, 2) == (2, 2, 3))
+}
+
+test "a type that a bound of the function around chooses" {
+  assert(ends(["a"], "z") == (["z", "a", "a", "z"], 4))
+  assert(ends([1], 9) == ([9, 1, 1, 9], 4))
+}
+
+test "a clause that goes on after `resume`" {
+  assert(later("a", "b") == ("b", 3))
+  assert(later(1, 2) == (2, 3))
+}

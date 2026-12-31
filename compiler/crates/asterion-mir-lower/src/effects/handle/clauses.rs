@@ -7,6 +7,7 @@
 //! clause that does something after `resume` runs its code on a fiber (`later`); its clauses are
 //! closures as well, with the fiber in place of the token.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use asterion_abi::HANDLERS;
@@ -344,21 +345,20 @@ impl Lowering<'_, '_> {
     pub(crate) fn join_types(&mut self, own: LocalId, names: &[String]) -> Lowered<()> {
         let outer = self.scope.names.parameters.len();
         let chosen = self.scope.names.chosen.len();
-        let from = |types: Option<LocalId>, count: usize, first: usize| -> Lowered<Vec<TypeBit>> {
-            let mut bits = Vec::new();
-            for bit in first..first + count {
-                let types = types.ok_or(Problem::Broken("bits are missing"))?;
-                let bit = u32::try_from(bit).map_err(|_| Problem::Broken("many"))?;
-                bits.push(TypeBit::From { types, bit });
-            }
-            Ok(bits)
+        let bits = |scope: &TypeScope, positions: Range<usize>| -> Lowered<Vec<TypeBit>> {
+            positions.map(|position| scope.bit(position)).collect()
         };
-        let mut all = from(self.scope.bits, outer, 0)?;
-        all.extend(from(Some(own), names.len(), 0)?);
-        all.extend(from(self.scope.bits, chosen, outer)?);
+        let new = TypeScope {
+            bits: Some(own),
+            ..TypeScope::default()
+        };
+        let mut all = bits(&self.scope, 0..outer)?;
+        all.extend(bits(&new, 0..names.len())?);
+        all.extend(bits(&self.scope, outer..outer + chosen)?);
         if all.len() > 64 {
             return Err(Problem::NotYet(Feature::ManyTypeParameters));
         }
+        self.scope.sources.clone_from(&all);
         let wide = self.local_value("types", Class::Number, Value::Types(all))?;
         self.scope.bits = Some(wide);
         self.scope.names.parameters.extend(names.iter().cloned());
