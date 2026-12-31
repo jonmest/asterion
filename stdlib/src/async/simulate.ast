@@ -34,9 +34,9 @@ pub(pkg) fn simulated[T, E](
 ) -> T does E {
   async_simulate {
     handle body() {
-      Clock.now() => resume(start.plus(async_elapsed()))
-      Clock.elapsed() => resume(async_elapsed())
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.now() => start.plus(async_elapsed())
+      Clock.elapsed() => async_elapsed()
+      Clock.zone() => Zone.utc()
     }
   }
 }

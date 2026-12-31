@@ -47,9 +47,9 @@ pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
 
   let given = fn(request: Request) -> Response does (Files, HttpStream, Fail[HttpError], E) {
     handle answer(request)? {
-      Fail[X].raise(failure) => failed(failure)
-      Fail[Y].raise(failure) => failed(failure)
-      Fail[Z].raise(failure) => failed(failure)
+      Fail[X].raise(failure) => stop failed(failure)
+      Fail[Y].raise(failure) => stop failed(failure)
+      Fail[Z].raise(failure) => stop failed(failure)
     }
   }
 

@@ -62,36 +62,36 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
   let memory = Cell { value: Memory { stored: Map.new(), begun: Map.new(), count: 0 } }
 
   handle body() {
-    Storage.put_object(key, bytes, about, only) => resume(memory.change(fn(memory) {
+    Storage.put_object(key, bytes, about, only) => memory.change(fn(memory) {
       match refused(memory, key, only) {
         Some(error) => (memory, Err(error))
         None => (with_object(memory, key, bytes, about, None), Ok(()))
       }
-    }))
+    })?
 
-    Storage.open_object(key, range) => resume(opened(memory.now(), key, range))
+    Storage.open_object(key, range) => opened(memory.now(), key, range)?
 
-    Storage.next_bytes(open) => resume(Ok(next_of(open)))
+    Storage.next_bytes(open) => next_of(open)
 
-    Storage.close_object(_) => resume(())
-    Storage.object_info(key) => resume(found(memory.now(), key).map(fn(stored) stored.info))
+    Storage.close_object(_) => ()
+    Storage.object_info(key) => found(memory.now(), key).map(fn(stored) stored.info)?
 
-    Storage.remove_object(key) => resume(memory.change(fn(memory) {
+    Storage.remove_object(key) => memory.change(fn(memory) {
       ({ ..memory, stored: memory.stored.remove(key.text()) }, Ok(()))
-    }))
+    })?
 
     Storage.list_page(search) => {
       let stored = memory.now().stored
-      resume(page_of(stored.keys(), search).map(fn(page) {
+      page_of(stored.keys(), search).map(fn(page) {
         let items = page.keys.filter_map(fn(key) stored.get(key)).map(fn(stored) {
           let ObjectInfo { key, size, changed, version, .. } = stored.info
           ObjectItem { key, size, changed, version }
         })
         ObjectPage { items, folders: page.folders, next: page.next }
-      }))
+      })?
     }
 
-    Storage.copy_object(from, to, about) => resume(memory.change(fn(memory) {
+    Storage.copy_object(from, to, about) => memory.change(fn(memory) {
       match found(memory, from) {
         Err(error) => (memory, Err(error))
         // As on a server, an object that is there with all of this stays as it is.
@@ -101,18 +101,18 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
           (with_object(memory, to, stored.bytes, about, None), Ok(()))
         }
       }
-    }))
+    })?
 
-    Storage.make_link(purpose, lives) => resume(Ok(link(purpose, lives)))
+    Storage.make_link(purpose, lives) => link(purpose, lives)
 
-    Storage.begin_upload(key, about, has_sums) => resume(memory.change(fn(memory) {
+    Storage.begin_upload(key, about, has_sums) => memory.change(fn(memory) {
       let upload = PartUpload { key: key.text(), id: "${memory.count}" }
       let begun = Begun { key, about, has_sums, parts: Map.new() }
       let begun = memory.begun.insert(upload.id, begun)
       ({ ..memory, begun, count: memory.count + 1 }, Ok(upload))
-    }))
+    })?
 
-    Storage.write_part(upload, number, bytes) => resume(memory.change(fn(memory) {
+    Storage.write_part(upload, number, bytes) => memory.change(fn(memory) {
       match upload_of(memory, upload) {
         Err(error) => (memory, Err(error))
 
@@ -129,22 +129,22 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
           ({ ..memory, begun: memory.begun.insert(upload.id, begun) }, Ok(part))
         }
       }
-    }))
+    })?
 
-    Storage.list_parts(upload) => resume(upload_of(memory.now(), upload).map(fn(begun) {
+    Storage.list_parts(upload) => upload_of(memory.now(), upload).map(fn(begun) {
       begun.parts.values().map(fn(part) part.0)
-    }))
+    })?
 
-    Storage.finish_upload(upload, parts, only, _) => resume(memory.change(fn(memory) {
+    Storage.finish_upload(upload, parts, only, _) => memory.change(fn(memory) {
       match finished(memory, upload, parts, only) {
         Ok(memory) => (memory, Ok(()))
         Err(error) => (memory, Err(error))
       }
-    }))
+    })?
 
-    Storage.cancel_upload(upload) => resume(memory.change(fn(memory) {
+    Storage.cancel_upload(upload) => memory.change(fn(memory) {
       ({ ..memory, begun: memory.begun.remove(upload.id) }, Ok(()))
-    }))
+    })?
   }
 }
 

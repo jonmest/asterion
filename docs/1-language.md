@@ -530,8 +530,8 @@ Only the type of a `let` does this, so the line with the `?` says which failure 
 ```ml
 fn told(lines: i32) -> String {
   handle "it costs ${place(lines)?}" {
-    Fail[OrderError].raise(error) => "we cannot do that: ${error.debug()}"
-    Fail[String].raise(why) => "try again later: ${why}"
+    Fail[OrderError].raise(error) => stop "we cannot do that: ${error.debug()}"
+    Fail[String].raise(why) => stop "try again later: ${why}"
   }
 }
 
@@ -611,19 +611,28 @@ Whoever calls `apply_discount` has to provide a `Store`, with a **handler**. Thi
 test "a discount is saved" {
   let mut saved = 0
   handle apply_discount(1) {
-    Store.load(id) => resume(Order { id, total: 20 })
+    Store.load(id) => Order { id, total: 20 }
     Store.save(order) => {
       saved = order.total
-      resume(())
     }
   }
   assert(saved == 15)
 }
 ```
 
-Each operation has a clause. `resume(x)` goes back to where the operation was called and goes on there with `x`. A program uses another handler, which asks a database, and `apply_discount` stays the same. So there are no mocks and nothing to inject.
+Each operation has a clause, and **the value of the clause is the answer**: the code that called the operation goes on with it. A clause is like a function with the parameters and the result of its operation, so `return` answers early. A program uses another handler, which asks a database, and `apply_discount` stays the same. So there are no mocks and nothing to inject.
 
-A clause can call `resume` once. If it ends without it, the rest of the code under `handle` is left out, and the value of the clause is that of the whole `handle`. Give a value such as `false` there: a clause that ends with `()` gets a warning, because it looks as if `resume` was forgotten.
+A clause can do two more things, and each has its own word:
+
+| To | Write |
+|---|---|
+| answer the operation | the value |
+| end the `handle`, so that the rest of the code under it does not run | `stop value`. The value is that of the whole `handle` |
+| do something after the code under the `handle` | `resume(value)` for the answer, and then the rest, as [below](#code-after-the-answer) |
+
+In Koka, OCaml, and Effekt, a clause says each time how the code goes on, with `resume` or `continue`. Here it goes on with the value of the clause, and `stop` is the word for the other case.
+
+**A clause does not call itself.** An operation that a clause uses goes to the next handler further out, also the one of its own name. So `Http.ask(call) => Http.ask(call)?` passes a request on, and a clause can write it down or change it first.
 
 ### Handlers as Functions
 A handler that is used more than once is a function that takes the code as a block. `E` stands for everything else that the code does:
@@ -634,10 +643,9 @@ A handler that is used more than once is a function that takes the code as a blo
 fn orders_in_memory[T, E](orders: Map[i32, Order], body: fn() -> T does (Store, E)) -> T does E {
   let mut orders = orders
   handle body() {
-    Store.load(id) => resume(orders.get_or(id, Order { id, total: 0 }))
+    Store.load(id) => orders.get_or(id, Order { id, total: 0 })
     Store.save(order) => {
       orders = orders.insert(order.id, order)
-      resume(())
     }
   }
 }
@@ -656,7 +664,7 @@ test "a discount is kept" {
 
 A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
 
-An operation can fail. The clause then resumes with a `Result`. An operation has at most one `Fail`, so use one type with several variants for several problems:
+An operation can fail. In its clause, `Fail.raise` and `?` give the failure to the code that called the operation, as in a function. An operation has at most one `Fail`, so use one type with several variants for several problems:
 
 ```ml
 effect Shop {
@@ -665,18 +673,19 @@ effect Shop {
 
 fn shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   handle body() {
-    Shop.buy(item) => resume(if item == "tea" { Ok(4) } else { Err("we have no ${item}") })
+    Shop.buy(item) => if item == "tea" { 4 } else { Fail.raise("we have no ${item}") }
   }
 }
 
 shop { Shop.buy("cake") }   // Err("we have no cake")
 ```
 
-If the work of a clause can fail itself, write `resume(save(order))`, which gives the `Result` to the code that called the operation. With `save(order)?`, the failure goes to where the handler stands and ends all code under it.
+If the work of a clause can fail itself, write `save(order)?`. If the operation cannot fail, or only in another way, that is an error: look at the `Result` in the clause, turn the failure into the other one with `map_err`, or end the `handle` with `stop`.
 
 `effect App = Store, Shop` gives several effects one name, for functions that need all of them.
 
-`resume(x)` has a value: that of the code under `handle`, once it is done. A clause can go on with it, so code after `resume` runs at the end. Of several calls, the last one is the first to go on:
+### Code after the Answer
+`resume(x)` answers with `x` and has a value: that of the code under `handle`, once it is done. A clause goes on with it, so code after `resume` runs at the end. Of several calls, the last one is the first to go on:
 
 ```ml
 effect Step {
@@ -697,7 +706,7 @@ fn steps_of(body: fn() -> Unit does Step) -> Array[String] {
 steps_of { Step.step("mix"); Step.step("bake") }   // ["mix", "bake"]
 ```
 
-Most handlers end with `resume`. A task cannot use a handler around its scope that goes on after it ([part 7](#7-waiting-and-tasks)).
+The last value of such a clause is the result of the `handle`. Few handlers need this: if nothing comes after the answer, write the value alone. A task cannot use a handler around its scope that goes on after it ([part 7](#7-waiting-and-tasks)).
 
 ### `main`
 A program starts at `main` in `src/main.ast`. It is the only function that may leave out its effects, because nothing calls it. `asterion build` says what they are, as in `the program uses Console, Files`. If you write them, as in `fn main() -> Unit does Console`, everything else is an error. That is good for a program that must never open a connection.
@@ -1270,7 +1279,7 @@ test "two pages at once" {
     handle fetch_two() {
       Pages.load(name) => {
         Async.sleep(Duration.seconds(1))
-        resume("<h1>${name}</h1>")
+        "<h1>${name}</h1>"
       }
     }
   }
@@ -1317,7 +1326,6 @@ fn count_visits() -> i32 does Async {
   }) {
     Counter.add(amount) => {
       count += amount
-      resume(())
     }
   }
 
@@ -1600,8 +1608,8 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.list(query) => resume(service.call("list").argument("query", query).send())
-    Notes.add(title) => resume(service.call("add").argument("title", title).send_result())
+    Notes.list(query) => service.call("list").argument("query", query).send()?
+    Notes.add(title) => service.call("add").argument("title", title).send_result()?
   }
 }
 
@@ -1618,9 +1626,9 @@ fn answer(request: Request) -> Response does Notes {
 /// The service: its real code handles `Notes`.
 fn notes[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
-    Notes.list(query) => resume(Ok(titles.filter(fn(title) title.contains(query))))
+    Notes.list(query) => titles.filter(fn(title) title.contains(query))
     Notes.add(title) =>
-      resume(Ok(if title.is_empty() { Err("a note needs a title") } else { Ok(()) }))
+      if title.is_empty() { Err("a note needs a title") } else { Ok(()) }
   }
 }
 
@@ -1723,17 +1731,17 @@ handle body() {
     if let Ok(Some(_)) = removed {
       publish(Gone { id, stats: current_stats() })
     }
-    resume(removed)
+    removed?
   }
 
-  Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
-  Changes.version() => resume(version)
+  Changes.subscribe() => changes.subscribe(waiting_changes())
+  Changes.version() => version
 }
 ```
 
-A change that cannot be saved, as on a full disk, is an `Err` in `removed`. `resume` gives it to the call that wanted the change, which gets status 503, because it can work later, and nobody hears of a change that did not happen. A `?` here would give it to where this handler stands, around the server, and end the service for everybody.
+A change that cannot be saved, as on a full disk, is an `Err` in `removed`. `removed?` gives it to the call that wanted the change, which gets status 503, because it can work later, and nobody hears of a change that did not happen.
 
-The handler of `Notes` answers `Notes.changes()` with `resume(Ok(Feed.new(Changes.subscribe().stream())))`. A program that is no page goes through the changes with `for change in Notes.changes()?.values()? { ... }`.
+The handler of `Notes` answers `Notes.changes()` with `Feed.new(Changes.subscribe().stream())`. A program that is no page goes through the changes with `for change in Notes.changes()?.values()? { ... }`.
 
 The page says which stream its data follows where it loads the data, with `live`, and says in one function what a change does to what it shows. The runner of the page opens the stream while a component wants it, and closes it when none does:
 
@@ -1827,8 +1835,8 @@ fn place(
 
 pub fn orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
   handle body() {
-    Orders.place(item, count) => resume(place(item, count))
-    Orders.placed() => resume(Ok(Book.all()))
+    Orders.place(item, count) => place(item, count)?
+    Orders.placed() => Book.all()
   }
 }
 ```
@@ -1855,7 +1863,7 @@ pub fn service() -> Array[Route[(Orders, Log, Clock, Random)]] {
 }
 ```
 
-`stock_api.at` stands around the whole server. A call that does not reach the stock service gives its `CallProblem` where it is made, so it ends one order: `resume(place(item, count))` hands it to `answer`, which says 503 with the reason. The next order asks again. `at` waits at most 30 seconds for each answer, and sends nothing twice.
+`stock_api.at` stands around the whole server. A call that does not reach the stock service gives its `CallProblem` where it is made, so it ends one order: `place(item, count)?` hands it to `answer`, which says 503 with the reason. The next order asks again. `at` waits at most 30 seconds for each answer, and sends nothing twice.
 
 One line decides whether both are one program or two, and the tests run the same orders both ways. Without `at`, the shelf handles the effect directly, and no request is made:
 
@@ -1918,7 +1926,7 @@ let api: Api = remote.api("/api/cart", version: "1", reads: ["count"])
 /// These two are what `asterion api write` makes.
 fn at[T, E](address: String, body: fn() -> T does (Cart, E)) -> T does Http, E {
   let service = remote.service(api, address)
-  handle body() { Cart.count() => resume(service.call("count").send()) }
+  handle body() { Cart.count() => service.call("count").send()? }
 }
 
 fn answer(request: Request) -> Response does Cart {
@@ -1933,7 +1941,7 @@ fn answer(request: Request) -> Response does Cart {
 fn cart(request: Request) -> Response does Fail[Refusal] {
   let person = request.cookie("session").ok_or(http.refusal(401, "nobody is signed in"))?
   handle answer(request) {
-    Cart.count() => resume(Ok(if person == "ada" { 3 } else { 0 }))
+    Cart.count() => if person == "ada" { 3 } else { 0 }
   }
 }
 

@@ -104,9 +104,9 @@ pub(pkg) fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
   let mut pause = first.min(longest)
   for _ in 1..tries {
     let ended = handle Done(body()?) {
-      Fail[X].raise(problem) => One(problem)
-      Fail[Y].raise(problem) => Two(problem)
-      Fail[Z].raise(problem) => Three(problem)
+      Fail[X].raise(problem) => stop One(problem)
+      Fail[Y].raise(problem) => stop Two(problem)
+      Fail[Z].raise(problem) => stop Three(problem)
     }
 
     match ended {

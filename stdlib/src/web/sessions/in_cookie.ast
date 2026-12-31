@@ -52,33 +52,33 @@ pub(pkg) fn in_cookie[T: Codec, E](
     Place.find(cookie) => {
       let bytes = base64.decode(cookie).and_then(fn(sealed) key.open(sealed, bound: name))
       let text = bytes.and_then(fn(bytes) String.from_bytes(bytes))
-      resume(text.and_then(fn(text) json.decode(text).ok()))
+      text.and_then(fn(text) json.decode(text).ok())
     }
 
     Place.add(session) => match sealed(session) {
-      Ok(cookie) => resume(cookie)
-      Err(answer) => answer
+      Ok(cookie) => cookie
+      Err(answer) => stop answer
     }
 
     Place.change(session, next) => {
       let before = session.content
       let after = { ..session, content: next(before) }
       if after.content == before {
-        resume(Changed { before, after, cookie: None })
+        Changed { before, after, cookie: None }
       } else {
         match sealed(after) {
-          Ok(cookie) => resume(Changed { before, after, cookie: Some(cookie) })
-          Err(answer) => answer
+          Ok(cookie) => Changed { before, after, cookie: Some(cookie) }
+          Err(answer) => stop answer
         }
       }
     }
 
     Place.renew(session) => match sealed(session) {
-      Ok(cookie) => resume(cookie)
-      Err(answer) => answer
+      Ok(cookie) => cookie
+      Err(answer) => stop answer
     }
 
-    Place.remove(_) => resume(())
-    Place.name_of(session) => resume(hex.encode(digest(Sha256, session.id.to_bytes())))
+    Place.remove(_) => ()
+    Place.name_of(session) => hex.encode(digest(Sha256, session.id.to_bytes()))
   }
 }

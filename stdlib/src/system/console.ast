@@ -89,30 +89,27 @@ pub fn collected[T, E](
   let result = handle body() {
     Console.write(text) => {
       output = output.concat(text.to_bytes())
-      resume(())
     }
 
     Console.write_bytes(bytes) => {
       output = output.concat(bytes)
-      resume(())
     }
 
     Console.write_error(text) => {
       errors = "${errors}${text}"
-      resume(())
     }
 
-    Console.read_line() => resume(next_line())
-    Console.read_secret() => resume(next_line())
+    Console.read_line() => next_line()
+    Console.read_secret() => next_line()
 
     Console.read_bytes(count) => {
       let from = at
       at += count.min(input.len() - at)
-      resume(input.slice(from, at))
+      input.slice(from, at)
     }
 
     Console.terminal(_) => {
-      resume(columns.map(fn(columns) Terminal { columns, has_colors: true }))
+      columns.map(fn(columns) Terminal { columns, has_colors: true })
     }
   }
 

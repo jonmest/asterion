@@ -98,13 +98,13 @@ fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, 
 /// Runs a story with the session that all share.
 fn told(shared: Shared, story: Story) -> Unit does Runs, Async {
   handle identified(story) {
-    Now.session() => resume(shared.now())
-    Flow.keep(next) => resume(keep(shared, next))
-    Flow.call(request) => resume(identified { exchange(request, usual_ways()) })
-    Flow.bytes_of(file) => resume(Browser.bytes_of(file))
+    Now.session() => shared.now()
+    Flow.keep(next) => keep(shared, next)
+    Flow.call(request) => identified { exchange(request, usual_ways()) }
+    Flow.bytes_of(file) => Browser.bytes_of(file)
     // The loop starts it, because a task can start others only in a scope of its own.
     Flow.begin(run) => {
-      resume(Browser.post(happening(Act { key: "", overlap: Beside, run })))
+      Browser.post(happening(Act { key: "", overlap: Beside, run }))
     }
   }
 

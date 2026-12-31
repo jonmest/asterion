@@ -51,6 +51,7 @@
 
 [
   "return"
+  "stop"
   "defer"
 ] @keyword.return
 
@@ -97,6 +98,10 @@
 ; A call of `resume` goes on with the handled code
 ((call_expression function: (identifier) @keyword.return)
   (#eq? @keyword.return "resume"))
+
+; `stop` alone ends the `handle` with `()`
+(handle_clause body: (identifier) @keyword.return
+  (#eq? @keyword.return "stop"))
 
 ; Literals
 (integer_literal) @number

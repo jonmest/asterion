@@ -173,7 +173,6 @@ pub fn fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T do
   handle body() {
     Log.write(entry) => {
       Log.write({ ..entry, fields: fields.concat(entry.fields) })
-      resume(())
     }
   }
 }
@@ -208,7 +207,6 @@ pub fn to_standard_error[T, E](
         for entry in left_out { write(entry, is_readable) }
         if is_written { write(entry, is_readable) }
       }
-      resume(())
     }
   }
 }
@@ -262,7 +260,7 @@ fn counted[T, E](
         same.count < most || entry.level < Warning && entry.fields != same.last.fields
       let left_out = same.left_out + if is_written { 0 } else { 1 }
       seen = seen.insert(key, Same { count: same.count + 1, left_out, last: entry })
-      resume((is_written, before))
+      (is_written, before)
     }
   }
 }
@@ -282,7 +280,7 @@ fn left_out(seen: Map[(String, LogLevel), Same]) -> Array[LogEntry] {
 /// log.
 /// also: disabled, noop, discard
 pub fn ignored[T, E](body: fn() -> T does (Log, E)) -> T does E {
-  handle body() { Log.write(_) => resume(()) }
+  handle body() { Log.write(_) => () }
 }
 
 /// Runs `body` and gives its result with the entries that it wrote, for a test.
@@ -291,7 +289,6 @@ pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) do
   let result = handle body() {
     Log.write(entry) => {
       entries = entries.push(entry)
-      resume(())
     }
   }
   (result, entries)

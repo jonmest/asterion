@@ -162,6 +162,10 @@
         "named": true
       },
       {
+        "type": "stop_expression",
+        "named": true
+      },
+      {
         "type": "string_literal",
         "named": true
       },
@@ -2542,6 +2546,22 @@
     }
   },
   {
+    "type": "stop_expression",
+    "named": true,
+    "fields": {
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "string_literal",
     "named": true,
     "fields": {},
@@ -3495,6 +3515,10 @@
   },
   {
     "type": "self",
+    "named": false
+  },
+  {
+    "type": "stop",
     "named": false
   },
   {

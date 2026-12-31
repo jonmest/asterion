@@ -59,7 +59,9 @@ Every technical word we use, sorted by where you meet it.
 | **Row** | The list of effects in a function's type, after `does`: `does Store, Clock` |
 | **Row variable** | "And whatever else": the `E` in `does Store, E` |
 | **Handler** | The code that answers the operations of an effect |
-| **Resume** | Continue the code that was waiting for an answer |
+| **Answer** | What an operation gives to the code that called it: the value of the clause |
+| **Stop** | End a `handle` from one of its clauses, so that the rest of its code does not run |
+| **Resume** | Continue the code that was waiting for an answer, to do something after it |
 | **Clause** | The part of a handler that answers one operation |
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. A call of one gives a `Result`, and `?` after it passes the failure on |
@@ -70,7 +72,7 @@ Every technical word we use, sorted by where you meet it.
 | **Scheduler** | The part of the runtime library that decides which task runs next |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
 | **Lock** | A value that lets only one task at a time run a piece of code, or as many as it has places. A lock on a *file* does this for several programs |
-| **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
+| **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it ends, calls `resume`, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
 | **Simulation** | A run of code that waits, in a test, where the clock jumps to the next moment at which something happens: `async.simulated { ... }` |
 | **Trying again**, **`CanRetry`** | Doing something once more after it failed. A failure with `CanRetry` says whether that is safe and can help |

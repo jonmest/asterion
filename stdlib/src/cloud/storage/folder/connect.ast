@@ -57,45 +57,44 @@ pub(pkg) fn in_folder[T, E](
 
   handle body() {
     Storage.put_object(key, bytes, about, only) =>
-      resume(failing { writing_files.put(folder, key, bytes, about, only)? })
+      failing { writing_files.put(folder, key, bytes, about, only)? }?
 
-    Storage.open_object(key, range) => resume(failing { reading_files.open(folder, key, range)? })
+    Storage.open_object(key, range) => failing { reading_files.open(folder, key, range)? }?
 
     Storage.next_bytes(open) => match open.source() {
-      OnDisk(file, place) => resume(failing { reading_files.next(open, file, place)? })
+      OnDisk(file, place) => failing { reading_files.next(open, file, place)? }?
       _ => panic("this object is of another storage")
     }
 
     Storage.close_object(open) => {
       if let OnDisk(file, _) = open.source() { file.close() }
-      resume(())
     }
 
-    Storage.object_info(key) => resume(failing { reading_files.info(folder, key)? })
-    Storage.remove_object(key) => resume(failing { writing_files.remove(folder, key)? })
-    Storage.list_page(search) => resume(failing { reading_files.page(folder, search)? })
+    Storage.object_info(key) => failing { reading_files.info(folder, key)? }?
+    Storage.remove_object(key) => failing { writing_files.remove(folder, key)? }?
+    Storage.list_page(search) => failing { reading_files.page(folder, search)? }?
 
     Storage.copy_object(from, to, about) =>
-      resume(failing { writing_files.copy(folder, from, to, about)? })
+      failing { writing_files.copy(folder, from, to, about)? }?
 
-    Storage.make_link(purpose, lives) => resume(match links {
-      Some(links) => Ok(links.make(purpose, lives))
+    Storage.make_link(purpose, lives) => match links {
+      Some(links) => links.make(purpose, lives)
       None =>
-        Err(Invalid("this storage has no links, because `storage.in_folder` was given no `links`"))
-    })
+        Fail.raise(Invalid("this storage has no links, because `storage.in_folder` was given no `links`"))
+    }
 
     Storage.begin_upload(key, about, has_sums) =>
-      resume(failing { writing_files.begin(folder, key, about, has_sums)? })
+      failing { writing_files.begin(folder, key, about, has_sums)? }?
 
     Storage.write_part(upload, number, bytes) =>
-      resume(failing { writing_files.put_part(folder, upload, number, bytes)? })
+      failing { writing_files.put_part(folder, upload, number, bytes)? }?
 
-    Storage.list_parts(upload) => resume(failing { writing_files.list_parts(folder, upload)? })
+    Storage.list_parts(upload) => failing { writing_files.list_parts(folder, upload)? }?
 
     Storage.finish_upload(upload, parts, only, _) =>
-      resume(failing { writing_files.finish(folder, upload, parts, only)? })
+      failing { writing_files.finish(folder, upload, parts, only)? }?
 
-    Storage.cancel_upload(upload) => resume(failing { writing_files.cancel(folder, upload)? })
+    Storage.cancel_upload(upload) => failing { writing_files.cancel(folder, upload)? }?
   }
 }
 

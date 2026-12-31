@@ -78,11 +78,11 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
       }
 
       let is_cut = asked > limit && replies == [Nothing]
-      resume(if is_cut {
-        Err(cut_off(commands, limit))
+      if is_cut {
+        Fail.raise(cut_off(commands, limit))
       } else {
-        Ok(Answers { replies, waited: duration"0s" })
-      })
+        Answers { replies, waited: duration"0s" }
+      }
     }
 
     Redis.subscribe(topics) => {
@@ -91,7 +91,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
         if all.contains(topic) { all } else { all.push(topic) }
       })
       ears = ears.push(Ear { number: last, topics, waiting: [] })
-      resume(Ok(subscription(InMemory(last))))
+      subscription(InMemory(last))
     }
 
     Redis.next_messages(subscription) => {
@@ -104,14 +104,13 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
 
       let heard = waiting_for(ears, mine)
       ears = ears.map(fn(ear) if ear.number == mine { { ..ear, waiting: [] } } else { ear })
-      resume(Ok(heard))
+      heard
     }
 
     Redis.unsubscribe(subscription) => {
       let mine = number(subscription.source())
       ears = ears.filter(fn(ear) ear.number != mine)
       ring(changes)
-      resume(())
     }
   }
 }
@@ -151,24 +150,23 @@ fn run(
   let mut listening = ears
 
   let replies = handle all(commands) {
-    Store.now() => resume(now)
+    Store.now() => now
 
     Store.find(key) => match table.get(key) {
       Some({ ends: Some(end), .. }) if end <= now => {
         table = table.remove(key)
-        resume(None)
+        None
       }
-      found => resume(found)
+      found => found
     }
 
     Store.keys() => {
       table = table.filter(fn((_, value)) value.ends.map(fn(end) end > now).unwrap_or(true))
-      resume(table.keys())
+      table.keys()
     }
 
     Store.put(key, value) => {
       table = table.insert(key, value)
-      resume(())
     }
 
     Store.remove(key) => {
@@ -177,7 +175,7 @@ fn run(
         None => false
       }
       table = table.remove(key)
-      resume(was_there)
+      was_there
     }
 
     Store.publish(topic, content) => {
@@ -191,7 +189,7 @@ fn run(
         { ..ear, waiting: ear.waiting.concat(fitting.map(fn(_) message)) }
       })
 
-      resume(count)
+      count
     }
   }
 

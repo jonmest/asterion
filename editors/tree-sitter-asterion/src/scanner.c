@@ -10,6 +10,7 @@ enum TokenType {
   RAW_STRING_CONTENT,
   RAW_STRING_END,
   NO_NEWLINE,
+  VALUE_FOLLOWS,
 };
 
 void *tree_sitter_asterion_external_scanner_create(void) {
@@ -184,6 +185,21 @@ bool tree_sitter_asterion_external_scanner_scan(
 
   if (valid_symbols[RAW_STRING_CONTENT] || valid_symbols[RAW_STRING_END]) {
     if (scan_raw_string(lexer, valid_symbols[RAW_STRING_CONTENT], valid_symbols[RAW_STRING_END])) {
+      return true;
+    }
+  }
+
+  // After `stop`, where a value can only follow on the same line, with a space before it.
+  if (valid_symbols[VALUE_FOLLOWS] && lexer->lookahead == ' ') {
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
+      skip(lexer);
+    }
+    int32_t next = lexer->lookahead;
+    bool is_word = (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') ||
+                   (next >= '0' && next <= '9') || next == '_';
+    if (is_word || next == '"' || next == '\'' || next == '(' || next == '[' || next == '{') {
+      lexer->mark_end(lexer);
+      lexer->result_symbol = VALUE_FOLLOWS;
       return true;
     }
   }

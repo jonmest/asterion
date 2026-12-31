@@ -110,7 +110,7 @@ pub fn required[E](
   body: fn() -> Response does (Bearer, E),
 ) -> Response does OAuth, Clock, Fail[Refusal], E {
   let access = access_of(guard, request)?
-  handle body() { Bearer.access() => resume(access) }
+  handle body() { Bearer.access() => access }
 }
 
 /// Refuses with 403 unless the token of the request is good for `scope`.

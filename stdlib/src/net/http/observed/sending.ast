@@ -56,22 +56,21 @@ pub(pkg) fn traces_sent[T, E](
   defer is_over.close()
 
   handle body() {
-    Trace.current() => resume(None)
+    Trace.current() => None
 
     Trace.begin(parent) => {
-      resume(match parent {
+      match parent {
         Some(parent) if !parent.is_kept => None
         Some(parent) => {
           let span = hex.encode(Random.bytes(8))
           Some(({ ..parent, span }, Clock.now(), Clock.elapsed()))
         }
         None => Some((new_trace(part), Clock.now(), Clock.elapsed()))
-      })
+      }
     }
 
     Trace.end(span) => {
       Waiting.add(Finished { span, end: span.start.plus(Clock.elapsed() - span.begun) })
-      resume(())
     }
   }
 }
@@ -124,7 +123,6 @@ fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
       } else {
         lost += 1
       }
-      resume(())
     }
 
     Waiting.take() => {
@@ -133,7 +131,7 @@ fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
       oldest = all.skip(most_together)
       newest = []
       count = oldest.len()
-      resume(taken)
+      taken
     }
 
     Waiting.give_back(spans) => {
@@ -141,13 +139,12 @@ fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
       lost += spans.len() - kept.len()
       oldest = kept.concat(oldest)
       count += kept.len()
-      resume(())
     }
 
     Waiting.count_lost() => {
       let before = lost
       lost = 0
-      resume(before)
+      before
     }
   }
 }

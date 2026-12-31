@@ -80,10 +80,10 @@ pub(pkg) fn answered[T, E](
   }
 
   handle body() {
-    Processes.run_to_end(command) => resume(finish(command))
+    Processes.run_to_end(command) => finish(command)?
 
     Processes.start(command) => match ask(command) {
-      Err(error) => resume(Err(error))
+      Err(error) => Fail.raise(error)
 
       Ok(all) => {
         count += 1
@@ -94,7 +94,7 @@ pub(pkg) fn answered[T, E](
           errors: all.flat_map(fn(finished) finished.errors),
           has_ended: false,
         })
-        resume(Ok(numbered(count)))
+        numbered(count)
       }
     }
 
@@ -108,43 +108,40 @@ pub(pkg) fn answered[T, E](
         { ..one, output: after }
       }
       played = played.insert(number_of(process), one)
-      resume(Ok(left.take(most)))
+      left.take(most)
     }
 
     Processes.write_part(process, _) => {
       let { command, has_ended, .. } = known(process)
       let first = programs(command)[0].program()
-      resume(if has_ended {
-        Err(ProcessError { program: first, problem: InputEnded })
+      if has_ended {
+        Fail.raise(ProcessError { program: first, problem: InputEnded })
       } else {
-        Ok(())
-      })
+        ()
+      }
     }
 
     Processes.close_input(process) => {
       played = played.insert(number_of(process), { ..known(process), has_ended: true })
-      resume(())
     }
 
     Processes.wait_for_end(process) => {
       let { command, exits, output, errors, .. } = known(process)
       let (_, _, most) = destinations(command)
-      resume(if output.len().max(errors.len()) > most {
-        Err(ProcessError { program: command.program(), problem: TooMuchOutput(most) })
+      if output.len().max(errors.len()) > most {
+        Fail.raise(ProcessError { program: command.program(), problem: TooMuchOutput(most) })
       } else {
-        Ok(exits)
-      })
+        exits
+      }
     }
 
     Processes.send_signal(process, _) => {
       let _ = known(process)
-      resume(())
     }
 
     Processes.stop(process) => {
       let _ = known(process)
       played = played.remove(number_of(process))
-      resume(())
     }
   }
 }

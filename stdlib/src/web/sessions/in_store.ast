@@ -58,19 +58,19 @@ pub(pkg) fn in_store[T: Codec, E](
         Ok(None)
       }
       match found {
-        Ok(found) => resume(found.map(fn(stored) current(cookie, stored)))
-        Err(error) => away(Away(error))
+        Ok(found) => found.map(fn(stored) current(cookie, stored))
+        Err(error) => stop away(Away(error))
       }
     }
 
     Place.add(session) => match added(session) {
-      Ok(_) => resume(session.id)
-      Err(error) => away(error)
+      Ok(_) => session.id
+      Err(error) => stop away(error)
     }
 
     Place.change(session, next) => match changed(session, next) {
-      Ok(changed) => resume(changed)
-      Err(error) => away(error)
+      Ok(changed) => changed
+      Err(error) => stop away(error)
     }
 
     Place.renew(session) => match SessionStore.renew(
@@ -78,16 +78,16 @@ pub(pkg) fn in_store[T: Codec, E](
       session.used,
       session.ends,
     ) {
-      Ok(_) => resume(session.id)
-      Err(error) => away(Away(error))
+      Ok(_) => session.id
+      Err(error) => stop away(Away(error))
     }
 
     Place.remove(session) => match SessionStore.remove(name_of(session.id)) {
-      Ok(_) => resume(())
-      Err(error) => away(Away(error))
+      Ok(_) => ()
+      Err(error) => stop away(Away(error))
     }
 
-    Place.name_of(session) => resume(name_of(session.id))
+    Place.name_of(session) => name_of(session.id)
   }
 }
 

@@ -11,13 +11,13 @@
       fn pick[T](items: Array[T]) -> Option[T]
     }
     ```
-  - A clause for such an operation works for every type. In the clause, each of these type parameters is a type that is not known, and only its bounds say what can be done with its values. Such a value can be passed to `resume` and to other functions, but it SHALL NOT leave the clause in another way, such as in a variable from outside or as the result of the `handle`, because the type is another one in each call.
+  - A clause for such an operation works for every type. In the clause, each of these type parameters is a type that is not known, and only its bounds say what can be done with its values. Such a value can be the answer and can be passed to other functions, but it SHALL NOT leave the clause in another way, such as in a variable from outside or as the result of the `handle`, because the type is another one in each call.
 - **[EFF-03]** Effect operations are invoked using qualified syntax (`Files.remove(path)`); invoking an operation requires the corresponding effect to be present in the enclosing function's effect row. If the row contains several versions of the effect, such as `State[i32]` and `State[String]`, the argument and expected result types decide which one is meant; if they do not, it is a compile-time error.
-- **[EFF-44]** **Operations that can fail:** An operation MAY declare one `Fail` in its signature. No other effect is allowed there, and no second kind of `Fail`, because `resume(Err(error))` would not say which one is meant: one sum type says what can go wrong. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the handler's clause, `resume` takes a `Result`: `resume(Ok(value))` returns normally, and `resume(Err(error))` raises the error where the operation was called.
+- **[EFF-44]** **Operations that can fail:** An operation MAY declare one `Fail` in its signature. No other effect is allowed there, and no second kind of `Fail`, because one sum type says what can go wrong. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the clause of the handler, `Fail.raise(error)` and `?` raise the error where the operation was called (`[EFF-12]`). After `resume`, it is `resume(Ok(value))` or `resume(Err(error))` (`[EFF-14]`).
   ```ml
   effect Db { fn query(query: Query) -> Array[Row] does Fail[DbError] }
   ```
-  Without this, a clause could only stop everything inside the handler. One failed query would then end a whole server.
+  Without this, a clause could only `stop` everything inside the handler. One failed query would then end a whole server.
 
 ## 2. Effect Rows & Purity
 - **[EFF-04]** Every function type carries an effect row, written after `does`: `fn send(mail: Mail) -> Unit does Net, Log`. In a function type, several effects go in parentheses (`[GRM-22]`).
@@ -76,28 +76,55 @@
 - **[EFF-11]** A `handle` expression intercepts all operations of one or more effects within its body and removes those effects from the resulting effect row:
   ```ml
   handle expr {
-    Eff.op(arg) => resume(value)
+    Eff.op(arg) => value
     return v    => v
   }
   ```
-- **[EFF-12]** Inside a handler clause, `resume(val)` resumes the suspended computation from the operation site with `val` and evaluates to the final result of the handled block. The handler stays in place for the rest of the computation, so later operations reach it too. Operations performed by a clause itself go to the handlers further out.
-- **[EFF-39]** A `handle` expression SHALL have exactly one clause for every operation of each effect it handles. A missing or repeated clause is a compile-time error.
-- **[EFF-13]** A handler clause that finishes without calling `resume` **stops** the handled computation: the rest of that computation never runs, its pending `defer` expressions run per `[EXP-33]`, and the `handle` expression then returns the clause's value (e.g., converting `Fail.raise(e)` into `Err(e)`). Any operation MAY be stopped by its handler. An operation that returns `Never` can only be stopped; calling `resume` in its clause is a compile-time error.
-  - A clause that can call `resume`, does so on none of its paths, and ends with the value `()` gets a warning, because it looks the same as one that forgot it. To go on, it calls `resume`, and to stop on purpose, it gives a value that says so, as `false` here:
-    ```ml
-    let is_saved = handle work() {
-      Store.load(id) => resume(find(id))
-      Store.save(_) => false            // the rest of `work` does not run
-      return _ => true
-    }
-    ```
-- **[EFF-14]** **`resume` at most once:** On every path through a clause, `resume` SHALL be called at most once, because continuing the same code twice would also run its cleanup twice. It SHALL be called directly in the clause: it is not a value, and it SHALL NOT be used in a closure, a loop, or a `defer` expression.
+- **[EFF-12]** **The value of a clause is the answer** to the operation, and the handled code goes on with it:
   ```ml
-  handle work() {
-    Store.load(id) => if id == 0 { resume(None) } else { resume(find(id)) }   // fine: only one runs
-    Store.ids() => [1, 2].map(fn(id) resume(id))                                // error: in a closure
+  handle body() {
+    Stock.left(item) => stop rows.get(item).unwrap_or(0)
+
+    Stock.take(item, count) => {
+      let left = rows.get(item).ok_or(NoSuchItem)?
+      if left < count { Fail.raise(TooFew { left }) }
+      rows = rows.insert(item, left - count)
+      stop left - count
+    }
+
+    Fail.raise(_) => stop stop None
   }
   ```
+  - A clause is like a function with the parameters, the result, and the `Fail` (`[EFF-44]`) of its operation. `return` answers early. `?` and `Fail.raise` go to whoever called the operation, if it can fail with that. If it cannot, they are a compile-time error, also where the code around the `handle` could fail like this.
+  - The handler stays in place for the rest of the code, so later operations reach it too. An operation that a clause itself uses goes to the handlers further out, also the one of its own name: `Http.ask(call) => Http.ask(call)?` passes a request on, and does not call itself.
+  - `break` and `continue` SHALL NOT leave a clause.
+- **[EFF-39]** A `handle` expression SHALL have exactly one clause for every operation of each effect it handles. A missing or repeated clause is a compile-time error.
+- **[EFF-13]** **`stop value` ends the `handle`:** the rest of the handled code never runs, its pending `defer` expressions run per `[EXP-33]`, and `value` is what the `handle` gives. `stop` alone is `stop ()`. Any operation MAY be stopped by its handler. The clause of an operation that returns `Never` cannot answer: it ends with `stop`, with a panic, or with another call that never returns. Nobody waits for its answer either, so its failures go to the code around the `handle`: `Fail.raise(error) => Fail.raise(shown(error))` gives a failure another error.
+  - `stop value` has the type `Never` and extends as far right as `return` (`[GRM-12]`). It SHALL be written in the clause itself, in any branch of it, and not in a closure, in a block after a call, or in a `defer` expression.
+- **[EFF-14]** **`resume(value)` is for what comes after the answer.** It answers with `value`, runs the rest of the handled code, and gives what the `handle` would give. The last value of a clause that uses it is the result of the `handle`:
+  ```ml
+  handle body() {
+    Log.write(line) => {
+      let rest = resume(())
+      [line, ..rest]
+    }
+    return _ => []
+  }
+  ```
+  - Every path of such a clause SHALL call `resume` exactly once, unless it ends with `stop`, which is the last thing of a branch there, or never returns. It cannot be called twice, because continuing the same code twice would also run its cleanup twice. `resume` SHALL be called directly in the clause: it is not a value, and it SHALL NOT be used in a closure, a loop, or a `defer` expression.
+  - `resume(value)` as the last thing that a clause does is a compile-time error, because the value alone says the same. So wherever `resume` stands, something follows.
+  - Such a clause does not answer with its value, so `return`, `?`, and `Fail.raise` are a compile-time error in it. An operation that can fail is answered with `resume(Ok(value))` or `resume(Err(error))`.
+- **[EFF-61]** **A `handle` in a clause:** `stop` and `resume` belong to the innermost clause that they are written in. The handled code of a `handle` is not in one of its clauses, so there they belong to the clause around it, and leave both, as `return` leaves a `handle`:
+  ```ml
+  Store.load(id) => {
+    let found = handle Some(read(id)?) { Fail.raise(_) => stop None }   // ends the inner `handle`
+    match found {
+      Some(note) => note
+      None => stop "a note is lost"                                    // ends the outer one
+    }
+  }
+  ```
+  If the value of a `stop` has the wrong type, the message shows which `handle` it ends.
 - **[EFF-16]** A `handle` block MAY omit the `return v => v` clause; when omitted, the normal return value passes through unchanged.
 - **[EFF-30]** **Which handler catches an operation:** An operation goes to the nearest enclosing handler for exactly its effect, including type arguments. A handler only catches effects that the type of its body names:
   - Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `fn() -> T does (Fail[X], E)`.
@@ -106,10 +133,10 @@
   - A function uses the handlers around the place where it is called, not where it was created.
   ```ml
   fn attempt[T, E](f: fn() -> T does E) -> Option[T] does E {
-    handle Some(f()) { Fail.raise(_) => None }   // error: the body does not name Fail
+    handle Some(f()) { Fail.raise(_) => stop stop None }   // error: the body does not name Fail
   }
   fn attempt_code[T, E](f: fn() -> T does (Fail[i32], E)) -> Option[T] does E {
-    handle Some(f()) { Fail.raise(_) => None }   // catches only the named Fail[i32]
+    handle Some(f()) { Fail.raise(_) => stop stop None }   // catches only the named Fail[i32]
   }
   ```
 
@@ -147,11 +174,11 @@
   let placed: Result[i64, OrderError] = place(order)?      // a `DatabaseError` goes on
   let answer = placed.map_err(refused)?
   ```
-  - Nothing else keeps one, so the line with the `?` always says which failure stays. Where a `Result` with one of the errors is needed for something else, as for a parameter, the result of a function, or `resume`, it is a compile-time error, and the message shows the `let` to write before it:
+  - Nothing else keeps one, so the line with the `?` always says which failure stays. Where a `Result` with one of the errors is needed for something else, as for a parameter or the result of a function, it is a compile-time error, and the message shows the `let` to write before it:
     ```ml
-    // in the clause for `Accounts.sign_up(name)`, in place of `resume(sign_up(name)?)`
+    // in place of `answered(sign_up(name)?)`
     let made: Result[Unit, AccountProblem] = sign_up(name)?
-    resume(made)
+    answered(made)
     ```
     A `match` or a `let` without a type that asks for `Ok` and `Err` has the same message.
   - To answer each failure, a `handle` has a clause for each: `handle place(order)? { Fail[OrderError].raise(error) => ...  Fail[DatabaseError].raise(error) => ... }` (`[EFF-30]`).
@@ -208,7 +235,7 @@
     }
   }
   ```
-- **[EFF-26]** On the JS target, a function whose effects include `Async` is compiled to a generator that the runtime continues, and a clause that ends in `resume(x)` becomes a direct call. All other functions remain ordinary JS functions, so code that does not wait is no slower. None of this is visible in Asterion source: a function with a row variable, such as `map`, works with a function that waits and with one that does not.
+- **[EFF-26]** On the JS target, a function whose effects include `Async` is compiled to a generator that the runtime continues, and a clause that answers with its value becomes a direct call. All other functions remain ordinary JS functions, so code that does not wait is no slower. None of this is visible in Asterion source: a function with a row variable, such as `map`, works with a function that waits and with one that does not.
 - **[EFF-21]** **Scopes and tasks:** A task is code that runs while other code goes on. Tasks are started inside `async.scope(fn(s) ...)`, and the scope does not end until all of its tasks have ended or been cancelled. `std/async` has:
   ```ml
   fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
@@ -245,7 +272,7 @@
     A call counts as such a `handle` as well, if the function that it calls runs one of its arguments in a clause and another one, or the same one again, under the `handle` of that clause: `counting(fn() count += 1) { ... count ... }` is an error if the block can run tasks. The compiler follows the arguments through the functions that are called. It takes a function value or an operation that gets two functions for one that does this, and a function that does this with one argument alone cannot be used as a value. In a test and under `async.simulated`, such a call is fine, because tasks take turns there.
 
     The `return` clause and code after the `handle` MAY use the variable, because the tasks have ended there.
-  - The handler deals with one operation at a time: while a clause has its **turn**, no other clause of the same `handle` runs. The turn begins when the clause begins, and ends when it calls `resume` and when it ends. It holds in the functions that the clause calls as well, because they may use the variable. While the task of the clause waits, for whatever it is and in whatever function, others have the turn, and the clause gets it again before it goes on. So a clause that reads the variable, waits, and then changes it can have another clause in between, on every target; `lock.run` keeps them together (`[EFF-47]`). A clause never holds its turn while it waits, so the turn alone never leaves tasks waiting for each other forever, and five clauses that wait at the same time take as long as one.
+  - The handler deals with one operation at a time: while a clause has its **turn**, no other clause of the same `handle` runs. The turn begins when the clause begins, and ends when it ends or calls `resume`. It holds in the functions that the clause calls as well, because they may use the variable. While the task of the clause waits, for whatever it is and in whatever function, others have the turn, and the clause gets it again before it goes on. So a clause that reads the variable, waits, and then changes it can have another clause in between, on every target; `lock.run` keeps them together (`[EFF-47]`). A clause never holds its turn while it waits, so the turn alone never leaves tasks waiting for each other forever, and five clauses that wait at the same time take as long as one.
   - A handler whose clauses use no `mut` variable from outside, no function that may share one, and no value whose type is a type parameter, which can be such a function, has no turn: its clauses MAY run at the same time.
   ```ml
   let mut count = 0
@@ -254,7 +281,7 @@
     s.spawn(fn() { Counter.inc() })
     count                                 // error: a clause changes count while tasks run
   }) {
-    Counter.inc() => { count += 1; resume(()) }
+    Counter.inc() => count += 1
     return _ => count                     // fine: the tasks have ended
   }
   ```
@@ -271,12 +298,12 @@
     }
   }
   ```
-  The `handle` can be inside of the function of the task, or a clause can end with `resume` and keep what it collects in a `mut` variable (`[EFF-33]`).
+  The `handle` can be inside of the function of the task, or a clause can answer with its value and keep what it collects in a `mut` variable (`[EFF-33]`).
 - **[EFF-35]** **When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, or let the task give the `Result`.
   - A panic goes on like this from scope to scope, up to the request that `http.serve` answers with the code (`[PRG-100]`), or to the end of the program. It ends the program only after the other tasks of each of them have run their pending `defer` expressions. The task that panicked and the code that waits for one of these scopes do not run theirs (`[MODE-26]`), and their locks (`[EFF-47]`) and turns (`[EFF-33]`) are free again.
   - The program ends at the latest 5 seconds after the panic, because a `defer` can wait forever, and a task that calculates without an operation of `Async` cannot be stopped (`[EFF-36]`). What did not run by then never runs. On JavaScript a task that calculates also holds up this end, as it holds up every other task there.
   - Only the message of the first panic is written. It MAY be written before or after the `defer` expressions run.
-- **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. Only one that waits for a change of a file stops when that is done (`[PRG-13]`). A task that runs is cancelled at its next operation of `Async`. A long calculation can call `async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while it runs such an expression stops where that ends.
+- **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. Only one that waits for a change of a file stops when that is done (`[PRG-13]`). A task that runs is cancelled at its next operation of `Async`. A long calculation can call `async.check()` to allow it. Cancelling a task stops it as `stop` in a clause stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while it runs such an expression stops where that ends.
   - A task that waits for something from outside of the program, and gets it in the moment in which it is cancelled, goes on with it to its next operation of `Async`. So bytes that came over a connection, a message, a line of the input, or a part of a file are not lost to a program that stops waiting now and then.
   - `task.cancel()` cancels one task, and the others of its scope go on. It does not wait for the `defer` expressions of the task, and does nothing to a task that ended.
   - A task that failed or was cancelled has no result, so `wait` for it is a panic, before and after. This says nothing about the tasks of one scope when one of them fails: those that wait for it are cancelled with it (`[EFF-35]`). It is for a task that `cancel` stopped, and for one of another scope, whose `Task` came through a channel: nobody stops the task that waits for it, so without the panic it would end and nobody would learn why. A program that cancels both a task and the one that waits for it cancels the one that waits first: in the other order, that one can panic before it is cancelled, which `async.simulated` does not show.

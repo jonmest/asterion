@@ -52,18 +52,16 @@ pub(pkg) fn remembering[T, E](body: fn() -> T does (Desk, E)) -> T does Clock, E
   handle body() {
     Desk.keep(text, grant, ends) => {
       all = all.insert(text, Ticket { grant, ends })
-      resume(())
     }
 
     Desk.find(text) => {
       let now = Clock.now()
       let found = all.get(text).filter(fn(ticket) now < ticket.ends)
-      resume(found.map(fn(ticket) ticket.grant))
+      found.map(fn(ticket) ticket.grant)
     }
 
     Desk.drop(text) => {
       all = all.remove(text)
-      resume(())
     }
 
     Desk.end_all(family) => {
@@ -73,7 +71,6 @@ pub(pkg) fn remembering[T, E](body: fn() -> T does (Desk, E)) -> T does Clock, E
       } else {
         ticket
       })
-      resume(())
     }
   }
 }

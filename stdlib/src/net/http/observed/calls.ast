@@ -32,13 +32,13 @@ let durations: Histogram = Histogram.new(
 /// it stands after `observed.traced(request)`: in `main`, each call would begin a trace of its own.
 pub(pkg) fn calls_traced[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E {
   handle body() {
-    Http.ask(call) => resume(ask_traced(call))
-    Http.begin_call(call) => resume(Http.begin_call(carrying(call)))
-    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
-    Http.reply(upload) => resume(Http.reply(upload))
-    Http.drop_call(upload) => resume(Http.drop_call(upload))
-    Http.download(incoming, count) => resume(Http.download(incoming, count))
-    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+    Http.ask(call) => ask_traced(call)?
+    Http.begin_call(call) => Http.begin_call(carrying(call))?
+    Http.upload(upload, bytes) => Http.upload(upload, bytes)?
+    Http.reply(upload) => Http.reply(upload)?
+    Http.drop_call(upload) => Http.drop_call(upload)
+    Http.download(incoming, count) => Http.download(incoming, count)?
+    Http.drop_answer(incoming) => Http.drop_answer(incoming)
   }
 }
 
@@ -113,7 +113,7 @@ pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http,
       let start = Clock.elapsed()
       let answer = Http.ask(call)
       measure(request_of(call), start, answer)
-      resume(answer)
+      answer?
     }
 
     Http.begin_call(call) => {
@@ -123,7 +123,7 @@ pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http,
         Ok(begun) => Uploads.keep(begun.number(), request_of(call), start)
         Err(_) => measure(request_of(call), start, upload)
       }
-      resume(upload)
+      upload?
     }
 
     Http.reply(upload) => {
@@ -131,17 +131,17 @@ pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http,
       if let Some((request, start)) = Uploads.end(upload.number()) {
         measure(request, start, answer)
       }
-      resume(answer)
+      answer?
     }
 
     Http.drop_call(upload) => {
       let _ = Uploads.end(upload.number())
-      resume(Http.drop_call(upload))
+      Http.drop_call(upload)
     }
 
-    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
-    Http.download(incoming, count) => resume(Http.download(incoming, count))
-    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+    Http.upload(upload, bytes) => Http.upload(upload, bytes)?
+    Http.download(incoming, count) => Http.download(incoming, count)?
+    Http.drop_answer(incoming) => Http.drop_answer(incoming)
   }
 }
 
@@ -180,13 +180,12 @@ fn uploads[T, E](body: fn() -> T does (Uploads, E)) -> T does E {
   handle body() {
     Uploads.keep(number, request, start) => {
       begun = begun.insert(number, (request, start))
-      resume(())
     }
 
     Uploads.end(number) => {
       let found = begun.get(number)
       begun = begun.remove(number)
-      resume(found)
+      found
     }
   }
 }

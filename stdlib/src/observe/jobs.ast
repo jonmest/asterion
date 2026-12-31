@@ -49,10 +49,10 @@ pub fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](
       body()?
       Ended.Done
     } {
-      Fail[W].raise(problem) => Failed("${problem}")
-      Fail[X].raise(problem) => Failed("${problem}")
-      Fail[Y].raise(problem) => Failed("${problem}")
-      Fail[Z].raise(problem) => Failed("${problem}")
+      Fail[W].raise(problem) => stop Failed("${problem}")
+      Fail[X].raise(problem) => stop Failed("${problem}")
+      Fail[Y].raise(problem) => stop Failed("${problem}")
+      Fail[Z].raise(problem) => stop Failed("${problem}")
     }
 
     let job = Field.new("job", name)

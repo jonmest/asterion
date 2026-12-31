@@ -140,8 +140,8 @@ fn wanted[T](
 /// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does http.Http, E {
 ///   let service = remote.service(remote.api("/api/guests", version: "1", reads: ["names"]), address)
 ///   handle body() {
-///     Guests.names() => resume(service.call("names").send())
-///     Guests.changes() => resume(service.call("changes").send_feed())
+///     Guests.names() => service.call("names").send()?
+///     Guests.changes() => service.call("changes").send_feed()?
 ///   }
 /// }
 ///

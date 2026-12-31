@@ -153,17 +153,17 @@ pub fn database[T, E](
 
 fn serving[T, E](pool: PostgresPool, body: fn() -> T does (Database, E)) -> T does Postgres, E {
   handle body() {
-    Database.run_query(transaction, query) => resume(Postgres.run_query(pool, transaction, query))
-    Database.open_rows(transaction, query) => resume(Postgres.open_rows(pool, transaction, query))
-    Database.next_rows(rows) => resume(Postgres.next_rows(rows))
-    Database.close_rows(rows) => resume(Postgres.close_rows(rows))
+    Database.run_query(transaction, query) => Postgres.run_query(pool, transaction, query)?
+    Database.open_rows(transaction, query) => Postgres.open_rows(pool, transaction, query)?
+    Database.next_rows(rows) => Postgres.next_rows(rows)?
+    Database.close_rows(rows) => Postgres.close_rows(rows)
     Database.copy_rows(transaction, table, columns, rows) =>
-      resume(Postgres.copy_rows(pool, transaction, table, columns, rows))
-    Database.apply(migrations, within) => resume(Postgres.apply(pool, migrations, within))
+      Postgres.copy_rows(pool, transaction, table, columns, rows)?
+    Database.apply(migrations, within) => Postgres.apply(pool, migrations, within)?
     Database.begin(transaction, isolation, read_only) =>
-      resume(Postgres.begin(pool, transaction, isolation, read_only))
-    Database.commit(transaction) => resume(Postgres.commit(transaction))
-    Database.finish(transaction) => resume(Postgres.finish(transaction))
+      Postgres.begin(pool, transaction, isolation, read_only)?
+    Database.commit(transaction) => Postgres.commit(transaction)?
+    Database.finish(transaction) => Postgres.finish(transaction)
   }
 }
 

@@ -130,9 +130,9 @@ pub(pkg) fn attempt[X, Y, Z, E](
     Some(_) => Well
     None => Cancelled
   } {
-    Fail[X].raise(problem) => One(problem)
-    Fail[Y].raise(problem) => Two(problem)
-    Fail[Z].raise(problem) => Three(problem)
+    Fail[X].raise(problem) => stop One(problem)
+    Fail[Y].raise(problem) => stop Two(problem)
+    Fail[Z].raise(problem) => stop Three(problem)
   }
 }
 

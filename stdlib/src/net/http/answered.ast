@@ -134,32 +134,31 @@ pub(pkg) fn answered[T, X, E](
   }
 
   handle body() {
-    Http.ask(call) => resume(ask(call))
-    Http.begin_call(call) => resume(Ok(made(keep(Some(call), []), 0, [])))
+    Http.ask(call) => ask(call)?
+    Http.begin_call(call) => made(keep(Some(call), []), 0, [])
 
     Http.upload(upload, bytes) => {
       let entry = find(upload.number())
       change({ ..entry, sent: [bytes, ..entry.sent] })
-      resume(Ok(()))
     }
 
     Http.reply(upload) => {
       let Open { call, sent, .. } = find(upload.number())
-      resume(match call {
-        Some(call) => ask(call.with_whole_body(sent.reverse().to_array().flatten()))
+      match call {
+        Some(call) => ask(call.with_whole_body(sent.reverse().to_array().flatten()))?
         None => panic("this is an answer")
-      })
+      }
     }
 
-    Http.drop_call(upload) => resume(forget(upload.number()))
+    Http.drop_call(upload) => forget(upload.number())
 
     Http.download(incoming, wanted) => {
       let entry = find(incoming.number())
       let end = entry.answer.len().min(entry.at.saturating_add(wanted))
       change({ ..entry, at: end })
-      resume(Ok(entry.answer.slice(entry.at, end)))
+      entry.answer.slice(entry.at, end)
     }
 
-    Http.drop_answer(incoming) => resume(forget(incoming.number()))
+    Http.drop_answer(incoming) => forget(incoming.number())
   }
 }

@@ -2,7 +2,7 @@
 
 const KEYWORDS = new Set(
   ("as break continue defer deriving effect else fn for handle if impl import in kept let local " +
-    "match mut opaque pub resume return test trait type while with").split(" "),
+    "match mut opaque pub resume return stop test trait type while with").split(" "),
 );
 const TOKEN =
   /(\/\/.*)|([a-z_]*"(?:\\.|\$\{(?:[^{}"]|"[^"]*")*\}|[^"\\])*")|\b(does)\b|([A-Z]\w*)|([a-z_]\w*)(?=(\()?)|(\d[\d_.]*)|([^])/g;
