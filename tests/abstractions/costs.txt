@@ -13,7 +13,7 @@ chains/find                          8.0     8.0   0.0   0.0
 chains/fold                         26.0    26.0   0.0   0.0
 chains/map                          44.0    44.0   0.0   0.0
 chains/map_filter_sum               19.9    20.8   0.0   0.0
-chains/zip                          84.6    16.0   0.0   0.0 debt: the loops are not joined any more, because the simplifier hides the variable that counts in one of them. It was 14.
+chains/zip                          14.0    16.0   0.0   0.0
 effects/answer_or_call              20.0    20.0   0.0   0.0
 effects/answer_or_function          20.0    20.0   0.0   0.0
 effects/leave                        8.0     8.0   0.0   0.0
