@@ -127,7 +127,8 @@ pub fn save[T: Decode](
   }
 
   let fields: Result[T, DecodeError] = records.read(texts)
-  let fields = fields.map_err(fn(error) unfit(422, "the form does not fit", error))?
+  let fields =
+    fields.map_err(fn(error) unfit(422, "the form of ${request.in_words()} cannot be read", error))?
   is_done = true
   SavedForm { fields, files }
 }
@@ -183,7 +184,7 @@ pub fn parts[E](
       let number = form.part_now()
       let content = fn(form: Form[HttpStream]) {
         if form.part_now() != number {
-          panic("the content of `${name}` is read after the next part was asked for, and is gone")
+          panic("the content of `${name}` has to be read before the next part")
         }
         let bytes = next_content(form)?
         if bytes.is_empty() { None } else { Some(bytes) }

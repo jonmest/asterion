@@ -50,7 +50,7 @@ pub type TooMany = { wait: Duration } deriving (Eq, Debug)
 
 impl Display for TooMany {
   fn display(self) -> String {
-    "too many for now: the next one may come in ${self.wait}"
+    "too many at the moment: try again in ${self.wait}"
   }
 }
 
@@ -66,11 +66,11 @@ impl CanRetry for TooMany {
 /// counts as one for each KiB, and then one that nobody used for a long time begins anew. Each takes
 /// 8 bytes for every one of its last `most`, so a limit of many thousands needs fewer `keys`.
 pub fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async {
-  if most == 0 { panic("a rate needs room for at least one") }
+  if most == 0 { panic("`most` of a rate has to be at least 1") }
   if each == Duration.zero() {
-    panic("a rate needs a time longer than none")
+    panic("`each` of a rate has to be longer than 0")
   }
-  if keys == 0 { panic("a rate needs room for at least one key") }
+  if keys == 0 { panic("`keys` of a rate has to be at least 1") }
   let state = State { taken: Recent.new(), lines: Map.new() }
   Rate { most, each, keys, state: Cell { value: state } }
 }

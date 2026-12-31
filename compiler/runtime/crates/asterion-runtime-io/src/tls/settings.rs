@@ -75,7 +75,7 @@ fn read_roots() -> Result<RootCertStore, TlsProblem> {
     if roots.is_empty() {
         let reasons: Vec<String> = found.errors.iter().map(ToString::to_string).collect();
         return Err(TlsProblem(format!(
-            "no root certificates were found{}{}; name a file of them in SSL_CERT_FILE",
+            "no root certificates were found{}{}; set SSL_CERT_FILE to a file with them",
             if reasons.is_empty() { "" } else { ": " },
             reasons.join(", ")
         )));

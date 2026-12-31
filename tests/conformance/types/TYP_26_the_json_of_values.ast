@@ -34,7 +34,7 @@ test "numbers" {
   )
 
   let small: Result[u8, String] = back("256")
-  assert(small == Err("line 1, column 1: the number does not fit `u8`"))
+  assert(small == Err("line 1, column 1: the number is too large or too small for `u8`"))
 
   let whole: Result[i32, String] = back("1.5")
   assert(whole == Err("line 1, column 1: expected a whole number, found one with a fraction"))
@@ -61,7 +61,7 @@ test "a number in quotes" {
   let word: Result[Quoted[i64], String] = back("\" 7\"")
   assert(word == Err("line 1, column 1: expected a number in quotes, found another string"))
   let small: Result[Quoted[u8], String] = back("\"256\"")
-  assert(small == Err("line 1, column 1: the number does not fit `u8`"))
+  assert(small == Err("line 1, column 1: the number is too large or too small for `u8`"))
 }
 
 test "text, truth, and nothing" {
@@ -153,7 +153,9 @@ test "a map is an object, whose names are the texts of the keys" {
   assert(pairs == Err("line 1, column 1: expected an object, found a list"))
 
   let same: Result[Map[i32, String], String] = back("{\"1\":\"a\",\"1.0\":\"b\"}")
-  assert(same == Err("line 1, column 10: [\"1.0\"]: this is the same key as `1`"))
+  assert(
+    same == Err("line 1, column 10: [\"1.0\"]: this key is there twice: it is the same as `1`"),
+  )
 
   let wrong: Result[Map[String, i32], String] = back("{\"a\":1,\"b\":true}")
   assert(wrong == Err("line 1, column 12: b: expected a whole number, found true or false"))
@@ -186,6 +188,6 @@ test "code for any type cannot write or read a second `null`" {
   let null: Result[Option[Option[i32]], String] = read_optional("null")
   assert(
     null
-      == Err("line 1, column 1: `null` stands for two values that differ here, as for `None` and `Some(None)`"),
+      == Err("line 1, column 1: `null` would mean two different values here, such as `None` and `Some(None)`"),
   )
 }

@@ -1,12 +1,11 @@
-//! Calls that are open, on either side, by their numbers.
+//! Calls that are open, on either side.
 
-use std::collections::BTreeMap;
 use std::future::Future;
 use std::mem;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::handles::{Handle, HasHandle};
 use asterion_runtime_io::places::Busy;
 use asterion_runtime_io::race::{self, Stopper};
 use http::HeaderMap;
@@ -59,33 +58,17 @@ pub(crate) struct Around {
     pub(crate) closed: Stopper,
 }
 
-/// The calls that are open.
-static OPEN: Mutex<BTreeMap<u64, Arc<Call>>> = Mutex::new(BTreeMap::new());
-
-/// Keeps a call, and gives back its number.
-pub(crate) fn keep(call: Call) -> u64 {
-    let number = handles::number(Handle::GrpcCall);
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.insert(number, Arc::new(call));
-    number
-}
-
-pub(crate) fn find(number: u64) -> Option<Arc<Call>> {
-    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.get(&number).map(Arc::clone)
-}
-
-/// Ends the use of a call. One that is not over is broken off, so the other side sees it.
-pub(crate) fn forget(number: u64) {
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    let removed = open.remove(&number);
-    drop(open);
-    if let Some(call) = removed {
-        call.closed.stop();
-    }
+impl HasHandle for Call {
+    const HANDLE: Handle = Handle::GrpcCall;
+    const FIELD: u32 = 1;
 }
 
 impl Call {
+    /// Ends the use of it. One that is not over is broken off, so the other side sees it.
+    pub(crate) fn end(&self) {
+        self.closed.stop();
+    }
+
     pub(crate) fn new(reader: Reader, parts: mpsc::Sender<Part>, around: Around) -> Call {
         Call {
             coming: Lock::new(Coming::Open(reader)),

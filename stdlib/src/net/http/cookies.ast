@@ -65,22 +65,22 @@ pub fn new(
   }
 
   if !path.starts_with("/") {
-    panic("the path of the cookie `${name}` has to begin with `/`: browsers take another one for that of the page")
+    panic("the path of the cookie `${name}` has to begin with `/`, or browsers use the path of the page instead")
   }
 
   let is_of_host = name.to_lower().starts_with("__host-")
 
   if is_only_for_https(name) && !https_only && same_site != Anywhere {
-    panic("browsers keep a cookie with the name `${name}` only if it is `https_only`")
+    panic("a cookie with the name `${name}` needs `https_only: true`, or browsers ignore it")
   }
 
   if is_of_host && (path != "/" || domain.is_some()) {
-    panic("browsers keep a cookie with the name `${name}` only with the path `/` and without a domain")
+    panic("a cookie with the name `${name}` needs the path `/` and no domain, or browsers ignore it")
   }
 
   let size = name.byte_len() + urls.encode(value).byte_len()
   if size > most_bytes {
-    panic("the cookie `${name}` has ${size} bytes, and browsers throw one with more than ${most_bytes} away")
+    panic("the cookie `${name}` has ${size} bytes, but browsers ignore one with more than ${most_bytes}")
   }
 
   Cookie {

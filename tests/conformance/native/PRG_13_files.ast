@@ -52,7 +52,11 @@ test "a failure says what was tried, with which path, and why it failed" {
   assert(error(Exists) == "cannot open `a/b`: it exists already")
   assert(error(NotEmpty) == "cannot open `a/b`: it is not empty")
   assert(error(NotAllowed) == "cannot open `a/b`: there is no permission")
-  assert(error(WrongMode) == "cannot open `a/b`: it was not opened for this")
+
+  assert(
+    error(WrongMode) == "cannot open `a/b`: it was opened with a mode that does not allow this",
+  )
+
   assert(error(NotText) == "cannot open `a/b`: it is not text in UTF-8")
   assert(error(NoSpace) == "cannot open `a/b`: the disk is full")
   assert(error(Other("no")) == "cannot open `a/b`: no")
@@ -88,11 +92,19 @@ test "what a file was not opened for fails" {
   let tried = fn(result: Result[Unit, FileError]) result.err().map(fn(error) error.display())
 
   let changed = tried(files.open("a", Read)?.set_size(0))
-  assert(changed == Some("cannot set the size of `a`: it was not opened for this"))
+  assert(
+    changed
+      == Some("cannot set the size of `a`: it was opened with a mode that does not allow this"),
+  )
 
   let file = files.open("a", Append)?
   let written = tried(file.write_at(0, [1]))
-  assert(written == Some("cannot write at a place in `a`: it was not opened for this"))
+
+  assert(
+    written
+      == Some("cannot write at a place in `a`: it was opened with a mode that does not allow this"),
+  )
+
   assert(file.read_at(0, 1).is_err())
   assert(file.position()? == 1)
 }

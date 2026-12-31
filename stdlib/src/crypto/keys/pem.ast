@@ -41,21 +41,21 @@ pub(pkg) fn read(text: local String, label: local String) -> Array[u8] does Fail
 
 /// Why a key that should be there cannot be read.
 pub(pkg) fn damaged() -> KeyError {
-  NotAKey("the key is damaged, or of a kind that is not known: there are Ed25519, P-256, P-384, and RSA as `openssl genpkey -algorithm RSA` makes it, from 2048 bits on")
+  NotAKey("the key is damaged, or of a kind that is not supported: use Ed25519, P-256, P-384, and RSA as `openssl genpkey -algorithm RSA` makes it, from 2048 bits on")
 }
 
 fn instead(others: Array[String], label: local String) -> String {
   let has = fn(other: String) others.contains(other)
   if has("ENCRYPTED PRIVATE KEY") {
-    "the key has a password: `openssl pkey -in key.pem -out open.pem` writes it without one"
+    "the key has a password: run `openssl pkey -in key.pem -out open.pem` to write it without one"
   } else if has("CERTIFICATE") {
-    "this is a certificate: `openssl x509 -pubkey -noout -in cert.pem` prints its public key"
+    "this is a certificate: run `openssl x509 -pubkey -noout -in cert.pem` to print its public key"
   } else if has("OPENSSH PRIVATE KEY") {
-    "this is a key of OpenSSH: `ssh-keygen -p -m PKCS8 -f key` writes it as `PRIVATE KEY`"
+    "this is a key of OpenSSH: run `ssh-keygen -p -m PKCS8 -f key` to write it as `PRIVATE KEY`"
   } else if others.any(fn(other) other.ends_with("PRIVATE KEY")) {
-    "this is a private key, and a public one is needed here"
+    "this is a private key: read it with `PrivateKey.from_pem`"
   } else if others.any(fn(other) other.ends_with("PUBLIC KEY")) {
-    "this is a public key, and a private one is needed here"
+    "this is a public key: read it with `PublicKey.from_pem`"
   } else {
     "there is no line `-----BEGIN ${label}-----` in this text"
   }

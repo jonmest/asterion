@@ -53,12 +53,12 @@ impl Reason {
 
     fn text(self) -> &'static str {
         match self {
-            Self::Missing => "it presented none",
+            Self::Missing => "it sent none",
             Self::Expired => "it has expired",
             Self::NotYet => "it is not yet valid",
-            Self::Unknown => "it leads to none of those in `clients`",
-            Self::Purpose => "it is not meant for clients",
-            Self::Other => "it is not one that can be accepted",
+            Self::Unknown => "it is not signed by a certificate in `clients`",
+            Self::Purpose => "it is not a certificate for clients",
+            Self::Other => "it is of a kind that is not supported",
         }
     }
 }

@@ -31,9 +31,9 @@ pub fn take(
   most: usize,
   each: Duration,
 ) -> Unit does Redis, Fail[TooMany], Fail[RedisError] {
-  if most == 0 { panic("a rate needs room for at least one") }
+  if most == 0 { panic("`most` of a rate has to be at least 1") }
   if each == Duration.zero() {
-    panic("a rate needs a time longer than none")
+    panic("`each` of a rate has to be longer than 0")
   }
   let given = ["${most}", "${each.to_micros()}"]
   let wait: i64 = script(scripts.counting, ["{${key}}:rate"], given)?

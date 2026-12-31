@@ -46,10 +46,10 @@ impl Display for StorageError {
       TimedOut(reason) => "the storage did not answer in time: ${reason}"
       Rejected { code, message } => "the storage refused it: ${message} (${code})"
       NotFound(key) => "there is no object `${key}`"
-      Changed(key) => "somebody else wrote the object `${key}`"
+      Changed(key) => "the object `${key}` was changed by another program at the same time"
       NotAllowed(reason) => "the storage does not allow it: ${reason}"
       TooLarge { key, most_bytes } => "the object `${key}` has more than ${most_bytes} bytes"
-      Damaged(key) => "the bytes of the object `${key}` are not those that were written"
+      Damaged(key) => "the bytes of the object `${key}` were changed after they were written"
       Invalid(reason) | Other(reason) => reason
     }
   }

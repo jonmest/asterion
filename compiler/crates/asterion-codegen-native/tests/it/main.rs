@@ -10,3 +10,5 @@ mod loops;
 mod placement;
 #[cfg(test)]
 mod refused;
+#[cfg(test)]
+mod results;

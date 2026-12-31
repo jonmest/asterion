@@ -44,7 +44,7 @@ pub fn decode[T: Decode](received: local Received) -> T does Fail[DecodeError] {
 /// also: value, payload
 pub fn content(received: local Received) -> Array[u8] does Fail[DecodeError] {
   let Some(value) = received.value else {
-    return refused("it has no value: it removes its key")
+    return refused("it has no value, because it removes its key from the topic")
   }
   without_schema(value)
 }
@@ -71,7 +71,7 @@ pub fn cloud_event(received: local Received) -> String does Fail[DecodeError] {
   let kind = written.to_lower()
 
   if kind.starts_with("application/cloudevents-batch") {
-    return refused("it holds several CloudEvents, which messages of Kafka do not")
+    return refused("it contains several CloudEvents, but a message of Kafka can have only one")
   }
 
   if kind.starts_with("application/cloudevents") {
@@ -90,7 +90,7 @@ pub fn cloud_event(received: local Received) -> String does Fail[DecodeError] {
   }
 
   if fields.is_empty() {
-    return refused("it is no CloudEvent: it has no `content-type` that begins with `application/cloudevents`, and no headers that begin with `ce_`")
+    return refused("it is not a CloudEvent: it has no `content-type` that begins with `application/cloudevents`, and no headers that begin with `ce_`")
   }
 
   if !kind.is_empty() {

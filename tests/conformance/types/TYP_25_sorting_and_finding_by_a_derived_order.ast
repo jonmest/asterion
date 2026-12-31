@@ -1,0 +1,133 @@
+// A sort, a map, and `<` agree about the order of every type that derives one, whatever is inside of it, also in
+// functions that do not know the type.
+
+import std/core/list (List)
+
+type Level = Low | Middle | High deriving (Eq, Ord, Debug)
+
+type Reading = { level: Level, short: f32, long: f64, note: String } deriving (Eq, Ord, Debug)
+
+type Shape[T] =
+  | Nothing
+  | Line { from: (i64, i64), to: (i64, i64) }
+  | Labeled(String, T)
+  | Path(Array[(T, Bool)])
+  deriving (Eq, Ord, Debug)
+
+/// The words of negative numbers are larger than those of the others.
+type Numbers = { small: i8, large: u64, letter: Char } deriving (Eq, Ord, Debug)
+
+/// It contains itself, so it is compared by calls.
+type Tree = Leaf | Node(Tree, i32, Tree) deriving (Eq, Ord, Debug)
+
+type Owner = { tree: Tree, name: String } deriving (Eq, Ord, Debug)
+
+/// Sorts by looking for the smallest one again and again, with nothing but `<`.
+fn by_hand[T: Ord](items: Array[T]) -> Array[T] {
+  let mut left = items
+  let mut sorted: Array[T] = []
+
+  while !left.is_empty() {
+    let mut least = 0
+    for position in 0..left.len() {
+      if left[position] < left[least] { least = position }
+    }
+    sorted = sorted.push(left[least])
+    left = left.remove(least)
+  }
+
+  sorted
+}
+
+/// Checks a sort in both directions, a sort by a key, a set, and a map with these values, of which some are equal.
+fn agrees[T: Ord + Debug](items: Array[T]) -> Unit {
+  let wanted = by_hand(items)
+  assert(items.sort() == wanted)
+  assert(items.sort_with(fn(left, right) left.compare(right)) == wanted)
+  assert(items.sort_by(fn(item) (item, 1)) == wanted)
+  assert(items.sort(descending: true) == wanted.reverse())
+
+  let set = Set.from_array(items)
+  assert(set.to_array() == wanted.distinct())
+  for item in items { assert(set.contains(item)) }
+
+  let mut counts: Map[(T, i32), i32] = Map.new()
+  for item in items {
+    counts = counts.update((item, 1), fn(old) old.unwrap_or(0) + 1)
+  }
+
+  assert(counts.len() == set.len() && counts.values().sum() == items.len().to_i32())
+}
+
+fn some[T](make: fn(i32) -> T) -> Array[T] {
+  (0..60).map(fn(number) make((number * 37 + number / 7) % 23))
+}
+
+test "records with variants, floats, and texts" {
+  let nan: f32 = 0.0 / 0.0
+  agrees(some(fn(number) Reading {
+    level: match number % 3 {
+      0 => High
+      1 => Low
+      _ => Middle
+    },
+    short: if number % 5 == 0 { nan } else { (number % 4 - 2).to_f32() / 2.0 },
+    long: if number % 7 == 0 { -0.0 } else { (number % 2).to_f64() - 0.5 },
+    note: "note ${number % 2}",
+  }))
+}
+
+test "numbers of every size, below zero and above the largest `i64`" {
+  agrees(some(fn(number) Numbers {
+    small: (number % 5 - 2).to_i8(),
+    large: if number % 2 == 0 {
+      18446744073709551615 - number.to_u64()
+    } else {
+      number.to_u64()
+    },
+    letter: if number % 3 == 0 { 'é' } else { 'z' },
+  }))
+}
+
+test "variants with tuples and arrays, of a type with a type parameter" {
+  let shape = fn(number: i32) {
+    let long = number.to_i64()
+    match number % 4 {
+      0 => Nothing
+      1 => Line { from: (long % 3, -long), to: (0, long) }
+      2 => Labeled("label ${number % 3}", number % 2)
+      _ => Path((0..number % 6).map(fn(at) (at - number % 2, number % 3 == 0)))
+    }
+  }
+
+  agrees(some(shape))
+  agrees(some(fn(number) [shape(number), shape(number / 2)]))
+}
+
+test "a type that contains itself, also inside of another one" {
+  let tree = fn(number: i32) {
+    if number % 3 == 0 {
+      Leaf
+    } else {
+      Node(Leaf, number % 5, Node(Leaf, number, Leaf))
+    }
+  }
+  agrees(some(tree))
+  agrees(some(fn(number) Owner { tree: tree(number), name: "${number % 4}" }))
+}
+
+test "options and lists, whose order the library writes by hand" {
+  agrees(some(fn(number) (if number % 3 == 0 { None } else { Some(number % 6) }, number % 2)))
+  agrees(some(fn(number) (List.from_array((0..number % 5).to_array()), number % 3)))
+}
+
+test "zeros and `NaN` in keys are equal as numbers are" {
+  let points = Map.from_array([
+    ((0.0, "a"), 1),
+    ((-0.0, "a"), 2),
+    ((0.0 / 0.0, "a"), 3),
+    ((-(0.0 / 0.0), "a"), 4),
+  ])
+  assert(points.len() == 2 && points.get((-0.0, "a")) == Some(2))
+  assert(points.get((0.0 / 0.0, "a")) == Some(4))
+}

@@ -97,7 +97,7 @@ impl<'target> Login<'target> {
             }
             Asks::Other(way) => {
                 return Err(never(&format!(
-                    "the server wants a login with {way}, which is not supported yet"
+                    "the server needs a login with {way}, which is not supported yet"
                 )));
             }
         };
@@ -124,7 +124,7 @@ impl<'target> Login<'target> {
     fn password(&self) -> Result<&str, Unopened> {
         let password = self.target.password.as_deref();
         password.ok_or_else(|| {
-            let message = "the server wants a password, and the address has none; it looks like \
+            let message = "the server needs a password, but the address has none; it looks like \
                            `postgres://user:password@host:5432/name`";
             Unopened::Never(Problem::BadValue(message.to_owned()))
         })
@@ -137,9 +137,9 @@ impl<'target> Login<'target> {
         }
         if matches!(self.target.encryption, Encryption::Unchecked { .. }) {
             return Err(never(
-                "the server wants the password itself, which it does not get with \
-                 `sslmode=no-verify`, because nobody checks who it is; `sslrootcert=<file>` in the \
-                 address names a file with its certificate",
+                "the server asks for the password as plain text, which is not sent with \
+                 `sslmode=no-verify`, because it could be a wrong server; write \
+                 `sslrootcert=<file>` in the address instead, with the file of its certificate",
             ));
         }
         self.password()
@@ -165,7 +165,7 @@ impl<'target> Login<'target> {
         };
         if !has(way) {
             return Err(never(
-                "the server wants a login that is not supported yet: it is none of SCRAM-SHA-256",
+                "the server needs a login that is not supported yet: only SCRAM-SHA-256 is",
             ));
         }
         Ok((ScramSha256::new(self.password()?.as_bytes(), binding), way))
@@ -173,8 +173,8 @@ impl<'target> Login<'target> {
 }
 
 /// What `channel_binding=require` could not get.
-const NOT_BOUND: &str = "the server does not bind the login to the encrypted connection, which \
-                         `channel_binding=require` in the address wants";
+const NOT_BOUND: &str = "the server does not support channel binding, which \
+                         `channel_binding=require` in the address asks for";
 
 /// A login that trying again does not help.
 fn never(why: &str) -> Unopened {

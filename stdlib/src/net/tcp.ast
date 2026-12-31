@@ -79,7 +79,7 @@ pub fn serve[X: Display, E](
   most: usize = 10000,
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
 ) -> Unit does Tcp, Async, Log, Fail[TcpError], E {
-  if most == 0 { panic("`tcp.serve` needs room for a connection") }
+  if most == 0 { panic("`most` of `tcp.serve` has to be at least 1") }
   with notices = told
   let listener = Tcp.listen(address, Some(notices))?
   let place = [Field.new("address", listener.address)]
@@ -366,7 +366,9 @@ pub fn read(
   connection: Connection,
   most_bytes: usize = 65536,
 ) -> Array[u8] does Tcp, Fail[TcpError] {
-  if most_bytes == 0 { panic("`read` needs room for a byte") }
+  if most_bytes == 0 {
+    panic("`most_bytes` of `read` has to be at least 1")
+  }
   let Unread { part, at } = taken(connection)
   if at == part.len() {
     return Tcp.read_some(connection.open, most_bytes)?

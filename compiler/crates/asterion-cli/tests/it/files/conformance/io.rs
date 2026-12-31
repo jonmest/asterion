@@ -125,10 +125,10 @@ fn entries_of_several_tasks_are_whole_lines_of_the_standard_error() {
         assert!(output.status.success(), "{name}");
         assert_eq!(output.stdout, b"", "{name}");
         let written = String::from_utf8(output.stderr).unwrap();
-        // The check of the objects writes a line of its own.
-        let others = written
-            .lines()
-            .filter(|line| !line.starts_with("objects made: "));
+        // The check of the objects writes two lines of its own.
+        let others = written.lines().filter(|line| {
+            !line.starts_with("objects made: ") && !line.starts_with("blocks made: ")
+        });
         assert_eq!(others.count(), 160, "{name}");
         let text = "ab".repeat(4000);
         for task in 0..8 {

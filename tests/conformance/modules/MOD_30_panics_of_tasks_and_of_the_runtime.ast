@@ -89,7 +89,9 @@ test "a lock that the task already holds is a panic that is caught" {
     })
   }
 
-  assert(message.starts_with("this task already holds the lock"))
+  assert(
+    message.starts_with("this task already has this lock, so it would wait for itself forever"),
+  )
 }
 
 test "a channel without room is a panic that is caught" {
@@ -102,7 +104,7 @@ test "a channel without room is a panic that is caught" {
       })
     })
   }
-  assert(message.starts_with("a channel needs room for at least one value"))
+  assert(message.starts_with("the capacity of a channel has to be at least 1"))
 }
 
 test "a subscription without room is a panic that is caught" {
@@ -114,7 +116,7 @@ test "a subscription without room is a panic that is caught" {
       })
     })
   }
-  assert(message.starts_with("a channel needs room for at least one value"))
+  assert(message.starts_with("the capacity of a channel has to be at least 1"))
 }
 
 test "tasks that all wait are stopped by a panic that is caught" {
@@ -145,7 +147,7 @@ test "tasks that all wait are stopped by a panic that is caught" {
     })
   }
 
-  assert(message.starts_with("`async.simulated` cannot go on"))
+  assert(message.starts_with("`async.simulated` is stuck"))
 }
 
 test "the deadlock of a simulation inside of a task is caught there" {
@@ -168,7 +170,7 @@ test "the deadlock of a simulation inside of a task is caught there" {
     })
   })
 
-  assert(result.starts_with("`async.simulated` cannot go on"))
+  assert(result.starts_with("`async.simulated` is stuck"))
 }
 
 test "the text that would be too long is a panic that is caught" {
@@ -194,7 +196,7 @@ test "deferred code that waits on a cancelled task is a panic that is caught" {
     })
   }
 
-  assert(message.starts_with("waited on a task that was cancelled"))
+  assert(message.starts_with("waited for a task that was cancelled"))
 }
 
 test "a panic of the function that orders an array is caught" {

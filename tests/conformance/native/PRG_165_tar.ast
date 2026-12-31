@@ -73,7 +73,7 @@ fn with_size(size: u64, text: String) -> Result[Array[u8], TarError] {
 test "the size stands before the bytes, so it has to be right" {
   assert(read(with_size(6, "tea")?)?[0].1 == "teatea")
   for size in [0, 5, 7] {
-    let problem = "`a` is broken: it did not have ${size} bytes, which stands before it"
+    let problem = "`a` is damaged: it did not have ${size} bytes, as was said before it was written"
     assert(with_size(size, "tea").map_err(fn(error) "${error}") == Err(problem))
   }
 }
@@ -85,7 +85,7 @@ test "bytes that nobody reads are passed over, and those of an earlier file are 
   let Some(((entry, second), _)) = rest.next()? else { panic("there is one file") }
   assert(entry.name == "b" && second.to_bytes()? == Some("cake".to_bytes()))
   let message = assert_panics { first.next() }
-  assert(message.contains("can only be read before the next file"))
+  assert(message.contains("has to be read before the next file"))
 }
 
 test "a folder on the disk and back, packed" {
@@ -164,8 +164,9 @@ test "a name with a zero character is one that a file on a disk can have" {
   assert(names == ["r\u{0}e9"])
 }
 
-test "a folder has no bytes" {
-  let expected = "`a/` cannot be used: a folder has no bytes"
+test "a name that ends with `/` is for a folder, which cannot have content" {
+  let expected =
+    "`a/` cannot be used: a name that ends with `/` is for a folder, which cannot have content"
   let packed = tar.pack([("a/", [1])]).map_err(fn(error) "${error}")
   assert(packed == Err(expected))
 
@@ -279,7 +280,7 @@ test "a link below another link stays in the folder as well" {
   tar.extract(in_parts(first), "out")?
 
   let written: Result[Unit, TarError] = tar.extract(in_parts(second), "out")?
-  let reason = "it is a link out of the folder"
+  let reason = "it is a link to something outside of the folder"
   assert(written == Err(Unsupported { name: "x/y/way/link", reason }))
   assert(files.list("out/top") == Ok(["a.txt"]))
 }
@@ -314,7 +315,7 @@ test "nothing comes after a file that is not whole" {
     assert(archive.add("b", [98]).is_err())
   }
 
-  let reason = "it was not written whole, so nothing can follow"
+  let reason = "it was not written completely, so nothing can be added after it"
   assert(packed == Err(Damaged { name: "log", reason }))
 }
 
@@ -424,7 +425,10 @@ test "a second name of a link is a link to the same place" {
   ].flatten()
 
   let written: Result[Unit, TarError] = unpack(packed, "other")?
-  assert(written == Err(Unsupported { name: "again", reason: "it is a link out of the folder" }))
+  assert(written == Err(Unsupported {
+    name: "again",
+    reason: "it is a link to something outside of the folder",
+  }))
 }
 
 test "dates before 1970 as GNU tar writes them, and a size below 0" {

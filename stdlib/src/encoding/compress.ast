@@ -70,7 +70,8 @@ impl Display for CompressError {
   fn display(self) -> String {
     match self {
       Broken { format, reason } => "the bytes are not ${name(format)}: ${reason}"
-      TooLarge { most_bytes } => "the bytes become more than the limit of ${most_bytes} bytes"
+      TooLarge { most_bytes } =>
+        "the bytes are more than the limit of ${most_bytes} bytes after they are unpacked"
     }
   }
 }

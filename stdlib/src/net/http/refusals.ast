@@ -62,9 +62,10 @@ pub fn with_cause(refusal: Refusal, cause: String) -> Refusal {
   { ..refusal, cause: Some(cause) }
 }
 
-/// The refusal of values that do not fit.
-pub(pkg) fn unfit(status: u16, message: String, error: DecodeError) -> Refusal {
-  { ..refusal(status, message), mistakes: error.mistakes }
+/// The refusal of values that cannot be read. `what` says which part of which request it is, and how it was read, as
+/// "the body of `POST /orders` cannot be read from JSON". The mistakes say where and why.
+pub(pkg) fn unfit(status: u16, what: String, error: DecodeError) -> Refusal {
+  { ..refusal(status, what), mistakes: error.mistakes }
 }
 
 /// The answer that a refusal is: `{"title", "status", "detail", "mistakes"}`, where each mistake has its

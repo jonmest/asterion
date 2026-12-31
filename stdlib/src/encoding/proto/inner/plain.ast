@@ -101,7 +101,7 @@ pub(pkg) fn from_json(kind: local String, json: Value) -> Wire does Fail[DecodeE
 fn fits[T](number: Option[T]) -> T does Fail[DecodeError] {
   match number {
     Some(number) => number
-    None => broken("the number does not fit")
+    None => broken("the number is too large or too small for its field")
   }
 }
 
@@ -170,7 +170,9 @@ fn float_of(json: Value) -> f64 does Fail[DecodeError] {
     Text("-Infinity") => f64.from_bits(18442240474082181120)
     _ => {
       let number = number_of(json)?.to_f64()
-      if !number.is_finite() { broken("the number does not fit") }
+      if !number.is_finite() {
+        broken("the number is too large or too small for its field")
+      }
       number
     }
   }

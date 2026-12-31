@@ -87,8 +87,8 @@ fn main() -> ExitCode does Env, Console {
     assert!(help.output.starts_with("Greets people.\n\nUsage: greet"));
     let wrong = run(&["--time=2"], None);
     assert_eq!((wrong.code, &*wrong.output), (Some(2), ""));
-    let expected = "error: there is no option `--time`: did you mean `--times`?\n\
-                    `greet --help` shows what can be given\n";
+    let expected = "error: there is no option `--time`: did you mean `--times`?\n`greet --help` \
+                    lists the options\n";
     assert_eq!(wrong.errors, expected);
 }
 

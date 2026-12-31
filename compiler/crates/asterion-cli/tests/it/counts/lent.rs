@@ -83,6 +83,13 @@ fn a_map_is_as_it_was_for_everybody_else_whatever_the_function_of_update_does() 
     assert_eq!(written("updated.ast"), include_str!("lent/updated.txt"));
 }
 
+/// The map is in a field, in an element, or in a variable that a closure or a clause shares.
+// [TYP-91], [ARC-14]
+#[test]
+fn a_map_in_a_state_is_as_it_was_for_everybody_else_whatever_the_function_of_update_does() {
+    assert_eq!(written("groups.ast"), include_str!("lent/groups.txt"));
+}
+
 /// Somebody else has the old value, or a position is another one the second time.
 // [EXP-07], [ARC-14]
 #[test]

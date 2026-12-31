@@ -88,7 +88,7 @@ test "what a schema registry puts in front is taken off" {
 }
 
 test "a message that removes its key has no content" {
-  let expected = "it has no value: it removes its key"
+  let expected = "it has no value, because it removes its key from the topic"
   assert(problem(came(None, []).content()) == expected)
   let order: Result[Order, DecodeError] = came(None, []).decode()
   assert(problem(order) == expected)
@@ -132,7 +132,7 @@ test "a CloudEvent is one JSON text, whichever form it came in" {
 }
 
 test "what is no CloudEvent says why" {
-  assert(problem(text("{}").cloud_event()).starts_with("it is no CloudEvent"))
+  assert(problem(text("{}").cloud_event()).starts_with("it is not a CloudEvent"))
   let batch = [("content-type", "application/cloudevents-batch+json")]
   assert(problem(came(Some("[]".to_bytes()), batch).cloud_event()).contains("several CloudEvents"))
   let broken = came(Some("{".to_bytes()), [("ce_id", "1")])

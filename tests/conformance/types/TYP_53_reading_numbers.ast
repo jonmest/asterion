@@ -31,7 +31,7 @@ test "the smallest and largest numbers" {
 
 test "the failure can be shown" {
   assert("${NumberError.NotANumber}" == "this is not a number")
-  assert("${NumberError.OutOfRange}" == "this number is too small or too large")
+  assert("${NumberError.OutOfRange}" == "this number is too large or too small for its type")
 }
 
 test "floating-point numbers" {

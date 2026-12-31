@@ -75,10 +75,10 @@ pub(crate) fn run(
 fn nothing(program: &Program, files: Files) -> &'static str {
     let with_tests = files == Files::Everything;
     match (&program.main, with_tests) {
-        (Some(_), false) => "`main` does not reach it",
-        (Some(_), true) => "neither `main` nor a test reaches it",
-        (None, false) => "nothing public here reaches it",
-        (None, true) => "nothing public here and no test reaches it",
+        (Some(_), false) => "`main` does not use it",
+        (Some(_), true) => "neither `main` nor a test uses it",
+        (None, false) => "no `pub` function here uses it",
+        (None, true) => "no `pub` function and no test here uses it",
     }
 }
 
@@ -141,14 +141,12 @@ fn uses(package: &Audited, nothing: &str, compiled: &Compiled) -> Vec<String> {
             } else {
                 ""
             };
-            lines.push(format!(
-                "{is} {what}: {start} reaches {foreign}{end}{steps}"
-            ));
+            lines.push(format!("{is} {what}: {start} calls {foreign}{end}{steps}"));
         }
     }
     let more = without_need(line, compiled);
     if !more.is_empty() {
-        lines.push(format!("{} allowed without need: {nothing}", are(&more)));
+        lines.push(format!("{} allowed but not needed: {nothing}", are(&more)));
     }
     lines
 }

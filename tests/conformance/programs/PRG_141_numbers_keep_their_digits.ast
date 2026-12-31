@@ -51,10 +51,10 @@ test "each type gets the exact number" {
 
 test "a number that does not fit is refused, and never rounded" {
   let small: Result[u8, String] = read("256")
-  assert(small == Err("line 1, column 1: the number does not fit `u8`"))
+  assert(small == Err("line 1, column 1: the number is too large or too small for `u8`"))
 
   let large: Result[i64, String] = read("9223372036854775808")
-  assert(large == Err("line 1, column 1: the number does not fit `i64`"))
+  assert(large == Err("line 1, column 1: the number is too large or too small for `i64`"))
 
   let part: Result[i64, String] = read("9007199254740993.5")
   assert(part == Err("line 1, column 1: expected a whole number, found one with a fraction"))
@@ -68,17 +68,17 @@ test "a number that does not fit is refused, and never rounded" {
 
   assert(
     many.err().map(fn(told) told.lines()[0])
-      == Some("line 1, column 2: [0]: the number does not fit `Decimal`"),
+      == Some("line 1, column 2: [0]: the number is too large or too small for `Decimal`"),
   )
 
   let whole: Result[i64, String] = read("1e999999999")
-  assert(whole == Err("line 1, column 1: the number does not fit `i64`"))
+  assert(whole == Err("line 1, column 1: the number is too large or too small for `i64`"))
 
   let small: Result[i32, String] = read("1e-999")
   assert(small == Err("line 1, column 1: expected a whole number, found one with a fraction"))
 
   let larger: Result[i32, String] = read("9007199254740993")
-  assert(larger == Err("line 1, column 1: the number does not fit `i32`"))
+  assert(larger == Err("line 1, column 1: the number is too large or too small for `i32`"))
 }
 
 test "numbers of a program" {

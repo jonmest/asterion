@@ -35,7 +35,7 @@ test "a slow statement is in the log with its text and never with a value" {
 
   assert(entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}") == [
     "slow statement [millis=1000.0, waited_millis=0.0, rows=3, sql=\"update slow set a = $1\"]",
-    "slow statement [millis=1000.0, failure=\"another transaction was in the way: two at once\", sql=\"slow and bad\"]",
+    "slow statement [millis=1000.0, failure=\"a conflict with another transaction: two at once\", sql=\"slow and bad\"]",
   ])
 }
 

@@ -9,6 +9,7 @@ mod layers;
 mod layout;
 mod library;
 mod licenses;
+mod messages;
 mod random_programs;
 mod ratchet;
 #[cfg(feature = "rename")]
@@ -98,6 +99,7 @@ fn check(repository: &Repository, out: &mut impl Write) -> Result<ExitCode> {
         library::check(repository)?,
         library::check_sentences(repository)?,
         licenses::check(repository)?,
+        messages::check(repository)?,
         sizes::check(repository)?,
         exceptions::check(repository)?,
         ratchet::check(repository)?,

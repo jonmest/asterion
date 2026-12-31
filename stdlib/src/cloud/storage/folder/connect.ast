@@ -63,7 +63,7 @@ pub(pkg) fn in_folder[T, E](
 
     Storage.next_bytes(open) => match open.source() {
       OnDisk(file, place) => resume(failing { reading_files.next(open, file, place)? })
-      _ => panic("this object is of another storage")
+      _ => panic("this object is from another storage than the one of the `with` around this code")
     }
 
     Storage.close_object(open) => {
@@ -80,8 +80,7 @@ pub(pkg) fn in_folder[T, E](
 
     Storage.make_link(purpose, lives) => resume(match links {
       Some(links) => Ok(links.make(purpose, lives))
-      None =>
-        Err(Invalid("this storage has no links, because `storage.in_folder` was given no `links`"))
+      None => Err(Invalid("this storage has no links: give `links` to `storage.in_folder`"))
     })
 
     Storage.begin_upload(key, about, has_sums) =>

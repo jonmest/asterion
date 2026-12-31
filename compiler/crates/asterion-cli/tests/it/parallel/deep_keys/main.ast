@@ -1,0 +1,24 @@
+import std/async (Async)
+
+/// It contains itself, so its own code hashes it, with a call for each link.
+type Chain = End | Link(i32, Chain) deriving (Eq, Ord)
+
+type Named = { name: String, chain: Chain } deriving (Eq, Ord)
+
+fn chain(length: i32) -> Chain {
+  let mut chain = End
+  for number in 0..length { chain = Link(number, chain) }
+  chain
+}
+
+fn main() {
+  let (one, two) = (chain(1000000), chain(1000000))
+
+  // A task has a small stack. To compare two of them and to let go of them takes none.
+  async.scope(fn(scope) {
+    let compared = scope.spawn(fn() one == two && one <= two && [two, one].sort().len() == 2)
+    print_line("compared: ${compared.wait()}")
+    let found = scope.spawn(fn() Set.from_array([Named { name: "a", chain: one }]).len())
+    print_line("one key: ${found.wait()}")
+  })
+}

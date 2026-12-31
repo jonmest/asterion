@@ -235,8 +235,8 @@ pub(pkg) fn sealed_stream[E](
       }
 
       let seal = fn(nonce, bytes) crypto_seal(work.secret, nonce, [], bytes)
-      let (made, sealing) =
-        changed(sealing, work, count - start_length, count, seal).expect("the key fits")
+      let (made, sealing) = changed(sealing, work, count - start_length, count, seal)
+        .expect("the key has the right length")
       Give(start.concat(made), sealing)
     },
     with_part,

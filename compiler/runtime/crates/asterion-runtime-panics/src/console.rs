@@ -184,7 +184,7 @@ pub fn print_error(text: &[u8]) {
                 1 => "1 text is".to_owned(),
                 _ => format!("{lost} texts are"),
             };
-            let note = format!("nobody read the standard error for a while: {count} lost");
+            let note = format!("the standard error was not read for a while: {count} lost");
             let note = notes::shown(Level::Warning, &note);
             errors.write_all(format!("{start}{note}").as_bytes()).ok();
         }

@@ -110,7 +110,7 @@ pub(pkg) fn get_file(
   parallel: usize = 4,
 ) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError] {
   if parallel == 0 {
-    panic("`storage.get_file` needs at least one part at once")
+    panic("`parallel` of `storage.get_file` has to be at least 1")
   }
 
   let open = Storage.open_object(checked_key(key)?, all_of(None))?

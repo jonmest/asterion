@@ -3,8 +3,9 @@
 
 mod bytes;
 mod compares;
+mod described;
 mod merge;
 
 pub(crate) use compares::{
-    Compares, Direction, Keyed, WithOrder, order_of_keys, with_keys, with_order,
+    Compares, Direction, Keyed, WithOrder, is_called, order_of_keys, with_keys, with_order,
 };
