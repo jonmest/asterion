@@ -421,7 +421,7 @@ impl Lowering<'_, '_> {
 }
 
 /// The type of the elements of an array.
-fn element_type(ty: &Ty) -> Lowered<Ty> {
+pub(crate) fn element_type(ty: &Ty) -> Lowered<Ty> {
     let Ty::Array(element) = ty else {
         return Err(Problem::Broken("an array that is not one"));
     };
