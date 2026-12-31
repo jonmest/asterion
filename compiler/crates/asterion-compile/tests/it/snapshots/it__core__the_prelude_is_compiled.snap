@@ -57189,11 +57189,11 @@ fn identified[T, E](#0 body: fn() -> T does (E, Http)) does (E, Http, Random) ha
         })))
       }
     }
-    begin_call(#6 call: HttpCall) => resume(perform Http.begin_call(#6))
-    upload(#7 upload: HttpOpen, #8 bytes: Array[u8]) => resume(perform Http.upload(#7, #8))
-    reply(#9 upload: HttpOpen) => resume(perform Http.reply(#9))
+    begin_call(#6 call: HttpCall) => resume(map_err[HttpOpen, HttpError, HttpError, ()](perform Http.begin_call(#6), noted))
+    upload(#7 upload: HttpOpen, #8 bytes: Array[u8]) => resume(map_err[Unit, HttpError, HttpError, ()](perform Http.upload(#7, #8), noted))
+    reply(#9 upload: HttpOpen) => resume(map_err[HttpOpen, HttpError, HttpError, ()](perform Http.reply(#9), noted))
     drop_call(#10 upload: HttpOpen) => resume(perform Http.drop_call(#10))
-    download(#11 incoming: HttpOpen, #12 count: usize) => resume(perform Http.download(#11, #12))
+    download(#11 incoming: HttpOpen, #12 count: usize) => resume(map_err[Array[u8], HttpError, HttpError, ()](perform Http.download(#11, #12), noted))
     drop_answer(#13 incoming: HttpOpen) => resume(perform Http.drop_answer(#13))
 }
 fn noted(#0 error: HttpError) {
