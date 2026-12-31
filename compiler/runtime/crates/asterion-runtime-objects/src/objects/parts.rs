@@ -221,7 +221,7 @@ mod tests {
 
     use asterion_abi::{COUNT, Kind};
 
-    use super::{Behind, CLOSES, less_of, part_is_gone, some_of};
+    use super::{Behind, CLOSES, less_of, one_more, part_is_gone, some_of};
     use crate::memory;
     use crate::objects::{
         Own, count, each_held, element, hidden, length, make_static, new_array, release, retain,
@@ -642,7 +642,14 @@ mod tests {
             release(pushed);
         });
         assert_eq!(gone, 1);
-        assert!(Behind::of(old, 1, Kind::Objects, 1).is_some());
+        // The part is there again for the others, and the places are free.
+        one_more(old);
+        retain(old);
+        release(pushed_by(8, old).unwrap());
+        release(longer);
+        for _ in 0..TASKS {
+            release(old);
+        }
     }
 
     /// The part and the array with the elements go at the same time, and nobody else has either.

@@ -525,6 +525,27 @@ mod tests {
         objects::release(items);
     }
 
+    /// Whether the result is a part, a copy, or the array itself: the caller's reference goes into it, and the others stay.
+    // [ARC-14]
+    #[test]
+    fn a_slice_takes_one_reference_to_the_array() {
+        for (from, to) in [(0, 8), (1, 8), (0, 7), (7, 8), (0, 1), (3, 3)] {
+            let item = numbers(&[1]);
+            let array = new(&[item; 8], Kind::Objects);
+            for made in [slice_owned, |array, _, to, holds| {
+                take_owned(array, to, holds)
+            }] {
+                objects::retain(array);
+                let part = made(array, from, to, 1);
+                objects::release(part);
+                assert_eq!((objects::count(array), objects::count(item)), (1, 9));
+            }
+            objects::release(array);
+            assert_eq!(objects::count(item), 1);
+            objects::release(item);
+        }
+    }
+
     /// With `push` and with `concat`, the elements are in the same memory afterwards.
     // [EXP-07]
     #[test]
