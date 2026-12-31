@@ -3,6 +3,7 @@
 
 import std/async
 import std/core/stream (Stream)
+import std/encoding (Codec)
 import std/encoding/csv
 import std/encoding/json
 

@@ -166,7 +166,7 @@ mod tests {
     fn what_only_a_handler_needs_is_named_at_the_end() {
         let text = "/// Letters.\n\n/// The post.\npub effect Post {\n  /// Sends one.\n  \
                     fn send(text: String) -> Unit\n\n  /// Opens a box.\n  fn open() -> Box\n}\n\n\
-                    /// For a handler of `Post`: a box that is open.\npub opaque type Box = i32\n\n\
+                    /// For a handler of `Post`: a box that is open.\n/// handlers: Post\npub opaque type Box = i32\n\n\
                     /// Sends two.\npub fn send_both(first: String, other: String) -> Unit does Post {}\n\n\
                     /// How letters are lost.\npub type Loss = Fire | Rain\n";
         let modules = crate::read(&[ModuleText {
@@ -190,6 +190,43 @@ mod tests {
             page("Box")
         );
         assert!(page("Post.open").contains("Opens a box."));
+    }
+
+    // [CMD-06]
+    #[test]
+    fn only_a_line_of_its_own_says_that_something_is_for_a_handler() {
+        let shop = |own: &str, other: &str| {
+            format!(
+                "/// Its operations are for a handler, and for the others.\n{own}pub effect Shop {{\n  \
+                 fn buy() -> i32\n}}\n\n/// For a handler of nothing: adds one.\n{other}\
+                 pub fn add(number: i32) -> i32 {{ number + 1 }}\n"
+            )
+        };
+        let page = |text: &str| {
+            let (package, path) = ("shop", "shop/post");
+            let module = ModuleText {
+                package,
+                path,
+                text,
+            };
+            match crate::find(&crate::read(&[module]), "shop/post") {
+                Answer::Named(found) => found.iter().map(super::page).collect::<String>(),
+                Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing => String::new(),
+            }
+        };
+        let open = page(&shop("", ""));
+        assert!(
+            open.contains("post.add  For a handler of nothing"),
+            "{open}"
+        );
+        assert!(open.contains("Shop.buy"), "{open}");
+        let marked = page(&shop("/// handlers: Shop\n", "/// handlers: Shop\n"));
+        assert!(
+            marked.contains("For a handler of your own: add\n"),
+            "{marked}"
+        );
+        assert!(!marked.contains("Shop.buy"), "{marked}");
+        assert!(!marked.contains("handlers:"), "{marked}");
     }
 
     // [CMD-06]

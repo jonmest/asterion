@@ -5,6 +5,7 @@ import std/async (Async)
 import std/crypto/passwords
 import std/database (Database, sql)
 import std/database/sqlite
+import std/encoding (Codec)
 import std/net/http (Refusal, Request, Route)
 import std/system/random (Random)
 import std/time (Clock)

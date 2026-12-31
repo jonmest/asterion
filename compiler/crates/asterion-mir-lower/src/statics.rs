@@ -9,6 +9,8 @@ use asterion_span::ItemId;
 use crate::built_in;
 use crate::context::{Adapter, Context};
 use crate::effects::{self, Written};
+use crate::evidence::builder::{Builder, Code};
+use crate::evidence::members;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
 use asterion_mir::Value;
@@ -20,7 +22,8 @@ use asterion_spec::library::names;
 
 impl<'core> Context<'core> {
     /// A function that calls a function of the program, for its value: it gets itself, the
-    /// handlers, and the parameters, and passes on the first `hidden` values that it captured.
+    /// handlers, and the parameters, and passes on the first `hidden` values that it captured. The keys of
+    /// handlers that it looks up come after them.
     pub(crate) fn adapter(&mut self, target: ItemId, hidden: usize) -> Lowered<FunctionId> {
         if let Some(found) = self.adapters.get(&Adapter { target, hidden }) {
             return Ok(*found);
@@ -30,55 +33,42 @@ impl<'core> Context<'core> {
             .ok_or(Problem::NotYet(Feature::ForeignCode))?;
         let function = self.function(target)?;
         let id = self.reserve()?;
-        let mut locals = Vec::new();
-        let mut local = |name: &str| {
-            let id = LocalId(u32::try_from(locals.len()).unwrap_or(u32::MAX));
-            locals.push(Local {
-                name: name.to_owned(),
-                class: Class::Number,
-                site: None,
-                holds: Holds::Value,
-            });
-            id
-        };
-        let itself = local("closure");
-        let handlers = local("handlers");
-        let parameters = code.body.parameters.iter();
-        let parameters: Vec<_> = parameters.map(|_| local("parameter")).collect();
-        let mut statements = Vec::new();
-        let mut arguments = Vec::new();
-        for field in 1..=hidden {
-            let captured = local("captured");
-            let field = u32::try_from(field).map_err(|_| Problem::Broken("many"))?;
-            statements.push(Statement::Let(captured, Value::Field(itself, field)));
-            arguments.push(captured);
-        }
-        if !types::effects_of(&code.body.effects)?.is_empty() {
-            arguments.push(handlers);
-        }
-        arguments.extend(parameters.iter().copied());
-        let result = local("result");
-        let called = Value::Call(function, arguments, Taken::NOTHING);
-        statements.push(Statement::Let(result, called));
-        if !types::effects_of(&code.body.effects)?.is_empty() {
-            statements.push(effects::passed_on(local("stopped"), local("signal")));
-        }
-        statements.push(Statement::Return(result));
-        let mut all = vec![itself, handlers];
-        all.extend(parameters);
         self.adapters.insert(Adapter { target, hidden }, id);
         self.note_order(target, id);
-        self.define(
-            id,
-            Function {
-                name: format!("{} as a value", code.name),
-                convention: Convention::Code,
-                parameters: all,
-                taken: Taken::NOTHING,
-                locals,
-                body: Block(statements),
-            },
-        )?;
+        let has_effects = !types::effects_of(&code.body.effects)?.is_empty();
+        let mut built = Code::new(self);
+        let itself = built.add_local("closure", Class::Number)?;
+        let handlers = built.add_local("handlers", Class::Number)?;
+        let mut parameters = Vec::new();
+        for _ in &code.body.parameters {
+            parameters.push(built.add_local("parameter", Class::Number)?);
+        }
+        let mut arguments = Vec::new();
+        for field in 1..=hidden {
+            let field = u32::try_from(field).map_err(|_| Problem::Broken("many"))?;
+            arguments.push(built.let_local(
+                "captured",
+                Class::Number,
+                Value::Field(itself, field),
+            )?);
+        }
+        if has_effects {
+            arguments.push(handlers);
+            let own = members::looked_up(&mut built, target, [itself, handlers], hidden + 1)?;
+            arguments.extend(own);
+        }
+        arguments.extend(parameters.iter().copied());
+        let called = Value::Call(function, arguments, Taken::NOTHING);
+        let result = built.let_local("result", Class::Number, called)?;
+        if has_effects {
+            let value = built.add_local("stopped", Class::Number)?;
+            let signal = built.add_local("signal", Class::Number)?;
+            built.add(effects::passed_on(value, signal));
+        }
+        built.add(Statement::Return(result));
+        let mut all = vec![itself, handlers];
+        all.extend(parameters);
+        built.define(id, format!("{} as a value", code.name), all)?;
         Ok(id)
     }
 
@@ -292,8 +282,8 @@ impl<'core> Context<'core> {
                     Statement::Return(result),
                 ])
             }
-            Returns::Panic => Err(Problem::Broken(
-                "a system operation whose runtime function only panics",
+            Returns::Panic | Returns::Lent => Err(Problem::Broken(
+                "a system operation whose runtime function only panics or lends something",
             )),
         }
     }

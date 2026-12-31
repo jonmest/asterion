@@ -31,6 +31,36 @@ pub struct LabelId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SiteId(pub u32);
 
+/// An effect whose handlers the program has in locals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EffectId(pub u32);
+
+/// A function of a trait, whose callers do not know which implementation they call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MemberId(pub u32);
+
+/// An effect with its type arguments, such as `State[i32]`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Effect {
+    /// Its text, which is the key of its handler in an object of handlers.
+    pub key: String,
+    /// The position of its declaration among those of the program, which all of its versions share.
+    pub declaration: u32,
+    /// How many operations it has. As many fields of a handler are their clauses.
+    pub operations: u32,
+    /// Whether a type parameter is in its text: then it can stand for each version of the effect.
+    pub is_open: bool,
+}
+
+/// What every implementation of a function of a trait gets besides its own parameters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    /// Its name, for people.
+    pub name: String,
+    /// The effects whose handlers come after the object of handlers, in this order.
+    pub handlers: Vec<EffectId>,
+}
+
 /// A place in the code of the program.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Site {
@@ -63,6 +93,10 @@ pub struct Program {
     pub main: Option<FunctionId>,
     /// The tests, for a program that is tested.
     pub tests: Vec<Test>,
+    /// The effects that locals have handlers of. An [`EffectId`] is a position in this list.
+    pub effects: Vec<Effect>,
+    /// The functions of traits that get handlers. A [`MemberId`] is a position in this list.
+    pub members: Vec<Member>,
     /// The places of the code. A [`SiteId`] is a position in this list.
     pub sites: Vec<Site>,
     /// What a debugger shows of it, in a program that is built for one.
@@ -70,6 +104,23 @@ pub struct Program {
 }
 
 impl Program {
+    /// An effect of the program.
+    #[must_use]
+    pub fn effect(&self, EffectId(effect): EffectId) -> Option<&Effect> {
+        self.effects.get(usize::try_from(effect).ok()?)
+    }
+
+    /// Whether a handler of one effect can be where one of the other is needed: they are the same, or versions of the
+    /// same effect of which one has a type parameter that can stand for what the other one has.
+    #[must_use]
+    pub fn is_same_effect(&self, one: EffectId, other: EffectId) -> bool {
+        let pair = self.effect(one).zip(self.effect(other));
+        pair.is_some_and(|(left, right)| {
+            let is_open = left.is_open || right.is_open;
+            one == other || is_open && left.declaration == right.declaration
+        })
+    }
+
     /// Whether the program can make a profile of itself, for which it gets more names (PRG-56,
     /// PRG-57): then the code that makes objects has places of its own, which are in no file.
     #[must_use]
@@ -122,6 +173,9 @@ pub enum Convention {
     /// By compiled code. It gives back its value and a stop
     /// signal, which is zero unless the code was stopped (ARC-26).
     Code,
+    /// By compiled code that finds it in the object of an implementation: like a closure, with the handlers of the
+    /// function of the trait after the object of handlers.
+    Member(MemberId),
     /// By the runtime library, without parameters. It gives back zero, or a value and a stop signal
     /// (`Unwind`).
     Entry,
@@ -167,6 +221,11 @@ pub enum Holds {
     /// A cell: an object whose one field is a variable that closures or clauses share. Whoever has it can give the
     /// variable another value at any call.
     Cell,
+    /// The handler of an effect. It lives longer than the code that it handles, so whoever gets it as an argument
+    /// has it without a count, and gives it only to other calls, to clauses, and to handlers further in.
+    Handler(EffectId),
+    /// The closure for a function of a trait, from the object of an implementation.
+    Member(MemberId),
 }
 
 /// Whether a local holds objects, which have reference counts.

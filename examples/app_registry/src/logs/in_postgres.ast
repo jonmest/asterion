@@ -1,7 +1,7 @@
 /// Logs in Postgres, one row for each event.
 
 import std/async (CanRetry)
-import std/database (Database, DatabaseError, Migration, Query, sql)
+import std/database (Database, DatabaseError, FromRow, Migration, Query, ToRow, sql)
 import std/time (Time)
 
 import core/names (AppId, OrgId, Source)

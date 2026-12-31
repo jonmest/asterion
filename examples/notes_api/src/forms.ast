@@ -1,6 +1,8 @@
 /// The forms of the notes API, which are in the package `notes_shared`, and how a stored
 /// note is shown in them.
 
+import std/encoding (Codec)
+
 import notes_shared
 import storage
 

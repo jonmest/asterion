@@ -2,6 +2,7 @@
 // the way or the failure that the operation declares. The body has a `?` after the operation. For an
 // operation that cannot fail, the failure is `Never`, which the type of the message says.
 
+import std/encoding (Codec)
 import std/net/http (HttpError, Response)
 import std/net/remote (Api, CallProblem, Problem)
 import std/net/remote/calling

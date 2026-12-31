@@ -185,9 +185,9 @@ impl Kind {
                 "V.map(fn(s) { let n = 1; CODE; \"${s}m\" })",
                 "V.filter(fn(s) { let n = 2; CODE; s.byte_len() > 1 })",
                 "V.sort_by(fn(s) { let n = 3; CODE; s })",
-                "V.fold(V, fn(all, s) { let n = 4; CODE; all.push(s) })",
-                "V.fold([], fn(all: Array[String], s) { let n = 4; CODE; all.concat([s, \"f\"]) })",
-                "V.flat_map(fn(s) { let n = 5; CODE; [s, \"f\"] })",
+                "cut_items(V.fold(V, fn(all, s) { let n = 4; CODE; all.push(s) }))",
+                "cut_items(V.fold([], fn(all: Array[String], s) { let n = 4; CODE; all.concat([s, \"f\"]) }))",
+                "cut_items(V.flat_map(fn(s) { let n = 5; CODE; [s, \"f\"] }))",
             ],
             Self::Text => &["V.split(\"a\").map(fn(s) { let n = 1; CODE; \"${s}m\" }).join(\"a\")"],
             Self::Table | Self::Bag => &[
@@ -199,7 +199,7 @@ impl Kind {
             Self::Grid => &[
                 "V.map(fn(row) { let n = 1; CODE; row.push(\"r\") })",
                 "V.filter(fn(row) { let n = 2; CODE; !row.is_empty() })",
-                "V.fold(V, fn(all, row) { let n = 4; CODE; all.push(row) })",
+                "cut_grid(V.fold(V, fn(all, row) { let n = 4; CODE; all.push(row) }))",
             ],
         };
         let form = pick(rng, forms)

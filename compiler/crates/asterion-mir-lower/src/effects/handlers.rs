@@ -5,7 +5,6 @@
 //! clause gives back the answer of the operation with the stop signal zero, or the result of its
 //! `handle` with the token of the `handle` as the stop signal (ARC-26).
 
-use asterion_abi::RuntimeFunction;
 use asterion_core::{Definition, Effects, Evidence, Expr, ExprId, Ty, VariableId};
 use asterion_mir::{Holds, Taken};
 
@@ -29,12 +28,7 @@ impl Lowering<'_, '_> {
             let nothing = self.context.empty_variant(0)?;
             return self.empty_handlers(nothing);
         }
-        let handlers = self.handlers.ok_or(Problem::Broken(
-            "an operation in a function without handlers",
-        ))?;
-        let key = self.type_text(effect)?;
-        let found = Value::Runtime(RuntimeFunction::Handler, vec![handlers, key]);
-        self.local_value("handler", Class::Object, found)
+        self.own_handler(effect)
     }
 
     /// A new local of a class with a value.
@@ -140,7 +134,9 @@ impl Lowering<'_, '_> {
         captured.extend(self.scope.bits);
         let clause = self.local_value("clause", Class::Object, Value::Closure(clause, captured))?;
         let fields = vec![clause];
-        let object = self.local_value("handler", Class::Object, Value::New { tag: 0, fields })?;
+        let effect = &self.body.variables[handler].ty;
+        let object = self.handler_local(Class::Object, effect)?;
+        self.emit(Statement::Let(object, Value::New { tag: 0, fields }));
         self.bind(handler, object);
         let result = self.local("result", Class::Object)?;
         self.emit(Statement::Declare(result));

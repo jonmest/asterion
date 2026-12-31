@@ -1,6 +1,7 @@
 // Sessions in a sealed cookie and in a store: starting, renewing, ending, and forms.
 
 import std/crypto (Key)
+import std/encoding (Codec, Encode)
 import std/net/http (HttpStream, Request, Response, Route)
 import std/system/random (Random)
 import std/time (Clock, Duration, Time, Zone)

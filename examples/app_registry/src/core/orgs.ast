@@ -3,6 +3,7 @@
 /// Every source has a switch of its own for every app. Only where a switch was moved last counts,
 /// so it does not matter in which order events arrive, or how often.
 
+import std/database (FromColumn, ToSql)
 import std/time (Time)
 
 import core/names (AppId, Source)

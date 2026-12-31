@@ -2,7 +2,7 @@
 
 import std/async (Async)
 import std/async/cache (Cache)
-import std/testing (any, assert_panics, one_of, random_cases)
+import std/testing (Arbitrary, any, assert_panics, one_of, random_cases)
 import std/time (Clock, Duration)
 
 effect Shop {

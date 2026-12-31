@@ -2,7 +2,7 @@
 
 import std/async (Async)
 import std/core/secret (Secret)
-import std/encoding (Value)
+import std/encoding (Decode, Value)
 import std/net/http (Client, HttpError, Request)
 import std/time (duration)
 import std/web/oauth (Provider)

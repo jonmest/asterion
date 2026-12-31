@@ -1,5 +1,5 @@
-// The effects of a call say which type a variant among its arguments belongs to, when the code
-// around the call can have only one effect of that name.
+// The effects that code can have say which type a variant belongs to that an operation gets, if only one of
+// them has the name of its effect. A function that performs the operation says nothing.
 
 import types/messages (Level, Msg)
 
@@ -20,13 +20,7 @@ fn on_click[M](message: M) -> Unit does Page[M] {
   Page.click(message)
 }
 
-fn on_input[M](make: fn(String) -> M) -> Unit does Page[M] {
-  Page.typed(make)
-}
-
-fn note[N](value: N) -> Unit does Note[N] { Note.note(value) }
-
-fn section[M, E](title: String, body: fn() -> Unit does (Page[M], E)) -> Unit does Page[M], E {
+fn section[E](title: String, body: fn() -> Unit does E) -> Unit does E {
   if !title.is_empty() { body() }
 }
 
@@ -57,32 +51,32 @@ fn ticks() -> Unit does Tick {
 }
 
 fn view() -> Unit does Page[Msg] {
-  on_click(Go)
-  on_click(Add(2))
-  on_click(Times { by: 3 })
+  Page.click(Go)
+  Page.click(Add(2))
+  Page.click(Times { by: 3 })
 }
 
 fn nested() -> Unit does Page[Msg] {
   section("outer") {
-    on_click(Go)
-    section("inner") { on_click(Add(4)) }
+    Page.click(Go)
+    section("inner") { Page.click(Add(4)) }
   }
 }
 
-fn typing() -> Unit does Page[Msg] { on_input(Title) }
+fn typing() -> Unit does Page[Msg] { Page.typed(Title) }
 
 fn in_a_clause() -> Unit does Page[Msg] {
   handle ticks() {
     Tick.tick() => {
-      on_click(Add(5))
+      Page.click(Add(5))
       resume(())
     }
   }
 }
 
 fn two_effects() -> Unit does Page[Msg], Note[Level] {
-  on_click(Stop)
-  note(High)
+  Page.click(Stop)
+  Note.note(High)
 }
 
 test "the effect of a function says which type the variants of its call belong to" {
@@ -115,7 +109,7 @@ test "each effect of a row decides the type of its own variants" {
 
 test "a handler with written type arguments says which type is meant" {
   let mut found = []
-  handle on_click(Go) {
+  handle Page.click(Go) {
     Page[Msg].click(message) => {
       found = found.push(messages.value(message))
       resume(())
@@ -125,8 +119,11 @@ test "a handler with written type arguments says which type is meant" {
   assert(found == [1])
 }
 
-test "what a closure finds out is known in the next statement" {
-  let shown = collect(fn() view())
-  let more = shown.push(Add(7))
-  assert(more.map(messages.value) == [1, 2, 0, 7])
+test "a function that performs an operation gets the variant with its type" {
+  let shown = collect(fn() {
+    on_click(Msg.Go)
+    on_click(Msg.Add(2))
+  })
+  let more = shown.push(Msg.Add(7))
+  assert(more.map(messages.value) == [1, 2, 7])
 }

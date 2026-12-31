@@ -186,10 +186,6 @@
         "named": true
       },
       {
-        "type": "typed_hole",
-        "named": true
-      },
-      {
         "type": "unary_expression",
         "named": true
       },
@@ -3531,10 +3527,6 @@
   },
   {
     "type": "type_identifier",
-    "named": true
-  },
-  {
-    "type": "typed_hole",
     "named": true
   },
   {

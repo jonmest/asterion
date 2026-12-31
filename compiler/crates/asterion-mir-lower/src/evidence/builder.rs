@@ -17,6 +17,9 @@ pub(crate) trait Builder<'core> {
     /// Adds a statement.
     fn add(&mut self, statement: Statement);
 
+    /// Notes what a local holds.
+    fn mark(&mut self, local: LocalId, holds: Holds);
+
     /// A new local with a value.
     fn let_local(&mut self, name: &str, class: Class, value: Value) -> Lowered<LocalId> {
         let local = self.add_local(name, class)?;
@@ -36,6 +39,10 @@ impl<'core> Builder<'core> for Lowering<'_, 'core> {
 
     fn add(&mut self, statement: Statement) {
         self.emit(statement);
+    }
+
+    fn mark(&mut self, local: LocalId, holds: Holds) {
+        self.note(local, holds);
     }
 }
 
@@ -65,6 +72,13 @@ impl<'core> Builder<'core> for Code<'_, 'core> {
     fn add(&mut self, statement: Statement) {
         self.statements.push(statement);
     }
+
+    fn mark(&mut self, LocalId(local): LocalId, holds: Holds) {
+        let position = usize::try_from(local).ok();
+        if let Some(local) = position.and_then(|position| self.locals.get_mut(position)) {
+            local.holds = holds;
+        }
+    }
 }
 
 impl<'context, 'core> Code<'context, 'core> {
@@ -84,11 +98,22 @@ impl<'context, 'core> Code<'context, 'core> {
         name: String,
         parameters: Vec<LocalId>,
     ) -> Lowered<()> {
+        self.define_as(Convention::Code, id, name, parameters)
+    }
+
+    /// The same, for a function that is called in another way.
+    pub(crate) fn define_as(
+        self,
+        convention: Convention,
+        id: FunctionId,
+        name: String,
+        parameters: Vec<LocalId>,
+    ) -> Lowered<()> {
         self.context.define(
             id,
             Function {
                 name,
-                convention: Convention::Code,
+                convention,
                 parameters,
                 taken: Taken::NOTHING,
                 locals: self.locals,

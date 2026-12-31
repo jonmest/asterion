@@ -2,6 +2,7 @@
 //! again.
 
 import std/database/redis (Redis, RedisError)
+import std/encoding (Codec)
 import std/time (Duration)
 
 type Book = { id: i32, title: String, pages: i32 } deriving (Eq, Debug, Codec)

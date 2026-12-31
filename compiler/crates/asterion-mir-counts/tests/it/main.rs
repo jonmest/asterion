@@ -15,6 +15,8 @@ mod panics;
 #[cfg(test)]
 mod release;
 #[cfg(test)]
+mod rules;
+#[cfg(test)]
 mod simplify;
 #[cfg(test)]
 mod stops;

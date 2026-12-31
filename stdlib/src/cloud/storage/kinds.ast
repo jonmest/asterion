@@ -2,6 +2,7 @@
 
 import std/cloud/storage/about (About)
 import std/cloud/storage/error (StorageError)
+import std/encoding (Codec)
 import std/net/http (Header, Method)
 import std/time (Time)
 

@@ -215,15 +215,15 @@ extern "js" from "./page.js" {
 }
 ```
 
-An implementation of a **trait** becomes an object with its functions. A function with a bound, such as `fn print[T: Show](x: T)`, gets this object from its caller:
+An implementation of a **trait** becomes an object with its functions. A function with a bound, such as `fn print[T: Display](x: T)`, gets this object from its caller:
 
 ```js
-const $impl_Show_for_Bool = {
-  show: $impl_Show_for_Bool_show,
+const $impl_Display_for_Bool = {
+  display: $impl_Display_for_Bool_display,
 };
 
-function $print($T$Show, x) {
-  return $T$Show.show(x);
+function $print($T$Display, x) {
+  return $T$Display.display(x);
 }
 ```
 
@@ -372,20 +372,18 @@ Who wants to know that a file comes from this repository, and from which commit,
 A debug build of `asterion` also reads `ASTERION_COUNT_SLIP` to break reference counts on purpose in tests of the checks, and `ASTERION_FOR_DEBUGGER` to build every program as `asterion debug` does; release builds ignore both.
 
 ### What is not there yet
-The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists what the native target refuses. The compiler shows the message after `not yet on the native target:` and writes no executable.
+The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists what the native target refuses. The compiler shows the message after `not yet on the native target:` and writes no executable. Two of its entries are not in the table, because every program with them runs: code after `resume`, and closures that change a variable. They stand for a mistake of the compiler.
 
 | What the program uses | Message |
 |---|---|
 | An effect of the system, or an operation of one, without a function in the runtime library | `the effect \`<effect>.<operation>\`` |
 | A built-in function that the lowering does not have | `the built-in function \`<name>\`` |
-| Clauses that do something after `resume` | `clauses that do something after \`resume\`` |
 | Operations with more than eight parameters in a `handle` whose clauses go on after `resume` | `operations with more than eight parameters in a \`handle\` whose clauses go on after \`resume\`` |
 | A `handle` around calls whose effects have a row variable (listed in the enum) | `\`handle\` around calls whose effects have a row variable` |
 | Effects whose type depends on a type parameter | `effects whose type depends on a type parameter` |
 | Types that implementations choose | `types that implementations choose` |
 | More than 64 type parameters in the same code | `code with more than 64 type parameters` |
 | Billions of functions, fields, or other parts | `programs with billions of parts` |
-| Closures that use variables that can change | `closures that use variables that can change` |
 | Traits that other traits require | `traits that other traits require` |
 | Foreign code | `foreign code` |
 | This kind of program | `this kind of program` |

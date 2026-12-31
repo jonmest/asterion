@@ -1,6 +1,6 @@
 //! What a program writes as TOML can always be read again.
 
-import std/encoding (DecodeError, Number, Value)
+import std/encoding (Decode, DecodeError, Encode, Number, Value)
 import std/encoding/toml
 import std/testing (every_case, one_of)
 

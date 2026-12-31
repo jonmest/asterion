@@ -33,7 +33,8 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 "#;
 
 /// Reads the values as a caller and as a page do.
-const CALLER: &str = r#"import std/async (Async)
+const CALLER: &str = r#"import std/encoding (Codec)
+import std/async (Async)
 import std/net/http (Http)
 import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling

@@ -1,5 +1,7 @@
 /// The rules for orders. Nothing here uses anything from outside, such as a database.
 
+import std/encoding (Codec)
+
 import shop_api (Item, Money, NewOrder, OrderError, OrderStatus)
 
 pub type Order = { items: Array[Item], status: OrderStatus, paid: Money }

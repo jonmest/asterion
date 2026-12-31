@@ -1,6 +1,7 @@
 /// The effect `SessionStore` of `std/web/sessions`, and what goes wrong with sessions.
 
 import std/async (CanRetry)
+import std/encoding (Codec)
 import std/time (Time)
 
 /// Why a session was not kept or not found.
@@ -22,6 +23,7 @@ impl Display for SessionError {
 }
 
 /// For a handler of `SessionStore`: a session as a store keeps it.
+/// handlers: SessionStore
 pub(pkg) type StoredSession = {
   /// Who is signed in, or `None` for a visitor.
   person: Option[String],

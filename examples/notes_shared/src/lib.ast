@@ -8,6 +8,7 @@
 /// change has the version of the notes that it makes, and the list and the stats have the version
 /// that they were made at, so that a page puts them together in the right order.
 
+import std/encoding (Codec)
 import std/encoding/json
 import std/net/remote (Api, Feed, Versioned)
 

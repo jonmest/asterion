@@ -133,20 +133,27 @@
   - A function whose result type is written as `Never`, such as `Fail.raise` or `http.refuse`, gives no `Result`. It stops the code, and its failure goes on as with a `?`.
   - A `Fail` that only a type parameter of the function around it hides is not seen (`[EFF-30]`): in `fn twice[T, E](f: fn() -> T does E) -> T does E`, the call `f()` gives a `T`.
   - A function can fail and give a `Result` as well. The call of a function `fn read() -> Result[A, X] does Fail[Y]` gives a `Result[Result[A, X], Y]`, and each `?` takes one away, the outer one first.
-  - **Two kinds of failure:** If the effects of a call name several kinds of `Fail`, no `Result` can hold them, so the call SHALL have a `?` after it, which passes on all of them, or all but one (`[EFF-50]`).
+  - **Two kinds of failure:** If the effects of a call name several kinds of `Fail`, no `Result` can hold them, so the call SHALL have a `?` after it, which passes on all of them, or in a `let` all but one (`[EFF-50]`).
   - **Known at the call:** Whether a call can fail SHALL be known where it is written. It is for a declared function, for an operation, and for a value whose function type is written. For a closure that a `let` names, the code of the closure says it, and if the types of its parameters are not written, the first call has to decide them. Code after the call never changes what the call gives: if it adds a `Fail` to the effects of the function, that is a compile-time error at the call, which asks to write the type of the function where it is made.
 - **[EFF-18]** **`?`** passes a failure on. After a call that can fail, `f(x)?` gives the value of the function, and its failure goes to the code around, as if it was raised there. No `Result` is made for this. After any other `Result[T, X]`, `?` gives the value in `Ok`, or calls `Fail.raise(error)` for an `Err`. After anything else it is a compile-time error.
   - It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion. To put another one in its place, write `parse(text).ok_or(NotAnAmount)?`, and to make one from it, `load(id).map_err(Broke)?`.
   - A handler for a failure catches what its code passes on: `handle load(id)? { Fail.raise(error) => ... }`.
   - `option.ok_or(error)?` does the same for an `Option`.
-- **[EFF-50]** **Looking at one of several failures:** If a call can fail in several ways, and a `Result` with the error of one of them is needed in its place, the `?` passes only the others on, and the call gives that `Result`:
+- **[EFF-50]** **Looking at one of several failures:** `?` after a call that can fail in several ways passes all of them on. A `let` with a written type whose value is this call keeps one: the one with the error in the `Result` that is written, and `?` passes only the others on:
   ```ml
   // fn place(order: NewOrder) -> i64 does Database, Fail[OrderError], Fail[DatabaseError]
   let id = place(order)?                                   // both go on
   let placed: Result[i64, OrderError] = place(order)?      // a `DatabaseError` goes on
   let answer = placed.map_err(refused)?
   ```
-  - The type that is needed is one that is written: at a `let`, for a parameter, or as the result of a function. So `resume(sign_up(name)?)` in a clause for an operation with `Fail[AccountProblem]` keeps an `AccountProblem`. Where nothing says it, all of them go on, and a `match` or a `let` that asks for `Ok` and `Err` without a type is a compile-time error that says what to write.
+  - Nothing else keeps one, so the line with the `?` always says which failure stays. Where a `Result` with one of the errors is needed for something else, as for a parameter, the result of a function, or `resume`, it is a compile-time error, and the message shows the `let` to write before it:
+    ```ml
+    // in the clause for `Accounts.sign_up(name)`, in place of `resume(sign_up(name)?)`
+    let made: Result[Unit, AccountProblem] = sign_up(name)?
+    resume(made)
+    ```
+    A `match` or a `let` without a type that asks for `Ok` and `Err` has the same message.
+  - To answer each failure, a `handle` has a clause for each: `handle place(order)? { Fail[OrderError].raise(error) => ...  Fail[DatabaseError].raise(error) => ... }` (`[EFF-30]`).
   - It is the call before the `?` that ends with the failure, with everything in it. So in `let saved: Result[i64, OrderError] = database.transaction { place(order)? }?`, the transaction is undone, as for every failure that leaves its block.
   - If the function gives a `Result` itself that fits, that one is meant, and all failures go on (`[EFF-19]`). If a call can fail in only one way, a `?` in the place of its `Result` is a compile-time error, because it would pass nothing on.
 - **[EFF-52]** **A `Result` in a `Result` that nobody sees:** If a function gives a `Result` itself, and its call can also fail, the call gives a `Result` in a `Result` (`[EFF-19]`), and the outer one is `Ok` even if the inner one is an `Err`. Mostly a `?` in a block is missing:

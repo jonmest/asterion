@@ -171,6 +171,68 @@ fn answering[T, E](bias: i32, body: fn() -> T does (Ask, E)) -> T does Tell, E {
   }
 }
 
+/// Its functions have effects, and some implementations have fewer of them.
+trait Report {
+  type Extra
+  fn extra(self) -> Self.Extra
+  fn report(self) -> i32 does Ask, Tell
+  fn swapped(self, other: Self.Extra) -> Self.Extra does names.Keep[Self.Extra] {
+    names.swapped(other)
+  }
+  fn reported(self, n: i32) -> i32 does Ask, Tell {
+    Tell.tell("report of ${n}")
+    (self.report() + Ask.ask(n)) % 1009
+  }
+}
+
+impl Report for i32 {
+  type Extra = String
+  fn extra(self) -> String { "x${self}" }
+  fn report(self) -> i32 does Ask { Ask.ask(self) }
+}
+
+impl Report for Crate {
+  type Extra = i32
+  fn extra(self) -> i32 { self.n }
+  fn report(self) -> i32 does Ask, Tell {
+    Tell.tell("crate ${self.name}")
+    self.items.reported(self.n)
+  }
+}
+
+impl[T: Report] Report for Array[T] {
+  type Extra = Array[T]
+  fn extra(self) -> Array[T] { self }
+  fn report(self) -> i32 does Ask, Tell {
+    let mut sum = 0
+    for item in self { sum = (sum * 3 + item.report()) % 1009 }
+    sum
+  }
+}
+
+/// Calls the functions of `Report` through a type parameter: in a loop, in a closure, and as a value.
+fn reports[T: Report](items: Array[T], n: i32) -> i32 does Ask, Tell {
+  let all = items.map(Report.report).fold(n % 97, fn(sum, one) (sum + one) % 1009)
+  let mut sum = all
+  for item in items {
+    let extra = Report.extra(item)
+    let mut kept = extra
+    let before = handle Report.swapped(item, extra) {
+      names.Keep[T.Extra].kept() => {
+        Tell.tell("kept ${sum}")
+        resume(kept)
+      }
+      names.Keep[T.Extra].keep(value) => {
+        kept = value
+        sum = (sum + Ask.ask(sum)) % 1009
+        resume(())
+      }
+    }
+    let _ = (before, kept)
+  }
+  times(2, sum, fn(at, now) (now + items.reported(at)) % 1009)
+}
+
 /// Performs operations of two effects `Ask` and two effects `Tell`, and of one effect for two types `Crate`.
 fn twice_named(
   n: i32,

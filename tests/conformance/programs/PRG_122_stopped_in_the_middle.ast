@@ -2,7 +2,7 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/csv
 import std/encoding/json
 import std/time (Clock, Duration)

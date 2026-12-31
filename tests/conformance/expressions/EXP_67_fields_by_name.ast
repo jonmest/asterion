@@ -1,7 +1,7 @@
 // `.title` is a field of a record as a value. The place says which record is meant.
 
 import std/core/record (FieldOf)
-import std/encoding (outside_names)
+import std/encoding (Codec, outside_names)
 
 type Pool = { max_size: u32, name: String } deriving (Eq, Debug, Codec(names: "camelCase"))
 

@@ -1,6 +1,7 @@
 /// Data of a service: what the page shows while it is on its way, when it cannot be had, and while
 /// others change it.
 
+import std/encoding (Codec)
 import std/net/http (Http, Request, Response)
 import std/net/remote (Api, Feed, Versioned)
 import std/net/remote/calling

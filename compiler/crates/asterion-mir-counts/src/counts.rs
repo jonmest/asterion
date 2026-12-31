@@ -16,8 +16,8 @@
 //!   function that computes the new value from the old one can be the only one that has it.
 //! - `Let` of a new value (a call, a new object, text from the runtime library, a static object) makes the local
 //!   the owner of the one reference that the value comes with.
-//! - A local that is read from somewhere else (`Copy`, `Field`, `Element`, or `Global`) borrows the value if it
-//!   can (`about.rs`): no count changes, and what it was read from is needed as long as the local is. Otherwise a
+//! - A local that is read from somewhere else (`Copy`, `Field`, `Element`, `Global`, or a handler that is looked
+//!   up in an object of handlers) borrows the value if it can (`about.rs`): no count changes, and what it was read from is needed as long as the local is. Otherwise a
 //!   `Dup` right after the `Let` makes it an owner. A `Copy` of a local that nobody needs any more takes its
 //!   reference over.
 //! - A parameter is borrowed, if the function does not take it over: the caller keeps its reference.

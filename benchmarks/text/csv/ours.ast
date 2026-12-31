@@ -1,5 +1,6 @@
 /// A table as CSV, whose rows become records. Some fields stand in quotes.
 
+import std/encoding (Codec)
 import std/encoding/csv
 
 import rounds

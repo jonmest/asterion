@@ -32,6 +32,9 @@ macro_rules! value {
     (Word, $call:expr) => {
         $call
     };
+    (Lent, $call:expr) => {
+        $call
+    };
     (Panic, $call:expr) => {
         $call
     };
@@ -66,7 +69,10 @@ with_runtime_functions!(entries);
 /// What a function gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Gives {
+    /// A reference of its own.
     Object,
+    /// An object that the first argument keeps.
+    Lent,
     Number,
 }
 
@@ -150,14 +156,18 @@ const GIVE_NUMBERS: &[F] = &[
     F::HashText,
 ];
 
+/// Those that give an object back without a reference.
+const LEND: &[F] = &[F::Handler, F::RowHandlers, F::CalleeHandlers];
+
 fn called() -> Vec<(F, Gives)> {
+    let lent = LEND.iter().map(|function| (*function, Gives::Lent));
     let objects = GIVE_OBJECTS
         .iter()
         .map(|function| (*function, Gives::Object));
     let numbers = GIVE_NUMBERS
         .iter()
         .map(|function| (*function, Gives::Number));
-    objects.chain(numbers).collect()
+    objects.chain(numbers).chain(lent).collect()
 }
 
 /// The two trees that a map can have.
@@ -276,6 +286,11 @@ impl Arguments {
                 let part = self.part("in the cell");
                 Some(values::fields(0, &[part], 0b1))
             }
+            // Under the key that the function gets.
+            "handlers" => {
+                let handler = self.part("handler");
+                Some(values::fields(0, &[text::new("a"), handler], 0b11))
+            }
             // A record with an array in its first field.
             "object" => {
                 let array = self.texts(2);
@@ -346,8 +361,13 @@ fn compare(entry: &Entry, gives: Gives, tree: Tree, others: Others) {
     };
     let parts = counts(&arguments.parts);
     let result = (entry.call)(&arguments.words);
-    if gives == Gives::Object {
-        objects::release(result);
+    match gives {
+        Gives::Object => objects::release(result),
+        Gives::Lent => {
+            assert!(arguments.parts.contains(&result), "{function:?}");
+            assert_eq!(counts(&arguments.parts), parts, "{function:?}");
+        }
+        Gives::Number => {}
     }
     for (position, name) in entry.parameters.iter().enumerate() {
         let Some(object) = arguments.objects.get(&position) else {
@@ -398,7 +418,10 @@ fn each_function_does_with_its_references_what_the_table_says() {
             .iter()
             .any(|(function, _)| *function == entry.function)
     });
-    assert!(others.all(|entry| entry.function.first() != First::Taken));
+    // So is each that lends something.
+    assert!(others.all(|entry| {
+        entry.function.first() != First::Taken && entry.function.returns() != Returns::Lent
+    }));
 }
 
 // [ARC-19]

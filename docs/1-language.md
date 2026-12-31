@@ -55,7 +55,41 @@ fn sum_of_even(numbers: Array[i32]) -> i32 {
 sum_of_even([1, 2, 3, 4])   // 6
 ```
 
-`sum += number` means `sum = sum + number`. It also works for a field, `state.count += 1`, and a place in an array, `counts[i] += 1`. `for` goes through an array, a map, or a range: `0..3` is 0, 1, 2, and `0..=3` has 3 as well. As in a `let`, a type can follow the name: `for number: i64 in 0..3`. `while` goes on as long as its condition is true, and `break` ends a loop. `&&`, `||`, and `!` are and, or, and not.
+`sum += number` means `sum = sum + number`. It also works for a field, `state.count += 1`, and a place in an array, `counts[i] += 1`. `for` goes through an array, a map, or a range: `0..3` is 0, 1, 2, and `0..=3` has 3 as well. As in a `let`, a type can follow the name: `for number: i64 in 0..3`. `while` goes on as long as its condition is true, and `break` ends the loop that it stands in. To leave two loops at once, make them a function of their own and use `return`. `&&`, `||`, and `!` are and, or, and not.
+
+A position in an array is a `usize`, and a number is an `i32` unless something says otherwise. So count with a length, or get the position from `enumerate`:
+
+```ml
+fn doubled(items: Array[i32]) -> Array[i32] {
+  let mut items = items
+  for i in 0..items.len() { items[i] *= 2 }
+  items
+}
+
+fn listed(names: Array[String]) -> Array[String] {
+  names.enumerate().map(fn((i, name)) "${i + 1}. ${name}")
+}
+
+doubled([1, 2])   // [2, 4]
+listed(["tea", "cake"])   // ["1. tea", "2. cake"]
+```
+
+If `n` is an `i32`, `for i in 0..n` gives an `i32` as well, and `items[i.to_usize()]` is the element.
+
+A parameter can be `mut` too. The function changes a value of its own, and whoever called it sees nothing of that:
+
+```ml
+fn digits(mut number: i32) -> i32 {
+  let mut count = 1
+  while number >= 10 {
+    number /= 10
+    count += 1
+  }
+  count
+}
+
+digits(1204)   // 4
+```
 
 A **closure** is a function without a name:
 
@@ -118,6 +152,8 @@ fn plus(number: i32, more: i32) -> i32 = number + more
 100 |> i32.clamp(250, 0, _)   // 100
 3 |> (fn(number) number * number) |> Some   // Some(9)
 ```
+
+A closure cannot call itself. A function that does stands at the top of the file, where it can call itself by its name, and gets what it needs as parameters.
 
 ## 2. Records, Choices, and `match`
 A **record** has several values together. A **sum type** is one of several cases, its **variants**:
@@ -220,6 +256,8 @@ pub fn email(text: String) -> Email does Fail[String] {
 }
 ```
 
+There is no single field that others cannot see: a type is `opaque`, or everyone can read all of its fields and make values of it. To keep one field for yourself, make the type `opaque` and write a function for each field that others may read.
+
 ## 3. Text, Numbers, and Lists
 Text with values in it is `"${name}: ${count}"`. There is no `+` for text:
 
@@ -250,7 +288,7 @@ json.parse(tea)?.at(["item"])   // Some(Text("tea"))
 A backslash is an ordinary character there, so JSON and patterns stay as they are. `${...}` still puts in a value, and `$${` is the text `${`. It works in front of SQL too:
 
 <!-- with
-import std/database (Database, DatabaseError, sql)
+import std/database (Database, DatabaseError, FromRow, sql)
 type Order = { id: i64, total: i64 } deriving (FromRow)
 -->
 ```ml
@@ -283,7 +321,9 @@ i32.parse("12")?   // 12
 [1, 2, 3].sum()   // 6
 ```
 
-`to_i32()` stops the program if the number does not fit, as a sum that does not fit and a division by zero do. With numbers from outside, use `try_to_i32()`, `try_add`, `try_div`, and the [others that cannot stop it](5-safe.md).
+To write a number of another type, put the name of the type behind it, as in `0i64`, `255u8`, and `1.5f32`. That is the short way for a sum in a loop: `let mut sum = 0i64`.
+
+`to_i32()` stops the program if the number does not fit, as a sum that does not fit and a division by zero do. If all numbers of a calculation are written in the code, as in `1000 * 60 * 60 * 24 * 30`, the compiler warns. With numbers from outside, use `try_to_i32()`, `try_add`, `try_div`, and the [others that cannot stop it](5-safe.md).
 
 One function works for every type of number. `Integer` stands for whole numbers, `Float` for `f32` and `f64`, and `Numeric` for both:
 
@@ -291,6 +331,16 @@ One function works for every type of number. `Integer` stands for whole numbers,
 fn digits[N: Integer](number: N) -> i32 {
   if number / 10 == 0 { 1 } else { digits(number / 10) + 1 }
 }
+```
+
+There are no operators for the bits of a number, because `|` stands between patterns. They are functions:
+
+```ml
+6.bit_and(3)   // 2
+6.bit_or(1)   // 7
+6.bit_xor(3)   // 5
+1.shift_left(4)   // 16
+0xF0u8.bit_not()   // 15
 ```
 
 Money is a `Decimal`, which is exact. The compiler checks a number that is written in the program:
@@ -453,7 +503,7 @@ let sum = attempt { i32.parse("4")? + i32.parse("many")? }
 sum.is_err()   // true
 ```
 
-A function can fail in several ways, and `?` passes all of them on. To look at one, say which one you want, and `?` passes on only the others:
+A function can fail in several ways, and `?` passes all of them on. To look at one, write its type at a `let`, and `?` passes on only the others:
 
 ```ml
 type OrderError = NoLines | NotEnough deriving (Eq, Debug)
@@ -474,6 +524,22 @@ answer_to(0)   // Ok("we cannot do that")
 answer_to(500)   // Err("the database is gone")
 ```
 
+Only the type of a `let` does this, so the line with the `?` says which failure stays. To answer each of them, give a `handle` a clause for each:
+
+<!-- goes on -->
+```ml
+fn told(lines: i32) -> String {
+  handle "it costs ${place(lines)?}" {
+    Fail[OrderError].raise(error) => "we cannot do that: ${error.debug()}"
+    Fail[String].raise(why) => "try again later: ${why}"
+  }
+}
+
+told(2)   // "it costs 20"
+told(0)   // "we cannot do that: NoLines"
+told(500)   // "try again later: the database is gone"
+```
+
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
 
 ```ml
@@ -484,6 +550,18 @@ fn main() {
   print_line("reading ${file}")
 }
 ```
+
+What is written is the text of the failure and nothing else, so `i32.parse(text)?` in `main` ends with `error: this is not a number`. It does not say which number or where, because whoever runs the program needs other words than whoever wrote it. Add them where you know them:
+
+```ml
+fn price_of(item: String, text: String) -> i32 does Fail[String] {
+  i32.parse(text).map_err(fn(error) "the price of ${item}: ${error}")?
+}
+
+price_of("tea", "12x")   // Err("the price of tea: this is not a number")
+```
+
+In a test, a failure that nobody looked at also has the calls that led to it.
 
 `defer` runs an expression when its block ends, also after a failure:
 
@@ -598,6 +676,29 @@ If the work of a clause can fail itself, write `resume(save(order))`, which give
 
 `effect App = Store, Shop` gives several effects one name, for functions that need all of them.
 
+`resume(x)` has a value: that of the code under `handle`, once it is done. A clause can go on with it, so code after `resume` runs at the end. Of several calls, the last one is the first to go on:
+
+```ml
+effect Step {
+  fn step(name: String) -> Unit
+}
+
+/// The names of all steps that `body` takes, in their order.
+fn steps_of(body: fn() -> Unit does Step) -> Array[String] {
+  handle body() {
+    Step.step(name) => {
+      let later = resume(())
+      [name].concat(later)
+    }
+    return _ => []
+  }
+}
+
+steps_of { Step.step("mix"); Step.step("bake") }   // ["mix", "bake"]
+```
+
+Most handlers end with `resume`. A task cannot use a handler around its scope that goes on after it ([part 7](#7-waiting-and-tasks)).
+
 ### `main`
 A program starts at `main` in `src/main.ast`. It is the only function that may leave out its effects, because nothing calls it. `asterion build` says what they are, as in `the program uses Console, Files`. If you write them, as in `fn main() -> Unit does Console`, everything else is an error. That is good for a program that must never open a connection.
 
@@ -676,7 +777,7 @@ test "an index outside of the array stops the program" {
 Two functions run a block again and again, each time with other values. `every_case` tries every combination of a few values. `random_cases` tries as many as you say, by chance, for what has too many:
 
 ```ml
-import std/testing (Choices, any, array_of, every_case, one_of, random_cases)
+import std/testing (Arbitrary, Choices, any, array_of, every_case, one_of, random_cases)
 
 type Role = Owner | Editor | Guest deriving (Eq, Debug, Arbitrary)
 
@@ -727,7 +828,7 @@ The cases are the same ones every time, unless `asterion test --seed 7` asks for
 `Env.arguments()` gives the arguments as text. For options, `std/system/args` reads them into a record. The comment above a field is its help:
 
 ```ml
-import std/system/args (Program)
+import std/system/args (Arguments, Program)
 
 /// Shrinks pictures.
 type Options = {
@@ -767,7 +868,7 @@ error: there is no option `--sise`: did you mean `--size`?
 A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `command` says something about the options of one:
 
 ```ml
-import std/system/args (Program)
+import std/system/args (Arguments, Program)
 
 type Command = Add(NewNote) | List deriving (Arguments, Debug, Eq)
 
@@ -880,7 +981,7 @@ An archive from a stranger can write nothing outside of its folder, and stops at
 `deriving (Codec)` lets a type be written as JSON and read from it:
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/json
 
 type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Codec)
@@ -900,6 +1001,7 @@ A type whose variants hold nothing is a text, and also the name of a field when 
 
 ```ml
 import std/core/decimal (Decimal)
+import std/encoding (Codec)
 import std/encoding/json
 
 type Payment =
@@ -916,7 +1018,7 @@ There is no usual name for this field, so the compiler asks for one. It asks for
 A field that the type does not have is a mistake. A type that reads what others send, who add fields when they like, says that it takes no notice of them:
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 
 type Release = { name: String } deriving (Eq, Debug, Decode)
@@ -932,6 +1034,7 @@ loose.name   // "1.2"
 Other programs often have other names. `names` after `Codec` says how all names in a type are written outside, and `as` gives one field or variant another name:
 
 ```ml
+import std/encoding (Codec)
 import std/encoding/json
 
 type User = { user_id: u32, role: Role, homepage as "homepageURL": Option[String] }
@@ -950,7 +1053,7 @@ The five ways are `"camelCase"`, `"PascalCase"`, `"snake_case"`, `"kebab-case"`,
 Another program can send a kind that yours does not know, because it is newer, or because you only want some of them. `as _` at the end of the last variant takes every name that the others do not have:
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 
 type Event =
@@ -993,6 +1096,7 @@ A number in it keeps the digits that were written, so `9007199254740993` and `19
 YAML, TOML, and CSV have the same functions as JSON, and the same types work with all of them:
 
 ```ml
+import std/encoding (Codec)
 import std/encoding/csv
 import std/encoding/toml
 import std/encoding/yaml
@@ -1007,7 +1111,7 @@ csv.encode([item])   // "name,count\r\ntea,2\r\n"
 CSV has one text in each field, so a list or a record in a row does not work there. A mistake in a file says where it is, and all of them come at once:
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/yaml
 
 type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
@@ -1027,10 +1131,11 @@ For a file that does not fit into the memory, `json.decode_stream` and `csv.deco
 `std/system/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
+import std/core/secret (Secret)
+import std/encoding (Decode)
 import std/system/env (Env)
 import std/system/files (Files)
 import std/system/settings (Settings, SettingsError)
-import std/core/secret (Secret)
 
 type Config = {
   host: String,
@@ -1333,6 +1438,7 @@ A page is made of **components**. A component is a function with the effect `Vie
 What people fill in is a **form**. This part of a page adds a task when a person presses Add, or Enter in the title:
 
 <!-- with
+import std/encoding (Codec)
 import std/web/page (
   State,
   View,
@@ -1399,6 +1505,7 @@ test "Enter adds a task" {
 A form for something that a service gets is a **draft** of its record. Each field of the record has a type that checks its text, and the service checks the same types when it reads the call. So a rule is written once, and a reason stands beside its field, whoever found the mistake:
 
 ```ml
+import std/encoding (Codec, Decode, Encode)
 import std/web/page (Draft, State, View, draft, field, form, submit)
 
 pub opaque type Title = String deriving (Display, Encode, Decode(title))

@@ -60,9 +60,6 @@ impl BodyLowering<'_> {
             ast::Expr::Literal(literal) => self.literal_token(literal, node),
             ast::Expr::StringLit(text) => self.string(text),
             ast::Expr::TemplateExpr(template) => self.template(template, node),
-            ast::Expr::HoleExpr(hole) => {
-                Expr::Hole(hole.name().map(|name| self.base.symbol(&name)))
-            }
             ast::Expr::TupleExpr(tuple) => Expr::Tuple(self.all(tuple.elements())),
             ast::Expr::ArrayExpr(array) => Expr::List {
                 elements: self.all(array.elements()),

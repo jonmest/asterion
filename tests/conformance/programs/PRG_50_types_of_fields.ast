@@ -1,7 +1,7 @@
 //! A field of CSV can be each type of the library that has a text.
 
 import std/core/decimal (Decimal)
-import std/encoding (DecodeError, Number, Value)
+import std/encoding (Codec, Decode, DecodeError, Number, Value)
 import std/encoding/csv
 import std/system/uuid (Uuid)
 import std/testing (assert_panics)

@@ -1224,30 +1224,6 @@ impl HandleExpr {
     }
 }
 
-/// A `HoleExpr` node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct HoleExpr {
-    syntax: SyntaxNode,
-}
-
-impl AstNode for HoleExpr {
-    fn cast(syntax: SyntaxNode) -> Option<Self> {
-        (syntax.kind() == SyntaxKind::HoleExpr).then_some(Self { syntax })
-    }
-
-    fn syntax(&self) -> &SyntaxNode {
-        &self.syntax
-    }
-}
-
-impl HoleExpr {
-    /// The name, if present.
-    #[must_use]
-    pub fn name(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::LowerIdent)
-    }
-}
-
 /// A `IfExpr` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IfExpr {
@@ -3040,8 +3016,6 @@ pub enum Expr {
     TemplateExpr(TemplateExpr),
     /// A `NameExpr` node.
     NameExpr(NameExpr),
-    /// A `HoleExpr` node.
-    HoleExpr(HoleExpr),
     /// A `ParenExpr` node.
     ParenExpr(ParenExpr),
     /// A `TupleExpr` node.
@@ -3097,7 +3071,6 @@ impl AstNode for Expr {
             .or_else(|| StringLit::cast(syntax.clone()).map(Self::StringLit))
             .or_else(|| TemplateExpr::cast(syntax.clone()).map(Self::TemplateExpr))
             .or_else(|| NameExpr::cast(syntax.clone()).map(Self::NameExpr))
-            .or_else(|| HoleExpr::cast(syntax.clone()).map(Self::HoleExpr))
             .or_else(|| ParenExpr::cast(syntax.clone()).map(Self::ParenExpr))
             .or_else(|| TupleExpr::cast(syntax.clone()).map(Self::TupleExpr))
             .or_else(|| ArrayExpr::cast(syntax.clone()).map(Self::ArrayExpr))
@@ -3129,7 +3102,6 @@ impl AstNode for Expr {
             Self::StringLit(node) => node.syntax(),
             Self::TemplateExpr(node) => node.syntax(),
             Self::NameExpr(node) => node.syntax(),
-            Self::HoleExpr(node) => node.syntax(),
             Self::ParenExpr(node) => node.syntax(),
             Self::TupleExpr(node) => node.syntax(),
             Self::ArrayExpr(node) => node.syntax(),

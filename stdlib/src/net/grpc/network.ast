@@ -7,6 +7,7 @@ import std/observe/log (Notices)
 
 /// Connections of gRPC: those of the caller, and servers. Only `std/net/grpc` performs and handles
 /// it. Its operations are for a handler, and can change.
+/// handlers: Grpc
 pub(pkg) effect Grpc {
   /// Starts to take calls at `address`, such as `0.0.0.0:50051`. Port 0 lets the system choose.
   fn listen(address: String, settings: Settings) -> Server does Fail[Status]
@@ -26,6 +27,7 @@ pub(pkg) effect Grpc {
 }
 
 /// For a handler of `Grpc`: how a server works.
+/// handlers: Grpc
 pub(pkg) type Settings = {
   most: usize,
   most_calls: usize,
@@ -42,12 +44,14 @@ pub(pkg) type Settings = {
 type Held = { number: i32 }
 
 /// For a handler of `Grpc`: a server that listens.
+/// handlers: Grpc
 pub(pkg) opaque type Server = { number: i32, address: String, held: Held }
 
 /// The address where it listens, such as `127.0.0.1:50051`.
 pub(pkg) fn address(server: local Server) -> String { server.address }
 
 /// For a handler of `Grpc`: how a call begins.
+/// handlers: Grpc
 pub(pkg) type Outgoing = {
   url: String,
   certificate: Option[Tls],
@@ -62,6 +66,7 @@ pub(pkg) type Outgoing = {
 }
 
 /// For a handler of `Grpc`: a call that came to a server.
+/// handlers: Grpc
 pub(pkg) type Arrived = {
   link: Link,
   method: String,

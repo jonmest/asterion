@@ -217,6 +217,11 @@ fn a_declaration_in_a_function_is_one_mistake() {
         "a function inside of another one is a closure: write `let inner = fn(...) { ... }`";
     let code = "fn outer() -> i32 {\n  fn inner(a: i32) -> i32 { a }\n  inner(1)\n}\n\nfn b() -> Unit { }\n";
     assert_eq!(found_in_file(code), [format!("2:3 GRM-21 {closure}")]);
+    let recursive = "a function inside of another one cannot call itself: move `fn inner(...)` out of this \
+                     function, with a parameter for each variable that it uses";
+    let code = "fn outer() -> i32 {\n  fn inner(a: i32) -> i32 { if a == 0 { 1 } else { inner(a - 1) } }\n  \
+                inner(1)\n}\n";
+    assert_eq!(found_in_file(code), [format!("2:3 GRM-21 {recursive}")]);
     let outside = "goes outside of functions";
     for word in [
         "type A = i32",
