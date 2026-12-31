@@ -236,28 +236,37 @@ pub(super) fn blocks_in_one(class: usize) -> usize {
     SLAB / size(class)
 }
 
-/// The number of the slab of a block.
-pub(super) fn number_of(block: *mut u8) -> Option<usize> {
+/// A slab, by its number in the region.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Slab(pub(super) usize);
+
+impl Slab {
+    /// The one after all others, where there is none to name.
+    const NONE: Self = Self(SLABS);
+}
+
+/// The slab of a block.
+pub(super) fn slab_of(block: *mut u8) -> Option<Slab> {
     let offset = block.addr().wrapping_sub(BASE.load(Ordering::Relaxed));
-    (offset < REGION).then_some(offset / SLAB)
+    (offset < REGION).then_some(Slab(offset / SLAB))
 }
 
 /// The first byte of a slab.
-pub(super) fn start_of(index: usize) -> Option<*mut u8> {
-    Some(region()?.wrapping_add(index * SLAB))
+pub(super) fn start_of(slab: Slab) -> Option<*mut u8> {
+    Some(region()?.wrapping_add(slab.0 * SLAB))
 }
 
 /// Whether a slab is one of this class.
-pub(super) fn is_of(index: usize, class: usize) -> bool {
+pub(super) fn is_of(slab: Slab, class: usize) -> bool {
     let noted = CLASS_OF
-        .get(index)
+        .get(slab.0)
         .map(|noted| noted.load(Ordering::Relaxed));
     noted.map(usize::from) == Some(class + 1)
 }
 
 /// Gives whole pages of a slab to the system. Their blocks are free, and in no list.
-pub(super) fn give_bytes(index: usize, bytes: Range<usize>) {
-    let Some(start) = start_of(index) else {
+pub(super) fn give_bytes(slab: Slab, bytes: Range<usize>) {
+    let Some(start) = start_of(slab) else {
         return;
     };
     if !cfg!(miri) {
@@ -269,8 +278,8 @@ pub(super) fn give_bytes(index: usize, bytes: Range<usize>) {
 }
 
 /// Lets a slab whose pages are all gone become one of any class.
-pub(super) fn give_slab(index: usize) {
-    if let Some(noted) = CLASS_OF.get(index) {
+pub(super) fn give_slab(slab: Slab) {
+    if let Some(noted) = CLASS_OF.get(slab.0) {
         noted.store(GIVEN_BACK, Ordering::Release);
         BACK.fetch_add(1, Ordering::Relaxed);
     }
@@ -290,7 +299,7 @@ struct Shared {
     is_new: bool,
     /// No slab before this one has pages that are gone. None while a look decides which pages go: nobody may take some
     /// back then.
-    hollow: Option<usize>,
+    hollow: Option<Slab>,
     /// The rest of a slab: the address of its next block, and the address after the slab.
     rest: (usize, usize),
 }
@@ -302,7 +311,7 @@ static SHARED: [Mutex<Shared>; CLASSES] = [const {
         count: 0,
         least: 0,
         is_new: false,
-        hollow: Some(SLABS),
+        hollow: Some(Slab::NONE),
         rest: (0, 0),
     })
 }; CLASSES];
@@ -397,7 +406,7 @@ impl Shared {
 
 /// The batches that nobody used since the last call, as a list, which are the caller's now. None if a look at them is
 /// not worth it. With them comes the first slab that has pages that are gone, for `end_look`.
-pub(super) fn take_idle(class: usize) -> Option<(*mut u8, usize)> {
+pub(super) fn take_idle(class: usize) -> Option<(*mut u8, Slab)> {
     shared(class, |shared| {
         let used = shared.count - shared.least;
         let has_idle = shared.has_idle(class) && is_worth_it(shared.least, class);
@@ -428,16 +437,16 @@ pub(super) fn take_idle(class: usize) -> Option<(*mut u8, usize)> {
 }
 
 /// Ends the look of `take_idle`. `hollow` is the first slab that has pages that are gone.
-pub(super) fn end_look(class: usize, hollow: usize) {
+pub(super) fn end_look(class: usize, hollow: Slab) {
     shared(class, |shared| shared.hollow = Some(hollow));
 }
 
 /// Blocks of pages that the system had, as a list that ends with null.
 pub(crate) fn take_back(class: usize) -> Option<*mut u8> {
     shared(class, |shared| {
-        let from = shared.hollow.filter(|from| *from < SLABS)?;
+        let from = shared.hollow.filter(|from| *from < Slab::NONE)?;
         let found = pages::take_back(class, from, batch(class) / 4);
-        shared.hollow = Some(found.map_or(SLABS, |(_, index)| index));
+        shared.hollow = Some(found.map_or(Slab::NONE, |(_, slab)| slab));
         found.map(|(first, _)| first)
     })
     .flatten()

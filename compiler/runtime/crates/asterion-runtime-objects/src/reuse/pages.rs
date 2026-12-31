@@ -12,7 +12,7 @@ use std::ptr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use crate::reuse::blocks;
-use crate::reuse::slabs::{self, SLAB, SLABS};
+use crate::reuse::slabs::{self, SLAB, SLABS, Slab};
 
 /// How many pages a slab has at most, each with a bit.
 pub(super) const PAGES: usize = 64;
@@ -134,10 +134,10 @@ impl Idle {
         }
     }
 
-    /// The pages of slab `index` that nobody needs: those that are gone, and those whose blocks are all idle or out of
+    /// The pages of a slab that nobody needs: those that are gone, and those whose blocks are all idle or out of
     /// the lists already.
-    fn not_needed(&self, cut: Cut, index: usize) -> u64 {
-        let gone = gone(index);
+    fn not_needed(&self, cut: Cut, slab: Slab) -> u64 {
+        let gone = gone(slab);
         let mut found = gone;
         for (page, count) in self.counts.iter().enumerate() {
             let on = cut.blocks_on(page);
@@ -156,22 +156,22 @@ impl Idle {
     }
 }
 
-fn gone(index: usize) -> u64 {
-    GONE.get(index)
+fn gone(slab: Slab) -> u64 {
+    GONE.get(slab.0)
         .map_or(0, |gone| gone.load(Ordering::Relaxed))
 }
 
 /// Notes the pages of a slab that go, before they do: whoever calls this puts the blocks that touch them into no list.
 /// The result is how many bytes that are.
-pub(super) fn note(cut: Cut, index: usize, idle: &Idle) -> Option<Going> {
-    let before = gone(index);
-    let pages = idle.not_needed(cut, index);
+pub(super) fn note(cut: Cut, slab: Slab, idle: &Idle) -> Option<Going> {
+    let before = gone(slab);
+    let pages = idle.not_needed(cut, slab);
     if pages == before {
         return None;
     }
-    GONE.get(index)?.store(pages, Ordering::Relaxed);
+    GONE.get(slab.0)?.store(pages, Ordering::Relaxed);
     Some(Going {
-        index,
+        slab,
         pages: pages & !before,
         is_whole: pages & cut.all() == cut.all(),
         page: cut.page,
@@ -179,13 +179,13 @@ pub(super) fn note(cut: Cut, index: usize, idle: &Idle) -> Option<Going> {
 }
 
 /// Whether a block touches a page that is gone or goes.
-pub(super) fn is_out(cut: Cut, index: usize, block: *mut u8) -> bool {
-    cut.touches(cut.number_of(block), gone(index))
+pub(super) fn is_out(cut: Cut, slab: Slab, block: *mut u8) -> bool {
+    cut.touches(cut.number_of(block), gone(slab))
 }
 
 /// Pages of a slab that go.
 pub(super) struct Going {
-    index: usize,
+    slab: Slab,
     pages: u64,
     is_whole: bool,
     page: usize,
@@ -202,13 +202,13 @@ impl Going {
             let run =
                 usize::try_from(first).unwrap_or(0)..usize::try_from(first + count).unwrap_or(0);
             left &= !bits(run.clone());
-            slabs::give_bytes(self.index, run.start * self.page..run.end * self.page);
+            slabs::give_bytes(self.slab, run.start * self.page..run.end * self.page);
         }
         if self.is_whole {
-            if let Some(gone) = GONE.get(self.index) {
+            if let Some(gone) = GONE.get(self.slab.0) {
                 gone.store(0, Ordering::Relaxed);
             }
-            slabs::give_slab(self.index);
+            slabs::give_slab(self.slab);
         }
         bytes
     }
@@ -217,11 +217,12 @@ impl Going {
 /// Takes back pages of the first slab from `from` on that is of `class` and has some that are gone: the blocks that
 /// touch them and are free now, as a list that ends with null, and the number of the slab. Only as many pages as about
 /// `count` blocks need. The caller has the lock of the class.
-pub(super) fn take_back(class: usize, from: usize, count: usize) -> Option<(*mut u8, usize)> {
-    let index =
-        (from..slabs::used()).find(|index| gone(*index) != 0 && slabs::is_of(*index, class))?;
+pub(super) fn take_back(class: usize, from: Slab, count: usize) -> Option<(*mut u8, Slab)> {
+    let mut slabs = (from.0..slabs::used()).map(Slab);
+    let is_hollow = |slab: &Slab| gone(*slab) != 0 && slabs::is_of(*slab, class);
+    let slab = slabs.find(is_hollow)?;
     let cut = Cut::of(class);
-    let before = gone(index);
+    let before = gone(slab);
     let first = cut
         .blocks_on(usize::try_from(before.trailing_zeros()).ok()?)
         .find(|block| cut.touches(*block, before))?;
@@ -231,14 +232,15 @@ pub(super) fn take_back(class: usize, from: usize, count: usize) -> Option<(*mut
         .last()?;
     let end = cut.pages_of(last).end;
     let after = before & !bits(0..end);
-    GONE.get(index)?.store(after, Ordering::Relaxed);
-    let start = slabs::start_of(index)?;
+    GONE.get(slab.0)?.store(after, Ordering::Relaxed);
+    let start = slabs::start_of(slab)?;
     let mut blocks_back = ptr::null_mut();
     let free = (first..cut.blocks_on(end - 1).end).rev();
-    for block in free.filter(|block| cut.touches(*block, before) && !cut.touches(*block, after)) {
+    let come_back = free.filter(|block| cut.touches(*block, before) && !cut.touches(*block, after));
+    for block in come_back {
         let block = start.wrapping_add(block * cut.size);
         blocks::set_next(block, blocks_back);
         blocks_back = block;
     }
-    Some((blocks_back, index))
+    Some((blocks_back, slab))
 }

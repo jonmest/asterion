@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use std::{ptr, slice};
 
 use crate::reuse::pages::{self, Cut, Idle};
-use crate::reuse::slabs::{self, CLASSES};
+use crate::reuse::slabs::{self, CLASSES, Slab};
 use crate::reuse::{aside, blocks, large};
 
 /// How long memory lies unused at least before the system gets it back, and at most about twice that.
@@ -87,7 +87,9 @@ fn give_class(class: usize) -> usize {
     };
     let mut batches = Batches::of(class);
     let Some(mut table) = Table::new(slabs::used()) else {
-        Blocks::from(idle).for_each(|block| batches.put(block));
+        for block in Blocks::from(idle) {
+            batches.put(block);
+        }
         drop(batches);
         slabs::end_look(class, hollow);
         return 0;
@@ -95,26 +97,27 @@ fn give_class(class: usize) -> usize {
     let cut = Cut::of(class);
     let slabs = table.all();
     for block in Blocks::from(idle) {
-        if let Some(slab) = slabs::number_of(block).and_then(|slab| slabs.get_mut(slab)) {
-            slab.add(cut, block);
+        if let Some(idle) = slabs::slab_of(block).and_then(|slab| slabs.get_mut(slab.0)) {
+            idle.add(cut, block);
         }
     }
     let mut bytes = 0;
     let mut first = hollow;
     // The first slab comes last, so its blocks are used first: what is needed later gathers at the start.
-    for (index, slab) in slabs.iter_mut().enumerate().rev() {
-        if slab.is_empty() {
+    for (number, idle) in slabs.iter_mut().enumerate().rev() {
+        let slab = Slab(number);
+        if idle.is_empty() {
             continue;
         }
-        let going = pages::note(cut, index, slab);
-        slab.by_page(cut, |block| {
-            if !pages::is_out(cut, index, block) {
+        let going = pages::note(cut, slab, idle);
+        idle.by_page(cut, |block| {
+            if !pages::is_out(cut, slab, block) {
                 batches.put(block);
             }
         });
         if let Some(going) = going {
             bytes += going.give();
-            first = first.min(index);
+            first = first.min(slab);
         }
     }
     drop(batches);
@@ -238,7 +241,9 @@ mod tests {
     }
 
     fn free_all(blocks: Vec<*mut u8>) {
-        blocks.into_iter().for_each(free);
+        for block in blocks {
+            free(block);
+        }
         give_all_back();
     }
 
