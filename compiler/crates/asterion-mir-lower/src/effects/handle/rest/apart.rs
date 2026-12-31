@@ -115,18 +115,18 @@ impl Apart<'_, '_> {
         let mut added = None;
         let mut left = statements.into_iter();
         while let Some(mut statement) = left.next() {
-            if let Some((call, answer)) = added_in(&statement) {
-                added = Some((first.len(), call, answer));
+            if let Some(call) = added_in(&statement) {
+                added = Some((first.len(), call));
             } else if let Statement::Let(resumed, Value::Runtime(RuntimeFunction::Rested, _)) =
                 statement
-                && let Some((at, call, answer)) = added
+                && let Some((at, call)) = added
             {
                 let given = Value::Runtime(RuntimeFunction::Rested, self.gave.to_vec());
                 let mut rest = vec![Statement::Let(resumed, given)];
                 rest.extend(left);
                 let adds = self.rest(after.with(Block(rest))?, call)?;
                 first.splice(at..=at, adds);
-                first.push(Statement::Return(answer));
+                first.push(Statement::Return(call.answer));
                 return Ok(Block(first));
             } else if let Statement::Return(value) = statement {
                 // It did not call `resume`, so this is the result of the `handle`.
@@ -170,7 +170,7 @@ impl Apart<'_, '_> {
     }
 
     /// Makes a function of the code after `resume`, and gives back what puts it into the list.
-    fn rest(&mut self, mut code: Block, call: LocalId) -> Lowered<Vec<Statement>> {
+    fn rest(&mut self, mut code: Block, call: Call) -> Lowered<Vec<Statement>> {
         let id = self.context.reserve()?;
         let mut rest = Rest {
             locals: self.locals.clone(),
@@ -219,14 +219,14 @@ impl Apart<'_, '_> {
         self.adds(id, kept, given, call)
     }
 
-    /// Puts a rest into the list, with what it needs. The place of `resume` stays with the local `call`, for the calls
+    /// Puts a rest into the list, with what it needs. The place of `resume` stays with the local of the call, for the calls
     /// that a panic lists.
     fn adds(
         &mut self,
         id: FunctionId,
         kept: Vec<LocalId>,
         given: Vec<Option<LocalId>>,
-        call: LocalId,
+        call: Call,
     ) -> Lowered<Vec<Statement>> {
         let closure = new_local(&mut self.locals, "rest", Class::Object)?;
         let value = if kept.is_empty() {
@@ -246,8 +246,9 @@ impl Apart<'_, '_> {
             };
             arguments.push(number);
         }
+        arguments.push(call.operation);
         let value = Value::Runtime(RuntimeFunction::RestsAdd, arguments);
-        statements.push(Statement::Let(call, value));
+        statements.push(Statement::Let(call.local, value));
         Ok(statements)
     }
 
@@ -301,11 +302,26 @@ fn new_local(locals: &mut Vec<Local>, name: &str, class: Class) -> Lowered<Local
     Ok(LocalId(id))
 }
 
-/// The local of the call that puts the rest of the clause into the list, and the answer of the clause, if a statement
-/// is that call as `later.rs` leaves it.
-fn added_in(statement: &Statement) -> Option<(LocalId, LocalId)> {
-    if let Statement::Let(added, Value::Runtime(RuntimeFunction::RestsAdd, arguments)) = statement {
-        arguments.last().map(|answer| (*added, *answer))
+/// The call that puts the rest of a clause into the list, as `later.rs` leaves it.
+#[derive(Clone, Copy)]
+struct Call {
+    /// Its local, which has the place of `resume`.
+    local: LocalId,
+    /// The name of the operation.
+    operation: LocalId,
+    /// The answer of the clause.
+    answer: LocalId,
+}
+
+fn added_in(statement: &Statement) -> Option<Call> {
+    if let Statement::Let(local, Value::Runtime(RuntimeFunction::RestsAdd, arguments)) = statement
+        && let [_, operation, answer] = arguments.as_slice()
+    {
+        Some(Call {
+            local: *local,
+            operation: *operation,
+            answer: *answer,
+        })
     } else {
         None
     }

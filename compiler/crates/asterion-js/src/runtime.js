@@ -100,11 +100,12 @@ const $ = (() => {
 
   // How many clauses of one `handle` can wait after `resume`: as many as natively (`rests.rs`).
   const MOST_WAITING = 5_000_000;
-  const wait = (waiting, clause) => {
+  const wait = (waiting, clause, operation) => {
     if (waiting.length >= MOST_WAITING) {
       panic(
-        "5000000 operations of one `handle` wait for the code after `resume` in their clauses, " +
-          "and there is no room for more",
+        `\`${operation}\` was called too often: its clause has code after \`resume\`, which only runs when the code in the ` +
+          `\`handle\` has ended, and a \`handle\` allows ${MOST_WAITING} such calls. Write \`resume\` last in the clause, and collect ` +
+          "the result in a `mut` variable before it: `total += x; resume(x)`",
       );
     }
     waiting.push(clause);
@@ -121,12 +122,12 @@ const $ = (() => {
       throw new Stop(owner, value);
     };
     const pause =
-      (clause) =>
+      (clause, operation) =>
       (...values) => {
         const running = clause(...values);
         const { value, done } = running.next();
         if (done) stop(value);
-        wait(waiting, running);
+        wait(waiting, running, operation);
         return value;
       };
     const start = () => {
@@ -821,13 +822,13 @@ const $ = (() => {
     const stop = (value) => {
       throw new Stop(owner, value);
     };
-    const pause = (clause) => {
+    const pause = (clause, operation) => {
       if (clause[waits] === undefined) {
         return (...values) => {
           const running = clause(...values);
           const { value, done } = running.next();
           if (done) stop(value);
-          wait(waitingClauses, running);
+          wait(waitingClauses, running, operation);
           return value.value;
         };
       }
@@ -835,7 +836,7 @@ const $ = (() => {
         const running = clause(...values);
         const step = yield* drive(running, undefined, false, true);
         if (step.done) stop(step.value);
-        wait(waitingClauses, running);
+        wait(waitingClauses, running, operation);
         return step.value;
       });
     };

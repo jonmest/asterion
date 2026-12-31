@@ -82,8 +82,8 @@ macro_rules! with_runtime_functions {
             fn ast_rests_run(rests, body, handlers, objects) -> Pair = RestsRun;
             /// Puts the rest of a clause into the list: a closure, which the list keeps, and two
             /// numbers for it. It is called with what the code gave, its value and its stop signal,
-            /// and then the two numbers. A panic if too many wait.
-            fn ast_rests_add(rests, closure, one, two) -> Pair = RestsAdd;
+            /// and then the two numbers. A panic if there are too many. `text` is the operation, for its message.
+            fn ast_rests_add(rests, closure, one, two, text) -> Pair = RestsAdd;
             /// Frees a list after its `handle` ended.
             fn ast_rests_free(rests) -> Nothing = RestsFree;
             /// A value and a stop signal as one result: what `resume` gives in the rest of a clause.

@@ -53,6 +53,8 @@ struct Outside<'clause> {
     own: &'clause [OwnHandler],
     /// How the clause gives back its value.
     mode: Mode,
+    /// The operation of the clause, as code calls it.
+    operation: &'clause str,
     /// The positions of the type parameters of the operation whose text the clause gets.
     texts: &'clause [usize],
 }
@@ -213,6 +215,7 @@ impl Lowering<'_, '_> {
             captured.push(*turn);
         }
         let id = self.context.reserve()?;
+        let operation = format!("{}.{}", self.context.effect(effect)?.name, clause.operation);
         let scope = self.scope.clone();
         let needs = self.needs.clone();
         let outside = Outside {
@@ -223,6 +226,7 @@ impl Lowering<'_, '_> {
             free: &free,
             own: &own,
             mode: mode.clone(),
+            operation: &operation,
             texts: &texts,
         };
         let body = self.body;
@@ -256,7 +260,7 @@ impl Lowering<'_, '_> {
             local
         };
         let token = next(self, "token", Class::Number, &mut field)?;
-        self.keep_later(token, &outside.mode);
+        self.keep_later(token, &outside.mode, outside.operation);
         if let Some(marked) = outside.handlers {
             self.handlers = Some(next(self, "handlers", Class::Number, &mut field)?);
             self.marked_handlers = marked;
@@ -321,12 +325,13 @@ impl Lowering<'_, '_> {
     }
 
     /// Remembers the fiber of a clause that goes on after `resume`.
-    fn keep_later(&mut self, token: LocalId, mode: &Mode) {
+    fn keep_later(&mut self, token: LocalId, mode: &Mode, operation: &str) {
         if let Mode::Later(ty, waits) = mode {
             self.resumed = Some(Resumed {
                 fiber: token,
                 ty: ty.clone(),
                 waits: *waits,
+                operation: operation.to_owned(),
             });
         }
     }

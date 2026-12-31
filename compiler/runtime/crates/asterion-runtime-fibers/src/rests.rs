@@ -9,8 +9,6 @@
 //! No stack of its own is needed for this, because `resume` is called at most once and is no value: nothing can go
 //! on with the code twice, or later (EFF-14). Only a `resume` inside of another `handle` runs on a fiber (`fibers`).
 
-use std::fmt::{self, Display, Formatter};
-
 use asterion_abi::{RESTS_MARK, STATIC};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory, objects};
@@ -31,19 +29,18 @@ pub enum CannotWait {
     OutsideTheTask,
 }
 
-impl Display for CannotWait {
-    fn fmt(&self, to: &mut Formatter<'_>) -> fmt::Result {
-        to.write_str(match self {
-            CannotWait::TooMany => {
-                "5000000 operations of one `handle` wait for the code after `resume` in their clauses, and \
-                there is no room for more"
-            }
-            CannotWait::OutsideTheTask => {
-                "a task used an operation of a `handle` around its scope whose clauses go on after `resume`. \
-                Put that `handle` inside the function of the task, or end its clauses with `resume`"
-            }
-        })
-    }
+/// The message of the panic for a task that uses a `handle` around its scope.
+pub const OUTSIDE_THE_TASK: &str = "a task used an operation of a `handle` around its scope whose clauses go on after \
+    `resume`. Put that `handle` inside the function of the task, or end its clauses with `resume`";
+
+/// The message of the panic for one call too many of an operation such as `Ask.ask`. JavaScript has the same.
+#[must_use]
+pub fn too_many(operation: &str) -> String {
+    format!(
+        "`{operation}` was called too often: its clause has code after `resume`, which only runs when the code in the \
+        `handle` has ended, and a `handle` allows {MOST} such calls. Write `resume` last in the clause, and collect \
+        the result in a `mut` variable before it: `total += x; resume(x)`"
+    )
 }
 
 /// What a clause has left to do.

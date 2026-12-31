@@ -55,6 +55,8 @@ pub(crate) struct Resumed {
     pub(crate) fiber: LocalId,
     pub(crate) ty: Ty,
     pub(crate) waits: Waits,
+    /// The operation of the clause, such as `Ask.ask`, for a message.
+    pub(crate) operation: String,
 }
 
 /// What the closure of the code of the `handle` gets from the function around it, after the fiber.
@@ -171,14 +173,23 @@ impl Lowering<'_, '_> {
 
     /// `resume(answer)` in a clause that goes on after it.
     pub(crate) fn resume_later(&mut self, answer: ExprId) -> Lowered<Valued> {
-        let Resumed { fiber, ty, waits } = self
+        let Resumed {
+            fiber,
+            ty,
+            waits,
+            operation,
+        } = self
             .resumed
             .clone()
             .ok_or(Problem::Broken("`resume` outside of a clause"))?;
         let answer = self.expression(answer)?;
         if waits == Waits::InList {
             // `rest` takes the clause apart here, and gives both calls what they get.
-            let added = Value::Runtime(RuntimeFunction::RestsAdd, vec![fiber, answer.local]);
+            let operation = self.context.text(&operation)?;
+            let operation =
+                self.local_value("operation", Class::Object, Value::Static(operation))?;
+            let arguments = vec![fiber, operation, answer.local];
+            let added = Value::Runtime(RuntimeFunction::RestsAdd, arguments);
             self.local_value("added", Class::Number, added)?;
             let resumed = Value::Runtime(RuntimeFunction::Rested, vec![answer.local]);
             let resumed = self.assign("resumed", ty, resumed)?;

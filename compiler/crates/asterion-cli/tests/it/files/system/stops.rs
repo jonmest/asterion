@@ -121,9 +121,10 @@ fn main() -> Unit does Console {
 }
 "#;
 
-const TOO_MANY_CLAUSES: &str = "panic: 5000000 operations of one `handle` wait for the code after \
-    `resume` in their clauses, and there is no room for more\n  src/main.ast:5 in count\n  \
-    src/main.ast:10 in main\n";
+const TOO_MANY_CLAUSES: &str = "panic: `Ask.ask` was called too often: its clause has code after \
+    `resume`, which only runs when the code in the `handle` has ended, and a `handle` allows 5000000 such calls. \
+    Write `resume` last in the clause, and collect the result in a `mut` variable before it: \
+    `total += x; resume(x)`\n  src/main.ast:5 in count\n  src/main.ast:10 in main\n";
 
 // [EFF-12]
 #[test]
@@ -146,7 +147,8 @@ fn only_so_many_clauses_can_wait_in_javascript() {
     assert_eq!(js.matches("5_000_000").count(), 1);
     fs::write(&file, js.replace("5_000_000", "1_000")).unwrap();
     let output = Command::new("node").arg(&file).output().unwrap();
-    assert_eq!(String::from_utf8(output.stderr).unwrap(), TOO_MANY_CLAUSES);
+    let expected = TOO_MANY_CLAUSES.replace("5000000", "1000");
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), expected);
     assert_eq!(output.status.code(), Some(101));
 }
 
