@@ -1,0 +1,55 @@
+// A function that answers every request says itself what is not there, and which methods an address has.
+
+import std/net/http (HttpError, Method, Refusal, Request, Response, Route)
+import std/testing (assert_panics)
+
+fn answer(request: Request) -> Response does Fail[Refusal] {
+  match (request.method, request.path()) {
+    (Get, "/hours") => http.text("from 8 to 18")
+    (Delete, "/hours") => http.empty()
+    (_, "/hours") => http.only(request, [Delete, Get])
+    (_, "/orders") => http.only(request, [Post])
+    _ => http.not_found()
+  }
+}
+
+fn asked(method: Method, path: String) -> Response does Fail[HttpError] {
+  http.answer([Route.all(answer)], Request.new(method, path))?
+}
+
+test "an address that is not there is 404" {
+  let answer = asked(Get, "/nothing")?
+  assert(answer.status == 404 && answer.header("content-type") == Some("application/problem+json"))
+  assert(answer.read_text()?.contains("there is nothing at this address"))
+}
+
+test "another method is 405 and names those that are there, and options asks for them" {
+  assert(asked(Get, "/hours")?.status == 200)
+  let methods = Some("GET, HEAD, DELETE, OPTIONS")
+  let refused = asked(Post, "/hours")?
+  assert(refused.status == 405 && refused.header("allow") == methods)
+  assert(refused.read_text()?.contains("`POST` is not a method of this address"))
+
+  let told = asked(Options, "/hours")?
+  assert(told.status == 204 && told.header("allow") == methods && told.body == [])
+
+  // `Head` is only there where `Get` is.
+  assert(asked(Get, "/orders")?.header("allow") == Some("POST, OPTIONS"))
+}
+
+test "an address without a method is a mistake of the program" {
+  let why = assert_panics { let _ = http.only(Request.new(Get, "/"), []) }
+  assert(why.contains("`http.only` needs at least one method"))
+}
+
+test "a function that looks at every answer sees refusals too" {
+  let mut seen: Array[u16] = []
+  let watched = fn(request: Request) {
+    let answer = http.or_refused(fn() answer(request)?)
+    seen = seen.push(answer.status)
+    answer
+  }
+  let _ = watched(Request.new(Get, "/hours"))
+  assert(watched(Request.new(Get, "/nothing")).status == 404)
+  assert(seen == [200, 404])
+}

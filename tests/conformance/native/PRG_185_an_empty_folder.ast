@@ -2,7 +2,7 @@
 //! of the whole machine.
 
 import std/encoding (Decode)
-import std/net/http (HttpStream, Refusal, Request, Route)
+import std/net/http (HttpError, HttpStream, Method, Refusal, Request, Response, Route)
 import std/net/http/static
 import std/net/http/upload (SavedForm)
 import std/system/files (FileError, Files)
@@ -90,4 +90,39 @@ test "nobody looks for the folder of a file that is there" {
     http.answer(routes, Request.new(Get, "/index.html")).map(fn(answer) answer.status)
   }
   assert(status == Ok(200) && looks.contains("web/index.html") && !looks.contains("web"))
+}
+
+// [PRG-185]
+test "one file is sent by its steps, and no step leads out of the folder" {
+  let ask = fn(method: Method, url: String, steps: Array[String]) {
+    with files.in_memory(contents: [("web/a/b.txt", "b"), ("web/a/index.html", "a"), ("key", "k")])
+    with http.without_server
+    let service = fn(request: Request) static.file(request, "web", steps)?
+    http.answer([Route.all(service)], Request.new(method, url)).map(fn(answer) answer.status)
+  }
+
+  assert(ask(Get, "/x", ["a", "b.txt"]) == Ok(200) && ask(Head, "/x", ["a", "b.txt"]) == Ok(200))
+  assert(ask(Get, "/a/", ["a"]) == Ok(200) && ask(Get, "/a", ["a"]) == Ok(404))
+  assert(ask(Get, "/", []) == Ok(404) && ask(Post, "/x", ["a", "b.txt"]) == Ok(405))
+
+  for steps in [
+    ["..", "key"],
+    ["a/b.txt"],
+    ["a", "..", "a", "b.txt"],
+    ["", "a", "b.txt"],
+    ["a\\b.txt"],
+  ] {
+    assert(ask(Get, "/x", steps) == Ok(404))
+  }
+
+  let why = assert_panics {
+    let _: Result[Response, HttpError] = machine {
+      http.answer(
+        [Route.all(fn(request) static.file(request, "", [])?)],
+        Request.new(Get, "/"),
+      )
+    }
+  }
+
+  assert(why.contains("the folder with the files to send is empty"))
 }
