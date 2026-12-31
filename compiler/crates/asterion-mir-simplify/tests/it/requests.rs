@@ -86,7 +86,10 @@ fn a_check_that_comes_a_little_later_is_the_check_of_the_call() {
                 vec![passes::l(1), passes::l(1), passes::l(1)],
             ),
         ),
-        passes::define(3, Value::Number(1)),
+        passes::define(
+            3,
+            Value::Runtime(RuntimeFunction::RestsFree, vec![passes::l(1)]),
+        ),
         Statement::Stopped {
             value: passes::l(4),
             signal: passes::l(5),
@@ -97,7 +100,7 @@ fn a_check_that_comes_a_little_later_is_the_check_of_the_call() {
         },
         Statement::Return(passes::l(2)),
     ];
-    let waits = passes::function("small", 1, "n made* called one value signal", body);
+    let waits = passes::function("small", 1, "n made* called freed value signal", body);
     let program = passes::simplified(vec![main(vec![]), waits]);
     let text = text_of(&program);
     // The call in `main` itself has none here, and that of the other function has the one that it had.
