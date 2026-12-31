@@ -682,7 +682,6 @@ module.exports = grammar({
         $.self,
         $.self_type,
         $.primitive_type,
-        $.typed_hole,
         $.identifier,
         $.type_identifier,
         $.parenthesized_expression,
@@ -697,8 +696,6 @@ module.exports = grammar({
         $.for_expression,
         $.while_expression,
       ),
-
-    typed_hole: (_) => token(seq('?', optional(/[a-z_][a-zA-Z0-9_]*/))),
 
     parenthesized_expression: ($) => seq('(', $._expression, ')'),
 

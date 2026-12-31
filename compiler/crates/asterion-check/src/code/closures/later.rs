@@ -14,7 +14,7 @@ use crate::types::unify::{Origin, VariableKind};
 /// the code after it has given them types, or at the end of its block (TYP-41).
 pub(crate) struct Later {
     pattern: PatternId,
-    /// The variables that the closure can see, for its holes.
+    /// The variables that the closure can see, for a `todo()` in it.
     visible: Vec<LocalId>,
     value: ExprId,
     /// The type of the closure, which its uses see before its body is checked.
@@ -153,7 +153,7 @@ impl Checker<'_, '_> {
             because: Because::ClosureParameter,
         };
         // The body is checked as where it is written: the calls around a use do not decide its
-        // effects (TYP-40), and its holes see the variables there.
+        // effects (TYP-40), and a `todo()` in it sees the variables there.
         let within = mem::take(&mut self.within);
         let visible = mem::replace(&mut self.visible, later.visible.clone());
         self.lets.push(Some(later.pattern));

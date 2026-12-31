@@ -162,17 +162,13 @@ fn comments() {
     assert!(broken_rules("a /* c\n */ b").is_empty());
 }
 
-// [LEX-07], [LEX-08], [LEX-09], [LEX-10]
+// [LEX-07], [LEX-08], [LEX-09]
 #[test]
 fn names() {
     assert_eq!(kinds("_a1_B"), [SyntaxKind::LowerIdent]);
     assert_eq!(kinds("Order2"), [SyntaxKind::UpperIdent]);
     assert_eq!(kinds("let _ = a").get(1), Some(&SyntaxKind::Underscore));
-    assert_eq!(
-        kinds("?todo"),
-        [SyntaxKind::Question, SyntaxKind::LowerIdent]
-    );
-    assert_eq!(broken_rules("? todo"), ["GRM-01"]);
+    assert_eq!(broken_rules("?todo"), ["GRM-15"]);
     assert_eq!(broken_rules("let å = 1"), ["LEX-07"]);
 }
 

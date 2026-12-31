@@ -19,7 +19,7 @@ const ATOMS: &[(SyntaxKind, Atom)] = &[
     (SyntaxKind::Quote, string),
     (SyntaxKind::RawQuote, string),
     (SyntaxKind::SelfKw, name),
-    (SyntaxKind::Question, hole),
+    (SyntaxKind::Question, question),
     (SyntaxKind::Dot, named_field),
     (SyntaxKind::LParen, parentheses),
     (SyntaxKind::LBracket, array),
@@ -110,6 +110,10 @@ const NO_FORMAT: &str = "a value in a text has no format after a `:`; two decima
                          `${value.to_fixed(2)}`, and a width of 8 is \
                          `${value.display().pad_start(8, fill: ' ')}`";
 
+/// The error for a `?` where an expression begins.
+const NO_HOLE: &str = "`?` stands after a call that can fail; for code that is not written yet, write \
+                       `todo()`, whose warning says which type is needed";
+
 /// Reads a string. If its end is missing, the lexer has already said so.
 pub(super) fn string(p: &mut Parser<'_>) -> Completed {
     let string = p.start();
@@ -154,13 +158,15 @@ pub(super) fn expect_string(p: &mut Parser<'_>) {
     string(p);
 }
 
-fn hole(p: &mut Parser<'_>) -> Completed {
+/// The error for `?price`, which other languages have for code that is not written yet.
+fn question(p: &mut Parser<'_>) -> Completed {
     let hole = p.start();
+    p.error(SpecRule::GRM_15, NO_HOLE);
     p.bump();
     if p.spacing(0) == Spacing::Joined {
         p.eat(SyntaxKind::LowerIdent);
     }
-    hole.complete(p, SyntaxKind::HoleExpr)
+    hole.complete(p, SyntaxKind::Error)
 }
 
 /// Reads `.title` or `.pool.size`, which names a field of a record (EXP-67).

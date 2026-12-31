@@ -275,7 +275,6 @@ impl BodyLowering<'_> {
             | Expr::Template { .. }
             | Expr::Embedded(_)
             | Expr::Resume
-            | Expr::Hole(_)
             | Expr::Tuple(_)
             | Expr::List { .. }
             | Expr::Record { .. }

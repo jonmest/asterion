@@ -27,10 +27,10 @@ fn problems_with_advice(text: &str) -> String {
     shown.join("\n")
 }
 
-// [TYP-18]
+// [PRG-77]
 #[test]
-fn a_hole_is_no_error() {
-    let compilation = program::compile(include_str!("../cases/hole.ast"));
+fn code_that_is_not_written_yet_is_no_error() {
+    let compilation = program::compile(include_str!("../cases/unfinished.ast"));
     assert!(compilation.program.is_some());
     assert_snapshot!(program::problems(&compilation).join("\n"));
 }
@@ -289,13 +289,12 @@ fn top_level_bindings_need_their_types() {
     }
 }
 
-// [TYP-18]
+// [PRG-77]
 #[test]
-fn a_hole_reports_its_type_and_checking_goes_on() {
-    let found = problems("fn f(x: i32) -> String {\n  let _: String = ?rest\n  x + 1\n}\n");
-    assert!(found.contains("warning[TYP-18]"), "{found}");
-    assert!(found.contains("`?rest`"), "{found}");
-    assert!(found.contains("should be `String`"), "{found}");
+fn code_that_is_not_written_yet_says_its_type_and_checking_goes_on() {
+    let found = problems("fn f(x: i32) -> String {\n  let _: String = todo()\n  x + 1\n}\n");
+    let wanted = "warning[PRG-77] this still has to be written and should be `String`, and the program stops here";
+    assert!(found.contains(wanted), "{found}");
     assert!(found.contains("error[TYP-15]"), "{found}");
 }
 

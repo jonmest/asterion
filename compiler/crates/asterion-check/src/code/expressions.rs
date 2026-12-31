@@ -124,7 +124,6 @@ impl Checker<'_, '_> {
             | E::Operation { .. }
             | E::FunctionOf { .. } => self.name(id, n, want),
             E::Question(_) | E::Resume | E::Handle { .. } => self.with_effects(id, want),
-            E::Hole(name) => self.hole(*name, n, want),
             E::Tuple(elements) => self.tuple(elements, want),
             E::List { elements, rest } => self.list(elements, *rest, n, want),
             E::Record {
@@ -155,7 +154,10 @@ impl Checker<'_, '_> {
             E::Call {
                 function,
                 arguments,
-            } => self.call(id, *function, arguments, want),
+            } => {
+                self.note_todo(id, want);
+                self.call(id, *function, arguments, want)
+            }
             E::MethodCall {
                 receiver,
                 name,

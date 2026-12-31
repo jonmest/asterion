@@ -23,8 +23,6 @@ impl SpecRule {
     pub const LEX_08: Self = Self { id: "LEX-08", text: "Type, variant, trait, and effect identifiers SHALL start with an uppercase ASCII letter (`A`–`Z`), followed by zero or more ASCII alphanumerics or `_` (`[A-Z][a-zA-Z0-9_]*`)." };
     /// `LEX-09`
     pub const LEX_09: Self = Self { id: "LEX-09", text: "A standalone `_` is the wildcard token and SHALL NOT be bound as a readable identifier." };
-    /// `LEX-10`
-    pub const LEX_10: Self = Self { id: "LEX-10", text: "A typed hole is written `?` or `?name`, with no whitespace before the name. `[GRM-15]` distinguishes it from the postfix operator `?`." };
     /// `LEX-11`
     pub const LEX_11: Self = Self { id: "LEX-11", text: "**Reserved words** SHALL NOT be used as names. They are the words that can stand where a name can, so that code with such a name would have two readings:\n- `let`, `defer`, and `with` begin a statement, and `mut` stands before a name.\n- `fn`, `if`, `match`, `for`, `while`, `return`, `break`, and `continue` begin an expression.\n- `else`, `does`, and `deriving` go on with the code before them, also at the start of a line (`[GRM-01]`), and `in` ends a pattern.\n- `true`, `false`, `self`, and `Self` are values and a type.\n\nUsing one as a name SHALL be reported at the word, saying that it is a word of the language, and suggesting another name. All other words with a meaning, such as `type` and `handle`, have it only at certain places and MAY be names (`[GRM-06]`). `try` is no word of the language. Where it stands before an expression, as in languages that have it, the message says what to write instead (`[EFF-19]`)." };
     /// `LEX-12`
@@ -161,8 +159,6 @@ impl SpecRule {
     pub const TYP_16: Self = Self { id: "TYP-16", text: "Top-level `fn` declarations SHALL specify explicit parameter types, return types, and effect clauses (omitting the effect clause denotes purity). `main` can leave out its result and its effects (`[PRG-78]`). Top-level `let` declarations SHALL specify an explicit type, unless the value is one literal, whose type is known from how it is written: an integer without a suffix is an `i32` (`[LEX-13]`), a number with a point and no suffix is an `f64` (`[LEX-14]`), a number with a suffix has the type of the suffix, a text literal that is not a tagged template (`[LEX-19]`) is a `String` also when it has `${}` parts, `true` and `false` are `Bool`, a character literal is a `Char`, and a number with a minus sign in front of it has the type of the number. Nothing else is a literal here: not a list, an array, a tuple, a record, a call, the name of another value, or an operation such as `60 * 60`. The type of such a `let` SHALL be known without checking its value, because other modules and packages read it. A number without a suffix that does not fit `i32` is an error that asks for the type, and does not get a wider one. This holds for `pub` ones as well; a change of the literal that changes the type is a change of a public declaration (`[PKG-14]`)." };
     /// `TYP-17`
     pub const TYP_17: Self = Self { id: "TYP-17", text: "Implicit type conversions or numeric widening (e.g., `i32` to `i64`, `i64` to `f64`) are NOT permitted; conversions SHALL be explicit. When a number without a suffix has the wrong type for this reason, and other code decided its type, such as a parameter that it was passed to before, the message points at that code." };
-    /// `TYP-18`
-    pub const TYP_18: Self = Self { id: "TYP-18", text: "A typed hole (`?name`) unifies with the expected type in checking mode (or a fresh type variable in inference mode) and emits a non-fatal diagnostic reporting the expected type, active effects, and in-scope bindings. A program with one runs, and stops where it comes to the hole, as at `todo()` (`[PRG-77]`)." };
     /// `TYP-19`
     pub const TYP_19: Self = Self { id: "TYP-19", text: "Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(local self, other: local Self) -> Bool }`." };
     /// `TYP-20`
@@ -578,7 +574,7 @@ impl SpecRule {
     /// `GRM-01`
     pub const GRM_01: Self = Self { id: "GRM-01", text: "Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:\n- The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.\n- The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.\n- The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `does`, or `deriving`.\nSo a statement after a block on the same line, as in `for x in items { ... } finish()`, needs a `;` between them. The message SHALL offer to put it on a line of its own, where the formatter puts it as well." };
     /// `GRM-02`
-    pub const GRM_02: Self = Self { id: "GRM-02", text: "A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-`, put the operator at the end of the line." };
+    pub const GRM_02: Self = Self { id: "GRM-02", text: "A line starting with `-`, `(`, `[`, or `{` begins a new statement, because each of these can start an expression. So does one with `?`, which is an error there (`[GRM-15]`). To split a long expression at `-`, put the operator at the end of the line." };
     /// `GRM-03`
     pub const GRM_03: Self = Self { id: "GRM-03", text: "A line starting with `|` continues the previous line inside a sum type declaration or a pattern." };
     /// `GRM-04`
@@ -606,7 +602,7 @@ impl SpecRule {
     /// `GRM-14`
     pub const GRM_14: Self = Self { id: "GRM-14", text: "In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`." };
     /// `GRM-15`
-    pub const GRM_15: Self = Self { id: "GRM-15", text: "`?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`." };
+    pub const GRM_15: Self = Self { id: "GRM-15", text: "`?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it is an error, whose message names `todo()` (`[PRG-77]`)." };
     /// `GRM-16`
     pub const GRM_16: Self = Self { id: "GRM-16", text: "In a pipeline, a trailing `?` applies to what the function gives: `x |> parse?` means `parse(x)?`, and `x |> read(_, limit)?` means `read(x, limit)?`. In an expression, `_` SHALL stand only for a whole argument of a call (`[EXP-11]`). In `f((_))`, `f(_ + 1)`, `f(_.name)`, `[_]`, and `\"${_}\"` it does not, and the message says to write a closure. In a pattern, `_` is something else (`[EXP-13]`), and no text can be both a pattern and an expression." };
     /// `GRM-17`
@@ -628,7 +624,7 @@ impl SpecRule {
     /// `PRG-03`
     pub const PRG_03: Self = Self { id: "PRG-03", text: "The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main`, written or found out (`[PRG-78]`), therefore lists everything the program can do to the outside world." };
     /// `PRG-77`
-    pub const PRG_77: Self = Self { id: "PRG-77", text: "**Code that is being worked on:** Two functions of the prelude are for the time before a program is finished:\n```ml\nfn echo[T: Debug](value: T) -> T\nfn todo() -> Never\n```\n- `echo(value)` writes one line to the standard error and gives the value back: the path of the file in its package, the line, the code of the value, and its `Debug` text, as in `src/cart.ast:12: price * count = 36`. In a browser it is a line of the console. It can stand around any part of an expression, and as a statement of its own, also at the end of a block without a value, where its value may be left alone (`[EXP-45]`).\n- `echo` works in every function and in every test, also in a pure one, and is no effect: a look at a value would otherwise change the type of every function up to `main`. How often and in which order pure code writes is not specified (`[EFF-06]`).\n- `todo()` stands for code that is still to be written, whatever its type is. It is a panic with the place of the call (`[MODE-26]`).\n- A hole such as `?price` (`[TYP-18]`) is a panic with its place as well, and says before which type is needed there.\n- Every use gets a warning, and so does every hole. `asterion build` and `asterion publish` refuse a program or package that has one of them outside of its tests, so nothing that others get writes what its types do not say. `asterion run`, `asterion test`, and `asterion dev` allow all of them." };
+    pub const PRG_77: Self = Self { id: "PRG-77", text: "**Code that is being worked on:** Two functions of the prelude are for the time before a program is finished:\n```ml\nfn echo[T: Debug](value: T) -> T\nfn todo() -> Never\n```\n- `echo(value)` writes one line to the standard error and gives the value back: the path of the file in its package, the line, the code of the value, and its `Debug` text, as in `src/cart.ast:12: price * count = 36`. In a browser it is a line of the console. It can stand around any part of an expression, and as a statement of its own, also at the end of a block without a value, where its value may be left alone (`[EXP-45]`).\n- `echo` works in every function and in every test, also in a pure one, and is no effect: a look at a value would otherwise change the type of every function up to `main`. How often and in which order pure code writes is not specified (`[EFF-06]`).\n- `todo()` stands for code that is still to be written, whatever its type is. It is a panic with the place of the call (`[MODE-26]`).\n- Every use gets a warning. That of `todo()` says which type the code in its place should have, if the code around it says one, which variables it can use, and which effects it can have. `asterion build` and `asterion publish` refuse a program or package that has one of them outside of its tests, so nothing that others get writes what its types do not say. `asterion run`, `asterion test`, and `asterion dev` allow all of them." };
     /// `PRG-10`
     pub const PRG_10: Self = Self { id: "PRG-10", text: "Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it." };
     /// `PRG-04`
@@ -1117,7 +1113,7 @@ impl SpecRule {
 }
 
 /// `SpecRule::ALL`.
-static RULES: [SpecRule; 554] = [
+static RULES: [SpecRule; 552] = [
     SpecRule::LEX_01,
     SpecRule::LEX_02,
     SpecRule::LEX_03,
@@ -1128,7 +1124,6 @@ static RULES: [SpecRule; 554] = [
     SpecRule::LEX_07,
     SpecRule::LEX_08,
     SpecRule::LEX_09,
-    SpecRule::LEX_10,
     SpecRule::LEX_11,
     SpecRule::LEX_12,
     SpecRule::LEX_13,
@@ -1197,7 +1192,6 @@ static RULES: [SpecRule; 554] = [
     SpecRule::TYP_41,
     SpecRule::TYP_16,
     SpecRule::TYP_17,
-    SpecRule::TYP_18,
     SpecRule::TYP_19,
     SpecRule::TYP_20,
     SpecRule::TYP_21,

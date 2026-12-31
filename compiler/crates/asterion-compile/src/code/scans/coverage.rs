@@ -86,7 +86,6 @@ fn directly_in(expression: &Expr) -> Vec<ExprId> {
         | Expr::Operation { .. }
         | Expr::FunctionOf { .. }
         | Expr::Resume
-        | Expr::Hole(_)
         | Expr::Tuple(_)
         | Expr::List { .. }
         | Expr::Record { .. }

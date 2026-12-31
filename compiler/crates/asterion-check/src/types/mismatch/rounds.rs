@@ -83,7 +83,7 @@ impl<'program, 'body> Code<'program, 'body> {
             deferred: Vec::new(),
             resume: Resume::Impossible(Impossible::Outside),
             visible: Vec::new(),
-            holes: Vec::new(),
+            todos: Vec::new(),
             demands: Vec::new(),
             waiting: Vec::new(),
             without_trait: Vec::new(),

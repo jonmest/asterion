@@ -15,7 +15,6 @@
 - **[LEX-07]** Value, field, function, and module identifiers SHALL start with a lowercase ASCII letter (`a`–`z`) or `_`, followed by zero or more ASCII alphanumerics or `_` (`[a-z_][a-zA-Z0-9_]*`).
 - **[LEX-08]** Type, variant, trait, and effect identifiers SHALL start with an uppercase ASCII letter (`A`–`Z`), followed by zero or more ASCII alphanumerics or `_` (`[A-Z][a-zA-Z0-9_]*`).
 - **[LEX-09]** A standalone `_` is the wildcard token and SHALL NOT be bound as a readable identifier.
-- **[LEX-10]** A typed hole is written `?` or `?name`, with no whitespace before the name. `[GRM-15]` distinguishes it from the postfix operator `?`.
 
 ## 4. Keywords
 - **[LEX-11]** **Reserved words** SHALL NOT be used as names. They are the words that can stand where a name can, so that code with such a name would have two readings:
