@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async (Async)
-/// import std/encoding (DecodeError)
+/// import std/encoding (Codec, DecodeError)
 /// import std/net/kafka (Kafka, KafkaError)
 /// import std/observe/log
 ///

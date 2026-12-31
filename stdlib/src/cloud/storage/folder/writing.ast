@@ -12,6 +12,7 @@ import std/cloud/storage/parts (checked_parts, unknown_upload, version_of)
 import std/core/cell (Cell)
 import std/crypto (digest)
 import std/crypto/digest as digests
+import std/encoding (Codec)
 import std/encoding/compress (crc32)
 import std/encoding/hex
 import std/encoding/json
@@ -264,10 +265,8 @@ pub(pkg) fn finish(
   only: PutCondition,
 ) -> Unit does Disk {
   // Who got no answer asks again.
-  let there: Result[notes.Found, StorageError] = {
-    with folder.changing.run
-    notes.look(folder.path, upload.key)?
-  }
+  let there: Result[notes.Found, StorageError] =
+    folder.changing.run { notes.look(folder.path, upload.key)? }?
 
   if there.ok().and_then(fn(there) there.upload) == Some(upload.id) {
     return

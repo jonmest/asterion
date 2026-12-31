@@ -2,6 +2,7 @@
 ///
 /// ```ml
 /// import std/core/decimal (Decimal)
+/// import std/encoding (Codec)
 /// import std/encoding/csv
 ///
 /// type Sale = { item: String, price: Decimal, note: Option[String] } deriving (Debug, Codec)

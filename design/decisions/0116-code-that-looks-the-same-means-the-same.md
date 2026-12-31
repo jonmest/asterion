@@ -41,3 +41,22 @@ Now a capital letter says that a handler answers this call. Everything else is a
 **Nothing comes with an effect any more.** The functions in the file of an effect could be called with its name although the index did not pass them on. Now an index passes them on by name, as every other function (`[MOD-45]`). `std/system/console` is the module of `Console`: it has what `std/core/output` declares, which only the library imports. So `console.ask`, `console.styled`, and `console.collected` are in one place.
 
 **`deriving (Remote)`** still writes `Notes.through` and `Notes.serve`, because two effects of one module would both have a `through`. Calls between programs are designed anew, and the names go with it.
+
+### `?` passes all failures on
+`?` after a call that can fail in several ways kept one of them wherever a `Result` with that error was needed: for a parameter, for the result of a function, and in `resume(sign_up(name)?)`. The reader could only know which one by looking up a type somewhere else, and a change there changed which failures went on.
+
+Now only a `let` with a written type keeps one, so the line itself says which (`[EFF-50]`). Of 58 places in the library, the packages, the examples, and the tests, 51 were such a `let` already. The others are a line longer.
+
+### A name after `deriving` is a name
+`deriving (Codec)` needed no import, and `[T: Codec]` two lines below did. Nine traits had this exception, and a reader who looked for `Codec` in the imports did not find it. Now a name after `deriving` is imported like every other one, and `Eq`, `Ord`, and `Debug` are known everywhere because the prelude has them (`[TYP-24]`). The message for a missing one shows the import, and the editor adds it. `Remote` after an effect is no trait and stays as it is.
+
+### A calculation with numbers of the code that does not fit
+A number is an `i32` if nothing says otherwise, so `1000 * 60 * 60 * 24 * 30` stops the program when it runs, although the compiler has all it needs to see it. It gives a warning now, as for `x / 0` (`[TYP-107]`). `i32` stays the type of a number: another one would be a much larger change, and lengths and positions would still need a conversion.
+
+### One way to leave code for later
+`?price` and `todo()` both stood for code that is not written yet, both warned, and a build refused both. `?` also passes a failure on, so one sign had two meanings that have nothing to do with each other. `todo()` stays. Its warning now says what that of `?price` said: the type that is needed, the variables, and the effects (`[PRG-77]`). The message for `?price` names `todo()`.
+
+### The effects of a call say nothing about a variant
+With `fn on_click[M](message: M) -> Unit does Page[M]`, `on_click(Save)` found that `Save` is a `Msg` in the effects of the function around the call. Without this rule, one test in the repository did not compile: its own. So the variant is written with its type there. An operation still finds the type, because `Fail.raise(Empty)` is everywhere (`[TYP-40]`).
+
+Two rules that looked as unused stay. Without the one for several failures that are treated alike (`[EFF-51]`), 25 places in the library alone do not compile, in routes and in `async.retry`. And the grammar keeps `unique` and `once`, because the ideas in `design/later/` are read by the parser as all other programs in the documents are.

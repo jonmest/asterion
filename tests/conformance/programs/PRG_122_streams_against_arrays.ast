@@ -1,7 +1,7 @@
 // [PRG-122] Any steps on a stream give what the same steps give on an array, which `tests/suites` compares with Rust.
 
 import std/core/stream (Stream)
-import std/testing (any, one_of, random_cases)
+import std/testing (Arbitrary, any, one_of, random_cases)
 
 type Step =
   | Plus(i32)

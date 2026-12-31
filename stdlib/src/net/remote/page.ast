@@ -46,6 +46,9 @@ pub(pkg) type Heard[T] =
   | Lost(CallProblem)
   deriving (Eq, Debug)
 
+/// What a run of the body gives, or the problem of its call.
+type Run[T] = Result[T, CallProblem]
+
 /// Counts the calls that the body of `exchange` makes. What is sent for a call gets it from the handler
 /// around, because its type was written before there was anything to count.
 pub(pkg) effect CallNumber {
@@ -70,8 +73,11 @@ pub(pkg) fn exchange[C: Encode + Call, T, X, R, Msg](
   message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
   let caught = fn() -> Result[T, X] does R { ask() }
-  let found: Result[Result[Result[T, X], CallProblem], Sent[C]] = counting {
-    attempt { through(fn(call) Fail.raise(Sent { call }), caught)? }
+  let found: Result[Run[Result[T, X]], Sent[C]] = counting {
+    attempt {
+      let run: Run[Result[T, X]] = through(fn(call) Fail.raise(Sent { call }), caught)?
+      run
+    }
   }
 
   let call = match found {
@@ -89,9 +95,9 @@ pub(pkg) fn exchange[C: Encode + Call, T, X, R, Msg](
       Err(problem) => message(Err(OnTheWay(problem)))
 
       Ok(answer) => {
-        let replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = counting {
+        let replayed: Result[Run[Result[T, X]], Sent[C]] = counting {
           attempt {
-            through(
+            let run: Run[Result[T, X]] = through(
               fn(_) {
                 if CallNumber.next() > 1 {
                   Fail.raise(CallProblem.Unreadable("the body of `exchange` made a second call"))
@@ -100,6 +106,7 @@ pub(pkg) fn exchange[C: Encode + Call, T, X, R, Msg](
               },
               caught,
             )?
+            run
           }
         }
 
@@ -123,9 +130,7 @@ fn counting[T, E](body: fn() -> T does (CallNumber, E)) -> T does E {
 }
 
 /// The result of the second run of the body of `exchange`, with both kinds of problems in one.
-fn flat[T, X, C](
-  replayed: Result[Result[Result[T, X], CallProblem], Sent[C]],
-) -> Result[T, Problem[X]] {
+fn flat[T, X, C](replayed: Result[Run[Result[T, X]], Sent[C]]) -> Result[T, Problem[X]] {
   match replayed {
     Ok(Ok(Ok(value))) => Ok(value)
     Ok(Ok(Err(reason))) => Err(Failed(reason))
@@ -150,8 +155,9 @@ pub(pkg) fn listen[C: Encode + Call, T, R, Msg](
   ask: kept fn() -> Feed[T] does R,
   message: kept fn(Heard[T]) -> Msg,
 ) -> (Request, fn(Event) -> Msg) {
-  let found: Result[Result[Feed[T], CallProblem], Sent[C]] = attempt {
-    through(fn(call) Fail.raise(Sent { call }), ask)?
+  let found: Result[Run[Feed[T]], Sent[C]] = attempt {
+    let run: Run[Feed[T]] = through(fn(call) Fail.raise(Sent { call }), ask)?
+    run
   }
 
   let call = match found {
@@ -159,8 +165,9 @@ pub(pkg) fn listen[C: Encode + Call, T, R, Msg](
     Ok(_) => panic("the body of `listen` makes no call")
   }
 
-  let replayed: Result[Result[Feed[T], CallProblem], Sent[C]] = attempt {
-    through(fn(_) Values(Feed.new(Stream.from_items([]))), ask)?
+  let replayed: Result[Run[Feed[T]], Sent[C]] = attempt {
+    let run: Run[Feed[T]] = through(fn(_) Values(Feed.new(Stream.from_items([]))), ask)?
+    run
   }
 
   let reader = replayed

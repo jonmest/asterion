@@ -11,6 +11,7 @@
 /// when it reads the call, with the same functions.
 
 import std/core/decimal (Decimal)
+import std/encoding (Codec)
 import std/encoding/json
 import std/net/remote (Api, Feed, Versioned)
 

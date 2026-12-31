@@ -1,5 +1,5 @@
 import std/core/decimal (Decimal)
-import std/database (DatabaseError, FromColumn, Query, sql)
+import std/database (DatabaseError, FromColumn, FromRow, Query, ToRow, ToSql, sql)
 import std/database/driver (ColumnValue)
 import std/database/sqlite
 import std/encoding (Number, Value)

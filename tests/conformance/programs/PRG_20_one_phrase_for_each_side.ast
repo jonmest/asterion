@@ -3,6 +3,7 @@
 // long form with `api()` and the handler of the effect filled in.
 
 import std/async (Async)
+import std/encoding (Codec)
 import std/net/http (Request, Response)
 import std/net/remote (Api, CallProblem, Caller)
 import std/net/remote/calling

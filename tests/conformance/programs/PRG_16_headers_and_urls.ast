@@ -1,6 +1,7 @@
 // Headers of requests and answers, queries and path segments with `%` codes, and the text of
 // failures.
 
+import std/encoding (Decode, Encode)
 import std/net/http (Client, Header, HttpError, Request, Response)
 import std/net/urls
 import std/testing (assert_panics)

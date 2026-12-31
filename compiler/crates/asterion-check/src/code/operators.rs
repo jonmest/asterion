@@ -93,6 +93,7 @@ impl Checker<'_, '_> {
         let because = Because::Left(left);
         self.expr(right, Some(Want { ty, because }));
         self.note_zero_divisor(operator, right, ty, self.node(id));
+        self.note_calculation(operator, [left, right], ty, self.node(id));
         self.demands.push(Demand { ability, ty, id });
         match ability {
             Ability::Arithmetic(_) | Ability::Negation | Ability::Display => ty,

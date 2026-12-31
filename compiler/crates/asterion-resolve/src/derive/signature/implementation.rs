@@ -11,7 +11,6 @@ use crate::derive::functions::Place;
 use crate::derive::signature::derivable::REMOTE;
 use crate::derive::signature::{Derivable, DerivedFunction};
 use crate::lowering::Lowering;
-use crate::modules::item_tree::{ItemKind, Visibility};
 use crate::modules::names::{Definition, Names};
 use crate::signature::{Bound, Enclosing, Implementation, Signature, SignatureKind};
 use crate::source_map::{self, Declaration, Derivation};
@@ -52,47 +51,6 @@ pub(crate) fn home(names: &Names<'_>, of: Derivable) -> Option<ItemId> {
             declared_in(names, Known { module, name })
         }
         None => in_prelude(names, of.name()),
-    }
-}
-
-impl Names<'_> {
-    /// What `name` means after `deriving` in a module that has no such name: a trait of the library that
-    /// the compiler writes, or a name for several traits from the module of one of these.
-    #[must_use]
-    pub fn after_deriving(&self, name: &str) -> Option<ItemId> {
-        if let Some(of) = Derivable::named(name) {
-            return of.module().and_then(|_| home(self, of));
-        }
-        let program = &self.program;
-        let symbol = program.symbols.intern(name);
-        let modules = Derivable::ALL.iter().filter_map(|of| of.module());
-        let mut found = modules.filter_map(|module| {
-            let given = program.given(program.modules.find(module)?, symbol)?;
-            let is_for_all = given.visibility == Visibility::Public;
-            (is_for_all && given.item.kind == ItemKind::TraitAlias).then_some(given.item.id)
-        });
-        found.next()
-    }
-
-    /// All that the library has for `deriving` without an import, apart from the traits of the
-    /// prelude. Those that the compiler writes are first.
-    #[must_use]
-    pub fn all_after_deriving(&self) -> Vec<ItemId> {
-        let program = &self.program;
-        let own = Derivable::ALL.iter().filter(|of| of.module().is_some());
-        let mut found: Vec<_> = own.filter_map(|of| home(self, *of)).collect();
-        for of in Derivable::ALL {
-            let file = of.module().and_then(|module| program.modules.find(module));
-            let given = file.map_or_else(Vec::new, |file| program.all_given(file));
-            for given in given {
-                let is_for_all = given.visibility == Visibility::Public;
-                let is_several = given.item.kind == ItemKind::TraitAlias;
-                if is_for_all && is_several && !found.contains(&given.item.id) {
-                    found.push(given.item.id);
-                }
-            }
-        }
-        found
     }
 }
 
@@ -246,37 +204,26 @@ impl Lowering<'_> {
         error
     }
 
-    /// The trait that a name after `deriving` means, or the name for several traits. `Encode` and
-    /// `Decode` mean the traits of `std/encoding`, `FromRow`, `ToRow`, `FromColumn`, and `ToSql` those of
-    /// `std/database`, `Arguments` that of `std/system/args`, and `Arbitrary` that of `std/testing`, if the
-    /// module has no such name of its own (TYP-39, PRG-28, PRG-52, MOD-25). A name for several traits
-    /// that one of these modules has beside them, as `Codec`, needs no import either.
+    /// The trait that a name after `deriving` means, or the name for several traits. It is found like every other
+    /// name (TYP-24).
     pub(crate) fn trait_after_deriving(
         &mut self,
         name: &ast::TypeName,
     ) -> Result<ItemId, ErrorReported> {
-        let tokens = asterion_syntax::descendant_tokens(name.syntax());
-        let words: Vec<_> = tokens.filter(|token| !token.kind().is_trivia()).collect();
-        let text = match &words[..] {
-            [word] => word.text(),
-            _ => return self.trait_name(name),
-        };
-        if self
-            .names
-            .find(self.names.program.symbols.intern(text))
-            .is_some()
+        let text = source_map::without_spaces(name.syntax());
+        // The code that `deriving (Remote)` wrote stands in a module that need not know the names in it.
+        if self.origin.is_some()
+            && let Some(found) = Derivable::named(&text).and_then(|of| home(&self.names, of))
         {
-            return self.trait_name(name);
+            return Ok(found);
         }
-        if text == REMOTE {
+        let symbol = self.names.program.symbols.intern(&text);
+        if text == REMOTE && self.names.find(symbol).is_none() {
             let message = "`Remote` can be derived only for an effect, for which it writes the \
                            calls between two programs";
             return Err(self.error(SpecRule::TYP_24, self.node(name.syntax().clone()), message));
         }
-        match self.names.after_deriving(text) {
-            Some(found) => Ok(found),
-            None => self.trait_name(name),
-        }
+        self.trait_name(name)
     }
 
     /// The function in `Decode(parse)`, which an `opaque` type needs and no other type has

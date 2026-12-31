@@ -146,7 +146,7 @@ fn g() -> Unit {
 
   let c = fn(a: i32, b) -> i32 { a + b }
   defer close()
-  ?todo
+  todo()
   items[0].name = -5
 }
 

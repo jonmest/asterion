@@ -2,6 +2,7 @@
 // `serve` written by `deriving (Remote)` instead of by hand. It has to behave the same.
 
 import std/core/list (List)
+import std/encoding (Codec)
 import std/net/remote (Api, CallProblem)
 import std/net/remote/calling
 

@@ -536,6 +536,12 @@ fn keys[K, V](map: local Map[K, V]) -> Array[K]
 /// The values, in the order of their keys.
 fn values[K, V](map: local Map[K, V]) -> Array[V]
 
+/// The entry with the smallest key. `Ord.min(one, other)` is the smaller one of two maps.
+fn min[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)]
+
+/// The entry with the largest key. `Ord.max(one, other)` is the larger one of two maps.
+fn max[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)]
+
 /// The entries for which `condition` is true.
 ///
 /// ```ml
@@ -911,6 +917,12 @@ fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
 ///
 /// Also known as `values`, `to_list`.
 fn to_array[T](set: local Set[T]) -> Array[T]
+
+/// The smallest element. `Ord.min(one, other)` is the smaller one of two sets.
+fn min[T: Ord](set: local Set[T]) -> Option[T]
+
+/// The largest element. `Ord.max(one, other)` is the larger one of two sets.
+fn max[T: Ord](set: local Set[T]) -> Option[T]
 
 /// The elements for which `condition` is true.
 fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
@@ -4822,7 +4834,7 @@ Databases that speak SQL: queries whose values never become a part of the SQL, r
 transactions, and migrations. `std/database/postgres` and `std/database/sqlite` connect to one.
 
 ```ml
-import std/database (Database, DatabaseError, Migration, sql)
+import std/database (Database, DatabaseError, FromRow, Migration, sql)
 import std/database/sqlite
 
 type Note = { id: i64, text: String } deriving (Eq, Debug, FromRow)
@@ -5026,7 +5038,7 @@ pub type Isolation =
 /// `deriving (FromColumn(check))` for an opaque type around another.
 ///
 /// ```ml
-/// import std/database (DatabaseError, sql)
+/// import std/database (DatabaseError, FromColumn, ToSql, sql)
 /// import std/database/driver
 ///
 /// type Size = | Small | Large deriving (Eq, Debug, ToSql, FromColumn)
@@ -5169,7 +5181,7 @@ pub trait ToSql {
 /// the table got a new column. A field without its column is a mistake.
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError, sql)
+/// import std/database (Database, DatabaseError, FromRow, sql)
 ///
 /// type Shop = { id: i64, name: String, city: Option[String] } deriving (FromRow)
 ///
@@ -5213,7 +5225,7 @@ fn query_optional[T: FromRow](
 /// They are all as they were when the first one was read.
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError, sql)
+/// import std/database (Database, DatabaseError, FromRow, sql)
 ///
 /// type Sale = { item: String, cents: i64 } deriving (FromRow)
 ///
@@ -5252,7 +5264,7 @@ fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError]
 /// 10000`. For rows that can be there already, `Query.rows` stands in an `insert .. on conflict`.
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError)
+/// import std/database (Database, DatabaseError, ToRow)
 ///
 /// type Sale = { item: String, cents: i64 } deriving (ToRow)
 ///
@@ -5786,8 +5798,9 @@ if it needs one, and messages between programs. The modules below this one have 
 sets, sorted sets, streams, and locks.
 
 ```ml
-import std/time (Duration)
 import std/database/redis (Redis, RedisError)
+import std/encoding (Codec)
+import std/time (Duration)
 
 type Visitor = { name: String, visits: i64 } deriving (Debug, Codec)
 
@@ -6537,9 +6550,10 @@ and again until it is done.
 
 ```ml
 import std/async (Async)
-import std/time (Clock)
 import std/database/redis (Redis, RedisError)
 import std/database/redis/streams
+import std/encoding (Codec)
+import std/time (Clock)
 
 type Letter = { to: String, text: String } deriving (Codec)
 
@@ -6786,7 +6800,7 @@ What all formats share: the value into which each is read, the traits that a typ
 derives, and what is said of a mistake.
 
 ```ml
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/json
 import std/encoding/yaml
 
@@ -6880,6 +6894,7 @@ pub trait Codec = Encode + Decode
 /// program has a different one:
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/json
 ///
 /// type Payment =
@@ -6917,6 +6932,7 @@ pub trait Encode: Shaped {
 /// that reads what others send, who add fields when they like, says that it takes no notice of them:
 ///
 /// ```ml
+/// import std/encoding (Decode)
 /// import std/encoding/json
 ///
 /// type Release = { name: String } deriving (Decode(unknown: Ignored))
@@ -6949,7 +6965,7 @@ pub trait Shaped {
 /// program agree on quotes. It is read from quotes only, and a plain number is a mistake.
 ///
 /// ```ml
-/// import std/encoding (Quoted)
+/// import std/encoding (Codec, Quoted)
 /// import std/encoding/json
 ///
 /// type Post = { id: Quoted[i64], likes: i64 } deriving (Codec)
@@ -7294,6 +7310,7 @@ Comma-separated values (RFC 4180), as spreadsheets and databases write them.
 
 ```ml
 import std/core/decimal (Decimal)
+import std/encoding (Codec)
 import std/encoding/csv
 
 type Sale = { item: String, price: Decimal, note: Option[String] } deriving (Debug, Codec)
@@ -7331,6 +7348,7 @@ fn decode[T: Decode](
 /// one.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/csv
 /// import std/system/files
 ///
@@ -7358,7 +7376,7 @@ fn decode_stream[T: Decode, E](
 ///
 /// ```ml
 /// import std/core/stream (Stream)
-/// import std/encoding (DecodeError)
+/// import std/encoding (Codec, DecodeError)
 /// import std/encoding/csv
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
@@ -7489,6 +7507,7 @@ fn decode(text: local String) -> Option[Array[u8]]
 JSON (RFC 8259): the format of most services.
 
 ```ml
+import std/encoding (Codec)
 import std/encoding/json
 
 type Item = { name: String, price: f64 } deriving (Eq, Debug, Codec)
@@ -7555,6 +7574,7 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 /// memory.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/json
 /// import std/system/files
 ///
@@ -8126,6 +8146,7 @@ fn type_name(any: local Any) -> String
 TOML 1.0, for settings that people write.
 
 ```ml
+import std/encoding (Codec)
 import std/encoding/toml
 
 type Database = { url: String, connections: u32 } deriving (Debug, Codec)
@@ -8193,6 +8214,7 @@ fn encode[T: Encode](value: T) -> String does Fail[EncodeError]
 YAML 1.2, for files that people write and for those of other programs, such as Kubernetes and CI.
 
 ```ml
+import std/encoding (Codec)
 import std/encoding/yaml
 
 type Config = { name: String, port: u16, hosts: Array[String] } deriving (Debug, Codec)
@@ -8987,6 +9009,7 @@ fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E
 HTTP: services that answer requests, and requests to other services.
 
 ```ml
+import std/encoding (Codec)
 import std/net/http (Refusal, Request, Response, Route)
 import std/observe/log
 
@@ -10333,9 +10356,10 @@ fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)]
 Forms with files, as a page sends them (`multipart/form-data`).
 
 ```ml
-import std/system/files (FileError, Files)
+import std/encoding (Decode)
 import std/net/http (HttpStream, Refusal, Request, Response, Route)
 import std/net/http/upload
+import std/system/files (FileError, Files)
 import std/system/random (Random)
 
 type About = { title: String } deriving (Decode)
@@ -10446,7 +10470,7 @@ own pace.
 
 ```ml
 import std/async (Async)
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/net/kafka (Kafka, KafkaError)
 import std/observe/log
 
@@ -10615,6 +10639,7 @@ fn text(topic: String, value: local String) -> Message
 /// A message with a value as JSON. Without `with_key`, a later message can overtake it.
 ///
 /// ```ml
+/// import std/encoding (Encode)
 /// import std/net/kafka (Message)
 ///
 /// type Order = { id: i64, customer: String } deriving (Encode)
@@ -10673,7 +10698,7 @@ pub type Received = {
 /// ```ml
 /// import std/async (Async)
 /// import std/database (Database, DatabaseError, sql)
-/// import std/encoding (DecodeError)
+/// import std/encoding (Decode, DecodeError)
 /// import std/net/kafka (Kafka, KafkaError)
 ///
 /// type Order = { id: i64, sum: i64 } deriving (Decode)
@@ -10992,7 +11017,7 @@ fn content(received: local Received) -> Array[u8] does Fail[DecodeError]
 /// in: all in the value, or with its attributes in headers.
 ///
 /// ```ml
-/// import std/encoding (DecodeError)
+/// import std/encoding (Decode, DecodeError)
 /// import std/encoding/json
 /// import std/net/kafka (Received)
 ///
@@ -12145,10 +12170,13 @@ fn labels(metric: local Metric) -> Array[String]
 pub type MetricChange =
   /// The number is this much larger, or smaller if it is negative.
   | Added(f64)
+
   /// The number is this one now.
   | Set(f64)
+
   /// A histogram has one value more.
   | Observed(f64)
+
   /// The metric has these numbers now, each with the values of its labels, and no others. The labels of the change
   /// are empty.
   | Replaced(Array[(Array[String], f64)])
@@ -13988,6 +14016,7 @@ command that people type.
 
 ```ml
 import std/core/secret (Secret)
+import std/encoding (Decode)
 import std/system/env
 import std/system/files
 import std/system/settings (Settings)
@@ -14285,6 +14314,7 @@ UUIDs: 128 bits that name something, such as the row of a table, so that nobody 
 names are taken.
 
 ```ml
+import std/encoding (Decode, Encode)
 import std/encoding/json
 import std/system/uuid (Uuid)
 

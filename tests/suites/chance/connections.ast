@@ -2,6 +2,7 @@
 // each step gave.
 
 import std/async (Async)
+import std/encoding (Codec)
 import std/encoding/json
 import std/net/tcp (Connection, Tcp, TcpError)
 import std/observe/log

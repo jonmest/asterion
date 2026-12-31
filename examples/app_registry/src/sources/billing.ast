@@ -1,6 +1,6 @@
 /// The topic of the billing system. Whoever pays for a plan is to have its apps.
 
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 import std/time (Time)
 

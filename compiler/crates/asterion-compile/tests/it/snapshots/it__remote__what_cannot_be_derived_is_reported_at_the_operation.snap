@@ -3,17 +3,19 @@ source: crates/asterion-compile/tests/it/remote.rs
 expression: report(PROBLEMS)
 ---
 
+import std/encoding (Codec)
 type Note = { title: String } deriving (Codec)
 effect Notes { fn list() -> Array[Note] } deriving (Codex)
-=> 3:53 error[TYP-24] `Codex` cannot be derived for an effect; the one name that can be is `Remote`, which writes the calls of the effect between two programs
+=> 4:53 error[TYP-24] `Codex` cannot be derived for an effect; the one name that can be is `Remote`, which writes the calls of the effect between two programs
    at `Codex`
 
 effect Notes { fn list() -> i32 } deriving (Eq, Remote)
 => 1:45 error[TYP-24] `Eq` cannot be derived for an effect; the one name that can be is `Remote`, which writes the calls of the effect between two programs
    at `Eq`
 
+import std/encoding (Codec)
 type Note = { title: String } deriving (Codec, Remote)
-=> 1:48 error[TYP-24] `Remote` can be derived only for an effect, for which it writes the calls between two programs
+=> 2:48 error[TYP-24] `Remote` can be derived only for an effect, for which it writes the calls between two programs
    at `Remote`
 
 effect Notes[T] { fn list() -> Array[T] } deriving (Remote)
@@ -87,11 +89,12 @@ effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
    label at 1:6: write `deriving (Eq, Debug, Codec)` here
    at `Note`
 
+import std/encoding (Encode)
 type Note = { title: String } deriving (Encode)
 effect Notes { fn latest() -> Note } deriving (Remote)
-=> 2:31 error[PRG-20] `Note` cannot be sent in an answer of `Notes`: it does not implement `Decode`
+=> 3:31 error[PRG-20] `Note` cannot be sent in an answer of `Notes`: it does not implement `Decode`
    at `Note`
-   label at 1:6: write `deriving (Encode, Decode)` here
+   label at 2:6: write `deriving (Encode, Decode)` here
    at `Note`
 
 type Problem = | Missing

@@ -3,9 +3,9 @@
 import std/async (Async)
 import std/cloud/storage (About, Storage, StorageError, attachment)
 import std/core/stream (Stream)
-import std/database (Database, DatabaseError, sql)
+import std/database (Database, DatabaseError, FromRow, ToRow, sql)
 import std/database/sqlite
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/csv
 
 type Sale = { id: i64, item: String, price: i64 } deriving (Eq, FromRow, ToRow, Codec)

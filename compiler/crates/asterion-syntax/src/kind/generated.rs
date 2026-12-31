@@ -267,8 +267,6 @@ pub enum SyntaxKind {
     /// A node.
     HandleExpr,
     /// A node.
-    HoleExpr,
-    /// A node.
     IfExpr,
     /// A node.
     Impl,
@@ -529,7 +527,6 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::GenericParams, "code"),
     (SyntaxKind::Guard, "code"),
     (SyntaxKind::HandleExpr, "code"),
-    (SyntaxKind::HoleExpr, "code"),
     (SyntaxKind::IfExpr, "code"),
     (SyntaxKind::Impl, "code"),
     (SyntaxKind::Import, "code"),

@@ -1,6 +1,7 @@
 /// Notes in a database, and how they are found.
 
-import std/database (Database, DatabaseError, Migration, Query, sql)
+import std/database (Database, DatabaseError, FromRow, Migration, Query, sql)
+import std/encoding (Decode, Encode)
 import std/time (Clock, Time)
 
 /// A note.

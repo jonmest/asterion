@@ -1,6 +1,6 @@
 // URLs are read as browsers read them, and no text in them leads elsewhere.
 
-import std/encoding (DecodeError)
+import std/encoding (DecodeError, Encode)
 import std/encoding/json
 import std/net/urls (Url, UrlError)
 

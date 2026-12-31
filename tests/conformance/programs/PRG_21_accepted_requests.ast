@@ -2,6 +2,7 @@
 // are ignored, and unknown fields of a record if its type says so, a missing `Option` field is `None`,
 // and the order of fields and whitespace do not matter: [PRG-21], [TYP-39], [TYP-26], [TYP-103].
 
+import std/encoding (Codec)
 import std/net/http (Request, Response)
 import std/net/remote (Api)
 import std/net/remote/calling

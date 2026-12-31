@@ -94,7 +94,7 @@ fn d() -> i32 {
   count = 1
   get()
 }
-=> main:2 warning[PRG-77] `todo`: this still has to be written, and the program stops here
+=> main:2 warning[PRG-77] `todo`: this still has to be written and should be `X`, and the program stops here (`other` is `i32`) (`action` is `fn() -> T does Fail[X]`) (`times` is `i32`) (the code here can have the effects `Fail[X]`)
 => main:6 error[EFF-59] `tries += 1`: this closure changes `tries`, and `retry` takes only functions with no other effects than `Fail[String]` (write `fn retry[.., E](.., action: fn() -> T does (Fail[X], E), ..) -> T does Fail[X], E`)
 => main:11 error[EFF-59] `count += 1`: this closure changes `count`, and `sort_with` takes only functions without effects (`sort_with` cannot take such a closure; write a `for` loop instead)
 => main:17 error[EFF-59] `count += 1`: this closure changes `count`, and `step` takes only functions without effects (write `step` as a function outside of this one, `fn step[E](..)`, with `does E` at its parameter and at its end)

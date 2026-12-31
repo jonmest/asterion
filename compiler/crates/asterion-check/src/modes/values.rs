@@ -240,7 +240,6 @@ impl Values<'_> {
             | E::Operation { .. }
             | E::FunctionOf { .. }
             | E::Resume
-            | E::Hole(_)
             | E::Break
             | E::Continue => None,
             E::Text(_)

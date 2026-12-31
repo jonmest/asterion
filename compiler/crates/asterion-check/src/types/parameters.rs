@@ -142,10 +142,10 @@ pub(crate) fn origin(
 }
 
 impl Origin {
-    /// Whether a variable with this origin is `Never` if nothing decides its type: a hole, because
-    /// code never gets past it, and a type of an effect that is absent (EFF-09, TYP-41).
+    /// Whether a variable with this origin is `Never` if nothing decides its type: one that stands for
+    /// code that never ends, and a type of an effect that is absent (EFF-09, TYP-41).
     pub(crate) fn is_never_by_default(self) -> bool {
-        matches!(self, Self::Hole | Self::OfEffect { .. })
+        matches!(self, Self::Endless | Self::OfEffect { .. })
     }
 }
 

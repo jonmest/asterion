@@ -3246,7 +3246,7 @@ fn known_part(#0 folder: StorageFolder, #1 upload: CheckedUpload, #2 number: usi
   ok[UploadedPart, DecodeError](try #6 handler: Fail[DecodeError] decode[UploadedPart] by {impl Decode for UploadedPart}(unwrap_or[String, FileError](#5, "")) with #6)
 }
 fn finish(#0 folder: StorageFolder, #1 upload: CheckedUpload, #2 parts: Array[UploadedPart], #3 only: PutCondition) does (Files, Fail[FileError], Fail[StorageError], Async, Clock) {
-  let #5 there: Result[Found, StorageError] = run[Result[Found, StorageError], (Files, Fail[FileError])](#0.changing, fn() does (Files, Fail[FileError], Async) try #4 handler: Fail[StorageError] look(#0.path, #1.key) with #4)
+  let #5 there: Result[Found, StorageError] = try #4 handler: Fail[StorageError] run[Found, (Files, Fail[FileError], Fail[StorageError])](#0.changing, fn() does (Files, Fail[FileError], Fail[StorageError], Async) look(#0.path, #1.key)) with #4
   match impl Eq for Option[T].eq[String] by {impl Eq for String}(and_then[Found, String, ()](ok[Found, StorageError](#5), fn(#6 there: Found) #6.upload), Option[String].Some { _0: #1.id }) {
     true => return ()
     false => ()
@@ -7818,6 +7818,8 @@ fn remove[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
 }
 fn keys[K, V](#0 map: Map[K, V]) map_entries(#0).keys
 fn values[K, V](#0 map: Map[K, V]) map_entries(#0).values
+fn min[K: Ord, V: Ord](#0 map: Map[K, V]) impl Iter for Map[K,V].min[K, V, (K, V)] by {impl Ord for (A,B)[K, V] by {#0, #1}}(#0)
+fn max[K: Ord, V: Ord](#0 map: Map[K, V]) impl Iter for Map[K,V].max[K, V, (K, V)] by {impl Ord for (A,B)[K, V] by {#0, #1}}(#0)
 fn unsorted[K, V](#0 map: Map[K, V]) map_unsorted(#0)
 fn kept[K, V](#0 map: Map[K, V]) map_without(#0, 0usize)
 fn own_key[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
@@ -8791,6 +8793,8 @@ fn unsorted[T](#0 set: Set[T]) {
   let wrapped(#1 map: Map[T, Unit]) = #0
   unsorted[T, Unit](#1).keys
 }
+fn min[T: Ord](#0 set: Set[T]) impl Iter for Array[T].min[T, T] by {#0}(unsorted[T](#0))
+fn max[T: Ord](#0 set: Set[T]) impl Iter for Array[T].max[T, T] by {#0}(unsorted[T](#0))
 fn filter[T, E](#0 set: Set[T], #1 condition: fn(T) -> Bool does E) does E {
   let wrapped(#2 map: Map[T, Unit]) = #0
   Set[T](filter[T, Unit, E](#2, fn(#3 value: (T, Unit)) does E {
@@ -37715,31 +37719,37 @@ fn impl Debug for Heard[T].debug_parts[T: Debug](#0 self: Heard[T]) match #0 {
 }
 fn exchange[C: Encode + Call, T, X, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (CallNumber, Fail[Sent[C]], Fail[CallProblem]), fn() -> Result[T, X] does R) -> Result[T, X] does (CallNumber, Fail[Sent[C]], Fail[CallProblem]), #2 ask: fn() -> T does (R, Fail[X]), #3 message: fn(Result[T, Problem[X]]) -> Msg) {
   let #5 caught: fn() -> Result[T, X] does R = fn() does R try #4 handler: Fail[X] #2() with #4
-  let #9 found: Result[Result[Result[T, X], CallProblem], Sent[C]] = counting[Result[Result[Result[T, X], CallProblem], Sent[C]], ()](fn() does CallNumber try #6 handler: Fail[Sent[C]] try #7 handler: Fail[CallProblem] #1(fn(#8 call: C) does (CallNumber, Fail[Sent[C]], Fail[CallProblem]) perform Fail[Sent[C]].raise(Sent[C] { call: #8 }), #5) with #6, #7)
-  let #11 call: C = match #9 {
-    Err{_0: #10 sent: Sent[C]} => #10.call
+  let #10 found: Result[Result[Result[T, X], CallProblem], Sent[C]] = counting[Result[Result[Result[T, X], CallProblem], Sent[C]], ()](fn() does CallNumber try #6 handler: Fail[Sent[C]] {
+    let #9 run: Result[Result[T, X], CallProblem] = try #7 handler: Fail[CallProblem] #1(fn(#8 call: C) does (CallNumber, Fail[Sent[C]], Fail[CallProblem]) perform Fail[Sent[C]].raise(Sent[C] { call: #8 }), #5) with #6, #7
+    #9
+  })
+  let #12 call: C = match #10 {
+    Err{_0: #11 sent: Sent[C]} => #11.call
     Ok{_0: _} => panic("the body of `exchange` makes no call")
   }
-  let #22 answered: fn(Result[Response, HttpError]) -> Msg = fn(#12 response: Result[Response, HttpError]) {
-    let #15 said: Result[Answer, CallProblem] = match #12 {
-      Ok{_0: #13 response: Response} => read(#0, Result[Response, HttpError].Ok { _0: #13 })
-      Err{_0: #14 error: HttpError} => Result[Answer, CallProblem].Err { _0: lost_for[C] by {#0, #1}(#11, #14) }
+  let #24 answered: fn(Result[Response, HttpError]) -> Msg = fn(#13 response: Result[Response, HttpError]) {
+    let #16 said: Result[Answer, CallProblem] = match #13 {
+      Ok{_0: #14 response: Response} => read(#0, Result[Response, HttpError].Ok { _0: #14 })
+      Err{_0: #15 error: HttpError} => Result[Answer, CallProblem].Err { _0: lost_for[C] by {#0, #1}(#12, #15) }
     }
-    match #15 {
-      Err{_0: #16 problem: CallProblem} => #3(Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: #16 } })
-      Ok{_0: #17 answer: Answer} => {
-        let #21 replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = counting[Result[Result[Result[T, X], CallProblem], Sent[C]], ()](fn() does CallNumber try #18 handler: Fail[Sent[C]] try #19 handler: Fail[CallProblem] #1(fn(#20 value: C) does (CallNumber, Fail[Sent[C]], Fail[CallProblem]) {
-          match i32.greater(perform CallNumber.next(), 1i32) {
-            true => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "the body of `exchange` made a second call" })
-            false => ()
-          }
-          #17
-        }, #5) with #18, #19)
-        #3(flat[T, X, C](#21))
+    match #16 {
+      Err{_0: #17 problem: CallProblem} => #3(Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: #17 } })
+      Ok{_0: #18 answer: Answer} => {
+        let #23 replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = counting[Result[Result[Result[T, X], CallProblem], Sent[C]], ()](fn() does CallNumber try #19 handler: Fail[Sent[C]] {
+          let #22 run: Result[Result[T, X], CallProblem] = try #20 handler: Fail[CallProblem] #1(fn(#21 value: C) does (CallNumber, Fail[Sent[C]], Fail[CallProblem]) {
+            match i32.greater(perform CallNumber.next(), 1i32) {
+              true => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "the body of `exchange` made a second call" })
+              false => ()
+            }
+            #18
+          }, #5) with #19, #20
+          #22
+        })
+        #3(flat[T, X, C](#23))
       }
     }
   }
-  (request[C] by {#0, #1}(#0, "", #11), #22)
+  (request[C] by {#0, #1}(#0, "", #12), #24)
 }
 fn counting[T, E](#0 body: fn() -> T does (E, CallNumber)) does E {
   let mut #1 count: i32 = 0i32
@@ -37758,15 +37768,21 @@ fn flat[T, X, C](#0 replayed: Result[Result[Result[T, X], CallProblem], Sent[C]]
   Err{_0: _} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: CallProblem.Unreadable { _0: "the body of `exchange` made a second call" } } }
 }
 fn listen[C: Encode + Call, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[Sent[C]], Fail[CallProblem]), fn() -> Feed[T] does R) -> Feed[T] does (Fail[Sent[C]], Fail[CallProblem]), #2 ask: fn() -> Feed[T] does R, #3 message: fn(Heard[T]) -> Msg) {
-  let #7 found: Result[Result[Feed[T], CallProblem], Sent[C]] = try #4 handler: Fail[Sent[C]] try #5 handler: Fail[CallProblem] #1(fn(#6 call: C) does (Fail[Sent[C]], Fail[CallProblem]) perform Fail[Sent[C]].raise(Sent[C] { call: #6 }), #2) with #4, #5
-  let #9 call: C = match #7 {
-    Err{_0: #8 sent: Sent[C]} => #8.call
+  let #8 found: Result[Result[Feed[T], CallProblem], Sent[C]] = try #4 handler: Fail[Sent[C]] {
+    let #7 run: Result[Feed[T], CallProblem] = try #5 handler: Fail[CallProblem] #1(fn(#6 call: C) does (Fail[Sent[C]], Fail[CallProblem]) perform Fail[Sent[C]].raise(Sent[C] { call: #6 }), #2) with #4, #5
+    #7
+  }
+  let #10 call: C = match #8 {
+    Err{_0: #9 sent: Sent[C]} => #9.call
     Ok{_0: _} => panic("the body of `listen` makes no call")
   }
-  let #13 replayed: Result[Result[Feed[T], CallProblem], Sent[C]] = try #10 handler: Fail[Sent[C]] try #11 handler: Fail[CallProblem] #1(fn(#12 value: C) does (Fail[Sent[C]], Fail[CallProblem]) Answer.Values { _0: new[Value](from_items[Async](Array[Value].of())) }, #2) with #10, #11
-  let #16 reader: Option[fn(Value) -> Result[T, String]] = and_then[Feed[T], fn(Value) -> Result[T, String], ()](and_then[Result[Feed[T], CallProblem], Feed[T], ()](ok[Result[Feed[T], CallProblem], Sent[C]](#13), fn(#14 feed: Result[Feed[T], CallProblem]) ok[Feed[T], CallProblem](#14)), fn(#15 feed: Feed[T]) reader[T](#15))
-  let #18 decode: fn(Value) -> Result[T, String] = unwrap_or[fn(Value) -> Result[T, String]](#16, fn(#17 value: Value) Result[T, String].Err { _0: "the body of `listen` does not give the stream of its call" })
-  (request[C] by {#0, #1}(#0, "", #9), fn(#19 event: Event) #3(heard[T](#0, #18, #19)))
+  let #15 replayed: Result[Result[Feed[T], CallProblem], Sent[C]] = try #11 handler: Fail[Sent[C]] {
+    let #14 run: Result[Feed[T], CallProblem] = try #12 handler: Fail[CallProblem] #1(fn(#13 value: C) does (Fail[Sent[C]], Fail[CallProblem]) Answer.Values { _0: new[Value](from_items[Async](Array[Value].of())) }, #2) with #11, #12
+    #14
+  }
+  let #18 reader: Option[fn(Value) -> Result[T, String]] = and_then[Feed[T], fn(Value) -> Result[T, String], ()](and_then[Result[Feed[T], CallProblem], Feed[T], ()](ok[Result[Feed[T], CallProblem], Sent[C]](#15), fn(#16 feed: Result[Feed[T], CallProblem]) ok[Feed[T], CallProblem](#16)), fn(#17 feed: Feed[T]) reader[T](#17))
+  let #20 decode: fn(Value) -> Result[T, String] = unwrap_or[fn(Value) -> Result[T, String]](#18, fn(#19 value: Value) Result[T, String].Err { _0: "the body of `listen` does not give the stream of its call" })
+  (request[C] by {#0, #1}(#0, "", #10), fn(#21 event: Event) #3(heard[T](#0, #20, #21)))
 }
 fn heard[T](#0 api: Api, #1 decode: fn(Value) -> Result[T, String], #2 event: Event) match #2 {
   Answered{_0: #3 response: Response} => match match u16.equal(#3.status, 200u16) {
@@ -59871,6 +59887,88 @@ fn impl Iter for List[T].max[T, Self.Item: Ord](#0 self: List[T]) {
         }
       }
       _ => break loop0
+    }
+  }
+  #1
+}
+fn impl Iter for Map[K,V].min[K, V, Self.Item: Ord](#0 self: Map[K, V]) {
+  let mut #1 smallest: Option[(K, V)] = Option[(K, V)].None { }
+  {
+    let #2 items: Map[K, V] = #0
+    let mut #9 walk: Map[K, V] = map_walk(#2)
+    let mut #8 position: usize = 0usize
+    loop0 {
+      match usize.equal(#8, map_walk_count(#9)) {
+        true => {
+          match usize.equal(map_walk_left(#9), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #9 = map_walk_on(#9)
+          #8 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      let #5 item: (K, V) = (map_walk_key(#9, #8), map_walk_value(#9, #8))
+      #8 = wrapping_add_usize(#8, 1usize)
+      {
+        let #7 is_better: Bool = match #1 {
+          Some{_0: #6 found: (K, V)} => match compare[(K, V)] by {#0}(#5, #6) {
+            Less{} => true
+            _ => false
+          }
+          None{} => true
+        }
+        match #7 {
+          true => {
+            #1 = Option[(K, V)].Some { _0: #5 }
+            ()
+          }
+          false => ()
+        }
+      }
+    }
+  }
+  #1
+}
+fn impl Iter for Map[K,V].max[K, V, Self.Item: Ord](#0 self: Map[K, V]) {
+  let mut #1 largest: Option[(K, V)] = Option[(K, V)].None { }
+  {
+    let #2 items: Map[K, V] = #0
+    let mut #9 walk: Map[K, V] = map_walk(#2)
+    let mut #8 position: usize = 0usize
+    loop0 {
+      match usize.equal(#8, map_walk_count(#9)) {
+        true => {
+          match usize.equal(map_walk_left(#9), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #9 = map_walk_on(#9)
+          #8 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      let #5 item: (K, V) = (map_walk_key(#9, #8), map_walk_value(#9, #8))
+      #8 = wrapping_add_usize(#8, 1usize)
+      {
+        let #7 is_better: Bool = match #1 {
+          Some{_0: #6 found: (K, V)} => match compare[(K, V)] by {#0}(#5, #6) {
+            Greater{} => true
+            _ => false
+          }
+          None{} => true
+        }
+        match #7 {
+          true => {
+            #1 = Option[(K, V)].Some { _0: #5 }
+            ()
+          }
+          false => ()
+        }
+      }
     }
   }
   #1

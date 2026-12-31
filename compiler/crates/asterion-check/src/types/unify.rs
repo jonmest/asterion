@@ -44,8 +44,8 @@ pub(crate) enum Origin {
     Result,
     /// The elements of a list.
     Element,
-    /// A typed hole.
-    Hole,
+    /// What stands where only code that never ends gives a value.
+    Endless,
     /// The effects of a function or a closure.
     Effects,
     /// The type parameter `name` of `of`, where `of` is used.
@@ -147,7 +147,7 @@ impl Unifier {
         if let Ty::Variable(variable) = self.types.get(ty)
             && self.variables[*variable].kind == VariableKind::Any
         {
-            self.variables[*variable].origin = Origin::Hole;
+            self.variables[*variable].origin = Origin::Endless;
         }
     }
 

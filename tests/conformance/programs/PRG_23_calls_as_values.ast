@@ -2,6 +2,7 @@
 // function that makes a message of its response, from `calling.exchange`. A test compares the call
 // without sending it, and gives the function a response that it made itself.
 
+import std/encoding (Codec)
 import std/net/http (HttpError, Request, Response)
 import std/net/remote (Api, CallProblem, Problem)
 import std/net/remote/calling (Answer)

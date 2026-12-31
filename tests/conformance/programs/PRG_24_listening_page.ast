@@ -2,6 +2,7 @@
 // makes a message of what the page hears. `follow` reads the stream and gives what it hears.
 
 import std/async (Channel)
+import std/encoding (Codec)
 import std/net/http (Header, HttpError, Request, Response)
 import std/net/remote (Api, Feed)
 import std/net/remote/calling (Event, Heard)

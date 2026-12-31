@@ -22,7 +22,7 @@ import std/time (Duration, duration)
 /// ```ml
 /// import std/async (Async)
 /// import std/database (Database, DatabaseError, sql)
-/// import std/encoding (DecodeError)
+/// import std/encoding (Decode, DecodeError)
 /// import std/net/kafka (Kafka, KafkaError)
 ///
 /// type Order = { id: i64, sum: i64 } deriving (Decode)

@@ -1,6 +1,6 @@
 /// Sessions in a table of the database of the program.
 
-import std/database (Database, DatabaseError, Migration, sql)
+import std/database (Database, DatabaseError, FromRow, Migration, sql)
 import std/time (Time)
 import std/web/sessions/store (SessionError, SessionStore, StoredSession)
 

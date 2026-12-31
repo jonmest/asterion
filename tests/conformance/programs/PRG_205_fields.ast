@@ -1,5 +1,6 @@
 /// Fields and forms, and what a person does with them without a mouse.
 
+import std/encoding (Codec)
 import std/net/http
 import std/testing
 import std/web/page (

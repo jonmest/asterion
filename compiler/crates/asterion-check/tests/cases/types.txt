@@ -44,19 +44,19 @@ fn j() -> Unit { let g = fn(x) x.name; let _ = g }
 fn k() -> Unit { let g = fn(x) x.name(); let _ = g }
 fn l() -> Unit { let g = fn(x) (x.0, x); let _ = g }
 ----
-fn f(x: i32) -> String { let y = "a"; let x = x + 1; ?rest }
-fn g() -> Unit { let _ = ? }
-fn h() -> i32 { 1 + ?more }
+fn f(x: i32) -> String { let y = "a"; let x = x + 1; todo() }
+fn g() -> Unit { let _ = todo() }
+fn h() -> i32 { 1 + todo() }
 effect Ask { fn ask() -> i32 }
-fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { ?rest }
-fn handled() -> i32 { handle ?body { Ask.ask() => resume(1) } }
+fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { todo() }
+fn handled() -> i32 { handle todo() { Ask.ask() => resume(1) } }
 effect Log { fn write(x: i32) -> Unit }
-fn twice() -> i32 does Ask, Log { handle ?body { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
-fn open() -> i32 { let run = fn() handle ?body { Ask.ask() => resume(1) }; run() }
-fn deferred() -> Unit does Fail[String] { defer ?later; () }
-fn tried() -> Result[i32, String] { attempt { ?body } }
-fn in_closure() -> fn() -> i32 does Ask { fn() ?rest }
-fn unknown() -> i32 { let f = fn() ?rest; f() }
+fn twice() -> i32 does Ask, Log { handle todo() { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
+fn open() -> i32 { let run = fn() handle todo() { Ask.ask() => resume(1) }; run() }
+fn deferred() -> Unit does Fail[String] { defer todo(); () }
+fn tried() -> Result[i32, String] { attempt { todo() } }
+fn in_closure() -> fn() -> i32 does Ask { fn() todo() }
+fn unknown() -> i32 { let f = fn() todo(); f() }
 ----
 type Seq[T] = | Empty | Link(T, Seq[T])
 fn f[T](x: Seq[T]) -> Seq[T] { Link(x, Empty) }

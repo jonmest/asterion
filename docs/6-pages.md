@@ -338,6 +338,7 @@ fn checkbox(label: String, state: State[Bool], disabled: Bool = false) -> Unit d
 /// text. A value that is not in `all` is shown as well, until a person chooses another one.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/web/page (View, choice, state)
 ///
 /// type Stage = | Planned | Active deriving (Eq, Codec)
@@ -508,6 +509,7 @@ fn keyed[E](
 /// type into it, and `field` its value.
 ///
 /// ```ml
+/// import std/encoding (Codec, Decode, Encode)
 /// import std/web/page (Draft, View, draft, field, form, submit)
 ///
 /// pub opaque type Title = String deriving (Display, Encode, Decode(title))
@@ -582,6 +584,7 @@ fn load[T: Codec, R](
 /// loaded value has already is not applied twice, and one that comes before the value waits for it.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/net/remote (Api, Feed, Versioned)
 /// import std/web/page (View, changes, li, live, show, text, ul)
 ///
@@ -932,6 +935,7 @@ fn update[T](state: State[T], change: kept fn(T) -> T) -> Unit does Acting
 /// A part of a state as a state of its own, so that a field can change it:
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/web/page (View, checkbox, field, state)
 ///
 /// type Wishes = { drink: String, is_warm: Bool } deriving (Codec)
@@ -969,8 +973,9 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 /// it: then the page says why, beside the field that the service refused or below the form.
 ///
 /// ```ml
-/// import std/web/page (Draft, Run, View, ask, draft, field, form, submit)
+/// import std/encoding (Codec)
 /// import std/net/remote (Api)
+/// import std/web/page (Draft, Run, View, ask, draft, field, form, submit)
 ///
 /// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///

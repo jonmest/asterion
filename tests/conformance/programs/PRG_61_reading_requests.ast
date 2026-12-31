@@ -1,6 +1,7 @@
 // The query, the headers, a form, and JSON are read into records with `deriving (Decode)`, and what
 // does not fit is refused with every mistake.
 
+import std/encoding (Codec, Decode, Encode)
 import std/net/http (Refusal, Request, Route)
 
 type Kind = Tea | Coffee deriving (Eq, Debug, Codec)

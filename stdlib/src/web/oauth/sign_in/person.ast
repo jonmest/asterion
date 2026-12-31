@@ -1,7 +1,7 @@
 /// Who somebody is, by what a provider says.
 
 import std/core/secret (Secret)
-import std/encoding (Value)
+import std/encoding (Codec, Value)
 import std/encoding/json
 import std/time (Clock, Duration, Time, duration)
 import std/web/oauth/app (App)

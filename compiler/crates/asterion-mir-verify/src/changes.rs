@@ -136,30 +136,7 @@ impl Walker<'_, '_> {
 
 /// Remembers the base of a borrowed field, element, or copy that the counts kept borrowed.
 pub(crate) fn remember_base(walker: &mut Walker<'_, '_>, local: LocalId, value: &Value) {
-    let base = match value {
-        Value::Field(base, _) | Value::Element(base, _) | Value::Copy(base) => Some(*base),
-        Value::Number(_)
-        | Value::Static(_)
-        | Value::Global(_)
-        | Value::Arithmetic { .. }
-        | Value::Negate { .. }
-        | Value::Compare { .. }
-        | Value::Not(_)
-        | Value::Convert { .. }
-        | Value::Wrapping { .. }
-        | Value::Bits { .. }
-        | Value::Float { .. }
-        | Value::Call(..)
-        | Value::CallClosure(..)
-        | Value::Runtime(..)
-        | Value::New { .. }
-        | Value::Closure(..)
-        | Value::Array(_)
-        | Value::Tag(_)
-        | Value::Length(_)
-        | Value::Types(_)
-        | Value::Token(_) => None,
-    };
+    let base = ownership::read_from(value);
     // Without counts, it can still stand for an object, and needs what it was read from just as well.
     let is_object = if let Value::Copy(from) = value {
         walker.is_counted(*from)

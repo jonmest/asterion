@@ -1,6 +1,7 @@
 // A form with files is read in parts, with limits for each part, all of them, and their number, and
 // the client writes one.
 
+import std/encoding (Decode)
 import std/net/http (Refusal, Request)
 import std/net/http/upload (SavedForm)
 import std/system/files (FileError)

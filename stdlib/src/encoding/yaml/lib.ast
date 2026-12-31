@@ -1,6 +1,7 @@
 /// YAML 1.2, for files that people write and for those of other programs, such as Kubernetes and CI.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/yaml
 ///
 /// type Config = { name: String, port: u16, hosts: Array[String] } deriving (Debug, Codec)

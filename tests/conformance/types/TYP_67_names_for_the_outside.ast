@@ -1,4 +1,4 @@
-import std/encoding (Decode, DecodeError)
+import std/encoding (Codec, Decode, DecodeError, Encode)
 import std/encoding/csv
 import std/encoding/json
 import std/net/http (Request)

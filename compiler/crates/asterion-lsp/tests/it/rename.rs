@@ -468,14 +468,14 @@ fn rename_refuses_a_standard_library_name() {
 // [TYP-67]
 #[test]
 fn a_name_for_the_outside_stays_when_the_name_in_the_code_changes() {
-    let main = "pub type User = { as as \"as\": u8, user_id as \"userId\": u32 } deriving (Codec)\n\n\
+    let main = "import std/encoding (Codec)\npub type User = { as as \"as\": u8, user_id as \"userId\": u32 } deriving (Codec)\n\n\
                 pub fn read(user: User) -> u32 {\n  user.user_id\n}\n";
     let files = [("src/main.ast", main)];
     let messages = [
         memory::initialize(&[]),
         memory::open("src/main.ast", main),
-        rename_request(1, "src/main.ast", 3, 8, "number"),
-        rename_request(2, "src/main.ast", 0, 18, "kind"),
+        rename_request(1, "src/main.ast", 4, 8, "number"),
+        rename_request(2, "src/main.ast", 1, 18, "kind"),
     ];
     let answers = memory::session(&mut Memory::new(&files), &messages).0;
     let number = changed(&files, memory::answer(&answers, 1));

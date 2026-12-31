@@ -1,6 +1,7 @@
 // The caller reads the events of a stream, and refuses an event that is longer than 1 MiB.
 
 import std/async (Async)
+import std/encoding (Codec)
 import std/net/http (Http)
 import std/net/remote (Api, Feed)
 import std/net/remote/calling

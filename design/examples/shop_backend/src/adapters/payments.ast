@@ -1,7 +1,7 @@
 /// Records payments that arrive through Kafka.
 
 import std/async (Async)
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 import std/foreign (IO)
 import std/observe/log (Log)

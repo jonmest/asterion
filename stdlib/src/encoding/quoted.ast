@@ -12,7 +12,7 @@ import std/encoding/value (Decode, Encode, Shaped, Value, expected)
 /// program agree on quotes. It is read from quotes only, and a plain number is a mistake.
 ///
 /// ```ml
-/// import std/encoding (Quoted)
+/// import std/encoding (Codec, Quoted)
 /// import std/encoding/json
 ///
 /// type Post = { id: Quoted[i64], likes: i64 } deriving (Codec)

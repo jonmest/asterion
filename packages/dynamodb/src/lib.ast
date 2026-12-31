@@ -4,6 +4,7 @@
 ///
 /// ```ml
 /// import std/cloud/aws
+/// import std/encoding (Codec)
 ///
 /// import dynamodb (Dynamo, DynamoError, expr, key)
 ///

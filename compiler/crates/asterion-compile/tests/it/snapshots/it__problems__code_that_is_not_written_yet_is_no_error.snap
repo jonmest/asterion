@@ -2,4 +2,4 @@
 source: crates/asterion-compile/tests/it/problems.rs
 expression: "program::problems(&compilation).join(\"\\n\")"
 ---
-main.ast:27 warning[TYP-18] `?rest` still has to be written, and should be `i32`
+main.ast:27 warning[PRG-77] this still has to be written and should be `i32`, and the program stops here

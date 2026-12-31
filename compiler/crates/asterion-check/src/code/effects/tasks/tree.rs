@@ -195,7 +195,6 @@ pub(in crate::code) fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
         | E::Operation { .. }
         | E::FunctionOf { .. }
         | E::Resume
-        | E::Hole(_)
         // The place itself is a part of the assignment.
         | E::Current(_)
         | E::Break

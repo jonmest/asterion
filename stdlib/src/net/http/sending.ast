@@ -14,6 +14,7 @@ pub(pkg) type Tls = { certificate: String, key: String } deriving (Eq, Debug)
 
 /// Requests to other services. Its operations are for a handler, and can change: call
 /// `http.get(url)` and a `Client`, and answer them in a test with `http.answered`.
+/// handlers: Http
 /// also: HttpClient, Fetch, Requests
 pub(pkg) effect Http {
   /// Sends a request with its whole body, and waits for the status and the headers of the answer.
@@ -39,6 +40,7 @@ pub(pkg) effect Http {
 }
 
 /// For a handler of `Http`: a request with how it is sent.
+/// handlers: Http
 pub(pkg) opaque type HttpCall = {
   method: Method,
   url: String,

@@ -329,8 +329,7 @@ impl<'asked, 'analysis> Finder<'asked, 'analysis> {
             if let Some(parameter) = tokens::type_parameter(token) {
                 return Some(self.here(&parameter));
             }
-            let found = self.scope_place(token);
-            return found.or_else(|| self.trait_after_deriving(token, name));
+            return self.scope_place(token);
         };
         // Only a module can come before the name of a type.
         if position != 1 || before.kind() != SyntaxKind::LowerIdent {

@@ -10,13 +10,14 @@ use asterion_resolve::{
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, ClauseTypes, Unfinished, UnfinishedKind};
+use crate::checked::{Checked, ClauseTypes};
+use crate::code::calls::unfinished::Todo;
 use crate::code::closures::{Held, Later, Shares, Sharing};
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::operations::Within;
 use crate::code::effects::resume::Resume;
-use crate::code::effects::scopes::{Allowed, Limit, Need, Performed, Scope};
-use crate::code::literals::{Number, ZeroDivision};
+use crate::code::effects::scopes::{Limit, Need, Performed, Scope};
+use crate::code::literals::{Calculation, Number, ZeroDivision};
 use crate::code::methods::named_fields::WithoutRecord;
 use crate::code::operators::Demand;
 use crate::context::Context;
@@ -62,7 +63,7 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) resume: Resume,
     /// The variables that can be used right now.
     pub(crate) visible: Vec<LocalId>,
-    pub(crate) holes: Vec<Hole>,
+    pub(crate) todos: Vec<Todo>,
     /// What types have to support, which is checked once they are known.
     pub(crate) demands: Vec<Demand>,
     /// Associated types that depend on types that are still to be found out.
@@ -72,6 +73,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) numbers: Vec<Number>,
     /// The divisions by the number zero in the code, whose types may not be known yet.
     pub(crate) zero_divisions: Vec<ZeroDivision>,
+    /// The calculations with numbers of the code only.
+    pub(crate) calculations: Vec<Calculation>,
     pub(crate) choices: Vec<Choice>,
     /// The type parameters of the operations of clauses, which `signature` has after its own.
     pub(crate) clause_types: Vec<ClauseTypes>,
@@ -92,17 +95,6 @@ pub(crate) struct Checker<'program, 'body> {
     /// The variables that closures share, if the code has any (EFF-59).
     pub(crate) sharing: Option<Sharing<'body>>,
     pub(crate) shares: Shares,
-}
-
-/// `?name`
-pub(crate) struct Hole {
-    pub(crate) name: Option<Symbol>,
-    pub(crate) ty: TyId,
-    pub(crate) node: NodeId,
-    /// The variables that can be used there.
-    pub(crate) visible: Vec<LocalId>,
-    /// The effects that code there can have.
-    pub(crate) allowed: Allowed,
 }
 
 impl<'program> Checker<'program, '_> {
@@ -381,7 +373,7 @@ impl<'program> Checker<'program, '_> {
         self.check_demands();
         self.check_numbers();
         self.check_zero_divisions();
-        self.report_holes();
+        self.check_calculations();
         self.warn_about_stopping();
         self.warn_about_nested();
         self.check_evidence();
@@ -416,61 +408,6 @@ impl<'program> Checker<'program, '_> {
         }
         let error = error.unwrap_or_else(|| self.broken(first.node, "an unknown type is lost"));
         self.unifier.give_up(error);
-    }
-
-    /// Notes `?name`, whose type is what the code around it wants.
-    pub(crate) fn hole(&mut self, name: Option<Symbol>, node: NodeId, want: Option<Want>) -> TyId {
-        let ty = match want {
-            Some(want) => want.ty,
-            None => self.unifier.variable(VariableKind::Any, Origin::Hole, node),
-        };
-        let visible = self.visible.clone();
-        let allowed = self.allowed_here();
-        self.holes.push(Hole {
-            name,
-            ty,
-            node,
-            visible,
-            allowed,
-        });
-        ty
-    }
-
-    fn report_holes(&mut self) {
-        for hole in mem::take(&mut self.holes) {
-            let writer = self.writer();
-            let name = hole.name.map_or(String::new(), |name| self.text(name));
-            let ty = writer.text(hole.ty);
-            let message = if self.unifier.is(hole.ty, Primitive::Never) {
-                format!("`?{name}` still has to be written")
-            } else {
-                format!("`?{name}` still has to be written, and should be `{ty}`")
-            };
-            let mut report = Report::new(SpecRule::TYP_18, self.place(hole.node), message);
-            let mut names = Vec::new();
-            for local in hole.visible.iter().rev() {
-                let Some(name) = self.written_name(*local) else {
-                    continue;
-                };
-                let name = self.text(name);
-                // A later variable hides an earlier one of the same name.
-                if names.contains(&name) {
-                    continue;
-                }
-                if let Some(ty) = self.found.locals.get(local) {
-                    report = report.note(format!("`{name}` is `{}`", writer.text(*ty)));
-                }
-                names.push(name);
-            }
-            if let Some(effects) = self.allowed_text(&hole.allowed) {
-                report = report.note(effects);
-            }
-            self.diagnostics.warning(report);
-            self.found.unfinished.push(Unfinished {
-                kind: UnfinishedKind::Hole(hole.name),
-                node: hole.node,
-            });
-        }
     }
 }
 

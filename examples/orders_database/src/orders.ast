@@ -1,6 +1,7 @@
 /// Orders in the database. The functions perform `Database`, so a test can answer them.
 
-import std/database (Database, DatabaseError, FromRow, sql)
+import std/database (Database, DatabaseError, FromRow, ToRow, sql)
+import std/encoding (Codec)
 import std/time (Time)
 
 /// An item and how many of it.

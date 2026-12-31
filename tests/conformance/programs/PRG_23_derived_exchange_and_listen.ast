@@ -2,6 +2,7 @@
 // writes next to `fn api() -> Api`, are `calling.exchange` and `calling.listen` with the `api` of the
 // module and `Notes.through`, so that a page names only the operation and the message.
 
+import std/encoding (Codec)
 import std/net/http (Header, HttpError, Response)
 import std/net/remote (Api, Feed, Problem)
 import std/net/remote/calling (Heard)
