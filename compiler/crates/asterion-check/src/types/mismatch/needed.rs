@@ -430,19 +430,7 @@ impl Checker<'_, '_> {
             ),
             Because::Deferred => report.note("the code of a `defer` has no value"),
             Because::Loop | Because::For => report.note("the block of a loop has no value"),
-            Because::ClosureResult(ClosureForm::Fn) => {
-                report.note("this is the result of the closure")
-            }
-            Because::ClosureResult(ClosureForm::BlockAfterCall) => {
-                report.note("this is the value of the block after the call")
-            }
-            Because::ClosureResult(ClosureForm::With) => {
-                report.note("this is the value of the code after `with`")
-            }
-            Because::ClosureResult(ClosureForm::Gap) => report.note(
-                "`_` makes a function with the result of this call; to change that result, write a \
-                 closure, as in `fn(value) f(value, 1)?`",
-            ),
+            Because::ClosureResult(form) => report.note(result_of(form)),
             Because::Condition | Because::Logic => report.note(self.advice_for_condition(found)),
             Because::Argument { .. }
             | Because::ClosureParameter
@@ -459,6 +447,19 @@ impl Checker<'_, '_> {
             None => {
                 matches!(self.unifier.get(ty), Ty::Primitive(primitive) if primitive.is_number())
             }
+        }
+    }
+}
+
+/// What the result of a closure is, as a note.
+fn result_of(form: ClosureForm) -> &'static str {
+    match form {
+        ClosureForm::Fn => "this is the result of the closure",
+        ClosureForm::BlockAfterCall => "this is the value of the block after the call",
+        ClosureForm::With => "this is the value of the code after `with`",
+        ClosureForm::Gap => {
+            "`_` makes a function with the result of this call; to change that result, write a \
+             closure, as in `fn(value) f(value, 1)?`"
         }
     }
 }

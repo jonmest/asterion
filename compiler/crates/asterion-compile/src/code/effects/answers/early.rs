@@ -8,8 +8,8 @@ use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, Primitive};
 use asterion_span::NodeId;
 
-use crate::code::effects::answers::Types;
 use crate::code::effects::answers::ends::Inside;
+use crate::code::effects::answers::values::{Failing, Types};
 use crate::code::effects::failures::Parts;
 use crate::code::lowering::Lowering;
 
@@ -46,17 +46,18 @@ impl Lowering<'_, '_> {
         if let Some(failure) = failing {
             let error = self.error_ty(failure, node)?;
             whole = self.result_ty(whole, error, node)?;
-            self.answering.failing = Some((whole.clone(), failure));
+            self.answering.failing = Some(Failing {
+                ty: whole.clone(),
+                failure,
+            });
         }
         let given = Given {
             answer,
             whole,
             failing,
         };
-        if matches!(
-            self.code.checked.types.get(types.answer),
-            Ty::Primitive(Primitive::Never)
-        ) {
+        let returned = self.code.checked.types.get(types.answer);
+        if *returned == Ty::Primitive(Primitive::Never) {
             let code = self.code_of_clause(id, None)?;
             let value = self.called_at_once(code, given.whole, &row, node)?;
             return Ok(self.expressions[value].clone());
@@ -64,12 +65,11 @@ impl Lowering<'_, '_> {
         if !inside.code.iter().any(|id| self.is_stop(*id)) {
             let code = self.code_of_clause(id, None)?;
             let call = |this: &mut Self| this.called_at_once(code, given.answer, &row, node);
-            let value = match own {
-                Some(_) => self.caught(types, call)?,
-                None => {
-                    let value = call(self)?;
-                    self.succeeded(value, node)?
-                }
+            let value = if own.is_some() {
+                self.caught(types, call)?
+            } else {
+                let value = call(self)?;
+                self.succeeded(value, node)?
             };
             return Ok(Expr::Resume(value));
         }
@@ -211,7 +211,7 @@ impl Lowering<'_, '_> {
         let handlers = mem::take(&mut self.handlers);
         let found = match self.answering.failing.clone() {
             None => self.optional(value),
-            Some((ty, failure)) => self.kept_stop(value, ty, failure),
+            Some(failing) => self.kept_stop(value, failing),
         };
         self.handlers = handlers;
         found
@@ -221,8 +221,7 @@ impl Lowering<'_, '_> {
     fn kept_stop(
         &mut self,
         value: Option<ExprId>,
-        ty: asterion_core::Ty,
-        failure: TyId,
+        Failing { ty, failure }: Failing,
     ) -> Result<asterion_core::ExprId, ErrorReported> {
         let mut row = Vec::new();
         if let Some(value) = value {

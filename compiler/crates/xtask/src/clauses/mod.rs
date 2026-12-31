@@ -19,7 +19,7 @@ use asterion_syntax::ast::{self, AstNode, Expr, Statement};
 use asterion_syntax::{Answers, SyntaxKind, SyntaxNode};
 
 use crate::Result;
-use crate::clauses::pieces::{Piece, blocks, has_end, is_code, whole};
+use crate::clauses::pieces::Piece;
 use crate::files::{Repository, TextFile};
 
 /// Functions that never return, so that a clause that ends with one gives no value.
@@ -125,7 +125,7 @@ impl Changes {
 }
 
 pub(crate) fn run(repository: &Repository, folders: &[String], out: &mut impl Write) -> Result<()> {
-    let is_wanted = |name: &str| is_code(name) || has_end(name, "md");
+    let is_wanted = |name: &str| pieces::is_code(name) || pieces::has_end(name, "md");
     let mut texts = Vec::new();
     for folder in folders {
         texts.extend(repository.files_named(folder, &is_wanted)?);
@@ -133,17 +133,20 @@ pub(crate) fn run(repository: &Repository, folders: &[String], out: &mut impl Wr
     let mut operations = Operations::default();
     let library = repository.files("stdlib/src", "ast")?;
     for file in library.iter().chain(&texts) {
-        for piece in blocks(&file.path, &file.text).iter().chain(&whole(file)) {
+        for piece in pieces::blocks(&file.path, &file.text)
+            .iter()
+            .chain(&pieces::whole(file))
+        {
             operations.add(&file.path, &piece.parsed());
         }
     }
     for mut file in texts {
         let before = file.text.clone();
         // From the last one to the first, so that the places of the others stay.
-        for piece in blocks(&file.path, &file.text).into_iter().rev() {
+        for piece in pieces::blocks(&file.path, &file.text).into_iter().rev() {
             rewrite(&piece, &mut file, &operations, out)?;
         }
-        if let Some(piece) = whole(&file) {
+        if let Some(piece) = pieces::whole(&file) {
             rewrite(&piece, &mut file, &operations, out)?;
         }
         if file.text != before {

@@ -28,6 +28,15 @@ pub(crate) struct Answering {
     performed: Vec<Performed>,
 }
 
+/// How code fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// `Fail.raise(error)`
+    Raise,
+    /// `?`
+    Question,
+}
+
 /// What a `stop` in a clause gives.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Stop {
@@ -91,7 +100,7 @@ impl Checker<'_, '_> {
         };
         if clause.form == ClauseForm::Answers {
             let types = [answered.result, want.ty].into_iter();
-            self.found.answers.push(TypesAt {
+            self.found.handled.push(TypesAt {
                 id: clause.value,
                 types: types.chain(failure.map(|(effect, _)| effect)).collect(),
             });
@@ -156,7 +165,12 @@ impl Checker<'_, '_> {
     ) {
         let source = self.source(performed, effect);
         let operation = &answering.operation;
-        let is_raise = source.name.is_none() && source.call.is_some();
+        let way = if source.name.is_none() && source.call.is_some() {
+            Way::Raise
+        } else {
+            Way::Question
+        };
+        let is_raise = way == Way::Raise;
         let what = if is_raise { "`Fail.raise`" } else { "`?`" };
         let failure = self.writer().text(error);
         let (rule, message, advice) = match (answering.form, answering.own) {
@@ -169,7 +183,7 @@ impl Checker<'_, '_> {
                 (
                     SpecRule::EFF_14,
                     format!("{what} cannot be used in a clause with a `resume`"),
-                    format!("{first}{}", self.advice_to_stop(error, is_raise)),
+                    format!("{first}{}", self.advice_to_stop(error, way)),
                 )
             }
             (ClauseForm::Answers, Some((_, own))) => {
@@ -182,11 +196,11 @@ impl Checker<'_, '_> {
                 let message = format!(
                     "`{operation}` can only fail with `{own}`, so {what} cannot pass on a `{failure}`"
                 );
-                let advice = format!("{first}, or {}", self.advice_to_stop(error, is_raise));
+                let advice = format!("{first}, or {}", self.advice_to_stop(error, way));
                 (SpecRule::EFF_12, message, advice)
             }
             (ClauseForm::Answers, None) => {
-                let stop = self.advice_to_stop(error, is_raise);
+                let stop = self.advice_to_stop(error, way);
                 let advice = if is_raise {
                     stop
                 } else {
@@ -203,11 +217,11 @@ impl Checker<'_, '_> {
     }
 
     /// How to end the `handle`: with the failure, if the code around it can fail with that.
-    fn advice_to_stop(&mut self, error: TyId, is_raise: bool) -> String {
+    fn advice_to_stop(&mut self, error: TyId, way: Way) -> String {
         let goes_on = !self.scopes.is_empty() && matches!(self.way_out(error), WayOut::Open);
-        match (goes_on, is_raise) {
-            (true, true) => "end the `handle` with it: `stop Fail.raise(...)`".to_owned(),
-            (true, false) => {
+        match (goes_on, way) {
+            (true, Way::Raise) => "end the `handle` with it: `stop Fail.raise(...)`".to_owned(),
+            (true, Way::Question) => {
                 "end the `handle` with it: `Err(error) => stop Fail.raise(error)`".to_owned()
             }
             (false, _) => "write `stop ...` to end the `handle`".to_owned(),
@@ -225,7 +239,7 @@ impl Checker<'_, '_> {
         self.results.push(never);
         self.expr(clause.value, Some(want));
         self.results.pop();
-        self.found.answers.push(TypesAt {
+        self.found.handled.push(TypesAt {
             id: clause.value,
             types: Box::new([never.ty, want.ty]),
         });

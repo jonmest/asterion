@@ -216,7 +216,7 @@ test "taking the same lock again inside alone panics" {
 
 // panics: boom
 // |   effects/EFF_47_one_task_at_a_time.ast:229 in a function in test "a panic in alone is passed on"
-// |   effects/EFF_47_one_task_at_a_time.ast:225 in a function in test "a panic in alone is passed on"
+// |   effects/EFF_47_one_task_at_a_time.ast:226 in a function in test "a panic in alone is passed on"
 // |   effects/EFF_47_one_task_at_a_time.ast:225 in a function in test "a panic in alone is passed on"
 // |   effects/EFF_47_one_task_at_a_time.ast:223 in test "a panic in alone is passed on"
 test "a panic in alone is passed on" {

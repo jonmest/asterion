@@ -57,20 +57,8 @@ impl Walk<'_, '_> {
         {
             return self.handle(*value, clauses, on_return.as_ref());
         }
-        if let Expr::Return(value) = content {
-            let value = value.map(|value| self.expr(value)).unwrap_or_default();
-            if let (true, Some(asked)) = (self.is_answering, self.clause) {
-                self.meet_operation(asked, Way::Out, &value.whole());
-                self.facts.end();
-            } else {
-                self.leave(value);
-            }
-            return Taint::default();
-        }
-        if let Expr::Stop(value) = content {
-            let value = value.map(|value| self.expr(value)).unwrap_or_default();
-            self.stopped = mem::take(&mut self.stopped).with(&value);
-            self.facts.end();
+        if let Expr::Return(_) | Expr::Stop(_) = content {
+            self.left(content);
             return Taint::default();
         }
         if let Expr::Break = content
@@ -84,6 +72,23 @@ impl Walk<'_, '_> {
         }
         self.repeated(content);
         Taint::default()
+    }
+
+    /// `return value` and `stop value`.
+    fn left(&mut self, content: &Expr) {
+        let (Expr::Return(value) | Expr::Stop(value)) = content else {
+            return;
+        };
+        let value = value.map(|value| self.expr(value)).unwrap_or_default();
+        if let Expr::Stop(_) = content {
+            self.stopped = mem::take(&mut self.stopped).with(&value);
+            self.facts.end();
+        } else if let (true, Some(asked)) = (self.is_answering, self.clause) {
+            self.meet_operation(asked, Way::Out, &value.whole());
+            self.facts.end();
+        } else {
+            self.leave(value);
+        }
     }
 
     /// Loops.

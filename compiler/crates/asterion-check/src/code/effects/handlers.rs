@@ -313,17 +313,8 @@ impl<'program> Checker<'program, '_> {
         };
         let arguments = self.clause_arguments(handled.effect, operation, &arguments, clause.node);
         let types = self.operation_types(handled.effect, &operation.function, &arguments);
-        let (expected, found) = (types.parameters.len(), clause.parameters.len());
-        if expected != found {
-            let parameters = calls::count(expected, "parameter");
-            let mut names = operation.function.parameters.iter();
-            let names = names.by_ref().map(|parameter| self.text(parameter.name));
-            let names = names.collect::<Vec<_>>().join(", ");
-            let name = self.text(name);
-            let message = format!("`{name}` has {parameters}, but this clause has {found}");
-            let report = Report::new(SpecRule::EFF_11, self.place(clause.node), message);
-            let effect = self.text(handled.effect.name);
-            self.report(report.note(format!("write `{effect}.{name}({names}) => ...`")));
+        if types.parameters.len() != clause.parameters.len() {
+            self.report_parameters(handled.effect, operation, clause);
             return;
         }
         let is_never = self.unifier.is(types.result, Primitive::Never);
@@ -369,6 +360,20 @@ impl<'program> Checker<'program, '_> {
             checker.stops.pop();
         });
         self.check_escape(clause.node, before);
+    }
+
+    /// Reports a clause with too many or too few parameters.
+    fn report_parameters(&mut self, effect: ItemId, operation: &Operation, clause: &Clause) {
+        let (expected, found) = (operation.function.parameters.len(), clause.parameters.len());
+        let parameters = calls::count(expected, "parameter");
+        let names = operation.function.parameters.iter();
+        let names = names.map(|parameter| self.text(parameter.name));
+        let names = names.collect::<Vec<_>>().join(", ");
+        let name = self.text(operation.name);
+        let message = format!("`{name}` has {parameters}, but this clause has {found}");
+        let report = Report::new(SpecRule::EFF_11, self.place(clause.node), message);
+        let effect = self.text(effect.name);
+        self.report(report.note(format!("write `{effect}.{name}({names}) => ...`")));
     }
 
     fn find_operation(&mut self, effect: ItemId, clause: &Clause) -> Option<&'program Operation> {

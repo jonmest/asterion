@@ -1,4 +1,4 @@
-use super::{Operations, rewrite, whole};
+use super::{Operations, pieces, rewrite};
 use crate::files::TextFile;
 
 const EFFECT: &str = "effect Stock {
@@ -16,7 +16,7 @@ fn rewritten(clauses: &str) -> (String, String) {
         path: "a.ast".to_owned(),
         text: text(clauses),
     };
-    let piece = whole(&file).unwrap();
+    let piece = pieces::whole(&file).unwrap();
     let mut operations = Operations::default();
     operations.add("a.ast", &piece.parsed());
     let fail = "effect Fail[X] {\n  fn raise(error: X) -> Never\n}\n";

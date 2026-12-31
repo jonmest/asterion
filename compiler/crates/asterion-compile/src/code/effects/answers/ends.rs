@@ -3,7 +3,7 @@
 use asterion_check::{Ty, TyId};
 use asterion_resolve::{ExprId, Primitive, Statement};
 
-use crate::code::effects::answers::{End, Ending, Types};
+use crate::code::effects::answers::values::{End, Ending, Types};
 use crate::code::lowering::Lowering;
 
 /// Code in a clause.

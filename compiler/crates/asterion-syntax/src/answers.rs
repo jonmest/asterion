@@ -3,7 +3,7 @@
 use rowan::TextRange;
 
 use crate::ast::{self, AstNode};
-use crate::{SyntaxNode, descendant_tokens};
+use crate::{SyntaxNode, tree};
 
 /// What the `resume` of a clause gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,7 +144,7 @@ pub fn last_values(expr: &ast::Expr) -> Vec<ast::Expr> {
 /// Where the code of a node is, without spaces and comments around it.
 #[must_use]
 pub fn code_range(node: &SyntaxNode) -> Option<TextRange> {
-    let mut tokens = descendant_tokens(node).filter(|token| !token.kind().is_trivia());
+    let mut tokens = tree::descendant_tokens(node).filter(|token| !token.kind().is_trivia());
     let first = tokens.next()?;
     let last = tokens.last().unwrap_or_else(|| first.clone());
     Some(TextRange::new(

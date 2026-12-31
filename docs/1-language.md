@@ -1650,8 +1650,7 @@ fn answer(request: Request) -> Response does Notes {
 fn notes[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
     Notes.list(query) => titles.filter(fn(title) title.contains(query))
-    Notes.add(title) =>
-      if title.is_empty() { Err("a note needs a title") } else { Ok(()) }
+    Notes.add(title) => if title.is_empty() { Err("a note needs a title") } else { Ok(()) }
   }
 }
 

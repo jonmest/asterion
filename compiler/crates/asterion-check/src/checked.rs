@@ -37,6 +37,8 @@ pub struct Checked {
     /// arguments (EXP-61).
     pub closing: UnorderedMap<ExprId, ItemId>,
     /// For each `handle`, the effect of each clause, with its type arguments.
+    /// For the code of a clause that answers, they are those of the answer and of the `handle`, and the failure
+    /// of the operation if it can fail.
     pub handled: UnorderedMap<ExprId, Box<[TyId]>>,
     /// Functions whose effects contain a type parameter, where other effects are allowed as well:
     /// the type that is expected there.

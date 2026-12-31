@@ -125,7 +125,7 @@ pub(crate) struct Found {
     pub(crate) closing: UnorderedMap<ExprId, ItemId>,
     /// What the `for` goes through whose items are checked now (EXP-60).
     pub(crate) through: Option<Through>,
-    /// For each `handle`, the effect of each clause.
+    /// For each `handle`, the effect of each clause, and for the code of each, what `Checked` says.
     pub(crate) handled: Vec<TypesAt>,
     /// For each `handle`, the effects of the code that it handles (EFF-33).
     pub(crate) handlers: Vec<HandledCode>,
@@ -137,9 +137,6 @@ pub(crate) struct Found {
     pub(crate) missing: Vec<Missing>,
     /// The clauses whose failures go to whoever called their operations (EFF-12).
     pub(crate) answering: Vec<Answering>,
-    /// For the code of each clause that answers, the type of the answer, that of the `handle`, and the failure that
-    /// the operation can have.
-    pub(crate) answers: Vec<TypesAt>,
     /// The calls with a `?` after them (EFF-18).
     pub(crate) marked: UnorderedSet<ExprId>,
     /// Those of them, and others without a `Result`, whose failures go on.
@@ -403,7 +400,7 @@ impl Checker<'_, '_> {
             let ty = self.finish_type(*ty, &mut checked.types, done, node);
             checked.rounds.insert(*id, ty);
         }
-        for TypesAt { id, types } in found.handled.iter().chain(&found.answers) {
+        for TypesAt { id, types } in &found.handled {
             let node = self.node(*id);
             let mut types = types.clone();
             for ty in &mut types {

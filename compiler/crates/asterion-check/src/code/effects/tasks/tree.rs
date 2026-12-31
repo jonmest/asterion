@@ -182,6 +182,7 @@ impl<'body> Tree<'body> {
 }
 
 /// The expressions directly inside of `id`, in the order of the code.
+#[must_use]
 pub fn parts(body: &Body, id: ExprId) -> Vec<ExprId> {
     use Expr as E;
     let content = &body.expressions[id].content;

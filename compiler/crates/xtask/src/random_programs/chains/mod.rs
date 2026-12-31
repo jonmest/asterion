@@ -36,11 +36,7 @@ pub(crate) fn generate(seed: u64) -> String {
         let [a, b] = [array(&mut rng), array(&mut rng)];
         let clause = pick(
             &mut rng,
-            &[
-                "resume(n + 1)",
-                "resume(n)",
-                "if n == 3 { n } else { resume(n * 2) }",
-            ],
+            &["n + 1", "n", "if n == 3 { stop n } else { n * 2 }"],
         );
         write!(
             calls,
