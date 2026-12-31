@@ -115,6 +115,10 @@ mod tests {
     // [ARC-19]
     #[test]
     fn a_text_that_the_program_never_gets_is_freed() {
+        if cfg!(miri) {
+            // It gives other memory each time, and finds by itself what is not freed.
+            return;
+        }
         let held = HeldText::from("a text that nobody wants");
         let place = held.0;
         drop(held);
