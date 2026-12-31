@@ -11,7 +11,7 @@ use std::ptr;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, Once, PoisonError};
 
-use crate::dumps;
+use crate::{checks, dumps, upward};
 
 /// The step between small size classes, which is also the alignment of every block.
 const STEP: usize = 16;
@@ -39,6 +39,11 @@ const SLAB: usize = 256 * 1024;
 
 /// The bytes of the region: address space only, until blocks are used.
 const REGION: usize = 64 * 1024 * 1024 * 1024;
+
+/// What a program says that shall check its objects and gets no region.
+const REFUSED: &[u8] = b"error: `ASTERION_CHECK_OBJECTS` is set, but the system does not give this program 64 GiB of \
+    addresses, so it cannot check its own memory\n  note: run `ulimit -v unlimited` first; to limit how much memory it \
+    uses, write `systemd-run --user --scope -p MemoryMax=8G` before the command\n";
 
 /// How many slabs the region has.
 const SLABS: usize = REGION / SLAB;
@@ -141,6 +146,10 @@ fn reserve() -> usize {
         };
         // The region starts at the first slab boundary inside the mapping.
         let base = if mapped == libc::MAP_FAILED {
+            if checks::is_asked_for() {
+                // The program would run on `malloc` then, and nobody would know that its own allocator is not tested.
+                upward::end(REFUSED);
+            }
             1
         } else {
             dumps::leave_out(mapped.cast(), REGION + SLAB);
