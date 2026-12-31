@@ -3,6 +3,8 @@
 //! An executable is this program, followed by the image of the compiled program (see the crate
 //! `asterion-abi`). It finds the image in its own file, maps it, and runs it.
 
+#[cfg(test)]
+mod contracts;
 mod coverage;
 mod exports;
 mod freeing;
