@@ -456,6 +456,8 @@ programs/PRG_50_types_of_fields.ast
 programs/PRG_50_no_row_is_lost.ast
 programs/PRG_61_answers.ast
 programs/PRG_61_answers_of_one_function.ast
+programs/PRG_300_paths.ast
+expressions/EXP_68_texts_in_patterns.ast
 programs/PRG_74_messages.ast
 programs/PRG_101_html.ast
 programs/PRG_113_joining_paths.ast

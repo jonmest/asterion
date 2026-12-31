@@ -38,7 +38,7 @@ fn shelf[T](count: i32, body: fn() -> T does Http) -> (T, Array[String]) {
 
   let result = handle {
     with http.answered(fn(request) {
-      came = came.push("${request.method} ${request.path()}")
+      came = came.push("${request.method} ${request.raw_path()}")
       answer(request)
     })
     body()

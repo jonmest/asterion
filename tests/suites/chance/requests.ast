@@ -53,7 +53,7 @@ fn seen(request: Request) -> String {
     "connection",
     "transfer-encoding",
   ])
-  "${request.method} ${request.path()} [${shown}] ${request.body.len()} ${request.params.debug()} ${request.query("a").debug()} ${request.header("X-b").debug()}"
+  "${request.method} ${request.raw_path()} [${shown}] ${request.body.len()} ${request.params.debug()} ${request.query("a").debug()} ${request.header("X-b").debug()}"
 }
 
 fn answer(cases: Array[Case]) -> fn(Request) -> Response does Fail[Refusal] {
