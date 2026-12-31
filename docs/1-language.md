@@ -862,7 +862,7 @@ fn main() -> ExitCode {
 
 ```text
 error: there is no option `--sise`: did you mean `--size`?
-`shrink --help` shows what can be given
+`shrink --help` lists the options
 ```
 
 A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `command` says something about the options of one:

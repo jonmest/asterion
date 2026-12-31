@@ -215,7 +215,7 @@ fn a_build_refuses_what_is_still_being_worked_on() {
     }
     write("fn main() { print_line(1 + todo()) }\n");
     let built = outcome(&["build", path]);
-    let why = "it uses `todo` at src/main.ast:1. Take that out first";
+    let why = "it uses `todo` at src/main.ast:1. Replace that first";
     assert!(built.errors.contains(why), "{}", built.errors);
     assert_eq!(built.code, Some(1));
     // A test is no part of what is built.

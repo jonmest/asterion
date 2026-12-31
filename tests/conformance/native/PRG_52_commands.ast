@@ -66,7 +66,10 @@ test "what is wrong with a command" {
   assert(read(["lost"]) == wrong("there is no command `lost`: did you mean `list`?", "notes"))
   assert(read(["other"]) == wrong("there is no command `other`, only ${all}", "notes"))
   assert(read(["remote"]) == wrong("a command is missing: `push` or `pull`", "notes remote"))
-  assert(read(["clear", "x"]) == wrong("the argument `x` is one too many", "notes clear"))
+  assert(
+    read(["clear", "x"])
+      == wrong("the argument `x` is one too many for `notes clear`", "notes clear"),
+  )
   assert(read(["--limit", "3", "list"]) == wrong("there is no option `--limit`", "notes"))
 }
 

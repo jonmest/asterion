@@ -41,7 +41,7 @@ test "files are in the order of their numbers, and what is wrong with a name is 
   assert(found.map(fn(all) all.map(fn(one) one.name)) == Ok(["0001", "9-b", "10-c"]))
 
   let wrong = Migration.from_files([file("shops.sql")]).map(fn(_) ())
-  assert(problem(wrong, "shops").starts_with("has no number"))
+  assert(problem(wrong, "shops").starts_with("needs a number at its start"))
 
   let wrong = Migration.from_files([file("1-a.sql"), file("01-b.sql")]).map(fn(_) ())
   assert(problem(wrong, "01-b") == "has the same number as `1-a`")

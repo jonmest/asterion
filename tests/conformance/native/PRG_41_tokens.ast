@@ -170,7 +170,7 @@ test "a token comes back as it was made, with every kind of key" {
     let theirs = TokenKey.checking(key.public_key(), "board")
     assert(checked(text, theirs, 1500) == Ok(claims))
     let message = assert_panics { signed(claims, theirs) }
-    assert(message.contains("only checks"))
+    assert(message.contains("can only check tokens"))
   }
 }
 

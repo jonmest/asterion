@@ -31,9 +31,7 @@ pub(super) fn read(rest: &str) -> Result<Vec<Parameter>, Problem> {
     // that is read then can be a part of it, so no problem below may show it.
     let (places, asked) = rest.split_once('?').unwrap_or((rest, ""));
     if places.contains('@') || (parameters.is_empty() && asked.contains('@')) {
-        return Err(wrong(&format!(
-            "the address has more than one `@`: {ESCAPED}"
-        )));
+        return Err(wrong(&format!("the address has several `@`: {ESCAPED}")));
     }
     let (hosts, name) = places.split_once('/').unwrap_or((places, ""));
     add_hosts(&mut parameters, hosts)?;

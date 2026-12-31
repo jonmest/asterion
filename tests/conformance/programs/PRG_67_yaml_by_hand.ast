@@ -71,9 +71,12 @@ test "an apostrophe in a word does not hide a comment, and does not hide a name"
 }
 
 test "values in values have a limit" {
-  assert(failure("${"- ".repeat(5000)}x\n").contains("more than 128 deep"))
+  assert(
+    failure("${"- ".repeat(5000)}x\n")
+      .contains("more than 128 lists and maps are inside each other"),
+  )
   let nested = (0..300).to_array().map(fn(depth) "${" ".repeat(depth)}a:\n").join("")
-  assert(failure(nested).contains("more than 128 deep"))
+  assert(failure(nested).contains("more than 128 lists and maps are inside each other"))
   assert(!failure("${"- ".repeat(100)}x\n").contains("deep"))
 }
 

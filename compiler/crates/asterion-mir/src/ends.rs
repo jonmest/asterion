@@ -17,7 +17,7 @@ use crate::tree::{Block, FunctionId, LabelId, Program, Statement};
 use crate::values::Value;
 
 /// What a `match` panics with after its last arm. No program comes there, because Core has an arm for every value.
-pub const NO_ARM_FITS: &str = "no arm of a match fits";
+pub const NO_ARM_FITS: &str = "no arm of a `match` matches the value";
 
 /// The functions of a program that never return.
 #[derive(Debug, Clone, Default)]

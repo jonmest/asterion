@@ -83,8 +83,8 @@ fn a_certificate_is_checked_against_the_file_of_the_address() {
     assert_eq!(opened(&server, "127.0.0.1", &own), Ok(()));
     let other = format!("sslrootcert={}", file("client.pem"));
     let unknown = reason(opened(&server, "localhost", &other));
-    let expected = "the certificate of the server is signed by `Asterion test authority`, whom \
-                    this system does not know: `sslrootcert=<file>` in the address names a file";
+    let expected = "the certificate of the server is signed by `Asterion test authority`, which \
+                    this machine does not trust: write `sslrootcert=<file>` in the address";
     assert!(unknown.contains(expected), "{unknown}");
     let named = reason(opened(&server, "127.0.0.2", &root));
     assert!(named.contains("127.0.0.2"), "{named}");

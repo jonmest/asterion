@@ -270,7 +270,7 @@ fn a_changed_folder_of_the_same_commit_is_rejected_for_another_package() {
     let problem = world.problem();
     assert!(
         problem.starts_with("the files of `")
-            && problem.contains("` are not those that `asterion.lock` was written for"),
+            && problem.contains("were changed after they were downloaded"),
         "{problem}"
     );
 }

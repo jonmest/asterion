@@ -109,7 +109,7 @@ fn web_sockets_carry_messages_between_programs() {
         [
             "alive: true",
             "asleep: true",
-            "none: the web socket was not taken",
+            "none: the web socket was refused",
             "plain: 0 1 2 200000",
             "small: 0 1 2 0",
             "tls: 0 1 2 200000",

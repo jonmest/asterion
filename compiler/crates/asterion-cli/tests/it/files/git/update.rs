@@ -306,7 +306,7 @@ fn moving_back_to_new_foreign_code_is_not_accepted_silently() {
     );
     let stderr = String::from_utf8(update.stderr).unwrap();
     assert!(
-        stderr.starts_with("`json` moves back from 1.0.1 to 1.0.0"),
+        stderr.starts_with("`json` goes back from 1.0.1 to 1.0.0"),
         "{stderr}"
     );
     let accepted = world.asterion_with("update", &["--accept", "json"]);

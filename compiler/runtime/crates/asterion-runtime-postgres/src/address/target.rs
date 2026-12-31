@@ -379,6 +379,9 @@ mod tests {
             !message.contains("bar") && !message.contains("baz") && !message.contains("foo"),
             "{message}"
         );
-        assert!(message.contains("has quotes around it"), "{message}");
+        assert!(
+            message.contains("write a value with a space in quotes"),
+            "{message}"
+        );
     }
 }

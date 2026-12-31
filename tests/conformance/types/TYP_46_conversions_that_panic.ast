@@ -37,8 +37,8 @@ test "for any type of number" {
 fn port(number: i64) -> u16 { number.to_u16() }
 
 // panics: 70000 cannot be converted to `u16`, which goes from 0 to 65535
-// |   types/TYP_46_conversions_that_panic.ast:25 in TYP_46_conversions_that_panic.port
-// |   types/TYP_46_conversions_that_panic.ast:31 in test "the place of the call"
+// |   types/TYP_46_conversions_that_panic.ast:37 in TYP_46_conversions_that_panic.port
+// |   types/TYP_46_conversions_that_panic.ast:43 in test "the place of the call"
 test "the place of the call" {
   let _ = port(70000)
 }

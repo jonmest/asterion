@@ -242,7 +242,7 @@ test "values go only where their types fit" {
 
   assert(says(sql"create table loose (id bigint) strict").contains("unknown datatype"))
   assert(says(sql"create table copy as select 1 as a").contains("`insert into .. select ..`"))
-  assert(says(sql"begin").contains("`database.transaction`"))
+  assert(says(sql"begin").contains("write `database.transaction {"))
 }
 
 test "a table that is not strict is refused, whatever stands around the statement" {
@@ -310,7 +310,9 @@ test "what holds for one connection is no statement" {
       "detach other",
     ] {
       let done = database.execute(Query.from_text(text))
-      assert(done.map_err(fn(error) "${error}".contains("one connection")) == Err(true))
+      assert(
+        done.map_err(fn(error) "${error}".contains("only one of the connections")) == Err(true),
+      )
     }
 
     assert(database.query_one(sql"pragma foreign_keys")? == 1)

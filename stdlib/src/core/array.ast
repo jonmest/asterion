@@ -240,19 +240,14 @@ pub fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] {
 /// `slice`, for a caller that says where the call is.
 fn slice_at[T](place: local String, items: local Array[T], from: usize, to: usize) -> Array[T] {
   if from > to {
-    panic_at(
-      place,
-      "cannot slice from ${from} to ${to}: the start is larger than the end",
-    )
+    panic_at(place, "cannot slice from ${from} to ${to}, which is before it")
   }
-
   if to > items.len() {
     panic_at(
       place,
-      "cannot slice to ${to} in an array with ${counted(items.len())}",
+      "cannot slice to ${to}: the array has ${counted(items.len())}",
     )
   }
-
   array_slice(items, from, to)
 }
 

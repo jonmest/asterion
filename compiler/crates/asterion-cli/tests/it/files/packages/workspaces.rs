@@ -195,7 +195,7 @@ fn a_link_to_a_package_of_another_workspace_is_not_a_package_of_this_one() {
     assert_eq!(output.status.code(), Some(1));
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(
-        errors.contains("the package `link` is inside of another workspace, tools,"),
+        errors.contains("the package `link` is inside of another workspace, tools:"),
         "{errors}"
     );
     // A link that leads out is outside, whatever is there.

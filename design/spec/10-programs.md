@@ -1399,8 +1399,8 @@ import std/encoding (Codec)
   - **Not as on real servers:** Every topic is there, no server is ever away, no partition moves, and nothing is deleted.
 - **[PRG-130]** **What a program says about Kafka:** Servers, groups, and partitions change without the code of a program, so `client` writes entries into the log (`[PRG-232]`) whose message begins with `kafka: `, and which say what to do, if something can be done:
   ```text
-  WARNING kafka: a server is away server=10.0.0.7:9093 seconds=10 reason="nothing is listening there, so the connection was refused" next="it is tried again without an end"
-  WARNING kafka: a group has no position in a topic yet group=biling topic=orders messages=1204332 begins="with the oldest of them" next="if the group is not new, its name is wrong, or it did not read for so long that the servers forgot its position"
+  WARNING kafka: a server does not answer server=10.0.0.7:9093 seconds=10 reason="nothing is listening there, so the connection was refused" next="it is tried again until it answers"
+  WARNING kafka: a group has no position in a topic yet group=biling topic=orders messages=1204332 begins="with the oldest message" next="if the group is not new, its name is wrong, or it did not read for so long that the servers forgot its position"
   INFO kafka: this member reads partitions group=billing members=3 count=2 partitions=["orders/0","orders/3"] messages=18
   ```
   - **Connections:** no server answers for 2 seconds while the program connects; a server is away for 10 seconds, with the reason; it answers again.

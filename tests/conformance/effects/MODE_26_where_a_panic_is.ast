@@ -77,7 +77,7 @@ test "expect of a result" {
   assert(failed.expect("there must be a result") == 0)
 }
 
-// panics: cannot slice from 2 to 1: the start is larger than the end
+// panics: cannot slice from 2 to 1, which is before it
 // |   effects/MODE_26_where_a_panic_is.ast:83 in test "a slice that ends before it starts"
 test "a slice that ends before it starts" {
   assert([1, 2, 3].slice(2, 1).len() == 0)

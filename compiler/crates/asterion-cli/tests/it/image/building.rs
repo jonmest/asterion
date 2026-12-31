@@ -414,7 +414,7 @@ fn what_is_no_file_with_a_name_in_utf8_is_refused() {
     assert!(made.unwrap().success());
     let (is_built, printed) = build(&folder, &HERE, None);
     assert!(
-        !is_built && printed.contains("odd/pipe is no file"),
+        !is_built && printed.contains("odd/pipe is not a file"),
         "{printed}"
     );
 }

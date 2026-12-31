@@ -682,7 +682,7 @@ fn key() -> Key does Env, Fail[String] {
 }
 ```
 
-A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key has 32`. With [settings](1-language.md#settings), a field `key: Key` reads it, and neither a log nor `echo` shows it.
+A text that is not a key says why, as in `SHOP_KEY: a key needs 32 bytes, but this has 24`. With [settings](1-language.md#settings), a field `key: Key` reads it, and neither a log nor `echo` shows it.
 
 **To change the key**, put the new one in front of the old one, with a `,` between them: `SHOP_KEY="<new>,<old>"`. The first one seals, and each of them opens. When nothing is left that the old one sealed, take it away. No code changes.
 

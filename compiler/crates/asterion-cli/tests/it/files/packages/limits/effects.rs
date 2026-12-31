@@ -95,7 +95,7 @@ fn a_message_says_how_the_program_gets_to_an_effect_and_what_allows_it() {
          }
   | ^^^^^^
   |
-  = note: `titles.load` has `Files`, and `main` reaches it through \
+  = note: `titles.load` has `Files`, and `main` calls it through \
          `main.first`
   = note: if that is right, write `titles = { path = \"../titles\", allows = \
          [\"Random\", \"Files\"] }`
@@ -228,7 +228,7 @@ fn a_line_is_only_about_what_is_reached_through_its_package() {
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
         "the program uses Clock, Console\n\
-         one     has Clock\n          `Clock` is allowed: `main` reaches `one.now`\n\
+         one     has Clock\n          `Clock` is allowed: `main` calls `one.now`\n\
          clocks  has Clock, and comes with `one`, `other`\n\
          other   has no system effects\n"
     );
@@ -275,7 +275,7 @@ fn audit_says_what_is_allowed_without_need() {
         audit(&["--tests"]),
         "the program uses Console\n\
          titles  has Files, Random\n          \
-         `Random` is allowed: the test \"later\" in `main_test` reaches `titles.dice`\n          \
+         `Random` is allowed: the test \"later\" in `main_test` calls `titles.dice`\n          \
          `Files` is allowed but not needed: neither `main` nor a test uses it\n"
     );
 }

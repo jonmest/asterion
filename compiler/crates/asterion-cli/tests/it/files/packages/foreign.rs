@@ -109,7 +109,7 @@ fn a_line_allows_what_the_program_needs_and_no_more_than_the_package_has() {
   |
   = note: `ui.draw` \
          is foreign code, which can do anything, also what its type does not say, and `main` \
-         reaches it through `ui.show`
+         calls it through `ui.show`
   = note: if that is right, write `ui = { path = \"../ui\", \
          allows = [\"IO\"] }`
   = see: asterion doc PKG-11
@@ -123,7 +123,7 @@ fn a_line_allows_what_the_program_needs_and_no_more_than_the_package_has() {
     );
     assert_eq!(
         problem(&helpers::allowing(&plain, "ui", &["IO", "Files"])),
-        "error[PKG-11]: nothing public in `ui` has `Files`, so its line allows too much
+        "error[PKG-11]: `allows` lists `Files` for `ui`, but no public function of `ui` uses it
  --> \
          shop/asterion.toml:6:40
   |
@@ -222,7 +222,7 @@ fn audit_lists_what_each_dependency_can_do() {
          numbers  has Clock, Console\n\
          plain    has no system effects\n\
          ui       has IO, and `extern` declarations\n           \
-         `IO` is allowed: `main` reaches the foreign code `ui.draw` through `ui.show`\n"
+         `IO` is allowed: `main` calls the foreign code `ui.draw` through `ui.show`\n"
     );
 }
 

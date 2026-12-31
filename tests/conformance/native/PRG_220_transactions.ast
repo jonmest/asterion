@@ -96,7 +96,7 @@ test "a statement cannot end the transaction around it" {
       database.execute(wrong)?
     }
     match ended {
-      Err(Rejected { message, .. }) => assert(message.contains("`database.transaction`"))
+      Err(Rejected { message, .. }) => assert(message.contains("write `database.transaction {"))
       other => panic(other.debug())
     }
   }

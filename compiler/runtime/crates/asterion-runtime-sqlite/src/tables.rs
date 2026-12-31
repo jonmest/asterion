@@ -291,12 +291,12 @@ mod tests {
         for (text, end) in [
             (
                 "create table a (b int);\n",
-                "end the statement with `) strict`",
+                "write `) strict` at the end of the statement",
             ),
-            ("create table a (b int); -- done", "with `) strict`"),
+            ("create table a (b int); -- done", "write `) strict`"),
             (
                 "create table a (b int) without rowid -- it's one",
-                "with `) without rowid, strict`",
+                "write `) without rowid, strict`",
             ),
         ] {
             let said = format!("{:?}", not_strict("main.a", text));

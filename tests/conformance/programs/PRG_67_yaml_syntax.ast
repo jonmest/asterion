@@ -236,12 +236,12 @@ test "a name can be as long as it is, and a long one is written with a `?`" {
 }
 
 test "a tag is checked where it stands" {
-  let known = "only those of YAML itself are"
-  assert(told("a: !local 5") == "line 1, column 4: the tag `!local` is not known here: ${known}")
+  let known = "only those of YAML itself are, such as `!!str` and `!!int`"
+  assert(told("a: !local 5") == "line 1, column 4: the tag `!local` is not supported: ${known}")
 
   assert(
     told("%TAG !e! tag:e.com,2000:\n---\n- !e!x\n  a: 1\n")
-      == "line 3, column 3: the tag `!e!x` is not known here: ${known}",
+      == "line 3, column 3: the tag `!e!x` is not supported: ${known}",
   )
 
   assert(told("a: !<! b") == "line 1, column 4: the tag is not closed with `>`")

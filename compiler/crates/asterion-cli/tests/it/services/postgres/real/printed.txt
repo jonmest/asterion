@@ -13,7 +13,7 @@ BadValue("the value $1 is a `String`, but the database has the type `int4` there
 BadInput("the value $1 is a number that is too large or too small for `int2`")
 BadInput("the value $1 has a character with the number 0, which the text of Postgres cannot have")
 BadInput("value \"...\" is out of range for type smallint")
-BadValue("the statement has 0 places for values, and 1 were given; a `\${}` cannot stand inside of quotes")
+BadValue("the statement needs 0 values, but has 1; write a `\${}` without quotes around it")
 Rejected { code: "42601", message: "syntax error at or near \"nonsense\" at `nonsense 1`" }
 BadColumn { column: "name", problem: "`String` cannot be read from `int4`" }
 BadColumn { column: "name", problem: "it is null, and `String` cannot be null; write the type as an `Option`" }
