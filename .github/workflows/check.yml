@@ -13,7 +13,8 @@ env:
   CARGO_INCREMENTAL: 0
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # On `trunk` a run always comes to its end, and only the newest state waits: changes come faster than it takes.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/trunk' }}
 jobs:
   # The parts of `just check`, side by side, because one machine needs 26 minutes for all of it.
   check:
