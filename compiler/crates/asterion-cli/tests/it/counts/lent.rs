@@ -82,6 +82,12 @@ fn a_step_on_a_field_or_an_element_changes_nothing_that_somebody_else_has() {
     assert_eq!(written("steps.ast"), include_str!("lent/steps.txt"));
 }
 
+// [EXP-07], [ARC-19]
+#[test]
+fn a_match_after_the_change_reads_the_variable_beside_the_empty_place() {
+    assert_eq!(written("arms.ast"), include_str!("lent/arms.txt"));
+}
+
 /// The counts leave out one reference at a time that a value needs because a cell can change, or because what it is a
 /// part of goes away. The check has to refuse each of these programs without running it.
 // [ARC-19], [MODE-20]
