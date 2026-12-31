@@ -1,0 +1,74 @@
+//! Writing objects of 20 MiB in parts: whole or not at all. In memory and in a folder.
+
+import std/async (Async)
+import std/cloud/storage (About, Storage, StorageError)
+import std/system/files (FileError, Files)
+import std/time (Clock, duration)
+
+/// Runs `body` with each of the storages that need no server.
+fn with_each(
+  body: fn() -> Unit does (Storage, Files, Async, Clock, Fail[StorageError], Fail[FileError]),
+) -> Unit does Fail[StorageError], Fail[FileError] {
+  async.simulated {
+    with files.in_memory(contents: [])
+    with storage.in_memory
+    body()?
+  }?
+  async.simulated {
+    with files.in_memory(contents: [])
+    with storage.in_folder("photos")
+    body()?
+  }?
+}
+
+fn text() -> About { About.new("text/plain") }
+
+fn mebibyte() -> Array[u8] {
+  "0123456789abcdef".repeat(65536).to_bytes()
+}
+
+fn large() -> Unit does Storage, Async, Fail[StorageError] {
+  with out = storage.write("a", About.new("text/large"))?
+  for _ in 0..20 { out.write(mebibyte())? }
+  Async.sleep(duration"5s")
+}
+
+test "an object that is written in parts is there when all of it is" {
+  with_each {
+    storage.put("a", "old".to_bytes(), text())?
+    let (_, meanwhile) = async.both(fn() large()?, fn() {
+      Async.sleep(duration"2s")
+      storage.get("a")?.read_text()?
+    })?
+    assert(meanwhile == "old")
+    let info = storage.info("a")?
+    assert(info.size == 20971520 && info.about.content_type == "text/large")
+    // Only what was written at once has a digest that everybody knows.
+    assert(info.sha256 == None)
+  }?
+}
+
+test "nothing is left of one that failed or was stopped, and what was there stays" {
+  with_each {
+    storage.put("a", "old".to_bytes(), text())?
+
+    let failed: Result[Unit, StorageError] = attempt {
+      large()?
+      Fail.raise(StorageError.Other("not reached"))
+    }
+
+    assert(failed == Err(Other("not reached")))
+    storage.put("a", "old".to_bytes(), text())?
+
+    let failed: Result[Unit, StorageError] = attempt {
+      with out = storage.write("a", text())?
+      for _ in 0..20 { out.write(mebibyte())? }
+      Fail.raise(StorageError.Other("no more"))
+    }
+
+    assert(failed == Err(Other("no more")))
+    assert(async.timeout(duration"1s", fn() large()?)? == None)
+    assert(storage.get("a")?.read_text()? == "old")
+    assert(storage.page("")?.items.len() == 1)
+  }?
+}

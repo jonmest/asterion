@@ -166,13 +166,23 @@ fn native_modes_2_of_2_do_what_javascript_does() {
 }
 
 #[test]
-fn native_modules_1_of_2_do_what_javascript_does() {
-    same_as_javascript(&part("modules", 0, 2));
+fn native_modules_1_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 0, 4));
 }
 
 #[test]
-fn native_modules_2_of_2_do_what_javascript_does() {
-    same_as_javascript(&part("modules", 1, 2));
+fn native_modules_2_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 1, 4));
+}
+
+#[test]
+fn native_modules_3_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 2, 4));
+}
+
+#[test]
+fn native_modules_4_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 3, 4));
 }
 
 #[test]
@@ -181,103 +191,163 @@ fn native_opaque_types_do_what_javascript_does() {
 }
 
 #[test]
-fn native_programs_1_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 0, 20));
+fn native_programs_1_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 0, 32));
 }
 
 #[test]
-fn native_programs_2_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 1, 20));
+fn native_programs_2_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 1, 32));
 }
 
 #[test]
-fn native_programs_3_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 2, 20));
+fn native_programs_3_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 2, 32));
 }
 
 #[test]
-fn native_programs_4_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 3, 20));
+fn native_programs_4_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 3, 32));
 }
 
 #[test]
-fn native_programs_5_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 4, 20));
+fn native_programs_5_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 4, 32));
 }
 
 #[test]
-fn native_programs_6_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 5, 20));
+fn native_programs_6_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 5, 32));
 }
 
 #[test]
-fn native_programs_7_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 6, 20));
+fn native_programs_7_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 6, 32));
 }
 
 #[test]
-fn native_programs_8_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 7, 20));
+fn native_programs_8_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 7, 32));
 }
 
 #[test]
-fn native_programs_9_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 8, 20));
+fn native_programs_9_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 8, 32));
 }
 
 #[test]
-fn native_programs_10_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 9, 20));
+fn native_programs_10_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 9, 32));
 }
 
 #[test]
-fn native_programs_11_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 10, 20));
+fn native_programs_11_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 10, 32));
 }
 
 #[test]
-fn native_programs_12_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 11, 20));
+fn native_programs_12_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 11, 32));
 }
 
 #[test]
-fn native_programs_13_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 12, 20));
+fn native_programs_13_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 12, 32));
 }
 
 #[test]
-fn native_programs_14_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 13, 20));
+fn native_programs_14_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 13, 32));
 }
 
 #[test]
-fn native_programs_15_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 14, 20));
+fn native_programs_15_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 14, 32));
 }
 
 #[test]
-fn native_programs_16_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 15, 20));
+fn native_programs_16_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 15, 32));
 }
 
 #[test]
-fn native_programs_17_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 16, 20));
+fn native_programs_17_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 16, 32));
 }
 
 #[test]
-fn native_programs_18_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 17, 20));
+fn native_programs_18_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 17, 32));
 }
 
 #[test]
-fn native_programs_19_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 18, 20));
+fn native_programs_19_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 18, 32));
 }
 
 #[test]
-fn native_programs_20_of_20_do_what_javascript_does() {
-    same_as_javascript(&part("programs", 19, 20));
+fn native_programs_20_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 19, 32));
+}
+
+#[test]
+fn native_programs_21_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 20, 32));
+}
+
+#[test]
+fn native_programs_22_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 21, 32));
+}
+
+#[test]
+fn native_programs_23_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 22, 32));
+}
+
+#[test]
+fn native_programs_24_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 23, 32));
+}
+
+#[test]
+fn native_programs_25_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 24, 32));
+}
+
+#[test]
+fn native_programs_26_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 25, 32));
+}
+
+#[test]
+fn native_programs_27_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 26, 32));
+}
+
+#[test]
+fn native_programs_28_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 27, 32));
+}
+
+#[test]
+fn native_programs_29_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 28, 32));
+}
+
+#[test]
+fn native_programs_30_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 29, 32));
+}
+
+#[test]
+fn native_programs_31_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 30, 32));
+}
+
+#[test]
+fn native_programs_32_of_32_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 31, 32));
 }
 
 #[test]
