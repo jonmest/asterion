@@ -33,8 +33,8 @@ pub use tree::{
     PatternId, Program, Return, Start, Step, Stopped, Test, Variable, VariableId,
 };
 pub use ty::{
-    Associated, Choice, Declared, Definition, EffectDeclaration, FieldType, Fixed, Float,
-    FunctionType, Integer, Number, OperationType, Ty, TypeDeclaration, VariantType,
+    Associated, Choice, Closing, Declarations, Declared, Definition, EffectDeclaration, FieldType,
+    Fixed, Float, FunctionType, Integer, Number, OperationType, Ty, TypeDeclaration, VariantType,
 };
 pub use whole::{
     Beginning, CodeOf, Collection, ForLoop, FoundBy, HandlerOf, Known, LibraryCode, Links, OrderOf,

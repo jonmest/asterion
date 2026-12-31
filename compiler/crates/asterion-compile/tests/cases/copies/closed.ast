@@ -1,0 +1,89 @@
+import std/async (Task)
+import std/system/files (File)
+
+pub type Upload = { name: String, file: File }
+
+pub type Named[T] = { name: String, value: T }
+
+// The array is given away in each round. What is in it is closed as soon as nobody uses it.
+pub fn opened(all: Array[File]) -> Array[Array[File]] {
+  let mut versions: Array[Array[File]] = []
+  let mut open: Array[File] = []
+  for file in all {
+    open = open.push(file)
+    versions = versions.push(open)
+  }
+  versions
+}
+
+pub fn uploads(all: Array[Upload]) -> Array[Array[Upload]] {
+  let mut versions: Array[Array[Upload]] = []
+  let mut open: Array[Upload] = []
+  for upload in all {
+    open = open.push(upload)
+    versions = versions.push(open)
+  }
+  versions
+}
+
+pub fn tasks(all: Array[Task[i32]]) -> Array[Array[Task[i32]]] {
+  let mut versions: Array[Array[Task[i32]]] = []
+  let mut open: Array[Task[i32]] = []
+  for task in all {
+    open = open.concat([task])
+    versions = versions.push(open)
+  }
+  versions
+}
+
+pub fn functions(all: Array[fn() -> i32]) -> Array[Array[fn() -> i32]] {
+  let mut versions: Array[Array[fn() -> i32]] = []
+  let mut open: Array[fn() -> i32] = []
+  for function in all {
+    open = open.push(function)
+    versions = versions.push(open)
+  }
+  versions
+}
+
+pub fn named[T](all: Array[Named[T]]) -> Array[Array[Named[T]]] {
+  let mut versions: Array[Array[Named[T]]] = []
+  let mut open: Array[Named[T]] = []
+  for item in all {
+    open = open.push(item)
+    versions = versions.push(open)
+  }
+  versions
+}
+
+// Nothing in these is closed, or only who calls the function knows.
+pub fn generic[T](all: Array[T]) -> Array[Array[T]] {
+  let mut versions: Array[Array[T]] = []
+  let mut some: Array[T] = []
+  for item in all {
+    some = some.push(item)
+    versions = versions.push(some)
+  }
+  versions
+}
+
+pub fn texts(all: Array[Named[String]]) -> Array[Array[Named[String]]] {
+  let mut versions: Array[Array[Named[String]]] = []
+  let mut some: Array[Named[String]] = []
+  for item in all {
+    some = some.push(item)
+    versions = versions.push(some)
+  }
+  versions
+}
+
+// This one writes an element, so it copies whatever is in it.
+pub fn changed(all: Array[i32]) -> Array[Array[i32]] {
+  let mut versions: Array[Array[i32]] = []
+  let mut some = all
+  for (position, item) in all.enumerate() {
+    some[position] = item + 1
+    versions = versions.push(some)
+  }
+  versions
+}

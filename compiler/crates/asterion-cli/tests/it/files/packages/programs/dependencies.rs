@@ -118,8 +118,8 @@ fn a_dependency_has_to_be_a_package_with_that_name() {
             ("money/asterion.toml", &manifest("coins", &[])),
         ],
     );
-    let expected = "error[PKG-01]: the dependency `money` is the package `coins`. A dependency \
-                    has the name of its package\n --> shop/asterion.toml:";
+    let expected = "error[PKG-01]: the dependency `money` is called `coins` in its own \
+                    `asterion.toml`: write that name\n --> shop/asterion.toml:";
     assert!(renamed.starts_with(expected), "{renamed}");
 }
 
@@ -198,7 +198,7 @@ fn a_mistake_in_the_file_of_a_package_is_reported() {
     let expected =
         "error[PKG-01]: `money` is not a key of `[package]`\n --> shop/asterion.toml:4:1\n";
     assert!(below.starts_with(expected), "{below}");
-    let note = "  = note: a dependency belongs under `[dependencies]`\n";
+    let note = "  = note: write a dependency under `[dependencies]`\n";
     assert!(below.contains(note), "{below}");
 
     let version = "[package]\nname = \"shop\"\n[dependencies]\njson = \"1.8\"\n";

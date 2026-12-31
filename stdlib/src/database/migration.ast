@@ -42,7 +42,7 @@ pub fn from_files(
 
     let digits = name.chars().take_while(fn(character) character.is_digit())
     let Ok(number) = i64.parse(String.from_chars(digits)) else {
-      fail(name, "has no number at its start, as `0007-shops.sql` has one")
+      fail(name, "needs a number at its start, as in `0007-shops.sql`")
     }
 
     let Some(text) = String.from_bytes(bytes) else { fail(name, "is not text in UTF-8") }
@@ -59,7 +59,7 @@ pub fn from_files(
 
   for name in one_by_one {
     if !found.any(fn(one) one.1.name == name) {
-      fail(name, "is to run one by one, but no file has this name")
+      fail(name, "is in `one_by_one`, but there is no file with this name")
     }
   }
 

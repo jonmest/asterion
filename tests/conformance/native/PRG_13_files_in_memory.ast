@@ -69,7 +69,11 @@ test "a file is written, read by lines, and read in parts" {
   assert(file.read(5)?.is_empty())
   file.seek(1)?
   assert(file.read(2)? == "ne".to_bytes())
-  assert(shown(file.write_text("x")) == "cannot write `a.txt`: it was not opened for this")
+
+  assert(
+    shown(file.write_text("x"))
+      == "cannot write `a.txt`: it was opened with a mode that does not allow this",
+  )
 }
 
 test "an open file is still there after it was replaced and removed" {

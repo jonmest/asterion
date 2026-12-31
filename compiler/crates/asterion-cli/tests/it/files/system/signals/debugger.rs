@@ -284,7 +284,7 @@ fn gdb_debugs_a_test() {
     assert_in_order(
         &printed,
         &[
-            "The program panicked: an assertion does not hold\n",
+            "The program panicked: an assertion failed\n",
             "in test \"an order without lines costs nothing\" ()",
             "sum = 0.0\norder = Order { id: 1, lines: [], state: Open }\n",
             "0 of 1 tests passed\n",
@@ -513,7 +513,7 @@ fn without_a_debugger_the_command_says_what_is_needed() {
     let tools = only("debugger_none", &[]);
     let printed = debug(&tools, &[shop().to_str().unwrap()], &[]);
     assert!(
-        printed.contains("neither gdb nor lldb is installed"),
+        printed.contains("`asterion debug` needs gdb or lldb, and neither is installed"),
         "{printed}"
     );
 }

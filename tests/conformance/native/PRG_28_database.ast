@@ -111,15 +111,19 @@ test "a column that does not fit is a failure with its name and the types" {
   assert(problem([id, tags], [Integer(1), List([])]) == "note: the answer has no such column")
   assert(
     problem([id, id], [Integer(1), Integer(1)])
-      == "id: the answer has more than one; give them names with `as`",
+      == "id: the answer has more than one column with this name; give them different names with `as`",
   )
 
   assert(problem(["id"], [Text("1")]) == "id: `i64` cannot be read from `text`")
-  assert(problem([id], [Null]) == "id: it is null, and `i64` cannot be; an `Option` can")
+  assert(
+    problem([id], [Null])
+      == "id: it is null, and `i64` cannot be null; write the type as an `Option`",
+  )
+
   assert(problem([id], [Integer(0)]) == "id: the number of an order cannot be read from `int8`")
 
   let nulls = problem([id, note, tags], [Integer(1), Null, List([Null])])
-  assert(nulls == "tags: it is null, and `String` cannot be; an `Option` can")
+  assert(nulls == "tags: it is null, and `String` cannot be null; write the type as an `Option`")
 }
 
 test "a number is read from every type of whole number, if it fits" {
@@ -127,10 +131,10 @@ test "a number is read from every type of whole number, if it fits" {
   assert(small == Ok(1))
 
   let large: Result[i32, String] = read(Integer(3000000000))
-  assert(large == Err("3000000000 does not fit `i32`"))
+  assert(large == Err("3000000000 is too large or too small for `i32`"))
 
   let unsigned: Result[usize, String] = read(Integer(-1))
-  assert(unsigned == Err("-1 does not fit `usize`"))
+  assert(unsigned == Err("-1 is too large or too small for `usize`"))
 
   let price: Result[Decimal, String] = read(Decimal("12.50"))
   assert(price.debug() == "Ok(decimal\"12.5\")")

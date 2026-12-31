@@ -52,8 +52,8 @@ fn listed(folder: &Path) -> Vec<String> {
 }
 
 /// What a name of a package may be (PKG-02).
-const ALLOWED: &str = "a name starts with a small letter or `_`, goes on with letters, digits, \
-                       and `_`, and is not a keyword, `_`, or `std`";
+const ALLOWED: &str = "write a small letter or `_`, and after it only letters, digits, and `_`, \
+                       but not a word of the language, `_`, or `std`";
 
 // [PKG-20], [PKG-01], [MOD-20]
 #[test]

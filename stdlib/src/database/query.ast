@@ -348,7 +348,7 @@ fn ends_with_not_in(text: String) -> Bool {
 
 /// What `Query.list` without items is after `not in`. The runtime library says the same.
 fn not_in_nothing() -> String {
-  "`not in` without items finds nothing, because `null` stands for them: leave the condition out if there are none"
+  "`not in` with an empty array would find nothing: leave the condition out if the array is empty"
 }
 
 /// The text of a query for logs, with `$1` for its first value.

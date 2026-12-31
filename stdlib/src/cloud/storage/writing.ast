@@ -33,7 +33,7 @@ fn unclear(key: String, only: PutCondition, error: StorageError) -> StorageError
     ConnectionLost(_) | TimedOut(_) | Rejected {
       code: "InternalError" | "500" | "502" | "504",
       ..
-    } => Other("nobody knows whether `${key}` was written, because ${error}")
+    } => Other("it is not known whether `${key}` was written, because ${error}")
     _ => error
   }
 }
@@ -71,7 +71,7 @@ pub(pkg) fn write[T, E](
   ),
 ) -> T does Storage, Async, Fail[StorageError], E {
   if parallel == 0 {
-    panic("`storage.write` needs at least one part at once")
+    panic("`parallel` of `storage.write` has to be at least 1")
   }
 
   let object = sending.begin(checked_key(key)?, checked_about(about)?, size.unwrap_or(0))

@@ -89,8 +89,8 @@ impl Reading {
         self.places.clear();
         for (position, (field, ty)) in self.fields.iter().zip(types).enumerate() {
             self.columns.push(Column {
-                name: field.name.clone(),
-                kind: ty.name.clone(),
+                name: Arc::clone(&field.name),
+                kind: ty.name.clone().into(),
             });
             let is_text = self.texts.get(position).copied().unwrap_or(false);
             self.places.push(Place { ty, is_text });

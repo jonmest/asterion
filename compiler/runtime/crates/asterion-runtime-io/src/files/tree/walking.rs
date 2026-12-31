@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -13,7 +13,7 @@ use crate::files::facts::Kind;
 use crate::files::names;
 use crate::files::paths::{self, Entry, Place};
 use crate::files::problems::Failed;
-use crate::handles::{self, Handle, Table};
+use crate::handles::{self, Handle, HasHandle, Opened};
 use crate::reactor::{self, Work};
 use crate::results;
 
@@ -47,8 +47,11 @@ enum Ready {
     NotYet,
 }
 
-/// The walks that a program goes on with, by their number.
-static OPEN: Table<Walk> = Table::new();
+/// A walk that a program goes on with.
+impl HasHandle for Mutex<Walk> {
+    const HANDLE: Handle = Handle::Walk;
+    const FIELD: u32 = 1;
+}
 
 impl Walk {
     fn open(place: &Place, leave_out: Vec<String>, deepest: u64) -> Result<Walk, Failed> {
@@ -139,9 +142,7 @@ pub fn walk(path: u64, leave_out: u64, depth: u64) -> Pair {
     };
     let work = move |place: &Place| Walk::open(place, leave_out, deepest);
     paths::with_path("list", path, work, |walk| {
-        let number = handles::number(Handle::Walk);
-        OPEN.insert(number, walk);
-        let held = handles::held(Handle::Walk, number);
+        let Opened { number, held } = handles::opened(Arc::new(Mutex::new(walk)));
         results::ok_object(values::fields(0, &[number, held], 0b10))
     })
 }
@@ -157,7 +158,7 @@ pub(crate) fn text_array(array: u64) -> Vec<String> {
 /// The next entry of a walk: `None` at the end, and otherwise a `Result`.
 #[must_use]
 pub fn next_entry(walk: u64) -> Pair {
-    let Some(walk) = OPEN.get(objects::field(walk, 0)) else {
+    let Some(walk) = handles::find::<Mutex<Walk>>(walk) else {
         return Pair {
             value: text::none(),
             status: 0,
@@ -190,9 +191,9 @@ fn found_object(found: Result<Option<Entry>, Failed>) -> u64 {
     }
 }
 
-/// Ends the walk with a number, when the last reference to it went.
-pub fn unused(number: u64) {
-    OPEN.remove(number);
+/// Ends the walk of a `Held`, when the last reference to that went.
+pub fn unused(held: u64) {
+    drop(handles::take_back::<Mutex<Walk>>(held));
 }
 
 #[cfg(test)]

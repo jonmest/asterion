@@ -128,7 +128,8 @@ impl Keys {
         match made {
             Ok(acceptor) => kept.acceptor = acceptor,
             Err(problem) => {
-                let message = "the new keys of a server cannot be used, and it goes on with those that it has";
+                let message = "the new certificate of a server cannot be used, so it keeps the old \
+                               one";
                 let notice = Notice::error("", message).with("certificate", certificate.as_str());
                 self.notices.say(notice.with("reason", problem.message()));
             }

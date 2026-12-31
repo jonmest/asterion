@@ -42,13 +42,13 @@ pub(pkg) fn stream_answer[E](
   let is_right = fn(header: Header) is_name(header.name) && is_value(header.value)
 
   if !headers.all(is_right) || status < 200 || status > 599 {
-    panic("an answer cannot have such a status or such headers")
+    panic("this status or one of these headers is not allowed in an answer")
   }
 
   let (arrival, method) = match http_answering() {
     Some(Request { arrival: Some(arrival), method, .. }) => (arrival, method)
     _ if http_asked().is_none() => return collected(status, headers, body)
-    _ => return panic("the request of this task is answered already")
+    _ => return panic("this request was already answered")
   }
 
   let headers = with_missing(headers, added_headers(arrival))
@@ -121,7 +121,7 @@ pub(pkg) fn go_on[E](
   body: fn(Arrival, HttpOpen) -> Unit does (HttpStream, E),
 ) -> Response does HttpStream, Fail[Refusal], E {
   let Some(Request { arrival: Some(arrival), .. }) = http_answering() else {
-    return refuse(501, "the connection cannot go on in another protocol here")
+    return refuse(501, "the connection cannot change to another protocol here")
   }
   let answer = Response { status: 101, headers, body: [], url: "", cause: None }
   let Ok(out) = HttpStream.begin(arrival, 101, headers) else { return answer }

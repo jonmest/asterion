@@ -323,7 +323,10 @@ mod tests {
         let mut longer = ZSTD;
         longer[5] = 6;
         let error = refused(Encoding::Zstd, &longer);
-        assert_eq!(error, "the length at the start does not fit the bytes");
+        assert_eq!(
+            error,
+            "the length at the start is not the number of bytes that came"
+        );
     }
 
     // [PRG-16]

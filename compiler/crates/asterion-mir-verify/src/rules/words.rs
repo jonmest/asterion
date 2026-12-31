@@ -62,6 +62,11 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, unnamed: &Unnamed) {
         reporter,
         next: 0,
     };
+    if code.gives_too_many() {
+        check
+            .reporter
+            .about(None, None, What::Broken(Rule::FurtherMany));
+    }
     check.block(&code.body);
 }
 
@@ -200,7 +205,7 @@ impl<'program> Check<'_, 'program> {
         };
         Some(match bits.get(usize::try_from(bit).ok()?)? {
             TypeBit::Number => Class::Number,
-            TypeBit::Object => Class::Object,
+            TypeBit::Object | TypeBit::Closing => Class::Object,
             TypeBit::From { types, bit } => Class::Unknown {
                 types: *types,
                 bit: *bit,

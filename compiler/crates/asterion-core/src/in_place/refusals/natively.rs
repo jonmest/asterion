@@ -12,16 +12,21 @@
 
 use asterion_span::UnorderedMap;
 
+use crate::in_place::refusals::added::Added;
 use crate::in_place::refusals::found::Reason;
 use crate::in_place::tree::Reach;
 use crate::in_place::variables::Code;
 use crate::tree::{ExprId, VariableId};
+use crate::ty::Ty;
 
 /// What a change that JavaScript copies does in a native program.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Natively {
     /// It copies the array as well.
     Copies,
+    /// It adds elements of this type, and the new array shares all others with the old one. Only if something in them
+    /// can be closed as soon as nobody has it any more, it copies them (decision 0121).
+    Shares(Ty),
     /// It changes the array in place, if nobody else has it.
     InPlace,
 }
@@ -35,8 +40,8 @@ pub(super) enum Held {
     Longer,
 }
 
-/// What a change does.
-pub(super) fn of(held: Held, reason: Reason) -> Natively {
+/// What a change does. `added` says what the elements are if it only adds some.
+pub(super) fn of(held: Held, reason: Reason, added: Option<Added>) -> Natively {
     let copies = match reason {
         Reason::GivenAway(_)
         | Reason::PositionChanges(_)
@@ -52,16 +57,18 @@ pub(super) fn of(held: Held, reason: Reason) -> Natively {
         | Reason::CallsItself(_)
         | Reason::Other => held == Held::Longer,
     };
-    if copies {
-        Natively::Copies
-    } else {
-        Natively::InPlace
+    match added {
+        _ if !copies => Natively::InPlace,
+        Some(Added::Known(element)) => Natively::Shares(element),
+        // Nobody can say that it copies.
+        Some(Added::Unknown) => Natively::InPlace,
+        None => Natively::Copies,
     }
 }
 
 /// The variables of a body that a closure or a clause shares with the code around it. Each is looked at once.
 #[derive(Default)]
-pub(in crate::in_place) struct Shared(UnorderedMap<VariableId, bool>);
+pub(super) struct Shared(UnorderedMap<VariableId, bool>);
 
 impl Shared {
     /// What has the array of a variable during a change.
@@ -73,7 +80,7 @@ impl Shared {
         }
     }
 
-    pub(in crate::in_place) fn has(&mut self, code: &Code<'_>, variable: VariableId) -> bool {
+    fn has(&mut self, code: &Code<'_>, variable: VariableId) -> bool {
         if let Some(known) = self.0.get(&variable) {
             return *known;
         }

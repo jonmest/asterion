@@ -12,7 +12,7 @@ use crate::maps::hashed::tests::keys::{self, Keys};
 use crate::maps::hashed::tests::looks;
 use crate::{arrays, text};
 
-const COUNTS: [u64; 9] = [0, 1, 16, 17, 29, 30, 500, 5_000, 70_000];
+const COUNTS: [u64; 12] = [0, 1, 16, 17, 28, 29, 30, 56, 57, 500, 5_000, 70_000];
 
 // [TYP-91]
 #[test]

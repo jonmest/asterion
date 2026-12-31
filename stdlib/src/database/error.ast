@@ -70,18 +70,18 @@ impl Display for DatabaseError {
     match self {
       NotConnected(message) => "no connection to the database: ${message}"
       ConnectionLost(message) => "the connection to the database was lost: ${message}"
-      TimedOut(message) => "the time for the database ran out: ${message}"
-      Conflict(message) => "another transaction was in the way: ${message}"
+      TimedOut(message) => "the database took too long: ${message}"
+      Conflict(message) => "a conflict with another transaction: ${message}"
       Violated { message, .. } => message
       Rejected { code, message } => "${message} (${code})"
       BadValue(message) | BadInput(message) => message
       BadColumn { column, problem } => "the column `${column}`: ${problem}"
-      NoRow => "there is no row"
-      ManyRows => "there are several rows, and only one was expected"
+      NoRow => "the query found no row, but `database.query_one` needs one"
+      ManyRows => "the query found several rows, but `database.query_one` and `database.query_optional` allow only one"
 
       TooLarge {
         most_bytes,
-      } => "the rows take more than ${most_bytes / 1048576} MiB of memory: `limit` asks for fewer, and `database.query_stream` reads any number"
+      } => "the rows take more than ${most_bytes / 1048576} MiB of memory: write a `limit` into the query, or read them one after the other with `database.query_stream`"
 
       BadMigration { name, problem } => "the migration `${name}` ${problem}"
     }

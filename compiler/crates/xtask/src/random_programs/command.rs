@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::{chains, floats, flows, places, program, results, shared};
+use super::{chains, floats, flows, keys, places, program, results, shared};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -30,6 +30,8 @@ enum Kind {
     Results,
     /// Loops that hand their elements on in arrays.
     Chains,
+    /// Values that are sorted, and keys of maps.
+    Keys,
 }
 
 impl Options {
@@ -66,8 +68,9 @@ impl Options {
                         "places" => Kind::Places,
                         "floats" => Kind::Floats,
                         "results" => Kind::Results,
+                        "keys" => Kind::Keys,
                         _ => {
-                            let kinds = "`values`, `flows`, `shared`, `places`, `floats`, `chains`, or `results`";
+                            let kinds = "`values`, `flows`, `shared`, `places`, `floats`, `chains`, `results`, or `keys`";
                             return Err(format!("--kind is {kinds}").into());
                         }
                     };
@@ -110,6 +113,7 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
         Kind::Floats => floats::generate(seed),
         Kind::Results => results::generate(seed),
         Kind::Chains => chains::generate(seed),
+        Kind::Keys => keys::generate(seed),
     };
     files::write_file(&package.join("asterion.toml"), &manifest)?;
     files::write_file(&package.join("src/main.ast"), &program)?;

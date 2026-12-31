@@ -179,7 +179,7 @@ impl Display for OnlyBelow {
         } else {
             write!(f, "{}", self.path.display())?;
         }
-        f.write_str(" is no package, and is not inside of one. Below it are ")?;
+        f.write_str(" is not a package and not inside of one, but it contains the packages ")?;
         for (index, package) in self.packages.iter().take(SHOWN).enumerate() {
             let before = if index == 0 { "" } else { ", " };
             // With the `/`, it is a folder for each command. For `asterion update`, a name without one
@@ -189,7 +189,7 @@ impl Display for OnlyBelow {
         if self.packages.len() > SHOWN {
             f.write_str(", and more")?;
         }
-        f.write_str(": name one of them, or list them in a workspace (PKG-04)")
+        f.write_str(": write the folder of one of them, or list them in a workspace (PKG-04)")
     }
 }
 
@@ -206,8 +206,8 @@ impl Display for NotMain {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{} is a module of the package in {}, and a program starts in `src/main.ast`: name the \
-             folder instead",
+            "{} is only a module of the package in {}: write the folder instead, because a program \
+             starts in `src/main.ast`",
             self.file.display(),
             self.package.display()
         )

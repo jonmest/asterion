@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
+use asterion_abi::Native;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{bytes, text};
@@ -10,9 +10,6 @@ use ring::digest::{self, Context};
 use ring::hmac;
 
 use super::secrets::secret;
-
-/// The first word of a digest in parts, which no `Held` and no value of the tasks has.
-const DIGEST: u64 = 201;
 
 /// The digest with this name.
 fn plain(name: u64) -> &'static digest::Algorithm {
@@ -57,19 +54,8 @@ pub fn start(name: u64) -> u64 {
 
 /// The value of the program for a digest in parts.
 fn object(unfinished: Context) -> u64 {
-    let object = objects::allocate(40);
-    memory::write(object, COUNT, 1);
-    let shape = Shape {
-        kind: Kind::Native,
-        tag: 0,
-        fields: 2,
-    };
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, 0);
-    memory::write(object, objects::field_offset(0), DIGEST);
     let word = memory::arc_word(Arc::new(unfinished));
-    memory::write(object, objects::field_offset(1), word);
-    object
+    objects::native(Native::Digest, &[word])
 }
 
 /// The digest in parts that a value of the program holds.
@@ -94,7 +80,7 @@ pub fn end(digest: u64) -> u64 {
 /// Lets go of a digest whose last reference went. It is `false` for another value.
 #[must_use]
 pub fn freed(object: u64) -> bool {
-    if objects::field(object, 0) != DIGEST {
+    if objects::field(object, 0) != Native::Digest.code() {
         return false;
     }
     drop(memory::arc_take::<Context>(objects::field(object, 1)));

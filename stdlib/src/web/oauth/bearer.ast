@@ -119,7 +119,7 @@ pub fn needs(scope: String) -> Unit does Bearer, Fail[Refusal] {
   if !Bearer.access().scopes.contains(scope) {
     let challenge = "Bearer error=\"insufficient_scope\", scope=\"${scope}\""
     Fail.raise(
-      http.refusal(403, "the token is not good for `${scope}`")
+      http.refusal(403, "the token does not have the scope `${scope}`")
         .with_header("www-authenticate", challenge),
     )
   }

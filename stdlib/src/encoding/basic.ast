@@ -47,7 +47,7 @@ fn not_whole(value: local Value) -> Never does Fail[DecodeError] {
 }
 
 fn does_not_fit(name: local String) -> Never does Fail[DecodeError] {
-  Fail.raise(problem("the number does not fit `${name}`"))
+  Fail.raise(problem("the number is too large or too small for `${name}`"))
 }
 
 impl Shaped for i8 {

@@ -133,7 +133,7 @@ impl Display for FileError {
       NotFound => "it does not exist"
       NoFolder => "the folder for it does not exist"
       NotAllowed => "there is no permission"
-      WrongMode => "it was not opened for this"
+      WrongMode => "it was opened with a mode that does not allow this"
       IsFolder => "it is a folder"
       NotFolder => "it is not a folder"
       Exists => "it exists already"

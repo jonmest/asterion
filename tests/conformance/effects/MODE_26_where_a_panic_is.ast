@@ -48,7 +48,7 @@ test "a remainder with zero" {
   assert(remainder(1, 0) == 0)
 }
 
-// panics: the result does not fit `i8`
+// panics: the result is too large or too small for `i8`, which goes from -128 to 127
 // |   effects/MODE_26_where_a_panic_is.ast:18
 // |   effects/MODE_26_where_a_panic_is.ast:17 in MODE_26_where_a_panic_is.add
 // |   effects/MODE_26_where_a_panic_is.ast:56 in test "a sum that is too large"
@@ -56,7 +56,7 @@ test "a sum that is too large" {
   assert(add(100, 100) == 0)
 }
 
-// panics: the result does not fit `i8`
+// panics: the result is too large or too small for `i8`, which goes from -128 to 127
 // |   effects/MODE_26_where_a_panic_is.ast:21 in MODE_26_where_a_panic_is.negate
 // |   effects/MODE_26_where_a_panic_is.ast:63 in test "a negation that is too large"
 test "a negation that is too large" {
@@ -77,7 +77,7 @@ test "expect of a result" {
   assert(failed.expect("there must be a result") == 0)
 }
 
-// panics: slice start 2 is larger than end 1
+// panics: cannot slice from 2 to 1, which is before it
 // |   effects/MODE_26_where_a_panic_is.ast:83 in test "a slice that ends before it starts"
 test "a slice that ends before it starts" {
   assert([1, 2, 3].slice(2, 1).len() == 0)

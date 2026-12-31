@@ -123,7 +123,9 @@ fn whole(cell: local ColumnCell, wanted: local String) -> i64 does Fail[Database
       }
       match i64.parse(digits) {
         Ok(number) => number
-        Err(_) => wrong(cell, "${digits} does not fit `${wanted}`")
+        Err(_) if digits.contains(".") =>
+          wrong(cell, "${digits} is not a whole number, so it is no `${wanted}`")
+        Err(_) => wrong(cell, "${digits} is too large or too small for `${wanted}`")
       }
     }
 
@@ -140,7 +142,7 @@ fn fitting[T](
   let number = whole(cell, wanted)?
   match convert(number) {
     Some(fits) => fits
-    None => wrong(cell, "${number} does not fit `${wanted}`")
+    None => wrong(cell, "${number} is too large or too small for `${wanted}`")
   }
 }
 

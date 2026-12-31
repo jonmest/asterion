@@ -52,7 +52,7 @@ impl Display for TcpError {
     match self.problem {
       BadAddress => "`${address}` is not a valid address"
       InUse => "`${address}` is already in use"
-      Refused => "`${address}` refused the connection"
+      Refused => "nothing is listening at `${address}`, so the connection was refused"
       NotAllowed => "`${address}` cannot be used here"
       TimedOut => "`${address}` did not answer in time"
       Closed => "`${address}` is closed"

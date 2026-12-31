@@ -52,7 +52,7 @@ test "equal parts" {
 
   for count in [0i64, -1] {
     let message = assert_panics { let _ = duration"1s".divided_by(count) }
-    assert(message == "a length of time has no ${count} parts")
+    assert(message == "a length of time cannot be divided by ${count}")
   }
 }
 
@@ -65,7 +65,7 @@ test "what does not fit is `None`, or a panic" {
     duration"1s".try_times(9223372036854).is_some() && longest().try_times(1) == Some(longest()),
   )
 
-  let negative = "a length of time cannot be negative, as -1 is: `time.minus(duration)` goes back"
+  let negative = "a length of time cannot be negative, and this is -1: to go back in time, write `time.minus(duration)`"
   let units = [
     Duration.micros,
     Duration.millis,

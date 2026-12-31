@@ -81,7 +81,9 @@ fn made(
             let key = PrivateKeyDer::from_pem_file(key).map_err(|_| unread("sslkey", key))?;
             let made = builder.with_client_auth_cert(certificates, key);
             made.map_err(|error| {
-                Problem::BadValue(format!("`sslcert` and `sslkey` do not fit: {error}"))
+                Problem::BadValue(format!(
+                    "the key in `sslkey` is not the one for the certificate in `sslcert`: {error}"
+                ))
             })?
         }
     };
@@ -220,8 +222,9 @@ fn refused(error: &Error, certificate: &CertificateDer<'_>, name: &ServerName<'_
     ) {
         let signer = certificate::signer(certificate).map(|signer| format!("`{signer}`"));
         return format!(
-            "the certificate of the server is signed by {}, whom this system does not know: \
-             `sslrootcert=<file>` in the address names a file with the certificate of who signed it",
+            "the certificate of the server is signed by {}, which this machine does not trust: \
+             write `sslrootcert=<file>` in the address, with the file of the certificate that \
+             signed it",
             signer.as_deref().unwrap_or("somebody without a name")
         );
     }

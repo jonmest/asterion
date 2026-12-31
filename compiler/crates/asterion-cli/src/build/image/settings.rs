@@ -163,7 +163,7 @@ mod tests {
     fn a_wrong_value_is_named() {
         for (line, message) in [
             ("port = [80]", "`port` is not a key of `[image]`"),
-            ("name = 1", "`name` needs text, which stands in quotes"),
+            ("name = 1", "`name` needs a text in quotes"),
             ("files = [\"../a\"]", "`files` of `[image]` needs"),
             ("files = [\"/etc/passwd\"]", "`files` of `[image]` needs"),
             ("files = [\"\"]", "`files` of `[image]` needs"),

@@ -127,7 +127,7 @@ fn a_port_that_is_taken_or_a_workspace_is_refused() {
     let errors = String::from_utf8(output.stderr).unwrap();
     assert_eq!(
         errors,
-        format!("the port {port} is taken: choose another one\n")
+        format!("another program uses the port {port}: choose another one with `--port`\n")
     );
 
     let workspace = helpers::package("dev_workspace");

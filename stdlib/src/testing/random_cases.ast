@@ -36,7 +36,7 @@ pub(pkg) fn random_cases[W: Display, X: Display, Y: Display, Z: Display, E](
   body: fn() -> Unit does (Choices, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Unit does Test, E {
   if count == 0 {
-    panic("`random_cases` with 0 cases finds nothing out")
+    panic("the number of cases of `random_cases` has to be at least 1")
   }
 
   let block = fn() one_case.failure_of(body)

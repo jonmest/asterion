@@ -4,6 +4,7 @@ mod base;
 mod case;
 mod chars;
 mod coded;
+mod held;
 mod json;
 mod make;
 mod numbers;
@@ -23,6 +24,7 @@ pub use coded::{
     from_base64, from_hex, from_percent, from_percent_exactly, in_base, to_base64, to_hex, to_html,
     to_percent,
 };
+pub use held::HeldText;
 pub use json::{escape_json, json_escaped, json_text};
 pub use make::{none, some_object};
 pub use numbers::{char_is_letter, is_decimal_number, is_whole_number};

@@ -308,7 +308,8 @@ pub fn objects_left() -> Option<String> {
 }
 
 /// The number of objects made, when objects are counted with `ASTERION_CHECK_OBJECTS=1` and none
-/// are alive: the line that the check writes at the end of a program that let go of every object.
+/// are alive: what the check writes at the end of a program that let go of every object. A second line has the blocks
+/// that the runtime library took for itself.
 #[must_use]
 pub fn objects_made() -> Option<String> {
     let value = env::var_os("ASTERION_CHECK_OBJECTS");
@@ -320,7 +321,10 @@ pub fn objects_made() -> Option<String> {
         return None;
     }
     let bytes = objects::bytes_made();
-    Some(format!("objects made: {made}, with {bytes} bytes"))
+    let (blocks, of_blocks) = objects::blocks_made();
+    Some(format!(
+        "objects made: {made}, with {bytes} bytes\nblocks made: {blocks}, with {of_blocks} bytes"
+    ))
 }
 
 /// Adds a line to the file that `ASTERION_COUNT_TEXTS` names, with how many texts of this process had at most 7 bytes, 8

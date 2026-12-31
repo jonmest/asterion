@@ -2,6 +2,7 @@
 
 use std::env;
 use std::ffi::CStr;
+use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering};
 
 use crate::reuse;
@@ -15,6 +16,29 @@ static MADE: AtomicI64 = AtomicI64::new(0);
 
 /// How many bytes the objects have that were made, while objects are checked.
 static BYTES: AtomicU64 = AtomicU64::new(0);
+
+/// How many blocks of memory the code of the runtime library took for itself, and how many bytes it asked for, while
+/// objects are checked. Nearly every copy that it makes ends in such a block or in an object.
+static BLOCKS: AtomicU64 = AtomicU64::new(0);
+static BLOCK_BYTES: AtomicU64 = AtomicU64::new(0);
+
+/// The number of blocks that the runtime library took for itself, and their bytes, while objects are checked.
+#[must_use]
+pub fn blocks_made() -> (u64, u64) {
+    let of = |count: &AtomicU64| count.load(Ordering::Relaxed);
+    (of(&BLOCKS), of(&BLOCK_BYTES))
+}
+
+/// Counts a block for the runtime library itself, while objects are checked. It does not read the variable: that takes
+/// memory, and this is called for all memory. So it counts from the first object on.
+pub(crate) fn count_block(bytes: usize) {
+    /// The smallest code of `CHECKING` that counts, and the largest.
+    const COUNTS: RangeInclusive<u8> = 2..=3;
+    if COUNTS.contains(&CHECKING.load(Ordering::Relaxed)) {
+        BLOCKS.fetch_add(1, Ordering::Relaxed);
+        BLOCK_BYTES.fetch_add(u64::try_from(bytes).unwrap_or(u64::MAX), Ordering::Relaxed);
+    }
+}
 
 /// How many texts were freed while objects are checked, by their length: those with at most as many bytes as
 /// [`TEXT_LENGTHS`] says, each counted once, and then the longer ones.

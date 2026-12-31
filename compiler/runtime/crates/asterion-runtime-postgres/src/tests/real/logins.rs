@@ -138,7 +138,7 @@ fn the_server_shows_the_name_of_the_program() {
     };
     let name = "select current_setting('application_name')";
     let own = ask(&open(&address, 1, 5000), name).unwrap();
-    assert!(own[0][0] != Value::Text(String::new()));
+    assert!(own[0][0] != Value::Text("".into()));
     let named = super::database::with(&address, "application_name=shop");
     let found = ask(&open(&named, 1, 5000), name).unwrap();
     assert_eq!(found, [[Value::Text("shop".into())]]);

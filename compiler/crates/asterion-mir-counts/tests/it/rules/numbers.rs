@@ -267,8 +267,10 @@ fn a_generic_function_gets_what_the_word_about_its_types_says() {
         mir::program(functions)
     };
     accepted(&calling(TypeBit::Object, 0));
+    accepted(&calling(TypeBit::Closing, 0));
     accepted(&calling(TypeBit::Number, 1));
     refused(&calling(TypeBit::Object, 1), "local l1", NUMBER);
+    refused(&calling(TypeBit::Closing, 1), "local l1", NUMBER);
 }
 
 // [ARC-19]

@@ -83,7 +83,7 @@ test "every mistake in a query is told, with the text that is wrong" {
 }
 
 test "a name that comes twice is a mistake where one value is asked for" {
-  let twice = "it is there 2 times, and can be there once"
+  let twice = "it is there 2 times, but only once is allowed"
   assert(search("/?text=a&text=b&page=1&page=1&tags=x&tags=y&more=1&more=2") == Err((
     400,
     [
@@ -206,6 +206,6 @@ test "the answer names the mistakes for a program" {
 
   assert(
     answer.read_text()?
-      == "{\"title\":\"Unprocessable Content\",\"status\":422,\"detail\":\"the body does not fit\",\"mistakes\":[{\"at\":[\"customer\"],\"problem\":\"the field is missing\"}]}",
+      == "{\"title\":\"Unprocessable Content\",\"status\":422,\"detail\":\"the body of `POST /` cannot be read from JSON\",\"mistakes\":[{\"at\":[\"customer\"],\"problem\":\"the field is missing\"}]}",
   )
 }

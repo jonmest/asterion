@@ -59,12 +59,12 @@ impl Display for KafkaError {
   fn display(self) -> String {
     match self {
       NotConnected(message) => "no connection to Kafka: ${message}"
-      TimedOut(message) => "the time to wait for Kafka ran out: ${message}"
+      TimedOut(message) => "Kafka took too long: ${message}"
       NoTopic(topic) => "there is no topic `${topic}`"
 
       TooLarge { topic, bytes } => {
         let why = if bytes + around_message > largest {
-          "no message with more than ${largest} bytes is sent, whatever the topic takes"
+          "a message can have at most ${largest} bytes"
         } else if bytes < batch {
           "messages go there in batches of up to ${batch} bytes, and its setting `max.message.bytes` has to be larger"
         } else {

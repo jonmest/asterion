@@ -318,7 +318,7 @@ impl Member {
         let count = self.count_in_work();
         if count > 0 {
             let message =
-                "kafka: messages are still in work, and the program stops when they have ended";
+                "kafka: some messages are still being handled, and the program stops after them";
             let notice = Notice::info("stopping", message).with("group", self.group());
             let notice = notice.with("messages", count);
             self.shared

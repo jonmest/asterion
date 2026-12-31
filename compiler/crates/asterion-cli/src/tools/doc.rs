@@ -85,7 +85,8 @@ pub(crate) fn run(
         write!(out, "{}", terminal::modules(&modules))?;
         writeln!(
             err,
-            "\n`asterion doc std/time` shows a module, and `asterion doc read a file` finds what does that"
+            "\n`asterion doc std/time` shows a module, and `asterion doc read a file` finds what \
+             reads a file"
         )?;
         return Ok(ExitCode::SUCCESS);
     }

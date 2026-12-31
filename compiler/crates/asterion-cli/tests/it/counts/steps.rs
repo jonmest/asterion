@@ -5,7 +5,7 @@ use crate::counts::waste;
 
 const TYPES: &str = "type State = { items: Array[usize], count: usize, name: String }
 type Outer = { state: State, other: usize }
-type Maps = { counts: Map[usize, usize], count: usize }
+type Maps = { counts: Map[usize, usize], groups: Map[usize, Array[usize]], count: usize }
 type At = { x: usize }
 fn row() -> State { State { items: [], count: 0, name: \"a\" } }";
 
@@ -53,9 +53,11 @@ fn a_step_on_a_field_makes_no_new_record() {
     let outer = "outer = Outer { state: row(), other: 1 }";
     let inside = "outer.state.items = outer.state.items.push(n)";
     assert_step("inside", outer, inside, 0, ELEMENT);
-    let maps = "maps = Maps { counts: Map.new(), count: 0 }";
+    let maps = "maps = Maps { counts: Map.new(), groups: Map.new(), count: 0 }";
     let update = "maps.counts = maps.counts.update(n % 9, fn(old) old.unwrap_or(0) + 1)";
     assert_step("update", maps, update, 0, 0);
+    let groups = "maps.groups = maps.groups.update(n % 2, fn(old) old.unwrap_or([]).push(n))";
+    assert_step("groups", maps, groups, 0, ELEMENT);
 }
 
 // [EXP-07]

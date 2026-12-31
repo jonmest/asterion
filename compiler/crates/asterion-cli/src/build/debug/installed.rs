@@ -46,18 +46,18 @@ impl fmt::Display for Missing {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Missing::Both => formatter.write_str(
-                "a debugger is needed, and neither gdb nor lldb is installed: on most systems, \
-                 the packages have these names",
+                "`asterion debug` needs gdb or lldb, and neither is installed: install the package \
+                 `gdb` or `lldb` of your system",
             ),
             Missing::ForEditor(None) => write!(
                 formatter,
-                "an editor needs gdb {FIRST_FOR_EDITORS} or later, and it is not installed: on \
-                 most systems, the package has the name `gdb`"
+                "debugging in an editor needs gdb {FIRST_FOR_EDITORS} or later, which is not \
+                 installed: install the package `gdb` of your system"
             ),
             Missing::ForEditor(Some(version)) => write!(
                 formatter,
-                "an editor needs gdb {FIRST_FOR_EDITORS} or later, and gdb {version} is installed: \
-                 `asterion debug` in a terminal works with it"
+                "debugging in an editor needs gdb {FIRST_FOR_EDITORS} or later, but gdb {version} \
+                 is installed: `asterion debug` in a terminal works with it"
             ),
         }
     }

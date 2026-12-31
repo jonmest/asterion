@@ -81,7 +81,7 @@ pub(pkg) fn form[E](
     } else {
       "the body is `${plain}`"
     }
-    Fail.raise(refusal(415, "a form was expected, and ${found}"))
+    Fail.raise(refusal(415, "this route reads a form, but ${found}"))
   }
 
   if kind.byte_len() > 1000 {

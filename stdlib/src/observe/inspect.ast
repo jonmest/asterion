@@ -55,7 +55,7 @@ impl Display for InspectError {
   fn display(self) -> String {
     match self {
       Busy => "another profile of the processor is being made"
-      NoTimer => "the system gives no timer for a profile of the processor"
+      NoTimer => "the system did not give a timer, which a profile of the processor needs"
     }
   }
 }

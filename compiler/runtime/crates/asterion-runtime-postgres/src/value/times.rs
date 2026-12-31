@@ -14,20 +14,20 @@ const LAST_DAY: i64 = i64::MAX / DAY;
 
 /// The value of a `timestamptz`. One that is no `Time` of the program, such as `infinity`, is its text.
 pub(super) fn moment(micros: i64) -> Value {
-    since_1970(micros).map_or_else(|| Value::Text(outside(micros, "+00")), Value::Moment)
+    since_1970(micros).map_or_else(|| Value::Text(outside(micros, "+00").into()), Value::Moment)
 }
 
 /// The value of a `date`. `infinity`, and a day after the year 294247, whose moments a `Time` cannot
 /// hold, are their text.
 pub(super) fn day(days: i32) -> Value {
     if let Some(endless) = endless(&days, &i32::MIN, &i32::MAX) {
-        return Value::Text(endless);
+        return Value::Text(endless.into());
     }
     let days = i64::from(days) + DAYS_TO_2000;
     if days.abs() <= LAST_DAY {
         Value::Day(days)
     } else {
-        Value::Text(day_text(days))
+        Value::Text(day_text(days).into())
     }
 }
 
@@ -36,7 +36,7 @@ pub(super) fn hours(micros: i64) -> Value {
     if (0..DAY).contains(&micros) {
         Value::Hours(micros)
     } else {
-        Value::Text(asterion_runtime_database::hours_text(micros))
+        Value::Text(asterion_runtime_database::hours_text(micros).into())
     }
 }
 
@@ -47,7 +47,7 @@ pub(super) fn shown(micros: i64) -> Value {
             day: micros.div_euclid(DAY),
             micros: micros.rem_euclid(DAY),
         },
-        None => Value::Text(outside(micros, "")),
+        None => Value::Text(outside(micros, "").into()),
     }
 }
 
@@ -64,7 +64,7 @@ pub(super) fn length(raw: &[u8]) -> Option<Value> {
         &(i64::MAX, i32::MAX, i32::MAX),
     );
     let text = || asterion_runtime_database::length_text(months, days, micros);
-    Some(Value::Text(endless.unwrap_or_else(text)))
+    Some(Value::Text(endless.unwrap_or_else(text).into()))
 }
 
 /// `infinity` or `-infinity`, if a number is the largest or the smallest of its type.
@@ -159,7 +159,7 @@ mod tests {
     // [PRG-216]
     #[test]
     fn what_no_type_of_the_program_holds_is_text() {
-        let text = |text: &str| Value::Text(text.to_owned());
+        let text = |text: &str| Value::Text(text.into());
         assert_eq!(moment(i64::MAX), text("infinity"));
         assert_eq!(moment(i64::MIN), text("-infinity"));
         assert_eq!(shown(i64::MAX), text("infinity"));

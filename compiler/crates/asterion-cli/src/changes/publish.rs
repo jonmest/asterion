@@ -173,11 +173,15 @@ pub(crate) fn check(
         };
         writeln!(
             err,
-            "the version is {now}, and the earlier one is {before}: it has to be {needs}"
+            "the version {now} is too low after {before}, because of these changes: it has to be \
+             {needs}"
         )?;
         return Ok(ExitCode::FAILURE);
     }
-    writeln!(out, "the version {now} is high enough after {before}")?;
+    writeln!(
+        out,
+        "the version {now} is right for these changes after {before}"
+    )?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -186,10 +190,14 @@ pub(crate) fn describe(changes: &[Change], out: &mut impl Write) -> io::Result<(
     match asterion_compile::number(changes) {
         Number::Third => writeln!(
             out,
-            "other packages see no change: the third number of the version is enough"
+            "nothing changed for other packages, so it is enough to raise the third number of the \
+             version"
         )?,
         number @ (Number::Second | Number::First) => {
-            writeln!(out, "the {number} number of the version has to change:")?;
+            writeln!(
+                out,
+                "raise the {number} number of the version, because of these changes:"
+            )?;
         }
     }
     list(changes, out)

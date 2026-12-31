@@ -51,8 +51,7 @@ impl Address {
             }
             // Someone may have written a password into it, which no message shows.
             let text = if url.contains('@') {
-                "the URL of a server of gRPC has no name and no password in front of the server"
-                    .to_owned()
+                "the URL of a gRPC server cannot contain a user or a password".to_owned()
             } else {
                 format!("`{url}` is not a URL such as `https://example.com:443`")
             };
@@ -60,7 +59,8 @@ impl Address {
         })?;
         if target.path != "/" || url.contains('#') {
             let text = format!(
-                "the URL of a server of gRPC ends after its port, because each method has its own path: `{url}`"
+                "the URL of a gRPC server cannot have a path, so leave out what comes after the \
+                 port: `{url}`"
             );
             return Err(Problem(HttpProblem::Other(text)));
         }

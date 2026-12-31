@@ -133,7 +133,7 @@ fn nothing_moves(wanted: &Wanted, fetched: &[Fetched]) -> String {
     let names = wanted.names.iter();
     let names: Vec<_> = names.map(|named| format!(" of `{}`", named.name)).collect();
     format!(
-        "nothing newer{} fits what `{}` asks for",
+        "there is no newer version{} that `{}` allows",
         names.join(" or"),
         manifest::FILE
     )
@@ -156,8 +156,8 @@ fn mention(newer: &[Newer], out: &mut impl Write) -> io::Result<()> {
         let next = newest.shortest();
         writeln!(
             out,
-            "{name}: {newest} is newer than {chosen}, and not compatible with it: `asterion \
-             update {name}@{next}` moves to it"
+            "{name}: {newest} is newer than {chosen}, but not compatible with it: run `asterion \
+             update {name}@{next}` to use it"
         )?;
     }
     Ok(())
@@ -196,8 +196,8 @@ impl Display for UpdateError {
             ),
             Self::NotAsked(name) => write!(
                 f,
-                "no `{}` here asks for a version of `{name}`, so there is none to change: only \
-                 the packages that need `{name}` can move to another one",
+                "no `{}` here lists `{name}`, so its version cannot be changed here: update the \
+                 packages that need `{name}`",
                 manifest::FILE
             ),
         }
@@ -327,10 +327,9 @@ fn scope(
 fn refuse(name: &str, too_low: &TooLow, err: &mut impl Write) -> io::Result<()> {
     let TooLow { before, now, least } = too_low;
     let problem = match now.cmp(before) {
-        Ordering::Less => format!(
-            "`{name}` moves back from {before} to {now}, and the changes on the way can break \
-             your code"
-        ),
+        Ordering::Less => {
+            format!("`{name}` goes back from {before} to {now}, and that can break your code")
+        }
         Ordering::Equal => format!(
             "`{name}` changed, but its version is still {now}: with these changes it has to be \
              {}",

@@ -72,8 +72,8 @@ turns, and the one way in which work outside of the program waits for a task (de
 - **The park interface.** Work outside of the program, such as input and output on the threads of
   Tokio, waits for a task with `park`: it says which kind of `Work` it is and starts it with a `Deliver`, which may be called on
   any thread and makes the task ready at once, and gives back an `Abort`, which stops the work if
-  the task is cancelled first. `in_task` says whether a task runs at all; outside of tasks the
-  thread waits for the work itself, until `main_must_stop`. `tokio` gives the runtime of Tokio that
+  the task is cancelled first. `asker` comes before that, and before the work takes anything: it says whether a task
+  asks, and whether it has to stop, and makes nothing. Outside of tasks the thread waits for the work itself, until `main_must_stop`. `tokio` gives the runtime of Tokio that
   the threads of `main` use.
 - **Caught panics.** `defers_now` and `restore_defers` let the export of `catch_panic` put back how
   much deferred code a task runs after a caught panic, which leaves that code without saying so.

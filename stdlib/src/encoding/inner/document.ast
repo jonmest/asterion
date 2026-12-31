@@ -70,7 +70,7 @@ pub(pkg) fn without_mark(text: String) -> String {
 pub(pkg) fn utf_8(bytes: Array[u8]) -> String does Fail[DecodeError] {
   match String.from_bytes(bytes) {
     Some(text) => text
-    None => Fail.raise(problem("the bytes are no text in UTF-8"))
+    None => Fail.raise(problem("the bytes are not text in UTF-8"))
   }
 }
 

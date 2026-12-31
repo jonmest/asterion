@@ -80,8 +80,8 @@ impl CanRetry for SocketError {
 impl Display for SocketError {
   fn display(self) -> String {
     match self {
-      NoAnswer(error) => "the web socket was not taken: ${error}"
-      Closed => "the other side of the web socket is gone"
+      NoAnswer(error) => "the web socket was refused: ${error}"
+      Closed => "the other side closed the web socket"
       Wrong(reason) => "the other side of the web socket made a mistake: ${reason}"
       TooLarge { most_bytes } =>
         "the other side of the web socket sent a message with more than ${most_bytes} bytes"

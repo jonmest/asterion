@@ -248,8 +248,8 @@ impl<L: Line> Session<L> {
             return Err(Problem::Rejected {
                 code: "25001".to_owned(),
                 message:
-                    "a transaction inside another one is as the one around it: only the outermost \
-                          can have `isolation` or `read_only`"
+                    "leave out `isolation` and `read_only` here: only the outermost transaction \
+                     can have them"
                         .to_owned(),
             });
         }

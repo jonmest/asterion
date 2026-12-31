@@ -195,7 +195,7 @@ fn the_log_has_what_happened_with_a_real_server_until_the_connection_is_closed()
     let printed = text(&output.stdout);
     for line in [
         "true".to_owned(),
-        format!("warning kafka: a group has no place in a topic {group}"),
+        format!("warning kafka: a group has no position in a topic yet {group}"),
         format!(
             "error kafka: `consume` ends, because a message failed {group} reason=\"this is no order\""
         ),

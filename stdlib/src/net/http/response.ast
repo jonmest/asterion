@@ -203,16 +203,16 @@ impl Display for HttpError {
         if body.is_empty() { start } else { "${start}: ${body}" }
       }
 
-      BadUrl if is_short => "${url} is not a whole URL: only a page in a browser can leave out `https://` and the server"
+      BadUrl if is_short => "${url} is not a complete URL: write it with `https://` and the server, which only a page in a browser can leave out"
 
       BadUrl if !["/", "@"].any(
         fn(sign) self.url.contains(sign),
-      ) => "${url} is not a URL that can be asked, such as `https://example.com`, nor an address to listen at, such as `127.0.0.1:8080`"
+      ) => "${url} is not a URL such as `https://example.com`, nor an address to listen at, such as `127.0.0.1:8080`"
 
-      BadUrl => "${url} is not a URL that can be asked"
+      BadUrl => "${url} is not a URL for HTTP"
       TooLarge { most_bytes } => "the answer of ${url} has more than ${most_bytes} bytes"
       NotText => "the answer of ${url} is not text in UTF-8"
-      Unreadable(error) => "the answer of ${url} does not fit: ${error}"
+      Unreadable(error) => "the answer of ${url} cannot be read from JSON: ${error}"
       NotAllowed => "${url} cannot be used here"
       InUse => "${url} is already in use"
       Other(reason) => "${url}: ${reason}"
@@ -229,10 +229,10 @@ pub fn reason(error: HttpError) -> String {
     ConnectionLost(reason) => "the connection was lost: ${reason}"
     TimedOut => "it did not answer in time"
     Status(response) => "it answered with status ${response.status}"
-    BadUrl => "its address is not a URL that can be asked"
+    BadUrl => "its address is not a URL for HTTP"
     TooLarge { most_bytes } => "its answer has more than ${most_bytes} bytes"
     NotText => "its answer is not text in UTF-8"
-    Unreadable(error) => "its answer does not fit: ${error}"
+    Unreadable(error) => "its answer cannot be read from JSON: ${error}"
     NotAllowed => "its address cannot be used here"
     InUse => "its address is already in use"
   }

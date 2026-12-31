@@ -67,8 +67,9 @@ fn a_web_server_answers_the_client_of_its_own_program() {
          404 text/plain; charset=utf-8 no /x for yes with 5 bytes\n\
          200 text/plain; charset=utf-8 read 8 bytes in parts\n\
          201 text/plain one two\n\
-         500 application/problem+json {\"title\":\"Internal Server Error\",\"status\":500,\"detail\":\"the server could not answer this request\"}\n\
-         NotConnected(\"nobody listens there\")\n\
+         500 application/problem+json {\"title\":\"Internal Server \
+         Error\",\"status\":500,\"detail\":\"the server could not answer this request\"}\n\
+         NotConnected(\"nothing is listening there, so the connection was refused\")\n\
          BadUrl\n\
          Other(\"a GET request has no body\")\n"
     );

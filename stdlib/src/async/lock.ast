@@ -20,7 +20,7 @@ extern "intrinsic" {
 /// `Lock.new(at_most: 5)` for a service that takes no more. Panics if `at_most` is zero.
 pub fn new(at_most: usize = 1) -> Lock does Async {
   if at_most == 0 {
-    panic("a lock needs a place for at least one task")
+    panic("`at_most` of a lock has to be at least 1")
   }
   async_lock(at_most)
 }

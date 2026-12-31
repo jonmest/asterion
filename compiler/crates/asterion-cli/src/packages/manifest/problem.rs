@@ -110,12 +110,12 @@ impl Display for ManifestError {
             Self::Workspace(packages) => workspace(f, packages),
             Self::NoName => write!(
                 f,
-                "a package needs a name: `[package]` with `name = \"...\"`"
+                "this package has no name: write `name = \"...\"` under `[package]`"
             ),
             Self::Name(name) => write!(
                 f,
-                "`{name}` cannot be the name of a package: a name starts with a small letter or \
-                 `_`, goes on with letters, digits, and `_`, and is not a keyword, `_`, or `std`"
+                "`{name}` cannot be the name of a package: write a small letter or `_`, and after \
+                 it only letters, digits, and `_`, but not a word of the language, `_`, or `std`"
             ),
             Self::Number(version) => write!(
                 f,
@@ -146,7 +146,7 @@ impl Display for ManifestError {
             Self::NoSystemEffect { name, .. } => {
                 write!(
                     f,
-                    "`{name}` is not a system effect, so nothing has to allow it"
+                    "`{name}` is not a system effect, so remove it from `allows`"
                 )
             }
             Self::Image { key, needs } => write!(f, "`{key}` of `[image]` needs {needs}"),
@@ -262,8 +262,8 @@ fn overlap(f: &mut Formatter<'_>, error: &ManifestError) -> fmt::Result {
     } else {
         write!(
             f,
-            "the module `{module}` of the layer `{layer}` lies inside `{other_module}` of the \
-             layer `{other_layer}`: a module can only be in one layer"
+            "the module `{module}` of the layer `{layer}` is inside `{other_module}`, which is \
+             already in the layer `{other_layer}`: a module can only be in one layer"
         )
     }
 }
@@ -272,7 +272,7 @@ fn overlap(f: &mut Formatter<'_>, error: &ManifestError) -> fmt::Result {
 fn needed(key: &str) -> &'static str {
     let is_layer = key.starts_with("layers.");
     match key.rsplit_once('.') {
-        None => "a table, which starts with its name in `[` and `]`",
+        None => "a table, which starts with a line such as `[package]`",
         Some(("layers", _)) => "a table, such as `{ modules = [\"domain\"], uses = [] }`",
         Some((_, "foreign")) if is_layer => "`true` or `false`",
         Some((_, read::ALLOWS)) => {
@@ -280,7 +280,7 @@ fn needed(key: &str) -> &'static str {
         }
         Some((_, "folders" | "files" | "targets" | "browser_modules")) => LIST,
         Some((_, "modules" | "uses" | "packages")) if is_layer => LIST,
-        Some(_) => "text, which stands in quotes",
+        Some(_) => "a text in quotes",
     }
 }
 
@@ -376,14 +376,14 @@ impl ManifestError {
             ));
         }
         if let Self::DependencyElsewhere(_) = self {
-            return Some("a dependency belongs under `[dependencies]`".to_owned());
+            return Some("write a dependency under `[dependencies]`".to_owned());
         }
         let Self::UnknownKey(key) = self else {
             return None;
         };
         let (table, key) = key.rsplit_once('.').unwrap_or(("", key));
         if table.is_empty() && read::known_keys("package").contains(&key) {
-            return Some(format!("`{key}` belongs under `[package]`"));
+            return Some(format!("write `{key}` under `[package]`"));
         }
         let known = read::known_keys(table).iter().map(|key| (*key).to_owned());
         let meant = asterion_compile::similar(key, known)?;

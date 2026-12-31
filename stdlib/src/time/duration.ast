@@ -65,7 +65,7 @@ pub fn days(count: i64) -> Duration { of_unit(count, 86400000000) }
 
 fn of_unit(count: i64, micros: i64) -> Duration {
   if count < 0 {
-    panic("a length of time cannot be negative, as ${count} is: `time.minus(duration)` goes back")
+    panic("a length of time cannot be negative, and this is ${count}: to go back in time, write `time.minus(duration)`")
   }
   match count.try_mul(micros) {
     Some(total) => Duration(total)
@@ -191,7 +191,9 @@ pub fn try_times(duration: local Duration, count: i64) -> Option[Duration] {
 /// assert(duration"1h".divided_by(8) == duration"7m 30s")
 /// ```
 pub fn divided_by(duration: local Duration, count: i64) -> Duration {
-  if count <= 0 { panic("a length of time has no ${count} parts") }
+  if count <= 0 {
+    panic("a length of time cannot be divided by ${count}")
+  }
   Duration(duration.to_micros() / count)
 }
 

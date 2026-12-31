@@ -110,11 +110,11 @@ fn not_allowed(line: &Line, missing: &[&Need], text: &str) -> Mistake {
     let places = places.map(|place| {
         let Way { start, end, steps } = &place.first.way;
         let what = if place.first.is_foreign {
-            "is foreign code, which can do everything, whatever its type says".to_owned()
+            "is foreign code, which can do anything, also what its type does not say".to_owned()
         } else {
             format!("has {}", joined(&place.effects))
         };
-        format!("{end} {what}, and {start} reaches it{steps}")
+        format!("{end} {what}, and {start} calls it{steps}")
     });
     let mut notes: Vec<String> = places.collect();
     let more = effects.iter().map(ToString::to_string);
@@ -127,7 +127,7 @@ fn not_allowed(line: &Line, missing: &[&Need], text: &str) -> Mistake {
         rule: SpecRule::PKG_11,
         at: At::Dependency(name.clone()),
         message: format!(
-            "`{name}` uses {}, which its line does not allow",
+            "`{name}` uses {}, which `allows` in `asterion.toml` does not list",
             joined(&effects)
         ),
         notes,
@@ -146,9 +146,11 @@ fn without_reason(line: &Line, effect: &str) -> Mistake {
     Mistake {
         rule: SpecRule::PKG_11,
         at: At::Value(keys.map(str::to_owned).to_vec()),
-        message: format!("nothing public in `{name}` has `{effect}`, so its line allows too much"),
+        message: format!(
+            "`allows` lists `{effect}` for `{name}`, but no public function of `{name}` uses it"
+        ),
         notes: vec![
-            "remove it, or a later version could use it without a word about it".to_owned(),
+            "remove it, so that you are told if a later version starts to use it".to_owned(),
         ],
     }
 }

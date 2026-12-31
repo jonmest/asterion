@@ -81,7 +81,7 @@ test "a form that is turned off is not sent with Enter, and Enter in a long fiel
     let line = testing.assert_panics {
       page.type_into("Title", "a").type_into("Note", "b").press("Enter")
     }
-    assert(line.starts_with("nothing hears the key `Enter`: the focus is on `Note`"))
+    assert(line.starts_with("no code handles the key `Enter`: the focus is on `Note`"))
   }
 }
 
