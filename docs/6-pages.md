@@ -585,6 +585,7 @@ fn load[T: Codec](
 ///
 /// ```ml
 /// import std/encoding (Codec)
+/// import std/net/http (Http)
 /// import std/net/remote (CallProblem, Feed, Versioned)
 /// import std/web/page (View, changes, li, live, show, text, ul)
 ///
@@ -596,7 +597,7 @@ fn load[T: Codec](
 /// }
 ///
 /// /// As `asterion api write` makes it for the API of `Guests`.
-/// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does http.Http, E {
+/// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does Http, E {
 ///   let service = remote.service(remote.api("/api/guests", version: "1", reads: ["names"]), address)
 ///   handle body() {
 ///     Guests.names() => resume(service.call("names").send())

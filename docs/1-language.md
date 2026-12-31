@@ -1661,12 +1661,25 @@ let me = load {
 }
 ```
 
-The line says where a call goes. A page with many calls gives it a name once, in a function of its own, and then writes `with service` before each call. If the calls move to another address one day, one line changes:
+The line says where a call goes. A page with many calls gives it a name once, in a function of its own, and then writes `with service` before each call. If the calls move to another address one day, one line changes. With `import board_api (at)`:
 
+<!-- with
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem)
+
+effect Board { fn me() -> Option[String] does Fail[CallProblem] }
+
+fn api() -> Api { remote.api("/api/board", version: "1") }
+
+fn at[T, E](address: String, body: fn() -> T does (Board, E)) -> T does Http, E {
+  let board = remote.service(api(), address)
+  handle body() { Board.me() => resume(board.call("me").send()) }
+}
+-->
 ```ml
 /// Calls the service that this page came from.
 fn service[T, E](body: fn() -> T does (Board, E)) -> T does Http, E {
-  with board_api.at(remote.here)
+  with at(remote.here)
   body()
 }
 ```
