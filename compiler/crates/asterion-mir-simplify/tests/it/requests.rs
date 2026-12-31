@@ -2,7 +2,7 @@
 //! the deferred code on its way, so every call has a check.
 
 use asterion_abi::RuntimeFunction;
-use asterion_mir::{Function, GlobalId, Program, Statement, Value};
+use asterion_mir::{Class, Compared, Comparison, Function, GlobalId, Program, Statement, Value};
 
 use crate::passes;
 
@@ -77,6 +77,58 @@ fn its_panic_runs_the_deferred_code_around_the_call() {
         check.contains("if stopped") && check.contains("set g0"),
         "{text}"
     );
+}
+
+/// Asks whether the stop is for the `handle` with the token in local 7, and ends there if it is, after `before`.
+fn for_a_handle(before: Vec<Statement>) -> Vec<Statement> {
+    let asked = Value::Compare {
+        operator: Comparison::Equal,
+        compared: Compared::Word,
+        left: passes::l(4),
+        right: passes::l(7),
+    };
+    let mut check = before;
+    check.push(passes::define(8, asked));
+    check.push(passes::when(
+        8,
+        vec![Statement::Return(passes::l(3))],
+        vec![],
+    ));
+    check
+}
+
+fn with_a_token(check: Vec<Statement>) -> Function {
+    let mut main = main(check);
+    let token = passes::define(7, Value::Token(Class::Number));
+    main.body.0.insert(0, token);
+    let mut number = main.locals[0].clone();
+    for name in ["token", "is_mine"] {
+        name.clone_into(&mut number.name);
+        main.locals.push(number.clone());
+    }
+    main
+}
+
+// [PRG-100], [MODE-26], [ARC-26]
+#[test]
+fn a_panic_passes_a_handle_without_a_question() {
+    let program = passes::simplified(vec![with_a_token(for_a_handle(vec![])), small()]);
+    let text = text_of(&program);
+    assert!(!text.contains("call f"), "{text}");
+    assert!(
+        text.contains("panic l") && !text.contains("if stopped"),
+        "{text}"
+    );
+}
+
+// [PRG-100], [MODE-26]
+#[test]
+fn a_panic_does_not_pass_deferred_code_at_a_handle() {
+    let program = passes::simplified(vec![with_a_token(for_a_handle(noted())), small()]);
+    let text = text_of(&program);
+    let after = text.split("ast_panic(").nth(1);
+    let after = after.unwrap_or_else(|| panic!("the panic leads nowhere: {text}"));
+    assert!(after.contains("set g0"), "{text}");
 }
 
 /// The function that frees a list stands between the call and its check. There is one check, not two.

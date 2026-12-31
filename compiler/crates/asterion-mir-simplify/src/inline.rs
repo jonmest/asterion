@@ -7,6 +7,9 @@
 //! A function with a loop comes only if it gets a function, a handler, or another object that is known at the call: then
 //! each round gets simpler. Otherwise its loop would only share the registers with all of the code around the call.
 
+mod checks;
+mod ends;
+
 use std::collections::BTreeMap;
 use std::mem;
 
@@ -14,12 +17,13 @@ use asterion_abi::RuntimeFunction;
 use asterion_mir::blocks;
 use asterion_mir::change;
 use asterion_mir::ends::Panics;
-use asterion_mir::ownership;
 use asterion_mir::{
-    Block, Class, Convention, Function, FunctionId, Holds, LabelId, Local, LocalId, SiteId,
-    Statement, Static, StaticField, StaticId, TypeBit, Value,
+    Block, Class, Convention, Function, FunctionId, Local, LocalId, SiteId, Statement, Static,
+    StaticField, StaticId, TypeBit, Value,
 };
 
+use self::checks::PassedOn;
+use self::ends::{Ends, Stop};
 use crate::fresh::{self, Into, Names};
 use crate::loops::wanted::{self, HandedOn, Wanted};
 use crate::passes::simpler;
@@ -155,6 +159,8 @@ enum Known {
     Code(FunctionId),
     /// Another object with fields.
     Object,
+    /// The address that stands for a `handle`.
+    Token,
 }
 
 impl Inliner<'_> {
@@ -180,6 +186,9 @@ impl Inliner<'_> {
         }
         if let Value::Closure(function, _) = value {
             return Some(Known::Code(*function));
+        }
+        if let Value::Token(_) = value {
+            return Some(Known::Token);
         }
         let Value::Static(StaticId(id)) = value else {
             return matches!(value, Value::New { .. }).then_some(Known::Object);
@@ -220,21 +229,7 @@ struct After {
     value: LocalId,
     signal: LocalId,
     then: Block,
-}
-
-/// Where the ends of the code go.
-#[derive(Clone, Copy)]
-struct Ends {
-    result: LocalId,
-    exit: LabelId,
-    stop: Option<Stop>,
-}
-
-#[derive(Clone, Copy)]
-struct Stop {
-    value: LocalId,
-    signal: LocalId,
-    label: LabelId,
+    passed_on: PassedOn,
 }
 
 impl Caller<'_, '_> {
@@ -251,7 +246,6 @@ impl Caller<'_, '_> {
                     names,
                 };
                 let after = left.next_if(|next| matches!(next, Statement::Stopped { .. }));
-                let after = after.filter(|after| !only_passes_on(after));
                 let after = after.and_then(|after| self.after(after));
                 self.put(call, after, &mut output);
                 continue;
@@ -264,7 +258,13 @@ impl Caller<'_, '_> {
         Block(output)
     }
 
+    /// The check after a call, unless it passes on everything.
     fn after(&mut self, statement: Statement) -> Option<After> {
+        let is_token = |local| matches!(self.known.get(&local), Some(Known::Token));
+        let passed_on = checks::passed_on(&statement, &is_token);
+        if passed_on == PassedOn::Everything {
+            return None;
+        }
         let Statement::Stopped {
             value,
             signal,
@@ -277,6 +277,7 @@ impl Caller<'_, '_> {
             value,
             signal,
             then: self.block(then),
+            passed_on,
         })
     }
 
@@ -350,7 +351,7 @@ impl Caller<'_, '_> {
             .any(|argument| match self.known.get(argument) {
                 Some(Known::Code(code)) => *code != function,
                 Some(Known::Object) => true,
-                Some(Known::Bits(_) | Known::Number(_)) | None => false,
+                Some(Known::Bits(_) | Known::Number(_) | Known::Token) | None => false,
             })
     }
 
@@ -366,7 +367,7 @@ impl Caller<'_, '_> {
                 .and_then(|bit| bits.get(bit))
                 .copied(),
             Some(Known::Number(word)) => Some(simpler::written_bit(*word, bit)),
-            Some(Known::Code(_) | Known::Object) | None => None,
+            Some(Known::Code(_) | Known::Object | Known::Token) | None => None,
         };
         match known {
             Some(TypeBit::Number) => Class::Number,
@@ -397,6 +398,7 @@ impl Caller<'_, '_> {
             value: after.value,
             signal: after.signal,
             label: into.label(),
+            passed_on: after.passed_on,
         });
         let mut ends = Ends { result, exit, stop };
         let mut code = names.block(&body.code, &mut into);
@@ -411,6 +413,7 @@ impl Caller<'_, '_> {
                 value,
                 signal,
                 then,
+                ..
             }) => {
                 output.extend([Statement::Declare(value), Statement::Declare(signal)]);
                 let label = stop.map_or(exit, |stop| stop.label);
@@ -421,123 +424,6 @@ impl Caller<'_, '_> {
         };
         output.push(Statement::Labeled(exit, code));
     }
-}
-
-impl Ends {
-    /// The code whose ends lead to where the call would. With `checks`, each value that can panic is checked, as
-    /// the `Stopped` after the call checked the whole call.
-    fn lead(&mut self, Block(statements): Block, mut checks: Option<&mut Into<'_>>) -> Block {
-        let mut output = Vec::new();
-        let unchecked: Vec<bool> = (0..statements.len())
-            .map(|position| ownership::is_unchecked(&statements, position))
-            .collect();
-        for (mut statement, is_unchecked) in statements.into_iter().zip(unchecked) {
-            for inner in change::inner_blocks(&mut statement) {
-                *inner = self.lead(mem::take(inner), checks.as_deref_mut());
-            }
-            match (&statement, self.stop) {
-                (Statement::Return(value), _) => {
-                    output.push(Statement::Set(self.result, *value));
-                    output.push(Statement::Break(self.exit));
-                }
-                (Statement::Unwind { value, signal }, Some(stop)) => {
-                    output.extend(stop.with(*value, *signal));
-                }
-                (Statement::Let(..), Some(stop)) if is_unchecked => {
-                    output.push(statement);
-                    if let Some(into) = checks.as_deref_mut() {
-                        output.extend(stop.check(into));
-                    }
-                }
-                (Statement::Panic(message, site), Some(stop)) => {
-                    if !is_raised(&output)
-                        && let Some(into) = checks.as_deref_mut()
-                    {
-                        output.extend(stop.raise(*message, *site, into).into_iter().flatten());
-                    }
-                    // It says that the code goes no further.
-                    output.push(statement);
-                }
-                _ => output.push(statement),
-            }
-        }
-        Block(output)
-    }
-}
-
-impl Stop {
-    fn with(self, value: LocalId, signal: LocalId) -> [Statement; 3] {
-        [
-            Statement::Set(self.value, value),
-            Statement::Set(self.signal, signal),
-            Statement::Break(self.label),
-        ]
-    }
-
-    /// A panic that leads to where the call would, as the lowering writes one with deferred code around it. The code after
-    /// the check runs that.
-    fn raise(
-        self,
-        message: LocalId,
-        site: Option<SiteId>,
-        into: &mut Into<'_>,
-    ) -> Option<[Statement; 2]> {
-        let raised = into.local(Local {
-            name: "raised".to_owned(),
-            class: Class::Number,
-            site: site.or_else(|| site_of(into.locals, message)),
-            holds: Holds::Value,
-        })?;
-        let panic = Value::Runtime(RuntimeFunction::Panic, vec![message]);
-        Some([Statement::Let(raised, panic), self.check(into)?])
-    }
-
-    fn check(self, into: &mut Into<'_>) -> Option<Statement> {
-        let mut number = |name: &str| {
-            into.local(Local {
-                name: name.to_owned(),
-                class: Class::Number,
-                site: None,
-                holds: Holds::Value,
-            })
-        };
-        let (value, signal) = (number("stopped")?, number("signal")?);
-        Some(Statement::Stopped {
-            value,
-            signal,
-            then: Block(self.with(value, signal).into()),
-        })
-    }
-}
-
-/// Whether a check only passes the stop on to the caller of this function. Then what stops in the code of the call can do
-/// that itself, and needs no way to the check.
-fn only_passes_on(check: &Statement) -> bool {
-    let Statement::Stopped {
-        value,
-        signal,
-        then: Block(then),
-    } = check
-    else {
-        return false;
-    };
-    let passed = Statement::Unwind {
-        value: *value,
-        signal: *signal,
-    };
-    then.as_slice() == [passed]
-}
-
-/// Whether the last statements are a panic that leads somewhere.
-fn is_raised(statements: &[Statement]) -> bool {
-    matches!(
-        statements,
-        [
-            ..,
-            Statement::Let(_, Value::Runtime(RuntimeFunction::Panic, _)),
-            Statement::Stopped { .. },
-        ]
-    )
 }
 
 fn class_of(locals: &[Local], LocalId(local): LocalId) -> Option<Class> {
