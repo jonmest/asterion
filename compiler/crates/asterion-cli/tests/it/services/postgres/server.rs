@@ -15,7 +15,7 @@ const TEXT: i32 = 25;
 const CANCEL: i32 = 80_877_102;
 
 /// A server that runs during a test.
-pub(in crate::services) struct Server {
+pub(crate) struct Server {
     address: SocketAddr,
     /// The commands and statements that came, each with its values.
     asked: Mutex<Vec<String>>,
@@ -27,7 +27,7 @@ pub(in crate::services) struct Server {
 
 impl Server {
     /// Runs `test` with a server.
-    pub(in crate::services) fn during(test: impl FnOnce(&Server)) {
+    pub(crate) fn during(test: impl FnOnce(&Server)) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let server = Server {
             address: listener.local_addr().unwrap(),
@@ -52,7 +52,7 @@ impl Server {
         });
     }
 
-    pub(in crate::services) fn url(&self) -> String {
+    pub(crate) fn url(&self) -> String {
         format!(
             "postgres://ada:secret@{}/shop?sslmode=disable",
             self.address
@@ -90,6 +90,8 @@ struct Client<'server> {
 
 impl Client<'_> {
     fn new(stream: TcpStream, server: &Server) -> Client<'_> {
+        // Otherwise the second message of an answer waits until the first one was confirmed, for 40 ms.
+        stream.set_nodelay(true).unwrap();
         Client {
             stream,
             server,

@@ -59,8 +59,7 @@ pub(crate) fn text<'value>(value: &'value Value, ty: &Type) -> Result<Cow<'value
     let Some(text) = written(value, ty) else {
         let help = match (value, &ty.inside().form) {
             (Value::Text(_), Form::Json | Form::Jsonb) => {
-                ": give a `Value`, which `json.parse(text)` makes of a text and `order.encode()` of \
-                 a record"
+                ": pass a `Value`, as from `json.parse(text)` or `order.encode()`"
             }
             _ => "",
         };
@@ -75,7 +74,7 @@ pub(crate) fn text<'value>(value: &'value Value, ty: &Type) -> Result<Cow<'value
             return Err(Unfit::Input(problem));
         }
         return Err(Unfit::Type(format!(
-            "is {}, which does not fit `{}`{help}",
+            "is {}, but the database has the type `{}` there{help}",
             described(value),
             ty.name
         )));
@@ -385,7 +384,7 @@ mod tests {
             Value::Text("NULL".into()),
             Value::Text("say \"\\\"}".into()),
             Value::Text("plain".into()),
-            Value::Text(String::new()),
+            Value::Text("".into()),
         ];
         let written = sent(Value::Items(items), "text[]");
         assert_eq!(

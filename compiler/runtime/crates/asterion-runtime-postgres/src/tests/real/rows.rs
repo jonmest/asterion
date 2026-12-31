@@ -156,9 +156,9 @@ fn sales(count: i64) -> Added {
             if number % 3 == 0 {
                 Value::Null
             } else {
-                Value::Text(format!("a\tb\\{number}\n"))
+                Value::Text(format!("a\tb\\{number}\n").into())
             },
-            Value::Exact(format!("{number}.50")),
+            Value::Exact(format!("{number}.50").into()),
             Value::Items(vec![Value::Text("x,\"y\"".into()), Value::Null]),
         ]
     };
@@ -208,7 +208,8 @@ fn many_rows_are_added_all_or_none() {
         assert!(message.ends_with(", in row 19992 of 29991"), "{message}");
         let mut wrong = sales(20);
         wrong.rows[11][0] = text("secret");
-        let message = "the value for `id` in row 12 is a `String`, which does not fit `int4`";
+        let message = "the value for `id` in row 12 is a `String`, but the database has the type \
+                       `int4` there";
         assert_eq!(add(schema, wrong), Err(Problem::BadValue(message.into())));
         let mut long = sales(20);
         long.rows.drain(..10);

@@ -74,11 +74,12 @@ pub(crate) fn not_passed(program: &mut Program, also: u64, err: &mut impl Write)
         0 => {}
         1 => writeln!(
             err,
-            "1 test passed before, and the change does not reach it"
+            "1 test was not run again: it passed before, and the change does not affect it"
         )?,
         _ => writeln!(
             err,
-            "{left_out} tests passed before, and the change does not reach them"
+            "{left_out} tests were not run again: they passed before, and the change does not \
+             affect them"
         )?,
     }
     let known: String = known

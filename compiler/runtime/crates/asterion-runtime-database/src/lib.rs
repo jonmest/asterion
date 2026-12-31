@@ -1,6 +1,6 @@
 //! What the clients of all databases have in common (PRG-28, PRG-70): the values and answers of
 //! `std/database`, the failures, transactions with others inside of them, and the operations of the
-//! system effects, which find what is open by its number.
+//! system effects, which find what is open in the records of the program.
 
 mod migrations;
 mod opened;
@@ -13,7 +13,7 @@ mod usage;
 mod values;
 
 pub use migrations::{Applied, Migration, Runs};
-pub use opened::Opened;
+pub use opened::keep as keep_opened;
 pub use operations::{
     Database, Rows, Transaction, Wait, Waiting, apply, begin, close, close_rows, commit, copy_rows,
     finish, keep, migrations, next_rows, open, open_rows, run_query, unchecked, unused, usage,

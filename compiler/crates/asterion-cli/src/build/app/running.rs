@@ -70,7 +70,7 @@ pub(crate) fn ended(current: &Current) -> io::Result<Option<String>> {
     Ok(current.ended()?.map(|code| {
         format!(
             "the service ended with the exit code {code}: the terminal of `asterion dev` shows \
-             what it wrote. It starts again after the next change of it"
+             what it wrote. It is started again when you change it"
         )
     }))
 }

@@ -64,7 +64,7 @@ pub fn new(
     })
 
   if max_age.is_some() && (person == FromGitHub || person == InAnswer) {
-    panic("this provider does not say when somebody signed in, so `max_age` could not be checked")
+    panic("leave out `max_age`: this provider does not say when a person signed in")
   }
 
   SignIn(Plan { app, back, key, scopes, more, lives, pushed, max_age })

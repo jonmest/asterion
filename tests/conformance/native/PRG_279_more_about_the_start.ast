@@ -143,7 +143,7 @@ test "a browser that brings something else is not signed in" {
   with random.seeded(7)
   world {
     let plan = SignIn.new(app(), back(), key("board"))
-    let over = "400: this browser started no sign-in here, or it is over already"
+    let over = "400: this browser did not start this sign-in here, or it is already over"
     let started = answered(plan, start())
     let returned = pretend.agree(started, "7")
 
@@ -230,5 +230,5 @@ test "a provider without an address and an app without an id are found when the 
     }
   }
 
-  assert(assert_panics { App.new(Provider.google(), "") }.contains("the id of an app is empty"))
+  assert(assert_panics { App.new(Provider.google(), "") }.contains("the id of the app is empty"))
 }

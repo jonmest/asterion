@@ -380,6 +380,7 @@ const ALIGN: usize = 16;
 // alignment of its layout, and goes back to `free`, which tells the two apart by their address.
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        checks::count_block(layout.size());
         if layout.align() <= ALIGN {
             return allocate(layout.size());
         }

@@ -79,9 +79,9 @@ pub(crate) fn argument() -> Arg {
         .long("target")
         .value_parser(PossibleValuesParser::new(names).try_map(|name| named_target(&name)))
         .help(
-            "What the program is compiled to: an executable for this machine (`native`) or the \
-             one that is named, or JavaScript (`browser`); otherwise what `targets` in its \
-             `asterion.toml` says, and `native` without it",
+            "What to build: `native` for an executable for this machine, the name of another \
+             machine, or `browser` for JavaScript. Without it, `targets` in `asterion.toml` \
+             decides, and without that, `native`",
         )
 }
 

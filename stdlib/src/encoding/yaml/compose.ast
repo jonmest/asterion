@@ -76,7 +76,10 @@ fn aliased(at: usize, name: String, before: Before) -> Composed does Fail[Wrong]
 
   let from_anchors = before.from_anchors + found.count
   if from_anchors > most_from_anchors {
-    fail(at, "the anchors stand for more than ${most_from_anchors} values")
+    fail(
+      at,
+      "the aliases of the anchors repeat more than ${most_from_anchors} values",
+    )
   }
 
   let before = {

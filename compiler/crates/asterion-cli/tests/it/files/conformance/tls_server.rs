@@ -65,12 +65,14 @@ fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
     let source = OWN.replace("CERTS", certificates.to_str().unwrap());
     let ran = run_natively("tls_server_own", &source);
     let expected = "`127.0.0.1:0`: the key `./none.pem` cannot be read\n\
-         `127.0.0.1:0`: the certificate `./none.pem` cannot be read\n\
-         `127.0.0.1:0`: the key `./root.pem` cannot be read\n\
-         `127.0.0.1:0`: the key `./key.pem` does not belong to the certificate `./root.pem`\n\
-         200 Get /hello?x=1 0 bytes, host localhost\n\
-         200 Post /upload 5 bytes, host localhost\n\
-         200 data: 1\n\ndata: 2\n\n\n";
+                    `127.0.0.1:0`: the certificate `./none.pem` cannot be read\n\
+                    `127.0.0.1:0`: the key `./root.pem` cannot be read\n\
+                    `127.0.0.1:0`: the key in `./key.pem` is not the one for the certificate in \
+                    `./root.pem`\n\
+                    200 Get /hello?x=1 0 bytes, host localhost\n\
+                    200 Post /upload 5 bytes, host localhost\n\
+                    200 data: 1\n\n\
+                    data: 2\n\n\n";
     let errors = String::from_utf8_lossy(&ran.stderr);
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{errors}");
     assert!(ran.status.success(), "{errors}");

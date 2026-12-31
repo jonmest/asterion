@@ -150,7 +150,9 @@ pub(pkg) fn find(disk: local Disk, path: String, last: Last) -> String does Fail
 
       Some(Leads(to)) if !rest.is_empty() || last == Through || is_of_folder => {
         links += 1
-        if links > 40 { Fail.raise(Other("its links lead in a circle")) }
+        if links > 40 {
+          Fail.raise(Other("its links point to each other in a circle"))
+        }
         if paths.is_absolute(to) { at = "/" }
         let names = paths.parts(to).filter(fn(name) name != "/")
         left = names.reverse().fold(rest, fn(all, name) [name, ..all])
@@ -381,7 +383,7 @@ fn place_for_link(disk: local Disk, path: String) -> String does Fail[FileError]
 pub(pkg) fn read_link(disk: local Disk, path: String) -> String does Fail[FileError] {
   match node(disk, known(disk, "read the link", path, Itself)?.1).body {
     Leads(to) => to
-    Bytes(_) | Inside => refuse("read the link", path, Other("it is no link"))
+    Bytes(_) | Inside => refuse("read the link", path, Other("it is not a link"))
   }
 }
 

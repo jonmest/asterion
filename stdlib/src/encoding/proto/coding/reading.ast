@@ -59,7 +59,7 @@ pub(pkg) fn read_required[T](
 ) -> T does Fail[DecodeError] {
   match read_optional(fields, number, kind)? {
     Some(value) => value
-    None => broken("the field ${number}, which is required, is not there")
+    None => broken("the required field ${number} is missing")
   }
 }
 

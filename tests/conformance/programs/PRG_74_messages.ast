@@ -78,7 +78,7 @@ test "messages can be only so deep inside of each other" {
   }
 
   assert(deep(40) == Ok(true))
-  assert(deep(60) == Err("it has messages inside of each other more than 100 deep"))
+  assert(deep(60) == Err("more than 100 messages are inside each other"))
 }
 
 test "a message that comes in several parts is one, whatever is between them" {

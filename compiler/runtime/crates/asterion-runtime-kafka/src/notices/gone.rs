@@ -60,12 +60,12 @@ impl Gone<'_> {
                     .with("messages", count)
                     .with("reason", "the topic keeps them for too short a time")
             }
-            None => Notice::warning(&about, "kafka: the next message is not there any more")
+            None => Notice::warning(&about, "kafka: the next message was deleted")
                 .with("topic", self.topic)
                 .with("message", place)
                 .with(
                     "next",
-                    "the program goes on with the first one that is there",
+                    "the program continues with the oldest message that is left",
                 ),
         }
     }
@@ -90,7 +90,7 @@ mod tests {
         let line = "orders [3]: offset reset (at offset 5, broker 1) to BEGINNING: fetch failed";
         let text = read(line).unwrap_or_default();
         assert!(
-            text.contains("is not there any more") && text.contains("message=orders/3/5"),
+            text.contains("was deleted") && text.contains("message=orders/3/5"),
             "{text}"
         );
         assert_eq!(read("something else"), None);

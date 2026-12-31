@@ -44,17 +44,25 @@ test "i32 overflow and clamp edges panic with what the rule says" {
   let largest: i32 = 2147483647
   let two: i32 = 2
   let abs_message = assert_panics { smallest.abs() }
-  assert(abs_message.contains("the result does not fit `i32`"))
+
+  assert(
+    abs_message.contains("the result is too large or too small for `i32`, which goes from -2147483648 to 2147483647"),
+  )
 
   let pow_message = assert_panics { two.pow(31) }
-  assert(pow_message.contains("the result does not fit `i32`"))
+  assert(
+    pow_message.contains("the result is too large or too small for `i32`, which goes from -2147483648 to 2147483647"),
+  )
 
   let clamp_message = assert_panics { 5.clamp(10, 1) }
-  assert(clamp_message.starts_with("clamp low 10 is larger than high 1\n"))
+  assert(clamp_message.starts_with("`low` of `clamp` is 10, which is larger than `high`, 1\n"))
   assert(clamp_message.contains("TYP_63_integer_functions.ast:"))
 
   let type_clamp_message = assert_panics { i32.clamp(largest, largest, smallest) }
-  assert(type_clamp_message.contains("clamp low 2147483647 is larger than high -2147483648"))
+  assert(
+    type_clamp_message.contains("`low` of `clamp` is 2147483647, which is larger than `high`, -2147483648"),
+  )
+
   assert(type_clamp_message.contains("TYP_63_integer_functions.ast:"))
 }
 
@@ -81,14 +89,18 @@ test "i64 functions at the edges" {
   assert(minus_two.try_pow(63) == Some(smallest) && minus_two.try_pow(0) == Some(1))
 
   let abs_message = assert_panics { smallest.abs() }
-  assert(abs_message.contains("the result does not fit `i64`"))
+  assert(
+    abs_message.contains("the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807"),
+  )
 
   let pow_message = assert_panics { two.pow(63) }
-  assert(pow_message.contains("the result does not fit `i64`"))
+  assert(
+    pow_message.contains("the result is too large or too small for `i64`, which goes from -9223372036854775808 to 9223372036854775807"),
+  )
 
   let clamp_message = assert_panics { largest.clamp(largest, smallest) }
   assert(
-    clamp_message.contains("clamp low 9223372036854775807 is larger than high -9223372036854775808"),
+    clamp_message.contains("`low` of `clamp` is 9223372036854775807, which is larger than `high`, -9223372036854775808"),
   )
 
   assert(clamp_message.contains("TYP_63_integer_functions.ast:"))
@@ -110,10 +122,12 @@ test "u8 functions at the edges" {
   assert(largest.try_pow(1) == Some(255) && u8.try_pow(3, 5) == Some(243))
 
   let pow_message = assert_panics { two.pow(8) }
-  assert(pow_message.contains("the result does not fit `u8`"))
+  assert(
+    pow_message.contains("the result is too large or too small for `u8`, which goes from 0 to 255"),
+  )
 
   let clamp_message = assert_panics { 5.clamp(10, 1) }
-  assert(clamp_message.contains("clamp low 10 is larger than high 1"))
+  assert(clamp_message.contains("`low` of `clamp` is 10, which is larger than `high`, 1"))
   assert(clamp_message.contains("TYP_63_integer_functions.ast:"))
 }
 
@@ -135,10 +149,12 @@ test "usize functions at the edges" {
   assert(largest.try_pow(1) == Some(largest) && usize.try_pow(3, 5) == Some(243))
 
   let pow_message = assert_panics { two.pow(53) }
-  assert(pow_message.contains("the result does not fit `usize`"))
+  assert(
+    pow_message.contains("the result is too large or too small for `usize`, which goes from 0 to 9007199254740991"),
+  )
 
   let clamp_message = assert_panics { 5.clamp(10, 1) }
-  assert(clamp_message.contains("clamp low 10 is larger than high 1"))
+  assert(clamp_message.contains("`low` of `clamp` is 10, which is larger than `high`, 1"))
   assert(clamp_message.contains("TYP_63_integer_functions.ast:"))
 }
 

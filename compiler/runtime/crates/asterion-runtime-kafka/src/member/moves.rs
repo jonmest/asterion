@@ -138,11 +138,15 @@ impl Shared {
         let is_leaving = state.phase == Phase::Leaves;
         drop(state);
         if are_lost && !is_leaving && !self.has_lost_a_topic() {
-            let next = "its partitions go to others, and what it did not finish comes again";
-            let notice = Notice::warning("lost", "kafka: this member counts as gone")
-                .with("group", self.group.name.as_str())
-                .with("reason", "the servers did not hear of it for too long")
-                .with("next", next);
+            let next = "its partitions go to other members, and messages that it did not finish \
+                        are read again there";
+            let notice = Notice::warning(
+                "lost",
+                "kafka: the servers removed this member from its group",
+            )
+            .with("group", self.group.name.as_str())
+            .with("reason", "they did not hear from it for too long")
+            .with("next", next);
             self.notices.say(notice);
         }
         let read = partitions.into_iter();
@@ -192,7 +196,7 @@ impl Shared {
                     .with("group", self.group.name.as_str())
                     .with("message", place)
                     .with("reason", reason)
-                    .with("next", "the message comes again there");
+                    .with("next", "the message is read again there");
                 self.notices.say(notice);
             }
         }

@@ -187,7 +187,7 @@ fn servers_that_cannot_be_reached_are_a_failure_when_the_time_is_up() {
         text(&output.stderr)
     };
     let refused = run("plaintext://127.0.0.1:1");
-    let why = "127.0.0.1:1: connection refused, because nothing listens there";
+    let why = "127.0.0.1:1: nothing is listening there, so the connection was refused";
     let expected = format!(
         "WARNING kafka: no server answers yet reason=\"{why}\" next=\"they are tried for 1 second more\"\n\
          error: no connection to Kafka: {why}\n"
@@ -264,8 +264,7 @@ fn a_program_that_connects_says_that_the_client_is_missing() {
     assert!(!output.status.success());
     let shown = text(&output.stderr);
     let first = format!(
-        "error: this program connects to Kafka, and the runtime library with the client of Kafka \
-         is not installed: {}: ",
+        "error: this program uses Kafka, and the runtime library for Kafka is not installed: {}: ",
         folder.join("asterion-start-kafka").display()
     );
     assert!(shown.starts_with(&first), "{shown}");

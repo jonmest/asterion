@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use asterion_abi::{Kind, SHAPE, Shape};
-use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::handles::Opened;
 use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::bytes;
@@ -327,16 +327,18 @@ pub(super) fn headers_of_map(map: &HeaderMap, first: Option<(&str, &str)>) -> u6
 }
 
 /// What a request that arrived has besides its body.
-pub(super) struct Came<'arrived> {
+pub(super) struct Came {
     pub(super) method: u16,
-    pub(super) url: &'arrived str,
+    /// A text, which the request takes.
+    pub(super) url: u64,
     /// An array of `Header`, which the request takes.
     pub(super) headers: u64,
 }
 
 /// The `Request` of a request that arrived. Its method and its empty body, which the program reads, are shared by
-/// all requests. The `Arrival` in it has the number of the request, and ends its use with the last reference to it.
-pub(super) fn arrived_request(number: u64, came: &Came<'_>, peer: &Peer) -> u64 {
+/// all requests. The `Arrival` in it has what the server knows of the request (`Asked`), and ends its use with the last
+/// reference to it.
+pub(super) fn arrived_request(opened: Opened, came: &Came, peer: &Peer) -> u64 {
     let shared = shared();
     let method = match shared.methods.get(usize::from(came.method)) {
         Some(method) => *method,
@@ -348,16 +350,16 @@ pub(super) fn arrived_request(number: u64, came: &Came<'_>, peer: &Peer) -> u64 
     };
     let added = values::fields(0, &[shared.nothing], 0b1);
     let arrival = [
-        number,
+        opened.number,
         text::new(&peer.from),
         certificate,
         shared.none,
         values::fields(0, &[added], 0b1),
-        handles::held(Handle::Asked, number),
+        opened.held,
     ];
     let request = [
         method,
-        text::new(came.url),
+        came.url,
         came.headers,
         shared.empty,
         shared.nothing,
@@ -369,7 +371,12 @@ pub(super) fn arrived_request(number: u64, came: &Came<'_>, peer: &Peer) -> u64 
 
 /// The number of a `Request` that arrived, or 0 for one that a program made.
 pub(super) fn number_of(request: u64) -> u64 {
-    some(objects::field(request, ARRIVAL)).map_or(0, |arrival| objects::field(arrival, 0))
+    arrival_of(request).map_or(0, |arrival| objects::field(arrival, 0))
+}
+
+/// The `Arrival` of a `Request`, if a server gave it to the program.
+pub(super) fn arrival_of(request: u64) -> Option<u64> {
+    some(objects::field(request, ARRIVAL))
 }
 
 /// The fields of `Request` with its method, its URL, and what the server knows of it.
@@ -414,39 +421,32 @@ pub(super) fn into_map_of(array: u64, map: &mut HeaderMap) -> Option<()> {
     Some(())
 }
 
-/// An `HttpOpen` with this number, and the headers and the address that it takes.
-fn open(handle: Handle, number: u64, status: u16, headers: u64, address: u64) -> u64 {
-    let held = handles::held(handle, number);
+/// An `HttpOpen` with the number and the `Held` of what is open, and the headers and the address that it takes.
+fn open(opened: Opened, status: u16, headers: u64, address: u64) -> u64 {
+    let Opened { number, held } = opened;
     let made = [number, u64::from(status), headers, address, held];
     values::fields(0, &made, 0b1_1100)
 }
 
+/// The address in an `HttpOpen`, as a text.
+pub(super) fn address_of(open: u64) -> u64 {
+    objects::field(open, 3)
+}
+
 /// An `HttpOpen` of a server.
-pub(super) fn server(number: u64, address: &str) -> u64 {
-    open(
-        Handle::Server,
-        number,
-        0,
-        shared().nothing,
-        text::new(address),
-    )
+pub(super) fn server(opened: Opened, address: &str) -> u64 {
+    open(opened, 0, shared().nothing, text::new(address))
 }
 
 /// An `HttpOpen` of an answer that is read.
-pub(super) fn incoming(number: u64, status: u16, list: &[Header]) -> u64 {
-    open(
-        Handle::Stream,
-        number,
-        status,
-        headers(list),
-        shared().no_text,
-    )
+pub(super) fn incoming(opened: Opened, status: u16, list: &[Header]) -> u64 {
+    open(opened, status, headers(list), shared().no_text)
 }
 
 /// An `HttpOpen` of a body that is written.
-pub(super) fn outgoing(number: u64) -> u64 {
+pub(super) fn outgoing(opened: Opened) -> u64 {
     let shared = shared();
-    open(Handle::Writer, number, 0, shared.nothing, shared.no_text)
+    open(opened, 0, shared.nothing, shared.no_text)
 }
 
 #[cfg(test)]
@@ -454,12 +454,12 @@ mod tests {
     use std::sync::Arc;
 
     use asterion_runtime_objects::objects;
-
+    use asterion_runtime_values::{text, values};
     use hyper::header::{HeaderMap, HeaderValue};
 
     use super::{
-        Came, Header, arrived_request, header_list, headers, headers_of_map, into_map_of, method,
-        method_tag, number_of, value_of,
+        Came, Header, Opened, arrived_request, header_list, headers, headers_of_map, into_map_of,
+        method, method_tag, number_of, value_of,
     };
     use crate::io::upgraded::Running;
     use crate::server::arrived::Peer;
@@ -474,10 +474,11 @@ mod tests {
         };
         let came = Came {
             method: 4,
-            url,
+            url: text::new(url),
             headers,
         };
-        arrived_request(number, &came, &peer)
+        let held = values::fields(0, &[number], 0);
+        arrived_request(Opened { number, held }, &came, &peer)
     }
 
     // [PRG-16], [PRG-18]
@@ -509,7 +510,6 @@ mod tests {
         };
         assert_eq!(accept(first, 1), accept(second, 0));
         assert_eq!(objects::field(first, 0), objects::field(second, 0));
-        // They are not let go: that ends a waiting request, which only the start program can.
     }
 
     // [PRG-18]

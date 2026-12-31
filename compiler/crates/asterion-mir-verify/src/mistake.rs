@@ -195,6 +195,8 @@ pub enum Rule {
     FurtherClass,
     /// A function gives further words, and somebody calls it who does not know that.
     FurtherUnseen,
+    /// A function gives more words than a machine has registers for.
+    FurtherMany,
 }
 
 impl Rule {
@@ -225,6 +227,9 @@ impl Rule {
             }
             Rule::FurtherUnseen => {
                 "the function gives further words, and is called by somebody who cannot know that"
+            }
+            Rule::FurtherMany => {
+                "the function gives more words than each machine has registers for"
             }
         }
     }

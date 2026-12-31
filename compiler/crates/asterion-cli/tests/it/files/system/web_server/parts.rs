@@ -303,7 +303,7 @@ fn a_body_that_is_read_a_second_time_is_not_empty_without_a_word() {
     let (head, _) = upload(server.address, "/twice", 1000);
     assert_eq!(head[0], "HTTP/1.1 500 Internal Server Error");
     let errors = server.stop();
-    assert!(errors.contains("it comes only once"), "{errors}");
+    assert!(errors.contains("it can be read only once"), "{errors}");
 }
 
 // [PRG-19]

@@ -114,7 +114,7 @@ test "a failure names the attribute and both types" {
   assert(line == Err("count: the field is missing"))
 
   let small: Result[u8, String] = read(Number("256"))
-  assert(small == Err("the number does not fit `u8`"))
+  assert(small == Err("the number is too large or too small for `u8`"))
 
   let half: Result[i32, String] = read(Number("1.5"))
   assert(half == Err("expected a whole number, found one with a fraction"))

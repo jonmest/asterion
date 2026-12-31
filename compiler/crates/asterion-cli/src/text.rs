@@ -110,7 +110,7 @@ struct NobodyReads;
 
 impl fmt::Display for NobodyReads {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("nobody reads the standard output")
+        f.write_str("the standard output was closed before everything was written")
     }
 }
 
@@ -277,8 +277,8 @@ pub(crate) fn unfinished(compilation: &Compilation) -> Option<String> {
         format!("{} and {last}", shown.join(", "))
     };
     Some(format!(
-        "the program is not finished: it uses {places}. Take that out first, or try the program with \
-         `asterion run`"
+        "the program is not finished: it uses {places}. Replace that first, or try the program \
+         with `asterion run`"
     ))
 }
 
@@ -299,7 +299,7 @@ pub(crate) fn refuses_unfinished(
 /// Reports that a program cannot start, because it is a library (PRG-01).
 pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
     if path == Path::new(program::INPUT) {
-        let message = "there is nothing to run: write a few lines, or a function `main`";
+        let message = "there is nothing to run: write some lines of code, or a function `main`";
         writeln!(err, "standard input: {message}")?;
         return Ok(ExitCode::FAILURE);
     }

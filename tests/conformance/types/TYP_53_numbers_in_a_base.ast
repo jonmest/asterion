@@ -25,6 +25,8 @@ test "a number that does not fit" {
 }
 
 test "a base that is none" {
-  assert(assert_panics { 5.to_base(1) }.contains("a base is a number from 2 to 36, and not 1"))
-  assert(assert_panics { i32.parse_base("1", 37) }.contains("and not 37"))
+  assert(
+    assert_panics { 5.to_base(1) }.contains("1 is not a base for numbers, which goes from 2 to 36"),
+  )
+  assert(assert_panics { i32.parse_base("1", 37) }.contains("37 is not a base for numbers"))
 }

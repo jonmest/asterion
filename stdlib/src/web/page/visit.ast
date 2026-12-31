@@ -113,7 +113,7 @@ fn settled(visit: Visit) -> Visit does Http {
   while let Some(next) = session.pending(page.now).first() {
     count += 1
     if count > most_loads() {
-      panic("the page wants more than ${most_loads()} loads in a row")
+      panic("the page started more than ${most_loads()} loads, each after the one before")
     }
     let after = pretend.ran(page, flow.of_load(next))
     page = { ..after, now: session.drawn(after.now) }
@@ -356,7 +356,7 @@ pub fn press(page: Visit, key: String) -> Visit does Http {
 
     _ => {
       let place = page.focused().map(fn(label) "the focus is on `${label}`")
-      panic("nothing hears the key `${key}`: ${place.unwrap_or("nothing has the focus")}")
+      panic("no code handles the key `${key}`: ${place.unwrap_or("nothing has the focus")}")
     }
   }
 }

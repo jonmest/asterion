@@ -76,7 +76,10 @@ impl Program<'_> {
             Ok(None) => {}
         }
         if is_running {
-            writeln!(err, "the program from before goes on; {WAITS}")?;
+            writeln!(
+                err,
+                "the program from before the change keeps running; {WAITS}"
+            )?;
         } else {
             writeln!(err, "{WAITS}")?;
         }
@@ -93,7 +96,8 @@ impl Program<'_> {
                 let path = self.path.display();
                 writeln!(
                     messages,
-                    "{path}: this is a page now: end this `asterion dev`, and start another one"
+                    "{path}: this is a page now: stop this `asterion dev` with Ctrl-C and start it \
+                     again"
                 )?;
                 Ok(None)
             }
@@ -107,7 +111,7 @@ impl Program<'_> {
         if self.current.is_same(&made.content) {
             return writeln!(
                 err,
-                "built in {took}: it is the same program, which goes on"
+                "built in {took}: nothing changed in the program, which keeps running"
             );
         }
         let is_again = self.current.is_running();
@@ -156,11 +160,11 @@ pub(super) fn stop(current: &Current, err: &mut impl Write) -> io::Result<()> {
     if stopped == Stopped::ByForce {
         writeln!(
             err,
-            "the program from before did not end when it was asked to, and was ended by force"
+            "the old program did not stop when it was asked to, so it was killed"
         )
     } else if took > SLOW {
         let took = text::seconds(took);
-        writeln!(err, "the program from before took {took} to end")
+        writeln!(err, "the old program took {took} to stop")
     } else {
         Ok(())
     }

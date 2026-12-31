@@ -57,7 +57,8 @@ pub use signature::{
     TypeDefinition, ValuesFrom, Variant, owner_of, signature,
 };
 pub use source_map::{
-    Author, Declaration, Member, SourceMap, declarations, declarations_with, places_of_imports,
+    Author, Declaration, Member, SourceMap, declarations, declarations_with, imported_paths,
+    places_of_imports,
 };
 pub use types::{
     Declared, EffectNames, EffectRef, FunctionType, MAIN, Mode, NameStyle, Outside, PUBLIC_MAIN,

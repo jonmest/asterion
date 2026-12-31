@@ -88,7 +88,7 @@ impl Display for ReleaseError {
             ),
             Self::Broken(version) => write!(
                 f,
-                "the version {version} has errors, so it cannot be compared with others"
+                "the earlier version {version} has errors, so it cannot be compared with this one"
             ),
             Self::Unfinished(places) => write!(f, "{places}"),
             Self::TooLow {
@@ -288,14 +288,18 @@ fn compare(
                 return Ok(least.and_then(|least| Err(too_low(version, &before.version, least))));
             }
             let before = &before.version;
-            writeln!(out, "the version {version} is high enough after {before}")?;
+            writeln!(
+                out,
+                "the version {version} is right for these changes after {before}"
+            )?;
         }
         None if is_published => {
             return Ok(Err(too_low(version, version, version.numbers())));
         }
         None => writeln!(
             out,
-            "`{name}` {version} has no earlier version that it has to be compatible with"
+            "`{name}` {version} is not compared, because no earlier version has to be compatible \
+             with it"
         )?,
     }
     match related.find(|other| version.is_finished() && other.version > *version) {

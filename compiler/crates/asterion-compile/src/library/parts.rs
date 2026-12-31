@@ -8,7 +8,7 @@ use asterion_diag::Diagnostics;
 use asterion_resolve::{Import, ItemKind, PackageId};
 use asterion_span::{Cores, FileId, SourceFile, SourceFiles, SymbolTable};
 
-use crate::files::{File, Origin, Package, Read, Source, module_path};
+use crate::files::{File, Package, Read, Source, module_path};
 use crate::library::indexes::{self, PassedOn};
 use crate::library::{LeftOut, files, reached};
 use crate::project::Prepared;
@@ -162,13 +162,8 @@ impl Library {
         let modules = self.files.iter();
         let modules = modules.filter(|(_, file)| is_wanted(module_in(file)));
         let read = self.cores.map(modules.collect(), |(id, file)| {
-            let source = Source {
-                path: file.path().to_owned(),
-                module: module_in(file).to_owned(),
-                text: file.text().to_owned(),
-                origin: Origin::Source,
-            };
-            (id, Read::file(source))
+            let (path, module) = (file.path().to_owned(), module_in(file).to_owned());
+            (id, Read::known(path, module, file.text()))
         });
         let read = read.into_iter();
         let parsed =

@@ -414,6 +414,6 @@ fn value_of_digit(code: u32) -> u32 {
 
 fn check_base(base: u32) -> Unit {
   if base < 2 || base > 36 {
-    panic("a base is a number from 2 to 36, and not ${base}")
+    panic("${base} is not a base for numbers, which goes from 2 to 36")
   }
 }

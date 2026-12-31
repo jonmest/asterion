@@ -79,7 +79,7 @@ fn tag(document: Document, at: usize, written: String) -> Tag does Fail[Wrong] {
     Some((_, tag)) => tag
     None => fail(
       at,
-      "the tag `${written.take(40)}` is not known here: only `!!str`, `!!int`, and the others of YAML are",
+      "the tag `${written.take(40)}` is not supported: only those of YAML itself are, such as `!!str` and `!!int`",
     )
   }
 }

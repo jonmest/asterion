@@ -243,7 +243,7 @@ fn first_entries(state: String) -> String {
 }
 
 let no_context: String =
-  "this is not `00-`, 32 digits of a trace, `-`, 16 of a span, `-`, and 2 more"
+  "this is not a `traceparent`, such as `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`"
 
 fn is_hex(text: String, length: usize) -> Bool {
   let characters = text.chars()

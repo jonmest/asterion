@@ -46,7 +46,7 @@ impl Waiting {
             return Err(Status::new(status::INTERNAL, text));
         }
         if length > most {
-            let text = format!("a message has {length} bytes, and at most {most} are taken");
+            let text = format!("a message has {length} bytes, but at most {most} are allowed");
             return Err(Status::new(status::RESOURCE_EXHAUSTED, text));
         }
         if self.0.len() < HEAD + length {

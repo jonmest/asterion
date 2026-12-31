@@ -1,18 +1,19 @@
 //! The input and the outputs of a program that runs.
 
-use std::fs::File;
-use std::io::{PipeReader, Read};
-use std::os::fd::{AsFd, OwnedFd};
+use std::io::PipeReader;
+use std::mem;
+use std::os::fd::OwnedFd;
 use std::process::Child as Started;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::net::unix::pipe::{Receiver, Sender};
 use tokio::sync::{Mutex as Lock, OwnedMutexGuard};
 
 use super::child::Child;
 use super::problems::Problem;
+use crate::machine::filling::{self, Room};
 use crate::race;
 use crate::reactor;
 
@@ -137,6 +138,7 @@ pub(super) struct TooMuch;
 pub(super) struct Output {
     /// `None` once it has ended.
     pipe: Option<Receiver>,
+    room: Room,
     /// Bytes that came and were not given to the program yet.
     bytes: Vec<u8>,
 }
@@ -145,6 +147,7 @@ impl Output {
     fn of(pipe: Option<OwnedFd>) -> Output {
         Output {
             pipe: pipe.and_then(|pipe| Receiver::from_owned_fd(pipe).ok()),
+            room: Room::new(),
             bytes: Vec::new(),
         }
     }
@@ -156,16 +159,20 @@ impl Output {
         let Some(pipe) = self.pipe.as_mut() else {
             return false;
         };
-        let mut part = vec![0; PART];
-        let came = match race::unless(pipe.read(&mut part), child.gone()).await {
-            Some(came) => came.unwrap_or(0),
-            None => left_over(pipe, &mut part),
+        let next = filling::next(pipe, &mut self.room, usize::MAX);
+        let part = match race::unless(next, child.gone()).await {
+            Some(part) => part.unwrap_or_default(),
+            None => left_over(pipe),
         };
-        if came == 0 {
+        if part.is_empty() {
             self.pipe = None;
             return false;
         }
-        self.bytes.extend(part.get(..came).unwrap_or_default());
+        if self.bytes.is_empty() {
+            self.bytes = part;
+        } else {
+            self.bytes.extend(part);
+        }
         true
     }
 
@@ -198,15 +205,17 @@ impl Output {
     }
 
     fn take(&mut self, count: usize) -> Vec<u8> {
-        let count = count.min(self.bytes.len());
+        if count >= self.bytes.len() {
+            return mem::take(&mut self.bytes);
+        }
         self.bytes.drain(..count).collect()
     }
 }
 
 /// Reads what is in a pipe already, when the reactor may not have heard of it yet.
-fn left_over(pipe: &Receiver, part: &mut [u8]) -> usize {
-    let Ok(own) = pipe.as_fd().try_clone_to_owned() else {
-        return 0;
-    };
-    File::from(own).read(part).unwrap_or(0)
+fn left_over(pipe: &Receiver) -> Vec<u8> {
+    let mut part = Vec::new();
+    // It does not wait, as the pipe belongs to the reactor. Then nothing is left.
+    filling::read(pipe, &mut part, PART, None).ok();
+    part
 }

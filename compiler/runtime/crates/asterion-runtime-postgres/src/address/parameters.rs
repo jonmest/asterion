@@ -88,11 +88,11 @@ fn instead(name: &str) -> Option<&'static str> {
             "write `options=-c%20search_path%3Dshop` for the schema `shop`"
         }
         "prepared_statements" | "prepareThreshold" | "statement_cache_size" => {
-            "leave it out, because no statement has a name on the server"
+            "leave it out, because it has no effect here"
         }
         "sslaccept" => "write `sslmode`",
         "sslpassword" => "a key with a password cannot be read, so store it without one",
-        "passfile" | "service" | "servicefile" => "the password stands in the address itself",
+        "passfile" | "service" | "servicefile" => "write the password in the address itself",
         _ => return None,
     })
 }
@@ -111,7 +111,7 @@ pub(super) fn target(all: &[Parameter]) -> Result<Target, Problem> {
         }
         let instead = instead(name).map(|text| format!(": {text}"));
         return Err(wrong(&format!(
-            "the address has `{name}`, which is not known here{}",
+            "the address has the parameter `{name}`, which is not supported{}",
             instead.unwrap_or_default()
         )));
     }
@@ -242,7 +242,8 @@ impl<'address> Parameters<'address> {
         let ports = list("port").unwrap_or_default();
         let one_each = |length: usize| length <= 1 || length == hosts.len();
         if !one_each(ports.len()) || !(numbers.is_empty() || numbers.len() == hosts.len()) {
-            let message = "the address has another number of hosts than of `port` or `hostaddr`";
+            let message = "the address needs as many values for `port` and `hostaddr` as it has \
+                           hosts";
             return Err(wrong(message));
         }
         let mut places = Vec::with_capacity(hosts.len());

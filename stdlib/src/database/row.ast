@@ -87,7 +87,10 @@ pub fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[Databa
   for position in 0..columns.len() {
     if columns[position].name != name { continue }
     if found < columns.len() {
-      fail(name, "the answer has more than one; give them names with `as`")
+      fail(
+        name,
+        "the answer has more than one column with this name; give them different names with `as`",
+      )
     }
     found = position
     if !row.columns.have_doubles { break }

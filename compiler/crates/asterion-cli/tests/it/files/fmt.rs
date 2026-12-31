@@ -97,7 +97,7 @@ fn a_file_that_is_only_for_reading_is_left_alone() {
     let errors = String::from_utf8(output.stderr).unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        errors.contains("a.ast: this file is only for reading, so it was left alone\n"),
+        errors.contains("a.ast: this file is read-only, so it was not formatted\n"),
         "{errors}"
     );
     assert_eq!(fs::read_to_string(&file).unwrap(), UNTIDY);

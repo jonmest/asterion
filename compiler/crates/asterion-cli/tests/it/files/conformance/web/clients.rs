@@ -113,13 +113,13 @@ fn a_server_knows_its_clients_by_their_certificates() {
              client=127.0.0.1 reason=\"{reason}\"\n"
         )
     };
-    let stranger = "it leads to none of those in `clients`";
+    let stranger = "it is not signed by a certificate in `clients`";
     let wanted = line(&optional.port, stranger);
     assert_eq!(
         program::without_times_of_entries(&optional.problems()),
         wanted
     );
-    let missing = line(&required.port, "it presented none");
+    let missing = line(&required.port, "it sent none");
     let both = format!("{missing}{}", line(&required.port, stranger));
     assert_eq!(
         program::without_times_of_entries(&required.problems()),

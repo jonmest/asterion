@@ -5,7 +5,7 @@
 //! of `Iter` for `Array[i32]` chooses. The checker has proved that there is one such
 //! implementation, so the code finds it by matching the type that it is for.
 
-use asterion_core::{Associated, Choice, Ty};
+use asterion_core::{Associated, Choice, Implementation, Ty};
 
 use crate::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
@@ -90,6 +90,12 @@ fn chosen_of(choices: &[Choice], chosen: &Associated, argument: &Ty, depth: usiz
         return search(choices, &wanted.ty, (names, &arguments), depth);
     }
     Err(Problem::NotYet(Feature::AssociatedType))
+}
+
+/// Whether an implementation is one for a type.
+pub(super) fn is_for(own: &Implementation, ty: &Ty) -> bool {
+    let names = &own.type_parameters;
+    unify(&own.target, ty, names, &mut vec![None; names.len()])
 }
 
 /// Whether `actual` is what the type `pattern` stands for, if its type parameters `names` stand for

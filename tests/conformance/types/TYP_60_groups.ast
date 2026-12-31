@@ -83,7 +83,7 @@ test "elements in groups of a size" {
   assert([1, 2].chunks(9007199254740991) == [[1, 2]])
   let none: Array[i32] = []
   assert(none.chunks(3) == [])
-  assert(assert_panics { [1].chunks(0) }.contains("a group needs at least one element"))
+  assert(assert_panics { [1].chunks(0) }.contains("`size` has to be at least 1"))
 }
 
 test "elements next to each other" {
@@ -92,7 +92,7 @@ test "elements next to each other" {
   assert([1, 2].windows(3) == [])
   let none: Array[i32] = []
   assert(none.windows(1) == [])
-  assert(assert_panics { [1].windows(0) }.contains("a group needs at least one element"))
+  assert(assert_panics { [1].windows(0) }.contains("`size` has to be at least 1"))
 }
 
 test "elements before and after the first one that does not fit" {

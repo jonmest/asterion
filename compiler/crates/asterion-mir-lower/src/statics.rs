@@ -341,10 +341,9 @@ pub(crate) fn order_of(ty: &Ty) -> Option<Order> {
         }
         Ty::Integer(_) | Ty::Char | Ty::Bool => Some(Order::Unsigned),
         Ty::Float(Float::F64) => Some(Order::Double),
+        Ty::Float(Float::F32) => Some(Order::Single),
         Ty::String => Some(Order::Text),
-        // The words of `f32` are not in its order.
-        Ty::Float(Float::F32)
-        | Ty::Unit
+        Ty::Unit
         | Ty::Never
         | Ty::Parameter(_)
         | Ty::Associated(_)
