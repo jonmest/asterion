@@ -1,82 +1,18 @@
-//! Which functions of a module can be called with the name of a type or an effect before the dot,
-//! as in `Duration.seconds(5)` and `Files.read_text(path)` (EXP-40).
+//! Which functions of a module can be called with the name of a type before the dot, as in
+//! `Duration.seconds(5)` (EXP-40).
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{CalledOn, ExprId, FunctionSignature, Given, OfType, SignatureKind};
+use asterion_resolve::{CalledOn, Given, OfType, SignatureKind};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::checker::{self, Checker};
-use crate::code::calls::Callable;
 use crate::code::methods;
-use crate::types::headline;
 use crate::types::ty::{Ty, TyId};
 use crate::types::written;
 use crate::types::written::{FunctionTypes, Source, Written};
 
-/// The most operations of an effect that a message lists.
-const LISTED: usize = 6;
-
 impl Checker<'_, '_> {
-    /// `Files.read_text`, where the module of `effect` has `function`, which is no operation of it: one
-    /// function with this name there has to use the effect.
-    // [EXP-40], [EXP-62]
-    pub(crate) fn function_of_effect(
-        &mut self,
-        id: ExprId,
-        effect: ItemId,
-        function: ItemId,
-        node: NodeId,
-    ) -> Result<Callable, TyId> {
-        let all = self.context.signatures;
-        let program = self.context.program();
-        let found = program.functions_named(effect, function.name, self.item.file);
-        let mut found = found.into_iter().filter(|function| {
-            all(function.id).is_none_or(|signature| signature.has_effect(effect, all))
-        });
-        if let Some(function) = found.next() {
-            return self.function(id, function.id, node);
-        }
-        let (owner, name) = (self.text(effect.name), self.text(function.name));
-        let message = format!(
-            "`{owner}` has no operation `{name}`, and `{name}` in `{}` does not use `{owner}`",
-            self.module_of(function)
-        );
-        let mut report = Report::new(SpecRule::EXP_40, self.place(node), message);
-        let used = self.signature_of(function).into_iter();
-        let used = used.flat_map(|function| &function.effects.effects);
-        let mut used = used.map(|used| used.effect);
-        report = if let Some(other) =
-            used.find(|other| self.module_of(*other) == self.module_of(effect))
-        {
-            let other = self.text(other.name);
-            report.note(format!(
-                "`{name}` uses `{other}`: write `{other}.{name}(...)`"
-            ))
-        } else {
-            report.note(format!(
-                "it uses no effect of this module: write `{}(...)`",
-                self.item_text(function)
-            ))
-        };
-        if let Some(declared) = self.context.effect(effect)
-            && declared.operations.len() <= LISTED
-        {
-            let operations = declared.operations.iter();
-            let operations = operations.map(|operation| format!("`{}`", self.text(operation.name)));
-            let operations: Vec<_> = operations.collect();
-            let (what, are) = if operations.len() == 1 {
-                ("operation", "is")
-            } else {
-                ("operations", "are")
-            };
-            let listed = headline::listed(&operations);
-            report = report.note(format!("the {what} of `{owner}` {are} {listed}"));
-        }
-        let error = self.report(report);
-        Err(self.poison(error))
-    }
-
     /// The report for `Duration.parse`, where the function `parse` is about another type.
     pub(crate) fn function_of_other_type(
         &mut self,
@@ -134,14 +70,6 @@ impl Checker<'_, '_> {
         };
         let given = program.all_given(place).into_iter();
         given.filter(is_alike).map(|given| given.item.id).next()
-    }
-
-    fn signature_of(&self, function: ItemId) -> Option<&FunctionSignature> {
-        let signature = (self.context.signatures)(function)?;
-        if let SignatureKind::Function(function) = &signature.kind {
-            return Some(function);
-        }
-        None
     }
 
     /// The types of the parameters of a function, and of its result, which comes last.

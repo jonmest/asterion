@@ -6,7 +6,7 @@ use super::{Signature, SignatureKind, TypeDefinition};
 use crate::modules::item_tree::{Item, ItemKind};
 use crate::modules::names::BuiltIn;
 use crate::modules::of_types::Owner;
-use crate::types::{Row, TypeId, TypeRef};
+use crate::types::{TypeId, TypeRef};
 
 /// Finds the signature of a declaration, which says what the name of an alias stands for (TYP-13).
 pub type Signatures<'program> = dyn Fn(ItemId) -> Option<&'program Signature> + 'program;
@@ -106,34 +106,6 @@ impl Signature {
             matches!(signature.types[ty].content, TypeRef::Error(_))
                 || signature.head(ty, all) == Head::Of(owner)
         })
-    }
-
-    /// Whether this is a function with the effect, or one that gives something with it, as the `Stream` of
-    /// `Files.lines` has `Files` (EXP-40, EXP-62).
-    #[must_use]
-    pub fn has_effect(&self, effect: ItemId, all: &Signatures<'_>) -> bool {
-        let SignatureKind::Function(function) = &self.kind else {
-            return false;
-        };
-        let has = |row: &Row| row.effects.iter().any(|used| used.effect == effect);
-        let row = &function.effects;
-        let mut given = self.parts(vec![function.result], all).into_iter();
-        row.error.is_some()
-            || has(row)
-            || given.any(|(signature, ty)| match &signature.types[ty].content {
-                TypeRef::Row(row) => has(row),
-                TypeRef::Function(function) => has(&function.effects),
-                TypeRef::Named(..)
-                | TypeRef::Tuple(_)
-                | TypeRef::Array(_)
-                | TypeRef::WithModes(..)
-                | TypeRef::Own(_)
-                | TypeRef::Chosen(..)
-                | TypeRef::Primitive(_)
-                | TypeRef::Param(_)
-                | TypeRef::Associated(..)
-                | TypeRef::Error(_) => false,
-            })
     }
 
     /// The types and all of their parts, each with the signature that it is written in.

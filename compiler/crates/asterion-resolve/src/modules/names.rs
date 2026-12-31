@@ -276,23 +276,27 @@ impl BuiltIn {
     }
 }
 
+impl Definition {
+    /// The declaration, if it is one that a module has.
+    pub(crate) fn item(self) -> Option<ItemId> {
+        match self {
+            Self::Function(item)
+            | Self::Const(item)
+            | Self::Type(item)
+            | Self::Trait(item)
+            | Self::Effect(item) => Some(item),
+            Self::Module(_) | Self::Primitive(_) | Self::Array | Self::Error(_) => None,
+        }
+    }
+}
+
 impl Names<'_> {
     /// What `name` stands for, apart from local variables and type parameters.
     #[must_use]
     pub fn find(&self, name: Symbol) -> Option<Definition> {
         let in_prelude = || {
             let found = self.prelude?.find(name)?;
-            let item = match found {
-                Definition::Function(item)
-                | Definition::Const(item)
-                | Definition::Type(item)
-                | Definition::Trait(item)
-                | Definition::Effect(item) => self.program.item(item)?,
-                Definition::Module(_)
-                | Definition::Primitive(_)
-                | Definition::Array
-                | Definition::Error(_) => return None,
-            };
+            let item = self.program.item(found.item()?)?;
             (item.visibility != Visibility::Private).then_some(found)
         };
         let built_in = || BuiltIn::named(&self.program.text(name)).map(BuiltIn::definition);

@@ -109,7 +109,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     with storage.in_folder(folder)
     with routes.requests
     with scope = async.scope
-    HttpServer.serve(address(), routes())?
+    http.serve(address(), routes())?
   }
   // means
   fn main() {
@@ -117,7 +117,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
       storage.in_folder(folder) {
         routes.requests {
           async.scope(fn(scope) {
-            HttpServer.serve(address(), routes())?
+            http.serve(address(), routes())?
           })?
         }?
       }?
@@ -159,14 +159,14 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - The values SHALL have this type, and nothing is converted on the way. If they have another one, the message is at `items` and shows the type.
   - If nothing says what the values of a stream are, the message SHALL say to write the type there.
   ```ml
-  for sale: Sale in Database.query_stream(sql"select item, cents from sales")? { cents += sale.cents }
+  for sale: Sale in database.query_stream(sql"select item, cents from sales")? { cents += sale.cents }
   ```
 - **[EXP-60]** **`for` through a stream:** `for pat in stream { body }` goes through a `Stream` of `std/core/stream` (`[PRG-120]`): the values that come one after the other from a file, a query, or another task. It reads one value, runs `body` with it, and then reads the next one, so the function has the effects `E` of the `Stream[T, E]`.
   - If `E` names a `Fail`, reading can fail, and a `?` SHALL follow the stream: `for pat in stream? { body }`. It passes on what goes wrong at any value, also at the first one, and stands there because the loop reads the values. If `E` names none, there SHALL be no `?`. A `Fail` that only a type parameter of the function hides is not seen, as with a call (`[EFF-19]`).
   - A function that gives a stream does not fail itself (`[PRG-120]`), so there is one `?`, whether the stream is made in this line or before it. If a call gives a stream and can fail as well, each has its own: `for pat in open(name)?? { body }`.
   - `for pat in channel { body }` goes through `channel.stream()` (`[EFF-23]`).
   ```ml
-  for line in Files.lines("server.log")? {
+  for line in files.lines("server.log")? {
     if line.contains("ERROR") { print_line(line) }
   }
   ```
@@ -259,14 +259,19 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     5. For a type of this package, the start of the declaration, `fn name(value: Type)`, and the file that it belongs in, which is that of the type.
     6. For any other type, a function of the program, `name(value)`. It can also be written `value |> name` (`[EXP-10]`).
 - **[EXP-64]** **A function for something else:** If neither the module of the type nor a trait has a function `name` for `value.name(args)`, but the module has one that belongs to something else, the message SHALL name it, what it takes first, and how it is called. In `http`, `fn text(status: i32, text: String) -> Response` does not belong to `Response`, so `response.text()` has this message, and calls the function `text` of a trait if there is one. A package can thus add a function for one of its types, or for none, without a change for calls on the others. If the type has a function that people may call by this name (`[MOD-32]`), or one whose name has it as a word, the message SHALL name that one instead: `page.text()` names `read_text`.
-- **[EXP-40]** `Type.name(args)` calls the function `name` that the module of `Type` has for it, as in `[EXP-39]`, if that function takes or gives a `Type`: one of its parameters or its result has the type, or contains it, as `Option[Type]` does. If the module has none like this, it is that of a trait. So `Duration.parse(text)` and `Date.parse(text)` are two functions, although one import has both types. `Effect.name(args)` performs an effect operation. If the effect has no operation `name`, it calls the function `name` that `deriving (Remote)` wrote for the effect (`[PRG-20]`), or else the one that the module of the effect has for it, if that function has the effect. So the name before the dot says what a call is about, also when a module has several types and effects:
+- **[EXP-40]** `Type.name(args)` calls the function `name` that the module of `Type` has for it, as in `[EXP-39]`, if that function takes or gives a `Type`: one of its parameters or its result has the type, or contains it, as `Option[Type]` does. If the module has none like this, it is that of a trait. So `Duration.parse(text)` and `Date.parse(text)` are two functions, although one import has both types. The name before the dot says what a call is about, also when a module has several types:
   ```ml
   Duration.seconds(5)          // fine: `seconds` gives a `Duration`
   Time.seconds(5)              // error: it neither takes nor gives a `Time`
-  Files.read_text(path)        // fine: `read_text` has the effect `Files`
-  Random.print("40%")          // error: `print` has the effect `Console`
   ```
-- **[EXP-62]** **What gives something with an effect:** After the name of an effect, a function counts as well if the effect is in the type of what it gives. `Files.lines(path)` gives a `Stream[String, (Files, Fail[FileError])]` (`[PRG-120]`). It does nothing with files itself, but whoever reads the lines does, so the call begins with `Files` as every other one that is about files.
+  - **After an effect stands an operation:** `Effect.name(args)` performs the operation `name` of the effect, which is what a handler answers. Every other function is called after its module, also one that uses the effect, or by its name alone where it is declared or imported. So a call tells apart what a handler answers and what is only code:
+    ```ml
+    Files.remove(path)           // fine: an operation, which a handler of `Files` answers
+    files.read_text(path)        // fine: a function of `std/system/files`, which uses `Files`
+    files.read_text(path)        // error: write `files.read_text(path)`
+    files.remove(path)           // error: write `Files.remove(path)`
+    ```
+    The messages for the last two SHALL say what to write. Only what `deriving (Remote)` writes for an effect is named after it (`[PRG-20]`).
 - **[EXP-41]** To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`.
 - **[EXP-42]** `items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead.
 - **[EXP-52]** **A position that is not in the array in the code:** `[1, 2, 3][3]`, an array written in the code with an index that is a number written in the code and is not less than the number of its elements, always panics (`[EXP-42]`). The compiler gives a warning at it (`[ARC-21]`), which says how many elements the array has and names `get` as the function that gives `None`. It is a warning and not an error, because the program is valid.

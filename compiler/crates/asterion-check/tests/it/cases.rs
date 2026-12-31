@@ -1018,7 +1018,7 @@ fn what_other_languages_do_with_letters_and_the_values_of_maps_is_answered() {
             "[1].last_index_of(1)",
             "`items.reverse().find(fn(item) ...)`",
         ),
-        ("[1].shuffle()", "`Random.shuffle(items)`"),
+        ("[1].shuffle()", "`random.shuffle(items)`"),
         ("String.new()", "an empty text is `\"\"`"),
         ("let _ = 'a' + 'b'", "`character.code()`"),
         ("let _: Char = \"a\"", "a character has `'` around it"),

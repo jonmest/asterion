@@ -1,8 +1,8 @@
 //! A function of a type, and one of a trait that somebody else implements for it, with the same name
 //! (EXP-39).
 
-use asterion_diag::{Edit, Hint, Report};
-use asterion_resolve::{CalledOn, Definition, Owner, PackageId};
+use asterion_diag::{Hint, Report};
+use asterion_resolve::{CalledOn, Owner, PackageId, Written};
 use asterion_span::{ItemId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -44,8 +44,9 @@ impl Checker<'_, '_> {
             names.collect::<Vec<_>>().join("`, `")
         );
         let of_traits = traits.iter().map(|of| {
-            let written = self.name_here(*of, Definition::Trait(*of));
-            form(&written.unwrap_or_else(|| self.text(of.name)))
+            // This file can name each of them.
+            let written = self.context.names.written(*of, self.item.file);
+            form(&written.text)
         });
         let of_traits = of_traits.collect::<Vec<_>>().join(" or ");
         let place = self.place(self.node(call.id));
@@ -87,39 +88,11 @@ impl Checker<'_, '_> {
             Some(Owner::BuiltIn(built_in)) => return plain(start, &form(built_in.name())),
             None => return plain(start, &form(&self.name_of_type(ty))),
         };
-        if let Some(written) = self.name_here(item, Definition::Type(item)) {
-            return plain(start, &form(&written));
-        }
-        let (name, program) = (self.text(item.name), self.context.program());
-        let path = program
-            .import_path(item, self.item.file)
-            .unwrap_or_default();
+        let Written { text, import, edit } = self.context.names.written(item, self.item.file);
         Hint {
-            message: format!("{start} `import {path} ({name})` and {}", form(&name)),
-            edits: vec![Edit::Import {
-                file: self.item.file,
-                path,
-                name: Some(name),
-            }],
+            message: format!("{start} {import}{}", form(&text)),
+            edits: Vec::from_iter(edit),
         }
-    }
-
-    /// How this file writes the name of a declaration: `Order`, or `shop.Order` if it imports the module.
-    fn name_here(&self, item: ItemId, itself: Definition) -> Option<String> {
-        let names = self.context.names;
-        let name = self.text(item.name);
-        if names.find(item.name) == Some(itself) {
-            return Some(name);
-        }
-        let mut modules = names.own.names().iter().filter(|module| {
-            let Some(Definition::Module(file)) = names.own.find(**module) else {
-                return false;
-            };
-            let given = self.context.program().given(file, item.name);
-            given.is_some_and(|given| given.item.id == item)
-        });
-        let module = modules.next()?;
-        Some(format!("{}.{name}", self.text(*module)))
     }
 }
 

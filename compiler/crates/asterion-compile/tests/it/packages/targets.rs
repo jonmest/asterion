@@ -65,10 +65,10 @@ fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
 #[test]
 fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
     let imported = "import std/async (Async)\nimport std/net/http (HttpServer)\nimport std/observe/log (Log)\n\n\
-                    pub fn start() -> Unit does HttpServer, Async, Log { let _ = HttpServer.serve(\"a:1\", []) }\n";
+                    pub fn start() -> Unit does HttpServer, Async, Log { let _ = http.serve(\"a:1\", []) }\n";
     let qualified = "import std/async (Async)\nimport std/net/http\nimport std/observe/log (Log)\n\n\
                      pub fn start() -> Unit does http.HttpServer, Async, Log {\n  \
-                     let _ = http.HttpServer.serve(\"a:1\", [])\n}\n";
+                     let _ = http.serve(\"a:1\", [])\n}\n";
     for code in [imported, qualified] {
         assert_eq!(problems(package(&[Native], &[], &[("lib", code)])), [""; 0]);
         let found = problems(package(&[Browser], &[], &[("lib", code)]));
@@ -78,6 +78,23 @@ fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
             "{found:?}"
         );
     }
+}
+
+// [PKG-03]
+#[test]
+fn a_page_that_starts_a_server_has_an_error_at_the_call() {
+    let served = "import std/net/http\nimport std/observe/log\n\n\
+                  fn main() {\n  with log.ignored\n  http.serve(\"a:1\", [])?\n}\n";
+    assert_eq!(
+        problems(package(&[Browser], &[], &[("main", served)])),
+        [
+            "main.ast:6 error[PKG-03] `http.serve` works only in native programs, and this module is for the browser"
+        ]
+    );
+    assert_eq!(
+        problems(package(&[Native], &[], &[("main", served)])),
+        [""; 0]
+    );
 }
 
 // [PKG-03]
@@ -216,7 +233,7 @@ fn a_type_of_a_page_can_be_a_column() {
     let found = both(
         "import std/database (Database, DatabaseError, sql)\n\n\
          pub fn clear() -> Unit does Database, Fail[DatabaseError] {\n  \
-         let _ = Database.execute(sql\"delete from notes\")?\n}\n",
+         let _ = database.execute(sql\"delete from notes\")?\n}\n",
     );
     let message = "error[PKG-03] `Database` works only in native programs, and this module is for";
     assert!(

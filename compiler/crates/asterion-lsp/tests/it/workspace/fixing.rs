@@ -246,6 +246,34 @@ fn a_call_of_an_operation_gets_its_effect_and_the_import() {
     assert!(main.contains("let _ = Clock.zone()"), "{main}");
 }
 
+// [PKG-24], [EXP-40]
+#[test]
+fn a_function_is_called_after_its_module_and_an_operation_after_its_effect() {
+    let effect = "import std/system/files (Files)\n\n\
+                  pub fn f() -> Bool does Files { ^Files.read_text(\"a\").is_ok() }\n";
+    let main = fixed(effect, "Write `files.read_text(...)`");
+    assert!(
+        main.contains("{ files.read_text(\"a\").is_ok() }"),
+        "{main}"
+    );
+    let printing = "pub fn f() -> Unit does Console { ^Console.print_error(\"a\") }\n";
+    let main = fixed(printing, "Import `std/system/console`");
+    assert!(main.starts_with("import std/system/console\n"), "{main}");
+    let known = "pub fn f() -> Unit does Console { ^Console.print_line(\"a\") }\n";
+    let main = fixed(known, "Write `print_line(...)`");
+    assert!(main.contains("{ print_line(\"a\") }"), "{main}");
+    let module = "import std/async (Async)\nimport std/time (Duration)\n\n\
+                  pub fn f() -> Unit does Async { async.^sleep(Duration.seconds(1)) }\n";
+    let main = fixed(
+        module,
+        "`sleep` is an operation of the effect `Async`: write `Async.sleep(...)`",
+    );
+    assert!(
+        main.contains("{ Async.sleep(Duration.seconds(1)) }"),
+        "{main}"
+    );
+}
+
 // [PKG-24], [MOD-24], [MOD-32], [TYP-40]
 #[test]
 fn a_name_that_is_not_there_becomes_the_right_one() {

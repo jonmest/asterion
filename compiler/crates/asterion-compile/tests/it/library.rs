@@ -18,7 +18,7 @@ const PROGRAMS: [&str; 5] = [
     r#"
 
 fn main() -> Unit does Console {
-  Console.print_line("${[1, 2].len()}")
+  print_line("${[1, 2].len()}")
 }
 "#,
     r#"
@@ -44,7 +44,7 @@ impl Debug for Option[i32] {
 
 effect App = Console
 
-fn greet() -> Unit does App { Console.print_line("hi") }
+fn greet() -> Unit does App { print_line("hi") }
 "#,
     r"
 pub trait Cmp {
