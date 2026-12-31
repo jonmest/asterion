@@ -21,7 +21,7 @@ fn routes() -> Array[Route[HttpStream]] {
     Route.get("/fail", fn(_) Fail.raise("the disk is full")),
     Route.all(fn(request) {
       let agent = request.header("x-test").unwrap_or("none")
-      let text = "no ${request.path()} for ${agent} with ${request.body.len()} bytes"
+      let text = "no ${request.raw_path()} for ${agent} with ${request.body.len()} bytes"
       http.text(text, status: 404)
     }),
   ]
@@ -82,10 +82,10 @@ import std/time (Duration)
 import std/net/http (Request, Response, Route)
 
 fn slow(request: Request) -> Response does Async, Console {
-  if request.path() == "/ready" {
+  if request.raw_path() == "/ready" {
     return http.text("ready")
   }
-  defer print_line("the function of ${request.path()} ended")
+  defer print_line("the function of ${request.raw_path()} ended")
   Async.sleep(Duration.millis(2000))
   print_line("the function went on")
   http.text("late")

@@ -88,8 +88,8 @@ test "encode_segment and decode_segment write and read one segment of a path" {
 
 test "path keeps % codes, and query reads them with + as a space" {
   let request = Request.new(Get, "/files/a%2Fb/c%20d?name=a%2Fb+c&bad=%zz&bytes=%ff")
-  assert(request.path() == "/files/a%2Fb/c%20d")
-  let segments = request.path().split("/").map(fn(part) urls.decode(part))
+  assert(request.raw_path() == "/files/a%2Fb/c%20d")
+  let segments = request.raw_path().split("/").map(fn(part) urls.decode(part))
   assert(segments == ["", "files", "a/b", "c d"])
   assert(request.query("name") == Some("a/b c"))
   assert(request.query("bad") == Some("%zz"))

@@ -9989,6 +9989,32 @@ fn impl Iter for SortedSet[T].next[T](#0 self: SortedSet[T], #1 state: usize) {
     (#4, #5)
   })
 }
+fn put_together(#0 text: Array[String], #1 values: Array[String]) {
+  let mut #2 steps: Array[String] = Array[String].of()
+  {
+    let #3 items: Array[(usize, String)] = enumerate[String](#0)
+    let mut #4 state: usize = impl Iter for Array[T].start[(usize, String)](#3)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#3, #4) {
+      Some{_0: ((#6 at: usize, #7 fixed: String), #5 next: usize)} => {
+        #4 = #5
+        {
+          let #10 others: Array[String] = impl Iter for Array[T].filter[String, ()](split(#7, "/"), fn(#8 step: String) not(is_empty(#8)))
+          #2 = array_concat_owned(#2, #10)
+          match get[String](#1, #6) {
+            Some{_0: #9 value: String} => {
+              let #11 item: String = #9
+              #2 = array_push_owned(#2, #11)
+              ()
+            }
+            _ => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  array_share(#2)
+}
 fn chunks[T, E](#0 stream: Stream[T, E], #1 size: usize) {
   match usize.equal(#1, 0usize) {
     true => panic("a part of a stream has at least one value")
@@ -29760,6 +29786,19 @@ fn request_headers[T, E](#0 headers: Array[Header], #1 body: fn() -> T does (E, 
     next(#8 server: Server) => resume(perform Grpc.next(#8))
     stop(#9 server: Server) => resume(perform Grpc.stop(#9))
 }
+fn part[T: Decode](#0 step: String) does Fail[Refusal] {
+  let #2 read: Result[T, DecodeError] = try #1 handler: Fail[DecodeError] read_one[T] by {#0}(#0) with #1
+  match #2 {
+    Ok{_0: #3 value: T} => #3
+    Err{_0: #4 error: DecodeError} => perform Fail[Refusal].raise(fn(#5 error: DecodeError) {
+      let #6 shown: String = match usize.greater(char_len(#0), 100usize) {
+        true => join(take(#0, 100usize), "...")
+        false => #0
+      }
+      refusal(404u16, join("there is nothing at this address: `", #6, "` is wrong, ", impl Display for DecodeError.display(#5)))
+    }(#4))
+  }
+}
 fn not_found() does Fail[Refusal] refuse(404u16, "there is nothing at this address")
 fn only(#0 request: Request, #1 methods: Array[Method]) {
   match is_empty[Method](#1) {
@@ -32226,67 +32265,6 @@ fn weakened(#0 headers: Array[Header]) impl Iter for Array[T].map[Header, Header
 })
 fn panic_of(#0 request: Request) http_panic(#0)
 fn told_of(#0 panic: Panic) Array[Field].of(new[String] by {impl Debug for String}("failure", #0.message), new[Array[String]] by {impl Debug for Array[T][String] by {impl Debug for String}}("calls", #0.calls))
-fn steps_in(#0 path: String) does Fail[String] {
-  let #1 is_plain: Bool = match match match not(contains(#0, "%")) {
-    true => not(contains(#0, "//"))
-    false => false
-  } {
-    true => not(contains(#0, "/."))
-    false => false
-  } {
-    true => not(contains(#0, "\\"))
-    false => false
-  }
-  let #2 inside: String = unwrap_or[String](strip_prefix(#0, "/"), #0)
-  let #3 inside: String = unwrap_or[String](strip_suffix(#2, "/"), #2)
-  match match is_empty(#3) {
-    true => String.not_equal(#0, "//")
-    false => false
-  } {
-    true => return Array[String].of()
-    false => ()
-  }
-  let #4 steps: Array[String] = split(#3, "/")
-  match #1 {
-    true => return #4
-    false => ()
-  }
-  impl Iter for Array[T].map[String, String, Fail[String]](#4, fn(#5 step: String) does Fail[String] read(#5))
-}
-fn read(#0 step: String) does Fail[String] {
-  match is_empty(#0) {
-    true => perform Fail[String].raise("its path has `//` in it")
-    false => ()
-  }
-  let #3 step: String = match contains(#0, "%") {
-    true => {
-      let #1 bytes: Array[u8] = decoded_bytes(to_bytes(#0), 43u8)
-      match from_bytes(#1) {
-        Some{_0: #2 value: String} => #2
-        None{} => perform Fail[String].raise("its path has a `%` code that is not UTF-8")
-      }
-    }
-    false => #0
-  }
-  {
-    let #4 items: Array[String] = split(replace(#3, "\\", "/"), "/")
-    let mut #5 state: usize = impl Iter for Array[T].start[String](#4)
-    loop0 match impl Iter for Array[T].next[String](#4, #5) {
-      Some{_0: (#7 part: String, #6 next: usize)} => {
-        #5 = #6
-        match match String.equal(#7, ".") {
-          true => true
-          false => String.equal(#7, "..")
-        } {
-          true => perform Fail[String].raise(join("its path has the step `", #7, "` in it"))
-          false => ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  #3
-}
 fn accepted(#0 key: String) encode(digest(Hash.Sha1 { }, to_bytes(join(#0, "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))))
 fn not_asked_for(#0 answer: Response, #1 headers: Array[Header]) {
   let #4 says: fn(String, String) -> Bool = fn(#2 name: String, #3 word: String) contains[String] by {impl Eq for String}(words(#0.headers, #2), #3)
@@ -32713,16 +32691,14 @@ fn logged[X: Display + CanRetry, E](#0 request: Request, #1 body: fn() -> Respon
 }
 fn write_request(#0 request: Request, #1 start: Duration, #2 ending: Option[Response]) does (Clock, Log) {
   let #3 millis: f64 = f64.divide(convert_i64_to_f64(to_micros(impl Sub for Duration.sub(perform Clock.elapsed(), #1))), 1000.0f64)
-  let #4 asked: Array[Field] = Array[Field].of(new[String] by {impl Debug for String}("method", join(impl Display for Method.display(#0.method))), new[String] by {impl Debug for String}("path", path(#0)))
+  let #4 asked: Array[Field] = Array[Field].of(new[String] by {impl Debug for String}("method", join(impl Display for Method.display(#0.method))), new[String] by {impl Debug for String}("path", raw_path(#0)))
   match #2 {
     Some{_0: {status: #5 status: u16, cause: #6 cause: Option[String]}} => {
-      let #7 fields: Array[Field] = concat[Field](#4, Array[Field].of(new[u16] by {impl Debug for u16}("status", #5), new[f64] by {impl Debug for f64}("millis", #3)))
+      let #8 failure: Array[Field] = unwrap_or[Array[Field]](map[String, Array[Field], ()](#6, fn(#7 text: String) Array[Field].of(new[String] by {impl Debug for String}("failure", #7))), Array[Field].of())
+      let #9 fields: Array[Field] = array_concat(#4, array_concat(Array[Field].of(new[u16] by {impl Debug for u16}("status", #5), new[f64] by {impl Debug for f64}("millis", #3)), #8))
       match u16.greater_or_equal(#5, 500u16) {
-        true => {
-          let #9 failure: Array[Field] = unwrap_or[Array[Field]](map[String, Array[Field], ()](#6, fn(#8 text: String) Array[Field].of(new[String] by {impl Debug for String}("failure", #8))), Array[Field].of())
-          error("request", concat[Field](#7, #9))
-        }
-        false => info("request", #7)
+        true => error("request", #9)
+        false => info("request", #9)
       }
     }
     _ => match panic_of(#0) {
@@ -32764,7 +32740,7 @@ fn measured[X: CanRetry, E](#0 request: Request, #1 body: fn() -> Response does 
 fn traced[E](#0 request: Request, #1 body: fn() -> Response does (Trace, Log, E)) does (Trace, Log, E) {
   let #2 state: String = join(header_values(#0, "tracestate"), ",")
   let #5 parent: Option[SpanContext] = and_then[String, SpanContext, ()](header(#0, "traceparent"), fn(#3 text: String) ok[SpanContext, String](try #4 handler: Fail[String] parse(#3, #2) with #4))
-  let #6 fields: Array[Field] = Array[Field].of(new[String] by {impl Debug for String}("http.request.method", join(impl Display for Method.display(#0.method))), new[String] by {impl Debug for String}("url.path", take(path(#0), 1000usize)))
+  let #6 fields: Array[Field] = Array[Field].of(new[String] by {impl Debug for String}("http.request.method", join(impl Display for Method.display(#0.method))), new[String] by {impl Debug for String}("url.path", take(raw_path(#0), 1000usize)))
   let (#8 name: String, #9 fields: Array[Field]) = match #0.route {
     Some{_0: #7 route: String} => (join(impl Display for Method.display(#0.method), " ", #7), push[Field](#6, new[String] by {impl Debug for String}("http.route", #7)))
     None{} => (join(impl Display for Method.display(#0.method)), #6)
@@ -32793,6 +32769,125 @@ fn number(#0 open: HttpOpen) #0.number
 fn status(#0 open: HttpOpen) #0.status
 fn headers(#0 open: HttpOpen) #0.headers
 fn address(#0 open: HttpOpen) #0.address
+fn impl Display for Path.display(#0 self: Path) {
+  let wrapped(#1 steps: Array[String]) = #0
+  join("/", join(impl Iter for Array[T].map[String, String, ()](#1, encode), "/"))
+}
+fn impl Debug for Path.debug(#0 self: Path) join("path", impl Debug for String.debug(join(impl Display for Path.display(#0))))
+fn no_step() "�"
+fn path(#0 text: Array[String], #1 values: Array[String]) {
+  let #3 values: Array[String] = impl Iter for Array[T].map[String, String, ()](#1, fn(#2 value: String) match is_step(#2) {
+    true => #2
+    false => no_step
+  })
+  Path(put_together(#0, #3))
+}
+fn is_step(#0 text: String) match match not(is_empty(#0)) {
+  true => String.not_equal(#0, ".")
+  false => false
+} {
+  true => String.not_equal(#0, "..")
+  false => false
+}
+fn steps(#0 path: Path) {
+  let wrapped(#1 steps: Array[String]) = #0
+  #1
+}
+fn join(#0 path: Path, #1 rest: Path) {
+  let (wrapped(#2 first: Array[String]), wrapped(#3 rest: Array[String])) = (#0, #1)
+  Path(concat[String](#2, #3))
+}
+fn read_path(#0 text: String) {
+  match String.equal(#0, "/") {
+    true => return PathRead.Read { _0: Path(Array[String].of()) }
+    false => ()
+  }
+  let #1 inside: String = unwrap_or[String](strip_prefix(#0, "/"), #0)
+  let #2 inside: String = unwrap_or[String](strip_suffix(#1, "/"), #1)
+  let #3 steps: Array[String] = split(#2, "/")
+  match is_plain(#0) {
+    true => return PathRead.Read { _0: Path(#3) }
+    false => ()
+  }
+  let #6 read: Result[Array[String], String] = try #4 handler: Fail[String] impl Iter for Array[T].map[String, String, Fail[String]](#3, fn(#5 step: String) does Fail[String] read_step(#5)) with #4
+  match #6 {
+    Ok{_0: #7 steps: Array[String]} if contains[String] by {impl Eq for String}(#7, no_step) => PathRead.NoStep { }
+    Ok{_0: #8 steps: Array[String]} => PathRead.Read { _0: Path(#8) }
+    Err{_0: #9 why: String} => PathRead.Nothing { _0: #9 }
+  }
+}
+fn is_plain(#0 text: String) {
+  let mut #1 before: u8 = 0u8
+  {
+    let #2 items: Array[u8] = to_bytes(#0)
+    let mut #3 state: usize = impl Iter for Array[T].start[u8](#2)
+    loop0 match impl Iter for Array[T].next[u8](#2, #3) {
+      Some{_0: (#5 byte: u8, #4 next: usize)} => {
+        #3 = #4
+        {
+          let #6 is_strange: Bool = match match u8.equal(#5, 37u8) {
+            true => true
+            false => u8.equal(#5, 92u8)
+          } {
+            true => true
+            false => u8.greater_or_equal(#5, 128u8)
+          }
+          match match #6 {
+            true => true
+            false => match u8.equal(#1, 47u8) {
+              true => match u8.equal(#5, 47u8) {
+                true => true
+                false => u8.equal(#5, 46u8)
+              }
+              false => false
+            }
+          } {
+            true => return false
+            false => ()
+          }
+          #1 = #5
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  true
+}
+fn read_step(#0 step: String) does Fail[String] {
+  match is_empty(#0) {
+    true => perform Fail[String].raise("its path has `//` in it")
+    false => ()
+  }
+  let #3 step: String = match contains(#0, "%") {
+    true => {
+      let #1 bytes: Array[u8] = decoded_bytes(to_bytes(#0), 43u8)
+      match from_bytes(#1) {
+        Some{_0: #2 value: String} => #2
+        None{} => perform Fail[String].raise("its path has a `%` code that is not UTF-8")
+      }
+    }
+    false => #0
+  }
+  {
+    let #4 items: Array[String] = split(replace(#3, "\\", "/"), "/")
+    let mut #5 state: usize = impl Iter for Array[T].start[String](#4)
+    loop0 match impl Iter for Array[T].next[String](#4, #5) {
+      Some{_0: (#7 part: String, #6 next: usize)} => {
+        #5 = #6
+        match match String.equal(#7, ".") {
+          true => true
+          false => String.equal(#7, "..")
+        } {
+          true => perform Fail[String].raise(join("its path has the step `", #7, "` in it"))
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #3
+}
 fn impl Eq for Refusal.eq(#0 self: Refusal, #1 other: Refusal) match match u16.equal(#0.status, #1.status) {
   true => String.equal(#0.message, #1.message)
   false => false
@@ -32915,7 +33010,15 @@ fn with_header(#0 request: Request, #1 name: String, #2 value: String) Request {
 fn add_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: added(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, params: #0.params, route: #0.route, arrival: #0.arrival }
 fn request_id(#0 request: Request) request_id(#0.headers)
 fn is_from_another_site(#0 request: Request, #1 origins: Array[String]) is_from_another_site(#0.headers, #1)
-fn path(#0 request: Request) {
+fn path(#0 request: Request) does Fail[Refusal] match read_path(raw_path(#0)) {
+  Read{_0: #1 path: Path} => #1
+  Nothing{_0: #2 why: String} => refuse(404u16, join("there is nothing at this address: ", #2))
+  NoStep{} => {
+    let #3 why: String = "the link to it was made with an empty text, `.`, or `..` for a step"
+    perform Fail[Refusal].raise(with_cause(refusal(404u16, "there is nothing at this address"), #3))
+  }
+}
+fn raw_path(#0 request: Request) {
   let #1 before: String = until(until(#0.url, "?"), "#")
   match starts_with(#1, "/") {
     true => return #1
@@ -32944,7 +33047,7 @@ fn param[T: Decode](#0 request: Request, #1 name: String) does Fail[Refusal] mat
       Err{_0: #7 error: DecodeError} => perform Fail[Refusal].raise(fn(#8 error: DecodeError) refusal(404u16, join("there is nothing at this address: `", #1, "` is wrong, ", impl Display for DecodeError.display(#8)))(#7))
     }
   }
-  _ => return panic(join("the route of `", path(#0), "` has no part `:", #1, "`"))
+  _ => return panic(join("the route of `", raw_path(#0), "` has no part `:", #1, "`"))
 }
 fn query(#0 request: Request, #1 name: String) map[(String, String), String, ()](impl Iter for Array[T].find[(String, String), ()](pairs_of_query(#0), fn(#2 pair: (String, String)) String.equal(#2.0, #1)), fn(#3 pair: (String, String)) #3.1)
 fn pairs_of_query(#0 request: Request) {
@@ -33014,7 +33117,7 @@ fn read_text(#0 request: Request) does Fail[Refusal] {
     true => usize.greater(unwrap_or[usize](length_of(#0.headers), 0usize), 0usize)
     false => false
   } {
-    true => panic(join("the route of `", path(#0), "` is `streamed`, so its body is only in `request.body_stream()`"))
+    true => panic(join("the route of `", raw_path(#0), "` is `streamed`, so its body is only in `request.body_stream()`"))
     false => ()
   }
   match ok_or[String, Refusal](from_bytes(#0.body), refusal(400u16, "the body is not text in UTF-8")) {
@@ -33378,7 +33481,7 @@ fn list[E](#0 routes: Array[Route[E]]) {
   })
 }
 fn chosen[E](#0 routes: Array[Route[E]], #1 request: Request) {
-  let #2 reader: Reader = reader_of(path(#1))
+  let #2 reader: Reader = reader_of(raw_path(#1))
   let mut #3 best: Option[(Route[E], Steps, Array[(String, String)])] = Option[(Route[E], Steps, Array[(String, String)])].None { }
   let mut #4 allowed: Array[Method] = Array[Method].of()
   {
@@ -33753,7 +33856,7 @@ fn say_what_failed(#0 notices: Notices, #1 request: Request, #2 handled: Handled
   }
   _ => ()
 }
-fn asked(#0 request: Request) Array[Field].of(new[String] by {impl Debug for String}("method", join(impl Display for Method.display(#0.method))), new[String] by {impl Debug for String}("path", path(#0)))
+fn asked(#0 request: Request) Array[Field].of(new[String] by {impl Debug for String}("method", join(impl Display for Method.display(#0.method))), new[String] by {impl Debug for String}("path", raw_path(#0)))
 fn with_added(#0 answer: Response, #1 arrival: Arrival) {
   let #3 added: Array[Header] = impl Iter for Array[T].filter[Header, ()](added_headers(#1), fn(#2 header: Header) String.not_equal(to_lower(#2.name), "set-cookie"))
   Response { headers: with_missing(#0.headers, #3), status: #0.status, body: #0.body, url: #0.url, cause: #0.cause }
@@ -34286,7 +34389,7 @@ fn file(#0 request: Request, #1 folder: String, #2 steps: Array[String]) does (F
 }
 fn steps_to_file(#0 request: Request, #1 steps: Array[String]) match match is_empty[String](#1) {
   true => true
-  false => ends_with(path(#0), "/")
+  false => ends_with(raw_path(#0), "/")
 } {
   true => push[String](#1, "index.html")
   false => #1
@@ -34303,7 +34406,7 @@ fn check_folder(#0 folder: String) match is_empty(#0) {
   false => ()
 }
 fn file_in(#0 folder: String, #1 rest: String, #2 request: Request) does (Files, HttpStream, Fail[Refusal], Fail[FileError]) {
-  let #3 is_plain: Bool = not(contains(to_lower(path(#2)), "%2f"))
+  let #3 is_plain: Bool = not(contains(to_lower(raw_path(#2)), "%2f"))
   match not(#3) {
     true => return Option[Response].None { }
     false => ()
@@ -37700,7 +37803,7 @@ fn allowing(#0 request: Request, #1 origins: Array[String]) {
   with_header(Request { headers: #3, method: #0.method, url: #0.url, body: #0.body, params: #0.params, route: #0.route, arrival: #0.arrival }, "sec-fetch-site", "same-origin")
 }
 fn call_in(#0 api: Api, #1 request: Request) does Fail[Response] {
-  let #3 operation: String = match strip_prefix(path(#1), start_of(#0)) {
+  let #3 operation: String = match strip_prefix(raw_path(#1), start_of(#0)) {
     Some{_0: #2 operation: String} if match not(is_empty(#2)) {
       true => not(contains(#2, "/"))
       false => false
@@ -58141,20 +58244,19 @@ fn page[E](#0 app: Array[PageRoute], #1 folder: String, #2 request: Request, #3 
     true => return only(#2, Array[Method].of(Method.Get { }))
     false => ()
   }
-  let #4 is_page: Bool = is_some[(fn() -> Unit does (Drawing, Reading), Array[(String, String)])](found(#0, path(#2)))
+  let #4 is_page: Bool = is_some[(fn() -> Unit does (Drawing, Reading), Array[(String, String)])](found(#0, raw_path(#2)))
   match not(#4) {
     true => {
-      let #6 read: Result[Array[String], String] = try #5 handler: Fail[String] steps_in(path(#2)) with #5
-      let #8 file: Option[Response] = match #6 {
-        Ok{_0: #7 steps: Array[String]} => at(#1, steps_to_file(#2, #7), #2)
+      let #7 file: Option[Response] = match try #5 handler: Fail[Refusal] path(#2) with #5 {
+        Ok{_0: #6 path: Path} => at(#1, steps_to_file(#2, steps(#6)), #2)
         Err{_0: _} => Option[Response].None { }
       }
-      match #8 {
-        Some{_0: #9 file: Response} => return #9
+      match #7 {
+        Some{_0: #8 file: Response} => return #8
         _ => ()
       }
-      let #10 wants_page: Bool = contains(unwrap_or[String](header(#2, "accept"), ""), "text/html")
-      match match not(#10) {
+      let #9 wants_page: Bool = contains(unwrap_or[String](header(#2, "accept"), ""), "text/html")
+      match match not(#9) {
         true => true
         false => not(has_missing(#0))
       } {
@@ -58164,8 +58266,8 @@ fn page[E](#0 app: Array[PageRoute], #1 folder: String, #2 request: Request, #3 
     }
     false => ()
   }
-  match try #11 handler: Fail[FileError] read_text(join(#1, "/index.html")) with #11 {
-    Ok{_0: #12 file: String} => first_page[(Files, HttpStream, E)](#0, #2, #12, #3)
+  match try #10 handler: Fail[FileError] read_text(join(#1, "/index.html")) with #10 {
+    Ok{_0: #11 file: String} => first_page[(Files, HttpStream, E)](#0, #2, #11, #3)
     Err{_0: _} => text("there is no index.html: build the page first", 404u16)
   }
 }
@@ -62555,6 +62657,7 @@ let longest_pause
 let patience
 let most_waiting
 let most_together
+let no_step
 let most_fields
 let shown
 let usual_body
@@ -66961,6 +67064,18 @@ impl Debug for Kind {
 }
 impl Eq for Step {
   eq = impl Eq for Step.eq
+}
+impl Eq for Path {
+  eq = impl Eq for Array[T].eq[String] by {impl Eq for String}
+}
+impl Steps for Path {
+}
+impl Display for Path {
+  display = impl Display for Path.display
+}
+impl Debug for Path {
+  debug = impl Debug for Path.debug
+  debug_parts = Debug.debug_parts[Path] by {own}
 }
 impl Eq for Refusal {
   eq = impl Eq for Refusal.eq

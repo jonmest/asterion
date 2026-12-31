@@ -23,6 +23,7 @@ Every technical word we use, sorted by where you meet it.
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Gap** | The `_` in a call such as `f(_, 5)`, which makes a function that waits for this argument |
 | **Field by its name** | `.total` with nothing before the dot: the field `total` of a record as a value, which a function can take. Its type is `FieldOf[Order, i32]`, a field of an `Order` with an `i32` in it. `.pool.size` is a **path** |
+| **Tag** (of a text) | The name directly before a text, as in `sql"..."` and `path"..."`. It is a function that gets the fixed text and the values one by one, so a value is never taken for a part of the text |
 | **Pipeline** | Steps from left to right with `\|>`: `text \|> parse \|> check` is `check(parse(text))` |
 | **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.run { ... }` |
@@ -193,6 +194,7 @@ Every technical word we use, sorted by where you meet it.
 | **Session** (of a page) | Everything that the components of a page keep, as one value: their states, the data that came, and the history. All code of the page shares it |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/web/page`, loaded again when its request changes. Live data also follows a stream of changes |
 | **Route** (of a server) | Which requests a function answers, as a value: `Route.get("/orders/:id", find)`. An array of routes is a server |
+| **Path**, **step** (of a path) | The part of an address after the server, and what is between two `/` of it: `/orders/7` has the steps `orders` and `7`. `path"/orders/${id}"` writes one, and reads one in a pattern |
 | **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
 | **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
 | **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |

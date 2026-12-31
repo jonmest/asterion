@@ -747,7 +747,7 @@ import std/system/args (Arguments)
   ```
   - **Its log:** What a server has to say are entries of `Log` (`[PRG-299]`): `listens` with the field `address` when it takes connections, `listens no more` when it stops to, and the failures of this rule.
   - `HttpServer` is a system effect that only native programs have (`[PKG-03]`). Its operations may change. `serve` ends only by being cancelled or when it cannot listen: `InUse` if the port is taken, `NotAllowed` if the program may not listen there, `BadUrl` if the address cannot be read, and `Other` with a message for the rest.
-  - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`, also if the first line had a whole address. `path` is the part before the `?` as it came, with its `%` codes. `query(name)` is the first value with that name, without `%` codes.
+  - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`, also if the first line had a whole address. `path` is the part before the `?` in steps (`[PRG-300]`), and `raw_path` the same as it came, with its `%` codes. `query(name)` is the first value with that name, without `%` codes.
   - **Failures:** If the function of a route fails, the request is answered with status 500 as `application/problem+json`, or with 503 if the failure `is_temporary` (`[PRG-150]`), as when a database is away. A failure with a `retry_after` gives the header `retry-after`, in whole seconds and never less than it says. The answer says nothing about why. An entry `request failed` with the level `Error` has the fields `method`, `path` without the query, `status`, and `failure` with the text of the failure. There is one for each answer from status 500 on that has a cause (`[PRG-61]`), unless `logged` of `std/net/http/observed` had it in its own (`[PRG-174]`). A failure after an answer in parts has begun, which is broken off then, is the entry `answer broken off` without a status, unless the client went away. An answer that cannot be sent, because its status is none or below 200, or because a header has a character that no header can have, is the entry `answer not sent` with the name of the header and not its value, and the client gets a 500. The server goes on, and also after most panics (`[PRG-100]`).
   - **Answers:** `http.json(value)`, `http.text(text)`, `http.html(page)` (`[PRG-101]`), and `http.bytes(content, content_type)` have the status 200, `http.empty()` 204, and `http.redirect(location)` 303, each unless `status` says another one. They set the `content-type`. In `location`, what an address cannot have becomes `%` codes. The server says itself how long a whole answer is, whatever the program has in `content-length` and `transfer-encoding`, so an answer that came from another service can be sent with another body. An answer with status 204, 205, or 304 has no body, whatever the program gives it, because programs of others fail for one. A `content-length` of the program counts only for `Head`, whose answer has no body, and for an answer in parts (`[PRG-19]`), whose connection ends if less comes.
   - **Cookies:** `Cookie.new(name, value)` is for every path of the host until the browser is closed, with `SameSite=Lax`, `Secure`, and `HttpOnly`; `path`, `domain`, `lives`, `same_site`, `https_only`, and `hidden_from_scripts` change this. `SameSite=None` is always sent with `Secure`. The value is written with `%` codes, which `request.cookie(name)` reads, so nothing in it can add an attribute; a name, a path, or a domain that could is a panic. So is what browsers leave out or throw away without a word: a path that does not begin with `/`, a domain with anything but the letters, digits, `.`, `-`, and `_` of a host, a name that begins with `__Host-` or `__Secure-` for a cookie that such a name does not allow, and a name and a value of more than 4096 bytes together, as they are sent. A part of a second in `lives` counts as a whole one, because a browser forgets a cookie that lives for 0 seconds. `response.with_cookie(cookie)` sends one, and `without_cookie(name)` lets the browser forget it, also over `http`, where a browser takes no notice of a cookie with `Secure`: only a name that needs `Secure` has it then.
@@ -817,6 +817,30 @@ import std/system/args (Arguments)
   - **Texts as values:** In a path, a query, and a form everything is text. The type of a field says what its text is: a number, `true` or `false`, a variant without values by its name, or a text with a form of its own. A box in a form that is ticked sends `on`, which is `true`. A name that comes several times is an array. For a field that takes one value it is a mistake that names the field, `it is there 2 times, and can be there once`, as in JSON (`[PRG-140]`), because a proxy or a page may have looked at the other value; `request.query(name)` alone gives the first one. A name that the type does not have is a mistake, unless the type takes no notice of others (`[TYP-103]`), as that of a page does to which other sites link with names of their own. If a field does not come, an `Option` is `None`, an array is empty, and a `Bool` is `false`, as for a box in a form that is not ticked. An empty text is `None` for a number that may be missing.
   - **Bodies:** The body is read before the function runs, at most 2 MiB (2,097,152 bytes); a larger one gets 413 without reaching the function. `at_most` sets another limit for a route. With `streamed`, the function reads the body itself (`[PRG-19]`). `read_text`, `read_json`, and a form without files are a panic there for a body whose length the request says, because it would be lost. The rest of a body that is refused is read and left out, up to 16 MiB, so that a client that first sends all of it sees the answer. If the body is said to be larger, the answer comes at once, and what still comes is left out as `[PRG-183]` says. A request with the header `expect` is answered at once.
   - **Around routes:** `Route.around(routes, wrap)` puts a function around that of each route. It gets the request and `next`, which answers it, so it can do something before and after, refuse, answer itself, or handle an effect of the routes, as one that says who is signed in. A failure of the inner function comes out of `next` as an `HttpError` with the problem `Failed`, which has its text, or `Away` if it `is_temporary`, so that a transaction around the routes is taken back in both cases. `Route.around_all` is also around the answers that the server gives on its own.
+- **[PRG-300]** **Paths:** `Path` of `std/net/http` is the path of an address in steps. `path"/orgs/${org}"` makes one, and takes one apart in a pattern (`[EXP-68]`). A program imports both, as in `import std/net/http (Request, Response, path)`:
+  ```ml
+  fn answer(request: Request) -> Response does Orders, Fail[Refusal] {
+    match (request.method, request.path()?) {
+      (Get, path"/orders/${id}") => find(http.part(id)?)?
+      (Post, path"/orders") => place(request)?
+      _ => http.not_found()
+    }
+  }
+  ```
+  - A value in a `${ }` is of any type with `Display`, and is one step, whatever is in it. The text of a `Path` (`Display`) has `%` codes for what a step cannot have as it is, also for a `/`. So what one side writes, the other one reads: with `a/b` in `org`, the text is `/orgs/a%2Fb`, and it gives back `a/b`.
+  - Three texts cannot be a step in any form, because browsers and proxies leave them out or follow them: an empty one, `.`, and `..`. For each of them the step is the character U+FFFD, so the address leads to nothing, and never elsewhere.
+  - `request.path()` cuts the path of a request at each `/` and reads the codes of each step after that. A `/` at the end says nothing. A path with an empty step, with `.` or `..`, also after a `/` or a `\` that a code stands for, or with a code that is not UTF-8 is refused with 404. So is one with a step that is only U+FFFD, with a `cause` that says how such a link was made.
+  - **Several small services in one:** A function that takes the `Path` that is left answers for a part of the addresses, and does not know where that part is:
+    ```ml
+    fn answer(request: Request) -> Response does Orders, Fail[Refusal] {
+      match request.path()? {
+        path"/orders/${..rest}" => orders.answer(request, rest)?
+        _ => http.not_found()
+      }
+    }
+    ```
+    What it refuses is the answer of the whole service, and no other arm is tried after it. For a link to itself it gets the path where it is, and `at.join(path"/${id}")` puts another one behind that.
+  - `path.steps()` gives the steps as an array. `http.part(text)` reads one as the type that is asked for, as `request.param` does, or refuses with 404.
 - **[PRG-101]** **HTML that a service writes:** `std/text/html` has the type `Html` and the tag `html"..."` that makes it (`[EXP-29]`). What stands in a `${}` never changes what is around it, as with `sql"..."` (`[PRG-28]`):
   ```ml
   fn hello(who: String, notes: Array[String]) -> Response {
@@ -1505,7 +1529,7 @@ import std/encoding (Codec)
   let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
   fn answer(request: Request) -> Response does Metrics {
-    if request.path() == "/metrics" { return http.text(Metrics.text()) }
+    if request.raw_path() == "/metrics" { return http.text(Metrics.text()) }
     orders.count(labels: ["tea"])
     http.text("placed", status: 201)
   }
@@ -1548,7 +1572,7 @@ import std/encoding (Codec)
 
     | Function | What it does |
     |---|---|
-    | `logged` | Writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. This entry and all of the body have the field `request_id`, which is the ID of the request (`[PRG-21]`) or else 16 random hexadecimal digits. If the body fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why, and the text of the failure is in the field `failure`, so that nothing writes it a second time. The field is there for each answer from status 500 on that has a cause (`[PRG-61]`). A panic of the body is such an entry too, with status 500, its message as `failure`, and its calls as `calls` (`[PRG-100]`). So one failure is one entry: the answer that `logged` gives back has no cause any more, and the server writes no other. A request whose task is cancelled gives the entry `request stopped`, without a status |
+    | `logged` | Writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. This entry and all of the body have the field `request_id`, which is the ID of the request (`[PRG-21]`) or else 16 random hexadecimal digits. If the body fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why, and the text of the failure is in the field `failure`, so that nothing writes it a second time. The field is there for each answer that has a cause (`[PRG-61]`), as for a link that was made wrong (`[PRG-300]`). A panic of the body is such an entry too, with status 500, its message as `failure`, and its calls as `calls` (`[PRG-100]`). So one failure is one entry: the answer that `logged` gives back has no cause any more, and the server writes no other. A request whose task is cancelled gives the entry `request stopped`, without a status |
     | `measured` | Keeps the histogram `http_server_request_duration_seconds` with the labels `http_request_method`, `http_route`, which is `request.route` (`[PRG-61]`) or empty, and `http_response_status_code`, and the gauge `http_server_active_requests` with the first one. A failure counts as the status of its answer, 500 or 503. A request whose task is cancelled is not in the histogram |
     | `traced` | Makes a span of the kind `Server`, whose name is the method and `request.route`, as in `GET /orders/:id`, or only the method for a request without a route, because each path would be a name of its own. It has the route as `http.route`, and is a part of the one that the headers `traceparent` and `tracestate` name. Without them, or if their form is wrong, it starts a trace. Its field `url.path` has at most 1000 characters. All entries of the body have the field `trace_id`. The span has failed from status 500 on, and then has the status as `error.type` too |
 
@@ -1595,7 +1619,7 @@ import std/encoding (Codec)
 - **[PRG-56]** **Where the processor time goes:** `Inspect.cpu_profile(time)` waits for `time` and gives a profile of what the program did meanwhile, as a file in the format of pprof, which `go tool pprof` and speedscope read:
   ```ml
   fn answer(request: Request) -> Response does Inspect {
-    match (request.path(), is_operator(request)) {
+    match (request.raw_path(), is_operator(request)) {
       ("/inspect/tasks", true) => http.text(Inspect.tasks())
       ("/inspect/processor", true) => match Inspect.cpu_profile(Duration.seconds(10)) {
         Ok(profile) => file(profile)

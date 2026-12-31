@@ -197,7 +197,7 @@ test "signing out goes to the provider and comes back" {
 
 test "a provider that does not say for whom a token is does not open an API" {
   let answer = fn(names: Array[(String, Value)]) {
-    fn(request: Request) if request.path() == "/pretend/introspect" {
+    fn(request: Request) if request.raw_path() == "/pretend/introspect" {
       Some(http.json(Value.Object(
         [("active", Value.Boolean(true)), ("sub", Value.Text("7"))].concat(names),
       )))

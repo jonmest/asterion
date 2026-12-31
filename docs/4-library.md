@@ -3291,7 +3291,7 @@ fn routes[E](
 ///   request: Request,
 ///   links: FolderLinks,
 /// ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
-///   match request.path() {
+///   match request.raw_path() {
 ///     "/files" => links.answer(request)?
 ///     _ => http.not_found()
 ///   }
@@ -4007,6 +4007,43 @@ fn is_subset[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool
 
 /// Whether no element is in both sets.
 fn is_disjoint[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool
+```
+
+## `std/core/steps`
+Values that are steps, such as the path of an address, and the texts that write them.
+
+```ml
+import std/core/steps (Steps)
+
+/// The key of a file in a storage: `key"/photos/${person}/${number}"`.
+opaque type Key = Array[String]
+
+impl Steps for Key {}
+
+fn key(text: Array[String], values: Array[String] from Display) -> Key {
+  Key(steps.put_together(text, values))
+}
+
+fn owner(key: Key) -> Option[String] {
+  match key {
+    key"/photos/${person}/${_}" => Some(person)
+    _ => None
+  }
+}
+
+assert(owner(key"/photos/ada/${7}") == Some("ada"))
+```
+
+```ml
+/// An opaque type around an `Array[String]` whose tag puts each value into one step of its own. The same text with the tag
+/// then takes such a value apart in a pattern, where each `${name}` is one step.
+pub trait Steps {}
+```
+
+```ml
+/// The steps that a text with a tag writes, for the function of the tag. The fixed text is cut at each `/`, and each value is
+/// one step, whatever is in it.
+fn put_together(text: Array[String], values: Array[String]) -> Array[String]
 ```
 
 ## `std/core/stream`
@@ -9080,6 +9117,7 @@ What goes around routes, such as a log and a limit of time, is in `std/net/http/
 
 ### Requests and answers
 
+- `Path`, an opaque type. The path of an address, such as `/orders/7`, as its steps. `path"/orders/${id}"` makes one, and takes one apart in a pattern, where `id` is a whole step. In a pattern, `path"/shop/${..rest}"` gives all that is left as a `Path` again, so that another function can take that apart. `request.path()` of a server gives one. Its text has `%` codes for what a step cannot have as it is, so a value from outside is always one step and never leads elsewhere. Traits: `Eq`, `Display`, `Debug`, `Steps`.
 - `Cookie`, an opaque type. A cookie that an answer sets. Traits: `Eq`, `Debug`.
 
 ```ml
@@ -9201,6 +9239,14 @@ pub type SameSite =
 // Traits: Eq, Debug
 ```
 
+```ml
+/// The tag of `path"/orders/${id}"`. A value is anything with a text, and one step.
+///
+/// An empty text, `.`, and `..` cannot be a step in any form, because browsers and proxies leave them out or follow them. For
+/// each of them, the step is the character `U+FFFD`, so that the address leads to nothing.
+fn path(text: Array[String], values: Array[String] from Display) -> Path
+```
+
 ### The answers of a service
 
 - `Arrival`, an opaque type. For a handler of `HttpStream`: a request that came to a server and waits for its answer. Traits: `Eq`, `Debug`.
@@ -9300,12 +9346,12 @@ fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
 /// Refuses a request with 404: there is nothing at its address.
 ///
 /// ```ml
-/// import std/net/http (Refusal, Request, Response)
+/// import std/net/http (Refusal, Request, Response, path)
 ///
 /// fn answer(request: Request) -> Response does Fail[Refusal] {
-///   match (request.method, request.path()) {
-///     (Get, "/hours") => http.text("from 8 to 18")
-///     (_, "/hours") => http.only(request, [Get])
+///   match (request.method, request.path()?) {
+///     (Get, path"/hours") => http.text("from 8 to 18")
+///     (_, path"/hours") => http.only(request, [Get])
 ///     _ => http.not_found()
 ///   }
 /// }
@@ -9319,6 +9365,28 @@ fn not_found() -> Never does Fail[Refusal]
 ///
 /// Also known as `method_not_allowed`, `allow`.
 fn only(request: Request, methods: Array[Method]) -> Response
+
+/// A step of a path as the type that is asked for: `let id: u32 = http.part(id)?`. Every type with `Decode` that is a text or
+/// a number in JSON can be read, also an own one with a check. Any other text is refused with 404, because there is nothing at
+/// such an address.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response, path)
+///
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/orders/${id}") => {
+///       let id: u32 = http.part(id)?
+///       http.text("order ${id}")
+///     }
+///     (_, path"/orders/${_}") => http.only(request, [Get])
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `param`, `path_value`.
+fn part[T: Decode](step: String) -> T does Fail[Refusal]
 
 /// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
 ///
@@ -9409,7 +9477,7 @@ pub effect HttpServer {
 /// import std/net/http (Refusal, Request, Response)
 ///
 /// fn answer(request: Request) -> Response does Database, Fail[Refusal] {
-///   match (request.method, request.path()) {
+///   match (request.method, request.raw_path()) {
 ///     (Get, "/health/live") => http.alive()
 ///     (Get, "/health/ready") => http.ready { let _ = database.execute(sql"select 1")? }?
 ///     _ => http.not_found()
@@ -9602,7 +9670,7 @@ fn send(request: Request) -> Response does Http, Fail[HttpError]
 /// }
 ///
 /// let found = {
-///   with http.answered(fn(request) http.text("asked for ${request.path()}"))
+///   with http.answered(fn(request) http.text("asked for ${request.raw_path()}"))
 ///   title(7)
 /// }
 /// assert(found == "asked for /books/7")
@@ -9656,10 +9724,30 @@ fn request_id(request: local Request) -> Option[String]
 /// Also known as `csrf`, `same_origin`.
 fn is_from_another_site(request: Request, origins: Array[String] = []) -> Bool
 
-/// The path, before the `?`, with its `%` codes as they came.
+/// The path in steps, without `%` codes, for a `match`: `path"/orders/${id}"` takes it apart. A `/` at the end says nothing.
 ///
-/// Also known as `pathname`.
-fn path(request: local Request) -> String
+/// What cannot be a path is refused with 404: one with an empty step or with `.` or `..`, also after a `/` or a `\` that a
+/// `%` code stands for, one with a code that is not UTF-8, and one with a step that is only `U+FFFD`, which stands for a text
+/// that could not be a step where the link was made.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response, path)
+///
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/") => http.text("welcome")
+///     (Get, path"/shops/${name}") => http.text("the shop ${name}")
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `segments`, `path_segments`, `pathname`.
+fn path(request: local Request) -> Path does Fail[Refusal]
+
+/// The path as it came, before the `?`, with its `%` codes. It is for a log or for sending it on: two texts can be the same
+/// path, so a program that decides by it can be led around. `path` is for that.
+fn raw_path(request: local Request) -> String
 
 /// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
 /// request.param("id")?`. Every type with `Decode` that is a text or a number in JSON fits, also an own one
@@ -9720,6 +9808,28 @@ fn client_address(request: local Request) -> Option[String]
 ///
 /// Also known as `common_name`, `peer_certificate`.
 fn certificate_name(request: local Request) -> Option[String]
+```
+
+### Functions of `Path`
+
+```ml
+/// The texts between the `/`, without `%` codes: `["orders", "7"]` for `path"/orders/7"`. None of them is empty.
+///
+/// Also known as `segments`, `split`.
+fn steps(path: Path) -> Array[String]
+
+/// The path with the steps of `rest` after its own. So a part of a service that does not know its own address makes a link
+/// from the path that it was given: `at.join(path"/items/${id}")`.
+///
+/// ```ml
+/// import std/net/http (path)
+///
+/// let at = path"/shop"
+/// assert("${at.join(path"/items/${7}")}" == "/shop/items/7")
+/// ```
+///
+/// Also known as `append`, `concat`, `mount`.
+fn join(path: Path, rest: Path) -> Path
 ```
 
 ### Functions of `Response`
@@ -10251,8 +10361,7 @@ are those of OpenTelemetry, so tools know them.
 ///
 /// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry has the text of the
 /// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
-/// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
-/// gives it one. A panic of `body` is an entry with status 500 as well, whose field `calls` says where it was, and goes
+/// answer that `body` made itself, if that has a cause, as `Refusal.with_cause` gives it one. A panic of `body` is an entry with status 500 as well, whose field `calls` says where it was, and goes
 /// on. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
 /// without a status.
 ///
@@ -10474,7 +10583,7 @@ fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)]
 /// fn answer(
 ///   request: Request,
 /// ) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
-///   match request.path() {
+///   match request.raw_path() {
 ///     "/logo" => static.file(request, "public", ["pictures", "logo.svg"])?
 ///     _ => http.not_found()
 ///   }
@@ -16344,7 +16453,7 @@ fn sign_out(
 ///   request: Request,
 ///   google: SignIn,
 /// ) -> Response does OAuth, Clock, Random, Session[Unit], Fail[Refusal] {
-///   match request.path() {
+///   match request.raw_path() {
 ///     "/sign-in" => sign_in.start(google, request).map_err(sign_in.refusal)?
 ///     "/sign-in/back" => {
 ///       with found = sign_in.finish(google, request)

@@ -21,7 +21,7 @@ fn routes(address: String) -> Array[Route[Console]] {
       http.text("{}")
     }),
     Route.all(fn(request: Request) {
-      let status: u16 = if request.path().starts_with("/302") { 302 } else { 307 }
+      let status: u16 = if request.raw_path().starts_with("/302") { 302 } else { 307 }
       http.redirect("http://${address}/other", status: status)
     }),
   ]
@@ -98,7 +98,7 @@ import std/net/http (Request, Response, Route)
 import std/net/tcp
 
 fn answer(request: Request) -> Response {
-  let status = u16.parse(request.path().skip(1)).unwrap_or(200)
+  let status = u16.parse(request.raw_path().skip(1)).unwrap_or(200)
   let answer = http.text("${request.method}", status: status)
   let answer = match request.query("to") {
     Some(to) => answer.with_header("location", to)

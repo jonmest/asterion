@@ -300,7 +300,7 @@ fn handler(request: Request) -> Response {
     Some(name) => name
     None => "none"
   }
-  http.text("path=${request.path()} name=${name}")
+  http.text("path=${request.raw_path()} name=${name}")
 }
 
 fn main() {
@@ -462,7 +462,7 @@ import std/net/tcp
 import std/observe/log
 
 fn handler(request: Request) -> Response {
-  http.text("one:${request.path()}")
+  http.text("one:${request.raw_path()}")
 }
 
 fn main() {

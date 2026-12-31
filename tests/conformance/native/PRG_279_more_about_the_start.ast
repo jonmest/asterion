@@ -43,7 +43,7 @@ fn world[T](
 
   let there = Pretend.new(app(), [back()], [ada])
   let instead = fn(request: Request) match broken {
-    Some(broken) if request.path() == "/pretend/tokens" => Some(broken(request))
+    Some(broken) if request.raw_path() == "/pretend/tokens" => Some(broken(request))
     _ => None
   }
 

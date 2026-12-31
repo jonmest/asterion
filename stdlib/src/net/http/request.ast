@@ -8,6 +8,7 @@ import std/net/http/cookies (sent)
 import std/net/http/headers (Header, Method, added, all, found, kind_of, length_of, replaced)
 import std/net/http/inner/multipart
 import std/net/http/inner/origins as sites
+import std/net/http/path (Path, read_path) as paths
 import std/net/http/refusals (Refusal, refusal, refuse, unfit)
 import std/net/inner/fields
 import std/net/urls (decode_query, encode_query)
@@ -99,9 +100,38 @@ pub fn is_from_another_site(request: Request, origins: Array[String] = []) -> Bo
   sites.is_from_another_site(request.headers, origins)
 }
 
-/// The path, before the `?`, with its `%` codes as they came.
-/// also: pathname
-pub fn path(request: local Request) -> String {
+/// The path in steps, without `%` codes, for a `match`: `path"/orders/${id}"` takes it apart. A `/` at the end says nothing.
+///
+/// What cannot be a path is refused with 404: one with an empty step or with `.` or `..`, also after a `/` or a `\` that a
+/// `%` code stands for, one with a code that is not UTF-8, and one with a step that is only `U+FFFD`, which stands for a text
+/// that could not be a step where the link was made.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response, path)
+///
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/") => http.text("welcome")
+///     (Get, path"/shops/${name}") => http.text("the shop ${name}")
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+/// also: segments, path_segments, pathname
+pub fn path(request: local Request) -> Path does Fail[Refusal] {
+  match read_path(request.raw_path()) {
+    Read(path) => path
+    Nothing(why) => refuse(404, "there is nothing at this address: ${why}")
+    NoStep => {
+      let why = "the link to it was made with an empty text, `.`, or `..` for a step"
+      Fail.raise(refusal(404, "there is nothing at this address").with_cause(why))
+    }
+  }
+}
+
+/// The path as it came, before the `?`, with its `%` codes. It is for a log or for sending it on: two texts can be the same
+/// path, so a program that decides by it can be led around. `path` is for that.
+pub fn raw_path(request: local Request) -> String {
   let before = until(until(request.url, "?"), "#")
   if before.starts_with("/") { return before }
   match before.split_once("://") {
@@ -126,7 +156,7 @@ fn until(text: String, sign: String) -> String {
 /// also: path_value, part
 pub fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal] {
   let Some((_, text)) = request.params.find(fn(param) param.0 == name) else {
-    return panic("the route of `${request.path()}` has no part `:${name}`")
+    return panic("the route of `${request.raw_path()}` has no part `:${name}`")
   }
   let read: Result[T, DecodeError] = fields.read_one(text)
   read.map_err(fn(error) {
@@ -235,7 +265,7 @@ pub fn read_text(request: Request) -> String does Fail[Refusal] {
   if request.body.is_empty()
     && request.arrival.is_some()
     && length_of(request.headers).unwrap_or(0) > 0 {
-    panic("the route of `${request.path()}` is `streamed`, so its body is only in `request.body_stream()`")
+    panic("the route of `${request.raw_path()}` is `streamed`, so its body is only in `request.body_stream()`")
   }
   String.from_bytes(request.body).ok_or(refusal(400, "the body is not text in UTF-8"))?
 }
