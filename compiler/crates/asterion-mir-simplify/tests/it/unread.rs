@@ -2,7 +2,9 @@
 //! come to their calls.
 
 use asterion_abi::RuntimeFunction;
-use asterion_mir::{Class, Function, FunctionId, Holds, Program, Statement, Taken, TypeBit, Value};
+use asterion_mir::{
+    Class, Function, FunctionId, GlobalId, Holds, Program, Statement, Taken, TypeBit, Value,
+};
 
 use crate::passes;
 
@@ -308,4 +310,39 @@ fn nothing_is_read_for_the_class_of_a_value_that_is_gone() {
     let program = passes::simplified(vec![main, opens, drops]);
     assert!(!text_of(&program, "main").contains("new"), "{program}");
     assert!(!text_of(&program, "opens").contains("field"), "{program}");
+}
+
+// [ARC-11], [TYP-31]
+#[test]
+fn nothing_is_read_for_the_class_of_a_parameter_that_nobody_reads() {
+    // `ignores` is the code of a closure, which captured the word about the type of `value`. Somebody else has such a
+    // closure too, so the function keeps its parameters. It sets a value outside of functions, so its code stays there.
+    let body = vec![
+        passes::define(3, Value::Field(passes::l(0), 1)),
+        Statement::SetGlobal(GlobalId(0), passes::l(2)),
+        Statement::Return(passes::l(2)),
+    ];
+    let mut ignores = passes::function("ignores", 3, "closure* value n types", body);
+    ignores.locals[1].class = Class::Unknown {
+        types: passes::l(3),
+        bit: 0,
+    };
+    let closure = || Value::Closure(FunctionId(1), vec![passes::l(1)]);
+    let body = vec![
+        passes::define(1, Value::Types(vec![TypeBit::Object])),
+        passes::define(2, passes::object(0, &[0])),
+        passes::define(3, closure()),
+        passes::define(4, passes::call(1, &[3, 2, 0])),
+        passes::define(5, closure()),
+        Statement::Return(passes::l(5)),
+    ];
+    let locals = "n types made* closure* result other*";
+    let main = passes::function("main", 1, locals, body);
+    let program = passes::simplified(vec![main, ignores]);
+    let main = text_of(&program, "main");
+    assert!(
+        !main.contains("new") && main.matches("closure f1").count() == 1,
+        "{program}"
+    );
+    assert!(!text_of(&program, "ignores").contains("field"), "{program}");
 }

@@ -12,6 +12,10 @@ use crate::unread::read::{self, Read};
 
 /// Changes a function, and says whether something in it can be left out now.
 pub(crate) fn forget(id: FunctionId, function: &mut Function, read: &Read) -> bool {
+    let mut unread = function.parameters.clone();
+    unread.retain(|parameter| !read.reads_local(id, *parameter));
+    // What only goes into a value that nobody reads is still there, as a field of a parameter that is zero now.
+    let mut is_named = false;
     let mut zeros = BTreeSet::new();
     let mut left = vec![&function.body];
     while let Some(Block(statements)) = left.pop() {
@@ -19,6 +23,11 @@ pub(crate) fn forget(id: FunctionId, function: &mut Function, read: &Read) -> bo
             if let Statement::Let(local, Value::Number(_)) = statement {
                 zeros.insert(*local);
             }
+            is_named = is_named
+                || !unread.is_empty()
+                    && blocks::locals_of(statement)
+                        .iter()
+                        .any(|local| unread.contains(local));
             left.extend(blocks::inner_blocks(statement));
         }
     }
@@ -33,19 +42,17 @@ pub(crate) fn forget(id: FunctionId, function: &mut Function, read: &Read) -> bo
     let body = change.block(body);
     let has_changed = change.has_changed;
     function.body = body;
-    for LocalId(parameter) in function.parameters.clone() {
+    for LocalId(parameter) in unread {
         // It is a number now, like the zero that calls pass. Who does not know the function still passes the value, and
         // keeps it.
         let position = usize::try_from(parameter).ok();
-        if !read.reads_local(id, LocalId(parameter))
-            && let Some(local) = position.and_then(|at| function.locals.get_mut(at))
+        if let Some(local) = position.and_then(|at| function.locals.get_mut(at))
             && local.holds == Holds::Value
-            && local.class != Class::Number
         {
             local.class = Class::Number;
         }
     }
-    has_changed
+    has_changed || is_named
 }
 
 struct Change<'function> {
