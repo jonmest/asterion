@@ -467,6 +467,29 @@ mod tests {
         objects::release(items);
     }
 
+    /// With `push` and with `concat`, the elements are in the same memory afterwards.
+    // [EXP-07]
+    #[test]
+    fn what_is_added_to_a_shared_array_with_room_shares_the_others() {
+        type Add = fn(u64, u64) -> u64;
+        let open = push_owned(numbers(&[1, 2, 3, 4]), 5, 0);
+        let more = numbers(&[7, 8]);
+        let ways: [Add; 2] = [
+            |array, _| push_owned(array, 6, 0),
+            |array, more| concat_owned(array, more, 0),
+        ];
+        for add in ways {
+            objects::retain(open);
+            let longer = add(open, more);
+            assert_ne!(longer, open);
+            assert_eq!(objects::elements(longer), objects::elements(open));
+            assert_eq!(elements(open), [1, 2, 3, 4, 5]);
+            objects::release(longer);
+        }
+        objects::release(open);
+        objects::release(more);
+    }
+
     // [EXP-07]
     #[test]
     fn an_array_that_only_the_caller_has_changes_in_place() {

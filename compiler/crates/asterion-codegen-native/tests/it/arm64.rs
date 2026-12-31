@@ -38,6 +38,7 @@ fn uses_everything(callee: u32) -> Function {
         convention: Convention::Code,
         parameters: Vec::new(),
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: names.map(number).into(),
         body: Block(body),
     }

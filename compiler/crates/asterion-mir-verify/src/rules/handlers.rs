@@ -164,6 +164,7 @@ impl<'program> Handlers<'_, 'program> {
             | Statement::Return(value)
             | Statement::Unwind { value, .. }
             | Statement::Panic(value, _) => self.nobody_keeps(&[*value], place),
+            Statement::Further(values) => self.nobody_keeps(values, place),
             Statement::Declare(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
@@ -242,6 +243,7 @@ impl<'program> Handlers<'_, 'program> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Further(..)
             | Value::Count { .. }
             | Value::Tag(_)
             | Value::Length(_)

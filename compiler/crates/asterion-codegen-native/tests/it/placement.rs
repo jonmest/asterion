@@ -27,6 +27,7 @@ fn constant(name: &str, number: u64) -> Function {
         convention: Convention::Code,
         parameters: Vec::new(),
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: vec![local("number")],
         body: Block(vec![
             Statement::Let(LocalId(0), Value::Number(number)),
@@ -65,6 +66,7 @@ fn counting(name: &str, to: u64) -> Function {
         convention: Convention::Code,
         parameters: Vec::new(),
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: ["count", "one", "next", "end", "more"].map(local).into(),
         body: Block(vec![
             Statement::Let(LocalId(0), Value::Number(0)),

@@ -202,7 +202,9 @@ impl Counter<'_> {
         match statement {
             Statement::Let(local, value) => self.define(*local, value, live, output),
             Statement::Set(local, value) => self.set(*local, *value, live, output),
-            Statement::SetGlobal(..) => self.simple(statement, live, output),
+            Statement::SetGlobal(..) | Statement::Further(_) => {
+                self.simple(statement, live, output);
+            }
             Statement::SetField { object, .. } => {
                 self.changes(*object, live);
                 self.changes_cells(live);
@@ -233,15 +235,7 @@ impl Counter<'_> {
             }
             Statement::Loop(label, body) => output.push(self.loop_statement(*label, body, live)),
             Statement::Labeled(label, body) => {
-                self.labels.push(Label {
-                    id: *label,
-                    after: live.clone(),
-                    head: Live::default(),
-                });
-                let (body, before) = self.block(body, mem::take(live));
-                self.labels.pop();
-                *live = before;
-                output.push(Statement::Labeled(*label, body));
+                output.push(self.labeled_statement(*label, body, live));
             }
             Statement::Break(label) | Statement::Continue(label) => {
                 let is_break = matches!(statement, Statement::Break(_));
@@ -258,6 +252,18 @@ impl Counter<'_> {
                 output.push(statement.clone());
             }
         }
+    }
+
+    fn labeled_statement(&mut self, label: LabelId, body: &Block, live: &mut Live) -> Statement {
+        self.labels.push(Label {
+            id: label,
+            after: live.clone(),
+            head: Live::default(),
+        });
+        let (body, before) = self.block(body, mem::take(live));
+        self.labels.pop();
+        *live = before;
+        Statement::Labeled(label, body)
     }
 
     /// `Let`: the value reads or takes over its operands, and the local owns or borrows what it gives.

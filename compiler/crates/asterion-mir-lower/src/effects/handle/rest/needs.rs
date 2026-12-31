@@ -161,8 +161,7 @@ impl Walk<'_> {
             }
             Statement::Break(label) => {
                 let before = self.left.remove(label).flatten();
-                let now = both(before, self.given.take());
-                self.left.insert(*label, now);
+                self.left.insert(*label, both(before, self.given.take()));
             }
             Statement::Continue(_) => self.given = None,
             Statement::Return(_) | Statement::Unwind { .. } | Statement::Panic(..) => {
@@ -171,6 +170,7 @@ impl Walk<'_> {
             }
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::Further(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => self.reads(&blocks::locals_of(statement)),
         }

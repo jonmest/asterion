@@ -171,7 +171,7 @@ fn release_any(object: u64) {
     while let Some(object) = next {
         check(object);
         if is_last(object) {
-            if memory::read(object, SHAPE) & 0xff == Kind::Text.code() {
+            if let Some(Kind::Text) = Kind::from_code(memory::read(object, SHAPE) & 0xff) {
                 checks::count_text(memory::read(object, LENGTH));
             }
             let_go_of_held(object, |inner| left.push(inner));

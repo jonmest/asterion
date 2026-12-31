@@ -133,6 +133,7 @@ pub(crate) fn defined_in(statements: &[Statement]) -> Defined {
             }
             Statement::Set(..)
             | Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
             | Statement::SetField { .. }
