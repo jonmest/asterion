@@ -232,8 +232,9 @@ impl Code<'_> {
     /// A handler as an object.
     fn object(&self, handler: &Handler, kind: HandleKind, depth: usize) -> String {
         let space = statements::indent(depth);
-        let effect = if let Ty::Effect { id, .. } = &self.body.variables[handler.variable].ty {
-            Some(*id)
+        let effect = &self.body.variables[handler.variable].ty;
+        let effect = if let Ty::Effect { id, name, .. } = effect {
+            Some((*id, name.as_str()))
         } else {
             None
         };
@@ -246,7 +247,7 @@ impl Code<'_> {
     fn clause(
         &self,
         clause: &Clause,
-        effect: Option<ItemId>,
+        effect: Option<(ItemId, &str)>,
         kind: HandleKind,
         depth: usize,
     ) -> String {
@@ -258,7 +259,7 @@ impl Code<'_> {
             value,
             ..
         } = clause;
-        let texts = self.clause_texts(clause, effect);
+        let texts = self.clause_texts(clause, effect.map(|(id, _)| id));
         let evidence = evidence
             .iter()
             .map(|position| self.evidence_name(*position).to_owned());
@@ -297,10 +298,13 @@ impl Code<'_> {
             .inside_with(Around::Inner, mode, kind.resume, write)
             .code;
         let generator = format!("function* ({parameters}) {{\n{code}{space}}}");
+        // For the message if it is called too often.
+        let effect = effect.map_or("", |(_, name)| name);
+        let operation = format!("\"{effect}.{operation}\"");
         if clause_yields {
-            format!("{space}{name}: {PAUSE}($.waiting({generator})),\n")
+            format!("{space}{name}: {PAUSE}($.waiting({generator}), {operation}),\n")
         } else {
-            format!("{space}{name}: {PAUSE}({generator}),\n")
+            format!("{space}{name}: {PAUSE}({generator}, {operation}),\n")
         }
     }
 

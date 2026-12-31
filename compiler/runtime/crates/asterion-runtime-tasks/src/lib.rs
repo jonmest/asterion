@@ -60,13 +60,13 @@ pub use waiting::deliver::Deliver;
 
 // The names that the parts use from each other.
 use natives::{
-    Native, channel_from, channel_object, id_of, lock_from, lock_object, native, option, results,
-    shape, stop_results,
+    Native, channel_from, channel_in, channel_object, id_of, lock_from, lock_object, native,
+    option, results, shape, stop_results, task_in, task_object,
 };
 use running::{
     Clock, Running, Target, answer, cancelled, closure_target, current, current_of, enter,
-    hand_fiber_to, innermost, is_innermost_task, leave, look, put_aside, suspend, system_target,
-    target_of,
+    hand_fiber_to, innermost, is_innermost_task, leave, look_for, put_aside, suspend,
+    suspend_to_receive, system_target, target_of,
 };
 use scopes::cancel;
 use shared::{channels, kept, locking, locks, publishers, turns};

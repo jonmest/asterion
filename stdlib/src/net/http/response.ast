@@ -223,7 +223,7 @@ impl Display for HttpError {
 
 /// What went wrong with a request, as the end of a sentence about the service that was asked. It has no
 /// address, because a person who used a page reads it.
-pub(pkg) fn reason(error: HttpError) -> String {
+pub fn reason(error: HttpError) -> String {
   match error.problem {
     NotConnected(reason) | Other(reason) | Failed(reason) | Away { reason, .. } => reason
     ConnectionLost(reason) => "the connection was lost: ${reason}"

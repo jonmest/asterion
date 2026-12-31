@@ -57,7 +57,7 @@ pub(crate) use crypto::{
 };
 pub(crate) use fibers::{
     ast_catch_panic, ast_fiber_free, ast_fiber_new, ast_fiber_resume, ast_fiber_start,
-    ast_fiber_suspend,
+    ast_fiber_suspend, ast_rested, ast_rests_add, ast_rests_free, ast_rests_new, ast_rests_run,
 };
 pub(crate) use http::{
     ast_http_answer, ast_http_answering, ast_http_ask, ast_http_asked, ast_http_begin,

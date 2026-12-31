@@ -337,7 +337,7 @@ random-native seed="1" count="500":
 miri toolchain="nightly-2026-02-23" seeds="64":
     cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
         MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
-        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- objects:: \
+        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- objects:: memory:: \
         --skip is_overwritten_when_it_is_freed --skip in_the_same_order --skip as_the_inline_code_does
     cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
         MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \

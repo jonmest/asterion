@@ -1,7 +1,6 @@
 //! What resolving signatures and resolving code have in common.
 
 use std::mem;
-use std::sync::Arc;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_span::{Arena, FileId, ItemId, NodeId, Symbol};
@@ -10,7 +9,6 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
 
 use crate::code::tree::Located;
-use crate::derive::remote::{self, Origin};
 use crate::modules::elsewhere::Missing;
 use crate::modules::item_tree::{Item, Visibility};
 use crate::modules::module_scope::ModuleScope;
@@ -55,8 +53,6 @@ pub(crate) struct Lowering<'program> {
     /// Proof that the file has syntax errors, if it does. Only then can parts of the tree be
     /// missing.
     syntax_error: Option<ErrorReported>,
-    /// Where the declaration comes from, if `deriving (Remote)` wrote it (PRG-20).
-    pub(crate) origin: Option<Arc<Origin>>,
 }
 
 impl<'program> Lowering<'program> {
@@ -80,7 +76,6 @@ impl<'program> Lowering<'program> {
             audience: Visibility::Private,
             diagnostics: Diagnostics::default(),
             syntax_error,
-            origin: declaration.origin.clone(),
         };
         let is_trait = matches!(declaration.syntax, ast::Item::Trait(_));
         if matches!(declaration.parent, Parent::Trait(..)) || is_trait {
@@ -354,10 +349,7 @@ impl<'program> Lowering<'program> {
             };
             return Err(self.diagnostics.error(report));
         }
-        // What `deriving (Remote)` wrote is for the service too, and a page does not call that.
-        if self.origin.is_none()
-            && let Some(denial) = modules.effect_without_target(self.item.file, file, token.text())
-        {
+        if let Some(denial) = modules.effect_without_target(self.item.file, file, token.text()) {
             return Err(self.diagnostics.error(denial.report(place)));
         }
         Ok(item)
@@ -374,25 +366,9 @@ impl<'program> Lowering<'program> {
         self.item_of_module(file, name, &missing, &[])
     }
 
-    /// What the name `token` stands for, apart from local variables and type parameters. In the
-    /// code that `deriving (Remote)` wrote, `remote`, `http`, and `async` are the modules of the
-    /// library, except in what it copied from the effect (PRG-20).
+    /// What the name `token` stands for, apart from local variables and type parameters.
     pub(crate) fn find(&self, token: &SyntaxToken) -> Option<Definition> {
-        if let Some(origin) = &self.origin
-            && !origin.is_copied(token.text_range())
-            && let Some(module) = remote::library_module(token.text())
-            && let Some(file) = self.names.program.modules.find(module)
-        {
-            return Some(Definition::Module(file));
-        }
         self.names.find(self.symbol(token))
-    }
-
-    /// Whether `token` is in a part of the effect that `deriving (Remote)` copied, which the effect
-    /// itself resolves and reports (PRG-20).
-    pub(crate) fn is_copied(&self, token: &SyntaxToken) -> bool {
-        let origin = self.origin.as_ref();
-        origin.is_some_and(|origin| origin.is_copied(token.text_range()))
     }
 
     /// Finds the module that `token` stands for.

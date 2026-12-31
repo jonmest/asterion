@@ -1,4 +1,32 @@
-/// Rounds the digits that the text of a number has, for `Float.to_fixed` and `Decimal`.
+/// The digits of numbers, for `Float` and `Decimal`: powers of ten, and rounding what a text has.
+
+/// How many digits each number has that fits an `i64` with all other numbers of so many digits.
+pub(pkg) let most_digits: usize = 18
+
+/// 10 to the power of `exponent`, which is `most_digits` at most.
+pub(pkg) fn power_of_ten(exponent: usize) -> i64 { powers[exponent] }
+
+let powers: Array[i64] = [
+  1,
+  10,
+  100,
+  1000,
+  10000,
+  100000,
+  1000000,
+  10000000,
+  100000000,
+  1000000000,
+  10000000000,
+  100000000000,
+  1000000000000,
+  10000000000000,
+  100000000000000,
+  1000000000000000,
+  10000000000000000,
+  100000000000000000,
+  1000000000000000000,
+]
 
 /// The text of a finite number without an exponent: `1.5e-7` as `0.00000015`.
 pub(pkg) fn without_exponent(text: String) -> String {
@@ -56,4 +84,14 @@ fn after(digits: String) -> String {
   }
 
   "1${String.from_chars(changed)}"
+}
+
+/// A whole number with a point before its last `places` digits, which are `most_digits` at most: `-5` with two
+/// places is `-0.05`.
+pub(pkg) fn with_point(digits: i64, places: usize) -> String {
+  if places == 0 { return "${digits}" }
+  let (size, by) = (digits.abs(), power_of_ten(places))
+  let whole = size / by
+  let after = "${size - whole * by}".pad_start(places, fill: '0')
+  if digits < 0 { "-${whole}.${after}" } else { "${whole}.${after}" }
 }

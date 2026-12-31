@@ -207,6 +207,7 @@ fn read(root: &Path, err: &mut Vec<u8>) -> io::Result<Option<Vec<Package>>> {
             layers: package.layers,
             targets: package.targets.package,
             offers,
+            is_fetched: package.is_fetched,
             sources,
             excerpts: Vec::new(),
         });

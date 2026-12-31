@@ -10,8 +10,10 @@ use asterion_span::{
     Anchor, Cores, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap,
     UnorderedSet,
 };
+use asterion_spec::SpecRule;
 
 use crate::code::text::packed::{PackedError, ReadPacked};
+use crate::files::connections::{self, Connection, MadeFiles};
 use crate::files::{Added, File, Package, Parsed, Read, Source};
 use crate::library::{Library, Part};
 use crate::project::{Index, Link, LookedAt, Prepared, Project};
@@ -56,6 +58,9 @@ pub struct Compilation {
     pub files: SourceFiles,
     /// What is at each place of the code. Only [`analyze`] fills it.
     pub index: Index,
+    /// The files that connect both sides of the APIs of the program, as they have to be. Only
+    /// [`connections`] fills it.
+    pub connections: Vec<Connection>,
     maps: UnorderedMap<FileId, Parsed>,
     /// What the compiler added to the text of files that are no whole ones.
     added: UnorderedMap<FileId, Added>,
@@ -67,6 +72,8 @@ pub struct Compilation {
     packages: UnorderedMap<FileId, usize>,
     /// The files of the standard library.
     library_files: UnorderedSet<FileId>,
+    /// The files that `asterion api write` made.
+    made: MadeFiles,
 }
 
 impl Compilation {
@@ -125,6 +132,24 @@ impl Compilation {
     /// uses them may still be missing.
     fn sort(&mut self) {
         let mut diagnostics = mem::take(&mut self.diagnostics);
+        let of = |diagnostic: &Diagnostic| {
+            let report = diagnostic.report();
+            let file = match report.location() {
+                Location::Text(span) => span.file,
+                Location::Node(anchor) => anchor.item.file,
+            };
+            (file, report.rule())
+        };
+        let mut unsent = UnorderedSet::default();
+        for (file, rule) in diagnostics.iter().map(of) {
+            if rule == Some(SpecRule::PRG_20) {
+                unsent.insert(file);
+            }
+        }
+        diagnostics.retain(|diagnostic| {
+            let (file, rule) = of(diagnostic);
+            !self.made.explains(file, rule, &unsent)
+        });
         diagnostics.sort_by_cached_key(|diagnostic| self.position(diagnostic));
         let file_of = |diagnostic: &Diagnostic| self.position(diagnostic).map(|(file, _)| file);
         let mut wrong = UnorderedSet::default();
@@ -235,6 +260,29 @@ pub(crate) fn no_files(_package: usize, _path: &str) -> Result<Vec<u8>, PackedEr
     Err(PackedError::NoFiles)
 }
 
+/// Only reads the files of a package, and gives those that connect both sides of its APIs (PRG-25). They
+/// depend on nothing else, so the package need not compile. A mistake in an effect with an `api`, or in
+/// the form of a file, is in the diagnostics.
+#[must_use]
+pub fn connections(package: Package) -> Compilation {
+    let symbols = SymbolTable::default();
+    let mut compilation = Compilation::default();
+    let mut found = Diagnostics::default();
+    let sources = package.sources.into_iter().map(Read::file);
+    let files = sources.filter_map(|source| {
+        let (files, id) = (&mut compilation.files, PackageId::PROGRAM);
+        File::new(source, id, files, &symbols, &mut found).ok()
+    });
+    let files: Vec<_> = files.collect();
+    let found_in_files = connections::of_files(&files);
+    compilation.connections = found_in_files.made;
+    for report in found_in_files.problems {
+        found.error(report);
+    }
+    compilation.set_diagnostics(&[found]);
+    compilation
+}
+
 /// Finds the problems of a program as [`check_with`] does, and also what is at each place of its code,
 /// for an editor.
 #[must_use]
@@ -337,6 +385,9 @@ fn run_with(
     });
     let mut found = vec![syntax];
     if let Some((prepared, Ok(mut project))) = parsed {
+        let mut old = Diagnostics::default();
+        compilation.made = connections::made_files(&project, &mut old);
+        found.push(old);
         let mut index = Index::default();
         let wanted = (wanted == Wanted::Index).then_some(&mut index);
         if let Some(compiled) = project.compile(prepared, &mut found, wanted) {
@@ -431,6 +482,7 @@ fn parse<'program>(
             layers: package.layers,
             targets: package.targets,
             offers: package.offers,
+            is_fetched: package.is_fetched,
         });
     }
     Ok(Project {

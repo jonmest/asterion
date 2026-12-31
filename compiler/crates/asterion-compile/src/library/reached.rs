@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use asterion_spec::between;
 use asterion_spec::library::paths;
-use asterion_spec::{between, deriving};
 
 use super::{files, indexes};
 
@@ -12,8 +12,7 @@ const PRELUDE: &str = "prelude";
 
 /// The modules that files with these texts can reach. It looks at the lines that begin with
 /// `import`, so it can name a module too many, for example from a comment. With a module too few, a
-/// right program would have an error, so `deriving (Remote)`, whose code names modules that the file may not
-/// import, brings [`deriving::FOR_REMOTE`]. A module whose names an index passes on brings that
+/// right program would have an error. A module whose names an index passes on brings that
 /// index along, which has the other functions of its types. Two modules that have a module between
 /// them bring that one.
 pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSet<&'static str> {
@@ -25,9 +24,6 @@ pub(crate) fn reached<'text>(texts: impl Iterator<Item = &'text str>) -> BTreeSe
     let mut left: Vec<&str> = vec![PRELUDE, paths::LIST];
     for text in texts {
         left.extend(imports(text));
-        if text.contains("Remote") {
-            left.extend(deriving::FOR_REMOTE);
-        }
     }
     let mut reached = BTreeSet::new();
     while let Some(module) = left.pop() {

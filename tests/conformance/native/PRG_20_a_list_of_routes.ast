@@ -1,29 +1,40 @@
-// `Stock.route(code)` in a list of routes whose type says what they can do.
+// The function that answers the calls of an API in a list of routes whose type says what they can do.
 
 import std/async (Async)
-import std/net/http (Http, HttpStream, Route)
-import std/net/remote (Api, Caller)
+import std/net/http (Http, HttpStream, Request, Response, Route)
+import std/net/remote (Api, CallProblem)
 import std/time (Duration)
 
 effect Stock {
-  fn left(item: String) -> i32
-} deriving (Remote(left))
+  fn left(item: String) -> i32 does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+
+/// The answer to a request that calls `Stock`.
+fn answer(request: Request) -> Response does Stock {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "left" => call.reply(Stock.left(call.argument("item")?))
+    _ => call.unknown()
+  }
+}
 
 effect App = Http, HttpStream, Async
 
-fn slowly[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, Async, E {
-  handle body() {
+/// The code of the service waits, which each route of the list can.
+fn slowly(request: Request) -> Response does Async {
+  handle answer(request) {
     Stock.left(item) => {
       Async.sleep(Duration.millis(1))
-      resume(item.char_len().try_to_i32().unwrap_or(0))
+      resume(Ok(item.char_len().try_to_i32().unwrap_or(0)))
     }
   }
 }
 
-/// The list says what its routes can do, and the code of the service waits, which each of them can.
-fn routes() -> Array[Route[App]] { [Stock.route(slowly)] }
+fn routes() -> Array[Route[App]] {
+  [Route.at("/api/stock/*call", slowly)]
+}
 
 test "the code of a service can use what its route has in any case" {
   assert(Route.list(routes()).len() == 1)

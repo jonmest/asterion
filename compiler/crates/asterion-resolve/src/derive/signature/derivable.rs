@@ -219,9 +219,6 @@ impl Derivable {
     }
 }
 
-/// The name after `deriving` that only an effect can have (PRG-20).
-pub(super) const REMOTE: &str = "Remote";
-
 /// The names of the parameters of the function.
 pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
     let names: &[&str] = match of {

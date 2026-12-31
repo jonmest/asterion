@@ -1,20 +1,20 @@
-import std/async (Async)
 import std/net/http (Http)
 import std/net/remote (CallProblem)
 
-import api (Loans)
+import loans (Loans)
+import loans_remote
 
-fn borrow(title: String) -> Unit does Loans, Console {
-  match Loans.lend(title) {
+fn borrow(title: String) -> Unit does Loans, Console, Fail[CallProblem] {
+  match Loans.lend(title)? {
     Ok(days) => print_line("${title} is yours for ${days} days")
     Err(reason) => print_line("${title} is ${reason}")
   }
 }
 
-pub fn visit() -> Unit does Http, Async, Console, Fail[CallProblem] {
-  with Loans.at("https://library.example")?
-  borrow("Phaedrus")
-  borrow("Emma")
+pub(pkg) fn visit() -> Unit does Http, Console, Fail[CallProblem] {
+  with loans_remote.at("https://library.example")
+  borrow("Phaedrus")?
+  borrow("Emma")?
 }
 
 fn main() { visit()? }

@@ -2,8 +2,8 @@
 
 import std/encoding (Value)
 import std/net/remote (CallProblem, Versioned)
-import std/net/remote/calling (Heard)
-import std/web/page/inner/effects (Got, LoadState, Question, Updates, key_of)
+import std/web/page/inner/effects (Got, Heard, LoadState, Question, Updates, key_of)
+import std/web/page/inner/live
 
 /// What there is of a load before it was asked for.
 pub(pkg) fn no_load() -> LoadState {
@@ -13,7 +13,7 @@ pub(pkg) fn no_load() -> LoadState {
     value: None,
     value_of: "",
     problem: None,
-    versions: calling.live(),
+    versions: live.nothing(),
   }
 }
 
@@ -33,17 +33,17 @@ pub(pkg) fn after_answer(
   let (Some(version), Some(follow)) = (got.version, wanted.follows) else { return fresh }
 
   // With another request, the versions of the value before say nothing about this one.
-  match calling.loaded(load.versions, version) {
+  match live.loaded(load.versions, version) {
     (versions, Fresh(later)) => match after_all(got.value, later, follow.apply) {
       Some(value) => { ..fresh, value: Some(value), versions }
-      None => { ..fresh, versions: calling.live(), round: load.round + 1 }
+      None => { ..fresh, versions: live.nothing(), round: load.round + 1 }
     }
     // What the page shows is newer than the answer.
-    (_, Stale) if load.value_of == request && calling.shown(load.versions).is_some() => {
+    (_, Stale) if load.value_of == request && live.shown(load.versions).is_some() => {
       { ..load, problem: None }
     }
     // The answer misses a change that did not come either.
-    (_, Stale) => { ..fresh, versions: calling.live(), round: load.round + 1 }
+    (_, Stale) => { ..fresh, versions: live.nothing(), round: load.round + 1 }
   }
 }
 
@@ -62,16 +62,16 @@ pub(pkg) fn after_change(
   apply: fn(Value, Value) -> Option[Value],
   heard: Heard[Versioned[Value]],
 ) -> LoadState {
-  let anew = { ..load, versions: calling.live(), round: load.round + 1 }
+  let anew = { ..load, versions: live.nothing(), round: load.round + 1 }
   match heard {
     Opened => anew
-    Ended | Lost(_) => { ..load, versions: calling.live() }
+    Ended | Lost(_) => { ..load, versions: live.nothing() }
 
     Next(change) => {
-      let (versions, now) = calling.changed(load.versions, change)
-      if calling.misses(versions) {
+      let (versions, now) = live.changed(load.versions, change)
+      if live.misses(versions) {
         // Nothing is known now, so the changes until the answer wait for it, and none of them asks once more.
-        let (versions, _) = calling.changed(calling.live(), change)
+        let (versions, _) = live.changed(live.nothing(), change)
         return { ..load, versions, round: load.round + 1 }
       }
 

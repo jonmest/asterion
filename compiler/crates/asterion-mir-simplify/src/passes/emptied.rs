@@ -39,8 +39,8 @@ fn block(Block(statements): Block) -> Block {
     let changed = changed(&statements);
     let mut output: Vec<Statement> = Vec::new();
     let mut step: Option<Step> = None;
-    // Other names of variables, as long as those have the same value.
-    let mut names: BTreeMap<LocalId, LocalId> = BTreeMap::new();
+    // Other names of each variable, as long as that has the same value.
+    let mut names: BTreeMap<LocalId, BTreeSet<LocalId>> = BTreeMap::new();
     for mut statement in statements {
         for inner in change::inner_blocks(&mut statement) {
             *inner = block(mem::take(inner));
@@ -51,10 +51,11 @@ fn block(Block(statements): Block) -> Block {
                 open.place += 1;
                 continue;
             }
-            for local in change::locals_used(&mut statement) {
-                if names.get(local) == Some(&open.object) {
-                    *local = open.object;
-                }
+            let used = change::locals_used(&mut statement).into_iter();
+            let others = names.get(&open.object);
+            let other = used.filter(|used| others.is_some_and(|names| names.contains(used)));
+            for local in other {
+                *local = open.object;
             }
             if let Statement::Let(local, value) = &statement
                 && !ownership::gives_signal(value)
@@ -76,7 +77,7 @@ fn block(Block(statements): Block) -> Block {
             });
         }
         if let Statement::Let(name, Value::Copy(variable)) = &statement {
-            names.insert(*name, *variable);
+            names.entry(*variable).or_default().insert(*name);
         }
         forget_changed(&mut names, &statement);
         output.push(statement);
@@ -102,9 +103,9 @@ fn gives(statement: &Statement, locals: &BTreeSet<LocalId>) -> bool {
 }
 
 /// A variable that gets another value has no other names any more.
-fn forget_changed(names: &mut BTreeMap<LocalId, LocalId>, statement: &Statement) {
+fn forget_changed(names: &mut BTreeMap<LocalId, BTreeSet<LocalId>>, statement: &Statement) {
     if let Statement::Set(changed, _) | Statement::Declare(changed) = statement {
-        names.retain(|name, variable| name != changed && variable != changed);
+        names.remove(changed);
     }
     for Block(inner) in blocks::inner_blocks(statement) {
         for statement in inner {

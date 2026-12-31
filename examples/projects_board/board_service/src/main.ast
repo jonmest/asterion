@@ -15,7 +15,7 @@
 import std/async (Async, Publisher)
 import std/crypto (Key)
 import std/encoding/json
-import std/net/http (Http, HttpStream, Request, Response, Route, Tls)
+import std/net/http (Http, HttpStream, Route, Tls)
 import std/net/http/observed
 import std/net/http/static
 import std/net/remote (Versioned)
@@ -27,7 +27,7 @@ import std/time (Clock)
 import std/web/oauth (OAuth)
 import std/web/sessions (Session, SessionSettings, SessionStore)
 
-import board_api (Change, api)
+import board_api (Change)
 import elsewhere (Elsewhere)
 import routes
 import store (Store, Stored)
@@ -41,11 +41,6 @@ fn keys() -> Option[Tls] does Env, Fail[String] {
     _ =>
       Fail.raise("`BOARD_CERTIFICATE` and `BOARD_KEY` belong together, and only one of them is set")
   }
-}
-
-/// The answer to a call of the API.
-fn answer(request: Request) -> Response does App, Fail[String] {
-  routes.answer(request)?.unwrap_or(http.text("there is no such call", status: 404))
 }
 
 /// Writes everything to the file at `path`. It has the hashes of the passwords, so nobody else may
@@ -89,10 +84,8 @@ fn main() {
   print_line("the board is at ${scheme}://${address}")
 
   // The page is the folder that `asterion build` made, or the one of the page while `asterion dev` runs.
-  let calls = "${api().path}/*call"
   let own = [
-    Route.get(calls, answer),
-    Route.post(calls, answer),
+    Route.at("/api/board/*call", routes.answer),
     static.files("/", folder),
   ]
 

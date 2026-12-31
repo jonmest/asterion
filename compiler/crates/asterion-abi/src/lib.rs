@@ -28,6 +28,6 @@ pub use machine::Machine;
 pub use natives::{LibraryType, Native};
 pub use places::PlaceStep;
 pub use processor::X64_NEEDS;
-pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};
+pub use signals::{FAILED, FIBER_MARK, PANICKED, RESTS_MARK, TOKEN_MARK};
 pub use table::{FINGERPRINT, First, Returns, Runs, RuntimeFunction, StartMark};
 pub use variants::{is_variant, variant};

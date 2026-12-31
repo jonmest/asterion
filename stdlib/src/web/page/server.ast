@@ -12,7 +12,7 @@
 /// fn app() -> Array[PageRoute] { [page.route("/", hello)] }
 ///
 /// fn routes() -> Array[Route[(Files, HttpStream)]] {
-///   server.pages(app(), "page", fn(_) None)
+///   server.pages(app(), "page", fn(_) http.empty(status: 404))
 /// }
 /// ```
 
@@ -32,32 +32,20 @@ import std/web/page/routes (PageRoute)
 /// id `app`, which is empty in the file.
 ///
 /// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
-/// `fn(request) calling.answer(api(), request, fn(call) notes { Notes.serve(call) })` with
-/// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
-/// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
+/// `fn(request) { with notes; notes_api.answer(request) }`. Each has the cookies of whoever asked for the page, so it
+/// shows what that person may see. A call that gets status 404 is left for the script. If it fails, this page does, as a
+/// route that fails.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
 /// if the app has a page `*` for those. Panics for an empty `folder`: `.` is the current one.
 pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   app: Array[PageRoute],
   folder: String,
-  answer: kept fn(Request) -> Option[Response] does (
-    Files,
-    HttpStream,
-    Fail[X],
-    Fail[Y],
-    Fail[Z],
-    E,
-  ),
+  answer: kept fn(Request) -> Response does (Files, HttpStream, Fail[X], Fail[Y], Fail[Z], E),
 ) -> Array[Route[(Files, HttpStream, E)]] {
   static.check_folder(folder)
 
-  let given = fn(request: Request) -> Option[Response] does (
-    Files,
-    HttpStream,
-    Fail[HttpError],
-    E,
-  ) {
+  let given = fn(request: Request) -> Response does (Files, HttpStream, Fail[HttpError], E) {
     handle answer(request)? {
       Fail[X].raise(failure) => failed(failure)
       Fail[Y].raise(failure) => failed(failure)
@@ -93,7 +81,7 @@ fn first_page[E](
   app: Array[PageRoute],
   request: Request,
   file: String,
-  answer: fn(Request) -> Option[Response] does E,
+  answer: fn(Request) -> Response does E,
 ) -> Response does E {
   let mut used: Array[Answered] = []
   let now = first.settled(session.start(app, request.url, ""), fn(call) {
@@ -101,12 +89,12 @@ fn first_page[E](
     if call.method != Get { return None }
 
     let response = answer(sent_by(request, call))
-    let recorded = response.and_then(fn(response) answers.recorded(call, response))
+    if response.status == 404 { return None }
 
-    match recorded {
+    match answers.recorded(call, response) {
       Some(recorded) => {
         used = used.push(recorded)
-        response
+        Some(response)
       }
       None => None
     }

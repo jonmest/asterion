@@ -3,7 +3,7 @@
 use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
-use crate::grammar::deriving::{self, Named};
+use crate::grammar::deriving;
 use crate::grammar::items::imports;
 use crate::grammar::items::traits;
 use crate::grammar::items::type_declaration::type_declaration;
@@ -266,7 +266,7 @@ fn effect(p: &mut Parser<'_>, item: Marker) {
         types::row(p, types::Effects::Listed);
     } else {
         signatures(p);
-        deriving::deriving(p, Named::Several);
+        deriving::nothing_for_an_effect(p);
     }
     item.complete(p, SyntaxKind::Effect);
 }

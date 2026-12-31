@@ -1,0 +1,20 @@
+# Written by `asterion api write`. `asterion api check` compares the APIs with it.
+api lib.Board at "/api/board" version "1"
+  call add(title: lib.Title) -> lib.Project
+  call changes() -> stream Versioned[lib.Change]
+  call delete(id: i32) -> Unit fails lib.ProjectProblem
+  read me() -> Option[String]
+  call move_to(id: i32, stage: lib.Stage) -> lib.Project fails lib.ProjectProblem
+  read projects() -> Versioned[Array[lib.Project]]
+  read provider() -> Option[String]
+  call sign_in(name: lib.Name, password: lib.Password) -> Unit fails lib.AccountProblem
+  call sign_out() -> Unit
+  call sign_up(name: lib.Name, password: lib.Password) -> Unit fails lib.AccountProblem
+  type lib.AccountProblem = | NameTaken | WrongPassword
+  type lib.Change = tag "type" | Gone { id: i32 } | Put { project: lib.Project }
+  type lib.Name = String checked by lib.name 747425407e63974e
+  type lib.Password = String checked by lib.password fe1b9dcd06d58967
+  type lib.Project = { id: i32, owner: String, stage: lib.Stage, title: String }
+  type lib.ProjectProblem = tag "type" | NoProject { id: i32 }
+  type lib.Stage = | Active | Done | Planned
+  type lib.Title = String checked by lib.title 944e4a0bc27a9430

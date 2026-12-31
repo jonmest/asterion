@@ -98,6 +98,19 @@ const $ = (() => {
     }
   }
 
+  // How many clauses of one `handle` can wait after `resume`: as many as natively (`rests.rs`).
+  const MOST_WAITING = 5_000_000;
+  const wait = (waiting, clause, operation) => {
+    if (waiting.length >= MOST_WAITING) {
+      panic(
+        `\`${operation}\` was called too often: its clause has code after \`resume\`, which only runs when the code in the ` +
+          `\`handle\` has ended, and a \`handle\` allows ${MOST_WAITING} such calls. Write \`resume\` last in the clause, and collect ` +
+          "the result in a `mut` variable before it: `total += x; resume(x)`",
+      );
+    }
+    waiting.push(clause);
+  };
+
   // Runs code with handlers. A clause that returns a value continues the code with it, and one that
   // calls `stop` does not. A clause that does something after `resume` is a generator. It waits here
   // until the code is done, and then gets the result. If a handler further out stops the code, the
@@ -109,12 +122,12 @@ const $ = (() => {
       throw new Stop(owner, value);
     };
     const pause =
-      (clause) =>
+      (clause, operation) =>
       (...values) => {
         const running = clause(...values);
         const { value, done } = running.next();
         if (done) stop(value);
-        waiting.push(running);
+        wait(waiting, running, operation);
         return value;
       };
     const start = () => {
@@ -809,13 +822,13 @@ const $ = (() => {
     const stop = (value) => {
       throw new Stop(owner, value);
     };
-    const pause = (clause) => {
+    const pause = (clause, operation) => {
       if (clause[waits] === undefined) {
         return (...values) => {
           const running = clause(...values);
           const { value, done } = running.next();
           if (done) stop(value);
-          waitingClauses.push(running);
+          wait(waitingClauses, running, operation);
           return value.value;
         };
       }
@@ -823,7 +836,7 @@ const $ = (() => {
         const running = clause(...values);
         const step = yield* drive(running, undefined, false, true);
         if (step.done) stop(step.value);
-        waitingClauses.push(running);
+        wait(waitingClauses, running, operation);
         return step.value;
       });
     };
@@ -861,10 +874,28 @@ const $ = (() => {
     } catch (error) {
       rethrow(error);
     } finally {
-      while (waitingClauses.length > 0 && !hasPanicked) {
-        yield* closeRunning(waitingClauses.pop());
+      if (waitingClauses.length > 0 && !hasPanicked) {
+        // This counts as deferred code: whoever stops it once more must wait until all are closed.
+        const task = currentTask ?? outsideOfTasks;
+        task.deferDepth += 1;
+        try {
+          while (waitingClauses.length > 0 && !hasPanicked) {
+            yield* closeRunning(waitingClauses.pop());
+          }
+        } finally {
+          task.deferDepth -= 1;
+        }
+        yield* stopOnceMore(task);
       }
     }
+  }
+
+  // Where deferred code of a task ends: lets whoever stopped it stop it here once more.
+  function* stopOnceMore(task) {
+    // A panic goes on, whatever else stops the task.
+    if (hasPanicked) return;
+    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
+    if (closings > 0) yield CLOSE_CHECK;
   }
 
   // Like `cleanUp`, when any deferred expression can wait. Keeps `deferDepth` on the current task
@@ -885,11 +916,8 @@ const $ = (() => {
     } finally {
       task.deferDepth -= 1;
     }
-    // A panic goes on, whatever else stops the task.
-    if (hasPanicked) return;
-    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
-    if (closings > 0) yield CLOSE_CHECK;
-    if (stop !== undefined) throw stop;
+    yield* stopOnceMore(task);
+    if (stop !== undefined && !hasPanicked) throw stop;
   }
 
   Object.assign(exported, {

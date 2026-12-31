@@ -274,7 +274,7 @@ fn look<T: HasHandle + ?Sized, R>(record: u64, look: impl FnOnce(&Place<T>) -> R
     let kind = Shape::from_word(memory::read(held, SHAPE))?.kind;
     let is_one = kind == Kind::Native && objects::field(held, CODE) == T::HANDLE.code();
     // Only `held` makes an object of this kind with this code, and it has a place of this type.
-    is_one.then(|| memory::arc_look(objects::field(held, PLACE), look))
+    is_one.then(|| look(memory::arc_value(objects::field(held, PLACE))))
 }
 
 /// What the record of a program has open, or `None` if it was closed.

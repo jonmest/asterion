@@ -3,16 +3,18 @@
 use std::collections::BTreeMap;
 
 use asterion_resolve::{
-    Item, NameStyle, Operation, Outside, PackageId, Payload as Contents, Sent, Signature,
-    SignatureKind, Takes, TypeDefinition, TypeId, TypeRef,
+    Item, NameStyle, Operation, Outside, PackageId, Payload as Contents, Signature, SignatureKind,
+    Takes, TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::ItemId;
 use asterion_spec::library;
 
+use crate::files::connections::declared;
 use crate::project::Resolved;
 use crate::surface::public::View;
 use crate::surface::wire::{
-    Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Record, Shape, Sum, Ty, Variant,
+    Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Place, Record, Shape, Sum, Ty,
+    Variant,
 };
 use crate::surface::{names, sources};
 
@@ -23,7 +25,7 @@ const NULLABLE: [&str; 3] = ["Option", "Unit", "Value"];
 /// How deep aliases are followed.
 const DEPTH: usize = 32;
 
-/// The APIs of the package: its effects with `deriving (Remote)` outside of test files.
+/// The APIs of the package: its effects with an `api` outside of test files.
 pub(crate) fn apis(view: View<'_>, declarations: &[Resolved<'_>]) -> Apis {
     let by_hand = by_hand(view, declarations);
     let mut apis = Apis::default();
@@ -36,23 +38,21 @@ pub(crate) fn apis(view: View<'_>, declarations: &[Resolved<'_>]) -> Apis {
         let SignatureKind::Effect(operations) = &declaration.signature.kind else {
             continue;
         };
-        if operations
-            .iter()
-            .all(|operation| operation.sent == Sent::Nothing)
-        {
+        let Some(value) = declared::api_of(view.project.file(file).syntax()) else {
             continue;
-        }
+        };
+        let read = declared::Api::read(&value);
         let mut describer = Describer {
             view,
             by_hand: &by_hand,
             waiting: Vec::new(),
             api: Api::default(),
         };
-        match sources::place(view, file) {
-            Ok(place) => describer.api.place = Some(place),
-            Err(unread) => describer.api.unread = Some(unread),
-        }
-        describer.effect(declaration.signature, operations);
+        describer.api.place = read.as_ref().map(|api| Place {
+            path: api.path.clone(),
+            version: api.version.clone(),
+        });
+        describer.effect(declaration.signature, operations, &read.unwrap_or_default());
         apis.apis.insert(view.name(id), describer.finish());
     }
     apis
@@ -107,9 +107,10 @@ struct Describer<'program, 'hand> {
 }
 
 impl Describer<'_, '_> {
-    fn effect(&mut self, signature: &Signature, operations: &[Operation]) {
+    /// The operations of an effect whose failures are results (PRG-20).
+    fn effect(&mut self, signature: &Signature, operations: &[Operation], api: &declared::Api) {
         for operation in operations {
-            let name = wire_name(&self.view.project.text(operation.name));
+            let name = self.view.project.text(operation.name);
             let parameters = operation.function.parameters.iter();
             let parameters = parameters.map(|parameter| Field {
                 name: self.view.project.text(parameter.name),
@@ -118,24 +119,19 @@ impl Describer<'_, '_> {
             });
             let mut parameters: Vec<_> = parameters.collect();
             parameters.sort_by(|left, right| left.name.cmp(&right.name));
-            let (answer, result) = match operation.sent {
-                Sent::Values => (Answer::Stream, self.stream_values(signature, operation)),
-                Sent::Answer | Sent::Nothing => {
-                    (Answer::One, self.ty(signature, operation.function.result))
-                }
+            let given = self.ty(signature, operation.function.result);
+            let (answer, result, failure) = match given {
+                Ty::Named { name, arguments } => match (name.as_str(), &arguments[..]) {
+                    ("Feed", [value]) => (Answer::Stream, value.clone(), None),
+                    ("Result", [value, failure]) => {
+                        (Answer::One, value.clone(), Some(failure.clone()))
+                    }
+                    _ => (Answer::One, Ty::Named { name, arguments }, None),
+                },
+                Ty::Param(_) | Ty::Tuple(_) => (Answer::One, given, None),
             };
-            let failure = operation
-                .function
-                .effects
-                .effects
-                .iter()
-                .find_map(|effect| {
-                    let is_fail = self.view.name(effect.effect) == "Fail";
-                    is_fail.then(|| effect.arguments.first().copied())?
-                });
-            let failure = failure.map(|failure| self.ty(signature, failure));
             let call = Call {
-                only_reads: operation.only_reads,
+                only_reads: api.only_reads(&name),
                 parameters,
                 answer,
                 result,
@@ -146,17 +142,6 @@ impl Describer<'_, '_> {
         while let Some(item) = self.waiting.pop() {
             self.declaration(item);
         }
-    }
-
-    /// The type of the values of `Feed[T]`, the result of an operation (PRG-24).
-    fn stream_values(&mut self, signature: &Signature, operation: &Operation) -> Ty {
-        let result = operation.function.result;
-        if let TypeRef::Named(_, arguments) = &signature.types[result].content
-            && let [value] = &arguments[..]
-        {
-            return self.ty(signature, *value);
-        }
-        self.ty(signature, result)
     }
 
     fn ty(&mut self, signature: &Signature, id: TypeId) -> Ty {
@@ -337,23 +322,4 @@ pub(crate) fn is_nullable(types: &BTreeMap<String, Declared>, ty: &Ty, depth: us
         Some(Shape::Alias(inner)) if depth < DEPTH => is_nullable(types, inner, depth + 1),
         Some(_) | None => false,
     }
-}
-
-/// The name of an operation in the path of a call: that of its variant in lower case with `_`
-/// between its words, as `std/net/remote` writes it (PRG-21).
-fn wire_name(operation: &str) -> String {
-    let mut written = String::new();
-    for part in operation.split('_') {
-        let mut characters = part.chars();
-        if let Some(first) = characters.next() {
-            for character in first.to_uppercase().chain(characters) {
-                let lower: String = character.to_lowercase().collect();
-                if lower != character.to_string() && !written.is_empty() {
-                    written.push('_');
-                }
-                written.push_str(&lower);
-            }
-        }
-    }
-    written
 }

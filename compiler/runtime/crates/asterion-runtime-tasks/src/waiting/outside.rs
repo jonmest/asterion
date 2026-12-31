@@ -18,7 +18,7 @@ use asterion_runtime_panics::failure;
 
 use super::super::cells::Cell;
 use super::super::scopes::{Reason, State};
-use super::super::{Id, Target, answer, cancel, current, look, stopping, suspend, with};
+use super::super::{Id, Target, answer, cancel, current, look_for, stopping, suspend, with};
 use super::deliver::{Deliver, Outside, Slot};
 
 /// The result of work outside of the program, of any type.
@@ -102,7 +102,7 @@ pub enum Asker {
 /// once.
 #[must_use]
 pub fn asker() -> Asker {
-    match look(Target::Real, |running| running.cell.stop_if_cancelled()) {
+    match look_for(Target::Real, |running| running.cell.stop_if_cancelled()) {
         Some(stop) => stop.map_or(Asker::Task, Asker::Stopped),
         None => stopping::stop_main_here().map_or(Asker::Main, Asker::Stopped),
     }
@@ -398,7 +398,7 @@ mod tests {
                     };
                     let ended = Cell::new(7, &cell.origin(), new);
                     cells::schedule(
-                        wake_waiter(cell.id, &ended, Ended::Value(3))
+                        wake_waiter(cell, &ended, Ended::Value(3))
                             .into_iter()
                             .collect(),
                     );

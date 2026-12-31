@@ -67,6 +67,7 @@ pub(crate) struct Link {
     pub(crate) layers: Vec<Layer>,
     pub(crate) targets: PackageTargets,
     pub(crate) offers: Vec<Offer>,
+    pub(crate) is_fetched: bool,
 }
 
 /// What a project without errors becomes.

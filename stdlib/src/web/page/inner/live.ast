@@ -1,0 +1,156 @@
+/// How a value and its changes, which come on two connections, are put together by their versions.
+
+import std/net/remote (Versioned)
+
+/// What a page that shows a value and listens to its changes knows about their versions, so that
+/// an answer that was made before a change cannot hide it, whichever comes first.
+pub(pkg) opaque type Live[C] = {
+  /// The version of what the page shows, once a value was loaded after the stream opened.
+  shown: Option[u64],
+  /// The changes that cannot be applied yet, oldest first: those before the first value, and
+  /// those after a change that did not come.
+  waiting: Array[Versioned[C]],
+} deriving (Eq, Debug)
+
+/// What a page does with a value that it loaded.
+pub(pkg) type Judged[C] =
+  /// Show the value, and then apply these changes to it, which came after it was made.
+  | Fresh(Array[C])
+  /// Keep what the page shows: the value is older than it, or misses changes that the stream did
+  /// not give, as a value that was made before the stream opened. A newer value comes.
+  | Stale
+  deriving (Eq, Debug)
+
+/// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
+/// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
+/// a service that started again counts its versions from the start.
+pub(pkg) fn nothing[C]() -> Live[C] {
+  Live { shown: None, waiting: [] }
+}
+
+/// The changes that the page applies now for `change` of the stream: none if what it shows has the
+/// change already, and none before the first value or after a change that did not come, because
+/// the change then waits for a value that has those.
+pub(pkg) fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C]) {
+  match live.shown {
+    Some(shown) if change.version <= shown => (live, [])
+    Some(shown) if change.version == shown + 1 && live.waiting.is_empty() => {
+      ({ ..live, shown: Some(change.version) }, [change.value])
+    }
+    Some(_) | None => ({ ..live, waiting: live.waiting.push(change) }, [])
+  }
+}
+
+/// Whether a change before the last one did not come, though what the page shows needs it. Then it starts again with
+/// `nothing()`, gives it the change that came, and loads the value once more. A service can lose one when its copies tell
+/// each other what they change, as with `redis.publish`.
+pub(pkg) fn misses[C](live: Live[C]) -> Bool {
+  live.shown.is_some() && !live.waiting.is_empty()
+}
+
+/// What the page does with a value that was loaded at `version`: show it with the changes that
+/// came after it, or keep what it shows.
+pub(pkg) fn loaded[C](live: Live[C], version: u64) -> (Live[C], Judged[C]) {
+  let is_older = match live.shown {
+    Some(shown) => version < shown
+    None => false
+  }
+
+  // Each has to be the one after that before it: one that did not come would be gone for good.
+  let after = live.waiting.filter(fn(change) change.version > version)
+  let mut newest = version
+
+  for change in after {
+    if change.version != newest + 1 { return (live, Stale) }
+    newest = change.version
+  }
+
+  if is_older { return (live, Stale) }
+
+  (
+    Live { shown: Some(newest), waiting: [] },
+    Fresh(after.map(fn(change) change.value)),
+  )
+}
+
+/// The version of what the page shows, if it shows something.
+pub(pkg) fn shown[C](live: Live[C]) -> Option[u64] { live.shown }
+
+fn at(version: u64, value: String) -> Versioned[String] {
+  Versioned { version, value }
+}
+
+/// The changes that a page applies for `changes`, one after another, and what it has afterwards.
+fn heard(live: Live[String], changes: Array[Versioned[String]]) -> (Live[String], Array[String]) {
+  let mut now = live
+  let mut applied: Array[String] = []
+  for change in changes {
+    let (next, apply) = changed(now, change)
+    now = next
+    applied = applied.concat(apply)
+  }
+  (now, applied)
+}
+
+test "changes before the first load wait for it, and those that it has are left out" {
+  let (waiting, applied) = heard(nothing(), [at(4, "four"), at(5, "five"), at(6, "six")])
+  assert(applied.is_empty())
+  let (shown, load) = loaded(waiting, 5)
+  assert(load == Fresh(["six"]))
+  let (_, later) = heard(shown, [at(6, "six again"), at(7, "seven")])
+  assert(later == ["seven"])
+}
+
+test "a load that is older than a change that was applied is stale" {
+  let (first, _) = loaded(nothing(), 3)
+  let (changed, applied) = heard(first, [at(4, "four")])
+  assert(applied == ["four"])
+  let (unchanged, load) = loaded(changed, 3)
+  assert(load == Stale && unchanged == changed)
+  let (_, newer) = loaded(changed, 4)
+  assert(newer == Fresh([]))
+}
+
+test "a change that a load has already is applied once" {
+  let (first, _) = loaded(nothing(), 6)
+  let (_, applied) = heard(first, [at(5, "five"), at(6, "six"), at(7, "seven")])
+  assert(applied == ["seven"])
+}
+
+test "a change that did not come is noticed at the next one" {
+  let (shown, _) = loaded(nothing(), 4)
+  assert(!misses(shown))
+  let (gap, applied) = heard(shown, [at(6, "six")])
+  assert(misses(gap) && applied.is_empty())
+
+  // The page starts again with the change that came.
+  let (again, _) = heard(nothing(), [at(6, "six"), at(7, "seven")])
+  assert(!misses(again))
+  assert(loaded(again, 5).1 == Fresh(["six", "seven"]))
+}
+
+test "a load that misses changes that the stream did not give is stale" {
+  // The page loaded at 2 before its stream opened at 5, so the changes 3 to 5 never came.
+  let (early, _) = loaded(nothing(), 2)
+  let (behind, applied) = heard(early, [at(6, "six"), at(7, "seven")])
+  assert(applied.is_empty())
+
+  let (_, old) = loaded(behind, 2)
+  assert(old == Stale)
+
+  let (waiting, _) = heard(nothing(), [at(6, "six")])
+  let (_, also_old) = loaded(waiting, 2)
+  assert(also_old == Stale)
+
+  let (_, load) = loaded(behind, 5)
+  assert(load == Fresh(["six", "seven"]))
+}
+
+test "a change that did not come before the first load is not passed over" {
+  // 5 did not come, and 6 waits: a load at 3 or 4 would hide that.
+  let (waiting, _) = heard(nothing(), [at(4, "four"), at(6, "six")])
+  let (_, load) = loaded(waiting, 3)
+  assert(load == Stale)
+  let (now, later) = loaded(waiting, 5)
+  assert(later == Fresh(["six"]) && now.shown == Some(6))
+}

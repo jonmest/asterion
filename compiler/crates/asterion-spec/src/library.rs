@@ -132,7 +132,8 @@ pub mod paths {
         REDIS = "std/database/redis";
         REGEX = "std/text/regex";
         REMOTE = "std/net/remote";
-        REMOTE_CALLING = "std/net/remote/calling";
+        REMOTE_INCOMING = "std/net/remote/incoming";
+        REMOTE_SERVICE = "std/net/remote/service";
         RESULT = "std/core/result";
         SECRET = "std/core/secret";
         SESSIONS = "std/web/sessions";
