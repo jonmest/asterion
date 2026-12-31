@@ -22,6 +22,9 @@ one by one, it finds four things out about all of them:
    Then its caller gives its own reference away if it does not need the value any more. A function whose address is a
    value borrows all of its parameters, because whoever calls it does not know which one it is.
 
+A variable that only walks through a parameter that the caller keeps, as a loop along a list does, becomes a local
+without counts (`src/walks.rs`), unless a debugger may show it.
+
 Then each function is walked once from its end to its start (`Counter`). At every statement it is known which locals
 are still needed (`src/live.rs`): what reads a value last also lets go of it, or gives its reference to the new
 owner. A local that is read from another one borrows, as long as that one keeps the value (`src/about.rs`). So does a
@@ -52,7 +55,8 @@ The tests of the counts and of the check live here, because most of them test th
 the check to judge them:
 
 - `tests/it/counts.rs`: expected `Dup` and `Drop` on hand-written functions.
-- `tests/it/takes.rs`: which parameters a function takes over.
+- `tests/it/callers/takes.rs`: which parameters a function takes over.
+- `tests/it/callers/walks.rs`: which variables walk through a parameter without counts, and which cannot.
 - `tests/it/cells.rs`: variables that other code can change while a function reads their value.
 - `tests/it/stops.rs`: counts and checks around calls that can be stopped, cells, and parameters.
 - `tests/it/panics.rs`: the ways out of a panic.

@@ -143,8 +143,10 @@ impl Known<'_> {
         if compared != Compared::Word || !self.is_condition(left) {
             return None;
         }
-        let is_same = (self.number(right)? != 0) != is_not;
-        Some(if is_same {
+        let other = self.number(right)?;
+        Some(if other > 1 {
+            Value::Number(is_not.into())
+        } else if (other == 1) != is_not {
             Value::Copy(left)
         } else {
             Value::Not(left)
@@ -201,10 +203,11 @@ impl Known<'_> {
 
     /// Whether a local is 0 or 1.
     fn is_condition(&self, local: LocalId) -> bool {
-        matches!(
+        let is_answer = matches!(
             self.value(local),
             Some(Value::Compare { .. } | Value::Not(_))
-        )
+        );
+        is_answer || self.conditions.contains(&local)
     }
 
     fn simpler_types(&self, bits: &[TypeBit]) -> Option<Vec<TypeBit>> {
