@@ -15,10 +15,12 @@ mod nodes;
 mod place;
 mod put;
 mod remove;
+mod take;
 
 pub use find::{find, leaf, next_leaf, value};
 pub use put::{put, put_owned};
 pub use remove::{without, without_owned};
+pub use take::take;
 
 #[cfg(test)]
 mod tests;

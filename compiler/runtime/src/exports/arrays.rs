@@ -80,6 +80,14 @@ pub(crate) extern "C" fn ast_map_value(map: u64, place: u64, objects: u64) -> u6
     maps::value(map, place, objects)
 }
 
+pub(crate) extern "C" fn ast_map_hold(map: u64) -> u64 {
+    map
+}
+
+pub(crate) extern "C" fn ast_map_take(map: u64, place: u64, objects: u64) -> u64 {
+    maps::take(map, place, objects)
+}
+
 pub(crate) extern "C" fn ast_map_put_owned(
     map: u64,
     place: u64,

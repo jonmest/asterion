@@ -44,7 +44,13 @@ impl Lowering<'_, '_> {
             Operation::MapFind => return self.found_key(arguments),
             Operation::MapNextLeaf => return self.next_leaf(arguments),
             Operation::MapLeaf => return self.leaf(arguments),
-            Operation::MapValue => return self.value_at(arguments),
+            Operation::MapValue => return self.value_at(Runtime::MapValue, arguments),
+            Operation::MapHold => return self.changed_map(Runtime::MapHold, Shared, arguments),
+            // A debugger can show the map before it has a value there again.
+            Operation::MapTake if self.context.naming.is_some() => {
+                return self.value_at(Runtime::MapValue, arguments);
+            }
+            Operation::MapTake => return self.value_at(Runtime::MapTake, arguments),
         };
         let change = Change {
             runtime,
@@ -81,15 +87,15 @@ impl Lowering<'_, '_> {
         self.assign("leaf", ty, leaf)
     }
 
-    /// `map_value(map, place)`
-    fn value_at(&mut self, arguments: &[ExprId]) -> Lowered<Valued> {
+    /// `map_value(map, place)` or `map_take(map, place)`
+    fn value_at(&mut self, runtime: RuntimeFunction, arguments: &[ExprId]) -> Lowered<Valued> {
         let (map, mut locals) = self.map_and_place(arguments)?;
         let Ty::Named { arguments, .. } = &map else {
             return Err(Problem::Broken("a value of something that is not a map"));
         };
         let ty = arguments.get(1).cloned().ok_or_else(arity)?;
         locals.push(self.holds_objects(&ty)?);
-        let value = Value::Runtime(RuntimeFunction::MapValue, locals);
+        let value = Value::Runtime(runtime, locals);
         self.assign("value", ty, value)
     }
 

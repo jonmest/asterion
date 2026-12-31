@@ -166,7 +166,7 @@ pub fn is_borrowed(value: &Value) -> bool {
 pub fn changes_argument(value: &Value) -> Option<LocalId> {
     match value {
         Value::Runtime(function, arguments)
-            if takes_first(*function) || *function == RuntimeFunction::EmptyPlace =>
+            if matches!(function.first(), First::Taken | First::Changed) =>
         {
             arguments.first().copied()
         }

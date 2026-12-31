@@ -18,8 +18,8 @@ pub(crate) use arrays::{
     ast_array_concat_owned, ast_array_from_list, ast_array_insert_owned, ast_array_new,
     ast_array_places, ast_array_push_owned, ast_array_remove_owned, ast_array_reverse,
     ast_array_slice, ast_array_sort_by, ast_array_take_owned, ast_array_with_owned,
-    ast_empty_place, ast_map_find, ast_map_leaf, ast_map_next_leaf, ast_map_put_owned,
-    ast_map_value, ast_map_without_owned,
+    ast_empty_place, ast_map_find, ast_map_hold, ast_map_leaf, ast_map_next_leaf,
+    ast_map_put_owned, ast_map_take, ast_map_value, ast_map_without_owned,
 };
 pub(crate) use asterion_runtime_tasks::{
     ast_async_answer, ast_async_cancel, ast_async_chance, ast_async_channel, ast_async_check,

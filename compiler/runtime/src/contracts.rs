@@ -114,6 +114,8 @@ const GIVE_OBJECTS: &[F] = &[
     F::ArrayInsertOwned,
     F::ArrayRemoveOwned,
     F::MapValue,
+    F::MapHold,
+    F::MapTake,
     F::MapPutOwned,
     F::MapWithoutOwned,
     F::MapLeaf,
@@ -260,8 +262,9 @@ fn compare(entry: &Entry, gives: Gives, others: Others) {
         );
     }
     let takes = function.first() == First::Taken;
+    let changes = function.first() != First::Borrowed;
     for (position, object) in &arguments.objects {
-        let is_only = others == Others::None && takes && *position == 0;
+        let is_only = others == Others::None && changes && *position == 0;
         if !is_only {
             objects::retain(*object);
         }
@@ -285,7 +288,8 @@ fn compare(entry: &Entry, gives: Gives, others: Others) {
             // It is gone with the result.
             continue;
         }
-        let expected = if is_taken { 1 } else { 2 };
+        let is_only = others == Others::None && changes && position == 0;
+        let expected = if is_taken || is_only { 1 } else { 2 };
         assert_eq!(
             objects::count(*object),
             expected,
@@ -312,7 +316,7 @@ fn each_function_does_with_its_references_what_the_table_says() {
         let entry = all.iter().find(|entry| entry.function == *function);
         let entry = entry.unwrap();
         compare(entry, *gives, Others::Some);
-        if function.first() == First::Taken {
+        if function.first() != First::Borrowed {
             compare(entry, *gives, Others::None);
         }
     }

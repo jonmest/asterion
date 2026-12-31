@@ -308,6 +308,26 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
         state.0.len()
       },
     ),
+    (
+      "update",
+      fn(n) {
+        let mut groups: Map[usize, Array[usize]] = Map.new()
+        for number in 0..n {
+          groups = groups.update(number % 2, fn(old) old.unwrap_or([]).push(number))
+        }
+        groups.len()
+      },
+    ),
+    (
+      "insert_with",
+      fn(n) {
+        let mut groups: Map[usize, Array[usize]] = Map.new()
+        for number in 0..n {
+          groups = groups.insert_with(number % 2, [number], fn(all, new) all.concat(new))
+        }
+        groups.len()
+      },
+    ),
     ("mut_parameter", fn(n) grown([], n).len()),
     ("rounds", fn(n) numbers_down(n, []).len()),
     (

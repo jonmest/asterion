@@ -9,7 +9,7 @@ use asterion_runtime_objects::objects;
 use super::find::Search;
 use super::nodes::{self, BRANCH, ENTRIES, KEYS, LEAF, REST, ROOT, WIDTH};
 use super::remove::FEW;
-use super::{next_leaf, put, put_owned, value, without, without_owned};
+use super::{next_leaf, put, put_owned, take, value, without, without_owned};
 use crate::orders::{Compares, WithOrder};
 use crate::{arrays, text, values};
 
@@ -192,5 +192,60 @@ fn keys_that_come_backwards_after_others_do_not_get_a_leaf_each() {
         assert_eq!(put_owned(map, place, key, key, 0), map);
     }
     depth(objects::field(map, ROOT), 0);
+    objects::release(map);
+}
+
+// [TYP-91]
+#[test]
+fn a_value_leaves_its_map_only_if_nothing_else_reaches_it() {
+    let mut map = empty();
+    for key in 0..3_000 {
+        let place = place_of(map, key, &mut Numbers);
+        let value = text::new(&format!("v{key}"));
+        map = put_owned(map, place, key, value, 0b10);
+        objects::release(value);
+    }
+    let place = place_of(map, 1_234, &mut Numbers);
+    // The map, and each node and array on the way, has somebody else once.
+    let mut way = vec![map, objects::field(map, ROOT)];
+    let mut node = objects::field(map, ROOT);
+    let mut path = super::place::Place::new(place).path();
+    while values::tag(node) == BRANCH {
+        let children = objects::field(node, REST);
+        let (child, rest) = path.first();
+        (node, path) = (arrays::element(children, child), rest);
+        way.extend([children, node]);
+    }
+    way.push(objects::field(node, REST));
+    assert!(way.len() > 6, "the tree has three levels");
+    for object in way {
+        objects::retain(object);
+        let taken = take(map, place, 1);
+        assert_eq!(objects::count(taken), 2, "the map has it as well");
+        assert_eq!(value(map, place, 0), taken);
+        objects::release(taken);
+        objects::release(object);
+    }
+    let taken = take(map, place, 1);
+    assert_eq!(
+        (objects::count(taken), text::bytes(taken)),
+        (1, "v1234".as_bytes())
+    );
+    assert_ne!(value(map, place, 0), taken);
+    // It comes back, and leaves again. Then the map goes away without it.
+    let map = put_owned(map, place, 1_234, taken, 0b10);
+    objects::release(taken);
+    let taken = take(map, place, 1);
+    objects::release(map);
+    assert_eq!(objects::count(taken), 1);
+    objects::release(taken);
+}
+
+// [TYP-91]
+#[test]
+fn a_number_stays_where_it_is() {
+    let map = put_owned(empty(), 0, 5, 50, 0);
+    let place = place_of(map, 5, &mut Numbers);
+    assert_eq!((take(map, place, 0), value(map, place, 0)), (50, 50));
     objects::release(map);
 }

@@ -310,6 +310,13 @@ macro_rules! with_runtime_functions {
             fn ast_map_find(map, key, compare, how) -> Pair = MapFind;
             /// The value at a place where a key is. `objects` is 1 if values are objects.
             fn ast_map_value(map, place, objects) -> Word = MapValue;
+            /// The same map, whose reference it takes. Compiled code does this without a call. Whoever needs the map
+            /// afterwards has to have a reference of its own, so `ast_map_take` can tell.
+            fn ast_map_hold(map) -> Word = MapHold;
+            /// The value at a place where a key is, for somebody who puts another one there next, with nothing else
+            /// done to the map. If nothing else has the map, the value leaves it, and something that nobody may read
+            /// is in its place. `objects` is 1 if values are objects.
+            fn ast_map_take(map, place, objects) -> Word = MapTake;
             /// The map with a value at the place that `ast_map_find` gave for the key. Bit 0 of `kinds` says
             /// whether keys are objects, and bit 1 whether values are. Takes the map, and changes the map itself
             /// if nothing else refers to it. It cannot fail.

@@ -168,6 +168,8 @@ impl RuntimeFunction {
 pub enum First {
     /// It borrows it, too. If it needs an argument for longer than it runs, it adds a reference by itself.
     Borrowed,
+    /// It borrows it, and changes what is in it.
+    Changed,
     /// It takes the object over, to change it in place if nobody else has it.
     Taken,
     /// It takes over the value of a stop, whose one reference is in a local without counts.
@@ -190,14 +192,16 @@ impl RuntimeFunction {
     pub fn first(self) -> First {
         if matches!(self, Self::DeferLeave | Self::StopReplaced) {
             First::Stop
-        } else if self.changes_first() {
+        } else if self.takes_first() {
             First::Taken
+        } else if matches!(self, Self::EmptyPlace | Self::MapTake) {
+            First::Changed
         } else {
             First::Borrowed
         }
     }
 
-    fn changes_first(self) -> bool {
+    fn takes_first(self) -> bool {
         matches!(
             self,
             Self::ArrayPushOwned
@@ -206,6 +210,7 @@ impl RuntimeFunction {
                 | Self::ArrayTakeOwned
                 | Self::ArrayInsertOwned
                 | Self::ArrayRemoveOwned
+                | Self::MapHold
                 | Self::MapPutOwned
                 | Self::MapWithoutOwned
                 | Self::TextAppendOwned
@@ -224,10 +229,10 @@ impl RuntimeFunction {
     /// What can run while it does.
     #[must_use]
     pub fn runs(self) -> Runs {
-        if self.changes_first() || self.is_lookup() || self == Self::EmptyPlace {
-            Runs::Nothing
-        } else {
-            Runs::Program
+        match self.first() {
+            First::Changed | First::Taken => Runs::Nothing,
+            First::Borrowed if self.is_lookup() => Runs::Nothing,
+            First::Borrowed | First::Stop => Runs::Program,
         }
     }
 }
