@@ -60,7 +60,7 @@ impl Bodies<'_> {
 /// What a function is for its callers, if its code can come to them.
 pub(crate) fn body_of(function: &Function, id: FunctionId) -> Option<Body> {
     let Block(statements) = &function.body;
-    if function.convention != Convention::Code || fresh::size(statements, SMALL) > SMALL {
+    if function.convention == Convention::Entry || fresh::size(statements, SMALL) > SMALL {
         return None;
     }
     let (mut panics, mut loops) = (0, 0);

@@ -9,7 +9,7 @@ use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
 
 use crate::code::names::Naming;
-use crate::effects::{KeyNames, Texts};
+use crate::effects::{Direct, Handled, KeyNames, Texts};
 use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
@@ -43,6 +43,8 @@ pub(crate) struct Context<'core> {
     marked: Vec<ItemId>,
     /// The type parameters that each function gets the text of.
     pub(crate) type_texts: Texts,
+    /// The effects whose handlers each function gets as arguments.
+    pub(crate) direct: Direct,
     /// What types and effects are called in the keys of handlers.
     pub(crate) key_names: KeyNames,
     /// The static objects of evidence that is known before the program runs, once they are made.
@@ -67,6 +69,8 @@ pub(crate) struct Context<'core> {
     pub(crate) sites: Sites,
     /// Whether the program can make a profile, which names the types of new objects.
     pub(crate) is_profiled: bool,
+    /// The effects that locals have handlers of, for the check of MIR.
+    pub(crate) handled: Handled,
     /// What a panic can end.
     panics: Panics,
     /// What a debugger shows, in a program that is built for one.
@@ -89,6 +93,7 @@ impl<'core> Context<'core> {
             texts: UnorderedMap::default(),
             marked: Vec::new(),
             type_texts: Texts::new(core),
+            direct: Direct::new(core),
             key_names: KeyNames::new(core),
             evidence: Vec::new(),
             members: UnorderedMap::default(),
@@ -101,6 +106,7 @@ impl<'core> Context<'core> {
             async_handler: None,
             sites: Sites::default(),
             is_profiled: is_profiled(core, standard),
+            handled: Handled::default(),
             panics: panics(core),
             naming: None,
         };

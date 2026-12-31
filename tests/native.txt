@@ -21,6 +21,7 @@ effects/EFF_07_rows_inside_type_arguments.ast
 effects/EFF_07_rows_that_fit_in_one_way.ast
 effects/EFF_08_effects_of_parameters.ast
 effects/EFF_08_rows_reach_the_handlers.ast
+effects/EFF_08_handlers_of_named_effects.ast
 effects/EFF_09_types_only_in_effects.ast
 effects/EFF_10_inferred_rows.ast
 effects/EFF_11_handle.ast

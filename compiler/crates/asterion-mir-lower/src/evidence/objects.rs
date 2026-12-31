@@ -12,7 +12,8 @@
 //! finds it, and the texts sit right after the word. An object whose parts are all known before
 //! the program runs is static. The others are made where they are needed, and counted like any other object.
 //!
-//! The closure of a function of the trait gets itself, the handlers, the object, a word with the
+//! The closure of a function of the trait gets itself, the handlers, those that the functions of all
+//! implementations get as arguments of their own (`effects/direct.rs`), the object, a word with the
 //! bits of all type parameters of the function if it has its own (TYP-35), the text of each type
 //! parameter of the function whose text an implementation needs, the evidence for its own needs,
 //! and its parameters. It finds what the implementation got in the object, so an object
@@ -24,6 +25,7 @@ use asterion_span::ItemId;
 use crate::effects;
 use crate::evidence::builder::Builder;
 use crate::evidence::chosen::Passed;
+use crate::evidence::members;
 use crate::evidence::parameters;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::statics;
@@ -78,9 +80,9 @@ pub(crate) fn make<'core>(
         } => {
             let implementation = builder.context().implementation(*id)?;
             let mut fields = Vec::new();
-            for position in 0..implementation.functions.len() {
-                let member = builder.context().member_closure(*id, position)?;
-                fields.push(builder.let_local("member", Class::Object, Value::Static(member))?);
+            for (position, of) in implementation.functions.iter().enumerate() {
+                let closure = builder.context().member_closure(*id, position)?;
+                fields.push(members::closure_of(builder, closure, of.wanted)?);
             }
             for required in &implementation.required {
                 let arguments = Arguments { types, evidence };

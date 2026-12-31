@@ -49,10 +49,14 @@ fn read_from_closure(function: &Function) -> BTreeMap<u32, Vec<Holds>> {
     found
 }
 
+/// Whether a local holds a cell. What else it says about its value is for `handlers.rs`.
 fn held_by(function: &Function, LocalId(local): LocalId) -> Holds {
     let position = usize::try_from(local).ok();
     let local = position.and_then(|position| function.locals.get(position));
-    local.map_or(Holds::Value, |local| local.holds)
+    match local.map(|local| local.holds) {
+        Some(Holds::Cell) => Holds::Cell,
+        Some(Holds::Value | Holds::Handler(_) | Holds::Member(_)) | None => Holds::Value,
+    }
 }
 
 /// Checks the marks in a function.

@@ -15,6 +15,7 @@ use std::mem;
 use asterion_core::{Body, Effects, Expr, ExprId, Function as CoreFunction, Ty, Used};
 
 use crate::code::function::{Lowering, Valued};
+use crate::effects;
 use crate::evidence::chosen;
 use crate::problem::{Lowered, Problem};
 use crate::types::{self, Names, TypeScope, TypeText};
@@ -67,6 +68,7 @@ pub(crate) fn lower_code(
     function: &CoreFunction,
 ) -> Lowered<Vec<LocalId>> {
     let mut inputs = Inputs::default();
+    lowering.own.wanted = lowering.context.direct.of(function.id).to_vec();
     lowering.hidden_inputs(function, &mut inputs)?;
     let calls = function.body.tail_calls(function.id);
     if calls.is_empty() {
@@ -190,6 +192,7 @@ impl Lowering<'_, '_> {
         let mut fields = inputs.all.clone();
         if passed == Passed::OtherHandlers {
             fields.push(self.input(inputs, "handlers", Class::Number)?);
+            self.own_handler_inputs(inputs)?;
         } else {
             self.handlers_input(inputs, Class::Number)?;
         }
@@ -298,7 +301,18 @@ impl Lowering<'_, '_> {
         }
         let handlers = self.input(inputs, "handlers", class)?;
         self.handlers = Some(handlers);
+        self.own_handler_inputs(inputs)?;
         self.start_row(&body.effects)
+    }
+
+    /// The handlers that the function gets as parameters of their own. All rounds have the same.
+    fn own_handler_inputs(&mut self, inputs: &mut Inputs) -> Lowered<()> {
+        for effect in mem::take(&mut self.own.wanted) {
+            let own = effects::borrowed(self, &effect)?;
+            inputs.all.push(own.local);
+            self.own.add(own);
+        }
+        Ok(())
     }
 
     /// The parameters that the function has in the code.

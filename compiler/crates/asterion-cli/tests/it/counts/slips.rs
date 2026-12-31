@@ -146,13 +146,18 @@ fn blocks(program: &str) -> usize {
 // [ARC-19]
 #[test]
 fn native_code_for_early_exits_grows_with_exits_plus_values_not_their_product() {
-    let (few_few, many_few) = (blocks("exits_4_owning_2"), blocks("exits_8_owning_2"));
-    let (few_many, many_many) = (blocks("exits_4_owning_8"), blocks("exits_8_owning_8"));
+    // With fewer exits and values, `work` is below the limit for putting functions in place. It comes into `main` then,
+    // and most of it is computed away there.
+    let (few_few, many_few) = (blocks("exits_8_owning_2"), blocks("exits_12_owning_2"));
+    let (few_many, many_many) = (blocks("exits_8_owning_8"), blocks("exits_12_owning_8"));
     // Four more exits and six more owned values: if each release on an exit were four blocks of
     // its own, the last program would have 4 * 4 * 6 = 96 blocks more than the sum of the two
     // changes. With one call for each release, the changes just add up.
     assert!(many_few > few_few && few_many > few_few);
     assert_eq!(many_many + few_few, many_few + few_many);
+    // An exit takes four blocks, and an owned value eight. More than that is code that each of them has twice.
+    assert!(many_few - few_few <= 4 * 4, "{few_few} and {many_few}");
+    assert!(few_many - few_few <= 6 * 8, "{few_few} and {few_many}");
 }
 
 /// The functions of MIR that nothing refers to: a header `f7 name(...)` whose `f7` appears

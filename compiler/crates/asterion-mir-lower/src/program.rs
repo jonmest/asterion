@@ -3,13 +3,14 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
 use asterion_mir::{Holds, Taken};
-use asterion_span::{FileId, UnorderedSet};
+use asterion_span::{FileId, ItemId, UnorderedSet};
 
 use crate::code::function::Lowering;
 use crate::code::names::{self, Naming, Paths};
 use crate::code::rounds::{self, Inputs};
 use crate::context::Context;
 use crate::effects::{self, Written};
+use crate::evidence::builder::{Builder, Code};
 use crate::problem::{Lowered, Problem};
 use crate::types::{self, TypeScope};
 use asterion_mir::Value;
@@ -75,6 +76,7 @@ fn lower_in(
             let result = context.signature(main.function)?.result.clone();
             let called = Called {
                 target,
+                item: Some(main.function),
                 body: &main_code.body,
                 written: Written::Main(&main.failures),
             };
@@ -104,6 +106,8 @@ fn lower_in(
         start: Some(start),
         main,
         tests,
+        effects: context.handled.all,
+        members: context.handled.of_traits,
         sites: context.sites.all,
         names: context.naming.map(Naming::finish),
     };
@@ -138,6 +142,7 @@ fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Low
     lowering.finish(id, format!("test {}", test.name), inputs.all)?;
     let called = Called {
         target: id,
+        item: None,
         body: &test.body,
         written: Written::Test(&test.failures),
     };
@@ -154,6 +159,8 @@ fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Low
 struct Called<'core> {
     /// The function.
     target: FunctionId,
+    /// What it is in Core, or `None` for a test, which looks up its handlers itself.
+    item: Option<ItemId>,
     /// Its code in Core.
     body: &'core Body,
     /// How the failures that end it are written.
@@ -170,46 +177,36 @@ fn entry<'core>(
 ) -> Lowered<FunctionId> {
     let Called {
         target,
+        item,
         body,
         written,
     } = called;
     let id = context.reserve()?;
     let class = context.class(result, &TypeScope::default())?;
-    let locals = vec![
-        local("handlers", Class::Number),
-        local("result", class),
-        local("signal", Class::Number),
-        local("stopped", Class::Number),
-        local("stop signal", Class::Number),
-    ];
-    let mut statements = Vec::new();
-    let mut arguments = Vec::new();
     let has_effects = !types::effects_of(&body.effects)?.is_empty();
+    let mut code = Code::new(context);
+    let mut arguments = Vec::new();
     if has_effects {
-        let handlers = context.system_handlers(body, written)?;
-        statements.push(Statement::Let(LocalId(0), Value::Static(handlers)));
-        arguments.push(LocalId(0));
+        let handlers = code.context().system_handlers(body, written)?;
+        let handlers = code.let_local("handlers", Class::Number, Value::Static(handlers))?;
+        arguments.push(handlers);
+        let effects = item.map(|item| code.context().direct.of(item).to_vec());
+        for effect in effects.unwrap_or_default() {
+            let key = code.context().effect_key(&effect)?;
+            let key = code.let_local("key", Class::Number, Value::Static(key))?;
+            arguments.push(effects::look_up(&mut code, &effect, handlers, key)?);
+        }
     }
-    statements.push(Statement::Let(
-        LocalId(1),
-        Value::Call(target, arguments, Taken::NOTHING),
-    ));
+    let called = Value::Call(target, arguments, Taken::NOTHING);
+    let result = code.let_local("result", class, called)?;
     if has_effects {
-        statements.push(effects::passed_on(LocalId(3), LocalId(4)));
+        let value = code.add_local("stopped", Class::Number)?;
+        let signal = code.add_local("stop signal", Class::Number)?;
+        code.add(effects::passed_on(value, signal));
     }
-    statements.push(Statement::Let(LocalId(2), Value::Number(0)));
-    statements.push(Statement::Return(LocalId(1)));
-    context.define(
-        id,
-        Function {
-            name: "entry".to_owned(),
-            convention: Convention::Entry,
-            parameters: Vec::new(),
-            taken: Taken::NOTHING,
-            locals,
-            body: Block(statements),
-        },
-    )?;
+    code.let_local("signal", Class::Number, Value::Number(0))?;
+    code.add(Statement::Return(result));
+    code.define_as(Convention::Entry, id, "entry".to_owned(), Vec::new())?;
     Ok(id)
 }
 
