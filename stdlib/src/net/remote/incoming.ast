@@ -121,7 +121,7 @@ pub(pkg) fn allowing(request: Request, origins: Array[String]) -> Request {
 
 /// The call in `request`, or the answer that refuses it.
 fn call_in(api: Api, request: Request) -> IncomingCall does Fail[Response] {
-  let operation = match request.path().strip_prefix(api.start_of()) {
+  let operation = match request.raw_path().strip_prefix(api.start_of()) {
     Some(operation) if !operation.is_empty() && !operation.contains("/") => operation
     _ => Fail.raise(refused(404, "this service only answers calls under `${api.path()}/`"))
   }

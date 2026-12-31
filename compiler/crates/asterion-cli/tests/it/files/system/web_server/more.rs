@@ -14,7 +14,7 @@ import std/net/tcp
 import std/observe/log
 
 fn handler(request: Request) -> Response does Fail[String] {
-  if request.path() == "/fail" { Fail.raise("boom") }
+  if request.raw_path() == "/fail" { Fail.raise("boom") }
   http.text("ok")
 }
 
@@ -62,7 +62,7 @@ impl Display for Missing {
 }
 
 fn handler(request: Request) -> Response does Fail[Missing] {
-  if request.path() == "/fail" { Fail.raise(Missing { id: 7 }) }
+  if request.raw_path() == "/fail" { Fail.raise(Missing { id: 7 }) }
   http.text("ok")
 }
 
@@ -198,7 +198,7 @@ import std/net/http (Http, HttpError, Request, Response, Route)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
-  http.text("self ${request.path()} ${request.query("x") == Some("1")}")
+  http.text("self ${request.raw_path()} ${request.query("x") == Some("1")}")
 }
 
 fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[HttpError] {
@@ -244,7 +244,7 @@ import std/net/tcp
 import std/observe/log
 
 fn handler(request: Request) -> Response {
-  if request.path() == "/unknown" { panic("the unknown method reached the program") }
+  if request.raw_path() == "/unknown" { panic("the unknown method reached the program") }
   http.text("reached")
 }
 

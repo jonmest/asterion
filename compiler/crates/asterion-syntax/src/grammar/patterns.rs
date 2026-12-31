@@ -1,11 +1,13 @@
 //! Patterns (section 6).
 
+use std::cell::Cell;
+
 use asterion_spec::SpecRule;
 
 use super::{atoms, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{NameCase, Parser};
+use crate::parser::{NameCase, Parser, Spacing};
 
 const LITERALS: TokenSet = TokenSet::new(&[
     SyntaxKind::Integer,
@@ -58,13 +60,16 @@ pub(super) fn atom(p: &mut Parser<'_>) {
             p.bump();
             SyntaxKind::LiteralPat
         } else if p.at(SyntaxKind::Quote) || p.at(SyntaxKind::RawQuote) {
-            atoms::expect_string(p);
-            SyntaxKind::LiteralPat
+            text(p)
         } else if p.at_mut_name() {
             p.bump();
             variable(p)
         } else if let Some(kind) = keyword_atom(p) {
             kind
+        } else if at_tag(p) {
+            p.bump();
+            text(p);
+            SyntaxKind::TextPat
         } else if p.at(SyntaxKind::LowerIdent) && p.nth(1) != SyntaxKind::Dot {
             variable(p)
         } else if p.at(SyntaxKind::LParen) {
@@ -90,6 +95,45 @@ pub(super) fn atom(p: &mut Parser<'_>) {
         atom.complete(p, kind);
         Some(())
     });
+}
+
+/// Whether a string follows a name without a space, as in `path"/orders/${id}"` (LEX-19).
+fn at_tag(p: &Parser<'_>) -> bool {
+    p.at(SyntaxKind::LowerIdent)
+        && matches!(p.nth(1), SyntaxKind::Quote | SyntaxKind::RawQuote)
+        && p.spacing(1) == Spacing::Joined
+}
+
+/// Reads a string, in which a `${ }` has a name, `_`, or `..`.
+fn text(p: &mut Parser<'_>) -> SyntaxKind {
+    let has_values = Cell::new(false);
+    atoms::string_with(p, |p| {
+        has_values.set(true);
+        inside_text(p);
+    });
+    if has_values.get() {
+        SyntaxKind::TextPat
+    } else {
+        SyntaxKind::LiteralPat
+    }
+}
+
+/// Reads what is in a `${ }` of a pattern (EXP-68).
+fn inside_text(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::DotDot) {
+        return rest(p);
+    }
+    let is_alone = p.nth(1) == SyntaxKind::InterpolationEnd;
+    if is_alone && (p.at(SyntaxKind::Underscore) || p.at(SyntaxKind::LowerIdent)) {
+        return atom(p);
+    }
+    p.error(
+        SpecRule::EXP_68,
+        "only a new name, `_`, or `..` can be in the `${ }` of a pattern",
+    );
+    let skipped = p.start();
+    p.skip_until(TokenSet::new(&[]));
+    skipped.complete(p, SyntaxKind::Error);
 }
 
 /// Reads `name` or `name @ pattern`.
@@ -146,6 +190,16 @@ fn list_element(p: &mut Parser<'_>) {
     if !p.at(SyntaxKind::DotDot) {
         return alternatives(p);
     }
+    rest(p);
+    expect_last(
+        p,
+        SyntaxKind::RBracket,
+        "`..` has to come last in a pattern",
+    );
+}
+
+/// Reads `..` or `..rest`.
+fn rest(p: &mut Parser<'_>) {
     let rest = p.start();
     p.bump();
     p.skip_third_dot();
@@ -157,11 +211,6 @@ fn list_element(p: &mut Parser<'_>) {
         p.eat(SyntaxKind::LowerIdent);
     }
     rest.complete(p, SyntaxKind::RestPat);
-    expect_last(
-        p,
-        SyntaxKind::RBracket,
-        "`..` has to come last in a pattern",
-    );
 }
 
 /// Reports something after `..` in a list with `message`, except for a comma (GRM-19).

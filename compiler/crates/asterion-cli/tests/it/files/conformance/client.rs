@@ -37,7 +37,7 @@ fn moved(status: u16, request: local Request) -> Response {
 }
 
 fn answer(request: Request) -> Response {
-  let path = request.path()
+  let path = request.raw_path()
   if path.ends_with("/r300") { return moved(300, request) }
   if path.ends_with("/r301") { return moved(301, request) }
   if path.ends_with("/r302") { return moved(302, request) }
@@ -337,7 +337,7 @@ import std/net/tcp
 import std/observe/log
 
 fn answer(address: String, request: Request) -> Response {
-  let status: u16 = match request.path() {
+  let status: u16 = match request.raw_path() {
     "/302" => 302
     "/303" => 303
     "/307" => 307

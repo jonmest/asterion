@@ -128,6 +128,10 @@ impl<'program> Lowering<'program> {
         self.names.program.text(symbol)
     }
 
+    pub(crate) fn text_symbol(&self, text: &str) -> Symbol {
+        self.names.program.symbols.intern(text)
+    }
+
     pub(crate) fn place(&self, node: NodeId) -> Location {
         Location::node(self.item, node)
     }

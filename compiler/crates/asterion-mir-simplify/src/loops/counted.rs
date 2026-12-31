@@ -116,7 +116,7 @@ fn up_to(body: &[Statement], label: LabelId, fixed: &Fixed<'_>) -> Option<(Round
     };
     let goes_on = set_in(body, *at, |value| {
         matches!(value, Value::Wrapping { operator: Operator::Add, left, right, .. }
-            if left == at && fixed.is_number(*right, 1))
+            if (left == at || is_copy_in(body, *left, *at)) && fixed.is_number(*right, 1))
     })?;
     let is_counted = leaves_unless(leaves, *is_inside, label)
         && !number.is_float()
@@ -174,6 +174,14 @@ fn by(body: &[Statement], label: LabelId, fixed: &Fixed<'_>) -> Option<(Rounds, 
         && fresh::sets_in(body, left) == 1
         && fixed.uses.is_fixed(step);
     is_counted.then_some((Rounds::By { left, step }, goes_on))
+}
+
+/// Whether each round of a loop gives a local what a variable has in it. A copy from before the loop would be an old one.
+/// The variable changes only once in a round, and whoever calculates with the copy comes after it and before that.
+fn is_copy_in(body: &[Statement], local: LocalId, variable: LocalId) -> bool {
+    body.iter().any(|statement| {
+        matches!(statement, Statement::Let(copy, Value::Copy(from)) if *copy == local && *from == variable)
+    })
 }
 
 /// The position of the statement that gives a variable a value of some form, which the statement before it makes.

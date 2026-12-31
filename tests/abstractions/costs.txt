@@ -1,0 +1,38 @@
+# What an abstraction costs, beside the same thing by hand (decision 0137). In each line: the pair, instructions for one
+# element in the clean form and by hand, and objects for one element in both. The clean form may take a twentieth more.
+# One that takes more has `debt:` and why, and may only get cheaper. One that takes no more, but makes more objects, has
+# `objects:` and why, and may not make more than that. `ASTERION_COSTS_WRITE=1` in front of the test
+# `an_abstraction_costs_what_it_costs_by_hand` of `asterion-cli` writes the numbers of today.
+calls/effect                        87.8    79.2   0.0   0.0 debt: a clause can leave, so each call passes on who would take that, and asks afterwards whether it happened. By hand nothing can leave.
+calls/option                        51.7    47.7   0.0   0.0 debt: the `Option` comes back in two registers, and the caller asks which case it is.
+calls/record                        56.6    68.6   0.0   0.0
+chains/any                           8.0     8.0   0.0   0.0
+chains/enumerate                    16.0    16.0   0.0   0.0
+chains/filter                       63.9    63.9   0.1   0.1
+chains/find                          8.0     8.0   0.0   0.0
+chains/fold                         26.0    26.0   0.0   0.0
+chains/map                          44.0    44.0   0.0   0.0
+chains/map_filter_sum               19.9    20.8   0.0   0.0
+chains/zip                          14.0    16.0   0.0   0.0
+effects/answer_or_call              20.0    20.0   0.0   0.0
+effects/answer_or_function          20.0    20.0   0.0   0.0
+effects/leave                        8.0     8.0   0.0   0.0
+effects/state                       18.4    18.4   0.0   0.0
+failures/fail                      339.8    31.4   1.1   0.0 debt: a function that is not put in place asks the runtime library for the one that takes its failure, for each failure, and gives its `Result` as an object.
+failures/fail_or_result             29.0    29.0   0.0   0.0
+failures/let_else                   29.2    24.0   0.0   0.0 debt: where the `Option` is made, its case is known, and it is asked for once more after that.
+failures/option_map                 21.4    21.4   0.0   0.0
+formats/object                    2118.3  1274.5   2.1   3.1 debt: it adds each part to the text on its own, and by hand it is one text with all parts.
+maps/walk                           55.7    17.0   0.0   0.0 debt: the walk copies the entries in their order into an array, some at a time, with a call of the runtime library.
+scopes/default                      36.0    36.0   0.0   0.0
+scopes/defer                        27.2    27.6   0.0   0.0
+scopes/with                         20.0    20.0   0.0   0.0
+streams/map                       1475.0    16.0   6.0   0.0 debt: each step makes the rest of the stream, which is a closure with a state, for both `from_items` and `map`.
+tasks/map                         1983.0  3918.0   4.3   2.0 objects: it takes half of the instructions. The objects are a queue of the items with their numbers, and the results in pairs to sort them.
+texts/values                      1493.4  2074.4   4.0   5.0
+values/closure                      20.0    20.0   0.0   0.0
+values/destructuring                17.0    17.0   0.0   0.0
+values/opaque                        9.0     9.0   0.0   0.0
+values/pair_as_result               63.6   100.8   0.0   0.0
+values/record_in_a_loop             21.2    21.2   0.0   0.0
+values/trait                        32.0    32.0   0.0   0.0

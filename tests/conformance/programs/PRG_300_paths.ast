@@ -1,0 +1,186 @@
+// The path of an address is written and read with the same text, and each value is one step.
+
+import std/net/http (HttpError, Method, Path, Refusal, Request, Response, Route, path)
+
+fn order(id: String) -> Path { path"/orders/${id}/items" }
+
+/// What a request for the text of a path gives back as its `id`, or the status of the refusal.
+fn read_back(sent: Path) -> Result[String, u16] {
+  let read: Result[Path, Refusal] = Request.new(Get, "${sent}?page=2#top").path()
+  match read {
+    Ok(path"/orders/${id}/items") => Ok(id)
+    Ok(other) => panic("another path: ${other}")
+    Err(refusal) => Err(refusal.status)
+  }
+}
+
+test "every text comes back as the same step" {
+  for text in [
+    "7",
+    "a/b",
+    "%2F",
+    "%",
+    "a b",
+    "a?b",
+    "a#b",
+    "é",
+    "...",
+    ".a",
+    "a+b",
+    "ü/..x",
+    ":id",
+  ] {
+    assert(read_back(order(text)) == Ok(text))
+  }
+
+  assert("${order("a/b")}" == "/orders/a%2Fb/items" && "${order("%2F")}" == "/orders/%252F/items")
+  assert("${order("a b?#é")}" == "/orders/a%20b%3F%23%C3%A9/items")
+}
+
+test "a text that cannot be a step leads to nothing, and never elsewhere" {
+  for text in ["", ".", ".."] {
+    let sent = order(text)
+    assert("${sent}" == "/orders/%EF%BF%BD/items")
+    assert(read_back(sent) == Err(404))
+
+    let refused: Result[Path, Refusal] = Request.new(Get, "${sent}").path()
+    let Err({ message, cause, .. }) = refused else { panic("it is refused") }
+    assert(message == "there is nothing at this address")
+    assert(cause == Some("the link to it was made with an empty text, `.`, or `..` for a step"))
+  }
+}
+
+test "values are of any type with a text" {
+  let (number, yes) = (7, true)
+  assert(path"/a/${number}/${yes}".steps() == ["a", "7", "true"])
+  assert(path"/".steps() == [] && "${path"/"}" == "/" && path"/a".debug() == "path\"/a\"")
+  assert(path"/a/${"b"}" == path"/a/b" && path"/a" != path"/A")
+}
+
+fn steps(text: String) -> Option[Array[String]] {
+  let read: Result[Path, Refusal] = Request.new(Get, text).path()
+  read.map(Path.steps).ok()
+}
+
+test "a slash at the end says nothing, and codes are read after the path is cut" {
+  assert(steps("/") == Some([]) && steps("https://a.example") == Some([]))
+  assert(
+    steps("/orders/7") == Some(["orders", "7"]) && steps("/orders/7/") == Some(["orders", "7"]),
+  )
+  assert(steps("/a%2Fb/%6F") == Some(["a/b", "o"]) && steps("/Orders") == Some(["Orders"]))
+  assert(steps("/.well-known/x") == Some([".well-known", "x"]) && steps("/a..b") == Some(["a..b"]))
+}
+
+test "what cannot be a path is refused" {
+  for text in [
+    "//",
+    "/orders//7",
+    "//orders",
+    "/orders//",
+    "/../x",
+    "/a/./b",
+    "/%2e%2E/x",
+    "/a%2F..%2Fb",
+    "/a%5C..",
+    "/a\\..",
+    "/%FF",
+    "/a%C3",
+  ] {
+    assert(steps(text) == None)
+  }
+
+  assert(Request.new(Get, "//a?b").raw_path() == "//a")
+}
+
+fn answer(request: Request) -> Response does Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Get, path"/") => http.text("home")
+    (Get, path"/orders/new") => http.text("a new one")
+
+    (Get, path"/orders/${id}") => {
+      let id: u32 = http.part(id)?
+      http.text("order ${id}")
+    }
+
+    (Delete, path"/orders/${_}") => http.empty()
+    (_, path"/orders/${_}" | path"/orders/new") => http.only(request, [Get, Delete])
+    (Get, path"/${shop}/orders/${id}") => http.text("${shop} ${id}")
+    (Get, path"/files/${..}") => http.text("a file")
+    _ => http.not_found()
+  }
+}
+
+fn asked(method: Method, url: String) -> (u16, String) does Fail[HttpError] {
+  let answer = http.answer([Route.all(answer)], Request.new(method, url))?
+  (answer.status, String.from_bytes(answer.body).unwrap_or("?"))
+}
+
+test "a service is a function that matches the method and the path" {
+  assert(asked(Get, "/")? == (200, "home") && asked(Get, "/orders/new/")? == (200, "a new one"))
+  assert(asked(Get, "/orders/7?a=b")? == (200, "order 7") && asked(Delete, "/orders/x")?.0 == 204)
+  assert(asked(Get, "/a%2Fb/orders/3")? == (200, "a/b 3"))
+  assert(asked(Get, "/files")?.0 == 200 && asked(Get, "/files/a/b")?.0 == 200)
+  assert(asked(Post, "/orders/7")?.0 == 405 && asked(Get, "/orders")?.0 == 404)
+}
+
+test "a step of another type is 404, and says which" {
+  let (status, text) = asked(Get, "/orders/tea")?
+  assert(status == 404 && text.contains("`tea` is wrong"))
+  assert(asked(Get, "/orders/-1")?.0 == 404 && asked(Get, "/orders/99999999999")?.0 == 404)
+  assert(asked(Get, "/orders/${"9".repeat(500)}")?.1.char_len() < 400)
+}
+
+/// A small service, which does not know where it is.
+fn items(request: Request, path: Path, at: Path) -> Response does Fail[Refusal] {
+  match (request.method, path) {
+    (Get, path"/") => http.text("all at ${at}")
+    (Get, path"/${id}") => http.text("${id} at ${at.join(path"/${id}")}")
+    (_, path"/" | path"/${_}") => http.only(request, [Get])
+    _ => http.not_found()
+  }
+}
+
+fn shop(request: Request, path: Path, at: Path) -> Response does Fail[Refusal] {
+  match path {
+    path"/items/${..rest}" => items(request, rest, at.join(path"/items"))?
+    path"/${name}/${..rest}" => http.text("${name}: ${rest}")
+    _ => http.text("shop")
+  }
+}
+
+fn several(request: Request) -> Response does Fail[Refusal] {
+  match request.path()? {
+    path"/shop/${..rest}" => shop(request, rest, path"/shop")?
+    path"/items/${..rest}" => items(request, rest, path"/items")?
+    path"/${..}" => http.text("elsewhere")
+  }
+}
+
+test "small services in a large one, three levels deep" {
+  let ask = fn(method: Method, url: String) {
+    let answer = http.answer([Route.all(several)], Request.new(method, url))?
+    (answer.status, String.from_bytes(answer.body).unwrap_or("?"))
+  }
+
+  assert(
+    ask(Get, "/items")? == (200, "all at /items") && ask(Get, "/items/")? == (200, "all at /items"),
+  )
+
+  assert(ask(Get, "/shop")? == (200, "shop"))
+  assert(ask(Get, "/shop/items")? == (200, "all at /shop/items"))
+  assert(ask(Get, "/shop/items/a%2Fb")? == (200, "a/b at /shop/items/a%2Fb"))
+
+  assert(
+    ask(Get, "/shop/news/2026/x%20y")? == (200, "news: /2026/x%20y")
+      && ask(Get, "/shop/a")?.1 == "a: /",
+  )
+
+  // What a small one refuses is the answer, and no other arm is tried.
+  assert(ask(Get, "/items/1/2")?.0 == 404 && ask(Post, "/shop/items/1")?.0 == 405)
+  assert(ask(Get, "/")? == (200, "elsewhere"))
+}
+
+test "a small service is asked without a server and without the large one" {
+  let answer = items(Request.new(Get, "/"), path"/${7}", path"/x")?
+  assert(answer.read_text()? == "7 at /x/7")
+}

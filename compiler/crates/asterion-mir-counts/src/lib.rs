@@ -7,12 +7,12 @@ mod classes;
 mod conflicts;
 mod counts;
 mod kept;
+mod lent;
 mod live;
 mod output;
 mod panics;
 mod slip;
-mod takes;
-mod walks;
+mod stops;
 
 pub use counts::{add_counts, add_counts_but};
 pub use slip::{Slip, make_slip};

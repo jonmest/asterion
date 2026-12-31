@@ -1,20 +1,52 @@
 /// What a function that answers requests says about their addresses.
 
+import std/encoding (Decode, DecodeError)
 import std/net/http/headers (Header, Method)
 import std/net/http/refusals (Refusal, answer_of, refusal, refuse)
 import std/net/http/request (Request)
 import std/net/http/response (Response)
+import std/net/inner/fields
+
+/// A step of a path as the type that is asked for: `let id: u32 = http.part(id)?`. Every type with `Decode` that is a text or
+/// a number in JSON can be read, also an own one with a check. Any other text is refused with 404, because there is nothing at
+/// such an address.
+/// also: param, path_value
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response, path)
+///
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/orders/${id}") => {
+///       let id: u32 = http.part(id)?
+///       http.text("order ${id}")
+///     }
+///     (_, path"/orders/${_}") => http.only(request, [Get])
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+pub(pkg) fn part[T: Decode](step: String) -> T does Fail[Refusal] {
+  let read: Result[T, DecodeError] = fields.read_one(step)
+  read.map_err(fn(error) {
+    let shown = if step.char_len() > 100 { "${step.take(100)}..." } else { step }
+    refusal(
+      404,
+      "there is nothing at this address: `${shown}` is wrong, ${error}",
+    )
+  })?
+}
 
 /// Refuses a request with 404: there is nothing at its address.
 /// also: fallback
 ///
 /// ```ml
-/// import std/net/http (Refusal, Request, Response)
+/// import std/net/http (Refusal, Request, Response, path)
 ///
 /// fn answer(request: Request) -> Response does Fail[Refusal] {
-///   match (request.method, request.path()) {
-///     (Get, "/hours") => http.text("from 8 to 18")
-///     (_, "/hours") => http.only(request, [Get])
+///   match (request.method, request.path()?) {
+///     (Get, path"/hours") => http.text("from 8 to 18")
+///     (_, path"/hours") => http.only(request, [Get])
 ///     _ => http.not_found()
 ///   }
 /// }
