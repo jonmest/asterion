@@ -1,10 +1,11 @@
 //! Which types have something in their values that is closed as soon as nobody has it any more (decision 0121).
 
-use asterion_core::{Definition, Ty};
-use asterion_span::ItemId;
+use asterion_abi::{LibraryType, Native};
+use asterion_core::{Definition, Program, Ty};
+use asterion_span::{FileId, ItemId, UnorderedSet};
 
 use crate::context::Context;
-use crate::problem::Lowered;
+use crate::problem::{Lowered, Problem};
 
 /// How many type parameters code can have, as each has two bits in a word (`asterion_abi::CLOSES`).
 pub(crate) const MOST_TYPES: usize = 32;
@@ -18,6 +19,36 @@ pub(crate) fn closes(context: &Context<'_>, ty: &Ty) -> Lowered<bool> {
         seen: Vec::new(),
     };
     search.closes(ty, Parameters::Anything)
+}
+
+/// The types of the standard library whose values the runtime library makes as objects of its own. A test asks for each
+/// whether [`closing_types`] has it.
+pub fn native_types() -> impl Iterator<Item = LibraryType> {
+    let all = Native::ALL.iter();
+    all.flat_map(|native| native.types()).copied()
+}
+
+/// The types that a program declares, and those of the library that it can see, whose values have something in them that
+/// is closed as soon as nobody has it any more. A test compares them with what the runtime library makes.
+///
+/// # Errors
+/// If Core is not as the compiler should have made it.
+pub fn closing_types(
+    core: &Program,
+    standard: &UnorderedSet<FileId>,
+) -> Result<Vec<ItemId>, Problem> {
+    let context = Context::new(core, standard)?;
+    let mut found = Vec::new();
+    for ty in &core.declared.types {
+        let mut search = Search {
+            context: &context,
+            seen: Vec::new(),
+        };
+        if search.declared(ty.id)? {
+            found.push(ty.id);
+        }
+    }
+    Ok(found)
 }
 
 /// What the type parameters in a type stand for.

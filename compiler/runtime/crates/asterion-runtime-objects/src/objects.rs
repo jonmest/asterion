@@ -2,6 +2,7 @@
 
 mod arrays;
 mod base;
+mod natives;
 mod parts;
 
 #[cfg(test)]
@@ -14,6 +15,7 @@ pub use base::{
     read_cell, release, replace_cell, retain, retain_shared, set_field, share, swap_cell,
     try_allocate,
 };
+pub use natives::native;
 pub use parts::{Behind, can_close};
 
 pub use crate::checks::{alive, bytes_made, sample};

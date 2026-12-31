@@ -6,7 +6,7 @@ Both sides depend on this crate, so they cannot disagree quietly about how a val
 memory, what a program image looks like, or which runtime functions compiled code may call. The
 crate contains constants, small data types, and one macro; it does not compile or run programs.
 
-## Four parts of the contract
+## Parts of the contract
 
 - **Values in memory (`layout.rs`).** Every value is one 8-byte word: a number, or the address of
   an object. An object starts with its reference count, a shape word, and an object mask or
@@ -27,6 +27,9 @@ crate contains constants, small data types, and one macro; it does not compile o
   executable, and starts at the entry points in the header. In a program for a debugger, the
   system maps the image, and the header names the function that is called after a panic.
 - **Places (`places.rs`).** The way from a variable to an array inside of it, in one word.
+- **Objects of the runtime library (`natives.rs`).** Everything that only the runtime library knows from inside, such
+  as an open file, with the types of the library whose values it is. The compiler has to know of these that something
+  is closed when nobody has them any more.
 - **Machines (`machine.rs`).** The kinds of machines that programs are built for, their names for
   `--target`, and the size of the pages that their images are laid out in.
 

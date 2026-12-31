@@ -1,0 +1,9 @@
+id: native-objects-in-one-place
+valid:
+  - |
+    fn f() -> Shape { Shape { kind: Kind::Text, tag: 0, fields: 2 } }
+  - |
+    fn f() -> u64 { objects::native(Native::File, &[1]) }
+invalid:
+  - |
+    fn f() -> Shape { Shape { kind: Kind::Native, tag: 0, fields: 2 } }

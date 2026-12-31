@@ -10,6 +10,7 @@ mod image;
 mod layout;
 mod lines;
 mod machine;
+mod natives;
 mod places;
 mod signals;
 mod table;
@@ -23,6 +24,7 @@ pub use layout::{
 };
 pub use lines::{Line, Lines, Place, write_lines};
 pub use machine::Machine;
+pub use natives::{LibraryType, Native};
 pub use places::PlaceStep;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};
 pub use table::{FINGERPRINT, First, Returns, Runs, RuntimeFunction, StartMark};
