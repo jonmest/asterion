@@ -4,7 +4,8 @@
 use crate::mistake::{Mistake, Named, Place, What};
 use crate::rules::handlers::{self, Kept};
 use crate::rules::marks::{self, Captured};
-use crate::rules::{emptied, stops, structure};
+use crate::rules::numbers::Numbers;
+use crate::rules::{emptied, passed, stops, structure};
 use crate::walk;
 use asterion_mir::ends;
 use asterion_mir::ends::{Ends, Panics};
@@ -21,15 +22,20 @@ pub enum Stage {
 }
 
 /// How many functions a processor takes at once: some hundred microseconds of work.
-const TOGETHER: usize = 32;
+pub(crate) const TOGETHER: usize = 32;
+
+/// Whether the check follows the numbers that code makes (`rules/passed.rs`). It does so where the compiler is tested, and
+/// not yet where people use it: while it was written, it refused right programs three times (decision 0120).
+pub(crate) const FOLLOWS_NUMBERS: bool = cfg!(debug_assertions);
 
 /// The mistakes in a program, by function, each in the order of its statements.
 #[must_use]
 pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
     let ends = Ends::of(program);
     let panics = ends::panics(program);
-    let captured = Captured::of(program);
-    let kept = Kept::of(program);
+    let numbers = Numbers::of(program, &ends, cores);
+    let captured = Captured::of(program, &numbers);
+    let kept = Kept::of(program, &numbers);
     let unchecked = match (stage, panics) {
         (Stage::Counted, Panics::EndCatch | Panics::EndRequest) => Unchecked::Mistake,
         (Stage::Lowered, _) | (Stage::Counted, Panics::EndProgram) => Unchecked::Allowed,
@@ -54,6 +60,9 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
                 stops::check(&mut reporter);
             }
             handlers::check(&mut reporter, &kept);
+            if FOLLOWS_NUMBERS {
+                passed::check(&mut reporter, &numbers);
+            }
             walk::check(&mut reporter, stage);
             mistakes.append(&mut reporter.mistakes);
         }

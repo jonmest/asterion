@@ -9,10 +9,12 @@ use asterion_mir::{Function, FunctionId, Program, Site, Static, StaticId};
 use asterion_span::{Cores, Finished};
 
 use crate::inline::{self, Bodies, Body, Inliner};
+use crate::opened;
 use crate::order::{self, Group, Order};
 use crate::passes::{early, emptied, run, taken};
 use crate::reached;
 use crate::sites::{Added, Sites};
+use crate::unread::{self, Forgotten};
 
 /// How often the code of others comes to a function: what a closure or a handler is can be known only after the
 /// functions that make it came.
@@ -20,18 +22,46 @@ const ROUNDS: usize = 4;
 
 /// Makes a program simpler. It does the same as before, also in the calls that a panic lists.
 #[must_use]
-pub fn simplify(mut program: Program, cores: Cores) -> Program {
+pub fn simplify(program: Program, cores: Cores) -> Program {
+    simplify_but(program, None, cores)
+}
+
+/// Makes a program simpler, but with one mistake: it takes a place for one that nobody reads. Without one, nothing is
+/// wrong.
+#[must_use]
+pub fn simplify_but(mut program: Program, forgotten: Option<Forgotten>, cores: Cores) -> Program {
     let Some(blank) = blank(&mut program.statics) else {
         return program;
     };
+    round(&mut program, blank, cores);
+    // First the fields, so that nobody passes one that is not read.
+    let mut changed = opened::open(&mut program, cores);
+    unread::leave_out(&mut program, &mut changed, forgotten, cores);
+    let statics = &program.statics;
+    let changed = program.functions.iter_mut().zip(changed);
+    let mut changed: Vec<&mut Function> = changed
+        .filter(|(_, has_changed)| *has_changed)
+        .map(|(function, _)| function)
+        .collect();
+    // No code of others comes to them any more: what they call is as it was, only with less to do.
+    cores.each(&mut changed, |function| {
+        run::until_nothing_changes(function, statics, blank);
+        finish(function);
+    });
+    reached::only_reached(&mut program);
+    program
+}
+
+/// Makes each function simpler, after those that it calls.
+fn round(program: &mut Program, blank: StaticId, cores: Cores) {
     let Order {
         groups,
         group_of,
         needs,
-    } = Order::of(&program);
+    } = Order::of(program);
     let sites = Sites::new(mem::take(&mut program.sites), groups.len());
     let whole = Whole {
-        panics: ends::panics(&program),
+        panics: ends::panics(program),
         statics: &program.statics,
         blank,
         sites: &sites,
@@ -62,8 +92,6 @@ pub fn simplify(mut program: Program, cores: Cores) -> Program {
         numbers.put_into_function(function);
     });
     program.sites = sites;
-    reached::only_reached(&mut program);
-    program
 }
 
 /// A function that is taken out of the program while it gets simpler.
@@ -126,17 +154,7 @@ impl Whole<'_> {
             panics: self.panics,
         };
         for Numbered { id, function } in &mut functions {
-            for _ in 0..ROUNDS {
-                let has_changed = inliner.inline(function);
-                run::until_nothing_changes(function, self.statics, self.blank);
-                if !has_changed {
-                    break;
-                }
-            }
-            taken::take_first(function);
-            emptied::read_before(function);
-            early::read_first(function);
-            reached::only_used_locals(function);
+            self.simpler_function(function, &mut inliner);
             if let Some(body) = inline::body_of(function, *id) {
                 inliner.bodies.own.insert(*id, body);
             }
@@ -147,6 +165,26 @@ impl Whole<'_> {
             sites: inliner.sites.finish(),
         }
     }
+
+    fn simpler_function(&self, function: &mut Function, inliner: &mut Inliner<'_>) {
+        for _ in 0..ROUNDS {
+            let has_changed = inliner.inline(function);
+            run::until_nothing_changes(function, self.statics, self.blank);
+            if !has_changed {
+                break;
+            }
+        }
+        finish(function);
+    }
+}
+
+/// Puts what a function reads where its values can change in place, and takes out the locals that it does not need. What
+/// comes before knows more objects as locals each time, so this is right only after it.
+fn finish(function: &mut Function) {
+    taken::take_first(function);
+    emptied::read_before(function);
+    early::read_first(function);
+    reached::only_used_locals(function);
 }
 
 /// The object without fields that is a part of the program.

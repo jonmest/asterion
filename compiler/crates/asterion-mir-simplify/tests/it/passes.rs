@@ -8,27 +8,27 @@ use asterion_mir::{
 use asterion_mir_verify::Stage;
 use asterion_span::Cores;
 
-fn l(id: u32) -> LocalId {
+pub(crate) fn l(id: u32) -> LocalId {
     LocalId(id)
 }
 
-fn define(local: u32, value: Value) -> Statement {
+pub(crate) fn define(local: u32, value: Value) -> Statement {
     Statement::Let(l(local), value)
 }
 
-fn object(tag: u16, fields: &[u32]) -> Value {
+pub(crate) fn object(tag: u16, fields: &[u32]) -> Value {
     Value::New {
         tag,
         fields: fields.iter().map(|field| l(*field)).collect(),
     }
 }
 
-fn call(id: u32, arguments: &[u32]) -> Value {
+pub(crate) fn call(id: u32, arguments: &[u32]) -> Value {
     let arguments = arguments.iter().map(|local| l(*local)).collect();
     Value::Call(FunctionId(id), arguments, Taken::NOTHING)
 }
 
-fn when(condition: u32, then: Vec<Statement>, otherwise: Vec<Statement>) -> Statement {
+pub(crate) fn when(condition: u32, then: Vec<Statement>, otherwise: Vec<Statement>) -> Statement {
     Statement::If {
         condition: l(condition),
         then: Block(then),
@@ -37,7 +37,12 @@ fn when(condition: u32, then: Vec<Statement>, otherwise: Vec<Statement>) -> Stat
 }
 
 /// A function. A name of a local that ends with `*` holds objects, one that ends with `^` a cell, the others numbers.
-fn function(name: &str, parameters: u32, locals: &str, body: Vec<Statement>) -> Function {
+pub(crate) fn function(
+    name: &str,
+    parameters: u32,
+    locals: &str,
+    body: Vec<Statement>,
+) -> Function {
     let locals = locals.split_whitespace().map(|name| Local {
         name: name.trim_end_matches(['*', '^']).to_owned(),
         class: if name.ends_with(['*', '^']) {
@@ -63,7 +68,7 @@ fn function(name: &str, parameters: u32, locals: &str, body: Vec<Statement>) -> 
 }
 
 /// The program with these functions, of which the first one is `main`, after the simplifier.
-fn simplified(functions: Vec<Function>) -> Program {
+pub(crate) fn simplified(functions: Vec<Function>) -> Program {
     let program = Program {
         functions,
         statics: vec![Static::Object {
@@ -86,7 +91,7 @@ fn simplified(functions: Vec<Function>) -> Program {
     program
 }
 
-fn check(program: &Program) {
+pub(crate) fn check(program: &Program) {
     let mistakes = asterion_mir_verify::verify(program, Stage::Lowered, Cores::ONE);
     let lines: Vec<String> = mistakes.iter().map(ToString::to_string).collect();
     assert!(lines.is_empty(), "{}\n{program}", lines.join("\n"));

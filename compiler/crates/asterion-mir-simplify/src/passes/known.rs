@@ -323,6 +323,10 @@ impl Known<'_> {
         if self.is_cell(local) != self.is_cell(found) {
             return false;
         }
+        // A handler lives longer than all code that has it, so it needs no count.
+        if own == Class::Object && self.is_handler(local) && self.is_handler(found) {
+            return true;
+        }
         // The handlers of a function are in a local without counts, because its caller keeps them. So
         // is the value of a stop, which passes its one reference on; in its place, the object gets one for that.
         let is_passed_on = used.reads == used.passed || !used.is_handed_over;
@@ -342,6 +346,11 @@ impl Known<'_> {
     pub(crate) fn is_cell(&self, local: LocalId) -> bool {
         let local = self.locals.get(position(local));
         local.is_some_and(|local| local.holds == Holds::Cell)
+    }
+
+    fn is_handler(&self, local: LocalId) -> bool {
+        let local = self.locals.get(position(local));
+        local.is_some_and(|local| matches!(local.holds, Holds::Handler(_)))
     }
 
     pub(crate) fn value(&self, local: LocalId) -> Option<&Value> {

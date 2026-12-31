@@ -24,8 +24,17 @@ the other, in one group. For each function, two steps go round until nothing cha
 | `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals. A step that takes an array out of such an object takes it out of the local |
 | `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
 
-At the end, `emptied.rs` reads what a step still needs of a variable before the step takes an array out of it,
-`early.rs` reads the fields of an object before something takes one of them over, and `reached.rs` takes out the functions, static objects, and locals that nothing names any more. `uses.rs` and `fresh.rs` are what the passes
+Then two steps look at all functions at once (decision 0120):
+
+- **`opened.rs`** gives a function the fields of an object in its place, if it only reads them and some caller makes the
+  object right there.
+- **`unread.rs`** finds which arguments and captured values nobody reads. A call passes zero for them.
+
+The functions that changed go through the small passes once more, so that nobody makes what was passed.
+
+At the end of both times, `emptied.rs` reads what a step still needs of a variable before the step takes an array out
+of it, and `early.rs` reads the fields of an object before something takes one of them over. `reached.rs` takes out the
+functions, static objects, and locals that nothing names any more. `uses.rs` and `fresh.rs` are what the passes
 share.
 
 ## What callers rely on
@@ -40,6 +49,9 @@ share.
 
 ## Heads-up when changing it
 
+- **What reads without looking like it** is listed in `unread.rs`: a value that is taken for one that nobody reads crashes
+  the program. A test forgets each value on purpose (`simplify_but`, `ASTERION_COUNT_SLIP=unread-<number>`), and the
+  check of MIR has to find it. Somebody who changes the analysis or the check runs that first.
 - **What a function needs of others has to be in `order.rs`.** The code of a function that its text, or a static object
   in it, does not lead to may be ready or not. A pass that looked at it would make the program depend on the
   processors.
