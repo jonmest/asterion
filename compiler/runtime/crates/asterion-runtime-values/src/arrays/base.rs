@@ -434,6 +434,10 @@ mod tests {
         take_owned, with_owned,
     };
 
+    fn room(array: u64) -> u64 {
+        Own::of(array).unwrap().room()
+    }
+
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
     }
