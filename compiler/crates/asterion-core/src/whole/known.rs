@@ -11,6 +11,12 @@ use crate::ty::{Integer, Ty};
 /// without it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Known {
+    /// The effect `Fail`. A program can have another effect with this name, as with those of the types below.
+    pub fail: Option<ItemId>,
+    /// The type `Option`.
+    pub option: Option<ItemId>,
+    /// The type `Result`.
+    pub result: Option<ItemId>,
     /// The trait `Ord`.
     pub ord: Option<ItemId>,
     /// The type `Map`, whose keys are found by their hashes (decision 0115).
@@ -97,6 +103,14 @@ pub enum Walked {
 }
 
 impl Known {
+    /// Whether an effect is `Fail[Never]`, whose handler nobody asks, because there is no value to fail
+    /// with (EFF-54).
+    #[must_use]
+    pub fn never_fails(&self, effect: &Ty) -> bool {
+        matches!(effect, Ty::Effect { id, arguments, .. }
+            if Some(*id) == self.fail && matches!(arguments[..], [Ty::Never]))
+    }
+
     /// Whether targets know this function, because it goes through a collection. A copy of it would
     /// be one that they do not know.
     pub(crate) fn is_loop(&self, function: ItemId) -> bool {

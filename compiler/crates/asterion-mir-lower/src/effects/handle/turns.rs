@@ -20,7 +20,7 @@ use crate::problem::Lowered;
 use crate::types;
 use asterion_mir::Value;
 use asterion_mir::{Class, LocalId};
-use asterion_spec::library::names;
+use asterion_span::ItemId;
 
 impl Lowering<'_, '_> {
     /// A new turn for a `handle` of the code `value` with these handlers, if its clauses need one.
@@ -29,11 +29,12 @@ impl Lowering<'_, '_> {
         handlers: &[Handler],
         value: ExprId,
     ) -> Lowered<Option<LocalId>> {
+        let async_effect = self.context.core.async_effect;
         let handles_async = handlers.iter().any(|handler| {
             let ty = &self.body.variables[handler.variable].ty;
-            is_async(ty)
+            is_effect(ty, async_effect)
         });
-        if handles_async || !can_run_tasks(self.body, value)? {
+        if handles_async || !can_run_tasks(self.body, value, async_effect)? {
             return Ok(None);
         }
         let mut needs = false;
@@ -74,13 +75,14 @@ impl Lowering<'_, '_> {
     }
 }
 
-fn is_async(ty: &Ty) -> bool {
-    matches!(ty, Ty::Effect { name, .. } if name == names::ASYNC.name)
+/// Whether a type is this effect. A program can have another one with the same name.
+fn is_effect(ty: &Ty, effect: Option<ItemId>) -> bool {
+    matches!(ty, Ty::Effect { id, .. } if Some(*id) == effect)
 }
 
 /// Whether code can run tasks, which may run clauses of a `handle` around it at the same time: a
 /// call or an operation in it has `Async`, or a row variable.
-fn can_run_tasks(body: &Body, id: ExprId) -> Lowered<bool> {
+fn can_run_tasks(body: &Body, id: ExprId, async_effect: Option<ItemId>) -> Lowered<bool> {
     let mut left = vec![id];
     while let Some(id) = left.pop() {
         let expression = &body.expressions[id];
@@ -92,7 +94,7 @@ fn can_run_tasks(body: &Body, id: ExprId) -> Lowered<bool> {
             let row = types::effects_of(&effects.row)?;
             if row
                 .iter()
-                .any(|effect| is_async(effect) || matches!(effect, Ty::Parameter(_)))
+                .any(|effect| is_effect(effect, async_effect) || matches!(effect, Ty::Parameter(_)))
             {
                 return Ok(true);
             }
