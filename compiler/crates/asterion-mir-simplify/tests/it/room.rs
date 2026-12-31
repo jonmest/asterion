@@ -41,31 +41,41 @@ fn main_of(program: &Program) -> String {
 
 /// `for item in items { .. }`, which fills an array with `adds`. The local 7 is the item.
 fn filled(adds: Vec<Statement>) -> Function {
+    let item = passes::define(7, Value::Element(passes::l(0), passes::l(5)));
+    counting(vec![], item, next(5, 8), adds)
+}
+
+/// A loop that fills an array, with what comes `before` it, how each round begins, and the number of the next round.
+fn counting(
+    before: Vec<Statement>,
+    begins: Statement,
+    goes_on: Value,
+    adds: Vec<Statement>,
+) -> Function {
     let label = LabelId(0);
     let mut round = vec![
         passes::define(6, less(5, 3)),
         passes::when(6, vec![], vec![Statement::Break(label)]),
-        passes::define(7, Value::Element(passes::l(0), passes::l(5))),
+        begins,
         passes::define(8, Value::Number(1)),
-        passes::define(9, next(5, 8)),
+        passes::define(9, goes_on),
         Statement::Set(passes::l(5), passes::l(9)),
         passes::define(10, Value::Number(0)),
     ];
     round.extend(adds);
-    passes::function(
-        "main",
-        1,
-        LOCALS,
-        vec![
-            passes::define(1, Value::Array(vec![])),
-            passes::define(2, Value::Copy(passes::l(1))),
-            passes::define(3, Value::Length(passes::l(0))),
-            passes::define(4, Value::Number(0)),
-            passes::define(5, Value::Copy(passes::l(4))),
-            Statement::Loop(label, Block(round)),
-            Statement::Return(passes::l(2)),
-        ],
-    )
+    let mut statements = vec![
+        passes::define(1, Value::Array(vec![])),
+        passes::define(2, Value::Copy(passes::l(1))),
+        passes::define(3, Value::Length(passes::l(0))),
+        passes::define(4, Value::Number(0)),
+        passes::define(5, Value::Copy(passes::l(4))),
+    ];
+    statements.extend(before);
+    statements.extend([
+        Statement::Loop(label, Block(round)),
+        Statement::Return(passes::l(2)),
+    ]);
+    passes::function("main", 1, LOCALS, statements)
 }
 
 fn adds_one() -> Vec<Statement> {
@@ -84,6 +94,23 @@ fn an_array_that_gets_an_element_in_each_round_gets_its_room_first() {
     assert!(length.is_some() && length < room && room < rounds, "{text}");
     assert!(!text.contains("array []"), "{text}");
     assert_eq!(text.matches("ast_array_with_room").count(), 1, "{text}");
+}
+
+/// `for item in 0..end`: the item is what the variable has in this round, and the next number can be calculated from it.
+// [ARC-11]
+#[test]
+fn a_loop_over_numbers_gives_room_only_if_it_counts_from_the_number_of_this_round() {
+    let copy = || passes::define(7, Value::Copy(passes::l(5)));
+    for goes_on in [next(5, 8), next(7, 8)] {
+        let function = counting(vec![], copy(), goes_on, adds_one());
+        let text = main_of(&passes::simplified(vec![function]));
+        assert!(text.contains("ast_array_with_room"), "{text}");
+    }
+    // The copy is from before the loop, so that nobody knows how often it runs.
+    let other = passes::define(12, Value::Length(passes::l(0)));
+    let function = counting(vec![copy()], other, next(7, 8), adds_one());
+    let text = main_of(&passes::simplified(vec![function]));
+    assert!(!text.contains("ast_array_with_room"), "{text}");
 }
 
 // [ARC-11]

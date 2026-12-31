@@ -42,7 +42,7 @@ test "a check that cannot fail is always ready" {
 
 test "a service can have the two answers at addresses of its own" {
   let ask = fn(is_there: Bool, path: String) {
-    let answer = fn(request: http.Request) match request.path() {
+    let answer = fn(request: http.Request) match request.raw_path() {
       "/up" => http.alive()
       _ => http.ready(check)?
     }

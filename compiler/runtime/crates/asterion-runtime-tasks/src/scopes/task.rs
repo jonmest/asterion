@@ -34,9 +34,11 @@ pub(crate) enum Code {
     Ended,
 }
 
-/// A closure that a task calls, with what it calls it with. The task holds all of them.
+/// A closure that a task calls, with what it calls it with. The task holds the closure and the argument.
 pub(crate) struct Closure {
     pub(crate) function: u64,
+    /// The handlers of its scope, which has them until its last task ended. So the task has no reference to them: all
+    /// tasks of a scope would change the same count.
     pub(crate) handlers: u64,
     pub(crate) argument: Option<u64>,
 }
@@ -52,7 +54,6 @@ impl Closure {
 
     pub(super) fn release(self) {
         objects::release(self.function);
-        objects::release(self.handlers);
         if let Some(argument) = self.argument {
             objects::release(argument);
         }
@@ -126,7 +127,6 @@ fn begin(scope: &Arc<Scope>, closure: u64, results: Results) -> Arc<Cell> {
         return ended;
     }
     objects::retain(closure);
-    objects::retain(scope.handlers);
     hand_over(origin.clock, closure, Results::Objects);
     new.code = Code::Closure(Closure {
         function: closure,

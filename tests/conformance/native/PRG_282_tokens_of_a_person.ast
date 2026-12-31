@@ -134,7 +134,11 @@ test "a program without a browser waits as the provider says, and gives up" {
   with random.seeded(7)
   let answers = fn(code: String) {
     fn(request: Request) {
-      if request.path() == "/pretend/tokens" { problem(code) } else { None }
+      if request.raw_path() == "/pretend/tokens" {
+        problem(code)
+      } else {
+        None
+      }
     }
   }
 

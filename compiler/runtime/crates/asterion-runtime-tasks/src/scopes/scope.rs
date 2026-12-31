@@ -373,7 +373,7 @@ enum Fiber {
 /// What the body of the scope `scope` calls, with what it calls it with.
 fn closure(running: &Running, opening: &Opening, scope: Id, fiber: Fiber) -> Closure {
     objects::retain(opening.body);
-    objects::retain(opening.handlers);
+    // For the scope. Its tasks borrow them, and its body is the first of these.
     objects::retain(opening.handlers);
     if fiber == Fiber::Own {
         hand_over(running.clock, opening.body, Results::Objects);

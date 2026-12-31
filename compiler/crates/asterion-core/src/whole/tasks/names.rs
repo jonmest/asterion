@@ -158,11 +158,8 @@ impl<'program> Names<'program> {
             match &self.body.patterns[pattern] {
                 Pattern::Variable(found, _) if *found == variable => return true,
                 Pattern::Variable(_, inner) => open.extend(*inner),
-                Pattern::Tuple(parts)
-                | Pattern::Or(parts)
-                | Pattern::Array {
-                    elements: parts, ..
-                } => open.extend(parts),
+                Pattern::Tuple(parts) | Pattern::Or(parts) => open.extend(parts),
+                Pattern::Array { elements, rest, .. } => open.extend(elements.iter().chain(rest)),
                 Pattern::Fields { fields, .. } => {
                     open.extend(fields.iter().map(|field| field.pattern));
                 }

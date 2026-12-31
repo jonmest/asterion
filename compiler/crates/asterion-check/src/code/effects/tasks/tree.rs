@@ -175,6 +175,7 @@ impl<'body> Tree<'body> {
                     let parts = elements.iter().chain(rest);
                     open.extend(parts.map(|part| (*part, Source::Part)));
                 }
+                Pattern::Text(text) => open.push((text.steps, Source::Part)),
                 Pattern::Error(_) | Pattern::Wildcard | Pattern::Literal(..) => {}
             }
         }

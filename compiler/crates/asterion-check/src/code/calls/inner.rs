@@ -43,7 +43,8 @@ impl Checker<'_, '_> {
             | Pattern::Constructor { .. }
             | Pattern::Record { .. }
             | Pattern::Tuple(_)
-            | Pattern::List { .. } => false,
+            | Pattern::List { .. }
+            | Pattern::Text(_) => false,
         }
     }
 
@@ -69,7 +70,8 @@ impl Checker<'_, '_> {
             | Pattern::Variable(..)
             | Pattern::Record { .. }
             | Pattern::Tuple(_)
-            | Pattern::List { .. } => false,
+            | Pattern::List { .. }
+            | Pattern::Text(_) => false,
         }
     }
 }
