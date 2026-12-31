@@ -12,7 +12,7 @@ const HEAD: usize = size_of::<[u64; 3]>();
 const FIRST_ROOM: usize = 128 - HEAD;
 
 /// A text that is not whole yet, so nobody else has it. What is added is copied once, and again only when the text needs
-/// a larger object, which is each time twice as large.
+/// a larger object, which is each time at least twice as large.
 #[derive(Debug)]
 pub(crate) struct Written {
     text: u64,
@@ -52,7 +52,10 @@ impl Written {
     #[cold]
     fn grow(&mut self, more: usize) {
         let doubled = self.room.saturating_add(HEAD).saturating_mul(2) - HEAD;
-        let mut larger = Written::with_room(self.length.saturating_add(more).max(doubled));
+        let needed = self.length.saturating_add(more);
+        // Something comes after a long part as well, if only a sign that ends it.
+        let least = needed.saturating_add(needed / 8);
+        let mut larger = Written::with_room(least.max(doubled));
         larger.add(self.bytes());
         objects::release(self.text);
         *self = larger;

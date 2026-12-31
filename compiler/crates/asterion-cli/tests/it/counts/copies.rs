@@ -12,7 +12,7 @@ const SHORT: u64 = 1_000;
 const LONG: u64 = 9_000;
 
 /// How often a program does the same.
-const ROUNDS: u64 = 100;
+const ROUNDS: u64 = 1_000;
 
 /// A way of a text through a program.
 struct Way {
@@ -83,14 +83,14 @@ const WAYS: [Way; 9] = [
         declarations: ITEM,
         before: "Item { name: text }",
         round: "json.encode(from).byte_len()",
-        tenths: 10,
+        tenths: 11,
     },
     Way {
         name: "record_to_answer",
         declarations: ITEM,
         before: "Item { name: text }",
         round: "json.encode(from).to_bytes().len()",
-        tenths: 90,
+        tenths: 91,
     },
     Way {
         name: "read_text",
