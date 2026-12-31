@@ -119,10 +119,12 @@ fn add_to_function(
             labels: Vec::new(),
             heads: BTreeMap::new(),
             conflicts: BTreeSet::new(),
+            alone: BTreeSet::new(),
             checked: None,
         };
         let (Block(mut code), live) = counter.block(&body, Live::default());
         let mut conflicts = counter.conflicts;
+        conflicts.append(&mut counter.alone);
         conflicts.retain(|local| Some(*local) != left_out);
         if conflicts.is_empty() {
             let unused = function
@@ -177,6 +179,9 @@ pub(crate) struct Counter<'function> {
     heads: BTreeMap<LabelId, Live>,
     /// The locals that borrow a value that goes or changes while they are needed.
     pub(crate) conflicts: BTreeSet<LocalId>,
+    /// The borrowed locals that a call takes over while nobody else needs what they were read from. The call could change
+    /// the value in its place if it was the only one that has it, so they need a reference of their own from the start.
+    pub(crate) alone: BTreeSet<LocalId>,
     /// The value before the `Stopped` that was walked last.
     checked: Option<Checked>,
 }
@@ -323,7 +328,11 @@ impl Counter<'_> {
 
     /// A statement that only reads its operands or takes them over.
     fn simple(&mut self, statement: &Statement, live: &mut Live, output: &mut Backwards) {
-        let counts = self.operands(statement, None, live);
+        let mut counts = self.operands(statement, None, live);
+        if output::leaves(statement) {
+            // Nothing runs after it. What it gives back has a reference of its own by now.
+            counts.before.append(&mut counts.after);
+        }
         output.around(statement.clone(), counts);
     }
 
@@ -349,6 +358,7 @@ impl Counter<'_> {
                 || lent.contains(local)
                 || again.contains(local);
             if is_kept || self.is_lent_on(*local, &lent, live) {
+                self.note_alone(*local, statement, live);
                 before.push(Statement::Dup(*local));
             } else {
                 moved.insert(*local);
@@ -399,7 +409,10 @@ impl Counter<'_> {
     fn loop_statement(&mut self, id: LabelId, body: &Block, live: &mut Live) -> Statement {
         let after = mem::take(live);
         let mut head = self.heads.remove(&id).unwrap_or_default();
+        let alone = self.alone.clone();
         loop {
+            // Only the last walk knows all that the next round needs.
+            self.alone.clone_from(&alone);
             self.labels.push(Label {
                 id,
                 after: after.clone(),
@@ -434,6 +447,7 @@ impl Counter<'_> {
 
     /// The code of a `Stopped`, if `live` is needed after it.
     fn stopped_code(&mut self, then: &Block, live: &Live) -> (Block, Live) {
+        let alone = self.alone.clone();
         let (counted, stopped) = self.block(then, live.clone());
         if then.0.last().is_some_and(output::leaves) {
             return (counted, stopped);
@@ -443,6 +457,7 @@ impl Counter<'_> {
         for only in stopped.owners_without(live, self.about) {
             both.add(only, self.about);
         }
+        self.alone = alone;
         self.block(then, both)
     }
 

@@ -106,3 +106,10 @@ Each such local is marked (`Holds::Kept`), and the check of MIR proves for every
 `board` takes 1.7 times as long as in Go in place of 3.3 to 4.8, together with the step before, and `generator`, which walks through a tree, 1.2 in place of 1.85.
 
 **What we saw besides:** `parsing` swings between 262 and 764 microseconds with nothing but the place of its loop in memory, before and after this. The processor that we measure on, a Core i9-9900K, is one of those on which a jump across a line of 32 bytes is slow. A small difference in such a loop says nothing there.
+
+## What a loop reads and seldom keeps gets its count where it is kept
+A server counted 133 times for each request, also for one that does nothing, and 54 of these were for its routes. `for route in routes` looks at each of them and keeps one. A value that is read got its count at the read as soon as some branch kept it, so every route was counted up and down in each round, on words that all threads want.
+
+That is right outside of a loop: the array can go right after the read, and then the value has one owner and can change in its place. In a loop, the array is needed for the next round anyway. So the value is borrowed there, and gets its count where it is kept (`about.rs` of `asterion-mir-counts`).
+
+One case stays as it was. If a call takes the value over and nobody needs the array after it, as in `for item in items { if wanted(item) { return changed(item) } }`, the count comes at the read. Otherwise the array and the function would both have the item, and it would be copied to change it.
