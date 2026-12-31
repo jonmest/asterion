@@ -3,5 +3,5 @@
 mod kinds;
 mod processor;
 
-pub use kinds::Machine;
+pub use kinds::{Machine, RESULT_WORDS};
 pub use processor::X64_NEEDS;

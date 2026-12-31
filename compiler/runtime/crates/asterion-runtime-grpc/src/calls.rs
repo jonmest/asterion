@@ -7,4 +7,4 @@ pub(crate) mod sending;
 pub(crate) mod untaken;
 
 pub(crate) use frames::Message;
-pub(crate) use open::{Around, Call, Counted, find, forget, keep};
+pub(crate) use open::{Around, Call, Counted};

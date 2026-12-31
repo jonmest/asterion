@@ -8,6 +8,7 @@ use std::mem;
 use asterion_abi::PANICKED;
 use asterion_runtime_fibers::calls;
 use asterion_runtime_fibers::fibers::{self, Caught};
+use asterion_runtime_io::handles;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
@@ -17,10 +18,9 @@ use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Answers;
 use asterion_runtime_values::{handlers, text, values};
 
-use super::answers;
+use super::answers::Asked;
 use super::ending::finishing;
 use crate::shapes;
-use crate::streams;
 
 /// How a request function ended, in the order of the variants of `Handled` in `std/net/http/serving`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,7 +60,9 @@ pub fn call_handler(request: u64, handler: u64, handlers: u64) -> Pair {
         handlers,
         flag: false,
     }));
-    let watch = answers::watch_of(number);
+    // A request that a program made waits for no answer.
+    let asked = shapes::arrival_of(request).and_then(handles::find::<Asked>);
+    let watch = asked.as_ref().and_then(|asked| asked.watch());
     if let Some(watch) = &watch {
         watch.answered_by(task);
     }
@@ -69,20 +71,29 @@ pub fn call_handler(request: u64, handler: u64, handlers: u64) -> Pair {
         watch.answered_by(0);
     }
     let is_in_parts = tasks::keep(before).is_some_and(|after| after.flag);
-    streams::end_body(number);
-    finishing::ended(number);
+    if let Some(watch) = &watch {
+        finishing::ended(number, watch);
+    }
+    if let Some(asked) = &asked {
+        asked.body.end();
+    }
     objects::release(request);
+    let forget = || {
+        if let Some(asked) = &asked {
+            asked.forget();
+        }
+    };
     if let Ended::Other(ended) = ended
         && ended.status != 0
     {
-        answers::forget(number);
+        forget();
         return ended;
     }
     let has_left = || watch.is_some_and(|watch| watch.has_left());
     let outcome = if is_in_parts && has_left() {
-        answers::forget(number);
+        forget();
         Handled::Left
-    } else if is_in_parts && !answers::is_waiting(number) {
+    } else if is_in_parts && !asked.as_ref().is_some_and(|asked| asked.is_waiting()) {
         // One whose headers could not be sent did not begin.
         Handled::Begun
     } else {

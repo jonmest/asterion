@@ -1,5 +1,7 @@
 //! What can be found out about each file of a program alone.
 
+use std::mem;
+
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{AfterDeriving, Declaration, ItemTree, PackageId};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
@@ -11,22 +13,45 @@ use crate::files::{Added, Excerpt, Origin, Parsed, Source, module_path};
 /// What the compiler reads as a file, after parsing. That depends on nothing but the text, so several
 /// processors can read files at the same time.
 pub(crate) struct Read {
-    source: Source,
+    path: String,
+    module: String,
+    origin: Origin,
+    /// The text that messages show, for a file that has no number yet.
+    text: String,
     /// What the text of the file does not have, if it is no whole file.
     added: Option<Added>,
-    /// The text of an excerpt as it was written.
-    written: Option<String>,
+    /// Where each line starts, from the second one on.
+    lines: Vec<TextSize>,
     syntax: Parse,
 }
 
 impl Read {
     /// A whole file.
     pub(crate) fn file(source: Source) -> Self {
+        let Source {
+            path,
+            module,
+            text,
+            origin,
+        } = source;
+        let known = Self::known(path, module, &text);
         Self {
-            syntax: asterion_syntax::parse(&source.text),
-            source,
+            origin,
+            text,
+            ..known
+        }
+    }
+
+    /// A whole file of the standard library, whose text somebody has already.
+    pub(crate) fn known(path: String, module: String, text: &str) -> Self {
+        Self {
+            path,
+            module,
+            origin: Origin::Source,
+            text: String::new(),
             added: None,
-            written: None,
+            lines: line_starts(text),
+            syntax: asterion_syntax::parse(text),
         }
     }
 
@@ -38,15 +63,28 @@ impl Read {
             added,
         } = excerpt;
         Self {
-            syntax: asterion_syntax::parse(&code),
             added: Some(added),
-            written: Some(source.text),
-            source: Source {
-                text: code,
-                ..source
-            },
+            lines: line_starts(&code),
+            syntax: asterion_syntax::parse(&code),
+            path: source.path,
+            module: source.module,
+            origin: source.origin,
+            text: source.text,
         }
     }
+
+    /// Whether it imports a module for which `is_one` is true.
+    pub(crate) fn imports(&self, is_one: &dyn Fn(&str) -> bool) -> bool {
+        let file = SourceFile::cast(self.syntax.syntax());
+        file.is_some_and(|file| asterion_resolve::imported_paths(&file).any(|path| is_one(&path)))
+    }
+}
+
+/// Where each line of a text starts, from the second one on.
+fn line_starts(text: &str) -> Vec<TextSize> {
+    let ends = text.match_indices('\n');
+    ends.filter_map(|(at, _)| TextSize::try_from(at + 1).ok())
+        .collect()
 }
 
 /// A file after parsing.
@@ -72,14 +110,13 @@ pub(crate) struct File {
 impl File {
     /// Adds a file to `files`.
     pub(crate) fn new(
-        read: Read,
+        mut read: Read,
         package: PackageId,
         files: &mut SourceFiles,
         symbols: &SymbolTable,
         diagnostics: &mut Diagnostics,
     ) -> Result<Self, ErrorReported> {
-        let text = read.written.as_ref().unwrap_or(&read.source.text);
-        let file = files.add(read.source.path.clone(), text.clone());
+        let file = files.add(read.path.clone(), mem::take(&mut read.text));
         Self::added(read, package, file, symbols, diagnostics)
     }
 
@@ -92,18 +129,17 @@ impl File {
         diagnostics: &mut Diagnostics,
     ) -> Result<Self, ErrorReported> {
         let Read {
-            source,
+            path,
+            module,
+            origin,
             added,
+            lines,
             syntax: parsed,
-            ..
+            text: _,
         } = read;
-        let origin = source.origin;
-        let shown = shown_path(&source.path, &source.module, origin);
-        let folder = module_path::folder_of(&source.path.replace('\\', "/"), &source.module);
+        let shown = shown_path(&path, &module, origin);
+        let folder = module_path::folder_of(&path.replace('\\', "/"), &module);
         let folder = folder.to_owned();
-        let ends = source.text.match_indices('\n');
-        let lines = ends.filter_map(|(at, _)| TextSize::try_from(at + 1).ok());
-        let lines = lines.collect();
         let mut syntax_error = None;
         for error in parsed.errors() {
             let range = added.map_or(error.range, |added| added.in_text(error.range));
@@ -123,7 +159,7 @@ impl File {
         Ok(Self {
             id: file,
             package,
-            module: source.module,
+            module,
             shown,
             folder,
             lines,

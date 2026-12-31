@@ -6,7 +6,7 @@ mod dynamo;
 mod grpc;
 mod grpc_sharing;
 mod kafka;
-mod postgres;
+pub(crate) mod postgres;
 mod proto;
 mod redis;
 mod sign_in;

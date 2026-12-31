@@ -17,4 +17,4 @@ pub(crate) use run::{Finish, Place, Scheduler, check_end, line_up, ready, run};
 pub use threads::{Threads, threads_of_tokio};
 pub(crate) use threads::{after, hand_on};
 pub(crate) use timers::{Timer, TimerKey, real_now, remove_timer, set_timer, set_timer_due, time};
-pub use work::{Begun, Stop, Stopped, begin, begin_for};
+pub use work::{Begun, Stop, Stopped, begin, begin_for, begin_here};

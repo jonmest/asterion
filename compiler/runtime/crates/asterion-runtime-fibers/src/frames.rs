@@ -75,6 +75,10 @@ impl Frame {
     #[inline(never)]
     #[must_use]
     pub fn here() -> Frame {
+        // Miri has no registers, and nothing that it runs lists calls.
+        if cfg!(miri) {
+            return Frame::of(0, 0);
+        }
         let own = Frame::at(frame_pointer!());
         own.outer().unwrap_or(own)
     }

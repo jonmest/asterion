@@ -6,7 +6,6 @@ use std::mem;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
@@ -292,7 +291,7 @@ pub fn begin(call: u64) -> Pair {
     target.goes_on = goes_on;
     let of_request = about.clone();
     let (body, parts, writer) = if goes_on {
-        let (parts, writer) = writers::for_client_connection(about);
+        let (parts, writer) = writers::for_connection(about);
         (Sent::Whole(None), Some(parts), writer)
     } else {
         let (body, writer) = writers::for_client(about);
@@ -329,10 +328,8 @@ pub fn begin(call: u64) -> Pair {
         limit,
         goes_on,
     };
-    let number = writers::keep_client(writer, client, limit.length());
-    results::answer(Waited::Done(()), |()| {
-        results::ok_object(shapes::outgoing(number))
-    })
+    let writer = writers::keep_client(writer, client, limit.length());
+    results::answer(Waited::Done(()), |()| results::ok_object(writer))
 }
 
 /// The headers of an answer as `fetch` gives them: sorted by name, and the values of a name
@@ -366,7 +363,6 @@ pub(crate) fn stream_of(response: Response<Incoming>, about: About, limit: Limit
             Err(problem) => return problem.failure(&about),
         }
     };
-    let number = handles::number(Handle::Stream);
     let status = response.status().as_u16();
     let mut headers = fetched_headers(&response);
     if !encodings.is_empty() && !response.body().is_end_stream() {
@@ -376,14 +372,14 @@ pub(crate) fn stream_of(response: Response<Incoming>, about: About, limit: Limit
     }
     let carried = response.extensions().get::<Carried>();
     if let Some(came) = carried.and_then(Carried::take) {
-        streams::keep_client_connection(number, about, came);
-        return results::ok_object(shapes::incoming(number, status, &headers));
+        let opened = streams::of_client_connection(about, came);
+        return results::ok_object(shapes::incoming(opened, status, &headers));
     }
     let of = OfClient {
         leaving: response.extensions().get().cloned(),
         limit,
     };
     let body = AnswerBody::new(response.into_body(), encodings);
-    streams::keep_answer(number, about, body, of);
-    results::ok_object(shapes::incoming(number, status, &headers))
+    let opened = streams::of_answer(about, body, of);
+    results::ok_object(shapes::incoming(opened, status, &headers))
 }

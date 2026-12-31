@@ -26,6 +26,15 @@ pub(super) struct Running {
     pub(super) cell: Arc<cells::Cell>,
 }
 
+impl Running {
+    fn is_for(&self, target: Target) -> bool {
+        match target {
+            Target::Real => self.clock == Clock::Real,
+            Target::Simulated(scheduler) => self.scheduler == scheduler,
+        }
+    }
+}
+
 /// Whether a scheduler has the time of the machine or of a simulation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Clock {
@@ -109,12 +118,22 @@ pub(super) fn innermost(wanted: &dyn Fn(&Running) -> bool) -> Option<Running> {
     RUNNING.with_borrow(|running| running.iter().rev().find(|found| wanted(found)).cloned())
 }
 
+/// Looks at the task that runs for the target on this thread, without a reference of its own. `look` neither waits nor
+/// starts a task.
+#[inline(never)]
+pub(super) fn look_for<T>(target: Target, look: impl FnOnce(&Running) -> T) -> Option<T> {
+    RUNNING.with_borrow(|running| {
+        running
+            .iter()
+            .rev()
+            .find(|found| found.is_for(target))
+            .map(look)
+    })
+}
+
 /// The task that runs for the target on this thread, and its scheduler.
 pub(super) fn current(target: Target) -> Option<Running> {
-    innermost(&|found| match target {
-        Target::Real => found.clock == Clock::Real,
-        Target::Simulated(scheduler) => found.scheduler == scheduler,
-    })
+    innermost(&|found| found.is_for(target))
 }
 
 /// The cell of the task that runs on this thread, if one does.

@@ -22,26 +22,26 @@ pub(crate) fn freed(object: u64) {
         return;
     };
     match handle {
-        Handle::File => files::unused(number),
-        Handle::Walk => files::unused_walk(number),
-        Handle::Watch => files::unused_watch(number),
-        Handle::Connection => io::net_unused_connection(number),
-        Handle::Listener => io::net_unused_listener(number),
-        Handle::Process => io::process_unused(number),
+        Handle::File => files::unused(object),
+        Handle::Walk => files::unused_walk(object),
+        Handle::Watch => files::unused_watch(object),
+        Handle::Connection => io::net_unused_connection(object),
+        Handle::Listener => io::net_unused_listener(object),
+        Handle::Process => io::process_unused(object),
         Handle::Server | Handle::Stream | Handle::Asked | Handle::Writer => {
-            http::unused(handle, number);
+            http::unused(handle, object);
         }
         Handle::Pool | Handle::Transaction | Handle::Rows => {
             #[cfg(feature = "full")]
-            asterion_runtime_database::unused(handle, number);
+            asterion_runtime_database::unused(handle, object);
         }
         Handle::Listening => {
             #[cfg(feature = "full")]
-            asterion_runtime_postgres::unused(number);
+            asterion_runtime_postgres::unused(object);
         }
         Handle::GrpcServer | Handle::GrpcCall => {
             #[cfg(feature = "full")]
-            asterion_runtime_grpc::unused(handle, number);
+            asterion_runtime_grpc::unused(handle, object);
         }
     }
     handles::let_go(handle, number);

@@ -548,3 +548,48 @@ fn a_change_of_a_file_that_was_given_up_does_not_come_later() {
     let printed = String::from_utf8_lossy(&output.stdout);
     assert_eq!(printed, "true 0 0\ntrue true true\n", "{problems}");
 }
+
+const READS_FOR_EVER: &str = r#"import std/async (Async)
+import std/system/files (File, FileError, Files)
+import std/time (Clock, duration)
+
+fn read_for_ever(file: File) -> Unit does Files, Fail[FileError] {
+  while true {
+    if file.read_at(0, 4096)?.len() != 4096 { panic("the file is shorter now") }
+  }
+}
+
+fn main() {
+  files.write_text("part.txt", "x".repeat(10000))?
+  let file = files.open("part.txt", Read)?
+  with scope = async.scope
+  let reader = scope.spawn { read_for_ever(file)? }
+  let mut worst = duration"0s"
+  for _ in 0..50 {
+    let before = Clock.elapsed()
+    Async.sleep(duration"1ms")
+    let took = Clock.elapsed() - before
+    if took > worst { worst = took }
+  }
+  reader.cancel()
+  print_line("slept for at most ${worst}")
+}
+"#;
+
+// All that the reader wants is in memory, so it is never put aside for a disk. There is one thread for both tasks, and
+// no spare one that could help. The reader stops at its next read, although nothing has to wait for that either.
+// [PRG-13], [EFF-32], [EFF-36]
+#[test]
+fn a_task_that_finds_every_part_in_memory_lets_others_have_their_turn() {
+    let folder = write_program("files_read_for_ever", READS_FOR_EVER);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("run")
+        .current_dir(&folder)
+        .env("TOKIO_WORKER_THREADS", "1")
+        .env("ASTERION_SPARE_THREADS", "0")
+        .output()
+        .unwrap();
+    let problems = String::from_utf8_lossy(&output.stderr);
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert!(printed.starts_with("slept for at most "), "{problems}");
+}
