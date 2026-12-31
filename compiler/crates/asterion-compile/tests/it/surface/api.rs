@@ -13,6 +13,21 @@ fn apis(text: &str) -> Apis {
     compilation.apis
 }
 
+/// Operations such as `fn add(input: Input) -> Unit does Fail[Kind]` as those of an API, where the failure is
+/// a part of the result.
+fn calls(operations: &str) -> String {
+    let calls = operations.lines().map(|operation| {
+        let (start, result) = operation.split_once(" -> ").expect("a result");
+        let failure = result.split_once(" does Fail[");
+        let result = failure.map_or_else(
+            || result.to_owned(),
+            |(result, failure)| format!("Result[{result}, {failure}"),
+        );
+        format!("{start} -> {result} does Fail[CallProblem]")
+    });
+    calls.collect::<Vec<_>>().join("\n")
+}
+
 /// A package with the API `Notes`, its types, and its operations.
 fn package(types: &str, operations: &str) -> String {
     let stream = if operations.contains("Feed[") {
@@ -23,12 +38,13 @@ fn package(types: &str, operations: &str) -> String {
     let is_import = |line: &&str| line.starts_with("import ");
     let (imports, types): (Vec<_>, Vec<_>) = types.lines().partition(is_import);
     let (imports, types) = (imports.join("\n"), types.join("\n"));
+    let operations = calls(operations);
     format!(
-        "import std/net/remote (Api{stream})\n{imports}\n\
+        "import std/net/remote (Api, CallProblem{stream})\n{imports}\n\
          pub type Problem = | Missing deriving (Eq, Debug, Codec)\n\
          {types}\n\
-         pub effect Notes {{\n{operations}\n}} deriving (Remote)\n\
-         pub fn api() -> Api {{ Api {{ path: \"/api/notes\", version: \"1\" }} }}\n"
+         pub effect Notes {{\n{operations}\n}}\n\
+         pub let api: Api = remote.api(\"/api/notes\", version: \"1\")\n"
     )
 }
 
@@ -70,11 +86,11 @@ const SHOWN: &str =
     "pub type Shown = { title: String } deriving (Eq, Debug, Codec(unknown: Ignored))";
 const SHOW: &str = "fn show() -> Shown";
 
-// [PRG-25]
+// [PRG-265]
 #[test]
 fn the_description_has_every_part_that_reaches_the_other_program() {
     let text = "import std/encoding (Decode, DecodeError, Encode, Shaped, Value)\n\
-        import std/net/remote (Api, Feed)\n\
+        import std/net/remote (Api, CallProblem, Feed)\n\
         pub type Page[T] = { items: Array[T], next: Option[String] } deriving (Eq, Debug, Codec)\n\
         pub type Shape = | Dot | Line { x: i32, y: i32 } | Box { width: i32, height: i32 }\n  \
           deriving (Eq, Debug, Codec(tag: \"kind of \\\"shape\\\"\", unknown: Ignored))\n\
@@ -91,11 +107,11 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
         }\n\
         pub effect Drawing {\n  \
           fn draw(shape: Shape, color: Color, name: Name, at: (i32, i32), times: Count)\n    \
-            -> Page[Shape] does Fail[String]\n  \
-          fn watch() -> Feed[Shape]\n  \
-          fn clear_all(note: Option[String]) -> Unit\n\
-        } deriving (Remote)\n\
-        pub fn api() -> Api { Api { path: \"/api/drawing\", version: \"3\" } }\n";
+            -> Result[Page[Shape], String] does Fail[CallProblem]\n  \
+          fn watch() -> Feed[Shape] does Fail[CallProblem]\n  \
+          fn clear_all(note: Option[String]) -> Unit does Fail[CallProblem]\n\
+        }\n\
+        pub let api: Api = remote.api(\"/api/drawing\", version: \"3\")\n";
     let described = apis(text);
     assert_eq!(
         described.to_string(),
@@ -114,52 +130,40 @@ fn the_description_has_every_part_that_reaches_the_other_program() {
     assert_eq!(Apis::read(&described.to_string()), Ok(described));
 }
 
-// [PRG-25]
+// [PRG-265]
 #[test]
 fn a_path_and_a_version_that_are_not_two_texts_are_not_read() {
-    let effect = "pub effect Notes { fn count() -> i32 } deriving (Remote)\n";
-    let unread = |api: &str| {
-        let import = if api.is_empty() {
-            ""
-        } else {
-            "import std/net/remote (Api)\n"
-        };
+    let read = |api: &str| {
+        let effect = "pub effect Notes { fn count() -> i32 does Fail[CallProblem] }\n";
+        let more = if api.is_empty() { "" } else { "Api, " };
+        let import = format!("import std/net/remote ({more}CallProblem)\n");
         let described = apis(&format!("{import}{effect}{api}"));
-        let first = described.to_string().lines().next().map(str::to_owned);
-        (first, described.unread())
+        described.to_string().lines().next().map(str::to_owned)
     };
-    let without = unread("");
-    assert_eq!(without.0.as_deref(), Some("api lib.Notes at ? version ?"));
+    // An effect without an `api` stays in its program.
+    assert_eq!(read(""), None);
+    let computed = "let version = \"2\"\npub let api: Api = remote.api(\"/api/notes\", version:)\n";
     assert_eq!(
-        without.1,
-        [
-            "the path and the version of `lib.Notes` cannot be read: its module has no function \
-          `api`"
-        ]
+        read(computed).as_deref(),
+        Some("api lib.Notes at ? version ?")
     );
-    let computed = "let version = \"2\"\n\
-        pub fn api() -> Api { Api { path: \"/api/notes\", version } }\n";
-    let computed = unread(computed);
-    assert_eq!(computed.0.as_deref(), Some("api lib.Notes at ? version ?"));
-    assert!(computed.1.iter().all(|why| why.ends_with(
-        "is not only `Api { path: \"...\", \
-                                                       version: \"...\" }`"
-    )));
-    let written = unread("pub fn api() -> Api {\n  Api { version: \"2\", path: \"/a\" }\n}\n");
+    let written = "pub let api: Api = remote.api(\n  version: \"2\",\n  path: \"/a\",\n)\n";
     assert_eq!(
-        written.0.as_deref(),
+        read(written).as_deref(),
         Some("api lib.Notes at \"/a\" version \"2\"")
     );
 }
 
-// [PRG-25]
+// [PRG-265]
 #[test]
 fn the_hash_of_a_checking_function_does_not_change_with_formatting_and_comments() {
     let checked = |function: &str| {
         let text = format!(
-            "pub opaque type Count = i32 deriving (Eq, Debug, Encode, Decode(count))\n\
+            "import std/net/remote (Api, CallProblem)\n\
+             pub opaque type Count = i32 deriving (Eq, Debug, Encode, Decode(count))\n\
              {function}\n\
-             pub effect Notes {{ fn add(count: Count) -> Unit }} deriving (Remote)\n"
+             pub effect Notes {{ fn add(count: Count) -> Unit does Fail[CallProblem] }}\n\
+             pub let api: Api = remote.api(\"/api/notes\", version: \"1\")\n"
         );
         apis(&text).to_string()
     };
@@ -203,9 +207,10 @@ fn an_added_parameter_breaks_older_callers_unless_it_may_be_missing() {
     let optional = "fn find(query: String, limit: Option[i32]) -> Unit";
     assert_eq!(
         outcomes(("", one), ("", required)),
-        [gets("Refused"), works()]
+        [gets("Refused"), gets("told")]
     );
-    assert_eq!(outcomes(("", one), ("", optional)), [works(), works()]);
+    // An older service answers as if it was not there, and nobody is told.
+    assert_eq!(outcomes(("", one), ("", optional)), [works(), gets("told")]);
 }
 
 // [PRG-26]
@@ -321,7 +326,7 @@ fn a_field_with_another_name_is_one_removed_and_one_added() {
     assert_eq!(found, [gets("Unreadable"), gets("Unreadable")]);
 }
 
-// [PRG-25], [PRG-26], [TYP-82]
+// [PRG-265], [PRG-26], [TYP-82]
 #[test]
 fn a_reader_that_takes_all_other_names_can_use_new_variants() {
     let kind = |variants: &str| format!("pub type Kind = {variants} deriving (Eq, Debug, Codec)\n");
@@ -693,12 +698,13 @@ fn a_description_that_cannot_be_read_names_its_line() {
     assert!(Apis::read(&commented).is_ok());
 }
 
-/// `package` with `Remote(reads)`.
+/// `package` with an operation that only reads.
 fn package_with_reads(types: &str, operations: &str, reads: &str) -> String {
-    package(types, operations).replace("deriving (Remote)", &format!("deriving (Remote({reads}))"))
+    let version = "version: \"1\"";
+    package(types, operations).replace(version, &format!("{version}, reads: [\"{reads}\"]"))
 }
 
-// [PRG-25]
+// [PRG-265]
 #[test]
 fn an_operation_that_only_reads_is_described_as_read() {
     let text = package_with_reads(

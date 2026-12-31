@@ -1,6 +1,6 @@
 //! The names that a module declares and imports (section 3 of the modules chapter).
 
-use asterion_diag::{Diagnostics, Location, Report};
+use asterion_diag::{Diagnostics, Hint, Location, Report};
 use asterion_span::{FileId, ItemId, NodeId, Span, Symbol, TextRange, UnorderedMap};
 use asterion_spec::SpecRule;
 
@@ -322,6 +322,14 @@ impl<'program> Builder<'program> {
                 .fold(report, |report, moved| moved.on(report));
         }
         let paths = elsewhere::importable_paths(self.program, self.file);
+        if let Some(from) = path.strip_suffix("_remote")
+            && paths.iter().any(|other| other == from)
+        {
+            return report.hint(Hint {
+                message: format!("run `asterion api write`, which makes it from `{from}.ast`"),
+                edits: Vec::new(),
+            });
+        }
         let inside = format!("{path}/");
         if let Some(first) = paths.iter().find(|other| other.starts_with(&inside)) {
             return report.note(format!(

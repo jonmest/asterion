@@ -31,9 +31,9 @@ files, look at the environment or clock, and print (STD-12, STD-13).
 - **`dev`** runs a native program from memory, and starts it again when a change gives another one
   (`build/dev/program.rs`, CMD-08). Or it builds and serves a page, rebuilds after changes, and reloads
   connected pages or shows their errors. It can pass requests to a backend under `--api`.
-- **`api describe|check|accept`**, **`publish`**, and **`update`** compare public
-  surfaces and APIs, keep `api.lock`, make the Git tag
-  of a new version, and move packages from Git to newer versions.
+- **`api write|check`** make the file beside each effect with an `api` (`changes/connections.rs`), and keep
+  `api.lock` (`changes/api.rs`). **`publish`** and **`update`** compare public surfaces, make the Git tag of a
+  new version, and move packages from Git to newer versions.
 - **`lsp`** starts the language server on the standard streams, giving it the disk-backed
   `Host` from `packages/editor/host.rs`. `packages/editor/copies.rs` writes the copy of the standard
   library that the editor shows, and removes those of other versions that nobody uses.

@@ -45,7 +45,7 @@ Every technical word we use, sorted by where you meet it.
 | **Read** (an operation that only reads) | An operation that changes nothing, so that sending it again does no harm, as `list`. It is named after `Remote`, and sent with `GET` |
 | **Request ID** | A random text that a page sends with each request in the header `request-id`, which the answer and the log of the service show, so that a problem that a person reports can be found |
 | **Time limit** | How long a caller waits for an answer before it stops, as the 30 seconds of a command of a page |
-| **Accepted API** | The description of the APIs of a package in its file `api.lock`: what another program sees of them, as it was when a person last accepted it with `asterion api accept`. `asterion api check` compares the APIs with it |
+| **Accepted API** | The description of the APIs of a package in its file `api.lock`: what another program sees of them, as `asterion api write` wrote it last. A change that older callers cannot use does not get into it without another version |
 | **Older caller**, **newer caller** | A program that was built with an earlier state of an API than the service that it calls, such as a page that stayed open while the service was updated; or with a later one, such as a page that was loaded while a copy of the service was not updated yet |
 | **UTC** | The time of the zero line of longitude, without summer time. Times of the library are in UTC |
 | **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004000Z`. RFC 3339 is the smaller one |

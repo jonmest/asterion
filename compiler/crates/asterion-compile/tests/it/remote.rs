@@ -86,6 +86,7 @@ fn report_dependency(program_text: &str, dependency_text: &str) -> String {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source("main", program_text)],
     };
     let model = Package {
@@ -96,6 +97,7 @@ fn report_dependency(program_text: &str, dependency_text: &str) -> String {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source("lib", dependency_text)],
     };
     let compilation = program::compile_packages(vec![main, model]);
@@ -182,7 +184,7 @@ effect Stock {
   fn listen(item: String) -> i32
   fn count() -> i32
 } deriving (Remote)
-fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+fn api() -> Api { remote.api("/api/stock", version: "1") }
 ----
 effect Stock { fn count() -> i32 } deriving (Remote)
 fn main() -> Unit {

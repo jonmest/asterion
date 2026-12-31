@@ -148,7 +148,7 @@ fn compare(name: &str, before: &Api, now: &Api) -> ApiChange {
     };
     ApiChange {
         older: [methods(&older), reading::problems(older)].concat(),
-        newer: [methods(&newer), reading::problems(newer)].concat(),
+        newer: [methods(&newer), unheard(&newer), reading::problems(newer)].concat(),
         notices: notices(before, now),
         version,
         ..change(name, &before.lines(name), &now.lines(name))
@@ -175,6 +175,28 @@ fn methods(meeting: &Meeting<'_>) -> Vec<String> {
         )
     });
     sent.collect()
+}
+
+/// The parameters that the service does not have. It answers such a call as if they were not there, and
+/// nobody is told.
+fn unheard(meeting: &Meeting<'_>) -> Vec<String> {
+    let service_name = meeting.service_name;
+    let mut found = Vec::new();
+    for (operation, call) in &meeting.caller.calls {
+        let Some(served) = meeting.service.calls.get(operation) else {
+            continue;
+        };
+        for parameter in &call.parameters {
+            let name = &parameter.name;
+            if !served.parameters.iter().any(|other| other.name == *name) {
+                found.push(format!(
+                    "{service_name} takes no notice of the parameter `{name}` of `{operation}`, and \
+                     nobody is told"
+                ));
+            }
+        }
+    }
+    found
 }
 
 /// The types whose JSON the description cannot see, and whose code changed or is new (PRG-26).

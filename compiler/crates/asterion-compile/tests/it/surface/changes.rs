@@ -566,6 +566,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source(
             "main",
             "import util (T)\npub fn f() -> T { T { a: 1 } }\n",
@@ -579,6 +580,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source("lib", "pub type T = { a: i32 }\n")],
     };
     let compilation = program::compile_packages(vec![shop, util]);
@@ -663,6 +665,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source("lib", code)],
     };
     let money = Package {
@@ -673,6 +676,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source("lib", "pub type Money = { cents: i32 }\n")],
     };
     let compilation = program::compile_packages(vec![shop, money]);

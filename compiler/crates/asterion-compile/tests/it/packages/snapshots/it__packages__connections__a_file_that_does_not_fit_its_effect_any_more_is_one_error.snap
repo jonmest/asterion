@@ -1,0 +1,31 @@
+---
+source: crates/asterion-compile/tests/it/packages/connections.rs
+expression: "cases.join(\"\\n\")"
+---
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` does not fit `stock.ast` any more: `take` has the parameter `number`, and the file sends `count`
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` does not fit `stock.ast` any more: `take` has the parameter `discount`, and the file does not send it
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` does not fit `stock.ast` any more: the file sends `count`, and `take` has no such parameter
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` does not fit `stock.ast` any more: `take` gives another kind of result
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` does not fit `stock.ast` any more: `take` is new, and nothing sends it
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` does not fit `stock.ast` any more: it still has `take`
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` does not fit `stock.ast` any more: it is not what `asterion api write` makes of it now
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`

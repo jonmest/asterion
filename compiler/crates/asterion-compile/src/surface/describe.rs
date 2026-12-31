@@ -9,10 +9,12 @@ use asterion_resolve::{
 use asterion_span::ItemId;
 use asterion_spec::library;
 
+use crate::files::connections::declared;
 use crate::project::Resolved;
 use crate::surface::public::View;
 use crate::surface::wire::{
-    Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Record, Shape, Sum, Ty, Variant,
+    Answer, Api, Apis, Call, Checked, Declared, Field, Payload, Place, Record, Shape, Sum, Ty,
+    Unread, Variant,
 };
 use crate::surface::{names, sources};
 
@@ -36,23 +38,38 @@ pub(crate) fn apis(view: View<'_>, declarations: &[Resolved<'_>]) -> Apis {
         let SignatureKind::Effect(operations) = &declaration.signature.kind else {
             continue;
         };
-        if operations
+        let syntax = view.project.file(file).syntax();
+        let value = declared::api_of(syntax);
+        let is_derived = operations
             .iter()
-            .all(|operation| operation.sent == Sent::Nothing)
-        {
+            .any(|operation| operation.sent != Sent::Nothing);
+        if !is_derived && value.is_none() {
             continue;
         }
+        let read = value.as_ref().and_then(declared::Api::read);
         let mut describer = Describer {
             view,
             by_hand: &by_hand,
             waiting: Vec::new(),
             api: Api::default(),
         };
-        match sources::place(view, file) {
+        let place = match (&value, &read) {
+            (Some(_), Some(api)) => Ok(Place {
+                path: api.path.clone(),
+                version: api.version.clone(),
+            }),
+            (Some(_), None) => Err(Unread::OtherShape),
+            (None, _) => sources::place(view, file),
+        };
+        match place {
             Ok(place) => describer.api.place = Some(place),
             Err(unread) => describer.api.unread = Some(unread),
         }
-        describer.effect(declaration.signature, operations);
+        if value.is_some() {
+            describer.declared(declaration.signature, operations, &read.unwrap_or_default());
+        } else {
+            describer.effect(declaration.signature, operations);
+        }
         apis.apis.insert(view.name(id), describer.finish());
     }
     apis
@@ -136,6 +153,43 @@ impl Describer<'_, '_> {
             let failure = failure.map(|failure| self.ty(signature, failure));
             let call = Call {
                 only_reads: operation.only_reads,
+                parameters,
+                answer,
+                result,
+                failure,
+            };
+            self.api.calls.insert(name, call);
+        }
+        while let Some(item) = self.waiting.pop() {
+            self.declaration(item);
+        }
+    }
+
+    /// The operations of an effect whose failures are results (PRG-20).
+    fn declared(&mut self, signature: &Signature, operations: &[Operation], api: &declared::Api) {
+        for operation in operations {
+            let name = self.view.project.text(operation.name);
+            let parameters = operation.function.parameters.iter();
+            let parameters = parameters.map(|parameter| Field {
+                name: self.view.project.text(parameter.name),
+                ty: self.ty(signature, parameter.ty),
+                may_be_missing: false,
+            });
+            let mut parameters: Vec<_> = parameters.collect();
+            parameters.sort_by(|left, right| left.name.cmp(&right.name));
+            let given = self.ty(signature, operation.function.result);
+            let (answer, result, failure) = match given {
+                Ty::Named { name, arguments } => match (name.as_str(), &arguments[..]) {
+                    ("Feed", [value]) => (Answer::Stream, value.clone(), None),
+                    ("Result", [value, failure]) => {
+                        (Answer::One, value.clone(), Some(failure.clone()))
+                    }
+                    _ => (Answer::One, Ty::Named { name, arguments }, None),
+                },
+                Ty::Param(_) | Ty::Tuple(_) => (Answer::One, given, None),
+            };
+            let call = Call {
+                only_reads: api.only_reads(&name),
                 parameters,
                 answer,
                 result,

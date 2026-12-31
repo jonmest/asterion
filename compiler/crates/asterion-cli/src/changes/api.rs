@@ -1,5 +1,5 @@
-//! `asterion api`: the description of the APIs of a package (PRG-25), the accepted one in
-//! `api.lock` (PRG-26), and the warnings of a build about it (PRG-27).
+//! `asterion api`: the files that connect both sides of the APIs of a package (PRG-25), its APIs in
+//! `api.lock` (PRG-26), and the warnings of a build about them (PRG-27).
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use asterion_compile::{ApiChange, ApiChanges, Apis, VersionChange};
 
+use crate::changes::connections;
 use crate::disk;
 use crate::program::{self, Session};
 
@@ -15,86 +16,121 @@ pub(crate) const FILE: &str = "api.lock";
 
 /// The first line of the file.
 const HEADER: &str =
-    "# Written by `asterion api accept`. `asterion api check` compares the APIs with it.";
+    "# Written by `asterion api write`. `asterion api check` compares the APIs with it.";
 
-/// Writes the description of the APIs of the package at `path`.
-pub(crate) fn describe(
+/// What is said about a package without an API.
+const NOTHING: &str = "no file of the package has a `let api: Api` beside an effect";
+
+/// Writes what connects both sides of the APIs of the package at `path`, and then its APIs to `api.lock`,
+/// unless older callers cannot use what changed and the version stayed.
+pub(crate) fn write(
     path: &Path,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let Some(apis) = apis_of(path, err)? else {
+    let Some(files) = connections::differences(path, err)? else {
         return Ok(ExitCode::FAILURE);
     };
-    if apis.is_empty() {
-        writeln!(err, "the package has no effect with `deriving (Remote)`")?;
+    let is_changed = files.write(out)?;
+    let file = file_of(path);
+    if files.count == 0 && !disk::exists(&file)? {
+        if !is_changed {
+            writeln!(err, "{NOTHING}")?;
+        }
+        return Ok(if is_changed {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
     }
-    write!(out, "{apis}")?;
-    unread(&apis, err)?;
+    let Some(apis) = apis_of(path, err)? else {
+        writeln!(
+            err,
+            "`{FILE}` is not written because of these errors: run `asterion api write` again without them"
+        )?;
+        return Ok(ExitCode::FAILURE);
+    };
+    match lock(&file, &apis, out, err)? {
+        Lock::Refused => return Ok(ExitCode::FAILURE),
+        Lock::Written => writeln!(out, "wrote `{FILE}`")?,
+        Lock::Same if is_changed => {}
+        Lock::Same => writeln!(out, "nothing changed")?,
+    }
     Ok(ExitCode::SUCCESS)
 }
 
-/// Compares the APIs of the package at `path` with its `api.lock`. Fails on every difference.
+/// What happened to `api.lock`.
+enum Lock {
+    Written,
+    /// It has the APIs already.
+    Same,
+    /// It cannot be read, or older callers cannot use a change and the version stayed. Both are said.
+    Refused,
+}
+
+/// Writes the APIs to `file`, and says what changed.
+fn lock(file: &Path, apis: &Apis, out: &mut impl Write, err: &mut impl Write) -> io::Result<Lock> {
+    let text = format!("{HEADER}\n{apis}");
+    if disk::exists(file)? {
+        if compared(file, apis, out, err)?.is_none() {
+            return Ok(Lock::Refused);
+        }
+        if disk::read(file)? == text.as_bytes() {
+            return Ok(Lock::Same);
+        }
+    }
+    disk::replace(file, &text)?;
+    Ok(Lock::Written)
+}
+
+/// Says what changed since the APIs in `file`. `None` if they cannot be read, or if older callers cannot use a
+/// change and the version stayed.
+fn compared(
+    file: &Path,
+    apis: &Apis,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> io::Result<Option<ApiChanges>> {
+    let Some(accepted) = accepted(file, err)? else {
+        return Ok(None);
+    };
+    let changes = apis.changes_since(&accepted);
+    report(&changes, out)?;
+    let is_refused = refuse(&changes, err)?;
+    Ok((!is_refused).then_some(changes))
+}
+
+/// Compares what connects both sides of the APIs of the package at `path` with its effects, and its APIs
+/// with its `api.lock`. Writes nothing, and fails on every difference.
 pub(crate) fn check(
     path: &Path,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
+    let Some(files) = connections::differences(path, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    if files.say(err)? {
+        writeln!(err, "`asterion api write` makes them again")?;
+        return Ok(ExitCode::FAILURE);
+    }
     let Some(apis) = apis_of(path, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let file = file_of(path);
     if apis.is_empty() && !disk::exists(&file)? {
-        writeln!(out, "the package has no effect with `deriving (Remote)`")?;
+        writeln!(out, "{NOTHING}")?;
         return Ok(ExitCode::SUCCESS);
     }
-    let Some(accepted) = accepted(&file, err)? else {
+    let Some(changes) = compared(&file, &apis, out, err)? else {
         return Ok(ExitCode::FAILURE);
     };
-    let changes = apis.changes_since(&accepted);
     if changes.is_empty() {
-        writeln!(out, "the APIs are the accepted ones in `{FILE}`")?;
+        writeln!(out, "the APIs are those in `{FILE}`")?;
         return Ok(ExitCode::SUCCESS);
     }
-    report(&changes, out)?;
-    if refuse(&changes, err)? {
-        return Ok(ExitCode::FAILURE);
-    }
-    writeln!(out, "`asterion api accept` accepts them")?;
+    writeln!(out, "`asterion api write` writes them to `{FILE}`")?;
     Ok(ExitCode::FAILURE)
-}
-
-/// Writes the APIs of the package at `path` to its `api.lock`, unless older callers cannot use
-/// what changed and the version stayed.
-pub(crate) fn accept(
-    path: &Path,
-    out: &mut impl Write,
-    err: &mut impl Write,
-) -> io::Result<ExitCode> {
-    let Some(apis) = apis_of(path, err)? else {
-        return Ok(ExitCode::FAILURE);
-    };
-    if apis.is_empty() {
-        writeln!(
-            err,
-            "the package has no effect with `deriving (Remote)`, so it has no API to accept"
-        )?;
-        return Ok(ExitCode::FAILURE);
-    }
-    let file = file_of(path);
-    if disk::exists(&file)? {
-        let Some(accepted) = accepted(&file, err)? else {
-            return Ok(ExitCode::FAILURE);
-        };
-        let changes = apis.changes_since(&accepted);
-        if refuse(&changes, err)? {
-            return Ok(ExitCode::FAILURE);
-        }
-    }
-    disk::replace(&file, &format!("{HEADER}\n{apis}"))?;
-    unread(&apis, err)?;
-    writeln!(out, "wrote `{FILE}`")?;
-    Ok(ExitCode::SUCCESS)
 }
 
 /// After a compilation without errors of the package at `path`: a warning for each change of
@@ -148,7 +184,7 @@ fn accepted(file: &Path, err: &mut impl Write) -> io::Result<Option<Apis>> {
     if !disk::exists(file)? {
         writeln!(
             err,
-            "there is no `{FILE}` next to `asterion.toml`: `asterion api accept` writes it"
+            "there is no `{FILE}` next to `asterion.toml`: `asterion api write` writes it"
         )?;
         return Ok(None);
     }
@@ -158,24 +194,12 @@ fn accepted(file: &Path, err: &mut impl Write) -> io::Result<Option<Apis>> {
         Err(error) => {
             writeln!(
                 err,
-                "`{FILE}` cannot be read: {error}. Remove it, and `asterion api accept` writes it \
+                "`{FILE}` cannot be read: {error}. Remove it, and `asterion api write` writes it \
                  anew"
             )?;
             Ok(None)
         }
     }
-}
-
-/// Says why the path and the version of APIs cannot be read (PRG-25).
-fn unread(apis: &Apis, err: &mut impl Write) -> io::Result<()> {
-    for problem in apis.unread() {
-        writeln!(
-            err,
-            "{problem}. `asterion api check` needs `pub fn api() -> Api {{ Api {{ path: \"...\", \
-             version: \"...\" }} }}` next to the effect"
-        )?;
-    }
-    Ok(())
 }
 
 /// Lists each difference, and what callers of each side can use of it.

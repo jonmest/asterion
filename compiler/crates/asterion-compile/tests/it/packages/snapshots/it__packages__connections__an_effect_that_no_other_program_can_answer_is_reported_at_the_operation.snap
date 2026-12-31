@@ -1,0 +1,154 @@
+---
+source: crates/asterion-compile/tests/it/packages/connections.rs
+expression: report
+---
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn take(item: String) -> u32
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `take` can be answered by another program, so a call can fail: write `-> u32 does Fail[CallProblem]`
+  at `fn take(item: String) -> u32`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn clear()
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `clear` can be answered by another program, so a call can fail: write `-> Unit does Fail[CallProblem]`
+  at `fn clear()`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn take(item: String) -> u32 does Fail[String]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] a call of `take` fails only when it does not get through, and what the service says is its result: write `-> Result[u32, String] does Fail[CallProblem]`
+  at `Fail[String]`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn take(item: String) -> u32 does Fail[CallProblem], Console
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `take` is answered by another program, which cannot use `Console` of this one: leave out `Console`
+  at `Console`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn take(item: local String) -> u32 does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `item` cannot be sent to another program, because it is only lent for the call
+  at `item: local String`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn take(change: fn(u32) -> u32) -> u32 does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `change` cannot be sent to another program, because it is a function
+  at `change: fn(u32) -> u32`
+
+import std/net/remote (Api, CallProblem, Feed)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn take(items: Feed[String]) -> u32 does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `items` cannot be sent to another program, because a service cannot read a feed of its caller
+  at `items: Feed[String]`
+
+import std/net/remote (Api, CallProblem, Feed)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn all() -> Result[Feed[u32], String] does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `all` gives a feed inside of something else: a feed is the whole result, and what goes wrong before its first value is a `CallProblem`
+  at `Result[Feed[u32], String]`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+  fn take[T](item: T) -> u32 does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `take` has type parameters, and the other program has to know the types: write them out
+  at `[T]`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn take(item: String, count: u32) -> Result[u32, String] does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `Stock` has no operation `left`: it has `take`
+  at `"left"`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+}
+
+pub(pkg) effect Orders {
+  fn take(item: String, count: u32) -> Result[u32, String] does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `api` can belong to `Stock` or to `Orders`: give each effect a file of its own
+  at `pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) type Stock = { left: u32 }
+
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] `api` says where an effect is answered, and there is none in this file: put both into one file
+  at `pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api(path(), version: "1", reads: ["left"])
+src/stock.ast error[PRG-25] the path and the version are read without running the program: write `let api: Api = remote.api("/api/notes", version: "1")`, with texts and names of operations that stand there
+  at `pub(pkg) let api: Api = remote.api(path(), version: "1", reads: ["left"])`
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Stock {
+  fn left(item: String) -> u32 does Fail[CallProblem]
+}
+
+pub(pkg) let api: Api = remote.api("/api/stock", reads: ["left"])
+src/stock.ast error[PRG-25] the path and the version are read without running the program: write `let api: Api = remote.api("/api/notes", version: "1")`, with texts and names of operations that stand there
+  at `pub(pkg) let api: Api = remote.api("/api/stock", reads: ["left"])`
