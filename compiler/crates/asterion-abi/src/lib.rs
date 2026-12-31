@@ -19,8 +19,9 @@ mod variants;
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
     COUNT, ELEMENTS, FIELDS, GREATER, HANDLERS, Kind, LAST_ORDER_TAG, LENGTH, MASK, MASKED,
-    NumberType, ORD_COMPARE, ORD_HASH, OWN_ELEMENTS, Order, SHAPE, STATIC, SYSTEM_ASYNC, Shape,
-    WALK_COUNT, WALK_LEFT, WALK_START, WORD, mask_offset, words_of,
+    NumberType, ORD_COMPARE, ORD_HASH, ORDER_ITSELF, ORDER_OF_ARRAY, ORDER_OF_PARTS,
+    ORDER_OF_VARIANTS, OWN_ELEMENTS, Order, SHAPE, STATIC, SYSTEM_ASYNC, Shape, WALK_COUNT,
+    WALK_LEFT, WALK_START, WITH_ORDER, WORD, mask_offset, words_of,
 };
 pub use lines::{Line, Lines, Place, write_lines};
 pub use machine::Machine;

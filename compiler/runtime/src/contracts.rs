@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use asterion_abi::RuntimeFunction as F;
 use asterion_abi::{
-    First, Kind, LAST_ORDER_TAG, PlaceStep, Returns, Runs, RuntimeFunction, with_runtime_functions,
+    First, Kind, Order, PlaceStep, Returns, Runs, RuntimeFunction, with_runtime_functions,
 };
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::{arrays, text, values};
@@ -211,9 +211,13 @@ struct Arguments {
     parts: Vec<u64>,
 }
 
-/// The order of texts, and that keys and values are objects, as the functions of maps get them.
-const TEXT: u64 = LAST_ORDER_TAG;
+/// That keys and values are objects, as the functions of maps get it.
 const OBJECTS: u64 = 0b11;
+
+/// The order of texts, as they get it.
+fn of_texts() -> u64 {
+    u64::from(Order::Text.tag())
+}
 
 /// A `SortedMap` with these keys, each put in at the front.
 fn ordered(keys: u64, values: u64) -> u64 {
@@ -252,12 +256,12 @@ impl Arguments {
         let (keys, values) = (self.texts(ENTRIES), self.texts(ENTRIES));
         let map = match self.tree {
             Tree::Ordered => ordered(keys, values),
-            Tree::Hashed => exports::ast_map_collect(keys, values, TEXT, OBJECTS).value,
+            Tree::Hashed => exports::ast_map_collect(keys, values, of_texts(), OBJECTS).value,
         };
         let first = arrays::element(keys, 0);
         self.place = match self.tree {
             Tree::Ordered => 1,
-            Tree::Hashed => exports::ast_map_find(map, first, TEXT, OBJECTS).value,
+            Tree::Hashed => exports::ast_map_find(map, first, of_texts(), OBJECTS).value,
         };
         assert_eq!(self.place & 1, 1, "the key is there");
         objects::release(keys);
@@ -310,7 +314,7 @@ impl Arguments {
             "place" => Some(self.place),
             "objects" | "to" | "count" | "most" => Some(1),
             "position" | "from" | "at" => Some(0),
-            "order" => Some(TEXT),
+            "order" => Some(of_texts()),
             "kinds" => Some(OBJECTS),
             "fill" => Some(97),
             "path" => PlaceStep::path(&[PlaceStep::Field(0)]),
@@ -347,7 +351,7 @@ fn arguments_of(entry: &Entry, tree: Tree) -> Arguments {
     if function == F::MapPutOwned && tree == Tree::Hashed {
         // The place says what is an object, and the last argument is the order of the keys.
         arguments.words.pop();
-        arguments.words.push(TEXT);
+        arguments.words.push(of_texts());
     }
     arguments
 }

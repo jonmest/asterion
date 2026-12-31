@@ -14,7 +14,7 @@ use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
 use asterion_mir::ends::Panics;
-use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticId};
+use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticField, StaticId};
 
 /// The whole program while it is lowered.
 pub(crate) struct Context<'core> {
@@ -55,6 +55,8 @@ pub(crate) struct Context<'core> {
     pub(crate) member_adapters: UnorderedMap<Adapter, FunctionId>,
     /// The function for each function as a value, by the number of values that it captures.
     pub(crate) adapters: UnorderedMap<Adapter, FunctionId>,
+    /// The orders of types that were looked for, and `None` for those that only code of the program compares.
+    pub(crate) known_orders: UnorderedMap<Ty, Option<StaticField>>,
     /// How the functions compare that are `compare` of `Ord` for a number or a text.
     pub(crate) orders: UnorderedMap<FunctionId, Order>,
     /// The functions of the program. Those of Core come first, in their order.
@@ -99,6 +101,7 @@ impl<'core> Context<'core> {
             members: UnorderedMap::default(),
             member_adapters: UnorderedMap::default(),
             adapters: UnorderedMap::default(),
+            known_orders: UnorderedMap::default(),
             orders: UnorderedMap::default(),
             output: Vec::new(),
             statics: Vec::new(),

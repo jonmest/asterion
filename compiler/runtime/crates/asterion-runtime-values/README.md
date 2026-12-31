@@ -26,7 +26,8 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
   hash and sorts the entries when somebody goes through them (decision 0115). Keys without a hash are in
   a tree of `maps/` inside of it.
 - **`orders.rs` and `orders/`.** How two values are compared and hashed: directly for numbers and texts,
-  whose closures have a mark, and by a call for all others.
+  whose closures have a mark, by the description of the program for types that have parts and an order
+  that nobody wrote by hand (`described.rs`, decision 0129), and by a call for all others.
 - **`values.rs` and `bytes.rs`.** Records and variants with fields, arrays of objects, and arrays of
   `u8`, for the answers of system effects.
 - **`handlers.rs`.** `handlers::find` is the one search of a handler by its key in an object of
