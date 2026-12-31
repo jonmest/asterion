@@ -134,6 +134,31 @@ fn a_long_loop_takes_time_for_each_change_of_an_array_once() {
     assert_grows_with_the_text("check", "changes_in_a_loop", changes, 700);
 }
 
+/// Each step has to find its own position again, and what it reads of the variable, without a look at all others.
+// [ARC-20], [EXP-07]
+#[test]
+fn a_long_loop_takes_time_for_each_change_of_an_element_once() {
+    let changes = |count: usize| {
+        let mut text = "type Row = { items: Array[usize], count: usize }
+fn main() {
+  let mut rows = [Row { items: [], count: 0 }, Row { items: [], count: 1 }]
+  let mut grid: Array[Array[usize]] = [[0], [0]]
+  let mut i: usize = 0
+  for n in 0..2 {
+"
+        .to_owned();
+        for number in 0..count {
+            writeln!(
+                text,
+                "    rows[i].items = rows[i].items.push({number})\n    grid[n % 2][0] = grid[n % 2][0] + 1\n    i = 1 - i"
+            )
+            .unwrap();
+        }
+        text + "  }\n  print_line(\"${rows[i].count + grid[0][0]}\")\n}\n"
+    };
+    assert_grows_with_the_text("check", "elements_in_a_loop", changes, 500);
+}
+
 // [ARC-20]
 #[test]
 fn a_match_with_many_arms_takes_time_for_each_of_them_once() {
