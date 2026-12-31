@@ -15,9 +15,11 @@ use crate::loops::room;
 use crate::loops::wanted::Wanted;
 use crate::opened;
 use crate::order::{self, Group, Order};
+use crate::passes::made::once;
 use crate::passes::{early, emptied, run};
 use crate::reached;
 use crate::sites::{Added, Sites};
+use crate::turns;
 use crate::unread::{self, Forgotten};
 
 /// How often the code of others comes to a function: what a closure or a handler is can be known only after the
@@ -40,6 +42,7 @@ pub fn simplify_but(mut program: Program, forgotten: Option<Forgotten>, cores: C
     let Some(blank) = blank(&mut program.statics) else {
         return program;
     };
+    turns::leave_out(&mut program, blank);
     round(&mut program, blank, cores);
     // First the fields, so that nobody passes one that is not read.
     let mut changed = opened::open(&mut program, cores);
@@ -256,6 +259,7 @@ impl Whole<'_> {
 fn finish(function: &mut Function) {
     emptied::read_before(function);
     early::read_first(function);
+    once::before_loops(function);
     reached::only_used_locals(function);
 }
 

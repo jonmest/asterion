@@ -566,6 +566,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source(
             "main",
             "import util (T)\npub fn f() -> T { T { a: 1 } }\n",
@@ -579,6 +580,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source("lib", "pub type T = { a: i32 }\n")],
     };
     let compilation = program::compile_packages(vec![shop, util]);
@@ -663,6 +665,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source("lib", code)],
     };
     let money = Package {
@@ -673,6 +676,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         layers: Vec::new(),
         targets: PackageTargets::default(),
         offers: Vec::new(),
+        is_fetched: false,
         sources: vec![source("lib", "pub type Money = { cents: i32 }\n")],
     };
     let compilation = program::compile_packages(vec![shop, money]);
@@ -749,12 +753,11 @@ fn an_alias_that_stands_for_a_large_type_is_compared_with_its_name() {
 }
 
 const NOTES: &str = "pub type Note = { title: String } deriving (Eq, Debug, Codec)\n\
-                     pub effect Notes {\n  fn add(note: Note) -> i32\n  fn count() -> i32\n} \
-                     deriving (Remote)\n";
+                     pub effect Notes {\n  fn add(note: Note) -> i32\n  fn count() -> i32\n}\n";
 
-// [PKG-14], [PRG-20]
+// [PKG-14]
 #[test]
-fn a_change_of_an_effect_with_deriving_remote_is_one_change() {
+fn a_change_of_an_effect_is_one_change() {
     let added = NOTES.replace("  fn count", "  fn remove(id: i32) -> Unit\n  fn count");
     let removed = NOTES.replace("  fn count() -> i32\n", "");
     let changed = NOTES.replace("add(note: Note)", "add(note: Note, at: i32)");
@@ -767,15 +770,6 @@ fn a_change_of_an_effect_with_deriving_remote_is_one_change() {
             "{reasons:?}"
         );
     }
-    let plain = NOTES.replace(" deriving (Remote)", "");
-    let (number, reasons) = changes(&plain, NOTES);
-    assert_eq!(number, Number::Second, "{reasons:?}");
-    let (number, reasons) = changes(NOTES, &plain);
-    assert_eq!(number, Number::First, "{reasons:?}");
-    assert!(
-        reasons.iter().all(|reason| reason.ends_with("is gone")),
-        "{reasons:?}"
-    );
 }
 
 // [PKG-14], [EXP-08]

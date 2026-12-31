@@ -3,7 +3,7 @@ name = "exchange"
 version = "1.0.0"
 
 [dependencies]
-exchange_api = { path = "../exchange_api" }
-clearing_api = { path = "../clearing_api", allows = ["Async", "Http"] }
+exchange_api = { path = "../exchange_api", allows = ["Async", "Http", "HttpStream"] }
+clearing_api = { path = "../clearing_api", allows = ["Http"] }
 # The page, so a test can drive it against the real service in one process.
 exchange_web = { path = "../exchange_web" }

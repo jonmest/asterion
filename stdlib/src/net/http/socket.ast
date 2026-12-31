@@ -28,7 +28,6 @@ import std/net/http/inner/frames (
   mask_of,
   read_frame,
 )
-import std/net/http/inner/origins (is_from_another_site)
 import std/net/http/inner/upgrade (accepted, asking, not_asked_for, over_http)
 import std/net/http/sending (failed, prepared_call, usual_ways)
 import std/net/http/streaming (go_on)
@@ -145,7 +144,7 @@ pub fn accept[E](
     Fail.raise(refusal)
   }
 
-  if is_from_another_site(request, origins) {
+  if request.is_from_another_site(origins:) {
     http.refuse(403, "a page of another site cannot connect here")
   }
 

@@ -28,7 +28,6 @@ pub(crate) fn warnings(
         let beside = project.file(id.file);
         let is_open = item.visibility == Visibility::Public && item.has_own_name();
         if !is_open
-            || item.written_for.is_some()
             || !unreached::is_looked_at(project, beside)
             || asterion_resolve::comes_with(id, &beside.tree.items, modules, known.signatures)
                 .is_some()

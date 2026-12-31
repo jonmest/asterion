@@ -30,9 +30,8 @@ impl AfterDeriving {
             let ast::Item::TypeDecl(item) = &declaration.syntax else {
                 continue;
             };
-            // The implementations have the code of the type, and what `deriving (Remote)` wrote has no
-            // such name.
-            if declaration.parent != Parent::File || declaration.origin.is_some() {
+            // The implementations have the code of the type.
+            if declaration.parent != Parent::File {
                 continue;
             }
             let derived = item.deriving().into_iter().flat_map(|list| list.traits());
@@ -46,7 +45,7 @@ impl AfterDeriving {
             let mut lowering = Lowering::new(names, declaration, syntax_error, Read::WithoutCode);
             for derived in unknown {
                 let of = derived.name();
-                let of = of.and_then(|name| lowering.trait_after_deriving(&name).ok());
+                let of = of.and_then(|name| lowering.trait_name(&name).ok());
                 if let Some(parts) = of.and_then(|of| names.program.trait_names.parts(of)) {
                     let parts = parts.iter().filter_map(|part| part.ok());
                     let place = derived.syntax().text_range();

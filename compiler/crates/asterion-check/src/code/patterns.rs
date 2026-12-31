@@ -122,7 +122,7 @@ impl Checker<'_, '_> {
     }
 
     /// The name of the type `ty` if it has a variant called `name`.
-    fn owner_of_variant(&self, ty: TyId, name: Symbol) -> Option<Symbol> {
+    pub(crate) fn owner_of_variant(&self, ty: TyId, name: Symbol) -> Option<Symbol> {
         let &Ty::Named(item, _) = self.unifier.get(ty) else {
             return None;
         };

@@ -3,6 +3,7 @@
 /// process without a network.
 
 import std/async (Async, Channel, Publisher)
+import std/net/http
 import std/net/remote (Versioned)
 import std/time (Time)
 import std/web/page/visit (Visit)
@@ -94,7 +95,11 @@ fn titles(page: Visit) -> Array[String] {
 
 test "a note added on one page appears on another that listens, and goes when it is deleted" {
   live_service(fn(_) {
-    with Notes.answered(with_notes)
+    // The service asks no other one.
+    with visit.without_calls
+    with with_notes
+    with http.answered(notes_shared.answer)
+
     let published = Changes.subscribe()
     let next = fn() published.receive().expect("a change").value
     let seen = visit.open(app.app())

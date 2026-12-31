@@ -36,6 +36,8 @@ pub(crate) struct Found {
     /// How the first package that lists it wrote it, if another package could write the same
     /// (PKG-06).
     pub(crate) source: Option<Source>,
+    /// Whether it is in a commit that came from Git, so that nobody here can change it.
+    pub(crate) is_fetched: bool,
 }
 
 /// The package at `path` and all packages that it needs. The first one is the package at `path`.
@@ -196,6 +198,7 @@ impl<'choices> Search<'choices> {
             targets: targets::of(manifest.as_ref(), shown),
             full: folder.to_owned(),
             source: None,
+            is_fetched: fetched_from.is_some(),
         });
         self.way.push(index);
         let mut dependencies = Vec::new();

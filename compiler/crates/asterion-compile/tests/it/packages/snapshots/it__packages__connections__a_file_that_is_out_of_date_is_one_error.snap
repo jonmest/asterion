@@ -1,0 +1,31 @@
+---
+source: crates/asterion-compile/tests/it/packages/connections.rs
+expression: "cases.join(\"\\n\")"
+---
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is out of date: `take` now has the parameter `number`, but the file still sends `count`
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is out of date: `take` now has the parameter `discount`, but the file does not send it yet
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is out of date: `take` no longer has the parameter `count`, but the file still sends it
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is out of date: `take` now returns `u32`, but the file still expects a `Result`
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is out of date: it has no `take` yet
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is out of date: it still has `take`, which `stock.ast` no longer has
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`
+
+src/stock_remote.ast error[PRG-27] `stock_remote.ast` is out of date or was changed by hand: it is not what `asterion api write` writes for `stock.ast`
+  at `/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.`
+  help: run `asterion api write`

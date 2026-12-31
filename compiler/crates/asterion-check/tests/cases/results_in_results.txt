@@ -10,3 +10,10 @@ fn e() -> String { if let Err(error) = (within { work(0) }) { error } else { "it
 fn f() -> Bool { let found = within { work(0) }; let same = found; same.is_err() }
 fn g() -> String { let found = within { work(0) }; match found { Ok(_) => "it worked", Err(error) => error } }
 fn h() -> String { let found = within { work(0) }; shown(found) }
+type Lost = | Away | Late
+type No = | Unknown | TooFew { left: i32 }
+effect Stock { fn take(item: String) -> Result[i32, No] does Fail[Lost] }
+fn i() -> String does Stock { match Stock.take("tea") { Ok(left) => "${left + 1}", Err(Unknown) => "none", Err(TooFew { left }) => "${left}" } }
+fn j() -> String does Stock { let taken = Stock.take("tea"); match taken { Ok(_) => "taken", Err(Unknown | TooFew { .. }) => "not enough" } }
+fn k() -> String does Stock { match Stock.take("tea") { Ok(Ok(_)) => "taken", Ok(Err(Unknown)) => "none", Ok(Err(_)) => "few", Err(Away) => "away", Err(Late) => "late" } }
+fn l() -> String does Stock, Fail[Lost] { match Stock.take("tea")? { Ok(_) => "taken", Err(Unknown) => "none", Err(TooFew { .. }) => "few" } }

@@ -97,10 +97,12 @@ pub fn looked_up_key(value: &Value) -> Option<LocalId> {
     }
 }
 
-/// Whether a value runs the code of a `handle` on its fiber, which ends before the `handle` does.
+/// Whether a value hands closures to the runtime library that it has only until the `handle` ends: the code of the
+/// `handle`, which it runs, or the rest of a clause, which it runs after that code.
 #[must_use]
-pub fn runs_handled(value: &Value) -> bool {
-    matches!(value, Value::Runtime(RuntimeFunction::FiberStart, _))
+pub fn ends_with_handle(value: &Value) -> bool {
+    use RuntimeFunction::{FiberStart, RestsAdd, RestsRun};
+    matches!(value, Value::Runtime(FiberStart | RestsRun | RestsAdd, _))
 }
 
 /// Whether a value can be left out if nobody reads it: computing it changes nothing, cannot fail, and ends.
