@@ -330,6 +330,23 @@ fn grown[T](of: fn(i64) -> T, rounds: i64) -> usize {
 fn locks_and_channels_never_share_the_room_of_an_array() {
     let main = "import std/async (Async, Channel, Lock)
 
+trait Source {
+  type Item
+  fn one(self) -> Self.Item does Async
+}
+
+type Locks = { name: String }
+
+impl Source for Locks {
+  type Item = Lock
+  fn one(self) -> Lock does Async { Lock.new() }
+}
+
+fn chosen[S: Source](source: S) -> usize does Async {
+  let all = grown(source.one(), source.one(), source.one())
+  all.push(source.one()).len() + all.len()
+}
+
 fn longer[T](all: Array[T], more: T) -> usize { all.push(more).len() }
 
 fn grown[T](first: T, second: T, third: T) -> Array[T] {
@@ -347,6 +364,7 @@ fn main() -> Unit does Console, Async {
   })
   print_line(\"${longer(locks, Lock.new())} ${longer(pairs, (4, Lock.new()))} ${open}\")
   print_line(\"${locks.push(Lock.new()).len()} ${locks.len()} ${pairs.len()}\")
+  print_line(chosen(Locks { name: \"a\" }))
 }
 ";
     let file = folder::empty("waste_locks").join("main.ast");
@@ -356,5 +374,5 @@ fn main() -> Unit does Console, Async {
         .env("ASTERION_CHECK_OBJECTS", "2")
         .output();
     let ran = commands::outcome(&ran.unwrap());
-    assert_eq!(ran.output, "4 4 7\n4 3 3\n", "{}", ran.errors);
+    assert_eq!(ran.output, "4 4 7\n4 3 3\n7\n", "{}", ran.errors);
 }
