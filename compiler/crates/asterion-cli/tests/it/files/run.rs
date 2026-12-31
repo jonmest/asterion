@@ -304,8 +304,11 @@ fn a_failed_assertion_says_which_one_it_is() {
     let program = "fn main() -> Unit {\n  let total = 1 + 2\n  assert(total == 3)\n  \
                    assert(total <= 2)\n}\n";
     let outcome = run_main("run_assertion", program);
-    let message = "panic: an assertion does not hold\n  src/main.ast:4: assert(total <= 2)\n    \
-                   left:  3\n    right: 2\n  src/main.ast:4 in main\n";
+    let message = "panic: an assertion failed\n  \
+                   src/main.ast:4: assert(total <= 2)\n    \
+                   left:  3\n    \
+                   right: 2\n  \
+                   src/main.ast:4 in main\n";
     assert_eq!(
         (outcome.errors.as_str(), outcome.code),
         (message, Some(101))
@@ -323,8 +326,11 @@ fn a_panic_ends_the_program() {
     let outcome = run_main("run_recursion", endless);
     assert_eq!(
         outcome.errors,
-        "panic: the program ran out of stack\n  src/main.ast:1 in f\n  ... the same call many more \
-         times\n  src/main.ast:3 in main\n"
+        "panic: the program ran out of stack: too many calls are inside each other, as when a \
+         function calls itself without end\n  \
+         src/main.ast:1 in f\n  \
+         ... the same call many more times\n  \
+         src/main.ast:3 in main\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
@@ -904,7 +910,9 @@ fn main() -> Unit does Async {
     let around = "  src/main.ast:10 in a function in main\n  src/main.ast:5 in main\n";
     let divided = "panic: division by zero\n  src/orders.ast:2 in a function in \
                    orders.total\n  src/orders.ast:2 in orders.total\n";
-    let full = "panic: the program ran out of stack\n  src/orders.ast:5 in orders.endless\n  \
+    let full = "panic: the program ran out of stack: too many calls are inside each other, as when \
+                a function calls itself without end\n  \
+                src/orders.ast:5 in orders.endless\n  \
                 ... the same call many more times\n";
     for (call, errors) in [
         ("orders.total([1, 2], 0)", divided),

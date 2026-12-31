@@ -50,7 +50,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `parts.join(separator)` when the result is too long for the target | `the text is too long` | No checked join; it needs parts whose total is too large for the target |
 | Interpolating `"${...}"` until the text is too long | `the text is too long` | No function; it is an operator |
 | `option.expect(message)` or `result.expect(message)` | `message`, for a `Result` with the error after it + place | For `Option`: `unwrap_or`, `unwrap_or_else`, `ok_or`, or `match`. For `Result`: `?`, `unwrap_or`, `unwrap_or_else`, `ok_or`, `ok`, or `match` |
-| `assert(condition)` or `assert(a == b)` that does not hold | `an assertion does not hold` + place (and the two values for `==`) | None: an assertion checks a bug, not input |
+| `assert(condition)` or `assert(a == b)` that does not hold | `an assertion failed` + place (and the two values for `==`) | None: an assertion checks a bug, not input |
 | `panic(message)` | `message` + place | None: a panic is for a bug |
 | `random.between(low, high)` when `low > high` | `there is no number from 5 to 1` + place | Compare them first |
 | `random.text(length, characters)` with empty `characters` | `there are no characters to pick from` + place | Ask `characters.is_empty()` first |
@@ -61,7 +61,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `lock.run` or `lock.run_now` inside of the same lock | `this task already holds the lock` | None: the task would wait for itself. A function that needs the lock says so in its comment, and does not take it |
 | A second loop through the body of an answer or of a request, or through a `Feed` of another service, after the first one has ended | `it comes only once` with what to do | None: put into an array what is needed twice. The stream of a file or of a query begins again |
 | `stream.chunks(0)`, `bytes.lines(most_bytes: 0)`, and `files.parts(path, size: 0)` | the message says what is needed at least | None: check the number |
-| Running out of array space, memory, random bytes from the system, or stack | `the array is too large`, `there is no memory left`, `the program ran out of memory`, `too many tasks run or wait at the same time...`, `cannot get random bytes...`, `the program ran out of stack` | No function can prevent these; bound the input and recursion (`[EXP-48]`). JSON reading has a depth limit of 128 (`[TYP-42]`) |
+| Running out of array space, memory, random bytes from the system, or stack | `the array is too large`, `there is no memory left`, `the program ran out of memory`, `too many tasks run or wait at the same time...`, `cannot get random bytes...`, `the program ran out of stack: ...` | No function can prevent these; bound the input and recursion (`[EXP-48]`). JSON reading has a depth limit of 128 (`[TYP-42]`) |
 | Using a `Files` handle after it ended, closing it twice, or calling `stream_answer` for a request that is answered already | the message says which use is a panic | None: these are bugs in the program's own use of a handle that it made |
 | A value from foreign code whose form does not match its type | a mismatch is a panic (`[FFI-02]`) | Read it with a type that implements `Decode`, which fails with `Fail[DecodeError]` instead |
 

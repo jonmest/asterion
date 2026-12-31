@@ -282,7 +282,7 @@ const $ = (() => {
     return `"${text.replace(/["\\]|\$\{|[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, escape)}"`;
   };
 
-  const FULL_STACK = "the program ran out of stack";
+  const FULL_STACK = "the program ran out of stack: too many calls are inside each other, as when a function calls itself without end";
 
   // The message of a panic that an error stands for, or `undefined` if it is not from the program.
   // A `RangeError` is a full stack, a text that is too long, or an array that is too large.

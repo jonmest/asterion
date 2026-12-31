@@ -326,8 +326,11 @@ fn async_main_reports_value_panic_and_stack_overflow() {
             "import std/async (Async)\nimport std/time (Duration)\n\n\
              fn deep(n: i32) -> i32 does Async { if n == 0 { Async.sleep(Duration.millis(2)) }; 1 + deep(n + 1) }\n\n\
              fn main() -> Unit does Async { let _ = deep(0) }\n",
-            "panic: the program ran out of stack\n  src/main.ast:4 in deep\n  ... the same call \
-             many more times\n  src/main.ast:6 in main\n",
+            "panic: the program ran out of stack: too many calls are inside each other, as when a \
+             function calls itself without end\n  \
+             src/main.ast:4 in deep\n  \
+             ... the same call many more times\n  \
+             src/main.ast:6 in main\n",
         ),
     ];
     for (name, source, expected) in cases {

@@ -45,8 +45,11 @@ fn a_failing_test_fails_the_command() {
     let outcome = test(&file);
     assert_eq!(
         outcome.results,
-        "failed a: a: an assertion does not hold\n  a.ast:1: assert(false)\n  a.ast:1 in \
-         test \"a\"\nok a: b\n1 of 2 tests passed\n"
+        "failed a: a: an assertion failed\n  \
+         a.ast:1: assert(false)\n  \
+         a.ast:1 in test \"a\"\n\
+         ok a: b\n\
+         1 of 2 tests passed\n"
     );
     assert_eq!(outcome.code, Some(1));
 }
@@ -169,9 +172,13 @@ fn results_have_colors_only_when_asked_for() {
             String::from_utf8(command.output().unwrap().stdout).unwrap()
         };
         assert!(!results("auto").contains('\u{1b}'), "a pipe has no colors");
-        let expected = "\u{1b}[1;31mfailed\u{1b}[0m a: a: an assertion does not hold\n  a.ast:1: \
-                        assert(1 == 2)\n\u{1b}[38;5;33m    left:  1\u{1b}[0m\n\u{1b}[38;5;166m    \
-                        right: 2\u{1b}[0m\n  a.ast:1 in test \"a\"\n\u{1b}[38;5;33mok\u{1b}[0m a: b\n1 of 2 tests passed\n";
+        let expected = "\u{1b}[1;31mfailed\u{1b}[0m a: a: an assertion failed\n  \
+                        a.ast:1: assert(1 == 2)\n\
+                        \u{1b}[38;5;33m    left:  1\u{1b}[0m\n\
+                        \u{1b}[38;5;166m    right: 2\u{1b}[0m\n  \
+                        a.ast:1 in test \"a\"\n\
+                        \u{1b}[38;5;33mok\u{1b}[0m a: b\n\
+                        1 of 2 tests passed\n";
         assert_eq!(results("always"), expected, "{target}");
     }
 }
@@ -182,8 +189,12 @@ fn endless_recursion_is_a_panic() {
     let source = "fn f(x: i32) -> i32 { 1 + f(x) }\n\ntest \"a\" { let _ = f(1) }\n";
     fs::write(&file, source).unwrap();
     let outcome = test(&file);
-    let message = "failed a: a: the program ran out of stack\n  a.ast:1 in a.f\n  ... the same call \
-                   many more times\n  a.ast:3 in test \"a\"\n0 of 1 tests passed\n";
+    let message = "failed a: a: the program ran out of stack: too many calls are inside each \
+                   other, as when a function calls itself without end\n  \
+                   a.ast:1 in a.f\n  \
+                   ... the same call many more times\n  \
+                   a.ast:3 in test \"a\"\n\
+                   0 of 1 tests passed\n";
     assert_eq!(program::without_times(&outcome.results), message);
 }
 

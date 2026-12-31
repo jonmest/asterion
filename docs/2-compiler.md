@@ -405,7 +405,7 @@ A program can see these differences between the targets, which [decision 0029](.
 - **What a task does now** (`[PRG-55]`, `[PRG-56]`). A signal asks each thread, and the same table says where it was. In the runtime library the frame pointer is not reliable, because the libraries of Rust and C use its register for something else. So the program calls each runtime function through a short piece of code that notes the call for the thread (`entries.rs` of `asterion-runtime-objects`), and the list starts there (`interrupted.rs` of `asterion-runtime-fibers`).
 - **More names for profiles** (`[PRG-56]`, `[PRG-57]`). If the program reaches `processor` or `memory` of `Inspect`, the lowering gives each new object a place named `new` and its type (`Sites::making`), and the table also names the functions of the standard library. Any other program has neither.
 - **The message of a panic in a task.** The other tasks run their `defer` code before the program ends, for at most 5 seconds (`[EFF-35]`). A native program writes the message of the panic before that, and JavaScript after it.
-- **Running out of stack.** Both targets stop with the panic `the program ran out of stack` (`[EXP-48]`); only the amount of memory used to reach it differs.
+- **Running out of stack.** Both targets stop with the panic `the program ran out of stack: ...` (`[EXP-48]`); only the amount of memory used to reach it differs.
 
 **The public test suites.** `tests/suites/` has what others collected for the formats and protocols of the library, such as `yaml-test-suite` and Project Wycheproof, and `tests/suites/README.md` says how they run. The ratchet `failing cases of public test suites` counts what is wrong today, and only goes down.
 

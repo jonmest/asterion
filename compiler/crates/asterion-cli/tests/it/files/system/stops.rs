@@ -121,8 +121,11 @@ fn stack_overflow_skips_ordinary_defer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: the program ran out of stack\n  src/main.ast:5 in deep_defer\n  ... the same call \
-         many more times\n  src/main.ast:10 in main\n"
+        "panic: the program ran out of stack: too many calls are inside each other, as when a \
+         function calls itself without end\n  \
+         src/main.ast:5 in deep_defer\n  \
+         ... the same call many more times\n  \
+         src/main.ast:10 in main\n"
     );
 }
 
@@ -134,8 +137,11 @@ fn stack_overflow_skips_waiting_defer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: the program ran out of stack\n  src/main.ast:11 in deep_defer\n  ... the same call \
-         many more times\n  src/main.ast:19 in main\n"
+        "panic: the program ran out of stack: too many calls are inside each other, as when a \
+         function calls itself without end\n  \
+         src/main.ast:11 in deep_defer\n  \
+         ... the same call many more times\n  \
+         src/main.ast:19 in main\n"
     );
 }
 

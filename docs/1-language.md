@@ -813,7 +813,7 @@ A failure shows the values and how to run only this case. `random_cases` looks f
 ```text
 failed main: reversing changes nothing: a case of `random_cases` fails with these values:
     [1, 0]
-  an assertion does not hold
+  an assertion failed
   main.ast:6: assert(items.reverse() == items)
     left:  [0, 1]
     right: [1, 0]

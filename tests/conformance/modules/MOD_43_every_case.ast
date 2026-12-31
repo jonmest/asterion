@@ -98,7 +98,7 @@ test "a failure shows the values, the message of the assertion, and how to run o
     "case 6 of `every_case` fails with these values:",
     "    Editor",
     "    Delete",
-    "  an assertion does not hold",
+    "  an assertion failed",
   ])
 
   assert(lines[4].ends_with("assert(allowed(role, method) == (role != Guest))"))

@@ -284,7 +284,7 @@ fn gdb_debugs_a_test() {
     assert_in_order(
         &printed,
         &[
-            "The program panicked: an assertion does not hold\n",
+            "The program panicked: an assertion failed\n",
             "in test \"an order without lines costs nothing\" ()",
             "sum = 0.0\norder = Order { id: 1, lines: [], state: Open }\n",
             "0 of 1 tests passed\n",

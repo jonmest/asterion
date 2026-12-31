@@ -38,8 +38,11 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
     let output = "main is done\nfirst undefined\nsecond undefined\nthird undefined\nfourth \
                   undefined\n";
     assert_eq!(outcome.output, output);
-    let errors = "panic: an assertion does not hold\n  src/main.ast:8: assert(number < 2)\n    left:  \
-                  2\n    right: 2\n  src/main.ast:8 in check\n";
+    let errors = "panic: an assertion failed\n  \
+                  src/main.ast:8: assert(number < 2)\n    \
+                  left:  2\n    \
+                  right: 2\n  \
+                  src/main.ast:8 in check\n";
     assert_eq!(outcome.errors, errors);
     assert_eq!(outcome.code, Some(101));
 }
@@ -132,8 +135,11 @@ fn nothing_runs_after_the_stack_ran_out() {
     assert_eq!(outcome.output, "ran undefined\n");
     assert_eq!(
         outcome.errors,
-        "panic: the program ran out of stack\n  src/main.ast:7 in deep\n  ... the same call many more \
-         times\n  src/main.ast:11 in main\n"
+        "panic: the program ran out of stack: too many calls are inside each other, as when a \
+         function calls itself without end\n  \
+         src/main.ast:7 in deep\n  \
+         ... the same call many more times\n  \
+         src/main.ast:11 in main\n"
     );
     assert_eq!(outcome.code, Some(101));
 }

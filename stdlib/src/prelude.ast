@@ -145,14 +145,14 @@ fn todo_at(place: local String) -> Never {
 /// written, and for a comparison of values with `Debug`, what the values are.
 pub fn assert(condition: Bool) -> Unit {
   if !condition {
-    panic("an assertion does not hold")
+    panic("an assertion failed")
   }
 }
 
 /// Stops the program because the assertion at `place` does not hold: the path of its file, its
 /// line, and its code.
 fn assertion_failed(place: local String) -> Never {
-  stop("an assertion does not hold\n  ${place}")
+  stop("an assertion failed\n  ${place}")
 }
 
 /// The same for a comparison, with the two values that it compared. If one of them is long, both
@@ -164,7 +164,7 @@ fn comparison_failed[T: Debug](place: local String, left: T, right: T) -> Never 
   } else {
     "    left:  ${left}\n    right: ${right}"
   }
-  stop("an assertion does not hold\n  ${place}\n${values}")
+  stop("an assertion failed\n  ${place}\n${values}")
 }
 
 /// The same in a test, where the message shows the lines in which two long values differ. A
@@ -173,7 +173,7 @@ fn comparison_in_test_failed[T: Debug](place: local String, left: T, right: T) -
   let (left_text, right_text) = (left.debug(), right.debug())
   if is_long(left_text) || is_long(right_text) {
     if let Some(lines) = differences(left_text, right_text) {
-      stop("an assertion does not hold\n  ${place}\n    left (-) and right (+):\n${lines}")
+      stop("an assertion failed\n  ${place}\n    left (-) and right (+):\n${lines}")
     }
   }
   comparison_failed(place, left, right)
@@ -183,7 +183,7 @@ fn comparison_in_test_failed[T: Debug](place: local String, left: T, right: T) -
 fn question_failed[T: Debug](place: local String, code: local String, value: T) -> Never {
   let text = value.debug()
   let text = if is_long(text) { "\n      ${indented(text)}" } else { " ${text}" }
-  stop("an assertion does not hold\n  ${place}\n    ${code}:${text}")
+  stop("an assertion failed\n  ${place}\n    ${code}:${text}")
 }
 
 /// Whether a value in the message of an assertion goes on lines of its own.
