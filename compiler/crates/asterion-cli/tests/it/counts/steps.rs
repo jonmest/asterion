@@ -58,6 +58,11 @@ fn a_step_on_a_field_makes_no_new_record() {
     assert_step("update", maps, update, 0, 0);
     let groups = "maps.groups = maps.groups.update(n % 2, fn(old) old.unwrap_or([]).push(n))";
     assert_step("groups", maps, groups, 0, ELEMENT);
+    // What the function of `update` adds comes from another record.
+    let start = format!("{maps}\n  let given = array.repeat(row(), 3)");
+    let beside = "let other = given[n % 3]; maps.groups = \
+                  maps.groups.update(n % 2, fn(old) old.unwrap_or([]).push(other.count))";
+    assert_step("beside", &start, beside, 0, ELEMENT);
 }
 
 // [EXP-07]
