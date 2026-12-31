@@ -112,7 +112,7 @@ const GIVE_OBJECTS: &[F] = &[
     F::ArrayConcatOwned,
     F::ArrayWithOwned,
     F::ArrayReverse,
-    F::ArraySlice,
+    F::ArraySliceOwned,
     F::ArrayTakeOwned,
     F::ArrayInsertOwned,
     F::ArrayRemoveOwned,

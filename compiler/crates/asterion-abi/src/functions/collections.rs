@@ -24,10 +24,11 @@ macro_rules! with_collection_functions {
             fn ast_array_with_owned(array, position, item) -> Word = ArrayWithOwned;
             /// A copy of an array with its elements in the opposite order.
             fn ast_array_reverse(array) -> Word = ArrayReverse;
-            /// The elements from `from` up to, but not including, `to`, as a new array.
-            fn ast_array_slice(array, from, to) -> Word = ArraySlice;
-            /// The first `count` elements, or all if there are fewer. Takes the array, as `ast_array_push_owned`.
-            fn ast_array_take_owned(array, count) -> Word = ArrayTakeOwned;
+            /// The elements from `from` up to, but not including, `to`. `objects` is as for `ast_array_push_owned`, which
+            /// takes the array as well. The result can share its elements with it (decision 0121).
+            fn ast_array_slice_owned(array, from, to, objects) -> Word = ArraySliceOwned;
+            /// The first `count` elements, or all if there are fewer, as `ast_array_slice_owned`.
+            fn ast_array_take_owned(array, count, objects) -> Word = ArrayTakeOwned;
             /// An array with an element before the one at a position, which is at most the length (TYP-90).
             /// `objects` is 1 if elements are objects. Takes the array, as `ast_array_push_owned`.
             fn ast_array_insert_owned(array, position, item, objects) -> Word = ArrayInsertOwned;

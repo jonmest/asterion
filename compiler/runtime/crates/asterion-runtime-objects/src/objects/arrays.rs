@@ -28,6 +28,9 @@ pub(super) const TAKEN: u64 = 1 << 19;
 /// In the word behind the places of a grown whole, one part. The places that were taken are in the bits below. There
 /// are never as many parts as bits above, because each one is an object.
 pub(super) const ONE_PART: u64 = 1 << 32;
+/// In the same word: the last part is gone, and what is in the places is being let go of. There are never as many places
+/// as this bit says ([`MOST_ELEMENTS`]).
+pub(super) const EMPTYING: u64 = 1 << 31;
 
 /// Where a part has the address of the whole.
 pub(super) const WHOLE: i32 = OWN_ELEMENTS;
@@ -330,7 +333,7 @@ fn used(whole: u64) -> u64 {
     let taken = if shape(whole) & TAKEN == 0 {
         0
     } else {
-        memory::atomic_word(taken_place(whole), 0).load(Ordering::Acquire) % ONE_PART
+        memory::atomic_word(taken_place(whole), 0).load(Ordering::Acquire) % EMPTYING
     };
     length(whole) + taken
 }

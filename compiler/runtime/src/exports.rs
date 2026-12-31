@@ -17,7 +17,7 @@ mod text;
 pub(crate) use arrays::{
     ast_array_concat_owned, ast_array_from_list, ast_array_insert_owned, ast_array_new,
     ast_array_places, ast_array_push_owned, ast_array_remove_owned, ast_array_reverse,
-    ast_array_slice, ast_array_sort_by, ast_array_take_owned, ast_array_with_owned,
+    ast_array_slice_owned, ast_array_sort_by, ast_array_take_owned, ast_array_with_owned,
     ast_empty_place, ast_hash_both, ast_hash_double, ast_hash_text, ast_hash_word, ast_map_collect,
     ast_map_entries, ast_map_find, ast_map_hold, ast_map_key, ast_map_leaf, ast_map_like,
     ast_map_next_leaf, ast_map_picked, ast_map_put_owned, ast_map_revalued, ast_map_take,

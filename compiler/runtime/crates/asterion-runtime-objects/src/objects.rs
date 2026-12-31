@@ -18,6 +18,6 @@ pub use base::{
     try_allocate,
 };
 pub use natives::native;
-pub use parts::{Behind, can_close};
+pub use parts::{Behind, MAY_CLOSE, can_close, less_of, some_of};
 
 pub use crate::checks::{alive, bytes_made, sample};

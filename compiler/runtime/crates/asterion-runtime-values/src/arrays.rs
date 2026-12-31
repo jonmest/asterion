@@ -8,7 +8,7 @@ mod shift;
 mod sort;
 
 pub use base::{
-    concat, concat_owned, element, length, new, push, push_owned, reverse, slice, take, take_owned,
+    concat, concat_owned, element, length, new, push, push_owned, reverse, slice_owned, take_owned,
     with, with_owned,
 };
 pub(crate) use base::{copy, kind, of_numbers, share_added, taking, words};
