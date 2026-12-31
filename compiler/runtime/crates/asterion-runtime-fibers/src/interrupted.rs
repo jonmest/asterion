@@ -211,7 +211,7 @@ mod tests {
     // [PRG-55]
     #[test]
     fn a_call_is_found_from_code_without_a_frame_pointer() {
-        let entry = entry!(finds_its_call, (caller), u64);
+        let entry = entry!(finds_its_call, (caller), u64, false);
         assert_eq!(program(entry), 1);
     }
 

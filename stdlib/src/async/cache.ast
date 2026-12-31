@@ -64,7 +64,7 @@ type Found[V, X] =
 /// A cache for at most `most` values, each for as long as `lives` after it was made. When it is
 /// full, one that nobody used for a long time goes. Panics if `most` is zero.
 pub fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async {
-  if most == 0 { panic("a cache needs room for at least one value") }
+  if most == 0 { panic("`most` of a cache has to be at least 1") }
   let state = State { kept: Recent.new(), made: Map.new(), next: 0 }
   Cache { most, lives, state: Cell { value: state } }
 }

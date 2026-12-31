@@ -39,6 +39,20 @@ pub(crate) fn of_numbers(numbers: impl ExactSizeIterator<Item = u64>) -> u64 {
     array.done()
 }
 
+/// The same of the bytes of several parts, one after the other.
+pub(crate) fn of_bytes<Part: AsRef<[u8]>>(parts: &[Part]) -> u64 {
+    let length: usize = parts.iter().map(|part| part.as_ref().len()).sum();
+    let mut array = Own::new(u64::try_from(length).unwrap_or(u64::MAX), Kind::Numbers);
+    let mut places = array.words().iter_mut();
+    for part in parts {
+        let part = part.as_ref();
+        for (word, byte) in places.by_ref().take(part.len()).zip(part) {
+            *word = u64::from(*byte);
+        }
+    }
+    array.done()
+}
+
 /// The most elements that an array gets room for before they are there: 128 MiB. A loop that would add more can still
 /// end early.
 const MOST_ROOM: u64 = 1 << 24;

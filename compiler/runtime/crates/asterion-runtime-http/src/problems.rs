@@ -96,7 +96,7 @@ impl HttpProblem {
 
     /// The problem of a client that went away while its request was answered.
     pub(super) fn client_gone() -> HttpProblem {
-        HttpProblem::ConnectionLost("the client went away".to_owned())
+        HttpProblem::ConnectionLost("the client closed the connection".to_owned())
     }
 }
 
@@ -113,7 +113,9 @@ pub(super) fn of_listening(error: &io::Error) -> HttpProblem {
 /// The problem of a connection that could not be made.
 pub(super) fn of_connecting(error: &io::Error) -> HttpProblem {
     let reason = match error.raw_os_error() {
-        Some(libc::ECONNREFUSED) => "nobody listens there".to_owned(),
+        Some(libc::ECONNREFUSED) => {
+            "nothing is listening there, so the connection was refused".to_owned()
+        }
         Some(libc::ETIMEDOUT) => "it does not answer".to_owned(),
         _ => error.to_string(),
     };

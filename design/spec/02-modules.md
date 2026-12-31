@@ -131,7 +131,7 @@ import std/encoding (Decode, Encode)
   - `asterion test --only <text>` runs only the tests with this text in `<module>: <name>`, so `--only "cart: "` runs those of one module. `asterion test src/cart.ast` runs the tests of this file (`[PKG-32]`). If there is no such test, also in no other package of the workspace, the message says so, and the exit code is 1, because a mistyped text would otherwise look like tests that pass.
 - **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. All effects other than `Fail` and `Test` (`[MOD-30]`) SHALL be handled inside the test. If the library has a handler for tests, such as `files.in_memory` for `Files` (`[PRG-13]`), the message about an effect that is not handled names it.
   - **After a `Fail`,** the message is `it failed with` and the `Debug` text of the failure, or its `Display` text if the type has no `Debug`, and then the calls that led to the `raise` (`[MODE-42]`). If the type has neither, the message names the type.
-  - **`assert(condition)`,** in the prelude, panics when the condition is false. The message of that panic says that an assertion does not hold, and on the next line gives the path of the file in its package, the line of the call, and the call as it is written.
+  - **`assert(condition)`,** in the prelude, panics when the condition is false. The message of that panic says that an assertion failed, and on the next line gives the path of the file in its package, the line of the call, and the call as it is written.
   - **After a comparison,** the message ends with the two values: if the condition is one with `==`, `!=`, `<`, `<=`, `>`, or `>=` and the type of its operands implements `Debug`, it ends with the `Debug` text of the two operands, `left` and `right`, each on its own line.
   - **Several conditions:** If the condition joins others with `&&`, each of them is checked on its own in their order, and the message has a line `is false:` with the first one that is false, and what this rule says about it alone.
   - **After a question:** In the code of a test and of a test file (`[MOD-03]`), a condition that asks a value something, such as `page.shows("tea")` or `!found.is_empty()`, ends the message with that value: its code, or `the value` if that is longer than 40 bytes, and its `Debug` text, if its type implements `Debug`. For the page of `std/web/page/visit`, that is its text.
@@ -195,7 +195,7 @@ import std/encoding (Decode, Encode)
     ```text
     failed main: reversing changes nothing: a case of `random_cases` fails with these values:
         [1, 0]
-      an assertion does not hold
+      an assertion failed
       main.ast:6: assert(items.reverse() == items)
         left:  [0, 1]
         right: [1, 0]

@@ -83,8 +83,8 @@ fn a_certificate_is_checked_against_the_file_of_the_address() {
     assert_eq!(opened(&server, "127.0.0.1", &own), Ok(()));
     let other = format!("sslrootcert={}", file("client.pem"));
     let unknown = reason(opened(&server, "localhost", &other));
-    let expected = "the certificate of the server is signed by `Asterion test authority`, whom \
-                    this system does not know: `sslrootcert=<file>` in the address names a file";
+    let expected = "the certificate of the server is signed by `Asterion test authority`, which \
+                    this machine does not trust: write `sslrootcert=<file>` in the address";
     assert!(unknown.contains(expected), "{unknown}");
     let named = reason(opened(&server, "127.0.0.2", &root));
     assert!(named.contains("127.0.0.2"), "{named}");
@@ -102,7 +102,7 @@ fn a_password_goes_only_to_a_server_that_was_checked() {
         assert_eq!(opened(&server, "localhost", &checked), Ok(()));
         let refused = reason(opened(&server, "localhost", "sslmode=no-verify"));
         assert!(
-            refused.contains("the server wants the password itself"),
+            refused.contains("the server asks for the password as plain text"),
             "{refused}"
         );
     }
@@ -118,7 +118,10 @@ fn a_login_that_has_to_be_bound_is_nothing_less() {
     let bound = format!("sslrootcert={root}&channel_binding=require");
     for asks in [&[0; 4][..], &[0, 0, 0, 3], b"\0\0\0\x0aSCRAM-SHA-256\0\0"] {
         let refused = reason(opened(&wants(asks), "localhost", &bound));
-        assert!(refused.contains("does not bind the login"), "{refused}");
+        assert!(
+            refused.contains("does not support channel binding"),
+            "{refused}"
+        );
     }
     // A server that does not prove that it knows the password is not the right one.
     let server = wants(b"\0\0\0\x0aSCRAM-SHA-256\0\0");

@@ -108,9 +108,8 @@ fn the_newest_compatible_version_is_chosen_once() {
     let said = update(&world, &[]);
     assert_eq!(
         said,
-        "json: 2.10.1 -> 2.12.0\n\
-         json: 3.0.0 is newer than 2.12.0, and not compatible with it: `asterion update json@3` \
-         moves to it\n"
+        "json: 2.10.1 -> 2.12.0\njson: 3.0.0 is newer than 2.12.0, but not compatible with it: run \
+         `asterion update json@3` to use it\n"
     );
     assert_eq!(world.run(), "2120\n");
 }
@@ -126,8 +125,8 @@ fn a_build_never_changes_the_version_in_the_lock_file() {
     ask_for(&world, "1.5");
     assert_eq!(
         world.problem(),
-        "shop/asterion.toml: `json` is needed in the version 1.5, but `asterion.lock` has 1.4.0. \
-         To choose again, run `asterion update json`\n"
+        "shop/asterion.toml: this file asks for the version 1.5 of `json`, but `asterion.lock` has \
+         1.4.0. Run `asterion update json` to choose again\n"
     );
     assert_eq!(update(&world, &["json"]), "json: 1.4.0 -> 1.5.0\n");
     assert_eq!(world.run(), "15\n");
@@ -138,7 +137,7 @@ fn a_build_never_changes_the_version_in_the_lock_file() {
     assert!(!world.lock().contains("tag = "));
     ask_for(&world, "1.5");
     let problem = world.problem();
-    assert!(problem.contains("not chosen by this version"), "{problem}");
+    assert!(problem.contains("without a version"), "{problem}");
 }
 
 // [PKG-15]
@@ -209,8 +208,8 @@ fn versions_that_are_not_compatible_are_an_error_that_shows_who_needs_what() {
     user_of_json(&world, "invoices", "1.8");
     user_of_json(&world, "reports", "2.3");
     use_invoices_and_reports(&world);
-    let start = "a program has one version of each package, and no version of `json` is enough \
-                 for all that need it:\n  shop -> invoices needs 1.8\n";
+    let start = "a program can have only one version of `json`, and these packages need different \
+                 ones:\n  shop -> invoices needs 1.8\n";
     assert_eq!(
         world.problem(),
         format!("{start}  shop -> reports needs 2.3\n")
@@ -262,8 +261,8 @@ fn an_update_can_go_to_a_version_that_is_not_compatible() {
     release(&world, "0.5.1", 51);
     assert_eq!(
         update(&world, &["json"]),
-        "json: 0.5.1 is newer than 0.4.2, and not compatible with it: `asterion update json@0.5` \
-         moves to it\n"
+        "json: 0.5.1 is newer than 0.4.2, but not compatible with it: run `asterion update \
+         json@0.5` to use it\n"
     );
     let manifest = world.folder.join("shop/asterion.toml");
     let before = fs::read_to_string(&manifest).unwrap();
@@ -283,7 +282,7 @@ fn an_update_can_go_to_a_version_that_is_not_compatible() {
         refused(&world, &["xml"]),
         "the program has no package `xml` from Git. A folder is written with `/`, such as `./xml`\n"
     );
-    assert!(refused(&world, &["xml@2"]).starts_with("no `asterion.toml` here asks for a version"));
+    assert!(refused(&world, &["xml@2"]).starts_with("no `asterion.toml` here lists `xml`"));
 }
 
 // [PKG-17]
@@ -347,7 +346,7 @@ fn an_update_of_one_package_moves_only_what_it_needs() {
     fs::write(world.folder.join("shop/asterion.toml"), manifest).unwrap();
     assert_eq!(world.run(), "1\n");
     release_in_folder(&world, "text", "1.2.0", None);
-    let nothing = "nothing newer of `json` fits what `asterion.toml` asks for\n";
+    let nothing = "there is no newer version of `json` that `asterion.toml` allows\n";
     assert_eq!(update(&world, &["json"]), nothing);
     assert_eq!(
         locked_versions(&world),
@@ -374,7 +373,7 @@ fn a_git_tag_has_to_name_the_version_of_its_package() {
     assert_eq!(
         world.problem(),
         "shop/asterion.toml: there is no version of `json` for 1: the repository has no Git tag \
-         for one, such as `v1.4.0`\n"
+         for a version, such as `v1.4.0`\n"
     );
     tag(&world, "v1.4.0", &[]);
     let problem = world.problem();

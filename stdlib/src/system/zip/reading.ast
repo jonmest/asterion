@@ -122,7 +122,7 @@ fn checked[E](place: Place, bytes: Packed[E]) -> Stream[Array[u8], (Fail[ZipErro
 
       { size, crc, .. } => {
         if size != place.entry.size {
-          Fail.raise(ZipError.Damaged { name, reason: "it has fewer bytes than the list says" })
+          Fail.raise(ZipError.Damaged { name, reason: "it is shorter than the list of files says" })
         }
         if crc != place.crc {
           Fail.raise(ZipError.Damaged { name, reason: "its bytes were changed" })
@@ -134,7 +134,7 @@ fn checked[E](place: Place, bytes: Packed[E]) -> Stream[Array[u8], (Fail[ZipErro
       let Some(part) = part else { return { ..reading, is_last: true } }
       let size = reading.size + part.len().to_u64()
       if size > place.entry.size {
-        Fail.raise(ZipError.Damaged { name, reason: "it has more bytes than the list says" })
+        Fail.raise(ZipError.Damaged { name, reason: "it is longer than the list of files says" })
       }
       let crc = compress.crc32(part, before: reading.crc)
       Reading { part: Some(part), size, crc, is_last: false }
@@ -176,7 +176,10 @@ fn bytes_of[E](
         .map(fn(one) one.1)
         .unwrap_or("${method}")
 
-      Fail.raise(ZipError.Unsupported { name, reason: "the form ${form} is not known" })
+      Fail.raise(ZipError.Unsupported {
+        name,
+        reason: "the kind of compression ${form} is not supported",
+      })
     }
   }
 }
@@ -191,7 +194,11 @@ fn as_they_are[E](bytes: Stream[Array[u8], (Fail[ZipError], E)]) -> Packed[E] {
 fn start_of[E](archive: ZipArchive[E], place: Place) -> u64 does Fail[ZipError], E {
   let name = place.entry.name
   let size = 30 + place.written.len()
-  let lost = ZipError.Damaged { name, reason: "it is not where the list says" }
+
+  let lost = ZipError.Damaged {
+    name,
+    reason: "it is not at the position that the list of files says",
+  }
 
   if place.start > archive.size || archive.size - place.start < size.to_u64() {
     Fail.raise(lost)
@@ -201,7 +208,7 @@ fn start_of[E](archive: ZipArchive[E], place: Place) -> u64 does Fail[ZipError],
   if number(head, 0, 4) != 67324752 { Fail.raise(lost) }
 
   if number(head, 26, 2) != place.written.len().to_u64() || head.skip(30) != place.written {
-    Fail.raise(ZipError.Damaged { name, reason: "it has another name than in the list" })
+    Fail.raise(ZipError.Damaged { name, reason: "its name is not the one in the list of files" })
   }
 
   let start = place.start + size.to_u64() + number(head, 28, 2)
@@ -226,7 +233,7 @@ fn packed_parts[E](
     if part.len().to_u64() != count {
       Fail.raise(ZipError.Damaged {
         name: place.entry.name,
-        reason: "its bytes are not there any more",
+        reason: "its bytes are missing",
       })
     }
     Some((part, at + count))
@@ -300,5 +307,5 @@ pub fn extract[E](
 }
 
 fn leads_out(name: String) -> ZipError {
-  ZipError.Unsupported { name, reason: "it is a link out of the folder" }
+  ZipError.Unsupported { name, reason: "it is a link to something outside of the folder" }
 }

@@ -492,6 +492,7 @@ programs/PRG_235_messages_as_json.ast
 programs/PRG_236_known_messages.ast
 programs/PRG_240_the_size_of_an_answer.ast
 types/TYP_23_order_of_booleans.ast
+types/TYP_25_sorting_and_finding_by_a_derived_order.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast
 types/TYP_44_modulo.ast

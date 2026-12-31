@@ -47,13 +47,13 @@ test "every whole number is exact, and one that does not fit is refused" {
   assert(back("18446744073709551615") == Ok(18_446_744_073_709_551_615u64))
 
   let above: Result[u64, String] = back("1e300")
-  assert(above == Err("line 1, column 1: the number does not fit `u64`"))
+  assert(above == Err("line 1, column 1: the number is too large or too small for `u64`"))
 
   let part: Result[i64, String] = back("1.5")
   assert(part == Err("line 1, column 1: expected a whole number, found one with a fraction"))
 
   let negative: Result[u64, String] = back("-1")
-  assert(negative == Err("line 1, column 1: the number does not fit `u64`"))
+  assert(negative == Err("line 1, column 1: the number is too large or too small for `u64`"))
 
   let truth: Result[i64, String] = back("true")
   assert(truth == Err("line 1, column 1: expected a whole number, found true or false"))

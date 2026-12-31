@@ -8,7 +8,7 @@ of it. It uses `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-val
 ## What is in it
 
 - **`operations.rs`.** The operations that the effects `Postgres` and `Sqlite` have in common, and the
-  databases and transactions that are open, by their numbers. A client implements `Database`.
+  objects of the program that have a database, a transaction, or rows. A client implements `Database`.
   `open_rows`, `copy_rows`, and `migrate` have no operation of the language yet, and a client that
   does not implement them refuses them.
 - **`sessions.rs`.** Transactions on a `Line`, which is a connection in use. One that is dropped

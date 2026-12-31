@@ -50,7 +50,7 @@ test "TOML says what it cannot write, and where" {
   let failed = toml.encode(Map.from_array([("counts", list)]))
   let error = failed.err().expect("TOML has no null")
   assert(error.path == ["counts", "1"] && "${error}".starts_with("counts[1]: "))
-  assert(problem(Value.List([])).contains("an object"))
+  assert(problem(Value.List([])).contains("a record or a map"))
   assert(problem(Value.Null) != "" && problem(Value.Object([])) == "")
 }
 

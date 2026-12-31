@@ -14,7 +14,7 @@ pub(pkg) fn check_topic(name: String) -> Unit does Fail[KafkaError] {
   if !is_name || ["", ".", ".."].contains(name) {
     Fail.raise(Rejected {
       code: "TOPIC_EXCEPTION",
-      message: "${name.take(80).debug()} cannot be the name of a topic, which has 1 to 249 letters of English, digits, `.`, `_`, and `-`",
+      message: "${name.take(80).debug()} cannot be the name of a topic: use 1 to 249 letters of English, digits, `.`, `_`, and `-`",
     })
   }
 }

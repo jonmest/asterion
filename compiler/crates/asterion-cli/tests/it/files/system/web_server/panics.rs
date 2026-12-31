@@ -470,7 +470,10 @@ fn a_request_that_runs_out_of_stack_ends_the_program() {
     let (code, errors) = running.ended();
     assert_eq!(code, Some(101));
     assert!(
-        errors.starts_with("panic: the program ran out of stack\n"),
+        errors.starts_with(
+            "panic: the program ran out of stack: too many calls are inside each \
+                            other, as when a function calls itself without end\n"
+        ),
         "{errors}"
     );
     assert!(!errors.contains("never written"), "{errors}");

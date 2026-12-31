@@ -73,7 +73,9 @@ impl Lock {
     ) -> Acquired {
         let mut inner = self.inner();
         if !inner.holders.is_empty() && has_place(&inner.holders, running, holder) {
-            return Acquired::Panics("this task already holds the lock");
+            return Acquired::Panics(
+                "this task already has this lock, so it would wait for itself forever",
+            );
         }
         if let Some(running) = running
             && let Some(stop) = running.cell.stop_if_cancelled()
@@ -241,7 +243,10 @@ mod tests {
         let lock = Lock::new(1);
         let [first, second, third, late] = [(); 4].map(|()| task());
         assert_eq!(asks(&lock, &first), "has it");
-        assert_eq!(asks(&lock, &first), "this task already holds the lock");
+        assert_eq!(
+            asks(&lock, &first),
+            "this task already has this lock, so it would wait for itself forever"
+        );
         assert_eq!(asks(&lock, &second), "waits");
         assert_eq!(asks(&lock, &third), "waits");
         assert_eq!(lock.release(first.task).len(), 1);

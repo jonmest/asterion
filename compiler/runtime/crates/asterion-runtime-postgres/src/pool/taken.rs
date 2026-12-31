@@ -328,9 +328,10 @@ fn check(connection: &mut Connection, place: Place) -> Result<(), Problem> {
     }
     connection.after = After::Spent;
     let message = if is_open {
-        "the statement began a transaction and did not end it, so it was taken back"
+        "the statement began a transaction and did not end it, so its changes were taken back: use \
+         `database.transaction`"
     } else {
-        "the statement ended the transaction around it"
+        "the statement ended the transaction around it: leave out `commit` and `rollback`"
     };
     Err(Problem::Rejected {
         code: "25000".to_owned(),

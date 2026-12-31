@@ -70,16 +70,16 @@ pub(pkg) fn described(
 ) -> Metric {
   for name in [name].concat(labels) {
     if !is_name(name) {
-      panic("`${name}` cannot name a metric or a label: that takes letters of English, digits, and `_`")
+      panic("`${name}` cannot be the name of a metric or a label: use letters of English, digits, and `_`")
     }
   }
 
   if kind == Counting && !name.ends_with("_total") {
-    panic("`${name}` is a counter, so its name ends with `_total`")
+    panic("`${name}` is a counter, so its name has to end with `_total`")
   }
 
   if kind != Counting && taken.any(fn(end) name.ends_with(end)) {
-    panic("`${name}` is no counter, so its name cannot end like this: Prometheus takes it for a part of another metric")
+    panic("`${name}` is not a counter, so its name cannot end like this: Prometheus would read it as a part of another metric")
   }
 
   let mut known = Set.new()
@@ -118,6 +118,6 @@ pub(pkg) fn changed(
 
 pub(pkg) fn check_count(metric: local Metric, labels: local Array[String]) -> Unit {
   if labels.len() != metric.labels.len() {
-    panic("`${metric.name}` has ${metric.labels.len()} labels and was given ${labels.len()} values")
+    panic("`${metric.name}` has ${metric.labels.len()} labels, but got ${labels.len()} values")
   }
 }

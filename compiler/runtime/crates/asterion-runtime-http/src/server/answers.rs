@@ -1,8 +1,8 @@
 //! The answers of a server: whole, or a status and headers whose body follows in parts.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use asterion_runtime_io::handles::{self, Handle, HasHandle};
 use asterion_runtime_io::{reactor, results};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
@@ -17,9 +17,10 @@ use super::ending::finishing;
 use super::ending::gone::Gone;
 use crate::io::upgraded;
 use crate::outgoing::Outgoing;
-use crate::problems::HttpProblem;
+use crate::problems::{About, HttpProblem};
 use crate::shapes::{self, Header};
-use crate::{streams, writers};
+use crate::streams::RequestBody;
+use crate::writers;
 
 /// A request that waits for its answer.
 pub(crate) struct Waiting {
@@ -58,62 +59,72 @@ impl Waiting {
 /// The status that says that the connection goes on in another protocol.
 pub(crate) const GOES_ON: u64 = 101;
 
-/// How many parts the table of waiting requests has, each with a lock of its own, so that the
-/// threads that answer requests at once seldom wait for each other.
-const PARTS: usize = 64;
+/// A request that the program has, in the `Held` of its `Arrival`.
+pub(crate) struct Asked {
+    /// What takes its answer, until one was given.
+    waiting: Mutex<Option<Waiting>>,
+    pub(crate) body: RequestBody,
+}
 
-/// The requests that wait for an answer, by their number, in the part of `number % PARTS`.
-static WAITING: [Mutex<BTreeMap<u64, Waiting>>; PARTS] =
-    [const { Mutex::new(BTreeMap::new()) }; PARTS];
+impl HasHandle for Asked {
+    const HANDLE: Handle = Handle::Asked;
+    const FIELD: u32 = 5;
+}
 
-/// The part of the table that has the request `number`, locked.
-fn part(number: u64) -> MutexGuard<'static, BTreeMap<u64, Waiting>> {
-    let index = usize::try_from(number).unwrap_or_default() % PARTS;
-    match WAITING.get(index) {
-        Some(part) => part.lock().unwrap_or_else(PoisonError::into_inner),
-        None => failure::panic("a request has no part of the table"),
+impl Asked {
+    pub(crate) fn new(waiting: Waiting, body: RequestBody) -> Asked {
+        Asked {
+            waiting: Mutex::new(Some(waiting)),
+            body,
+        }
+    }
+
+    fn waiting(&self) -> MutexGuard<'_, Option<Waiting>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What watches whether its client went away, if it waits for an answer.
+    pub(crate) fn watch(&self) -> Option<Arc<Gone>> {
+        let waiting = self.waiting();
+        waiting.as_ref().map(|waiting| Arc::clone(&waiting.gone))
+    }
+
+    /// Whether it still waits for its answer.
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.waiting().is_some()
+    }
+
+    /// Cuts off its client if it waits: hyper closes the connection, and an answer that still comes goes nowhere.
+    pub(crate) fn cut_off(&self) {
+        if let Some(waiting) = self.waiting().as_mut() {
+            waiting.answer = None;
+        }
+    }
+
+    /// Ends the wait for an answer: the request function stopped without one, so none comes. Hyper then closes the
+    /// connection, if its client is still there.
+    pub(crate) fn forget(&self) {
+        let forgotten = self.waiting().take();
+        drop(forgotten);
     }
 }
 
-/// Keeps a request that waits for its answer.
-pub(crate) fn waits(number: u64, waiting: Waiting) {
-    part(number).insert(number, waiting);
-}
-
-/// What watches whether the client of the waiting request `number` went away, if it waits.
-pub(crate) fn watch_of(number: u64) -> Option<Arc<Gone>> {
-    part(number)
-        .get(&number)
-        .map(|waiting| Arc::clone(&waiting.gone))
-}
-
-/// Whether the request `number` still waits for its answer.
-pub(crate) fn is_waiting(number: u64) -> bool {
-    part(number).contains_key(&number)
-}
-
-/// Cuts off the client of the request `number` if it waits: hyper closes the connection, and an
-/// answer that still comes goes nowhere.
-pub(crate) fn cut_off(number: u64) {
-    if let Some(waiting) = part(number).get_mut(&number) {
-        waiting.answer = None;
+/// Lets go of the request of a `Held`, when the last reference to that went.
+pub(crate) fn unused(held: u64) {
+    if let Some(asked) = handles::take_back::<Asked>(held) {
+        asked.forget();
+        asked.body.end();
     }
-}
-
-/// Forgets the request `number` if it waits: its request function stopped without an answer, so
-/// none comes. Hyper then closes the connection, if its client is still there.
-pub(crate) fn forget(number: u64) {
-    let forgotten = part(number).remove(&number);
-    drop(forgotten);
 }
 
 /// The message of the panic for a second answer to a request.
 const ANSWERED: &str = "the request was already answered";
 
-/// Takes the request of an `Arrival` out of those that wait, if it was not answered.
-fn take(arrival: u64) -> Option<Waiting> {
-    let number = objects::field(arrival, 0);
-    part(number).remove(&number)
+/// The request of an `Arrival` with what takes its answer, if it was not answered.
+fn take(arrival: u64) -> Option<(Arc<Asked>, Waiting)> {
+    let asked = handles::find::<Asked>(arrival)?;
+    let waiting = asked.waiting().take()?;
+    Some((asked, waiting))
 }
 
 /// A response of hyper, if its status and headers can be sent.
@@ -144,10 +155,10 @@ fn whole_response(response: u64) -> Option<Response<Outgoing>> {
     Some(made)
 }
 
-/// The same for the request of an `Arrival`, which goes on to wait for an answer.
-fn unsent(arrival: u64, waiting: Waiting) -> Pair {
+/// The same for a request that goes on to wait for an answer.
+fn unsent(asked: &Asked, waiting: Waiting) -> Pair {
     let from = Arc::clone(&waiting.peer.from);
-    waits(objects::field(arrival, 0), waiting);
+    *asked.waiting() = Some(waiting);
     unsendable(&from)
 }
 
@@ -164,11 +175,11 @@ fn unsendable(from: &str) -> Pair {
 /// failure. After an answer that cannot be sent, the request still waits for one that can.
 #[must_use]
 pub fn answer(arrival: u64, response: u64) -> Pair {
-    let Some(waiting) = take(arrival) else {
+    let Some((asked, waiting)) = take(arrival) else {
         return failure::raised(ANSWERED);
     };
     let Some(made) = whole_response(response) else {
-        return unsent(arrival, waiting);
+        return unsent(&asked, waiting);
     };
     waiting.send(made);
     Pair {
@@ -182,14 +193,14 @@ pub fn answer(arrival: u64, response: u64) -> Pair {
 /// the connection itself.
 #[must_use]
 pub fn begin(arrival: u64, status: u64, headers: u64) -> Pair {
-    let Some(mut waiting) = take(arrival) else {
+    let Some((asked, mut waiting)) = take(arrival) else {
         return failure::raised(ANSWERED);
     };
     if status == GOES_ON {
         let number = objects::field(arrival, 0);
         finishing::begins(number, &waiting.gone);
         return match waiting.upgrade.take() {
-            Some(upgrade) => go_on(number, waiting, upgrade, headers),
+            Some(upgrade) => go_on(&asked, waiting, upgrade, headers),
             None => unsendable(&waiting.peer.from),
         };
     }
@@ -199,18 +210,17 @@ pub fn begin(arrival: u64, status: u64, headers: u64) -> Pair {
     }
     let (body, writer) = writers::for_server(&waiting.peer.from, &waiting.gone);
     let Some(made) = response(status, &headers, body) else {
-        writers::forget(writer);
-        return unsent(arrival, waiting);
+        return unsent(&asked, waiting);
     };
     waiting.send(made);
     Pair {
-        value: results::ok_object(shapes::outgoing(writer)),
+        value: results::ok_object(writers::keep(writer)),
         status: 0,
     }
 }
 
-/// Sends the answer 101 to the request `number`, and gives the connection to the program.
-fn go_on(number: u64, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> Pair {
+/// Sends the answer 101 to a request, and gives the connection to the program.
+fn go_on(asked: &Asked, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> Pair {
     let from = Arc::clone(&waiting.peer.from);
     let headers = shapes::header_list(headers);
     let mut made = Response::new(Outgoing::Whole(None));
@@ -218,13 +228,13 @@ fn go_on(number: u64, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> Pai
     if shapes::into_map(&headers, made.headers_mut()).is_none() {
         return unsendable(&from);
     }
-    let (parts, writer) = writers::for_connection(&from);
+    let (parts, writer) = writers::for_connection(About::server(&from));
     let (work, came) = upgraded::carry(upgrade, parts);
-    streams::keep_connection(number, &from, came);
+    asked.body.goes_on(&from, came);
     waiting.peer.running.set(reactor::begin_for(work));
     waiting.send(made);
     Pair {
-        value: results::ok_object(shapes::outgoing(writer)),
+        value: results::ok_object(writers::keep(writer)),
         status: 0,
     }
 }

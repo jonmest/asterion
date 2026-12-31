@@ -7,13 +7,13 @@
 //! `array_share` and `array_release` do nothing, and the `_held` functions do what the `_owned`
 //! ones do, with the array that they are given.
 
-use asterion_abi::{NumberType, RuntimeFunction};
+use asterion_abi::{NumberType, ORDER_ITSELF, RuntimeFunction};
 use asterion_core::{BuiltIn, Expr, ExprId, Integer, Length, PatternId, Ty};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
 use asterion_mir::{Block, LabelId, LocalId, Statement};
-use asterion_mir::{Compared, Comparison, Value};
+use asterion_mir::{Compared, Comparison, StaticField, Value};
 
 /// A built-in function that makes an array from another with a function of the runtime library.
 #[derive(Debug, Clone, Copy)]
@@ -39,10 +39,10 @@ pub(crate) enum Extra {
 
 /// How a function of the runtime library compares two values.
 pub(crate) struct Compares {
-    /// The closure, or the evidence for `Ord`.
+    /// The closure, the evidence for `Ord`, or an object that describes the order.
     pub(crate) function: LocalId,
     /// The position of the variant `Greater` in bits 0 to 15, and above them the position of `compare` in
-    /// the evidence, counted from 1, or 0 for a closure.
+    /// the evidence, counted from 1, or 0 for a closure, or `ORDER_ITSELF`.
     pub(crate) how: LocalId,
 }
 
@@ -226,7 +226,7 @@ impl Lowering<'_, '_> {
             return Err(arity());
         };
         let keys = self.expression(*keys)?;
-        let compares = self.compares(*compare)?;
+        let compares = self.compares(*compare, &element_type(&keys.ty)?)?;
         let descending = self.expression(*descending)?;
         let locals = vec![
             keys.local,
@@ -248,7 +248,7 @@ impl Lowering<'_, '_> {
             return Err(arity());
         };
         let items = self.expression(*items)?;
-        let compares = self.compares(*compare)?;
+        let compares = self.compares(*compare, &element_type(&items.ty)?)?;
         let locals = vec![items.local, compares.function, compares.how];
         self.assign(
             "sorted",
@@ -259,9 +259,20 @@ impl Lowering<'_, '_> {
 
     /// The function that compares two values, for a function of the runtime library. `compare` of `Ord`
     /// for a type parameter would be a new closure around the evidence, so the runtime library gets the
-    /// evidence itself, and can see whether it is that of numbers or texts (decision 0079).
-    pub(crate) fn compares(&mut self, compare: ExprId) -> Lowered<Compares> {
+    /// evidence itself, and can see whether it is that of numbers or texts (decision 0079). For a type whose order
+    /// it can follow, it gets that order (decision 0129). `of` is the type of the values.
+    pub(crate) fn compares(&mut self, compare: ExprId, of: &Ty) -> Lowered<Compares> {
         let body = self.body;
+        if let Expr::Function(used) = &body.expressions[compare]
+            && self.context.is_compare_of(of, used.function)
+            && let Some(StaticField::Static(order)) = self.context.known_order(of)?
+        {
+            let order = self.assign("order", Ty::Unit, Value::Static(order))?;
+            return Ok(Compares {
+                function: order.local,
+                how: self.number(Ty::Unit, ORDER_ITSELF << 16)?.local,
+            });
+        }
         if let Expr::Function(used) = &body.expressions[compare]
             && used.member.is_some()
             && let [evidence] = self.member_hidden(used)?[..]
@@ -381,7 +392,7 @@ impl Lowering<'_, '_> {
         let Some(fail) = fail else {
             return match (elements, length) {
                 ([], Length::SameOrMore) => Ok(()),
-                _ => Err(Problem::Broken("a pattern of an array that may not fit")),
+                _ => Err(Problem::Broken("a pattern of an array that may not match")),
             };
         };
         let count = u64::try_from(elements.len()).map_err(|_| arity())?;

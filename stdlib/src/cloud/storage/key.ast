@@ -22,13 +22,13 @@ pub fn text(key: local ObjectKey) -> String {
 pub(pkg) fn checked_key(text: String) -> ObjectKey does Fail[StorageError] {
   let steps = text.strip_suffix("/").unwrap_or(text).split("/")
   let problem = if text.is_empty() {
-    Some("it has no text")
+    Some("it is empty")
   } else if text.byte_len() > 1024 {
     Some("it has more than 1024 bytes")
   } else if text.chars().any(is_control) {
     Some("it has a control character")
   } else if steps.any(fn(step) step == "." || step == "..") {
-    Some("it has a step `.` or `..`")
+    Some("it has a part `.` or `..` between slashes")
   } else if steps.any(String.is_empty) {
     Some("it has a `/` at the beginning, or two together")
   } else {

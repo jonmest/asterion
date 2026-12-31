@@ -263,7 +263,7 @@ fn main() {
     })
   }
 
-  let is_new = has("kafka: a group has no place in a topic", [
+  let is_new = has("kafka: a group has no position in a topic yet", [
     Field.new("group", "billing"),
     Field.new("topic", "orders"),
   ])

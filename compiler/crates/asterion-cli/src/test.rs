@@ -116,7 +116,7 @@ impl<'arguments> Chosen<'arguments> {
             (None, Some(file)) => writeln!(err, "there are no tests in {}", file.path.display()),
             (only, _) => writeln!(
                 err,
-                "no test{of_file} has `{}` in its module and name",
+                "no test{of_file} has `{}` in its name or in the name of its module",
                 only.unwrap_or_default()
             ),
         }
@@ -158,16 +158,19 @@ pub(crate) fn with_arguments(command: Command) -> Command {
         .long("seed")
         .value_name("number")
         .value_parser(value_parser!(u64))
-        .help("Gives `random_cases` other cases than the usual, which follow from this number");
+        .help(
+            "A number that chooses the cases of `random_cases`: the same number gives the same \
+             cases",
+        );
     let coverage = Arg::new("coverage")
         .long("coverage")
         .action(ArgAction::SetTrue)
-        .help("Shows which lines the tests reach, and writes it into `dist/lcov.info` as well");
+        .help("Shows which lines the tests run, and writes them into `dist/lcov.info` as well");
     let time_limit = Arg::new("time-limit")
         .long("time-limit")
         .value_name("seconds")
         .value_parser(value_parser!(u64).range(1..=86_400))
-        .help("Stops a test after this time, and not after 60 seconds");
+        .help("Stops a test after this time; otherwise after 60 seconds");
     command.arg(seed).arg(coverage).arg(time_limit).arg(
         Arg::new("only").long("only").value_name("text").help(
             "Runs only the tests with this text in `<module>: <name>`, as the results show them",
@@ -184,7 +187,10 @@ pub(crate) fn run(
     err: &mut impl Write,
 ) -> io::Result<Option<ExitCode>> {
     if chosen.has_coverage {
-        writeln!(err, "there is no coverage of tests that run as JavaScript")?;
+        writeln!(
+            err,
+            "`--coverage` works only for native programs, and these tests run as JavaScript"
+        )?;
     }
     let (target, code) = (PackageTarget::Browser, Code::Plain);
     let compiled = program::compile_tests(path, target, code, library, err)?;

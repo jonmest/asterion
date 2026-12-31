@@ -51,7 +51,7 @@ pub fn read_link(path: u64) -> Pair {
     let work = |place: &Place| {
         let found = fs::symlink_metadata(&place.path).map_err(|error| place.failed(&error))?;
         if !found.is_symlink() {
-            let message = "it is no link".to_owned();
+            let message = "it is not a link".to_owned();
             return Err(place.problem(problems::FileProblem::Other(message)));
         }
         let target = fs::read_link(&place.path).map_err(|error| place.failed(&error))?;

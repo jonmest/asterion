@@ -38,9 +38,10 @@ impl Settings {
     pub(crate) fn path_of_no_file(&self) -> Option<Problem> {
         let path = self.path.as_ref()?.to_str()?;
         let message = match path {
-            "" => "the path of the database is empty, so nothing would be kept",
+            "" => "the path of the database is empty: write the path of a file",
             ":memory:" => {
-                "`:memory:` is no file: `with sqlite.in_memory` has a database that is only in memory"
+                "`:memory:` is not a file: write `with sqlite.in_memory` for a database that is \
+                 only in memory"
             }
             _ if path.contains('\0') => "no path can have a zero character",
             _ => return None,

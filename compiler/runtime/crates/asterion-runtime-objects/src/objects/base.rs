@@ -20,7 +20,7 @@ use crate::checks::{self, Checking};
 use crate::left::{self, Gone, Left, share};
 use crate::objects::{arrays, parts};
 use crate::reuse::Freed;
-use crate::{memory, reuse, samples, upward};
+use crate::{entries, memory, reuse, samples, upward};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -204,7 +204,7 @@ fn let_go_of_held(object: u64, mut let_go: impl FnMut(u64)) {
     }
     left::visit_objects(object, shape, let_go);
     match kind {
-        Some(Kind::Native) => upward::native_freed(object),
+        Some(Kind::Native) => native_freed(object),
         Some(Kind::Numbers) => arrays::wipe_secret(object),
         Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
     }
@@ -234,6 +234,12 @@ pub(crate) fn is_last(object: u64) -> bool {
         memory::write(object, COUNT, (count - 1).cast_unsigned());
     }
     count == 1
+}
+
+/// Tells the tasks that nobody has the object of one of their values any more, which takes their locks.
+fn native_freed(object: u64) {
+    entries::ask_for_room(entries::TO_LET_GO);
+    upward::native_freed(object);
 }
 
 /// Adds a reference to any object.
@@ -353,6 +359,20 @@ pub fn retain_shared(object: u64) {
     memory::atomic_count(object).fetch_sub(1, Ordering::Relaxed);
 }
 
+/// Says that a new object is not one of the program yet, only of Rust code that holds it. So whoever ends the program
+/// meanwhile did not forget it, while objects are checked.
+pub fn set_aside(object: u64) {
+    check(object);
+    checks::uncount(0);
+    checks::count_alive(-1);
+}
+
+/// Says that an object from [`set_aside`] is one of the program now, or that it is let go of.
+pub fn take_up(object: u64) {
+    check(object);
+    checks::count_alive(1);
+}
+
 /// The reference count of an object: negative while tasks share it. Read as an atomic number,
 /// because other threads may change the count of a shared object at the same time; for one that is
 /// not shared, it is the same plain read.
@@ -392,6 +412,7 @@ fn free(object: u64) {
     let size = memory::read(object, -8);
     memory::write(object, -16, FREED_MARK);
     memory::fill(object, usize::try_from(size).unwrap_or(0), POISON);
+    entries::ask_for_room(entries::TO_LET_GO);
     let mut freed = FREED.lock().unwrap_or_else(PoisonError::into_inner);
     freed.keep(object - MARKS, size);
     while let Some(oldest) = freed.next_to_reuse() {

@@ -58,7 +58,7 @@ pub(pkg) fn checked_top(program: About, shape: Shape) -> Level does Fail[String]
       [Described { name: "", in_code: "", about: "", shape }],
     )?
 
-    Single(_) => Fail.raise("the options are a record or a sum type")
+    Single(_) => Fail.raise("the options have to be a record or a type with variants")
     Impossible(why) => Fail.raise(why)
   }
 
@@ -69,12 +69,11 @@ pub(pkg) fn checked_top(program: About, shape: Shape) -> Level does Fail[String]
 
     if !places.contains(Place { of, path }) {
       Fail.raise(match of {
-        _ if is_group => "`.${path.join(".")}` holds options of its own: say it for one of them"
+        _ if is_group => "`.${path.join(".")}` has options of its own: describe one of them instead"
         Some(of) if !places.any(fn(place) place.of == Some(of)) => {
           "no command has the options `${of.split(".").last().unwrap_or(of)}`"
         }
-        _ =>
-          "`.${path.join(".")}` is no option but a command: say it for the options of this command"
+        _ => "`.${path.join(".")}` is not an option but a command: describe the options of this command instead"
       })
     }
   }
@@ -109,7 +108,7 @@ fn with_parts(
     let places = places.map(fn(place) { ..place, path: place.path.push(part.in_code) })
     match part.shape {
       Single(_) if part.name.is_empty() =>
-        Fail.raise("`${level.path}` holds a value without a name: give it a field")
+        Fail.raise("`${level.path}` has a value without a name: make it a field with a name")
       Single(kind) => arguments = arguments.push(argument_of(program, places, part, kind))
 
       Group { of, parts: inside, .. } => {
@@ -180,7 +179,7 @@ fn checked_places(program: About, level: Level) -> Array[Place] does Fail[String
         Fail.raise("`${level.path}` has the letter `${letter}` twice")
       }
       if letter.is_digit() || letter == '-' {
-        Fail.raise("`${letter}` cannot stand for `${name}`, because it is no letter")
+        Fail.raise("`${letter}` cannot be the short form of `${name}`, because it is not a letter")
       }
       letters = letters.push(letter)
     }
@@ -199,7 +198,7 @@ fn checked_places(program: About, level: Level) -> Array[Place] does Fail[String
     }
 
     if argument.is_positional && is_flag {
-      Fail.raise("`${name}` is a `Bool`, which has no value to give without its name")
+      Fail.raise("`${name}` is a `Bool`, so it can be given only by its name")
     }
   }
 

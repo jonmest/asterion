@@ -355,7 +355,8 @@ pub(pkg) fn lock_now(memory: Memory, file: i32, kind: LockKind) -> (Memory, Bool
 pub(pkg) fn lock(memory: Memory, file: i32, kind: LockKind) -> Memory does Fail[FileError] {
   let (memory, is_taken) = lock_now(memory, file, kind)
   if !is_taken {
-    let why = "another open file has the lock, and files in memory cannot wait for it"
+    let why =
+      "this file is already locked by another open file, and files in memory cannot wait for that"
     refuse("lock", opened(memory, file).path, Other(why))
   }
   memory

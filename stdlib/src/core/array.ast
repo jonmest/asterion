@@ -136,7 +136,7 @@ fn insert_at[T](place: local String, items: local Array[T], position: usize, ite
   if position > items.len() {
     panic_at(
       place,
-      "there is no place ${position} in an array with ${counted(items.len())}",
+      "cannot insert at position ${position} in an array with ${counted(items.len())}",
     )
   }
   array_insert(items, position, item)
@@ -241,10 +241,13 @@ pub fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] {
 /// `slice`, for a caller that says where the call is.
 fn slice_at[T](place: local String, items: local Array[T], from: usize, to: usize) -> Array[T] {
   if from > to {
-    panic_at(place, "slice start ${from} is larger than end ${to}")
+    panic_at(place, "cannot slice from ${from} to ${to}, which is before it")
   }
   if to > items.len() {
-    panic_at(place, "slice end ${to} is larger than array length ${items.len()}")
+    panic_at(
+      place,
+      "cannot slice to ${to}: the array has ${counted(items.len())}",
+    )
   }
   array_slice(items, from, to)
 }
@@ -460,7 +463,7 @@ pub fn chunks[T](items: local Array[T], size: usize) -> Array[Array[T]] {
 
 /// `chunks`, for a caller that says where the call is.
 fn chunks_at[T](place: local String, items: local Array[T], size: usize) -> Array[Array[T]] {
-  if size == 0 { panic_at(place, "a group needs at least one element") }
+  if size == 0 { panic_at(place, "`size` has to be at least 1") }
   let mut result: Array[Array[T]] = []
   let mut from = 0
   while from < items.len() {
@@ -483,7 +486,7 @@ pub fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]] {
 
 /// `windows`, for a caller that says where the call is.
 fn windows_at[T](place: local String, items: local Array[T], size: usize) -> Array[Array[T]] {
-  if size == 0 { panic_at(place, "a group needs at least one element") }
+  if size == 0 { panic_at(place, "`size` has to be at least 1") }
   if size > items.len() { return [] }
   (0..=items.len() - size).map(fn(from) array_slice(items, from, from + size))
 }

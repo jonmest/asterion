@@ -82,7 +82,8 @@ impl Servers {
         let mut reason = Reason::of(server, reason, end);
         if !self.given.split(',').any(|given| given.trim() == server) {
             reason.text.push_str(
-                "; the other servers gave this address (`advertised.listeners` in their settings)",
+                "; this address came from the other servers (`advertised.listeners` in their \
+                 settings)",
             );
         }
         let away = self.away.entry(server.to_owned()).or_insert(Away {
@@ -121,11 +122,12 @@ impl Servers {
             let time = now.saturating_duration_since(away.since);
             if time >= AWAY {
                 away.is_said = true;
-                let notice = Notice::warning(&format!("away {server}"), "kafka: a server is away")
-                    .with("server", server.as_str())
-                    .with("seconds", time.as_secs())
-                    .with("reason", away.reason.text.as_str())
-                    .with("next", "it is tried again without an end");
+                let notice =
+                    Notice::warning(&format!("away {server}"), "kafka: a server does not answer")
+                        .with("server", server.as_str())
+                        .with("seconds", time.as_secs())
+                        .with("reason", away.reason.text.as_str())
+                        .with("next", "it is tried again until it answers");
                 notices.say(notice);
             }
         }
@@ -144,7 +146,7 @@ impl Servers {
             let text = &away.reason.text;
             let shown = || {
                 format!(
-                    "the server {server} is away for {}: {text}",
+                    "the server {server} has not answered for {}: {text}",
                     words::seconds(time)
                 )
             };
@@ -276,8 +278,9 @@ mod tests {
             [said(), said(), said()],
             [
                 Some(
-                    "kafka: a server is away server=a:9092 seconds=10 reason=connection refused, because \
-                     nothing listens there next=it is tried again without an end"
+                    "kafka: a server does not answer server=a:9092 seconds=10 reason=nothing is \
+                     listening there, so the connection was refused next=it is tried again until \
+                     it answers"
                         .to_owned()
                 ),
                 Some("kafka: a server answers again server=a:9092 seconds=15".to_owned()),
@@ -295,7 +298,7 @@ mod tests {
         let reason = servers.failed(REFUSED, start);
         let text = reason.map(|reason| reason.text).unwrap_or_default();
         assert!(
-            text.contains("the other servers gave this address"),
+            text.contains("this address came from the other servers"),
             "{text}"
         );
         // It can be missing in what is counted while all servers are away.

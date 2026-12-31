@@ -75,7 +75,7 @@ pub(pkg) fn in_s3[T, E](
           reading.next(bucket, checked_key(open.info().key)?, open.info().version, transfer)?
         },
       )
-      _ => panic("this object is of another storage")
+      _ => panic("this object is from another storage than the one of the `with` around this code")
     }
 
     Storage.close_object(open) => {

@@ -177,7 +177,7 @@ test "without a button, Enter sends a form with one field, and not one with seve
     assert(one.press("Enter").shows("sent 1"))
     let two = visit.open([route("/", fn() sending(2))]).type_into("Field 0", "x")
     let nothing = testing.assert_panics { let _ = two.press("Enter") }
-    assert(nothing.starts_with("nothing hears the key `Enter`"))
+    assert(nothing.starts_with("no code handles the key `Enter`"))
   }
 }
 

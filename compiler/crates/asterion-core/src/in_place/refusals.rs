@@ -2,7 +2,7 @@
 
 pub(crate) mod added;
 pub(crate) mod found;
-pub(crate) mod natively;
+mod natively;
 pub(crate) mod reasons;
 mod recursive;
 

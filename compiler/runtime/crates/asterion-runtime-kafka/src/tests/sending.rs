@@ -58,7 +58,7 @@ fn connecting_waits_for_servers_that_are_not_there_yet() {
         let said = common::said(&client);
         assert!(
             matches!(&said[..], [line] if line.contains("no server answers yet")
-                && line.contains("connection refused")),
+                && line.contains("the connection was refused")),
             "{said:?}"
         );
         client.send(common::messages(&["a"])).await?;
@@ -75,7 +75,8 @@ fn servers_that_never_come_are_a_failure_when_the_time_is_up() {
         let begun = Instant::now();
         let opened = Client::open(settings, Arc::default()).await.err();
         assert!(begun.elapsed() >= Duration::from_secs(3));
-        let text = "127.0.0.1:1: connection refused, because nothing listens there".to_owned();
+        let text =
+            "127.0.0.1:1: nothing is listening there, so the connection was refused".to_owned();
         assert_eq!(opened, Some(Problem::NotConnected(text)));
         Ok(())
     });
@@ -113,7 +114,7 @@ fn a_message_that_no_task_waits_for_is_sent_at_the_end_or_a_line_says_that_it_is
         assert!(begun.elapsed() < Duration::from_secs(5));
         let said = left(&second).unwrap_or_default();
         assert!(
-            said.contains("may not be kept") && said.contains("messages=1"),
+            said.contains("some messages may be lost") && said.contains("messages=1"),
             "{said}"
         );
         Ok(())

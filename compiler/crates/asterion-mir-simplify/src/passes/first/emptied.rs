@@ -16,7 +16,7 @@ use std::mem;
 
 use asterion_abi::Returns;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Function, LocalId, Statement, Value};
+use asterion_mir::{Block, Function, LabelId, LocalId, Statement, Value};
 use asterion_mir::{blocks, change};
 
 /// Changes a function.
@@ -64,7 +64,7 @@ fn block(Block(statements): Block) -> Block {
                 open.late.insert(*local);
                 // It looks different before. No other code runs while a place is empty, but nothing here relies on it.
                 open.late.extend(ownership::changes_argument(value));
-            } else {
+            } else if !is_calm_branch(&statement, &mut open.late, &mut Vec::new()) {
                 step = None;
             }
         } else if let Statement::Let(local, value) = &statement
@@ -83,6 +83,56 @@ fn block(Block(statements): Block) -> Block {
         output.push(statement);
     }
     Block(output)
+}
+
+/// Whether a branch runs no other code, and every way through it goes on after it. Then `late` gets what it calculates.
+/// `began` are the blocks around it that are a part of the branch.
+fn is_calm_branch(
+    statement: &Statement,
+    late: &mut BTreeSet<LocalId>,
+    began: &mut Vec<LabelId>,
+) -> bool {
+    let label = if let Statement::Labeled(label, _) = statement {
+        Some(*label)
+    } else if matches!(statement, Statement::If { .. } | Statement::Switch { .. }) {
+        None
+    } else {
+        return false;
+    };
+    began.extend(label);
+    let inner = blocks::inner_blocks(statement).into_iter();
+    let mut inner = inner.flat_map(|Block(inner)| inner);
+    let is_calm = inner.all(|statement| match statement {
+        Statement::Let(local, value) => {
+            late.insert(*local);
+            late.extend(ownership::changes_argument(value));
+            !ownership::gives_signal(value) && !ownership::runs_code(value)
+        }
+        Statement::Set(local, _) | Statement::Declare(local) => {
+            late.insert(*local);
+            true
+        }
+        Statement::Break(label) => began.contains(label),
+        // Only the one after the last arm of a `match` can stand here, which no program comes to.
+        Statement::Panic(..) => true,
+        Statement::If { .. }
+        | Statement::Switch { .. }
+        | Statement::Labeled(..)
+        | Statement::SetGlobal(..)
+        | Statement::SetField { .. }
+        | Statement::Loop(..)
+        | Statement::Continue(_)
+        | Statement::Return(_)
+        | Statement::Further(_)
+        | Statement::Stopped { .. }
+        | Statement::Unwind { .. }
+        | Statement::Dup(_)
+        | Statement::Drop(_) => is_calm_branch(statement, late, began),
+    });
+    if label.is_some() {
+        began.pop();
+    }
+    is_calm
 }
 
 /// The objects that these statements change. One that is read from the cell of a variable has a reference of its own from
@@ -157,6 +207,14 @@ fn is_read(value: &Value) -> bool {
             | Value::Tag(_)
             | Value::Types(_)
     )
+}
+
+/// Whether a statement only checks something: a branch that does nothing or panics.
+pub(crate) fn only_checks(statement: &Statement) -> bool {
+    let inner = blocks::inner_blocks(statement).into_iter();
+    let nothing = BTreeSet::new();
+    matches!(statement, Statement::If { .. })
+        && inner.into_iter().all(|inner| only_fails(inner, &nothing))
 }
 
 /// Whether a branch does nothing, or panics.

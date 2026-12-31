@@ -134,7 +134,7 @@ test "how many numbers, and the ends" {
   let i8s: Range[i8] = -128..=127
   assert(i8s.len() == 256)
   let i64s: Range[i64] = -9223372036854775808..=9223372036854775807
-  assert(assert_panics { i64s.len() }.contains("does not fit `usize`"))
+  assert(assert_panics { i64s.len() }.contains("cannot be converted to `usize`"))
 }
 
 test "the number at a position is the one that a loop gives there" {

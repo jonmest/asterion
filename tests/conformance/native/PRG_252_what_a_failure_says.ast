@@ -14,7 +14,7 @@ fn problem[T: Decode](kept: String, _example: fn() -> T) -> String {
   let read: Result[Option[T], RedisError] = redis.get("a")
   match read {
     Ok(_) => "nothing"
-    Err(error) => "${error}".skip("what Redis has cannot be read: ".byte_len())
+    Err(error) => "${error}".skip("a value in Redis cannot be read: ".byte_len())
   }
 }
 

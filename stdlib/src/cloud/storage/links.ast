@@ -48,7 +48,7 @@ pub(pkg) fn link(
 ) -> UploadLink does Storage, Fail[StorageError] {
   let seconds = lives.to_seconds()
   if seconds < 1 || seconds > 604800 {
-    Fail.raise(Invalid("a link lives at least 1 second and at most 7 days"))
+    Fail.raise(Invalid("a link can be valid for 1 second to 7 days"))
   }
   Storage.make_link(purpose, lives)?
 }

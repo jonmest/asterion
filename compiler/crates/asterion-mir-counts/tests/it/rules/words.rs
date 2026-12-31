@@ -1,6 +1,6 @@
 //! The further words that a function gives back besides the one of `Return`.
 
-use asterion_abi::Kind;
+use asterion_abi::{Kind, RESULT_WORDS};
 use asterion_mir::{
     Class, Function, FunctionId, Program, Statement, Static, StaticField, StaticId, TypeBit, Value,
 };
@@ -12,6 +12,7 @@ use crate::mir;
 const COUNT: &str = "the further words are not those that the function says";
 const CLASS: &str = "it is a further word, and is an object for only one of";
 const UNSEEN: &str = "is called by somebody who cannot know that";
+const MANY: &str = "gives more words than each machine has registers for";
 
 fn further(call: u32, position: u32) -> Value {
     Value::Further(mir::l(call), position)
@@ -188,4 +189,30 @@ fn a_function_that_somebody_calls_without_its_name_has_no_further_words() {
     let mut started = changed(|_, _| {});
     started.start = Some(FunctionId(1));
     refused(&started, UNSEEN);
+}
+
+// [ARC-19], [ARC-18]
+#[test]
+fn a_function_gives_no_more_words_than_there_are_registers() {
+    let of = |words: usize| {
+        let one = mir::l(0);
+        let gives = vec![
+            mir::define(0, Value::Number(1)),
+            Statement::Further(vec![one; words - 1]),
+            mir::ret(0),
+        ];
+        let mut gives = mir::function("gives", 0, "one", gives);
+        gives.further = vec![Class::Number; words - 1];
+        mir::program(vec![
+            mir::function(
+                "main",
+                0,
+                "zero",
+                vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+            ),
+            gives,
+        ])
+    };
+    assert_eq!(found(&of(RESULT_WORDS), Stage::Lowered), "");
+    refused(&of(RESULT_WORDS + 1), MANY);
 }

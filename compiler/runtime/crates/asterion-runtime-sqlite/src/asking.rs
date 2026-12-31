@@ -1,6 +1,7 @@
 //! Statements with their values, whose rows come all at once or in parts, and many rows for a table.
 
 use std::mem::ManuallyDrop;
+use std::sync::Arc;
 
 use asterion_runtime_database::{Added, Answer, Column, MOST_BYTES, Problem, Statement, Value};
 use rusqlite::{Connection, Error, Rows};
@@ -21,20 +22,22 @@ const PART: usize = 1024 * 1024;
 /// Refuses a statement that would end the transaction around it, that would be cut, or that has too many values.
 pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
     let first = tables::first_word(text);
-    if tables::ENDS.contains(&first.as_str()) {
+    if tables::is_one_of(first, &tables::ENDS) {
+        let first = first.to_ascii_lowercase();
         return Err(problems::refused(&format!(
-            "`{first}` is not sent as a statement: `database.transaction` begins a transaction, \
-             keeps it, and takes it back"
+            "`{first}` cannot be sent as a statement: write `database.transaction {{ ... }}`, \
+             which begins a transaction and ends it"
         )));
     }
     if let Some(what) = tables::of_one_connection(text) {
         return Err(problems::refused(&format!(
-            "{what} is not sent as a statement: it holds for one connection, and the program has several"
+            "{what} cannot be sent as a statement: it would change only one of the connections of \
+             the program"
         )));
     }
     if text.contains('\0') {
         return Err(Problem::BadValue(
-            "the statement has a character with the number 0, which SQLite takes for its end"
+            "the statement has a character with the number 0, where SQLite would stop reading it"
                 .to_owned(),
         ));
     }
@@ -42,7 +45,8 @@ pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
     if count > MOST_VALUES {
         return Err(Problem::BadValue(format!(
             "the statement has {count} values, and one statement of SQLite can have {MOST_VALUES}: \
-             `database.insert_all` adds any number of rows, and `Query.array` makes one value of many"
+             write `database.insert_all` to add any number of rows, or `Query.array` to send an \
+             array as one value"
         )));
     }
     Ok(())
@@ -97,11 +101,11 @@ fn read(
     Ok(read)
 }
 
-fn answer(names: Vec<String>, rows: Vec<Vec<Value>>) -> Answer {
-    let kinds = names.into_iter().enumerate();
+fn answer(names: &[Arc<str>], rows: Vec<Vec<Value>>) -> Answer {
+    let kinds = names.iter().enumerate();
     let columns = kinds.map(|(position, name)| Column {
-        name,
-        kind: values::kind(&rows, position).to_owned(),
+        name: Arc::clone(name),
+        kind: values::kind(&rows, position).into(),
     });
     Answer {
         count: u64::try_from(rows.len()).unwrap_or(u64::MAX),
@@ -123,7 +127,7 @@ pub(crate) fn asked(
         .prepare_cached(text)
         .map_err(|error| failed(&error))?;
     bind(&mut prepared, &statement.values, failed)?;
-    let names: Vec<String> = prepared.column_names().map(str::to_owned).collect();
+    let names: Vec<Arc<str>> = prepared.column_names().map(Arc::from).collect();
     if names.is_empty() {
         let before = connection.total_changes();
         let count = prepared.raw_execute().map_err(|error| failed(&error))?;
@@ -147,13 +151,13 @@ pub(crate) fn asked(
             message: "the answer is too large".to_owned(),
         });
     }
-    Ok(answer(names, rows))
+    Ok(answer(&names, rows))
 }
 
 /// A statement whose rows come in parts.
 pub(crate) struct Reading<'link> {
     prepared: rusqlite::Statement<'link>,
-    names: Vec<String>,
+    names: Vec<Arc<str>>,
     /// How many rows the next part has at most.
     rows: usize,
     stage: Stage,
@@ -178,7 +182,7 @@ impl<'link> Reading<'link> {
         check(&text, statement)?;
         let mut prepared = connection.prepare(&text).map_err(|error| failed(&error))?;
         bind(&mut prepared, &statement.values, failed)?;
-        let names: Vec<String> = prepared.column_names().map(str::to_owned).collect();
+        let names = prepared.column_names().map(Arc::from).collect();
         Ok(Reading {
             stage: if statement.adds_nothing {
                 Stage::Ended
@@ -219,7 +223,7 @@ impl<'link> Reading<'link> {
         if read.rows.is_empty() && !is_first {
             return Ok(None);
         }
-        Ok(Some(answer(self.names.clone(), read.rows)))
+        Ok(Some(answer(&self.names, read.rows)))
     }
 }
 

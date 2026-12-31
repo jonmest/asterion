@@ -47,6 +47,17 @@ impl Machine {
         }
     }
 
+    /// How many registers the code of the machine has for what a function gives back that gives more than a value and a
+    /// stop signal. A word that is a number with a point is in one of these as well.
+    #[must_use]
+    pub const fn result_registers(self) -> usize {
+        match self {
+            Machine::X64 => 8,
+            // Cranelift keeps `x0` and `x1` for something else in such calls.
+            Machine::Arm64 => 6,
+        }
+    }
+
     /// The machine that the ELF executable in `bytes` is for, or `None` if it is for another one
     /// or is no such executable.
     #[must_use]
@@ -62,9 +73,28 @@ impl Machine {
     }
 }
 
+/// How many words of an object a function can give back in its place. The stop signal has a register too. The number is
+/// that of the machine with the fewest registers, so that a program is the same MIR on each.
+pub const RESULT_WORDS: usize = {
+    let (x64, arm64) = (
+        Machine::X64.result_registers(),
+        Machine::Arm64.result_registers(),
+    );
+    let fewest = if x64 < arm64 { x64 } else { arm64 };
+    fewest - 1
+};
+
 #[cfg(test)]
 mod tests {
-    use super::Machine;
+    use super::{Machine, RESULT_WORDS};
+
+    // [ARC-18]
+    #[test]
+    fn the_words_of_an_object_and_a_stop_signal_have_registers_on_each_machine() {
+        for machine in Machine::ALL {
+            assert!(RESULT_WORDS < machine.result_registers(), "{machine:?}");
+        }
+    }
 
     // [ARC-18]
     #[test]

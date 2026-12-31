@@ -125,7 +125,7 @@ pub(pkg) fn rest_of_line(text: local Source, from: Spot) -> Spot does Fail[Wrong
   if code == 58 {
     fail(
       after,
-      "a name and its value cannot stand here: look at the indent, or use quotes",
+      "a name and its value are not allowed here: correct the indent, or use quotes if this is a text",
     )
   }
   fail(after, "there is more text after the value")

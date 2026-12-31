@@ -87,7 +87,7 @@ pub(pkg) fn steps_to_file(request: Request, steps: Array[String]) -> Array[Strin
 fn nothing(folder: String) -> Refusal does Files {
   let refusal = http.refusal(404, "there is nothing at this address")
   match Files.info(folder) {
-    Err({ problem: NotFound, .. }) => refusal.with_cause("the folder `${folder}` is not there")
+    Err({ problem: NotFound, .. }) => refusal.with_cause("the folder `${folder}` does not exist")
     _ => refusal
   }
 }
@@ -207,7 +207,7 @@ fn answer(
     All => (200, 0, info.size)
     From(first, last) => (206, first, last - first + 1)
     Outside => {
-      let refusal = http.refusal(416, "the file does not have these bytes")
+      let refusal = http.refusal(416, "the file is shorter than the part that was asked for")
       return Fail.raise(refusal.with_header("content-range", "bytes */${info.size}"))
     }
   }

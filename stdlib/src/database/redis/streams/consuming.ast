@@ -55,7 +55,7 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
   each: kept fn(StreamEntry) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
 ) -> Unit does Redis, Async, Clock, Fail[RedisError], E {
   if parallel == 0 {
-    panic("`streams.consume` needs at least one entry at once")
+    panic("`parallel` of `streams.consume` has to be at least 1")
   }
 
   let place = Place { stream, group, start, set_aside }
@@ -268,7 +268,7 @@ fn put_aside(
   if count > most_aside {
     Fail.raise(Unhandled {
       entry: entry.id,
-      problem: "${most_aside} entries before it were set aside and none went well: ${problem}",
+      problem: "${most_aside} entries before it were set aside, and all of them failed: ${problem}",
     })
   }
 
