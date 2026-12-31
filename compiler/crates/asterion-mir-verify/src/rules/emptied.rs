@@ -116,6 +116,9 @@ impl Walk<'_, '_> {
                 }
                 Statement::If { .. } if self.only_checks(statement) => {}
                 Statement::Set(_, value) if !known.contains_key(value) => {}
+                // The cell of another variable gets a value. That runs no code.
+                Statement::SetField { object, value, .. }
+                    if !known.contains_key(object) && !known.contains_key(value) => {}
                 Statement::Declare(_) | Statement::Dup(_) | Statement::Drop(_) => {}
                 Statement::Let(..)
                 | Statement::Set(..)
