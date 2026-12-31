@@ -77,7 +77,8 @@ impl Lowering<'_> {
     }
 
     fn unknown_self(&mut self, node: NodeId) -> ErrorReported {
-        let message = "it is not known here what `Self` consists of";
+        let message = "`Self` cannot be created here, because it can be any type that implements \
+                       the trait; take the value as a parameter";
         self.error(SpecRule::TYP_19, node, message)
     }
 
@@ -112,7 +113,7 @@ impl Lowering<'_> {
             if let Some(owner) = owners.find(|item| item.variants(self.item.file).contains(&symbol))
             {
                 let (module, name) = (module.text(), name.text());
-                let message = format!("`{name}` is a variant, so its type has to be written too");
+                let message = format!("`{name}` is a variant, so write its type before it");
                 let owner = self.text(owner.id.name);
                 let report = Report::new(SpecRule::TYP_40, place, message)
                     .note(format!("write `{module}.{owner}.{name}`"));
@@ -189,7 +190,8 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
         }
     }
     if !options.is_empty() {
-        let message = format!("it is not clear which type the variant `{text}` belongs to");
+        let message =
+            format!("`{text}` can be a variant of several types here, so write the type before it");
         let quoted: Vec<_> = options.iter().map(|name| format!("`{name}`")).collect();
         let report = Report::new(SpecRule::TYP_40, location, message)
             .note(format!("write {}", quoted.join(" or ")));
@@ -272,7 +274,10 @@ fn creates_nothing(
         && let Some(item) = names.program.item(id)
         && !item.is_open_to(anchor.item.file)
     {
-        let message = format!("only the module that declares `{text}` can create or open it");
+        let message = format!(
+            "`{text}` is `opaque`: only the module that declares it can create one or read its \
+             fields"
+        );
         let report = Report::new(SpecRule::MOD_14, place, message);
         let advice = made_by(id, text, names, anchor.item.file);
         return Some(advice.into_iter().fold(report, Report::note));

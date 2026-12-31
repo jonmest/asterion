@@ -108,5 +108,5 @@ effect Notes { fn count() -> i32 } deriving (Remote)
 type NotesCall = | Count
 => 2:6 error[MOD-29] this module already has something called `NotesCall`
    at `NotesCall`
-   label at 1:46: the first one
+   label at 1:46: the first one is here
    at `Remote`

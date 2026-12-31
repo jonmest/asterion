@@ -60,7 +60,7 @@ fn warnings_do_not_stop_the_program() {
 #[test]
 fn a_row_is_a_record_of_columns_or_a_type_that_one_column_holds() {
     let kinds = "a row is read as a record that is not `opaque`, whose fields are the columns, or \
-                 as a type that one column holds";
+                 as a type that is read from one column";
     for (code, message) in [
         ("type A = | B(i32) deriving (FromRow)", kinds),
         ("opaque type A = { b: i32 } deriving (FromRow)", kinds),
@@ -112,7 +112,7 @@ fn an_array_in_a_query_says_what_to_write_for_it() {
 // [PRG-28], [TYP-24], [MOD-21]
 #[test]
 fn only_an_opaque_type_around_another_can_derive_from_column() {
-    let one_value = "a column is read as one value";
+    let one_value = "`FromColumn` reads one value";
     for (code, message) in [
         ("type A = | B(i32) deriving (FromColumn)", one_value),
         ("type A = { b: i32 } deriving (FromColumn)", one_value),
@@ -139,7 +139,7 @@ fn only_an_opaque_type_around_another_can_derive_from_column() {
 // [PRG-52], [TYP-24]
 #[test]
 fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
-    let opaque = "arguments are read as a type that is not `opaque`";
+    let opaque = "`Arguments` cannot be derived for an `opaque` type";
     for (code, message) in [
         ("opaque type A = i32 deriving (Arguments)", opaque),
         ("opaque type A = { b: i32 } deriving (Arguments)", opaque),
@@ -164,7 +164,7 @@ fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
 // [MOD-25], [TYP-24]
 #[test]
 fn a_type_whose_values_are_made_up_is_open_and_has_only_parts_that_can_be() {
-    let opaque = "values that are made up could break what an `opaque` type promises";
+    let opaque = "made-up values would not go through the checks of this `opaque` type";
     for (code, message) in [
         ("opaque type A = i32 deriving (Arbitrary)", opaque),
         ("opaque type A = { b: i32 } deriving (Arbitrary)", opaque),
@@ -418,7 +418,7 @@ fn unused_parameters_and_variables_that_only_get_values() {
     );
     let expected = [
         "main.ast:2 warning[ARC-21] `unused` is never used; write `_unused` if that is on purpose",
-        "main.ast:4 warning[ARC-21] `count` gets values, but they are never used",
+        "main.ast:4 warning[ARC-21] `count` is assigned but never read",
     ];
     assert_eq!(program::problems(&compilation), expected);
 }
@@ -761,8 +761,9 @@ fn a_reserved_word_declared_in_a_function_gives_one_message() {
 // [TYP-102], [PRG-20], [GRM-06]
 #[test]
 fn a_field_with_the_name_of_the_tag_is_an_error() {
-    let field = "main.ast:2 error[TYP-102] the name of the variant stands in the field `type`, so \
-                 `Added` cannot have a field with this name outside; give one of the two another name";
+    let field = "main.ast:2 error[TYP-102] the field `type` already says which variant it is, so \
+                 `Added` cannot have a field with that name in JSON; give one of the two another \
+                 name";
     let code = |traits: &str| {
         let ty = "type Event = | Added { type: i32 } | Gone";
         format!("{ty}\n  deriving ({traits})\n")
@@ -790,8 +791,8 @@ fn a_field_with_the_name_of_the_tag_is_an_error() {
 fn a_name_for_the_outside_is_one_that_something_uses() {
     let styles = "`\"camelCase\"`, `\"PascalCase\"`, `\"snake_case\"`, `\"kebab-case\"`, or \
                   `\"UPPER_CASE\"`";
-    let nothing = "nothing reads or writes values of this type with its names for the outside; add \
-                   what does, such as `deriving (Codec)`";
+    let nothing = "the name after `as` has no effect, because nothing reads or writes this type; \
+                   add a trait that does, such as `deriving (Codec)`";
     for (code, message) in [
         ("type A = { b: u8 } deriving (Codec(names: \"aB\"))", styles),
         (
@@ -803,19 +804,19 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
         ("type A = B as \"b\" | C", nothing),
         (
             "type A = { b as \"c\": u8, c: u8 } deriving (Codec)",
-            "two fields are called `c` outside",
+            "two fields have the name `c` in JSON and elsewhere",
         ),
         (
             "type A = B as \"new_one\" | NewOne deriving (Codec(names: \"snake_case\"))",
-            "two variants are called `new_one` outside",
+            "two variants have the name `new_one` in JSON and elsewhere",
         ),
         (
             "type A = { b as \"\": u8 } deriving (Codec)",
-            "the name of `b` for the outside is empty",
+            "the name after `as` for `b` is empty",
         ),
         (
             "type A = | B { c as \"type\": u8 } | D deriving (Decode(tag: \"type\"))",
-            "`B` cannot have a field with this name outside",
+            "`B` cannot have a field with that name in JSON",
         ),
     ] {
         let problems = program::problems(&program::compile(&program::with_derived(code)));
@@ -833,14 +834,15 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
 // [TYP-80], [TYP-81], [TYP-82], [EXP-15]
 #[test]
 fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() {
-    let one = "so there is only one, and it is the last variant";
-    let holds = "holds nothing, or the name that came, as in `Other(String) as _`";
+    let one = "so only the last variant can have it";
+    let holds = "has no fields, or only a `String` for the name that was read, as in \
+                 `Other(String) as _`";
     for (code, message) in [
         ("type A = Other as _ | B deriving (Decode)", one),
         ("type A = B | C as _ | D as _ deriving (Decode)", one),
         (
             "type A = B | Other as \"other\" (String) as _ deriving (Decode)",
-            "so it has no name of its own; leave one of the two out",
+            "so this variant cannot have a name of its own as well; leave one of the two out",
         ),
         (
             "type A = B | Other(i32) as _ deriving (Decode, FromColumn)",
@@ -877,11 +879,11 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
         ),
         (
             "type A = B | Other(String) as _ deriving (Arguments)",
-            "`Other` would take every other word too",
+            "`Other` accepts every word",
         ),
         (
             "type A = B | Other(String) as _ deriving (Eq, Debug)",
-            "nothing reads or writes values of this type with its names for the outside",
+            "nothing reads or writes this type",
         ),
         (
             "type A = B | Other as _ deriving (Decode)\nfn f(a: A) -> u8 { match a { B => 1 } }",
@@ -904,8 +906,8 @@ fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
         problems.first().cloned().unwrap_or_default()
     };
     for (of, takes) in [
-        ("FromColumn", "a column is read as one value"),
-        ("ToSql", "a query takes one value"),
+        ("FromColumn", "`FromColumn` reads one value"),
+        ("ToSql", "`ToSql` writes one value"),
     ] {
         assert_eq!(refused("type A = Open | Closed", of), "");
         for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {

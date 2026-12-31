@@ -80,7 +80,7 @@ main.ast:16 error[EXP-60] reading the next value can fail with `FileError`, but 
 fn read() -> Unit  {
   let ones: Stream[i32] = Stream.from_items([1])
 }
-main.ast:15 warning[ARC-21] `ones` is never used; write `_` if that is on purpose
+main.ast:15 warning[ARC-21] `ones` is never used; if that is on purpose, call it `_ones`
 main.ast:15 error[TYP-14] `Stream` needs effects as its second argument, as in `Stream[i32, ()]` for none
 fn read() -> Unit does Files, Fail[FileError] {
   for _ in opened()?.to_array()? {}

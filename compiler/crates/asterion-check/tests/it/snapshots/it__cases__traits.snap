@@ -32,7 +32,7 @@ trait Show { fn show(self) -> String }
 impl[T, U] Show for Option[T] { fn show(self) -> String { "" } }
 impl[T, T] Show for List[T] { fn show(self) -> String { "" } }
 => main:4 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
-=> main:5 error[MOD-29] `T`: there are two type parameters called `T` [line 5: the first one]
+=> main:5 error[MOD-29] `T`: there are two type parameters called `T` [line 5: the first one is here]
 
 import std/core/list (List)
 

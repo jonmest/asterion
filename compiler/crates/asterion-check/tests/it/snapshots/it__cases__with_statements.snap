@@ -59,7 +59,7 @@ fn e() -> i32 {
 => main:7 error[EXP-51] `run()`: leave out the empty `()`, because `with f` says the same as `with f()`
 => main:11 error[EXP-51] `run { 1 }`: the call after `with` cannot have a block, because the rest of the block is its block
 => main:15 error[EFF-19] `try`: there is no `try`: the call of a function that can fail gives a `Result` (hint: leave out `try`; to pass the failure on, write `?` after the call)
-=> main:19 error[EXP-51] `1 + 2`: `with` takes a call or the name of a function, as in `with f(a)` or `with f`
+=> main:19 error[EXP-51] `1 + 2`: write a call or the name of a function after `with`, as in `with f(a)` or `with f`
 
 fn twice(count: i32, body: fn() -> i32) -> i32 { count * body() }
 fn a() -> i32 {
@@ -84,8 +84,8 @@ fn d() -> Unit {
 }
 => main:3 error[EXP-08] `with twice(body: fn() 1)`: `body` is given twice
 => main:8 error[TYP-15] `"a"`: this should be `i32`, but is `String` (this is the value of the code after `with`)
-=> main:12 error[EXP-51] `return 2`: `return` cannot leave the code after `with`; its last expression is its value
-=> main:19 error[EXP-51] `break`: `break` cannot leave the code after `with`
+=> main:12 error[EXP-51] `return 2`: `return` cannot be used after `with`, because the rest of the block is a function of its own; its last expression is its value
+=> main:19 error[EXP-51] `break`: `break` cannot be used after `with` to leave a loop outside of it, because the rest of the block is a function of its own
 
 effect Log {
   fn write(text: String) -> Unit

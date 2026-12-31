@@ -52,12 +52,12 @@ fn k() -> i32 { handle work() { Store.load(_) => { let x = handle { Fail.raise(1
 => main:5 error[EFF-14] `resume`: `resume` may have been called already, and can be called only once [line 5: the first call]
 => main:6 error[EFF-14] `resume`: `resume` may have been called already, and can be called only once [line 6: the first call]
 => main:8 error[EFF-14] `resume`: `resume` has to be called directly in the clause, not in a closure
-=> main:9 warning[ARC-21] `again`: `again` is never used; write `_` if that is on purpose
+=> main:9 warning[ARC-21] `again`: `again` is never used; if that is on purpose, call it `_again`
 => main:9 error[EFF-14] `resume`: `resume` is not a value; call it, as in `resume(answer)`
 => main:10 error[EFF-13] `resume`: `raise` never returns, so its clause cannot `resume`
 => main:11 error[EFF-14] `resume`: the condition of an arm cannot `resume`
 => main:12 error[EFF-30] `raise`: the code does not have the effect `Fail`, so this never runs
-=> main:13 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:13 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 
 effect State[S] { fn get() -> S }
 fn both() -> i32 does State[i32], State[Bool] { if State.get() { State.get() } else { 1 } }
@@ -116,7 +116,7 @@ fn on_purpose() -> Bool {
   handle work() { Store.load(_) => false, Store.save(_) => false, Store.sell(_) => false, Store.stop() => false, return _ => true }
 }
 => main:5 warning[EFF-13] `load`: this clause does not call `resume`, so the code after `Store.load(...)` never runs (write `resume(...)` to go on, or stop on purpose with a value other than `()`, such as `false`)
-=> main:5 warning[ARC-21] `id`: `id` is never used; write `_` if that is on purpose
+=> main:5 warning[ARC-21] `id`: `id` is never used; if that is on purpose, call it `_id`
 => main:6 warning[EFF-13] `save`: this clause does not call `resume`, so the code after `Store.save(...)` never runs (write `resume(())` to go on, or stop on purpose with a value other than `()`, such as `false`)
 => main:7 warning[EFF-13] `sell`: this clause does not call `resume`, so the code after `Store.sell(...)` never runs (write `resume(Ok(...))` to go on, or stop on purpose with a value other than `()`, such as `false`)
 
@@ -139,7 +139,7 @@ fn returned() -> i32 {
 => main:4 error[TYP-15] `"Ada"`: this should be `Unit`, but is `String` (to give this to the code that called `name`, write `resume(...)` around it) [line 3: the type of the result]
 => main:4 error[TYP-15] `id`: this should be `Unit`, but is `i32` (to give this to the code that called `sell`, write `resume(Ok(...))` around it) [line 3: the type of the result]
 => main:4 error[TYP-15] `true`: this should be `Unit`, but is `Bool` (to give this to the code that called `has`, write `resume(...)` around it) [line 3: the type of the result]
-=> main:8 error[EXP-22] `return resume("Ada")`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
-=> main:10 error[EXP-22] `return resume(false)`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
-=> main:11 error[EXP-22] `return 3`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
-=> main:14 error[EXP-22] `return resume(Ok(1))`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
+=> main:8 error[EXP-22] `return resume("Ada")`: `return` cannot be used in a clause of `handle` (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
+=> main:10 error[EXP-22] `return resume(false)`: `return` cannot be used in a clause of `handle` (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
+=> main:11 error[EXP-22] `return 3`: `return` cannot be used in a clause of `handle` (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
+=> main:14 error[EXP-22] `return resume(Ok(1))`: `return` cannot be used in a clause of `handle` (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)

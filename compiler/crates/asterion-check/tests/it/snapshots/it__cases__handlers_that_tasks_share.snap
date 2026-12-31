@@ -104,5 +104,5 @@ fn beside_an_effect() -> Unit does Async {
   Async.cancel(task)
 }
 => main:3 error[MOD-24] `spawn`: the effect `Async` has no operation called `spawn` (`spawn` needs no import: it is called on a value, as in `value.spawn(...)`, or on its type, as in `Type.spawn(...)`)
-=> main:4 error[MOD-24] `cancel`: `async` does not declare `cancel` (`cancel` needs no import: it is called on a value, as in `value.cancel(...)`, or on its type, as in `Type.cancel(...)`)
+=> main:4 error[MOD-24] `cancel`: the module `async` has nothing called `cancel` (`cancel` needs no import: it is called on a value, as in `value.cancel(...)`, or on its type, as in `Type.cancel(...)`)
 => main:5 error[MOD-24] `cancel`: the effect `Async` has no operation called `cancel` (`cancel` needs no import: it is called on a value, as in `value.cancel(...)`, or on its type, as in `Type.cancel(...)`)

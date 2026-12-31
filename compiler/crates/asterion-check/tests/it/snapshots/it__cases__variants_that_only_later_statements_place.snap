@@ -17,10 +17,10 @@ fn page() -> a.Html[Msg] {
   let (first, _) = (a.input([Clear]), 1)
   a.div([input, clear, moved, first])
 }
-=> main:3 error[TYP-40] `Title`: it is not clear which type the variant `Title` belongs to (write `Msg.Title`) (or write the type of `input` in its `let`, as in `let input: ... = ...`: code after the `let` does not decide it)
-=> main:4 error[TYP-40] `Clear`: it is not clear which type the variant `Clear` belongs to (write `Msg.Clear`) (or write the type of `clear` in its `let`, as in `let clear: ... = ...`: code after the `let` does not decide it)
-=> main:5 error[TYP-40] `Moved { x: 1 }`: it is not clear which type the variant `Moved` belongs to (write `Msg.Moved`) (or write the type of `moved` in its `let`, as in `let moved: ... = ...`: code after the `let` does not decide it)
-=> main:6 error[TYP-40] `Clear`: it is not clear which type the variant `Clear` belongs to (write `Msg.Clear`) (or write the type of the `let` around it)
+=> main:3 error[TYP-40] `Title`: `Title` can be a variant of several types here, so write the type before it (write `Msg.Title`) (or write the type of `input` in its `let`, as in `let input: ... = ...`: code after the `let` does not decide it)
+=> main:4 error[TYP-40] `Clear`: `Clear` can be a variant of several types here, so write the type before it (write `Msg.Clear`) (or write the type of `clear` in its `let`, as in `let clear: ... = ...`: code after the `let` does not decide it)
+=> main:5 error[TYP-40] `Moved { x: 1 }`: `Moved` can be a variant of several types here, so write the type before it (write `Msg.Moved`) (or write the type of `moved` in its `let`, as in `let moved: ... = ...`: code after the `let` does not decide it)
+=> main:6 error[TYP-40] `Clear`: `Clear` can be a variant of several types here, so write the type before it (write `Msg.Clear`) (or write the type of the `let` around it)
 
 //! file: a
 pub type Msg = | Title(String) | Clear
@@ -31,4 +31,4 @@ fn f() -> i32 {
   let n: i32 = a.count([Clear])
   n
 }
-=> main:3 error[TYP-40] `Clear`: it is not clear which type the variant `Clear` belongs to (write `Msg.Clear`)
+=> main:3 error[TYP-40] `Clear`: `Clear` can be a variant of several types here, so write the type before it (write `Msg.Clear`)

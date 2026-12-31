@@ -309,8 +309,8 @@ fn parts(items: Array[i32], text: String) -> Unit {
   let _ = items.first() > 1
   let _ = text * 3
 }
-=> main:2 error[MOD-14] `Map`: only the module that declares `Map` can create or open it (write `Map.new(...)` or `Map.from_array(...)`)
-=> main:3 error[MOD-14] `Set`: only the module that declares `Set` can create or open it (write `Set.new(...)` or `Set.from_array(...)`)
+=> main:2 error[MOD-14] `Map`: `Map` is `opaque`: only the module that declares it can create one or read its fields (write `Map.new(...)` or `Map.from_array(...)`)
+=> main:3 error[MOD-14] `Set`: `Set` is `opaque`: only the module that declares it can create one or read its fields (write `Set.new(...)` or `Set.from_array(...)`)
 => main:6 error[EXP-42] `-1`: a position is counted from the start, so it is never below 0 (the last element is `items.last()`, and `items.take_last(count)` gives several)
 => main:7 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` (`..` adds the elements of a list; an array gets more with `items.push(item)` and `items.concat(others)`)
 => main:8 error[EXP-08] `fn(a, b) b - a`: `sort` needs no arguments besides the value that it is called on, but gets 1 (`sort_by(key)` sorts by what a function gives for each element, and `sort_with(compare)` by a comparison of two)

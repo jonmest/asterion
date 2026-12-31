@@ -93,7 +93,7 @@ impl Wrap for Option[i32] { fn wrap(self) -> i32 { let _ = Self.Some(""); 1 } }
 trait Shape { fn area(self) -> i32; fn area(self) -> i32 }
 impl Shape for i32 { fn area(self) -> i32 { 1 } }
 fn one(x: i32) -> i32 { x.area() }
-=> main:1 error[MOD-29] `area`: there are two functions called `area` [line 1: the first one]
+=> main:1 error[MOD-29] `area`: there are two functions called `area` [line 1: the first one is here]
 
 trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }

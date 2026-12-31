@@ -76,7 +76,7 @@ pub fn sneak() -> Unit { call_js() }
 //! file: main
 import lib
 fn main() -> Unit { lib.sneak() }
-=> lib:1 error[FFI-02] `call_js`: the effects of a foreign function have to be written, even if there are none
+=> lib:1 error[FFI-02] `call_js`: a foreign function has to say its effects: write `does` and the effects after its result, or `does ()` if it has none
 
 //! file: lib
 effect Store { fn load() -> i32 }

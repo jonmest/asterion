@@ -82,5 +82,5 @@ fn b(tx: local Tx) -> fn(i32) -> i32 { count(tx.parts, _) }
 
 fn same[T](first: T, second: Array[T]) -> i32 { 1 }
 fn a() -> i32 { let f = same(_, []); 1 }
-=> main:2 warning[ARC-21] `f`: `f` is never used; write `_` if that is on purpose
+=> main:2 warning[ARC-21] `f`: `f` is never used; if that is on purpose, call it `_f`
 => main:2 error[TYP-41] `_`: the type of `_` is not known here (hint: write a closure with the type of its parameter, as in `fn(value: i32) ...`)

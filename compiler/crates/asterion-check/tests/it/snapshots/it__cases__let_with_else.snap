@@ -46,4 +46,4 @@ fn d(x: Option[i32]) -> i32 { while true { let run = fn() { let Some(n) = x else
 => main:2 error[EXP-45] `n`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
 => main:2 error[MOD-24] `n`: there is no name called `n` here
 => main:3 error[EXP-21] `break`: `break` can be used only in a loop
-=> main:4 error[EXP-22] `continue`: `continue` cannot leave a closure
+=> main:4 error[EXP-22] `continue`: `continue` cannot be used in a closure to leave a loop outside of it

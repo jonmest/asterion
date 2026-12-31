@@ -348,9 +348,9 @@ impl Lowering<'_> {
     // [EXP-29]
     fn misplaced_from(&mut self, from: &ast::ValuesFrom) -> ValuesFrom {
         let node = self.node(from.syntax().clone());
-        let message = "`from` says which trait makes the values of a text with a tag, so it stands after \
-                       the second of the two parameters of a function, as in `fn sql(text: \
-                       Array[String], values: Array[SqlPart] from ToSql)`";
+        let message = "`from` is only for a function that is the tag of a text, after the second \
+                       of its two parameters, as in `fn sql(text: Array[String], values: \
+                       Array[SqlPart] from ToSql)`";
         let of = Err(self.error(SpecRule::EXP_29, node, message));
         ValuesFrom { of, node }
     }
@@ -390,8 +390,8 @@ impl Lowering<'_> {
             }
         }
         if matches!(parent, Parent::ExternBlock(_)) && function.effects().is_none() {
-            let message =
-                "the effects of a foreign function have to be written, even if there are none";
+            let message = "a foreign function has to say its effects: write `does` and the effects \
+                           after its result, or `does ()` if it has none";
             let node = function.name().map_or(NodeId::ROOT, |name| self.node(name));
             self.error(SpecRule::FFI_02, node, message);
         }

@@ -51,7 +51,7 @@ fn a() -> (i32, i32) {
     inner + n
   })
 }
-=> main:6 warning[ARC-21] `outer`: `outer` gets values, but they are never used
+=> main:6 warning[ARC-21] `outer`: `outer` is assigned but never read
 => main:9 error[EFF-59] `outer += item`: `each` changes `outer`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> (i32, i32) does E`) [line 9: this call runs it]
 
 fn twice(count: fn(i32) -> i32) -> (i32, i32) { (count(1), count(1)) }

@@ -23,7 +23,7 @@ fn j() -> i32 { add(left: 1, 2) }
 => main:8 error[EXP-08] `left: 1`: only functions that are declared with `fn` have names for arguments
 => main:9 error[EXP-08] `5`: this is `i32`, not a function
 => main:10 error[EXP-08] `add(1, 2)`: this is `i32`, not a function
-=> main:11 error[EXP-08] `2`: after an argument with a name, all others need one too
+=> main:11 error[EXP-08] `2`: this argument needs a name, as in `name: value`, because the one before it has a name
 
 //! file: order
 pub type Order = { id: i32, run: fn(i32) -> i32 }
@@ -59,11 +59,11 @@ fn e() -> String { apply(a) }
 fn f() -> String { apply(fn(x) { if x > 1 { return 2 }; "a" }) }
 => main:2 error[TYP-15] `x`: this should be `String`, but is `i32` (this is the result of the closure) (`i32` can be shown as text: write `value.display()` or `"${value}"`)
 => main:3 error[EXP-27] `fn(x, y) "a"`: this closure should have 1 parameter, but has 2
-=> main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:3 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
-=> main:4 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:3 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
+=> main:3 warning[ARC-21] `y`: `y` is never used; if that is on purpose, call it `_y`
+=> main:4 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:4 error[TYP-15] `String`: this parameter should be `i32`, but is `String`
-=> main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:5 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:5 error[TYP-15] `i32`: this should be `String`, but is `i32` (this is the result of the closure) (`i32` can be shown as text: write `value.display()` or `"${value}"`)
 => main:6 error[TYP-15] `Never`: this parameter should be `i32`, but is `Never`
 => main:7 error[TYP-15] `a`: `f` of `apply` takes 0 parameters, but should take 1 {expected `fn(i32) -> String`, actual `fn() -> String`}

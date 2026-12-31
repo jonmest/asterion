@@ -12,23 +12,23 @@ fn g() -> Unit { for Some(x) in [Some(1)] { assert(x == 1) } }
 fn h[I: Iter](items: I) -> Unit { for x in items { let y: i32 = x } }
 fn i() -> Unit { for x in 0..3 { x = 2 } }
 fn j() -> Unit { for x in [] { () } }
-=> main:1 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:1 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:1 error[TYP-20] `3`: `i32` does not implement `Iter` (a loop goes through the numbers of a range, as in `0..count`)
 => main:2 error[EXP-13] `(x, y)`: this fits only `(_, _)`, but the value is `i32`
-=> main:2 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:2 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
-=> main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:2 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
+=> main:2 warning[ARC-21] `y`: `y` is never used; if that is on purpose, call it `_y`
+=> main:3 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:3 error[EXP-19] `0.5..2.5`: ranges are for whole numbers and days, and not for `f64`
 => main:4 error[EXP-19] `x`: this should be `Unit`, but is `i32` (the block of a loop has no value)
-=> main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:5 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:5 error[EXP-19] `"a".."b"`: ranges are for whole numbers and days, and not for `String`
 => main:6 error[TYP-17] `count`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 6: this is `i32`]
 => main:7 error[EXP-04] `Some(x)`: this pattern does not fit `None` (give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
-=> main:8 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
+=> main:8 warning[ARC-21] `y`: `y` is never used; if that is on purpose, call it `_y`
 => main:8 error[TYP-15] `x`: this should be `i32`, but is `I.Item` [line 8: because of this type]
-=> main:9 warning[ARC-21] `x`: `x` gets values, but they are never used
+=> main:9 warning[ARC-21] `x`: `x` is assigned but never read
 => main:9 error[EXP-07] `x`: `x` cannot be changed [line 9: `mut` cannot be written here; copy it first, as in `let mut new = x`]
-=> main:10 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:10 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:10 error[TYP-41] `[]`: the type of this is not known here (give it a name with its type first, as in `let value: Array[_] = ...` with the right type in place of `_`)
 
 fn never() -> i32 { let _ = (return 6).."not a number"; 0 }
@@ -45,24 +45,24 @@ fn h[I: Iter](items: I) -> Unit { for x: I.Item in items { () }; for x: i32 in i
 fn i() -> Unit { for x: i32 in [] { () }; for f: fn(String) -> usize in [fn(x) x.byte_len()] { let _ = f("a") } }
 => main:2 error[TYP-15] `items`: each value of this should be `String`, but is `i32` [line 2: because of this type]
 => main:2 error[TYP-15] `x`: this should be `i32`, but is `String` [line 2: because of this type]
-=> main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:3 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:3 error[TYP-17] `items`: each value of this should be `i64`, but is `i32` (numbers are never converted on their own: write the type that they have, and convert each one in the loop) [line 3: because of this type]
-=> main:4 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:4 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:4 error[TYP-17] `0..n`: each value of this should be `u8`, but is `i32` (numbers are never converted on their own: write the type that they have, and convert each one in the loop) [line 4: because of this type]
-=> main:4 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:4 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:4 error[TYP-17] `0..m`: each value of this should be `u8`, but is `i32` (numbers are never converted on their own: write the type that they have, and convert each one in the loop) [line 4: because of this type]
-=> main:5 warning[ARC-21] `a`: `a` is never used; write `_` if that is on purpose
-=> main:5 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
+=> main:5 warning[ARC-21] `a`: `a` is never used; if that is on purpose, call it `_a`
+=> main:5 warning[ARC-21] `b`: `b` is never used; if that is on purpose, call it `_b`
 => main:5 error[TYP-15] `pairs`: the second value of each value of this should be `Bool`, but is `String` {expected `(i32, Bool)`, actual `(i32, String)`} [line 5: because of this type]
 => main:5 error[EXP-13] `(a, b)`: this fits only `(_, _)`, but the value is `i32`
-=> main:5 warning[ARC-21] `a`: `a` is never used; write `_` if that is on purpose
-=> main:5 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
+=> main:5 warning[ARC-21] `a`: `a` is never used; if that is on purpose, call it `_a`
+=> main:5 warning[ARC-21] `b`: `b` is never used; if that is on purpose, call it `_b`
 => main:5 error[TYP-15] `pairs`: each value of this should be `i32`, but is `(i32, String)` [line 5: because of this type]
-=> main:6 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:6 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:6 error[TYP-15] `items`: each value of this should be `fn() -> i32 does Fail[String]`, but is `fn() -> i32` [line 6: because of this type]
 => main:7 error[MOD-24] `Unknown`: there is no type called `Unknown` here
 => main:7 error[TYP-14] `Array`: `Array` needs the type of its elements, as in `Array[i32]`
-=> main:8 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:8 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:8 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
+=> main:8 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:8 error[TYP-15] `items`: each value of this should be `i32`, but is `I.Item` [line 8: because of this type]
-=> main:9 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:9 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`

@@ -50,8 +50,8 @@ fn j() -> i32 { let x = Less; 1 }
 => main:2 error[MOD-24] `Option`: `Option` is a type, not a value
 => main:3 error[MOD-24] `Soma`: there is no type or variant called `Soma` here (did you mean `Some`?)
 => main:4 error[TYP-40] `Soma`: `Option` has no variant called `Soma` (did you mean `Some`?)
-=> main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:5 error[TYP-40] `Less`: it is not clear which type the variant `Less` belongs to (write `Ordering.Less`)
+=> main:5 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
+=> main:5 error[TYP-40] `Less`: `Less` can be a variant of several types here, so write the type before it (write `Ordering.Less`)
 
 //! file: a
 pub type A = | Open | Other
@@ -66,8 +66,8 @@ fn g() -> Unit { let _ = Open }
 fn h() -> Unit { let _ = Closed }
 fn i() -> b.C { Open }
 fn j() -> b.B { A.Open }
-=> main:4 error[TYP-40] `Open`: it is not clear which type the variant `Open` belongs to (write `A.Open` or `b.B.Open`)
-=> main:5 error[TYP-40] `Closed`: it is not clear which type the variant `Closed` belongs to (write `b.C.Closed`)
+=> main:4 error[TYP-40] `Open`: `Open` can be a variant of several types here, so write the type before it (write `A.Open` or `b.B.Open`)
+=> main:5 error[TYP-40] `Closed`: `Closed` can be a variant of several types here, so write the type before it (write `b.C.Closed`)
 => main:6 error[TYP-40] `Open`: `C` has no variant called `Open` (it has `Closed`)
 => main:7 error[TYP-15] `A.Open`: this should be `B`, but is `A` [line 7: the type of the result]
 
@@ -84,9 +84,9 @@ fn i(x: Point) -> i32 { x.x }
 fn j(x: Point) -> Point { { ..x, x: 1 } }
 fn k(x: Choice) -> i32 { match x { Left => 1, Right => 2 } }
 fn l(x: Email) -> String { x }
-=> main:2 error[MOD-14] `Email`: only the module that declares `Email` can create or open it
+=> main:2 error[MOD-14] `Email`: `Email` is `opaque`: only the module that declares it can create one or read its fields
 => main:3 error[MOD-14] `Left`: only the module that declares `Choice` can create or open it
-=> main:4 error[MOD-14] `Point { x: 1 }`: only the module that declares `Point` can create or open it
+=> main:4 error[MOD-14] `Point { x: 1 }`: `Point` is `opaque`: only the module that declares it can create one or read its fields
 => main:5 error[MOD-14] `x`: only the module that declares `Point` can create or open it
 => main:6 error[MOD-14] `x`: only the module that declares `Point` can create or open it
 => main:7 error[MOD-14] `Left`: only the module that declares `Choice` can create or open it
@@ -99,5 +99,5 @@ fn f() -> A { Open }
 fn g() -> Unit { let _ = Shut }
 fn h() -> Unit { let _ = Open }
 fn i(x: Option[A]) -> Unit { let _ = match x { Some(Shut) => 1, _ => 2 } }
-=> main:5 error[TYP-40] `Open`: it is not clear which type the variant `Open` belongs to (write `A.Open` or `B.Open`)
+=> main:5 error[TYP-40] `Open`: `Open` can be a variant of several types here, so write the type before it (write `A.Open` or `B.Open`)
 => main:6 error[EXP-13] `Shut`: this fits only `B`, but the value is `A`

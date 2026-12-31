@@ -248,7 +248,7 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
         "{found:?}"
     );
     assert!(
-        !found.iter().any(|one| one.contains("does not declare")),
+        !found.iter().any(|one| one.contains("has nothing called")),
         "{found:?}"
     );
 }
@@ -264,7 +264,7 @@ fn a_changed_declaration_shows_errors_in_other_files_of_the_library() {
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     assert!(
         found.iter().any(|one| one.starts_with("basic.ast")
-            && one.ends_with("`base64` does not declare `decode`")),
+            && one.ends_with("the module `base64` has nothing called `decode`")),
         "{found:?}"
     );
 }

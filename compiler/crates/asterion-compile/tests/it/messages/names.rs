@@ -100,11 +100,12 @@ fn a_name_that_a_module_does_not_have_is_named() {
         ),
         (
             "import std/database\n\nfn f() -> Unit { database.all(1) }",
-            "`database` does not declare `all`: `all` is called `query` here",
+            "the module `database` has nothing called `all`: `all` is called `query` here",
         ),
         (
             "import std/system/files\n\nfn f() -> Unit { files.read(\"x.txt\") }",
-            "`files` does not declare `read`: `read` is called `read_text` or `read_bytes` here",
+            "the module `files` has nothing called `read`: `read` is called `read_text` or \
+             `read_bytes` here",
         ),
         (
             "import std/system/files (Files)\n\nfn f() -> Unit does Files { Files.mkdir(\"x\") }",
@@ -113,16 +114,18 @@ fn a_name_that_a_module_does_not_have_is_named() {
         ),
         (
             "import std/system/paths (basename)\n",
-            "`std/system/paths` does not declare `basename`: `basename` is called `name` here",
+            "the module `std/system/paths` has nothing called `basename`: `basename` is called \
+             `name` here",
         ),
         (
             "import std/system/embed\n\nfn f() -> String { embed.ending(\"a/b\") }",
-            "`embed` does not declare `ending`: it has `bytes`, `folder`, `text`",
+            "the module `embed` has nothing called `ending`: it has `bytes`, `folder`, `text`",
         ),
         // Only the standard library can use its function `object`.
         (
             "import std/encoding (Value)\n\nfn f() -> Value { encoding.object([]) }",
-            "`encoding` does not declare `object`: `object` is called `Value.Object` here",
+            "the module `encoding` has nothing called `object`: `object` is called `Value.Object` \
+             here",
         ),
     ]);
 }
@@ -165,7 +168,7 @@ fn an_earlier_name_and_a_type_called_like_a_trait_lead_to_the_right_one() {
         ),
         (
             "import std/net/tcp (Tcp)\nfn f() -> i32 does Tcp { tcp.connected(\"a:1\", fn(_) 1).unwrap_or(0) }",
-            "`tcp` does not declare `connected`: `connected` is called `connect` here",
+            "the module `tcp` has nothing called `connected`: `connected` is called `connect` here",
         ),
         (
             "import std/system/env\nfn f() -> i32 { env.in_memory(vars: []) { 1 } }",
@@ -217,7 +220,8 @@ fn a_name_in_the_value_of_its_own_let_is_explained() {
         ),
         (
             "fn f() -> i32 { let late = 1 + late; late }",
-            "there is no name called `late` here: `late` is there only after its `let`",
+            "there is no name called `late` here: `late` can be used only after the `let` that \
+             declares it",
         ),
     ]);
 }

@@ -6,20 +6,20 @@ expression: "report(include_str!(\"../cases/indexes_invalid.txt\"))"
 pub(pkg) fn parse() -> i32 { 1 }
 //! file: yaml
 pub import yaml/parser
-=> yaml:1 error[MOD-33] `pub import yaml/parser`: an import with `pub` passes on the names in its parentheses, and this one has none (write `pub import yaml/parser (...)` with the names that others get from this module) (a whole module is not passed on: others write `import yaml/parser`, if `yaml/parser` has something for them)
+=> yaml:1 error[MOD-33] `pub import yaml/parser`: `pub import` needs names in parentheses, which other modules then import from here (write `pub import yaml/parser (...)` with the names that others get from this module) (`pub import` cannot export a whole module; others import it with `import yaml/parser`)
 
 //! file: yaml/parser
 fn parse() -> i32 { 1 }
 //! file: yaml
 pub import yaml/parser (parse, prase)
 => yaml:1 error[MOD-10] `parse`: `parse` is private to its module (to use it in other modules of this package, write `pub(pkg)` before it) [yaml/parser:1: declared here without `pub`]
-=> yaml:1 error[MOD-08] `prase`: `yaml/parser` does not declare `prase`
+=> yaml:1 error[MOD-08] `prase`: the module `yaml/parser` has nothing called `prase`
 
 //! file: yaml/parser
 pub fn parse() -> i32 { 1 }
 //! file: yaml
 pub import yaml/parser (parse)
-=> yaml:1 error[MOD-34] `parse`: others can import `parse` from `yaml/parser` already (a declaration has one module that others import it from: write `pub(pkg)` before `parse` there, and only this module gives it to others) [yaml/parser:1: declared here with `pub`]
+=> yaml:1 error[MOD-34] `parse`: `parse` is already exported from `yaml/parser`, so leave it out here (or keep it here, and write `pub(pkg)` before `parse` in `yaml/parser`) [yaml/parser:1: declared here with `pub`]
 
 //! file: yaml/parser
 pub(pkg) fn parse() -> i32 { 1 }
@@ -29,14 +29,14 @@ pub import yaml/parser (parse)
 pub import yaml/parser (parse)
 //! file: zoo
 pub import all (parse)
-=> yaml:1 error[MOD-34] `parse`: `all` passes on `parse` already (a declaration has one module that others import it from: leave it out of one of the two, or pass on what `all` has with `pub(pkg) import`) [all:1: here]
-=> zoo:1 error[MOD-34] `parse`: others can import `parse` from `all` already (a declaration has one module that others import it from: write `pub(pkg) import` in `all`, or leave `parse` out here)
+=> yaml:1 error[MOD-34] `parse`: `parse` is exported from `all` and from `yaml` (keep only one of the two `pub import`, or write `pub(pkg) import` in `all`) [all:1: `all` exports it here]
+=> zoo:1 error[MOD-34] `parse`: `parse` is already exported from `all`, so leave it out here (or keep it here, and write `pub(pkg) import` in `all`)
 
 //! file: yaml/parser
 pub(pkg) fn parse() -> i32 { 1 }
 //! file: yaml
 pub import yaml/parser (parse, parse)
-=> yaml:1 error[MOD-08] `parse`: this module already has something called `parse` [yaml:1: the first one]
+=> yaml:1 error[MOD-08] `parse`: this module already has something called `parse` [yaml:1: the first one is here]
 
 //! file: yaml/parser
 import yaml/errors
@@ -48,8 +48,8 @@ pub(pkg) effect Fails { fn fail() -> Unit }
 //! file: yaml
 pub import yaml/parser (parse)
 pub(pkg) import yaml/parser (quiet)
-=> yaml/parser:3 error[MOD-12] `Json`: this declaration is for everyone, but `Json` is not (`yaml` passes on `parse`: let it pass on `Json` as well)
-=> yaml/parser:3 error[MOD-12] `Fails`: this declaration is for everyone, but `Fails` is not (`yaml` passes on `parse`: let it pass on `Fails` as well)
+=> yaml/parser:3 error[MOD-12] `Json`: everyone can use this declaration, but not the `Json` in it (`yaml` exports `parse` with `pub import`: add `Json` there as well)
+=> yaml/parser:3 error[MOD-12] `Fails`: everyone can use this declaration, but not the `Fails` in it (`yaml` exports `parse` with `pub import`: add `Fails` there as well)
 
 //! file: yaml/parser
 import yaml (Error, to_text)
@@ -63,7 +63,7 @@ pub(pkg) fn to_text(error: Error) -> String { "" }
 pub import yaml/errors (Error)
 pub import yaml/parser (parse)
 pub import yaml/writer (to_text)
-=> yaml/parser:1 error[MOD-05] `import yaml (Error, to_text)`: `yaml` is the index of `yaml/parser`, so this import is a circle: yaml -> yaml/parser -> yaml (the parts of a folder import each other: write `import yaml/errors (Error)` and `import yaml/writer (to_text)`)
+=> yaml/parser:1 error[MOD-05] `import yaml (Error, to_text)`: this import makes a circle, because `yaml` already imports `yaml/parser`: yaml -> yaml/parser -> yaml (import from the modules that declare the names: write `import yaml/errors (Error)` and `import yaml/writer (to_text)`)
 
 //! file: yaml/parser
 import yaml
@@ -71,7 +71,7 @@ pub(pkg) fn parse() -> i32 { yaml.own() }
 //! file: yaml
 pub import yaml/parser (parse)
 pub fn own() -> i32 { 1 }
-=> yaml/parser:1 error[MOD-05] `import yaml`: `yaml` is the index of `yaml/parser`, so this import is a circle: yaml -> yaml/parser -> yaml (the parts of a folder import each other, and not their index: import what this module needs from the one that declares it, and move what `yaml` declares itself into a part)
+=> yaml/parser:1 error[MOD-05] `import yaml`: this import makes a circle, because `yaml` already imports `yaml/parser`: yaml -> yaml/parser -> yaml (import what this module needs from the modules that declare it, and move what `yaml` declares itself into another module of the folder)
 
 //! file: yaml/parser
 /// also: load
@@ -87,11 +87,11 @@ fn a() -> i32 { yaml.load() }
 fn b() -> i32 { parse() }
 fn c() -> Json { d() }
 fn e() -> i32 { yaml.parze() }
-=> main:2 error[MOD-24] `load`: `yaml` does not declare `load` (`load` is called `parse` here)
+=> main:2 error[MOD-24] `load`: the module `yaml` has nothing called `load` (`load` is called `parse` here)
 => main:3 error[MOD-24] `parse`: there is no function called `parse` here (hint: `parse` is in `yaml`: write `import yaml (parse)`)
 => main:4 error[MOD-24] `Json`: `Json` is not imported here (hint: `Json` is in `yaml`: write `import yaml (Json)`)
 => main:4 error[MOD-24] `d`: there is no name called `d` here
-=> main:5 error[MOD-24] `parze`: `yaml` does not declare `parze` (did you mean `parse`?)
+=> main:5 error[MOD-24] `parze`: the module `yaml` has nothing called `parze` (did you mean `parse`?)
 => yaml/writer:1 error[MOD-24] `Json`: `Json` is not imported here (hint: `Json` is in `yaml`: write `import yaml (Json)` at the top of the file)
 => yaml/writer:1 error[MOD-24] `parse`: there is no function called `parse` here (hint: `parse` is in `yaml`: write `import yaml (parse)` at the top of the file)
 
@@ -107,7 +107,7 @@ pub(pkg) fn b() -> i32 { 1 }
 pub(pkg) fn c() -> i32 { 1 }
 //! file: a
 pub import a/b (b, c) as d
-=> a:1 error[MOD-33] `pub import a/b (b, c) as d`: an import with `pub` gives the module no name, so it has no `as` (hint: write `pub import a/b (b, c)`, and `import a/b` as well to use the module here)
+=> a:1 error[MOD-33] `pub import a/b (b, c) as d`: `pub import` cannot have `as` (hint: write `pub import a/b (b, c)`, and `import a/b` as well to use the module here)
 
 //! file: a/b
 pub(pkg) fn b() -> i32 { 1 }
@@ -125,7 +125,7 @@ pub(pkg) fn only_there() -> i32 { 1 }
 pub(pkg) fn c() -> i32 { 1 }
 //! file: a
 pub import a/c (only_there, c)
-=> a:1 error[MOD-08] `only_there`: `a/c` does not declare `only_there` (hint: `only_there` is in `a/b`: write `pub import a/b (only_there)`)
+=> a:1 error[MOD-08] `only_there`: the module `a/c` has nothing called `only_there` (hint: `only_there` is in `a/b`: write `pub import a/b (only_there)`)
 
 //! file: a/b
 pub(pkg) fn only_there() -> i32 { 1 }

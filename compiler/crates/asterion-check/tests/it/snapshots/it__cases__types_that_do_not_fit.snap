@@ -102,8 +102,8 @@ fn deferred() -> Unit does Fail[String] { defer todo(); () }
 fn tried() -> Result[i32, String] { attempt { todo() } }
 fn in_closure() -> fn() -> i32 does Ask { fn() todo() }
 fn unknown() -> i32 { let f = fn() todo(); f() }
-=> main:1 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
-=> main:1 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:1 warning[ARC-21] `y`: `y` is never used; if that is on purpose, call it `_y`
+=> main:1 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:1 warning[PRG-77] `todo`: this still has to be written and should be `String`, and the program stops here (`x` is `i32`) (`y` is `String`) (the code here can have no effects)
 => main:2 warning[PRG-77] `todo`: this still has to be written, and the program stops here (the code here can have no effects)
 => main:3 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have no effects)
@@ -167,7 +167,7 @@ import std/core/list (List)
 
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
-=> main:3 error[MOD-24] `map`: `list` does not declare `map` (`map` is a function of the trait `Iter`: write `value.map(...)`)
+=> main:3 error[MOD-24] `map`: the module `list` has nothing called `map` (`map` is a function of the trait `Iter`: write `value.map(...)`)
 => main:4 error[MOD-24] `map`: there is no function called `map` here (`map` is called on a value of `Option` or `Result`, or of a type with `Iter`: write `value.map(...)`)
 
 fn risky(n: i32) -> i32 does Fail[String] { Fail.raise("no") }

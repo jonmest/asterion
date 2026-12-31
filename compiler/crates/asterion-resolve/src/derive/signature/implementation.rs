@@ -156,7 +156,9 @@ impl Lowering<'_> {
                 .map_or("the prelude".to_owned(), |it| format!("`{it}`"));
             format!("only the trait `{name}` of {module} can be derived, and this is another one")
         } else if form::is_alias(&declaration.syntax) {
-            "an alias has all implementations of its type already".to_owned()
+            "this is only another name for a type, and `deriving` goes to the declaration of that \
+             type"
+                .to_owned()
         } else if written == Derivable::Display {
             "text for people cannot be generated, so write `impl Display for ...`".to_owned()
         } else if let Some(problem) = form::not_a_row(&declaration.syntax, written) {
@@ -168,12 +170,12 @@ impl Lowering<'_> {
         {
             return Err(self.refused(derivation, problem.rule, node, problem.message));
         } else if written == Derivable::Arguments && form::is_opaque(&declaration.syntax) {
-            "arguments are read as a type that is not `opaque`; write `impl Arguments for ...` with \
-             `args.value`, which can check the value"
+            "`Arguments` cannot be derived for an `opaque` type, because nothing would check the \
+             value; write `impl Arguments for ...` with `args.value`, which can check it"
                 .to_owned()
         } else if written == Derivable::Arbitrary && form::is_opaque(&declaration.syntax) {
-            "values that are made up could break what an `opaque` type promises, so write \
-             `impl Arbitrary for ...`"
+            "made-up values would not go through the checks of this `opaque` type, so write `impl \
+             Arbitrary for ...`"
                 .to_owned()
         } else if let ast::Item::TypeDecl(item) = &declaration.syntax
             && written.is_tagged()

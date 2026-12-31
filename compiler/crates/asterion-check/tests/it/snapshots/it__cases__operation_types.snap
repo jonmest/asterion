@@ -6,7 +6,7 @@ effect Clash[T] { fn get[T]() -> T }
 => main:1 error[MOD-29] `T`: the effect already has a type parameter called `T`
 
 effect Twice { fn get[T, T]() -> T }
-=> main:1 error[MOD-29] `T`: there are two type parameters called `T` [line 1: the first one]
+=> main:1 error[MOD-29] `T`: there are two type parameters called `T` [line 1: the first one is here]
 
 effect Keep { fn keep[once T](value: T) -> Unit }
 => main:1 error[MODE-01] `T`: `once` is not supported yet

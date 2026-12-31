@@ -112,7 +112,8 @@ impl BodyLowering<'_> {
             if let Ok(position) = name.text().parse() {
                 Expr::Element { value, position }
             } else {
-                let message = "no tuple has this many elements";
+                let message = "this number is too large for the position in a tuple; the first \
+                               element is `.0`";
                 Expr::Error(self.base.error(SpecRule::EXP_25, node, message))
             }
         } else if is_upper(name) {
@@ -360,7 +361,7 @@ impl BodyLowering<'_> {
         let node = self.base.node(variant.clone());
         let ty = self.base.text(ty.name);
         let message = format!(
-            "`{variant}` is a variant of `{ty}`, and here stands a type: write \
+            "`{variant}` is a variant and not a type; its type is `{ty}`: write \
              `{ty}.{variant}.{function}(...)`"
         );
         Some(self.base.error(SpecRule::EXP_40, node, message))
@@ -378,7 +379,7 @@ impl BodyLowering<'_> {
         if self.surroundings.contains(&Surrounding::Clause) {
             return Expr::Resume;
         }
-        let message = "`resume` has a meaning only in the clauses of `handle`";
+        let message = "`resume` can be used only in the clauses of `handle`";
         Expr::Error(self.base.error(SpecRule::EFF_12, node, message))
     }
 }

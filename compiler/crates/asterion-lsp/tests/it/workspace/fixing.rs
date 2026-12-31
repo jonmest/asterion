@@ -392,11 +392,10 @@ fn what_is_not_used_is_removed_or_says_so() {
         all.starts_with("import std/core/list\nimport std/time (Time)\n\n"),
         "{all}"
     );
-    let title = "Say with `_` that it is not used";
     let variable = "pub fn one() -> i32 {\n  let ^two = 2\n  1\n}\n";
-    assert!(fixed(variable, title).contains("let _two = 2"));
+    assert!(fixed(variable, "Change it to `_two`").contains("let _two = 2"));
     let field = "pub type User = { name: String }\n\npub fn one(user: User) -> i32 {\n  let User { ^name } = user\n  1\n}\n";
-    assert!(fixed(field, title).contains("User { name: _name }"));
+    assert!(fixed(field, "Change it to `_name`").contains("User { name: _name }"));
 }
 
 // [PKG-24], [TYP-15], [TYP-17]

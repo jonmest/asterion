@@ -26,7 +26,7 @@ test "l" { let x: i32 = check(1) }
 => main:11 error[EFF-06] `check(1)`: `check` can fail with `Problem`, but a value outside of functions cannot (leave out `?`, and look at the `Result` of the call, or make `i` a function without parameters: `fn i() -> i32 does Fail[Problem]`)
 => main:12 error[EXP-14] `check(m)`: `check` can fail with `Problem`, but the condition of an arm should not (leave out `?`, and look at the `Result` of the call)
 => main:13 error[EFF-06] `Fail.raise(Problem.Empty)`: this can fail with `Problem`, but the type of `k` does not say so (write `does Fail[Problem]` after the type of the result)
-=> main:14 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:14 warning[ARC-21] `x`: `x` is never used; if that is on purpose, call it `_x`
 => main:14 error[EFF-19] `check(1)`: `check` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `Problem`) (hint: write `?` after it to pass the failure on)
 
 fn run(f: fn() -> i32) -> i32 { f() }

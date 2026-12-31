@@ -33,16 +33,16 @@ impl BodyLowering<'_> {
         let place = |node: NodeId| self.base.place(node);
         let (start, end) = (place(node), place(self.node(&number)));
         let of_number = Hint {
-            message: format!("to begin with the negative number, write `(-{digits}){rest}`"),
+            message: format!("if the number is negative, write `(-{digits}){rest}`"),
             edits: around(start, end),
         };
         let inner = place(self.node(&operand));
         let of_result = Hint {
-            message: format!("for the negative of the result, write `-({digits}{rest})`"),
+            message: format!("if the result is to be negative, write `-({digits}{rest})`"),
             edits: around(inner, inner),
         };
         let message =
-            format!("here the `-` is for all of `{digits}{rest}`, and not for `{digits}`");
+            format!("this is `-({digits}{rest})`: the `-` is applied last, after the call");
         let report = Report::new(SpecRule::GRM_17, start, message);
         let report = report.hint(of_number).hint(of_result);
         Some(self.base.diagnostics.error(report))
@@ -60,7 +60,8 @@ impl BodyLowering<'_> {
             return Expr::Literal(literal);
         }
         if kind == SyntaxKind::Integer && !self.base.has_syntax_error() {
-            let message = "this number is too large for every type";
+            let message = "this number is too large: the largest type, `u64`, ends at \
+                           18446744073709551615";
             return Expr::Error(self.base.error(SpecRule::LEX_13, node, message));
         }
         Expr::Error(self.base.missing(node))
