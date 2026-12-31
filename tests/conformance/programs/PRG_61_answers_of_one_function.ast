@@ -4,7 +4,7 @@ import std/net/http (HttpError, Method, Refusal, Request, Response, Route)
 import std/testing (assert_panics)
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
-  match (request.method, request.path()) {
+  match (request.method, request.raw_path()) {
     (Get, "/hours") => http.text("from 8 to 18")
     (Delete, "/hours") => http.empty()
     (_, "/hours") => http.only(request, [Delete, Get])

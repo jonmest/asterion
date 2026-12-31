@@ -159,7 +159,8 @@ impl Checker<'_, '_> {
                 constructor: None, ..
             }
             | Pattern::Tuple(_)
-            | Pattern::List { .. } => true,
+            | Pattern::List { .. }
+            | Pattern::Text(_) => true,
         }
     }
 

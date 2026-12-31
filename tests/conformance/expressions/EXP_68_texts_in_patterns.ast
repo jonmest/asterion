@@ -1,0 +1,86 @@
+// A text with a tag takes apart what its tag makes, if that is steps. Any package can have such a tag.
+
+import std/core/steps (Steps)
+
+/// The key of a file in a storage.
+opaque type Key = Array[String] deriving (Eq, Debug)
+
+impl Steps for Key {}
+
+fn key(text: Array[String], values: Array[String] from Display) -> Key {
+  Key(steps.put_together(text, values))
+}
+
+fn told(key: Key) -> String {
+  match key {
+    key"/" => "all"
+    key"/photos/${person}/${number}" if number != "0" => "${number} of ${person}"
+    key"/photos/${_}/0" | key"/photos/none" => "nothing"
+    whole @ key"/${first}/${..}" => "${first} in ${whole.debug()}"
+  }
+}
+
+test "the same text makes a value and takes it apart" {
+  let (person, number) = ("ada", 7)
+  assert(told(key"/photos/${person}/${number}") == "7 of ada")
+  assert(told(key"/") == "all" && told(key"/photos/bo/0") == "nothing")
+  assert(told(key"/photos/none") == "nothing")
+  assert(told(key"/a/b") == "a in [\"a\", \"b\"]")
+}
+
+test "it works wherever a pattern does" {
+  let found = if let key"/photos/${person}" = key"/photos/a/b" {
+    person
+  } else {
+    "nobody"
+  }
+  assert(found == "nobody")
+
+  let key"/photos/${person}" = key"/photos/${"x/y"}" else { panic("it is a photo") }
+  assert(person == "x/y")
+
+  let pair = (1, Some(key"/a/${2}"))
+  assert(match pair {
+    (1, Some(key"/a/${two}")) => two == "2"
+    _ => false
+  })
+}
+
+test "a variable called like the tag does not hide it" {
+  let key = key"/a/b"
+  assert(match key {
+    key"/a/${rest}" => rest == "b"
+    _ => false
+  })
+}
+
+fn deep(key: Key) -> Array[String] {
+  match key {
+    key"/a/${..rest}" => match rest {
+      key"/b/${..rest}" => match rest {
+        key"/${last}" => [last]
+        other => ["b", other.debug()]
+      }
+      key"/" => ["a"]
+      other => ["other", other.debug()]
+    }
+    key"/${..rest}" => ["all", rest.debug()]
+  }
+}
+
+test "the rest is a value of the same type, also if nothing is left" {
+  assert(deep(key"/a/b/c") == ["c"] && deep(key"/a") == ["a"] && deep(key"/a/b") == ["b", "[]"])
+  assert(deep(key"/a/x/y") == ["other", "[\"x\", \"y\"]"])
+  assert(deep(key"/x") == ["all", "[\"x\"]"] && deep(key"/") == ["all", "[]"])
+}
+
+test "the rest in an alternative, in a condition, and beside the whole" {
+  let found = fn(key: Key) match key {
+    key"/a/${..rest}" | key"/b/${_}/${..rest}" if rest != key"/no" => rest.debug()
+    whole @ key"/c/${..rest}" => "${whole.debug()} ${rest.debug()}"
+    _ => "none"
+  }
+  assert(found(key"/a/1") == "[\"1\"]" && found(key"/b/1/2/3") == "[\"2\", \"3\"]")
+  assert(found(key"/a/no") == "none" && found(key"/b") == "none")
+  assert(found(key"/c/d") == "[\"c\", \"d\"] [\"d\"]")
+}

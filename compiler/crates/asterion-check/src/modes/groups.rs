@@ -71,7 +71,8 @@ impl Values<'_> {
             | Pattern::Constructor { .. }
             | Pattern::Record { .. }
             | Pattern::Tuple(_)
-            | Pattern::List { .. } => {
+            | Pattern::List { .. }
+            | Pattern::Text(_) => {
                 let limits: Vec<Limit> = parts.iter().flatten().copied().collect();
                 for limit in &limits {
                     let how = Use::Stored;

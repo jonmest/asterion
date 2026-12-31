@@ -240,6 +240,7 @@ impl Checker<'_, '_> {
             | Pattern::Constructor { .. }
             | Pattern::Record { .. }
             | Pattern::List { .. }
+            | Pattern::Text(_)
             | Pattern::Or(_) => None,
         }
     }

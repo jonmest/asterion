@@ -1,0 +1,30 @@
+/// A text with values in it, against its parts joined.
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+pub fn values_clean(items: Array[i64]) -> usize {
+  let mut length = 0usize
+  for item in items {
+    length += "${item}: ${item + 1}, ${item * 2}.".byte_len()
+  }
+  length
+}
+
+pub fn values_by_hand(items: Array[i64]) -> usize {
+  let mut length = 0usize
+  for item in items {
+    let parts = [
+      item.display(),
+      ": ",
+      (item + 1).display(),
+      ", ",
+      (item * 2).display(),
+      ".",
+    ]
+    length += parts.join("").byte_len()
+  }
+
+  length
+}

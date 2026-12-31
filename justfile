@@ -73,6 +73,9 @@ runtime:
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start target/debug/
     cp runtime/target/{{musl}}/release/asterion-start target/release/
+    @# A tool for one test, which no release has (decision 0137).
+    cd runtime && cargo build --release --target {{musl}} --package asterion-steps
+    cp runtime/target/{{musl}}/release/asterion-steps target/debug/
 
 # The runtime library for the other machine, `linux-arm64` or `linux-x64`, for `asterion build
 # --target` with that name (decision 0031). It goes next to the `asterion` in each of the folders.
@@ -364,6 +367,7 @@ chance seed="1":
     python3 ../tests/suites/chance/requests.py $PWD/target/debug/asterion target/tmp/chance/requests {{seed}} 5000
     python3 ../tests/suites/chance/connections.py $PWD/target/debug/asterion target/tmp/chance/connections {{seed}} 5000
     python3 ../tests/suites/chance/races.py $PWD/target/debug/asterion target/tmp/chance/races {{seed}} 90
+    python3 ../tests/suites/chance/tasks.py $PWD/target/debug/asterion target/tmp/chance/tasks {{seed}} 300
     python3 ../tests/suites/chance/editor.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 200 ../tests/conformance/programs/PRG_1[6-8]*.ast
     python3 ../tests/suites/chance/renamed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast
     python3 ../tests/suites/chance/fixed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast

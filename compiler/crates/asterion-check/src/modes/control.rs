@@ -154,6 +154,7 @@ impl Values<'_> {
                     self.localize_pattern(*part, source);
                 }
             }
+            Pattern::Text(text) => self.localize_pattern(text.steps, source),
             Pattern::Error(_) | Pattern::Wildcard | Pattern::Literal(..) => {}
         }
     }

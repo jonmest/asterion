@@ -168,7 +168,7 @@ test "a service that is one function signs in with the two halves" {
 
   for (app, wrong) in apps {
     let plan = plan(app)
-    let service = fn(request: Request) match request.path() {
+    let service = fn(request: Request) match request.raw_path() {
       "/in" => sign_in.start(plan, request).map_err(sign_in.refusal)?
       "/in/back" => {
         with found = sign_in.finish(plan, request)

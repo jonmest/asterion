@@ -1,0 +1,137 @@
+/// The paths of addresses, in steps.
+///
+/// ```ml
+/// import std/net/http (Path, path)
+///
+/// fn page_of(org: String) -> Path { path"/orgs/${org}/apps" }
+///
+/// fn org_of(page: Path) -> Option[String] {
+///   match page {
+///     path"/orgs/${org}/apps" => Some(org)
+///     _ => None
+///   }
+/// }
+///
+/// assert("${page_of("a/b")}" == "/orgs/a%2Fb/apps")
+/// assert(org_of(page_of("a/b")) == Some("a/b"))
+/// ```
+
+import std/core/steps (Steps, put_together) as writing
+import std/net/inner/codes (decoded_exactly)
+import std/net/urls
+
+/// The path of an address, such as `/orders/7`, as its steps. `path"/orders/${id}"` makes one, and takes one apart in a
+/// pattern, where `id` is a whole step. In a pattern, `path"/shop/${..rest}"` gives all that is left as a `Path` again, so that
+/// another function can take that apart. `request.path()` of a server gives one. Its text has `%` codes for what a step cannot
+/// have as it is, so a value from outside is always one step and never leads elsewhere.
+pub(pkg) opaque type Path = Array[String] deriving (Eq)
+
+impl Steps for Path {}
+
+impl Display for Path {
+  fn display(self) -> String {
+    let Path(steps) = self
+    "/${steps.map(urls.encode).join("/")}"
+  }
+}
+
+impl Debug for Path {
+  fn debug(self) -> String { "path${"${self}".debug()}" }
+}
+
+/// What stands for a text that cannot be a step.
+let no_step: String = "\u{fffd}"
+
+/// The tag of `path"/orders/${id}"`. A value is anything with a text, and one step.
+///
+/// An empty text, `.`, and `..` cannot be a step in any form, because browsers and proxies leave them out or follow them. For
+/// each of them, the step is the character `U+FFFD`, so that the address leads to nothing.
+pub(pkg) fn path(text: Array[String], values: Array[String] from Display) -> Path {
+  let values = values.map(fn(value) if is_step(value) { value } else { no_step })
+  Path(put_together(text, values))
+}
+
+fn is_step(text: String) -> Bool {
+  !text.is_empty() && text != "." && text != ".."
+}
+
+/// The texts between the `/`, without `%` codes: `["orders", "7"]` for `path"/orders/7"`. None of them is empty.
+/// also: segments, split
+pub fn steps(path: Path) -> Array[String] {
+  let Path(steps) = path
+  steps
+}
+
+/// The path with the steps of `rest` after its own. So a part of a service that does not know its own address makes a link
+/// from the path that it was given: `at.join(path"/items/${id}")`.
+/// also: append, concat, mount
+///
+/// ```ml
+/// import std/net/http (path)
+///
+/// let at = path"/shop"
+/// assert("${at.join(path"/items/${7}")}" == "/shop/items/7")
+/// ```
+pub fn join(path: Path, rest: Path) -> Path {
+  let (Path(first), Path(rest)) = (path, rest)
+  Path(first.concat(rest))
+}
+
+/// What the text of a path is.
+pub(pkg) type PathRead =
+  | Read(Path)
+  /// There can be nothing at such an address, for this reason.
+  | Nothing(String)
+  /// A step of it stands for a text that could not be one.
+  | NoStep
+
+/// Reads the path of a request. A `/` at the end is left out.
+pub(pkg) fn read_path(text: String) -> PathRead {
+  if text == "/" { return Read(Path([])) }
+
+  let inside = text.strip_prefix("/").unwrap_or(text)
+  let inside = inside.strip_suffix("/").unwrap_or(inside)
+  let steps = inside.split("/")
+  if is_plain(text) { return Read(Path(steps)) }
+
+  let read: Result[Array[String], String] = steps.map(fn(step) read_step(step)?)
+  match read {
+    Ok(steps) if steps.contains(no_step) => NoStep
+    Ok(steps) => Read(Path(steps))
+    Err(why) => Nothing(why)
+  }
+}
+
+/// Whether each piece between two `/` is a step as it is: without a code, a `\`, and a sign outside of ASCII, and with nothing
+/// that is empty or begins with a dot. Most addresses are like this, so it is one look at each byte.
+fn is_plain(text: String) -> Bool {
+  let mut before: u8 = 0
+  for byte in text.to_bytes() {
+    let is_strange = byte == 37 || byte == 92 || byte >= 128
+    if is_strange || before == 47 && (byte == 47 || byte == 46) {
+      return false
+    }
+    before = byte
+  }
+  true
+}
+
+/// A step of an address that is not plain.
+fn read_step(step: String) -> String does Fail[String] {
+  if step.is_empty() { Fail.raise("its path has `//` in it") }
+
+  let step = if step.contains("%") {
+    decoded_exactly(step).ok_or("its path has a `%` code that is not UTF-8")?
+  } else {
+    step
+  }
+
+  // One text can become several steps elsewhere, as in the path of a file.
+  for part in step.replace("\\", "/").split("/") {
+    if part == "." || part == ".." {
+      Fail.raise("its path has the step `${part}` in it")
+    }
+  }
+
+  step
+}

@@ -48,6 +48,8 @@ pub import std/net/http/headers (Header, Method)
 
 pub import std/net/http/request (Request)
 
+pub import std/net/http/path (Path, path)
+
 pub import std/net/http/response (HttpError, HttpProblem, Response)
 
 pub import std/net/http/cookies (Cookie, SameSite)
@@ -57,7 +59,7 @@ pub import std/net/http/answers (bytes, empty, html, json, media_type, redirect,
 
 pub import std/net/http/refusals (Refusal, or_refused, refusal, refuse)
 
-pub import std/net/http/addresses (not_found, only)
+pub import std/net/http/addresses (not_found, only, part)
 
 pub import std/net/http/arrival (Arrival, HttpStream, without_server)
 
