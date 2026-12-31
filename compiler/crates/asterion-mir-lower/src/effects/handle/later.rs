@@ -14,9 +14,9 @@ use asterion_core::{Clause, ExprId, Handler, Return, Ty, VariableId};
 use asterion_span::ItemId;
 
 use crate::code::function::{Lowering, Valued};
-use crate::effects::Exit;
 use crate::effects::handle::clauses::{self, Mode};
 use crate::effects::handle::leaving::{self, LeaveTarget, Left};
+use crate::effects::{Exit, OwnHandler};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::TypeScope;
 use asterion_mir::Value;
@@ -37,6 +37,8 @@ struct Captured<'code> {
     /// The trait of each evidence object that the function has.
     needs: &'code [ItemId],
     free: &'code [VariableId],
+    /// The handlers of the function that the code uses, beside those in the object.
+    own: &'code [OwnHandler],
     /// The fiber of the clause around the `handle`, whose `resume` the code can call.
     resumed: Option<&'code Resumed>,
 }
@@ -61,11 +63,15 @@ impl Lowering<'_, '_> {
         let free = self.free_of_code(handlers, value, on_return)?;
         let (scope, needs) = (self.scope.clone(), self.needs.clone());
         let resumed = self.resumed.clone();
+        let mut handled = vec![value];
+        handled.extend(on_return.map(|on_return| on_return.value));
+        let own = self.handlers_used_in(&handled)?;
         let captured = Captured {
             leaving: &targets,
             scope: &scope,
             needs: &needs,
             free: &free,
+            own: &own,
             resumed: resumed.as_ref(),
         };
         let code = self.code_function(value, on_return, &captured)?;
@@ -74,17 +80,8 @@ impl Lowering<'_, '_> {
         for handler in handlers {
             self.later_handler(handler, fiber, ty)?;
         }
-        let mut fields = vec![fiber];
         let leaving = self.leaving_tokens(&targets)?;
-        fields.extend(leaving.iter().map(|left| left.token));
-        fields.extend(self.scope.captured());
-        fields.extend(self.evidence.iter().copied());
-        for variable in &free {
-            fields.push(self.variable(*variable)?);
-        }
-        if let Some(resumed) = &resumed {
-            fields.push(resumed.fiber);
-        }
+        let fields = self.captured_by_code(fiber, &leaving, &captured)?;
         let code = self.local_value("code", Class::Object, Value::Closure(code, fields))?;
         let outer = if let Some(handlers) = self.handlers {
             handlers
@@ -110,6 +107,25 @@ impl Lowering<'_, '_> {
             local: result,
             ty: ty.clone(),
         })
+    }
+
+    /// What the closure of the code of the `handle` captures, in the order in which `read_captured` reads it.
+    fn captured_by_code(
+        &self,
+        fiber: LocalId,
+        leaving: &[Left],
+        captured: &Captured<'_>,
+    ) -> Lowered<Vec<LocalId>> {
+        let mut fields = vec![fiber];
+        fields.extend(leaving.iter().map(|left| left.token));
+        fields.extend(captured.scope.captured());
+        fields.extend(self.evidence.iter().copied());
+        for variable in captured.free {
+            fields.push(self.variable(*variable)?);
+        }
+        fields.extend(captured.own.iter().map(|own| own.local));
+        fields.extend(captured.resumed.map(|resumed| resumed.fiber));
+        Ok(fields)
     }
 
     /// `resume(answer)` in a clause of a `handle` whose code runs on a fiber.
@@ -225,6 +241,7 @@ impl Lowering<'_, '_> {
             self.mark_handler(*variable, local)?;
             self.bind(*variable, local);
         }
+        self.read_handlers(captured.own, itself, &mut field)?;
         if let Some(resumed) = captured.resumed {
             let fiber = next(self, "fiber", Class::Number, &mut field)?;
             self.resumed = Some(Resumed {
@@ -275,7 +292,7 @@ impl Lowering<'_, '_> {
             captured.extend(self.scope.captured());
             fields.push(self.local_value("stub", Class::Object, Value::Closure(stub, captured))?);
         }
-        fields.extend(self.handlers);
+        fields.extend(self.kept_handlers(handler)?);
         let effect = &self.body.variables[handler.variable].ty;
         let object = self.handler_local(Class::Object, effect)?;
         let tag = HANDLERS;

@@ -289,6 +289,13 @@ impl<'program> Handlers<'_, 'program> {
         };
         if let Some(given) = given {
             self.same(given, own, place);
+            let member = |local| match held_by(self.code, local) {
+                Holds::Member(member) => Some(member),
+                Holds::Value | Holds::Cell | Holds::Handler(_) => None,
+            };
+            if member(given) != member(local) {
+                self.wrong(local, Some(place), Rule::OtherHandler);
+            }
         } else if self.code.parameters.first() != Some(&object) {
             // Only its own closure keeps handlers for a function, and who makes that one was checked there.
             self.no_handler(local, place);

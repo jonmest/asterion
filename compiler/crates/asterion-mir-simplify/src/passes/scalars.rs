@@ -253,14 +253,14 @@ impl Splitter<'_> {
         given.filter(|given| self.class(*given) == part.class)
     }
 
-    /// The locals for fields say of which effect the handlers are that go into them.
+    /// The locals for fields say of which effect the handlers are that go into them, and of which trait the functions.
     fn mark_handlers(&mut self, given: Vec<(LocalId, LocalId)>) {
         let position = |LocalId(local): LocalId| usize::try_from(local).ok();
         for (own, given) in given {
             let given = position(given).and_then(|given| self.locals.get(given));
             let holds = given.map(|given| given.holds);
             let own = position(own).and_then(|own| self.locals.get_mut(own));
-            if let Some((own, holds @ Holds::Handler(_))) = own.zip(holds) {
+            if let Some((own, holds @ (Holds::Handler(_) | Holds::Member(_)))) = own.zip(holds) {
                 own.holds = holds;
             }
         }

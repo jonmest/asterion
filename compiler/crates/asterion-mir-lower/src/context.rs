@@ -9,15 +9,12 @@ use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
 
 use crate::code::names::Naming;
-use crate::effects::{KeyNames, Texts};
+use crate::effects::{Direct, Handled, KeyNames, Texts};
 use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
-use crate::statics;
 use asterion_mir::ends::Panics;
-use asterion_mir::{
-    Effect, EffectId, Function, FunctionId, GlobalId, Site, SiteId, Static, StaticId,
-};
+use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticId};
 
 /// The whole program while it is lowered.
 pub(crate) struct Context<'core> {
@@ -46,6 +43,8 @@ pub(crate) struct Context<'core> {
     marked: Vec<ItemId>,
     /// The type parameters that each function gets the text of.
     pub(crate) type_texts: Texts,
+    /// The effects whose handlers each function gets as arguments.
+    pub(crate) direct: Direct,
     /// What types and effects are called in the keys of handlers.
     pub(crate) key_names: KeyNames,
     /// The static objects of evidence that is known before the program runs, once they are made.
@@ -94,6 +93,7 @@ impl<'core> Context<'core> {
             texts: UnorderedMap::default(),
             marked: Vec::new(),
             type_texts: Texts::new(core),
+            direct: Direct::new(core),
             key_names: KeyNames::new(core),
             evidence: Vec::new(),
             members: UnorderedMap::default(),
@@ -284,33 +284,6 @@ impl<'core> Context<'core> {
         Ok(id)
     }
 
-    /// The effect whose handler a local has.
-    pub(crate) fn handled(&mut self, effect: &Ty) -> Lowered<EffectId> {
-        let Ty::Effect { id, .. } = effect else {
-            return Err(Problem::Broken(
-                "a handler of something that is not an effect",
-            ));
-        };
-        let key = effect.to_string();
-        if let Some(found) = self.handled.known.get(&key) {
-            return Ok(*found);
-        }
-        let declared = self.core.declared.effects.iter();
-        let position = declared.clone().position(|other| other.id == *id);
-        let operations = self.effect(*id)?.operations.len();
-        let known = EffectId(u32::try_from(self.handled.all.len()).map_err(|_| too_large())?);
-        self.handled.all.push(Effect {
-            key: key.clone(),
-            declaration: position
-                .and_then(|at| u32::try_from(at).ok())
-                .ok_or_else(too_large)?,
-            operations: u32::try_from(operations).map_err(|_| too_large())?,
-            is_open: statics::has_parameter(effect),
-        });
-        self.handled.known.insert(key, known);
-        Ok(known)
-    }
-
     /// The fields of a record or a variant, and the position of the variant.
     pub(crate) fn fields_of(&self, ty: &Ty, variant: Option<&str>) -> Lowered<Layout<'core>> {
         let Ty::Named { id, arguments, .. } = ty else {
@@ -423,13 +396,6 @@ impl Sites {
             inside: at,
         })
     }
-}
-
-/// The effects that locals have handlers of. Each is there once.
-#[derive(Default)]
-pub(crate) struct Handled {
-    pub(crate) all: Vec<Effect>,
-    known: UnorderedMap<String, EffectId>,
 }
 
 /// A function that calls a function of the program, for its value.

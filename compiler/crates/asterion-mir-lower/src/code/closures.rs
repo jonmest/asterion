@@ -15,7 +15,7 @@ use asterion_mir::{Class, FunctionId, Holds, LocalId, Statement};
 
 impl Lowering<'_, '_> {
     /// Notes what a local holds: a cell, which other code can change, or a handler.
-    pub(crate) fn mark(&mut self, LocalId(local): LocalId, holds: Holds) {
+    pub(crate) fn note(&mut self, LocalId(local): LocalId, holds: Holds) {
         let position = usize::try_from(local).ok();
         if let Some(local) = position.and_then(|position| self.locals.get_mut(position)) {
             local.holds = holds;
@@ -27,7 +27,7 @@ impl Lowering<'_, '_> {
         let ty = &self.body.variables[variable].ty;
         if let Ty::Effect { .. } = ty {
             let effect = self.context.handled(ty)?;
-            self.mark(local, Holds::Handler(effect));
+            self.note(local, Holds::Handler(effect));
         }
         Ok(())
     }
@@ -36,7 +36,7 @@ impl Lowering<'_, '_> {
     pub(crate) fn handler_local(&mut self, class: Class, effect: &Ty) -> Lowered<LocalId> {
         let local = self.local("handler", class)?;
         let effect = self.context.handled(effect)?;
-        self.mark(local, Holds::Handler(effect));
+        self.note(local, Holds::Handler(effect));
         Ok(local)
     }
 
@@ -58,8 +58,9 @@ impl Lowering<'_, '_> {
         let Some(code) = self.context.code(used.function) else {
             return Err(Problem::NotYet(Feature::ForeignCode));
         };
-        let hidden = self.hidden_arguments(used, &code.type_parameters)?;
+        let mut hidden = self.hidden_arguments(used, &code.type_parameters)?;
         let adapter = self.context.adapter(used.function, hidden.len())?;
+        hidden.extend(self.captured_keys(used)?);
         if hidden.is_empty() {
             let object = self.context.static_closure(adapter)?;
             return self.assign("function", ty, Value::Static(object));

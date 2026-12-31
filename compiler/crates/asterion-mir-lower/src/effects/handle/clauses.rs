@@ -16,8 +16,8 @@ use asterion_span::ItemId;
 
 use crate::code::children;
 use crate::code::function::{HandlersMark, Lowering, Valued};
-use crate::effects::Resumed;
 use crate::effects::exits::{Exit, Handled};
+use crate::effects::{OwnHandler, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{TypeScope, TypeText};
 use asterion_mir::{Class, LocalId, Statement};
@@ -47,6 +47,8 @@ struct Outside<'clause> {
     handlers: Option<HandlersMark>,
     /// The variables from outside that the clause uses: values, cells, and handlers.
     free: &'clause [VariableId],
+    /// The handlers of the function that the clause uses, beside those in the object.
+    own: &'clause [OwnHandler],
     /// How the clause gives back its value.
     mode: Mode,
     /// The positions of the type parameters of the operation whose text the clause gets.
@@ -149,14 +151,22 @@ impl Lowering<'_, '_> {
                 stopped = ty;
             }
         }
-        // Those that its clauses use, so that a task that gets the handler gets them too.
-        fields.extend(self.handlers);
+        fields.extend(self.kept_handlers(handler)?);
         let effect = &self.body.variables[handler.variable].ty;
         let object = self.handler_local(Class::Object, effect)?;
         let tag = HANDLERS;
         self.emit(Statement::Let(object, Value::New { tag, fields }));
         self.bind(handler.variable, object);
         Ok(stopped)
+    }
+
+    /// What a handler has behind its clauses: the handlers that these use, so that a task that gets the handler gets
+    /// them too.
+    pub(crate) fn kept_handlers(&self, handler: &Handler) -> Lowered<Vec<LocalId>> {
+        let clauses: Vec<ExprId> = handler.clauses.iter().map(|clause| clause.value).collect();
+        let own = self.handlers_used_in(&clauses)?;
+        let own = own.into_iter().map(|own| own.local);
+        Ok(self.handlers.into_iter().chain(own).collect())
     }
 
     /// The closure of a clause of an operation of `effect`, and the type of its value. Its first
@@ -195,6 +205,8 @@ impl Lowering<'_, '_> {
         for variable in &free {
             captured.push(self.variable(*variable)?);
         }
+        let own = self.handlers_used_in(&[clause.value])?;
+        captured.extend(own.iter().map(|own| own.local));
         if let Mode::Now { turn: Some(turn) } = mode {
             captured.push(turn);
         }
@@ -207,6 +219,7 @@ impl Lowering<'_, '_> {
             evidence: self.evidence.len(),
             handlers: self.handlers.map(|_| self.marked_handlers),
             free: &free,
+            own: &own,
             mode,
             texts: &texts,
         };
@@ -257,6 +270,7 @@ impl Lowering<'_, '_> {
             self.mark_handler(*variable, local)?;
             self.bind(*variable, local);
         }
+        self.read_handlers(outside.own, itself, &mut field)?;
         self.needs = outside.needs.to_vec();
         let mut all = vec![itself, unused];
         all.extend(self.clause_hidden(clause, outside.texts)?);
