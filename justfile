@@ -439,6 +439,6 @@ install:
 website:
     node ../website/build.mjs
 
-# Installs the tools that the other commands need.
+# Installs the tools that the other commands need, but for `clang`, which comes with the system.
 tools:
     cargo install --locked ast-grep@0.51.4 cargo-deny@0.19.4 cargo-insta cargo-machete@0.9.2 cargo-nextest@0.9.128 typos-cli@1.45.1

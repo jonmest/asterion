@@ -67,7 +67,7 @@ The parts that are hard to get right come from established Rust and C libraries,
 The same command that builds a program also [runs its tests and measures coverage](docs/7-tools.md#see-what-the-tests-miss), formats code, [generates documentation](docs/7-tools.md#read-the-documentation), and provides a [debugger](docs/7-tools.md#step-through-a-program) and a [language server](docs/7-tools.md#in-your-editor).
 
 ## Install
-There is no release yet, so Asterion must be built from source on Linux, which requires a C compiler alongside [Rust](https://rustup.rs) and [just](https://just.systems).
+There is no release yet, so Asterion must be built from source on Linux, which requires a C compiler and clang++ alongside [Rust](https://rustup.rs) and [just](https://just.systems).
 
 ```text
 git clone https://github.com/jonmest/asterion
