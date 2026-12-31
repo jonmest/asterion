@@ -17,6 +17,7 @@ patterns, the repository checks, and the specification checker.
   - source folders follow layout rules: at most 12 Rust files, main files only list modules and
     imports, functions are imported through their module (WS-14, STD-24);
   - non-test source files stay within 500 lines (GRD-14, STD-21);
+  - no message has a word that never helps, such as "fit" (STD-27);
   - every `#[expect(...)]` has a reason, and `ratchet.toml` numbers did not rise (GRD-15, GRD-18).
 - **`codegen`** writes files derived from other sources: specification rule constants in
   `asterion-spec`, `SyntaxKind` and typed AST wrappers in `asterion-syntax`, and
@@ -51,6 +52,7 @@ patterns, the repository checks, and the specification checker.
 | `src/codegen.rs`, `src/codegen/` | Generation for spec rules, syntax kinds/AST, modules of the library from `.proto` files, and library docs |
 | `src/spec.rs`, `src/coverage.rs` | Reading specification rules and matching them to tests |
 | `src/library/` | The checks of the standard library |
+| `src/messages/` | The words that no message may have |
 | `src/rename/` | The files for `asterion-rename` |
 | `src/layers.rs`, `src/layout.rs`, `src/sizes.rs` | Crate dependency, file layout, and size checks |
 | `src/examples.rs` | Checking Asterion code blocks in documentation |
