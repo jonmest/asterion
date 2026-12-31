@@ -656,9 +656,9 @@ fn close_stops_the_transfer_and_an_open_stream_does_not_hold_the_program() {
 
 fn main() {
   let answer = Client.new("__BASE__").open(Request.new(Get, "/open"))?
-  let first = answer.body.next()?
-  answer.body.close()?
-  print_line("${answer.status} ${first == Some("abcd".to_bytes())}")
+  let Some((first, rest)) = answer.body.next()? else { panic("there are bytes") }
+  rest.close()?
+  print_line("${answer.status} ${first == "abcd".to_bytes()}")
 }
 "#
     .replace("__BASE__", &server.base());
@@ -684,8 +684,8 @@ fn main() {
 
 fn main() {
   let answer = Client.new("__BASE__").open(Request.new(Get, "/open"))?
-  let first = answer.body.next()?
-  print_line("${answer.status} ${first == Some("abcd".to_bytes())}")
+  let Some((first, _)) = answer.body.next()? else { panic("there are bytes") }
+  print_line("${answer.status} ${first == "abcd".to_bytes()}")
 }
 "#
     .replace("__BASE__", &second.base());

@@ -190,7 +190,7 @@ pub fn accept[E](
 /// fn first() -> Option[SocketMessage] does Http, Async, Random, Fail[SocketError] {
 ///   with chat = socket.connect("wss://chat.example.com/")?
 ///   chat.send_text("hello")?
-///   chat.messages().next()?
+///   chat.messages().next()?.map(fn(found) found.0)
 /// }
 /// ```
 pub fn connect[T, E](
@@ -431,12 +431,12 @@ fn more[E](link: Link[E], outgoing: Channel[Sent]) -> Option[Array[u8]] does Asy
 /// whether this one is still there. Only one task may go through them at a time.
 /// also: receive, recv, on_message
 pub fn messages[E](socket: Socket) -> Stream[SocketMessage, (Async, Fail[SocketError], E)] {
-  let next = fn(_) match socket.incoming.receive() {
-    Some(Ok(message)) => Some((message, ()))
+  let next = fn(socket: Socket) match socket.incoming.receive() {
+    Some(Ok(message)) => Some(message)
     Some(Err(error)) => Fail.raise(error)
     None => None
   }
-  Stream.unfold((), next, fn(_) ())
+  Stream.outside(socket, next, fn(_) ())
 }
 
 /// Sends a message, and first waits while many others wait to be sent. It fails with `Closed` if the other side is gone.

@@ -13,6 +13,7 @@
 
 import std/async (CanRetry)
 import std/core/stream (Stream, Writer)
+import std/core/stream/moves (from_source, widened)
 
 extern "intrinsic" {
   fn compress_start(format: local String, packs: Bool, level: i32) -> Held does ()
@@ -186,47 +187,40 @@ pub fn unpack_stream[E](
   bytes: Stream[Array[u8], E],
   most_bytes: usize = 1073741824,
 ) -> Stream[Array[u8], (Fail[CompressError], E)] {
-  let start = Unpacking {
-    worker: compress_start(name(format), false, 0),
-    left: most_bytes,
-    is_last: false,
-  }
+  // What unpacks changes with each part, so each loop makes its own when it begins.
+  let source: Stream[Array[u8], (Fail[CompressError], E)] =
+    widened(bytes, fn(bytes, wish) bytes.asked(wish))
+  let start = Unpacking { worker: None, left: most_bytes, is_last: false }
 
-  Stream.unfold(
+  from_source(
+    source,
     start,
     fn(before) {
-      let { worker, left, .. } = before
-      let mut is_last = before.is_last
+      let { worker, left, is_last } = before
+      let Some(worker) = worker else { return Wait(before) }
 
-      while true {
-        let part = next(worker, format)?
-        if part.len() > left { Fail.raise(TooLarge { most_bytes }) }
+      let part = next(worker, format)?
+      if part.len() > left { Fail.raise(TooLarge { most_bytes }) }
 
-        if !part.is_empty() {
-          return Some((part, Unpacking { worker, left: left - part.len(), is_last }))
-        }
-
-        if is_last { return None }
-
-        match bytes.next() {
-          Some(more) => {
-            let _ = compress_add(worker, more, false)
-          }
-          None => {
-            is_last = true
-            let _ = compress_add(worker, [], true)
-          }
-        }
+      if !part.is_empty() {
+        Give(part, { ..before, left: left - part.len() })
+      } else if is_last {
+        Finish
+      } else {
+        Wait(before)
       }
-
-      None
     },
-    fn(_) bytes.close(),
+    fn(before, part) {
+      let worker = before.worker.unwrap_or_else(fn() compress_start(name(format), false, 0))
+      let is_last = part.is_none()
+      let _ = compress_add(worker, part.unwrap_or([]), is_last)
+      { ..before, worker: Some(worker), is_last: is_last }
+    },
   )
 }
 
 /// Where unpacking a stream is.
-type Unpacking = { worker: Held, left: usize, is_last: Bool }
+type Unpacking = { worker: Option[Held], left: usize, is_last: Bool }
 
 /// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
 /// somebody changed on purpose: `crypto.digest` does. For bytes in parts, `before` is the CRC-32

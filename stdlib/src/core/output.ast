@@ -95,9 +95,9 @@ pub(pkg) fn read_all() -> String does Console {
 pub(pkg) fn input[E]() -> Stream[Array[u8], (Console, E)] {
   let next = fn(_: Unit) {
     let part = Console.read_bytes(65536)
-    if part.is_empty() { None } else { Some((part, ())) }
+    if part.is_empty() { None } else { Some(part) }
   }
-  Stream.unfold((), next, fn(_) ())
+  Stream.outside((), next, fn(_) ())
 }
 
 /// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.

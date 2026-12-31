@@ -38,6 +38,11 @@ fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
   http.text("${total} bytes")
 }
 
+fn count_twice(request: Request) -> Response does HttpStream, Fail[Refusal] {
+  let _ = count(request)?
+  count(request)?
+}
+
 fn megabytes(out: Writer[HttpStream], count: i32, says: Bool) -> Unit does Console, HttpStream {
   let part = "x".repeat(65536).to_bytes()
   for megabyte in 0..count {
@@ -63,6 +68,7 @@ fn routes() -> Array[Route[(Async, Console, Files, HttpStream)]] {
       }
     })),
     Route.post("/upload", count).streamed(),
+    Route.post("/twice", count_twice).streamed(),
     Route.post("/limited", count).streamed().at_most(1000000),
     Route.get("/events", fn(_) http.stream_answer("text/event-stream", fn(out) {
       for number in 1..4 {
@@ -288,6 +294,16 @@ fn an_upload_of_50_megabytes_is_read_in_parts_and_counted() {
     assert_eq!(head[0], "HTTP/1.1 200 OK");
     assert_eq!(body, "52428800 bytes");
     assert_eq!(server.stop(), "");
+}
+
+// [PRG-120]
+#[test]
+fn a_body_that_is_read_a_second_time_is_not_empty_without_a_word() {
+    let server = start("system_parts_twice");
+    let (head, _) = upload(server.address, "/twice", 1000);
+    assert_eq!(head[0], "HTTP/1.1 500 Internal Server Error");
+    let errors = server.stop();
+    assert!(errors.contains("it comes only once"), "{errors}");
 }
 
 // [PRG-19]

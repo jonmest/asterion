@@ -476,7 +476,7 @@ fn look() -> Unit does Async, Files, Console, Fail[FileError] {
   let changes = files.watch("in")
   with scope = async.scope
   scope.spawn(fn() {
-    let found = changes.next()?.unwrap_or([])
+    let found = changes.next()?.map(fn(found) found.0).unwrap_or([])
     print_line("${found.len()} change")
   })
   Async.sleep(Duration.millis(200))

@@ -51,7 +51,7 @@ test "a stream gives one part after the other, and closes what it left" {
     assert(String.from_bytes(some) == Some("56789"))
     assert(storage.get_stream("a", from: 200000).to_bytes()? == Some([]))
     assert(storage.get_stream("a", from: 18446744073709551615).to_bytes()? == Some([]))
-    assert(storage.get_stream("none").next() == Err(NotFound("none")))
+    assert(storage.get_stream("none").next().err() == Some(NotFound("none")))
   }?
 }
 
@@ -64,7 +64,7 @@ test "parts of an object belong together if they have its version" {
     assert(storage.get_range("a", 5, 100, version:)?.read_text()? == "56789")
     put("a", "abcdefghij")?
     assert(storage.get_range("a", 5, 100, version:) == Err(Changed("a")))
-    assert(storage.get_stream("a", version:).next() == Err(Changed("a")))
+    assert(storage.get_stream("a", version:).next().err() == Some(Changed("a")))
   }?
 }
 

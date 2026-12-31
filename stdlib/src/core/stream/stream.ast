@@ -1,21 +1,37 @@
 /// The type `Stream` of `std/core/stream`. Its functions are called with the type or a value before the
 /// dot, as `Stream.new(..)` and `stream.map(..)`, without another import.
 
-import std/core/cell (Cell)
-import std/core/list (List)
-import std/core/stream/state (Held, Read, Unused, close_state, put_state, take_state, take_unused)
-import std/core/stream/text_lines (Rest, next_line)
-
-/// Values that come one after the other. A `for` loop goes through them and closes the stream,
-/// however it ends. Only one of them is in memory at a time, and each comes once.
+/// Values that come one after the other. A `for` loop goes through them and closes what is open,
+/// however it ends. Only one of them is in memory at a time.
+///
+/// A stream is a value that says how to begin. So two loops through `files.lines("server.log")` read the file twice.
+/// Who wants its values twice and reads them once puts them into an array with `to_array`. What comes from outside
+/// and cannot begin again, such as the values of a channel, gives a second loop what is left of it.
 ///
 /// `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`:
 /// `for line in files.lines("server.log")? { .. }`.
 /// also: Iterator, Generator, Observable, AsyncIterable
-pub(pkg) opaque type Stream[T, E] = {
-  ask: fn() -> Option[T] does E,
-  end: fn() -> Unit does E,
-}
+pub(pkg) opaque type Stream[T, E] = fn(Wish) -> Step[T, E] does E
+
+/// What a stream is asked for: to go on, or to close what is open.
+pub(pkg) type Wish = GoOn | End
+
+/// What a stream gives when it goes on. Whoever asks holds the stream from then on that a step names, and closes only
+/// that one.
+pub(pkg) type Step[T, E] =
+  /// A value, and the stream after it.
+  | Item(T, Stream[T, E])
+
+  /// A value, and the same stream again, whose place is outside of the program, such as that of a file.
+  | Same(T)
+
+  /// No value yet. The first stream is what was opened, and the second one goes on, and closes it too.
+  | Later(Stream[T, E], Stream[T, E])
+
+  /// No value yet. The first stream is over and still has to be closed, and the second one goes on.
+  | After(Stream[T, E], Stream[T, E])
+
+  | Over
 
 impl[T, E] Debug for Stream[T, E] {
   fn debug(local self) -> String { "Stream" }
@@ -42,34 +58,37 @@ pub fn new[S, T, E](
   next: kept fn(S) -> Option[T] does E,
   close: kept fn(S) -> Unit does E,
 ) -> Stream[T, E] {
-  let cell: Cell[Held[S]] = Cell { value: New }
-
-  let ask = fn() {
-    let held = take_state(cell)
-    let mut after = held
-    defer put_state(cell, after)
-
-    let source = match held {
-      New => {
-        let source = open()
-        after = Open(source)
-        source
-      }
-      Open(source) => source
-      Over(_) | Closed | Taken => return None
+  Stream(fn(wish) match wish {
+    GoOn => {
+      let source = outside(open(), next, close)
+      Later(source, source)
     }
+    End => Over
+  })
+}
 
-    let found = next(source)
-    if let None = found { after = Over(source) }
-    found
-  }
-
-  Stream { ask, end: fn() close_state(cell, close) }
+/// `new` for a `source` that is open already. It is closed also if nobody reads a value.
+pub(pkg) fn outside[S, T, E](
+  source: S,
+  next: kept fn(S) -> Option[T] does E,
+  close: kept fn(S) -> Unit does E,
+) -> Stream[T, E] {
+  Stream(fn(wish) match wish {
+    GoOn => match next(source) {
+      Some(value) => Same(value)
+      None => Over
+    }
+    End => {
+      close(source)
+      Over
+    }
+  })
 }
 
 /// A stream that is calculated step by step: `next` gets what it remembers, at first `start`, and
 /// gives a value and what to remember now, or `None` at the end. `close` runs once, at the end or
-/// when nobody wants more, for what `next` reads from.
+/// when nobody wants more, for what `next` reads from. If `next` fails, that is what it remembered then, or
+/// some values before. So `next` opens nothing: that is what `new` is for.
 ///
 /// ```ml
 /// import std/core/stream (Stream)
@@ -83,101 +102,59 @@ pub fn unfold[S, T, E](
   next: kept fn(S) -> Option[(T, S)] does E,
   close: kept fn(S) -> Unit does E,
 ) -> Stream[T, E] {
-  let cell: Cell[Held[S]] = Cell { value: Open(start) }
-
-  let ask = fn() {
-    let held = take_state(cell)
-    let mut after = held
-    defer put_state(cell, after)
-
-    let Open(state) = held else { return None }
-
-    match next(state) {
-      Some((value, state)) => {
-        after = Open(state)
-        Some(value)
-      }
-      None => {
-        after = Over(state)
-        None
-      }
-    }
-  }
-
-  Stream { ask, end: fn() close_state(cell, close) }
+  unfolded(start, Unfold { next, close })
 }
 
-/// `unfold` for steps that read several values of another stream, which `ask` gives. A step that is stopped in its
-/// middle, as by `async.timeout` around `next`, has used none of them: the next one gets them again.
-pub(pkg) fn unfold_from[A, S, T, E](
-  source: Stream[A, E],
-  start: S,
-  next: kept fn(S, fn() -> Option[A] does E) -> Option[(T, S)] does E,
-) -> Stream[T, E] {
-  let nothing: Read[A] = Read { used: [], left: [] }
-  let known = Cell { value: nothing }
-
-  // `ask` gives another value each time, and its type does not say so. `next` was made before there was a
-  // variable that `ask` could change, so nothing in the type of `next` could stand for that effect.
-  let ask = fn() {
-    let { used, left } = known.now()
-    let (value, left): (A, List[A]) = match left {
-      [first, ..rest] => (first, rest)
-      [] => match read(source) {
-        Some(value) => (value, [])
-        None => return None
-      }
-    }
-    let _ = known.swap(Read { used: [value, ..used], left })
-    Some(value)
-  }
-
-  let step = fn(state: S) {
-    // There is something only if the step before this one failed or was stopped.
-    let before = known.now()
-    if !before.used.is_empty() { let _ = known.swap(before.again()) }
-
-    let found = next(state, ask)
-
-    let { left, .. } = known.now()
-    let _ = known.swap(if left.is_empty() { nothing } else { Read { used: [], left } })
-    found
-  }
-
-  unfold(start, step, fn(_) end(source))
+/// The functions of `unfold`, together, so that each step passes on one thing.
+type Unfold[S, T, E] = {
+  next: fn(S) -> Option[(T, S)] does E,
+  close: fn(S) -> Unit does E,
 }
 
-/// `change` of each value. If `change` fails or is stopped, as by `async.timeout` around `next`, it gets the same value
-/// again the next time, so none is lost.
-fn changed[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Stream[B, E] {
-  // The loop closes the stream at its end. So the functions that change one only `ask()`.
-  let { ask, end } = stream
-  let waiting: Cell[Option[A]] = Cell { value: None }
-
-  let ask = fn() {
-    let mut value = waiting.now()
-    if value.is_some() {
-      let _ = waiting.swap(None)
-    } else {
-      value = ask()
+fn unfolded[S, T, E](state: S, how: Unfold[S, T, E]) -> Stream[T, E] {
+  Stream(fn(wish) match wish {
+    GoOn => match (how.next)(state) {
+      Some((value, state)) => Item(value, unfolded(state, how))
+      None => Over
     }
+    End => {
+      (how.close)(state)
+      Over
+    }
+  })
+}
 
-    let Some(before) = value else { return None }
+/// Does what a stream is asked for.
+pub(pkg) fn asked[T, E](stream: Stream[T, E], wish: Wish) -> Step[T, E] does E {
+  let Stream(run) = stream
+  run(wish)
+}
 
-    let mut is_over = false
-    defer if !is_over { let _ = waiting.swap(value) }
+/// A stream that does what `run` does. It closes with `End` what it opened with `Later`.
+pub(pkg) fn made[T, E](run: kept fn(Wish) -> Step[T, E] does E) -> Stream[T, E] {
+  Stream(run)
+}
 
-    let after = change(before)
-    is_over = true
-    Some(after)
-  }
+/// `stream` after its last value, where nothing is asked any more. It is still to be closed.
+pub(pkg) fn without_more[T, E](stream: Stream[T, E]) -> Stream[T, E] {
+  Stream(fn(wish) match wish {
+    GoOn => Over
+    End => ended(stream)
+  })
+}
 
-  let end = fn() {
-    let _ = waiting.swap(None)
-    end()
-  }
+/// The same for a stream that stands in the place of one with other values.
+pub(pkg) fn only_closed[A, B, E](stream: Stream[A, E]) -> Stream[B, E] {
+  Stream(fn(wish) match wish {
+    GoOn => Over
+    End => ended(stream)
+  })
+}
 
-  Stream { ask, end }
+/// Closes `stream`, as the step of one that reads from it.
+pub(pkg) fn ended[A, B, E](stream: Stream[A, E]) -> Step[B, E] does E {
+  end(stream)
+  Over
 }
 
 /// The items of an array, a range, a map, or anything else that `for` goes through.
@@ -187,78 +164,151 @@ pub fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E] {
 }
 
 /// What a `for` loop asks before each round.
-fn read[T, E](stream: Stream[T, E]) -> Option[T] does E {
-  let ask = stream.ask
-  ask()
+fn read[T, E](stream: Stream[T, E]) -> Step[T, E] does E {
+  let Stream(run) = stream
+  run(GoOn)
 }
 
 /// What a `for` loop does when it ends, however it does.
 fn end[T, E](stream: Stream[T, E]) -> Unit does E {
-  let end = stream.end
-  end()
+  let Stream(run) = stream
+  let _ = run(End)
 }
 
-/// Closes both streams, the second one also if closing the first one fails.
-fn end_both[A, B, E](first: Stream[A, E], second: Stream[B, E]) -> Unit does E {
-  // A loop closes its stream however its body ends.
-  let guard = Stream { ask: fn() Some(()), end: second.end }
-  for _ in guard {
-    end(first)
-    break
+/// The first value and the stream after it, or `None` at the end. `for` does all of this by itself. This is for code
+/// that cannot be a loop, such as one that reads two streams in turns.
+///
+/// Whoever calls it holds one stream at a time, and closes that at the end with `close`: the one after the last
+/// value, also after `None` and after a failure. After a failure, or if a task stops waiting, as by `async.timeout`, the
+/// stream can be asked again. What was read from outside for a part of a value, as `chunks` and `lines` do it, is lost
+/// then.
+///
+/// ```ml
+/// import std/core/stream (Stream)
+///
+/// let numbers = Stream.from_items([1, 2, 3])
+/// let Some((first, rest)) = numbers.next() else { panic("there are none") }
+/// assert(first == 1)
+/// assert(rest.to_array() == Some([2, 3]))
+/// assert(numbers.to_array() == Some([1, 2, 3]))
+/// ```
+/// also: uncons, head, pop, step
+pub fn next[T, E](stream: Stream[T, E]) -> Option[(T, Stream[T, E])] does E {
+  match read(stream) {
+    Item(value, rest) => Some((value, rest))
+    Same(value) => Some((value, stream))
+    Over => None
+
+    // The caller has a stream that does not know of what was opened.
+    Later(opened, rest) => next_or_close(rest, opened)
+
+    // The caller still has what is over, and closes it if there is no value.
+    After(over, rest) => {
+      let found = next(rest)
+      if let Some((_, rest)) = found { end_first(over, rest) }
+      found
+    }
   }
 }
 
-/// The next value, and `None` at the end and from then on. At the end, it closes the stream.
-pub fn next[T, E](stream: Stream[T, E]) -> Option[T] does E {
-  let found = read(stream)
-  if found.is_none() { close(stream) }
-  found
+/// `next`, which closes `opened` if there is no value.
+fn next_or_close[T, E](
+  stream: Stream[T, E],
+  opened: Stream[T, E],
+) -> Option[(T, Stream[T, E])] does E {
+  // A loop closes its stream however it ends, and here that is another one after a value.
+  let asking = Stream(fn(wish) match wish {
+    GoOn => match next(stream) {
+      Some(found) => Item(Some(found), empty())
+      None => Same(None)
+    }
+    End => ended(opened)
+  })
+  for found in asking { return found }
+  None
 }
 
-/// Ends the use of the stream: nothing comes any more, and what it reads from is closed. Only code
-/// that calls `next` itself needs it. Closing a stream that has ended does nothing.
+/// Closes `over`, and `rest` only if that fails. The caller of `next` closes `over` a second time then.
+fn end_first[T, E](over: Stream[T, E], rest: Stream[T, E]) -> Unit does E {
+  let closing = Stream(fn(wish) match wish {
+    GoOn => {
+      end(over)
+      Item((), empty())
+    }
+    End => ended(rest)
+  })
+  for _ in closing { break }
+}
+
+/// A stream without values.
+fn empty[T, E]() -> Stream[T, E] {
+  Stream(fn(_) Over)
+}
+
+/// Closes what is open in the stream, also if its task is cancelled meanwhile. A loop does it by itself: only code that
+/// calls `next` needs it, once for the stream that it has at its end.
 pub fn close[T, E](stream: Stream[T, E]) -> Unit does E {
-  // A loop closes its stream to the end, also if the task is cancelled meanwhile.
-  let ended = { ..stream, ask: fn() None }
-  for _ in ended {}
+  for _ in without_more(stream) {}
 }
 
-/// A stream of `change` of each value. If `change` fails, or a task stops waiting for it, as by `async.timeout` around
-/// `next`, it gets the same value again when the stream is asked again. So do the functions of `filter`, `take_while`,
-/// and `flat_map`.
+/// A stream of `change` of each value.
 pub fn map[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Stream[B, E] {
-  changed(stream, change)
+  Stream(fn(wish) match stream.asked(wish) {
+    Same(value) => Same(change(value))
+    Item(value, rest) => Item(change(value), map(rest, change))
+    Later(opened, rest) => Later(map(opened, change), map(rest, change))
+    After(over, rest) => After(map(over, change), map(rest, change))
+    Over => Over
+  })
 }
 
 /// The values for which `condition` holds.
 /// also: where, select
 pub fn filter[T, E](stream: Stream[T, E], condition: kept fn(T) -> Bool does E) -> Stream[T, E] {
-  let { ask, end } = changed(stream, fn(value) if condition(value) { Some(value) } else { None })
-  let ask = fn() {
-    while let Some(found) = ask() {
-      if found.is_some() { return found }
+  Stream(fn(wish) {
+    if let End = wish { return ended(stream) }
+
+    let mut at = stream
+    let mut is_same = true
+
+    while true {
+      match read(at) {
+        Same(value) => if condition(value) {
+          return if is_same { Same(value) } else { Item(value, filter(at, condition)) }
+        }
+
+        Item(value, rest) => {
+          if condition(value) { return Item(value, filter(rest, condition)) }
+          at = rest
+          is_same = false
+        }
+
+        Later(opened, rest) => return Later(opened, filter(rest, condition))
+        After(over, rest) => return After(over, filter(rest, condition))
+        Over => return Over
+      }
     }
-    None
-  }
-  Stream { ask, end }
+
+    Over
+  })
 }
 
 /// The first `count` values. The stream is closed after them, and no value more is read.
 /// also: limit, first
 pub fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E] {
-  let { ask, end } = stream
-  let next = fn(left: usize) {
-    if left == 0 { return None }
-    match ask() {
-      Some(value) => Some((value, left - 1))
-      None => None
-    }
-  }
-  unfold(count, next, fn(_) end())
-}
+  Stream(fn(wish) {
+    if let End = wish { return ended(stream) }
+    if count == 0 { return Over }
 
-/// How many values `skip` still drops.
-type Left = { count: usize }
+    match read(stream) {
+      Same(value) => Item(value, take(stream, count - 1))
+      Item(value, rest) => Item(value, take(rest, count - 1))
+      Later(opened, rest) => Later(opened, take(rest, count))
+      After(over, rest) => After(over, take(rest, count))
+      Over => Over
+    }
+  })
+}
 
 /// The values after the first `count`, which are read and dropped when the first value is asked for.
 ///
@@ -269,19 +319,27 @@ type Left = { count: usize }
 /// ```
 /// also: drop, offset
 pub fn skip[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E] {
-  let { ask, end } = stream
+  if count == 0 { return stream }
 
-  // It is counted at each value, so that a read that fails can be done again.
-  let left = Cell { value: Left { count } }
-  let ask = fn() {
-    while left.now().count > 0 {
-      if ask().is_none() { return None }
-      let _ = left.swap(Left { count: left.now().count - 1 })
+  Stream(fn(wish) {
+    if let End = wish { return ended(stream) }
+
+    let mut at = stream
+    for left in 0..count {
+      match read(at) {
+        Same(_) => ()
+        Item(_, rest) => at = rest
+        Later(opened, rest) => return Later(opened, skip(rest, count - left))
+        After(over, rest) => return After(over, skip(rest, count - left))
+        Over => return Over
+      }
     }
-    ask()
-  }
 
-  Stream { ask, end }
+    match read(at) {
+      Same(value) => Item(value, at)
+      step => step
+    }
+  })
 }
 
 /// The values before the first one for which `condition` is false. That one is read and lost, and the
@@ -298,9 +356,17 @@ pub fn take_while[T, E](
   stream: Stream[T, E],
   condition: kept fn(T) -> Bool does E,
 ) -> Stream[T, E] {
-  let { ask, end } =
-    changed(stream, fn(value) if condition(value) { Some((value, ())) } else { None })
-  unfold((), fn(_) ask().flatten(), fn(_) end())
+  Stream(fn(wish) match stream.asked(wish) {
+    Same(value) => if condition(value) { Same(value) } else { Over }
+    Item(value, rest) => if condition(value) {
+      Item(value, take_while(rest, condition))
+    } else {
+      Over
+    }
+    Later(opened, rest) => Later(opened, take_while(rest, condition))
+    After(over, rest) => After(over, take_while(rest, condition))
+    Over => Over
+  })
 }
 
 /// Pairs of each position and its value. The first position is 0.
@@ -312,12 +378,17 @@ pub fn take_while[T, E](
 /// ```
 /// also: with_index, indexed
 pub fn enumerate[T, E](stream: Stream[T, E]) -> Stream[(usize, T), E] {
-  let { ask, end } = stream
-  let next = fn(position: usize) match ask() {
-    Some(value) => Some(((position, value), position + 1))
-    None => None
-  }
-  unfold(0, next, fn(_) end())
+  enumerated(stream, 0)
+}
+
+fn enumerated[T, E](stream: Stream[T, E], position: usize) -> Stream[(usize, T), E] {
+  Stream(fn(wish) match stream.asked(wish) {
+    Same(value) => Item((position, value), enumerated(stream, position + 1))
+    Item(value, rest) => Item((position, value), enumerated(rest, position + 1))
+    Later(opened, rest) => Later(only_closed(opened), enumerated(rest, position))
+    After(over, rest) => After(only_closed(over), enumerated(rest, position))
+    Over => Over
+  })
 }
 
 /// Changes each value into an array, and gives the elements of all of them, one after the other.
@@ -333,76 +404,40 @@ pub fn flat_map[A, B, E](
   stream: Stream[A, E],
   change: kept fn(A) -> Array[B] does E,
 ) -> Stream[B, E] {
-  let { ask, end } = changed(stream, change)
-  let start: (Array[B], usize) = ([], 0)
+  flattened(stream, change, [], 0)
+}
 
-  let next = fn((before, position): (Array[B], usize)) {
-    let mut items = before
-    let mut at = position
+/// The elements of `items` from `at` on, and then those of the values of `stream`.
+fn flattened[A, B, E](
+  stream: Stream[A, E],
+  change: kept fn(A) -> Array[B] does E,
+  items: Array[B],
+  at: usize,
+) -> Stream[B, E] {
+  Stream(fn(wish) {
+    if let End = wish { return ended(stream) }
+
+    let mut stream = stream
+    let mut items = items
+    let mut at = at
+
     while at == items.len() {
-      let Some(found) = ask() else { return None }
-      items = found
+      match read(stream) {
+        Same(value) => items = change(value)
+        Item(value, rest) => {
+          stream = rest
+          items = change(value)
+        }
+        Later(opened, rest) => return Later(only_closed(opened), flattened(rest, change, [], 0))
+        After(over, rest) => return After(only_closed(over), flattened(rest, change, [], 0))
+        Over => return Over
+      }
+
       at = 0
     }
-    Some((items[at], (items, at + 1)))
-  }
 
-  unfold(start, next, fn(_) end())
-}
-
-/// Pairs of the values that both streams give at the same position, up to the end of the shorter one.
-/// Both streams are closed then.
-///
-/// ```ml
-/// import std/core/stream (Stream)
-///
-/// let pairs = Stream.from_items(["a", "b"]).zip(Stream.from_items([1, 2, 3]))
-/// assert(pairs.to_array() == Some([("a", 1), ("b", 2)]))
-/// ```
-/// also: pair, combine
-pub fn zip[A, B, E](stream: Stream[A, E], others: Stream[B, E]) -> Stream[(A, B), E] {
-  // The value that waits for the other half of its pair, also if reading that one fails.
-  let waiting: Cell[Option[A]] = Cell { value: None }
-  let ask = fn() {
-    let first = match waiting.now() {
-      Some(first) => first
-      None => {
-        let Some(first) = read(stream) else { return None }
-        let _ = waiting.swap(Some(first))
-        first
-      }
-    }
-
-    let Some(second) = read(others) else { return None }
-    let _ = waiting.swap(None)
-    Some((first, second))
-  }
-
-  Stream { ask, end: fn() end_both(stream, others) }
-}
-
-/// The values of `stream`, and then those of `after`, which nobody reads before: what is there now, and then
-/// each change.
-///
-/// ```ml
-/// import std/core/stream (Stream)
-///
-/// let all = Stream.from_items([1, 2]).concat(Stream.from_items([3]))
-/// assert(all.to_array() == Some([1, 2, 3]))
-/// ```
-/// also: chain, then, followed_by, append, start_with
-pub fn concat[T, E](stream: Stream[T, E], after: Stream[T, E]) -> Stream[T, E] {
-  unfold(
-    true,
-    fn(is_first) {
-      if is_first {
-        if let Some(value) = read(stream) { return Some((value, true)) }
-        end(stream)
-      }
-      read(after).map(fn(value) (value, false))
-    },
-    fn(_) end_both(stream, after),
-  )
+    Item(items[at], flattened(stream, change, items, at + 1))
+  })
 }
 
 /// The same values with another error: `change` makes one of what goes wrong.
@@ -410,86 +445,11 @@ pub fn map_err[T, X, Y, E](
   stream: Stream[T, (Fail[X], E)],
   change: kept fn(X) -> Y,
 ) -> Stream[T, (Fail[Y], E)] {
-  let { ask, end } = stream
-  Stream { ask: fn() ask().map_err(change)?, end: fn() end().map_err(change)? }
-}
-
-/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, or a task
-/// stops waiting in the middle of an array, as by `async.timeout` around `next`, the values that came are in the next one.
-/// also: batch, window, buffer
-pub fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E] {
-  if size == 0 { panic("a part of a stream has at least one value") }
-
-  let { ask, end } = stream
-  let begun: Cell[Unused[T]] = Cell { value: Unused { values: [] } }
-
-  let ask = fn() {
-    let mut items = take_unused(begun)
-    let mut is_over = false
-
-    defer if !is_over && !items.is_empty() {
-      let _ = begun.swap(Unused { values: items })
-    }
-
-    while items.len() < size {
-      let Some(item) = ask() else { break }
-      items = items.push(item)
-    }
-
-    is_over = true
-    if items.is_empty() { None } else { Some(items) }
-  }
-
-  let end = fn() {
-    let _ = take_unused(begun)
-    end()
-  }
-
-  Stream { ask, end }
-}
-
-/// `add` of all values, one after the other: at first with `start`, and then with what it gave.
-/// A closure that is written in the call can add to an array without copying it each time, as in
-/// `Iter.fold`.
-/// also: reduce
-pub fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E {
-  let mut result = start
-  for value in stream { result = add(result, value) }
-  result
-}
-
-/// All values together, or `None` if there are more than `most`, so that no stream from outside
-/// fills the memory.
-/// also: collect, to_list
-pub fn to_array[T, E](stream: Stream[T, E], most: usize = 100000) -> Option[Array[T]] does E {
-  let mut items: Array[T] = []
-  for item in stream {
-    if items.len() == most { return None }
-    items = items.push(item)
-  }
-  Some(items)
-}
-
-/// All bytes together, or `None` if there are more than `most_bytes`.
-pub fn to_bytes[E](
-  bytes: Stream[Array[u8], E],
-  most_bytes: usize = 16777216,
-) -> Option[Array[u8]] does E {
-  let mut all: Array[u8] = []
-  for part in bytes {
-    if part.len() > most_bytes - all.len() { return None }
-    all = all.concat(part)
-  }
-  Some(all)
-}
-
-/// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
-/// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
-/// so that a text without line ends does not fill the memory; with less than 4, characters are cut. A task that stops
-/// waiting in the middle of a line, as by `async.timeout` around `next`, loses nothing of it. Panics if `most_bytes` is 0.
-/// also: read_lines, split_lines
-pub fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E] {
-  if most_bytes == 0 { panic("a line has at least one byte") }
-
-  unfold_from(bytes, Rest { part: [], at: 0 }, fn(rest, ask) next_line(rest, most_bytes, ask))
+  Stream(fn(wish) match stream.asked(wish).map_err(change)? {
+    Same(value) => Same(value)
+    Item(value, rest) => Item(value, map_err(rest, change))
+    Later(opened, rest) => Later(map_err(opened, change), map_err(rest, change))
+    After(over, rest) => After(map_err(over, change), map_err(rest, change))
+    Over => Over
+  })
 }

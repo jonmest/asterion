@@ -132,11 +132,11 @@ fn stream_of[E](
   process: Process,
   errors: Bool,
 ) -> Stream[Array[u8], (Processes, Fail[ProcessError], E)] {
-  let next = fn(_: Unit) {
+  let next = fn(process: Process) {
     let part = Processes.read_part(process, errors, 65536)?
-    if part.is_empty() { None } else { Some((part, ())) }
+    if part.is_empty() { None } else { Some(part) }
   }
-  Stream.unfold((), next, fn(_) ())
+  Stream.outside(process, next, fn(_) ())
 }
 
 /// The input of the program, after what its command has for it:

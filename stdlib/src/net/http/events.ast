@@ -13,6 +13,7 @@
 
 import std/async (Async, CanRetry, Channel)
 import std/core/stream (Stream, Writer)
+import std/core/stream/moves (opening, widened)
 import std/encoding (Encode)
 import std/encoding/json as values
 import std/net/http (
@@ -27,7 +28,7 @@ import std/net/http (
   Response,
 )
 import std/net/http/headers (found, kind_of)
-import std/net/http/inner/event_reading (Reader, next_event, reader)
+import std/net/http/inner/event_reading (events_in)
 import std/time (Duration, duration)
 
 /// One event. `Event.text` and `Event.json` make one, to change as in `{ ..event, id: Some("7") }`.
@@ -150,11 +151,12 @@ fn keep_alive(out: Writer[HttpStream], sent: Channel[Unit]) -> Unit does HttpStr
   }
 }
 
-/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for. An
-/// answer that is no stream of events, such as a page, is `NoAnswer`, and one with status 204 has none.
+/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for,
+/// and each loop sends a request of its own. An answer that is no stream of events, such as a page, is `NoAnswer`, and one with
+/// status 204 has none.
 /// also: subscribe, EventSource
 pub fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventError], E)] {
-  let open = fn() {
+  opening(fn() {
     let request = Request.new(Get, path).with_header("accept", "text/event-stream")
     let answer: Download = client.open(request).map_err(NoAnswer)?
     let kind = kind_of(answer.headers)
@@ -166,19 +168,20 @@ pub fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[Even
       Fail.raise(NoAnswer(HttpError { url: answer.url, problem, repeatable: false }))
     }
 
-    reader(answer.body)
-  }
-
-  Stream.new(open, next_of, fn(reader) reader.close().map_err(NoAnswer)?)
+    from_body(answer.body)
+  })
 }
 
-/// Waits for the next event of an answer. `None` at its end.
-pub(pkg) fn next_of(reader: Reader) -> Option[Event] does Http, Fail[EventError] {
-  let read = next_event(reader).map_err(NoAnswer)?
-  match read {
-    One(name, id, data) => Some(Event { name, id, data })
-    AtTheEnd => None
+/// The events in the body of an answer.
+pub(pkg) fn from_body[E](
+  body: Stream[Array[u8], (Http, Fail[HttpError])],
+) -> Stream[Event, (Http, Fail[EventError], E)] {
+  let body: Stream[Array[u8], (Http, Fail[EventError], E)] =
+    widened(body, fn(body, wish) body.asked(wish).map_err(NoAnswer)?)
+
+  events_in(body).map(fn(found) match found {
+    One(name, id, data) => Event { name, id, data }
     TooLong => Fail.raise(EventError.TooLong)
     Cut => Fail.raise(EventError.Cut)
-  }
+  })
 }

@@ -1,0 +1,118 @@
+/// The lines of a `Stream` of bytes.
+
+import std/core/list (List)
+import std/core/stream/moves (Move, from_source)
+import std/core/stream/stream (Stream)
+import std/core/stream/text_lines (length_of, text, together, until_end)
+
+/// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
+/// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
+/// so that a text without line ends does not fill the memory; with less than 4, characters are cut. Panics if
+/// `most_bytes` is 0.
+/// also: read_lines, split_lines
+pub(pkg) fn lines[E](
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 1048576,
+) -> Stream[String, E] {
+  if most_bytes == 0 { panic("a line has at least one byte") }
+
+  from_source(
+    bytes,
+    Rest { begun: [], size: 0, part: [], at: 0, is_last: false },
+    fn(rest) next_line(rest, most_bytes),
+    add_part,
+  )
+}
+
+/// The start of a line, and the bytes of `part` from `at` on, which no line has yet.
+type Rest = {
+  /// The pieces in which the start of the line came, the last one first. Putting them together at each part would copy a
+  /// long line again and again.
+  begun: List[Array[u8]],
+  /// How many bytes these have.
+  size: usize,
+  part: Array[u8],
+  at: usize,
+  is_last: Bool,
+}
+
+/// The same with the next bytes, or `None` for the end of all.
+fn add_part(rest: Rest, part: Option[Array[u8]]) -> Rest {
+  match part {
+    Some(part) => { ..rest, part, at: 0 }
+    None => { ..rest, part: [], at: 0, is_last: true }
+  }
+}
+
+/// The next line, or `Wait` if it goes on in the next bytes. A line of more than `most` bytes ends there, but
+/// not inside of a character.
+fn next_line(rest: Rest, most: usize) -> Move[String, Rest] {
+  let { begun, size: before, part, at: from, is_last } = rest
+
+  // Two bytes more than `most` say whether only the end of the line is left. No line has as many bytes as the
+  // largest number, which stands for no limit.
+  let enough = most.min(usize.largest() - 2) + 2
+  let at = from + until_end(part, from, (part.len() - from).min(enough - before))
+  let size = before + (at - from)
+  let is_whole = at < part.len() && part[at] == 10
+
+  if !is_whole && size < enough && !is_last {
+    let begun = if at == from { begun } else { [part.slice(from, at), ..begun] }
+    return Wait(Rest { begun, size, part: [], at: 0, is_last })
+  }
+
+  let line = together(begun, part.slice(from, at))
+  let after = Rest { begun: [], size: 0, part, at, is_last }
+
+  if is_whole {
+    let without_end = without_return(line)
+    if without_end.len() <= most {
+      return Give(text(without_end), { ..after, at: at + 1 })
+    }
+  }
+
+  if is_whole || size > most {
+    let (text, rest) = piece(line, most, after)
+    Give(text, rest)
+  } else if line.is_empty() {
+    Finish
+  } else {
+    Give(text(line), after)
+  }
+}
+
+/// The first `most` bytes of a line without the start of a character at their end, and what comes
+/// after them. `after` is what comes after the line.
+fn piece(line: Array[u8], most: usize, after: Rest) -> (String, Rest) {
+  let end = last_character(line.take(most))
+  let left = line.len() - end
+
+  let rest = if left <= after.at {
+    { ..after, at: after.at - left }
+  } else {
+    {
+      ..after,
+      part: line.skip(end).concat(after.part.skip(after.at)),
+      at: 0,
+    }
+  }
+
+  (text(line.take(end)), rest)
+}
+
+fn without_return(line: Array[u8]) -> Array[u8] {
+  if line.last() == Some(13) { line.take(line.len() - 1) } else { line }
+}
+
+/// Where the last character of `line` begins if it is not whole, and otherwise its end.
+fn last_character(line: Array[u8]) -> usize {
+  let end = line.len()
+  for back in 1..=end.min(3) {
+    let byte = line[end - back]
+    if byte >= 192 {
+      return if back < length_of(byte) && back < end { end - back } else { end }
+    }
+    if byte < 128 { return end }
+  }
+  end
+}

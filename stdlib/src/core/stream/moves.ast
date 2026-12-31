@@ -1,0 +1,112 @@
+/// Streams that are made in several steps, for the library: what opens something in the middle, and what reads
+/// several values of another stream for one of its own.
+
+import std/core/stream/stream (Step, Stream, Wish)
+
+/// What a step of `steps` or `from_source` does.
+pub(pkg) type Move[T, S] =
+  /// It gives a value, and remembers something from now on.
+  | Give(T, S)
+
+  /// It gives none yet. For `steps`, something was opened, and nothing was open before. For `from_source`, it needs the
+  /// next value of the source.
+  | Wait(S)
+
+  /// It gives none yet, and what it remembered until now has to be closed.
+  | Renew(S)
+
+  | Finish
+
+/// The stream that `open` gives when the first value is read. It has something open then, which it closes.
+pub(pkg) fn opening[T, E](open: kept fn() -> Stream[T, E] does E) -> Stream[T, E] {
+  Stream.made(fn(wish) match wish {
+    GoOn => {
+      let stream = open()
+      Later(stream, stream)
+    }
+    End => Over
+  })
+}
+
+/// `unfold` for a `next` that opens something in the middle, as after a connection was lost.
+pub(pkg) fn steps[S, T, E](
+  start: S,
+  next: kept fn(S) -> Move[T, S] does E,
+  close: kept fn(S) -> Unit does E,
+) -> Stream[T, E] {
+  Stream.made(fn(wish) match wish {
+    GoOn => match next(start) {
+      Give(value, state) => Item(value, steps(state, next, close))
+      Wait(state) => {
+        let opened = steps(state, next, close)
+        Later(opened, opened)
+      }
+      Renew(state) => After(steps(start, next, close), steps(state, next, close))
+      Finish => Over
+    }
+
+    End => {
+      close(start)
+      Over
+    }
+  })
+}
+
+/// A stream that reads several values of another one for each of its own. `next` says with `Wait` that it needs
+/// another one, which `add` gets, or `None` at the end of the source.
+pub(pkg) fn from_source[A, S, T, E](
+  source: Stream[A, E],
+  start: S,
+  next: kept fn(S) -> Move[T, S] does E,
+  add: kept fn(S, Option[A]) -> S does E,
+) -> Stream[T, E] {
+  Stream.made(fn(wish) {
+    if let End = wish { return source.ended() }
+
+    let mut at = source
+    let mut state = start
+
+    while true {
+      match next(state) {
+        Give(value, after) => return Item(value, from_source(at, after, next, add))
+        Finish => return Over
+
+        Wait(before) | Renew(before) => match at.asked(GoOn) {
+          Same(value) => state = add(before, Some(value))
+
+          Item(value, rest) => {
+            at = rest
+            state = add(before, Some(value))
+          }
+
+          Later(opened, rest) =>
+            return Later(opened.only_closed(), from_source(rest, before, next, add))
+          After(over, rest) =>
+            return After(over.only_closed(), from_source(rest, before, next, add))
+
+          Over => {
+            at = at.without_more()
+            state = add(before, None)
+          }
+        }
+      }
+    }
+
+    Over
+  })
+}
+
+/// The same stream where more effects are possible. `ask` is `fn(stream, wish) stream.asked(wish)`, whose effects are
+/// those of the new stream.
+pub(pkg) fn widened[T, E, F](
+  stream: Stream[T, E],
+  ask: kept fn(Stream[T, E], Wish) -> Step[T, E] does F,
+) -> Stream[T, F] {
+  Stream.made(fn(wish) match ask(stream, wish) {
+    Same(value) => Same(value)
+    Item(value, rest) => Item(value, widened(rest, ask))
+    Later(opened, rest) => Later(widened(opened, ask), widened(rest, ask))
+    After(over, rest) => After(widened(over, ask), widened(rest, ask))
+    Over => Over
+  })
+}

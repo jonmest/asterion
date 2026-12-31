@@ -4,6 +4,8 @@
 
 **Status:** Decided. The owner decided that a function without `does` gives the same for the same values, and chose the name `Mutate`. How the compiler finds the effect is decided here. Rules: `[EFF-59]`, `[EFF-06]`, `[MODE-20]`.
 
+**Changed by [0119](0119-a-stream-is-a-value.md):** streams have no cells any more, so six of the files below have none, and `unfold_from` is gone.
+
 ## Context
 `[EFF-06]` promises that a function without effects always gives the same result for the same arguments. That was not true:
 

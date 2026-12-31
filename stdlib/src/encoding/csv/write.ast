@@ -1,6 +1,7 @@
 /// Writes CSV.
 
 import std/core/stream (Stream)
+import std/core/stream/moves (from_source)
 import std/encoding/base64
 import std/encoding/csv/columns (check_type)
 import std/encoding/csv/scan (marks)
@@ -45,27 +46,42 @@ pub(pkg) fn encode_stream[T: Encode, E](
 
   let how = Written { separator: "${separator}", guard_formulas }
 
-  Stream.unfold(
-    None,
-    fn(names) {
-      let next = records.next().map(fn(record) record.encode())
-      let known = match (names, next) {
-        (Some(names), _) => names
-        (None, Some(value)) => names_of(T.shape(), [value])
-        (None, None) => names_of(T.shape(), [])
+  from_source(
+    records,
+    Waiting { names: None, line: None, is_last: false },
+    fn(waiting) match waiting {
+      { line: Some(line), .. } => Give(line.to_bytes(), { ..waiting, line: None })
+      { is_last: true, .. } => Finish
+      _ => Wait(waiting)
+    },
+    fn(waiting, record) {
+      let value = record.map(fn(record) record.encode())
+      let names = waiting.names.unwrap_or_else(
+        fn() names_of(T.shape(), match value {
+          Some(value) => [value]
+          None => []
+        }),
+      )
+
+      let start = if header && waiting.names.is_none() {
+        header_row(names, how)
+      } else {
+        ""
       }
 
-      let start = if header && names.is_none() { header_row(known, how) } else { "" }
-      match next {
-        Some(value) => Some(("${start}${line_of(value, known, how)}".to_bytes(), Some(known)))
+      let line = match value {
+        Some(value) => Some("${start}${line_of(value, names, how)}")
         // A text without records still has the names of its columns.
-        None if !start.is_empty() => Some((start.to_bytes(), Some(known)))
-        None => None
+        None => if start.is_empty() { None } else { Some(start) }
       }
+
+      Waiting { names: Some(names), line, is_last: value.is_none() }
     },
-    fn(_) records.close(),
   )
 }
+
+/// The names of the columns, once they are known, and the line that was not given yet.
+type Waiting = { names: Option[Array[String]], line: Option[String], is_last: Bool }
 
 /// How lines are written.
 type Written = { separator: String, guard_formulas: Bool }

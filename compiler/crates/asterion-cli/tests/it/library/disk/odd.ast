@@ -43,11 +43,11 @@ fn watched_file() -> Unit does Console, Files, Async, Fail[FileError] {
   Files.move("d", "old")?
   Files.move("new", "d")?
 
-  let first = async.timeout(duration"20s") { changes.next()? }?
+  let first = async.timeout(duration"20s") { changes.next()?.map(fn(found) found.0) }?
   print_line(first.debug())
   files.write_text("d/f", "3")?
 
-  let second = async.timeout(duration"20s") { changes.next()? }?
+  let second = async.timeout(duration"20s") { changes.next()?.map(fn(found) found.0) }?
   print_line(second.debug())
 }
 

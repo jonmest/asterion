@@ -72,7 +72,7 @@ test "a body that was never read, and two calls at once" {
   let first = shop.open(Request.new(Get, "/all"))?
   let second = shop.open(Request.new(Get, "/stock/tea"))?
   second.body.close()?
-  assert(first.body.next()?.map(fn(part) part.len()) == Some(13))
+  assert(first.body.next()?.map(fn(found) found.0.len()) == Some(13))
 }
 
 fn ask(address: String, line: String) -> Option[String] does Tcp, Fail[TcpError] {

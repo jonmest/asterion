@@ -91,20 +91,21 @@ fn an_answer_that_is_shorter_than_it_says_is_broken_off_after_what_was_written()
 #[test]
 fn a_body_that_nobody_read_is_a_panic_and_no_empty_text() {
     let server = Server::start("system_web_failed_unread", PROGRAM);
-    let mut client = Client::connect(server.address);
     for (path, body, status, told) in [
         ("/unread", "tea", 500, "could not answer"),
         ("/unread", "", 200, "got "),
         ("/read", "tea", 200, "got tea"),
         ("/read", "", 200, "got "),
     ] {
+        // The server ends a connection whose body nobody read, and says so in the answer, unless all of the body was
+        // there already. So each request has its own.
+        let mut client = Client::connect(server.address);
         client.request("POST", path, &[], body.as_bytes());
         let reply = client.reply();
         assert_eq!(reply.status, status, "{path} {body:?}");
         let text = String::from_utf8(reply.body).unwrap();
         assert!(text.contains(told), "{path} {body:?}: {text}");
     }
-    drop(client);
     let errors = server.stop();
     assert!(errors.contains("`request.body_stream()`"), "{errors}");
 }

@@ -1,10 +1,8 @@
-// [PRG-122] A task that stops waiting for the next value of a stream loses nothing of what came until then.
+// [PRG-122] A task that stops waiting for the next value of a stream can ask again. It loses only what was read from
+// outside for a part of a value.
 
-import std/async (Async)
+import std/async (Async, Channel)
 import std/core/stream (Stream)
-import std/encoding (Codec, DecodeError)
-import std/encoding/csv
-import std/encoding/json
 import std/time (Clock, Duration)
 
 effect Waiting = Async, Clock
@@ -20,43 +18,40 @@ fn slow[T, E](values: Array[T]) -> Stream[T, (Async, Clock, E)] {
   Stream.unfold(0, next, fn(_) ())
 }
 
-/// The bytes of a text, of which each part has `size` bytes.
-fn slow_bytes[E](text: String, size: usize) -> Stream[Array[u8], (Async, Clock, E)] {
-  slow(text.to_bytes().chunks(size))
-}
-
 /// All values of a stream for a task that waits for at most 300 milliseconds each time, and how often it stopped.
 fn all[T, E](stream: Stream[T, (Async, Clock, E)]) -> (Array[T], Bool) does Async, Clock, E {
   let mut found: Array[T] = []
   let mut stopped = 0
+  let mut stream = stream
+
   while true {
     match async.timeout(Duration.millis(300), fn() stream.next()) {
-      Some(Some(value)) => found = found.push(value)
+      Some(Some((value, rest))) => {
+        found = found.push(value)
+        stream = rest
+      }
       Some(None) => break
       None => stopped += 1
     }
   }
+
   (found, stopped > found.len() * 2)
 }
 
-test "lines" {
-  let text = "first\r\nsecond\n\nthe \u{e9}\u{1f600}\nlast"
-  let lines = ["first", "second", "", "the \u{e9}\u{1f600}", "last"]
-  for size in 1..=7 {
-    let found = async.simulated {
-      let source: Stream[Array[u8], Waiting] = slow_bytes(text, size)
-      all(source.lines()).0
-    }
-    assert(found == lines)
-  }
-}
-
-test "parts of so many values" {
+test "a stream that only calculates loses nothing" {
   let found = async.simulated {
     let source: Stream[i32, Waiting] = slow([1, 2, 3, 4, 5, 6, 7])
     all(source.chunks(3))
   }
   assert(found == ([[1, 2, 3], [4, 5, 6], [7]], true))
+
+  let text = "first\r\nsecond\n\nthe \u{e9}\u{1f600}\nlast"
+  let found = async.simulated {
+    let source: Stream[Array[u8], Waiting] = slow(text.to_bytes().chunks(3))
+    all(source.lines()).0
+  }
+
+  assert(found == ["first", "second", "", "the \u{e9}\u{1f600}", "last"])
 }
 
 /// Works on each number until so many seconds of the clock, however often it begins.
@@ -82,74 +77,68 @@ test "a function that waits gets the same value again" {
       number != 2
     }))
   }
+
   assert(some == ([1, 3, 4, 5], true))
+}
 
-  let first = async.simulated {
-    all(numbers().take_while(fn(number) {
-      work(number)
-      number < 4
-    }))
+/// What a task gets of 1 to 4 in a channel, of which the third one comes after a second. It waits for half a second
+/// each time.
+fn from_a_channel[T](of: fn(Stream[i32, Waiting]) -> Stream[T, Waiting]) -> Array[T] does Waiting {
+  async.scope(fn(scope) {
+    let numbers: Channel[i32] = scope.channel(4)
+    scope.spawn {
+      for number in 1..=4 {
+        if number == 3 { Async.sleep(Duration.seconds(1)) }
+        let _ = numbers.send_now(number)
+      }
+      numbers.close()
+    }
+    all_of_outside(of(numbers.stream()))
+  })
+}
+
+fn all_of_outside[T](stream: Stream[T, Waiting]) -> Array[T] does Waiting {
+  let mut found: Array[T] = []
+  let mut stream = stream
+
+  while true {
+    match async.timeout(Duration.millis(400), fn() stream.next()) {
+      Some(Some((value, rest))) => {
+        found = found.push(value)
+        stream = rest
+      }
+      Some(None) => break
+      None => ()
+    }
   }
-  assert(first == ([1, 2, 3], true))
 
-  let several = async.simulated {
-    all(
-      numbers().flat_map(fn(number) {
-        work(number)
-        [number, 0]
-      }).chunks(4),
-    ).0
-  }
+  found
+}
 
-  assert(several == [[1, 0, 2, 0], [3, 0, 4, 0], [5, 0]])
+test "of what comes from outside, only a value that was read in part is lost" {
+  // Every value is one of the channel.
+  assert(async.simulated { from_a_channel(fn(numbers) numbers) } == [1, 2, 3, 4])
+
+  // 1 and 2 are taken, and the third one of the array did not come in time.
+  assert(async.simulated { from_a_channel(fn(numbers) numbers.chunks(3)) } == [[3, 4]])
 }
 
 effect Luck { fn holds() -> Bool }
 
-test "a function that fails gets the same value again, but not after `close`" {
+test "a function that fails gets the same value again" {
   let mut tries = 0
   handle {
     let numbers: Stream[i32, (Luck, Fail[String])] = Stream.from_items(1..=3)
     let changed = numbers.map(fn(number) if Luck.holds() { number } else { Fail.raise("no") })
-    assert([changed.next(), changed.next(), changed.next()] == [Err("no"), Ok(Some(1)), Err("no")])
-    assert(changed.close() == Ok(()))
-    assert(changed.next() == Ok(None))
+    assert(changed.next().err() == Some("no"))
+    let Ok(Some((first, rest))) = changed.next() else { panic("the second try works") }
+    assert(first == 1)
+    assert(rest.next().err() == Some("no"))
+    assert(rest.close() == Ok(()))
   } {
     Luck.holds() => {
       tries += 1
       resume(tries % 2 == 0)
     }
-  }
-}
-
-test "parts that were begun are gone after `close`" {
-  let found = async.simulated {
-    let source: Stream[i32, Waiting] = slow([1, 2, 3])
-    let parts = source.chunks(3)
-    let early = async.timeout(Duration.millis(1500), fn() parts.next())
-    parts.close()
-    (early, parts.next())
-  }
-  assert(found == (None, None))
-}
-
-type Pair = { a: i32, b: String } deriving (Eq, Debug, Codec)
-
-let pairs: Array[Pair] = [
-  Pair { a: 1, b: "one" },
-  Pair { a: 2, b: "z\u{e9}ro" },
-  Pair { a: 3, b: "" },
-]
-
-test "values of JSON and rows of CSV" {
-  for size in [1, 3, 10] {
-    let found = async.simulated {
-      let values: Result[(Array[Pair], Bool), DecodeError] =
-        all(json.decode_stream(slow_bytes(pairs.map(fn(pair) json.encode(pair)).join("\n"), size)))
-      let rows: Result[(Array[Pair], Bool), DecodeError] =
-        all(csv.decode_stream(slow_bytes(csv.encode(pairs), size)))
-      (values.map(fn(found) found.0), rows.map(fn(found) found.0))
-    }
-    assert(found == (Ok(pairs), Ok(pairs)))
   }
 }

@@ -81,8 +81,8 @@ test "the size stands before the bytes, so it has to be right" {
 test "bytes that nobody reads are passed over, and those of an earlier file are gone" {
   let packed = tar.pack([("a", "tea".to_bytes()), ("b", "cake".to_bytes())])?
   let entries = tar.read(in_parts(packed))
-  let Some((_, first)) = entries.next()? else { panic("there is no file") }
-  let Some((entry, second)) = entries.next()? else { panic("there is one file") }
+  let Some(((_, first), rest)) = entries.next()? else { panic("there is no file") }
+  let Some(((entry, second), _)) = rest.next()? else { panic("there is one file") }
   assert(entry.name == "b" && second.to_bytes()? == Some("cake".to_bytes()))
   let message = assert_panics { first.next() }
   assert(message.contains("can only be read before the next file"))

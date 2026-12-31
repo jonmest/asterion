@@ -21,7 +21,7 @@ fn asked(
     with reflection.answering(["shop.v1.Orders"], [error_details_file])
     let request = { ..ServerReflectionRequest.empty(), message_request: Some(question) }
     let answers = ServerReflection.server_reflection_info(Stream.from_items([request]))
-    answers.next()?.and_then(fn(answer) answer.message_response)
+    answers.next()?.and_then(fn(found) found.0.message_response)
   }
   match answer {
     Ok(Some(answer)) => answer

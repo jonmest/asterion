@@ -29,6 +29,7 @@ import std/net/http/inner/multipart (
   Form,
   Head,
   Limits,
+  close,
   finish,
   form,
   next_content,
@@ -172,33 +173,32 @@ pub fn parts[E](
     whole: most_bytes,
   }
 
-  let body = request.body_stream()
   let open = fn() {
     let kind = request.header("content-type").unwrap_or("")
-    form(kind, limits, fn() body.next()?.unwrap_or([]))?
+    form(kind, limits, request.body_stream())?
   }
 
   let next = fn(form: Form[HttpStream]) match next_part(form)? {
     Some({ name, file, content_type, .. }) => {
       let number = form.part_now()
-      let content = fn(_) {
+      let content = fn(form: Form[HttpStream]) {
         if form.part_now() != number {
           panic("the content of `${name}` is read after the next part was asked for, and is gone")
         }
         let bytes = next_content(form)?
-        if bytes.is_empty() { None } else { Some((bytes, ())) }
+        if bytes.is_empty() { None } else { Some(bytes) }
       }
 
       Some((
         FormPart { name, file, content_type },
-        Stream.unfold((), content, fn(_) ()),
+        Stream.outside(form, content, fn(_) ()),
       ))
     }
 
     None => None
   }
 
-  Stream.new(open, next, fn(_) body.close()?)
+  Stream.new(open, next, fn(form) form.close()?)
 }
 
 /// A field with a text, for `with_files`: `FormPart.text("title", "Dune")`.

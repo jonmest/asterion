@@ -1,6 +1,7 @@
 /// Reading tar files: functions of `std/system/tar`.
 
 import std/core/stream (Stream)
+import std/core/stream/moves (opening)
 import std/system/files (FileError, Files)
 import std/system/paths
 import std/system/paths/inner/bytes (name_of)
@@ -42,14 +43,16 @@ type Said = Map[String, Array[u8]]
 pub(pkg) fn read[E](
   bytes: Stream[Array[u8], E],
 ) -> Stream[(TarEntry, Stream[Array[u8], (Fail[TarError], E)]), (Fail[TarError], E)] {
-  let blocks = Blocks.new(bytes)
-  let next = fn(for_all: Said) next_entry(blocks, for_all)?.map(fn(found) {
-    let (entry, for_all) = found
-    let file = blocks.begin(entry.size)
-    let bytes = Stream.unfold((), fn(_) blocks.of_file(file)?.map(fn(part) (part, ())), fn(_) ())
-    ((entry, bytes), for_all)
+  opening(fn() {
+    let blocks = Blocks.new(bytes)
+    let next = fn(for_all: Said) next_entry(blocks, for_all)?.map(fn(found) {
+      let (entry, for_all) = found
+      let file = blocks.begin(entry.size)
+      let bytes = Stream.outside(file, fn(file) blocks.of_file(file)?, fn(_) ())
+      ((entry, bytes), for_all)
+    })
+    Stream.unfold(Map.new(), next, fn(_) blocks.close())
   })
-  Stream.unfold(Map.new(), next, fn(_) blocks.close())
 }
 
 /// The next file, and what holds for all after it. `None` at the end.

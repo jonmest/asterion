@@ -162,6 +162,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   for sale: Sale in database.query_stream(sql"select item, cents from sales")? { cents += sale.cents }
   ```
 - **[EXP-60]** **`for` through a stream:** `for pat in stream { body }` goes through a `Stream` of `std/core/stream` (`[PRG-120]`): the values that come one after the other from a file, a query, or another task. It reads one value, runs `body` with it, and then reads the next one, so the function has the effects `E` of the `Stream[T, E]`.
+  - Each loop begins at the start of the stream. Two loops through `files.lines("server.log")` open the file twice, and what is read twice from outside can be different. An array is for values that are read once and used twice: `let lines = files.lines("server.log").to_array()?`.
   - If `E` names a `Fail`, reading can fail, and a `?` SHALL follow the stream: `for pat in stream? { body }`. It passes on what goes wrong at any value, also at the first one, and stands there because the loop reads the values. If `E` names none, there SHALL be no `?`. A `Fail` that only a type parameter of the function hides is not seen, as with a call (`[EFF-19]`).
   - A function that gives a stream does not fail itself (`[PRG-120]`), so there is one `?`, whether the stream is made in this line or before it. If a call gives a stream and can fail as well, each has its own: `for pat in open(name)?? { body }`.
   - `for pat in channel { body }` goes through `channel.stream()` (`[EFF-23]`).
@@ -170,7 +171,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     if line.contains("ERROR") { print_line(line) }
   }
   ```
-- **[EXP-61]** **The loop closes its stream** (`[PRG-121]`) however it ends, so nothing stays open after a `break`:
+- **[EXP-61]** **The loop closes its stream** (`[PRG-121]`) once, however it ends, so nothing stays open after a `break`:
   - After the last value, `break`, or `return`, the stream is closed, and then the program goes on. If closing fails, that failure goes on through the `?` of the loop. After a `return`, it takes the place of the value.
   - If a failure, a cancelled task (`[EFF-36]`), or a panic in a request (`[PRG-100]`) ends the loop, the stream is closed as well, and that goes on. A failure of closing is then left out: the first one says what went wrong, and only one can go on.
   - A task that is cancelled while it closes a stream does so to the end, as with `defer`, and stops then.

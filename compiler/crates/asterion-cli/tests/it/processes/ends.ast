@@ -12,7 +12,7 @@ impl Display for Problem {
 /// Starts a program that starts another one, and prints the numbers of both.
 fn started() -> Process does Processes, Console, Fail[ProcessError] {
   let shell = Processes.start(Command.new("/bin/sh", ["-c", "sleep 300 & echo $$ $!; wait"]))?
-  print_line(shell.output_stream().lines().next()?.unwrap_or("nothing"))
+  print_line(shell.output_stream().lines().next()?.map(fn(found) found.0).unwrap_or("nothing"))
   shell
 }
 
@@ -38,7 +38,7 @@ fn main() -> Unit does Env, Processes, Console, Async, Fail[ProcessError], Fail[
     ["deaf"] => {
       let script = "trap '' TERM; sleep 300 & echo $$ $!; while true; do sleep 1; done"
       with shell = processes.started(Command.new("/bin/sh", ["-c", script]))?
-      print_line(shell.output_stream().lines().next()?.unwrap_or("nothing"))
+      print_line(shell.output_stream().lines().next()?.map(fn(found) found.0).unwrap_or("nothing"))
       async.scope(fn(scope) {
         scope.spawn { panic("it panicked") }
         Async.sleep(Duration.seconds(300))

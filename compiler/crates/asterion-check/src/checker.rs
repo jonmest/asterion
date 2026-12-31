@@ -163,7 +163,6 @@ impl<'program> Checker<'program, '_> {
     fn value_outside(&mut self, ty: TypeId) -> Want {
         let node = self.signature.types[ty].node;
         let ty = self.own_type(ty);
-        self.check_no_stream_outside(ty, node);
         let because = Because::Annotation(node);
         Want { ty, because }
     }

@@ -35,9 +35,13 @@ test "the parts of a file" {
   with files.in_memory(contents: [("data", "0123456789")])
   assert(files.parts("data", size: 4).map(fn(part) part.len()).to_array()? == Some([4, 4, 2]))
   let parts = files.parts("data", size: 6)
-  assert(parts.next()?.map(fn(part) part.len()) == Some(6))
-  assert(parts.to_array()? == Some(["6789".to_bytes()]))
-  assert(parts.next()? == None)
+  let Some((first, rest)) = parts.next()? else { panic("there are bytes") }
+  assert(first == "012345".to_bytes())
+  assert(rest.to_array()? == Some(["6789".to_bytes()]))
+
+  // Each loop opens the file, so it finds what is there by then.
+  files.write_text("data", "ab")?
+  assert(parts.to_array()? == Some(["ab".to_bytes()]))
 }
 
 test "text is read in parts, even in the middle of a character" {

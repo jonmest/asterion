@@ -158,15 +158,15 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   let failed = attempt { for line in files.lines(\"list\")? { let _ = files.read_text(line)? } }
   let after_failure = open_now()?
   let (walk, watch) = (files.walk(\".\"), files.watch(\".\"))
-  let _ = walk.next()?
+  let Some((_, rest)) = walk.next()? else { panic(\"there is a file\") }
   let while_open = open_now()?
-  walk.close()?
+  rest.close()?
   watch.close()?
   let closed = open_now()?
   let counts = [after_break, after_return, after_failure, while_open, closed]
   print_line(counts.map(fn(count) count - before).debug())
-  // The streams are used after this, so that they were not closed because nobody needs them.
-  print_line([lines.next()?.is_none(), walk.next()?.is_none(), watch.next()?.is_none()].debug())
+  // The stream is used after this, and begins again.
+  print_line(lines.take(9).to_array()?.map(fn(lines) lines.len()).debug())
   print_line(failed.is_err().debug())
 }
 ";
@@ -176,10 +176,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
         folder::write(&place.join("list"), "none\nx\n");
     });
     assert_eq!(ran.errors, "");
-    assert_eq!(
-        ran.output,
-        "none 1\n[0, 0, 0, 2, 0]\n[true, true, true]\ntrue\n"
-    );
+    assert_eq!(ran.output, "none 1\n[0, 0, 0, 2, 0]\nSome(2)\ntrue\n");
 }
 
 // [PRG-13]

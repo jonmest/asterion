@@ -2,6 +2,7 @@
 //! first word after each command tells the server of the test what to do.
 
 import std/async (Async, CanRetry)
+import std/core/stream (Stream)
 import std/database/redis (Redis, RedisError, Reply, TopicEvent, cmd)
 import std/net/tcp (Tcp, TcpError)
 import std/observe/log (Log)
@@ -44,11 +45,19 @@ fn main() {
   print_line("listening, closed: ${heard.debug()}")
 
   // Somebody who stops waiting in the middle of a message gets no part of it as another one later.
-  let split = redis.listen([Named("split")])
+  let mut split: Stream[TopicEvent, (Redis, Async, Fail[RedisError])] = redis.listen([Named("split")])
   for _ in 0..4 {
-    let next: Option[Result[Option[TopicEvent], RedisError]] =
-      async.timeout(Duration.millis(300)) { attempt { split.next()? } }
-    print_line("listening, half a message: ${next.debug()}")
+    let next = async.timeout(Duration.millis(300)) { split.next() }
+    let heard: Option[Result[Option[TopicEvent], RedisError]] = match next {
+      Some(Ok(Some((event, rest)))) => {
+        split = rest
+        Some(Ok(Some(event)))
+      }
+      Some(Ok(None)) => Some(Ok(None))
+      Some(Err(error)) => Some(Err(error))
+      None => None
+    }
+    print_line("listening, half a message: ${heard.debug()}")
   }
 
   split.close()?

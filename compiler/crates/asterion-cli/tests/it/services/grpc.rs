@@ -122,6 +122,7 @@ still here
 the burning letter is put away
 the caller of `a timeout` left
 the caller of `the limit of the target` left
+the messages of this call were read to their end: they come only once, so keep in an array what is needed twice
 ";
 
 // [PRG-74], [PRG-75], [PRG-237]

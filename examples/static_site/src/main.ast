@@ -121,9 +121,8 @@ test "a change makes the site again, and a mistake does not end it" {
   let changes = files.watch("in")
   files.write_text("in/notes/2.md", "# Second\n")?
 
-  assert(
-    changes.next()?.map(fn(changes) changes.map(fn(change) change.path)) == Some(["in/notes/2.md"]),
-  )
+  let Some((some, _)) = changes.next()? else { panic("something changed") }
+  assert(some.map(fn(change) change.path) == ["in/notes/2.md"])
 
   assert(build(options)? == 3 && files.exists("out/notes/2.html")?)
   Files.remove("in/layout.html")?
