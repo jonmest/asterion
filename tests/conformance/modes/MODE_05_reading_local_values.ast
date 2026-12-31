@@ -60,7 +60,7 @@ fn lists(items: local List[i32]) -> Bool {
 fn maps(ages: local Map[String, i32], names: local Set[String]) -> Bool {
   ages.len() == 2
     && !ages.is_empty()
-    && ages.first() == Some(("ann", 30))
+    && ages.to_array().first() == Some(("ann", 30))
     && ages.keys() == ["ann", "bob"]
     && ages.fold(0, fn(sum, (_, age)) sum + age) == 70
     && names.len() == 2

@@ -3,9 +3,11 @@
 use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
 
-use crate::maps::nodes::{self, BRANCH, ENTRIES, KEYS, LEAF, Node, REST, ROOT, Reach, WIDTH};
-use crate::maps::place::{Path, Place};
-use crate::maps::put;
+use crate::maps::ordered::nodes::{
+    self, BRANCH, ENTRIES, KEYS, LEAF, Node, REST, ROOT, Reach, WIDTH,
+};
+use crate::maps::ordered::place::{Path, Place};
+use crate::maps::ordered::put;
 use crate::{arrays, values};
 
 /// A node with fewer keys than this is put together with the one next to it.
@@ -13,7 +15,7 @@ pub(super) const FEW: u64 = WIDTH / 4;
 
 /// The map without what is at a place, or the same one if nothing is there.
 #[must_use]
-pub fn without(map: u64, place: u64) -> u64 {
+pub(super) fn without(map: u64, place: u64) -> u64 {
     let place = Place::new(place);
     if !place.is_there() {
         objects::retain(map);
@@ -27,7 +29,7 @@ pub fn without(map: u64, place: u64) -> u64 {
 
 /// `without`, which takes the reference to the map, and changes the map itself if that was the only one.
 #[must_use]
-pub fn without_owned(map: u64, place: u64) -> u64 {
+pub(crate) fn without_owned(map: u64, place: u64) -> u64 {
     if !Place::new(place).is_there() {
         return map;
     }
@@ -50,7 +52,7 @@ fn length_of(node: u64) -> u64 {
 }
 
 /// The root without the entry. A branch with one child is not needed at the top.
-fn remove_from_root(root: u64, around: Reach, place: Place) -> u64 {
+pub(super) fn remove_from_root(root: u64, around: Reach, place: Place) -> u64 {
     let mut root = remove_from(root, around, place.path(), place.position());
     while values::tag(root) == BRANCH && length_of(root) <= 1 {
         let children = objects::field(root, REST);

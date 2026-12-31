@@ -425,10 +425,16 @@ assert(prices.keys() == ["bread", "milk", "tea"])
 assert(prices.map(fn((name, price)) "${name}: ${price}") == ["bread: 2", "milk: 1", "tea: 4"])
 ```
 
-A map keeps its entries in the order of their keys, and everything that goes through one uses this
-order. Finding, adding, and removing a key takes a time that grows with the logarithm of the
-number of entries. A changed map is a new one, and whoever has the old one keeps it as it was.
-`map = map.insert(key, value)` still changes the map in place if only this variable has it.
+Finding, adding, and removing a key takes about the same time in a large map as in a small one. A
+changed map is a new one, and whoever has the old one keeps it as it was. `map = map.insert(key, value)`
+still changes the map in place if only this variable has it.
+
+Everything that goes through a map does it in the order of the keys. The map sorts them for that the first
+time, and knows their order until a key comes or goes. `SortedMap` of `std/core/sorted_map` always has them in
+their order: take it to ask for the first or the last key, or to go through a map after each change.
+
+A key is found that fast if its order was not written by hand anywhere inside it. A key with an
+`impl Ord` by hand is found in the time of a `SortedMap`.
 
 A map has also what `Iter` gives, such as `map` and `any`, where an element is a pair of a key and
 its value.
@@ -524,16 +530,6 @@ fn update[K: Ord, V, E](
 ///
 /// Also known as `delete`, `pop`, `erase`, `without`.
 fn remove[K: Ord, V](map: local Map[K, V], key: local K) -> Map[K, V]
-
-/// The entry with the smallest key, or `None` if there is none.
-///
-/// Also known as `min`, `min_key`.
-fn first[K, V](map: local Map[K, V]) -> Option[(K, V)]
-
-/// The entry with the largest key, or `None` if there is none.
-///
-/// Also known as `max`, `max_key`.
-fn last[K, V](map: local Map[K, V]) -> Option[(K, V)]
 
 /// The keys, in their order.
 fn keys[K, V](map: local Map[K, V]) -> Array[K]
@@ -865,9 +861,11 @@ assert(seen.to_array() == ["bread", "milk", "tea"])
 assert(seen.difference(Set.from_array(["tea"])).len() == 2)
 ```
 
-A set is a `Map` whose keys are its elements, and all that holds for one holds for the other: the
-elements are in their order, `contains` is fast, and `set = set.insert(item)` changes the set in
-place if only this variable has it.
+A set is a `Map` whose keys are its elements, and all that holds for one holds for the other:
+everything that goes through a set does it in the order of the elements, `contains` is fast, also in
+a large set, unless the order of the elements is written by hand, and `set = set.insert(item)`
+changes the set in place if only this variable has it. `SortedSet` of `std/core/sorted_set` always
+has its elements in their order, for programs that take the first or the last one again and again.
 
 A set has also what `Iter` gives. `map` gives an array, so nothing is lost if two results are equal.
 
@@ -909,16 +907,6 @@ fn insert[T: Ord](set: local Set[T], item: T) -> Set[T]
 ///
 /// Also known as `delete`, `discard`, `erase`.
 fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
-
-/// The smallest element, or `None` if there is none.
-///
-/// Also known as `min`.
-fn first[T](set: local Set[T]) -> Option[T]
-
-/// The largest element, or `None` if there is none.
-///
-/// Also known as `max`.
-fn last[T](set: local Set[T]) -> Option[T]
 
 /// The elements, in their order.
 ///
@@ -1216,9 +1204,9 @@ fn to_lower(text: local String) -> String
 - `u32`, a built-in type. A whole number from 0 to 4294967295. It has the functions of `Integer` and of `Numeric`.
 - `u64`, a built-in type. A whole number from 0 to 2^64 - 1. It has the functions of `Integer` and of `Numeric`.
 - `usize`, a built-in type. A whole number for a length or a position, from 0 to 2^53 - 1. It has the functions of `Integer` and of `Numeric`.
-- `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+- `Map[K, V]`, an opaque type. Values by their keys. Also known as `HashMap`, `Dict`, `Dictionary`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. Neither has a value if `b` is smaller than `a`; `(1..5).reverse()` goes down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`, `Choosable`.
-- `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+- `Set[T]`, an opaque type. Values of which no two are equal. Also known as `HashSet`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `String`, a built-in type. A text: a row of `Char`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `Debug`, `ToExitCode`.
 
@@ -1231,7 +1219,8 @@ pub trait Eq {
 }
 
 /// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it. Only `compare` has to be
-/// written for a type, and `deriving (Ord)` does that.
+/// written for a type, and `deriving (Ord)` does that. A `Map` or a `Set` finds keys whose `compare`
+/// is written by hand in the time of a `SortedMap`, and all others faster.
 ///
 /// Also known as `Comparable`, `PartialOrd`.
 pub trait Ord: Eq {
@@ -3749,6 +3738,240 @@ fn new[T](value: T) -> Secret[T]
 
 /// The value of a secret, for the one place that needs it.
 fn reveal[T](secret: Secret[T]) -> T
+```
+
+## `std/core/sorted_map`
+Values that are kept in the order of their keys.
+
+```ml
+import std/core/sorted_map (SortedMap)
+
+let mut prices = SortedMap.from_array([("tea", 3), ("bread", 2), ("milk", 1)])
+assert(prices.first() == Some(("bread", 2)) && prices.last() == Some(("tea", 3)))
+prices = prices.remove("bread")
+assert(prices.keys() == ["milk", "tea"])
+```
+
+A `SortedMap` does what a `Map` does, with the same results, and knows its first and its last entry. It
+is for programs that take the smallest or the largest key again and again, or that go through a map after
+each key that comes or goes, for which a `Map` sorts its keys. Finding, adding, and removing a key takes a
+time that grows with the logarithm of the number of entries, which is slower than in a `Map`.
+
+A changed map is a new one, and whoever has the old one keeps it as it was. `map = map.insert(key,
+value)` still changes the map in place if only this variable has it. A map has also what `Iter` gives,
+such as `map` and `any`, where an element is a pair of a key and its value.
+
+- `SortedMap[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `BTreeMap`, `TreeMap`, `OrderedMap`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+
+```ml
+/// A map without entries.
+///
+/// Also known as `empty`.
+fn new[K, V]() -> SortedMap[K, V]
+
+/// The map with these pairs of a key and its value. Of several pairs with the same key, the last one
+/// counts.
+///
+/// Also known as `from`, `from_entries`, `from_list`, `of`.
+fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> SortedMap[K, V]
+
+/// How many entries there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[K, V](map: local SortedMap[K, V]) -> usize
+
+/// Whether there are no entries.
+fn is_empty[K, V](map: local SortedMap[K, V]) -> Bool
+
+/// The value of a key, or `None` if the key is not there.
+///
+/// Also known as `lookup`, `find`.
+fn get[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Option[V]
+
+/// The value of a key, or `default` if the key is not there.
+///
+/// Also known as `get_or_default`, `get_default`, `unwrap_or`.
+fn get_or[K: Ord, V](map: local SortedMap[K, V], key: local K, default: V) -> V
+
+/// Whether there is a value for a key.
+///
+/// Also known as `contains_key`, `has`, `has_key`, `includes`.
+fn contains[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Bool
+
+/// The map with `value` for `key`, in place of the one that it had.
+///
+/// Also known as `set`, `put`, `add`.
+fn insert[K: Ord, V](map: local SortedMap[K, V], key: K, value: V) -> SortedMap[K, V]
+
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. An array
+/// that is a value is copied when `combine` adds to it, or not, as with `update`.
+///
+/// Also known as `merge_value`, `accumulate`, `upsert`.
+fn insert_with[K: Ord, V, E](
+  map: local SortedMap[K, V],
+  key: K,
+  value: V,
+  combine: fn(V, V) -> V does E,
+) -> SortedMap[K, V] does E
+
+/// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
+/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
+/// variable has the map. In a browser, or if a closure shares the variable, it is copied each time:
+/// `group_by` makes groups at once.
+///
+/// Also known as `upsert`, `modify`, `alter`, `entry`.
+fn update[K: Ord, V, E](
+  map: local SortedMap[K, V],
+  key: K,
+  change: fn(Option[V]) -> V does E,
+) -> SortedMap[K, V] does E
+
+/// The map without `key`, or the same map if the key is not there.
+///
+/// Also known as `delete`, `pop`, `erase`, `without`.
+fn remove[K: Ord, V](map: local SortedMap[K, V], key: local K) -> SortedMap[K, V]
+
+/// The entry with the smallest key, or `None` if there is none.
+///
+/// Also known as `min`, `min_key`.
+fn first[K, V](map: local SortedMap[K, V]) -> Option[(K, V)]
+
+/// The entry with the largest key, or `None` if there is none.
+///
+/// Also known as `max`, `max_key`.
+fn last[K, V](map: local SortedMap[K, V]) -> Option[(K, V)]
+
+/// The keys, in their order.
+fn keys[K, V](map: local SortedMap[K, V]) -> Array[K]
+
+/// The values, in the order of their keys.
+fn values[K, V](map: local SortedMap[K, V]) -> Array[V]
+
+/// The entries for which `condition` is true.
+fn filter[K, V, E](
+  map: local SortedMap[K, V],
+  condition: fn((K, V)) -> Bool does E,
+) -> SortedMap[K, V] does E
+
+/// The same keys with what `change` gives for their values. `map` gives an array.
+///
+/// Also known as `map`, `transform_values`.
+fn map_values[K, V, B, E](
+  map: local SortedMap[K, V],
+  change: fn(V) -> B does E,
+) -> SortedMap[K, B] does E
+
+/// The entries of both maps. If both have a key, the value of `other` counts.
+///
+/// Also known as `union`, `extend`, `concat`, `plus`, `put_all`.
+fn merge[K: Ord, V](map: SortedMap[K, V], other: SortedMap[K, V]) -> SortedMap[K, V]
+
+/// The entries of both maps, with `combine(mine, theirs)` for a key that both have.
+///
+/// Also known as `union_with`.
+fn merge_with[K: Ord, V, E](
+  map: SortedMap[K, V],
+  other: SortedMap[K, V],
+  combine: fn(V, V) -> V does E,
+) -> SortedMap[K, V] does E
+```
+
+## `std/core/sorted_set`
+Different values that are kept in their order.
+
+```ml
+import std/core/sorted_set (SortedSet)
+
+// The next job is the one with the smallest time.
+let mut jobs = SortedSet.from_array([(30, "report"), (10, "mail")])
+jobs = jobs.insert((20, "backup"))
+assert(jobs.first() == Some((10, "mail")))
+jobs = jobs.remove((10, "mail"))
+assert(jobs.first() == Some((20, "backup")))
+```
+
+A set is a `SortedMap` whose keys are its elements, and all that holds for one holds for the other. It
+does what a `Set` does, with the same results, and knows its first and its last element.
+
+- `SortedSet[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `BTreeSet`, `TreeSet`, `OrderedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+
+```ml
+/// A set without elements.
+///
+/// Also known as `empty`.
+fn new[T]() -> SortedSet[T]
+
+/// The set of these elements. Of several equal ones, the first one stays.
+///
+/// Also known as `from`, `from_list`, `of`.
+fn from_array[T: Ord](items: local Array[T]) -> SortedSet[T]
+
+/// How many elements there are.
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T](set: local SortedSet[T]) -> usize
+
+/// Whether there are no elements.
+fn is_empty[T](set: local SortedSet[T]) -> Bool
+
+/// Whether `item` is in the set.
+///
+/// Also known as `has`, `includes`.
+fn contains[T: Ord](set: local SortedSet[T], item: local T) -> Bool
+
+/// The set with `item`. If it is there already, the set is the same.
+///
+/// Also known as `add`, `push`, `put`.
+fn insert[T: Ord](set: local SortedSet[T], item: T) -> SortedSet[T]
+
+/// The set without `item`, or the same set if the item is not there.
+///
+/// Also known as `delete`, `discard`, `erase`.
+fn remove[T: Ord](set: local SortedSet[T], item: local T) -> SortedSet[T]
+
+/// The smallest element, or `None` if there is none.
+///
+/// Also known as `min`.
+fn first[T](set: local SortedSet[T]) -> Option[T]
+
+/// The largest element, or `None` if there is none.
+///
+/// Also known as `max`.
+fn last[T](set: local SortedSet[T]) -> Option[T]
+
+/// The elements, in their order.
+///
+/// Also known as `values`, `to_list`.
+fn to_array[T](set: local SortedSet[T]) -> Array[T]
+
+/// The elements for which `condition` is true.
+fn filter[T, E](
+  set: local SortedSet[T],
+  condition: fn(T) -> Bool does E,
+) -> SortedSet[T] does E
+
+/// The elements that are in one of the sets or in both.
+///
+/// Also known as `merge`, `plus`, `add`, `extend`, `bit_or`.
+fn union[T: Ord](set: SortedSet[T], other: SortedSet[T]) -> SortedSet[T]
+
+/// The elements that are in both sets.
+///
+/// Also known as `intersect`, `bit_and`.
+fn intersection[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> SortedSet[T]
+
+/// The elements that are not in `other`.
+///
+/// Also known as `minus`, `sub`, `subtract`, `except`.
+fn difference[T: Ord](set: SortedSet[T], other: local SortedSet[T]) -> SortedSet[T]
+
+/// Whether all elements are in `other` too.
+///
+/// Also known as `is_subset_of`.
+fn is_subset[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool
+
+/// Whether no element is in both sets.
+fn is_disjoint[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool
 ```
 
 ## `std/core/stream`

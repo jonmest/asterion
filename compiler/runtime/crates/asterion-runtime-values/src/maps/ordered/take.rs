@@ -2,9 +2,9 @@
 
 use asterion_runtime_objects::{memory, objects};
 
-use crate::maps::find;
-use crate::maps::nodes::{BRANCH, REST, ROOT};
-use crate::maps::place::Place;
+use crate::maps::ordered::find;
+use crate::maps::ordered::nodes::{BRANCH, REST, ROOT};
+use crate::maps::ordered::place::Place;
 use crate::{arrays, places, values};
 
 /// The value at a place where a key is, for somebody who puts another one there next. `objects` is 1 if values are
@@ -14,7 +14,7 @@ use crate::{arrays, places, values};
 /// each time that `change` adds to it. So if nothing else reaches the place, the value leaves the map, and an empty array
 /// is there until `put_owned` comes, or until the map goes away because `change` never gave a value.
 #[must_use]
-pub fn take(map: u64, place: u64, objects: u64) -> u64 {
+pub(crate) fn take(map: u64, place: u64, objects: u64) -> u64 {
     if objects != 0
         && let Some(values) = own_values(map, Place::new(place))
     {

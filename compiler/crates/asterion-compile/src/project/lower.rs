@@ -1,7 +1,9 @@
 //! Turns the checked declarations into Core.
 
 use asterion_check::{ClauseTypes, Context, Need};
-use asterion_core::{Body, Foreign, Function, InPlace, Point, Program, Reach, Start, Test};
+use asterion_core::{
+    Body, Foreign, FoundBy, Function, InPlace, Point, Program, Reach, Start, Test,
+};
 use asterion_diag::{Diagnostics, Location, ice};
 use asterion_resolve as resolve;
 use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
@@ -37,6 +39,7 @@ pub(crate) fn with_steps_for_all(program: Program, wanted: Wanted) -> InPlace {
         .with_rounds();
     joined(joined(rounds).with_parts())
         .with_loops_over_leaves()
+        .with_keys_found_by(FoundBy::Hash)
         .with_ordered_values()
         .arrays_changed_in_place()
 }

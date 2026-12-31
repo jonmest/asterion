@@ -1,13 +1,14 @@
 /// Sessions in the memory of the program.
 
+import std/core/sorted_set (SortedSet)
 import std/time (Time)
 import std/web/sessions/store (SessionStore, StoredSession)
 
 /// The sessions, and their names by their ends, so that no search goes through all of them.
 type Kept = {
   all: Map[String, StoredSession],
-  of_people: Set[(Time, String)],
-  of_visitors: Set[(Time, String)],
+  of_people: SortedSet[(Time, String)],
+  of_visitors: SortedSet[(Time, String)],
 }
 
 fn without(kept: Kept, id: String) -> Kept {
@@ -49,7 +50,11 @@ pub(pkg) fn in_memory[T, E](
 ) -> T does E {
   if most == 0 { panic("a store needs room for at least one session") }
 
-  let mut kept = Kept { all: Map.new(), of_people: Set.new(), of_visitors: Set.new() }
+  let mut kept = Kept {
+    all: Map.new(),
+    of_people: SortedSet.new(),
+    of_visitors: SortedSet.new(),
+  }
 
   handle body() {
     SessionStore.find(id) => resume(Ok(kept.all.get(id)))

@@ -245,7 +245,7 @@ fn text(text: String) -> Unit {
 => main:4 error[EXP-39] `items.to_set()`: `Array[i32]` has no function `to_set` (a set of the elements is `Set.from_array(items)`)
 => main:7 error[EXP-39] `map.set_default("a", 1)`: `Map` has no function `set_default` (`map.update(key, fn(old) old.unwrap_or(value))` puts a value where there is none)
 => main:8 error[EXP-39] `map.sort()`: `Map` has no function `sort` (a map is always in the order of its keys, and `map.to_array().sort_by(fn((_, value)) value)` is an array in the order of the values)
-=> main:11 error[EXP-39] `set.pop()`: `Set` has no function `pop` (the smallest element is `set.first()`, and `set.remove(item)` takes it away)
+=> main:11 error[EXP-39] `set.pop()`: `Set` has no function `pop` (a `SortedSet` has `first()` and `last()`, with `import std/core/sorted_set (SortedSet)`; for a single look, `set.to_array().first()` is the smallest element)
 => main:12 error[EXP-39] `set.is_superset(set)`: `Set` has no function `is_superset` (ask the other one: `other.is_subset(set)`)
 => main:15 error[EXP-39] `text.last_index_of("a")`: `String` has no function `last_index_of` (`text.split_last(part)` gives what is before and after the last one)
 => main:16 error[EXP-39] `text.count("a")`: `String` has no function `count` (the number of characters is `text.char_len()`, and a part is there `text.split(part).len() - 1` times)

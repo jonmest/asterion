@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-23
 
-**Status:** decided, as a part of the new library (0074). Rules: `[TYP-49]`, `[TYP-60]` to `[TYP-62]`, `[TYP-90]` to `[TYP-92]`, `[TYP-94]`, `[PRG-51]`.
+**Status:** decided, as a part of the new library (0074). The tree is that of `SortedMap` and `SortedSet` since [0115](0115-maps-find-keys-by-hashes.md), and `Map` and `Set` find their keys by hashes. Rules: `[TYP-49]`, `[TYP-60]` to `[TYP-62]`, `[TYP-90]` to `[TYP-92]`, `[TYP-94]`, `[PRG-51]`.
 
 ## Maps are trees with wide nodes, and change in place
 A map was a balanced tree with one entry in each node, written in Asterion. Each change made about 20 new nodes for a million entries, on both targets, and each comparison went through two calls. One insertion took 1.9 µs, eight times as long as in the `BTreeMap` of Rust.

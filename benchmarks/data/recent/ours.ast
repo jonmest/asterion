@@ -1,19 +1,21 @@
 /// A cache that throws out what nobody has asked for the longest time (LRU). One map finds the values, and
 /// another one has the keys in the order in which they were used.
 
+import std/core/sorted_map (SortedMap)
+
 import rounds
 
 type Entry = { value: i64, used: i64 }
 
 type Cache = {
   entries: Map[i64, Entry],
-  by_use: Map[i64, i64],
+  by_use: SortedMap[i64, i64],
   clock: i64,
   most: usize,
 }
 
 fn cache(most: usize) -> Cache {
-  Cache { entries: Map.new(), by_use: Map.new(), clock: 0, most }
+  Cache { entries: Map.new(), by_use: SortedMap.new(), clock: 0, most }
 }
 
 fn put(cache: Cache, key: i64, value: i64) -> Cache {

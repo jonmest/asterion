@@ -6,7 +6,18 @@ import arrays
 import cases
 import maps
 import sets
+import sorted_maps
+import sorted_sets
 import texts
+
+/// A key whose order is written by hand, so a map finds it without a hash.
+type Own = { number: i64 } deriving (Eq)
+
+impl Ord for Own {
+  fn compare(self, other: Self) -> Ordering {
+    self.number.compare(other.number)
+  }
+}
 
 fn main() {
   cases.answer_all(fn(fields) {
@@ -15,10 +26,22 @@ fn main() {
       "arrays" => Ok(arrays.run(steps))
       "maps of numbers" => Ok(maps.run(steps, fn(number) number, fn(key) key))
       "maps of texts" => Ok(maps.run(steps, texts.named, texts.mark))
+
+      "maps of pairs" => Ok(maps.run(
+        steps,
+        fn(number) (number / 50, [number % 50]),
+        fn((one, rest)) one * 50 + rest[0],
+      ))
+
+      "maps of own keys" => Ok(maps.run(steps, fn(number) Own { number }, fn(key) key.number))
+      "sorted maps of numbers" => Ok(sorted_maps.run(steps, fn(number) number, fn(key) key))
+      "sorted maps of texts" => Ok(sorted_maps.run(steps, texts.named, texts.mark))
       "sets" => Ok(sets.run(steps))
+      "sorted sets" => Ok(sorted_sets.run(steps))
       "texts" => Ok(texts.run(steps))
       other => Err("there is no script about ${other}")
     }
+
     answers.map(fn(answers) answers.join("\u{2}"))
   })
 }

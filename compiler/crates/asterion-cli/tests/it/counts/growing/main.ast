@@ -2,6 +2,7 @@
 /// that took for objects with a small and with a large `n`. Without a name, it prints all names.
 
 import std/async (Async)
+import std/core/sorted_map (SortedMap)
 import std/core/stream (Stream)
 import std/database (Query, sql)
 import std/database/redis (Redis, RedisError)
@@ -312,6 +313,16 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
       "update",
       fn(n) {
         let mut groups: Map[usize, Array[usize]] = Map.new()
+        for number in 0..n {
+          groups = groups.update(number % 2, fn(old) old.unwrap_or([]).push(number))
+        }
+        groups.len()
+      },
+    ),
+    (
+      "update_sorted",
+      fn(n) {
+        let mut groups: SortedMap[usize, Array[usize]] = SortedMap.new()
         for number in 0..n {
           groups = groups.update(number % 2, fn(old) old.unwrap_or([]).push(number))
         }

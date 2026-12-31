@@ -218,7 +218,10 @@ fn compares(function: BuiltIn) -> Option<usize> {
     let by_places = BuiltIn::Collection(CollectionOperation::ArrayPlaces);
     if function == BuiltIn::ArraySortBy || function == by_places {
         Some(1)
-    } else if function == BuiltIn::Collection(CollectionOperation::MapFind) {
+    } else if let BuiltIn::Collection(
+        CollectionOperation::MapFind | CollectionOperation::MapCollect,
+    ) = function
+    {
         Some(2)
     } else {
         None

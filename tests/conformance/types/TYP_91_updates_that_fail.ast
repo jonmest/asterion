@@ -1,0 +1,124 @@
+// If the function of `update` fails, the map is as it was, whoever has it.
+
+import std/testing (assert_panics)
+
+effect Stop {
+  fn stop() -> i32
+}
+
+fn groups() -> Map[String, Array[i32]] {
+  Map.from_array([("a", [1, 2]), ("b", [3])])
+}
+
+fn many() -> Map[i32, Array[i32]] {
+  Map.from_array((0..500).map(fn(number) (number, [number])))
+}
+
+fn added(old: Option[Array[i32]]) -> Array[i32] {
+  old.unwrap_or([]).push(9)
+}
+
+fn failing(old: Option[Array[i32]]) -> Array[i32] does Fail[String] {
+  if old.unwrap_or([]).push(9).len() > 1 { Fail.raise("no") }
+  []
+}
+
+fn stopping(old: Option[Array[i32]]) -> Array[i32] does Stop {
+  old.unwrap_or([]).push(Stop.stop())
+}
+
+fn panicking(old: Option[Array[i32]]) -> Array[i32] {
+  let longer = old.unwrap_or([]).push(9)
+  if longer.len() > 1 { panic("no") }
+  longer
+}
+
+fn is_whole(map: Map[i32, Array[i32]]) -> Bool {
+  map.len() == 500 && map.all(fn((number, own)) own == [number])
+}
+
+fn try_all(start: Map[i32, Array[i32]]) -> Map[i32, Array[i32]] does Fail[String] {
+  let mut map = start
+  for number in 0..10 { map = map.update(number * 50, failing)? }
+  map
+}
+
+test "a failure leaves the map of a variable" {
+  let mut map = groups()
+  let failed: Result[Unit, String] = attempt { map = map.update("a", failing)? }
+  assert(failed == Err("no") && map == groups())
+  map = map.update("a", added).update("c", added)
+  assert(map.get("a") == Some([1, 2, 9]) && map.get("c") == Some([9]))
+}
+
+test "a failure in a function that has the only map" {
+  assert(attempt { try_all(many())? } == Err("no"))
+  let kept = many()
+  assert(attempt { try_all(kept)? } == Err("no"))
+  assert(is_whole(kept))
+}
+
+test "a handler that stops leaves the map" {
+  let mut map = many()
+  let stopped = handle {
+    map = map.update(7, stopping)
+    true
+  } {
+    Stop.stop() => false
+  }
+  assert(!stopped && is_whole(map))
+
+  let gone = handle many().update(7, stopping).len() { Stop.stop() => 0 }
+  assert(gone == 0)
+
+  let went_on = handle many().update(7, stopping) { Stop.stop() => resume(8) }
+  assert(went_on.get(7) == Some([7, 8]))
+}
+
+test "a panic leaves the map" {
+  let kept = many()
+  let words = groups()
+  assert(assert_panics { kept.update(7, panicking) }.contains("no"))
+  assert(assert_panics { many().update(7, panicking) }.contains("no"))
+  assert(assert_panics { words.update("a", panicking) }.contains("no"))
+  assert(is_whole(kept) && words == groups())
+}
+
+test "a map that a closure shares" {
+  let mut map = many()
+  let change = fn(number: i32) { map = map.update(number, failing)? }
+  let failed: Result[Unit, String] = attempt { change(3)? }
+  assert(failed == Err("no"))
+  assert(is_whole(map))
+
+  let add = fn(number: i32) { map = map.update(number, added) }
+  add(3)
+  add(3)
+  assert(map.get(3) == Some([3, 9, 9]) && map.get(4) == Some([4]))
+}
+
+test "a map that a handler shares" {
+  let mut map = many()
+  let ended = handle {
+    map = map.update(7, stopping)
+    map.get(7)
+  } {
+    Stop.stop() => {
+      let before = map
+      assert(is_whole(before))
+      map = map.update(8, added)
+      let after = resume(1)
+      assert(is_whole(before))
+      after
+    }
+  }
+
+  assert(ended == Some([7, 1]) && map.get(7) == Some([7, 1]))
+}
+
+test "somebody else keeps the old map" {
+  let old = many()
+  let mut map = old
+  for number in 0..500 { map = map.update(number, added) }
+  assert(is_whole(old) && map.all(fn((number, own)) own == [number, 9]))
+}

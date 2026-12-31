@@ -213,6 +213,7 @@ impl RuntimeFunction {
                 | Self::MapHold
                 | Self::MapPutOwned
                 | Self::MapWithoutOwned
+                | Self::MapWalkOn
                 | Self::TextAppendOwned
         )
     }

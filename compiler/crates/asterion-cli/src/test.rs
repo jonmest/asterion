@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use asterion_compile::{PackageTarget, Program};
-use asterion_core::Test;
+use asterion_core::{FoundBy, Test};
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::build::foreign::{self, Wanted};
@@ -208,6 +208,7 @@ pub(crate) fn run(
     } else {
         0
     };
+    let program = program.with_keys_found_by(FoundBy::Order);
     let program = chosen.tests_of(program, also, err)?;
     if is_done(&program) {
         return Ok(Some(ExitCode::SUCCESS));

@@ -1,0 +1,169 @@
+/// Maps know the order of their entries after the first loop, until a key comes or goes (decision 0115).
+
+import std/async
+
+type Own = { number: i32 } deriving (Eq, Debug)
+
+/// The largest number comes first.
+impl Ord for Own {
+  fn compare(self, other: Self) -> Ordering {
+    other.number.compare(self.number)
+  }
+}
+
+let counts: Array[i32] = [0, 1, 16, 17, 29, 30, 58, 59, 700, 5000]
+
+/// Numbers that are not in their order.
+fn mixed(count: i32) -> Array[i32] {
+  (0..count).map(fn(number) number * 7919 % 100003)
+}
+
+fn walked[K, V](map: Map[K, V]) -> Array[(K, V)] {
+  let mut found: Array[(K, V)] = []
+  for (key, value) in map { found = found.push((key, value)) }
+  found
+}
+
+test "every loop gives the entries in the order of their keys" {
+  for count in counts {
+    let numbers = mixed(count)
+    let right = numbers.sort()
+    let map = Map.from_array(numbers.map(fn(number) ("${number}", number)))
+    let texts = right.map(fn(number) ("${number}", number)).sort()
+    let own = Map.from_array(numbers.map(fn(number) (Own { number }, "${number}")))
+    let backwards = right.reverse().map(fn(number) (Own { number }, "${number}"))
+
+    for _ in 0..3 {
+      assert(walked(map) == texts && map.to_array() == texts)
+      assert(walked(own) == backwards)
+      assert(
+        walked(Map.from_array(numbers.map(fn(number) (number, ()))))
+          == right.map(fn(number) (number, ())),
+      )
+    }
+  }
+}
+
+test "a key that comes or goes changes what the next loop gives" {
+  let mut map = Map.from_array(mixed(300).map(fn(number) (number, 0)))
+  let mut right = map.to_array()
+
+  for step in 0..40 {
+    let older = map
+    let before = walked(map)
+    map = map.insert(100003 + step, step)
+    right = right.push((100003 + step, step))
+    assert(walked(map) == right)
+
+    let first = right[0].0
+    map = map.remove(first)
+    right = right.skip(1)
+    assert(walked(map) == right && walked(older) == before)
+
+    // Another value for a key leaves the order as it is.
+    let (key, _) = right[step.to_usize()]
+    map = map.insert(key, -step)
+    right = right.set(step.to_usize(), (key, -step))
+    assert(walked(map) == right && walked(older) == before)
+  }
+}
+
+test "a loop goes on with the map that it began with" {
+  for count in counts {
+    let mut map = Map.from_array(mixed(count).map(fn(number) (number, "${number}")))
+    let right = map.to_array()
+    let mut found: Array[(i32, String)] = []
+    for (key, value) in map {
+      map = map.remove(key).insert(-key - 1, "new")
+      found = found.push((key, value))
+    }
+    assert(found == right)
+    assert(map.keys() == right.map(fn((key, _)) -key - 1).reverse())
+  }
+}
+
+test "what a loop kept is there after the loop and the map are gone" {
+  let mut longest = ""
+  let mut kept: Array[String] = []
+
+  {
+    let map = Map.from_array(mixed(500).map(fn(number) ("key ${number}", "value ${number}")))
+    for (key, value) in map {
+      if value.byte_len() > longest.byte_len() { longest = value }
+      if key.ends_with("7") { kept = kept.push(key) }
+      if kept.len() == 20 { break }
+    }
+  }
+
+  assert(kept.len() == 20 && kept == kept.sort() && kept.all(fn(key) key.ends_with("7")))
+  assert(longest.starts_with("value "))
+}
+
+test "loops over the same map in each other" {
+  let map = Map.from_array(mixed(70).map(fn(number) (number, 1)))
+  let mut sum = 0
+  for (one, _) in map {
+    for (other, count) in map {
+      if other == one { continue }
+      sum += count
+    }
+  }
+  assert(sum == 70 * 69)
+}
+
+test "other values for the same keys" {
+  for count in counts {
+    let map = Map.from_array(mixed(count).map(fn(number) (Own { number }, number)))
+    let texts = map.map_values(fn(number) "${number}")
+    assert(texts.to_array() == map.to_array().map(fn((key, number)) (key, "${number}")))
+    assert(texts.map_values(fn(_) ()).keys() == map.keys())
+    assert(
+      map.filter(fn((_, number)) number % 2 == 0).values()
+        == map.values().filter(fn(number) number % 2 == 0),
+    )
+  }
+}
+
+test "equal maps are equal however they were made" {
+  for count in counts {
+    let pairs = mixed(count).map(fn(number) (number, "${number}"))
+    let one = Map.from_array(pairs)
+    let mut other: Map[i32, String] = Map.new()
+    for (key, value) in pairs.reverse() {
+      other = other.insert(key, value)
+    }
+    assert(one == other)
+    assert(one != other.insert(-1, ""))
+    assert(count == 0 || one != other.insert(0, "other"))
+  }
+}
+
+test "tasks that go through one map at the same time" {
+  let map = Map.from_array(mixed(4000).map(fn(number) ("${number}", number)))
+  let right = map.len()
+  with async.simulated
+  let all = async.map((0..8).to_array(), 8, fn(task) {
+    let own = map.insert("0", task)
+    (walked(map).len(), walked(own)[0], map.keys() == map.keys().sort())
+  })
+  assert(all == (0..8).map(fn(task) (right, ("0", task), true)))
+}
+
+test "sets that were filtered or joined grow and shrink" {
+  for count in counts {
+    let mut set = Set.from_array(mixed(count)).filter(fn(number) number % 2 == 0)
+    let mut right = set.to_array()
+
+    for number in 0..60 {
+      if !set.contains(number) { right = right.push(number).sort() }
+      set = set.insert(number)
+      if number % 10 == 0 { assert(set.to_array() == right) }
+    }
+
+    let both = set.union(Set.from_array(mixed(50)).filter(fn(number) number % 3 == 0))
+    let wanted = right.concat(mixed(50).filter(fn(number) number % 3 == 0))
+    assert(both.to_array() == wanted.distinct().sort())
+    for number in 0..60 { set = set.remove(number) }
+    assert(set.to_array() == right.filter(fn(number) number >= 60))
+  }
+}

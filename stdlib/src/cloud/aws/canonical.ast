@@ -1,6 +1,7 @@
 /// The form of a request that AWS signs (Signature Version 4): the same bytes for both sides, whatever
 /// became of the order and the writing of its parts on the way.
 
+import std/core/sorted_map (SortedMap)
 import std/net/http (Request)
 import std/net/urls
 
@@ -43,8 +44,8 @@ let unsigned: Array[String] = [
 ]
 
 /// The headers that are signed, in the order of their names, which are in small letters.
-pub(pkg) fn signed_headers(request: Request) -> Map[String, String] {
-  let start: Map[String, String] = Map.new()
+pub(pkg) fn signed_headers(request: Request) -> SortedMap[String, String] {
+  let start: SortedMap[String, String] = SortedMap.new()
 
   let headers = request.headers.fold(start, fn(headers, header) {
     let name = header.name.to_lower()
@@ -64,7 +65,7 @@ pub(pkg) fn signed_headers(request: Request) -> Map[String, String] {
   }
 }
 
-pub(pkg) fn names_of(headers: Map[String, String]) -> String {
+pub(pkg) fn names_of(headers: SortedMap[String, String]) -> String {
   headers.keys().join(";")
 }
 

@@ -20,7 +20,11 @@ struct Pair {
 
 impl Writer<'_> {
     /// Compares two values of the type.
-    pub(super) fn comparison(&mut self, definition: &Definition, sides: [LocalId; 2]) -> ExprId {
+    pub(in crate::derive) fn comparison(
+        &mut self,
+        definition: &Definition,
+        sides: [LocalId; 2],
+    ) -> ExprId {
         match definition {
             Definition::Record(fields) => {
                 let mut pairs = Vec::new();
