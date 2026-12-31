@@ -32,6 +32,7 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::Wrapping { .. }
         | Value::Bits { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::Field(..)
@@ -118,6 +119,7 @@ pub fn is_pure(value: &Value) -> bool {
         | Value::Convert { .. }
         | Value::Wrapping { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
@@ -161,6 +163,7 @@ pub fn gives_signal(value: &Value) -> bool {
         | Value::Convert { .. }
         | Value::Wrapping { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
@@ -221,6 +224,7 @@ pub fn is_borrowed(value: &Value) -> bool {
         | Value::Wrapping { .. }
         | Value::Bits { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::Call(..)
         | Value::CallClosure(..)
         | Value::New { .. }
@@ -255,6 +259,7 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
         | Value::Wrapping { .. }
         | Value::Bits { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::Call(..)
         | Value::CallClosure(..)
         | Value::Runtime(..)
@@ -339,6 +344,7 @@ pub fn runs_code(value: &Value) -> bool {
         | Value::Wrapping { .. }
         | Value::Bits { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)

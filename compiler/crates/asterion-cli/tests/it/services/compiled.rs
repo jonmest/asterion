@@ -60,8 +60,8 @@ fn compile(part: usize) {
         "{programs:?}"
     );
     let mut broken = Vec::new();
-    for path in programs.iter().skip(part).step_by(PARTS) {
-        let output = program::asterion(&["check", path.to_str().unwrap()]);
+    for program in programs.iter().skip(part).step_by(PARTS) {
+        let output = program::asterion(&["check", program.to_str().unwrap()]);
         let said = String::from_utf8_lossy(&output.stderr);
         if !output.status.success() || said.contains("warning") {
             broken.push(said.into_owned());

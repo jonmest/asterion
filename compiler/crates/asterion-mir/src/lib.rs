@@ -23,5 +23,6 @@ pub use tree::{
     StaticId, Test,
 };
 pub use values::{
-    BitOperator, Compared, Comparison, FloatOperator, Operator, Taken, TypeBit, Unfit, Value,
+    BitOperator, Compared, Comparison, CountOperator, FloatOperator, Operator, Taken, TypeBit,
+    Unfit, Value,
 };

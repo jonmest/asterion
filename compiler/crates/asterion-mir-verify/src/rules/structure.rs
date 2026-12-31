@@ -196,6 +196,7 @@ impl Names<'_, '_> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::CallClosure(..)
             | Value::Runtime(..)
             | Value::New { .. }

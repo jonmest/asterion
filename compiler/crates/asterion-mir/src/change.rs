@@ -89,6 +89,7 @@ pub fn locals_read(value: &mut Value) -> Vec<&mut LocalId> {
         | Value::Negate { operand: local, .. }
         | Value::Convert { operand: local, .. }
         | Value::Float { operand: local, .. }
+        | Value::Count { operand: local, .. }
         | Value::Field(local, _)
         | Value::Tag(local)
         | Value::Length(local)
