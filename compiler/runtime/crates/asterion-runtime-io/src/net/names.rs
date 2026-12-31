@@ -68,7 +68,7 @@ async fn shared(host: &str) -> Found {
         } else {
             let (sender, answer) = watch::channel(None);
             going.insert(host.to_owned(), answer.clone());
-            drop(reactor::tokio().spawn(ask(host.to_owned(), sender)));
+            reactor::begin(ask(host.to_owned(), sender));
             answer
         }
     };
@@ -148,7 +148,7 @@ mod tests {
                     .await
                     .is_err()
             );
-            let other = reactor::tokio().spawn(look_up("localhost", 81));
+            let other = reactor::begin_for(look_up("localhost", 81));
             task::yield_now().await;
             assert_eq!(GOING.lock().unwrap().len(), 1);
             drop(places);

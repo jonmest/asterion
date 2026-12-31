@@ -175,6 +175,10 @@ fn rebuilt(code: &Code<'_>, region: &Region<'_>, assign: ExprId) -> Option<Rebui
         walk.copy(*step, &[])?;
         *value
     } else {
+        // Most values are no record. A look at all steps of a long block for each of them would take long.
+        if !is_record(&body.expressions[*value]) {
+            return None;
+        }
         // `x.f = v` keeps the old record in a step of the block around it.
         let block = code.tree.parent(assign)?;
         if let Expr::Block { steps, .. } = &body.expressions[block] {
@@ -204,6 +208,11 @@ fn rebuilt(code: &Code<'_>, region: &Region<'_>, assign: ExprId) -> Option<Rebui
     };
     rebuilt.reorder = step.order(create)?.reorder();
     Some(rebuilt)
+}
+
+/// Whether an expression makes a record.
+fn is_record(expr: &Expr) -> bool {
+    matches!(expr, Expr::Create { variant: None, .. })
 }
 
 /// Finds the parts of a step that keep arrays where they are.

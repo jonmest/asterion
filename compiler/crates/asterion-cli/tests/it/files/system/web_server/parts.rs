@@ -19,7 +19,7 @@ const SERVER: &str = r#"import std/async (Async)
 import std/observe/log
 import std/system/files (Files)
 import std/core/stream (Writer)
-import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route)
+import std/net/http (HttpStream, Refusal, Request, Response, Route)
 import std/net/tcp
 import std/time (Duration)
 
@@ -42,7 +42,7 @@ fn megabytes(out: Writer[HttpStream], count: i32, says: Bool) -> Unit does Conso
   let part = "x".repeat(65536).to_bytes()
   for megabyte in 0..count {
     for _ in 0..16 { out.write(part) }
-    if says { Console.print_line("wrote ${megabyte + 1}") }
+    if says { print_line("wrote ${megabyte + 1}") }
   }
 }
 
@@ -52,11 +52,11 @@ fn routes() -> Array[Route[(Async, Console, Files, HttpStream)]] {
     Route.get("/big", fn(_) http.stream_answer(binary, fn(out) megabytes(out, 200, false))),
     Route.get("/slow", fn(_) http.stream_answer(binary, fn(out) {
       megabytes(out, 64, true)
-      Console.print_line("slow done")
+      print_line("slow done")
     })),
     Route.get("/forever", fn(_) http.stream_answer(binary, fn(out) {
-      defer Console.print_line("forever ended")
-      Console.print_line("forever started")
+      defer print_line("forever ended")
+      print_line("forever started")
       while true {
         megabytes(out, 1, false)
         Async.sleep(Duration.millis(5))
@@ -76,8 +76,8 @@ fn routes() -> Array[Route[(Async, Console, Files, HttpStream)]] {
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
-  HttpServer.serve(address, routes())?
+  print_line(address)
+  http.serve(address, routes())?
 }
 "#;
 

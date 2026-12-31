@@ -29,7 +29,7 @@ pub fn error_response(status: u16, message: String) -> Response {
 type Found = { title: Title, text: NoteText } deriving (Decode(unknown: Ignored))
 
 fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
-  let response = match Http.get(url) {
+  let response = match http.get(url) {
     Ok(response) => response
     Err(error) => return Err(match error.status() {
       Some(status) => "the other server answered ${status}"

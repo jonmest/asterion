@@ -61,7 +61,7 @@ async fn begin(asked: Asked, deadline: Option<Instant>) -> Result<Call, Status> 
                 let (sender, receiver) = mpsc::channel(1);
                 let body = Body::Request(stream);
                 let sending = sending::run(body, receiver, Arc::clone(&telling), closed.stopped());
-                drop(reactor::tokio().spawn(sending));
+                reactor::begin(sending);
                 let place = Arc::new(place);
                 let of_answer = Arc::downgrade(&place);
                 let is_answered = move || {

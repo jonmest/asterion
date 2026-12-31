@@ -23,6 +23,9 @@ pub(crate) enum Scope {
         limit: Limit,
         /// The closure whose code it is, if it is one.
         closure: Option<ExprId>,
+        /// Where the effects of shared variables go, if the effects of the closure are written: a
+        /// program cannot write these (EFF-59).
+        shared: Option<TyId>,
     },
     /// `handle` catches some, and the others go on.
     Handler {
@@ -77,7 +80,21 @@ pub(crate) struct Need {
     pub(crate) performed: Performed,
     pub(crate) to: TyId,
     pub(crate) limit: Limit,
+    /// The closure whose code it is, if it is one.
+    pub(crate) closure: Option<ExprId>,
+    /// Which of the effects have to be there.
+    pub(crate) which: Which,
     pub(crate) waiting: Waiting,
+}
+
+/// Which effects of some code matter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Which {
+    All,
+    /// Those that a program can write.
+    Written,
+    /// Those of shared variables (EFF-59).
+    Shared,
 }
 
 /// The effects that code in one place can have.
@@ -155,22 +172,20 @@ impl Checker<'_, '_> {
         limit: Limit,
         check: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        self.in_code_of(None, row, limit, check)
+        self.in_scope(
+            Scope::Function {
+                row,
+                limit,
+                closure: None,
+                shared: None,
+            },
+            check,
+        )
     }
 
-    /// The same for the code of a closure.
-    pub(crate) fn in_code_of<T>(
-        &mut self,
-        closure: Option<ExprId>,
-        row: TyId,
-        limit: Limit,
-        check: impl FnOnce(&mut Self) -> T,
-    ) -> T {
-        self.scopes.push(Scope::Function {
-            row,
-            limit,
-            closure,
-        });
+    /// The same for code whose effects go to `scope`.
+    pub(crate) fn in_scope<T>(&mut self, scope: Scope, check: impl FnOnce(&mut Self) -> T) -> T {
+        self.scopes.push(scope);
         let result = check(self);
         self.scopes.pop();
         result
@@ -224,13 +239,41 @@ impl Checker<'_, '_> {
         {
             self.only_failures(&mut new);
         }
+        if let Some(Scope::Function {
+            limit: Limit::Guard,
+            ..
+        }) = self.scopes.last()
+        {
+            self.pass_on_from_guard(new.clone());
+        }
         match self.scopes.last_mut() {
             Some(Scope::Handler { performed, .. }) => performed.push(new),
             Some(Scope::Function {
                 row,
                 limit,
                 closure,
+                shared,
             }) => {
+                let own = Need {
+                    to: *row,
+                    limit: *limit,
+                    closure: *closure,
+                    which: if shared.is_some() {
+                        Which::Written
+                    } else {
+                        Which::All
+                    },
+                    performed: new.clone(),
+                    waiting: Waiting::No,
+                };
+                let of_shared = shared.map(|to| Need {
+                    to,
+                    limit: *limit,
+                    closure: *closure,
+                    which: Which::Shared,
+                    performed: new.clone(),
+                    waiting: Waiting::No,
+                });
                 if *limit == Limit::Main {
                     self.found.of_main.push(new.clone());
                 }
@@ -240,16 +283,26 @@ impl Checker<'_, '_> {
                         performed: new.clone(),
                     });
                 }
-                let need = Need {
-                    to: *row,
-                    limit: *limit,
-                    performed: new,
-                    waiting: Waiting::No,
-                };
-                self.include(need, When::Early);
+                self.include(own, When::Early);
+                if let Some(need) = of_shared {
+                    self.include(need, When::Early);
+                }
             }
             None => {}
         }
+    }
+
+    /// Passes on what the condition of an arm shares to the code around it. It cannot have other
+    /// effects, and what it does wrong is reported there.
+    fn pass_on_from_guard(&mut self, mut performed: Performed) {
+        let Some(guard) = self.scopes.pop() else {
+            return;
+        };
+        let known = self.unifier.effects(performed.row).known.into_iter();
+        let others = known.filter(|effect| !matches!(self.unifier.get(*effect), Ty::Shared(_)));
+        performed.caught.extend(others);
+        self.pass_on(performed);
+        self.scopes.push(guard);
     }
 
     /// Compares the effects of a function that is used as a value with those that its type should
@@ -276,6 +329,8 @@ impl Checker<'_, '_> {
                 },
                 to,
                 limit: Limit::Value,
+                closure: None,
+                which: Which::All,
                 waiting: included.waiting,
             });
         }
@@ -283,9 +338,11 @@ impl Checker<'_, '_> {
     }
 
     pub(crate) fn include(&mut self, mut need: Need, when: When) {
+        let mut except = need.performed.caught.clone();
+        except.extend(self.left_out(&need));
         let inclusion = Inclusion {
             from: need.performed.row,
-            except: &need.performed.caught,
+            except: &except,
             to: need.to,
             when,
         };
@@ -395,6 +452,9 @@ impl Checker<'_, '_> {
             (Some(error), _) => {
                 let error = self.writer().text(error);
                 format!("{subject} can fail with `{error}`")
+            }
+            (None, Ty::Shared(variable)) => {
+                format!("{subject} changes `{}`", self.local_text(*variable))
             }
             (None, Ty::Effect(..)) => format!("{subject} can use the effect `{text}`"),
             (None, _) => format!("{subject} can have any effect of `{text}`"),

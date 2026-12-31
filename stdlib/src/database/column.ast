@@ -18,7 +18,7 @@ import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 /// `deriving (FromColumn(check))` for an opaque type around another.
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError, sql)
+/// import std/database (DatabaseError, sql)
 /// import std/database/driver
 ///
 /// type Size = | Small | Large deriving (Eq, Debug, ToSql, FromColumn)
@@ -31,7 +31,7 @@ import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone)
 ///
 /// let answer = driver.rows(["size", "email"], [[Text("Large"), Text("ada@example.com")]])
 /// let found: Result[(Size, Email), DatabaseError] = driver.answered(fn(_) answer) {
-///   Database.query_one(sql"select size, email from cups")?
+///   database.query_one(sql"select size, email from cups")?
 /// }
 /// assert(found == Ok((Large, Email("ada@example.com"))))
 /// ```

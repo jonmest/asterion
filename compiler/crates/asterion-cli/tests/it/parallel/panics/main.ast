@@ -17,34 +17,34 @@ fn busy(rounds: i64) -> i64 {
 }
 
 fn main() -> Unit does (Console, Async) {
-  defer Console.print_line("never: main")
+  defer print_line("never: main")
   let lock = Lock.new()
   async.scope(fn(outer) {
     // A task that has not started when the panic comes has no deferred code.
     let started: async.Channel[Unit] = outer.channel(6)
     for n in 0..4 {
       outer.spawn {
-        defer Console.print_line("cleaned outside ${n}")
+        defer print_line("cleaned outside ${n}")
         let _ = started.send_now(())
         while true {
           let _ = busy(20000)
-          Async.check()
+          async.check()
         }
       }
     }
     outer.spawn {
-      defer Console.print_line("never: after a defer that panicked")
+      defer print_line("never: after a defer that panicked")
       defer panic("second")
       let _ = started.send_now(())
       Async.sleep(Duration.seconds(60))
     }
     outer.spawn {
-      defer Console.print_line("never: waits for the scope")
+      defer print_line("never: waits for the scope")
       async.scope(fn(inner) {
         inner.spawn {
           defer lock.run {
             Async.sleep(Duration.millis(1))
-            Console.print_line("cleaned under the lock")
+            print_line("cleaned under the lock")
           }
           let _ = started.send_now(())
           Async.sleep(Duration.seconds(60))
@@ -53,7 +53,7 @@ fn main() -> Unit does (Console, Async) {
           for _ in 0..6 { let _ = started.receive() }
           for _ in 0..8 {
             inner.spawn {
-              defer Console.print_line("never: panicked")
+              defer print_line("never: panicked")
               panic("another")
             }
           }

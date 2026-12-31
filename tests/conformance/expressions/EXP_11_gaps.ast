@@ -153,7 +153,8 @@ test "what the function does happens where it is called" {
   assert(steps == ["first", "second"])
 
   // A failure is in what the function gives, as after every call without a `?`.
-  assert([4, 3].map(half_of(_, "it")) == [Ok(2), Err("it: 3 is odd")])
+  let checked = half_of(_, "it")
+  assert([checked(4), checked(3)] == [Ok(2), Err("it: 3 is odd")])
 
   // A `?` in another argument leaves the code around the gap.
   let limited = attempt {

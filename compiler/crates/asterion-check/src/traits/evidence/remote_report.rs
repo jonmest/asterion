@@ -219,6 +219,7 @@ fn named_item(unifier: &Unifier, ty: TyId) -> Option<ItemId> {
         | Ty::Function(_)
         | Ty::Row(_)
         | Ty::Effect(..)
+        | Ty::Shared(_)
         | Ty::Variable(_) => None,
     }
 }

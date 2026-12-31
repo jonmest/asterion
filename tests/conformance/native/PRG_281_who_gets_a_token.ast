@@ -2,7 +2,7 @@
 
 import std/async (CanRetry)
 import std/core/secret (Secret)
-import std/net/http (Client, Http, Request, Response)
+import std/net/http (Client, Request, Response)
 import std/system/random (Random)
 import std/time (Time)
 import std/web/oauth (App, Provider)
@@ -25,7 +25,7 @@ fn token_at(address: String, urls: Array[String]) -> Array[Bool] does Random {
   with tokens.sent_to(TokenService.new(app, address))
 
   urls.map(fn(url) {
-    let answer: Response = Http.get(url).expect("an answer of the service")
+    let answer: Response = http.get(url).expect("an answer of the service")
     answer.read_text() == Ok("true")
   })
 }

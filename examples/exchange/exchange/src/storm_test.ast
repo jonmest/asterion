@@ -213,13 +213,13 @@ type Disk =
 
 /// Runs `body` on an engine that starts from `start`, whose saves go as `disk` says, and that is
 /// killed at its `last`-th save, before the file is there or after. Gives the file that is left.
-fn until_killed(
+fn until_killed[E](
   start: Option[EngineFile],
   disk: Array[Disk],
   last: usize,
   is_kept: Bool,
-  body: fn() -> Unit does (Exchange, Clearing, Clock, Async),
-) -> Option[EngineFile] does Clearing, Test {
+  body: fn() -> Unit does (Exchange, Clearing, Clock, Async, E),
+) -> Option[EngineFile] does Clearing, Test, E {
   let mut file = start
   let mut saves: usize = 0
 

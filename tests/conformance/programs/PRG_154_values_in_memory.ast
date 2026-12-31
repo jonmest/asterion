@@ -35,11 +35,16 @@ fn price(prices: Prices, name: String) -> i32 does Shop, Async, Clock, Fail[Stri
 test "once for all who ask at the same time, and again when its time is over" {
   let (found, asked) = with_shop {
     let prices: Prices = Cache.new(most: 10, lives: Duration.seconds(1))
-    let first =
-      async.map(["tea", "tea", "milk", "tea"], parallel: 4, change: fn(name) price(prices, name))
+    let first = async.map(
+      ["tea", "tea", "milk", "tea"],
+      parallel: 4,
+      change: fn(name) attempt { price(prices, name)? },
+    )
     Async.sleep(Duration.millis(999))
+
     let before = price(prices, "tea")
     Async.sleep(Duration.millis(1))
+
     let after = price(prices, "tea")
     (first, before, after)
   }
@@ -51,10 +56,14 @@ test "once for all who ask at the same time, and again when its time is over" {
 test "all who wait get the same failure, and it is not kept" {
   let (found, asked) = with_shop {
     let prices: Prices = Cache.new(most: 10, lives: Duration.seconds(1))
-    let first =
-      async.map(["none", "none", "none"], parallel: 3, change: fn(name) price(prices, name))
+    let first = async.map(
+      ["none", "none", "none"],
+      parallel: 3,
+      change: fn(name) attempt { price(prices, name)? },
+    )
     (first, price(prices, "none"))
   }
+
   assert(found == ([Err("no 1"), Err("no 1"), Err("no 1")], Err("no 2")))
   assert(asked == ["none", "none"])
 }
@@ -95,7 +104,7 @@ test "a value that is made while its key is removed is not kept" {
     let (before, after) = async.both(
       fn() async.map([0, 40], parallel: 2, change: fn(millis) {
         Async.sleep(Duration.millis(millis))
-        price(prices, "tea")
+        attempt { price(prices, "tea")? }
       }),
       fn() {
         Async.sleep(Duration.millis(50))
@@ -143,7 +152,8 @@ test "asking for a key while its value is made is a panic, and not a wait withou
 test "without a time to live, only those who ask at the same time share a value" {
   let (found, asked) = with_shop {
     let prices: Prices = Cache.new(most: 3, lives: Duration.millis(0))
-    let both = async.map(["tea", "tea"], parallel: 2, change: fn(name) price(prices, name))
+    let both =
+      async.map(["tea", "tea"], parallel: 2, change: fn(name) attempt { price(prices, name)? })
     (both, price(prices, "tea"))
   }
   assert(found == ([Ok(1), Ok(1)], Ok(2)) && asked == ["tea", "tea"])

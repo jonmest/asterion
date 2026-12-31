@@ -151,7 +151,8 @@ impl Checker<'_, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Error(_)
-            | Ty::Effect(..) => return,
+            | Ty::Effect(..)
+            | Ty::Shared(_) => return,
         };
         for part in parts {
             self.never_used(part);

@@ -261,6 +261,23 @@ impl Modules {
         self.without_target(from, format!("`{name}`"), only_on(module, Some(name)))
     }
 
+    /// Why the module in `from` cannot call a function that uses the effect `name` of the module in `file`.
+    /// `called` is the function as the code writes it.
+    #[must_use]
+    pub fn call_without_target(
+        &self,
+        from: FileId,
+        file: FileId,
+        name: &str,
+        called: &str,
+    ) -> Option<TargetDenial> {
+        let denial = self.effect_without_target(from, file, name)?;
+        Some(TargetDenial {
+            what: format!("`{called}`"),
+            ..denial
+        })
+    }
+
     /// Why the module in `file` cannot declare functions of JavaScript.
     #[must_use]
     pub fn javascript_without_target(&self, file: FileId) -> Option<TargetDenial> {

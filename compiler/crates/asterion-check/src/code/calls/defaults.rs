@@ -73,7 +73,8 @@ impl Checker<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => false,
+            | Ty::Effect(..)
+            | Ty::Shared(_) => false,
         };
         if !fits {
             let ty = self.writer().text(ty);

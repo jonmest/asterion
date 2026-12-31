@@ -86,6 +86,22 @@ fn clauses_that_tasks_on_all_cores_share_take_turns() {
 
 // [EFF-33]
 #[test]
+fn a_task_that_takes_turns_without_a_pause_keeps_out_no_other_one() {
+    let executable = build("turns_for_everybody");
+    for run in 0..RUNS {
+        let output = Command::new(&executable)
+            .env("ASTERION_CHECK_OBJECTS", "2")
+            // The first task never lets go of its thread, so the others need one.
+            .env("TOKIO_WORKER_THREADS", "4")
+            .output()
+            .unwrap();
+        let expected = (vec!["everybody had a turn".to_owned()], Some(0));
+        assert_eq!(seen(&output), expected, "run {run}");
+    }
+}
+
+// [EFF-33]
+#[test]
 fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {
     same_in_every_run("turns_in_functions");
 }

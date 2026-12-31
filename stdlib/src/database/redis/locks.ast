@@ -134,7 +134,7 @@ fn insisted[T](
       Err(_) => ()
     }
 
-    Async.sleep_about(pause.min(left))
+    async.sleep_about(pause.min(left))
     pause = pause.times(2).min(duration"250ms")
   }
 

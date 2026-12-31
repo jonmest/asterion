@@ -12,7 +12,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls;
 use crate::code::effects::resume::Impossible;
-use crate::code::effects::scopes::Limit;
+use crate::code::effects::scopes::{Limit, Scope};
 use crate::types::mismatch::{Because, Want};
 use crate::types::modes::Parameter;
 use crate::types::ty::{Function, Ty, TyId};
@@ -36,6 +36,9 @@ impl Checker<'_, '_> {
         {
             self.wrong_count(closure, parameters, want, node);
             return want.map_or_else(|| self.lost_variable(node), |want| want.ty);
+        }
+        if let Some(want) = want {
+            self.shares.because.insert(id, want.because);
         }
         self.scoped(|checker| {
             let wanted_parameters = wanted.iter().flat_map(|function| {
@@ -63,11 +66,7 @@ impl Checker<'_, '_> {
             let parameters = parameters.iter().map(|parameter| parameter.ty).collect();
             let row = checker.closure_row(closure, wanted.as_ref(), node);
             let wanted = wanted.map(|function| function.result);
-            let result = checker.in_code_of(Some(id), row, limit(closure.form), |checker| {
-                checker.without_resume(Impossible::Closure, |checker| {
-                    checker.closure_result(closure, wanted)
-                })
-            });
+            let (result, row) = checker.closure_code(id, closure, row, wanted);
             let function = Function {
                 parameters,
                 local,
@@ -283,6 +282,41 @@ impl Checker<'_, '_> {
             self.unifier.variable(kind, Origin::Effects, node)
         };
         wanted.map_or_else(unknown, |function| function.row)
+    }
+
+    /// Checks the code of a closure with the effects `row`. Returns its result, and all of its effects:
+    /// those of variables that it shares are found from the code also if the others are written, because a
+    /// program cannot write them (EFF-59).
+    fn closure_code(
+        &mut self,
+        id: ExprId,
+        closure: &Closure,
+        row: TyId,
+        wanted: Option<TyId>,
+    ) -> (TyId, TyId) {
+        let shared = closure.effects.is_some().then(|| {
+            let kind = VariableKind::Row;
+            self.unifier.variable(kind, Origin::Effects, self.node(id))
+        });
+        let scope = Scope::Function {
+            row,
+            limit: limit(closure.form),
+            closure: Some(id),
+            shared,
+        };
+        let gives_anything = self.gives_anything(wanted, row);
+        let result = self.in_scope(scope, |checker| {
+            let result = checker.without_resume(Impossible::Closure, |checker| {
+                checker.closure_result(closure, wanted)
+            });
+            checker.share(id);
+            result
+        });
+        if gives_anything {
+            self.check_kept_failure(id, closure);
+        }
+        let row = shared.map_or(row, |shared| self.with_more(row, shared));
+        (result, row)
     }
 
     fn closure_result(&mut self, closure: &Closure, wanted: Option<TyId>) -> TyId {

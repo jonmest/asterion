@@ -105,7 +105,7 @@ impl Reader {
         let inbox = Arc::new(Inbox::default());
         let filling = fill(Arc::clone(&inbox));
         let filling = race::unless(filling, inbox.unwanted.stopped());
-        drop(reactor::tokio().spawn(filling));
+        reactor::begin(filling);
         Reader { inbox, most }
     }
 

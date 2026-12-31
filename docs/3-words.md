@@ -53,6 +53,7 @@ Every technical word we use, sorted by where you meet it.
 | **Pure** | Only calculates. The same input always gives the same output |
 | **In place** | Changed without making a copy, when no other variable or value can see the old one |
 | **Effect** | Something that a function needs from outside, such as a store or the clock |
+| **`Mutate`** | The effect of a closure that changes a variable outside of it, or sees it change. The compiler finds it, and no program writes it |
 | **System effect** | An effect that the system handles when a program runs, such as `Console` |
 | **Foreign code** | Code in another language, such as JavaScript, that an `extern` block calls. It can do what the program's effects do not show |
 | **Operation** | One function of an effect, such as `Store.load` |
@@ -143,7 +144,7 @@ Every technical word we use, sorted by where you meet it.
 | **Link**, **permissions** (of a file), **umask** | A *link* is an entry in a folder that points to a file or folder somewhere else. A *hard link* is a second path of the same file. The *permissions* say who may read, write, and run a file: `0o600` is only its user. The *umask* is a setting of each process that says which permissions its new files do not get: with `0o022`, others can read them and not write them |
 | **Pattern** (of a path) | Text with signs that stand for others, such as `src/**/*.md`: `*` for any characters of a name, `**` for any folders |
 | **Named pipe**, **socket**, **device** | Things in a folder that are no files: two programs talk through a *named pipe*, a program answers others at a *socket*, and a *device* is a part of the machine, such as a disk |
-| **Watch** (a folder) | To wait for changes in it, as `Files.watch` does |
+| **Watch** (a folder) | To wait for changes in it, as `files.watch` does |
 | **Packed file** | A file whose content is put into the program when it is built (`std/system/embed`) |
 | **Standard error** | The second output of a program, for what is about its work and not its result. A terminal shows both |
 | **Prometheus**, **label** | A server that reads the measurements of services from a page of theirs every few seconds and keeps them. A *label* is a name with a value that tells the numbers of one measurement apart, such as `status="404"` |

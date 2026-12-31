@@ -13,7 +13,7 @@ fn file_of(folder: String) -> String { "${folder}/ledger.json" }
 /// Corrupt or unreadable content is an error, never silently replaced.
 pub fn load(folder: String) -> Result[ledger.Ledger, String] does Files {
   let path = file_of(folder)
-  match Files.read_text(path) {
+  match files.read_text(path) {
     Err(error) => match error.problem {
       FileProblem.NotFound => Ok(ledger.initial())
       _ => Err("cannot read `${path}`: ${error.display()}")
@@ -33,7 +33,7 @@ pub fn load(folder: String) -> Result[ledger.Ledger, String] does Files {
 pub fn save(folder: String, value: ledger.Ledger) -> Result[Unit, String] does Files {
   let _ = Files.create_folder(folder)
   let path = file_of(folder)
-  match Files.write_text(path, json.encode(ledger.to_file(value))) {
+  match files.write_text(path, json.encode(ledger.to_file(value))) {
     Ok(_) => Ok(())
     Err(error) => Err("cannot write `${path}`: ${error.display()}")
   }

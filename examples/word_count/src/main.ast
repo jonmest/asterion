@@ -4,6 +4,7 @@
 /// error on the standard error, and the exit code 1 after the other files are counted.
 
 import std/system/args (Program, Stop)
+import std/system/console
 import std/system/env (Env)
 import std/system/files (Files)
 
@@ -66,7 +67,7 @@ fn format_line(counts: Counts, name: String, options: Options) -> String {
 /// input. Gives the exit code 1 if a file cannot be read.
 fn count(options: Options) -> ExitCode does Console, Files {
   if options.files.is_empty() {
-    print_line(format_line(count_text(Console.read_all()), "", options))
+    print_line(format_line(count_text(console.read_all()), "", options))
     return exit_code(0)
   }
 
@@ -74,14 +75,14 @@ fn count(options: Options) -> ExitCode does Console, Files {
   let mut code = exit_code(0)
 
   for path in options.files {
-    match Files.read_text(path) {
+    match files.read_text(path) {
       Ok(text) => {
         let counts = count_text(text)
         total = add(total, counts)
         print_line(format_line(counts, path, options))
       }
       Err(error) => {
-        Console.print_error("word_count: ${error}")
+        console.print_error("word_count: ${error}")
         code = exit_code(1)
       }
     }

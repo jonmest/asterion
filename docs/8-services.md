@@ -14,13 +14,13 @@ What programs use that talk to others: web servers, databases, messages, account
 A page with a service behind it is in [Start](0-start.md), and part 8 of [the language](1-language.md) has more about it.
 
 ## Asking a Server
-`Http.get` sends a request and gives the answer:
+`http.get` sends a request and gives the answer:
 
 ```ml
 import std/net/http (Http, HttpError)
 
 fn title(url: String) -> String does Http, Fail[HttpError] {
-  let title = Http.get(url)
+  let title = http.get(url)
   if title.err().and_then(fn(error) error.status()) == Some(404) { return "no title" }
   title?.read_text()?
 }
@@ -80,7 +80,7 @@ import std/database (Database, DatabaseError, sql)
 ```ml
 fn pay(key: String, amount: i64) -> Unit does Database, Async, Fail[DatabaseError] {
   async.retry(repeatable: true) {
-    let _ = Database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
+    let _ = database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
   }?
 }
 ```
@@ -136,7 +136,7 @@ fn main() {
 The type of the cache names what can go wrong. A failure is not kept, so the next one who asks tries again. After a change, `books.remove(7)` takes the old value away, also if somebody loads it at that moment.
 
 ## Answering Requests
-A web server is an array of **routes**. Each says which requests a function answers. `HttpServer.serve` runs that function in a task of its own, so a slow request does not hold up the others:
+A web server is an array of **routes**. Each says which requests a function answers. `http.serve` runs that function in a task of its own, so a slow request does not hold up the others:
 
 ```ml
 import std/net/http (Refusal, Request, Response, Route)
@@ -174,7 +174,7 @@ fn routes() -> Array[Route[Orders]] {
 
 A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, or 503 if it goes away again, as when the database does not answer. There can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. A failure of your own says with `CanRetry` which it is, and an empty `impl CanRetry for OrderError {}` stands for 500. Its text goes into the [log](#logs-numbers-and-traces) and not to whoever asked, and the server goes on. An answer that you make yourself from a failure can keep it for the log: `http.refusal(502, "the bank does not answer").with_cause("${error}")`. 404, 405, `HEAD`, and `OPTIONS` need no code.
 
-What comes from outside has limits without a setting: 2 MiB for a body, which `Route.post(..).at_most(bytes)` changes, 64 KiB for the headers, and times after which a client that sends too slowly is cut off. Behind a proxy, tell `HttpServer.serve` its address, as in `proxies: ["10.0.0.0/8"]`. Then `request.client_address()` is that of the person, and nobody else can write one.
+What comes from outside has limits without a setting: 2 MiB for a body, which `Route.post(..).at_most(bytes)` changes, 64 KiB for the headers, and times after which a client that sends too slowly is cut off. Behind a proxy, tell `http.serve` its address, as in `proxies: ["10.0.0.0/8"]`. Then `request.client_address()` is that of the person, and nobody else can write one.
 
 A test asks the routes without a server:
 
@@ -256,7 +256,7 @@ fn service() -> Array[Route[()]] {
 What a server remembers between requests comes from an effect whose handler is around `serve`, so all requests share it. The answers here are `visit 1`, `visit 2`, and so on:
 
 ```ml
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/observe/log
 
 effect Visits { fn next() -> i32 }
@@ -268,7 +268,7 @@ fn routes() -> Array[Route[Visits]] {
 fn main() {
   with log.to_standard_error
   let mut visits = 0
-  handle HttpServer.serve("127.0.0.1:8080", routes())? {
+  handle http.serve("127.0.0.1:8080", routes())? {
     Visits.next() => {
       visits += 1
       resume(visits)
@@ -277,13 +277,13 @@ fn main() {
 }
 ```
 
-The type of `HttpServer.serve` has the effect `Log`, because a server has something to say: that it listens, and why a request failed. `with log.to_standard_error` in `main` says once where all of that goes, also for the rest of the program. A server that nobody wants to hear has `with log.ignored` in this place.
+The type of `http.serve` has the effect `Log`, because a server has something to say: that it listens, and why a request failed. `with log.to_standard_error` in `main` says once where all of that goes, also for the rest of the program. A server that nobody wants to hear has `with log.ignored` in this place.
 
 ### When Saving Fails
-A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 503, or 500 if saving again would not help:
+A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `http.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 503, or 500 if saving again would not help:
 
 ```ml
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 import std/system/files (FileError, Files)
 
@@ -293,11 +293,11 @@ effect Notes {
 
 /// Runs `body` with notes in the file at `path`.
 fn notes_in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files, E {
-  let mut notes = Files.read_text(path).unwrap_or("")
+  let mut notes = files.read_text(path).unwrap_or("")
   handle body() {
     Notes.add(note) => {
       let changed = "${notes}${note}\n"
-      let saved = Files.write_text(path, changed)
+      let saved = files.write_text(path, changed)
       if saved.is_ok() { notes = changed }
       resume(saved)
     }
@@ -312,7 +312,7 @@ fn add(request: Request) -> Response does Notes, Fail[FileError] {
 fn main() {
   with log.to_standard_error
   with notes_in_file("notes.txt")
-  HttpServer.serve("127.0.0.1:8080", [Route.post("/notes", add)])?
+  http.serve("127.0.0.1:8080", [Route.post("/notes", add)])?
 }
 
 test "a failed save is a failure of the one who saves" {
@@ -327,7 +327,7 @@ test "a failed save is a failure of the one who saves" {
 ## Running a Service
 `asterion build shop` writes one executable, `shop/dist/shop`. Copy it to a server; nothing else has to be installed. In a container or for others, it has to listen at `0.0.0.0:8080`, because `127.0.0.1` is only the machine itself.
 
-**It ends** when it gets `SIGTERM`, as from systemd, Docker, or Kubernetes, or Ctrl-C. `HttpServer.serve` then takes no more connections, and the requests that run have up to 10 seconds to end. Web sockets and events over time are ended at once, because their clients connect again. After that, what still runs is cancelled, and all `defer` expressions run, also those of `main`: a transaction is taken back. A second Ctrl-C waits for nothing. `docker stop` ends a program by force after 10 seconds, so give it a little more: `docker stop -t 15 shop`.
+**It ends** when it gets `SIGTERM`, as from systemd, Docker, or Kubernetes, or Ctrl-C. `http.serve` then takes no more connections, and the requests that run have up to 10 seconds to end. Web sockets and events over time are ended at once, because their clients connect again. After that, what still runs is cancelled, and all `defer` expressions run, also those of `main`: a transaction is taken back. A second Ctrl-C waits for nothing. `docker stop` ends a program by force after 10 seconds, so give it a little more: `docker stop -t 15 shop`.
 
 **Kubernetes and load balancers** ask how it is. `http.health(check)` gives two routes, which answer `/health/live` as long as the program answers at all, and `/health/ready` if `check` returns, which asks the database, for example. Put these routes beside the others.
 
@@ -359,7 +359,7 @@ location / {
 }
 ```
 
-`$connection_upgrade` is `map $http_upgrade $connection_upgrade { default upgrade; '' ''; }` beside the server. HAProxy, Caddy, and Traefik send the `host` as it came, and need nothing for events and web sockets. A connection without a request stays open for 620 seconds, longer than these keep theirs. For Envoy, which keeps one for an hour, set its `idle_timeout` to less, or `idle` of `HttpServer.serve` to more.
+`$connection_upgrade` is `map $http_upgrade $connection_upgrade { default upgrade; '' ''; }` beside the server. HAProxy, Caddy, and Traefik send the `host` as it came, and need nothing for events and web sockets. A connection without a request stays open for 620 seconds, longer than these keep theirs. For Envoy, which keeps one for an hour, set its `idle_timeout` to less, or `idle` of `http.serve` to more.
 
 **Two copies behind nginx** are replaced one after the other without a lost request, with these lines and `proxy_pass http://shop`:
 
@@ -377,7 +377,7 @@ Send `SIGTERM` to one, start its new version, and wait until `/health/ready` ans
 - A record that gets a field: `Option[..]` for the first version that has it, because the old one does not write it. A field that is not known is left out when it is read. To rename a field in the code only, keep its name outside: `title as "name": String`.
 - A sum type that gets a variant: the old version cannot read it. Let a version that reads it go first, and one that writes it after that, or end the type with `| Other(String) as _` from the start.
 - A migration only adds, and a new column can be `null` or has a default, because the old version writes rows without it.
-- `Redis.cached` makes a value again that it cannot read. What a session keeps is `None` then, and the person stays signed in.
+- `redis.cached` makes a value again that it cannot read. What a session keeps is `None` then, and the person stays signed in.
 - `asterion api check` says which changes of an API an open page cannot use. With another version, the page asks people to load it again, and what they typed stays until they do.
 
 **A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and nothing about why. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the log says what happened:
@@ -390,7 +390,7 @@ What the request changed before that stays, unless it was in a transaction: a li
 
 **A client that ends its side of the connection** after its request, as `nc -N` and some checks of load balancers do, looks like one that went away. It gets an answer that begins within a tenth of a second, and a slower route is cancelled. So let such a check ask `/health/live`.
 
-**A calculation keeps a processor core.** A request that waits, as for a database, holds up nobody. One that calculates for seconds holds up nobody either while another core is free, but if as many of them run as there are cores, all others wait, `/health/live` too. `Async.check()` in the loop of a long calculation lets the others go first, and ends it if nobody wants the answer any more.
+**A calculation keeps a processor core.** A request that waits, as for a database, holds up nobody. One that calculates for seconds holds up nobody either while another core is free, but if as many of them run as there are cores, all others wait, `/health/live` too. `async.check()` in the loop of a long calculation lets the others go first, and ends it if nobody wants the answer any more.
 
 **It has to be started again** by something else when it ends. That happens when a handler *around* the server panics, because all requests use the variables of that handler, and when the program runs out of stack or memory. With systemd, this file in `/etc/systemd/system/shop.service` does it, and starts the service with the machine:
 
@@ -464,35 +464,35 @@ fn tables() -> Array[Migration] {
 }
 
 fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  Database.query(sql"select id, customer, note from orders where customer = ${customer} limit 100")?
+  database.query(sql"select id, customer, note from orders where customer = ${customer} limit 100")?
 }
 
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
-    let count = Database.execute_count(sql"update orders set customer = ${customer} where id = ${id}")?
+    let count = database.execute_count(sql"update orders set customer = ${customer} where id = ${id}")?
     if count == 0 { Fail.raise(DatabaseError.NoRow) }
   }?
 }
 
 fn main() {
   with sqlite.database("shop.db")?
-  Database.migrate(tables())?
-  Database.execute(sql"insert into orders (customer) values (${"Ada"})")?
+  database.migrate(tables())?
+  database.execute(sql"insert into orders (customer) values (${"Ada"})")?
   print_line("${orders_of("Ada")?.len()} orders")
 }
 
 test "an order moves to somebody else" {
   with sqlite.in_memory
-  Database.migrate(tables())?
-  Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")?
+  database.migrate(tables())?
+  database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")?
   move_order(7, "Ben")?
   assert(orders_of("Ben")?.len() == 1)
 }
 ```
 
 **Asking.** A value in `${}` goes to the database apart from the text, so no input can change what a statement does. A query in `${}` becomes a part of the new one.
-- `Database.query` gives all rows, `query_one` one, and `query_optional` perhaps one. What a row is read as stands at the left: `let count: i64 = Database.query_one(sql"select count(*) from orders")?`, or a tuple, or a record with `deriving (FromRow)`, whose fields are the columns with their names. For a column called `end`, write `ends_at as "end": Time`.
-- All rows are in memory, up to 256 MiB, so a table that grows needs a `limit`. `Database.query_stream` gives any number, one after the other, as below.
+- `database.query` gives all rows, `query_one` one, and `query_optional` perhaps one. What a row is read as stands at the left: `let count: i64 = database.query_one(sql"select count(*) from orders")?`, or a tuple, or a record with `deriving (FromRow)`, whose fields are the columns with their names. For a column called `end`, write `ends_at as "end": Time`.
+- All rows are in memory, up to 256 MiB, so a table that grows needs a `limit`. `database.query_stream` gives any number, one after the other, as below.
 - An array of values is `where id in (${Query.list(ids)})`. Conditions that come and go are an array of queries and `Query.join(conditions, sql" and ")`.
 - `type Status = Open | InProgress deriving (ToSql(names: "snake_case"), FromColumn(names: "snake_case"))` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL. A page can use such a type too, so write it once, in a package for both targets.
 
@@ -504,23 +504,23 @@ type Sale = { item: String, cents: i64 } deriving (FromRow)
 /// All sales together, of which about 1 MiB is in memory at a time.
 fn total() -> i64 does Database, Fail[DatabaseError] {
   let mut cents = 0
-  for sale: Sale in Database.query_stream(sql"select item, cents from sales")? {
+  for sale: Sale in database.query_stream(sql"select item, cents from sales")? {
     cents += sale.cents
   }
   cents
 }
 ```
 
-**Changing.** `Database.execute` runs a statement, and `execute_count` also says how many rows it changed. `Database.insert_all("sales", sales)` adds any number of records with `deriving (ToRow)`, all or none.
+**Changing.** `database.execute` runs a statement, and `execute_count` also says how many rows it changed. `database.insert_all("sales", sales)` adds any number of records with `deriving (ToRow)`, all or none.
 - `database.transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint. A value that the database cannot keep, such as a text that is too long, is `BadInput`. It often comes from whoever asked, so a service answers both with 409 or 400, and not with 503 as when the database is away.
 - A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. If a machine loses its network in the middle of a transaction, the server takes it back after about a minute, and its locks are free. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
-- `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. Each is a transaction. For a statement that cannot be in one, such as `create index concurrently`, the code says so: `runs: OneByOne` in a `Migration`, or `Migration.from_files(files, one_by_one: ["0007-shops-by-name"])`. A table of SQLite ends with `strict`, so that a column takes only values of its type. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
+- `database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. Each is a transaction. For a statement that cannot be in one, such as `create index concurrently`, the code says so: `runs: OneByOne` in a `Migration`, or `Migration.from_files(files, one_by_one: ["0007-shops-by-name"])`. A table of SQLite ends with `strict`, so that a column takes only values of its type. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
 
 For **PostgreSQL**, `main` is different: `with postgres.database(Env.variable("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
 
 A test asks a real server with `with postgres.in_test(tables())`, which gives it a database of its own. The variable `TEST_POSTGRES_URL` says where the server is, and without it the test tells how to start one.
 
-`Postgres.listen(url, "jobs")` hears what others send with `notify`, for a queue in a table.
+`postgres.listen(url, "jobs")` hears what others send with `notify`, for a queue in a table.
 
 **At night.** `std/database/observed` shows what is slow. `with observed.logged(longest: duration"200ms")` after `postgres.database` writes a warning for each slow statement, and for a transaction that is open for long. It says apart from each other how long a statement ran, and how long it waited because all connections were in use. `observed.measured` does the same for [metrics](#logs-numbers-and-traces), and `observed.traced` for traces. That one stands in the code of a request, after `observed.traced(request)` of `std/net/http/observed`, so that a statement is a part of its request.
 
@@ -538,8 +538,8 @@ import std/time (Duration)
 type Visitor = { name: String, visits: i64 } deriving (Eq, Codec)
 
 fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
-  let visits = Redis.increment("visits:${name}")?
-  Redis.set(
+  let visits = redis.increment("visits:${name}")?
+  redis.set(
     "session:${session}",
     Visitor { name, visits },
     expires: After(Duration.minutes(30)),
@@ -551,15 +551,15 @@ fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
 fn main() {
   with redis.client(Env.variable("REDIS_URL")?)?
   print_line("visit ${welcome("a1", "Ada")?}")
-  let visitor: Option[Visitor] = Redis.get("session:a1")?
-  let length: i64 = Redis.ask(cmd"strlen ${"session:a1"}")?
+  let visitor: Option[Visitor] = redis.get("session:a1")?
+  let length: i64 = redis.ask(cmd"strlen ${"session:a1"}")?
   print_line("${visitor.is_some()} ${length > 0}")
 }
 ```
 
 `expires` says when a value is gone by itself. `cmd` writes every command that has no function. With `redis://`, the connection is not encrypted; use `rediss://` between machines. In a test, `with redis.in_memory` needs no server. It runs no scripts of your own; for them, `with redis.in_test` gives the test a database of a real server, which the variable `TEST_REDIS_URL` names, and without it the test says how to start one.
 
-**A cache:** `Redis.cached("book:${id}", After(Duration.minutes(10))) { load(id)? }` gives the value of a key, or makes it once and keeps it. If Redis is away, or if the value cannot be read because a new version of the program has another type, the value is made. `with redis.logged` after `redis.client` writes down when that happens, and which commands were slow or failed.
+**A cache:** `redis.cached("book:${id}", After(Duration.minutes(10))) { load(id)? }` gives the value of a key, or makes it once and keeps it. If Redis is away, or if the value cannot be read because a new version of the program has another type, the value is made. `with redis.logged` after `redis.client` writes down when that happens, and which commands were slow or failed.
 
 **What a failure says:** After `NotConnected`, `TimedOut`, and `Rejected`, nothing was changed, but a script that is refused in the middle keeps what it did before. After `ConnectionLost`, nobody knows, so `async.retry` does not try again by itself. A counter can then have counted.
 
@@ -584,7 +584,7 @@ An entry can come twice, for example if the program stops after it sent the lett
 
 **One program at a time:** `with number = locks.alone("nightly-report")?` of `std/database/redis/locks` lets the code after it run while no other program runs such code. A lock cannot be safe alone, because a machine that stood still can go on after its lock ended. So what the code writes to should keep the largest `number` that it saw, and refuse a smaller one.
 
-Lists, sets, hashes, and sorted sets have modules below `std/database/redis`, and `Redis.publish` and `Redis.listen` are for messages to whoever is there now. The client needs a server on its own or the address of a proxy. It does not speak to the servers of a cluster, and does not ask a Sentinel.
+Lists, sets, hashes, and sorted sets have modules below `std/database/redis`, and `redis.publish` and `redis.listen` are for messages to whoever is there now. The client needs a server on its own or the address of a proxy. It does not speak to the servers of a cluster, and does not ask a Sentinel.
 
 ## DynamoDB
 The package [`dynamodb`](../packages/dynamodb) asks DynamoDB, the database of AWS. A record with `Codec` is an item, and `expr` writes conditions and changes. [`examples/links_database`](../examples/links_database) is a whole service with it.
@@ -599,15 +599,15 @@ import std/system/env (Env)
 import std/time (Duration)
 
 fn keep_letter(name: String, letter: String) -> Unit does Storage, Fail[StorageError] {
-  Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
+  storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
 }
 
 fn main() {
   with aws.keys(Credentials.new(Env.variable("STORAGE_KEY")?, Env.variable("STORAGE_SECRET")?))
   with storage.in_s3("https://storage.example.com", "letters", "us-east-1")
   keep_letter("tea.txt", "Dear Ada")?
-  print_line(Storage.get("letters/tea.txt")?.read_text()?)
-  print_line(Storage.download_link("letters/tea.txt", Duration.minutes(10))?)
+  print_line(storage.get("letters/tea.txt")?.read_text()?)
+  print_line(storage.download_link("letters/tea.txt", Duration.minutes(10))?)
 }
 ```
 
@@ -689,12 +689,12 @@ import std/system/random (Random)
 
 fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
   with file = files.write("orders.sealed")?
-  for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
+  for part in key.seal_stream(files.parts("orders.db"))? { file.write(part)? }
 }
 
 fn restore(key: Key) -> Unit does Files, Fail[FileError], Fail[KeyError] {
   with file = files.write("orders.db")?
-  for part in key.open_stream(Files.parts("orders.sealed"))? { file.write(part)? }
+  for part in key.open_stream(files.parts("orders.sealed"))? { file.write(part)? }
 }
 ```
 
@@ -848,7 +848,7 @@ In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund 
 
 A warning or an error that comes more than a hundred times in a second is left out from then on, and one line says how often it came. If nobody reads the log, lines are lost and the service goes on.
 
-**What the library has to say** is there too: `HttpServer.serve`, `grpc.serve`, `tcp.serve`, `kafka.client`, and `postgres.database` write into the same log, and have `Log` in their types. No request and no message waits for it. A log somewhere else is a handler of your own:
+**What the library has to say** is there too: `http.serve`, `grpc.serve`, `tcp.serve`, `kafka.client`, and `postgres.database` write into the same log, and have `Log` in their types. No request and no message waits for it. A log somewhere else is a handler of your own:
 
 ```ml
 import std/net/kafka (Kafka)
@@ -945,7 +945,7 @@ fn place(order: Order) -> Unit does Kafka, Fail[KafkaError] {
 This program reads them, and writes a bill for each into a database:
 
 ```ml
-import std/database (Database, sql)
+import std/database (sql)
 import std/database/postgres
 import std/net/kafka
 import std/observe/log
@@ -959,7 +959,7 @@ fn main() {
   with postgres.database(Env.variable("DATABASE_URL")?)?
   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
   let order: Order = received.decode()?
-  Database.execute(
+  database.execute(
     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
   )?
 }
@@ -1143,7 +1143,7 @@ fn export(_request: Request) -> Response
 {
   with out = http.stream_answer("application/zip")
   with archive = zip.create(Writer.new(fn(bytes) out.write(bytes)))?
-  let sales = Database.query_stream(sql"select item, cents from sales").map(fn(sale: Sale) sale)
+  let sales = database.query_stream(sql"select item, cents from sales").map(fn(sale: Sale) sale)
   archive.add_stream("sales.csv", csv.encode_stream(sales))?
 }
 ```
@@ -1187,10 +1187,10 @@ fn room(request: Request) -> Response
 }
 ```
 
-Each listener has a connection to Redis then. For many thousands of them, one task of each copy listens, with `Redis.listen` or `Postgres.listen`, and tells the others through a `Publisher`. What is heard this way is only a sign to look, and never the message itself:
+Each listener has a connection to Redis then. For many thousands of them, one task of each copy listens, with `redis.listen` or `postgres.listen`, and tells the others through a `Publisher`. What is heard this way is only a sign to look, and never the message itself:
 - Subscribe first, and then read what is stored after the last place. The other way round, what comes in between is lost.
-- Read again from the last place at each sign, and also when `Redis.listen` says `Listening`, when `Postgres.listen` says `None`, and when the channel of the `Publisher` ends, which it does for a listener that is too slow. Each of them means that signs can be missing.
-- A connection can go dead without a word. `Redis.listen` notices it after up to 40 seconds and says `Listening` then, so nothing is lost, but it is late. `streams.follow` needs about 10 seconds. If that is too long, look every few seconds as well, also without a sign.
+- Read again from the last place at each sign, and also when `redis.listen` says `Listening`, when `postgres.listen` says `None`, and when the channel of the `Publisher` ends, which it does for a listener that is too slow. Each of them means that signs can be missing.
+- A connection can go dead without a word. `redis.listen` notices it after up to 40 seconds and says `Listening` then, so nothing is lost, but it is late. `streams.follow` needs about 10 seconds. If that is too long, look every few seconds as well, also without a sign.
 - The places have to appear in their order. The numbers of a column `serial` or `generated always as identity` do not: a transaction that began earlier can end later, so 8 is there before 7, and whoever has 8 never asks for 7. A number that is taken with `update rooms set last = last + 1 where name = ${name} returning last` in the same transaction is right, because the row is locked until its end.
 - Whoever listens comes again after every end of the connection, also one that looks right.
 
@@ -1226,14 +1226,14 @@ The socket is closed at the end of the block. The loop ends when the other side 
 Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:
 
 ```ml
-import std/net/http (HttpServer, Route, Tls)
+import std/net/http (Route, Tls)
 import std/observe/log
 
 fn main() {
   with log.to_standard_error
   let keys = Tls { certificate: "server.pem", key: "server-key.pem" }
   let hello = Route.get("/", fn(_) http.text("hello over TLS"))
-  HttpServer.serve("0.0.0.0:8443", [hello], tls: Some(keys))?
+  http.serve("0.0.0.0:8443", [hello], tls: Some(keys))?
 }
 ```
 

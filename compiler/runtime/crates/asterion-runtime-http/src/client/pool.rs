@@ -188,7 +188,7 @@ pub(super) fn put(origin: Origin, connection: Connection) {
     idle.push(Idle { connection, since });
     drop(kept);
     if !SWEEPING.swap(true, Ordering::AcqRel) {
-        drop(reactor::tokio().spawn(sweep()));
+        reactor::begin(sweep());
     }
 }
 

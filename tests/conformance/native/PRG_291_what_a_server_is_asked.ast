@@ -81,7 +81,7 @@ fn lines(asked: Array[Request]) -> Array[String] {
 
 fn write() -> Unit does Storage, Fail[StorageError] {
   let about = About.new("text/plain", metadata: [("by", "Zoë")])
-  Storage.put("a b/ä+.txt", "tea".to_bytes(), about)?
+  storage.put("a b/ä+.txt", "tea".to_bytes(), about)?
 }
 
 test "where a request goes, and its headers" {
@@ -115,7 +115,7 @@ test "where a request goes, and its headers" {
 
 test "a request is sent again when it got no answer, or the server has too much to do" {
   let remove = fn(replies: Array[Reply]) {
-    let (answer, asked) = against(replies) { Storage.remove("a")? }
+    let (answer, asked) = against(replies) { storage.remove("a")? }
     (answer, asked.len())
   }
 
@@ -149,13 +149,13 @@ test "a request is sent again when it got no answer, or the server has too much 
 test "a bucket that is not there" {
   let gone = failure(404, "NoSuchBucket")
   let bucket = Err(StorageError.Rejected { code: "NoSuchBucket", message: "it & that" })
-  assert(against([gone]) { Storage.remove("a")? }.0 == bucket)
-  assert(against([gone]) { Storage.get("a")?.bytes }.0.map(fn(_) ()) == bucket)
+  assert(against([gone]) { storage.remove("a")? }.0 == bucket)
+  assert(against([gone]) { storage.get("a")?.bytes }.0.map(fn(_) ()) == bucket)
   assert(against([gone]) { write()? }.0 == bucket)
 
   // `HEAD` has no text that says it, so the first time the client asks again.
   let nothing = Says(404, [], "")
-  let find = fn() Storage.find("a")?.is_some()
+  let find = fn() storage.find("a")?.is_some()
   let (answer, asked) = against([nothing, gone], body: find)
   assert(answer.map(fn(_) ()) == bucket)
   assert(lines(asked) == ["HEAD /photos/a", "GET /photos/a"])
@@ -168,7 +168,7 @@ test "a bucket that is not there" {
 test "a write with a condition whose answer was lost is not somebody else's" {
   let once = fn(replies: Array[Reply]) {
     let (answer, asked) = against(replies) {
-      Storage.put("a", "tea".to_bytes(), About.new("text/plain"), only: IfAbsent)?
+      storage.put("a", "tea".to_bytes(), About.new("text/plain"), only: IfAbsent)?
     }
     (answer, lines(asked), asked)
   }
@@ -200,7 +200,7 @@ test "nobody knows whether a write with a condition was done whose answers were 
   let missing = [Says(404, [], ""), failure(404, "NoSuchKey")]
   let once = fn(replies: Array[Reply]) {
     let (answer, _) = against(missing.concat(replies)) {
-      Storage.put("a", [], About.new("text/plain"), only: IfAbsent)?
+      storage.put("a", [], About.new("text/plain"), only: IfAbsent)?
     }
     answer.err().expect("it fails")
   }
@@ -226,21 +226,21 @@ test "a version that no storage gives does not go into a header" {
   let odd = "v\r\nx-amz-acl: public-read"
   let is_there = Says(200, [("etag", "\"v\""), ("content-length", "3")], "")
 
-  let (answer, asked) = against([is_there]) { Storage.get_range("a", 0, 1, version: Some(odd))? }
+  let (answer, asked) = against([is_there]) { storage.get_range("a", 0, 1, version: Some(odd))? }
   assert(answer == Err(Changed("a")) && lines(asked) == ["HEAD /photos/a"])
 
   // An empty one is that of a server which gives none, and of no other.
   let part = fn(more: Array[(String, String)]) {
     let headers = [("content-range", "bytes 0-0/3"), ("content-length", "1")].concat(more)
     let (answer, _) = against([Says(206, headers, "a")]) {
-      Storage.get_range("a", 0, 1, version: Some(""))?.bytes
+      storage.get_range("a", 0, 1, version: Some(""))?.bytes
     }
     answer
   }
   assert(part([("etag", "\"v\"")]) == Err(Changed("a")) && part([]) == Ok([97]))
 
   let (answer, asked) = against([]) {
-    Storage.upload_link("a", duration"1m", About.new("text/plain"), only: IfVersion {
+    storage.upload_link("a", duration"1m", About.new("text/plain"), only: IfVersion {
       version: odd,
     })?
   }
@@ -343,7 +343,7 @@ test "a list of parts that is not whole" {
 /// The metadata `by` of an object about which a server says `value`.
 fn told(value: String) -> Option[String] {
   let head = [("etag", "\"v\""), ("content-length", "3"), ("x-amz-meta-by", value)]
-  let (info, _) = against([Says(200, head, "")]) { Storage.info("a")? }
+  let (info, _) = against([Says(200, head, "")]) { storage.info("a")? }
   info.ok().map(fn(info) info.about.metadata[0].1)
 }
 
@@ -379,7 +379,7 @@ test "a value of metadata comes back as it was, whatever is in it" {
 
   for value in odd.push(long) {
     let about = About.new("text/plain", metadata: [("by", value)])
-    let (written, asked) = against([Says(200, [], "")]) { Storage.put("a", [], about)? }
+    let (written, asked) = against([Says(200, [], "")]) { storage.put("a", [], about)? }
     assert(written.is_ok())
     let kept = asked[0].header("x-amz-meta-by").unwrap_or("?")
     // A server may take spaces away, and a word has at most 75 characters.
@@ -398,7 +398,7 @@ test "a copy" {
 
   let copy = fn(to: String, about: Option[About]) {
     let (answer, asked) = against([Says(200, head, ""), Says(200, [], "<CopyObjectResult/>")]) {
-      Storage.copy("a b", to, about:)?
+      storage.copy("a b", to, about:)?
     }
     assert(answer == Ok(()))
     asked
@@ -424,7 +424,7 @@ test "a copy" {
       Says(200, [], "<CopyObjectResult/>"),
     ],
   ) {
-    Storage.copy("a b", "c")?
+    storage.copy("a b", "c")?
   }
   assert(answer == Ok(()) && asked.len() == 3)
 
@@ -438,7 +438,7 @@ test "a copy of more than 5 GiB goes in parts" {
   let part = Says(200, [], "<CopyPartResult><ETag>\"w\"</ETag></CopyPartResult>")
 
   let copy = fn(replies: Array[Reply]) {
-    against([head, begun].concat(replies)) { Storage.copy("a", "b")? }
+    against([head, begun].concat(replies)) { storage.copy("a", "b")? }
   }
 
   let (answer, asked) = copy(Array.repeat(part, 6).push(Says(200, [], "<A/>")))
@@ -506,7 +506,7 @@ test "the parts of an object that is much larger are larger" {
 test "a server that does not compare versions gives another one" {
   let of = fn(etag: String) Says(206, [("etag", etag), ("content-range", "bytes 1-2/3")], "ea")
   let read = fn(etag: String) against([of(etag)]) {
-    Storage.get_range("a", 1, 2, version: Some("v"))?.bytes
+    storage.get_range("a", 1, 2, version: Some("v"))?.bytes
   }
   assert(read("\"w\"").0 == Err(Changed("a")))
   // A proxy says with `W/` that it changed something about the answer, and not which object it is.
@@ -516,9 +516,9 @@ test "a server that does not compare versions gives another one" {
 
 test "what a server does not say is not made up" {
   let entry = "<ListBucketResult><Contents><Key>a</Key><Size>?</Size></Contents></ListBucketResult>"
-  assert(against([Says(200, [], entry)]) { Storage.page("")? }.0.is_err())
+  assert(against([Says(200, [], entry)]) { storage.page("")? }.0.is_err())
   let head = [("etag", "\"v\""), ("content-length", "?")]
-  assert(against([Says(200, head, "")]) { Storage.info("a")? }.0.is_err())
+  assert(against([Says(200, head, "")]) { storage.info("a")? }.0.is_err())
 }
 
 test "bytes that were changed on the way" {
@@ -528,7 +528,7 @@ test "bytes that were changed on the way" {
     ("x-amz-checksum-sha256", "${"A".repeat(43)}="),
   ]
 
-  let (answer, asked) = against([Says(200, head, "tea")]) { Storage.get("a")? }
+  let (answer, asked) = against([Says(200, head, "tea")]) { storage.get("a")? }
   assert(answer == Err(Damaged("a")))
   assert(asked[0].header("range") == None)
   assert(asked[0].header("accept-encoding") == Some("identity"))
@@ -539,14 +539,14 @@ test "bytes that were changed on the way" {
     ("x-amz-checksum-crc32", "AAAAAA==-2"),
   ]
 
-  let (answer, asked) = against([Says(206, part, "ea")]) { Storage.get_range("a", 1, 9)?.bytes }
+  let (answer, asked) = against([Says(206, part, "ea")]) { storage.get_range("a", 1, 9)?.bytes }
   assert(answer == Ok("ea".to_bytes()))
   assert(asked[0].header("range") == Some("bytes=1-9"))
 
   // A server that does not know parts gives other bytes than those that were asked for.
   let whole = Says(200, [("content-length", "3")], "tea")
   let from = fn(at: u64, count: usize, reply: Reply) {
-    against([reply]) { Storage.get_range("a", at, count)?.bytes }.0
+    against([reply]) { storage.get_range("a", at, count)?.bytes }.0
   }
 
   assert(from(1, 9, whole).is_err())
@@ -573,7 +573,7 @@ test "a list" {
   """
 
   let (answer, asked) = against([Says(200, [("content-type", "application/xml")], xml)]) {
-    Storage.page("", by_folder: true, most: 2, after: Some("a/="))?
+    storage.page("", by_folder: true, most: 2, after: Some("a/="))?
   }
 
   let changed = Time.from_unix_millis(1797933600000)
@@ -591,7 +591,7 @@ test "a list" {
 test "a list that is not whole" {
   let list = fn(text: String) {
     against([Says(200, [], "<ListBucketResult>${text}</ListBucketResult>")]) {
-      Storage.page("", after: Some("t"))?.next
+      storage.page("", after: Some("t"))?.next
     }.0
   }
 
@@ -607,7 +607,7 @@ test "a list that is not whole" {
 
 test "a page after something that no page gave" {
   let page = fn(after: String) {
-    against([failure(400, "InvalidArgument")]) { Storage.page("", after: Some(after))?.next }
+    against([failure(400, "InvalidArgument")]) { storage.page("", after: Some(after))?.next }
   }
 
   for after in ["", "x"] {
@@ -625,10 +625,10 @@ test "a page after something that no page gave" {
 test "links go to the address that others use, and nothing is sent for them" {
   let (answer, asked) = against([], link_address: Some("https://cdn.example")) {
     let about = About.new("image/png")
-    let link = Storage.upload_link("a b", duration"1m", about, only: IfAbsent, size: Some(3))?
+    let link = storage.upload_link("a b", duration"1m", about, only: IfAbsent, size: Some(3))?
     (
       link,
-      Storage.download_link("a b", duration"1m", save_as: Some("ä.png"))?,
+      storage.download_link("a b", duration"1m", save_as: Some("ä.png"))?,
     )
   }
 
@@ -651,7 +651,7 @@ test "links go to the address that others use, and nothing is sent for them" {
 
 test "a server without an address gets no request, and no link leads to one" {
   let link = fn() {
-    Storage.download_link("a", duration"1m")?
+    storage.download_link("a", duration"1m")?
   }
 
   for wrong in [

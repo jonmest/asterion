@@ -409,7 +409,12 @@ def for_editor():
 
 
 # All tasks run on one thread, so that a step goes on with the task that it is in.
-for setting in "confirm off", "print thread-events off", "environment TOKIO_WORKER_THREADS 1":
+for setting in (
+    "confirm off",
+    "print thread-events off",
+    "environment TOKIO_WORKER_THREADS 1",
+    "environment ASTERION_SPARE_THREADS 0",
+):
     gdb.execute(f"set {setting}")
 gdb.execute(f"skip file {LIBRARIES}", to_string=True)
 # There is a file with this name, so that gdb does not miss one.

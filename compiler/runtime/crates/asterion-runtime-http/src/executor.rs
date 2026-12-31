@@ -16,6 +16,6 @@ where
     F::Output: Send + 'static,
 {
     fn execute(&self, work: F) {
-        drop(reactor::tokio().spawn(work));
+        reactor::begin(work);
     }
 }

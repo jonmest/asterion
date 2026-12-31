@@ -1,7 +1,7 @@
 //! What a program sends with `Http`, and what it does with the answers. Other services are played by a
 //! function (`[PRG-188]`).
 
-import std/net/http (Header, Http, HttpError, HttpProblem, Request, Response)
+import std/net/http (Header, HttpError, HttpProblem, Request, Response)
 
 /// Sends back what came, and has a few answers that are of no use.
 fn service(request: Request) -> Response {
@@ -25,7 +25,7 @@ fn problem_of[T](result: Result[T, HttpError]) -> Option[HttpProblem] {
 
 test "an answer has a status, headers without regard to case, and a body" {
   with http.answered(service)
-  let answer = Http.get("https://a.test/echo?a=1")?
+  let answer = http.get("https://a.test/echo?a=1")?
   assert(answer.status == 200 && answer.url == "https://a.test/echo?a=1")
   assert(answer.read_text()? == "GET https://a.test/echo?a=1 ")
   assert(answer.header("CONTENT-TYPE") == Some("text/plain; charset=utf-8"))
@@ -44,7 +44,7 @@ test "a request has a method, headers, and a body of a kind" {
     Header { name: "content-type", value: "text/plain" },
   ])
   with http.answered(service)
-  assert(Http.send(request)?.read_text()? == "PUT https://a.test/echo hi")
+  assert(http.send(request)?.read_text()? == "PUT https://a.test/echo hi")
 }
 
 test "post sends a value as JSON" {
@@ -52,13 +52,13 @@ test "post sends a value as JSON" {
     let numbers: Array[i32] = request.read_json()?
     http.json(numbers.reverse())
   })
-  let numbers: Array[i32] = Http.post("https://a.test/", [1, 2, 3])?.read_json()?
+  let numbers: Array[i32] = http.post("https://a.test/", [1, 2, 3])?.read_json()?
   assert(numbers == [3, 2, 1])
 }
 
 test "a status from 400 on is a failure with the whole answer" {
   with http.answered(service)
-  match Http.get("https://a.test/missing") {
+  match http.get("https://a.test/missing") {
     Err({ problem: Status(answer), url, .. }) => {
       assert(answer.status == 404 && url == "https://a.test/missing")
       assert(answer.read_text()? == "not here")
@@ -66,7 +66,7 @@ test "a status from 400 on is a failure with the whole answer" {
     other => panic("${other.debug()}")
   }
 
-  let missing = Http.get("https://a.test/missing")
+  let missing = http.get("https://a.test/missing")
   assert(missing.map_err(fn(error) error.status()) == Err(Some(404)))
 
   let text = "`https://a.test/missing` answered with status 404: not here"
@@ -75,18 +75,18 @@ test "a status from 400 on is a failure with the whole answer" {
 
 test "an answer without a body and one that points elsewhere are no failures" {
   with http.answered(service)
-  assert(Http.get("https://a.test/empty")?.status == 204)
+  assert(http.get("https://a.test/empty")?.status == 204)
   // No network is there to follow it to.
-  assert(Http.get("https://a.test/moved")?.header("location") == Some("/empty"))
+  assert(http.get("https://a.test/moved")?.header("location") == Some("/empty"))
 }
 
 test "a body that is no text and one that does not fit name the URL" {
   with http.answered(service)
-  let answer = Http.get("https://a.test/broken")?
+  let answer = http.get("https://a.test/broken")?
   let text = answer.read_text()
   assert(problem_of(text) == Some(NotText))
   assert(text.map_err(fn(error) error.url) == Err("https://a.test/broken"))
-  let number: Result[i32, HttpError] = Http.get("https://a.test/echo")?.read_json()
+  let number: Result[i32, HttpError] = http.get("https://a.test/echo")?.read_json()
   match problem_of(number) {
     Some(Unreadable(_)) => ()
     other => panic("${other.debug()}")
@@ -96,13 +96,13 @@ test "a body that is no text and one that does not fit name the URL" {
 test "a server that nobody reaches is a failure" {
   let down = HttpError { url: "", problem: NotConnected("it refused"), repeatable: false }
   with http.answered(fn(_) Fail.raise(down))
-  let failed = Http.get("https://a.test/")
+  let failed = http.get("https://a.test/")
   assert(
     failed.map_err(fn(error) "${error}") == Err("`https://a.test/` cannot be reached: it refused"),
   )
   // A request that got nowhere can be sent again, and so can one that changes nothing.
   assert(failed.map_err(fn(error) error.repeatable) == Err(true))
-  let changing = Http.post("https://a.test/", 1)
+  let changing = http.post("https://a.test/", 1)
   assert(changing.map_err(fn(error) error.repeatable) == Err(false))
 }
 
@@ -110,12 +110,12 @@ test "a request with an idempotency-key is repeatable" {
   let late = HttpError { url: "", problem: TimedOut, repeatable: false }
   with http.answered(fn(_) Fail.raise(late))
   let request = Request.new(Post, "https://a.test/").with_header("Idempotency-Key", "7")
-  assert(Http.send(request).map_err(fn(error) error.repeatable) == Err(true))
+  assert(http.send(request).map_err(fn(error) error.repeatable) == Err(true))
 }
 
 test "a failure of the other service is an answer with status 500" {
   with http.answered(fn(_) Fail.raise("the disk is full"))
-  assert(Http.get("https://a.test/").map_err(fn(error) error.status()) == Err(Some(500)))
+  assert(http.get("https://a.test/").map_err(fn(error) error.status()) == Err(Some(500)))
 }
 
 test "a method has its name, and is written as the network has it" {

@@ -6,7 +6,7 @@ This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit 
 
 ## The prelude: what needs no import
 What every module can use without importing it. It also has the effect `Console` and the
-functions `print` and `print_line` of `std/core/output`.
+functions `print` and `print_line` of `std/system/console`.
 
 ### Functions of `Array`
 
@@ -1950,6 +1950,18 @@ pub effect Async {
 ```
 
 ```ml
+/// Waits for between half of `duration` and all of it, by chance, so that many programs that wait
+/// for the same thing do not come back at the same moment. In `async.simulated` it is all of it.
+///
+/// Also known as `jitter`.
+fn sleep_about(duration: Duration) -> Unit does Async
+
+/// Stops the task here if it has been cancelled, and lets other tasks take a turn, as
+/// `async.check()` in a long calculation.
+///
+/// Also known as `yield`.
+fn check() -> Unit does Async
+
 /// Gives `change` of each item, in the order of the items, with at most `parallel` of them running at
 /// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
 /// `parallel` is zero.
@@ -2172,22 +2184,6 @@ fn simulated[T, E](
 ) -> T does E
 ```
 
-### Functions of `Async`
-
-```ml
-/// Stops the task here if it has been cancelled, and lets other tasks take a turn, as
-/// `Async.check()` in a long calculation.
-///
-/// Also known as `yield`.
-fn check() -> Unit does Async
-
-/// Waits for between half of `duration` and all of it, by chance, so that many programs that wait
-/// for the same thing do not come back at the same moment. In `async.simulated` it is all of it.
-///
-/// Also known as `jitter`.
-fn sleep_about(duration: Duration) -> Unit does Async
-```
-
 ### Functions of `Scope`
 
 ```ml
@@ -2304,8 +2300,8 @@ fn new(at_most: usize = 1) -> Lock does Async
 ///
 /// fn add(saving: Lock, note: String) -> Unit does Async, Fail[FileError], Files {
 ///   with saving.run
-///   let notes = Files.read_text("notes.txt")?
-///   Files.write_text("notes.txt", "${notes}${note}\n")?
+///   let notes = files.read_text("notes.txt")?
+///   files.write_text("notes.txt", "${notes}${note}\n")?
 /// }
 /// ```
 ///
@@ -2668,8 +2664,8 @@ import std/system/env (Env)
 import std/time (Duration)
 
 fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError] {
-  Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
-  Storage.download_link("letters/${name}", Duration.minutes(10))?
+  storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
+  storage.download_link("letters/${name}", Duration.minutes(10))?
 }
 
 fn main() {
@@ -2706,7 +2702,7 @@ Works only in native programs.
 ///
 /// ```ml
 /// import std/cloud/aws
-/// import std/cloud/storage (Storage)
+/// import std/cloud/storage
 ///
 /// fn main() {
 ///   with aws.machine_keys?
@@ -2716,7 +2712,7 @@ Works only in native programs.
 ///     "eu-north-1",
 ///     bucket_in_name: true,
 ///   )
-///   for photo in Storage.list("2026/")? { print_line(photo.key) }
+///   for photo in storage.list("2026/")? { print_line(photo.key) }
 /// }
 /// ```
 ///
@@ -2738,9 +2734,9 @@ fn in_s3[T, E](
 /// The program answers links itself, with `links.routes()`, and without `links` there are none.
 ///
 /// ```ml
-/// import std/cloud/storage (About, FolderLinks, Storage)
+/// import std/cloud/storage (About, FolderLinks)
 /// import std/crypto (Key)
-/// import std/net/http (HttpServer)
+/// import std/net/http
 /// import std/observe/log
 /// import std/time (duration)
 ///
@@ -2748,9 +2744,9 @@ fn in_s3[T, E](
 ///   with log.to_standard_error
 ///   let links = FolderLinks.new("http://localhost:8080/files", Key.new())
 ///   with storage.in_folder("photos", links: Some(links))
-///   Storage.put_file("tea.png", "tea.png", About.new("image/png"))?
-///   print_line(Storage.download_link("tea.png", duration"1h")?)
-///   HttpServer.serve("127.0.0.1:8080", links.routes())?
+///   storage.put_file("tea.png", "tea.png", About.new("image/png"))?
+///   print_line(storage.download_link("tea.png", duration"1h")?)
+///   http.serve("127.0.0.1:8080", links.routes())?
 /// }
 /// ```
 fn in_folder[T, E](
@@ -2764,12 +2760,12 @@ fn in_folder[T, E](
 /// them and lead nowhere: a test that goes on as if somebody used one writes the object itself.
 ///
 /// ```ml
-/// import std/cloud/storage (About, Storage)
+/// import std/cloud/storage (About)
 ///
 /// let text = {
 ///   with storage.in_memory
-///   Storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))?
-///   Storage.get("letters/7")?.read_text()?
+///   storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))?
+///   storage.get("letters/7")?.read_text()?
 /// }
 /// assert(text == "Dear Ada")
 /// ```
@@ -2781,12 +2777,12 @@ fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E
 /// before: what does a program do when its storage is away? Lists and links still work.
 ///
 /// ```ml
-/// import std/cloud/storage (About, Storage)
+/// import std/cloud/storage (About)
 ///
 /// let kept = {
 ///   with storage.in_memory
 ///   with storage.failing("letters/7", TimedOut("nobody answered"))
-///   Storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))
+///   storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))
 /// }
 /// assert(kept.is_err())
 /// ```
@@ -3065,7 +3061,7 @@ fn cancel(upload: PartUpload) -> Unit does Storage, Fail[StorageError]
 
 ```ml
 /// A storage of objects: files that many programs read and write, each under a key. Programs call
-/// `Storage.put`, `Storage.get`, and so on. Its operations are for a handler, and can change. While one waits, other tasks run.
+/// `storage.put`, `storage.get`, and so on. Its operations are for a handler, and can change. While one waits, other tasks run.
 ///
 /// Also known as `S3`, `Bucket`, `ObjectStore`, `BlobStorage`.
 pub effect Storage {
@@ -3141,7 +3137,7 @@ pub type ObjectInfo = {
   version: String,
   about: About,
   /// The SHA-256 of its bytes in hexadecimal digits, if the storage knows it. It does for an object that was
-  /// written at once by `Storage.put`.
+  /// written at once by `storage.put`.
   sha256: Option[String],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -3308,7 +3304,7 @@ fn only_reading[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, E {
 let written = {
   with storage.in_memory
   with only_reading
-  Storage.put("a", [], About.new("text/plain"))
+  storage.put("a", [], About.new("text/plain"))
 }
 assert(written == Err(NotAllowed("this program only reads")))
 ```
@@ -3410,7 +3406,7 @@ the line that connects. `traced` stands around the answer to each request, becau
 span around it.
 
 ```ml
-import std/cloud/storage (Storage)
+import std/cloud/storage
 import std/cloud/storage/observed
 import std/observe/log
 
@@ -3418,7 +3414,7 @@ fn main() {
   with log.to_standard_error
   with storage.in_folder("photos")
   with observed.logged
-  print_line("${Storage.find("tea.png")?.is_some()}")
+  print_line("${storage.find("tea.png")?.is_some()}")
 }
 ```
 
@@ -3629,125 +3625,6 @@ fn min[T: Ord](list: local List[T]) -> Option[T]
 
 /// The largest element, as `Iter` finds it. `Ord.max(one, other)` is the larger one of two lists.
 fn max[T: Ord](list: local List[T]) -> Option[T]
-```
-
-## `std/core/output`
-What a program writes and reads: its standard output, its standard error, and its standard
-input. Every module knows `Console`, `print`, and `print_line` without an import.
-
-```ml
-// The words of the input, each once: `words < letter.txt | wc -l`
-fn main() {
-  let mut words: Set[String] = Set.new()
-  for line in Console.input().lines() {
-    for word in line.split(" ") { words = words.insert(word) }
-  }
-  for word in words { print_line(word) }
-  Console.print_error("${words.len()} words")
-}
-```
-
-```ml
-/// The standard output, the standard error, and the standard input. In a test, `console.collected`
-/// of `std/system/console` has what was written.
-///
-/// Also known as `stdout`, `stderr`, `stdin`, `Terminal`.
-pub effect Console {
-  /// Writes text to the standard output, without a line end.
-  fn write(text: String) -> Unit
-
-  /// Writes bytes to the standard output, for another program that reads them.
-  fn write_bytes(bytes: Array[u8]) -> Unit
-
-  /// Writes text to the standard error at once: what is about the work of a program and not its
-  /// result, such as a log or a number that goes up in one place, as
-  /// `Console.write_error("\r40%")`.
-  fn write_error(text: String) -> Unit
-
-  /// The next line of the standard input, without its line end. `None` at the end of the input.
-  /// also: readline, input, prompt
-  fn read_line() -> Option[String]
-
-  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended.
-  /// At the end, the array is empty.
-  fn read_bytes(count: usize) -> Array[u8]
-
-  /// The next line, which nobody sees while it is typed.
-  /// also: getpass, read_password
-  fn read_secret() -> Option[String]
-
-  /// The terminal that a person sits at, or `None` if this part leads to a file or another program.
-  /// also: isatty, is_terminal
-  fn terminal(part: ConsolePart) -> Option[Terminal]
-}
-
-/// A part of `Console`.
-pub type ConsolePart = Input | Output | Errors deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What is known about a terminal.
-pub type Terminal = {
-  /// How many characters fit into a line.
-  columns: usize,
-
-  /// Whether it shows colors, and nobody asked for none with the variable `NO_COLOR`.
-  has_colors: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How a text looks in a terminal.
-///
-/// Also known as `Color`, `ansi`, `chalk`.
-pub type TextStyle = Bold | Dim | Red | Green | Yellow | Blue | Magenta | Cyan deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Writes the text of a value for people, its `Display`, to the standard output.
-fn print[T: Display](value: local T) -> Unit does Console
-
-/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with
-/// only `Debug`, such as an array, write `print_line(items.debug())`.
-///
-/// Also known as `println`, `printf`, `puts`, `writeln`.
-fn print_line[T: Display](value: local T) -> Unit does Console
-
-/// Writes a line to the standard error, in one piece, so that lines of several tasks do not mix.
-///
-/// Also known as `eprintln`, `warn`.
-fn print_error[T: Display](value: local T) -> Unit does Console
-
-/// The rest of the standard input as text. Bytes that are no UTF-8 become `U+FFFD`.
-///
-/// Also known as `read_to_end`, `read_to_string`.
-fn read_all() -> String does Console
-
-/// The bytes of the standard input, one part after the other: `Console.input().lines()`.
-///
-/// Also known as `stdin`.
-fn input[E]() -> Stream[Array[u8], (Console, E)]
-
-/// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.
-///
-/// Also known as `stdout`.
-fn output[E]() -> Writer[(Console, E)]
-
-/// `text` with the signs that make a terminal show it in a style, and only `text` if the output
-/// leads elsewhere or shows no colors: `print_line("${Console.styled("wrong", Red)}: ${why}")`
-///
-/// Also known as `colored`, `color`, `paint`.
-fn styled(text: String, style: TextStyle, part: ConsolePart = Output) -> String does Console
-
-/// Asks a person, and gives the answer. The question goes to the standard error, so that the output
-/// has only the result. `None` if the input has ended.
-///
-/// Also known as `prompt`, `confirm`, `question`.
-fn ask(question: String) -> Option[String] does Console
-
-/// `ask` for a password, which nobody sees while it is typed.
-///
-/// Also known as `getpass`, `prompt_password`.
-fn ask_secret(question: String) -> Option[String] does Console
 ```
 
 ## `std/core/queue`
@@ -4123,7 +4000,7 @@ fn main() {
 ///
 /// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
 ///   Stream.new(
-///     fn() Files.open(path, Read)?,
+///     fn() files.open(path, Read)?,
 ///     fn(file) file.read_line()?,
 ///     fn(file) file.close(),
 ///   )
@@ -4322,8 +4199,8 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 
 ### More
 
-- `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
-- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. What packs the bytes on their way, such as `zip.create` and `compress.writer`, can only do what `out` does. If it has to read a file or a table as well, give it a writer of your own, which leaves room for that: ```ml import std/core/stream (Writer) import std/encoding/compress import std/net/http (HttpStream, Request, Response) import std/system/files (FileError, Files) fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] { with out = http.stream_answer("application/gzip") with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes))) for part in Files.parts("server.log")? { packed.write(part)? } } ``` Also known as `Sink`, `OutputStream`.
+- `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
+- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. What packs the bytes on their way, such as `zip.create` and `compress.writer`, can only do what `out` does. If it has to read a file or a table as well, give it a writer of your own, which leaves room for that: ```ml import std/core/stream (Writer) import std/encoding/compress import std/net/http (HttpStream, Request, Response) import std/system/files (FileError, Files) fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] { with out = http.stream_answer("application/gzip") with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes))) for part in files.parts("server.log")? { packed.write(part)? } } ``` Also known as `Sink`, `OutputStream`.
 
 ## `std/crypto`
 Cryptography where nothing is left to choose: hiding bytes with a key, digests, and comparing
@@ -4417,7 +4294,7 @@ fn open(
 ///
 /// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
 ///   with file = files.write("orders.sealed")?
-///   for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
+///   for part in key.seal_stream(files.parts("orders.db"))? { file.write(part)? }
 /// }
 /// ```
 fn seal_stream[E](
@@ -4481,7 +4358,7 @@ pub type KeyError =
 fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8]
 
 /// The digest of bytes that come in parts, such as those of a large file, of which only one part is
-/// in memory: `crypto.digest_stream(Sha256, Files.parts(path))?`.
+/// in memory: `crypto.digest_stream(Sha256, files.parts(path))?`.
 fn digest_stream[E](hash: Hash, bytes: Stream[Array[u8], E]) -> Array[u8] does E
 
 /// The HMAC of `bytes` with the secret `key`, which can have any length: a digest that only who has
@@ -4923,124 +4800,29 @@ import std/database/sqlite
 type Note = { id: i64, text: String } deriving (Eq, Debug, FromRow)
 
 fn keep(text: String) -> Note does Database, Fail[DatabaseError] {
-  Database.query_one(sql"insert into notes (text) values (${text}) returning id, text")?
+  database.query_one(sql"insert into notes (text) values (${text}) returning id, text")?
 }
 
 test "a note gets a number" {
   with sqlite.in_memory
   let sql = "create table notes (id integer primary key, text text not null) strict"
-  Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
+  database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
   assert(keep("'; drop table notes; --")? == Note { id: 1, text: "'; drop table notes; --" })
-  assert(Database.query_one(sql"select count(*) from notes") == Ok(1))
+  assert(database.query_one(sql"select count(*) from notes") == Ok(1))
 }
 ```
 
 | To | Write |
 |---|---|
-| Read rows, one row, or perhaps one | `Database.query`, `Database.query_one`, `Database.query_optional` |
-| Read more rows than fit into memory | `Database.query_stream` |
-| Change something, and hear how much | `Database.execute`, `Database.execute_count` |
-| Add many rows | `Database.insert_all`, or `Query.rows` with `on conflict` |
+| Read rows, one row, or perhaps one | `database.query`, `database.query_one`, `database.query_optional` |
+| Read more rows than fit into memory | `database.query_stream` |
+| Change something, and hear how much | `database.execute`, `database.execute_count` |
+| Add many rows | `database.insert_all`, or `Query.rows` with `on conflict` |
 | Put a query together | `Query.join`, `Query.list`, `Query.identifier` |
 | Keep several changes or none | `database.transaction` |
 | See what is slow, and why | `observed.logged` of `std/database/observed` |
 
 `Database` works only in native programs.
-
-### Functions of `Database`
-
-```ml
-/// Runs a query and reads each row, as `FromRow` says. All rows are in memory: more than 256 MiB of them
-/// fail with `TooLarge`, so a table that grows needs a `limit`.
-///
-/// Also known as `all`, `fetch_all`, `query_all`, `select`, `find_many`.
-fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row, as `select count(*) ..` or `insert .. returning id`. Fails with
-/// `NoRow` or `ManyRows` if it is not.
-///
-/// Also known as `fetch_one`, `one`, `get_one`, `single`, `value`, `scalar`.
-fn query_one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
-
-/// Runs a query whose answer is one row or none. Fails with `ManyRows` if there are more.
-///
-/// Also known as `fetch_optional`, `maybe`, `first`, `query_row`, `find_unique`.
-fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError]
-
-/// The rows of a query one after the other, for any number of them: about 1 MiB is in memory at a time.
-/// They are all as they were when the first one was read.
-///
-/// ```ml
-/// import std/database (Database, DatabaseError, sql)
-///
-/// type Sale = { item: String, cents: i64 } deriving (FromRow)
-///
-/// fn total() -> i64 does Database, Fail[DatabaseError] {
-///   let mut cents = 0
-///   for sale: Sale in Database.query_stream(sql"select item, cents from sales order by id")? {
-///     cents += sale.cents
-///   }
-///   cents
-/// }
-/// ```
-///
-/// The stream has a connection from its first row to its end, also while the loop does something slow.
-/// Other statements in the loop take another connection. Inside of a transaction, they share that of the
-/// transaction. SQLite then shows changes that the loop itself makes to rows that were not read yet, and
-/// Postgres does not. Outside of a transaction, a stream only reads: a statement that changes something fails.
-///
-/// Also known as `fetch`, `cursor`, `iterate`, `stream`.
-fn query_stream[T: FromRow, E](query: Query) -> Stream[T, (Database, Fail[DatabaseError], E)]
-
-/// Runs a statement whose answer does not matter, such as `insert` or `create table`.
-///
-/// Also known as `run`, `exec`.
-fn execute(query: Query) -> Unit does Database, Fail[DatabaseError]
-
-/// Runs a statement and gives how many rows it changed, as in
-/// `Database.execute_count(sql"delete from orders where id = ${id}")? == 1`.
-///
-/// Also known as `affected_rows`, `rows_affected`, `row_count`.
-fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError]
-
-/// Adds rows to a table, all or none, as fast as the database can: any number, in Postgres with `copy`.
-/// Without rows, it does nothing. A value or a rule that does not fit names the row, as in `in row 2 of
-/// 10000`. For rows that can be there already, `Query.rows` stands in an `insert .. on conflict`.
-///
-/// ```ml
-/// import std/database (Database, DatabaseError)
-///
-/// type Sale = { item: String, cents: i64 } deriving (ToRow)
-///
-/// fn keep(sales: Array[Sale]) -> Unit does Database, Fail[DatabaseError] {
-///   Database.insert_all("sales", sales)?
-/// }
-/// ```
-///
-/// Also known as `bulk_insert`, `copy`, `create_many`, `insert_many`.
-fn insert_all[T: ToRow](
-  table: String,
-  rows: Array[T],
-) -> Unit does Database, Fail[DatabaseError]
-
-/// Applies the migrations that the database does not have yet, one after the other. Each is a transaction
-/// of its own, so one that fails leaves nothing behind, and those before it stay. Programs that start at
-/// the same time share the work. The table `asterion_migrations` remembers what was applied.
-///
-/// Fails with `BadMigration` if a statement fails, or if one that was applied has changed since. The
-/// database may have more migrations than the list, after all of it, so the version before this one can
-/// be started again: let a migration only add, and remove what nobody uses in a later one. Two programs with
-/// migrations of their own need a database each, or in Postgres a schema each, with
-/// `?options=-c%20search_path%3Dbooks` in the address.
-///
-/// `within` is the time for each of them, and for waiting for another program that migrates. A migration
-/// that waits for a table lets the others go first and tries again until then, because everybody else
-/// waits behind it.
-fn migrate(
-  migrations: Array[Migration],
-  within: Duration = duration"1h",
-) -> Unit does Database, Fail[DatabaseError]
-```
 
 ### Functions of `ColumnCell`
 
@@ -5111,7 +4893,7 @@ fn identifier(name: local String) -> Query
 /// The columns and the values for `insert`, as in
 /// `sql"insert into events ${Query.rows(events)} on conflict do nothing"`. Without items, the statement
 /// adds nothing. One statement takes up to 65,535 values, and in SQLite 32,766;
-/// `Database.insert_all` adds any number of rows, but only as they are.
+/// `database.insert_all` adds any number of rows, but only as they are.
 fn rows[T: ToRow](items: Array[T]) -> Query
 
 /// The text of a query for logs, with `$1` for its first value.
@@ -5153,7 +4935,7 @@ fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[DatabaseEr
 
 ```ml
 /// A database. `postgres.database` and `sqlite.database` give one to the code in their block, and
-/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `Database.query`
+/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `database.query`
 /// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
 pub effect Database {
   /// Runs a statement inside a transaction, or on its own.
@@ -5216,7 +4998,7 @@ pub type Isolation =
 /// `deriving (FromColumn(check))` for an opaque type around another.
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError, sql)
+/// import std/database (DatabaseError, sql)
 /// import std/database/driver
 ///
 /// type Size = | Small | Large deriving (Eq, Debug, ToSql, FromColumn)
@@ -5229,7 +5011,7 @@ pub type Isolation =
 ///
 /// let answer = driver.rows(["size", "email"], [[Text("Large"), Text("ada@example.com")]])
 /// let found: Result[(Size, Email), DatabaseError] = driver.answered(fn(_) answer) {
-///   Database.query_one(sql"select size, email from cups")?
+///   database.query_one(sql"select size, email from cups")?
 /// }
 /// assert(found == Ok((Large, Email("ada@example.com"))))
 /// ```
@@ -5364,9 +5146,9 @@ pub trait ToSql {
 /// type Shop = { id: i64, name: String, city: Option[String] } deriving (FromRow)
 ///
 /// fn report() -> String does Database, Fail[DatabaseError] {
-///   let count: i64 = Database.query_one(sql"select count(*) from shops")?
-///   let cities: Array[(String, i64)] = Database.query(sql"select city, count(*) from shops where city is not null group by city order by city")?
-///   let newest: Option[Shop] = Database.query_optional(sql"select id, name, city from shops order by id desc limit 1")?
+///   let count: i64 = database.query_one(sql"select count(*) from shops")?
+///   let cities: Array[(String, i64)] = database.query(sql"select city, count(*) from shops where city is not null group by city order by city")?
+///   let newest: Option[Shop] = database.query_optional(sql"select id, name, city from shops order by id desc limit 1")?
 ///   "${count} shops in ${cities.len()} cities, the last one is ${newest.map(fn(shop) shop.name).unwrap_or("none")}"
 /// }
 /// ```
@@ -5380,6 +5162,101 @@ pub trait FromRow {
 ```
 
 ```ml
+/// Runs a query and reads each row, as `FromRow` says. All rows are in memory: more than 256 MiB of them
+/// fail with `TooLarge`, so a table that grows needs a `limit`.
+///
+/// Also known as `all`, `fetch_all`, `query_all`, `select`, `find_many`.
+fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row, as `select count(*) ..` or `insert .. returning id`. Fails with
+/// `NoRow` or `ManyRows` if it is not.
+///
+/// Also known as `fetch_one`, `one`, `get_one`, `single`, `value`, `scalar`.
+fn query_one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError]
+
+/// Runs a query whose answer is one row or none. Fails with `ManyRows` if there are more.
+///
+/// Also known as `fetch_optional`, `maybe`, `first`, `query_row`, `find_unique`.
+fn query_optional[T: FromRow](
+  query: Query,
+) -> Option[T] does Database, Fail[DatabaseError]
+
+/// The rows of a query one after the other, for any number of them: about 1 MiB is in memory at a time.
+/// They are all as they were when the first one was read.
+///
+/// ```ml
+/// import std/database (Database, DatabaseError, sql)
+///
+/// type Sale = { item: String, cents: i64 } deriving (FromRow)
+///
+/// fn total() -> i64 does Database, Fail[DatabaseError] {
+///   let mut cents = 0
+///   for sale: Sale in database.query_stream(sql"select item, cents from sales order by id")? {
+///     cents += sale.cents
+///   }
+///   cents
+/// }
+/// ```
+///
+/// The stream has a connection from its first row to its end, also while the loop does something slow.
+/// Other statements in the loop take another connection. Inside of a transaction, they share that of the
+/// transaction. SQLite then shows changes that the loop itself makes to rows that were not read yet, and
+/// Postgres does not. Outside of a transaction, a stream only reads: a statement that changes something fails.
+///
+/// Also known as `fetch`, `cursor`, `iterate`, `stream`.
+fn query_stream[T: FromRow, E](
+  query: Query,
+) -> Stream[T, (Database, Fail[DatabaseError], E)]
+
+/// Runs a statement whose answer does not matter, such as `insert` or `create table`.
+///
+/// Also known as `run`, `exec`.
+fn execute(query: Query) -> Unit does Database, Fail[DatabaseError]
+
+/// Runs a statement and gives how many rows it changed, as in
+/// `database.execute_count(sql"delete from orders where id = ${id}")? == 1`.
+///
+/// Also known as `affected_rows`, `rows_affected`, `row_count`.
+fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError]
+
+/// Adds rows to a table, all or none, as fast as the database can: any number, in Postgres with `copy`.
+/// Without rows, it does nothing. A value or a rule that does not fit names the row, as in `in row 2 of
+/// 10000`. For rows that can be there already, `Query.rows` stands in an `insert .. on conflict`.
+///
+/// ```ml
+/// import std/database (Database, DatabaseError)
+///
+/// type Sale = { item: String, cents: i64 } deriving (ToRow)
+///
+/// fn keep(sales: Array[Sale]) -> Unit does Database, Fail[DatabaseError] {
+///   database.insert_all("sales", sales)?
+/// }
+/// ```
+///
+/// Also known as `bulk_insert`, `copy`, `create_many`, `insert_many`.
+fn insert_all[T: ToRow](
+  table: String,
+  rows: Array[T],
+) -> Unit does Database, Fail[DatabaseError]
+
+/// Applies the migrations that the database does not have yet, one after the other. Each is a transaction
+/// of its own, so one that fails leaves nothing behind, and those before it stay. Programs that start at
+/// the same time share the work. The table `asterion_migrations` remembers what was applied.
+///
+/// Fails with `BadMigration` if a statement fails, or if one that was applied has changed since. The
+/// database may have more migrations than the list, after all of it, so the version before this one can
+/// be started again: let a migration only add, and remove what nobody uses in a later one. Two programs with
+/// migrations of their own need a database each, or in Postgres a schema each, with
+/// `?options=-c%20search_path%3Dbooks` in the address.
+///
+/// `within` is the time for each of them, and for waiting for another program that migrates. A migration
+/// that waits for a table lets the others go first and tries again until then, because everybody else
+/// waits behind it.
+fn migrate(
+  migrations: Array[Migration],
+  within: Duration = duration"1h",
+) -> Unit does Database, Fail[DatabaseError]
+
 /// Makes a query, as in `sql"select name from users where id = ${id}"`. A value goes to the database apart
 /// from the text, whatever is in it, so it can never become a part of the statement. A `Query` in a `${}`
 /// becomes a piece of the new one, with its own values.
@@ -5393,8 +5270,8 @@ fn sql(text: Array[String], parts: Array[SqlPart] from ToSql) -> Query
 ///
 /// fn move(from: i64, to: i64, cents: i64) -> Unit does Database, Fail[DatabaseError] {
 ///   database.transaction {
-///     Database.execute(sql"update accounts set cents = cents - ${cents} where id = ${from}")?
-///     Database.execute(sql"update accounts set cents = cents + ${cents} where id = ${to}")?
+///     database.execute(sql"update accounts set cents = cents - ${cents} where id = ${from}")?
+///     database.execute(sql"update accounts set cents = cents + ${cents} where id = ${to}")?
 ///   }?
 /// }
 /// ```
@@ -5426,7 +5303,7 @@ import std/database (Database, DatabaseError, sql)
 import std/database/driver
 
 fn stock(item: String) -> i64 does Database, Fail[DatabaseError] {
-  Database.query_one(sql"select available from stock where item = ${item}")?
+  database.query_one(sql"select available from stock where item = ${item}")?
 }
 
 let found = driver.answered(fn(query) {
@@ -5556,7 +5433,7 @@ fn changed(count: usize) -> Rows
 fn rows(columns: Array[String], rows: Array[Array[ColumnValue]]) -> Rows
 
 /// Runs `body` with a database that is only a function from a statement to its answer, for a test that
-/// needs no real one. Transactions and migrations do nothing, and `Database.insert_all` comes as an
+/// needs no real one. Transactions and migrations do nothing, and `database.insert_all` comes as an
 /// `insert` with `Query.rows`. `sqlite.in_memory` and `postgres.in_test` run the SQL, so they find
 /// mistakes in it.
 fn answered[T, E](
@@ -5603,7 +5480,7 @@ What a program asks of its database, seen in the log, in numbers, and in traces.
 because its spans are parts of the span around it.
 
 ```ml
-import std/database (Database, sql)
+import std/database (sql)
 import std/database/observed
 import std/database/postgres
 import std/observe/log
@@ -5614,7 +5491,7 @@ fn main() {
   with log.to_standard_error
   with postgres.database(Env.variable("DATABASE_URL")?)?
   with observed.logged(longest: duration"200ms")
-  let count: i64 = Database.query_one(sql"select count(*) from orders")?
+  let count: i64 = database.query_one(sql"select count(*) from orders")?
   print_line("${count}")
 }
 ```
@@ -5653,7 +5530,7 @@ Works only in native programs.
 /// connection for itself and others wait for the rows that it changed. No value is in the log.
 ///
 /// ```ml
-/// import std/database (Database, sql)
+/// import std/database (sql)
 /// import std/database/observed
 /// import std/database/postgres
 /// import std/observe/log
@@ -5664,7 +5541,7 @@ Works only in native programs.
 ///   with log.to_standard_error
 ///   with postgres.database(Env.variable("DATABASE_URL")?)?
 ///   with observed.logged(longest: duration"200ms")
-///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
+///   let count: i64 = database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count}")
 /// }
 /// ```
@@ -5698,7 +5575,7 @@ fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database, Trace, E
 Postgres: how a program connects to it. Everything else is in `std/database`.
 
 ```ml
-import std/database (Database, sql)
+import std/database (sql)
 import std/database/postgres
 import std/observe/log
 import std/system/env (Env)
@@ -5706,7 +5583,7 @@ import std/system/env (Env)
 fn main() {
   with log.to_standard_error
   with postgres.database(Env.variable("DATABASE_URL")?, connections: 20)?
-  let count: i64 = Database.query_one(sql"select count(*) from orders")?
+  let count: i64 = database.query_one(sql"select count(*) from orders")?
   print_line("${count} orders")
 }
 ```
@@ -5717,7 +5594,7 @@ Works only in native programs.
 - `Notifications`, an opaque type. For a handler of `Postgres`: a connection that hears what others send to a channel.
 
 ```ml
-/// The client of Postgres, which only the native target has. `database`, `Postgres.listen`, and
+/// The client of Postgres, which only the native target has. `database`, `postgres.listen`, and
 /// `in_test` perform its operations. Its operations are for a handler, and can change.
 pub effect Postgres {
   /// Opens a first connection, so that a wrong address or password is a failure at once.
@@ -5827,7 +5704,7 @@ fn database[T, E](
 ///
 /// /// Does the jobs in a table, and waits for more.
 /// fn work(url: String) -> Unit does Postgres, Database, Fail[DatabaseError] {
-///   for _ in Postgres.listen(url, "jobs")? {
+///   for _ in postgres.listen(url, "jobs")? {
 ///     while next_job()? {}
 ///   }
 /// }
@@ -5835,7 +5712,7 @@ fn database[T, E](
 /// /// Does one job, if there is one. Other workers take others meanwhile.
 /// fn next_job() -> Bool does Database, Fail[DatabaseError] {
 ///   let next = sql"select id from jobs order by id for update skip locked limit 1"
-///   Database.execute_count(sql"delete from jobs where id = (${next})")? == 1
+///   database.execute_count(sql"delete from jobs where id = (${next})")? == 1
 /// }
 /// ```
 ///
@@ -5859,13 +5736,13 @@ fn listen[E](
 /// stopped, a later one removes its database.
 ///
 /// ```ml
-/// import std/database (Database, Migration, sql)
+/// import std/database (Migration, sql)
 /// import std/database/postgres
 ///
 /// test "two orders cannot take the last cup" {
 ///   let stock = "create table stock (item text primary key, cups int check (cups >= 0))"
 ///   with postgres.in_test([Migration { name: "1-stock", sql: stock, runs: InTransaction }])
-///   Database.execute(sql"insert into stock values ('cup', 1)")?
+///   database.execute(sql"insert into stock values ('cup', 1)")?
 ///   // ... `async.map` with two orders at the same time
 /// }
 /// ```
@@ -5887,9 +5764,9 @@ import std/database/redis (Redis, RedisError)
 type Visitor = { name: String, visits: i64 } deriving (Debug, Codec)
 
 fn welcome(session: String, name: String) -> Option[Visitor] does Redis, Fail[RedisError] {
-  let visits = Redis.increment("visits:${name}")?
-  Redis.set(session, Visitor { name, visits }, expires: After(Duration.minutes(30)))?
-  Redis.get(session)?
+  let visits = redis.increment("visits:${name}")?
+  redis.set(session, Visitor { name, visits }, expires: After(Duration.minutes(30)))?
+  redis.get(session)?
 }
 
 fn main() {
@@ -5969,13 +5846,13 @@ fn client[T, E](
 ///
 /// ```ml
 /// import std/async
-/// import std/database/redis (Redis)
+/// import std/database/redis
 ///
 /// test "each visit counts" {
 ///   with async.simulated
 ///   with redis.in_memory
-///   let _ = Redis.increment("visits:Ada")?
-///   assert(Redis.increment("visits:Ada")? == 2)
+///   let _ = redis.increment("visits:Ada")?
+///   assert(redis.increment("visits:Ada")? == 2)
 /// }
 /// ```
 ///
@@ -5983,7 +5860,7 @@ fn client[T, E](
 fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
 
 /// Runs `body` with a database of its own on a real server, which is empty at the beginning and emptied afterwards. Only a
-/// test can call it. It is for what `redis.in_memory` cannot do, such as `Redis.script`. `body` also has the real
+/// test can call it. It is for what `redis.in_memory` cannot do, such as `redis.script`. `body` also has the real
 /// `Async` and `Clock`, so values end by the clock of the server.
 ///
 /// The variable `TEST_REDIS_URL` has the address of the server. Without it the test fails, and says how to start one.
@@ -5992,13 +5869,13 @@ fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
 /// that listens needs a name for them that no other one uses.
 ///
 /// ```ml
-/// import std/database/redis (Redis)
+/// import std/database/redis
 ///
 /// test "a name is taken once" {
 ///   with redis.in_test
 ///   let script = "return redis.call('set', KEYS[1], ARGV[1], 'nx') and 1 or 0"
-///   let first: i64 = Redis.script(script, ["name:tea"], ["Ada"])?
-///   let second: i64 = Redis.script(script, ["name:tea"], ["Grace"])?
+///   let first: i64 = redis.script(script, ["name:tea"], ["Ada"])?
+///   let second: i64 = redis.script(script, ["name:tea"], ["Grace"])?
 ///   assert(first == 1 && second == 0)
 /// }
 /// ```
@@ -6054,7 +5931,7 @@ fn increment(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
 /// import std/database/redis (Redis)
 ///
 /// fn greeting(name: String) -> String does Redis {
-///   Redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
+///   redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
 /// }
 /// ```
 ///
@@ -6154,7 +6031,7 @@ fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[Redis
 /// import std/database/redis (Redis, RedisError)
 ///
 /// fn news() -> Unit does Redis, Async, Console, Fail[RedisError] {
-///   for heard in Redis.listen([Named("news")])? {
+///   for heard in redis.listen([Named("news")])? {
 ///     match heard {
 ///       Listening => print_line("listening")
 ///       Message { content, .. } => {
@@ -6199,7 +6076,7 @@ pub type Reply =
   deriving (Eq, Debug)
 // Traits: Eq, Debug, FromReply
 
-/// Types that a reply can be read as, as in `let size: usize = Redis.ask(cmd"strlen ${key}")?`.
+/// Types that a reply can be read as, as in `let size: usize = redis.ask(cmd"strlen ${key}")?`.
 pub trait FromReply {
   /// Reads a reply that is no refusal.
   fn from_reply(reply: Reply) -> Self does Fail[RedisError]
@@ -6210,7 +6087,7 @@ pub trait FromReply {
 ```
 
 ```ml
-/// Sends a command and reads its reply, as in `let count: i64 = Redis.ask(cmd"strlen ${key}")?`. For a
+/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")?`. For a
 /// command that lets the server wait, such as `blpop`, `wait` says for how long, and it gets a
 /// connection beside the others. A command that changes the connection, such as `select`, is a
 /// `BadValue`.
@@ -6229,7 +6106,7 @@ fn ask_all(commands: Array[RedisCommand]) -> Array[Reply] does Redis, Fail[Redis
 /// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
 /// command, or the server cannot do any now, none runs. One that is refused for what is stored, such as
 /// `incr` of a text, is left out, the others are done, and this fails with `Partly`: Redis takes
-/// nothing back. What depends on a value that is there needs `Redis.script`.
+/// nothing back. What depends on a value that is there needs `redis.script`.
 ///
 /// Also known as `multi`, `exec`, `atomic`.
 fn transaction(
@@ -6245,7 +6122,7 @@ fn transaction(
 /// /// Takes one from the stock if there is one.
 /// fn take_one(item: String) -> Bool does Redis, Fail[RedisError] {
 ///   let text = "if tonumber(redis.call('get', KEYS[1]) or 0) < 1 then return 0 end; redis.call('decr', KEYS[1]); return 1"
-///   Redis.script(text, ["stock:${item}"], [])?
+///   redis.script(text, ["stock:${item}"], [])?
 /// }
 /// ```
 ///
@@ -6267,10 +6144,10 @@ fn cmd(text: Array[String], values: Array[Array[Array[u8]]] from ToParts) -> Red
 ```ml
 /// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
 /// than `longest`, with how long it ran and how long it waited for a connection. It also shows
-/// what `Redis.cached` says to nobody, such as that Redis is away.
+/// what `redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
-/// import std/database/redis (Redis)
+/// import std/database/redis
 /// import std/system/env (Env)
 /// import std/observe/log
 ///
@@ -6278,7 +6155,7 @@ fn cmd(text: Array[String], values: Array[Array[Array[u8]]] from ToParts) -> Red
 ///   with log.to_standard_error
 ///   with redis.client(Env.variable("REDIS_URL")?)?
 ///   with redis.logged
-///   Redis.set("greeting", "Good evening")?
+///   redis.set("greeting", "Good evening")?
 /// }
 /// ```
 fn logged[T, E](
@@ -6308,7 +6185,7 @@ fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace, E
 - `Subscription`, an opaque type. For a handler of `Redis`: somebody who listens. `Redis.unsubscribe` ends it.
 
 ```ml
-/// A server of Redis or Valkey: call `Redis.get(key)` and the others, also those of the modules below this one.
+/// A server of Redis or Valkey: call `redis.get(key)` and the others, also those of the modules below this one.
 /// `redis.client` and `redis.in_memory` handle it. Its operations are for a handler, and can change. While one
 /// waits, other tasks run.
 pub effect Redis {
@@ -6337,7 +6214,7 @@ fn text(command: local RedisCommand) -> String
 
 ## `std/database/redis/hashes`
 Hashes of Redis: fields with a name and a value under one key, which can be read and changed one by
-one. The key ends as a whole, with `Redis.expire`.
+one. The key ends as a whole, with `redis.expire`.
 
 ```ml
 import std/database/redis (Redis, RedisError)
@@ -6749,14 +6626,14 @@ SQLite: a database that is one file, or only in memory, in the process of the pr
 is in `std/database`.
 
 ```ml
-import std/database (Database, Migration, sql)
+import std/database (Migration, sql)
 import std/database/sqlite
 
 fn main() {
   with sqlite.database("notes.db")?
   let sql = "create table notes (id integer primary key, text text not null) strict"
-  Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
-  let count: i64 = Database.query_one(sql"select count(*) from notes")?
+  database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
+  let count: i64 = database.query_one(sql"select count(*) from notes")?
   print_line("${count} notes")
 }
 ```
@@ -7362,11 +7239,11 @@ fn writer[T, E](
 ///
 /// ```ml
 /// import std/encoding/compress
-/// import std/system/files (Files)
+/// import std/system/files
 ///
 /// fn main() {
 ///   let mut size: usize = 0
-///   for part in compress.unpack_stream(Gzip, Files.parts("log.gz"))? { size += part.len() }
+///   for part in compress.unpack_stream(Gzip, files.parts("log.gz"))? { size += part.len() }
 ///   print_line("${size}")
 /// }
 /// ```
@@ -7427,13 +7304,13 @@ fn decode[T: Decode](
 ///
 /// ```ml
 /// import std/encoding/csv
-/// import std/system/files (Files)
+/// import std/system/files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit: Visit in csv.decode_stream(Files.parts("visits.csv"))? {
+///   for visit: Visit in csv.decode_stream(files.parts("visits.csv"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
@@ -7528,7 +7405,7 @@ fn parse(
 ) -> Array[CsvRow] does Fail[DecodeError]
 
 /// The rows of a text that comes in parts and need not fit into the memory, such as that of
-/// `Files.parts`. A row of more than `most_bytes` is a mistake.
+/// `files.parts`. A row of more than `most_bytes` is a mistake.
 ///
 /// Also known as `iter`, `reader`.
 fn parse_stream[E](
@@ -7651,13 +7528,13 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 ///
 /// ```ml
 /// import std/encoding/json
-/// import std/system/files (Files)
+/// import std/system/files
 ///
 /// type Visit = { page: String, seconds: i32 } deriving (Codec)
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? {
+///   for visit: Visit in json.decode_stream(files.parts("visits.jsonl"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
@@ -8455,6 +8332,9 @@ fn serve[E](
   ends_within: Duration = duration"10s",
 ) -> Unit does Grpc, Async, Log, Fail[Status], E
 
+/// The value of the first header of the caller with this name, without regard to case.
+fn header(name: local String) -> Option[String] does GrpcCaller
+
 /// Runs the code of a service in a test, as if a caller said these headers. Their names arrive in small letters, as from
 /// a real one.
 fn called_with[T, E](
@@ -8711,13 +8591,6 @@ fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E
 ) -> Array[Service[F]]
 ```
 
-### Functions of `GrpcCaller`
-
-```ml
-/// The value of the first header of the caller with this name, without regard to case.
-fn header(name: local String) -> Option[String] does GrpcCaller
-```
-
 ### Functions of `Code`
 
 ```ml
@@ -8737,7 +8610,7 @@ fn new(code: Code, message: String) -> Status
 /// import std/net/grpc (Status)
 ///
 /// fn count() -> i64 does Database, Fail[Status] {
-///   Database.query_one(sql"select count(*) from parcels").map_err(Status.from_failure)?
+///   database.query_one(sql"select count(*) from parcels").map_err(Status.from_failure)?
 /// }
 /// ```
 ///
@@ -9086,7 +8959,7 @@ fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E
 HTTP: services that answer requests, and requests to other services.
 
 ```ml
-import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, Route)
 import std/observe/log
 
 type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
@@ -9101,7 +8974,7 @@ fn routes[E]() -> Array[Route[E]] { [Route.get("/notes/:id", find)] }
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", routes())?
+  http.serve("127.0.0.1:8080", routes())?
 }
 
 test "a note is found" {
@@ -9114,10 +8987,10 @@ test "a note is found" {
 `Http` asks one address, and a `Client` asks a service again and again:
 
 ```ml
-import std/net/http (Client, Http)
+import std/net/http (Client)
 
 fn main() {
-  print_line(Http.get("https://example.com")?.read_text()?)
+  print_line(http.get("https://example.com")?.read_text()?)
   let shop = Client.new("https://shop.example.com/api").with_header("accept", "application/json")
   print_line(shop.get("/books")?.read_text()?)
 }
@@ -9404,7 +9277,7 @@ pub type ClientCertificates =
 // Traits: Eq, Debug
 
 /// Servers that answer requests. Its operations are for a handler, and can change:
-/// call `HttpServer.serve`.
+/// call `http.serve`.
 pub effect HttpServer {
   /// Starts to take requests at `address`. Port 0 lets the system choose.
   fn listen_at(address: String, settings: HttpSettings) -> HttpOpen does Fail[HttpError]
@@ -9436,7 +9309,7 @@ pub effect HttpServer {
 ///
 /// fn routes() -> Array[Route[Database]] {
 ///   http.health(fn() {
-///     let _ = Database.execute(sql"select 1")?
+///     let _ = database.execute(sql"select 1")?
 ///   }).concat([Route.get("/", fn(_) http.text("hello"))])
 /// }
 /// ```
@@ -9465,19 +9338,50 @@ fn answer[E](
   request: Request,
 ) -> Response does Fail[HttpError], E
 
+/// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with the route for it, in a task of its
+/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The log
+/// says why, and the server goes on. Panics if two routes answer the same requests.
+///
+/// What it has to say are entries of `Log`: that it `listens`, each failure of a route, and what is wrong with
+/// connections. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up nobody.
+///
+/// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
+/// `Head` is answered by the route for `Get`, and `Options` with `allow`.
+///
+/// - `tls` is for `https`, with HTTP/2, and `clients` says whether clients have to present a certificate, which needs
+///   `tls`.
+/// - `most` is how many connections are open at once. More wait until one closes.
+/// - `idle` is how long a connection stays open without a request. A load balancer keeps its own for less.
+/// - When the system asks the program to stop, no more connections are taken, and the requests that run have
+///   `ends_within` to end.
+/// - `proxies` are those whose header `x-forwarded-for` is believed, as addresses or as ranges such as
+///   `10.0.0.0/8`, so that `client_address` is that of a person. Everybody else could write anything there.
+///
+/// Also known as `listen`, `run`.
+fn serve[E](
+  address: String,
+  routes: Array[Route[E]],
+  tls: Option[Tls] = None,
+  clients: ClientCertificates = NotAsked,
+  most: usize = 10000,
+  idle: Duration = duration"620s",
+  ends_within: Duration = duration"10s",
+  proxies: Array[String] = [],
+) -> Unit does HttpServer, Async, Log, Fail[HttpError], E
+
 /// For a program that tests a service with a network: runs `body` with the URL of the server that `serve` starts, such
 /// as `http://127.0.0.1:40123`, and stops it then. The server listens at a free port of this machine, whatever
 /// address `serve` names, so it can be the function that the real program calls.
 ///
 /// ```ml
-/// import std/net/http (Http, HttpServer, Route)
+/// import std/net/http (Route)
 /// import std/observe/log
 ///
 /// fn main() {
 ///   with log.to_standard_error
 ///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
-///   with url = http.served(fn() HttpServer.serve("0.0.0.0:8080", routes)?)?
-///   assert(Http.get("${url}/hello")?.read_text()? == "hello")
+///   with url = http.served(fn() http.serve("0.0.0.0:8080", routes)?)?
+///   assert(http.get("${url}/hello")?.read_text()? == "hello")
 /// }
 /// ```
 fn served[T, E](
@@ -9493,7 +9397,7 @@ fn served[T, E](
 
 ```ml
 /// Requests to other services. Its operations are for a handler, and can change: call
-/// `Http.get(url)` and a `Client`, and answer them in a test with `http.answered`.
+/// `http.get(url)` and a `Client`, and answer them in a test with `http.answered`.
 ///
 /// Also known as `HttpClient`, `Fetch`, `Requests`.
 pub effect Http {
@@ -9535,6 +9439,20 @@ pub type Download = {
 ```
 
 ```ml
+/// The answer to a `Get` of `url`. It has 30 seconds and 16 MiB, and a status from 400 on is a failure, here
+/// and everywhere: `error.status()` says which one.
+///
+/// Also known as `fetch`, `download`.
+fn get(url: String) -> Response does Http, Fail[HttpError]
+
+/// Sends `value` to `url` in JSON.
+fn post[T: Encode](url: String, value: T) -> Response does Http, Fail[HttpError]
+
+/// Sends a request with a method, headers, or a body of its own, in the same way as `get`.
+///
+/// Also known as `request`, `fetch`.
+fn send(request: Request) -> Response does Http, Fail[HttpError]
+
 /// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
 /// network: a client in a test against the routes of a service, as in
 /// `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the
@@ -9547,7 +9465,7 @@ pub type Download = {
 /// import std/net/http (Http)
 ///
 /// fn title(id: i32) -> String does Http {
-///   Http.get("https://shop.example.com/books/${id}")
+///   http.get("https://shop.example.com/books/${id}")
 ///     .and_then(fn(answer) answer.read_text())
 ///     .unwrap_or("nothing")
 /// }
@@ -9851,59 +9769,6 @@ fn around_all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetr
 /// can compare it, so that no address goes away unnoticed. `any` stands for every method. Panics if two
 /// routes answer the same requests.
 fn list[E](routes: Array[Route[E]]) -> Array[String]
-```
-
-### Functions of `HttpServer`
-
-```ml
-/// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with the route for it, in a task of its
-/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The log
-/// says why, and the server goes on. Panics if two routes answer the same requests.
-///
-/// What it has to say are entries of `Log`: that it `listens`, each failure of a route, and what is wrong with
-/// connections. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up nobody.
-///
-/// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
-/// `Head` is answered by the route for `Get`, and `Options` with `allow`.
-///
-/// - `tls` is for `https`, with HTTP/2, and `clients` says whether clients have to present a certificate, which needs
-///   `tls`.
-/// - `most` is how many connections are open at once. More wait until one closes.
-/// - `idle` is how long a connection stays open without a request. A load balancer keeps its own for less.
-/// - When the system asks the program to stop, no more connections are taken, and the requests that run have
-///   `ends_within` to end.
-/// - `proxies` are those whose header `x-forwarded-for` is believed, as addresses or as ranges such as
-///   `10.0.0.0/8`, so that `client_address` is that of a person. Everybody else could write anything there.
-///
-/// Also known as `listen`, `run`.
-fn serve[E](
-  address: String,
-  routes: Array[Route[E]],
-  tls: Option[Tls] = None,
-  clients: ClientCertificates = NotAsked,
-  most: usize = 10000,
-  idle: Duration = duration"620s",
-  ends_within: Duration = duration"10s",
-  proxies: Array[String] = [],
-) -> Unit does HttpServer, Async, Log, Fail[HttpError], E
-```
-
-### Functions of `Http`
-
-```ml
-/// The answer to a `Get` of `url`. It has 30 seconds and 16 MiB, and a status from 400 on is a failure, here
-/// and everywhere: `error.status()` says which one.
-///
-/// Also known as `fetch`, `download`.
-fn get(url: String) -> Response does Http, Fail[HttpError]
-
-/// Sends `value` to `url` in JSON.
-fn post[T: Encode](url: String, value: T) -> Response does Http, Fail[HttpError]
-
-/// Sends a request with a method, headers, or a body of its own, in the same way as `get`.
-///
-/// Also known as `request`, `fetch`.
-fn send(request: Request) -> Response does Http, Fail[HttpError]
 ```
 
 ### Functions of `Client`
@@ -10787,7 +10652,7 @@ pub type Received = {
 /// fn bill_all() -> Unit does Kafka, Async, Database, Fail[KafkaError], Fail[DecodeError], Fail[DatabaseError] {
 ///   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
 ///   let order: Order = received.decode()?
-///   Database.execute(
+///   database.execute(
 ///     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
 ///   )?
 /// }
@@ -11139,7 +11004,7 @@ pub effect Notes {
 /// Another version when older callers cannot use the effect any more.
 pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
-/// What a service does: `HttpServer.serve(address, [Notes.route(serving)])?`.
+/// What a service does: `http.serve(address, [Notes.route(serving)])?`.
 fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
   if Caller.request().cookie("session").is_none() { Caller.sign_in() }
   handle body() { Notes.add(_) => resume(1) }
@@ -11259,7 +11124,7 @@ fn answered[C: Decode + Call, T, E](
 ) -> T does Async, E
 
 /// The route of a server that answers the calls of `api` with `serve`, the values of a `Feed` as events:
-/// `HttpServer.serve(address, [Notes.route(serving), static.files("/", folder)])`. `deriving (Remote)` writes
+/// `http.serve(address, [Notes.route(serving), static.files("/", folder)])`. `deriving (Remote)` writes
 /// `Notes.route`, which is this for the API of `Notes`.
 ///
 /// A browser says from which site a call comes, and one of another site that changes something is
@@ -11462,6 +11327,13 @@ fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
 - `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
 
 ```ml
+/// Counts the calls that the body of `exchange` makes. What is sent for a call gets it from the handler
+/// around, because its type was written before there was anything to count.
+pub effect CallNumber {
+  /// The number of this call, from 1.
+  fn next() -> i32
+}
+
 /// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
 /// message.
 pub type Event =
@@ -11519,9 +11391,9 @@ pub type Load[C] =
 fn exchange[C: Encode + Call, T, X, R, Msg](
   api: Api,
   through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
     fn() -> Result[T, X] does R,
-  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
+  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
   ask: kept fn() -> T does (Fail[X], R),
   message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
@@ -11568,7 +11440,7 @@ fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C])
 
 /// Whether a change before the last one did not come, though what the page shows needs it. Then it starts again with
 /// `live()`, gives it the change that came, and loads the value once more. A service can lose one when its copies tell
-/// each other what they change, as with `Redis.publish`.
+/// each other what they change, as with `redis.publish`.
 fn misses[C](live: Live[C]) -> Bool
 
 /// The version of what the page shows, if it shows something.
@@ -12043,7 +11915,7 @@ An entry goes to the standard error and nowhere else: whoever runs the program s
 file, to `journald`, or to a collector.
 
 - `Field`, an opaque type. A name and a value that belong to an entry. Also known as `attribute`, `tag`, `kv`. Traits: `Eq`, `Debug`.
-- `Notices`, an opaque type. For a handler of an effect such as `HttpServer`: where a server or a client says what is for the log. It comes from threads that must not wait for one, so a task of `HttpServer.serve` writes it.
+- `Notices`, an opaque type. For a handler of an effect such as `HttpServer`: where a server or a client says what is for the log. It comes from threads that must not wait for one, so a task of `http.serve` writes it.
 
 ```ml
 /// How much an entry matters. A later one matters more.
@@ -12554,13 +12426,30 @@ fn run[T: Arguments, R: ToExitCode, E](
 ```
 
 ## `std/system/console`
-What a test needs of `Console`: what a function wrote, and what it reads.
+What a program writes and reads: its standard output, its standard error, and its standard
+input. Every module knows `Console`, `print`, and `print_line` without an import.
+
+```ml
+import std/system/console
+
+// The words of the input, each once: `words < letter.txt | wc -l`
+fn main() {
+  let mut words: Set[String] = Set.new()
+  for line in console.input().lines() {
+    for word in line.split(" ") { words = words.insert(word) }
+  }
+  for word in words { print_line(word) }
+  console.print_error("${words.len()} words")
+}
+```
+
+In a test, `console.collected` gives what a function reads, and has what it wrote:
 
 ```ml
 import std/system/console
 
 fn greet() -> Unit does Console {
-  let name = Console.ask("Who are you?").unwrap_or("nobody")
+  let name = console.ask("Who are you?").unwrap_or("nobody")
   print_line("Hello, ${name}!")
 }
 
@@ -12569,6 +12458,126 @@ test "a person is greeted" {
   assert(written.output == "Hello, Ada!\n" && written.errors == "Who are you? ")
 }
 ```
+
+### Reading and writing
+
+```ml
+/// The standard output, the standard error, and the standard input. In a test, `console.collected`
+/// of `std/system/console` has what was written.
+///
+/// Also known as `stdout`, `stderr`, `stdin`, `Terminal`.
+pub effect Console {
+  /// Writes text to the standard output, without a line end.
+  fn write(text: String) -> Unit
+
+  /// Writes bytes to the standard output, for another program that reads them.
+  fn write_bytes(bytes: Array[u8]) -> Unit
+
+  /// Writes text to the standard error at once: what is about the work of a program and not its
+  /// result, such as a log or a number that goes up in one place, as
+  /// `Console.write_error("\r40%")`.
+  fn write_error(text: String) -> Unit
+
+  /// The next line of the standard input, without its line end. `None` at the end of the input.
+  /// also: readline, input, prompt
+  fn read_line() -> Option[String]
+
+  /// The next bytes of the standard input, at most `count`, and at least one unless it has ended.
+  /// At the end, the array is empty.
+  fn read_bytes(count: usize) -> Array[u8]
+
+  /// The next line, which nobody sees while it is typed.
+  /// also: getpass, read_password
+  fn read_secret() -> Option[String]
+
+  /// The terminal that a person sits at, or `None` if this part leads to a file or another program.
+  /// also: isatty, is_terminal
+  fn terminal(part: ConsolePart) -> Option[Terminal]
+}
+
+/// What is known about a terminal.
+pub type Terminal = {
+  /// How many characters fit into a line.
+  columns: usize,
+
+  /// Whether it shows colors, and nobody asked for none with the variable `NO_COLOR`.
+  has_colors: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a text looks in a terminal.
+///
+/// Also known as `Color`, `ansi`, `chalk`.
+pub type TextStyle =
+  | Bold
+  | Dim
+  | Red
+  | Green
+  | Yellow
+  | Blue
+  | Magenta
+  | Cyan
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A part of `Console`.
+pub type ConsolePart = Input | Output | Errors deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Writes the text of a value for people, its `Display`, to the standard output.
+fn print[T: Display](value: local T) -> Unit does Console
+
+/// Writes the text of a value for people, its `Display`, and a line end after it. For a value with
+/// only `Debug`, such as an array, write `print_line(items.debug())`.
+///
+/// Also known as `println`, `printf`, `puts`, `writeln`.
+fn print_line[T: Display](value: local T) -> Unit does Console
+
+/// Asks a person, and gives the answer. The question goes to the standard error, so that the output
+/// has only the result. `None` if the input has ended.
+///
+/// Also known as `prompt`, `confirm`, `question`.
+fn ask(question: String) -> Option[String] does Console
+
+/// `ask` for a password, which nobody sees while it is typed.
+///
+/// Also known as `getpass`, `prompt_password`.
+fn ask_secret(question: String) -> Option[String] does Console
+
+/// The bytes of the standard input, one part after the other: `console.input().lines()`.
+///
+/// Also known as `stdin`.
+fn input[E]() -> Stream[Array[u8], (Console, E)]
+
+/// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.
+///
+/// Also known as `stdout`.
+fn output[E]() -> Writer[(Console, E)]
+
+/// Writes a line to the standard error, in one piece, so that lines of several tasks do not mix.
+///
+/// Also known as `eprintln`, `warn`.
+fn print_error[T: Display](value: local T) -> Unit does Console
+
+/// The rest of the standard input as text. Bytes that are no UTF-8 become `U+FFFD`.
+///
+/// Also known as `read_to_end`, `read_to_string`.
+fn read_all() -> String does Console
+
+/// `text` with the signs that make a terminal show it in a style, and only `text` if the output
+/// leads elsewhere or shows no colors: `print_line("${console.styled("wrong", Red)}: ${why}")`
+///
+/// Also known as `colored`, `color`, `paint`.
+fn styled(
+  text: String,
+  style: TextStyle,
+  part: ConsolePart = Output,
+) -> String does Console
+```
+
+### More
 
 ```ml
 /// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
@@ -12689,22 +12698,23 @@ fn in_memory[T, E](
 ```
 
 ## `std/system/files`
-Files and folders. What needs the disk is called with the name of the effect, and what one does
-with an open file stands behind its dot. `std/system/paths` changes paths as text.
+Files and folders: whole files with `files.read_text`, folders with `files.find`, and what one does with
+an open file behind its dot. What handlers answer is an operation of `Files`, such as `Files.remove`.
+`std/system/paths` changes paths as text.
 
 ```ml
 import std/system/files (Files, FileError)
 
 fn main() {
-  Files.write_text("tea.txt", "green\nblack\n")?
-  print_line(Files.read_text("tea.txt")?)
+  files.write_text("tea.txt", "green\nblack\n")?
+  print_line(files.read_text("tea.txt")?)
   Files.remove("tea.txt")?
 }
 
 fn count_words(folder: String) -> usize does Files, Fail[FileError] {
   let mut words: usize = 0
-  for path in Files.find("${folder}/**/*.txt")? {
-    for line in Files.lines(path)? { words += line.split(" ").len() }
+  for path in files.find("${folder}/**/*.txt")? {
+    for line in files.lines(path)? { words += line.split(" ").len() }
   }
   words
 }
@@ -12712,7 +12722,7 @@ fn count_words(folder: String) -> usize does Files, Fail[FileError] {
 test "the words of all texts are counted" {
   with files.in_memory(contents: [("notes/a.txt", "one two"), ("notes/old/b.txt", "three")])
   assert(count_words("notes") == Ok(3))
-  Files.write_text("notes/c.txt", "four five")?
+  files.write_text("notes/c.txt", "four five")?
   assert(count_words("notes") == Ok(5))
 }
 ```
@@ -12728,7 +12738,7 @@ Works only in native programs.
 fn read_text(path: String) -> String does Files, Fail[FileError]
 
 /// The lines of a file without their line ends, for a file of any size:
-/// `for line in Files.lines("server.log")? { ... }`
+/// `for line in files.lines("server.log")? { ... }`
 ///
 /// Also known as `read_lines`, `readlines`.
 fn lines[E](path: String) -> Stream[String, (Files, Fail[FileError], E)]
@@ -12804,7 +12814,7 @@ fn write[T, E](
 fn list(folder: String) -> Array[String] does Files, Fail[FileError]
 
 /// The paths of the files that fit a pattern of `paths.matches`, in their order:
-/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
+/// `files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
 /// is in them. A link counts if it leads to a file, and no folder is in the result. As with
 /// `walk`, a folder that cannot be read is a failure.
 ///
@@ -12858,7 +12868,7 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 
 /// What changes in a folder and everything below it, or in a file. Each value has the changes that
 /// came soon after each other, so a program that saves a file is one value:
-/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
+/// `for changes in files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
 /// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
@@ -12900,7 +12910,7 @@ fn absolute(path: String) -> String does Files, Fail[FileError]
 fn is_same(path: String, other: String) -> Bool does Files, Fail[FileError]
 
 /// Changes when a file or folder was changed and read. `None` keeps a date.
-/// `Files.set_dates(path, changed: Some(Clock.now()))`
+/// `files.set_dates(path, changed: Some(Clock.now()))`
 ///
 /// Also known as `utime`, `set_times`, `touch`.
 fn set_dates(
@@ -12998,8 +13008,8 @@ fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E
 ### What these take and give
 
 - `OpenFile`, an opaque type. For a handler of `Files`: a file that it opened. A program has a `File` around it.
-- `FileWalk`, an opaque type. For a handler of `Files`: a walk through a folder that it goes on with. `Files.walk` uses it.
-- `FileWatch`, an opaque type. For a handler of `Files`: a folder that it watches. `Files.watch` uses it.
+- `FileWalk`, an opaque type. For a handler of `Files`: a walk through a folder that it goes on with. `files.walk` uses it.
+- `FileWatch`, an opaque type. For a handler of `Files`: a folder that it watches. `files.watch` uses it.
 
 ```ml
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
@@ -13122,10 +13132,10 @@ pub effect Files {
   /// also: rename, mv
   fn move(from: String, to: String) -> Unit does Fail[FileError]
 
-  /// `Files.copy` with all of its parameters.
+  /// `files.copy` with all of its parameters.
   fn copy_file(from: String, to: String, keep_dates: Bool) -> Unit does Fail[FileError]
 
-  /// `Files.copy_folder` with all of its parameters.
+  /// `files.copy_folder` with all of its parameters.
   fn copy_tree(
     from: String,
     to: String,
@@ -13152,7 +13162,7 @@ pub effect Files {
   /// also: chown
   fn set_owner(path: String, user: u32, group: u32) -> Unit does Fail[FileError]
 
-  /// `Files.set_dates` with all of its parameters.
+  /// `files.set_dates` with all of its parameters.
   fn change_dates(
     path: String,
     changed: Option[Time],
@@ -13173,7 +13183,7 @@ pub effect Files {
   /// also: disk_usage, statvfs, free_space
   fn space(path: String) -> DiskSpace does Fail[FileError]
 
-  /// `Files.walk` with all of its parameters, which `next_entry` goes on with.
+  /// `files.walk` with all of its parameters, which `next_entry` goes on with.
   fn start_walk(
     folder: String,
     leave_out: Array[String],
@@ -13183,7 +13193,7 @@ pub effect Files {
   /// What a walk finds next, or why a folder could not be read. `None` at the end.
   fn next_entry(walk: local FileWalk) -> Option[Result[FileEntry, FileError]]
 
-  /// `Files.watch` with all of its parameters, which `next_changes` goes on with.
+  /// `files.watch` with all of its parameters, which `next_changes` goes on with.
   fn start_watch(path: String, leave_out: Array[String]) -> FileWatch does Fail[FileError]
 
   /// Waits until something changes. `None` when nothing is left to watch.
@@ -13507,7 +13517,7 @@ fn common(paths: Array[String]) -> Option[String]
 fn extension(path: String) -> Option[String]
 
 /// `path` in `folder`, for a path that comes from outside, such as a name in an archive. `None` if it
-/// starts at the root or goes out of the folder with `..`. `Files.inside` also
+/// starts at the root or goes out of the folder with `..`. `files.inside` also
 /// looks where links lead.
 ///
 /// Also known as `safe_join`, `secure_join`.
@@ -13590,12 +13600,12 @@ so an argument reaches the program as it is, with its spaces, quotes, and `*`.
 import std/system/processes (Command, ProcessError, Processes)
 
 fn main() -> Unit does Processes, Console, Fail[ProcessError] {
-  print_line(Processes.output(Command.new("uname", ["-s"]))?)
+  print_line(processes.output(Command.new("uname", ["-s"]))?)
 
   // `printf .. | sort | uniq -c` in a shell.
   let words = Command.new("printf", ["pear\\napple\\npear\\n"])
   let sorted = words.pipe(Command.new("sort", [])).pipe(Command.new("uniq", ["-c"]))
-  assert(Processes.output(sorted)?.contains("2 pear"))
+  assert(processes.output(sorted)?.contains("2 pear"))
 
   // A program that runs beside this one, and is stopped at the end of the block.
   with clock = processes.started(Command.new("sh", ["-c", "while true; do date; sleep 1; done"]))?
@@ -13629,12 +13639,12 @@ pub type ProcessSignal =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Other programs: call `Processes.run(command)` and the others. A test answers for them with
+/// Other programs: call `processes.run(command)` and the others. A test answers for them with
 /// `processes.answered`. Its operations are for a handler, and can change.
 ///
 /// Also known as `subprocess`, `exec`, `shell`.
 pub effect Processes {
-  /// Runs all programs of a command to their ends. `Processes.finish` puts together what they gave.
+  /// Runs all programs of a command to their ends. `processes.finish` puts together what they gave.
   fn run_to_end(command: Command) -> Array[Finished] does Fail[ProcessError]
 
   /// Starts a program, or all of a pipe. `processes.started` also stops it.
@@ -13777,14 +13787,14 @@ pub type ProcessProblem =
 /// end of the input.
 ///
 /// ```ml
-/// import std/system/processes (Command, Processes)
+/// import std/system/processes (Command)
 ///
 /// test "the branch is read from Git" {
 ///   with processes.answered(fn(command) {
 ///     assert(command.arguments() == ["branch"])
 ///     Ok(processes.prints("main\n"))
 ///   })
-///   assert(Processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
+///   assert(processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
 /// }
 /// ```
 ///
@@ -13883,12 +13893,12 @@ Random values that nobody can guess: they come from the secure source of the sys
 good for a password or a key as well as for a game.
 
 ```ml
-import std/system/random (Random)
+import std/system/random
 
 fn main() {
-  let dice = Random.between(1, 6)
-  let greeting = Random.pick(["Hello", "Hi", "Hey"]).unwrap_or("Hello")
-  let code = Random.text(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+  let dice = random.between(1, 6)
+  let greeting = random.pick(["Hello", "Hi", "Hey"]).unwrap_or("Hello")
+  let code = random.text(8, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
   assert(dice >= 1 && dice <= 6 && greeting.starts_with("H") && code.char_len() == 8)
 }
 ```
@@ -14077,9 +14087,9 @@ fn back_up(folder: String, to: String) -> Unit does Files, Fail[FileError], Fail
 test "a folder is there again" {
   with files.in_memory(contents: [("notes/a.txt", "Buy milk"), ("notes/b.tmp", "")])
   back_up("notes", "notes.tar.gz")?
-  tar.extract(compress.unpack_stream(Gzip, Files.parts("notes.tar.gz")), "again")?
-  assert(Files.read_text("again/backup/a.txt") == Ok("Buy milk"))
-  assert(Files.exists("again/backup/b.tmp") == Ok(false))
+  tar.extract(compress.unpack_stream(Gzip, files.parts("notes.tar.gz")), "again")?
+  assert(files.read_text("again/backup/a.txt") == Ok("Buy milk"))
+  assert(files.exists("again/backup/b.tmp") == Ok(false))
 }
 ```
 
@@ -14208,11 +14218,11 @@ fn extract[E](
 /// them is in memory at a time.
 ///
 /// ```ml
-/// import std/system/files (Files)
+/// import std/system/files
 /// import std/system/tar
 ///
 /// fn main() {
-///   for (entry, _) in tar.read(Files.parts("backup.tar"))? {
+///   for (entry, _) in tar.read(files.parts("backup.tar"))? {
 ///     print_line("${entry.name}: ${entry.size} bytes")
 ///   }
 /// }
@@ -14323,7 +14333,7 @@ test "a note is there again" {
   let archive = zip.open_file("notes.zip")?
   assert(archive.entries().map(fn(entry) entry.name) == ["notes/today.txt"])
   archive.extract("unpacked")?
-  assert(Files.read_text("unpacked/notes/today.txt") == Ok("Buy milk"))
+  assert(files.read_text("unpacked/notes/today.txt") == Ok("Buy milk"))
 }
 ```
 
@@ -14967,7 +14977,7 @@ import std/time (Clock, TimeOfDay, Zone, duration, pattern)
 
 /// When to remind somebody of an invoice: at 9 in the morning of the last day of the next month.
 fn reminder(zone: Zone) -> String does Clock {
-  let day = Clock.today(zone).plus_months(1).last_of_month()
+  let day = time.today(zone).plus_months(1).last_of_month()
   let moment = day.at(TimeOfDay.new(9, 0).expect("a time of day")).to_time(zone)
   let hours = moment.since(Clock.now()).round(duration"1h")
   "${day.format(pattern"${DayNumber} ${MonthName}")}, in ${hours}"
@@ -14982,21 +14992,6 @@ fn reminder(zone: Zone) -> String does Clock {
 | `TimeOfDay` | What a clock shows | `time_of_day.to_duration()` |
 | `LocalDateTime` | Both together, as they are shown somewhere | `shown.date`, `shown.time`, `shown.to_time(zone)` |
 | `Zone` | What the clocks of a region show at each moment | `zone.offset_seconds(time)` |
-
-### Functions of `Clock`
-
-```ml
-/// The date of today in a zone. It is not the same day everywhere.
-///
-/// ```ml
-/// import std/time (Clock, Date, Zone)
-///
-/// fn due(zone: Zone) -> Date does Clock {
-///   Clock.today(zone).plus_months(1).last_of_month()
-/// }
-/// ```
-fn today(zone: local Zone) -> Date does Clock
-```
 
 ### Functions of `Date`
 
@@ -15712,17 +15707,28 @@ pub type AtChange =
 /// waits: there, the clock goes on with everything that sleeps.
 ///
 /// ```ml
-/// import std/time (Clock, Time, Zone)
+/// import std/time (Time, Zone)
 ///
 /// let start = Time.parse("2027-01-31T23:30:00Z")?
 /// let zone = Zone.parse("Asia/Tokyo")?
-/// assert("${time.clock_at(start) { Clock.today(zone) }}" == "2027-02-01")
+/// assert("${time.clock_at(start) { time.today(zone) }}" == "2027-02-01")
 /// ```
 fn clock_at[T, E](
   time: Time,
   zone: Option[Zone] = None,
   body: fn() -> T does (Clock, E),
 ) -> T does E
+
+/// The date of today in a zone. It is not the same day everywhere.
+///
+/// ```ml
+/// import std/time (Clock, Date, Zone)
+///
+/// fn due(zone: Zone) -> Date does Clock {
+///   time.today(zone).plus_months(1).last_of_month()
+/// }
+/// ```
+fn today(zone: local Zone) -> Date does Clock
 
 /// The date in a text of the program, such as `date"2027-01-31"`. The compiler checks it, so it cannot
 /// fail. `Date.parse` reads a date from outside, and `Date.new` makes one from numbers.
@@ -15802,7 +15808,7 @@ the provider knows it, and `client`, which asks providers and keeps what they sa
 ```ml
 import std/core/secret (Secret)
 import std/crypto (Key)
-import std/net/http (HttpServer)
+import std/net/http
 import std/observe/log
 import std/web/oauth (App, Provider)
 import std/web/oauth/sign_in (SignIn)
@@ -15812,7 +15818,7 @@ fn main() {
   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
   let google = SignIn.new(app, "https://shop.example.com/sign-in/back", Key.new())
   with oauth.client
-  HttpServer.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
+  http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
     Ok(found) => http.text("hello ${found.person.name.unwrap_or("you")}")
     Err(problem) => Fail.raise(sign_in.refusal(problem))
   }))?
@@ -15965,7 +15971,7 @@ pub effect OAuth {
 /// that is away is not noticed for hours.
 ///
 /// ```ml
-/// import std/net/http (HttpServer, Route)
+/// import std/net/http (Route)
 /// import std/observe/log
 /// import std/web/oauth (OAuth)
 ///
@@ -15973,7 +15979,7 @@ pub effect OAuth {
 ///   with log.to_standard_error
 ///   let routes: Array[Route[OAuth]] = []
 ///   with oauth.client
-///   HttpServer.serve("127.0.0.1:8080", routes)?
+///   http.serve("127.0.0.1:8080", routes)?
 /// }
 /// ```
 ///
@@ -16531,7 +16537,7 @@ fn in_cookie[T: Codec, E](
 ///
 /// What a request keeps in a session that another one ended meanwhile is gone with it.
 ///
-/// With `in_database`, code in `Database.transaction` does nothing with `Session`: the store needs a connection of its own,
+/// With `in_database`, code in `database.transaction` does nothing with `Session`: the store needs a connection of its own,
 /// and in SQLite it waits for the end of that transaction, which waits for it, until the request gets 503.
 fn in_store[T: Codec, E](
   settings: SessionSettings,
@@ -16671,7 +16677,7 @@ pub type StoredSession = {
 /// fn ready(service: fn() -> Unit does (SessionStore, Database)) -> Unit
 ///   does (Database, Fail[DatabaseError])
 /// {
-///   Database.migrate([sessions.postgres_migration()])?
+///   database.migrate([sessions.postgres_migration()])?
 ///   with sessions.in_database
 ///   service()
 /// }
@@ -16679,7 +16685,7 @@ pub type StoredSession = {
 fn in_database[T, E](body: fn() -> T does (SessionStore, E)) -> T does Database, E
 
 /// The migration that makes the table of `in_database` in Postgres. It goes into the list of the program, as in
-/// `Database.migrate([sessions.postgres_migration(), ..own])?`, and stays at its place there. Its times are texts
+/// `database.migrate([sessions.postgres_migration(), ..own])?`, and stays at its place there. Its times are texts
 /// such as `2027-01-15T08:10:00.000000Z`, because the two databases have no type for a time in common.
 fn postgres_migration() -> Migration
 

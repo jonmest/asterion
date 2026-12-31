@@ -9,6 +9,7 @@ use asterion_mir_lower::{Paths, Problem};
 use asterion_mir_verify::Stage;
 use asterion_span::{FileId, UnorderedSet};
 
+use crate::build::native::steps::Steps;
 use crate::disk;
 
 /// MIR with reference counts, checked after each step unless `ASTERION_CHECK_MIR=0`, or `None`
@@ -18,22 +19,30 @@ pub(super) fn of(
     standard: &UnorderedSet<FileId>,
     err: &mut impl Write,
 ) -> io::Result<Option<Mir>> {
+    let mut steps = Steps::new();
     let lowered = asterion_mir_lower::lower_with_standard(program, standard);
     let Some(mir) = shown(lowered, err)? else {
         return Ok(None);
     };
+    steps.done("the lowering to MIR", err)?;
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    let mir = asterion_mir_simplify::simplify(mir);
+    steps.done("the check after the lowering", err)?;
+    let mir = asterion_mir_simplify::simplify(mir, disk::cores());
+    steps.done("the simplifier", err)?;
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    let mut mir = asterion_mir_counts::add_counts(mir);
+    steps.done("the check after the simplifier", err)?;
+    let mut mir = asterion_mir_counts::add_counts_but(mir, borrowed(), disk::cores());
     if let Some(slip) = slip() {
         asterion_mir_counts::make_slip(&mut mir, slip);
     }
-    counted(mir, err)
+    steps.done("the reference counts", err)?;
+    let mir = counted(mir, err)?;
+    steps.done("the check of the counts", err)?;
+    Ok(mir)
 }
 
 /// MIR for a debugger (PRG-76), as `of` gives it. Its variables keep their values until their blocks end.
@@ -50,7 +59,7 @@ pub(super) fn for_debugger(
     if !verified(&mir, Stage::Lowered, err)? {
         return Ok(None);
     }
-    counted(asterion_mir_counts::add_counts(mir), err)
+    counted(asterion_mir_counts::add_counts(mir, disk::cores()), err)
 }
 
 /// The program, or `None` after its problem was shown.
@@ -87,7 +96,7 @@ fn verified(mir: &Mir, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
     if !checks_mir() {
         return Ok(true);
     }
-    let mistakes = asterion_mir_verify::verify(mir, stage);
+    let mistakes = asterion_mir_verify::verify(mir, stage, disk::cores());
     if mistakes.is_empty() {
         return Ok(true);
     }
@@ -111,6 +120,16 @@ fn verified(mir: &Mir, stage: Stage, err: &mut impl Write) -> io::Result<bool> {
         )?;
     }
     Ok(false)
+}
+
+/// The number of the local that only borrows on purpose, from `ASTERION_COUNT_SLIP=borrow-<number>`. Only a debug
+/// build of `asterion` reads it.
+fn borrowed() -> Option<usize> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let value = disk::variable("ASTERION_COUNT_SLIP")?;
+    value.to_str()?.strip_prefix("borrow-")?.parse().ok()
 }
 
 /// A mistake in the counts that a test makes on purpose with `ASTERION_COUNT_SLIP`, to show that

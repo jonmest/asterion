@@ -162,7 +162,8 @@ impl Checker<'_, '_> {
             | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => Err(self
+            | Ty::Effect(..)
+            | Ty::Shared(_) => Err(self
                 .report_piped(function, Some(ty))
                 .unwrap_or_else(|| self.not_a_function(node, ty, arguments))),
         }
@@ -191,9 +192,6 @@ impl Checker<'_, '_> {
                 FunctionOwner::Declared(item) => {
                     let ty = self.created(item, None, node).ty;
                     self.function_of_type(id, ty, name, node)
-                }
-                FunctionOwner::Effect { effect, function } => {
-                    self.function_of_effect(id, effect, function, node)
                 }
                 FunctionOwner::Own => match self.created_by_self(None, node) {
                     Ok(created) => self.function_of_type(id, created.ty, name, node),

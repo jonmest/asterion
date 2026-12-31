@@ -35,7 +35,8 @@ patterns, the repository checks, and the specification checker.
   up; those numbers may only go down.
 - **`random-programs --seed <n> --count <k> --out <folder>`** writes random Asterion programs for
   the cross-target differential tests. With `--kind flows` they are about the order in which things
-  happen: handlers, code after `resume`, `defer`, failures, and code that is left early.
+  happen: handlers, code after `resume`, `defer`, failures, and code that is left early. With `--kind
+  shared`, closures and clauses change a variable while a function still reads its value.
 
 ## Main parts
 

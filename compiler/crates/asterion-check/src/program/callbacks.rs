@@ -41,6 +41,7 @@ impl Shapes<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => None,
         }
     }
@@ -58,6 +59,7 @@ impl Shapes<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
+            | Ty::Shared(_)
             | Ty::Variable(_) => None,
         }
     }
@@ -76,6 +78,7 @@ impl Shapes<'_, '_> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => return Some(NoShape::ForeignEffects),
         };
         let mut effects = effects.iter().map(|effect| self.types.get(*effect));

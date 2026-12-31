@@ -174,11 +174,11 @@ impl Child {
         }
         self.signal(libc::SIGTERM);
         let child = Arc::clone(self);
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             if time::timeout(GRACE, child.gone()).await.is_err() {
                 child.signal(libc::SIGKILL);
             }
-        }));
+        });
     }
 
     /// Waits until the program itself has ended.

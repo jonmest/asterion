@@ -77,9 +77,7 @@ impl Checker<'_, '_> {
 
     fn function_of_text(&self, of: FunctionOwner, name: Symbol) -> String {
         let owner = match of {
-            FunctionOwner::Declared(of)
-            | FunctionOwner::Trait(of)
-            | FunctionOwner::Effect { effect: of, .. } => self.text(of.name),
+            FunctionOwner::Declared(of) | FunctionOwner::Trait(of) => self.text(of.name),
             FunctionOwner::Primitive(of) => of.name().to_owned(),
             FunctionOwner::Array => "Array".to_owned(),
             FunctionOwner::Own => "Self".to_owned(),

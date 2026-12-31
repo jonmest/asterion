@@ -5,7 +5,7 @@ import std/database/sqlite
 type Line = { item: String, quantity as "count": i64 } deriving (Eq, Debug, FromRow, ToRow)
 
 fn table() -> Unit does Database, Fail[DatabaseError] {
-  Database.execute(sql"create table lines (id integer primary key, item text not null unique, count integer not null check (count > 0), added text not null default 'today') strict")?
+  database.execute(sql"create table lines (id integer primary key, item text not null unique, count integer not null check (count > 0), added text not null default 'today') strict")?
 }
 
 fn lines(count: i64) -> Array[Line] {
@@ -15,11 +15,11 @@ fn lines(count: i64) -> Array[Line] {
 test "any number of rows is added, and the table fills in the other columns" {
   with sqlite.in_memory
   table()?
-  Database.insert_all("lines", lines(50000))?
-  let (count, sum): (i64, i64) = Database.query_one(sql"select count(*), sum(count) from lines")?
+  database.insert_all("lines", lines(50000))?
+  let (count, sum): (i64, i64) = database.query_one(sql"select count(*), sum(count) from lines")?
   assert(count == 50000 && sum == 1250025000)
   let last: (i64, String) =
-    Database.query_one(sql"select id, added from lines where item = 'item 7'")?
+    database.query_one(sql"select id, added from lines where item = 'item 7'")?
   assert(last == (7, "today"))
 }
 
@@ -28,50 +28,50 @@ test "a rule that one row breaks is told with its number, and no row stays" {
   table()?
 
   let bad = lines(1000).set(499, Line { item: "nothing", quantity: 0 })
-  match Database.insert_all("lines", bad) {
+  match database.insert_all("lines", bad) {
     Err(Violated { constraint: Check, message, .. }) =>
       assert(message.ends_with(", in row 500 of 1000"))
     other => panic(other.debug())
   }
 
   let twice = lines(3).push(Line { item: "item 1", quantity: 1 })
-  match Database.insert_all("lines", twice) {
+  match database.insert_all("lines", twice) {
     Err(Violated { constraint: Unique, name, message, .. }) =>
       assert(name == "lines_item_key" && message.ends_with(", in row 4 of 4"))
     other => panic(other.debug())
   }
 
-  assert(Database.query_one(sql"select count(*) from lines") == Ok(0_i64))
+  assert(database.query_one(sql"select count(*) from lines") == Ok(0_i64))
 }
 
 type Number = { count: f64 } deriving (ToRow)
 
 test "a value that the database cannot keep names its column and its row" {
   with sqlite.in_memory
-  Database.execute(sql"create table numbers (count real) strict")?
-  let added = Database.insert_all("numbers", [Number { count: 1.0 }, Number { count: 0.0 / 0.0 }])
+  database.execute(sql"create table numbers (count real) strict")?
+  let added = database.insert_all("numbers", [Number { count: 1.0 }, Number { count: 0.0 / 0.0 }])
   assert(added == Err(BadInput("the value for `count` in row 2 is not a number")))
 }
 
 test "no rows do nothing, also for a table that is not there" {
   with sqlite.in_memory
   let none: Array[Line] = []
-  assert(Database.insert_all("nowhere", none) == Ok(()))
-  assert(Database.insert_all("nowhere", lines(1)).is_err())
-  Database.execute(sql"create table \"odd \"\"name\"\"\" (item text, count integer) strict")?
-  Database.insert_all("main.odd \"name\"", lines(2))?
-  assert(Database.query_one(sql"select count(*) from \"odd \"\"name\"\"\"") == Ok(2_i64))
+  assert(database.insert_all("nowhere", none) == Ok(()))
+  assert(database.insert_all("nowhere", lines(1)).is_err())
+  database.execute(sql"create table \"odd \"\"name\"\"\" (item text, count integer) strict")?
+  database.insert_all("main.odd \"name\"", lines(2))?
+  assert(database.query_one(sql"select count(*) from \"odd \"\"name\"\"\"") == Ok(2_i64))
 }
 
 test "rows of a transaction go with it" {
   with sqlite.in_memory
   table()?
   let failed: Result[Unit, DatabaseError] = database.transaction {
-    Database.insert_all("lines", lines(10))?
+    database.insert_all("lines", lines(10))?
     Fail.raise(DatabaseError.NoRow)
   }
   assert(failed == Err(NoRow))
-  assert(Database.query_one(sql"select count(*) from lines") == Ok(0_i64))
+  assert(database.query_one(sql"select count(*) from lines") == Ok(0_i64))
 }
 
 test "a function that answers gets them as an insert" {
@@ -82,7 +82,7 @@ test "a function that answers gets them as an insert" {
       driver.changed(2)
     },
   ) {
-    Database.insert_all("shop.lines", lines(2))
+    database.insert_all("shop.lines", lines(2))
   }
   assert(added == Ok(()))
 }
@@ -95,9 +95,9 @@ impl ToRow for Pairs {
 
 test "a row that names a column twice is refused, and no value of it is lost" {
   with sqlite.in_memory
-  Database.execute(sql"create table pairs (a integer, b integer) strict")?
+  database.execute(sql"create table pairs (a integer, b integer) strict")?
   let row = Pairs { cells: [("a", 1.to_sql()), ("b", 2.to_sql()), ("a", 3.to_sql())] }
   let wrong: Result[Unit, DatabaseError] = Err(BadValue("a row has the column `a` twice"))
-  assert(Database.insert_all("pairs", [row]) == wrong)
-  assert(Database.execute(sql"insert into pairs ${Query.rows([row])}") == wrong)
+  assert(database.insert_all("pairs", [row]) == wrong)
+  assert(database.execute(sql"insert into pairs ${Query.rows([row])}") == wrong)
 }

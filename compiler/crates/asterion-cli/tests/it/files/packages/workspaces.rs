@@ -7,7 +7,7 @@ use crate::files::packages::helpers::{self, manifest};
 use crate::files::run::run;
 use crate::program;
 
-const MEMBER: &str = "fn main() -> Unit does Console { Console.print_line(\"here\") }
+const MEMBER: &str = "fn main() -> Unit does Console { print_line(\"here\") }
 
 test \"of a member\" { assert(true) }
 ";

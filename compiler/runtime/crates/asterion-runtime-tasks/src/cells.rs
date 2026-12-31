@@ -3,7 +3,7 @@
 //! Starting a task, running it, and its end, as long as nothing waits for it and it does not fail,
 //! only need this lock and those of its scope, so tasks of `main` on different threads do not wait
 //! for each other on the table. Neither do a send, a receive, and the wake of the task at the other
-//! end of a channel. A task of `main` that is woken goes to the queue of Tokio at once.
+//! end of a channel. A task of `main` that is woken goes into the line of the thread at once.
 //!
 //! Locks are taken in one order: the table, then a scope, then a channel, then a task. No code
 //! takes another lock while it holds the lock of a task, except a part of `registry`.
@@ -169,13 +169,13 @@ impl Pending {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Thread {
     Off,
-    /// It is in the queue of Tokio.
+    /// It is in a line of the threads.
     Queued,
     On,
 }
 
 /// A task that became ready, which its scheduler has yet to run: one of a simulation goes into its
-/// line, and one of `main` into the queue of Tokio.
+/// line, and one of `main` into that of a thread.
 pub(super) struct Woken {
     cell: Arc<Cell>,
     place: Place,
@@ -343,7 +343,9 @@ impl Cell {
     }
 
     /// The task, which became ready, if it has to be scheduled. A task of `main` whose code runs
-    /// goes on once it stopped, and one that is in the queue of Tokio is there once.
+    /// goes on once it stopped, and one that is in a line of the threads is there once. One that was woken runs
+    /// before all else, because what it needs is still in the cache. Those that start run in the order in which
+    /// they were started.
     pub(super) fn queue(self: &Arc<Cell>, hot: &mut Hot, place: Place) -> Option<Woken> {
         if self.clock == Clock::Real {
             if hot.thread != Thread::Off {
@@ -351,9 +353,10 @@ impl Cell {
             }
             hot.thread = Thread::Queued;
         }
+        let is_woken = self.clock == Clock::Real && hot.fiber != 0;
         Some(Woken {
             cell: Arc::clone(self),
-            place,
+            place: if is_woken { Place::Front } else { place },
         })
     }
 
@@ -389,7 +392,7 @@ pub(super) fn schedule(woken: Vec<Woken>) {
     let mut simulated = Vec::new();
     for task in woken {
         match task.cell.clock {
-            Clock::Real => run_real(&task.cell),
+            Clock::Real => run_real(&task),
             Clock::Simulated => simulated.push(task),
         }
     }
@@ -402,7 +405,7 @@ pub(super) fn schedule(woken: Vec<Woken>) {
 pub(super) fn schedule_in(world: &mut World, woken: Vec<Woken>) {
     for task in woken {
         match task.cell.clock {
-            Clock::Real => run_real(&task.cell),
+            Clock::Real => run_real(&task),
             Clock::Simulated => {
                 let cell = &task.cell;
                 scheduler::line_up(world, cell.scheduler, cell.id, task.place);
@@ -411,8 +414,8 @@ pub(super) fn schedule_in(world: &mut World, woken: Vec<Woken>) {
     }
 }
 
-/// Hands a task of `main` that was queued to a thread of Tokio.
-fn run_real(cell: &Arc<Cell>) {
-    cell.counts.busy.fetch_add(1, Ordering::AcqRel);
-    scheduler::spawn(Arc::clone(cell));
+/// Hands a task of `main` that was queued to a thread.
+fn run_real(task: &Woken) {
+    task.cell.counts.busy.fetch_add(1, Ordering::AcqRel);
+    scheduler::hand_on(Arc::clone(&task.cell), task.place);
 }

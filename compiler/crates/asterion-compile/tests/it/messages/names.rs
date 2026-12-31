@@ -185,7 +185,7 @@ fn a_function_with_the_other_name_of_a_missing_type_is_not_what_is_missing() {
     // `random.text` is also known as `token`.
     compare(&[
         (
-            "import std/system/random (Random)\ntype Tokens = { id: i32 }\nfn f(_token: Token) -> Unit {}",
+            "import std/system/random\ntype Tokens = { id: i32 }\nfn f(_token: Token) -> Unit {}",
             "there is no type called `Token` here: did you mean `Tokens`?",
         ),
         (
@@ -459,7 +459,7 @@ fn a_range_and_a_text_say_how_they_become_an_array() {
 fn bytes_where_code_that_writes_is_needed_name_the_function_beside_it() {
     compare(&[(
         "import std/system/files (FileError, Files)\n\n\
-         fn save() -> Unit does Files, Fail[FileError] { Files.write(\"a\", \"tea\")? }",
+         fn save() -> Unit does Files, Fail[FileError] { files.write(\"a\", \"tea\")? }",
         "`body` of `write` should be `fn(File) -> Unit does Files`, but is `String`: `write_text` takes the \
          text as they are",
     )]);

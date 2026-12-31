@@ -85,7 +85,7 @@ fn ended(
 /// connection for itself and others wait for the rows that it changed. No value is in the log.
 ///
 /// ```ml
-/// import std/database (Database, sql)
+/// import std/database (sql)
 /// import std/database/observed
 /// import std/database/postgres
 /// import std/observe/log
@@ -96,7 +96,7 @@ fn ended(
 ///   with log.to_standard_error
 ///   with postgres.database(Env.variable("DATABASE_URL")?)?
 ///   with observed.logged(longest: duration"200ms")
-///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
+///   let count: i64 = database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count}")
 /// }
 /// ```

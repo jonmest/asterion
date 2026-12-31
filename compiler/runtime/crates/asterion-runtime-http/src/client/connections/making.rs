@@ -132,7 +132,7 @@ impl Waiting<'_> {
             server.making += 1;
             server.begun = Instant::now();
             let made = make(self.origin.clone(), target.clone());
-            drop(reactor::tokio().spawn(made));
+            reactor::begin(made);
         }
         Step::Wait
     }

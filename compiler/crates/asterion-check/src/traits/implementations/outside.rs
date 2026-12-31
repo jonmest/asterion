@@ -80,6 +80,7 @@ impl<'program> Search<'program, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => return false,
         };
         if self.context.option() == Some(item) || self.context.is(item, names::VALUE) {
@@ -112,6 +113,7 @@ impl<'program> Search<'program, '_> {
             | Ty::Associated(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => return true,
         };
         let others = [

@@ -22,7 +22,7 @@ fn go_on(
 
 pub fn run() -> Unit does Storage, Console, Fail[StorageError] {
   let film = "0123456789abcdef".repeat(720896).to_bytes()
-  let upload = Storage.start_upload("ten/large", About.new("video/mp4"))?
+  let upload = storage.start_upload("ten/large", About.new("video/mp4"))?
   // What a program writes down before it begins, so that the next one finds it.
   let note = json.encode(upload)
   print_line("resumed: ${go_on(upload, film, 2)?.debug()}")
@@ -30,6 +30,6 @@ pub fn run() -> Unit does Storage, Console, Fail[StorageError] {
   let upload: PartUpload = json.decode(note).expect("the note")
   print_line("resumed: ${go_on(upload, film, 9)?.debug()}")
   let mut size: usize = 0
-  for part in Storage.get_stream("ten/large")? { size += part.len() }
+  for part in storage.get_stream("ten/large")? { size += part.len() }
   print_line("resumed: ${size == film.len()}")
 }

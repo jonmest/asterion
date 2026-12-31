@@ -6,6 +6,7 @@ use asterion_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::members;
 use crate::names::Names;
+use crate::written;
 
 /// The source of a module.
 #[derive(Debug, Clone, Copy)]
@@ -79,7 +80,7 @@ pub struct Item {
     /// The type that it is called on or with, if it is a function in a part of an index, which others
     /// cannot import (MOD-40).
     pub(crate) of: Option<String>,
-    /// The type or the effect that code writes before a function which others can also import, such as `Regex` for
+    /// The type that code writes before a function which others can also import, such as `Regex` for
     /// `find`, because it takes one first. `None` for one that is called with the name of its module.
     pub(crate) written_with: Option<String>,
 }
@@ -201,9 +202,16 @@ impl Module {
         let mut sections = self.sections().into_iter();
         let section = sections.find(|section| ty.is_type() && section.heading == heading);
         section.or_else(|| {
-            // Those of the effect of a module are among all functions of its page.
             let own = self.items.iter().filter(|item| {
-                item.kind == Kind::Function && item.written_with.as_ref() == Some(&ty.name)
+                // Those that use an effect are called after the module.
+                let is_its = if ty.kind == Kind::Effect {
+                    item.written_with.is_none()
+                        && item.of.is_none()
+                        && written::has(&item.code, &ty.name)
+                } else {
+                    item.written_with.as_ref() == Some(&ty.name)
+                };
+                item.kind == Kind::Function && is_its
             });
             let own: Vec<_> = own.collect();
             (ty.is_type() && !own.is_empty()).then(|| Group::new(heading, own))
@@ -216,7 +224,7 @@ impl Module {
     }
 
     /// What a page shows, in this order: the groups that an index names, the functions that are called with the
-    /// name of the module or of its effect, those of each type, and then the types and the rest.
+    /// name of the module, those of each type, and then the types and the rest.
     pub(crate) fn sections(&self) -> Vec<Group<'_>> {
         let (of_types, mut sections): (Vec<_>, Vec<_>) = self
             .groups()
@@ -227,11 +235,7 @@ impl Module {
         let mut own = Vec::new();
         let functions = others().filter(|item| item.kind == Kind::Function);
         for item in functions {
-            let ty = item
-                .written_with
-                .as_ref()
-                .filter(|name| !self.is_effect(name));
-            let Some(ty) = ty else {
+            let Some(ty) = &item.written_with else {
                 own.push(item);
                 continue;
             };
@@ -270,11 +274,6 @@ impl Module {
             .iter()
             .filter(|item| item.is_for_handlers())
             .collect()
-    }
-
-    fn is_effect(&self, name: &str) -> bool {
-        let mut items = self.items.iter();
-        items.any(|item| item.kind == Kind::Effect && item.name == name)
     }
 }
 

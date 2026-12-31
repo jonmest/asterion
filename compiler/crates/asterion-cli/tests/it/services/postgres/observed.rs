@@ -5,8 +5,8 @@ use super::programs::ran;
 use super::server::Server;
 
 /// Five statements at once, each of which the client stops after half a second.
-const FIVE: &str = r#"import std/async (Async)
-import std/database (Database, sql)
+const FIVE: &str = r#"import std/async
+import std/database (sql)
 import std/database/observed
 import std/database/postgres
 import std/system/env (Env)
@@ -26,7 +26,7 @@ fn main() {
   with observed.logged
   let start = Clock.elapsed()
   async.scope(fn(scope) {
-    for _ in 0..5 { scope.spawn { let _ = Database.execute(sql"select sleep") } }
+    for _ in 0..5 { scope.spawn { let _ = database.execute(sql"select sleep") } }
   })
   print_line("${Clock.elapsed() - start < duration"1500ms"}")
 }

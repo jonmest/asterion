@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use asterion_runtime_database::{Problem, UNSUPPORTED};
 use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::Stop;
 use tokio::sync::Notify;
-use tokio::task::AbortHandle;
 use tokio::time::{self, Instant};
 
 use crate::address::Target;
@@ -44,7 +44,7 @@ const MOST: usize = 1000;
 /// What other programs send to a channel.
 pub(crate) struct Listening {
     shared: Arc<Shared>,
-    work: AbortHandle,
+    work: Stop,
 }
 
 #[derive(Default)]
@@ -94,7 +94,7 @@ impl Listening {
         let work = listen(target, channel.to_owned(), connection, Arc::clone(&shared));
         Ok(Listening {
             shared,
-            work: reactor::tokio().spawn(work).abort_handle(),
+            work: reactor::begin_for(work).stopper(),
         })
     }
 
@@ -112,7 +112,7 @@ impl Listening {
 
 impl Drop for Listening {
     fn drop(&mut self) {
-        self.work.abort();
+        self.work.stop();
     }
 }
 

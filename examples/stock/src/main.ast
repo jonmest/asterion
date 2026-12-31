@@ -6,7 +6,7 @@
 /// curl -s 'http://127.0.0.1:8090/api/stock/left?item=%22tea%22'
 /// ```
 
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/net/remote/calling
 import std/observe/log
 import std/system/env (Env)
@@ -21,7 +21,7 @@ fn address() -> String does Env {
 fn main() {
   with log.to_standard_error
   shelf.stock(shelf.first_rows()) {
-    HttpServer.serve(address(), [Route.all(fn(request) logged(request, answer(request)))])?
+    http.serve(address(), [Route.all(fn(request) logged(request, answer(request)))])?
   }?
 }
 
@@ -43,6 +43,6 @@ fn logged(request: Request, response: Response) -> Response does Console {
     Some(id) => " request ${id}"
     None => ""
   }
-  Console.print_line("${request.method} ${request.path()} ${response.status}${operation}${id}")
+  print_line("${request.method} ${request.path()} ${response.status}${operation}${id}")
   response
 }

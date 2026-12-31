@@ -164,7 +164,7 @@ impl Server {
         let (sender, made) = watch::channel(());
         state.made = Some(made.clone());
         let (server, address) = (Arc::clone(self), Arc::clone(address));
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             let connected = connect(&address).await;
             let mut state = server.state();
             match connected {
@@ -177,7 +177,7 @@ impl Server {
             state.made = None;
             drop(state);
             drop(sender);
-        }));
+        });
         Some(made)
     }
 }
@@ -223,7 +223,7 @@ async fn begun(address: &Address) -> Result<Connection, Status> {
     let (sender, mut connection) = made.map_err(of_another)?;
     let pings = connection.ping_pong();
     let of_connection = Arc::clone(&together);
-    let running = reactor::tokio().spawn(async move {
+    let running = reactor::begin_for(async move {
         let over = async {
             alive::over(pings, || of_connection.is_busy(), alive::OF_A_CLIENT).await;
         };

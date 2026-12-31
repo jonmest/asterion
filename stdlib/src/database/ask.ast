@@ -27,7 +27,7 @@ pub(pkg) type Isolation =
   deriving (Eq, Debug)
 
 /// A database. `postgres.database` and `sqlite.database` give one to the code in their block, and
-/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `Database.query`
+/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `database.query`
 /// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
 pub(pkg) effect Database {
   /// Runs a statement inside a transaction, or on its own.
@@ -71,20 +71,22 @@ pub(pkg) effect Database {
 /// Runs a query and reads each row, as `FromRow` says. All rows are in memory: more than 256 MiB of them
 /// fail with `TooLarge`, so a table that grows needs a `limit`.
 /// also: all, fetch_all, query_all, select, find_many
-pub fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError] {
+pub(pkg) fn query[T: FromRow](query: Query) -> Array[T] does Database, Fail[DatabaseError] {
   each(Database.run_query(None, query)?).map(fn(row) T.from_row(row)?)?
 }
 
 /// Runs a query whose answer is one row, as `select count(*) ..` or `insert .. returning id`. Fails with
 /// `NoRow` or `ManyRows` if it is not.
 /// also: fetch_one, one, get_one, single, value, scalar
-pub fn query_one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError] {
+pub(pkg) fn query_one[T: FromRow](query: Query) -> T does Database, Fail[DatabaseError] {
   query_optional(query)?.ok_or(NoRow)?
 }
 
 /// Runs a query whose answer is one row or none. Fails with `ManyRows` if there are more.
 /// also: fetch_optional, maybe, first, query_row, find_unique
-pub fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[DatabaseError] {
+pub(pkg) fn query_optional[T: FromRow](
+  query: Query,
+) -> Option[T] does Database, Fail[DatabaseError] {
   match each(Database.run_query(None, query)?) {
     [] => None
     [row] => Some(T.from_row(row)?)
@@ -112,7 +114,7 @@ type Reading =
 ///
 /// fn total() -> i64 does Database, Fail[DatabaseError] {
 ///   let mut cents = 0
-///   for sale: Sale in Database.query_stream(sql"select item, cents from sales order by id")? {
+///   for sale: Sale in database.query_stream(sql"select item, cents from sales order by id")? {
 ///     cents += sale.cents
 ///   }
 ///   cents
@@ -123,7 +125,9 @@ type Reading =
 /// Other statements in the loop take another connection. Inside of a transaction, they share that of the
 /// transaction. SQLite then shows changes that the loop itself makes to rows that were not read yet, and
 /// Postgres does not. Outside of a transaction, a stream only reads: a statement that changes something fails.
-pub fn query_stream[T: FromRow, E](query: Query) -> Stream[T, (Database, Fail[DatabaseError], E)] {
+pub(pkg) fn query_stream[T: FromRow, E](
+  query: Query,
+) -> Stream[T, (Database, Fail[DatabaseError], E)] {
   Stream.unfold(
     NotBegun,
     fn(reading) {
@@ -148,14 +152,14 @@ pub fn query_stream[T: FromRow, E](query: Query) -> Stream[T, (Database, Fail[Da
 
 /// Runs a statement whose answer does not matter, such as `insert` or `create table`.
 /// also: run, exec
-pub fn execute(query: Query) -> Unit does Database, Fail[DatabaseError] {
+pub(pkg) fn execute(query: Query) -> Unit does Database, Fail[DatabaseError] {
   let _ = Database.run_query(None, query)?
 }
 
 /// Runs a statement and gives how many rows it changed, as in
-/// `Database.execute_count(sql"delete from orders where id = ${id}")? == 1`.
+/// `database.execute_count(sql"delete from orders where id = ${id}")? == 1`.
 /// also: affected_rows, rows_affected, row_count
-pub fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError] {
+pub(pkg) fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError] {
   Database.run_query(None, query)?.count()
 }
 
@@ -170,10 +174,10 @@ pub fn execute_count(query: Query) -> usize does Database, Fail[DatabaseError] {
 /// type Sale = { item: String, cents: i64 } deriving (ToRow)
 ///
 /// fn keep(sales: Array[Sale]) -> Unit does Database, Fail[DatabaseError] {
-///   Database.insert_all("sales", sales)?
+///   database.insert_all("sales", sales)?
 /// }
 /// ```
-pub fn insert_all[T: ToRow](
+pub(pkg) fn insert_all[T: ToRow](
   table: String,
   rows: Array[T],
 ) -> Unit does Database, Fail[DatabaseError] {
@@ -196,7 +200,7 @@ pub fn insert_all[T: ToRow](
 /// `within` is the time for each of them, and for waiting for another program that migrates. A migration
 /// that waits for a table lets the others go first and tries again until then, because everybody else
 /// waits behind it.
-pub fn migrate(
+pub(pkg) fn migrate(
   migrations: Array[Migration],
   within: Duration = duration"1h",
 ) -> Unit does Database, Fail[DatabaseError] {

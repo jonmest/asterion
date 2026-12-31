@@ -4,6 +4,7 @@
 
 mod about;
 mod classes;
+mod conflicts;
 mod counts;
 mod kept;
 mod live;
@@ -12,5 +13,5 @@ mod panics;
 mod slip;
 mod takes;
 
-pub use counts::add_counts;
+pub use counts::{add_counts, add_counts_but};
 pub use slip::{Slip, make_slip};

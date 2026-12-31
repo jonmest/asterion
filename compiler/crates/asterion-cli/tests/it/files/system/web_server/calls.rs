@@ -62,7 +62,7 @@ fn through[T, E](
 }
 ";
 
-const CALLER: &str = r#"import std/net/http (Http, HttpServer, Request, Response, Route)
+const CALLER: &str = r#"import std/net/http (Http, Request, Response, Route)
 import std/net/remote (Api, CallProblem)
 import std/net/remote/calling (Answer)
 import std/observe/log
@@ -81,16 +81,16 @@ fn calls(api: Api, address: String) -> String does Http {
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = in_memory {
-    with address = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(answer)])?)?
-    Console.print_line(calls(api(), address))
-    Console.print_line(calls(Api { path: "/api/notes", version: "0" }, address))
+    with address = http.served(fn() http.serve("127.0.0.1:0", [Route.all(answer)])?)?
+    print_line(calls(api(), address))
+    print_line(calls(Api { path: "/api/notes", version: "0" }, address))
     address
   }?
-  Console.print_line(calls(api(), address))
+  print_line(calls(api(), address))
 }
 "#;
 
-const SERVICE: &str = r"import std/net/http (HttpServer, Request, Response, Route)
+const SERVICE: &str = r"import std/net/http (Request, Response, Route)
 import std/net/tcp
 import std/net/remote (Api)
 import std/net/remote/calling (Answer)
@@ -99,8 +99,8 @@ import std/observe/log
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
-  in_memory { HttpServer.serve(address, [Route.all(answer)])? }?
+  print_line(address)
+  in_memory { http.serve(address, [Route.all(answer)])? }?
 }
 ";
 

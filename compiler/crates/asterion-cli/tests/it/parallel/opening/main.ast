@@ -11,7 +11,7 @@ fn rounds() -> Unit does Async {
     let limited: Task[Unit] = tasks.spawn {
       let _ = async.timeout(duration"2h") { Async.sleep(duration"1h") }
     }
-    for _ in 0..round % 4 { Async.check() }
+    for _ in 0..round % 4 { async.check() }
     scoped.cancel()
     limited.cancel()
   }

@@ -33,7 +33,7 @@ lint:
 # The browser test passes without a browser, those of Kafka without its start programs, and those with a
 # real Postgres, Redis, or server for files without its address, so the last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/strace-tests.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -52,6 +52,7 @@ test: runtime
     @cat target/tmp/storage-tests.txt 2>/dev/null || echo "the tests with a real server for files did not run: they wrote no report"
     @cat target/tmp/sign-in-tests.txt 2>/dev/null || echo "the tests with a real Keycloak did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
+    @cat target/tmp/strace-tests.txt 2>/dev/null || echo "the tests that count calls of the system did not run: they wrote no report"
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
 
 fmt:
@@ -433,6 +434,10 @@ install:
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/"
     ln -sf asterion "${CARGO_HOME:-$HOME/.cargo}/bin/ast"
+
+# The website, in `website/dist` (decision 0111). Needs Node, and the `asterion` of `just install`.
+website:
+    node ../website/build.mjs
 
 # Installs the tools that the other commands need.
 tools:

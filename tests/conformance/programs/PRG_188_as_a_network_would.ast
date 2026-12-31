@@ -1,7 +1,7 @@
 // Requests and answers in a test get no further than those on a network: what a client or a server
 // refuses, leaves out, or writes in another way is refused, left out, and written so here too.
 
-import std/net/http (Client, Header, Http, HttpError, Method, Request, Response)
+import std/net/http (Client, Header, HttpError, Method, Request, Response)
 
 fn seen(request: Request) -> Response {
   http.text("${request.url} ${request.header("x-a").debug()} ${request.body.len()}")
@@ -9,12 +9,12 @@ fn seen(request: Request) -> Response {
 
 fn ask(request: Request) -> Result[String, HttpError] {
   with http.answered(seen)
-  attempt { Http.send(request)?.read_text()? }
+  attempt { http.send(request)?.read_text()? }
 }
 
 fn status_of(response: Response, method: Method = Post) -> (u16, String) {
   with http.answered(fn(_) response)
-  match Http.send(Request.new(method, "https://a.example/")) {
+  match http.send(Request.new(method, "https://a.example/")) {
     Ok(answer) => (answer.status, String.from_bytes_lossy(answer.body))
     Err(error) => (error.status().unwrap_or(0), "")
   }

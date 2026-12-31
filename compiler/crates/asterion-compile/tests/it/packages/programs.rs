@@ -403,7 +403,7 @@ fn a_program_cannot_take_random_values_from_a_seed() {
         problems("keys_test", &format!("import std/testing\n\n{of_tests}")),
         [""; 0]
     );
-    let test = "test \"a roll\" { assert(random.seeded(7) { Random.between(1, 6) } <= 6) }";
+    let test = "test \"a roll\" { assert(random.seeded(7) { Random.bytes(6) }.len() == 6) }";
     assert_eq!(problems("main", test), [""; 0]);
 }
 

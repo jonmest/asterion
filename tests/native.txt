@@ -88,6 +88,8 @@ effects/EFF_54_a_failure_without_a_value.ast
 effects/EFF_55_several_things_at_once.ast
 effects/EFF_56_a_question_to_a_task.ast
 effects/EFF_57_waits_that_differ_by_chance.ast
+effects/EFF_59_calls_that_look_equal.ast
+effects/EFF_59_closures_over_variables_that_change.ast
 effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast

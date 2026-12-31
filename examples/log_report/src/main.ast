@@ -145,7 +145,7 @@ pub fn format_report(report: Report) -> String {
 /// The log files that a path stands for: itself, or those in the folder.
 fn log_files(place: String) -> Array[String] does Files, Fail[FileError] {
   if Files.info(place)?.kind == Folder {
-    Files.find("${place}/**/*.log")?
+    files.find("${place}/**/*.log")?
   } else {
     [place]
   }
@@ -154,14 +154,14 @@ fn log_files(place: String) -> Array[String] does Files, Fail[FileError] {
 /// Reads the logs, and prints or saves their report.
 fn run(options: Options) -> ExitCode does Console, Files, Fail[FileError] {
   if options.logs.is_empty() && !options.sample {
-    Console.print_error("error: name a log file or a folder, or use `--sample`")
+    console.print_error("error: name a log file or a folder, or use `--sample`")
     return exit_code(2)
   }
 
   let mut entries = if options.sample { parse_entries(sample) } else { [] }
   for place in options.logs {
     for file in log_files(place)? {
-      for line in Files.lines(file)? {
+      for line in files.lines(file)? {
         if let Some(entry) = parse_line(line) {
           entries = entries.push(entry)
         }
@@ -171,7 +171,7 @@ fn run(options: Options) -> ExitCode does Console, Files, Fail[FileError] {
 
   let report = format_report(report_from(entries, options.top))
   match options.save {
-    Some(file) => Files.write_text(file, "${report}\n")?
+    Some(file) => files.write_text(file, "${report}\n")?
     None => print_line(report)
   }
 
@@ -264,6 +264,6 @@ test "the logs of a folder are read, and the report is saved" {
   let options = Options { top: 10, save: Some("report.txt"), sample: false, logs: ["logs"] }
   let (_, written) = console.collected { run(options)? }?
   assert(written.output == "" && written.errors == "")
-  let report = Files.read_text("report.txt")?
+  let report = files.read_text("report.txt")?
   assert(report == "top paths:\n  2 /a\nstatuses:\n  200 2\np50: 10ms\np99: 30ms\n")
 }

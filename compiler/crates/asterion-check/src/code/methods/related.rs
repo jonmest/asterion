@@ -354,6 +354,7 @@ impl Checker<'_, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Error(_)
             | Ty::Variable(_) => self.writer().text(ty),
         }

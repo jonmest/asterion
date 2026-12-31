@@ -2,9 +2,9 @@
 /// heard in Postgres, and answers over HTTP.
 
 import std/async
-import std/database (Database)
+import std/database
 import std/database/postgres
-import std/net/http (HttpServer)
+import std/net/http
 import std/net/kafka
 import std/observe/log
 
@@ -20,13 +20,13 @@ fn main() {
   with kafka.client(config.kafka)?
   with postgres.database(config.database_url.reveal())?
 
-  Database.migrate(logs.migrations())?
+  database.migrate(logs.migrations())?
 
   with logs.in_postgres
 
   // If one of the two ends, so does the program.
   async.first([
     fn() inbox.run()?,
-    fn() HttpServer.serve(config.address, web.routes())?,
+    fn() http.serve(config.address, web.routes())?,
   ])?
 }

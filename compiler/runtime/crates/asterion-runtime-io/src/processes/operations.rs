@@ -176,7 +176,7 @@ async fn finish(
         let pipes = Arc::new(launched.pipes);
         let read = |which: Which| {
             let (line, child, pipes) = (Arc::clone(&line), Arc::clone(child), Arc::clone(&pipes));
-            reactor::tokio().spawn(async move {
+            reactor::begin_for(async move {
                 let mut output = pipes.output_of(which).lock().await;
                 let all = output.all(rest.most, &child).await;
                 if all.is_none() {
@@ -285,12 +285,12 @@ fn opened(line: Arc<Line>, pipes: Pipes, rest: Use) -> u64 {
     });
     if let Some(limit) = rest.within {
         let open = Arc::clone(&open);
-        drop(reactor::tokio().spawn(async move {
+        reactor::begin(async move {
             if time::timeout(limit, open.line.exits()).await.is_err() {
                 open.is_late.store(true, Ordering::Release);
                 open.line.end();
             }
-        }));
+        });
     }
     change_open(|all| all.insert(number, open));
     let held = handles::held(Handle::Process, number);
@@ -440,7 +440,7 @@ pub fn wait(process: u64) -> Pair {
     let waited = reactor::wait(Work::Program, async move {
         let keep = |which: Which| {
             let own = Arc::clone(&own);
-            reactor::tokio().spawn(async move { own.keep(which).await })
+            reactor::begin_for(async move { own.keep(which).await })
         };
         let (output, errors) = (keep(Which::Output), keep(Which::Errors));
         let exits = own.line.exits().await;

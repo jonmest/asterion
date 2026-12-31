@@ -185,7 +185,7 @@ fn command() -> Array[String] does Chance {
 /// The replies as text. Sets and hashes come in no order.
 fn replies(commands: Array[Array[String]]) -> Array[String] does Redis, Fail[RedisError] {
   commands.map(fn(words) {
-    let reply: Result[Reply, RedisError] = Redis.ask(cmd"${words}")
+    let reply: Result[Reply, RedisError] = redis.ask(cmd"${words}")
     let has_order = ![
       "smembers",
       "sinter",
@@ -223,7 +223,7 @@ fn together(groups: Array[Array[Array[String]]]) -> Array[String] does Redis {
       )
       .map(fn(words) cmd"${words}")
 
-    Redis.transaction(commands).debug()
+    redis.transaction(commands).debug()
   })
 }
 
@@ -240,7 +240,7 @@ fn main() {
   with redis.client(address)?
   for seed in first..first + count {
     let commands = from_seed(seed) { (0..120).map(fn(_) command()) }
-    let _: Unit = Redis.ask(cmd"flushdb")?
+    let _: Unit = redis.ask(cmd"flushdb")?
     let groups = from_seed(seed + 1000000) { (0..10).map(fn(_) (0..4).map(fn(_) command())) }
     let real = replies(commands)?.concat(together(groups)).map(as_now)
     let memory = redis.in_memory { replies(commands)?.concat(together(groups)) }?.map(as_now)

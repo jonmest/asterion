@@ -22,8 +22,12 @@ turns, and the one way in which work outside of the program waits for a task (de
 - **`cells.rs`.** A task: what it is, and what changes while it runs and waits under a lock of its
   own. What the tasks of a scheduler count together without the table (`Counts`).
 - **`scheduler/`.** `run.rs`: a simulation runs its tasks one after the other on the stack that
-  started it, in a fixed order; a scheduler of `main` hands every task that becomes ready to the
-  threads of Tokio (`threads.rs`), and keeps it on its own thread only while no other one is free.
+  started it, in a fixed order; a scheduler of `main` puts every task that becomes ready into the
+  line of the thread on which that happened (`queues.rs`). Tokio runs the rounds in which a thread works
+  through its line (`rounds.rs`), and one thread watches the others and hands on what waits behind a long
+  task (`watcher.rs`). When as many tasks calculate as there are threads, it calls one that rested
+  (`spares.rs`). `work.rs` runs futures of the runtime library, such as connections, in the same lines:
+  whoever starts one uses `begin` or `begin_for`. `threads.rs` starts the threads and runs a task.
   `timers.rs`: the timers, in the order in which they are due.
 - **`scopes/`.** Scopes (`scope.rs`), whose tasks are in 8 parts with a lock each and a count;
   starting and ending tasks (`task.rs`); cancelling either (`cancel.rs`);
@@ -46,13 +50,14 @@ turns, and the one way in which work outside of the program waits for a task (de
 ## What callers rely on
 
 - **The lock order.** Locks are taken in one order: the table, then a part or the rest of a scope,
-  then a channel, then a task. No code takes another lock while it holds the lock of a task. A part
+  then a channel or a `Lock`, then a task. No code takes another lock while it holds the lock of a task. A part
   of `registry` is locked only to find, add, or take away an entry, so it can be locked under any
   other lock. Starting a task of `main` takes the part of its scope and of `registry`; running it
   takes only its own lock; its end takes the same as its start when it ends with a value that no
   task waits for and it is not the body of its scope, and the table otherwise, or when it is the
   last task of its scope. A send, a receive, the wake of the task at the other end, and waiting for
-  input or output only take the lock of the channel or the work, and that of the task.
+  input or output only take the lock of the channel or the work, and that of the task. Taking and freeing a
+  place of a `Lock` takes only what guards that one, and the lock of a task that waits for it.
 - **Waiting for a task.** `task.wait` notes the waiter under the lock of the task that it waits
   for, and with the table locked; a task with waiters ends with the table locked. So a task either
   ends before the waiter looks, or finds the waiter. A task that `task.cancel` stopped notes that

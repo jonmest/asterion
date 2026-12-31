@@ -5,20 +5,20 @@
 
 # Files
 
-read a file, open a file, load a file, file to string, read a text file: Files.read_text, Files.lines, Files.read_bytes, Files.open, embed.text
-read a file line by line, read lines: Files.lines, File.read_line
-write a file, save a file, create a file, write to a file: Files.write_text, Files.write_bytes, Files.append_text, files.write
-append to a file: Files.append_text, Files.open
+read a file, open a file, load a file, file to string, read a text file: files.read_text, files.lines, files.read_bytes, files.open, embed.text
+read a file line by line, read lines: files.lines, File.read_line
+write a file, save a file, create a file, write to a file: files.write_text, files.write_bytes, files.append_text, files.write
+append to a file: files.append_text, files.open
 delete a file, remove a file, delete a folder, remove a folder, delete a directory: Files.remove, Files.remove_all
 rename a file, move a file: Files.move
-copy a file, copy a folder: Files.copy, Files.copy_folder
-list files, files in a folder, read a folder, read a directory, list a directory, walk a directory: Files.list, Files.find, Files.walk
+copy a file, copy a folder: files.copy, files.copy_folder
+list files, files in a folder, read a folder, read a directory, list a directory, walk a directory: files.list, files.find, files.walk
 make a folder, create a folder, create a directory, make a directory: Files.create_folder
-file exists: Files.exists
-file size: Files.info, Files.folder_size
-watch a file, watch files, file changes: Files.watch
-temporary file, temp file, temporary folder: Files.temporary_file, Files.temporary_folder
-upload a file, file upload: std/net/http/upload, Storage.put_file
+file exists: files.exists
+file size: Files.info, files.folder_size
+watch a file, watch files, file changes: files.watch
+temporary file, temp file, temporary folder: files.temporary_file, files.temporary_folder
+upload a file, file upload: std/net/http/upload, storage.put_file
 unzip, zip a folder, extract an archive: std/system/zip, std/system/tar
 
 # Formats
@@ -37,7 +37,7 @@ template: std/text/html - A text with values in it is `"${name} has ${count}"`, 
 
 # Time
 
-current time, current date, get the time, what time is it, timestamp: Clock.now, Clock.today, Clock.elapsed
+current time, current date, get the time, what time is it, timestamp: Clock.now, time.today, Clock.elapsed
 parse a date, read a date, string to date, text to date: Date.parse, Date.parse_as, Time.parse, LocalDateTime.parse
 format a date, format time, date to string, date to text: Date.format, Time.format, LocalDateTime.format, std/time
 difference between dates, days between, compare dates: Date.days_since, Time.since
@@ -57,22 +57,22 @@ mutex: Lock, std/database/redis/locks
 job queue, message queue, task queue: std/database/redis/streams, std/net/kafka, Channel
 try again, retry a call: async.retry
 rate limit, throttle: std/async/rate, std/database/redis/rates - The first one counts in one program, the second one for all machines of a service together.
-memoize, keep results in memory: std/async/cache, Redis.cached
+memoize, keep results in memory: std/async/cache, redis.cached
 
 # The network
 
-http request, fetch, fetch a url, download a page, call an api, get a url, curl, http client: Http.get, Http.post, Http.send, Client
-download a file: Client.open, Http.get, Files.write_bytes
-post json, send json: Http.post, Client.post
-web server, http server, start a server, serve http, rest api, web service, create an api: HttpServer.serve, Route.get, std/net/http
+http request, fetch, fetch a url, download a page, call an api, get a url, curl, http client: http.get, http.post, http.send, Client
+download a file: Client.open, http.get, files.write_bytes
+post json, send json: http.post, Client.post
+web server, http server, start a server, serve http, rest api, web service, create an api: http.serve, Route.get, std/net/http
 serve files, static files, serve a folder: std/net/http/static
 websocket, web socket: std/net/http/socket
 server sent events, sse, live updates: std/net/http/events, Streams.changes
-send mail, send email, send an email, mail, email, smtp: std/net/http - The library sends no mail itself (SMTP). A service that sends mail takes it as a request, which `Http.post` or a `Client` sends.
-sms, push notification: std/net/http - The library has nothing for it. A service that sends them takes a request, which `Http.post` or a `Client` sends.
+send mail, send email, send an email, mail, email, smtp: std/net/http - The library sends no mail itself (SMTP). A service that sends mail takes it as a request, which `http.post` or a `Client` sends.
+sms, push notification: std/net/http - The library has nothing for it. A service that sends them takes a request, which `http.post` or a `Client` sends.
 ftp, ssh, sftp: std/system/processes - The library has nothing for it. `Command` runs programs such as `ssh` and `rsync`.
 udp, dns: - The library has nothing for it, only connections with TCP in `std/net/tcp`.
-graphql: std/net/http - The library has nothing for GraphQL. A query is a `Http.post` of JSON.
+graphql: std/net/http - The library has nothing for GraphQL. A query is a `http.post` of JSON.
 parse a url, query string: Url.parse, urls.decode_query
 url encode, escape a url: urls.encode
 
@@ -92,16 +92,16 @@ api key, hide a password: Secret, Env.variable, std/system/settings
 environment variable, env var, getenv: Env.variable, std/system/settings
 command line arguments, command line options, argv, parse arguments, flags: Env.arguments, std/system/args
 configuration, config file: std/system/settings
-read input, user input, ask the user, read from the keyboard, stdin, standard input: output.ask, Console.read_line, output.input
-write to the screen, print text, standard output, hello world: output.print_line, output.print
+read input, user input, ask the user, read from the keyboard, stdin, standard input: console.ask, Console.read_line, console.input
+write to the screen, print text, standard output, hello world: console.print_line, console.print
 logging, write a log, log a message: log.info, std/observe/log
 print a value, find a mistake, debugging: echo, log.debug
-run a program, run a command, shell, execute a command, subprocess: Processes.output, Processes.run, Command
+run a program, run a command, shell, execute a command, subprocess: processes.output, processes.run, Command
 exit, quit, exit code, stop the program: ExitCode, exit_code
 
 # Values
 
-random number, dice: Random.between, Random.number, std/system/random
+random number, dice: random.between, random.number, std/system/random
 unique id, generate an id: Uuid.v7, Uuid.new
 string to int, string to number, text to number, convert string to int, parse int, parse a number, parse a float: Integer.parse, Float.parse, Decimal.parse
 number to string, int to string, number to text, convert to string: Display - `"${value}"` is the text of every value that has `Display`.
@@ -142,7 +142,7 @@ remove whitespace, trim a string, strip whitespace: String.trim, String.trim_sta
 null, undefined, missing value: Option - There is no `null`. A value that may be missing is an `Option`: `Some(value)` or `None`.
 class, object oriented, inheritance: - There are no classes. A record has the values, the functions of its module are called on it as `value.name()`, and a `trait` says what several types can do.
 async await, promise, future: async.both, Scope.spawn, Task - There is no `await`: a call that has to wait does so where it stands, and other tasks run meanwhile.
-progress bar: Console.write, output.styled - The library has none. `Console.write` writes without a line end.
+progress bar: Console.write, console.styled - The library has none. `Console.write` writes without a line end.
 
 # Failures
 

@@ -116,15 +116,15 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `print[T: Display]`, `print_line[T: Display]`, `Console.print_error[T: Display]` | `fn(local T) -> Unit does Console` |
-  | `Console.read_all` | `fn() -> String does Console` |
-  | `Console.input`, `Console.output` | `fn() -> Stream[Array[u8], Console]`, `fn() -> Writer[Console]` |
-  | `Console.styled` | `fn(String, TextStyle, part: ConsolePart = Output) -> String does Console` |
-  | `Console.ask`, `Console.ask_secret` | `fn(String) -> Option[String] does Console` |
+  | `print[T: Display]`, `print_line[T: Display]`, `console.print_error[T: Display]` | `fn(local T) -> Unit does Console` |
+  | `console.read_all` | `fn() -> String does Console` |
+  | `console.input`, `console.output` | `fn() -> Stream[Array[u8], Console]`, `fn() -> Writer[Console]` |
+  | `console.styled` | `fn(String, TextStyle, part: ConsolePart = Output) -> String does Console` |
+  | `console.ask`, `console.ask_secret` | `fn(String) -> Option[String] does Console` |
   | `console.collected[T, E]` of `std/system/console` | For tests: `fn(input: String = "", columns: Option[usize] = None, fn() -> T does (Console, E)) -> (T, Written) does E` |
 
   - `print` writes the `Display` text of any value to the standard output, and `print_line` a line end after it: `print_line(12)` writes `12`. A handler of `Console` catches them, because they use `write`. A value whose type has only `Debug`, such as an array, is written with `print_line(items.debug())` (`[TYP-50]`). Where output can only be written in whole lines, as in a browser, text without a line end is written with the next one, or when the program ends.
-  - **The standard error** is for what is about the work of a program and not its result, such as a log. `write_error` writes text there at once, and `Console.print_error(value)` a line in one piece, so that lines of several tasks do not mix.
+  - **The standard error** is for what is about the work of a program and not its result, such as a log. `write_error` writes text there at once, and `console.print_error(value)` a line in one piece, so that lines of several tasks do not mix.
   - `read_line` returns the next line of the standard input without its line end, which is `\n` or `\r\n`. At the end of the input, it returns `None`. `read_bytes` returns the next bytes, at most `count` and at least one, and an empty array at the end. `read_all` returns the rest of the input as text, and `input` gives it as a stream, so that a program can stand in a pipe of any length.
   - Input that is read as text and is not UTF-8 has U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty.
   - **A person at a terminal:** `terminal(part)` says how wide the terminal is that a part leads to, and whether it shows colors, or `None` if it leads to a file or another program, as in a browser. It has no colors if the variable `NO_COLOR` is set and not empty, or if `TERM` is `dumb`. `styled(text, Red)` gives the text with the signs for a color or for `Bold` and `Dim` if they are shown, and else only the text, so no file gets them. `ask(question)` writes the question to the standard error, so that the output has only the result, and reads a line. `ask_secret` does the same while the terminal does not show what is typed (`read_secret`); the terminal shows it again also if the program ends meanwhile. A program for the browser that runs in Node at a terminal cannot hide it, and panics.
@@ -192,7 +192,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-166]** **Completing a command with the Tab key:** With `Program.completions`, the option `--completions bash`, `zsh`, or `fish` prints what this shell reads when it starts: `greet --completions bash > ~/.local/share/bash-completion/completions/greet`.
   - The shell then asks the program itself, with the variable `ASTERION_COMPLETE` and the words so far as arguments, so what it offers never differs from what the program takes, also after an update. `args.run` answers and does not run its function. So nothing that takes long or changes something SHOULD stand before `args.run`.
   - It offers the commands, the options that were not given yet, each with what is said about it where the shell shows that, and the values of an option that has only some. For every other value it offers the names of files.
-- **[PRG-13]** **`Files`:** The one effect for files and folders is in `std/system/files`. Everything that needs the disk is called with its name, also the functions that `std/system/files` has beside its operations, as `Files.read_text(path)` (`[EXP-40]`). What one does with an open file stands behind its dot, as `file.read(4096)`. `std/system/paths` changes paths as text (`[PRG-113]`).
+- **[PRG-13]** **`Files`:** The one effect for files and folders is in `std/system/files`. Its operations are called with its name, as `Files.remove(path)`, and the functions that `std/system/files` has beside them with that of the module, as `files.read_text(path)` (`[EXP-40]`). What one does with an open file stands behind its dot, as `file.read(4096)`. `std/system/paths` changes paths as text (`[PRG-113]`).
   ```ml
   pub effect Files {
     // An open file. A program uses the functions of `File`.
@@ -278,8 +278,8 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
   - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `write`, `write_text`, `write_bytes`, and `append_text`, only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
     ```ml
-    Files.write_text("service.key", key.to_text(), private: true)?
-    let log = Files.open("sign-ins.log", Private(Append))?
+    files.write_text("service.key", key.to_text(), private: true)?
+    let log = files.open("sign-ins.log", Private(Append))?
     ```
     A file that is there already becomes private too. `files.write` puts a private file in its place. Everything else goes on with the same file, and takes the permissions from others before it changes anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be written with `write_text`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
   - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
@@ -288,18 +288,18 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`sync`** waits until the content of the file is on the disk, and the name of a file that was created: what was written before it is there after a power failure.
   - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A file that is open when `main` ends is closed (`[PRG-05]`). A file is closed as well when the last reference to it goes, so a program that forgets to close files does not run out of them; a file that was closed before stays closed, and nothing else happens. So most programs need no `close`; one that wants to be sure when it happens writes it after `defer`:
     ```ml
-    let file = Files.open("orders.csv", Read)?
+    let file = files.open("orders.csv", Read)?
     defer file.close()
     while let Some(line) = file.read_line()? { add(line) }
     ```
   - **Large files:** `lines` and `parts` give the content of a file as a `Stream` (`[PRG-120]`): its lines without their ends, or its bytes in parts of at most `size` bytes. Only a part of the file is in memory. A `for` loop opens the file with the first value and closes it, also after `break` (`[EXP-60]`, `[EXP-61]`). A `size` of 0 is a panic:
     ```ml
-    for line in Files.lines("server.log")? {
+    for line in files.lines("server.log")? {
       if line.contains("ERROR") { print_line(line) }
     }
     ```
   - **Replacing a file:** The operation `replace_file` opens a new file, and `keep_file` puts it at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. With `is_lasting`, as `files.write` has it, the content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until then, and if the file is closed without it, the path is as before, and nothing is left of the new file. After that, or for a file of `open_file`, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, unless it is private, and its owner and group as far as the program may give them. Until it is kept, only its user can read the new file, whatever it becomes. If the system does not say in `/proc/self/status` what the umask is, the new file stays private. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
-  - **`files.write(path) { .. }`** does both around a function that writes the file: it is kept when the function ends. If the function or the writing fails, the old file stays as it was. `Files.write_text(path, text)` and `Files.write_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY write to the same path at the same time: the last one that is done stays.
+  - **`files.write(path) { .. }`** does both around a function that writes the file: it is kept when the function ends. If the function or the writing fails, the old file stays as it was. `files.write_text(path, text)` and `files.write_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY write to the same path at the same time: the last one that is done stays.
     ```ml
     with file = files.write("report.csv")?
     for row in rows { file.write_text("${row.name},${row.count}\n")? }
@@ -324,7 +324,7 @@ Each effect is in the module of the standard library with its name, such as `std
     test "the old notes stay when the disk is full" {
       with files.in_memory(contents: [("notes/a.txt", "old")], failing: [("notes/b.txt", NoSpace)])
       assert(add_note("notes/b.txt", "new").is_err())
-      assert(Files.read_text("notes/a.txt") == Ok("old"))
+      assert(files.read_text("notes/a.txt") == Ok("old"))
     }
     ```
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks. A task that waits for a lock or for a change can be cancelled. So can one that reads. A task that is cancelled while it changes something, as with `write_text`, `move`, or `remove`, stops after that (`[EFF-36]`): otherwise the change could come after one that the program makes later, and an old text would take the place of a new one. What is not at its place yet stays away, and a copy of a folder ends between two of its files.
@@ -363,7 +363,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`entries`** gives what is directly in a folder, each with the path of the folder before its name, in the order of `Ord` for `String`, and `list` only the names. A link is a `Link`, whatever it leads to.
   - **`walk`** gives everything below a folder, a folder before what is in it, each one as soon as it is found. It never follows a link, also if somebody puts one in the place of a folder meanwhile, so it always ends and stays in the folder. It opens nothing but folders. It fails when it comes to a folder that cannot be read. **`walk_results`** goes on then: it gives the entry of the folder, then its error, and then what comes after it. If the folder of the walk itself cannot be read, its error is all there is. A folder that is removed meanwhile is empty.
     ```ml
-    for entry in Files.walk(".", leave_out: [".git", "*.tmp"])? { print_line(entry.path) }
+    for entry in files.walk(".", leave_out: [".git", "*.tmp"])? { print_line(entry.path) }
     ```
   - **`leave_out`** has patterns for single names (`[PRG-113]`). What fits one is left out with everything in it. `depth: Some(1)` gives only what is directly in the folder.
   - **`find(pattern)`** gives the paths of the files that fit a pattern (`[PRG-113]`), in the order of `walk`, and none if there are none. A link counts if it leads to a file. It reads only folders in which such a file can be.
@@ -377,12 +377,12 @@ Each effect is in the module of the standard library with its name, such as `std
   - `file.lock(kind)` waits for it, and `file.lock_now(kind)` gives `false` instead. The lock ends with `unlock`, with `close`, and with the program, also if it is killed. An open file has one lock, and asking again changes its kind. If `lock_now` cannot change it, the file keeps the one that it has. While `lock` waits for the other kind, the file has none, because two files that share a lock would otherwise wait for each other for ever. Two open files of one program hold each other back as those of two programs do.
   - `locked(path) { body }` runs `body` with the lock `Alone` on the file at `path`, which it creates if needed and leaves there. `locked_now` gives `None` if somebody else has it:
     ```ml
-    let done = Files.locked_now("backup.lock") { back_up()? }?
+    let done = files.locked_now("backup.lock") { back_up()? }?
     if done == None { print_line("another backup runs") }
     ```
 - **[PRG-112]** **Watching:** `watch(path, leave_out: [])` gives a `Stream[Array[FileChange], (Files, Fail[FileError])]` of what changes in a folder and everything below it, or in a file. A `FileChange` is `{ path, kind }`, and its `kind` is `Created`, `Changed`, or `Removed`:
   ```ml
-  for changes in Files.watch("src", leave_out: ["*.tmp"])? {
+  for changes in files.watch("src", leave_out: ["*.tmp"])? {
     for change in changes { print_line(change.path) }
     build()
   }
@@ -410,9 +410,9 @@ Each effect is in the module of the standard library with its name, such as `std
   | `matches(path, pattern)` | Whether the path fits the pattern |
   | `shown(path)` | The path for people |
 
-  - **Paths from outside:** `join` keeps a `..`, so a name that somebody else sends goes through `paths.inside`, or through `Files.inside`, which also looks where links lead (`[PRG-53]`). Neither gives a path outside of the folder.
+  - **Paths from outside:** `join` keeps a `..`, so a name that somebody else sends goes through `paths.inside`, or through `files.inside`, which also looks where links lead (`[PRG-53]`). Neither gives a path outside of the folder.
     ```ml
-    let Some(file) = Files.inside("uploads", request.param("name")?)? else { return http.text("not found", status: 404) }
+    let Some(file) = files.inside("uploads", request.param("name")?)? else { return http.text("not found", status: 404) }
     ```
   - `normalize`, `relative`, and what uses them only read the text, so they are wrong about a path with a link before `..`.
   - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself, and a set has no group in it. The time is at most the product of the lengths of the path and the pattern, however many texts the groups stand for.
@@ -432,15 +432,15 @@ Each effect is in the module of the standard library with its name, such as `std
   import std/system/processes (Command, ProcessError, Processes)
 
   fn changes(folder: String) -> String does Processes, Fail[ProcessError] {
-    Processes.output(Command.new("git", ["status", "--short"], folder: Some(folder)))?
+    processes.output(Command.new("git", ["status", "--short"], folder: Some(folder)))?
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `Processes.run` | `fn(Command) -> Unit does (Processes, Fail[ProcessError])` |
-  | `Processes.output` | `fn(Command) -> String does (Processes, Fail[ProcessError])` |
-  | `Processes.finish` | `fn(Command) -> Finished does (Processes, Fail[ProcessError])` |
+  | `processes.run` | `fn(Command) -> Unit does (Processes, Fail[ProcessError])` |
+  | `processes.output` | `fn(Command) -> String does (Processes, Fail[ProcessError])` |
+  | `processes.finish` | `fn(Command) -> Finished does (Processes, Fail[ProcessError])` |
   | `processes.started[T, E]` | `fn(Command, fn(Process) -> T does (Processes, E)) -> T does (Processes, Fail[ProcessError], E)` |
   | `processes.answered[T, E]` | For tests: `fn(fn(Command) -> Result[Finished, ProcessProblem] does E, fn() -> T does (Processes, E)) -> T does E` |
   | `processes.prints` | `fn(String) -> Finished`: exit code 0 with a text as the output, for `answered` |
@@ -497,16 +497,16 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-163]** **Pipes and the terminal:** `command.pipe(next)` is `next`, which reads what `command` writes, as `command | next` in a shell:
   ```ml
   let words = Command.new("cat", ["letter.txt"]).pipe(Command.new("sort", [])).pipe(Command.new("uniq", ["-c"]))
-  print(Processes.output(words)?)
+  print(processes.output(words)?)
   ```
   - The system passes the bytes on, and none of them come through this program. The first program gets its own `input`, the last one says where the output goes, and `most_bytes` and `within` of the last one hold for all. Each one has its own folder and variables.
   - **All programs count:** `run` and `output` fail with the last program that failed, and name it. `finish` gives its `exit`, or that of the last program if none failed, and the errors of all of them. A program before the last one that was ended by `SIGPIPE` did not fail: the next one did not want more, as `head`. If one of them cannot be started, the others are stopped.
   - **`Terminal`** as the `input` lets the other program read what this one would read. If that is a terminal, the other program has it until it ends, as the one that a shell runs: it gets Ctrl-C, can ask for a password, and can fill the screen. Then this program has it again, with its modes if the other one was ended by a signal.
 - **[PRG-14]** **Time:** `std/time` has everything about time in one import:
   ```ml
-  import std/time (Clock, Date, TimeOfDay, Zone, duration, pattern)
+  import std/time (Date, TimeOfDay, Zone, duration, pattern)
 
-  let today = Clock.today(stockholm)
+  let today = time.today(stockholm)
   let due = today.plus_months(1).last_of_month().at(TimeOfDay.new(9, 0)?).to_time(stockholm)
   let day = today.format(pattern"${Day}.${Month}.${Year}")
   ```
@@ -551,7 +551,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Measuring:** `elapsed` is the time since the program started. It never goes back, whatever somebody does to the clock of the system, and it goes on while the machine sleeps: a program on a laptop that was closed does not believe that it still has a lock. So `Clock.elapsed() - start` is how long something took. The library measures everything in this way: locks, caches, limits of how often something happens, and the length of a request. Only a wait, as of `Async.sleep` and `async.timeout`, stands still while the machine sleeps, and ends that much later.
   - **`zone`** returns the time zone of the machine, so that a program shows times as the clock of its user does. It is the one that the variable `TZ` names, as in `Europe/Stockholm` or `:Europe/Stockholm`. If the variable is empty, it is UTC, as for the other programs of the system. Without the variable, it is the one that `/etc/localtime` leads to, or that `/etc/timezone` names if `/etc/localtime` is no link, and UTC if there is neither. It fails with the name if that is not a zone of the database, such as `CET-1CEST`, or with the path `/etc/localtime` if nothing says which zone this file has. In a page, it is the zone of the browser, and it fails if the browser does not know it.
   - **In a page,** `now` and `elapsed` are as exact as the browser allows, which is between 5 microseconds and 1 millisecond.
-  - `Clock.today(zone)` is the date of today there. Nothing else in `std/time` asks for the present time: a program gets it from `Clock` and passes it on.
+  - `time.today(zone)` is the date of today there. Nothing else in `std/time` asks for the present time: a program gets it from `Clock` and passes it on.
   - **Tests:** `with time.clock_at(moment)` lets the clock stand still at a moment, with UTC as the zone of the machine, or the one of `zone:`. `with async.simulated(start: moment)` is for code that waits: there, the clock goes on with everything that sleeps (`[EFF-24]`).
 - **[PRG-136]** **Lengths of time:** A `Duration` is made with a unit, or read:
 
@@ -641,12 +641,12 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function of `std/system/random` | Type |
   |---|---|
-  | `Random.number` | `fn() -> u64 does Random` |
-  | `Random.between[N: Integer]` | `fn(N, N) -> N does Random` |
-  | `Random.float` | `fn() -> f64 does Random` |
-  | `Random.pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
-  | `Random.shuffle[T]` | `fn(Array[T]) -> Array[T] does Random` |
-  | `Random.text` | `fn(usize, String) -> String does Random` |
+  | `random.number` | `fn() -> u64 does Random` |
+  | `random.between[N: Integer]` | `fn(N, N) -> N does Random` |
+  | `random.float` | `fn() -> f64 does Random` |
+  | `random.pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
+  | `random.shuffle[T]` | `fn(Array[T]) -> Array[T] does Random` |
+  | `random.text` | `fn(usize, String) -> String does Random` |
   | `random.seeded[T, E]` | For tests: `fn(u64, fn() -> T does (Random, E)) -> T does E` |
 
   - `bytes` returns bytes, each of which has every value with the same chance. `number` returns 8 of them as a number, of which the first one is the smallest part. Everything else comes from `number`. A program MAY ask the system for more bits than it needs now, and forgets each one when it gives it out.
@@ -679,10 +679,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - `needs_new` compares the memory times the passes for Argon2id, and wants at least 7168 KiB unless the method has less.
   - More than 1 GiB of memory, 4 GiB for all passes together, 255 lanes, or five million rounds, counted again for each digest that the key is long, are refused, so that a stored text costs seconds at most: `matches` is `false`. In the code of a program such a method is a mistake, as is one with too little work: `hash` and `key` panic. So does `key` for no bytes and for more than 1024, and with Argon2id for a salt below 8 bytes and a key below 4 bytes.
   - The work is slow on purpose, so that trying many passwords takes long, and other tasks run meanwhile. Only as many keys are made at once as there are processors. A task that is cancelled while it waits for its turn leaves the queue; work that has begun goes on to its end.
-- **[PRG-16]** **Requests to other services:** `std/net/http` has the system effect `Http`. Its operations may change, so code calls `Http.get`, `Http.post`, `Http.send`, or a `Client` (`[PRG-186]`), and a test answers them with `http.answered` (`[PRG-188]`):
+- **[PRG-16]** **Requests to other services:** `std/net/http` has the system effect `Http`. Its operations may change, so code calls `http.get`, `http.post`, `http.send`, or a `Client` (`[PRG-186]`), and a test answers them with `http.answered` (`[PRG-188]`):
   ```ml
   fn title(id: i32) -> String does Http, Fail[HttpError] {
-    Http.get("https://example.com/books/${id}")?.read_text()?
+    http.get("https://example.com/books/${id}")?.read_text()?
   }
   ```
   ```ml
@@ -701,7 +701,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | NotAllowed | InUse | Other(String) | Failed(String)
     | Away { reason: String, retry_after: Option[Duration] }
   ```
-  - **One meaning everywhere:** `Http.get(url)`, `Http.post(url, value)`, `Http.send(request)`, and the functions of a `Client` with these names give the whole answer. It has 30 seconds and may have 16 MiB (16,777,216 bytes) after decoding, both of which a `Client` can change. A status from 400 on is the failure `Status` with the whole answer, and `error.status()` is its number. `post` sends JSON. A `Request` comes from `Request.new(method, url)`, with `with_header`, `add_header`, `with_json`, `with_form`, and `with_body`, which takes the kind of the bytes, so no body goes without its `content-type`. A request with `Get` or `Head` that has a body fails with `Other` before it is sent, because servers and browsers leave such a body out.
+  - **One meaning everywhere:** `http.get(url)`, `http.post(url, value)`, `http.send(request)`, and the functions of a `Client` with these names give the whole answer. It has 30 seconds and may have 16 MiB (16,777,216 bytes) after decoding, both of which a `Client` can change. A status from 400 on is the failure `Status` with the whole answer, and `error.status()` is its number. `post` sends JSON. A `Request` comes from `Request.new(method, url)`, with `with_header`, `add_header`, `with_json`, `with_form`, and `with_body`, which takes the kind of the bytes, so no body goes without its `content-type`. A request with `Get` or `Head` that has a body fails with `Other` before it is sent, because servers and browsers leave such a body out.
   - **Reading:** `read_json` reads the body as the type that is asked for, or fails with `Unreadable`; an answer without a body is `null`. `read_text` fails with `NotText` if the body is not UTF-8. `url` of a `Response` is the address that was asked, so each message names it.
   - **Failures:** `NotConnected` says that the server got nothing: nobody listens, there is no such name, or the connection could not be encrypted. `ConnectionLost` and `TimedOut` leave open what the server did. `BadUrl` is an address that cannot be read or has another scheme than `http` and `https`. The rest is `Other` with a message. No message has the value of a header in it, because it can be a secret.
   - **Headers:** Their names are compared without regard to upper and lower case. `header` gives the value of the first one with a name, and `header_values` all of them. `with_header` puts one in place of all with this name, and `add_header` adds one. Both panic for a name or a value that no header can have, such as one with a line end, so nothing from outside adds a header of its own. Spaces and tabs around a value are not sent, because HTTP/2 forbids them. A value with other letters than those of English, such as a name of a person or of a file, goes out and is read as UTF-8 on every target, also in an answer that is written in parts.
@@ -726,11 +726,11 @@ Each effect is in the module of the standard library with its name, such as `std
   - Failures are a `TcpError` with the address and one of `BadAddress`, `InUse`, `Refused`, `NotAllowed`, `TimedOut`, `Closed`, `TooLong`, `NotText`, and `Other`. Using a connection after `close` fails with `Closed`, because another task may have closed it, and closing it again does nothing. After the other side has ended its sending, it can still be written to.
   - `peer` of a client with IPv4 is its address with IPv4, also at a server that listens for both kinds.
   - The operations wait (`[EFF-20]`), and cancelling a task ends its wait. What is open when `main` ends is closed (`[PRG-05]`), and also when the last reference to it goes, as files are (`[PRG-13]`).
-- **[PRG-18]** **A web server:** `HttpServer.serve(address, routes)` listens at `address`, written as for `[PRG-17]`, and answers each request with the route for it (`[PRG-61]`), in a task of its own (`[EFF-21]`). One that calculates for long holds up no other while a processor core is free, also if it waited for something before:
+- **[PRG-18]** **A web server:** `http.serve(address, routes)` listens at `address`, written as for `[PRG-17]`, and answers each request with the route for it (`[PRG-61]`), in a task of its own (`[EFF-21]`). One that calculates for long holds up no other while a processor core is free, also if it waited for something before:
   ```ml
   fn main() {
     with log.to_standard_error
-    HttpServer.serve("127.0.0.1:8080", [Route.get("/hello", fn(_) http.text("hello"))])?
+    http.serve("127.0.0.1:8080", [Route.get("/hello", fn(_) http.text("hello"))])?
   }
   ```
   - **Its log:** What a server has to say are entries of `Log` (`[PRG-299]`): `listens` with the field `address` when it takes connections, `listens no more` when it stops to, and the failures of this rule.
@@ -755,7 +755,7 @@ Each effect is in the module of the standard library with its name, such as `std
     - The program ran out of stack or memory (`[EXP-48]`): the request cannot let go of what it holds then.
     - The panic comes from a task that a scope around the server started, or from anything else that is not part of a request.
   - A request that panicked may have done a part of its work: what it changed outside of a transaction stays, such as a file that is half written, or the first of two operations of a handler. What belongs together SHOULD be one operation, or one transaction.
-  - This is for the requests of `HttpServer.serve`, and for the calls of a server of gRPC (`[PRG-237]`). In a test, a panic ends the test.
+  - This is for the requests of `http.serve`, and for the calls of a server of gRPC (`[PRG-237]`). In a test, a panic ends the test.
 - **[PRG-19]** **Bodies in parts:** A route can read the body of its request in parts and send its answer in parts, and a client can do both as well. So a large file, a long answer, or events over time are never in memory at once:
   ```ml
   fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
@@ -771,18 +771,18 @@ Each effect is in the module of the standard library with its name, such as `std
 
   fn main() {
     with log.to_standard_error
-    HttpServer.serve("127.0.0.1:8080", [Route.post("/count", count).streamed(), Route.get("/numbers", numbers)])?
+    http.serve("127.0.0.1:8080", [Route.post("/count", count).streamed(), Route.get("/numbers", numbers)])?
   }
   ```
   - A route that does this has the system effect `HttpStream`, which only native programs have (`[PKG-03]`). Its operations may change.
   - `request.body_stream()` is a `Stream` (`[PRG-120]`) of the body of a route with `streamed`, whose body has no limit but that of the program or of `at_most`. Reading slowly makes the client wait. A body that was read already comes in one part.
   - `http.stream_answer(content_type, body)` sends the status and the headers at once, runs `body` with a `Writer` (`[PRG-123]`) in the same task, and ends the answer when `body` returns. It is what the route gives in the end. A client that reads slowly makes `body` wait, and does not fill the memory. Without a `content-length`, the body is sent in chunks. A body that is shorter than its `content-length` is broken off, after what was written of it. Nothing of a body is written for `Head`.
   - If `body` fails or panics, or its task is cancelled, the answer is broken off, so the client sees that it is not whole. What was written before that goes out first, if the client takes it at once: a proxy that gets nothing at all can have the request sent again.
-  - If the client goes away before the answer is whole, the task of the request is cancelled (`[EFF-21]`), so its `defer` expressions run. This holds for every request of `HttpServer.serve`. A client that only ended its own side of the connection after a whole request can still take the answer, and looks the same as one that went away until something is written to it. So it counts as one that went away when no byte of the answer was sent for a tenth of a second.
+  - If the client goes away before the answer is whole, the task of the request is cancelled (`[EFF-21]`), so its `defer` expressions run. This holds for every request of `http.serve`. A client that only ended its own side of the connection after a whole request can still take the answer, and looks the same as one that went away until something is written to it. So it counts as one that went away when no byte of the answer was sent for a tenth of a second.
   - `stream_answer` works in the task of the request, or in one that it started, and panics if the request is answered already. Where there is no server, as in a test, it gives the whole answer, and panics for one of more than 16 MiB.
   - `client.send_stream(request, body)` sends a request whose body `body` writes in parts, and gives the whole answer. The time of the client begins when the body has ended. `client.open(request)` gives a `Download` as soon as the answer begins, whose `body` is a `Stream` that closes the connection if it is closed before its end; the time of the client is for the start and for each part. A page in a browser has `open`, and fails for `send_stream`, because not every browser can send a body in parts.
 
-- **[PRG-61]** **Routes:** A `Route[E]` says which requests a function answers, and `E` are the effects of the function. An array of them is a server, for `HttpServer.serve` and for a test:
+- **[PRG-61]** **Routes:** A `Route[E]` says which requests a function answers, and `E` are the effects of the function. An array of them is a server, for `http.serve` and for a test:
   ```ml
   fn routes() -> Array[Route[Orders]] {
     [Route.get("/orders/:id", find), Route.post("/orders", place)]
@@ -943,7 +943,7 @@ Each effect is in the module of the standard library with its name, such as `std
     }
   }
   ```
-  - What `deriving (Remote)` writes differs from this text in three ways only. Its functions are named after the effect, as `Notes.through` and `Notes.serve` (`[EXP-40]`), so that two effects of a module can both have them. In its code, `remote`, `calling`, `http`, and `async` are always `std/net/remote`, `std/net/remote/calling`, `std/net/http`, and `std/async`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the five declarations by hand instead; the program is the same.
+  - What `deriving (Remote)` writes differs from this text in three ways only. Its functions are named after the effect, as `Notes.through` and `Notes.serve`, and are called so, so that two effects of a module can both have them. In its code, `remote`, `calling`, `http`, and `async` are always `std/net/remote`, `std/net/remote/calling`, `std/net/http`, and `std/async`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the five declarations by hand instead; the program is the same.
   - The trait `Call` has two functions, which are `false` unless an implementation says otherwise. `gives_stream(self) -> Bool` tells `calling.answer` which calls give a `Stream` (`[PRG-24]`), before the code of the service runs. `reads(operation: String) -> Bool` says whether the operation with this name on the way only reads (`[PRG-21]`).
   - The type of the calls is called like the effect with `Call` after it. It has one variant for each operation, with the name of the operation in upper camel case, as `AddMany` for `add_many`, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. Every type of a parameter implements `Eq` and `Debug` as well, which the type of the calls derives, so that a test can compare calls. The type of the calls takes no notice of other names (`[TYP-103]`), so that an older service answers a newer caller that sends one argument more. The types of the parameters and results say it themselves where the two programs are not updated together. The effect and its operations have no type parameters.
   - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter, one whose type is a function, or one called `type`, which is the `tag` of the type of the calls (`[TYP-102]`), effects other than one `Fail[X]`, or the name of a function that `deriving (Remote)` writes: `through`, `serve`, `at`, `route`, `answered`, `exchange`, or `listen`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
@@ -992,11 +992,11 @@ Each effect is in the module of the standard library with its name, such as `std
     }
     ```
     - `Notes.at(address) { body }` runs `body` with each operation sent to the service at `address` over HTTP, and waits at most `calling.waiting_time()`, 30 seconds, for each answer. A program that wants another limit writes the long form with `calling.send_within`.
-    - `Notes.route(code)` is the route of a server (`[PRG-61]`) that answers the calls of `api()`, each operation done under `code`, the handler of the service: `HttpServer.serve(address, [Notes.route(serving), ..])`. The handler is passed as a value. One that is around the whole server, because it keeps what the service knows, is given as `fn(call) call()`. If the handler fails in a way of its own, that is a failure of the route (`[PRG-18]`): it SHALL end only this call, with 503 or 500, and the caller gets `Refused` with a text that says nothing about why. `origins` and `most_bytes` are as in `[PRG-21]` and `[PRG-22]`.
+    - `Notes.route(code)` is the route of a server (`[PRG-61]`) that answers the calls of `api()`, each operation done under `code`, the handler of the service: `http.serve(address, [Notes.route(serving), ..])`. The handler is passed as a value. One that is around the whole server, because it keeps what the service knows, is given as `fn(call) call()`. If the handler fails in a way of its own, that is a failure of the route (`[PRG-18]`): it SHALL end only this call, with 503 or 500, and the caller gets `Refused` with a text that says nothing about why. `origins` and `most_bytes` are as in `[PRG-21]` and `[PRG-22]`.
     - `Notes.answered(code) { body }` answers `Http` in `body` with `code` in the same process, each call made to JSON and back (`[PRG-24]`), so that a test runs a caller against the real service.
     - `exchange` and `listen` are for a page (`[PRG-23]`, `[PRG-24]`). `listen` is written also for an API without a stream, so that all five are there whenever `api` is.
     - Without such a function, the five are not written, and a use of one, as `Notes.at`, is an error that says to declare `api` in the module of the effect. The long form stays the same program, for an API whose `api` is elsewhere, and for a call that needs something that the short forms do not say. Two effects of one module have the same `api`, and so the same path, and a server takes only one of them (`[PRG-61]`): each effect that a server answers with `route` has a module of its own.
-    - **A service that calls another service** puts `at` around the code of one request, and not around `HttpServer.serve`: a problem on the way then ends that one request, and the service goes on. Around `HttpServer.serve`, it would end the server. `calling.unavailable(api, request, problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }`, and with the headers `api-version` and `request-id` that every other answer of `api` to `request` has (`[PRG-21]`). The text has no address; the cause of the answer has the one of the other service:
+    - **A service that calls another service** puts `at` around the code of one request, and not around `http.serve`: a problem on the way then ends that one request, and the service goes on. Around `http.serve`, it would end the server. `calling.unavailable(api, request, problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }`, and with the headers `api-version` and `request-id` that every other answer of `api` to `request` has (`[PRG-21]`). The text has no address; the cause of the answer has the one of the other service:
       ```ml
       let routes = [Orders.route(orders)] |> Route.around(_, fn(request, next) {
         let answered = Stock.at(stock_url()) { next()? }
@@ -1258,7 +1258,7 @@ Each effect is in the module of the standard library with its name, such as `std
   type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
   fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-    Database.query(sql"select id, customer, note from orders where customer = ${customer}")?
+    database.query(sql"select id, customer, note from orders where customer = ${customer}")?
   }
 
   fn main() {
@@ -1270,13 +1270,13 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type, each `does Database, Fail[DatabaseError]` |
   |---|---|
-  | `Database.query[T: FromRow]` | `fn(Query) -> Array[T]` |
-  | `Database.query_one[T: FromRow]`, `Database.query_optional[T: FromRow]` | `fn(Query) -> T`, and `fn(Query) -> Option[T]` |
-  | `Database.query_stream[T: FromRow]` | `fn(Query) -> Stream[T, (Database, Fail[DatabaseError])]`, which needs no effect itself |
-  | `Database.execute`, `Database.execute_count` | `fn(Query) -> Unit`, and `fn(Query) -> usize`, which is how many rows were changed |
-  | `Database.insert_all[T: ToRow]` | `fn(String, Array[T]) -> Unit` |
+  | `database.query[T: FromRow]` | `fn(Query) -> Array[T]` |
+  | `database.query_one[T: FromRow]`, `database.query_optional[T: FromRow]` | `fn(Query) -> T`, and `fn(Query) -> Option[T]` |
+  | `database.query_stream[T: FromRow]` | `fn(Query) -> Stream[T, (Database, Fail[DatabaseError])]`, which needs no effect itself |
+  | `database.execute`, `database.execute_count` | `fn(Query) -> Unit`, and `fn(Query) -> usize`, which is how many rows were changed |
+  | `database.insert_all[T: ToRow]` | `fn(String, Array[T]) -> Unit` |
   | `database.transaction[T, E]` | `fn(isolation: Isolation = Standard, read_only: Bool = false, fn() -> T does (Database, E)) -> T`, and `does E` |
-  | `Database.migrate` | `fn(Array[Migration], within: Duration = duration"1h") -> Unit` |
+  | `database.migrate` | `fn(Array[Migration], within: Duration = duration"1h") -> Unit` |
 
   The operations of `Database` are for its handlers, and there MAY be more of them in a later version. `std/database/driver` has what a handler needs: `driver.answered(answer, body)` handles `Database` with a function from a `Query` to its `Rows`, and `driver.rows(columns, rows)` and `driver.changed(count)` make them. There, transactions and migrations do nothing, and `insert_all` comes as an `insert`.
 - **[PRG-215]** **Queries:** `sql` is a tag (`[EXP-29]`) that makes a `Query`. What stands in a `${}` has a type with `ToSql`.
@@ -1313,10 +1313,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - The names after `deriving` need no import, as `[TYP-39]` says for `Decode`.
   - `query_one` fails with `NoRow` if there is no row, and it and `query_optional` with `ManyRows` if there are several.
   - **An answer** may take 256 MiB of memory, with 32 bytes for each value beside its content. A larger one fails with `TooLarge`, and the program goes on.
-- **[PRG-218]** **Streams of rows:** `Database.query_stream(query)` gives the rows one after the other (`[PRG-121]`), and has about 1 MiB of them in memory at a time, however many there are. The statement begins when the first row is read, and ends with the stream, also when the loop is left or the task is cancelled.
+- **[PRG-218]** **Streams of rows:** `database.query_stream(query)` gives the rows one after the other (`[PRG-121]`), and has about 1 MiB of them in memory at a time, however many there are. The statement begins when the first row is read, and ends with the stream, also when the loop is left or the task is cancelled.
   - All rows are as they were when the statement began. In SQLite, a loop inside of a transaction can see what it changed itself in rows that it did not read yet.
   - The stream has a connection from its first row to its end, and `within` (`[PRG-224]`) is for each part. Inside a transaction it uses that of the transaction, and other statements run between the parts. Outside, it only reads: a statement that changes something fails there.
-- **[PRG-219]** **Many rows:** `Database.insert_all(table, rows)` adds any number of rows, all or none, with `copy` in Postgres, and with one prepared statement in SQLite. `deriving (ToRow)` writes a record that is not `opaque`: each field is the column with its name, and a column that is no field gets what the table has for it. A value that does not fit, and a rule that a row breaks, are told with the number of the row, as in `in row 2 of 10000`, and in Postgres without its values. Rows that name a column twice, which only a `ToRow` by hand does, fail with `BadValue`, also in `Query.rows`. Without rows it does nothing.
+- **[PRG-219]** **Many rows:** `database.insert_all(table, rows)` adds any number of rows, all or none, with `copy` in Postgres, and with one prepared statement in SQLite. `deriving (ToRow)` writes a record that is not `opaque`: each field is the column with its name, and a column that is no field gets what the table has for it. A value that does not fit, and a rule that a row breaks, are told with the number of the row, as in `in row 2 of 10000`, and in Postgres without its values. Rows that name a column twice, which only a `ToRow` by hand does, fail with `BadValue`, also in `Query.rows`. Without rows it does nothing.
 - **[PRG-220]** **Transactions:** `database.transaction { .. }` runs its body as one transaction. Its changes are kept when the body ends, and taken back when it fails, panics, or is cancelled.
   - Inside another transaction, it is a part that can be taken back alone, and statements of the outer one from other tasks wait for its end. Only the outermost one can have `isolation` or `read_only`. A transaction inside another keeps the one around it alive; if the outer one is finished while an inner one is open, each later operation of the inner one fails.
   - After a statement in a transaction failed, no other one runs, as Postgres does it, so a transaction whose body goes on and ends still fails. If it failed in a transaction inside, that one is taken back, and the outer one goes on. In Postgres, a statement whose task is cancelled in its middle ends the connection (`[PRG-127]`), so then the outer one fails as well, with `NotConnected`.
@@ -1338,11 +1338,11 @@ Each effect is in the module of the standard library with its name, such as `std
 
   Trying again is safe and can help after `NotConnected` and `Conflict`, and after no other one, which is what `async.retry` does (`[PRG-151]`): `async.retry { database.transaction { .. }? }?`. After `ConnectionLost`, a program asks with something that only this change can have made, such as a key that its caller chose. No message has the password or a value of the statement.
 - **[PRG-222]** **Migrations:** A `Migration` has a name, `sql` with any number of statements, as a file has them, and `runs`, which says how they run. `Migration.from_files(files)` makes them of `.sql` files, in the order of the number that each name begins with: `10-index.sql` comes after `2-shops.sql`. No number, the same one twice, and a file that is no text are a `BadMigration`. The mark U+FEFF, with which some editors begin a file, is left out.
-  - `Database.migrate(migrations)` applies those that the database does not have, one after the other, also when several programs start together. One with `runs: InTransaction` is a transaction of its own, so if it fails, it leaves nothing, and those before it stay. The failure is `BadMigration` with the name and the statement. The table `asterion_migrations` remembers the names and the statements.
+  - `database.migrate(migrations)` applies those that the database does not have, one after the other, also when several programs start together. One with `runs: InTransaction` is a transaction of its own, so if it fails, it leaves nothing, and those before it stay. The failure is `BadMigration` with the name and the statement. The table `asterion_migrations` remembers the names and the statements.
   - The database may have more migrations than the program, after all of those that the program has, so that an older version can start again. One that was changed after it was applied, or is at another place, is a `BadMigration`. How lines end does not count.
   - `within` is the time for each of them, and for waiting for another program. In Postgres, a statement waits two seconds for a lock, because others wait behind it. Then the migration is taken back and tried again, until its time is over.
   - With `runs: OneByOne`, the statements run one after the other without a transaction, as `create index concurrently` of Postgres and `vacuum` need it. `Migration.from_files(files, one_by_one: ["12-index"])` says it for files, by their names without `.sql`; a name that no file has is a `BadMigration`. Nothing in the SQL says it, because nobody would look for it in a comment. If an index of Postgres is not whole after them, or one from an earlier try that was ended in the middle has the name of a new one, that is a failure that says how to go on. In SQLite, programs that start together take turns with such a migration too, and one that finds it applied goes on. While it runs, a file with the ending `-migrating` is beside the database.
-  - A statement that ends a transaction, such as `commit` or `prepare transaction`, is refused, and `Database.migrate` inside of a transaction as well. So is a migration with the character U+0000, after which SQLite reads nothing.
+  - A statement that ends a transaction, such as `commit` or `prepare transaction`, is refused, and `database.migrate` inside of a transaction as well. So is a migration with the character U+0000, after which SQLite reads nothing.
   - What a migration sets for its connection, such as `search_path` in a file of `pg_dump`, a role, or a temporary table, is gone at its end (`[PRG-127]`).
   - In SQLite, references between tables are not checked while a migration runs, and nothing is deleted through them, so that a table can be made anew under its old name. At its end, a reference that leads nowhere is a failure.
 - **[PRG-223]** **What a program sees of its database:** `std/database/observed` has three blocks that handle `Database` with the one around them, and tell what happens. It is a module of its own, so that a program without them does not read them. They show the text of a statement, and never a value. Statements of several tasks still run at the same time.
@@ -1354,7 +1354,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `observed.traced` | In `Trace`, a span for each statement, stream, and transaction, which is a part of the one around `traced` and not of one inside of the body, so in a service it stands in the code of a request (`[PRG-174]`) |
 - **[PRG-224]** **Postgres:** `std/database/postgres` has the system effect `Postgres`.
   - `postgres.database(url, connections: usize = 10, wait: Duration = duration"5s", within: Duration = duration"30s") { .. }` handles `Database` with a server. It opens one connection at once, so that a wrong address fails there, and more when they are needed. A statement waits for a free one for at most `wait`, and may take `within`. One that takes longer, or whose task is cancelled, is stopped on the server (`[PRG-126]`, `[PRG-127]`). A pool whose last reference goes is closed then. Connections are encrypted and the certificate of the server is checked, unless the address says something else (`[PRG-128]`).
-  - `Postgres.listen(url, channel)` is a `Stream[Option[String], (Postgres, Fail[DatabaseError])]` with the texts that others send with `notify`. It has a connection of its own, and a new one after it was lost. The name of a channel has 1 to 63 bytes, or it fails with `BadValue`, because the server would cut a longer one and listen to another channel. `None` says that the program has to look for itself: at first, after each new connection, when more than 1000 texts wait that it did not take, and once a minute. Behind a pooler, where none would arrive, it fails at once.
+  - `postgres.listen(url, channel)` is a `Stream[Option[String], (Postgres, Fail[DatabaseError])]` with the texts that others send with `notify`. It has a connection of its own, and a new one after it was lost. The name of a channel has 1 to 63 bytes, or it fails with `BadValue`, because the server would cut a longer one and listen to another channel. `None` says that the program has to look for itself: at first, after each new connection, when more than 1000 texts wait that it did not take, and once a minute. Behind a pooler, where none would arrive, it fails at once.
   - `postgres.in_test(migrations) { .. }` gives a test a database of its own with these migrations, on the server that the variable `TEST_POSTGRES_URL` names, and removes it afterwards. The body also has `Async` and `Clock` of the system. Without the variable the test fails, and the message says how to start a server. The migrations are applied once, in a template whose name has their digest, and each test gets a copy. What a run left that was stopped is removed by a later one. It has the effect `Test` (`[MOD-30]`), so only a test can call it.
 - **[PRG-125]** **What goes to Postgres and comes back:** The client of `std/database/postgres` (`[PRG-224]`) works the same with the server itself and with a pooler such as PgBouncer that shares connections between programs.
   - **No statement has a name on the server**, so no program can get the answer to a statement of another one. When a text comes for the first time, the client asks for the types of its values and columns before it sends the values, all in one transaction of the server. It remembers the types of the values, for 256 texts of a pool, but never depends on it: a value that does not fit what is remembered is a failure only after the server was asked again. So a table or a type that somebody changes between two statements, also in a transaction, is no failure. A column whose type was changed a moment ago can once be a `BadColumn` that says so.
@@ -1560,10 +1560,10 @@ Each effect is in the module of the standard library with its name, such as `std
   fn main() {
     with log.to_standard_error
     with kafka.client("one.example.com:9093")?
-    HttpServer.serve("0.0.0.0:8080", [Route.get("/lag", lag)])?
+    http.serve("0.0.0.0:8080", [Route.get("/lag", lag)])?
   }
   ```
-  - **Who says something:** `HttpServer.serve` (`[PRG-18]`, `[PRG-100]`), `grpc.serve` (`[PRG-237]`), `tcp.serve` (`[PRG-182]`), `kafka.client` (`[PRG-130]`), and `postgres.database` (`[PRG-128]`). So they have `Log` in their type, and a program that wants to hear nothing says `with log.ignored`.
+  - **Who says something:** `http.serve` (`[PRG-18]`, `[PRG-100]`), `grpc.serve` (`[PRG-237]`), `tcp.serve` (`[PRG-182]`), `kafka.client` (`[PRG-130]`), and `postgres.database` (`[PRG-128]`). So they have `Log` in their type, and a program that wants to hear nothing says `with log.ignored`.
   - **Nobody waits for the log:** Requests, connections, and messages go on while a handler of `Log` is slow, because a task of its own writes what a server or Kafka has to say, one entry after the other. Up to 1,000 entries with 4 MB together wait for it. What comes then is left out, and a warning `entries were left out` says how many. `logged` of a module `observed` is different: it is a part of the request, and waits with it.
   - **The end:** What was said before the function ends is written before it ends, also if it fails or is cancelled. So the last entry of a server is `listens no more`, and that of Kafka can be about messages that were not kept (`[PRG-134]`). The program waits for the handler, as for a `defer` expression (`[PRG-05]`).
   - **A handler that does not go on:** Entries are also written while a server ends, so a handler cannot stop it (`[EXP-36]`). One that does not call `resume`, such as one that fails, ends the program with a panic that names the entry. A handler that cannot write handles that itself, as by writing to the standard error.
@@ -1578,7 +1578,7 @@ Each effect is in the module of the standard library with its name, such as `std
     body: fn() -> Unit does (Async, Log, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
   ) -> Never does Async, Log, E
   ```
-  - The time `each` passes after a run, as a wait of `Async.sleep_about` (`[EFF-57]`), so two runs of one job are never at the same time.
+  - The time `each` passes after a run, as a wait of `async.sleep_about` (`[EFF-57]`), so two runs of one job are never at the same time.
   - A failure is no end. The log gets the warning `a job failed` with the fields `job` and `failure`, and the pause doubles with each failure after another one, up to `longest`, or `each` if that is longer. If `each` is nothing, it grows from a millisecond. So a service that is away for a day gives about 1440 entries and not one each second. The first run that works again gives the entry `a job works again`, with the number of those that `failed`, and then the pause is `each` again.
 - **[PRG-34]** **Measurements:** `std/observe/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `Metrics.text()`:
   ```ml
@@ -1610,7 +1610,7 @@ Each effect is in the module of the standard library with its name, such as `std
   fn left(item: String) -> Response does Trace, Http, Fail[HttpError] {
     with trace.span("ask the stock", fields: [Field.new("item", item)])
     with observed.calls_traced
-    Http.get("http://127.0.0.1:8090/left?item=${urls.encode(item)}")?
+    http.get("http://127.0.0.1:8090/left?item=${urls.encode(item)}")?
   }
   ```
 
@@ -1744,7 +1744,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
     with file = files.write("backup.sealed")?
-    for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
+    for part in key.seal_stream(files.parts("orders.db"))? { file.write(part)? }
   }
   ```
   - What it makes is the format `AES256_GCM_HKDF_4KB` of Tink, which other languages have: the byte 40, a salt of 32 bytes, 7 bytes for the nonces, and segments of 4 KiB. HKDF-SHA-256 makes a key of its own for each stream, with the salt, and `bound` as its `info`. Each segment is sealed with AES-256-GCM, and its nonce has its number and whether it is the last one.
@@ -1808,8 +1808,8 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-285]** **Files under keys:** `std/cloud/storage` has the application effect `Storage`, which code performs that keeps files under a *key* for many programs, in an object storage. `main` chooses where they are: on a server that speaks the protocol of S3, in a folder during development, or in memory for tests. The rest of the program is the same, and so is what it gets:
   ```ml
   fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError] {
-    Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
-    Storage.download_link("letters/${name}", Duration.minutes(10))?
+    storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
+    storage.download_link("letters/${name}", Duration.minutes(10))?
   }
 
   fn main() {
@@ -1864,11 +1864,11 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-250]** **Redis:** `std/database/redis` has the application effect `Redis`, which code performs that uses a server of Redis from version 6.2 on, or Valkey. `client` handles it with `Tcp`:
   ```ml
   fn visits(name: String) -> i64 does Redis, Fail[RedisError] {
-    Redis.increment("visits:${name}")?
+    redis.increment("visits:${name}")?
   }
 
   fn profile(id: i64) -> Profile does Redis, Database, Fail[DatabaseError] {
-    Redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id)? }?
+    redis.cached("profile:${id}", After(Duration.seconds(60))) { load(id)? }?
   }
 
   fn main() {
@@ -1892,7 +1892,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The modules `hashes`, `lists`, `sets`, `sorted_sets`, `streams` (`[PRG-256]`), and `locks` (`[PRG-257]`) below it are for these kinds of values.
   - **Values** are of the types with `Encode` and `Decode`. A `String` and an `Array[u8]` are kept as they are, a number as its digits, and everything else as JSON, so other programs and the commands for numbers can use them. What cannot be read as the type fails with `Unreadable`. For a type that takes a text and a number, such as a `Value`, a text of digits is JSON with its quotes.
   - **Ends:** A value is there forever with `Never`, for a time with `After`, until a time with `At`, and as long as the one before it with `Unchanged`. `set` without `expires` takes the end of the old value away.
-- **[PRG-251]** **Commands of Redis:** `cmd` is a tag (`[EXP-29]`), as in `Redis.ask(cmd"strlen ${key}")`. Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command.
+- **[PRG-251]** **Commands of Redis:** `cmd` is a tag (`[EXP-29]`), as in `redis.ask(cmd"strlen ${key}")`. Its words are the parts of a command, and each `${}` is one part or a piece of one, whatever is in it, and an array as many as it has elements. So no value can become a command.
   - **What is refused:** A command that changes the connection for whoever has it next is not sent, and fails with `BadValue`, whose text says what to use instead: `select`, `multi`, `exec`, `discard`, `watch`, `unwatch`, those for subscribing, `auth`, `hello`, `monitor`, `quit`, `reset`, and all of `client` but questions about it. So does a command without words.
   - **Waiting:** `ask(command, wait: Duration = duration"0s")` lets the server wait, as `blpop` does.
   - **A refusal** of the server fails with `Rejected`, with its word for the reason. In `ask_all`, the other commands are done all the same, and in `transaction` those that the server took. If any was, the failure is `Partly`, with their number. A `transaction` with something that is no command, or on a server that takes none now, does nothing, and fails with `Rejected`.
@@ -1920,10 +1920,10 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`client`** opens the first connection, and tries for `wait`. A wrong password fails with `Rejected`, and an address that cannot be used with `BadValue`. The text of a failure names the host, and never the password.
   - **The address** begins with `redis://`, or with `rediss://` for TLS, as `tcp.connect` with `tls: true` does (`[PRG-17]`); `valkey://` and `valkeys://` mean the same. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
   - **One server:** Clusters and the addresses of a Sentinel are not supported. A server of a cluster that does not have a key refuses the command, and the text of the `Rejected` says so. So does the text for a command that the server does not know, as a Sentinel does not.
-- **[PRG-254]** **A cache in Redis:** `Redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
+- **[PRG-254]** **A cache in Redis:** `redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
   - It SHALL NOT fail because of Redis: `RedisError` is not in its effects. If the value cannot be read as the type, as after a new version of the program, it is made again and takes the place of the old one. If Redis is away or refuses, the value is made and not kept.
   - Several who ask at the same time may each make the value.
-- **[PRG-255]** **Listening:** `Redis.listen(topics)` is a `Stream` of `TopicEvent` (`[PRG-120]`): `Listening` at first, and then a `Message` for each one that is published to the topics, which are `Named` or `Like` a pattern. One that fits several of them comes once for each, as the server sends it.
+- **[PRG-255]** **Listening:** `redis.listen(topics)` is a `Stream` of `TopicEvent` (`[PRG-120]`): `Listening` at first, and then a `Message` for each one that is published to the topics, which are `Named` or `Like` a pattern. One that fits several of them comes once for each, as the server sends it.
   - When the connection is lost, or nothing comes for 40 seconds although the server is asked, it connects again for as long as that takes, and `Listening` comes again, because messages from meanwhile are missing. It fails if the first connection does, or if the server refuses it.
   - A task that is cancelled while it waits for the next one, as by a time limit, can go on afterwards. If it was in the middle of a message, the connection counts as lost.
   - The end of the loop closes its connection.
@@ -1955,7 +1955,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **So many in a time, for all machines together:** `rates.take(key, most: 5, each: duration"15m")` of `std/database/redis/rates` counts one as `Rate.take` does (`[PRG-153]`), and fails with the same `TooMany`, which has the time until there is room. The server counts with its own clock, in one step, so many programs at once never take more than `most`. A key that nobody uses is gone after `each`. If the server is away, that is a `RedisError`, and the program decides whether it goes on without a limit.
 - **[PRG-258]** **Redis in memory:** `redis.in_memory` handles `Redis` for tests with a server that is empty at the beginning. It runs the commands behind all functions of these modules, and more that belong to them, and gives the replies that a real server gives, also the refusals. Values end by `Clock`, so in `async.simulated` (`[EFF-24]`) they end with what the code sleeps. It refuses other commands, and scripts of the program, and the text says so. `redis.in_test` gives a test a database of its own on the server that the variable `TEST_REDIS_URL` names, for what needs a real one. It is empty at the beginning, and emptied afterwards. The first database of the server is never touched. The body also has `Async` and `Clock` of the system. Without the variable the test fails, and the message says how to start a server. It has the effect `Test` (`[MOD-30]`), so only a test can call it.
 - **[PRG-259]** **Seeing what happens with Redis:** Three functions handle `Redis` with the `Redis` around them. Questions of several tasks still run at the same time, also while one of them listens:
-  - `redis.logged(longest: Duration = duration"100ms")` writes a warning for each failure, and for commands that took longer, with how long they waited for a connection. A command stands there as its `text()`, without values. So the log also says why `Redis.cached` made a value.
+  - `redis.logged(longest: Duration = duration"100ms")` writes a warning for each failure, and for commands that took longer, with how long they waited for a connection. A command stands there as its `text()`, without values. So the log also says why `redis.cached` made a value.
   - `redis.measured` changes `redis_command_duration_seconds` and `redis_failures_total`, by the first word of the command, and `redis_wait_duration_seconds`.
   - `redis.traced` puts a span around everything that is sent together, a part of the one around `traced`, so in a service it stands in the code of a request (`[PRG-174]`), and the other two after `client`. It counts as failed if the server refused one of the commands.
   - **Sessions:** With `sessions.in_redis` (`[PRG-271]`), every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.remove_all` finds those of a person, also one that began while an earlier `remove_all` ran. A change of a value and a note that the session was used do not take each other back.
@@ -1963,14 +1963,14 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   fn main() {
     with sqlite.database("notes.db")?
-    Database.migrate(tables())?
-    let count: i64 = Database.query_one(sql"select count(*) from notes")?
+    database.migrate(tables())?
+    let count: i64 = database.query_one(sql"select count(*) from notes")?
     print_line("${count} notes")
   }
 
   test "a new note is there" {
     with sqlite.in_memory
-    // ... `Database.migrate` and real SQL, without a file and without a server
+    // ... `database.migrate` and real SQL, without a file and without a server
   }
   ```
 
@@ -2033,7 +2033,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Writing:** Files are packed with deflate, or not at all if that makes them no smaller. A name that is there twice, or one that `open` would refuse, is a failure. So is a link in `add_folder`, and so are bytes for a name that ends with `/`, which is a folder. If adding a file fails in its middle, the zip file has the others and not this one. Two tasks that add files at the same time are a panic, here and in a tar file, because their bytes would be mixed.
 - **[PRG-165]** **Tar files:** `std/system/tar` does the same for tar files, which are read and written from front to back. What a program does with both has the same name:
   ```ml
-  for (entry, bytes) in tar.read(compress.unpack_stream(Gzip, Files.parts("backup.tar.gz")))? {
+  for (entry, bytes) in tar.read(compress.unpack_stream(Gzip, files.parts("backup.tar.gz")))? {
     print_line("${entry.name}: ${entry.size}")
   }
   ```
@@ -2077,7 +2077,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - All of `body` runs again, so a block with two requests sends the first one twice if the second one failed. What must not be done twice stands in an `async.retry` of its own.
   - `tries` is how often `body` runs together, and 0 is a panic. The last failure goes on, and so does one for which `can_retry` is `false`, at once.
-  - The pause between two tries begins with `first` and doubles up to `longest`. It is a wait of `Async.sleep_about` (`[EFF-57]`), so up to half of it is left to chance.
+  - The pause between two tries begins with `first` and doubles up to `longest`. It is a wait of `async.sleep_about` (`[EFF-57]`), so up to half of it is left to chance.
   - If the failure has a `retry_after`, that time passes before the pause. If it is longer than `longest`, the failure goes on at once: nobody is asked earlier than they said, and the program waits no longer than it said.
   - With `repeatable: true`, the program says that doing `body` twice does no more than doing it once, because the other side knows it again by a key. Then `is_temporary` decides in place of `can_retry`.
   - `body` can fail in up to three ways (`[EFF-51]`), each with a `CanRetry`.
@@ -2483,7 +2483,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   ```ml
   // of something that is open outside of the program
-  Stream.new(fn() Files.open(path, Read)?, fn(file) file.read_line()?, fn(file) file.close())
+  Stream.new(fn() files.open(path, Read)?, fn(file) file.read_line()?, fn(file) file.close())
   // of a calculation that remembers something
   Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
   ```
@@ -2508,7 +2508,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The function that `map` and `filter` take has the effects of the stream. If it can fail in another way, its `Result` is the value: `for number in lines.map(fn(line) i32.parse(line))? { sum += number? }`.
 - **[PRG-123]** **`Writer`:** `Writer[E]` of `std/core/stream` is the one type for bytes that are written in parts. A function that makes one passes it to a block, and what is written is whole when the block ends. `Writer.new(write)` makes one of the function that takes the next bytes, `out.write(bytes)` writes them, and `out.write_text(text)` writes a text as UTF-8. `Writer.in_memory(body)` gives all bytes that `body` writes, also if several tasks write at once: each part stays whole, and those of one task are in their order. A stream goes into it with a loop, where each side has its own `?`:
   ```ml
-  for part in Files.parts("report.pdf")? { out.write(part)? }
+  for part in files.parts("report.pdf")? { out.write(part)? }
   ```
 
 ## 15. Formats
@@ -2557,7 +2557,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - What the library reads of others takes no notice of names that it does not use: the answers of clouds and of providers of accounts, CloudEvents, and what a page gets from its browser.
   - A row of a database is another case: a record takes the columns that it has a field for, and no notice of the others (`[PRG-216]`), because a table can get a column while an older version of the program still runs.
 - **[PRG-144]** **Many values:** `json.decode_stream(bytes)` reads values that stand one after the other, with any space between them, such as a file with a value on each line. With `in_list: true` the text is one list, and its elements come one by one. `csv.decode_stream(bytes)` reads rows. Each has a `Stream` of bytes and gives one of values (`[PRG-120]`), holds only the value that it reads, and ends with the first mistake, whose line is that in the whole text. The parts can end anywhere, also inside of a character. A value comes as soon as its end is there, so a program can answer one before it gets the next; a number at the end of a part waits for what follows it. A value of more than `most_bytes`, 16 MiB if nothing is said, is a mistake. `encode_stream` writes one JSON value on each line, or one row.
-  - `csv.decode_results(bytes)` does not end with a mistake in a row: that row is an `Err`, and the next one comes after it. A row whose quotes are wrong ends with its line. A mistake in the header, a row of more than `most_bytes`, and bytes that are no UTF-8 end the stream. Lines of JSON need no such function: each line is one value, so a program decodes the lines of `Files.lines` or of `bytes.lines()` one by one.
+  - `csv.decode_results(bytes)` does not end with a mistake in a row: that row is an `Err`, and the next one comes after it. A row whose quotes are wrong ends with its line. A mistake in the header, a row of more than `most_bytes`, and bytes that are no UTF-8 end the stream. Lines of JSON need no such function: each line is one value, so a program decodes the lines of `files.lines` or of `bytes.lines()` one by one.
 - **[PRG-145]** **What a format does not have:** JSON and YAML have `null` for a `None`. TOML and CSV have none:
   - **TOML** leaves out a field that is `None`, which reads it back as `None`. A `None` in a list, and a value at the top that is no object, are an `EncodeError` with the path and the problem. Nothing is a panic.
   - **CSV** has one text for each field, and an empty one is `None` for an `Option`. So an empty `String` in an `Option` is read back as `None`. A list, a map, or a record inside of a row has no text. A type with one is a mistake in the program, and a panic that names the field, before a row is read or written and also if there is none. A `Value` is written if it is one text, and is read as a text, because nothing says what it is.

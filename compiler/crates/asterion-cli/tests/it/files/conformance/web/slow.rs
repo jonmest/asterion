@@ -15,7 +15,7 @@ const SOON: Duration = Duration::from_secs(4);
 /// A server that answers with the path of the request and its body.
 const ECHO: &str = r#"import std/observe/log
 import std/time (Duration)
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/net/tcp
 
 fn main() {
@@ -23,7 +23,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let echo = Route.all(fn(request) http.text("${request.read_text()?}${request.url}"))
-  HttpServer.serve(address, [echo], most: 2, idle: Duration.seconds(5))?
+  http.serve(address, [echo], most: 2, idle: Duration.seconds(5))?
 }
 "#;
 
@@ -47,7 +47,7 @@ fn a_body_that_comes_slowly_holds_up_no_other_request() {
 const CALCULATES: &str = r#"import std/async (Async)
 import std/observe/log
 import std/time (Clock, Duration)
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/net/tcp
 
 fn calculate(seconds: i64) -> i32 does Clock {
@@ -71,7 +71,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, routes())?
+  http.serve(address, routes())?
 }
 "#;
 
@@ -86,6 +86,43 @@ fn a_request_that_calculates_after_a_wait_holds_up_no_other_one() {
     let mut quick = connect(&server.port);
     ask(&mut quick, "/quick");
     assert!(answer(&mut quick, "/quick", SOON));
+}
+
+/// A server that sends a part of an answer, and then calculates for longer than anybody should wait for that part.
+const IN_PARTS: &str = r#"import std/net/http (HttpStream, Request, Response, Route)
+import std/net/tcp
+import std/observe/log
+import std/time (Clock, Duration)
+
+fn calculate(seconds: i64) -> i32 does Clock {
+  let start = Clock.elapsed()
+  let mut rounds = 0
+  while Clock.elapsed() - start < Duration.seconds(seconds) { rounds = (rounds + 1) % 7 }
+  rounds
+}
+
+fn parts(_request: Request) -> Response does Clock, HttpStream {
+  with out = http.stream_answer("text/plain")
+  out.write_text("first")
+  out.write_text("${calculate(6)}")
+}
+
+fn main() {
+  with log.to_standard_error(least: Warning, style: Readable)
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  http.serve(address, [Route.get("/parts", parts)])?
+}
+"#;
+
+// [PRG-19]
+#[test]
+fn a_part_of_an_answer_goes_out_while_the_task_that_sent_it_calculates() {
+    let server = serving("slow_parts", IN_PARTS);
+    let mut client = connect(&server.port);
+    ask(&mut client, "/parts");
+    // The part of HTTP/1.1 has its length before it and a new line after it.
+    assert!(answer(&mut client, "first\r\n", SOON));
 }
 
 /// Opens two connections that take both places of a server, then ten that wait and are reset, and
@@ -168,7 +205,7 @@ fn a_connection_without_a_whole_head_is_closed() {
 /// A server over TLS with five places, which reads bodies whole or in parts as `PARTS` says, and
 /// answers with the size of the body. It prints when its function for `/parts` ends.
 const SIZES: &str = r#"import std/async (Async)
-import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route, Tls)
+import std/net/http (HttpStream, Refusal, Request, Response, Route, Tls)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration)
@@ -188,7 +225,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let route = if PARTS { Route.all(size).streamed() } else { Route.all(size) }
-  HttpServer.serve(address, [route], tls:, most: 5, idle: Duration.seconds(10))?
+  http.serve(address, [route], tls:, most: 5, idle: Duration.seconds(10))?
 }
 "#;
 

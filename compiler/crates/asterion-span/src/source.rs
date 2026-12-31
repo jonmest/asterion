@@ -1,6 +1,7 @@
 //! Source files and positions in them.
 
 use std::ops::Index;
+use std::sync::{Arc, OnceLock};
 
 use text_size::{TextRange, TextSize};
 
@@ -28,35 +29,58 @@ pub struct LineColumn {
     pub column: usize,
 }
 
-/// The path and text of a file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The path and text of a file. A copy shares the text.
+#[derive(Debug, Clone)]
 pub struct SourceFile {
+    inside: Arc<Inside>,
+}
+
+#[derive(Debug)]
+struct Inside {
     path: String,
     text: String,
-    /// Where each line starts.
-    lines: Vec<usize>,
+    /// Where each line starts, once somebody asks for a line. For most files of the standard library,
+    /// nobody does.
+    lines: OnceLock<Vec<usize>>,
 }
+
+/// Where the lines start is no difference, because it follows from the text.
+impl PartialEq for SourceFile {
+    fn eq(&self, other: &Self) -> bool {
+        self.path() == other.path() && self.text() == other.text()
+    }
+}
+
+impl Eq for SourceFile {}
 
 impl SourceFile {
     /// The path as it is shown to users.
     #[must_use]
     pub fn path(&self) -> &str {
-        &self.path
+        &self.inside.path
     }
 
     /// The whole text.
     #[must_use]
     pub fn text(&self) -> &str {
-        &self.text
+        &self.inside.text
+    }
+
+    /// Where each line starts.
+    fn lines(&self) -> &[usize] {
+        self.inside.lines.get_or_init(|| {
+            let ends = self.text().match_indices('\n').map(|(end, _)| end + 1);
+            [0].into_iter().chain(ends).collect()
+        })
     }
 
     /// The line and column of a byte offset. Offsets outside the text or inside a character give
     /// the position of the text before them.
     #[must_use]
     pub fn line_column(&self, offset: TextSize) -> LineColumn {
-        let offset = usize::from(offset).min(self.text.len());
+        let offset = usize::from(offset).min(self.text().len());
         let (line, start) = self.line_start(offset);
-        let before = self.text.as_bytes().get(start..offset);
+        let before = self.text().as_bytes().get(start..offset);
         let before = String::from_utf8_lossy(before.unwrap_or_default());
         LineColumn {
             line: line + 1,
@@ -67,9 +91,9 @@ impl SourceFile {
     /// The line of a byte offset, counted from 0, and where it starts.
     #[must_use]
     pub fn line_start(&self, offset: usize) -> (usize, usize) {
-        let line = self.lines.partition_point(|start| *start <= offset);
+        let line = self.lines().partition_point(|start| *start <= offset);
         let line = line.saturating_sub(1);
-        (line, self.lines.get(line).copied().unwrap_or_default())
+        (line, self.lines().get(line).copied().unwrap_or_default())
     }
 
     /// The text of a line without its line break, or nothing if there is no such line.
@@ -77,8 +101,8 @@ impl SourceFile {
     pub fn line(&self, number: usize) -> &str {
         let start = number
             .checked_sub(1)
-            .and_then(|index| self.lines.get(index));
-        let rest = start.and_then(|start| self.text.get(*start..));
+            .and_then(|index| self.lines().get(index));
+        let rest = start.and_then(|start| self.text().get(*start..));
         rest.and_then(|rest| rest.lines().next())
             .unwrap_or_default()
     }
@@ -93,13 +117,12 @@ pub struct SourceFiles {
 impl SourceFiles {
     /// Adds a file.
     pub fn add(&mut self, path: impl Into<String>, text: impl Into<String>) -> FileId {
-        let text = text.into();
-        let ends = text.match_indices('\n').map(|(end, _)| end + 1);
-        let lines = [0].into_iter().chain(ends).collect();
         FileId(self.files.alloc(SourceFile {
-            path: path.into(),
-            text,
-            lines,
+            inside: Arc::new(Inside {
+                path: path.into(),
+                text: text.into(),
+                lines: OnceLock::new(),
+            }),
         }))
     }
 

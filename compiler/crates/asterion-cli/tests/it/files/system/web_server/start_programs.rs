@@ -48,16 +48,16 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
     assert!(plain.len() < full.len());
     let hello = program(
         "start_program_hello",
-        "fn main() -> Unit does Console { Console.print_line(\"hello\") }\n",
+        "fn main() -> Unit does Console { print_line(\"hello\") }\n",
     );
     assert!(hello.starts_with(&plain));
     let place = folder::empty("start_program_web_server");
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     copy(&examples.join("web_server"), &place);
     assert!(built(&place, "web_server").starts_with(&plain));
-    let client = "import std/net/http (Http)\n\n\
+    let client = "import std/net/http\n\n\
                   fn main() {\n  \
-                  Console.print_line(Http.get(\"https://example.com/\")?.read_text()?)\n}\n";
+                  print_line(http.get(\"https://example.com/\")?.read_text()?)\n}\n";
     assert!(program("start_program_client", client).starts_with(&full));
     let parts = "import std/net/http (Client, Request)\n\n\
                  fn main() {\n  \
@@ -65,11 +65,11 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
                  let _ = client.send_stream(Request.new(Post, \"/\"), \
                  fn(out) out.write_text(\"a\")?)?\n}\n";
     assert!(program("start_program_parts", parts).starts_with(&full));
-    let tls = "import std/net/http (HttpServer, Route, Tls)\nimport std/observe/log\n\n\
+    let tls = "import std/net/http (Route, Tls)\nimport std/observe/log\n\n\
                fn main() {\n  \
                with log.to_standard_error(least: Warning)\n  \
                let keys = Tls { certificate: \"a.pem\", key: \"b.pem\" }\n  \
                let routes = [Route.all(fn(request) http.text(request.url))]\n  \
-               HttpServer.serve(\"127.0.0.1:0\", routes, tls: Some(keys))?\n}\n";
+               http.serve(\"127.0.0.1:0\", routes, tls: Some(keys))?\n}\n";
     assert!(program("start_program_tls_server", tls).starts_with(&full));
 }

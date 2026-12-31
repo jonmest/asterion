@@ -94,6 +94,7 @@ impl ByHead {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => return None,
         };
         let known = self.known.get(&(of, head)).into_iter().flatten();

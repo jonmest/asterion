@@ -12,6 +12,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ClauseTypes};
 use crate::checker::Checker;
+use crate::code::closures::{Shares, Sharing};
 use crate::code::effects::generics;
 use crate::code::effects::resume::{Impossible, Resume};
 use crate::code::literals::generic;
@@ -97,6 +98,8 @@ impl<'program, 'body> Code<'program, 'body> {
             without_record: Vec::new(),
             rounds,
             makes_values: None,
+            sharing: Sharing::of(self.body),
+            shares: Shares::default(),
         }
     }
 }

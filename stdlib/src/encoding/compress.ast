@@ -172,11 +172,11 @@ pub fn writer[T, E](
 ///
 /// ```ml
 /// import std/encoding/compress
-/// import std/system/files (Files)
+/// import std/system/files
 ///
 /// fn main() {
 ///   let mut size: usize = 0
-///   for part in compress.unpack_stream(Gzip, Files.parts("log.gz"))? { size += part.len() }
+///   for part in compress.unpack_stream(Gzip, files.parts("log.gz"))? { size += part.len() }
 ///   print_line("${size}")
 /// }
 /// ```

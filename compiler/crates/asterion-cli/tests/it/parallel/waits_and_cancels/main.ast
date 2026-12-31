@@ -40,7 +40,7 @@ fn in_order() -> Bool does Async {
   with tasks = async.scope
   let task = tasks.spawn { Async.sleep(duration"1h") }
   let waiter = tasks.spawn { task.wait() }
-  Async.check()
+  async.check()
   waiter.cancel()
   task.cancel()
   true

@@ -6,7 +6,7 @@ use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::code::effects::scopes::{Limit, Need, Performed};
+use crate::code::effects::scopes::{Limit, Need, Performed, Which};
 use crate::types::rows::Waiting;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Comparison, Origin};
@@ -32,14 +32,17 @@ impl Checker<'_, '_> {
         for effect in self.unifier.effects(performed.row).known {
             let is_failure = self.error_of(effect).is_some();
             let is_of_tests = matches!(self.unifier.get(effect), Ty::Effect(item, _) if self.context.is_of_tests(*item));
+            let is_change = matches!(self.unifier.get(effect), Ty::Shared(_));
             let is_same = |other: &TyId| self.unifier.compare(effect, *other) == Comparison::Equal;
-            if is_failure || is_of_tests || performed.caught.iter().any(is_same) {
+            if is_failure || is_of_tests || is_change || performed.caught.iter().any(is_same) {
                 continue;
             }
             let need = Need {
                 performed: performed.clone(),
                 to: performed.row,
                 limit: Limit::Test,
+                closure: None,
+                which: Which::All,
                 waiting: Waiting::No,
             };
             self.report_missing_effect(effect, &need);

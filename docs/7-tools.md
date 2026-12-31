@@ -121,8 +121,8 @@ Nobody can call `subtract`, but the message about it then says that it is called
 <!-- in: compiler/crates/asterion-cli/tests/it/library/documents/right -->
 ```text
 $ ast run - <<'END'
-import std/system/files (Files)
-let names = Files.read_text("names.txt")?.lines()
+import std/system/files
+let names = files.read_text("names.txt")?.lines()
 print_line("${names.len()} names, first ${names.first().unwrap_or("nobody")}")
 END
 3 names, first Ada

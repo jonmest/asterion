@@ -30,7 +30,7 @@ pub(pkg) fn open(
 
   let place = place_of(range.from, range.count, info.size)
   let sum = if place.at == 0 && place.end == info.size { sum } else { None }
-  let file = Files.open(path, Read)?
+  let file = files.open(path, Read)?
 
   match file.seek(place.at) {
     Ok(_) => opened(info, sum, OnDisk(file, Cell { value: place }))

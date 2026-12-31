@@ -74,17 +74,17 @@ fn unpacked(bytes: Array[u8]) -> Value does Fail[String] {
   let done: Result[Unit, FileError] = unpack(bytes)?
   done.map_err(fn(error) "${error}")?
 
-  if Files.list(".") != Ok(["out", "secret"]) || Files.read_text("secret") != Ok("x7f") {
+  if files.list(".") != Ok(["out", "secret"]) || files.read_text("secret") != Ok("x7f") {
     panic("something outside of the folder changed")
   }
 
   let found: Result[Value, FileError] = attempt {
     let mut all: Array[(String, Value)] = []
-    for entry in Files.walk("out")? {
+    for entry in files.walk("out")? {
       let about: Value = match entry.kind {
         Folder => Null
         Link => Text("-> ${Files.read_link(entry.path)?}")
-        _ => Text(Files.read_text(entry.path)?)
+        _ => Text(files.read_text(entry.path)?)
       }
       all = all.push((entry.path.skip(4), about))
     }

@@ -194,7 +194,7 @@ fn the_audit_says_that_a_package_can_start_programs() {
     let library = "import std/system/processes (Command, ProcessError, Processes)
 
 pub fn version() -> String does Processes, Fail[ProcessError] {
-  Processes.output(Command.new(\"git\", [\"--version\"]))?
+  processes.output(Command.new(\"git\", [\"--version\"]))?
 }
 ";
     folder::write(&runner.join("src/lib.ast"), library);

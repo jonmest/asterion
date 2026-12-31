@@ -23,7 +23,7 @@ pub(pkg) fn is_inside(name: String) -> Bool {
 /// anywhere.
 pub(pkg) fn place_for(folder: String, name: String) -> Option[String] does Files, Fail[FileError] {
   let above = paths.parent(name).unwrap_or(".")
-  let Some(place) = Files.inside(folder, above)? else { return None }
+  let Some(place) = files.inside(folder, above)? else { return None }
   Files.create_folder(place)?
   paths.inside(folder, name)
 }
@@ -31,7 +31,7 @@ pub(pkg) fn place_for(folder: String, name: String) -> Option[String] does Files
 /// The same for a folder, which exists then. One that is there already stays, also if it is a link that leads to
 /// another place in `folder`.
 pub(pkg) fn folder_for(folder: String, name: String) -> Option[String] does Files, Fail[FileError] {
-  let Some(path) = Files.inside(folder, name)? else { return None }
+  let Some(path) = files.inside(folder, name)? else { return None }
   Files.create_folder(path)?
   Some(path)
 }
@@ -57,7 +57,7 @@ pub(pkg) fn write_file[E](
   Files.keep_file(file, false)?
 
   // In this order, because nobody can change the dates of a file that nobody may open.
-  Files.set_dates(path, changed:)?
+  files.set_dates(path, changed:)?
   Files.set_permissions(path, permissions)?
 }
 

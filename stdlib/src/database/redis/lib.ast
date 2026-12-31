@@ -9,9 +9,9 @@
 /// type Visitor = { name: String, visits: i64 } deriving (Debug, Codec)
 ///
 /// fn welcome(session: String, name: String) -> Option[Visitor] does Redis, Fail[RedisError] {
-///   let visits = Redis.increment("visits:${name}")?
-///   Redis.set(session, Visitor { name, visits }, expires: After(Duration.minutes(30)))?
-///   Redis.get(session)?
+///   let visits = redis.increment("visits:${name}")?
+///   redis.set(session, Visitor { name, visits }, expires: After(Duration.minutes(30)))?
+///   redis.get(session)?
 /// }
 ///
 /// fn main() {

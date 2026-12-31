@@ -208,7 +208,13 @@ impl Keeper<'_> {
             .copied()
             .collect();
         for local in kept {
+            let position = usize::try_from(local.0).ok();
+            let like = position.and_then(|position| self.function.locals.get(position));
+            let holds = like.map_or(Holds::Value, |local| local.holds);
             if let Some(kept) = self.number("kept", None) {
+                if let Some(copy) = self.function.locals.last_mut() {
+                    copy.holds = holds;
+                }
                 output.push(Statement::Let(kept, Value::Copy(local)));
             }
         }

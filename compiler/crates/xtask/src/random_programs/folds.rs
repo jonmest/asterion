@@ -61,7 +61,7 @@ pub(crate) fn fold(rng: &mut Random, source: &str, tag: usize) -> String {
         "  let {start}: Array[i32] = [{}, {}]\n  \
          let mut {kept}: Array[Array[i32]] = []\n  \
          let {result} = {call}\n  \
-         Console.print_line(\"{result}=${{{result}.debug()}} ${{{start}.debug()}} ${{{kept}.debug()}}\")\n",
+         print_line(\"{result}=${{{result}.debug()}} ${{{start}.debug()}} ${{{kept}.debug()}}\")\n",
         rng.range(-6, 6),
         rng.range(-6, 6),
     )
@@ -103,7 +103,7 @@ pub(crate) fn rounds(rng: &mut Random, tag: usize) -> (String, String) {
     };
     let mut body = format!(
         "    let _ = ({seen}, other.len())\n    \
-         if item == 0 {{\n      Console.print_line(kept.debug())\n      return all\n    }}\n"
+         if item == 0 {{\n      print_line(kept.debug())\n      return all\n    }}\n"
     );
     body.push_str(&statements(rng, &mut scope, None, kind));
     if rng.below(2) == 0 {
@@ -126,7 +126,7 @@ fn printed(rng: &mut Random, tag: usize, call: &str) -> String {
     format!(
         "  let r{tag}_start: Array[i32] = [{first}, {second}]\n  \
          let r{tag} = {call}\n  \
-         Console.print_line(\"r{tag}=${{r{tag}.debug()}} ${{r{tag}_start.debug()}}\")\n"
+         print_line(\"r{tag}=${{r{tag}.debug()}} ${{r{tag}_start.debug()}}\")\n"
     )
 }
 
@@ -205,7 +205,7 @@ fn statements(rng: &mut Random, scope: &mut Scope, kept: Option<&str>, kind: Kin
                     writeln!(text, "    {kept} = {kept}.push({older})").ok();
                 } else {
                     let see = format!("    let c{number} = fn() {older}.debug()");
-                    let print = format!("    Console.print_line(c{number}())");
+                    let print = format!("    print_line(c{number}())");
                     writeln!(text, "{see}\n{print}").ok();
                 }
             }
@@ -227,7 +227,7 @@ fn statements(rng: &mut Random, scope: &mut Scope, kept: Option<&str>, kind: Kin
             }
             _ => {
                 let seen = array(rng, scope, 0);
-                writeln!(text, "    Console.print_line(\"${{{seen}.debug()}}\")").ok();
+                writeln!(text, "    print_line(\"${{{seen}.debug()}}\")").ok();
             }
         }
     }

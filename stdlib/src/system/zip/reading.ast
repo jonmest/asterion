@@ -32,7 +32,7 @@ pub(pkg) fn open(bytes: Array[u8]) -> ZipArchive[()] does Fail[ZipError] {
 pub(pkg) fn open_file(
   path: String,
 ) -> ZipArchive[(Files, Fail[FileError])] does Files, Fail[FileError], Fail[ZipError] {
-  let file = Files.open(path, Read)?
+  let file = files.open(path, Read)?
   open_with(file.info()?.size, fn(from, count) {
     let mut bytes: Array[u8] = []
     while bytes.len() < count {
@@ -306,7 +306,7 @@ pub fn extract[E](
     if let Some(permissions) = permissions {
       Files.set_permissions(path, permissions.bit_and(0o755).bit_or(0o700))?
     }
-    Files.set_dates(path, changed:)?
+    files.set_dates(path, changed:)?
   }
 }
 

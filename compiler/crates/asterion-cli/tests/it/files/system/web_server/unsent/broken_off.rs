@@ -9,7 +9,7 @@ use super::super::basics::{Client, Server};
 use crate::files::system::deadline::DEADLINE;
 use crate::program;
 
-const SOURCE: &str = r#"import std/net/http (HttpServer, HttpStream, Request, Response, Route)
+const SOURCE: &str = r#"import std/net/http (HttpStream, Request, Response, Route)
 import std/net/tcp
 import std/observe/log
 
@@ -23,7 +23,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, [
+  http.serve(address, [
     Route.post("/small", fn(request) http.text("${request.body.len()}")).at_most(1000),
     Route.post("/refused", fn(_) http.text("not for you", status: 403)).streamed(),
     Route.post("/half", half),

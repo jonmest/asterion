@@ -134,15 +134,12 @@ impl Library {
                 changed.looked_at.push(id);
             }
             if is_changed {
-                let read = Read {
-                    source: Source {
-                        path: parts::path_of(&source),
-                        ..source
-                    },
-                    added: None,
-                };
+                let read = Read::file(Source {
+                    path: parts::path_of(&source),
+                    ..source
+                });
                 let syntax = &mut changed.syntax;
-                let parsed = File::parse_added(read, PackageId::LIBRARY, id, symbols, syntax);
+                let parsed = File::added(read, PackageId::LIBRARY, id, symbols, syntax);
                 changed.files.push(parsed.ok()?);
             }
         }

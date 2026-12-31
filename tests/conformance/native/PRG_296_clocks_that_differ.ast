@@ -3,7 +3,7 @@
 
 import std/async
 import std/cloud/aws (AwsError, AwsKeys, Credentials)
-import std/cloud/storage (Storage)
+import std/cloud/storage
 import std/net/http (Http, HttpError, Request, Response)
 import std/system/random
 import std/time (Clock, Duration, Time, duration)
@@ -115,8 +115,8 @@ test "a link to an object has the time of AWS as well" {
     with random.seeded(1)
     with async.simulated(start: ahead)
     with storage.in_s3("https://storage.test", "letters", "us-east-1")
-    let _ = Storage.find("a")
-    Storage.download_link("a", duration"10m")
+    let _ = storage.find("a")
+    storage.download_link("a", duration"10m")
   }
   assert(result.0.map(fn(url) url.contains("X-Amz-Date=20130524T120000Z")) == Ok(true))
 }

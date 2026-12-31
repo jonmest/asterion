@@ -2,7 +2,7 @@ import std/async (Async)
 import std/core/list (List)
 import std/time (Duration)
 
-fn collect[T](body: fn() -> T does Async) -> (T, Array[i64]) {
+fn collect[T, E](body: fn() -> T does (Async, E)) -> (T, Array[i64]) does E {
   let mut seen: Array[i64] = []
   let value = handle body() {
     Async.sleep(duration) => {

@@ -27,9 +27,9 @@ test "defer runs last one first on cancelling, including a defer that waits" {
         defer Log.write("first")
         defer {
           Log.write("wait-start")
-          Async.check()
+          async.check()
           Async.sleep(Duration.millis(15))
-          Async.check()
+          async.check()
           Log.write("wait-end")
         }
 
@@ -109,14 +109,14 @@ test "check lets other tasks run and stops a long loop when cancelled" {
         while i < 100000 {
           i = i + 1
           Log.write("tick:${i}")
-          Async.check()
+          async.check()
         }
         Log.write("loop-finished")
       })
 
       s.spawn(fn() {
         Log.write("stopper-1")
-        Async.check()
+        async.check()
         Log.write("stopper-2")
         Fail.raise("enough")
       })

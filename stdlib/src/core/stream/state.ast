@@ -1,6 +1,7 @@
 /// What a stream remembers between two values.
 
 import std/core/cell (Cell)
+import std/core/list (List)
 
 /// What a stream goes on with.
 pub(pkg) type Held[S] =
@@ -32,6 +33,18 @@ pub(pkg) fn close_state[S, E](cell: Cell[Held[S]], close: fn(S) -> Unit does E) 
   match held {
     Open(state) | Over(state) => close(state)
     New | Closed | Taken => ()
+  }
+}
+
+/// The values that a step of `unfold_from` read from the source, the last one first, and those before it that
+/// a step has to get again, because the one that read them failed or was stopped.
+pub(pkg) type Read[A] = { used: List[A], left: List[A] }
+
+/// The same for the next step, which gets everything again that this one used.
+pub(pkg) fn again[A](read: Read[A]) -> Read[A] {
+  Read {
+    used: [],
+    left: read.used.fold(read.left, fn(left, value) [value, ..left]),
   }
 }
 

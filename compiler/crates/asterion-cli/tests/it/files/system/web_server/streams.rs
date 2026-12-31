@@ -6,7 +6,7 @@ use super::basics;
 const PROGRAM: &str = r#"import std/async (Async, Publisher)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (Http, HttpServer, HttpStream, Request, Response, Route)
+import std/net/http (Http, HttpStream, Request, Response, Route)
 import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling
 
@@ -64,9 +64,9 @@ fn main() {
   with scope = async.scope
   let news: Publisher[Change] = scope.publisher()
   let routes = [Route.all(fn(request) answer(news, request))]
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
-  Console.print_line(read(url).debug())
-  Console.print_line("subscribers left: ${left(news)}")
+  with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
+  print_line(read(url).debug())
+  print_line("subscribers left: ${left(news)}")
 }
 "#;
 

@@ -7,12 +7,12 @@ use asterion_runtime_fibers::calls;
 use asterion_runtime_http as web;
 use asterion_runtime_http::Ended;
 use asterion_runtime_io::reactor;
+use asterion_runtime_io::reactor::Begun;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::requests::Of;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Answers;
-use tokio::task::JoinHandle;
 
 use crate::calls::Call;
 use crate::exports::operations;
@@ -57,7 +57,7 @@ pub fn panic_of(link: u64) -> u64 {
 struct Watch {
     /// The task, or `None` once it does not answer the call any more.
     task: Arc<Mutex<Option<u64>>>,
-    waiting: JoinHandle<()>,
+    waiting: Begun<()>,
 }
 
 impl Watch {
@@ -65,7 +65,7 @@ impl Watch {
         let task = Arc::new(Mutex::new(Some(task)));
         let left = call.left();
         let watched = Arc::clone(&task);
-        let waiting = reactor::tokio().spawn(async move {
+        let waiting = reactor::begin_for(async move {
             if left.await {
                 // The lock is held meanwhile, so the task is still the one of the call.
                 let task = watched.lock().unwrap_or_else(PoisonError::into_inner);
@@ -81,6 +81,6 @@ impl Watch {
 impl Drop for Watch {
     fn drop(&mut self) {
         *self.task.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        self.waiting.abort();
+        self.waiting.stop();
     }
 }

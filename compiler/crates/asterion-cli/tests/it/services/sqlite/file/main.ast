@@ -20,16 +20,16 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn add(name: String) -> usize does Database, Fail[DatabaseError] {
-  Database.execute_count(sql"insert into things (name) values (${name})")?
+  database.execute_count(sql"insert into things (name) values (${name})")?
 }
 
 fn count() -> i64 does Database, Fail[DatabaseError] {
-  Database.query_one(sql"select count(*) from things")?
+  database.query_one(sql"select count(*) from things")?
 }
 
 /// A statement that never ends by itself.
 fn endless() -> i64 does Database, Fail[DatabaseError] {
-  Database.query_one(sql"with recursive n (i) as (select 1 union all select i + 1 from n) select count(*) from n")?
+  database.query_one(sql"with recursive n (i) as (select 1 union all select i + 1 from n) select count(*) from n")?
 }
 
 /// Nobody waits for a transaction that only reads, and who reads waits for none that writes.
@@ -109,17 +109,17 @@ fn two_writers(path: String) -> Unit does Sqlite, Database, Console, Fail[Databa
 
 fn work(path: String) -> Unit does Sqlite, Database, Async, Clock, Console, Fail[DatabaseError] {
   async.scope(fn(scope) {
-    for _ in 0..2 { scope.spawn { Database.migrate(migrations())? } }
+    for _ in 0..2 { scope.spawn { database.migrate(migrations())? } }
   })?
 
-  let count: i64 = Database.query_one(sql"select count(*) from asterion_migrations")?
+  let count: i64 = database.query_one(sql"select count(*) from asterion_migrations")?
   print_line("${count} migration")
   reading_meanwhile()?
   many()?
   stopped()?
   two_writers(path)?
 
-  let mode: String = Database.query_one(sql"pragma journal_mode")?
+  let mode: String = database.query_one(sql"pragma journal_mode")?
   print_line(mode)
 }
 
@@ -135,11 +135,11 @@ fn after_a_migration() -> Unit does Database, Console, Fail[DatabaseError] {
       """,
     runs: InTransaction,
   }
-  Database.migrate([hiding])?
+  database.migrate([hiding])?
 
-  let _ = Database.execute(sql"insert into notes (text) values ('tea')")?
-  let notes: i64 = Database.query_one(sql"select count(*) from notes")?
-  print_line("${notes} note, ${Database.execute(sql"insert into notes (text) values ('bad')").is_err()}")
+  let _ = database.execute(sql"insert into notes (text) values ('tea')")?
+  let notes: i64 = database.query_one(sql"select count(*) from notes")?
+  print_line("${notes} note, ${database.execute(sql"insert into notes (text) values ('bad')").is_err()}")
 }
 
 fn main() -> Unit
@@ -150,14 +150,14 @@ fn main() -> Unit
 
   sqlite.database(path, within: Duration.millis(500)) {
     work(path)?
-    print_line("${Files.list(folder)?.len()} files")
-    Database.execute(sql"vacuum into ${"${folder}/copy.db"}")?
+    print_line("${files.list(folder)?.len()} files")
+    database.execute(sql"vacuum into ${"${folder}/copy.db"}")?
   }?
 
-  print_line(Files.list(folder)?.sort().debug())
+  print_line(files.list(folder)?.sort().debug())
   show(sqlite.database("${folder}/copy.db", count))
 
-  Files.write_text(
+  files.write_text(
     "${folder}/letter.txt",
     "Dear Ada, this is a letter and no database, so it is not one.",
   )?
@@ -169,9 +169,9 @@ fn main() -> Unit
   show(sqlite.database("", count))
   show(sqlite.database(":memory:", count))
 
-  // A name that is no UTF-8, as `Files.list` gives it, and a text that is no name.
+  // A name that is no UTF-8, as `files.list` gives it, and a text that is no name.
   sqlite.database("${folder}/r\u{0}e9.db", after_a_migration)?
-  print_line("${Files.exists("${folder}/r\u{0}e9.db")?}")
+  print_line("${files.exists("${folder}/r\u{0}e9.db")?}")
   show(sqlite.database("${folder}/a\u{0}b.db", count))
   sqlite.database("${folder}/notes.db", after_a_migration)?
 }
