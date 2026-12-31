@@ -32,8 +32,6 @@ pub(crate) fn referred(file: &File, item: ItemId, member: Option<&str>) -> Optio
         None => node.clone(),
     };
     let name = name_token(&node).map_or_else(|| trimmed(&node), |token| token.text_range());
-    // What `deriving (Remote)` wrote is not in the file, and is found at `Remote` (PRG-20).
-    let name = declaration.written_at().unwrap_or(name);
     Some(Referred {
         place: Some(Span {
             file: file.id,

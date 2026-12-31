@@ -32,20 +32,24 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 }
 "#;
 
-/// Reads the values as a caller and as a page do.
+/// Reads the values, as a page does as well.
 const CALLER: &str = r#"import std/encoding (Codec)
 import std/async (Async)
 import std/net/http (Http)
 import std/net/remote (Api, CallProblem, Feed)
-import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn changes() -> Feed[Change]
-} deriving (Remote)
+  fn changes() -> Feed[Change] does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+let api: Api = remote.api("/api/notes", version: "1")
+
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() { Notes.changes() => resume(service.call("changes").send_feed()) }
+}
 
 fn kind(problem: CallProblem, base: String) -> String {
   match problem {
@@ -60,23 +64,10 @@ fn kind(problem: CallProblem, base: String) -> String {
 /// The titles that came, one after the other, and how it ended.
 fn read(base: String) -> Unit does Http, Async, Console {
   let ended: Result[Unit, CallProblem] = attempt {
-    Notes.at(base) {
-      for change in Notes.changes().values()? { print_line("  ${change.title}") }
-    }?
+    with at(base)
+    for change in Notes.changes()?.values()? { print_line("  ${change.title}") }
   }
   print_line("  ${ended.err().map(fn(problem) kind(problem, base.split("/").take(3).join("/"))).unwrap_or("the end")}")
-}
-
-/// What a page hears that keeps its requests as values.
-fn listened(base: String) -> Unit does Http, Console {
-  let request = calling.request(api(), base, NotesCall.Changes)
-  calling.follow(request, fn(event) match event {
-    Answered(answer) => print_line("  open ${answer.status}")
-    Data(text) => print_line("  ${text}")
-    End => print_line("  the end")
-    Broken(error) => print_line("  broken ${error.problem.debug().starts_with("ConnectionLost(")}")
-    Garbled(reason) => print_line("  garbled ${reason}")
-  })
 }
 
 fn main() {
@@ -84,7 +75,6 @@ fn main() {
     let base = "http://ADDRESS/${way}"
     print_line(way)
     read(base)
-    listened(base)
   }
 }
 "#;
@@ -93,9 +83,8 @@ fn main() {
 #[test]
 fn who_reads_a_stream_that_breaks_gets_what_came_and_then_the_reason() {
     let printed = same::same_client("native_cut_streams", SERVICE, CALLER);
-    let broken = "\n  tea\n  Unreachable /WAY/api/notes/changes true\n  open 200\n  \
-                  {\"title\":\"tea\"}\n  broken true\n";
-    let ended = "\n  tea\n  the end\n  open 200\n  {\"title\":\"tea\"}\n  the end\n";
+    let broken = "\n  tea\n  Unreachable /WAY/api/notes/changes true\n";
+    let ended = "\n  tea\n  the end\n";
     let broken = |way: &str| format!("{way}{}", broken.replace("WAY", way));
     assert_eq!(
         printed,

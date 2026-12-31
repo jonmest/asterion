@@ -1,33 +1,21 @@
 /// Connects the shared API to the application.
 
-import std/net/http (Request, Response, Route)
+import std/net/http (Refusal, Request, Response)
 
 import app/orders (Store)
 import shop_api (OrderApi)
 
-type Caller = Anyone | Customer(String)
-
-pub fn route() -> Route[Store] {
-  OrderApi.serve(access, answer)
-}
-
-fn access(request: local Request, call: OrderApi.Call) -> Result[Caller, Denied] {
-  match call {
-    Place(_) => signed_in(request)
-    Status(_) => Ok(Anyone)
+/// Answers a call of the shop. Only a customer who is signed in can order.
+pub fn answer(request: Request) -> Response does Store, Fail[Refusal] {
+  handle shop_api.answer(request) {
+    OrderApi.place(new) => {
+      let _ = customer(request)?
+      resume(Ok(attempt { orders.place(new)? }?))
+    }
+    OrderApi.status(id) => resume(Ok(attempt { orders.status(id)? }?))
   }
 }
 
-fn signed_in(request: local Request) -> Result[Caller, Denied] {
-  request
-    .cookie("customer")
-    .map(fn(name) Customer(name))
-    .ok_or(Denied.NotSignedIn)
-}
-
-fn answer(call: OrderApi.Call, _caller: Caller) -> Response does Store {
-  handle call.run()? {
-    OrderApi.place(new) => resume(attempt { orders.place(new)? }?)
-    OrderApi.status(id) => resume(attempt { orders.status(id)? }?)
-  }
+fn customer(request: Request) -> String does Fail[Refusal] {
+  request.cookie("customer").ok_or(http.refusal(401, "nobody is signed in"))?
 }

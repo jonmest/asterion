@@ -1,16 +1,16 @@
 //! Follows the values from outside through the functions of the program, each after the
 //! functions that it calls, and warns where one reaches an operation that can panic (TYP-65).
 
+use std::mem;
+
 use asterion_check::Checked;
 use asterion_diag::Diagnostics;
-use asterion_resolve::{
-    Author, Expr, ItemKind, Literal, PackageId, Program, SignatureKind, UnaryOperator,
-};
+use asterion_resolve::{Author, Expr, Literal, PackageId, Program, SignatureKind, UnaryOperator};
 use asterion_span::{ItemId, NodeId, UnorderedMap, UnorderedSet};
 use asterion_spec::library::paths;
 
 use crate::project::{Project, Resolved};
-use crate::warnings::outside::found::{Known, Warning};
+use crate::warnings::outside::found::{Known, Met, Operations, Warning};
 use crate::warnings::outside::order::{self, Circle};
 use crate::warnings::outside::report;
 use crate::warnings::outside::table::{Does, Key, Table};
@@ -30,17 +30,30 @@ pub(crate) fn warnings<'code>(
         table: Table::new(program),
         summaries: UnorderedMap::default(),
         requests: UnorderedMap::default(),
-        handlers: UnorderedMap::default(),
+        operations: Operations::default(),
         constants: constants(own),
         wrappers: wrappers(program),
     };
     for code in &codes {
         entries(*code, &mut known);
     }
-    let warnings = walk_all(&codes, &mut known);
+    let mut found = walk_all(&codes, &mut known);
+    // A value goes from the code that performs an operation to the clause of its handler, wherever both are. So
+    // whoever gets one is walked once more.
+    let mut is_new = true;
+    while is_new {
+        is_new = false;
+        for met in mem::take(&mut found.met) {
+            is_new |= known.operations.add(met);
+        }
+        if is_new {
+            known.summaries = UnorderedMap::default();
+            found = walk_all(&codes, &mut known);
+        }
+    }
     let mut diagnostics = Diagnostics::default();
     let mut reported: UnorderedSet<(ItemId, NodeId)> = UnorderedSet::default();
-    for warning in warnings {
+    for warning in found.warnings {
         if reported.insert((warning.sink.item, warning.sink.node)) {
             diagnostics.warning(report::report(&warning, program));
         }
@@ -89,7 +102,8 @@ fn wrappers(program: Program<'_>) -> Vec<ItemId> {
 /// Finds what the checker found out about a declaration.
 type FindChecked<'code> = dyn Fn(ItemId) -> Option<&'code Checked> + 'code;
 
-/// The functions of the program that are followed.
+/// The functions that are followed: those of the program, and what they use of other packages, because a value
+/// can come through an operation there.
 fn codes<'code>(
     project: &Project<'_>,
     program: Program<'_>,
@@ -100,9 +114,9 @@ fn codes<'code>(
     for declaration in own {
         let item = declaration.item;
         let file = project.file(item.file);
-        let is_own = file.package == PackageId::PROGRAM && !program.modules.is_test_file(item.file);
-        let is_test = matches!(declaration.signature.kind, SignatureKind::Test);
-        if !is_own || is_test || file.syntax_error.is_some() {
+        let is_test = program.modules.is_test_file(item.file)
+            || matches!(declaration.signature.kind, SignatureKind::Test);
+        if is_test || file.syntax_error.is_some() {
             continue;
         }
         let (Some(body), Some(checked)) = (declaration.body, checked(item)) else {
@@ -120,14 +134,37 @@ fn codes<'code>(
             item,
             body,
             checked,
+            is_own: file.package == PackageId::PROGRAM,
         });
     }
+    used(codes)
+}
+
+/// Those of `codes` that the program has or uses.
+fn used(codes: Vec<Code<'_>>) -> Vec<Code<'_>> {
+    let mut others = UnorderedMap::default();
+    let foreign = codes.iter().filter(|code| !code.is_own);
+    for code in foreign {
+        others.insert(code.item, *code);
+    }
+    let mut left: Vec<Code<'_>> = codes.iter().copied().filter(|code| code.is_own).collect();
+    let mut needed: UnorderedSet<ItemId> = UnorderedSet::default();
+    while let Some(code) = left.pop() {
+        for used in &code.checked.uses {
+            if let Some(other) = others.get(&used.item)
+                && needed.insert(used.item)
+            {
+                left.push(*other);
+            }
+        }
+    }
+    let mut codes = codes;
+    codes.retain(|code| code.is_own || needed.contains(&code.item));
     codes
 }
 
 /// Notes the functions that `code` gives to a function of the standard library that calls them
-/// with a value from outside, as `Route.get("/", answer)`, and those that it gives to the
-/// `route` of `deriving (Remote)`.
+/// with a value from outside, as `Route.get("/", answer)`.
 fn entries(code: Code<'_>, known: &mut Known<'_>) {
     for (id, expr) in code.body.expressions.iter() {
         let Expr::Call {
@@ -155,24 +192,18 @@ fn entries(code: Code<'_>, known: &mut Known<'_>) {
                 known.requests.insert(handler, source);
             }
         }
-        if let Some(effect) = routed(known.program, callee)
-            && let Some(handler) = given(0)
-        {
-            known.handlers.or_default(handler).push(effect);
-        }
     }
 }
 
-/// The effect of `item`, if it is the `route` that `deriving (Remote)` writes for an effect.
-fn routed(program: Program<'_>, item: ItemId) -> Option<ItemId> {
-    let name = program.symbols.text(item.name);
-    let effect = name.strip_suffix(".route")?;
-    let found = (program.trees)(item.file).named(program.symbols.find(effect)?)?;
-    matches!(found.kind, ItemKind::Effect(_)).then_some(found.id)
+/// What the walk over all functions found.
+#[derive(Default)]
+struct All {
+    warnings: Vec<Warning>,
+    met: Vec<Met>,
 }
 
 /// Walks the functions, each after those that it calls, and returns the warnings in that order.
-fn walk_all(codes: &[Code<'_>], known: &mut Known<'_>) -> Vec<Warning> {
+fn walk_all(codes: &[Code<'_>], known: &mut Known<'_>) -> All {
     let mut positions = UnorderedMap::default();
     for (position, code) in codes.iter().enumerate() {
         positions.insert(code.item, position);
@@ -185,19 +216,24 @@ fn walk_all(codes: &[Code<'_>], known: &mut Known<'_>) -> Vec<Warning> {
                 .collect()
         })
         .collect();
-    let mut warnings = Vec::new();
+    let mut all = All::default();
     for group in order::groups(&calls) {
         for member in &group.members {
             let Some(code) = codes.get(*member) else {
                 continue;
             };
             let found = Walk::new(*code, known).function();
-            warnings.extend(found.warnings);
+            all.met.extend(found.met);
+            // Another package gets no warnings, and what its functions do with their parameters is not said.
+            if !code.is_own {
+                continue;
+            }
+            all.warnings.extend(found.warnings);
             // A function that calls itself gets no summary, so its calls are not followed.
             if group.circle == Circle::No {
                 known.summaries.insert(code.item, found.summary);
             }
         }
     }
-    warnings
+    all
 }

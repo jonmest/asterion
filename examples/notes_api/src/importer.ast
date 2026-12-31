@@ -3,7 +3,7 @@
 /// This is not part of the API of `Notes`. The page never asks for it, and the other server need
 /// not be written in Asterion, so it is a plain route with a plain call: the service reads the
 /// query, fetches the address with `http.get`, and decodes the JSON by hand. `routes.route` gives
-/// it every request that `calling.answer` does not take.
+/// it every request that is no call of the API.
 
 import std/async (Async)
 import std/encoding (Decode, DecodeError)

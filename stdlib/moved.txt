@@ -139,19 +139,16 @@ std/proto/schema.{File file path description imports services} -> std/encoding/p
 std/proto/schema.{Shape FieldShape Holds declares message names} -> -   # inside
 std/proto/special.* -> -   # inside now: std/encoding/proto/inner
 std/proto/wire.* -> -   # inside now: std/encoding/proto/inner/wire.ast
-std/remote.Caller.header !> std/net/remote.Caller.request   # `Caller.request().header(name)`
-std/remote.{Api CallProblem Problem Caller Versioned Feed} -> std/net/remote.*
-std/remote.{Answer Call Event Heard Sent reply reply_failing reply_feed value outcome feed Live Load live changed loaded is_current request unavailable call_of request_id operation_of read send waiting_time send_within follow exchange listen answer} -> std/net/remote/calling.*
+std/remote.{Api CallProblem Versioned Feed} -> std/net/remote.*
 std/remote.Feed.{new values} -> std/net/remote.Feed.*
-std/remote.cookie !> std/net/remote.Caller.request   # `Caller.request().cookie(name)`
-std/remote.route -> std/net/remote.route
-std/remote.route_in_parts -> std/net/remote.route
-std/remote.answer_within !> std/net/remote/calling.answer   # `most_bytes:` at the end; a server has `Notes.route(serving, most_bytes: ..)`
-std/remote.answer_from !> std/net/remote/calling.answer   # `origins:` at the end; a server has `Notes.route(serving, origins: ..)`
-std/remote.answer_within_from !> std/net/remote/calling.answer   # `origins:` and `most_bytes:` at the end; a server has `Notes.route(serving, ..)`
-std/remote.answer_in_parts !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
-std/remote.answer_in_parts_from !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
-std/remote.api_service -> std/net/remote.answered
+std/remote.{Load live} -> std/web/page.*
+std/remote.{Caller cookie} -> -   # the request of `answer`: `request.cookie(name)`, `request.header(name)`
+std/remote.{Problem Answer Call Event Heard Sent reply reply_failing reply_feed value outcome feed Live changed loaded is_current request unavailable call_of request_id operation_of read send waiting_time send_within follow exchange listen answer route route_in_parts answer_within answer_from answer_within_from answer_in_parts answer_in_parts_from api_service} -> -   # `asterion api write` writes `at` and `answer` for an effect
+std/net/remote.Problem -> -   # an operation returns a `Result`, and fails with `CallProblem`
+std/net/remote.Caller -> -   # the request of `answer`: `request.cookie(name)`, `request.header(name)`
+std/net/remote.{route answered} -> -   # `asterion api write` writes `at` and `answer` for an effect
+std/net/remote/calling.* -> -   # `asterion api write` writes `at` and `answer` for an effect
+std/web/page.{ask Calls Streams} -> -   # `with notes_api.at(remote.here)` before the call
 std/clock.Clock.elapsed_nanos !> std/time.Clock.elapsed   # gives a Duration
 std/env.Env.zone -> std/time.Clock.zone
 std/clock.TimeProblem.NotATime -> std/time.TimeProblem.NotRead

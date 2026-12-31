@@ -5,7 +5,7 @@
 import std/async (Async)
 import std/cloud/aws
 import std/core/decimal (Decimal)
-import std/encoding (Value)
+import std/encoding (Codec, Encode, Value)
 import std/observe/log
 import std/observe/metrics
 import std/observe/trace

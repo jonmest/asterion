@@ -1,0 +1,258 @@
+/// The side that answers: what the file that `asterion api write` makes says for each operation of an effect.
+
+import std/async (Async)
+import std/encoding (Decode, DecodeError, Encode, Value)
+import std/encoding/json
+import std/net/http (Header, Http, HttpStream, Request, Response)
+import std/net/http/events
+import std/net/remote/api (Api, CallProblem, start_of)
+import std/net/remote/feed (Feed)
+import std/net/urls
+
+/// A call that came to the service and may run.
+pub(pkg) opaque type IncomingCall = {
+  api: Api,
+  operation: String,
+  arguments: Array[(String, Value)],
+}
+
+/// The answer to `request`, if it is a call of `api` that the service may take: `body` runs the operation of the call and
+/// gives its answer with `reply`. Every other request is refused before `body` runs, with a reason in
+/// `{"problem": ".."}`: one that is no call of `api`, comes from a caller with another version or from a page of another
+/// site, or has more bytes than `api` allows.
+pub(pkg) fn answer[E](
+  api: Api,
+  request: Request,
+  body: fn(IncomingCall) -> Response does (Fail[CallProblem], E),
+) -> Response does E {
+  let answer = match call_in(api, request) {
+    Err(refused) => refused
+    Ok(call) => match body(call) {
+      Ok(answer) => answer
+      Err(problem) => unfit(problem)
+    }
+  }
+
+  let answer = answer.with_header("api-version", api.version())
+  let answer = match request.request_id() {
+    Some(id) => answer.with_header("request-id", id)
+    None => answer
+  }
+
+  // Nothing on the way keeps a copy: what a page puts together with the changes of a feed has to be the newest.
+  if request.method == Get {
+    answer.with_header("cache-control", "no-store")
+  } else {
+    answer
+  }
+}
+
+/// The name of the operation.
+pub fn operation(call: IncomingCall) -> String { call.operation }
+
+/// The argument `name`. One that is missing is `None` for an `Option`.
+pub fn argument[T: Decode](call: IncomingCall, name: String) -> T does Fail[CallProblem] {
+  let read: Result[T, DecodeError] = Value.Object(call.arguments).read([name])
+  read.map_err(fn(error) {
+    let is_missing = !call.arguments.any(fn(argument) argument.0 == name)
+    if is_missing {
+      Refused { status: 400, message: "${name}: the argument is missing" }
+    } else if error.mistakes.all(fn(mistake) mistake.by_check) {
+      Invalid(error.mistakes)
+    } else {
+      Refused { status: 400, message: "${error}" }
+    }
+  })?
+}
+
+/// The answer with the result of the operation, or that the service cannot give one now.
+pub fn reply[T: Encode](_call: IncomingCall, result: Result[T, CallProblem]) -> Response {
+  match result {
+    Ok(value) => in_json(200, value.encode())
+    Err(problem) => unavailable(problem)
+  }
+}
+
+/// The answer with the result of an operation whose result is a `Result`.
+pub fn reply_result[T: Encode, X: Encode](
+  _call: IncomingCall,
+  result: Result[Result[T, X], CallProblem],
+) -> Response {
+  match result {
+    Ok(Ok(value)) => in_json(200, value.encode())
+    Ok(Err(problem)) => in_json(422, problem.encode())
+    Err(problem) => unavailable(problem)
+  }
+}
+
+/// Sends the values of the feed as they come, until it ends or the caller goes away.
+pub fn reply_feed[T: Encode](
+  call: IncomingCall,
+  result: Result[Feed[T], CallProblem],
+) -> Response does Http, HttpStream, Async {
+  match result {
+    Ok(feed) => {
+      let version = Header { name: "api-version", value: call.api.version() }
+      let sent: Result[Response, CallProblem] =
+        events.answer(feed.values().map(events.json), headers: [version])
+      // What the feed reads broke off, so the answer does too.
+      sent.unwrap_or_else(unavailable)
+    }
+    Err(problem) => unavailable(problem)
+  }
+}
+
+/// The answer to a call of an operation that the service does not have.
+pub fn unknown(call: IncomingCall) -> Response {
+  refused(404, "there is no operation `${call.operation}`")
+}
+
+/// `request` as if it came from a page of this service, if it comes from one of `origins`, such as
+/// `https://app.example.com`: `notes_api.answer(remote.allowing(request, origins: [app]))`. Without it, a page of another
+/// site can call only what reads.
+/// also: cors, csrf, trusted
+pub(pkg) fn allowing(request: Request, origins: Array[String]) -> Request {
+  if !request.is_from_another_site() || request.is_from_another_site(origins:) {
+    return request
+  }
+  let headers = request.headers.filter(fn(header) header.name.to_lower() != "origin")
+  { ..request, headers }.with_header("sec-fetch-site", "same-origin")
+}
+
+/// The call in `request`, or the answer that refuses it.
+fn call_in(api: Api, request: Request) -> IncomingCall does Fail[Response] {
+  let operation = match request.path().strip_prefix(api.start_of()) {
+    Some(operation) if !operation.is_empty() && !operation.contains("/") => operation
+    _ => Fail.raise(refused(404, "this service only answers calls under `${api.path()}/`"))
+  }
+
+  // Before the method: an older caller can send `GET` for an operation that changes something now.
+  if let Some(version) = request.header("api-version") {
+    if version != api.version() {
+      let text =
+        "the caller has version ${version} of the API, but the service has version ${api.version()}"
+      Fail.raise(refused(409, text))
+    }
+  }
+
+  let only_reads = api.reads().contains(operation)
+  if !only_reads && request.is_from_another_site() {
+    Fail.raise(refused(403, "a call that changes something cannot come from another site"))
+  }
+
+  let arguments = match request.method {
+    Get if only_reads => arguments_in_query(request)?
+    Post => arguments_in_body(api, request)?
+    _ => Fail.raise(wrong_method(api, operation))
+  }
+
+  IncomingCall { api, operation, arguments }
+}
+
+fn wrong_method(api: Api, operation: String) -> Response {
+  if api.reads().contains(operation) {
+    return refused(405, "send `${operation}` with GET or POST")
+      .with_header("allow", "GET, POST")
+  }
+
+  let reads = api.reads().map(fn(name) "`${name}`").join(" and ")
+  let others = if reads.is_empty() {
+    ""
+  } else {
+    ": only ${reads} can be sent with GET"
+  }
+
+  refused(405, "send `${operation}` with POST${others}").with_header("allow", "POST")
+}
+
+/// The arguments in the body of a call: a JSON object, or nothing for none.
+fn arguments_in_body(api: Api, request: Request) -> Array[(String, Value)] does Fail[Response] {
+  if request.body.len() > api.most_bytes() {
+    Fail.raise(refused(413, "the arguments are larger than ${api.most_bytes()} bytes"))
+  }
+
+  if request.body.is_empty() { return [] }
+
+  // A page of another site can send every other kind without asking first.
+  let kind = request
+    .header("content-type")
+    .unwrap_or("")
+    .split(";")[0]
+    .trim()
+    .to_lower()
+
+  if is_from_browser(request) && kind != "application/json" {
+    Fail.raise(refused(
+      415,
+      "send the arguments with the header content-type: application/json",
+    ))
+  }
+
+  let read: Result[Value, DecodeError] = json.decode_bytes(request.body)
+  match read {
+    Ok(Object(arguments)) => arguments
+    Ok(_) => Fail.raise(refused(400, "the arguments are not a JSON object"))
+    Err(error) => Fail.raise(refused(400, "${error}"))
+  }
+}
+
+fn is_from_browser(request: Request) -> Bool {
+  request.header("sec-fetch-site").is_some() || request.header("origin").is_some()
+}
+
+/// The arguments in the query of a read: each name with the JSON of its value.
+fn arguments_in_query(request: Request) -> Array[(String, Value)] does Fail[Response] {
+  let Some((_, query)) = request.url.split_once("?") else { return [] }
+  let mut arguments: Array[(String, Value)] = []
+
+  for (name, value) in urls.decode_query(query) {
+    // As a name that an object of JSON has twice.
+    if arguments.any(fn(argument) argument.0 == name) {
+      Fail.raise(refused(400, "the argument `${name}` is in the query twice"))
+    }
+    let json = json.parse(value).map_err(fn(_) {
+      let example = "write a text in quotes, as in `${name}=%22tea%22`"
+      refused(400, "the argument `${name}` in the query is not JSON: ${example}")
+    })?
+    arguments = arguments.push((name, json))
+  }
+
+  arguments
+}
+
+fn in_json(status: u16, value: Value) -> Response {
+  http.json(value, status:)
+}
+
+fn refused(status: u16, problem: String) -> Response {
+  http.json(Value.Object([("problem", Value.Text(problem))]), status:)
+}
+
+/// The answer to a call whose arguments do not fit. When only functions that check opaque types refused values, it has
+/// the place and the reason of each as data, so that a page can show them beside its fields.
+fn unfit(problem: CallProblem) -> Response {
+  match problem {
+    Invalid(mistakes) => {
+      let text = mistakes.map(fn(mistake) "${mistake}").join("\n")
+      let invalid = mistakes.map(
+        fn(mistake) Value.Object([
+          ("at", mistake.path.encode()),
+          ("reason", Value.Text(mistake.problem)),
+        ]),
+      )
+
+      http.json(
+        Value.Object([("problem", Value.Text(text)), ("invalid", Value.List(invalid))]),
+        status: 400,
+      )
+    }
+
+    Refused { status, message } => refused(status, message)
+    problem => unavailable(problem)
+  }
+}
+
+/// The answer of a service that needs another one, whose call did not work. Only the log gets its address.
+fn unavailable(problem: CallProblem) -> Response {
+  refused(503, "${problem}").with_cause(problem.cause())
+}

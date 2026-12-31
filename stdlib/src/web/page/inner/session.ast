@@ -6,12 +6,12 @@
 
 import std/encoding (Value)
 import std/net/remote (CallProblem, Versioned)
-import std/net/remote/calling (Heard)
 import std/text/html/addresses
 import std/web/page/inner/cell (Cell)
 import std/web/page/inner/draw (Around, Drawn)
 import std/web/page/inner/effects (
   Got,
+  Heard,
   LinkTarget,
   Listened,
   LoadState,

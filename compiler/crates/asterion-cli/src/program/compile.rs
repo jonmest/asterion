@@ -325,6 +325,7 @@ pub(crate) fn compile_found(
             layers: package.layers,
             targets: package.targets.or_asked(asked),
             offers,
+            is_fetched: package.is_fetched,
             sources,
             excerpts,
         });

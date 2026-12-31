@@ -1,6 +1,6 @@
 /// The real code of the stock service: a shelf in memory.
 
-import stock_api (Stock)
+import stock_api (Stock, StockProblem)
 
 /// How many of one item are on the shelf.
 pub type Row = { item: String, count: i32 } deriving (Eq, Debug)
@@ -9,23 +9,27 @@ pub type Row = { item: String, count: i32 } deriving (Eq, Debug)
 pub fn stock[T, E](rows: Array[Row], body: fn() -> T does (Stock, E)) -> T does E {
   let mut rows = rows
   handle body() {
-    Stock.left(item) => resume(
-      rows
-        .find(fn(row) row.item == item)
-        .map(fn(row) row.count)
-        .unwrap_or(0),
-    )
+    Stock.left(item) => resume(Ok(left(rows, item)))
 
-    Stock.reserve(item, count) => match rows.position(fn(row) row.item == item) {
-      None => resume(Err(NoItem { item }))
-      Some(at) if rows[at].count < count => resume(Err(TooFew { item, left: rows[at].count }))
-      Some(at) => {
-        let left = rows[at].count - count
-        rows = rows.set(at, { ..rows[at], count: left })
-        resume(Ok(left))
-      }
+    Stock.reserve(item, count) => {
+      let reserved = reserve(rows, item, count)
+      if let Ok(after) = reserved { rows = after }
+      resume(Ok(reserved.map(fn(after) left(after, item))))
     }
   }
+}
+
+fn left(rows: Array[Row], item: String) -> i32 {
+  let row = rows.find(fn(row) row.item == item)
+  row.map(fn(row) row.count).unwrap_or(0)
+}
+
+/// The shelf without `count` of `item`.
+fn reserve(rows: Array[Row], item: String, count: i32) -> Array[Row] does Fail[StockProblem] {
+  let at = rows.position(fn(row) row.item == item).ok_or(NoItem { item })?
+  let left = rows[at].count - count
+  if left < 0 { Fail.raise(TooFew { item, left: rows[at].count }) }
+  rows.set(at, { ..rows[at], count: left })
 }
 
 /// What the shelf has when the service starts.
@@ -34,33 +38,16 @@ pub fn first_rows() -> Array[Row] {
 }
 
 test "the shelf gives what it has, and refuses more than that" {
-  let result = stock(first_rows()) {
-    let taken = Stock.reserve("tea", 3)
-    let too_many = Stock.reserve("tea", 3)
-    let unknown = Stock.reserve("cake", 1)
-    (taken, too_many, unknown, Stock.left("tea"))
-  }
-
-  assert(result == (
-    Ok(2),
-    Err(TooFew { item: "tea", left: 2 }),
-    Err(NoItem { item: "cake" }),
-    2,
-  ))
+  with stock(first_rows())
+  assert(Stock.reserve("tea", 3)? == Ok(2))
+  assert(Stock.reserve("tea", 3)? == Err(TooFew { item: "tea", left: 2 }))
+  assert(Stock.reserve("cake", 1)? == Err(NoItem { item: "cake" }))
+  assert(Stock.left("tea")? == 2)
 }
 
 test "the last piece can be taken, and each item is counted alone" {
-  let result = stock(first_rows()) {
-    let taken = Stock.reserve("cups", 2)
-    let one_more = Stock.reserve("cups", 1)
-    (
-      taken,
-      one_more,
-      Stock.left("cups"),
-      Stock.left("tea"),
-      Stock.left("cake"),
-    )
-  }
-
-  assert(result == (Ok(0), Err(TooFew { item: "cups", left: 0 }), 0, 5, 0))
+  with stock(first_rows())
+  assert(Stock.reserve("cups", 2)? == Ok(0))
+  assert(Stock.reserve("cups", 1)? == Err(TooFew { item: "cups", left: 0 }))
+  assert(Stock.left("cups")? == 0 && Stock.left("tea")? == 5 && Stock.left("cake")? == 0)
 }

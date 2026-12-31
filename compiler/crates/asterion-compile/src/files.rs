@@ -1,5 +1,6 @@
 //! The files of a program.
 
+pub(crate) mod connections;
 mod excerpts;
 mod file;
 pub(crate) mod module_path;

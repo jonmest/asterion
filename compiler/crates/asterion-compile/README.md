@@ -37,6 +37,9 @@ program. The command line supplies the files; targets receive the Core `Program`
   `Library::analyze(sources, indexed)` an analysis of the library itself, for an editor or `asterion check`.
   Only the files whose text differs from the library run through the steps again
   (`library/looked_at.rs`). `Library::compare` says whether that is enough.
+- `connections(package)` only reads the files of a package, and gives the file that connects both sides of
+  each API in it (PRG-25). It looks at no types, so the package need not compile. Every compilation makes
+  these files again in the same way, and reports one that is old (`files/connections/`).
 - `library()` returns the paths and text of the embedded standard library modules.
 - `Compilation::declared` says what the name at a place stands for, `Compilation::uses_in` what each
   name in a file stands for, and `Compilation::can_rename` whether a declaration can have another

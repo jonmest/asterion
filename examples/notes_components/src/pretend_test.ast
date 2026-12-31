@@ -1,13 +1,13 @@
 /// What the tests share: a pretend notes service in this process, a service that is down, and
 /// ways to read the page and the calls that it makes.
 
+import std/async
 import std/encoding/json
 import std/net/http (Http, HttpError, Request, Response)
 import std/net/remote (Versioned)
-import std/net/remote/calling
 import std/web/page/visit (Visit)
 
-import notes_shared (NoteProblem, NoteView, Notes, NotesCall, Stats)
+import notes_shared (NoteProblem, NoteView, Notes, Stats)
 
 /// A pretend service: the notes in memory, and a count of the requests.
 pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> T does E {
@@ -18,10 +18,8 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
     Notes.list(query) => {
       requests += 1
       let found = stored.filter(fn(note) note.title.contains(query) || note.text.contains(query))
-      resume(Versioned {
-        version: 0,
-        value: found.sort_by(fn(note) note.id, descending: true),
-      })
+      let value = found.sort_by(fn(note) note.id, descending: true)
+      resume(Ok(Versioned { version: 0, value }))
     }
 
     // The title and the text were checked when the call was read.
@@ -33,46 +31,43 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
         created_ms: 1000.0,
       }
       stored = stored.push(note)
-      resume(Ok(note))
+      resume(Ok(Ok(note)))
     }
 
     Notes.change(id, input) => match stored.position(fn(note) note.id == id) {
       Some(at) => {
         let changed = { ..stored[at], title: "${input.title}", text: "${input.text}" }
         stored = stored.set(at, changed)
-        resume(Ok(changed))
+        resume(Ok(Ok(changed)))
       }
-      None => resume(Err(NoNote { id }))
+      None => resume(Ok(Err(NoNote { id })))
     }
 
     Notes.remove(id) => match stored.position(fn(note) note.id == id) {
       Some(at) => {
         let gone = stored[at]
         stored = stored.filter(fn(note) note.id != id)
-        resume(Ok(gone))
+        resume(Ok(Ok(gone)))
       }
-      None => resume(Err(NoNote { id }))
+      None => resume(Ok(Err(NoNote { id })))
     }
 
     Notes.stats() => {
       requests += 1
-      resume(Versioned { version: 0, value: Stats { notes: stored.len(), requests } })
+      resume(Ok(Versioned { version: 0, value: Stats { notes: stored.len(), requests } }))
     }
 
     Notes.changes() => panic("the pretend service sends no changes")
   }
 }
 
-pub fn route(request: Request) -> Response does Notes {
-  match calling.answer(notes_shared.api(), request, Notes.serve) {
-    Some(response) => response
-    None => http.text("not found", status: 404)
-  }
-}
-
 /// Runs `body` with `Http` answered by the pretend service, which starts with `notes`.
 pub fn pretend_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E)) -> T does E {
-  pretend_notes(notes) { http.answered(route, body) }
+  // The service in a test asks no other one, and waits for nothing.
+  with async.simulated
+  with visit.without_calls
+  with pretend_notes(notes)
+  http.answered(notes_shared.answer, body)
 }
 
 /// Runs `body` with `Http` that never gets an answer, as when the service is not running.
@@ -106,13 +101,10 @@ pub fn titles(page: Visit) -> Array[String] {
     .map(fn(part) part.split("</h2>")[0])
 }
 
-/// The call of the notes API that `request` makes.
-pub fn call_of(request: Option[Request]) -> NotesCall {
+/// The address of the call that waits, and the JSON of its arguments.
+pub fn sent(request: Option[Request]) -> String {
   let Some(request) = request else { panic("no call is waiting") }
-  match calling.call_of(notes_shared.api(), request) {
-    Some(call) => call
-    None => panic("the request is not a call of the API")
-  }
+  "${request.url} ${String.from_bytes(request.body).unwrap_or("")}"
 }
 
 pub fn json_answer(status: u16, body: String) -> Result[Response, HttpError] {
