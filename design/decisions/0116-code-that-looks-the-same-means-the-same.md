@@ -55,3 +55,8 @@ A number is an `i32` if nothing says otherwise, so `1000 * 60 * 60 * 24 * 30` st
 
 ### One way to leave code for later
 `?price` and `todo()` both stood for code that is not written yet, both warned, and a build refused both. `?` also passes a failure on, so one sign had two meanings that have nothing to do with each other. `todo()` stays. Its warning now says what that of `?price` said: the type that is needed, the variables, and the effects (`[PRG-77]`). The message for `?price` names `todo()`.
+
+### The effects of a call say nothing about a variant
+With `fn on_click[M](message: M) -> Unit does Page[M]`, `on_click(Save)` found that `Save` is a `Msg` in the effects of the function around the call. Without this rule, one test in the repository did not compile: its own. So the variant is written with its type there. An operation still finds the type, because `Fail.raise(Empty)` is everywhere (`[TYP-40]`).
+
+Two rules that looked as unused stay. Without the one for several failures that are treated alike (`[EFF-51]`), 25 places in the library alone do not compile, in routes and in `async.retry`. And the grammar keeps `unique` and `once`, because the ideas in `design/later/` are read by the parser as all other programs in the documents are.
