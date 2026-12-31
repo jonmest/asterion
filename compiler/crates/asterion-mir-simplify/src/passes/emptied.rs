@@ -63,7 +63,7 @@ fn block(Block(statements): Block) -> Block {
                 open.late.insert(*local);
                 // It looks different before. No other code runs while a place is empty, but nothing here relies on it.
                 open.late.extend(ownership::changes_argument(value));
-            } else {
+            } else if !is_calm_branch(&statement, &mut open.late) {
                 step = None;
             }
         } else if let Statement::Let(local, value) = &statement
@@ -82,6 +82,43 @@ fn block(Block(statements): Block) -> Block {
         output.push(statement);
     }
     Block(output)
+}
+
+/// Whether a branch runs no other code, stops nowhere, and leaves nothing. Then `late` gets what it calculates.
+fn is_calm_branch(statement: &Statement, late: &mut BTreeSet<LocalId>) -> bool {
+    let is_branch = matches!(
+        statement,
+        Statement::If { .. } | Statement::Switch { .. } | Statement::Labeled(..)
+    );
+    let inner = blocks::inner_blocks(statement).into_iter();
+    is_branch
+        && inner
+            .flat_map(|Block(inner)| inner)
+            .all(|statement| match statement {
+                Statement::Let(local, value) => {
+                    late.insert(*local);
+                    late.extend(ownership::changes_argument(value));
+                    !ownership::gives_signal(value) && !ownership::runs_code(value)
+                }
+                Statement::Set(local, _) | Statement::Declare(local) => {
+                    late.insert(*local);
+                    true
+                }
+                Statement::If { .. }
+                | Statement::Switch { .. }
+                | Statement::Labeled(..)
+                | Statement::SetGlobal(..)
+                | Statement::SetField { .. }
+                | Statement::Loop(..)
+                | Statement::Break(_)
+                | Statement::Continue(_)
+                | Statement::Return(_)
+                | Statement::Stopped { .. }
+                | Statement::Unwind { .. }
+                | Statement::Panic(..)
+                | Statement::Dup(_)
+                | Statement::Drop(_) => is_calm_branch(statement, late),
+            })
 }
 
 /// The objects that these statements change. One that is read from the cell of a variable has a reference of its own from
@@ -155,6 +192,14 @@ fn is_read(value: &Value) -> bool {
             | Value::Tag(_)
             | Value::Types(_)
     )
+}
+
+/// Whether a statement only checks something: a branch that does nothing or panics.
+pub(crate) fn only_checks(statement: &Statement) -> bool {
+    let inner = blocks::inner_blocks(statement).into_iter();
+    let nothing = BTreeSet::new();
+    matches!(statement, Statement::If { .. })
+        && inner.into_iter().all(|inner| only_fails(inner, &nothing))
 }
 
 /// Whether a branch does nothing, or panics.

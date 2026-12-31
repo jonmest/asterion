@@ -104,7 +104,7 @@ fn change_in_place(body: &mut Body, library: &Library, function: Option<ItemId>)
     let refusals = function.map(|function| found::of(&code, &plan, function));
     let refusals = refusals.unwrap_or_default();
     apply(body, plan);
-    holds::hold_again(body, library);
+    holds::only_read(body);
     refusals
 }
 

@@ -1,7 +1,7 @@
 //! The changes of arrays that the compiler cannot make in place, and why (EXP-07).
 
 pub(crate) mod found;
-pub(crate) mod natively;
+mod natively;
 pub(crate) mod reasons;
 mod recursive;
 

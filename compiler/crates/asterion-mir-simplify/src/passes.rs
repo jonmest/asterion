@@ -8,6 +8,7 @@ mod place;
 pub(crate) mod run;
 mod scalars;
 pub(crate) mod simpler;
+pub(crate) mod taken;
 mod thread;
 mod tidy;
 mod unused;

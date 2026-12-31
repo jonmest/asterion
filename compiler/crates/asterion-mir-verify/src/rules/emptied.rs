@@ -100,6 +100,9 @@ impl Walk<'_, '_> {
         // The locals with something on the way, and how many steps of it are behind each.
         let mut known = BTreeMap::from([(object, 0)]);
         for statement in after {
+            if self.is_calm_branch(statement, &known) {
+                continue;
+            }
             match statement {
                 Statement::Set(local, _) | Statement::Drop(local) if *local == object => {
                     return true;
@@ -137,6 +140,42 @@ impl Walk<'_, '_> {
             }
         }
         false
+    }
+
+    /// Whether a branch runs no other code, stops nowhere, leaves nothing, and has nothing to do with these locals.
+    fn is_calm_branch(&self, statement: &Statement, known: &BTreeMap<LocalId, usize>) -> bool {
+        let is_branch = matches!(
+            statement,
+            Statement::If { .. } | Statement::Switch { .. } | Statement::Labeled(..)
+        );
+        let mut inner = blocks::inner_blocks(statement).into_iter();
+        is_branch
+            && inner.all(|Block(inner)| {
+                inner.iter().all(|statement| {
+                    let names = blocks::locals_of(statement);
+                    let is_apart = !names.iter().any(|local| known.contains_key(local));
+                    let is_calm = match statement {
+                        Statement::Let(_, value) => is_harmless(value),
+                        Statement::Set(..)
+                        | Statement::Declare(_)
+                        | Statement::Dup(_)
+                        | Statement::Drop(_) => true,
+                        Statement::If { .. }
+                        | Statement::Switch { .. }
+                        | Statement::Labeled(..)
+                        | Statement::SetGlobal(..)
+                        | Statement::SetField { .. }
+                        | Statement::Loop(..)
+                        | Statement::Break(_)
+                        | Statement::Continue(_)
+                        | Statement::Return(_)
+                        | Statement::Stopped { .. }
+                        | Statement::Unwind { .. }
+                        | Statement::Panic(..) => self.is_calm_branch(statement, known),
+                    };
+                    is_apart && is_calm
+                })
+            })
     }
 
     /// Whether an `if` only panics in one branch, and changes nothing but counts in the other.

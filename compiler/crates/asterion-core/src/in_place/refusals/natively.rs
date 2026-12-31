@@ -61,7 +61,7 @@ pub(super) fn of(held: Held, reason: Reason) -> Natively {
 
 /// The variables of a body that a closure or a clause shares with the code around it. Each is looked at once.
 #[derive(Default)]
-pub(in crate::in_place) struct Shared(UnorderedMap<VariableId, bool>);
+pub(super) struct Shared(UnorderedMap<VariableId, bool>);
 
 impl Shared {
     /// What has the array of a variable during a change.
@@ -73,7 +73,7 @@ impl Shared {
         }
     }
 
-    pub(in crate::in_place) fn has(&mut self, code: &Code<'_>, variable: VariableId) -> bool {
+    fn has(&mut self, code: &Code<'_>, variable: VariableId) -> bool {
         if let Some(known) = self.0.get(&variable) {
             return *known;
         }

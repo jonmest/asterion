@@ -10,7 +10,7 @@ use asterion_span::{Cores, Finished};
 
 use crate::inline::{self, Bodies, Body, Inliner};
 use crate::order::{self, Group, Order};
-use crate::passes::{early, emptied, run};
+use crate::passes::{early, emptied, run, taken};
 use crate::reached;
 use crate::sites::{Added, Sites};
 
@@ -133,6 +133,7 @@ impl Whole<'_> {
                     break;
                 }
             }
+            taken::take_first(function);
             emptied::read_before(function);
             early::read_first(function);
             reached::only_used_locals(function);
