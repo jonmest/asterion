@@ -47,6 +47,8 @@ does not parse, check, or generate code.
 - **Known declarations (`whole/known.rs`).** `Program::known` has the declarations of the library that
   targets treat in a special way, such as the loops over an `Array` or a `Range`, and what goes through one (`whole/loops.rs`). Whoever makes Core
   fills it; no target looks for a name.
+- **What is closed (`ty/closing.rs`).** `Declarations::closing` says what in the values of a type is closed as soon as
+  nobody has it any more, such as a file. Arrays of these share nothing (decision 0121).
 - **Changes in place (`in_place.rs`).** Finds variables and changes where a target may safely change
   an array, a map, or a text in place instead of copying it, and records the reasons when it cannot
   for an array (EXP-07, TYP-91, TYP-92). It knows only built-in functions, so `in_place/inlined.rs`

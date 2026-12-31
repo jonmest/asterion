@@ -445,7 +445,7 @@ impl Known<'_> {
             self.rename(&mut types);
             let class = match self.bit(TypeBit::From { types, bit }) {
                 Some(TypeBit::Number) => Class::Number,
-                Some(TypeBit::Object) => Class::Object,
+                Some(TypeBit::Object | TypeBit::Closing) => Class::Object,
                 Some(TypeBit::From { types, bit }) => Class::Unknown { types, bit },
                 None => Class::Unknown { types, bit },
             };

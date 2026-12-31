@@ -24,6 +24,11 @@ impl Known {
     }
 }
 
+/// What modules call the type of something that the runtime library closes as soon as nobody has it any more, such as
+/// a file or a connection. Each of them has a private one. An array does not share its free room for such a thing
+/// (decision 0121), and the check of objects (`ASTERION_CHECK_OBJECTS=2`) finds one with another name.
+pub const HELD: &str = "Held";
+
 /// Names the paths of modules, and lists all of them.
 macro_rules! modules {
     ($($name:ident = $path:literal;)*) => {

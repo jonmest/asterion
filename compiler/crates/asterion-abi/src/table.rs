@@ -3,7 +3,7 @@
 
 use crate::generated::SHAPES;
 use crate::image::{HEADER_SIZE, IMAGE_MAGIC};
-use crate::processor::X64_NEEDS;
+use crate::machine::X64_NEEDS;
 
 /// What a function of the runtime library gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

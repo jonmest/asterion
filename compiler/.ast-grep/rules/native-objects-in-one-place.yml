@@ -1,0 +1,10 @@
+id: native-objects-in-one-place
+language: rust
+severity: error
+message: "Make it with `objects::native`, so that it is in the list by which the compiler is asked what it knows (decision 0121)."
+ignores: ["runtime/crates/asterion-runtime-objects/src/objects/natives.rs"]
+rule:
+  kind: field_initializer
+  all:
+    - has: { field: field, regex: "^kind$" }
+    - has: { field: value, regex: "Kind::Native$" }

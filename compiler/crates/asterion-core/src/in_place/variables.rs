@@ -18,7 +18,7 @@ use crate::in_place::tree::{self, Tree};
 use crate::in_place::users::{self, Region};
 use crate::pattern::Pattern;
 use crate::tree::{Body, Effects, Expr, ExprId, Program, Step, Variable, VariableId};
-use crate::ty::Ty;
+use crate::ty::{Ty, TypeDeclaration};
 
 impl Program {
     /// The program with changes of arrays that a target may make in place (EXP-07).
@@ -32,7 +32,8 @@ impl Program {
     #[must_use]
     pub fn arrays_changed_in_place(mut self) -> InPlace {
         let mut library = Library::new(&self);
-        reasons::copied_parameters(&self.functions, &mut library);
+        let types = &self.declared.types;
+        reasons::copied_parameters(&self.functions, types, &mut library);
         let changers = Changers::new(&self.functions, &library);
         let mut refusals = Vec::new();
         for function in &mut self.functions {
@@ -42,7 +43,7 @@ impl Program {
             refusals.extend(change_in_place(
                 &mut function.body,
                 &library,
-                Some(function.id),
+                Some((function.id, types)),
             ));
         }
         for test in &mut self.tests {
@@ -97,11 +98,16 @@ pub(super) struct Plan {
     places: Vec<VariableId>,
 }
 
-fn change_in_place(body: &mut Body, library: &Library, function: Option<ItemId>) -> Vec<Refusal> {
+/// Changes a body, and says of a function, with the types of the program, which of its changes copy.
+fn change_in_place(
+    body: &mut Body,
+    library: &Library,
+    function: Option<(ItemId, &[TypeDeclaration])>,
+) -> Vec<Refusal> {
     positions::name(body, library);
     let code = Code::new(body, library);
     let plan = code.plan();
-    let refusals = function.map(|function| found::of(&code, &plan, function));
+    let refusals = function.map(|(function, types)| found::of(&code, &plan, types, function));
     let refusals = refusals.unwrap_or_default();
     apply(body, plan);
     holds::hold_again(body, library);
