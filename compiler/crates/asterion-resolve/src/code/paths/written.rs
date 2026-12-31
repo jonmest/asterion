@@ -375,7 +375,8 @@ impl BodyLowering<'_> {
 
     // [EFF-12]
     fn resume(&mut self, node: NodeId) -> Expr {
-        if self.surroundings.contains(&Surrounding::Clause) {
+        let mut around = self.surroundings.iter();
+        if around.any(|around| matches!(around, Surrounding::Clause(_))) {
             return Expr::Resume;
         }
         let message = "`resume` has a meaning only in the clauses of `handle`";

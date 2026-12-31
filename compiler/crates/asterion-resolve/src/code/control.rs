@@ -1,5 +1,7 @@
 //! Blocks, branches, loops, and handlers (sections 1, 4, and 5 of the expressions chapter).
 
+mod handlers;
+
 use std::mem;
 
 use asterion_diag::Report;
@@ -12,7 +14,7 @@ use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::expressions;
 use crate::code::operators::BinaryOperator;
 use crate::code::pattern_tree::Pattern;
-use crate::code::tree::{Arm, Clause, Expr, ExprId, Mutability, ReturnClause, Statement};
+use crate::code::tree::{Arm, ClauseForm, Expr, ExprId, Mutability, Statement};
 
 /// What an assignment calculates before it (EXP-54). One with `=` does not calculate.
 const ASSIGNING: &[(SyntaxKind, BinaryOperator)] = &[
@@ -50,6 +52,10 @@ impl BodyLowering<'_> {
             ast::Expr::ReturnExpr(return_expr) => {
                 let value = return_expr.value().map(|value| self.expr(&value));
                 self.return_(value, node)
+            }
+            ast::Expr::StopExpr(stop) => {
+                let value = stop.value().map(|value| self.expr(&value));
+                self.stop(value, node)
             }
             ast::Expr::BreakExpr(_) => self.jump(Expr::Break, "break", node),
             ast::Expr::ContinueExpr(_) => self.jump(Expr::Continue, "continue", node),
@@ -264,51 +270,6 @@ impl BodyLowering<'_> {
         })
     }
 
-    fn handle(&mut self, handle: &ast::HandleExpr, node: NodeId) -> Expr {
-        let value = self.optional_expr(handle.body().as_ref(), node);
-        let list = handle.clauses();
-        let clauses = list.iter().flat_map(ast::ClauseList::clauses);
-        let clauses = clauses.filter_map(|clause| self.clause(&clause)).collect();
-        let on_return = list.and_then(|list| list.return_clause()).map(|clause| {
-            self.inside(Surrounding::ReturnClause, |this| {
-                let node = this.node(&clause);
-                let pattern = this.pattern(clause.pattern().as_ref(), node);
-                let assignment = clause.assignment();
-                let body = clause.body();
-                let value = this.value_or_assignment(body.as_ref(), assignment.as_ref(), node);
-                ReturnClause { pattern, value }
-            })
-        });
-        Expr::Handle {
-            value,
-            clauses,
-            on_return,
-        }
-    }
-
-    fn clause(&mut self, clause: &ast::Clause) -> Option<Clause> {
-        let node = self.node(clause);
-        let effect = match clause.effect() {
-            Some(effect) => self.base.effect(&effect),
-            None => Err(self.base.missing(node)),
-        };
-        self.inside(Surrounding::Clause, |this| {
-            let params = clause.params().into_iter().flat_map(|list| list.patterns());
-            let parameters = this.patterns(params.map(Some), node);
-            let body = clause.body();
-            let assignment = clause.assignment();
-            let value = this.value_or_assignment(body.as_ref(), assignment.as_ref(), node);
-            let operation = clause.operation()?;
-            Some(Clause {
-                effect,
-                operation: this.base.symbol(&operation),
-                parameters: parameters.into(),
-                value,
-                node: this.base.node(operation),
-            })
-        })
-    }
-
     // [EXP-21], [EXP-22], [EXP-36], [EXP-50], [EXP-51]
     fn jump(&mut self, jump: Expr, word: &str, node: NodeId) -> Expr {
         let (rule, what) = match self.surroundings.last() {
@@ -319,7 +280,7 @@ impl BodyLowering<'_> {
                 (SpecRule::EXP_50, "cannot leave the block after a call")
             }
             Some(Surrounding::With) => (SpecRule::EXP_51, "cannot leave the code after `with`"),
-            Some(Surrounding::Clause | Surrounding::ReturnClause) => {
+            Some(Surrounding::Clause(_) | Surrounding::ReturnClause) => {
                 (SpecRule::EXP_22, "cannot leave a handler clause")
             }
             Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot leave a `defer`"),
@@ -333,9 +294,14 @@ impl BodyLowering<'_> {
         let mut around = around.filter(|surrounding| **surrounding != Surrounding::Loop);
         let around = around.next();
         let (rule, problem) = match around {
-            Some(Surrounding::Clause | Surrounding::ReturnClause) => {
-                (SpecRule::EXP_22, "cannot leave a handler clause")
-            }
+            Some(Surrounding::Clause(ClauseForm::GoesOn)) => (
+                SpecRule::EFF_14,
+                "cannot leave a clause that has a `resume`",
+            ),
+            Some(Surrounding::ReturnClause) => (
+                SpecRule::EXP_22,
+                "cannot leave the `return` clause of a `handle`; its last expression is its value",
+            ),
             Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot leave a `defer`"),
             Some(Surrounding::BlockAfterCall) => (
                 SpecRule::EXP_50,
@@ -349,15 +315,28 @@ impl BodyLowering<'_> {
                 SpecRule::EXP_22,
                 "can be used only in a function or a closure",
             ),
-            Some(Surrounding::Closure | Surrounding::Loop) | None => return Expr::Return(value),
+            Some(
+                Surrounding::Clause(ClauseForm::Answers) | Surrounding::Closure | Surrounding::Loop,
+            )
+            | None => return Expr::Return(value),
         };
         let mut report = Report::new(rule, self.base.place(node), format!("`return` {problem}"));
-        if around == Some(&Surrounding::Clause) {
+        if let Some(Surrounding::Clause(_)) = around {
             report = report.note(
-                "a clause ends with its last expression: write \
-                 `if ... { resume(a) } else { ...; resume(b) }`, without `return`",
+                "write `stop value` to end the `handle` with this value, or `resume(answer)` in one \
+                 branch and the rest in the other",
             );
         }
+        self.left_wrongly(report, value, node)
+    }
+
+    /// The code of a `return` or `stop` that cannot stand here.
+    pub(crate) fn left_wrongly(
+        &mut self,
+        report: Report,
+        value: Option<ExprId>,
+        node: NodeId,
+    ) -> Expr {
         let error = Expr::Error(self.base.diagnostics.error(report));
         let Some(value) = value else { return error };
         // The value may have mistakes of its own, but nothing says which type it needs here.

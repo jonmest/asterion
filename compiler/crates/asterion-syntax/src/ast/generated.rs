@@ -2422,6 +2422,30 @@ impl SourceFile {
     }
 }
 
+/// A `StopExpr` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct StopExpr {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for StopExpr {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::StopExpr).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl StopExpr {
+    /// The value, if present.
+    #[must_use]
+    pub fn value(&self) -> Option<Expr> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `StringLit` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StringLit {
@@ -3042,6 +3066,8 @@ pub enum Expr {
     ClosureExpr(ClosureExpr),
     /// A `ReturnExpr` node.
     ReturnExpr(ReturnExpr),
+    /// A `StopExpr` node.
+    StopExpr(StopExpr),
     /// A `BreakExpr` node.
     BreakExpr(BreakExpr),
     /// A `ContinueExpr` node.
@@ -3084,6 +3110,7 @@ impl AstNode for Expr {
             .or_else(|| WhileExpr::cast(syntax.clone()).map(Self::WhileExpr))
             .or_else(|| ClosureExpr::cast(syntax.clone()).map(Self::ClosureExpr))
             .or_else(|| ReturnExpr::cast(syntax.clone()).map(Self::ReturnExpr))
+            .or_else(|| StopExpr::cast(syntax.clone()).map(Self::StopExpr))
             .or_else(|| BreakExpr::cast(syntax.clone()).map(Self::BreakExpr))
             .or_else(|| ContinueExpr::cast(syntax.clone()).map(Self::ContinueExpr))
             .or_else(|| PipeExpr::cast(syntax.clone()).map(Self::PipeExpr))
@@ -3115,6 +3142,7 @@ impl AstNode for Expr {
             Self::WhileExpr(node) => node.syntax(),
             Self::ClosureExpr(node) => node.syntax(),
             Self::ReturnExpr(node) => node.syntax(),
+            Self::StopExpr(node) => node.syntax(),
             Self::BreakExpr(node) => node.syntax(),
             Self::ContinueExpr(node) => node.syntax(),
             Self::PipeExpr(node) => node.syntax(),
