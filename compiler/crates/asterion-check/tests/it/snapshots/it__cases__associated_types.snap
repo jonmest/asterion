@@ -46,17 +46,17 @@ fn right() -> String { Pair { items: Box { value: 1 } }.show() }
 fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }
 => main:13 error[TYP-34] `Container`: `Container` also needs a type, as in `type Item = i32`
 => main:19 error[TYP-34] `Other`: the trait `Container` has no type called `Other`
-=> main:20 error[TYP-19] `Option[i32]`: the trait needs `Option[String]` here, and not `Option[i32]` [line 5: the function in the trait `Container`]
+=> main:20 error[TYP-19] `Option[i32]`: the trait has the type `Option[String]` here, and not `Option[i32]` [line 5: the function in the trait `Container`]
 => main:24 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
 => main:28 error[TYP-34] `Thing`: the trait `Container` has no type called `Thing`
 => main:29 error[TYP-34] `T.Item`: `T.Item` does not exist, because no trait of this type parameter has it
-=> main:30 error[TYP-34] `C.Item`: `C.Item` stands for itself
+=> main:30 error[TYP-34] `C.Item`: `C.Item` is declared with itself
 => main:31 error[MOD-24] `Nothing`: there is no type called `Nothing` here
-=> main:32 error[TYP-15] `items.first()`: this should be `C.Item`, but is `Option[C.Item]` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) [line 32: the type of the result]
+=> main:32 error[TYP-15] `items.first()`: this should be `C.Item`, but is `Option[C.Item]` (the value may be missing: write `.unwrap_or(...)` with what to use then, or a `match` for both cases) [line 32: the type of the result]
 => main:33 error[TYP-34] `number`: `Item` of `Box[String]` should be `i32`, but is `String`
-=> main:34 error[TYP-15] `Box { value: "a" }.first()`: this `Option` should hold `i32`, but holds `String` {expected `Option[i32]`, actual `Option[String]`} [line 34: the type of the result]
+=> main:34 error[TYP-15] `Box { value: "a" }.first()`: this `Option` should contain `i32`, but contains `String` {expected `Option[i32]`, actual `Option[String]`} [line 34: the type of the result]
 => main:35 error[TYP-20] `get`: `i32` does not implement `Container`
-=> main:36 error[TYP-15] `items.first()`: this `Option` should hold `i32`, but holds `C.Item` {expected `Option[i32]`, actual `Option[C.Item]`} [line 36: the type of the result]
+=> main:36 error[TYP-15] `items.first()`: this `Option` should contain `i32`, but contains `C.Item` {expected `Option[i32]`, actual `Option[C.Item]`} [line 36: the type of the result]
 => main:42 error[EXP-39] `Pair { items: Box { value: "a" } }.show()`: `Pair` has no function `show` (`Pair[Box[String]]` does not implement `Show`) [line 38: `Show` has this function]
 
 trait A { type Item; fn a(self) -> Self.Item }
@@ -69,8 +69,8 @@ fn compared[T: A](a: T.Item, b: T.Item) -> Bool { a == b }
 fn shown[T: A](a: T.Item) -> String { "${a}" }
 => main:3 error[TYP-15] `x.b()`: this should be `i32`, but is `T.Item` [line 3: the type of the result]
 => main:4 error[TYP-34] `T.Item`: `T.Item` can be the type of `A` or of `B`
-=> main:5 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
-=> main:6 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
+=> main:5 error[TYP-34] `Item`: `Item` of `Iter` is given twice for this type parameter; leave one out
+=> main:6 error[TYP-34] `Item`: `Item` of `Iter` is given twice for this type parameter; leave one out
 => main:7 error[TYP-23] `a == b`: `T.Item` does not implement `Eq` (write `U: Eq` and `T: A[Item = U]` where `T` is declared)
 => main:8 error[EXP-28] `a`: `T.Item` does not implement `Display` (write `U: Display` and `T: A[Item = U]` where `T` is declared)
 
@@ -84,8 +84,8 @@ impl Consumer for Adder {
   fn other[I: Iter[Item = String]](self, items: I) -> i32 { 0 }
 }
 fn wrong_items() -> i32 { Adder { base: 1 }.other(["a"]) }
-=> main:7 error[TYP-20] `I`: the trait does not say what `Item` is here [line 2: the function in the trait `Consumer`]
-=> main:8 error[TYP-19] `Item`: the trait needs `i32` here, and not `String` [line 3: the function in the trait `Consumer`]
+=> main:7 error[TYP-20] `I`: the trait does not say what `Item` is here, so leave it out [line 2: the function in the trait `Consumer`]
+=> main:8 error[TYP-19] `Item`: the type in the trait is `i32`, not `String` [line 3: the function in the trait `Consumer`]
 => main:10 error[TYP-34] `Adder { base: 1 }.other(["a"])`: `Item` of `Array[String]` should be `i32`, but is `String`
 
 trait Runner { type Action; fn get(self) -> Self.Action }
@@ -121,8 +121,8 @@ impl A for i32 { fn a(self) -> Self.Item { 1 } }
 impl A for u8 { type Item = List[Self.Item]; fn a(self) -> Self.Item { [] } }
 => main:11 error[TYP-34] `Self.Item`: `Self.Item` can be the type of `B` or of `A`
 => main:12 error[TYP-34] `Self.Other`: `Self.Other` is not known here; write the type itself, or `type Other = ...` above this
-=> main:13 error[TYP-36] `D`: this also needs an implementation of `A` for `Two`
-=> main:13 error[TYP-19] `Self.Item`: the trait needs `i32` here, and not `Two.Item` [line 6: the function in the trait `D`]
+=> main:13 error[TYP-36] `D`: this trait requires another one: write `impl A for Two` as well
+=> main:13 error[TYP-19] `Self.Item`: the trait has the type `i32` here, and not `Two.Item` [line 6: the function in the trait `D`]
 => main:13 error[TYP-20] `Self.Item`: `Two` does not implement `A`
 => main:14 error[TYP-34] `A`: `A` also needs a type, as in `type Item = i32`
 => main:14 error[TYP-34] `Self.Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
@@ -137,5 +137,5 @@ fn with_effect() -> i32 does Log { run(7) }
 fn in_closure() -> fn() -> i32 { fn() run(7) }
 test "t" { let _ = run(7) }
 => main:5 error[EFF-06] `run(7)`: `run` can use the effect `Log`, but the type of `without_effect` does not say so (write `does Log` after the type of the result)
-=> main:7 error[EFF-06] `run(7)`: `run` can use the effect `Log`, but this closure should not (handle the effect with `handle`, or do it before, as in `let value = ...`, and use the value here)
+=> main:7 error[EFF-06] `run(7)`: `run` can use the effect `Log`, but this closure must not (handle the effect with `handle`, or do it before, as in `let value = ...`, and use the value here)
 => main:8 error[MOD-23] `{ let _ = run(7) }`: this can use the effect `Log`, but this test does not handle it (handle the effect with `handle`)

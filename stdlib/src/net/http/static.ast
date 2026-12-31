@@ -10,12 +10,11 @@
 /// }
 /// ```
 
-import std/async (CanRetry)
 import std/crypto (digest)
 import std/encoding/base64
 import std/net/http (HttpStream, Refusal, Request, Response, Route, media_type)
 import std/net/http/inner/conditions (is_known, wanted)
-import std/system/files (FileInfo, Files) as disk
+import std/system/files (FileError, FileInfo, FileProblem, Files) as disk
 import std/time (Time)
 
 /// Answers `Get` below `path` with the files in `folder`. The type of a file comes from its extension, and a path that
@@ -37,6 +36,50 @@ pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
       None => Fail.raise(nothing(folder))
     }
   })
+}
+
+/// Answers with the file of `folder` that `steps` name, in the same way as `files`, or refuses with 404. No step, and a path
+/// of the request that ends with `/`, mean the file `index.html` there. Other methods than `Get` and `Head` get 405.
+///
+/// Panics for an empty `folder`, as from a variable that is not set: `.` is the current one.
+/// also: serve_file, send_file
+///
+/// ```ml
+/// import std/net/http (HttpStream, Refusal, Request, Response)
+/// import std/net/http/static
+/// import std/system/files (FileError, Files)
+///
+/// fn answer(
+///   request: Request,
+/// ) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+///   match request.path() {
+///     "/logo" => static.file(request, "public", ["pictures", "logo.svg"])?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+pub fn file(
+  request: Request,
+  folder: String,
+  steps: Array[String],
+) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+  check_folder(folder)
+  if request.method != Get && request.method != Head {
+    return http.only(request, [Get])
+  }
+  match at(folder, steps_to_file(request, steps), request)? {
+    Some(answer) => answer
+    None => Fail.raise(nothing(folder))
+  }
+}
+
+/// The steps of a request to a file, where a folder means its `index.html`.
+pub(pkg) fn steps_to_file(request: Request, steps: Array[String]) -> Array[String] {
+  if steps.is_empty() || request.path().ends_with("/") {
+    steps.push("index.html")
+  } else {
+    steps
+  }
 }
 
 /// The refusal for an address without a file. The log says it if there is no folder either, as after a mistake in the
@@ -62,32 +105,36 @@ pub(pkg) fn file_in(
   folder: String,
   rest: String,
   request: Request,
-) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[Unsent] {
+) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[FileError] {
   // A `/` that is written as `%2F` belongs to a name, and no file has one.
   let is_plain = !request.path().to_lower().contains("%2f")
-  let steps = if is_plain { below(rest) } else { None }
-  let Some((path, info)) = steps.and_then(fn(steps) found(folder, steps)) else { return None }
-  Some(answer(request, path, info)?)
-}
+  if !is_plain { return None }
 
-/// The steps from a folder to the file that a path names, or `None` if one of them is empty, starts with a dot, or
-/// can leave the folder.
-fn below(path: String) -> Option[Array[String]] {
-  let steps = path.split("/")
-  let last = steps.last().unwrap_or("")
-
-  let steps = if last.is_empty() {
+  let steps = rest.split("/")
+  let steps = if steps.last() == Some("") {
     steps.take(steps.len() - 1).push("index.html")
   } else {
     steps
   }
+  at(folder, steps, request)?
+}
 
-  let is_right = fn(step: String) !step.is_empty()
+/// The answer to `request` with the file of `folder` at `steps`, or `None` if there is none.
+pub(pkg) fn at(
+  folder: String,
+  steps: Array[String],
+  request: Request,
+) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+  if !steps.all(is_right) { return None }
+  let Some((path, info)) = found(folder, steps) else { return None }
+  Some(answer(request, path, info)?)
+}
+
+/// Whether a step can lead to a file: it is not empty, does not start with a dot, and cannot leave the folder.
+fn is_right(step: String) -> Bool {
+  !step.is_empty()
     && !step.starts_with(".")
-    && !step.contains("\\")
-    && !step.contains("\u{0}")
-
-  if steps.all(is_right) { Some(steps) } else { None }
+    && !["/", "\\", "\u{0}"].any(fn(part) step.contains(part))
 }
 
 /// The path of the file that `steps` lead to, and what is known of it. No step may be a link, because one can lead out
@@ -104,15 +151,6 @@ fn found(folder: String, steps: Array[String]) -> Option[(String, FileInfo)] doe
   None
 }
 
-/// Why a file cannot be sent, for the log.
-pub(pkg) type Unsent = { path: String, reason: String }
-
-impl CanRetry for Unsent {}
-
-impl Display for Unsent {
-  fn display(self) -> String { "`${self.path}`: ${self.reason}" }
-}
-
 /// What tells the versions of a file apart: the `etag`, and the time of change.
 type Version = { tag: Option[String], changed: Option[Time] }
 
@@ -123,7 +161,7 @@ let first_real_second: i64 = 978307200
 /// The largest file that is read to tell its versions apart: 4 MiB.
 let most_read: u64 = 4194304
 
-fn version(path: String, info: FileInfo) -> Version does Files, Fail[Unsent] {
+fn version(path: String, info: FileInfo) -> Version does Files, Fail[FileError] {
   if info.changed.to_unix_seconds() >= first_real_second {
     let tag = "\"${info.size}-${info.changed.to_unix_micros()}\""
     return Version { tag: Some(tag), changed: Some(info.changed) }
@@ -133,7 +171,7 @@ fn version(path: String, info: FileInfo) -> Version does Files, Fail[Unsent] {
     return Version { tag: None, changed: None }
   }
 
-  let bytes = disk.read_bytes(path).map_err(fn(error) Unsent { path, reason: "${error}" })?
+  let bytes = disk.read_bytes(path)?
   let short = digest(Sha256, bytes).take(16)
 
   Version {
@@ -146,7 +184,7 @@ fn answer(
   request: Request,
   path: String,
   info: FileInfo,
-) -> Response does Files, HttpStream, Fail[Refusal], Fail[Unsent] {
+) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
   let version = version(path, info)?
   let mut about = http.empty(status: 304)
     .with_header("cache-control", "no-cache")
@@ -186,20 +224,20 @@ fn answer(
     return { ..about, status }.with_header("content-type", kind)
   }
 
-  let unsent = fn(reason: String) Unsent { path, reason }
-  let file = disk.open(path, Read).map_err(fn(error) unsent("${error}"))?
+  let file = disk.open(path, Read)?
   defer file.close()
-  file.seek(first).map_err(fn(error) unsent("${error}"))?
+  file.seek(first)?
 
   with out = http.stream_answer(kind, status:, headers: about.headers)
   let mut left = count
 
   while left > 0 {
     let most = left.min(65536).try_to_usize().unwrap_or(65536)
-    let part = file.read(most).map_err(fn(error) unsent("${error}"))?
+    let part = file.read(most)?
     // The length was told already, so the answer is broken off.
     if part.is_empty() {
-      Fail.raise(unsent("the file got shorter while it was sent"))
+      let problem = FileProblem.Other("it got shorter while it was sent")
+      Fail.raise(FileError { path, tried: "send", problem })
     }
     out.write(part)
     left -= part.len().to_u64()

@@ -15,7 +15,7 @@ fn h(x: i32) -> i32 { match x { } }
 => main:3 error[EXP-15] `match x { 0 => 1, 1 | 2 => 2 }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
 => main:4 error[EXP-15] `match x { (true, _) => 1, (_, true) => 2 }`: this `match` does not cover `(false, false)`
 => main:5 error[EXP-15] `match x { Some(n) if n > 1 => n, None => 1 }`: this `match` does not cover `Some(_)`
-=> main:6 error[EXP-04] `Some(n)`: this pattern does not fit `None` (write what happens otherwise, as in `let ... = ... else { return }`, or give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
+=> main:6 error[EXP-04] `Some(n)`: this pattern does not match `None` (add an `else` for the other values, as in `let ... = ... else { return }`, or write a `match` that covers all of them)
 => main:7 error[EXP-15] `match x { 1.5 => 1, -2.5 => 2 }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
 => main:8 error[EXP-15] `match x { }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
 
@@ -25,17 +25,17 @@ fn b(x: Shape) -> i32 { match x { Circle(_) => 1, Square { side: 1, .. } => 2, D
 fn c(f: fn(fn(Shape) -> i32) -> i32) -> i32 { f(fn(Circle(n)) n) }
 => main:2 error[EXP-15] `match x { Circle(1) => 1 }`: this `match` does not cover `Square { .. }`, `Dot`, `Circle(_)`
 => main:3 error[EXP-15] `match x { Circle(_) => 1, Square { side: 1, .. } => 2, Dot => 3 }`: this `match` does not cover `Square { .. }`
-=> main:4 error[EXP-04] `Circle(n)`: this pattern does not fit `Square { .. }`, `Dot` (give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
+=> main:4 error[EXP-04] `Circle(n)`: this pattern does not match `Square { .. }`, `Dot` (write a name here instead of the pattern, and a `match` in the code that covers all values)
 
 fn a(x: Option[i32]) -> i32 { match x { Some(_) => 1, None => 2, Some(1) => 3 } }
 fn b(x: i32) -> i32 { match x { 1 => 1, _ => 2, 1 => 3 } }
 fn c(x: (i32, i32)) -> i32 { if let (a, _) = x { a } else { 2 } }
 fn d(x: Bool) -> i32 { match x { true | false => 1, _ => 2 } }
 fn e(x: i32) -> i32 { match x { 1 | 1 => 1, n if n > 1 => 2, _ if x < 0 => 3, _ => 4 } }
-=> main:1 warning[EXP-15] `Some(1)`: this arm is never used, because the arms before it cover it
-=> main:2 warning[EXP-15] `1`: this arm is never used, because the arms before it cover it
-=> main:3 warning[EXP-15] `if let (a, _) = x { a } else { 2 }`: this pattern always fits; write `let` instead of `if let`
-=> main:4 warning[EXP-15] `_`: this arm is never used, because the arms before it cover it
+=> main:1 warning[EXP-15] `Some(1)`: this arm never runs, because the arms before it already cover its values
+=> main:2 warning[EXP-15] `1`: this arm never runs, because the arms before it already cover its values
+=> main:3 warning[EXP-15] `if let (a, _) = x { a } else { 2 }`: this pattern always matches, so write `let` instead of `if let`
+=> main:4 warning[EXP-15] `_`: this arm never runs, because the arms before it already cover its values
 
 type Point = { x: i32, y: i32 }
 fn a(x: Option[i32]) -> i32 { match x { Some => 1, None(_) => 2 } }
@@ -49,23 +49,23 @@ fn h(x: (i32, i32)) -> i32 { match x { (a, b, c) => a } }
 fn i(x: i32) -> i32 { match x { 'a' => 1, -5 => 2, 3000000000 => 3, _ => 4 } }
 fn j(x: i32) -> i32 { let { y, .. } = x; y }
 fn k(x: i32) -> i32 { match x { 1 => 2, n if n => 3, _ => "a" } }
-=> main:2 error[TYP-11] `Some`: `Some` contains 1 value, which this pattern leaves out (write `Some(_)` to ignore what is inside)
-=> main:2 error[TYP-11] `None(_)`: `None` contains nothing; leave out the parentheses
-=> main:3 error[TYP-11] `Some(a, b)`: `Some` contains 1 value, but this pattern has 2 (write `Some(_)` to ignore what is inside)
-=> main:4 error[EXP-13] `Ok(a)`: this fits only `Result[_, _]`, but the value is `Option[i32]`
-=> main:4 error[EXP-13] `"a"`: this fits only `String`, but the value is `Option[i32]`
-=> main:4 error[EXP-13] `(a, b)`: this fits only `(_, _)`, but the value is `Option[i32]`
-=> main:4 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
+=> main:2 error[TYP-11] `Some`: `Some` contains 1 value, which this pattern leaves out (write `Some(_)` to ignore them)
+=> main:2 error[TYP-11] `None(_)`: `None` has no fields; leave out the parentheses
+=> main:3 error[TYP-11] `Some(a, b)`: `Some` contains 1 value, but this pattern has 2 (write `Some(_)` to ignore them)
+=> main:4 error[EXP-13] `Ok(a)`: this pattern is for the type `Result[_, _]`, but the value has the type `Option[i32]`
+=> main:4 error[EXP-13] `"a"`: this pattern is for the type `String`, but the value has the type `Option[i32]`
+=> main:4 error[EXP-13] `(a, b)`: this pattern is for the type `(_, _)`, but the value has the type `Option[i32]`
+=> main:4 warning[ARC-21] `b`: `b` is never used; if that is on purpose, call it `_b`
 => main:5 error[EXP-13] `Point { x }`: `y` is missing in this pattern (write `..` at the end if other fields do not matter)
 => main:6 error[TYP-06] `z`: `Point` has no field called `z` (`Point` has `x` and `y`)
 => main:7 error[TYP-11] `Point(x, y)`: the fields of `Point` have names (write `Point { .. }`)
-=> main:7 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
+=> main:7 warning[ARC-21] `y`: `y` is never used; if that is on purpose, call it `_y`
 => main:8 error[EXP-13] `n`: `n` is `String` here, but `i32` before
-=> main:9 error[EXP-13] `(a, b, c)`: this fits only `(_, _, _)`, but the value is `(i32, i32)`
-=> main:9 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
-=> main:9 warning[ARC-21] `c`: `c` is never used; write `_` if that is on purpose
-=> main:10 error[EXP-13] `'a'`: this fits only `Char`, but the value is `i32`
-=> main:10 error[LEX-13] `3000000000`: this number does not fit `i32` (`i32` goes from -2147483648 to 2147483647)
+=> main:9 error[EXP-13] `(a, b, c)`: this pattern is for the type `(_, _, _)`, but the value has the type `(i32, i32)`
+=> main:9 warning[ARC-21] `b`: `b` is never used; if that is on purpose, call it `_b`
+=> main:9 warning[ARC-21] `c`: `c` is never used; if that is on purpose, call it `_c`
+=> main:10 error[EXP-13] `'a'`: this pattern is for the type `Char`, but the value has the type `i32`
+=> main:10 error[LEX-13] `3000000000`: `3000000000` is too large for `i32`, which ends at 2147483647
 => main:11 error[TYP-06] `{ y, .. }`: this is `i32`, which is not a record
 => main:12 error[EXP-17] `n`: the condition should be `Bool`, but is `i32` (write a comparison, as in `value == 1`)
 => main:12 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 12: the type of the result]
@@ -87,16 +87,16 @@ fn l() -> i32 { [1] }
 => main:3 error[EXP-15] `match x { [] => 0 }`: this `match` does not cover `[_, ..]`
 => main:4 error[EXP-15] `match x { [a, ..] => a }`: this `match` does not cover `[]`
 => main:5 error[EXP-15] `match x { [] => 0, [true] => 1, [_, _, _, ..] => 2 }`: this `match` does not cover `[false]`, `[true, _]`, `[false, _]`
-=> main:6 error[EXP-04] `[a, b]`: this pattern does not fit `[]`, `[_]`, `[_, _, _, ..]` (write what happens otherwise, as in `let ... = ... else { return }`, or give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
-=> main:7 warning[EXP-15] `[1]`: this arm is never used, because the arms before it cover it
-=> main:8 error[EXP-13] `[]`: this fits only `List[_]`, but the value is `i32`
-=> main:9 error[EXP-13] `"a"`: this fits only `String`, but the value is `i32`
+=> main:6 error[EXP-04] `[a, b]`: this pattern does not match `[]`, `[_]`, `[_, _, _, ..]` (add an `else` for the other values, as in `let ... = ... else { return }`, or write a `match` that covers all of them)
+=> main:7 warning[EXP-15] `[1]`: this arm never runs, because the arms before it already cover its values
+=> main:8 error[EXP-13] `[]`: this pattern is for the type `List[_]`, but the value has the type `i32`
+=> main:9 error[EXP-13] `"a"`: this pattern is for the type `String`, but the value has the type `i32`
 => main:9 error[MOD-29] `a`: this pattern already has a variable called `a`
 => main:10 error[TYP-15] `true`: this element should be `i32`, but is `Bool`
 => main:11 error[TYP-15] `1`: this element should be `String`, but is `i32` (a number can be shown as text: write `value.display()` or `"${value}"`) [line 11: this is `String`, and all elements need the same type]
-=> main:11 error[TYP-15] `2`: this should be `List[i32]`, but is `i32` (`..` adds the elements of a list; an array gets more with `items.push(item)` and `items.concat(others)`)
-=> main:12 error[MOD-14] `Empty`: only the module that declares `List` can create or open it (a list is written `[first, ..rest]`, and an empty one `[]`, also in a pattern)
-=> main:13 error[TYP-41] `[a, ..]`: the type of this has to be known, because it can be a list or an array (write down its type where it is declared)
+=> main:11 error[TYP-15] `2`: this should be `List[i32]`, but is `i32` (`..` works only with a `List`; for an array, write `items.push(item)` or `items.concat(others)`)
+=> main:12 error[MOD-14] `Empty`: `List` is `opaque`: only the module that declares it can create one or read its fields (a list is written `[first, ..rest]`, and an empty one `[]`, also in a pattern)
+=> main:13 error[TYP-41] `[a, ..]`: the type of this has to be known, because it can be a list or an array (write its type where it is declared, as in `let items: Array[i32] = ...`)
 => main:14 error[TYP-15] `[1]`: this should be `i32`, but is `Array[i32]` [line 14: the type of the result]
 
 type Run = { times: i32 }
@@ -104,13 +104,13 @@ type Stop = { now: Bool }
 type Order = | Run(Run) | Stop { why: String } | Wait
 fn a(x: Order) -> i32 { match x { Run(run) => run.times, Stop { why } => why.char_len().to_i32(), Wait => 0 } }
 fn b(x: Order) -> i32 { match x { Order.Run(run) => run.times, Order.Stop { .. } => 1, Wait => 0 } }
-=> main:4 error[EXP-13] `Run(run)`: this fits only `Run`, but the value is `Order` (the variant with this name is `Order.Run`)
-=> main:4 error[EXP-13] `Stop { why }`: this fits only `Stop`, but the value is `Order` (the variant with this name is `Order.Stop`)
+=> main:4 error[EXP-13] `Run(run)`: this pattern is for the type `Run`, but the value has the type `Order` (the variant with this name is `Order.Run`)
+=> main:4 error[EXP-13] `Stop { why }`: this pattern is for the type `Stop`, but the value has the type `Order` (the variant with this name is `Order.Stop`)
 
 fn failing() -> i32 does Fail[String], Fail[i32] { Fail.raise(1) }
 fn a() -> i32 { let done = attempt { failing() }; if let Err(_) = done { 1 } else { 2 } }
 fn b(x: Result[i32, Never]) -> i32 { if let Err(_) = x { 1 } else { 2 } }
 fn c(x: Option[String]) -> i32 { match x { "a" => 1, _ => 2 } }
 => main:2 error[EFF-19] `failing()`: `failing` can fail with `String` and with `i32`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, String] = failing()?` keeps it, and `?` passes the others on) (hint: write `?` after it to pass both on)
-=> main:3 warning[EXP-15] `Err(_)`: this pattern never fits
-=> main:4 error[EXP-13] `"a"`: this fits only `String`, but the value is `Option[String]` (write `Some(...)` around it, because the value can be missing)
+=> main:3 warning[EXP-15] `Err(_)`: this pattern never matches
+=> main:4 error[EXP-13] `"a"`: this pattern is for the type `String`, but the value has the type `Option[String]` (write `Some(...)` around it, because the value can be missing)

@@ -4,11 +4,6 @@ use asterion_abi::NumberType;
 
 use super::words;
 
-/// The nearest whole number to a floating-point number, with a half going away from zero (TYP-47).
-pub fn float_round(word: u64, number: u64) -> u64 {
-    float_unary(word, number, f64::round)
-}
-
 /// One floating-point number raised to another (TYP-47).
 pub fn float_pow(word: u64, power: u64, number: u64) -> u64 {
     float_binary(word, power, number, f64::powf)
@@ -113,7 +108,7 @@ mod tests {
 
     use super::{
         float_atan2, float_cos, float_exp, float_hypot, float_ln, float_log2, float_log10,
-        float_pow, float_round, float_sin, float_tan,
+        float_pow, float_sin, float_tan,
     };
 
     // [TYP-47]
@@ -121,8 +116,6 @@ mod tests {
     fn floating_point_functions_work_for_both_types() {
         let double = |value: f64| value.to_bits();
         let code = NumberType::F64.code();
-        assert_eq!(float_round(double(2.5), code), double(3.0));
-        assert_eq!(float_round(double(-2.5), code), double(-3.0));
         assert_eq!(float_pow(double(2.0), double(10.0), code), double(1024.0));
         assert_eq!(float_sin(double(0.0), code), double(0.0));
         assert_eq!(float_cos(double(0.0), code), double(1.0));
@@ -131,7 +124,6 @@ mod tests {
         assert_eq!(float_ln(double(1.0), code), double(0.0));
         let single_code = NumberType::F32.code();
         let f32_bits = |value: f32| u64::from(value.to_bits());
-        assert_eq!(float_round(f32_bits(1.5), single_code), f32_bits(2.0));
         assert_eq!(
             float_pow(f32_bits(2.0), f32_bits(0.5), single_code),
             f32_bits(2.0_f32.sqrt())

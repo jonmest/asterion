@@ -10,7 +10,7 @@ import domain/order.*
 >>> 1:21 MOD-09 list the names to import, as in `(Order, confirm)`
 
 import domain/order.{Order}
->>> 1:20 MOD-08 the names of an import stand in parentheses after its module: write `import domain/order (Order)`
+>>> 1:20 MOD-08 the names of an import go in parentheses after its module: write `import domain/order (Order)`
 
 import domain/order (*)
 >>> 1:22 MOD-09 list the names to import, as in `(Order, confirm)`
@@ -48,7 +48,7 @@ fn f(a: string) -> Unit { }
 >>> 1:9 LEX-08 there is no type `string`; write `String`
 
 fn f(local a: A) -> Unit { }
->>> 1:6 MODE-36 modes go before the type, as in `items: local Items`
+>>> 1:6 MODE-36 write `local` or `kept` before the type and not before the name, as in `items: local Items`
 
 trait Into[T] { }
 >>> 1:11 TYP-38 traits cannot have type parameters; use an associated type
@@ -74,7 +74,7 @@ fn h() -> Unit { }
 >>> 1:16 GRM-21 this `{` is never closed with `}`
 
 effect E { fn f() -> A { } }
->>> 1:24 GRM-21 a function that is only declared here has no body
+>>> 1:24 GRM-21 this function is only declared here, so leave out its body: an operation of an effect gets its code from a handler, and an `extern` function from JavaScript or C
 
 x + 1
 fn f() -> Unit { }

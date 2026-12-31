@@ -135,7 +135,10 @@ fn describe(start: ItemId, circle: &[Step], context: &Context<'_>) -> Report {
     let name = |item: ItemId| context.text(item.name);
     let place = Location::node;
     let node = circle.first().map_or(NodeId::ROOT, |step| step.node);
-    let message = format!("`{}` needs its own value", name(start));
+    let message = format!(
+        "the value of `{}` cannot be calculated, because it needs itself",
+        name(start)
+    );
     let mut report = Report::new(SpecRule::PRG_04, place(start, node), message);
     if circle.len() < 2 {
         return report;

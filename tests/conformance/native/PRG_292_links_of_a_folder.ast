@@ -3,7 +3,7 @@
 import std/async (Async)
 import std/cloud/storage (About, FolderLinks, Storage, StorageError, UploadLink)
 import std/crypto (Key)
-import std/net/http (HttpStream, Request, Response)
+import std/net/http (HttpStream, Request, Response, Route)
 import std/system/files (Files)
 import std/testing (assert_panics)
 import std/time (Clock, Duration, duration)
@@ -169,4 +169,16 @@ test "a folder without links says so" {
       .unwrap_or("")
       .contains("was given no `links`"),
   )
+}
+
+test "a function that answers every request takes the same links" {
+  in_test {
+    storage.put("a", "tea".to_bytes(), About.new("text/plain"))?
+    let url = storage.download_link("a", duration"1m")?.replace("http://localhost", "")
+    let service = fn(request: Request) ours().answer(request)?
+    let status = fn(url: String) {
+      http.answer([Route.all(service)], Request.new(Get, url)).map(fn(answer) answer.status)
+    }
+    assert(status(url) == Ok(200) && status("${url}x") == Ok(403))
+  }?
 }

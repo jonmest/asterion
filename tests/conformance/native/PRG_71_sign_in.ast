@@ -152,3 +152,46 @@ test "a provider that is away is a failure that the program sees" {
 
   assert(answer.map(fn(answer) answer.status) == Ok(502))
 }
+
+test "a service that is one function signs in with the two halves" {
+  let apple_key =
+    PrivateKey.from_bytes(P256, crypto.digest(Sha256, "apple".to_bytes())).expect("a key")
+
+  // Apple comes back with `Post`, and Google with `Get`.
+  let apps = [
+    (
+      App.apple_app("board", "TEAM", apple_key, "KEY").expect("an app"),
+      http.Method.Get,
+    ),
+    (app_of(Provider.google(), "s"), http.Method.Post),
+  ]
+
+  for (app, wrong) in apps {
+    let plan = plan(app)
+    let service = fn(request: Request) match request.path() {
+      "/in" => sign_in.start(plan, request).map_err(sign_in.refusal)?
+      "/in/back" => {
+        with found = sign_in.finish(plan, request)
+        let found = found.map_err(sign_in.refusal)?
+        http.text("${found.person.name.unwrap_or("")} to ${found.to}")
+      }
+      _ => http.not_found()
+    }
+
+    let answers: Result[(String, u16, u16), HttpError] = still {
+      attempt {
+        with pretend.oauth([there(app)])
+        let ask = fn(request: Request) http.answer([Route.all(service)], request)?
+        let started = ask(Request.new(Get, "/in?to=%2Forders"))?
+        let back = ask(pretend.agree(started, "7"))?
+        (
+          String.from_bytes(back.body).unwrap_or(""),
+          ask(Request.new(wrong, "/in/back"))?.status,
+          ask(Request.new(Post, "/in"))?.status,
+        )
+      }
+    }
+
+    assert(answers == Ok(("Ada to /orders", 405, 405)))
+  }
+}

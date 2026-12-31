@@ -100,11 +100,12 @@ fn a_name_that_a_module_does_not_have_is_named() {
         ),
         (
             "import std/database\n\nfn f() -> Unit { database.all(1) }",
-            "`database` does not declare `all`: `all` is called `query` here",
+            "the module `database` has nothing called `all`: `all` is called `query` here",
         ),
         (
             "import std/system/files\n\nfn f() -> Unit { files.read(\"x.txt\") }",
-            "`files` does not declare `read`: `read` is called `read_text` or `read_bytes` here",
+            "the module `files` has nothing called `read`: `read` is called `read_text` or \
+             `read_bytes` here",
         ),
         (
             "import std/system/files (Files)\n\nfn f() -> Unit does Files { Files.mkdir(\"x\") }",
@@ -113,16 +114,18 @@ fn a_name_that_a_module_does_not_have_is_named() {
         ),
         (
             "import std/system/paths (basename)\n",
-            "`std/system/paths` does not declare `basename`: `basename` is called `name` here",
+            "the module `std/system/paths` has nothing called `basename`: `basename` is called \
+             `name` here",
         ),
         (
             "import std/system/embed\n\nfn f() -> String { embed.ending(\"a/b\") }",
-            "`embed` does not declare `ending`: it has `bytes`, `folder`, `text`",
+            "the module `embed` has nothing called `ending`: it has `bytes`, `folder`, `text`",
         ),
         // Only the standard library can use its function `object`.
         (
             "import std/encoding (Value)\n\nfn f() -> Value { encoding.object([]) }",
-            "`encoding` does not declare `object`: `object` is called `Value.Object` here",
+            "the module `encoding` has nothing called `object`: `object` is called `Value.Object` \
+             here",
         ),
     ]);
 }
@@ -165,7 +168,7 @@ fn an_earlier_name_and_a_type_called_like_a_trait_lead_to_the_right_one() {
         ),
         (
             "import std/net/tcp (Tcp)\nfn f() -> i32 does Tcp { tcp.connected(\"a:1\", fn(_) 1).unwrap_or(0) }",
-            "`tcp` does not declare `connected`: `connected` is called `connect` here",
+            "the module `tcp` has nothing called `connected`: `connected` is called `connect` here",
         ),
         (
             "import std/system/env\nfn f() -> i32 { env.in_memory(vars: []) { 1 } }",
@@ -217,7 +220,8 @@ fn a_name_in_the_value_of_its_own_let_is_explained() {
         ),
         (
             "fn f() -> i32 { let late = 1 + late; late }",
-            "there is no name called `late` here: `late` is there only after its `let`",
+            "there is no name called `late` here: `late` can be used only after the `let` that \
+             declares it",
         ),
     ]);
 }
@@ -383,8 +387,8 @@ fn a_record_that_takes_over_fields_and_an_impl_without_a_trait_have_one_message(
         ),
         (
             "type Point = { x: i32 }\n\nimpl Point { fn sum(self) -> i32 { self.x } }",
-            "`impl` is for a trait, as in `impl Display for Point`; a function of `Point` stands \
-             beside the type, as in `fn show(value: Point) -> String`, and is called as \
+            "`impl` is for a trait, as in `impl Display for Point`; to add a function to `Point`, \
+             write it without `impl`, as in `fn show(value: Point) -> String`, and call it with \
              `value.show()`: ",
         ),
     ]);
@@ -396,20 +400,20 @@ fn an_impl_of_a_type_with_parameters_and_a_bound_of_an_associated_type_have_one_
     compare(&[
         (
             "type Box[T] = { item: T }\n\nimpl[T] Box[T] {\n  fn get(self) -> T { self.item }\n}",
-            "`impl` is for a trait, as in `impl[T] Display for Box[T]`; a function of `Box` stands \
-             beside the type, as in `fn show[T](value: Box[T]) -> String`, and is called as \
-             `value.show()`: ",
+            "`impl` is for a trait, as in `impl[T] Display for Box[T]`; to add a function to \
+             `Box`, write it without `impl`, as in `fn show[T](value: Box[T]) -> String`, and call \
+             it with `value.show()`: ",
         ),
         (
             "type Pair[A, B] = { a: A, b: B }\n\nimpl Pair[i32, B] { fn sum(self) -> i32 { 1 } }",
-            "`impl` is for a trait, as in `impl[B] Display for Pair[i32, B]`; a function of `Pair` \
-             stands beside the type, as in `fn show[B](value: Pair[i32, B]) -> String`, and is \
-             called as `value.show()`: ",
+            "`impl` is for a trait, as in `impl[B] Display for Pair[i32, B]`; to add a function to \
+             `Pair`, write it without `impl`, as in `fn show[B](value: Pair[i32, B]) -> String`, \
+             and call it with `value.show()`: ",
         ),
         (
             "trait Graph {\n  type Node: Eq + Ord\n  fn next(self) -> Self.Node\n}",
-            "a type that a trait declares has no bound; a function that needs one gives the type a \
-             name, as in `fn f[T: Ord, A: Trait[Node = T]](a: A)`: ",
+            "`type Node` in a trait cannot say which traits it needs; write that at the function \
+             that needs them, as in `fn f[T: Ord, A: Trait[Node = T]](a: A)`: ",
         ),
     ]);
 }
@@ -420,15 +424,15 @@ fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {
     compare(&[
         (
             "fn f(items: Array[i32]) -> Array[i32] { items[1..3] }",
-            "a position is one number, and this is a range: a part of an array is \
+            "`[ ]` takes one position, and this is a range: for a part of an array, write \
              `items.slice(from, to)`",
         ),
         (
             "type User = { name: String }\n\n\
              fn f(user: User) -> Unit does Console { print_line(user) }",
-            "`User` does not implement `Display`: `print_line` needs this for its type parameter `T`; \
-             then `.debug()` gives its text for developers; for people, write `impl Display for \
-             User`; add `deriving (Debug)` to this type",
+            "`User` does not implement `Display`: `print_line` needs this for its type parameter \
+             `T`; then `.debug()` shows it to developers; to show it to people, write `impl \
+             Display for User`; add `deriving (Debug)` to this type",
         ),
     ]);
 }
@@ -438,7 +442,7 @@ fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {
 fn a_tag_with_its_module_says_how_a_tag_is_written() {
     compare(&[(
         "import std/text/regex\n\nfn f() -> Bool { regex.regex\"a+\".is_match(\"a\") }",
-        "a tag stands alone before its text: import it by its name, with `(regex)` after the \
+        "a tag is written without its module: import it by its name, with `(regex)` after the \
          module, and write `regex\"...\"`: ",
     )]);
 }
@@ -449,9 +453,9 @@ fn a_stream_that_fails_in_two_ways_says_how_one_is_named() {
     compare(&[(
         "import std/core/stream (Stream)\n\nfn f(s: Stream[i32, (Fail[i64], Fail[String])]) -> Unit {\n  \
          let _ = s.map_err(fn(error) \"${error}\")\n}",
-        "`stream` of `map_err` is `Stream[i32, (Fail[i64], Fail[String])]`, and it is not clear which \
-         of its effects is which one in `Stream[_, Fail[_]]`: write the type of the one that is \
-         meant, as in `fn(error: i64) ...`",
+        "`stream` of `map_err` should be `Stream[_, Fail[_]]`, but is `Stream[i32, (Fail[i64], \
+         Fail[String])]`, which has the same effect several times: write the type of the one that \
+         is meant, as in `fn(error: i64) ...`",
     )]);
 }
 
@@ -464,8 +468,8 @@ fn a_stream_with_fewer_effects_says_how_a_function_leaves_room_for_more() {
                   fn all(sales: Stream[i32, (Clock, Shop)]) -> Unit { let _ = sales }\n\n\
                   fn f() -> Unit { all(sales().map(fn(sale) sale + 1)) }";
     let said = said(&program::compile(source));
-    let advice = "the function that it comes from can leave room for more effects, as in \
-                  `fn f[E](...) -> Stream[i32, (Shop, E)]`";
+    let advice = "declare the function that it comes from with a type parameter for more effects, \
+                  as in `fn f[E](...) -> Stream[i32, (Shop, E)]`";
     assert!(said.contains(advice), "{said}");
 }
 
@@ -475,12 +479,13 @@ fn a_range_and_a_text_say_how_they_become_an_array() {
     compare(&[
         (
             "fn sum(all: Array[i32]) -> i32 { all.sum() }\n\nfn f() -> i32 { sum(0..3) }",
-            "`all` of `sum` should be `Array[i32]`, but is `Range[i32]`: an array of the same values is \
-             `value.to_array()`",
+            "`all` of `sum` should be `Array[i32]`, but is `Range[i32]`: for an array of its \
+             values, write `value.to_array()`",
         ),
         (
             "fn send(bytes: Array[u8]) -> Unit { let _ = bytes }\n\nfn f() -> Unit { send(\"a\") }",
-            "`bytes` of `send` should be `Array[u8]`, but is `String`: its bytes are `text.to_bytes()`",
+            "`bytes` of `send` should be `Array[u8]`, but is `String`: for its bytes, write \
+             `text.to_bytes()`",
         ),
     ]);
 }
@@ -491,7 +496,7 @@ fn bytes_where_code_that_writes_is_needed_name_the_function_beside_it() {
     compare(&[(
         "import std/system/files (FileError, Files)\n\n\
          fn save() -> Unit does Files, Fail[FileError] { files.write(\"a\", \"tea\")? }",
-        "`body` of `write` should be `fn(File) -> Unit does Files`, but is `String`: `write_text` takes the \
-         text as they are",
+        "`body` of `write` should be `fn(File) -> Unit does Files`, but is `String`: write \
+         `write_text` to pass the text directly",
     )]);
 }

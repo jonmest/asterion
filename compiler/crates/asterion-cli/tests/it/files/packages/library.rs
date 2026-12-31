@@ -80,7 +80,8 @@ fn a_mistake_in_the_standard_library_is_found_where_it_is() {
     let user = commands::asterion(&["check"], &folder.join("encoding/basic.ast"));
     assert_eq!(user.code, Some(1));
     assert!(
-        user.errors.contains("`base64` does not declare `decode`"),
+        user.errors
+            .contains("the module `base64` has nothing called `decode`"),
         "{}",
         user.errors
     );

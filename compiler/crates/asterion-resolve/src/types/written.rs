@@ -211,10 +211,15 @@ impl Lowering<'_> {
             ),
             Ok(Found::Definition(other)) => {
                 let (what, rule) = if matches!(other, Definition::Trait(_)) {
-                    let what = "a trait; use it as a bound, as in `[T: Show]`";
+                    let what = "a trait and not a type; write a type parameter that has the trait, \
+                                as in `fn show[T: Display](value: T)`";
                     (what, SpecRule::TYP_33)
                 } else {
-                    ("an effect; effects go after `does`", SpecRule::EFF_04)
+                    (
+                        "an effect and not a type; write effects after `does`, as in `fn f() -> \
+                         i32 does Console`",
+                        SpecRule::EFF_04,
+                    )
                 };
                 return TypeRef::Error(self.error(rule, node, format!("this is {what}")));
             }
@@ -293,7 +298,8 @@ impl Lowering<'_> {
                 if words.is_empty() {
                     return Err(self.missing(node));
                 }
-                let message = "modules have no modules inside; import the one you need";
+                let message = "a type has at most one module before it; import the module that \
+                               declares it";
                 Err(self.error(SpecRule::MOD_08, node, message))
             }
         }
@@ -301,7 +307,7 @@ impl Lowering<'_> {
 
     /// Reports `Status.Open` or `order.Status.Open` where a type is expected.
     fn not_a_type(&mut self, variant: &SyntaxToken) -> ErrorReported {
-        let message = "a variant is not a type; write the type it belongs to";
+        let message = "a variant is not a type; write the type that has this variant";
         let node = self.node(variant.clone());
         self.error(SpecRule::TYP_10, node, message)
     }
@@ -343,7 +349,8 @@ impl Lowering<'_> {
         }
         if token.kind() == SyntaxKind::SelfTypeKw {
             return self.self_type.map(Found::Own).ok_or_else(|| {
-                let message = "`Self` has a meaning only in traits and implementations";
+                let message = "`Self` can be used only in a `trait` or an `impl`; write the name \
+                               of the type";
                 self.error(SpecRule::TYP_19, self.node(token.clone()), message)
             });
         }
@@ -383,12 +390,12 @@ impl Lowering<'_> {
         if item.audience(modules) >= self.audience {
             return;
         }
-        let who = match self.audience {
-            Visibility::Public => "everyone",
-            Visibility::Package | Visibility::Private => "the whole package",
+        let (who, word) = match self.audience {
+            Visibility::Public => ("everyone", "pub"),
+            Visibility::Package | Visibility::Private => ("the whole package", "pub(pkg)"),
         };
         let message = format!(
-            "this declaration is for {who}, but `{}` is not",
+            "{who} can use this declaration, but not the `{}` in it",
             token.text()
         );
         let node = self.node(token.clone());
@@ -400,11 +407,14 @@ impl Lowering<'_> {
         let index = by_index.and_then(|_| modules.path_to(of));
         self.diagnostics.error(match index {
             Some(index) => report.note(format!(
-                "`{index}` passes on `{}`: let it pass on `{}` as well",
+                "`{index}` exports `{}` with `pub import`: add `{}` there as well",
                 self.text(of.name),
                 token.text()
             )),
-            None => report,
+            None => report.note(format!(
+                "write `{word}` before `{0}` where it is declared, or leave `{0}` out here",
+                token.text()
+            )),
         });
     }
 

@@ -199,7 +199,8 @@ fn a_missing_type_says_what_to_write_when_the_value_shows_it() {
         ),
         (
             "let big = 5000000000",
-            "error[TYP-16] `big`: a top-level `let` needs a type, because `5000000000` does not fit `i32`: write `let big: i64 = ...`",
+            "error[TYP-16] `big`: a top-level `let` needs a type, because `5000000000` is too \
+             large for `i32`, which ends at 2147483647: write `let big: i64 = ...`",
         ),
         (
             "let other = make()\nfn make() -> i32 { 1 }",

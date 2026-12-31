@@ -268,8 +268,8 @@ impl Graph<'_> {
                 format!("`{}`", name(edge.to.item))
             };
             let message = format!(
-                "`{from}` needs {to} with a larger type each time, so it would need endlessly \
-                 many types"
+                "`{from}` uses {to} with a larger type each time, which would never end; use the \
+                 same type each time"
             );
             diagnostics.error(Report::new(SpecRule::TYP_32, edge.place, message));
         }

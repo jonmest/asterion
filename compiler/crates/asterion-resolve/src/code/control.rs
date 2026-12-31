@@ -314,15 +314,24 @@ impl BodyLowering<'_> {
         let (rule, what) = match self.surroundings.last() {
             Some(Surrounding::Loop) => return jump,
             None | Some(Surrounding::Value) => (SpecRule::EXP_21, "can be used only in a loop"),
-            Some(Surrounding::Closure) => (SpecRule::EXP_22, "cannot leave a closure"),
-            Some(Surrounding::BlockAfterCall) => {
-                (SpecRule::EXP_50, "cannot leave the block after a call")
-            }
-            Some(Surrounding::With) => (SpecRule::EXP_51, "cannot leave the code after `with`"),
+            Some(Surrounding::Closure) => (
+                SpecRule::EXP_22,
+                "cannot be used in a closure to leave a loop outside of it",
+            ),
+            Some(Surrounding::BlockAfterCall) => (
+                SpecRule::EXP_50,
+                "cannot be used in the block after a call to leave a loop outside of it, because \
+                 the block is a function of its own",
+            ),
+            Some(Surrounding::With) => (
+                SpecRule::EXP_51,
+                "cannot be used after `with` to leave a loop outside of it, because the rest of \
+                 the block is a function of its own",
+            ),
             Some(Surrounding::Clause | Surrounding::ReturnClause) => {
-                (SpecRule::EXP_22, "cannot leave a handler clause")
+                (SpecRule::EXP_22, "cannot be used in a clause of `handle`")
             }
-            Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot leave a `defer`"),
+            Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot be used in a `defer`"),
         };
         Expr::Error(self.base.error(rule, node, format!("`{word}` {what}")))
     }
@@ -334,16 +343,18 @@ impl BodyLowering<'_> {
         let around = around.next();
         let (rule, problem) = match around {
             Some(Surrounding::Clause | Surrounding::ReturnClause) => {
-                (SpecRule::EXP_22, "cannot leave a handler clause")
+                (SpecRule::EXP_22, "cannot be used in a clause of `handle`")
             }
-            Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot leave a `defer`"),
+            Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot be used in a `defer`"),
             Some(Surrounding::BlockAfterCall) => (
                 SpecRule::EXP_50,
-                "cannot leave the block after a call; its last expression is its value",
+                "cannot be used in the block after a call, because the block is a function of its \
+                 own; its last expression is its value",
             ),
             Some(Surrounding::With) => (
                 SpecRule::EXP_51,
-                "cannot leave the code after `with`; its last expression is its value",
+                "cannot be used after `with`, because the rest of the block is a function of its \
+                 own; its last expression is its value",
             ),
             Some(Surrounding::Value) => (
                 SpecRule::EXP_22,

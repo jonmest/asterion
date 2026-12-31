@@ -80,8 +80,8 @@ impl BodyLowering<'_> {
             format!("fn(value) value{whole}")
         };
         let message = format!(
-            "`{written}` names a field and has no value on which something could be called; a function that \
-             does it is `{shown}`"
+            "`{written}` is a field without a record, so nothing can be called on it; write a \
+             function, as in `{shown}`"
         );
         let error = self.base.error(SpecRule::EXP_67, node, message);
         self.add(Expr::Error(error), node)

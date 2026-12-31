@@ -4,8 +4,8 @@ expression: "report(include_str!(\"../cases/traits_invalid.txt\"))"
 ---
 trait Shape { fn area(self) -> i32; fn area(self) -> i32 }
 impl Shape for i32 { fn unit() -> i32 { 1 }; fn unit() -> i32 { 2 } }
-=> main:1 error[MOD-29] `area`: there are two functions called `area` [main:1: the first one]
-=> main:2 error[MOD-29] `unit`: there are two functions called `unit` [main:2: the first one]
+=> main:1 error[MOD-29] `area`: there are two functions called `area` [main:1: the first one is here]
+=> main:2 error[MOD-29] `unit`: there are two functions called `unit` [main:2: the first one is here]
 
 trait Shape { fn larger(other: Self, self) -> Self; fn both(self, self) -> Self }
 => main:1 error[TYP-19] `self`: `self` is always the first parameter
@@ -23,7 +23,7 @@ impl Option for Square { fn area(self) -> i32 { 1 } }
 trait Shape { fn unit() -> Self { Self } }
 impl Shape for (i32, i32) { fn unit() -> Self { Self.new() } }
 impl Shape for i32 { fn unit() -> Self { Self } }
-=> main:1 error[TYP-19] `Self`: it is not known here what `Self` consists of
+=> main:1 error[TYP-19] `Self`: `Self` cannot be created here, because it can be any type that implements the trait; take the value as a parameter
 => main:3 error[MOD-24] `Self`: `Self` is a type, not a value
 
 type Status = | Open
@@ -39,11 +39,11 @@ trait Shape[T] { fn same[T](x: T) -> T }
 trait Show { fn show[T](x: T) -> T }
 impl[T] Show for Option[T] { fn show[T](x: T) -> T { x } }
 => main:1 error[TYP-38] `[`: traits cannot have type parameters; use an associated type
-=> main:3 error[MOD-29] `T`: the implementation already has a type parameter called `T` [main:3: this one]
+=> main:3 error[MOD-29] `T`: the implementation already has a type parameter called `T` [main:3: this one is here]
 
 type Hidden = { x: i32 }
 pub trait Shape { fn make(self) -> Hidden }
-=> main:2 error[MOD-12] `Hidden`: this declaration is for everyone, but `Hidden` is not
+=> main:2 error[MOD-12] `Hidden`: everyone can use this declaration, but not the `Hidden` in it (write `pub` before `Hidden` where it is declared, or leave `Hidden` out here)
 
 trait Shape { fn area(self) -> i32 }
 fn f() -> i32 { area(1) }
@@ -52,14 +52,14 @@ fn f() -> i32 { area(1) }
 trait Show { fn a(self) -> i32; fn b(self) -> i32 }
 impl[T, T] Show for Option[T] { fn a(self) -> i32 { 1 }; fn b(self) -> i32 { 2 } }
 impl[T] Show for T { fn a(self) -> i32 { Self }; fn b(self) -> i32 { 2 } }
-=> main:2 error[MOD-29] `T`: there are two type parameters called `T` [main:2: the first one]
-=> main:3 error[TYP-19] `Self`: it is not known here what `Self` consists of
+=> main:2 error[MOD-29] `T`: there are two type parameters called `T` [main:2: the first one is here]
+=> main:3 error[TYP-19] `Self`: `Self` cannot be created here, because it can be any type that implements the trait; take the value as a parameter
 
 //! file: shapes
 pub trait Shape { fn area(self) -> i32 }
 //! file: main
 import shapes (Shape_area)
-=> main:1 error[MOD-08] `Shape_area`: `shapes` does not declare `Shape_area` (did you mean `Shape`?)
+=> main:1 error[MOD-08] `Shape_area`: the module `shapes` has nothing called `Shape_area` (did you mean `Shape`?)
 
 trait Shape { fn unit() -> Self }
 impl Shape for i32 { fn unit() -> Self { 1 |> Self } }

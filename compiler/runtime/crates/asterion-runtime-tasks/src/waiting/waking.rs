@@ -57,7 +57,7 @@ pub(crate) fn take_turns(world: &mut World, task: Id) {
         cell.queue(&mut hot, Place::Back)
     };
     suspended(task);
-    cells::schedule_in(world, woken.into_iter().collect());
+    cells::schedule_in(world, woken);
 }
 
 /// Makes a task that waits ready, with an answer.
@@ -80,7 +80,7 @@ pub(crate) fn wake_cell(
     place: Place,
 ) {
     match found.wake_at(answer, results, place) {
-        Ok(woken) => cells::schedule_in(world, woken.into_iter().collect()),
+        Ok(woken) => cells::schedule_in(world, woken),
         Err(answer) => world.release(answer.value, results),
     }
 }
@@ -111,6 +111,23 @@ pub(crate) fn wait_for_alone(running: &Running, found: &Cell) -> Option<Pair> {
         waiter.state = State::Running;
     }
     Some(result_of(found, outcome, &running.cell))
+}
+
+/// The value of a task of `main` that ended with one, for a task that would wait for it. `None` if there is more to do:
+/// the task has not ended or has no value, or the one that asks was cancelled.
+pub(crate) fn value_of_ended(target: &Cell, waiter: &Cell) -> Option<Pair> {
+    if target.clock != Clock::Real || waiter.is_asked() {
+        return None;
+    }
+    let value = match target.hot().outcome {
+        Some(Outcome::Value(value)) => value,
+        Some(Outcome::Cancelled | Outcome::Failed(_)) | None => return None,
+    };
+    // The object of the task has the value for as long as the caller has the object.
+    if target.results == Results::Objects {
+        objects::retain(value);
+    }
+    Some(answer(value))
 }
 
 /// What `waiter` gets at once, which waits for a task that ended.

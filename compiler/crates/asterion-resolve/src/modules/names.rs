@@ -225,6 +225,23 @@ impl Primitive {
         })
     }
 
+    /// Why `value` is no number of this type for whole numbers, for the end of a message: "too large for `u8`,
+    /// which ends at 255". Every message about such a number says it with this.
+    #[must_use]
+    pub fn outside(self, value: i128) -> Option<String> {
+        let range = self.integer_range()?;
+        let (name, smallest, largest) = (self.name(), range.start(), range.end());
+        if value < *smallest {
+            Some(format!(
+                "too small for `{name}`, which starts at {smallest}"
+            ))
+        } else if value > *largest {
+            Some(format!("too large for `{name}`, which ends at {largest}"))
+        } else {
+            None
+        }
+    }
+
     /// Whether it is a type for numbers.
     #[must_use]
     pub fn is_number(self) -> bool {
@@ -387,7 +404,7 @@ pub(crate) fn other_package(item: &Item, name: &str, place: Location) -> Report 
     Report::new(
         SpecRule::PKG_06,
         place,
-        format!("`{name}` can only be used inside of its package"),
+        format!("`{name}` can be used only in the package that declares it"),
     )
     .label(declared, "declared here with `pub(pkg)`")
     .note("to use it in other packages, write `pub` before it")

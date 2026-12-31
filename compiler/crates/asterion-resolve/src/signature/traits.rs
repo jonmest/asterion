@@ -92,8 +92,8 @@ impl Lowering<'_> {
                 let (name, fixed) = (self.text(of.name), *fixed);
                 let ty = self.text(fixed.name);
                 let message = format!(
-                    "`{name}` is a name for several traits and has no `{ty}`; fix it at the trait \
-                     that has it, as in `{name} + Iter[Item = i32]`"
+                    "`{name}` is a name for several traits and has no `{ty}`; write `{ty} = ...` \
+                     at the trait that has it, as in `{name} + Iter[Item = i32]`"
                 );
                 self.error(SpecRule::TYP_101, fixed.node, message);
             }
@@ -150,8 +150,8 @@ impl Lowering<'_> {
             let is_checked = |part: &Derived| part.writes.is_some_and(Derivable::is_checked);
             if one.function.is_some() && !parts.iter().any(is_checked) {
                 let message = format!(
-                    "no trait that `{}` stands for has a function in parentheses; only `Decode` and \
-                     `FromColumn` have one, as in `Decode(parse)`",
+                    "`{}` cannot have a function in parentheses; only `Decode` and `FromColumn` \
+                     have one, as in `Decode(parse)`",
                     name.map_or_else(String::new, |name| self.text(name))
                 );
                 self.error(SpecRule::TYP_101, one.node, message);

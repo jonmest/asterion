@@ -120,7 +120,8 @@ pub(pkg) fn answer_to[X: Display + CanRetry](failure: X) -> Response {
   })
 }
 
-/// Runs `body`, and turns a refusal into its answer.
+/// Runs `body`, and makes the answer of a refusal, for a function that looks at every answer, such as a log of your own.
+/// also: recover, catch
 pub(pkg) fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E {
   let answered: Result[Response, Refusal] = body()
   answered.unwrap_or_else(answer_of)

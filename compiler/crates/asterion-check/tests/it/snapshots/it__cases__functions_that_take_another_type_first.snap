@@ -22,7 +22,7 @@ fn f(event: http.Event) -> i32 { event.sent() }
 => main:3 error[EXP-64] `answer.refused()`: `http.refused` takes a value of `Array[Response]` first, so it cannot be called on this `Response` (this function is called as `http.refused(items)`, where `items` is of type `Array[Response]`, not this `Response`)
 => main:4 error[EXP-64] `answer.now()`: `http.now` takes no arguments, so it cannot be called on this `Response` (this function is called as `http.now()`)
 => main:5 error[EXP-64] `answer.sent()`: `http.sent` takes a value of `Request` first, so it cannot be called on this `Response` (this function is called as `http.sent(request)`, where `request` is of type `Request`, not this `Response`)
-=> main:6 error[EXP-39] `number.parse()`: `i32` has no function `parse` (the function `Integer.parse` has no `self`, so it is called on a type)
+=> main:6 error[EXP-39] `number.parse()`: `i32` has no function `parse` (the function `Integer.parse` has no `self`, so call it on the type and not on a value)
 => main:7 error[EXP-39] `event.sent()`: `Event` has no function `sent` (to call the function in the field, write `(value.sent)(...)`)
 
 trait Shape { fn count(self) -> i32 { 1 } }
