@@ -193,7 +193,10 @@ impl Turn {
             let [Value::Text(name), Value::Text(text)] = row else {
                 return None;
             };
-            Some(Applied { name, text })
+            Some(Applied {
+                name: name.to_string(),
+                text: text.to_string(),
+            })
         });
         Migration::next(all, &applied.collect::<Vec<_>>())
     }
@@ -291,7 +294,7 @@ impl Step<'_> {
             let [Value::Text(shown), Value::Text(name)] = index.as_slice() else {
                 continue;
             };
-            if !before.contains(index) || self.migration.sql.contains(name.as_str()) {
+            if !before.contains(index) || self.migration.sql.contains(&**name) {
                 return Err(self.migration.failed(format!(
                     "left the index `{shown}` broken, as `create index concurrently` does when it \
                      fails or is ended in the middle; write `drop index concurrently if exists \
@@ -307,8 +310,8 @@ impl Step<'_> {
         let took = i64::try_from(began.elapsed().as_millis()).unwrap_or(i64::MAX);
         let values = vec![
             whole(self.position + 1),
-            Value::Text(self.migration.name.clone()),
-            Value::Text(self.migration.text()),
+            Value::Text(self.migration.name.as_str().into()),
+            Value::Text(self.migration.text().into()),
             Value::Whole(took),
         ];
         let statement = Statement::new(&REMEMBER, values);
