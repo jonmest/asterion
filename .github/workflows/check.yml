@@ -2,7 +2,8 @@
 name: check
 on:
   push:
-    branches: [main]
+    # `trunk` is where changes come together before they go to `main`.
+    branches: [main, trunk]
   pull_request:
   workflow_call:
 permissions:

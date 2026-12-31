@@ -31,7 +31,8 @@ test "an empty folder ends the program when the route is made" {
   assert(files.contains("the folder with the files to send is empty"))
 
   let pages = assert_panics {
-    let _: Array[Route[(Files, HttpStream)]] = server.pages([page.route("/", home)], "", fn(_) None)
+    let _: Array[Route[(Files, HttpStream)]] =
+      server.pages([page.route("/", home)], "", fn(_) http.empty(status: 404))
   }
   assert(pages.contains("the folder with the files to send is empty"))
 }
