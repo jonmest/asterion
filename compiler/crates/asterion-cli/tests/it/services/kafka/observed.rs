@@ -48,7 +48,10 @@ fn read(servers: String) -> Unit
 fn main() {
   let servers = Env.variable("KAFKA_SERVERS")?
   handle {
-    let ended: Result[Result[Unit, String], KafkaError] = attempt { read(servers)? }
+    let ended = attempt {
+      let stopped: Result[Unit, String] = read(servers)?
+      stopped
+    }
     print_line("ended: ${ended.debug()}")
   } {
     Log.write(entry) => {
