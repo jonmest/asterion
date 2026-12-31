@@ -1,0 +1,56 @@
+/// A format that asks a value for its parts, against text put together.
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+effect Writing {
+  fn text(text: String) -> Unit
+  fn number(number: i64) -> Unit
+}
+
+fn object[E](body: fn() -> Unit does (Writing, E)) -> Unit does Writing, E {
+  Writing.text("{")
+  body()
+  Writing.text("}")
+}
+
+fn field(name: String, value: i64) -> Unit does Writing {
+  Writing.text(name)
+  Writing.number(value)
+}
+
+fn written(body: fn() -> Unit does Writing) -> String {
+  let mut out = ""
+  handle body() {
+    Writing.text(text) => {
+      out = "${out}${text}"
+      resume(())
+    }
+    Writing.number(number) => {
+      out = "${out}${number}"
+      resume(())
+    }
+  }
+
+  out
+}
+
+pub fn object_clean(items: Array[i64]) -> String {
+  written(fn() {
+    for item in items {
+      object {
+        field("\"id\":", item)
+        field(",\"next\":", item + 1)
+      }
+    }
+  })
+}
+
+pub fn object_by_hand(items: Array[i64]) -> String {
+  let mut out = ""
+  for item in items {
+    out = "${out}{\"id\":${item},\"next\":${item + 1}}"
+  }
+  out
+}
