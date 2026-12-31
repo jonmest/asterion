@@ -53,7 +53,8 @@ fn block(Block(statements): Block) -> Block {
             }
             let used = change::locals_used(&mut statement).into_iter();
             let others = names.get(&open.object);
-            for local in used.filter(|used| others.is_some_and(|names| names.contains(used))) {
+            let other = used.filter(|used| others.is_some_and(|names| names.contains(used)));
+            for local in other {
                 *local = open.object;
             }
             if let Statement::Let(local, value) = &statement
