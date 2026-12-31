@@ -430,12 +430,17 @@ mod tests {
     use asterion_runtime_objects::{memory, objects};
 
     use super::{
-        MOST_ROOM, concat_owned, elements, empty, length, new, push, push_owned, room, slice,
+        MOST_ROOM, Own, concat_owned, elements, empty, length, new, push, push_owned, slice,
         take_owned, with_owned,
     };
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
+    }
+
+    /// How many elements an array has room for that nobody else has.
+    fn room(array: u64) -> u64 {
+        Own::of(array).unwrap().room()
     }
 
     // [EXP-07]
