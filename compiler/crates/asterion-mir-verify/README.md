@@ -34,7 +34,8 @@ functions, and the mistakes have the order of the program. The parts:
 - `src/rules/emptied.rs`: checks that a place from which `ast_empty_place` took an array has one again before other
   code runs or somebody reads it. It does not prove that a position that is checked again in between fits.
 - `src/rules/stops.rs`: checks that the value of a stop, which is in a local without counts, is passed on exactly
-  once on each way. Where only some of the ways that meet have one, it says nothing.
+  once on each way. Where only some of the ways that meet have one, and where
+  another stop goes on meanwhile, it says nothing.
 - `src/state.rs`: what a local can hold, and how two ways that meet are compared.
 - `src/mistake.rs`: `Mistake` and what it is about. A mistake is data, not text: `Display` writes
   the message, and the names are those of the printed form of MIR.

@@ -37,7 +37,7 @@ A test makes the pass leave out one reference after the other, and the check has
 
 The passes and the check believe one table: what each function of the runtime library takes over, and whether code of the program can run meanwhile. So a test of the runtime library calls 59 of its functions that need only texts, arrays, maps, and cells, and compares the counts before and after with the table. All functions that take something over for a change are among them. Whether code of the program can run is not measured: the table says that it can, except for the few functions where somebody made sure that it cannot.
 
-What the check does not see: whether a program calculates the right thing, whether a position that is checked again while a place is empty fits, whether an object that tasks share is marked as shared, objects that hold each other in a circle, and the machine code that is made from MIR. There, the random programs and the tests of both targets are what we have.
+What the check does not see: whether a program calculates the right thing, whether the value of a stop is let go of where another stop goes on in its place, whether a position that is checked again while a place is empty fits, whether an object that tasks share is marked as shared, objects that hold each other in a circle, and the machine code that is made from MIR. There, the random programs and the tests of both targets are what we have.
 
 ## What this changes for a program
 - A value goes away right after its last use, and not at the end of its block. The memory is free earlier. A time that a program takes around a call can now include letting go of its arguments.

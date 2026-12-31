@@ -1,7 +1,7 @@
 //! The counts and the check of MIR around calls that can be stopped, cells, and parameters.
 
 use asterion_abi::RuntimeFunction;
-use asterion_mir::{Block, Function, Program, Statement, Value};
+use asterion_mir::{Block, Class, Compared, Comparison, Function, Program, Statement, Value};
 use asterion_mir_verify::Stage;
 use asterion_span::Cores;
 
@@ -306,6 +306,26 @@ fn the_value_of_a_stop_goes_on_exactly_once() {
     assert_eq!(found(vec![unwind()]), "");
     let twice = found(vec![replaced(RuntimeFunction::StopReplaced), unwind()]);
     assert!(twice.contains("passes it on a second time"), "{twice}");
+    // A `break` out of a `handle` carries no object, which its token says.
+    let same = Value::Compare {
+        operator: Comparison::Equal,
+        compared: Compared::Word,
+        left: mir::l(5),
+        right: mir::l(6),
+    };
+    let left_with = |class: Class| {
+        let leaves = Statement::If {
+            condition: mir::l(7),
+            then: Block(vec![mir::ret(0)]),
+            otherwise: Block(vec![unwind()]),
+        };
+        let token = mir::define(6, Value::Token(class));
+        found(vec![token, mir::define(7, same.clone()), leaves])
+    };
+    assert_eq!(left_with(Class::Number), "");
+    assert!(left_with(Class::Object).contains("to nobody here"));
+    // It is the result of a `return` inside of a `handle`.
+    assert_eq!(found(vec![mir::ret(4)]), "");
     let lost = found(vec![mir::ret(0)]);
     assert!(lost.contains("which is passed on to nobody here"), "{lost}");
     // This one takes the value only if it is stopped itself.
