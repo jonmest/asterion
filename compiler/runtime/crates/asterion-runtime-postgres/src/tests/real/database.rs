@@ -134,7 +134,7 @@ pub(super) fn run(pool: &Arc<Pool>, text: &str, values: Vec<Value>) -> Waiting<A
 }
 
 pub(super) fn text(text: &str) -> Value {
-    Value::Text(text.to_owned())
+    Value::Text(text.into())
 }
 
 pub(super) fn seconds(count: u64) -> Duration {

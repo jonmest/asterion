@@ -48,7 +48,7 @@ pub(crate) fn revalued(map: u64, new: u64, kinds: u64) -> Pair {
         for rank in 0..count {
             let value = given.get(rank).copied().unwrap_or(0);
             match places.spot(rank) {
-                Spot::Leaf(leaf, at) => copy.fill(leaf, at, value),
+                Spot::Leaf(leaf, at) => copy.fill(leaf, u32::try_from(at).unwrap_or(0), value),
                 Spot::InOrder => rest.push(value),
             }
         }

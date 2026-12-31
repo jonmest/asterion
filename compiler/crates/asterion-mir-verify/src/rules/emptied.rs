@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::slice::Iter;
 
-use asterion_mir::{Block, LabelId, LocalId, PlaceStep, Statement, Static, StaticId, Value};
+use asterion_mir::{Block, LabelId, LocalId, PlaceStep, Statement, Value};
 use asterion_mir::{blocks, ends, ownership};
 
 use crate::check::Reporter;
@@ -59,9 +59,7 @@ impl Walk<'_, '_> {
                 if let Value::Number(number) = value {
                     self.numbers.insert(*local, *number);
                 }
-                if let Value::Static(id) = value
-                    && self.is_never_shown(*id)
-                {
+                if ends::is_never_shown(value, &self.reporter.program.statics) {
                     self.never_shown.insert(*local);
                 }
                 if let Value::New { .. } = value {
@@ -77,12 +75,6 @@ impl Walk<'_, '_> {
                 self.look_ahead(inner);
             }
         }
-    }
-
-    fn is_never_shown(&self, StaticId(id): StaticId) -> bool {
-        let position = usize::try_from(id).ok();
-        let object = position.and_then(|at| self.reporter.program.statics.get(at));
-        matches!(object, Some(Static::Text(text)) if text == ends::NO_ARM_FITS)
     }
 
     /// Whether only the steps that take an array out of it name a new object.

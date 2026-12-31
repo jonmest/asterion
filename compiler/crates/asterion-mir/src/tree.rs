@@ -2,7 +2,7 @@
 //! control flow is structured: `if`, `switch`, `loop`, and blocks with labels, but no free jumps
 //! (ARC-11). Every value is one word: a number, or the address of an object.
 
-use asterion_abi::Kind;
+use asterion_abi::{Kind, RESULT_WORDS};
 
 use crate::names::Names;
 use crate::values::{Taken, Value};
@@ -204,6 +204,14 @@ pub struct Function {
     pub body: Block,
 }
 
+impl Function {
+    /// Whether it gives back more words than each machine has registers for.
+    #[must_use]
+    pub fn gives_too_many(&self) -> bool {
+        self.further.len() >= RESULT_WORDS
+    }
+}
+
 /// A local variable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Local {
@@ -230,6 +238,9 @@ pub enum Holds {
     Handler(EffectId),
     /// The closure for a function of a trait, from the object of an implementation.
     Member(MemberId),
+    /// An object that the caller keeps until the function ends, or a part of one. So the local has no count and is of the
+    /// class of a number, and what is read from the object stays, also when the local gets another one.
+    Kept,
 }
 
 /// Whether a local holds objects, which have reference counts.

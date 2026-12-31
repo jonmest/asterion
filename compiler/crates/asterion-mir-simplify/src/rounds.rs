@@ -14,8 +14,9 @@ use crate::loops::join::{self, Chains};
 use crate::loops::room;
 use crate::loops::wanted::Wanted;
 use crate::order::{self, Group, Order};
+use crate::passes::first::{early, emptied, taken};
 use crate::passes::made::once;
-use crate::passes::{early, emptied, run};
+use crate::passes::run;
 use crate::reached;
 use crate::sites::{Added, Sites};
 use crate::unread::{self, Forgotten};
@@ -70,7 +71,7 @@ pub fn simplify_but(mut program: Program, forgotten: Option<Forgotten>, cores: C
             // Only something was left out. A second look finds nothing.
             run::once(function, statics, blank);
         }
-        finish(function);
+        finish(function, statics);
     });
     reached::only_reached(&mut program);
     program
@@ -210,7 +211,7 @@ impl Whole<'_> {
                 break;
             }
         }
-        finish(function);
+        finish(function, self.statics);
     }
 }
 
@@ -228,7 +229,7 @@ impl Whole<'_> {
             has_changed = true;
         }
         if has_changed {
-            finish(function);
+            finish(function, self.statics);
         }
     }
 
@@ -277,7 +278,8 @@ impl Whole<'_> {
 
 /// Puts what a function reads where its values can change in place, and takes out the locals that it does not need. What
 /// comes before knows more objects as locals each time, so this is right only after it.
-fn finish(function: &mut Function) {
+fn finish(function: &mut Function, statics: &[Static]) {
+    taken::take_first(function, statics);
     emptied::read_before(function);
     early::read_first(function);
     once::before_loops(function);

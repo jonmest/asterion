@@ -10,7 +10,7 @@ bytes, and `std/encoding/proto` reads them.
   an open call, and `answering.rs` calls the function of the program that answers a call, which a panic or a
   client that leaves ends alone. **`shapes.rs`** has the values of the program that go in and out.
 - **`calls/`.** The calls that are open, and what comes and goes on them.
-  - **`calls/open.rs`.** The calls on either side by their numbers, and when their time is up.
+  - **`calls/open.rs`.** A call on either side, and when its time is up.
   - **`calls/coming.rs`.** The task that takes what comes on a call from the connection, and the
     messages that wait until the program wants them. The other side gets room for more when it does.
   - **`calls/frames.rs`.** The messages in a body. A message that is too long is refused when its

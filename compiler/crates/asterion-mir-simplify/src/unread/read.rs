@@ -308,7 +308,7 @@ impl Facts {
 pub(crate) fn member_of(function: &Function, LocalId(closure): LocalId) -> Option<MemberId> {
     match function.locals.get(index(closure))?.holds {
         Holds::Member(member) => Some(member),
-        Holds::Value | Holds::Cell | Holds::Handler(_) => None,
+        Holds::Value | Holds::Cell | Holds::Handler(_) | Holds::Kept => None,
     }
 }
 

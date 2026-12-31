@@ -9,19 +9,22 @@ files, the network, other programs, the reactor that they wait on, and the effec
 ## What is in it
 
 - **`reactor.rs`.** The threads of Tokio that do input and output, and the one way in which code of
-  the runtime library waits for them: `wait` runs a future there, and `wait_blocking` work that
-  blocks. A task of `main` is put aside meanwhile through the park interface of
-  `asterion-runtime-tasks`, so other tasks run; outside of tasks, the thread waits for the work
-  itself.
+  the runtime library waits for them: `wait` for a future, and `wait_blocking` for work that
+  blocks. `wait` asks the future first, and makes nothing if it is done. Otherwise a task of `main` is put aside
+  through the park interface of `asterion-runtime-tasks`, so other tasks run; outside of tasks, the thread waits for
+  the work itself.
 - **`race.rs`.** A future that ends with the first of two, and `Stopper`, which ends the work of a
   connection that is closed or a listener that is stopped.
 - **`results.rs`.** The `Result` values that operations of system effects give back.
 - **`addresses.rs`.** Addresses of the network as text, `host:port`, as the JavaScript target reads
   and writes them.
-- **`handles.rs`.** The numbers of files, connections, and the values of `std/net/http`, and the object
-  `Held` in each of these values, which tells the runtime library when its last reference goes.
+- **`handles.rs`.** What a program opens: files, connections, databases, and so on. The record of the program has a
+  number, and an object `Held` that has what is open itself, so there is no table that all threads share. A type says
+  with `HasHandle` which `Held` is its own. `find` gives what is open, `close` takes it out, and `take_back` does so when
+  the last reference to the `Held` went.
 - **`files.rs` and `files/`.** The file system (PRG-13, PRG-53, PRG-110 to PRG-113, decision 0069):
-  open files with their positions, buffers, and locks (`opened/`), files that take the place of others
+  open files with their positions, buffers, and locks (`opened/`), which read what the system has in memory on the
+  thread of the task and wait for a disk on another one, files that take the place of others
   (`replacing.rs`), moving and copying (`moving.rs`, `copying.rs`), what is known about a path
   (`facts.rs`), links, the folders of a user (`places.rs`), paths as text (`names.rs`), and what went
   wrong (`problems.rs`). In `tree/`, a folder is open and what is in it is found from there
@@ -43,7 +46,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
   (decision 0067).
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clocks and the zone of
   the machine (`clock.rs`, whose `start` runs before the program does), arguments and environment
-  variables (`env.rs`), standard input (`input.rs`), what tasks write (`output.rs`), and secure random bytes (`random.rs`).
+  variables (`env.rs`), standard input (`input.rs`), what tasks write (`output.rs`), secure random bytes (`random.rs`), and
+  reads into memory that was not zeroed (`filling.rs`).
 - **`machine/crypto.rs` and `machine/crypto/`.** Cryptography (PRG-30, PRG-36 to PRG-41), with the
   functions of `ring` and `argon2`: digests, hiding bytes, signatures, agreeing on a secret, and
   keys of passwords. Copies of secrets are overwritten (`secrets.rs`).

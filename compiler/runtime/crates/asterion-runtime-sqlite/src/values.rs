@@ -4,7 +4,8 @@
 use std::fmt::{self, Display, Formatter, Write as _};
 
 use asterion_runtime_database::{DAY, Day, Problem, Value};
-use rusqlite::types::{Value as Stored, ValueRef};
+use asterion_runtime_values::text::HeldText;
+use rusqlite::types::{Assign, ToSql, Value as Stored, ValueRef};
 
 /// Why a value cannot be stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,8 +39,34 @@ impl Display for Unfit {
     }
 }
 
+/// A value on its way to `SQLite`, which makes a copy of its own of a text and of bytes that are lent.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Given<'value> {
+    Lent(ValueRef<'value>),
+    Made(Stored),
+}
+
+impl ToSql for Given<'_> {
+    fn to_sql(&self, place: Assign<'_>) -> rusqlite::Result<()> {
+        match self {
+            Given::Lent(value) => value.to_sql(place),
+            Given::Made(value) => value.to_sql(place),
+        }
+    }
+
+    fn into_sql(self, place: Assign<'_>) -> rusqlite::Result<()> {
+        match self {
+            Given::Lent(value) => value.into_sql(place),
+            Given::Made(value) => value.into_sql(place),
+        }
+    }
+}
+
 /// A value for a place of a statement, which `what` names if the value cannot stand there.
-pub(crate) fn parameter(what: impl FnOnce() -> String, value: &Value) -> Result<Stored, Problem> {
+pub(crate) fn parameter(
+    what: impl FnOnce() -> String,
+    value: &Value,
+) -> Result<Given<'_>, Problem> {
     stored(value).map_err(|unfit| {
         let problem = format!("{} {unfit}", what());
         match unfit {
@@ -51,25 +78,26 @@ pub(crate) fn parameter(what: impl FnOnce() -> String, value: &Value) -> Result<
     })
 }
 
-fn stored(value: &Value) -> Result<Stored, Unfit> {
-    Ok(match value {
+fn stored(value: &Value) -> Result<Given<'_>, Unfit> {
+    Ok(Given::Made(match value {
         Value::Null => Stored::Null,
         Value::Flag(value) => Stored::Integer(i64::from(*value)),
         Value::Whole(number) | Value::Length(number) => Stored::Integer(*number),
         Value::Float(number) if number.is_nan() => return Err(Unfit::NoNumber),
         Value::Float(number) => Stored::Real(*number),
-        Value::Exact(text) | Value::Text(text) | Value::Id(text) | Value::Document(text) => {
-            Stored::Text(text.clone())
+        Value::Exact(text) | Value::Text(text) | Value::Document(text) => {
+            return Ok(Given::Lent(ValueRef::Text(text.as_bytes())));
         }
+        Value::Id(digits) => return Ok(Given::Lent(ValueRef::Text(digits.as_bytes()))),
         Value::Moment(micros) => Stored::Text(moment(*micros)?),
         Value::Day(days) => Stored::Text(day(*days)?),
         Value::Hours(micros) => Stored::Text(asterion_runtime_database::hours_text(*micros)),
         Value::Shown { day, micros } => Stored::Text(shown(*day, *micros)?),
-        Value::Bytes(bytes) => Stored::Blob(bytes.clone()),
+        Value::Bytes(bytes) => return Ok(Given::Lent(ValueRef::Blob(bytes))),
         Value::Items(items) => Stored::Text(array(items)?),
         Value::Large(_) => return Err(Unfit::Large),
         Value::Unread => return Err(Unfit::Unread),
-    })
+    }))
 }
 
 /// A day such as `2026-12-21`.
@@ -105,12 +133,13 @@ fn array(items: &[Value]) -> Result<String, Unfit> {
                 return Err(Unfit::Endless);
             }
             Value::Float(number) => format!("{number:e}"),
-            Value::Exact(text) | Value::Text(text) | Value::Id(text) => quoted(text),
+            Value::Exact(text) | Value::Text(text) => quoted(text),
+            Value::Id(digits) => quoted(digits),
             Value::Moment(micros) => quoted(&moment(*micros)?),
             Value::Day(days) => quoted(&day(*days)?),
             Value::Hours(micros) => quoted(&asterion_runtime_database::hours_text(*micros)),
             Value::Shown { day, micros } => quoted(&shown(*day, *micros)?),
-            Value::Document(json) => json.clone(),
+            Value::Document(json) => json.to_string(),
             Value::Items(items) => array(items)?,
             Value::Bytes(_) => return Err(Unfit::Bytes),
             Value::Large(_) => return Err(Unfit::Large),
@@ -143,7 +172,7 @@ pub(crate) fn read(value: ValueRef<'_>) -> Value {
         ValueRef::Null => Value::Null,
         ValueRef::Integer(number) => Value::Whole(number),
         ValueRef::Real(number) => Value::Float(number),
-        ValueRef::Text(text) => String::from_utf8(text.to_vec()).map_or(Value::Unread, Value::Text),
+        ValueRef::Text(text) => HeldText::from_bytes(text).map_or(Value::Unread, Value::Text),
         ValueRef::Blob(bytes) => Value::Bytes(bytes.to_vec()),
     }
 }
@@ -183,14 +212,14 @@ pub(crate) fn kind(rows: &[Vec<Value>], position: usize) -> &'static str {
 #[cfg(test)]
 mod tests {
     use asterion_runtime_database::Value;
-    use rusqlite::types::Value as Stored;
+    use rusqlite::types::{Value as Stored, ValueRef};
 
-    use super::{kind, parameter};
+    use super::{Given, kind, parameter};
 
     fn text(value: &Value) -> Option<String> {
         match parameter(String::new, value).ok()? {
-            Stored::Text(text) => Some(text),
-            Stored::Null | Stored::Integer(_) | Stored::Real(_) | Stored::Blob(_) => None,
+            Given::Made(Stored::Text(text)) => Some(text),
+            Given::Made(_) | Given::Lent(_) => None,
         }
     }
 
@@ -220,6 +249,15 @@ mod tests {
         assert_eq!(written.as_deref(), Some(r#"[null,7,5e-1,"a\"\\\u000a"]"#));
         assert_eq!(text(&Value::Items(vec![Value::Bytes(vec![1])])), None);
         assert!(parameter(String::new, &Value::Float(f64::NAN)).is_err());
+    }
+
+    // [PRG-70]
+    #[test]
+    fn texts_and_bytes_are_lent() {
+        let (text, bytes) = (Value::Text("a".into()), Value::Bytes(vec![1, 2]));
+        let lent = |value| parameter(String::new, value).ok();
+        assert_eq!(lent(&text), Some(Given::Lent(ValueRef::Text(b"a"))));
+        assert_eq!(lent(&bytes), Some(Given::Lent(ValueRef::Blob(&[1, 2]))));
     }
 
     // [PRG-70]

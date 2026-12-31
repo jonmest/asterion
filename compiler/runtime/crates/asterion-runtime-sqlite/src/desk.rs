@@ -58,21 +58,21 @@ impl Desk<'_> {
     /// something gives nothing.
     pub(crate) fn run_alone(
         &mut self,
+        text: &str,
         statement: &Statement,
         access: Access,
     ) -> Result<Option<Answer>, Problem> {
         if access == Access::Writes {
             self.clean()?;
         }
-        let text = statement.text('?');
-        asking::check(&text, statement)?;
+        asking::check(text, statement)?;
         if access == Access::Reads {
-            let prepared = self.connection.prepare_cached(&text);
+            let prepared = self.connection.prepare_cached(text);
             if !prepared.map_err(|error| self.failed(&error))?.readonly() {
                 return Ok(None);
             }
         }
-        let answer = self.ask(&text, statement);
+        let answer = self.ask(text, statement);
         if !self.connection.is_autocommit() {
             let ended = self.connection.execute_batch("rollback");
             ended.map_err(|error| self.failed(&error))?;

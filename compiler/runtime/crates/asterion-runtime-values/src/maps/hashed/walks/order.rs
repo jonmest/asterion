@@ -22,41 +22,42 @@ use crate::orders::{self, Compares, Keyed, WithOrder};
 /// The leaves of a map whose places fit into two bytes are fewer than this.
 const FEW_LEAVES: usize = 4_096;
 
-/// A leaf as one word: its address, and above it what it has beside the keys, so that nobody has to look there for
-/// each entry. The leaves of one map can differ: generic code does not know that the values of a set need no room.
+/// A leaf as one word: its address, and in the lowest bits, which an address does not need, what it has beside the keys.
+/// So nobody has to look there for each entry. The leaves of one map can differ: generic code does not know that the
+/// values of a set need no room.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Known(pub(super) u64);
 
-/// Where the number of fields of an entry is, above the bits that an address can have.
-const STRIDE: u32 = 56;
+/// The bits with the number of fields of an entry.
+const STRIDE: u64 = 3;
 /// The bit that says that there are values.
-const VALUES: u32 = 58;
+const VALUES: u64 = 4;
 
 impl Known {
     fn of(leaf: Leaf) -> Self {
-        let has_values = u64::from(leaf.has.has_values());
-        Self(leaf.node | u64::from(leaf.stride()) << STRIDE | has_values << VALUES)
+        let values = if leaf.has.has_values() { VALUES } else { 0 };
+        Self(leaf.node | u64::from(leaf.stride()) | values)
     }
 
     pub(super) fn leaf(self) -> Leaf {
         Leaf::of(self.address())
     }
 
+    #[inline]
     fn address(self) -> u64 {
-        self.0 & ((1 << STRIDE) - 1)
+        self.0 & !(STRIDE | VALUES)
     }
 
     /// The key and the value at a position. The value is `Unit` if there is no room for it.
     #[inline]
-    pub(super) fn entry(self, at: u32) -> [u64; 2] {
-        let stride = u32::try_from(self.0 >> STRIDE & 3).unwrap_or(1);
-        let field = BYTES + at * stride;
-        let value = if self.0 >> VALUES & 1 == 0 {
+    pub(super) fn entry(self, at: u64) -> [u64; 2] {
+        let entry = self.address() + at * (self.0 & STRIDE) * 8;
+        let value = if self.0 & VALUES == 0 {
             0
         } else {
-            objects::field(self.address(), field + 1)
+            objects::field(entry, BYTES + 1)
         };
-        [objects::field(self.address(), field), value]
+        [objects::field(entry, BYTES), value]
     }
 }
 
@@ -64,7 +65,7 @@ impl Known {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Spot {
     /// In the leaf with this number, at a position.
-    Leaf(usize, u32),
+    Leaf(usize, u64),
     /// It is the next one of the ordered tree.
     InOrder,
 }
@@ -105,23 +106,36 @@ impl Places {
     }
 }
 
+/// How many places of `BITS` bits a word has.
+pub(super) const fn in_word<const BITS: u32>() -> usize {
+    if BITS == NARROW { 4 } else { 2 }
+}
+
 /// A place that has `BITS` bits.
 #[inline]
-pub(super) fn spot_in<const BITS: u32>(words: &[u64], rank: usize) -> Spot {
-    let each = if BITS == NARROW { 4 } else { 2 };
+fn spot_in<const BITS: u32>(words: &[u64], rank: usize) -> Spot {
+    let each = in_word::<BITS>();
     let word = words.get(rank / each).copied().unwrap_or(IN_ORDER);
     let shift = if BITS == NARROW {
-        rank % 4 * 16
+        rank % each * 16
     } else {
-        rank % 2 * 32
+        rank % each * 32
     };
-    let ends = (1 << BITS) - 1;
-    let place = word >> shift & ends;
-    if place == ends {
-        return Spot::InOrder;
+    Spot::first_of::<BITS>(word >> shift)
+}
+
+impl Spot {
+    /// The place in the lowest `BITS` bits of a word.
+    #[inline]
+    pub(super) fn first_of<const BITS: u32>(word: u64) -> Self {
+        let ends = (1 << BITS) - 1;
+        let place = word & ends;
+        if place == ends {
+            return Self::InOrder;
+        }
+        let leaf = usize::try_from(place / u64::from(WIDTH)).unwrap_or(0);
+        Self::Leaf(leaf, place % u64::from(WIDTH))
     }
-    let leaf = usize::try_from(place / u64::from(WIDTH)).unwrap_or(0);
-    Spot::Leaf(leaf, u32::try_from(place % u64::from(WIDTH)).unwrap_or(0))
 }
 
 /// The leaves below a node, in the order in which their numbers count.

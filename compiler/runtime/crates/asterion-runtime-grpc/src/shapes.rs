@@ -5,14 +5,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_runtime_http::shared::{self, Problem, ServerKeys};
-use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::handles::{self, Opened};
 use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::{bytes, text, values};
 use http::HeaderMap;
 
+use crate::calls::Call;
 use crate::calls::coming::Came;
 use crate::headers;
+use crate::server::Server;
 use crate::status::Status;
 
 /// How a server works.
@@ -88,14 +90,14 @@ pub(crate) fn outgoing(outgoing: u64) -> Outgoing {
 }
 
 /// A `Server`.
-pub(crate) fn server(number: u64, address: &str) -> u64 {
-    let held = handles::held(Handle::GrpcServer, number);
+pub(crate) fn server(server: Arc<Server>, address: &str) -> u64 {
+    let Opened { number, held } = handles::opened(server);
     values::fields(0, &[number, text::new(address), held], 0b110)
 }
 
 /// A `Link`.
-pub(crate) fn link(number: u64) -> u64 {
-    let held = handles::held(Handle::GrpcCall, number);
+pub(crate) fn link(call: Call) -> u64 {
+    let Opened { number, held } = handles::opened(Arc::new(call));
     values::fields(0, &[number, held], 0b10)
 }
 
@@ -111,8 +113,8 @@ pub(crate) struct Arrived {
     pub(crate) is_small: bool,
 }
 
-/// An `Arrived` for the call with the number.
-pub(crate) fn arrived(number: u64, arrived: &Arrived) -> u64 {
+/// An `Arrived` for a call.
+pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
     let limit = match arrived.limit {
         Some(limit) => {
             let millis = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX >> 1);
@@ -125,7 +127,7 @@ pub(crate) fn arrived(number: u64, arrived: &Arrived) -> u64 {
         None => text::none(),
     };
     let made = [
-        link(number),
+        link(call),
         text::new(&arrived.path),
         shared::headers(&arrived.headers),
         limit,

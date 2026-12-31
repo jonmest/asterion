@@ -1,0 +1,24 @@
+// A task runs out of stack while it prints, and the others run their deferred code, which prints as well (EFF-35, EXP-48).
+
+import std/async (Async)
+import std/time (Duration)
+
+fn deeper(n: i32) -> i32 does Console {
+  print_line("deep")
+  1 + deeper(n + 1)
+}
+
+fn main() -> Unit does (Console, Async) {
+  async.scope(fn(s) {
+    let started: async.Channel[Unit] = s.channel(10)
+    for n in 0..10 {
+      s.spawn {
+        defer print_line("cleaned ${n}")
+        let _ = started.send_now(())
+        while true { Async.sleep(Duration.millis(1)) }
+      }
+    }
+    for _ in 0..10 { let _ = started.receive() }
+    print_line("never ${deeper(1)}")
+  })
+}
