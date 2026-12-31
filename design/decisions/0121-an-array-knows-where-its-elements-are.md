@@ -19,5 +19,19 @@ Values never change, so arrays could always share elements. For that, an array h
 - **An array of two words**, one of them with the start and the length. Loops are as fast, but a value of an unknown type is one word today, so an array in an `Option`, a map, or another array would need an object of its own. Of 665 records in the library, the packages, and the examples, 66 % would have at most four words, and not 72 %.
 - **A question at each read** whether the array has its elements itself. Loops took up to twice as long.
 
+## The way out of a loop comes first
+The address is read once before a loop only if Cranelift takes it out of the loop. It never did, for nothing at all: it visits the second block of a branch before the first one, and once it was outside of a loop, it takes nothing out of that loop any more. Our loops ask whether to go on, so the way out was the second block. Now they ask whether to end. This is a change of its own and does not depend on arrays.
+
 ## What it costs
-Each array takes 8 bytes more. A read takes one more instruction if it is not in a loop, and mostly none in one.
+Each array takes 8 bytes more. That is 1.7 % of the bytes that a program makes which reads JSON, and 1.3 % in one with many small records and arrays; the most memory that they use at once is the same.
+
+Instructions, compared with before, in 15 programs of `benchmarks/`:
+
+| | Fewest | Most |
+|---|---|---|
+| The address | 0.91 (`array_write`) | 1.05 (`matrices`) |
+| And the way out first | 0.90 (`array_write`) | 1.02 (`matrices`) |
+
+The way out first alone saves up to 3 % in eleven of them, and costs up to 1.3 % in four. What it costs is this: something that was calculated in each round is calculated once, and then has to stay somewhere. If the loop has calls, it goes to the stack and back. In `spectral`, one function saves 13 values and not 3.
+
+The time of a short loop depends more on where its code lies than on any of this. So `fannkuch` and `matrices` were measured with their code moved by 0 to 28 bytes. In the middle of these, `fannkuch` takes 2.1 % longer than before, of which the address is 0.7 %. `matrices` takes as long as before (from 1.9 % less to 0.3 % more in three runs), but only with both changes: with the address alone, up to 5 % more.

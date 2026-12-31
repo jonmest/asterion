@@ -3,7 +3,8 @@
 use std::mem;
 
 use asterion_abi::PANICKED;
-use asterion_mir::{Block as MirBlock, LabelId, LocalId};
+use asterion_mir::{Block as MirBlock, LabelId, LocalId, Statement};
+use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Block, InstBuilder, Value};
 use cranelift_frontend::Switch;
@@ -95,7 +96,14 @@ impl Translator<'_, '_> {
         }
         let condition = self.get(condition)?;
         let (yes, no, after) = (self.new_block(), self.new_block(), self.new_block());
-        self.builder.ins().brif(condition, yes, &[], no, &[]);
+        if leaves(otherwise) {
+            // Cranelift 0.132 visits the second block of a branch before the first one, and once it was outside of a
+            // loop, it takes nothing out of that loop any more. So the way out comes first (decision 0121).
+            let ends = self.builder.ins().icmp_imm(IntCC::Equal, condition, 0);
+            self.builder.ins().brif(ends, no, &[], yes, &[]);
+        } else {
+            self.builder.ins().brif(condition, yes, &[], no, &[]);
+        }
         for (start, code) in [(yes, then), (no, otherwise)] {
             self.arm(start, code)?;
             if !self.is_ended() {
@@ -192,6 +200,11 @@ impl Translator<'_, '_> {
         self.builder.ins().jump(target, &[]);
         Ok(())
     }
+}
+
+/// Whether code ends with a jump out of a loop or of a block around it.
+fn leaves(MirBlock(statements): &MirBlock) -> bool {
+    matches!(statements.last(), Some(Statement::Break(_)))
 }
 
 /// Where a jump to a label goes.
