@@ -171,8 +171,8 @@ fn put_in_child(branch: &mut Node, entry: &Entry, path: Path, edge: Edge) -> Opt
 fn cut(node: &mut Node, added: u64, edge: Edge, key_objects: u64) -> Half {
     let is_end = added == WIDTH && edge == Edge::Last;
     let at = if is_end { WIDTH } else { WIDTH / 2 };
-    let keys = arrays::slice(node.keys, at, u64::MAX);
-    let rest = arrays::slice(node.rest, at, u64::MAX);
+    let keys = arrays::copy(node.keys, at, u64::MAX).done();
+    let rest = arrays::copy(node.rest, at, u64::MAX).done();
     node.change_keys(|keys| arrays::take_owned(keys, at));
     node.change_rest(|rest| arrays::take_owned(rest, at));
     let key = arrays::element(keys, 0);

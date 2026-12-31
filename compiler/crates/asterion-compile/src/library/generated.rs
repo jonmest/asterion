@@ -73,6 +73,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/core/char", include_str!("../../../../../stdlib/src/core/char.ast")),
     ("std/core/compare", include_str!("../../../../../stdlib/src/core/compare.ast")),
     ("std/core/decimal/lib", include_str!("../../../../../stdlib/src/core/decimal/lib.ast")),
+    ("std/core/decimal/long", include_str!("../../../../../stdlib/src/core/decimal/long.ast")),
     ("std/core/decimal/number", include_str!("../../../../../stdlib/src/core/decimal/number.ast")),
     ("std/core/decimal/parts", include_str!("../../../../../stdlib/src/core/decimal/parts.ast")),
     ("std/core/digits", include_str!("../../../../../stdlib/src/core/digits.ast")),

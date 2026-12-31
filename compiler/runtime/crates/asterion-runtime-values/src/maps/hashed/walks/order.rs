@@ -8,7 +8,6 @@
 //! The entries of the ordered tree beside the hashes are in their order already. For each of them it only says
 //! that the next one comes from there.
 
-use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::once;
 use asterion_runtime_objects::pair::Pair;
@@ -217,15 +216,11 @@ pub(super) fn find_out(map: u64, leaves: &[u64]) -> Result<Places, Pair> {
 /// An array with the places, several in each word.
 fn written(sorted: &[Keyed], bits: u32) -> u64 {
     let each = if bits == NARROW { 4 } else { 2 };
-    let length = u64::try_from(sorted.len().div_ceil(each)).unwrap_or(0);
-    let array = objects::new_array(length, Kind::Numbers);
-    let words = arrays::words_mut(array);
-    for (word, places) in words.iter_mut().zip(sorted.chunks(each)) {
-        *word = places.iter().rev().fold(0, |word, entry| {
+    arrays::of_numbers(sorted.chunks(each).map(|places| {
+        places.iter().rev().fold(0, |word, entry| {
             word << bits | entry.value & ((1 << bits) - 1)
-        });
-    }
-    array
+        })
+    }))
 }
 
 struct Sorting {

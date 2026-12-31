@@ -1,7 +1,8 @@
 //! Options, arrays of objects, and other objects that runtime functions make.
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::memory;
+use asterion_runtime_objects::objects::{self, Own};
 
 #[cfg(test)]
 use crate::arrays;
@@ -48,15 +49,12 @@ pub fn none() -> u64 {
 /// A new array whose elements are these objects, which it takes over.
 #[cfg(test)]
 pub(crate) fn object_array(values: &[u64]) -> u64 {
-    let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
-    let array = objects::new_array(length, Kind::Objects);
-    arrays::words_mut(array).copy_from_slice(values);
-    array
+    arrays::taking(values, Kind::Objects)
 }
 
 /// A new array of objects with room for this many, which the caller fills in.
-pub(crate) fn object_array_length(length: u64) -> u64 {
-    objects::new_array(length, Kind::Objects)
+pub(crate) fn object_array_length(length: u64) -> Own {
+    Own::new(length, Kind::Objects)
 }
 
 #[cfg(test)]

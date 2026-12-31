@@ -5,7 +5,7 @@ From nothing to a program that you can use, then to one with tests that need not
 Every program here is whole, and is also a folder in [`examples/`](../examples): [`spending`](../examples/spending), [`bill`](../examples/bill), and [`guest_book`](../examples/guest_book). The tests of the repository run them.
 
 ## 1. Install
-You need Linux on x86-64 or arm64, and nothing else:
+You need Linux on x86-64 or arm64, and nothing else. An x86-64 processor has to be of the level x86-64-v3, as nearly all of the last ten years are. Some cheap ones are not, such as many called Celeron or Pentium. A program says so if it is started on one of those.
 
 ```text
 curl -fsSLO https://github.com/jonmest/asterion/releases/latest/download/install.sh

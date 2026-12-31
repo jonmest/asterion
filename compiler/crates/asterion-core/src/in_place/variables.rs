@@ -10,6 +10,7 @@ use crate::in_place::exits::Reorder;
 use crate::in_place::inlined::changers::Changers;
 use crate::in_place::inlined::holds;
 use crate::in_place::library::Library;
+use crate::in_place::positions;
 use crate::in_place::records::{self, Sharing};
 use crate::in_place::refusals::found::{self, Refusal};
 use crate::in_place::refusals::reasons;
@@ -97,6 +98,7 @@ pub(super) struct Plan {
 }
 
 fn change_in_place(body: &mut Body, library: &Library, function: Option<ItemId>) -> Vec<Refusal> {
+    positions::name(body, library);
     let code = Code::new(body, library);
     let plan = code.plan();
     let refusals = function.map(|function| found::of(&code, &plan, function));

@@ -113,7 +113,23 @@ Core has five more built-in functions: `array_push_held`, `array_with_held`, and
 Not covered:
 - **Deeper:** an array in a record in an array in a record in an array, as `branches[0].leaves[0].values`. The middle array is changed in place, but the innermost one is copied.
 - **A record inside the element,** as `stack[i].inner.items`, and a variant or a tuple as the element.
-- **An index that is a `mut` variable,** even if the step does not change it.
+
+**Every way to write a position, and an array in an array.** Added on 2026-12-31. Two kinds of steps copied the whole array each time, although people write most loops over a table with them:
+- **The position:** `rows[i].items = rows[i].items.push(x)` copied if `i` was a `mut` variable that counts, and so did `rows[n % 2]`, `rows[at.x]`, `rows[order[k]]`, and `rows[rows.len() - 1]`. The step calculates the position first and gives it a name, but the read of the old element calculated it once more, and only equal names counted as the same position. Now the name stands wherever the same calculation follows (`in_place/positions.rs`): numbers, constants, variables, fields, elements, and lengths. A variable that can change ends this where the code gives it another value, or where a call could do so because a closure or a clause shares it. The first calculation did not fail, so leaving out the second one loses no panic.
+- **An array that is the element itself:** `grid[i] = grid[i].push(x)` copied the row, and `grid[i][j] = x` too. The note is about the element there, and not about a field of it. All else is as for a record.
+
+In JavaScript, an array with fewer than 8 elements gets no note any more and is always copied: that costs less than looking for the note. On rows of three numbers, `grid[i][j] = x` took a quarter longer with notes than with copies, and from 8 elements on it never did.
+
+| Steps | Native, before | now | JavaScript, before | now |
+|---|---|---|---|---|
+| `rows[i].items = rows[i].items.push(n)`, `i` counts, 40,000 steps | 276 ms | 4 ms | 826 ms | 33 ms |
+| the same with `let at = n % 2` before it | 275 ms | 1 ms | 33 ms | 36 ms |
+| `grid[at] = grid[at].push(n)`, 40,000 steps | 268 ms | 1 ms | 748 ms | 33 ms |
+| `grid[a][b] = n`, rows of 64, 1,000,000 steps | 40 ms | 18 ms | 149 ms | 140 ms |
+| `grid[a][b] = n`, rows of 3, 3,000,000 steps | 104 ms | 52 ms | 361 ms | 364 ms |
+| `state.items = state.items.push(n)`, 2,000,000 steps | 72 ms | 12 ms | 88 ms | 90 ms |
+
+The times are those of the whole program in user mode, the best of three runs. JavaScript ran under Node.
 
 ### On the native target
 Added on 2026-12-22. The native target needs no mark: it changes an array in place if its reference count is one, and the variable has that one reference. But a variable that a closure or a clause shares lives in a **cell**, an object of its own, which kept its reference while the array changed, and so did the old record in `state = { ..state, items: state.items.push(x) }`. The count was two, so each change made a copy: 80,000 pushes from a closure took 16.4 seconds, and 40,000 pushes into a record 4 seconds.
@@ -222,12 +238,12 @@ If a later part can `break` or `continue` out of the step, or needs the old valu
 - **Leaving it to `map` and `filter`:** a loop that builds an array is ordinary code, and many programs cannot be written with those.
 
 ## Costs
-- **A warning says so.** Added on 2026-12-19. A change in a loop or in a clause that copies the array gets a warning from `[EXP-07]` with the reason and what to do, if the variable is declared outside of the loop or handler and the same code does not also shorten or replace the array, as a stack does. The pass for arrays in place records each change that it did not make in place, and why, and the compiler turns the record into the warning. There is none for tests, test files, other packages, or a change for which the pass has no reason. The shapes below that are not covered each have a reason: a variant, a deeper array, two positions, a position that is a `mut` variable or calculated, and a value from a call that can change the variable.
+- **A warning says so.** Added on 2026-12-19. A change in a loop or in a clause that copies the array gets a warning from `[EXP-07]` with the reason and what to do, if the variable is declared outside of the loop or handler and the same code does not also shorten or replace the array, as a stack does. The pass for arrays in place records each change that it did not make in place, and why, and the compiler turns the record into the warning. There is none for tests, test files, other packages, or a change for which the pass has no reason. The shapes below that are not covered each have a reason: a variant, a deeper array, two positions, a position that the step changes or that a function calculates, and a value from a call that can change the variable.
 - **The warning also sees functions.** Added on 2026-12-25. `state = with_item(state, item)`, where the program itself has `with_item`, copied the array in silence, although the same change in the loop gets a warning if it copies. The pass now knows which functions of a program change an array of a parameter, and the warning names the function. How often that happens was counted in the 41 packages of `examples/`, the 3 of `packages/`, and 609 programs of the conformance tests: in no loop, clause, `fold`, or recursion of the examples and tests, and in 6 loops of 2 packages, which are written anew. 10 functions of the examples are of this kind, but nothing repeats them there. `fold` and recursion with such a function copy as well and get no warning; the comment of `fold` says it.
 - An array that is never changed in this way costs nothing: no mark, and no code.
 - A variable that is changed in place pays a look into the set for each change, and a removal from it for each read that gives the array away.
 - A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a change of an array in a variant, in a record in a record in an array, or in a record in an array in a record in an array. A loop or a clause that changes such an array copies it each time, and nothing says so; a warning could say it for exactly these shapes: `x = match x { V(.., a) => V(.., a.push(v)) }`, `s[i].r.a = ..` or `s[i] = { ..s[i], r: { ..s[i].r, a: .. } }`, and `s[i].a[j].b = ..`, each in a loop or a clause, and `s[i] = { ..s[j], a: s[j].a.push(v) }` with two different positions. The stack of open elements is not among them any more.
-- A step that changes an array in a record in an array copies it if its position is a `mut` variable, or a calculation, as `stack[stack.len() - 1] = { ..stack[stack.len() - 1], items: more }`. `let last = stack.len() - 1` first makes it in place.
+- A step that changes an array in a record in an array copies it if a function of the program calculates its position, as `stack[top(stack)].items = stack[top(stack)].items.push(x)`, or if the position is another one the second time. `let last = top(stack)` first makes it in place.
 - A read of an element of such an array, as `let done = stack[top]`, pays a removal from the map of notes for each field that a step changes. `get`, `first`, `find`, and other functions of the library that give elements away take the mark of the whole array, so the next change copies it and the inner arrays once.
 - A field after a change in place that can panic, such as `count: state.count + 1`, is calculated before the change instead, if the change is `push`, `concat`, or `take` with constants or variables that do not change as its arguments. Otherwise the step copies.
 - A function that changes an array in a record in place pays a removal from the set for each changed field at each read that gives the record away.

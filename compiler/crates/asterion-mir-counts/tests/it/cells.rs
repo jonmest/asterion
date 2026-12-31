@@ -267,7 +267,7 @@ fn emptied(after: Vec<Statement>) -> String {
     ];
     body.extend(after);
     body.extend([mir::release(6), mir::ret(4)]);
-    let names = "items* record* taken* path zero done more* read other* text*";
+    let names = "items* record* taken* path zero done more* read other* text* cell^ new*";
     let main = mir::function("main", 0, names, body);
     let called = mir::function("called", 1, "n", vec![mir::ret(0)]);
     found(&mir::program(vec![main, called]))
@@ -285,6 +285,18 @@ fn a_place_without_its_array_is_filled_before_anybody_can_see_it() {
     assert_eq!(emptied(made), "");
     let seen =
         "an array is taken out of it, and other code can run or read it before it has one again";
+    // Another variable can get a value, but not the record with the empty place.
+    let given = |value: Vec<Statement>| {
+        let text = Value::Runtime(RuntimeFunction::IntegerText, vec![mir::l(4), mir::l(4)]);
+        let mut after = vec![mir::define(9, text), mir::define(10, object(&[9]))];
+        after.extend(value);
+        after.extend([set_field(10, 11), mir::release(1), mir::release(10)]);
+        emptied(after)
+    };
+    let other = given(vec![mir::define(11, Value::Array(vec![]))]);
+    assert_eq!(other, "");
+    let record = given(vec![mir::define(11, Value::Copy(mir::l(1))), mir::dup(11)]);
+    assert!(record.contains(seen), "{record}");
     let called = mir::define(7, mir::call(1, &[4]));
     let read = mir::define(8, Value::Field(mir::l(1), 0));
     for before in [called, read] {

@@ -22,6 +22,41 @@ fn run_main(name: &str, source: &str) -> Output {
     native
 }
 
+// [ARC-18]
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn an_older_processor_gets_a_sentence_and_no_code_runs() {
+    let folder = folder::empty("older_processor");
+    let source = "let start: f64 = first()
+
+fn first() -> f64 { 1.5.floor() }
+
+fn main() -> Unit does Console { print_line(\"${start}\") }
+
+test \"a test\" { assert(start == 1.0) }
+";
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    let start = |command: &str, without: &str| {
+        let mut asterion = Command::new(env!("CARGO_BIN_EXE_asterion"));
+        asterion.args([command, "--target", "native"]).arg(&folder);
+        asterion.env("ASTERION_WITHOUT", without).output().unwrap()
+    };
+    for command in ["run", "test"] {
+        let output = start(command, "avx2");
+        let errors = String::from_utf8(output.stderr).unwrap();
+        let said = "error: this program needs a newer processor: of the level x86-64-v3";
+        assert!(errors.starts_with(said), "{command}: {errors}");
+        assert!(
+            errors.contains("does not have avx2\n"),
+            "{command}: {errors}"
+        );
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), "", "{command}");
+        assert_eq!(output.status.code(), Some(70), "{command}");
+        // Nobody asks for what no compiled code uses.
+        assert!(start(command, "avx512f").status.success(), "{command}");
+    }
+}
+
 fn build_with_page(name: &str, main: &str, page: &str) -> PathBuf {
     let folder = folder::empty(name);
     fs::write(folder.join("src/main.ast"), main).unwrap();

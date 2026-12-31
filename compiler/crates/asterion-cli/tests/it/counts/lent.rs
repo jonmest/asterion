@@ -75,6 +75,13 @@ fn a_map_is_as_it_was_for_everybody_else_whatever_the_function_of_update_does() 
     assert_eq!(written("updated.ast"), include_str!("lent/updated.txt"));
 }
 
+/// Somebody else has the old value, or a position is another one the second time.
+// [EXP-07], [ARC-14]
+#[test]
+fn a_step_on_a_field_or_an_element_changes_nothing_that_somebody_else_has() {
+    assert_eq!(written("steps.ast"), include_str!("lent/steps.txt"));
+}
+
 /// The counts leave out one reference at a time that a value needs because a cell can change, or because what it is a
 /// part of goes away. The check has to refuse each of these programs without running it.
 // [ARC-19], [MODE-20]

@@ -78,7 +78,7 @@ pub enum Reason {
     InVariant,
     /// The array is more than one level inside records and arrays.
     TooDeep,
-    /// The position of the element is a `mut` variable.
+    /// The position of the element is a `mut` variable that can change during the step.
     PositionChanges(VariableId),
     /// The position of the element is calculated in the change.
     PositionComputed,
