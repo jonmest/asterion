@@ -116,19 +116,19 @@ pub(crate) fn character(code: u64) -> char {
         .unwrap_or(char::REPLACEMENT_CHARACTER)
 }
 
-/// Two texts after each other.
+/// Texts after each other, as new text.
 #[must_use]
-pub fn join(left: u64, right: u64) -> u64 {
-    from_parts(&[bytes(left), bytes(right)])
+pub fn join_all<const COUNT: usize>(texts: [u64; COUNT]) -> u64 {
+    from_parts(&texts.map(bytes))
 }
 
-/// `join`, which takes the reference to the first text, and changes the text itself if that was the only one
+/// [`join_all`] of two texts, which takes the reference to the first one, and changes the text itself if that was the only one
 /// and it has the room. A text that grows gets more room than it needs, so that a loop that adds to it takes
 /// a time that fits what it adds. The shape has the room in bytes, or 0 for a text that never grew.
 #[must_use]
 pub fn append_owned(text: u64, more: u64) -> u64 {
     if !objects::is_only(text) || text == more {
-        let joined = join(text, more);
+        let joined = join_all([text, more]);
         objects::release(text);
         return joined;
     }
@@ -166,12 +166,6 @@ fn text_shape(room: u32) -> u64 {
         fields: room,
     };
     shape.word()
-}
-
-/// Three texts after each other, as new text.
-#[must_use]
-pub fn join_three(first: u64, second: u64, third: u64) -> u64 {
-    from_parts(&[bytes(first), bytes(second), bytes(third)])
 }
 
 /// Where `part` first appears in `text`, in a time that fits both lengths. An empty part appears at the
