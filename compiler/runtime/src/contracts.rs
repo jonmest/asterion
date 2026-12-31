@@ -169,10 +169,12 @@ enum Tree {
 
 /// The trees with which a function is called. Without a map, it does not matter which.
 fn trees_of(function: F) -> &'static [Tree] {
-    match function {
-        F::MapLeaf | F::MapNextLeaf => &[Tree::Ordered],
-        F::MapValue | F::MapPutOwned | F::MapWithoutOwned => &[Tree::Ordered, Tree::Hashed],
-        _ => &[Tree::Hashed],
+    if matches!(function, F::MapLeaf | F::MapNextLeaf) {
+        &[Tree::Ordered]
+    } else if matches!(function, F::MapValue | F::MapPutOwned | F::MapWithoutOwned) {
+        &[Tree::Ordered, Tree::Hashed]
+    } else {
+        &[Tree::Hashed]
     }
 }
 
