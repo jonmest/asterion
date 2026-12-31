@@ -137,14 +137,13 @@ examples/exchange/
   README.md
   FEEDBACK.md                what building this taught about the language
   exchange_api/src/lib.ast   validated types, Change, Exchange effect, api()
-  clearing_api/src/lib.ast   Clearing effect, ClearingProblem, api()
+  clearing_api/src/clearing.ast   Clearing effect, ClearingProblem, api
   exchange/src/
     book.ast                 pure order book: price-time priority, partial fills, fill-or-kill
     ledger.ast               pure clearing ledger: holds, settlement, release, invariants, JSON
     ledger_file.ast          atomic ledger file load and save
     clearing_room.ast        in-memory Clearing handler, with optional simulated settle failures
     clearing_files.ast       file-backed Clearing handler
-    clearing_client.ast      Clearing handler that calls the service over HTTP
     engine_plan.ast          pure plan for submit and cancel
     engine.ast               engine actor, retries, publishing, versions, handoff to Clearing
     journal.ast              engine snapshot file, memory journal, recording journal for tests

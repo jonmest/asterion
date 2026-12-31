@@ -348,7 +348,7 @@ mod tests {
                     };
                     let ended = Cell::new(7, &cell.origin(), new);
                     cells::schedule(
-                        wake_waiter(cell.id, &ended, Ended::Value(3))
+                        wake_waiter(cell, &ended, Ended::Value(3))
                             .into_iter()
                             .collect(),
                     );

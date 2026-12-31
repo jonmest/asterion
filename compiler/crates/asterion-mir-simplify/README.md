@@ -6,7 +6,8 @@ from `asterion-mir-lower` and gives one back that does the same, before `asterio
 
 ## How it works
 
-`simplify` goes through the functions, first those that others call (`src/order.rs`). Several processors share them:
+First `turns.rs` takes the turns of handlers out of a program that has no tasks (decision 0125). Then `simplify` goes
+through the functions, first those that others call (`src/order.rs`). Several processors share them:
 a function begins when all that it calls is done, and functions that call each other in a circle are done one after
 the other, in one group. For each function, two steps go round until nothing changes, or until a limit (`src/rounds.rs`):
 
@@ -21,6 +22,7 @@ the other, in one group. For each function, two steps go round until nothing cha
 | `tidy.rs` | Takes labels and `Break`s away that are not needed, and moves code after a block into the only branch that goes on |
 | `place.rs` | Lets a local begin where it gets its value |
 | `thread.rs` | Moves a `match` into the branches that say which variant they give |
+| `made/later.rs` | Makes an object in the one branch that uses it, if nothing on the way there can tell |
 | `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals. A step that takes an array out of such an object takes it out of the local |
 | `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
 
@@ -33,8 +35,9 @@ Then two steps look at all functions at once (decision 0120):
 The functions that changed go through the small passes once more, so that nobody makes what was passed.
 
 At the end of both times, `emptied.rs` reads what a step still needs of a variable before the step takes an array out
-of it, and `early.rs` reads the fields of an object before something takes one of them over. `reached.rs` takes out the
-functions, static objects, and locals that nothing names any more. `uses.rs` and `fresh.rs` are what the passes
+of it, `early.rs` reads the fields of an object before something takes one of them over, and `made/once.rs` makes a closure
+or a handler before a loop if each round would make the same one. `reached.rs` takes out the functions, static objects,
+and locals that nothing names any more. `uses.rs` and `fresh.rs` are what the passes
 share.
 
 ## What callers rely on

@@ -133,7 +133,7 @@ pub(crate) fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
     candidates.collect()
 }
 
-/// The operations of an effect, and the functions that `deriving (Remote)` wrote for it (EXP-40, PRG-20).
+/// The operations of an effect (EXP-40).
 fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
     let mut found = Vec::new();
     let operations = match asked.item(effect).map(|item| &item.kind) {
@@ -144,24 +144,7 @@ fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
         let name = asked.text_of(*operation);
         found.extend(asked.candidate(effect, Some(&name), CandidateKind::Operation));
     }
-    // `deriving` also writes types, and implementations that have no name to write after the dot.
-    let written = asked.given_by(effect.file).into_iter();
-    let written = written
-        .filter(|item| matches!(item.kind, ItemKind::Function) && item.written_for == Some(effect));
-    let written: Vec<ItemId> = written.map(|item| item.id).collect();
-    for item in written {
-        let candidate = asked.candidate(item, None, CandidateKind::Function);
-        found.extend(candidate.map(|candidate| Candidate {
-            // What was written is named after its effect, as in `Board.exchange`.
-            label: last_part(&candidate.label).to_owned(),
-            ..candidate
-        }));
-    }
     found
-}
-
-fn last_part(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
 }
 
 /// The fields of a record that the file that asks can see.

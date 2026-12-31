@@ -12,6 +12,10 @@ pub const TOKEN_MARK: u64 = 0x7a6b_0000_0000_0000;
 /// `handle` or task. It tells a fiber from a token.
 pub const FIBER_MARK: u64 = 0x7a6c_0000_0000_0000;
 
+/// The first word of the list of a `handle` whose clauses wait there with what they have left to do
+/// (EFF-12), whose address is the stop signal of the `handle`. The lowest bit is as in a token.
+pub const RESTS_MARK: u64 = 0x7a6d_0000_0000_0000;
+
 /// The stop signal of a panic inside `catch_panic` (MOD-30), which leaves every function on the way
 /// without running deferred code or clauses (MODE-26). The value with it is the text of the
 /// message, or zero when a panic further out stops code that waits on a fiber: `catch_panic` passes

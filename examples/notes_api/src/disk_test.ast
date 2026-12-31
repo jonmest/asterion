@@ -31,12 +31,16 @@ test "a disk that is full for a moment fails the change that it meets, and nothi
     let changes: Publisher[Versioned[Change]] = scope.publisher()
     with routes.changes(changes)
 
-    routes.notes { assert(Notes.add(input("Tea", "")).is_ok()) }.expect("the first change")
+    let add = fn(title: String) routes.notes {
+      Notes.add(input(title, "")).expect("no call is on the way")
+    }
+
+    assert(add("Tea").expect("the first change").is_ok())
 
     is_full = true
 
     let refused = [
-      routes.notes { let _ = Notes.add(input("Cake", "")) },
+      add("Cake").map(fn(_) ()),
       routes.notes { let _ = Notes.change(1, input("Coffee", "")) },
       routes.notes { let _ = Notes.remove(1) },
       Store.create_many([Draft { title: "Bread", text: "" }]).map(fn(_) ()),
@@ -47,7 +51,7 @@ test "a disk that is full for a moment fails the change that it meets, and nothi
     }
 
     is_full = false
-    routes.notes { assert(Notes.add(input("Milk", "")).is_ok()) }.expect("the last change")
+    assert(add("Milk").expect("the last change").is_ok())
 
     // Nobody hears of a change that was not saved.
     assert(Changes.version() == 2)

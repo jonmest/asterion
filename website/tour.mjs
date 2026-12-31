@@ -43,7 +43,8 @@ export const chapters = [
     name: "remote",
     title: "Remote calls",
     parts: {
-      "api.ast": "Shared interface: api.ast",
+      "loans.ast": "Shared interface: loans.ast",
+      "loans_remote.ast": "Written by a command: loans_remote.ast",
       "server.ast": "Server: server.ast",
       "client.ast": "Client: client.ast",
       "main.ast": "",
@@ -51,13 +52,13 @@ export const chapters = [
     text: `
       <p>Remote calls use the same effects and handlers as local code. Both sides are checked against the same interface, so changing it causes a compile error wherever code no longer fits.</p>
       <ol>
-      <li>The interface declares the <code>Loans</code> effect, and <span data-find="deriving (Remote)"><code>deriving (Remote)</code></span> generates its HTTP and JSON code.</li>
+      <li>The interface declares the <code>Loans</code> effect, and <span data-find="let api: Api">where a service answers it</span>. The command <code>asterion api write</code> writes the code that carries its calls over HTTP with JSON into a file that you can read.</li>
       <li>The server <span data-find="Loans.lend(title) =>">handles the <code>Loans</code> effect</span>.</li>
-      <li>The client <span data-find="match Loans.lend">performs it as a local call</span>, <span data-find="with Loans.at"><code>Loans.at</code></span> sends it to the server over HTTP, and a server failure arrives as an <code>Err</code>.</li>
+      <li>The client <span data-find="match Loans.lend">performs it as a local call</span>, and <span data-find="with loans_remote.at"><code>loans_remote.at</code></span> sends it to the server over HTTP. The <code>?</code> passes on that a call did not get through, and what the server refuses arrives as an <code>Err</code>.</li>
       </ol>
       <p>On this page, both programs run in one process without a network.</p>`,
     tries: [
-      { label: "Change the return type to String", from: "-> i32 does", to: "-> String does", gives: "TYP-15" },
+      { label: "Change the return type to String", from: "Result[i32, String]", to: "Result[String, String]", gives: "TYP-15" },
       { label: "Make the server lend Emma as well", from: "title == \"Emma\"", to: "title.is_empty()", gives: "Emma is yours for 14 days" },
     ],
   },

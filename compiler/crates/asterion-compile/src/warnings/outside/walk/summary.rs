@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_span::ItemId;
 
-use crate::warnings::outside::found::{Carried, Doubted, Reach, Returned, Summary, Through};
+use crate::warnings::outside::found::{Carried, Doubted, Reach, Returned, Summary, Through, Way};
 use crate::warnings::outside::possible::{Condition, Facts, Known, NumberId, Numbers, Seen};
 use crate::warnings::outside::taint::{Doubt, Path, Root, Step, Taint};
 use crate::warnings::outside::walk::calls::Call;
@@ -120,6 +120,9 @@ impl Walk<'_, '_> {
         };
         for reach in &summary.reaches {
             self.reached(item, reach, call);
+        }
+        for given in &summary.given {
+            self.meet_operation(given.asked, Way::In, &call.taint(given.parameter));
         }
         let is_question = self.is_bool(call.id);
         let can_fail = self.code.checked.caught.get(&call.id).is_some();

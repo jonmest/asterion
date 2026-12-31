@@ -10,5 +10,5 @@ mod summary;
 mod walk;
 
 pub use find::{CodeOf, HandlerOf, Unreachable};
-pub use later::goes_on_after_resume;
+pub use later::{goes_on_after_resume, resumes_inside_handle};
 pub use shared::SharedArguments;

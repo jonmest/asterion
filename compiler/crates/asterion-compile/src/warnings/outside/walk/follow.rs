@@ -10,11 +10,10 @@ use asterion_resolve::{
 };
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::warnings::outside::found::{Found, Known as Program};
+use crate::warnings::outside::found::{Asked, Found, Known as Program};
 use crate::warnings::outside::possible::{
     Condition, Facts, Known, NumberId, Numbers, Operation, Seen, Values,
 };
-use crate::warnings::outside::table::Source;
 use crate::warnings::outside::taint::{Doubt, Origins, Root, Size, Step, Taint};
 
 /// The code of one function and what the checker found out about it.
@@ -23,6 +22,8 @@ pub(crate) struct Code<'code> {
     pub(crate) item: ItemId,
     pub(crate) body: &'code Body,
     pub(crate) checked: &'code Checked,
+    /// Whether it is code of the program itself.
+    pub(crate) is_own: bool,
 }
 
 /// Whether the walk is in the code of the function, or in a closure inside it.
@@ -78,6 +79,8 @@ pub(crate) struct Walk<'code, 'program> {
     pub(super) changes: Vec<Change>,
     waiting: Vec<Waiting>,
     phase: Phase,
+    /// The operation whose clause the walk is in.
+    pub(super) clause: Option<Asked>,
     pub(super) exits: Vec<Exit>,
     /// What is known where a `break` leaves each loop around the walk, the innermost last.
     pub(super) breaks: Vec<Facts>,
@@ -98,6 +101,7 @@ impl<'code, 'program> Walk<'code, 'program> {
             changes: Vec::new(),
             waiting: Vec::new(),
             phase: Phase::Body,
+            clause: None,
             exits: Vec::new(),
             breaks: Vec::new(),
             found: Found::default(),
@@ -456,9 +460,4 @@ impl<'code, 'program> Walk<'code, 'program> {
 /// The step to the element of a tuple at `position`.
 pub(super) fn element_step(position: usize) -> Step {
     Step::Element(u32::try_from(position).unwrap_or(u32::MAX))
-}
-
-/// A value of a request that a clause of a handler gets.
-pub(super) fn from_request(origins: &mut Origins) -> Taint {
-    origins.root(Root::Source(Source::Request))
 }

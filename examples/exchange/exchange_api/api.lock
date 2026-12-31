@@ -1,4 +1,4 @@
-# Written by `asterion api accept`. `asterion api check` compares the APIs with it.
+# Written by `asterion api write`. `asterion api check` compares the APIs with it.
 api lib.Exchange at "/api/exchange" version "2"
   read account(trader: lib.Trader) -> Versioned[lib.AccountView]
   read book(symbol: lib.Symbol) -> Versioned[lib.BookView]

@@ -209,7 +209,7 @@ fn examples_run_as_tests_and_their_mistakes_are_shown_in_the_comment() {
     let line =
         "\n11 | /// assert(cart.totl([all.cents(1)]) == all.cents(1))\n   |                 ^^^^\n";
     assert!(wrong.errors.contains(line), "{}", wrong.errors);
-    let built = commands::asterion(&["api", "describe"], &folder);
+    let built = commands::asterion(&["api", "check"], &folder);
     assert_eq!(
         built.code,
         Some(0),

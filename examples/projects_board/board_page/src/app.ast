@@ -1,13 +1,13 @@
 /// The page: a form to sign in, and the projects, which stay current while others change them.
 
 import std/encoding (Codec)
+import std/net/remote
 import std/web/page (
   Changes,
   Draft,
   PageRoute,
   Run,
   View,
-  ask,
   button,
   changes,
   div,
@@ -37,11 +37,18 @@ pub fn app() -> Array[PageRoute] { [route("/", board_page)] }
 
 /// The changes of the projects, as the service tells every page that listens.
 pub fn news() -> Changes[Change] {
-  changes(Board.listen) { Board.changes() }
+  changes {
+    with board_api.at(remote.here)
+    Board.changes()?
+  }
 }
 
 fn board_page() -> Unit does View {
-  let me = load(Board.exchange) { Board.me() }
+  let me = load {
+    with board_api.at(remote.here)
+    Board.me()?
+  }
+
   let again = fn() me.reload()
 
   h1 { text("Projects") }
@@ -51,7 +58,8 @@ fn board_page() -> Unit does View {
     Some(name) => {
       p { text("Signed in as ${name}") }
       button("Sign out") {
-        ask(Board.exchange) { Board.sign_out() }?
+        with board_api.at(remote.here)
+        Board.sign_out()?
         me.reload()
       }
       add_form()
@@ -65,19 +73,20 @@ type Account = { name: Name, password: Password } deriving (Codec)
 
 fn sign_in_form(on_signed_in: Run) -> Unit does View {
   let account: Draft[Account] = draft()
-  let provider = load(Board.exchange) { Board.provider() }
+  let provider = load {
+    with board_api.at(remote.here)
+    Board.provider()?
+  }
 
   let sign_in = fn() {
-    let signed = account.send(fn({ name, password }) {
-      ask(Board.exchange) { Board.sign_in(name, password)? }
-    })
+    with board_api.at(remote.here)
+    let signed = account.send(fn({ name, password }) Board.sign_in(name, password)??)
     if signed.is_some() { on_signed_in() }
   }
 
   let sign_up = fn() {
-    let signed = account.send(fn({ name, password }) {
-      ask(Board.exchange) { Board.sign_up(name, password)? }
-    })
+    with board_api.at(remote.here)
+    let signed = account.send(fn({ name, password }) Board.sign_up(name, password)??)
     if signed.is_some() { on_signed_in() }
   }
 
@@ -100,7 +109,8 @@ type NewProject = { title: Title } deriving (Codec)
 fn add_form() -> Unit does View {
   let project: Draft[NewProject] = draft()
   let add = fn() {
-    let added = project.send(fn(new) ask(Board.exchange) { Board.add(new.title) })
+    with board_api.at(remote.here)
+    let added = project.send(fn(new) Board.add(new.title)?)
     if added.is_some() { project.clear() }
   }
 
@@ -116,7 +126,10 @@ fn add_form() -> Unit does View {
 /// The projects. Nothing here asks for them again after a change: every page that is open, this one
 /// too, hears each change on the stream.
 fn projects_part(on_signed_out: Run) -> Unit does View {
-  let projects = live(Board.exchange, news(), after_change) { Board.projects() }
+  let projects = live(news(), after_change) {
+    with board_api.at(remote.here)
+    Board.projects()?
+  }
 
   if let Failed { problem: Denied(_), .. } = projects.get() {
     problem("You are signed out.")
@@ -133,12 +146,17 @@ fn project_row(project: Project) -> Unit does View {
   li {
     h2 { text(project.title) }
     p { text("${project.owner}, ${stage_name(project.stage)}") }
+
     div(class: "actions") {
       let (label, next) = next_stage(project.stage)
       button(label) {
-        let _ = ask(Board.exchange) { Board.move_to(project.id, next)? }?
+        with board_api.at(remote.here)
+        let _ = Board.move_to(project.id, next)??
       }
-      button("Delete", kind: Danger) { ask(Board.exchange) { Board.delete(project.id)? }? }
+      button("Delete", kind: Danger) {
+        with board_api.at(remote.here)
+        Board.delete(project.id)??
+      }
     }
   }
 }

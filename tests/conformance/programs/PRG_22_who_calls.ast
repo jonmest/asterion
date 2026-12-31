@@ -1,95 +1,100 @@
-// The service learns who calls through the effect `Caller`, which `calling.answer` handles around
-// each call. The API says nothing about HTTP, and the handler of the service decides who may call.
+// The function that answers the calls of an API has the request, so it looks at who calls, and refuses as every other
+// route does. The caller learns that nobody is signed in apart from a call that it may not make. [PRG-22].
 
-import std/encoding (Codec)
-import std/net/http (Request, Response)
-import std/net/remote (Api, CallProblem, Caller)
-import std/net/remote/calling (Answer)
-
-type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
+import std/net/http (Http, Refusal, Request, Response, Route)
+import std/net/remote (Api, CallProblem)
 
 effect Notes {
-  fn add(title: String) -> i32 does Fail[NoteProblem]
-  fn count() -> usize
+  fn mine() -> String does Fail[CallProblem]
+  fn count() -> i32 does Fail[CallProblem]
 }
 
-type NotesCall =
-  | Add { title: String }
-  | Count
-  deriving (Eq, Debug, Codec(tag: "type"))
+let api: Api = remote.api("/api/notes", version: "1", reads: ["mine", "count"])
 
-impl calling.Call for NotesCall {}
-
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
-
-fn serve(call: NotesCall) -> Answer does Notes {
-  match call {
-    Add { title } => calling.reply_failing(fn() Notes.add(title)?)
-    Count => calling.reply(Notes.count())
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.mine() => resume(service.call("mine").send())
+    Notes.count() => resume(service.call("count").send())
   }
 }
 
-fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
-  let mut total: usize = 0
-  handle body() {
-    Notes.add(title) => if title.is_empty() {
-      resume(Err(NoteProblem { reason: "a note needs a title" }))
-    } else {
-      total = total + 1
-      resume(Ok(total.to_i32()))
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "mine" => call.reply(Notes.mine())
+    "count" => call.reply(Notes.count())
+    _ => call.unknown()
+  }
+}
+
+/// The service. Everybody may count the notes, and only Ada has some.
+fn service(request: Request) -> Response does Fail[Refusal] {
+  handle answer(request) {
+    Notes.count() => resume(Ok(1))
+
+    Notes.mine() => match request.cookie("session") {
+      Some("ada") => resume(Ok("tea"))
+      Some("away") => Fail.raise(
+        http.refusal(503, "try again in a moment")
+          .with_header("retry-after", "2")
+          .with_cause("no connection to db.example.com"),
+      )
+      Some("wrong") => Fail.raise(http.refusal(422, "no"))
+      Some(name) => Fail.raise(http.refusal(403, "${name} has no notes"))
+      None => Fail.raise(http.refusal(401, "nobody is signed in"))
     }
-    Notes.count() => resume(total)
   }
 }
 
-/// The real handler of the service for one call: only a caller with the right header may add.
-fn guarded[T, E](body: fn() -> T does (Notes, E)) -> T does Notes, Caller, E {
-  handle body() {
-    Notes.add(title) => {
-      if Caller.request().header("Authorization") != Some("Bearer friend") {
-        Caller.deny("sign in to add notes")
+/// The answer to `Notes.mine()` of a browser with `cookies`, and what the caller learns from it.
+fn asked(cookies: String) -> (Response, Result[String, CallProblem]) {
+  let mut told = http.empty()
+  let result = {
+    with http.answered(fn(request) {
+      let request = if cookies == "" {
+        request
+      } else {
+        request.with_header("cookie", cookies)
       }
-      resume(Notes.add(title))
-    }
-    Notes.count() => resume(Notes.count())
+      told = http.answer([Route.all(service)], request)?
+      told
+    })
+
+    with at("")
+    Notes.mine()
   }
+
+  (told, result)
 }
 
-fn route(request: Request) -> Response does Notes {
-  let answered = calling.answer(api(), request, fn(call) guarded { serve(call) })
-  match answered {
-    Some(response) => response
-    None => http.text("not found", status: 404)
-  }
+test "the caller learns that nobody is signed in" {
+  let (response, result) = asked("")
+  assert(response.status == 401 && result == Err(SignedOut))
+  assert("${CallProblem.SignedOut}" == "You are not signed in.")
 }
 
-fn add(token: String) -> Result[Result[i32, NoteProblem], CallProblem] does Notes {
-  let request = calling.request(api(), "", Add { title: "tea" })
-  let signed = if token.is_empty() {
-    request
-  } else {
-    request.with_header("authorization", token)
-  }
-
-  let response = route(signed)
-  match calling.read(api(), Ok(response)) {
-    Ok(answer) => calling.outcome(answer)
-    Err(problem) => Err(problem)
-  }
-}
-
-test "the handler of the service reads a header of the request through Caller" {
-  let result = in_memory {
-    let refused = add("")
-    let allowed = add("Bearer friend")
-    (refused, allowed, Notes.count())
-  }
-  assert(result == (Err(Denied("sign in to add notes")), Ok(Ok(1)), 1))
-}
-
-test "a denied call is answered 403 with the reason, and its operation does not run" {
-  let response = in_memory { route(calling.request(api(), "", Add { title: "tea" })) }
-  assert(response.status == 403)
-  assert(String.from_bytes(response.body) == Some("{\"problem\":\"sign in to add notes\"}"))
+test "a caller that may not make the call learns the reason" {
+  let (response, result) = asked("session=bob")
+  assert(response.status == 403 && result == Err(Denied("bob has no notes")))
   assert("${CallProblem.Denied("sign in")}" == "sign in")
+  assert(asked("theme=dark; session=ada").1 == Ok("tea"))
+}
+
+test "an operation that needs nobody is done for everybody" {
+  with http.answered(fn(request) http.answer([Route.all(service)], request)?)
+  with at("")
+  assert(Notes.count()? == 1)
+}
+
+test "a service that cannot answer now says so, and why only to its own log" {
+  let (away, result) = asked("session=away")
+  assert(away.status == 503 && away.header("retry-after") == Some("2"))
+  assert(!away.read_text()?.contains("example.com"))
+  assert(away.cause == Some("no connection to db.example.com"))
+  assert(result == Err(Refused { status: 503, message: "try again in a moment" }))
+}
+
+test "a refusal does not look like what the operation says" {
+  assert(asked("session=wrong").1 == Err(Refused { status: 422, message: "no" }))
 }

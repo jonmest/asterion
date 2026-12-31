@@ -1,8 +1,7 @@
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/net/http
+import std/net/http (Route)
 import std/net/http/static
-import std/net/remote
 import std/observe/log
 import std/system/env (Env)
 
@@ -12,11 +11,11 @@ import guests_api (Guests)
 fn guests_in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   let mut names: Array[String] = []
   handle body() {
-    Guests.all() => resume(names)
+    Guests.all() => resume(Ok(names))
     Guests.sign(text) => {
       let checked = guests_api.checked(text)
       if let Ok(name) = checked { names = names.push(name) }
-      resume(checked.map(fn(_) ()))
+      resume(Ok(checked.map(fn(_) ())))
     }
   }
 }
@@ -26,16 +25,13 @@ fn main() {
   let folder = Env.variable("GUESTS_FILES")?
   with guests_in_memory
   http.serve(Env.variable("GUESTS_ADDRESS")?, [
-    remote.route(guests_api.api(), Guests.serve),
+    Route.at("/api/guests/*call", guests_api.answer),
     static.files("/", folder),
   ])?
 }
 
 test "a name that was signed is in the book" {
-  let names = guests_in_memory {
-    let _ = Guests.sign(" Ada ")
-    let _ = Guests.sign("")
-    Guests.all()
-  }
-  assert(names == ["Ada"])
+  with guests_in_memory
+  assert(Guests.sign(" Ada ")?.is_ok() && Guests.sign("")?.is_err())
+  assert(Guests.all()? == ["Ada"])
 }

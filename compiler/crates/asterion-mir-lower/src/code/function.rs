@@ -379,8 +379,22 @@ impl<'context, 'core> Lowering<'context, 'core> {
         if let Some(problem) = self.problem.take() {
             return Err(problem);
         }
-        self.place_prologue();
         self.note_function(id, &parameters)?;
+        let (context, function) = self.finished(name, parameters)?;
+        context.define(id, function)
+    }
+
+    /// The function, once its code is lowered, for whoever adds it to the program.
+    pub(crate) fn finished(
+        mut self,
+        name: String,
+        parameters: Vec<LocalId>,
+    ) -> Lowered<(&'context mut Context<'core>, Function)> {
+        self.check_panic();
+        if let Some(problem) = self.problem.take() {
+            return Err(problem);
+        }
+        self.place_prologue();
         let statements = self.blocks.pop().unwrap_or_default();
         let function = Function {
             name,
@@ -390,7 +404,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             locals: self.locals,
             body: Block(statements),
         };
-        self.context.define(id, function)
+        Ok((self.context, function))
     }
 }
 
