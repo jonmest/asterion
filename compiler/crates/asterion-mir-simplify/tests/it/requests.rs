@@ -42,6 +42,14 @@ fn main(deferred: Vec<Statement>) -> Function {
     passes::function("main", 1, locals, body)
 }
 
+/// Deferred code that leaves a trace.
+fn noted() -> Vec<Statement> {
+    vec![
+        passes::define(6, Value::Number(5)),
+        Statement::SetGlobal(GlobalId(0), passes::l(6)),
+    ]
+}
+
 fn text_of(program: &Program) -> String {
     passes::main_of(program)
 }
@@ -52,16 +60,14 @@ fn a_function_that_can_panic_comes_to_a_call_with_a_check() {
     let program = passes::simplified(vec![main(vec![]), small()]);
     let text = text_of(&program);
     assert!(!text.contains("call f"), "{text}");
+    // Without deferred code around the call, the panic leaves by itself, and the counts add what it needs.
+    assert!(!text.contains("if stopped"), "{text}");
 }
 
 // [PRG-100], [MODE-26]
 #[test]
 fn its_panic_runs_the_deferred_code_around_the_call() {
-    let deferred = vec![
-        passes::define(6, Value::Number(5)),
-        Statement::SetGlobal(GlobalId(0), passes::l(6)),
-    ];
-    let program = passes::simplified(vec![main(deferred), small()]);
+    let program = passes::simplified(vec![main(noted()), small()]);
     let text = text_of(&program);
     assert!(!text.contains("call f"), "{text}");
     let after = text.split("ast_panic(").nth(1);
@@ -101,7 +107,7 @@ fn a_check_that_comes_a_little_later_is_the_check_of_the_call() {
         Statement::Return(passes::l(2)),
     ];
     let waits = passes::function("small", 1, "n made* called freed value signal", body);
-    let program = passes::simplified(vec![main(vec![]), waits]);
+    let program = passes::simplified(vec![main(noted()), waits]);
     let text = text_of(&program);
     // The call in `main` itself has none here, and that of the other function has the one that it had.
     assert_eq!(text.matches("ast_http_call_handler").count(), 2, "{text}");

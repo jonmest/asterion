@@ -251,6 +251,7 @@ impl Caller<'_, '_> {
                     names,
                 };
                 let after = left.next_if(|next| matches!(next, Statement::Stopped { .. }));
+                let after = after.filter(|after| !only_passes_on(after));
                 let after = after.and_then(|after| self.after(after));
                 self.put(call, after, &mut output);
                 continue;
@@ -507,6 +508,24 @@ impl Stop {
             then: Block(self.with(value, signal).into()),
         })
     }
+}
+
+/// Whether a check only passes the stop on to the caller of this function. Then what stops in the code of the call can do
+/// that itself, and needs no way to the check.
+fn only_passes_on(check: &Statement) -> bool {
+    let Statement::Stopped {
+        value,
+        signal,
+        then: Block(then),
+    } = check
+    else {
+        return false;
+    };
+    let passed = Statement::Unwind {
+        value: *value,
+        signal: *signal,
+    };
+    then.as_slice() == [passed]
 }
 
 /// Whether the last statements are a panic that leads somewhere.
