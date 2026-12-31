@@ -11,8 +11,8 @@ use asterion_abi::Kind;
 use crate::blocks;
 use crate::calculations;
 use crate::tree::{
-    Block, Class, Convention, Function, Holds, Local, LocalId, Program, Statement, Static,
-    StaticField,
+    Block, Class, Convention, EffectId, Function, Holds, Local, LocalId, MemberId, Program,
+    Statement, Static, StaticField,
 };
 use crate::values::Taken;
 use crate::values::{TypeBit, Value};
@@ -21,6 +21,22 @@ impl Display for Program {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         for (position, value) in self.statics.iter().enumerate() {
             writeln!(formatter, "s{position} = {}", Printed(value))?;
+        }
+        for (position, effect) in self.effects.iter().enumerate() {
+            writeln!(formatter, "e{position} = {}", effect.key)?;
+        }
+        for (position, member) in self.members.iter().enumerate() {
+            let handlers = member
+                .handlers
+                .iter()
+                .map(|EffectId(effect)| format!("e{effect}"));
+            let handlers: Vec<String> = handlers.collect();
+            writeln!(
+                formatter,
+                "m{position} = {}({})",
+                member.name,
+                handlers.join(", ")
+            )?;
         }
         if let Some(start) = self.start {
             writeln!(formatter, "start: f{}", start.0)?;
@@ -46,8 +62,9 @@ impl Display for Program {
 impl Display for Function {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         let called = match self.convention {
-            Convention::Code => "",
-            Convention::Entry => " entry",
+            Convention::Code => String::new(),
+            Convention::Member(MemberId(member)) => format!(" for m{member}"),
+            Convention::Entry => " entry".to_owned(),
         };
         writeln!(
             formatter,
@@ -296,6 +313,11 @@ fn described(position: usize, local: &Local) -> String {
         Class::Object if local.holds == Holds::Cell => "cell".to_owned(),
         Class::Object => "object".to_owned(),
         Class::Unknown { types, bit } => format!("object if {} bit {bit}", self::local(types)),
+    };
+    let class = match local.holds {
+        Holds::Value | Holds::Cell => class,
+        Holds::Handler(EffectId(effect)) => format!("{class}, handler of e{effect}"),
+        Holds::Member(MemberId(member)) => format!("{class}, member m{member}"),
     };
     format!("l{position} {} ({class})", local.name)
 }

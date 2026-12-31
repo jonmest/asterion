@@ -87,6 +87,24 @@ pub fn is_lookup(value: &Value) -> bool {
     )
 }
 
+/// The key with which a value looks up the handler of one effect, if it does.
+#[must_use]
+pub fn looked_up_key(value: &Value) -> Option<LocalId> {
+    if let Value::Runtime(RuntimeFunction::Handler, arguments) = value
+        && let [_, key] = arguments.as_slice()
+    {
+        Some(*key)
+    } else {
+        None
+    }
+}
+
+/// Whether a value runs the code of a `handle` on its fiber, which ends before the `handle` does.
+#[must_use]
+pub fn runs_handled(value: &Value) -> bool {
+    matches!(value, Value::Runtime(RuntimeFunction::FiberStart, _))
+}
+
 /// Whether a value can be left out if nobody reads it: computing it changes nothing, cannot fail, and ends.
 #[must_use]
 pub fn is_pure(value: &Value) -> bool {

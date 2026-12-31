@@ -1,24 +1,27 @@
 //! The functions of implementations as closures in the objects of evidence, and calls of them.
 
 use asterion_core::{Evidence, Function as CoreFunction, TraitFunction, Ty, Used};
-use asterion_mir::Taken;
+use asterion_mir::{Convention, Holds, Taken};
 use asterion_span::ItemId;
 
 use crate::code::function::{Lowering, Valued};
 use crate::context::{Adapter, Context};
-use crate::effects;
+use crate::effects::{self, OwnHandler};
 use crate::evidence::builder::{Builder, Code};
 use crate::evidence::chosen;
 use crate::evidence::objects::{self, Entry, Given};
 use crate::evidence::parameters;
 use crate::problem::{Feature, Lowered, Problem};
+use crate::statics;
 use crate::types::{self, TypeScope};
-use asterion_mir::{Class, FunctionId, LocalId, Statement};
+use asterion_mir::{Class, FunctionId, LocalId, Statement, StaticId};
 use asterion_mir::{TypeBit, Value};
 
 /// What the closure of a function of an implementation gets, besides itself and the object.
 struct Forwarded {
     handlers: LocalId,
+    /// The handlers that it gets as parameters of their own, for the effects of the function of the trait.
+    own: Vec<OwnHandler>,
     /// The word with the bits of all type parameters of the function of the trait.
     types: Option<LocalId>,
     /// The text of each type parameter of the function of the trait that it gets.
@@ -87,17 +90,22 @@ impl Context<'_> {
         };
         let result = forward(&mut code, &given, &member.used, &forwarded)?;
         code.add(Statement::Return(result));
-        let mut parameters = vec![itself, forwarded.handlers, object];
+        let mut parameters = vec![itself, forwarded.handlers];
+        parameters.extend(forwarded.own.iter().map(|own| own.local));
+        parameters.push(object);
         parameters.extend(forwarded.types);
         parameters.extend(forwarded.texts.iter().map(|text| text.local));
         parameters.extend(forwarded.evidence.iter().copied());
         parameters.extend(forwarded.parameters.iter().copied());
         let name = format!("{}.{}", implementation.name, member.name);
-        code.define(id, name, parameters)
+        let member_of = code.context().handled_member(member.wanted)?;
+        let convention = member_of.map_or(Convention::Code, Convention::Member);
+        code.define_as(convention, id, name, parameters)
     }
 
     /// The code of a function of a trait as a value: it captures the object of the evidence and
-    /// the rest of the `hidden` values that a call passes, and calls the closure in the object.
+    /// the rest of the `hidden` values that a call passes, then the keys of handlers, and calls the closure in the
+    /// object.
     pub(crate) fn member_adapter(&mut self, wanted: ItemId, hidden: usize) -> Lowered<FunctionId> {
         let key = Adapter {
             target: wanted,
@@ -117,13 +125,21 @@ impl Context<'_> {
             parameters.push(code.add_local("parameter", Class::Number)?);
         }
         let mut arguments = vec![handlers];
+        arguments.extend(looked_up(
+            &mut code,
+            wanted,
+            [itself, handlers],
+            hidden + 1,
+        )?);
+        let evidence = arguments.len();
         for field in 1..=hidden {
             arguments.push(code.let_local("captured", Class::Number, field_of(itself, field)?)?);
         }
         let object = *arguments
-            .get(1)
+            .get(evidence)
             .ok_or(Problem::Broken("a function of a trait without evidence"))?;
         let member = code.let_local("member", Class::Number, field_of(object, position)?)?;
+        mark_member(&mut code, member, wanted)?;
         arguments.extend(parameters.iter().copied());
         let value = Value::CallClosure(member, arguments);
         let result = code.let_local("result", Class::Number, value)?;
@@ -144,6 +160,10 @@ fn forwarded_parameters(
     count: usize,
 ) -> Lowered<Forwarded> {
     let handlers = code.add_local("handlers", Class::Number)?;
+    let mut own = Vec::new();
+    for effect in code.context().direct.of(wanted.id).to_vec() {
+        own.push(effects::borrowed(code, &effect)?);
+    }
     let mut types = None;
     if wanted.type_parameters.len() > 1 {
         types = Some(code.add_local("types", Class::Number)?);
@@ -163,6 +183,7 @@ fn forwarded_parameters(
     }
     Ok(Forwarded {
         handlers,
+        own,
         types,
         texts,
         evidence,
@@ -189,6 +210,7 @@ fn forward(
     arguments.extend(forwarded.evidence.iter().copied());
     if !types::effects_of(&function.body.effects)?.is_empty() {
         arguments.push(forwarded.handlers);
+        arguments.extend(forwarded_handlers(code, used.function, forwarded)?);
     }
     arguments.extend(forwarded.parameters.iter().copied());
     let called = code.context().function(used.function)?;
@@ -201,6 +223,71 @@ fn forward(
         pass_on_stop(code)?;
     }
     Ok(result)
+}
+
+/// The handlers that a function of an implementation gets as arguments of their own. The function of the trait has one
+/// version of each of these effects, and so has the implementation (`direct.rs`).
+fn forwarded_handlers(
+    code: &mut Code<'_, '_>,
+    called: ItemId,
+    forwarded: &Forwarded,
+) -> Lowered<Vec<LocalId>> {
+    let effects = code.context().direct.of(called).iter();
+    let handlers = effects.map(|effect| {
+        let mut given = forwarded.own.iter();
+        let found = given.find(|own| effects::id_of(&own.effect) == effects::id_of(effect));
+        found.map(|own| own.local).ok_or(Problem::Broken(
+            "a function of an implementation needs a handler that its trait does not pass",
+        ))
+    });
+    handlers.collect()
+}
+
+/// In the code of a function as a value: looks up the handlers that the function `called` gets. The keys that depend on
+/// type parameters are what the closure captured from the field `first` on.
+pub(crate) fn looked_up(
+    code: &mut Code<'_, '_>,
+    called: ItemId,
+    [itself, handlers]: [LocalId; 2],
+    first: usize,
+) -> Lowered<Vec<LocalId>> {
+    let mut found = Vec::new();
+    let mut field = first;
+    for effect in code.context().direct.of(called).to_vec() {
+        let key = if statics::has_parameter(&effect) {
+            let key = code.let_local("key", Class::Number, field_of(itself, field)?)?;
+            field += 1;
+            key
+        } else {
+            let key = code.context().effect_key(&effect)?;
+            code.let_local("key", Class::Number, Value::Static(key))?
+        };
+        found.push(effects::look_up(code, &effect, handlers, key)?);
+    }
+    Ok(found)
+}
+
+/// A local with the static closure for a function of an implementation, which implements `wanted`.
+pub(crate) fn closure_of<'core>(
+    builder: &mut impl Builder<'core>,
+    closure: StaticId,
+    wanted: ItemId,
+) -> Lowered<LocalId> {
+    let member = builder.let_local("member", Class::Object, Value::Static(closure))?;
+    mark_member(builder, member, wanted)?;
+    Ok(member)
+}
+
+/// Notes that a local has the closure for a function of a trait, if that gets handlers.
+pub(crate) fn mark_member<'core>(
+    builder: &mut impl Builder<'core>,
+    local: LocalId,
+    wanted: ItemId,
+) -> Lowered<()> {
+    if let Some(member) = builder.context().handled_member(wanted)? {
+        builder.mark(local, Holds::Member(member));
+    }
+    Ok(())
 }
 
 /// The text of a type argument that comes from the implementation, at `position` among the type
@@ -233,7 +320,10 @@ fn forward_to_member(
     let object = objects::make(code, given, first)?;
     let (_, position) = code.context().member(used.function)?;
     let member = code.let_local("member", Class::Number, field_of(object, position)?)?;
-    let mut arguments = vec![forwarded.handlers, object];
+    mark_member(code, member, used.function)?;
+    let mut arguments = vec![forwarded.handlers];
+    arguments.extend(forwarded_handlers(code, used.function, forwarded)?);
+    arguments.push(object);
     arguments.extend(forwarded.types);
     arguments.extend(forwarded.texts.iter().map(|text| text.local));
     arguments.extend(forwarded.evidence.iter().copied());
@@ -351,8 +441,9 @@ impl Lowering<'_, '_> {
 
     /// A function of a trait as a value: a closure that captures the evidence.
     pub(crate) fn member_value(&mut self, used: &Used, ty: Ty) -> Lowered<Valued> {
-        let captured = self.member_hidden(used)?;
+        let mut captured = self.member_hidden(used)?;
         let adapter = self.context.member_adapter(used.function, captured.len())?;
+        captured.extend(self.captured_keys(used)?);
         self.assign("function", ty, Value::Closure(adapter, captured))
     }
 }
