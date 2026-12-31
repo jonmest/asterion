@@ -3576,7 +3576,7 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 
 ### More
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Numeral`, `Arguments`, `Arbitrary`, `ToHtml`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Numeral`, `Arguments`, `Arbitrary`, `ToHtml`.
 
 ```ml
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`

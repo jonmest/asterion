@@ -3,11 +3,12 @@
 use asterion_abi::{ELEMENTS, FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
 use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::condcodes::IntCC;
+use cranelift_codegen::ir::immediates::{Ieee32, Ieee64};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
 use crate::facts::Truth;
-use crate::function::{self, Given, LastCall, RESULTS, Translator, signature};
+use crate::function::{self, Given, Kind, LastCall, RESULTS, Translator, signature};
 use crate::numbers::Operands;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
@@ -16,10 +17,10 @@ impl Translator<'_, '_> {
     /// The value for a `Let` of `local`.
     pub(crate) fn value(&mut self, local: LocalId, value: &MirValue) -> Made<Value> {
         match value {
-            MirValue::Copy(from) => self.get(*from),
-            MirValue::Number(bits) => Ok(self.builder.ins().iconst(I64, bits.cast_signed())),
+            MirValue::Copy(from) => self.held(*from),
+            MirValue::Number(bits) => Ok(self.number(local, *bits)),
             MirValue::Static(id) => Ok(self.address(Symbol::Static(*id))),
-            MirValue::Global(global) => self.global(global.0),
+            MirValue::Global(global) => self.global(local, global.0),
             MirValue::Arithmetic {
                 operator,
                 number,
@@ -56,16 +57,28 @@ impl Translator<'_, '_> {
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
             MirValue::Closure(function, captured) => self.new_closure(*function, captured),
             MirValue::Array(elements) => self.new_array(local, elements),
-            MirValue::Field(object, field) => self.field(*object, *field),
+            MirValue::Field(object, field) => self.field(local, *object, *field),
             MirValue::Tag(object) => {
                 let shape = self.load(*object, SHAPE)?;
                 let tag = self.builder.ins().ushr_imm(shape, 16);
                 Ok(self.builder.ins().band_imm(tag, 0xffff))
             }
             MirValue::Length(object) => self.load(*object, LENGTH),
-            MirValue::Element(array, position) => self.element(*array, *position),
+            MirValue::Element(array, position) => self.element(local, *array, *position),
             MirValue::Types(bits) => self.types(bits),
             MirValue::Token(class) => self.token(*class),
+        }
+    }
+
+    /// A number that the code says, by its bits, in the form of the local that gets it.
+    fn number(&mut self, local: LocalId, bits: u64) -> Value {
+        match self.kind(local) {
+            Kind::Word => self.builder.ins().iconst(I64, bits.cast_signed()),
+            Kind::F32 => {
+                let bits = u32::try_from(bits & u64::from(u32::MAX)).unwrap_or_default();
+                self.builder.ins().f32const(Ieee32::with_bits(bits))
+            }
+            Kind::F64 => self.builder.ins().f64const(Ieee64::with_bits(bits)),
         }
     }
 
@@ -171,12 +184,21 @@ impl Translator<'_, '_> {
             .load(I64, function::trusted(), object, offset))
     }
 
-    fn field(&mut self, object: LocalId, field: u32) -> Made<Value> {
-        let offset = field_offset(field)?;
-        self.load(object, offset)
+    /// The value at a place in memory, in the form that the local has which gets it. An `f32` is in the lower half of its
+    /// word.
+    fn load_for(&mut self, local: LocalId, place: Value, offset: i32) -> Value {
+        let ty = function::type_of(self.kind(local));
+        let flags = function::trusted();
+        self.builder.ins().load(ty, flags, place, offset)
     }
 
-    fn element(&mut self, array: LocalId, position: LocalId) -> Made<Value> {
+    fn field(&mut self, local: LocalId, object: LocalId, field: u32) -> Made<Value> {
+        let offset = field_offset(field)?;
+        let object = self.get(object)?;
+        Ok(self.load_for(local, object, offset))
+    }
+
+    fn element(&mut self, local: LocalId, array: LocalId, position: LocalId) -> Made<Value> {
         let array = self.get(array)?;
         let position = self.get(position)?;
         let offset = self.builder.ins().ishl_imm(position, 3);
@@ -184,21 +206,23 @@ impl Translator<'_, '_> {
         let once = function::trusted().with_readonly().with_can_move();
         let first = self.builder.ins().load(I64, once, array, ELEMENTS);
         let place = self.builder.ins().iadd(first, offset);
-        Ok(self.builder.ins().load(I64, function::trusted(), place, 0))
+        Ok(self.load_for(local, place, 0))
     }
 
-    fn global(&mut self, global: u32) -> Made<Value> {
+    fn global(&mut self, local: LocalId, global: u32) -> Made<Value> {
         let base = self.address(Symbol::Globals);
         let offset = i32::try_from(global).map_err(|_| Problem::TooLarge)?;
-        Ok(self
-            .builder
-            .ins()
-            .load(I64, function::trusted(), base, offset * 8))
+        Ok(self.load_for(local, base, offset * 8))
     }
 
     /// The values of locals.
     pub(crate) fn all(&mut self, locals: &[LocalId]) -> Made<Vec<Value>> {
         locals.iter().map(|local| self.get(*local)).collect()
+    }
+
+    /// The values of locals in the form in which they go into memory.
+    pub(crate) fn all_stored(&mut self, locals: &[LocalId]) -> Made<Vec<Value>> {
+        locals.iter().map(|local| self.get_stored(*local)).collect()
     }
 
     fn call(
@@ -321,11 +345,18 @@ impl Translator<'_, '_> {
         left: LocalId,
         right: LocalId,
     ) -> Made<Value> {
-        let (left, right) = (self.get(left)?, self.get(right)?);
         match compared {
-            Compared::Number(number) => Ok(self.compare_numbers(operator, number, left, right)),
-            Compared::Word => Ok(self.compare_words(operator, left, right)),
-            Compared::Text => self.compare_text(operator, left, right),
+            Compared::Number(number) => {
+                self.compare_numbers(operator, number, Operands::of(left, right))
+            }
+            Compared::Word => {
+                let (left, right) = (self.get(left)?, self.get(right)?);
+                Ok(self.compare_words(operator, left, right))
+            }
+            Compared::Text => {
+                let (left, right) = (self.get(left)?, self.get(right)?);
+                self.compare_text(operator, left, right)
+            }
         }
     }
 }

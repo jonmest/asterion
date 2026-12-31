@@ -11,6 +11,7 @@ mod layout;
 mod lines;
 mod machine;
 mod places;
+mod processor;
 mod signals;
 mod table;
 mod variants;
@@ -24,6 +25,7 @@ pub use layout::{
 pub use lines::{Line, Lines, Place, write_lines};
 pub use machine::Machine;
 pub use places::PlaceStep;
+pub use processor::X64_NEEDS;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, RESTS_MARK, TOKEN_MARK};
 pub use table::{FINGERPRINT, First, Returns, Runs, RuntimeFunction, StartMark};
 pub use variants::{is_variant, variant};

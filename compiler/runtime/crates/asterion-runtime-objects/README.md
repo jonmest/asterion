@@ -8,12 +8,14 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
 - **`memory.rs`** turns the addresses that compiled code hands over into pointers, and is the only
   place that does: reading and writing words, the count and other words as atomic numbers, the
   bytes of text, and the word with which an object keeps a value of Rust behind an `Arc`.
-- **`objects.rs`** makes objects in the layout of `asterion-abi` (`layout.rs`: the count, the
+- **`objects/base.rs`** makes objects in the layout of `asterion-abi` (`layout.rs`: the count, the
   shape, the mask or length, then the fields; an array has the address of its first element before
   them), and counts their references. A count above zero
   belongs to one task and changes with plain writes; a count of `-n` means `n` references of
   objects that tasks share, which change atomically; `STATIC` (0) is never freed. Freeing an
   object lets go of the objects in its fields.
+- **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
+  `Own::of` is the one place that says whether an array may change (decision 0121).
 - **`entries.rs`** makes the entry of each runtime function, through which the program calls it:
   it notes the call for the thread, so that a signal handler finds the calls of the program from
   anywhere in the runtime library (PRG-55, PRG-56).

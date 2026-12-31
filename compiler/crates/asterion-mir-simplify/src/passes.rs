@@ -1,6 +1,7 @@
 //! The small passes, each of which gives the others something to do.
 
 pub(crate) mod early;
+pub(crate) mod emptied;
 mod groups;
 mod known;
 mod later;

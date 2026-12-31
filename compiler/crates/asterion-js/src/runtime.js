@@ -1865,6 +1865,8 @@ const $ = (() => {
   // while that outer array keeps the mark: each is noted with a value that stands for the outer
   // array (EXP-07). A note with the outer array itself would keep every old outer array alive
   // through the arrays that came from it. `array_release` takes a note away.
+  // An array with fewer than NOTED elements gets no note: a copy of it costs less than looking for one.
+  const NOTED = 8;
   const tokens = new WeakMap();
   const held = new WeakMap();
   const isHeld = (array, outer) => {
@@ -1952,17 +1954,20 @@ const $ = (() => {
       );
     },
     array_push_held: (outer, array, element) => {
+      if (array.length < NOTED) return [...array, element];
       if (!isHeld(array, outer)) return holding([...array, element], outer);
       array.push(element);
       return array;
     },
     array_with_held: (outer, array, position, value, place) => {
       const at = checkedPosition(array, position, place);
+      if (array.length < NOTED) return array.with(at, value);
       if (!isHeld(array, outer)) return holding(array.with(at, value), outer);
       array[at] = value;
       return array;
     },
     array_concat_held: (outer, array, others) => {
+      if (array.length < NOTED) return array.concat(others);
       if (!isHeld(array, outer)) return holding(array.concat(others), outer);
       for (const element of others) array.push(element);
       return array;
