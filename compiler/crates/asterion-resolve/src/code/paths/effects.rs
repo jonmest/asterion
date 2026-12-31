@@ -78,7 +78,8 @@ impl BodyLowering<'_> {
             location: place,
             replacement: written.clone(),
         });
-        let message = format!("`{name}` is a function{of_module} and no operation of `{owner}`");
+        let message =
+            format!("`{name}` is not an operation of `{owner}`, but a function{of_module}");
         let report = Report::new(SpecRule::EXP_40, place, message);
         self.base.diagnostics.error(report.hint(Hint {
             message: format!("write {import}`{written}(...)`"),

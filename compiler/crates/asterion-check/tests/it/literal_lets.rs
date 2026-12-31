@@ -60,7 +60,8 @@ fn a_number_that_does_not_fit_is_one_message_that_names_the_type() {
     assert_eq!(
         problems,
         [
-            "main:1 error[TYP-16] `big`: a top-level `let` needs a type, because `5000000000` does not fit `i32`: write `let big: i64 = ...`"
+            "main:1 error[TYP-16] `big`: a top-level `let` needs a type, because `5000000000` is \
+             too large for `i32`, which ends at 2147483647: write `let big: i64 = ...`"
         ]
     );
 }

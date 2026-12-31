@@ -119,13 +119,11 @@ impl Checker<'_, '_> {
                 continue;
             }
             let can = self.can(late, call.name);
-            let message = format!("{can}, but only code after this call says so");
+            let message = format!("{can}, but the type that says so comes only after this call");
             let place = self.place(self.node(call.id));
             let called = self.called_text(call.id);
-            let advice = format!(
-                "write the type of `{called}` where it is made, with its `does`, so that it is known \
-                 here whether the call gives a `Result`"
-            );
+            let advice =
+                format!("write the type of `{called}` where it is declared, with its `does`");
             self.report(Report::new(SpecRule::EFF_19, place, message).note(advice));
         }
     }

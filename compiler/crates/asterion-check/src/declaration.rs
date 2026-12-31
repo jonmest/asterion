@@ -313,13 +313,14 @@ fn effect_with_row(item: ItemId, signature: &Signature, context: &Context<'_>) -
     let (_, generic) = generics
         .find(|(position, _)| parameters::is_row_in(signature, ParamId::new(*position), context))?;
     let name = context.text(generic.name);
-    let message = format!("`{name}` stands for effects, but the parameters of an effect are types");
+    let message =
+        format!("an effect can only have types as its parameters, but `{name}` is for effects");
     let report = Report::new(
         SpecRule::EFF_38,
         Location::node(item, generic.node),
         message,
     );
-    Some(report.note("only a type can have a parameter that stands for effects"))
+    Some(report.note("only a type can have a parameter for effects"))
 }
 
 /// What is not supported yet about a type parameter, or wrong with the types that its bounds fix.
@@ -342,7 +343,7 @@ pub(crate) fn bound_of_type(
     let mut bounds = generic.bounds.iter();
     let bound = bounds.find(|bound| bound.of.is_ok_and(|of| context.is_no_fail(of)))?;
     let name = context.text(generic.name);
-    let message = format!("`NoFail` is only for effects, but `{name}` stands for a type");
+    let message = format!("`NoFail` is only for effects, but `{name}` is for a type");
     Some((bound.node, SpecRule::EFF_45, message))
 }
 
@@ -356,7 +357,7 @@ fn bound_of_effects(
             && !context.is_no_fail(of)
         {
             let (of, name) = (context.text(of.name), context.text(generic.name));
-            let message = format!("`{of}` is only for types, but `{name}` stands for effects");
+            let message = format!("`{of}` is only for types, but `{name}` is for effects");
             return Some((bound.node, SpecRule::TYP_20, message));
         }
     }

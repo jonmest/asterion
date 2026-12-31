@@ -359,6 +359,7 @@ impl Analysis {
             Value::Runtime(..) => self.runtime_value(local, value),
             Value::Wrapping { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::Static(_)
             | Value::Global(_)
             | Value::Call(..)

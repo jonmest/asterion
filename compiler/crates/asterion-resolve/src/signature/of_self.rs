@@ -43,8 +43,8 @@ impl Lowering<'_> {
             let node = self.node(need.syntax().clone());
             let Some(of) = need.of() else { continue };
             let Some(item) = chosen(&of) else {
-                let message = "only a type that the implementations choose can have a bound here, as in \
-                               `fn sum[Self.Item: Zero](local self) -> Self.Item`";
+                let message = "only a type that the trait declares with `type` can be in these \
+                               brackets, as in `fn sum[Self.Item: Zero](local self) -> Self.Item`";
                 self.error(SpecRule::TYP_104, node, message);
                 continue;
             };

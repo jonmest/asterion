@@ -149,7 +149,7 @@ impl Reader<'_> {
             }
             text.push(next);
         }
-        Err(self.problem(ProblemKind::Unread("a comment without an end")))
+        Err(self.problem(ProblemKind::Unread("a comment without `*/` at its end")))
     }
 
     fn token(&mut self) -> Result<Token, Problem> {

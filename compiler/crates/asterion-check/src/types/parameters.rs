@@ -410,7 +410,7 @@ impl Written<'_, '_> {
             | TypeRef::Tuple(_)
             | TypeRef::Function(_)
             | TypeRef::WithModes(..) => {
-                let message = "this should be effects, not a type";
+                let message = "this has to be effects, as in `(Async, Console)`, and not a type";
                 let error = self.error(SpecRule::EFF_38, node, message.to_owned());
                 self.types.error(error)
             }
@@ -434,7 +434,7 @@ impl Written<'_, '_> {
             | Ty::Function(_)
             | Ty::Effect(..)
             | Ty::Shared(_) => {
-                let message = "this type parameter stands for a type, and not for effects";
+                let message = "this type parameter is for a type, and not for effects";
                 let error = self.error(SpecRule::EFF_38, node, message.to_owned());
                 self.types.error(error)
             }

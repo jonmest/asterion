@@ -118,7 +118,7 @@ fn a_changed_record_in_another_form_says_how_it_is_written() {
     );
     says(
         "f { ..a, c: 1 }",
-        "1:3 EXP-50 a block after a call holds statements; a record as an argument goes in \
+        "1:3 EXP-50 `{ }` after a call is a block of code; to pass a record, put it in \
          parentheses, as in `f({ ..order, total: 5 })`",
     );
     // What is long or on several lines is not repeated.
@@ -134,8 +134,8 @@ fn a_changed_record_in_another_form_says_how_it_is_written() {
 fn names_in_another_place_show_the_whole_import() {
     let whole = |column: usize, import: &str| {
         format!(
-            "1:{column} MOD-08 the names of an import stand in parentheses after its module: \
-             write `{import}`"
+            "1:{column} MOD-08 the names of an import go in parentheses after its module: write \
+             `{import}`"
         )
     };
     for (code, column, import) in [
@@ -167,7 +167,7 @@ fn names_in_another_place_show_the_whole_import() {
     says(
         Entry::File,
         "import { C } from \"a/b\"",
-        "1:8 GRM-21 the names of an import stand in parentheses after its module, as in \
-         `import std/time (Time, Duration)`",
+        "1:8 GRM-21 write the names of an import in parentheses after its module, as in `import \
+         std/time (Time, Duration)`",
     );
 }

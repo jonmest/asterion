@@ -143,7 +143,7 @@ impl TargetDenial {
                     "leave out `--target browser` to run it as a native program".to_owned()
                 }
                 PackageTarget::Browser => "code without an `asterion.toml` is for native programs \
-                                           unless `--target browser` is there"
+                                           unless you give `--target browser`"
                     .to_owned(),
             });
         }

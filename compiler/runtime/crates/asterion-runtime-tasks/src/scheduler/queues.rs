@@ -31,7 +31,7 @@ impl Ready {
     /// Runs it until it waits or ended.
     pub(super) fn run(self) {
         match self {
-            Ready::Task(cell) => run_one(&cell),
+            Ready::Task(cell) => run_one(cell),
             Ready::Work(step) => step.poll(),
         }
     }

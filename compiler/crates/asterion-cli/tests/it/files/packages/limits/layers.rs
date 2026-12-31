@@ -203,8 +203,7 @@ fn a_module_in_no_layer_has_no_extern_declarations() {
             ("shop/src/adapters.ast", "pub fn gate() -> i32 { 1 }\n"),
         ],
     );
-    let wanted = "error[PKG-09]: this module is in no layer, so it cannot contain `extern` \
-                  declarations";
+    let wanted = "error[PKG-09]: a module that is in no layer cannot contain `extern` declarations";
     assert!(found.contains(wanted), "{found}");
 }
 

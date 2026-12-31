@@ -152,15 +152,15 @@ impl Missing<'_> {
         if makes_a_value(&name) {
             let calls: Vec<_> = types.iter().map(|ty| format!("{ty}.{name}(...)")).collect();
             return Some(format!(
-                "`{name}` comes after the name of a type: write {}",
+                "`{name}` needs the name of a type before it: write {}",
                 suggest::either(&calls)
             ));
         }
         let of = self.trait_with_it().filter(|found| found.takes_self);
         if let ([ty], None) = (&types[..], &of) {
             return Some(format!(
-                "`{name}` belongs to `{ty}`: write `value.{name}(...)`, or `{ty}.{name}(...)` with \
-                 the value inside of the parentheses"
+                "`{name}` is a function of `{ty}`: write `value.{name}(...)` or \
+                 `{ty}.{name}(value, ...)`"
             ));
         }
         let or = of.map_or(String::new(), |found| {

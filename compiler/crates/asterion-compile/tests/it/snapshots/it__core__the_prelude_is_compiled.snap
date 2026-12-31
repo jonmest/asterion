@@ -7244,10 +7244,14 @@ fn Float.floor[Self: Float](#0 self: Self) number_floor(#0)
 fn Float.ceil[Self: Float](#0 self: Self) number_ceil(#0)
 fn Float.trunc[Self: Float](#0 self: Self) number_trunc(#0)
 fn Float.to_fixed[Self: Float](#0 self: Self, #1 places: usize) {
-  let #2 text: String = join(display[Self] by {#0.Numeric.Display}(#0))
+  match rounded_digits[Self] by {#0}(#0, #1) {
+    Some{_0: #2 digits: Self} => return with_point(to_i64[Self] by {#0.Numeric}(#2), #1)
+    _ => ()
+  }
+  let #3 text: String = join(display[Self] by {#0.Numeric.Display}(#0))
   match is_finite[Self] by {#0}(#0) {
-    true => rounded_text(without_exponent(#2), #1)
-    false => #2
+    true => rounded_text(without_exponent(#3), #1)
+    false => #3
   }
 }
 fn Float.sqrt[Self: Float](#0 self: Self) number_sqrt(#0)
@@ -7271,7 +7275,10 @@ fn Float.round[Self: Float](#0 self: Self, #1 places: usize) match match usize.e
   true => number_round(#0)
   false => match usize.greater(#1, most_places) {
     true => #0
-    false => unwrap_or[Self, NumberError](try #2 handler: Fail[NumberError] parse[Self] by {#0}(to_fixed[Self] by {#0}(#0, #1)) with #2, #0)
+    false => match rounded_digits[Self] by {#0}(#0, #1) {
+      Some{_0: #2 digits: Self} => div[Self] by {#0.Numeric.Div}(#2, from_u64[Self] by {#0.Numeric}(impl Numeric for i64.to_u64(power_of_ten(#1))))
+      _ => unwrap_or[Self, NumberError](try #3 handler: Fail[NumberError] parse[Self] by {#0}(to_fixed[Self] by {#0}(#0, #1)) with #3, #0)
+    }
   }
 }
 fn Float.parse[Self: Float](#0 text: String) does Fail[NumberError] {
@@ -7287,6 +7294,51 @@ fn Float.parse[Self: Float](#0 text: String) does Fail[NumberError] {
   #1
 }
 fn most_places() 324usize
+fn rounded_digits[F: Float](#0 number: F, #1 places: usize) {
+  let #2 is_double: Bool = f64.greater(to_f64[F] by {#0.Numeric}(largest[F] by {#0.Numeric}()), 1e300f64)
+  let #3 bits: F = match #2 {
+    true => from_f64[F] by {#0}(2251799813685248.0f64)
+    false => from_f64[F] by {#0}(4194304.0f64)
+  }
+  match usize.greater(#1, match #2 {
+    true => most_digits
+    false => 10usize
+  }) {
+    true => return Option[F].None { }
+    false => ()
+  }
+  let #4 size: F = abs[F] by {#0}(mul[F] by {#0.Numeric.Mul}(#0, from_u64[F] by {#0.Numeric}(impl Numeric for i64.to_u64(power_of_ten(#1)))))
+  match not(match compare[F] by {#0.Numeric.Ord}(#4, div[F] by {#0.Numeric.Div}(#3, from_f64[F] by {#0}(2.0f64))) {
+    Less{} => true
+    _ => false
+  }) {
+    true => return Option[F].None { }
+    false => ()
+  }
+  let #5 whole: F = floor[F] by {#0}(#4)
+  let #6 rest: F = sub[F] by {#0.Numeric.Sub}(#4, #5)
+  match match compare[F] by {#0.Numeric.Ord}(abs[F] by {#0}(sub[F] by {#0.Numeric.Sub}(#6, from_f64[F] by {#0}(0.5f64))), div[F] by {#0.Numeric.Div}(#4, #3)) {
+    Greater{} => false
+    _ => true
+  } {
+    true => return Option[F].None { }
+    false => ()
+  }
+  let #7 digits: F = match match compare[F] by {#0.Numeric.Ord}(#6, from_f64[F] by {#0}(0.5f64)) {
+    Greater{} => true
+    _ => false
+  } {
+    true => add[F] by {#0.Numeric.Zero.Add}(#5, from_f64[F] by {#0}(1.0f64))
+    false => #5
+  }
+  Option[F].Some { _0: match match compare[F] by {#0.Numeric.Ord}(#0, from_f64[F] by {#0}(0.0f64)) {
+    Less{} => true
+    _ => false
+  } {
+    true => sub[F] by {#0.Numeric.Sub}(from_f64[F] by {#0}(0.0f64), #7)
+    false => #7
+  } }
+}
 fn Integer.abs[Self: Integer](#0 self: Self) match match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
   Less{} => true
   _ => false
@@ -7548,40 +7600,52 @@ fn Integer.to_base[Self: Integer](#0 self: Self, #1 base: u32) {
   from_chars(reverse[Char](array_share(#3)))
 }
 fn Integer.parse[Self: Integer](#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
-    false => ()
-  }
-  match not(number_text_fits(#0, zero[Self] by {#0.Numeric.Zero}())) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  number_from_text(#0)
-}
-fn Integer.parse_base[Self: Integer](#0 text: String, #1 base: u32) does Fail[NumberError] {
-  let (#2 is_below_zero: Bool, #3 size: u64) = digits_in(#0, #1)
-  let #4 largest: u64 = to_u64[Self] by {#0.Numeric}(largest[Self] by {#0.Numeric}())
-  match match not(#2) {
-    true => true
-    false => u64.equal(#3, 0u64)
-  } {
+  let #1 number: Self = number_from_text(#0)
+  match eq[Self] by {#0.Numeric.Ord.Eq}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
     true => {
-      match u64.greater(#3, #4) {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(number_text_fits(#0, #1)) {
         true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
         false => ()
       }
-      return from_u64[Self] by {#0.Numeric}(#3)
+    }
+    false => ()
+  }
+  #1
+}
+fn Integer.parse_base[Self: Integer](#0 text: String, #1 base: u32) does Fail[NumberError] {
+  check_base(#1)
+  let #2 source: Source = new(join(#0))
+  let #3 is_below_zero: Bool = u32.equal(unit(#2, 0usize), 45u32)
+  let #4 size: u64 = size_in(#2, match #3 {
+    true => 1usize
+    false => 0usize
+  }, #1)
+  let #5 largest: u64 = to_u64[Self] by {#0.Numeric}(largest[Self] by {#0.Numeric}())
+  match match not(#3) {
+    true => true
+    false => u64.equal(#4, 0u64)
+  } {
+    true => {
+      match u64.greater(#4, #5) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+      return from_u64[Self] by {#0.Numeric}(#4)
     }
     false => ()
   }
   match match eq[Self] by {#0.Numeric.Ord.Eq}(smallest[Self] by {#0.Numeric}(), from_u64[Self] by {#0.Numeric}(0u64)) {
     true => true
-    false => u64.greater(u64.subtract(#3, 1u64), #4)
+    false => u64.greater(u64.subtract(#4, 1u64), #5)
   } {
     true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
     false => ()
   }
-  sub[Self] by {#0.Numeric.Sub}(sub[Self] by {#0.Numeric.Sub}(from_u64[Self] by {#0.Numeric}(0u64), from_u64[Self] by {#0.Numeric}(u64.subtract(#3, 1u64))), from_u64[Self] by {#0.Numeric}(1u64))
+  sub[Self] by {#0.Numeric.Sub}(sub[Self] by {#0.Numeric.Sub}(from_u64[Self] by {#0.Numeric}(0u64), from_u64[Self] by {#0.Numeric}(u64.subtract(#4, 1u64))), from_u64[Self] by {#0.Numeric}(1u64))
 }
 fn unsigned_abs[N: Integer](#0 number: N) match match compare[N] by {#0.Numeric.Ord}(#0, from_u64[N] by {#0.Numeric}(0u64)) {
   Less{} => true
@@ -7590,41 +7654,67 @@ fn unsigned_abs[N: Integer](#0 number: N) match match compare[N] by {#0.Numeric.
   true => u64.add(to_u64[N] by {#0.Numeric}(sub[N] by {#0.Numeric.Sub}(from_u64[N] by {#0.Numeric}(0u64), add[N] by {#0.Numeric.Zero.Add}(#0, from_u64[N] by {#0.Numeric}(1u64)))), 1u64)
   false => to_u64[N] by {#0.Numeric}(#0)
 }
-fn digits_in(#0 text: String, #1 base: u32) does Fail[NumberError] {
-  check_base(#1)
-  let #2 characters: Array[Char] = chars(#0)
-  let #3 is_below_zero: Bool = impl Eq for Option[T].eq[Char] by {impl Eq for Char}(first[Char](#2), Option[Char].Some { _0: '-' })
-  let #4 digits: Array[Char] = match #3 {
-    true => skip[Char](#2, 1usize)
-    false => #2
-  }
-  match is_empty[Char](#4) {
+fn size_in(#0 text: Source, #1 start: usize, #2 base: u32) does Fail[NumberError] {
+  match usize.equal(units(#0), #1) {
     true => perform Fail[NumberError].raise(NumberError.NotANumber { })
     false => ()
   }
-  let mut #5 size: Option[u64] = Option[u64].Some { _0: 0u64 }
+  let mut #3 size: u64 = 0u64
+  let mut #4 has_room: Bool = true
   {
-    let #6 items: Array[Char] = #4
-    let mut #7 state: usize = impl Iter for Array[T].start[Char](#6)
-    loop0 match impl Iter for Array[T].next[Char](#6, #7) {
-      Some{_0: (#9 digit: Char, #8 next: usize)} => {
-        #7 = #8
-        match to_digit(#9, #1) {
-          Some{_0: #10 value: u32} => {
-            #5 = and_then[u64, u64, ()](#5, fn(#11 size: u64) impl Integer for u64.try_mul(#11, convert_u32_to_u64(#1)))
-            #5 = and_then[u64, u64, ()](#5, fn(#12 size: u64) impl Integer for u64.try_add(#12, convert_u32_to_u64(#10)))
-            ()
+    let #5 items: Range[usize] = range[usize] by {impl Step for usize}(#1, units(#0))
+    let mut #6 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#5)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#5, #6) {
+      Some{_0: (#8 at: usize, #7 next: Option[usize])} => {
+        #6 = #7
+        {
+          let #9 value: u32 = value_of_digit(unit(#0, #8))
+          match u32.greater_or_equal(#9, #2) {
+            true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+            false => ()
           }
-          _ => perform Fail[NumberError].raise(NumberError.NotANumber { })
+          match usize.less(usize.subtract(#8, #1), 12usize) {
+            true => {
+              #3 = u64.add(u64.multiply(#3, convert_u32_to_u64(#2)), convert_u32_to_u64(#9))
+              ()
+            }
+            false => match #4 {
+              true => match and_then[u64, u64, ()](impl Integer for u64.try_mul(#3, convert_u32_to_u64(#2)), fn(#10 size: u64) impl Integer for u64.try_add(#10, convert_u32_to_u64(#9))) {
+                Some{_0: #11 more: u64} => #3 = #11
+                None{} => #4 = false
+              }
+              false => ()
+            }
+          }
         }
       }
       _ => break loop0
     }
   }
-  (#3, match #5 {
-    Some{_0: #13 value: u64} => #13
-    None{} => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-  })
+  match not(#4) {
+    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+    false => ()
+  }
+  #3
+}
+fn value_of_digit(#0 code: u32) match match u32.greater_or_equal(#0, 48u32) {
+  true => u32.less_or_equal(#0, 57u32)
+  false => false
+} {
+  true => u32.subtract(#0, 48u32)
+  false => match match u32.greater_or_equal(#0, 97u32) {
+    true => u32.less_or_equal(#0, 122u32)
+    false => false
+  } {
+    true => u32.subtract(#0, 87u32)
+    false => match match u32.greater_or_equal(#0, 65u32) {
+      true => u32.less_or_equal(#0, 90u32)
+      false => false
+    } {
+      true => u32.subtract(#0, 55u32)
+      false => 36u32
+    }
+  }
 }
 fn check_base(#0 base: u32) match match u32.less(#0, 2u32) {
   true => true
@@ -59513,15 +59603,21 @@ fn impl Ord for Duration.max(#0 self: Duration, #1 other: Duration) match i64.gr
   false => #1
 }
 fn impl Integer for u8.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: u8 = read_u8(#0)
+  match u8.equal(#1, 0u8) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_u8(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_u8(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_u8(#0)
+  #1
 }
 fn impl Eq for Option[T].eq(#0 self: Option[u8], #1 other: Option[u8]) match #0 {
   Some{_0: #2 left_0: u8} => match #1 {
@@ -59657,15 +59753,21 @@ fn impl Iter for Array[T].filter_map[T, B, E](#0 self: Array[T], #1 change: fn(T
 }
 fn impl Numeric for u64.to_usize(#0 self: u64) impl Numeric for u64._to_usize_at("", #0)
 fn impl Integer for usize.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: usize = read_usize(#0)
+  match usize.equal(#1, 0usize) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_usize(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_usize(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_usize(#0)
+  #1
 }
 fn sort(#0 items: Array[usize], #1 descending: Bool) match #1 {
   true => impl Iter for Array[T].map[usize, usize, ()](array_places(#0, impl Ord for usize.compare, true), fn(#2 place: usize) array_element(#0, #2))
@@ -59726,15 +59828,21 @@ fn impl Numeric for u64.to_f64(#0 self: u64) convert_u64_to_f64(#0)
 fn impl Numeric for u32.to_u8(#0 self: u32) impl Numeric for u32._to_u8_at("", #0)
 fn impl Numeric for u8.to_u32(#0 self: u8) convert_u8_to_u32(#0)
 fn impl Integer for u64.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: u64 = read_u64(#0)
+  match u64.equal(#1, 0u64) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_u64(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_u64(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_u64(#0)
+  #1
 }
 fn impl Ord for u64.min(#0 self: u64, #1 other: u64) match u64.less(#0, #1) {
   true => #0
@@ -59900,15 +60008,21 @@ fn impl Integer for i64.abs(#0 self: i64) match i64.less(#0, 0i64) {
   false => #0
 }
 fn impl Integer for i64.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: i64 = read_i64(#0)
+  match i64.equal(#1, 0i64) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_i64(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_i64(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_i64(#0)
+  #1
 }
 fn impl Integer for i64.try_mul(#0 self: i64, #1 other: i64) {
   match match i64.equal(#0, 0i64) {
@@ -60495,15 +60609,21 @@ fn impl Ord for u32.min(#0 self: u32, #1 other: u32) match u32.less(#0, #1) {
   false => #1
 }
 fn impl Integer for u32.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: u32 = read_u32(#0)
+  match u32.equal(#1, 0u32) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_u32(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_u32(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_u32(#0)
+  #1
 }
 fn impl Numeric for u32.try_to_u8(#0 self: u32) match u32.less_or_equal(#0, 255u32) {
   true => Option[u8].Some { _0: narrow_u32_to_u8(#0) }
@@ -60661,15 +60781,21 @@ fn impl Iter for Array[T].count[T, E](#0 self: Array[T], #1 condition: fn(T) -> 
   #2
 }
 fn impl Integer for u16.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: u16 = read_u16(#0)
+  match u16.equal(#1, 0u16) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_u16(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_u16(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_u16(#0)
+  #1
 }
 fn impl Ord for i64.max(#0 self: i64, #1 other: i64) match i64.greater(#0, #1) {
   true => #0
@@ -60890,15 +61016,21 @@ fn impl Numeric for f64.try_to_u64(#0 self: f64) match match f64.greater(#0, -1.
   false => Option[u64].None { }
 }
 fn impl Integer for i32.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: i32 = read_i32(#0)
+  match i32.equal(#1, 0i32) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_i32(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_i32(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_i32(#0)
+  #1
 }
 fn impl Integer for i32.abs(#0 self: i32) match i32.less(#0, 0i32) {
   true => i32.subtract(0i32, #0)
@@ -60906,29 +61038,35 @@ fn impl Integer for i32.abs(#0 self: i32) match i32.less(#0, 0i32) {
 }
 fn impl Numeric for i32.to_usize(#0 self: i32) impl Numeric for i32._to_usize_at("", #0)
 fn impl Integer for u64.parse_base(#0 text: String, #1 base: u32) does Fail[NumberError] {
-  let (#2 is_below_zero: Bool, #3 size: u64) = digits_in(#0, #1)
-  let #4 largest: u64 = impl Numeric for u64.largest()
-  match match not(#2) {
+  check_base(#1)
+  let #2 source: Source = new(join(#0))
+  let #3 is_below_zero: Bool = u32.equal(unit(#2, 0usize), 45u32)
+  let #4 size: u64 = size_in(#2, match #3 {
+    true => 1usize
+    false => 0usize
+  }, #1)
+  let #5 largest: u64 = impl Numeric for u64.largest()
+  match match not(#3) {
     true => true
-    false => u64.equal(#3, 0u64)
+    false => u64.equal(#4, 0u64)
   } {
     true => {
-      match u64.greater(#3, #4) {
+      match u64.greater(#4, #5) {
         true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
         false => ()
       }
-      return #3
+      return #4
     }
     false => ()
   }
   match match u64.equal(impl Numeric for u64.smallest(), 0u64) {
     true => true
-    false => u64.greater(u64.subtract(#3, 1u64), #4)
+    false => u64.greater(u64.subtract(#4, 1u64), #5)
   } {
     true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
     false => ()
   }
-  u64.subtract(u64.subtract(0u64, u64.subtract(#3, 1u64)), 1u64)
+  u64.subtract(u64.subtract(0u64, u64.subtract(#4, 1u64)), 1u64)
 }
 fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> u32 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, u32, E](#0, #1), impl Ord for u32.compare, #2), fn(#3 place: usize) array_element(#0, #3))
 fn impl Numeric for u64.to_u32(#0 self: u64) impl Numeric for u64._to_u32_at("", #0)
@@ -61193,26 +61331,38 @@ fn impl Eq for Array[T].eq(#0 self: Array[f64], #1 other: Array[f64]) {
 }
 fn max(#0 items: Array[usize]) Iter.max(#0)
 fn impl Integer for i8.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: i8 = read_i8(#0)
+  match i8.equal(#1, 0i8) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_i8(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_i8(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_i8(#0)
+  #1
 }
 fn impl Integer for i16.parse(#0 text: String) does Fail[NumberError] {
-  match not(is_whole_number(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+  let #1 number: i16 = read_i16(#0)
+  match i16.equal(#1, 0i16) {
+    true => {
+      match not(is_whole_number(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        false => ()
+      }
+      match not(fits_i16(#0)) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+    }
     false => ()
   }
-  match not(fits_i16(#0)) {
-    true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
-    false => ()
-  }
-  read_i16(#0)
+  #1
 }
 fn from_array[V](#0 pairs: Array[(usize, V)]) map_collect(impl Iter for Array[T].map[(usize, V), usize, ()](#0, fn(#1 value: (usize, V)) {
   let (#2 key: usize, _) = #1
@@ -61478,6 +61628,8 @@ fn impl Numeric for i32.try_to_usize(#0 self: i32) match i32.greater_or_equal(#0
   false => Option[usize].None { }
 }
 fn impl Float for f32.from_f64(#0 number: f64) convert_f64_to_f32(#0)
+fn impl Float for f32.abs(#0 self: f32) abs_f32(#0)
+fn impl Float for f32.floor(#0 self: f32) floor_f32(#0)
 fn impl Float for f64.from_f64(#0 number: f64) #0
 fn impl Integer for i8.shift_left(#0 self: i8, #1 count: usize) shift_left_i8(#0, #1)
 fn impl Integer for i8.shift_right(#0 self: i8, #1 count: usize) shift_right_i8(#0, #1)
@@ -61945,6 +62097,7 @@ fn impl Numeric for f64._to_usize_at(#0 place: String, #1 number: f64) match mat
   true => narrow_f64_to_usize(#1)
   false => does_not_fit[f64] by {impl Display for f64}(#0, #1, "usize")
 }
+fn impl Numeric for f64.to_f64(#0 self: f64) #0
 fn unsigned_abs(#0 number: u64) match u64.less(#0, 0u64) {
   true => u64.add(u64.subtract(0u64, u64.add(#0, 1u64)), 1u64)
   false => #0
@@ -63366,8 +63519,8 @@ impl Float for f32 {
   is_finite = impl Float for f32.is_finite
   to_bits = Float.to_bits[f32] by {own}
   from_bits = Float.from_bits[f32] by {own}
-  abs = Float.abs[f32] by {own}
-  floor = Float.floor[f32] by {own}
+  abs = impl Float for f32.abs
+  floor = impl Float for f32.floor
   ceil = Float.ceil[f32] by {own}
   trunc = Float.trunc[f32] by {own}
   to_fixed = Float.to_fixed[f32] by {own}
@@ -63400,8 +63553,8 @@ impl Float for f64 {
   is_finite = impl Float for f64.is_finite
   to_bits = Float.to_bits[f64] by {own}
   from_bits = Float.from_bits[f64] by {own}
-  abs = Float.abs[f64] by {own}
-  floor = Float.floor[f64] by {own}
+  abs = impl Float for f64.abs
+  floor = impl Float for f64.floor
   ceil = Float.ceil[f64] by {own}
   trunc = Float.trunc[f64] by {own}
   to_fixed = Float.to_fixed[f64] by {own}
@@ -63859,7 +64012,7 @@ impl Numeric for i8 {
   try_to_usize = Numeric.try_to_usize[i8] by {own}
   _to_usize_at = impl Numeric for i8._to_usize_at
   to_f32 = Numeric.to_f32[i8] by {own}
-  to_f64 = Numeric.to_f64[i8] by {own}
+  to_f64 = impl Numeric for i8.to_f64
   Ord = impl Ord for i8
   Zero = impl Zero for i8
   One = impl One for i8
@@ -63903,7 +64056,7 @@ impl Numeric for i16 {
   try_to_usize = Numeric.try_to_usize[i16] by {own}
   _to_usize_at = impl Numeric for i16._to_usize_at
   to_f32 = Numeric.to_f32[i16] by {own}
-  to_f64 = Numeric.to_f64[i16] by {own}
+  to_f64 = impl Numeric for i16.to_f64
   Ord = impl Ord for i16
   Zero = impl Zero for i16
   One = impl One for i16
@@ -63947,7 +64100,7 @@ impl Numeric for i32 {
   try_to_usize = Numeric.try_to_usize[i32] by {own}
   _to_usize_at = impl Numeric for i32._to_usize_at
   to_f32 = Numeric.to_f32[i32] by {own}
-  to_f64 = Numeric.to_f64[i32] by {own}
+  to_f64 = impl Numeric for i32.to_f64
   Ord = impl Ord for i32
   Zero = impl Zero for i32
   One = impl One for i32
@@ -63991,7 +64144,7 @@ impl Numeric for i64 {
   try_to_usize = Numeric.try_to_usize[i64] by {own}
   _to_usize_at = impl Numeric for i64._to_usize_at
   to_f32 = Numeric.to_f32[i64] by {own}
-  to_f64 = Numeric.to_f64[i64] by {own}
+  to_f64 = impl Numeric for i64.to_f64
   Ord = impl Ord for i64
   Zero = impl Zero for i64
   One = impl One for i64
@@ -64035,7 +64188,7 @@ impl Numeric for u8 {
   try_to_usize = Numeric.try_to_usize[u8] by {own}
   _to_usize_at = impl Numeric for u8._to_usize_at
   to_f32 = Numeric.to_f32[u8] by {own}
-  to_f64 = Numeric.to_f64[u8] by {own}
+  to_f64 = impl Numeric for u8.to_f64
   Ord = impl Ord for u8
   Zero = impl Zero for u8
   One = impl One for u8
@@ -64079,7 +64232,7 @@ impl Numeric for u16 {
   try_to_usize = Numeric.try_to_usize[u16] by {own}
   _to_usize_at = impl Numeric for u16._to_usize_at
   to_f32 = Numeric.to_f32[u16] by {own}
-  to_f64 = Numeric.to_f64[u16] by {own}
+  to_f64 = impl Numeric for u16.to_f64
   Ord = impl Ord for u16
   Zero = impl Zero for u16
   One = impl One for u16
@@ -64123,7 +64276,7 @@ impl Numeric for u32 {
   try_to_usize = Numeric.try_to_usize[u32] by {own}
   _to_usize_at = impl Numeric for u32._to_usize_at
   to_f32 = Numeric.to_f32[u32] by {own}
-  to_f64 = Numeric.to_f64[u32] by {own}
+  to_f64 = impl Numeric for u32.to_f64
   Ord = impl Ord for u32
   Zero = impl Zero for u32
   One = impl One for u32
@@ -64167,7 +64320,7 @@ impl Numeric for u64 {
   try_to_usize = Numeric.try_to_usize[u64] by {own}
   _to_usize_at = impl Numeric for u64._to_usize_at
   to_f32 = Numeric.to_f32[u64] by {own}
-  to_f64 = Numeric.to_f64[u64] by {own}
+  to_f64 = impl Numeric for u64.to_f64
   Ord = impl Ord for u64
   Zero = impl Zero for u64
   One = impl One for u64
@@ -64211,7 +64364,7 @@ impl Numeric for usize {
   try_to_usize = Numeric.try_to_usize[usize] by {own}
   _to_usize_at = impl Numeric for usize._to_usize_at
   to_f32 = Numeric.to_f32[usize] by {own}
-  to_f64 = Numeric.to_f64[usize] by {own}
+  to_f64 = impl Numeric for usize.to_f64
   Ord = impl Ord for usize
   Zero = impl Zero for usize
   One = impl One for usize
@@ -64255,7 +64408,7 @@ impl Numeric for f32 {
   try_to_usize = Numeric.try_to_usize[f32] by {own}
   _to_usize_at = impl Numeric for f32._to_usize_at
   to_f32 = Numeric.to_f32[f32] by {own}
-  to_f64 = Numeric.to_f64[f32] by {own}
+  to_f64 = impl Numeric for f32.to_f64
   Ord = impl Ord for f32
   Zero = impl Zero for f32
   One = impl One for f32
@@ -64299,7 +64452,7 @@ impl Numeric for f64 {
   try_to_usize = Numeric.try_to_usize[f64] by {own}
   _to_usize_at = impl Numeric for f64._to_usize_at
   to_f32 = Numeric.to_f32[f64] by {own}
-  to_f64 = Numeric.to_f64[f64] by {own}
+  to_f64 = impl Numeric for f64.to_f64
   Ord = impl Ord for f64
   Zero = impl Zero for f64
   One = impl One for f64

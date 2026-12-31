@@ -32,7 +32,8 @@ impl Lowering<'_> {
                 );
                 let report = Report::new(SpecRule::MOD_29, self.place(self.node(name)), message);
                 let first = self.place(self.node(first.clone()));
-                self.diagnostics.error(report.label(first, "this one"));
+                self.diagnostics
+                    .error(report.label(first, "this one is here"));
             }
         }
         let own_params = self.type_params.split_off(self.outer_params);

@@ -252,6 +252,7 @@ impl Splitter<'_> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::Call(..)
             | Value::CallClosure(..)
             | Value::Runtime(..)

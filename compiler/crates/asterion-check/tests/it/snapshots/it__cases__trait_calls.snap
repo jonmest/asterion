@@ -14,8 +14,8 @@ fn seven[T: Show](x: T) -> i32 { T.show(x) }
 => main:3 error[EXP-39] `x.show()`: `Item` has no function `show` (`Item` does not implement `Show`: to add it, write `impl Show for Item`) [line 1: `Show` has this function]
 => main:4 error[EXP-39] `x.show()`: `T` has no function `show` (write `T: Show` where `T` is declared) [line 1: `Show` has this function]
 => main:5 error[TYP-37] `T.empty`: `T` has no function `empty` (write `T: Show` where `T` is declared) [line 1: `Show` has this function]
-=> main:6 error[EXP-39] `x.size()`: `T` has no function `size` (`T` can be any type, so it has only the functions of its traits: write a trait with `size`, and ask for it where `T` is declared)
-=> main:6 error[EXP-39] `x.empty()`: `T` has no function `empty` (the function `Show.empty` has no `self`, so it is called on a type)
+=> main:6 error[EXP-39] `x.size()`: `T` has no function `size` (`T` can be any type, so only the functions of its traits can be called: write a trait with `size`, and add it as in `T: Trait` where `T` is declared)
+=> main:6 error[EXP-39] `x.empty()`: `T` has no function `empty` (the function `Show.empty` has no `self`, so call it on the type and not on a value)
 => main:7 error[EXP-39] `x.show()`: `i32` has no function `show` (`i32` does not implement `Show`: to add it, write `impl Show for i32`) [line 1: `Show` has this function]
 => main:7 error[EXP-39] `x.size()`: `i32` has no function `size` (`i32` is a type of the standard library: write a function of your own and call it `size(x)`)
 => main:7 error[EXP-39] `(x, x).show()`: `(i32, i32)` has no function `show` (`(i32, i32)` does not implement `Show`: to add it, write `impl Show for (i32, i32)`) [line 1: `Show` has this function]
@@ -30,9 +30,9 @@ impl B for i32 { fn go(self) -> i32 { 2 } }
 impl B for i64 { fn go(self) -> i32 { 2 } }
 fn one(x: i32, y: i64) -> i32 { x.go() + y.go() + A.go(x) }
 fn two[T: A + B](x: T) -> i32 { x.go() + T.go(x) }
-=> main:6 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)` or `B.go(value)`)
-=> main:7 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)` or `B.go(value)`)
-=> main:7 error[EXP-40] `T.go`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go` or `B.go`)
+=> main:6 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (write the trait before the function, as in `A.go(value)` or `B.go(value)`)
+=> main:7 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (write the trait before the function, as in `A.go(value)` or `B.go(value)`)
+=> main:7 error[EXP-40] `T.go`: several traits have a function `go` for this type: `A`, `B` (write the trait before the function, as in `A.go` or `B.go`)
 
 trait Shape { fn area(self) -> i32 { "" }; fn twice(self) -> i32 { self.size() } }
 impl Shape for i32 { fn area(self) -> i32 { true }; fn twice(self) -> i32 { let x: Self = ""; x } }
@@ -54,7 +54,7 @@ fn f(x: i32) -> i32 { x.area() }
 trait Shape { fn unit() -> Self }
 impl Shape for i32 { fn unit() -> i32 { 1 } }
 fn f() -> Unit { let _ = Shape.unit() }
-=> main:3 error[TYP-41] `Shape.unit`: the code does not say what the type `Self` of `Shape.unit` is here (give it a name with its type first, as in `let value: Array[i32] = ...`)
+=> main:3 error[TYP-41] `Shape.unit`: the type `Self` of `Shape.unit` is not known here (give it a name with its type first, as in `let value: Array[i32] = ...`)
 
 trait Run { fn run[E](self) -> i32 does E; fn twice[E](self) -> i32 does E }
 impl Run for i32 {
@@ -64,9 +64,9 @@ impl Run for i32 {
 trait Default { fn default() -> Self }
 impl[T] Default for T { fn default() -> Self { panic("") } }
 fn one[E](f: fn() -> i32 does E) -> i32 does E { let _ = E.default(); let _ = E.missing(); f() }
-=> main:3 error[EFF-38] `E`: this type parameter stands for effects, so it cannot be a type
-=> main:8 error[EFF-38] `E.default`: this type parameter stands for effects, so it cannot be a type
-=> main:8 error[EFF-38] `E.missing`: this type parameter stands for effects, so it cannot be a type
+=> main:3 error[EFF-38] `E`: this type parameter is for effects, so it cannot be used as a type
+=> main:8 error[EFF-38] `E.default`: this type parameter is for effects, so it cannot be used as a type
+=> main:8 error[EFF-38] `E.missing`: this type parameter is for effects, so it cannot be used as a type
 
 import std/core/list (List)
 
@@ -74,8 +74,8 @@ trait Show { fn show(self) -> String }
 impl[T, U: Show] Show for Option[T] { fn show(self) -> String { "" } }
 impl[T, U] Show for List[T] { fn show(self) -> String { "" } }
 fn one(x: Option[i32], y: List[i32]) -> (String, String) { (x.show(), y.show()) }
-=> main:4 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
-=> main:5 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
+=> main:4 error[TYP-41] `U`: `U` is not used in the type of this `impl`, so nothing can decide what it is; leave it out
+=> main:5 error[TYP-41] `U`: `U` is not used in the type of this `impl`, so nothing can decide what it is; leave it out
 
 opaque type Wrapper[T] = T
 trait Wrap { fn wrap(self) -> i32 }
@@ -93,7 +93,7 @@ impl Wrap for Option[i32] { fn wrap(self) -> i32 { let _ = Self.Some(""); 1 } }
 trait Shape { fn area(self) -> i32; fn area(self) -> i32 }
 impl Shape for i32 { fn area(self) -> i32 { 1 } }
 fn one(x: i32) -> i32 { x.area() }
-=> main:1 error[MOD-29] `area`: there are two functions called `area` [line 1: the first one]
+=> main:1 error[MOD-29] `area`: there are two functions called `area` [line 1: the first one is here]
 
 trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }
@@ -102,10 +102,10 @@ fn two() -> Unit { let _ = one(None) }
 fn three[E: Show](f: fn() -> i32 does E) -> i32 does E { f() }
 fn four() -> i32 { three(fn() 1) }
 trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
-=> main:4 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
-=> main:5 error[TYP-20] `Show`: `Show` is only for types, but `E` stands for effects
-=> main:7 error[EXP-39] `self.show()`: `Self` has no function `show` (to ask for this in all implementations, write `trait Shape: Show`) [line 1: `Show` has this function]
-=> main:7 error[TYP-20] `one`: `Self` does not implement `Show` (to ask for this in all implementations, write `trait Shape: Show`)
+=> main:4 error[TYP-41] `None`: the type `T` of `None` is not known here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
+=> main:5 error[TYP-20] `Show`: `Show` is only for types, but `E` is for effects
+=> main:7 error[EXP-39] `self.show()`: `Self` has no function `show` (to require this of all implementations, write `trait Shape: Show`) [line 1: `Show` has this function]
+=> main:7 error[TYP-20] `one`: `Self` does not implement `Show` (to require this of all implementations, write `trait Shape: Show`)
 
 //! file: shapes
 trait Shape { fn perimeter(self) -> i32 }
@@ -119,8 +119,8 @@ type Maybe = Option[i32]
 trait Wrap { fn wrap(self) -> i32 }
 impl Wrap for Num { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
 impl Wrap for Maybe { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
-=> main:4 error[MOD-24] `Self`: `Self` stands for `i32`, whose values are not created by name
-=> main:5 error[MOD-24] `Self`: `Self` stands for `Option[i32]`, whose values are not created by name
+=> main:4 error[MOD-24] `Self`: `Self` is another name for `i32`, and not a value
+=> main:5 error[MOD-24] `Self`: `Self` is another name for `Option[i32]`, and not a value
 
 import std/core/list (List)
 
@@ -150,7 +150,7 @@ fn two() -> Unit { let _ = i32.parse("1")?; let _ = Circle.radius(); let _: Bool
 => main:6 error[EXP-40] `Self.new`: `(i32, i32)` has no function `new` (write a function of your own and call it `new(...)`)
 => main:6 error[TYP-15] `Self.unit()`: this should be `i32`, but is `(i32, i32)` [line 6: the type of the result]
 => main:8 error[EXP-40] `Circle.unit`: `Circle` has no function `unit` (`Circle` does not implement `Shape`: to add it, write `impl Shape for Circle`) [line 3: `Shape` has this function]
-=> main:8 error[EXP-40] `Square.hidden`: `hidden` is private to the module of `Square`
+=> main:8 error[EXP-40] `Square.hidden`: `hidden` can be used only in the module that declares `Square`, because it has no `pub`
 => main:8 error[EXP-40] `List.size`: `List` has no function `size` (`size` is called `len` here, as in `value.len()`)
 => main:8 error[EXP-40] `Circle.crcle`: `Circle` has no function `crcle` (did you mean `circle`?)
 => main:9 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `two` does not say so (write `does Fail[NumberError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
@@ -160,7 +160,7 @@ fn two() -> Unit { let _ = i32.parse("1")?; let _ = Circle.radius(); let _: Bool
 trait Empty { fn empty() -> Self }
 impl[T] Empty for Option[T] { fn empty() -> Self { None } }
 fn one() -> Unit { let _ = Option.empty() }
-=> main:3 error[TYP-41] `Option.empty`: the code does not say what the type `T` of `Option` is here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
+=> main:3 error[TYP-41] `Option.empty`: the type `T` of `Option` is not known here (give it a name with its type first, as in `let value: Option[_] = ...` with the right type in place of `_`)
 
 trait A { fn unit() -> Self }
 trait B { fn unit() -> Self }
@@ -172,7 +172,7 @@ type Number = i32
 fn first() -> Bool { true }
 fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.first() }
 => main:5 error[TYP-40] `Self`: this type has no variants
-=> main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (say which one is meant, as in `A.unit` or `B.unit`)
+=> main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (write the trait before the function, as in `A.unit` or `B.unit`)
 => main:9 error[EXP-40] `Id.missing`: `_` has no function `missing`
 => main:9 error[EXP-40] `Number.first`: `i32` has no function `first` (`i32` is a type of the standard library: write a function of your own and call it `first(...)`)
 
@@ -183,13 +183,13 @@ fn four(x: String) -> i32 { x.byte_len() }
 => main:1 error[EXP-39] `x.byte_length()`: `String` has no function `byte_length` (`byte_length` is called `byte_len` here, as in `value.byte_len()`)
 => main:2 error[EXP-39] `x.byte_lne()`: `String` has no function `byte_lne` (did you mean `byte_len`?)
 => main:3 error[EXP-40] `String.missing`: `String` has no function `missing` (`String` is a type of the standard library: write a function of your own and call it `missing(...)`)
-=> main:4 error[TYP-17] `x.byte_len()`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 4: the type of the result]
+=> main:4 error[TYP-17] `x.byte_len()`: this should be `i32`, but is `usize` (numbers are never converted automatically) (to convert it, write `to_i32()`, which stops the program if the number is too large or too small for `i32`, or `try_to_i32()`, which gives `None` then) [line 4: the type of the result]
 
 pub trait Cmp { fn compare(self, other: Self) -> i32 }
 impl Cmp for i32 { fn compare(self, other: i32) -> i32 { self - other } }
 fn main() -> Unit {}
 fn one(x: i32, y: i32) -> i32 { x.compare(y) }
-=> main:4 error[EXP-39] `x.compare(y)`: several traits have a function `compare` for this type: `Ord`, `Cmp` (say which one is meant, as in `Ord.compare(value)` or `Cmp.compare(value)`)
+=> main:4 error[EXP-39] `x.compare(y)`: several traits have a function `compare` for this type: `Ord`, `Cmp` (write the trait before the function, as in `Ord.compare(value)` or `Cmp.compare(value)`)
 
 //! file: shapes
 pub trait Area { fn area(self) -> i32 }

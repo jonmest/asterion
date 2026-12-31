@@ -29,6 +29,7 @@ pub(super) fn step(rng: &mut Random, text: &mut String, depth: u32) {
             let other = numbers::number(rng, width, 1);
             writeln!(text, "  i0 = (i0 + {function}({value}, {other})) % 100")
         }
+        6 if rng.below(2) == 0 => writeln!(text, "  i0 = mixed(i0 + pair.count) % 100"),
         6 => writeln!(
             text,
             "  i0 = match ({value}).try_to_i32() {{ Some(n) => n.to_i64() % 100, None => -1 }}"

@@ -76,7 +76,8 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
         names::CLOCK_AT,
         [
             "write `with ",
-            "(time)` before it, where the clock stands still, or `with async.simulated` for code that waits",
+            "(time)` before it, where the time never changes, or `with async.simulated` for code \
+             that waits",
         ],
     ),
     ForTests::new(

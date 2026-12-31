@@ -146,9 +146,9 @@ impl Written<'_, '_> {
         let is_known = !matches!(self.types.get(ty), Ty::Error(_));
         let is_copied = is_copied(self.types.get(ty));
         let problem = match **modes {
-            [Mode::Local] if kind == FunctionKind::Local => Some(
-                "a function that is passed is `local` already, so the word is not written here",
-            ),
+            [Mode::Local] if kind == FunctionKind::Local => {
+                Some("leave out `local`: a function that is passed as an argument always is")
+            }
             [Mode::Kept] if !is_function && is_known => {
                 Some("`kept` is written only before the type of a function")
             }
