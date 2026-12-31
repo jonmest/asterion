@@ -59,23 +59,40 @@ impl OpenFile {
         count.min(PART).min(left.saturating_add(1).max(LINE_PART))
     }
 
-    /// Reads up to `count` bytes at `position` into `bytes` on this thread. `false` says that it would have to wait.
+    /// Reads up to `count` bytes at `position` into `bytes` on this thread. `false` says that it would have to wait, and
+    /// that nothing was read.
     fn read_now(&mut self, bytes: &mut Vec<u8>, count: usize, position: u64) -> bool {
         // A task that finds everything in memory still lets the others have their turn.
         if self.at_once == AtOnce::Never || !reactor::has_turn() {
             return false;
         }
-        match filling::read_at_once(&self.file, bytes, self.room(count, position), position) {
-            // Whether this is the end, only the usual read says for sure.
-            Ok(0) => false,
-            Ok(_) => true,
-            Err(error) => {
-                if error.kind() != ErrorKind::WouldBlock {
-                    self.at_once = AtOnce::Never;
+        let before = bytes.len();
+        let is_whole = self.read_whole(bytes, self.room(count, position), position);
+        if !is_whole {
+            bytes.truncate(before);
+        }
+        is_whole
+    }
+
+    /// The same without a look at the others. The system gives fewer bytes than there are if the rest of them is not in
+    /// memory. A program would take that for the end of the file, so then all of them come from a read that may wait.
+    fn read_whole(&mut self, bytes: &mut Vec<u8>, room: usize, position: u64) -> bool {
+        let mut read = 0;
+        while read < room {
+            let at = position.saturating_add(u64::try_from(read).unwrap_or(u64::MAX));
+            match filling::read_at_once(&self.file, bytes, room - read, at) {
+                // The end of the file, if something came before. Without that, only the usual read says for sure.
+                Ok(0) => return read > 0,
+                Ok(more) => read += more,
+                Err(error) => {
+                    if error.kind() != ErrorKind::WouldBlock {
+                        self.at_once = AtOnce::Never;
+                    }
+                    return false;
                 }
-                false
             }
         }
+        true
     }
 
     /// The bytes that wait for the program.
@@ -263,6 +280,7 @@ pub fn read_at(file: u64, position: u64, count: u64) -> Pair {
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::AsRawFd;
     use std::{env, fs, process};
 
     use super::super::file::Mode;
@@ -289,6 +307,30 @@ mod tests {
         ));
         assert!(matches!(file.fill(100, Patience::Waits), Ok(Filled::Some)));
         assert_eq!(file.left().len(), 100);
+    }
+
+    // The system can take any part of a file out of memory. That happens when memory is short, so rarely in tests.
+    // [PRG-13]
+    #[test]
+    fn a_part_of_which_only_the_beginning_is_in_memory_comes_whole() {
+        let path = env::temp_dir().join(format!("asterion-beginning-{}", process::id()));
+        fs::write(&path, vec![b'a'; 100_000]).unwrap();
+        let mut file = opened(path.to_str().unwrap());
+        // Only what is on the disk can leave the memory.
+        file.file.sync_all().unwrap();
+        for start in [8192, 65536, 98304] {
+            let own = file.file.as_raw_fd();
+            // SAFETY: the file is open, and this only asks the system to forget what it can read again.
+            unsafe { libc::posix_fadvise(own, start, 0, libc::POSIX_FADV_DONTNEED) };
+            let mut bytes = Vec::new();
+            let is_whole = file.read_now(&mut bytes, PART, 0);
+            assert_eq!(bytes.len(), if is_whole { 100_000 } else { 0 }, "{start}");
+            file.position = Some(0);
+            assert!(matches!(file.fill(PART, Patience::Waits), Ok(Filled::Some)));
+            assert_eq!(file.left().len(), 100_000);
+            file.is_given(100_000);
+        }
+        fs::remove_file(path).unwrap();
     }
 
     // [PRG-13]
