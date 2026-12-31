@@ -40,10 +40,13 @@ impl Checker<'_, '_> {
         let hidden = hidden.filter(|item| !program.is_internal(item, from));
         let message = match hidden.map(|item| item.visibility) {
             Some(Visibility::Package) => {
-                format!("`{text}` can only be used inside of the package of `{type_name}`")
+                format!("`{text}` can be used only in the package that declares `{type_name}`")
             }
             Some(Visibility::Private | Visibility::Public) => {
-                format!("`{text}` is private to the module of `{type_name}`")
+                format!(
+                    "`{text}` can be used only in the module that declares `{type_name}`, because \
+                     it has no `pub`"
+                )
             }
             None => self.no_function(ty, name),
         };
@@ -172,7 +175,7 @@ impl Checker<'_, '_> {
     fn advice_for_function(&self, ty: TyId, written: &str) -> Option<String> {
         if written == "to_string" {
             // [EXP-28]
-            let advice = "the text of a value for people is `value.display()`, or `\"${value}\"`";
+            let advice = "to show a value to people, write `value.display()` or `\"${value}\"`";
             return Some(advice.to_owned());
         }
         if ["clone", "copy", "deepcopy"].contains(&written) {
@@ -418,7 +421,7 @@ impl Checker<'_, '_> {
             let of = self.text(of.name);
             let ty = self.writer().text(ty);
             return Some(format!(
-                "`{text}` is for types with `{of}`, which `{ty}` does not implement"
+                "`{text}` needs a type that implements `{of}`, and `{ty}` does not"
             ));
         }
         let path = direct.map(|_| text.clone()).or_else(|| {

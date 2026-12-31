@@ -12,12 +12,12 @@ fn f() -> i64 { 9223372036854775807 + 1 }
 fn g() -> i32 { -2147483647 - 2 }
 fn h() -> Bool { 1024 * 1024 * 1024 * 4 > 5 }
 let month: i32 = 1000 * 60 * 60 * 24 * 30
-=> main:1 warning[TYP-107] `1000 * 60 * 60 * 24 * 30`: this is 2592000000, which does not fit `i32`, so it always stops the program (`i32` goes from -2147483648 to 2147483647) (for a larger type, write it at the first number, as in `1000i64 * 60`)
-=> main:2 warning[TYP-107] `1000 * 60 * 60 * 24 * 30`: this is 2592000000, which does not fit `i32`, so it always stops the program (`i32` goes from -2147483648 to 2147483647) (for a larger type, write it at the first number, as in `1000i64 * 60`)
-=> main:3 warning[TYP-107] `3 - 5`: this is -2, which does not fit `usize`, so it always stops the program (`usize` goes from 0 to 9007199254740991)
-=> main:4 warning[TYP-107] `200 + 100`: this is 300, which does not fit `u8`, so it always stops the program (`u8` goes from 0 to 255)
-=> main:5 warning[TYP-107] `16 * 16`: this is 256, which does not fit `u8`, so it always stops the program (`u8` goes from 0 to 255)
-=> main:7 warning[TYP-107] `9223372036854775807 + 1`: this is 9223372036854775808, which does not fit `i64`, so it always stops the program (`i64` goes from -9223372036854775808 to 9223372036854775807)
-=> main:8 warning[TYP-107] `-2147483647 - 2`: this is -2147483649, which does not fit `i32`, so it always stops the program (`i32` goes from -2147483648 to 2147483647) (for a larger type, write it at the first number, as in `1000i64 * 60`)
-=> main:9 warning[TYP-107] `1024 * 1024 * 1024 * 4`: this is 4294967296, which does not fit `i32`, so it always stops the program (`i32` goes from -2147483648 to 2147483647) (for a larger type, write it at the first number, as in `1000i64 * 60`)
-=> main:10 warning[TYP-107] `1000 * 60 * 60 * 24 * 30`: this is 2592000000, which does not fit `i32`, so it always stops the program (`i32` goes from -2147483648 to 2147483647) (for a larger type, write it at the first number, as in `1000i64 * 60`)
+=> main:1 warning[TYP-107] `1000 * 60 * 60 * 24 * 30`: this calculation always stops the program: its result, 2592000000, is too large for `i32`, which ends at 2147483647 (for a larger type, write it at the first number, as in `1000i64 * 60`)
+=> main:2 warning[TYP-107] `1000 * 60 * 60 * 24 * 30`: this calculation always stops the program: its result, 2592000000, is too large for `i32`, which ends at 2147483647 (for a larger type, write it at the first number, as in `1000i64 * 60`)
+=> main:3 warning[TYP-107] `3 - 5`: this calculation always stops the program: its result, -2, is too small for `usize`, which starts at 0
+=> main:4 warning[TYP-107] `200 + 100`: this calculation always stops the program: its result, 300, is too large for `u8`, which ends at 255
+=> main:5 warning[TYP-107] `16 * 16`: this calculation always stops the program: its result, 256, is too large for `u8`, which ends at 255
+=> main:7 warning[TYP-107] `9223372036854775807 + 1`: this calculation always stops the program: its result, 9223372036854775808, is too large for `i64`, which ends at 9223372036854775807
+=> main:8 warning[TYP-107] `-2147483647 - 2`: this calculation always stops the program: its result, -2147483649, is too small for `i32`, which starts at -2147483648 (for a larger type, write it at the first number, as in `1000i64 * 60`)
+=> main:9 warning[TYP-107] `1024 * 1024 * 1024 * 4`: this calculation always stops the program: its result, 4294967296, is too large for `i32`, which ends at 2147483647 (for a larger type, write it at the first number, as in `1000i64 * 60`)
+=> main:10 warning[TYP-107] `1000 * 60 * 60 * 24 * 30`: this calculation always stops the program: its result, 2592000000, is too large for `i32`, which ends at 2147483647 (for a larger type, write it at the first number, as in `1000i64 * 60`)

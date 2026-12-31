@@ -171,7 +171,8 @@ impl<'program, 'state> Written<'program, 'state> {
             }
             TypeRef::Param(param) => match source.arguments.get(param.position()) {
                 Some(argument) if matches!(self.types.get(*argument), Ty::Row(_)) => {
-                    let message = "this type parameter stands for effects, so it cannot be a type";
+                    let message = "this type parameter is for effects, so it cannot be used as a \
+                                   type";
                     let error = self.error(SpecRule::EFF_38, node, message.to_owned());
                     self.types.error(error)
                 }
@@ -256,7 +257,7 @@ impl<'program, 'state> Written<'program, 'state> {
                 | Ty::Function(_)
                 | Ty::Effect(..)
                 | Ty::Shared(_) => {
-                    let message = "this type parameter stands for a type, and not for effects";
+                    let message = "this type parameter is for a type, and not for effects";
                     let error = self.error(SpecRule::EFF_38, node, message.to_owned());
                     return self.types.error(error);
                 }
@@ -312,12 +313,14 @@ impl<'program, 'state> Written<'program, 'state> {
             asterion_resolve::stands_for_itself(signature, self.context.signatures)
         });
         let (rule, message) = if stands_for_itself {
-            let message = format!("`{name}` stands for itself, so it names no effects");
+            let message = format!(
+                "`{name}` is declared with itself: write the names of other effects after the `=`"
+            );
             (SpecRule::EFF_37, message)
         } else if effect.arguments.is_empty() {
             let message = format!(
-                "`{name}` is a name for several effects, and cannot be handled itself: write \
-                 the effect"
+                "`{name}` is a name for several effects: write the one effect that this clause \
+                 handles"
             );
             (SpecRule::EFF_37, message)
         } else {
@@ -359,10 +362,16 @@ impl<'program, 'state> Written<'program, 'state> {
         self.count += 1;
         let name = || self.context.text(alias.name);
         let problem = if self.aliases.contains(&alias) {
-            let message = format!("the alias `{}` stands for itself", name());
+            let message = format!(
+                "the alias `{}` is declared with itself: write another type after the `=`",
+                name()
+            );
             Some((SpecRule::TYP_13, message))
         } else if self.aliases.len() >= ALIAS_DEPTH || self.count > ALIASES {
-            let message = format!("`{}` leads to too many other aliases", name());
+            let message = format!(
+                "`{}` is an alias of an alias too many times; write the type itself",
+                name()
+            );
             Some((SpecRule::ARC_20, message))
         } else {
             None
@@ -394,7 +403,11 @@ impl<'program, 'state> Written<'program, 'state> {
             return id;
         }
         let place = self.place(self.origin.unwrap_or(node));
-        let report = Report::new(SpecRule::ARC_20, place, "this type is too large");
+        let report = Report::new(
+            SpecRule::ARC_20,
+            place,
+            "this type is too large; write a type of your own for a part of it",
+        );
         let error = self.diagnostics.error(report);
         self.types.error(error)
     }
@@ -427,9 +440,7 @@ impl<'program, 'state> Written<'program, 'state> {
 /// The message about using an effect that has a parameter for effects, which only a type can have
 /// (EFF-38). Its declaration says what is wrong.
 pub(crate) fn effect_with_row(name: &str) -> String {
-    format!(
-        "`{name}` cannot be used, because an effect cannot have a parameter that stands for effects"
-    )
+    format!("`{name}` cannot be used, because an effect cannot have a parameter for effects")
 }
 
 /// A name for several effects with type parameters, which no rule gives it (EFF-37).

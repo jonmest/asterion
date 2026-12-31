@@ -84,9 +84,8 @@ impl Checker<'_, '_> {
             || "this".to_owned(),
             |name| format!("`{}`", self.text(name)),
         );
-        let message =
-            format!("{name} passes on a failure, but the code that it gets here cannot fail");
-        let advice = format!("do the same without {name}, or give it code that can fail");
+        let message = format!("{name} is for code that can fail, but this code cannot");
+        let advice = format!("leave out {name}, and call the code directly");
         let report = Report::new(SpecRule::EFF_06, self.place(node), message);
         self.report(report.note(advice));
     }

@@ -7,8 +7,8 @@ import std/core/list (List)
 type Job[E] = { run: fn() -> Unit does E }
 fn a(job: Job[i32]) -> Unit {}
 fn b(job: Job[List[i32]]) -> Unit {}
-=> main:4 error[EFF-38] `i32`: this should be effects, not a type
-=> main:5 error[EFF-38] `List[i32]`: this should be effects, not a type
+=> main:4 error[EFF-38] `i32`: this has to be effects, as in `(Async, Console)`, and not a type
+=> main:5 error[EFF-38] `List[i32]`: this has to be effects, as in `(Async, Console)`, and not a type
 
 effect Log { fn write(text: String) -> Unit }
 fn a(x: Option[Log]) -> Unit {}
@@ -26,12 +26,12 @@ fn b(job: Job) -> Unit {}
 type Job[E] = { run: fn() -> Unit does E }
 trait Named { fn label(self) -> String }
 impl[E: Eq] Named for Job[E] { fn label(self) -> String { "" } }
-=> main:3 error[TYP-20] `Eq`: `Eq` is only for types, but `E` stands for effects
+=> main:3 error[TYP-20] `Eq`: `Eq` is only for types, but `E` is for effects
 
 type Job[E] = { run: fn() -> Unit does E }
 trait Named { fn label(self) -> String }
 impl[E] Named for Job[E] { fn label(self) -> String { let _: E = panic(""); "" } }
-=> main:3 error[EFF-38] `E`: this type parameter stands for effects, so it cannot be a type
+=> main:3 error[EFF-38] `E`: this type parameter is for effects, so it cannot be used as a type
 
 type Job[E] = { run: fn() -> Unit does E }
 trait Run { fn go(self) -> Unit }
@@ -44,7 +44,7 @@ trait Named { fn label(self) -> String }
 impl[E] Named for Job[E] { fn label(self) -> String { "" } }
 impl Named for Job[Log] { fn label(self) -> String { "" } }
 fn a(job: Option[Job[Log]]) -> String { job.label() }
-=> main:5 error[TYP-22] `Job[Log]`: `Named` is already implemented for `Job[Log]`, or for some of these types [line 4: the other implementation]
+=> main:5 error[TYP-22] `Job[Log]`: `Named` is already implemented for `Job[Log]`, or for some of these types [line 4: the other implementation is here]
 => main:6 error[EXP-39] `job.label()`: `Option` has no function `label` (`Option[Job[Log]]` does not implement `Named`: to add it, write `impl Named for Option[Job[Log]]`) [line 3: `Named` has this function]
 
 type Job[E] = { run: fn() -> Unit does E }
@@ -57,6 +57,6 @@ fn a(job: Job[log.Log]) -> Unit {}
 
 effect Many[E] { fn run(code: fn() -> Unit does E) -> Unit }
 fn a() -> Unit does Many[()] { Many.run(fn() ()) }
-=> main:1 error[EFF-38] `E`: `E` stands for effects, but the parameters of an effect are types (only a type can have a parameter that stands for effects)
-=> main:2 error[EFF-38] `Many[()]`: `Many` cannot be used, because an effect cannot have a parameter that stands for effects
-=> main:2 error[EFF-38] `Many.run`: `Many` cannot be used, because an effect cannot have a parameter that stands for effects
+=> main:1 error[EFF-38] `E`: an effect can only have types as its parameters, but `E` is for effects (only a type can have a parameter for effects)
+=> main:2 error[EFF-38] `Many[()]`: `Many` cannot be used, because an effect cannot have a parameter for effects
+=> main:2 error[EFF-38] `Many.run`: `Many` cannot be used, because an effect cannot have a parameter for effects

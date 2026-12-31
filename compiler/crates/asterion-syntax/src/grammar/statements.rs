@@ -98,7 +98,9 @@ fn misplaced_declaration(p: &mut Parser<'_>) {
             )
         }
     } else {
-        format!("a declaration with `{word}` goes outside of functions")
+        format!(
+            "a declaration with `{word}` cannot be inside a function: move it out of the function"
+        )
     };
     p.error(SpecRule::GRM_21, message);
     let error = p.start();

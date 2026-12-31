@@ -54,8 +54,8 @@ fn trait_parts(p: &mut Parser<'_>) {
         if p.continues_with(SyntaxKind::LBracket) {
             p.error(
                 SpecRule::TYP_101,
-                "a name for several traits fixes no associated type; write it at the bound, as in \
-                 `T: Name + Iter[Item = i32]`",
+                "a name for several traits cannot say `[Item = ...]`; write that where the name is \
+                 used, as in `T: Name + Iter[Item = i32]`",
             );
             skip_brackets(p);
         }
@@ -66,7 +66,7 @@ fn trait_parts(p: &mut Parser<'_>) {
     if count == 1 {
         p.error(
             SpecRule::TYP_101,
-            "a name for several traits stands for two or more, as in `trait Codec = Encode + \
+            "a name for several traits needs at least two of them, as in `trait Codec = Encode + \
              Decode`",
         );
     }
