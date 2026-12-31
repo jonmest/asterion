@@ -79,7 +79,7 @@ fn only_the_tests_with_a_text_in_their_module_or_name_run() {
         assert_eq!(results, "");
         assert_eq!(
             messages,
-            "no test has `order: adds` in its module and name\n"
+            "no test has `order: adds` in its name or in the name of its module\n"
         );
     }
 }

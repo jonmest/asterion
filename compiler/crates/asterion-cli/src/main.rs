@@ -133,8 +133,8 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
         Some(Target::Browser) => {
             writeln!(
                 text::errors(),
-                "error: an image holds an executable, not a page: leave out `--target`, or name a \
-                 machine, such as `--target linux-x64`"
+                "error: a page cannot be a container image, only an executable: leave out \
+                 `--target`, or name a machine, such as `--target linux-x64`"
             )?;
             return Ok(ExitCode::FAILURE);
         }

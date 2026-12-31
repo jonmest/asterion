@@ -98,7 +98,10 @@ fn a_build_takes_along_no_file_behind_a_link_out_of_the_package() {
     fs::remove_file(shop.join("src/page.js")).unwrap();
     symlink(home.join("file"), shop.join("src/page.js")).unwrap();
     let said = fails(&["build"], &shop);
-    assert!(said.contains("leads out of the package"), "{said}");
+    assert!(
+        said.contains("is a link to a file outside of the package"),
+        "{said}"
+    );
     assert!(!shop.join("dist").exists());
     // Another name for a file of the package is no way out.
     fs::remove_file(shop.join("src/page.js")).unwrap();

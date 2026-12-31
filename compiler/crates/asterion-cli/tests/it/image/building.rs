@@ -293,7 +293,10 @@ fn an_image_names_the_commit_that_has_all_its_files() {
     assert!(config().contains(&label), "{}", config());
     folder::write(&folder.join("new.txt"), "new");
     let printed = built(&folder, &HERE, None);
-    assert!(printed.contains("the image names no commit"), "{printed}");
+    assert!(
+        printed.contains("the image does not say from which commit it was built"),
+        "{printed}"
+    );
     assert!(!config().contains("image.revision"), "{}", config());
 }
 
@@ -357,7 +360,10 @@ fn an_image_with_a_file_that_git_ignores_names_no_commit() {
         let path = folder.join(name);
         folder::write(&path, "// mine\n");
         let printed = built(&folder, &HERE, None);
-        assert!(printed.contains("does not have these files"), "{printed}");
+        assert!(
+            printed.contains("these files are not in the last commit"),
+            "{printed}"
+        );
         assert!(printed.contains(&format!("{name}\n")), "{printed}");
         assert!(!names_commit());
         fs::remove_file(path).unwrap();
@@ -369,13 +375,18 @@ fn an_image_with_a_file_that_git_ignores_names_no_commit() {
 fn what_cannot_be_in_an_image_is_refused() {
     let folder = package("image_refused", "", HELLO);
     let (is_built, printed) = build(&folder, &["--target", "browser"], None);
-    assert!(!is_built && printed.contains("an image holds an executable, not a page"));
+    assert!(
+        !is_built && printed.contains("a page cannot be a container image, only an executable")
+    );
     symlink("/etc/hostname", folder.join("away")).unwrap();
     for (settings, message) in [
         ("name = \"Shop\"", "`Shop` cannot be the name of an image"),
-        ("files = [\"none\"]", "which `files` of `[image]` names"),
+        ("files = [\"none\"]", "which `files` of `[image]` lists"),
         ("files = [\"../a\"]", "without `..`"),
-        ("files = [\"away\"]", "is a link to something"),
+        (
+            "files = [\"away\"]",
+            "is a link to a file outside of the package",
+        ),
     ] {
         let toml = format!("[package]\nname = \"hello\"\n\n[image]\n{settings}\n");
         folder::write(&folder.join("asterion.toml"), &toml);

@@ -186,7 +186,7 @@ fn a_page_that_becomes_a_native_program_needs_another_asterion_dev() {
     for expected in [
         "`main` of this package is only for native programs, and a page needs `targets = \
          [\"browser\"]`",
-        "Or end this `asterion dev`, and start another one, which runs the program",
+        "Or stop this `asterion dev` with Ctrl-C and start it again to run the program",
     ] {
         assert!(dev.prints(expected), "{}", dev.printed());
     }

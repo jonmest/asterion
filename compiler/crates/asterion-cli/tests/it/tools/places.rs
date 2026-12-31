@@ -85,14 +85,15 @@ fn a_file_stands_for_its_package_and_only_its_tests_run() {
             "browser",
         ],
     );
-    let expected = "no test of shop/src/cart.ast has `main` in its module and name\n";
+    let expected = "no test of shop/src/cart.ast has `main` in its name or in the name of its \
+                    module\n";
     assert_eq!((other.code, &*other.errors), (Some(1), expected));
 
     let ran = asterion(&folder, &["run", "shop/src/main.ast"]);
     assert_eq!(ran.output, "2 cents\n");
     let module = asterion(&folder, &["run", "shop/src/cart.ast"]);
-    let expected = "error: shop/src/cart.ast is a module of the package in shop, and a program \
-                    starts in `src/main.ast`: name the folder instead\n";
+    let expected = "error: shop/src/cart.ast is only a module of the package in shop: write the \
+                    folder instead, because a program starts in `src/main.ast`\n";
     assert_eq!((module.code, &*module.errors), (Some(1), expected));
 }
 
@@ -100,15 +101,16 @@ fn a_file_stands_for_its_package_and_only_its_tests_run() {
 #[test]
 fn packages_below_a_folder_are_named_and_not_mixed() {
     let folder = packages("places_below");
-    let expected = "error: this folder is no package, and is not inside of one. Below it are \
-                    `money/`, `shop/`: name one of them, or list them in a workspace (PKG-04)\n";
+    let expected = "error: this folder is not a package and not inside of one, but it contains the \
+                    packages `money/`, `shop/`: write the folder of one of them, or list them in a \
+                    workspace (PKG-04)\n";
     for command in ["test", "run", "check", "build"] {
         let outcome = asterion(&folder, &[command]);
         assert_eq!((outcome.code, &*outcome.errors), (Some(1), expected));
     }
     let around = asterion(folder.parent().unwrap(), &["test", "places_below"]);
-    let named = "error: places_below is no package, and is not inside of one. Below it are \
-                 `places_below/money/`, `places_below/shop/`: ";
+    let named = "error: places_below is not a package and not inside of one, but it contains the \
+                 packages `places_below/money/`, `places_below/shop/`: ";
     assert!(around.errors.starts_with(named), "{}", around.errors);
 
     // The documentation of the library needs no package.
@@ -121,8 +123,8 @@ fn packages_below_a_folder_are_named_and_not_mixed() {
 fn an_update_says_how_a_folder_is_written_and_when_there_is_nothing_to_do() {
     let folder = packages("places_update");
     let named = asterion(&folder, &["update", "shop"]);
-    let expected = "`shop` is a folder here, and `asterion update` takes a name for that of a \
-                    dependency: write `asterion update ./shop`\n";
+    let expected = "`shop` is a folder and not a dependency: for the program in this folder, write \
+                    `asterion update ./shop`\n";
     assert_eq!((named.code, &*named.errors), (Some(2), expected));
     let updated = asterion(&folder, &["update", "./shop"]);
     assert_eq!((updated.code, &*updated.errors), (Some(0), ""));
@@ -145,7 +147,7 @@ fn a_folder_without_a_package_says_how_to_make_one() {
 fn a_text_that_no_test_has_fails_only_if_no_package_has_it() {
     let folder = packages("places_only");
     let nowhere = asterion(&folder.join("shop"), &["test", "--only", "nothere"]);
-    let expected = "no test has `nothere` in its module and name\n";
+    let expected = "no test has `nothere` in its name or in the name of its module\n";
     assert_eq!((nowhere.code, &*nowhere.errors), (Some(1), expected));
     assert_eq!(nowhere.output, "");
 

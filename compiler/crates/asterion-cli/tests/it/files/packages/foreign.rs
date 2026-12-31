@@ -100,33 +100,39 @@ fn a_line_allows_what_the_program_needs_and_no_more_than_the_package_has() {
     };
     assert_eq!(
         problem(&plain),
-        "error[PKG-11]: `ui` uses `IO`, which its line does not allow
- --> shop/asterion.toml:6:1
+        "error[PKG-11]: `ui` uses `IO`, which `allows` in `asterion.toml` does not list
+ --> \
+         shop/asterion.toml:6:1
   |
 6 | ui = { path = \"../ui\" }
   | ^^
   |
-  = note: `ui.draw` is foreign code, which can do everything, whatever its type says, and `main` \
+  = note: `ui.draw` \
+         is foreign code, which can do anything, also what its type does not say, and `main` \
          reaches it through `ui.show`
-  = note: if that is right, write `ui = { path = \"../ui\", allows = [\"IO\"] }`
+  = note: if that is right, write `ui = { path = \"../ui\", \
+         allows = [\"IO\"] }`
   = see: asterion doc PKG-11
 
 "
     );
     let nothing = problem(&helpers::allowing(&plain, "ui", &[]));
     assert!(
-        nothing.contains("`ui` uses `IO`, which its line does not allow"),
+        nothing.contains("`ui` uses `IO`, which `allows` in `asterion.toml` does not list"),
         "{nothing}"
     );
     assert_eq!(
         problem(&helpers::allowing(&plain, "ui", &["IO", "Files"])),
         "error[PKG-11]: nothing public in `ui` has `Files`, so its line allows too much
- --> shop/asterion.toml:6:40
+ --> \
+         shop/asterion.toml:6:40
   |
 6 | ui = { path = \"../ui\", allows = [\"IO\", \"Files\"] }
-  |                                        ^^^^^^^
+  \
+         |                                        ^^^^^^^
   |
-  = note: remove it, or a later version could use it without a word about it
+  = note: remove it, so that you are \
+         told if a later version starts to use it
   = see: asterion doc PKG-11
 
 "
@@ -165,7 +171,7 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_allowed_too() {
     assert!(
         outcome
             .errors
-            .contains("`pages` uses `IO`, which its line does not allow"),
+            .contains("`pages` uses `IO`, which `allows` in `asterion.toml` does not list"),
         "{}",
         outcome.errors
     );
@@ -265,7 +271,7 @@ fn main() -> Unit does IO, Console { print_line(\"${embedded()} ${total()}\") }
     assert!(
         outcome
             .errors
-            .contains("`ui` uses `IO`, which its line does not allow"),
+            .contains("`ui` uses `IO`, which `allows` in `asterion.toml` does not list"),
         "{}",
         outcome.errors
     );

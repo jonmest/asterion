@@ -98,17 +98,20 @@ fn wanted_of(dependency: &str, way: &str) -> String {
     };
     let marks = "^".repeat(dependency.len());
     format!(
-        "error[PKG-11]: `{dependency}` uses `IO`, which its line does not allow
- --> shop/asterion.toml:6:1
+        "error[PKG-11]: `{dependency}` uses `IO`, which `allows` in `asterion.toml` does not list
+ \
+         --> shop/asterion.toml:6:1
   |
 6 | {dependency} = {{ path = \"../{dependency}\" }}
-  | {marks}
+  | \
+         {marks}
   |
-  = note: {end} is foreign code, which can do everything, whatever its type says, and {start} \
-         reaches it{steps}
-  = note: if that is right, write `{dependency} = {{ path = \"../{dependency}\", allows = \
-         [\"IO\"] }}`
-  = see: asterion doc PKG-11
+  = note: {end} is foreign code, which can do anything, also what its type \
+         does not say, and {start} reaches it{steps}
+  = note: if that is right, write \
+         `{dependency} = {{ path = \"../{dependency}\", allows = [\"IO\"] }}`
+  = see: asterion \
+         doc PKG-11
 
 "
     )

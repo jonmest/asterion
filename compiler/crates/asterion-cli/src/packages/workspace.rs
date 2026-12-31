@@ -49,8 +49,7 @@ impl Display for WorkspaceError {
             } => write!(
                 f,
                 "{}: the packages of this workspace need `{name}` at two commits, {one} and \
-                 {other}. A workspace has one commit of each package: write the same one \
-                 everywhere",
+                 {other}. A workspace can have only one: write the same commit everywhere",
                 path.display()
             ),
         }
@@ -130,8 +129,8 @@ impl Display for Problem {
             ),
             Self::Nested { member, inner } => write!(
                 f,
-                "the package `{member}` is inside of another workspace, {}, and a package belongs \
-                 to the nearest workspace above it: list it there, or move it",
+                "the package `{member}` is inside of another workspace, {}: list it there, or move \
+                 it out of that folder",
                 inner.display()
             ),
             Self::Twice(member) => write!(f, "the package `{member}` is in the list twice"),

@@ -140,9 +140,8 @@ fn a_package_of_a_workspace_is_not_below_another_workspace() {
     let inner = "[workspace]\npackages = [\"other\"]\n";
     fs::write(folder.join("tools/asterion.toml"), inner).unwrap();
     let nested = problem(&folder);
-    let expected = "error[PKG-04]: the package `tools/check` is inside of another workspace, tools, \
-                    and a package belongs to the nearest workspace above it: list it there, or move \
-                    it\n --> asterion.toml:2:21\n";
+    let expected = "error[PKG-04]: the package `tools/check` is inside of another workspace, \
+                    tools: list it there, or move it out of that folder\n --> asterion.toml:2:21\n";
     assert!(nested.starts_with(expected), "{nested}");
     // A folder that is not there has no package. It is not outside.
     let folder = workspace("workspace_missing", "[\"missing\"]");
