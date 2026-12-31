@@ -221,7 +221,7 @@ mod tests {
 
     use asterion_abi::{COUNT, Kind};
 
-    use super::{Behind, CLOSES, less_of, some_of};
+    use super::{Behind, CLOSES, less_of, part_is_gone, some_of};
     use crate::memory;
     use crate::objects::{
         Own, count, each_held, element, hidden, length, make_static, new_array, release, retain,
@@ -625,6 +625,24 @@ mod tests {
             let longer = pushed_by(9, own.done()).unwrap();
             release(longer);
         }
+    }
+
+    /// What was pushed is let go of once, also if a part comes and goes while that happens, and nobody gets the places
+    /// before the end.
+    // [EXP-07], [EFF-32]
+    #[test]
+    fn a_part_that_comes_and_goes_meanwhile_lets_go_of_nothing() {
+        let old = shared_by_tasks();
+        let longer = pushed_by(7, old).unwrap();
+        let mut gone = 0;
+        part_is_gone(longer, |pushed| {
+            gone += 1;
+            assert!(Behind::of(old, 1, Kind::Objects, 1).is_none());
+            release(some_of(old, 0, 1, 1).unwrap());
+            release(pushed);
+        });
+        assert_eq!(gone, 1);
+        assert!(Behind::of(old, 1, Kind::Objects, 1).is_some());
     }
 
     /// The part and the array with the elements go at the same time, and nobody else has either.
