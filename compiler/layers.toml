@@ -30,6 +30,7 @@ internal = [
     "asterion-runtime-inspect",
     "asterion-runtime-io",
     "asterion-runtime-kafka",
+    "asterion-runtime-memory",
     "asterion-runtime-objects",
     "asterion-runtime-panics",
     "asterion-runtime-postgres",
@@ -159,6 +160,12 @@ internal = [
     "asterion-runtime-values",
 ]
 external = ["corosensei", "libc"]
+
+# Copying, filling, and comparing memory with the functions of LLVM, whose files in C++ are in the crate (decision 0133).
+# Only its tests use `libc`.
+[crates.asterion-runtime-memory]
+internal = []
+external = ["cc", "libc"]
 
 # ML-KEM-768 of mlkem-native, whose files in C are in the crate (decision 0067).
 [crates.asterion-runtime-mlkem]

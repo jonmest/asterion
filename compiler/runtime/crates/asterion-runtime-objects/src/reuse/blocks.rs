@@ -11,11 +11,19 @@
 //! Larger blocks, blocks with an alignment that no class has, and all blocks when the system
 //! refuses the region, come from `malloc`, and `large` keeps a few of them. A thread keeps at most
 //! about 64 KiB of each class.
+//!
+//! # The usual case
+//! `take` and `put` are the usual case of making and freeing an object, and are only a few
+//! instructions (decision 0128). They ask nothing but the list of the thread: `take` whether it has a
+//! block, and `put` whether it has room. Whatever is not usual leaves both at zero, and then the
+//! caller goes the long way: a new thread, one that ends, and a program whose objects are checked or
+//! sampled, which keeps its blocks in other lists (`ASIDE`).
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::cell::UnsafeCell;
 use std::ptr;
 
+use crate::checks;
 use crate::reuse::large;
 use crate::reuse::slabs::{self, CLASSES};
 use crate::reuse::watched;
@@ -26,53 +34,70 @@ use crate::{checks, memory, samples};
 struct Kept {
     /// The first free block: a list through the first word of each block, which ends with null.
     first: *mut u8,
-    /// How many blocks the list has.
-    count: usize,
+    /// How many more blocks the list may get.
+    room: usize,
     /// The next block to cut from the slab, and the byte after the slab.
     next: *mut u8,
     end: *mut u8,
 }
 
 /// What a thread keeps of every class.
-struct Cache([Kept; CLASSES]);
+type Lists = [Kept; CLASSES];
 
-impl Drop for Cache {
-    /// A thread that ends gives its blocks and the rest of its slabs to the others.
-    fn drop(&mut self) {
-        for (class, kept) in self.0.iter_mut().enumerate() {
-            slabs::give_batch(class, kept.first);
-            slabs::give_rest(class, kept.next, kept.end);
-            *kept = EMPTY;
-        }
-    }
-}
-
-/// A class of which a thread keeps nothing.
+/// A class of which a thread keeps nothing, without room before the first block comes.
 const EMPTY: Kept = Kept {
     first: ptr::null_mut(),
-    count: 0,
+    room: 0,
     next: ptr::null_mut(),
     end: ptr::null_mut(),
 };
 
 thread_local! {
-    /// What this thread keeps. Nothing in here allocates, so no call of the allocator runs while
-    /// another one on the same thread uses it.
-    static CACHE: UnsafeCell<Cache> = const { UnsafeCell::new(Cache([EMPTY; CLASSES])) };
+    /// What this thread keeps while nobody checks objects or takes samples of them. It has no destructor,
+    /// so finding it asks nothing. Nothing that uses it allocates, so no call of the allocator runs while
+    /// another one on the same thread does.
+    static QUICK: UnsafeCell<Lists> = const { UnsafeCell::new([EMPTY; CLASSES]) };
+    /// What it keeps otherwise, and before that is known.
+    static ASIDE: UnsafeCell<Lists> = const { UnsafeCell::new([EMPTY; CLASSES]) };
+    /// Gives both back when the thread ends. Whoever puts something into them looks at it first.
+    static LEAVING: Leaving = const { Leaving };
 }
 
-/// Does something with what this thread keeps of a class. None after the thread let go of it, as
-/// its last destructors run.
+struct Leaving;
+
+impl Drop for Leaving {
+    /// A thread that ends gives its blocks and the rest of its slabs to the others.
+    fn drop(&mut self) {
+        give_all_back();
+    }
+}
+
+/// Does something with what this thread keeps of a class in the lists that count now. None after the
+/// thread let go of them, as its last destructors run.
 fn with_kept<R>(class: usize, work: impl FnOnce(&mut Kept) -> R) -> Option<R> {
-    CACHE
-        .try_with(|cache| {
-            // SAFETY: only this thread reaches its cache, and only here, in calls that do not call
-            // each other or allocate: no other reference to it exists while this one does.
-            let cache = unsafe { &mut *cache.get() };
-            cache.0.get_mut(class).map(work)
-        })
-        .ok()
-        .flatten()
+    LEAVING.try_with(|_| ()).ok()?;
+    let lists = if checks::is_off() {
+        QUICK.with(UnsafeCell::get)
+    } else {
+        ASIDE.with(UnsafeCell::get)
+    };
+    // SAFETY: only this thread reaches its lists, and only in calls that do not call each other or
+    // allocate: no other reference to them exists while this one does.
+    let lists = unsafe { &mut *lists };
+    lists.get_mut(class).map(work)
+}
+
+/// Gives all that this thread keeps to the others.
+pub(crate) fn give_all_back() {
+    for lists in [QUICK.with(UnsafeCell::get), ASIDE.with(UnsafeCell::get)] {
+        // SAFETY: as in `with_kept`.
+        let lists = unsafe { &mut *lists };
+        for (class, kept) in lists.iter_mut().enumerate() {
+            slabs::give_batch(class, kept.first);
+            slabs::give_rest(class, kept.next, kept.end);
+            *kept = EMPTY;
+        }
+    }
 }
 
 /// The block after `block` in a list. A block holds the address of the next one in its first
@@ -90,6 +115,70 @@ fn set_next(block: *mut u8, next: *mut u8) {
     unsafe { block.cast::<[u8; 8]>().write(bytes) }
 }
 
+/// The block of a class that this thread freed last, or null if it keeps none, or if this is not the
+/// usual case.
+///
+/// This and `put_in` find the lists of the thread. On arm64 the address of a value of the thread is a
+/// word like any other, so if they were part of a function that waits, it could be used again on the
+/// thread that goes on after the wait. On x86-64 each use finds it anew.
+#[cfg_attr(target_arch = "aarch64", inline(never))]
+#[cfg_attr(not(target_arch = "aarch64"), inline)]
+fn take_from(class: usize) -> *mut u8 {
+    QUICK.with(|lists| {
+        // SAFETY: as in `with_kept`.
+        let lists = unsafe { &mut *lists.get() };
+        let Some(kept) = lists.get_mut(class) else {
+            return ptr::null_mut();
+        };
+        let block = kept.first;
+        if !block.is_null() {
+            kept.first = next_of(block);
+            kept.room += 1;
+        }
+        block
+    })
+}
+
+/// Puts a block of a class on the list of this thread. False if that has no room, or if this is not the
+/// usual case.
+#[cfg_attr(target_arch = "aarch64", inline(never))]
+#[cfg_attr(not(target_arch = "aarch64"), inline)]
+fn put_in(class: usize, block: *mut u8) -> bool {
+    QUICK.with(|lists| {
+        // SAFETY: as in `with_kept`.
+        let lists = unsafe { &mut *lists.get() };
+        let Some(kept) = lists.get_mut(class) else {
+            return false;
+        };
+        let Some(room) = kept.room.checked_sub(1) else {
+            return false;
+        };
+        kept.room = room;
+        set_next(block, kept.first);
+        kept.first = block;
+        true
+    })
+}
+
+/// Memory for a small object of `bytes` bytes that this thread has at hand, or null: then `allocate`
+/// may still have some.
+#[inline]
+pub(crate) fn take(bytes: usize) -> *mut u8 {
+    match slabs::small_class_for(bytes) {
+        Some(class) => take_from(class),
+        None => ptr::null_mut(),
+    }
+}
+
+/// Lets go of memory if this thread has room for it. If not, `free` does it.
+#[inline]
+pub(crate) fn put(block: *mut u8) -> bool {
+    if cfg!(miri) {
+        return false;
+    }
+    slabs::class_of(block).is_some_and(|class| put_in(class, block))
+}
+
 /// Memory for at least `bytes` bytes, aligned to 16. Null if there is none.
 #[must_use]
 pub fn allocate(bytes: usize) -> *mut u8 {
@@ -103,19 +192,21 @@ pub fn allocate(bytes: usize) -> *mut u8 {
 }
 
 /// A block of a class: one that the thread keeps, else a new one. Null if there is none.
-///
-/// This and `free` are the places that find `CACHE`. On arm64 the address of a value of the thread
-/// is a word like any other, so if they were part of a function that waits, it could be used again
-/// on the thread that goes on after the wait. On x86-64 each use finds it anew.
-#[cfg_attr(target_arch = "aarch64", inline(never))]
 fn allocate_in(class: usize) -> *mut u8 {
+    let block = take_from(class);
+    if block.is_null() { more(class) } else { block }
+}
+
+/// A block of a class if `take_from` has none.
+#[inline(never)]
+fn more(class: usize) -> *mut u8 {
     let taken = with_kept(class, |kept| {
         let block = kept.first;
         if block.is_null() {
             return refill(class, kept);
         }
         kept.first = next_of(block);
-        kept.count -= 1;
+        kept.room += 1;
         block
     });
     match taken {
@@ -134,20 +225,25 @@ fn outside(class: usize) -> *mut u8 {
     unsafe { libc::aligned_alloc(align, size) }.cast()
 }
 
+/// How many blocks of a class a thread keeps at most.
+fn most(class: usize) -> usize {
+    2 * slabs::batch(class)
+}
+
 /// A block for a thread that keeps none of the class: from a batch of the others, else cut from its
 /// slab or a new one. Null when the region is used up.
 #[cold]
 fn refill(class: usize, kept: &mut Kept) -> *mut u8 {
+    // The list is empty, so there is room for all.
+    kept.room = most(class);
     if let Some(first) = slabs::take_batch(class) {
         let rest = next_of(first);
-        let mut count = 0;
         let mut block = rest;
         while !block.is_null() {
-            count += 1;
+            kept.room = kept.room.saturating_sub(1);
             block = next_of(block);
         }
         kept.first = rest;
-        kept.count = count;
         return first;
     }
     let size = slabs::size(class);
@@ -158,13 +254,23 @@ fn refill(class: usize, kept: &mut Kept) -> *mut u8 {
         kept.next = next;
         kept.end = end;
     }
-    let block = kept.next;
-    kept.next = block.wrapping_add(size);
-    block
+    // Some at once, so that a program whose memory grows does not come here for each object. They are few
+    // enough that a thread takes hardly more pages than it needs.
+    let fitting = (kept.end.addr() - kept.next.addr()) / size;
+    let count = fitting.min(slabs::batch(class) / 4).max(1);
+    let first = kept.next;
+    let block_at = |number: usize| first.wrapping_add(number * size);
+    for number in (1..count).rev() {
+        let block = block_at(number);
+        set_next(block, kept.first);
+        kept.first = block;
+        kept.room = kept.room.saturating_sub(1);
+    }
+    kept.next = block_at(count);
+    first
 }
 
-/// Lets go of memory from `allocate`. Not part of its callers on arm64, as `allocate_in`.
-#[cfg_attr(target_arch = "aarch64", inline(never))]
+/// Lets go of memory from `allocate`.
 pub fn free(block: *mut u8) {
     if cfg!(miri) {
         return watched::free(block);
@@ -172,13 +278,25 @@ pub fn free(block: *mut u8) {
     let Some(class) = slabs::class_of(block) else {
         return large::free(block);
     };
+    if !put_in(class, block) {
+        make_room(class, block);
+    }
+}
+
+/// Lets go of a block of a class if `put_in` has no room for it.
+#[inline(never)]
+fn make_room(class: usize, block: *mut u8) {
     let kept = with_kept(class, |kept| {
+        if kept.room == 0 {
+            if kept.first.is_null() {
+                kept.room = most(class);
+            } else {
+                spill(class, kept);
+            }
+        }
         set_next(block, kept.first);
         kept.first = block;
-        kept.count += 1;
-        if kept.count >= 2 * slabs::batch(class) {
-            spill(class, kept);
-        }
+        kept.room -= 1;
     });
     if kept.is_none() {
         set_next(block, ptr::null_mut());
@@ -204,7 +322,7 @@ fn spill(class: usize, kept: &mut Kept) {
         last = next_of(last);
     }
     kept.first = next_of(last);
-    kept.count -= count;
+    kept.room += count;
     set_next(last, ptr::null_mut());
     slabs::give_batch(class, first);
 }
@@ -270,10 +388,15 @@ unsafe impl GlobalAlloc for Allocator {
 mod tests {
     use std::alloc::{GlobalAlloc, Layout};
     use std::collections::BTreeSet;
+    use std::sync::mpsc;
     use std::{ptr, slice, thread};
 
-    use super::{Allocator, allocate, free};
-    use crate::reuse::slabs;
+    use super::{
+        Allocator, QUICK, allocate, allocate_in, free, make_room, most, put, put_in, take,
+    };
+    use crate::checks::{self, Checking};
+    use crate::memory;
+    use crate::reuse::slabs::{self, CLASSES};
 
     // [EFF-32]
     #[test]
@@ -311,6 +434,146 @@ mod tests {
         for block in again {
             free(ptr::with_exposed_provenance_mut(block));
         }
+    }
+
+    /// A block of a class from the lists themselves, also in Miri, where `allocate` takes no block of a slab.
+    fn block_of(class: usize) -> *mut u8 {
+        allocate_in(class)
+    }
+
+    /// Lets go of a block of `block_of`.
+    fn let_go(block: *mut u8) {
+        let class = slabs::class_of(block).unwrap();
+        if !put_in(class, block) {
+            make_room(class, block);
+        }
+    }
+
+    /// The places of the first, second, and last word of a block of a class.
+    fn places(class: usize) -> [i32; 3] {
+        [0, 8, i32::try_from(slabs::size(class)).unwrap() - 8]
+    }
+
+    /// The addresses of `count` new blocks with this number in them.
+    fn marked(class: usize, count: usize, number: usize) -> Vec<u64> {
+        let blocks = (0..count).map(|_| {
+            let block = memory::address(block_of(class));
+            for place in places(class) {
+                memory::write(block, place, u64::try_from(number).unwrap());
+            }
+            block
+        });
+        blocks.collect()
+    }
+
+    /// Lets go of blocks, in which nobody else may have written since they got this number.
+    fn let_go_of(blocks: &[u64], class: usize, number: usize) {
+        for block in blocks {
+            for place in places(class) {
+                assert_eq!(memory::read(*block, place), u64::try_from(number).unwrap());
+            }
+            let_go(memory::pointer(*block));
+        }
+    }
+
+    /// Threads in a ring: each makes blocks, and gives them to the next one, which frees them. So batches go through
+    /// the lists of all threads the whole time. If two threads had one block, Miri would see that both write into it.
+    // [EFF-32]
+    #[test]
+    fn blocks_that_threads_pass_on_are_never_with_two_of_them() {
+        const THREADS: usize = 3;
+        const ROUNDS: usize = if cfg!(miri) { 3 } else { 3000 };
+        // A batch of this class has few blocks.
+        let class = slabs::class_for(4096).unwrap();
+        let at_once = most(class) + 3;
+        let _ = checks::checking();
+        let (senders, receivers): (Vec<_>, Vec<_>) =
+            (0..THREADS).map(|_| mpsc::channel::<Vec<u64>>()).unzip();
+        thread::scope(|scope| {
+            for (own, receiver) in receivers.into_iter().enumerate() {
+                let next = senders[(own + 1) % THREADS].clone();
+                let before = (own + THREADS - 1) % THREADS;
+                let work = move |round| {
+                    let blocks = marked(class, at_once, own * ROUNDS + round);
+                    next.send(blocks).unwrap();
+                    let_go_of(&receiver.recv().unwrap(), class, before * ROUNDS + round);
+                };
+                scope.spawn(move || (0..ROUNDS).map(work).count());
+            }
+        });
+        let again: BTreeSet<u64> = marked(class, at_once, 0).into_iter().collect();
+        assert_eq!(again.len(), at_once);
+    }
+
+    /// At the end of most slabs, some bytes are left that are too few for a block. A thread that ends gave them to the
+    /// next one as the rest of its slab, which cut a block from them that went on into the slab of somebody else.
+    // [EFF-32]
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "it needs many blocks, and slabs for the largest classes"
+    )]
+    fn no_block_goes_past_the_end_of_its_slab() {
+        const SLAB: usize = 256 * 1024;
+        let _ = checks::checking();
+        for class in 0..CLASSES {
+            let size = slabs::size(class);
+            let end_of = move || (block_of(class).addr() % SLAB) + size;
+            let uses_up_a_slab = move || while end_of() + size <= SLAB {};
+            thread::spawn(uses_up_a_slab).join().unwrap();
+            let end = thread::spawn(end_of).join().unwrap();
+            assert!(end <= SLAB, "a block of {size} bytes ends at {end}");
+        }
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_thread_that_ends_gives_its_blocks_to_the_next_one() {
+        // Of a size that no other test has.
+        let class = slabs::class_for(3584).unwrap();
+        let _ = checks::checking();
+        let used = move || {
+            let blocks = marked(class, 5, 1);
+            let_go_of(&blocks, class, 1);
+            blocks.into_iter().collect::<BTreeSet<u64>>()
+        };
+        let first = thread::spawn(used).join().unwrap();
+        let second = thread::spawn(used).join().unwrap();
+        assert_eq!(first, second);
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_thread_keeps_a_few_blocks_at_hand_and_gives_the_rest_to_the_others() {
+        // Of a size that no other test has.
+        const SIZE: usize = 224;
+        let class = slabs::small_class_for(SIZE).unwrap();
+        // SAFETY: only this thread has these lists, and nothing changes them meanwhile.
+        let room = move || QUICK.with(|lists| unsafe { (*lists.get())[class].room });
+        if checks::checking() != Checking::No {
+            // Then the blocks are in the other lists.
+            return;
+        }
+        thread::spawn(move || {
+            // A new thread has nothing, and no room before it goes the long way once.
+            assert_eq!((take(SIZE), room()), (ptr::null_mut(), 0));
+            let blocks: Vec<*mut u8> = (0..1000).map(|_| allocate(SIZE)).collect();
+            assert!(room() <= most(class));
+            for block in blocks {
+                if !put(block) {
+                    free(block);
+                }
+                assert!(room() < most(class));
+            }
+            let mut kept = 0;
+            while !take(SIZE).is_null() {
+                kept += 1;
+            }
+            assert!((most(class) / 2..=most(class)).contains(&kept), "{kept}");
+            assert_eq!(room(), most(class));
+        })
+        .join()
+        .unwrap();
     }
 
     // [EFF-32]

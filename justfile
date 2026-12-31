@@ -330,14 +330,16 @@ autobahn:
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
 
-# Runs the tests of the memory of objects, and of a cancel beside the last step of work, in Miri, with `seeds` different
-# orders of the threads. It finds an order of memory that is too weak, which x86-64 hides and arm64 does not. Left out is what Miri cannot run or see: tasks on their
-# own stacks, the reserved region, which freed block comes next, and an object that is never freed on purpose. The compiler of the project has no Miri, so this needs
+# Runs the tests of the memory of objects, of the lists of free blocks, and of a cancel beside the last step of work in
+# Miri, with `seeds` different orders of the threads. It finds an order of memory that is too weak, which x86-64 hides and
+# arm64 does not. Left out is what Miri cannot run or see: tasks on their own stacks, which freed block comes next, and an
+# object that is never freed on purpose. The compiler of the project has no Miri, so this needs
 # `rustup toolchain install nightly-2026-02-23 --component miri,rust-src`.
 miri toolchain="nightly-2026-02-23" seeds="64":
     cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
         MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
-        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- objects:: memory:: \
+        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- \
+        objects:: memory:: blocks_that_threads_pass_on a_thread_that_ends \
         --skip is_overwritten_when_it_is_freed --skip in_the_same_order --skip as_the_inline_code_does
     cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
         MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
@@ -442,6 +444,6 @@ install:
 website:
     node ../website/build.mjs
 
-# Installs the tools that the other commands need.
+# Installs the tools that the other commands need, but for `clang`, which comes with the system.
 tools:
     cargo install --locked ast-grep@0.51.4 cargo-deny@0.19.4 cargo-insta cargo-machete@0.9.2 cargo-nextest@0.9.128 typos-cli@1.45.1
