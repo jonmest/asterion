@@ -22,7 +22,8 @@ const PART: usize = 1024 * 1024;
 /// Refuses a statement that would end the transaction around it, that would be cut, or that has too many values.
 pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
     let first = tables::first_word(text);
-    if tables::ENDS.contains(&first.as_str()) {
+    if tables::is_one_of(first, &tables::ENDS) {
+        let first = first.to_ascii_lowercase();
         return Err(problems::refused(&format!(
             "`{first}` is not sent as a statement: `database.transaction` begins a transaction, \
              keeps it, and takes it back"
