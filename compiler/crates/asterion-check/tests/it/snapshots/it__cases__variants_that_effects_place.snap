@@ -17,14 +17,14 @@ fn i() -> Unit { on_click(Stop) }
 fn j() -> Unit does Page[A] { on_click(Halt) }
 fn k() -> Unit does Page[A] { run { on_click(Stop) } }
 fn l() -> Unit does Page[A], Page[B] { run { on_click(Stop) } }
-=> main:5 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`)
-=> main:6 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`) (or write the type of `click` in its `let`, as in `let click: ... = ...`: code after the `let` does not decide it)
-=> main:7 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`)
+=> main:5 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`)
+=> main:6 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`) (or write the type of `click` in its `let`, as in `let click: ... = ...`: later code is not enough to show the type)
+=> main:7 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`)
 => main:8 error[EFF-06] `on_click(Stop)`: `on_click` can use the effect `Page[_]`, but the type of `i` does not say so (write `does Page[_]` after the type of the result)
-=> main:8 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`)
-=> main:9 error[TYP-40] `Halt`: it is not clear which type the variant `Halt` belongs to (write `B.Halt`)
-=> main:10 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`)
-=> main:11 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`)
+=> main:8 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`)
+=> main:9 error[TYP-40] `Halt`: `Halt` can be a variant of several types here, so write the type before it (write `B.Halt`)
+=> main:10 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`)
+=> main:11 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`)
 
 //! file: a
 pub type Msg = | Add | Fail | Option | Go
@@ -35,9 +35,9 @@ fn g() -> Unit { let _ = Fail }
 fn h() -> Unit { let _ = Option }
 fn i() -> Msg { Add }
 fn j() -> Array[Msg] { [Fail, Option] }
-=> main:2 error[TYP-40] `Add`: it is not clear which type the variant `Add` belongs to (write `Msg.Add`) (`Add` is also a trait, which is not a value)
-=> main:3 error[TYP-40] `Fail`: it is not clear which type the variant `Fail` belongs to (write `Msg.Fail`) (`Fail` is also an effect, which is not a value)
-=> main:4 error[TYP-40] `Option`: it is not clear which type the variant `Option` belongs to (write `Msg.Option`) (`Option` is also a type, which is not a value)
+=> main:2 error[TYP-40] `Add`: `Add` can be a variant of several types here, so write the type before it (write `Msg.Add`) (`Add` is also a trait, which is not a value)
+=> main:3 error[TYP-40] `Fail`: `Fail` can be a variant of several types here, so write the type before it (write `Msg.Fail`) (`Fail` is also an effect, which is not a value)
+=> main:4 error[TYP-40] `Option`: `Option` can be a variant of several types here, so write the type before it (write `Msg.Option`) (`Option` is also a type, which is not a value)
 
 fn f() -> Unit { let _ = Add }
 => main:1 error[MOD-24] `Add`: `Add` is a trait, not a value

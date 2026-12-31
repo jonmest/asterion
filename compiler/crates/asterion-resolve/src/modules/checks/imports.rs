@@ -198,7 +198,8 @@ pub(crate) fn imported_twice(program: &Program<'_>, same: &[&Import], place: Loc
     let names = in_parentheses(&names);
     let message = format!("`{path}` is imported twice");
     let note = format!(
-        "write one line, which gives the name `{binding}` as well: `import {path}{names}{alias}`"
+        "write one import, which also gives the module the name `{binding}`: `import \
+         {path}{names}{alias}`"
     );
     Report::new(SpecRule::MOD_08, place, message).note(note)
 }

@@ -230,10 +230,12 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
         }
         count += 1;
         if *chain == Chain::No && count > 1 {
-            let message = format!(
-                "{} cannot follow another one like it",
-                p.current().description()
-            );
+            let operator = p.current_text();
+            let message = if matches!(p.current(), SyntaxKind::DotDot | SyntaxKind::DotDotEq) {
+                format!("a range has only two ends, so `{operator}` cannot be written twice")
+            } else {
+                format!("comparisons cannot be chained: write `a {operator} b && b {operator} c`")
+            };
             p.error(SpecRule::GRM_11, message);
         }
         let binary_expr = left.node.precede(p);

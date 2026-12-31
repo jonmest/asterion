@@ -292,13 +292,14 @@ impl Checker<'_, '_> {
                 )
             }
             Mismatch::TooLarge => {
-                let message = "the types here are too large to compare";
+                let message = "the types here are too large to compare; write a type of your own \
+                               for a part of them";
                 return Report::new(SpecRule::ARC_20, place, message);
             }
             Mismatch::Unclear => {
                 let message = format!(
-                    "{subject} is `{actual}`, and it is not clear which of its effects is which \
-                     one in `{expected}`"
+                    "{subject} should be `{expected}`, but is `{actual}`, which has the same \
+                     effect several times"
                 );
                 return self.unclear(Report::new(SpecRule::EFF_03, place, message), found, want);
             }
@@ -389,7 +390,7 @@ impl Checker<'_, '_> {
         match want.because {
             // Only `main` can leave out the type of its result (PRG-78).
             Because::Result(NodeId::ROOT) => report.note(
-                "`main` gives `Unit`, unless it says another result, as in `fn main() -> ExitCode`",
+                "`main` has no result unless its type says so, as in `fn main() -> ExitCode`",
             ),
             Because::Result(node) => report.label(self.place(node), "the type of the result"),
             Because::Annotation(node) | Because::Item(node) => {
@@ -406,7 +407,7 @@ impl Checker<'_, '_> {
                 report.label(self.place(self.node(id)), message)
             }
             Because::Rest => report.note(
-                "`..` adds the elements of a list; an array gets more with `items.push(item)` and \
+                "`..` works only with a `List`; for an array, write `items.push(item)` or \
                  `items.concat(others)`",
             ),
             Because::Left(id) | Because::Assigned(id) => {
@@ -418,7 +419,7 @@ impl Checker<'_, '_> {
             }
             Because::NoElse => report.note("an `if` without `else` has no value"),
             Because::Statement => {
-                report.note("this branch belongs to a statement, which has no value")
+                report.note("the value of this branch is not used, so it has to be `()`")
             }
             Because::Test => report.note("a test has no result"),
             Because::Handled => report.note("this is the result of the whole `handle`"),
@@ -434,8 +435,8 @@ impl Checker<'_, '_> {
                 report.note("this is the value of the code after `with`")
             }
             Because::ClosureResult(ClosureForm::Gap) => report.note(
-                "`_` makes a function that gives what the call gives; to do more with that, write \
-                     a closure, as in `fn(value) f(value, 1)?`",
+                "`_` makes a function with the result of this call; to change that result, write a \
+                 closure, as in `fn(value) f(value, 1)?`",
             ),
             Because::Condition | Because::Logic => report.note(self.advice_for_condition(found)),
             Because::Argument { .. }

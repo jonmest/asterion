@@ -2,7 +2,7 @@
 //! that can panic is checked, and the check lets go of what the function owns.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_mir::{Block, Operator, Program, Statement, Value};
+use asterion_mir::{Block, Class, LabelId, Operator, Program, Statement, Unfit, Value};
 use asterion_mir_verify::Stage;
 use asterion_span::Cores;
 
@@ -45,7 +45,7 @@ fn catching() -> Program {
                     number: NumberType::I32,
                     left: mir::l(4),
                     right: mir::l(5),
-                    place: None,
+                    unfit: Unfit::Panics(None),
                 },
             ),
             mir::when(1, vec![Statement::Panic(mir::l(3), None)], vec![]),
@@ -239,5 +239,67 @@ own(l0)
         with_own(catching()).contains("compare"),
         "{}",
         with_own(catching())
+    );
+}
+
+/// The program of `catching`, in which the addition of `work` gives a stop signal in place of a panic, and `checks`
+/// says whether a jump comes after it.
+fn quiet(checks: Vec<Statement>) -> Program {
+    let mut program = catching();
+    let Some(Block(work)) = program.functions.get_mut(1).map(|work| &mut work.body) else {
+        return program;
+    };
+    let after = work.split_off(5);
+    let mut inside = vec![mir::define(4, mir::call(2, &[1]))];
+    inside.push(mir::define(
+        5,
+        Value::Arithmetic {
+            operator: Operator::Add,
+            number: NumberType::I32,
+            left: mir::l(4),
+            right: mir::l(4),
+            unfit: Unfit::Stops,
+        },
+    ));
+    inside.extend(checks);
+    work.truncate(2);
+    work.push(Statement::Labeled(LabelId(0), Block(inside)));
+    work.extend(after.into_iter().skip(1));
+    if let Some(work) = program.functions.get_mut(1) {
+        for name in ["nothing", "signal"] {
+            let mut local = work.locals.first().unwrap().clone();
+            name.clone_into(&mut local.name);
+            local.class = Class::Number;
+            work.locals.push(local);
+        }
+        work.body.0.pop();
+        work.body.0.push(mir::ret(1));
+    }
+    program
+}
+
+// [ARC-19], [MOD-30]
+#[test]
+fn a_calculation_that_says_nothing_needs_its_check_and_has_no_message() {
+    let jumps = Statement::Stopped {
+        value: mir::l(7),
+        signal: mir::l(8),
+        then: Block(vec![Statement::Break(LabelId(0))]),
+    };
+    let text = mir::counted(quiet(vec![jumps]), 1);
+    let [_, after] = text
+        .split_once("quietly add")
+        .map(<[&str; 2]>::from)
+        .unwrap();
+    // A stop of this kind goes nowhere but to the jump, also in a program that catches panics.
+    assert!(
+        after.contains("break '0") && !after.contains("unwind"),
+        "{text}"
+    );
+    let mistakes = asterion_mir_verify::verify(&quiet(vec![]), Stage::Lowered, Cores::ONE);
+    let lines: Vec<String> = mistakes.iter().map(ToString::to_string).collect();
+    assert!(
+        lines.iter().any(|line| line.contains("signal")),
+        "{lines:?}"
     );
 }

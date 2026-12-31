@@ -233,7 +233,7 @@ impl Checker<'_, '_> {
                 self.why_another_type(function.row)
             }
             Ty::Function(_) if !self.is_in_derived_code() => Some(format!(
-                "this is a function, and no value of it: add `(...)` to call it{}",
+                "this is a function and not its result: add `(...)` to call it{}",
                 needs().map_or_else(String::new, |needs| format!("; {needs}"))
             )),
             Ty::Primitive(_)
@@ -326,8 +326,9 @@ impl Checker<'_, '_> {
         let (function, parameter) = (self.text(function.name), self.text(generic.name));
         let effect = self.text(found.effect.name);
         Some(format!(
-            "nothing says what `{parameter}` is in `{effect}[{parameter}]` of `{function}`: write it in the \
-             type of the code that uses `{effect}`, as in `does {effect}[Unit]` or `Route[{effect}[Unit]]`"
+            "the code does not say what `{parameter}` is in `{effect}[{parameter}]` of \
+             `{function}`: write it in the type of the code that uses `{effect}`, as in `does \
+             {effect}[Unit]` or `Route[{effect}[Unit]]`"
         ))
     }
 
@@ -346,9 +347,8 @@ impl Checker<'_, '_> {
         let own = self.context.program().item(self.item);
         if own.is_some_and(Item::is_derived) {
             return Some(format!(
-                "`deriving` asks for traits only of type parameters, not of `{name}.{item}`; fix \
-                 the type with a bound such as `{name}: {by}[{item} = i32]`, or write the \
-                 implementation by hand for the types that need it"
+                "`deriving` cannot require a trait of `{name}.{item}`; say which type it is, as in \
+                 `{name}: {by}[{item} = i32]`, or write the `impl` yourself"
             ));
         }
         // The type parameters of an implementation are those of its type (TYP-41).
@@ -363,7 +363,7 @@ impl Checker<'_, '_> {
             return is_in_trait.then(|| {
                 let function = self.text(self.item.name);
                 let function = function.rsplit('.').next().unwrap_or(&function);
-                format!("write `fn {function}[{name}.{item}: {of}]`, so that a call needs it")
+                format!("write `fn {function}[{name}.{item}: {of}]`")
             });
         }
         // A name for the new type parameter that the declaration does not have yet.

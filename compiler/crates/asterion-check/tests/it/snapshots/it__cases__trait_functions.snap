@@ -28,9 +28,9 @@ impl Shape for Option[i32] {
 => main:12 error[TYP-19] `two`: in the trait, this function has no parameter `self` [line 3: the function in the trait `Shape`]
 => main:13 error[TYP-19] `three`: `three` has 1 parameter, but the trait `Shape` needs 2 {expected `fn(Option[i32], i32) -> i32`, actual `fn(Option[i32]) -> i32`} [line 4: the function in the trait `Shape`]
 => main:14 error[TYP-19] `four`: in the trait, this function has 1 type parameter, but here no type parameters [line 5: the function in the trait `Shape`]
-=> main:15 error[TYP-19] `five`: the trait needs another type here: the second parameter of `five` should be `Option[i32]`, but is `i32`, and 1 more part differs {expected `fn(Option[i32], Option[i32]) -> Option[i32]`, actual `fn(Option[i32], i32) -> Option[String]`} [line 6: the function in the trait `Shape`]
-=> main:16 error[TYP-20] `A`: in the trait, this stands for effects [line 7: the function in the trait `Shape`]
-=> main:17 error[TYP-20] `A`: the trait does not ask for `Shape` here [line 8: the function in the trait `Shape`]
+=> main:15 error[TYP-19] `five`: the trait has another type here: the second parameter of `five` should be `Option[i32]`, but is `i32`, and 1 more part differs {expected `fn(Option[i32], Option[i32]) -> Option[i32]`, actual `fn(Option[i32], i32) -> Option[String]`} [line 6: the function in the trait `Shape`]
+=> main:16 error[TYP-20] `A`: in the trait, this type parameter is for effects: use it only after `does`, as in `does E` [line 7: the function in the trait `Shape`]
+=> main:17 error[TYP-20] `A`: the trait does not require `Shape` here, so leave it out [line 8: the function in the trait `Shape`]
 
 trait Save { fn save(self) -> Unit does Fail[String]; fn load() -> Unit }
 impl Save for i32 { fn save(self) -> Unit does Fail[i32] { () }; fn load() -> Unit does Console { () } }
@@ -41,8 +41,8 @@ impl Save for i64 { fn save(self) -> Unit does Console, Fail[String] { () }; fn 
 
 trait Run { fn run(x: Self) -> i32 }
 impl[T] Run for Option[T] { fn run(x: Option[String]) -> i32 does T { 1 } }
-=> main:2 error[EFF-38] `fn run(x: Option[String]) -> i32 does T { 1 }`: this type parameter stands for a type, and not for effects
-=> main:2 error[TYP-19] `Option[String]`: the trait needs `Option[T]` here, and not `Option[String]` [line 1: the function in the trait `Run`]
+=> main:2 error[EFF-38] `fn run(x: Option[String]) -> i32 does T { 1 }`: this type parameter is for a type, and not for effects
+=> main:2 error[TYP-19] `Option[String]`: the trait has the type `Option[T]` here, and not `Option[String]` [line 1: the function in the trait `Run`]
 
 trait Save { fn one(self) -> Unit does Fail[String]; fn two(self) -> Unit does Fail[Option] }
 impl Save for i32 {
@@ -54,11 +54,11 @@ impl Save for i32 {
 
 trait Run { fn run[E](self) -> i32 }
 impl Run for i32 { fn run[E](self) -> i32 does E { 1 } }
-=> main:2 error[TYP-20] `E`: in the trait, this stands for a type [line 1: the function in the trait `Run`]
+=> main:2 error[TYP-20] `E`: in the trait, this type parameter is for a type: use it as a type, and not after `does` [line 1: the function in the trait `Run`]
 
 trait Run { fn run[E: NoFail](self) -> i32 }
 impl Run for i32 { fn run[E: NoFail](self) -> i32 { 1 } }
-=> main:1 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `E` stands for a type
+=> main:1 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `E` is for a type
 
 effect Log { fn write(text: String) -> Unit }
 trait Runs { fn go(self) -> Unit; fn log(self) -> Unit does Log }

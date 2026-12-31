@@ -11,9 +11,9 @@ fn f(x: usize) -> String { x.to_string() }
 type Point = { x: i32 }
 fn g(p: Point) -> String { p.to_string() }
 => main:1 error[EXP-39] `items.len().to_int()`: `usize` has no function `to_int` (`usize` is a type of the standard library: write a function of your own and call it `to_int(value)`)
-=> main:2 error[TYP-46] `x.round_to_i32()`: `i64` has no function `round_to_i32` (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there)
+=> main:2 error[TYP-46] `x.round_to_i32()`: `i64` has no function `round_to_i32` (to convert it, write `to_i32()`, which stops the program if the number is too large or too small for `i32`, or `try_to_i32()`, which gives `None` then)
 => main:3 error[EXP-39] `x.to_float()`: `i32` has no function `to_float` (`to_float` is called `to_f64` here, as in `value.to_f64()`)
-=> main:4 error[TYP-46] `x.try_to_f64()`: `i64` has no function `try_to_f64` (the conversion is `to_f64()`)
-=> main:5 error[TYP-46] `x.round_to_f64()`: `i32` has no function `round_to_f64` (the conversion is `to_f64()`)
-=> main:6 error[EXP-39] `x.to_string()`: `usize` has no function `to_string` (the text of a value for people is `value.display()`, or `"${value}"`)
-=> main:8 error[EXP-39] `p.to_string()`: `Point` has no function `to_string` (the text of a value for people is `value.display()`, or `"${value}"`)
+=> main:4 error[TYP-46] `x.try_to_f64()`: `i64` has no function `try_to_f64` (to convert it, write `to_f64()`)
+=> main:5 error[TYP-46] `x.round_to_f64()`: `i32` has no function `round_to_f64` (to convert it, write `to_f64()`)
+=> main:6 error[EXP-39] `x.to_string()`: `usize` has no function `to_string` (to show a value to people, write `value.display()` or `"${value}"`)
+=> main:8 error[EXP-39] `p.to_string()`: `Point` has no function `to_string` (to show a value to people, write `value.display()` or `"${value}"`)

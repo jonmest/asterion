@@ -80,8 +80,8 @@ impl Checker<'_, '_> {
     pub(crate) fn why_another_type(&self, row: TyId) -> Option<String> {
         let name = self.local_text(*self.shared_in(row).first()?);
         Some(format!(
-            "this closure shares `{name}`, which changes, so its type is not that of a function without \
-             effects"
+            "this closure uses the variable `{name}`, which changes, so it cannot be passed where \
+             a function without effects is needed"
         ))
     }
 
@@ -301,8 +301,11 @@ impl Checker<'_, '_> {
             Some(Because::Argument {
                 function: Some(function),
                 ..
-            }) => format!("and `{}` takes only functions {with}", self.text(function)),
-            Some(_) | None => format!("and only a function {with} fits here"),
+            }) => format!("but `{}` takes only functions {with}", self.text(function)),
+            Some(because) => {
+                format!("but {} should be a function {with}", self.subject(because))
+            }
+            None => format!("but this should be a function {with}"),
         }
     }
 
@@ -338,8 +341,8 @@ impl Checker<'_, '_> {
         {
             let function = self.text(function);
             return Some(format!(
-                "write `{function}` as a function outside of this one, `fn {function}[E](..)`, with `does E` \
-                 at its parameter and at its end"
+                "write `{function}` as a function outside of this one, as in `fn \
+                 {function}[E](body: fn() -> i32 does E) -> i32 does E`"
             ));
         }
         match how {

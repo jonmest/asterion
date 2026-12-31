@@ -54,7 +54,7 @@ impl Analysis {
             number,
             left,
             right,
-            place: _,
+            unfit: _,
         } = value
         else {
             return;

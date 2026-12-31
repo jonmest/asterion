@@ -144,7 +144,7 @@ fn report(
     if let Reason::GivenAway(read) = refusal.reason
         && let Some(place) = at(read)
     {
-        report = report.label(place, "the array is given away here");
+        report = report.label(place, "the whole array is used here");
     }
     if let Reason::CallsItself(call) = refusal.reason
         && let Some(place) = at(call)
@@ -184,8 +184,9 @@ fn is_state(function: &Function, refusal: &Refusal) -> bool {
 
 /// What to do in a function that calls itself: a closure that changes the variable of who calls it makes the change
 /// in place.
-const WITH_A_CLOSURE: &str = "give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep \
-     `let mut all` where the first call is";
+const WITH_A_CLOSURE: &str = "pass a closure to the function instead of the array, such as \
+                              `fn(item) { all = all.push(item) }`, and write `let mut all` before \
+                              the first call";
 
 /// Why the change copies, and what to do about it.
 struct Cause {
@@ -202,7 +203,7 @@ fn cause(
 ) -> Cause {
     let (because, fix) = match reason {
         Reason::Untracked => (
-            format!("the compiler cannot see every read and change of `{array}`"),
+            format!("other code may still use `{array}`"),
             "keep the array in a `let mut` variable of its own, and change only that",
         ),
         Reason::InVariant => (
@@ -215,7 +216,7 @@ fn cause(
         ),
         Reason::PositionChanges(position) => (
             format!("the position {} can change during the step", name(position)),
-            "keep the position in a `let` before the change",
+            "copy the position before the change, as in `let position = ...`",
         ),
         Reason::PositionComputed => (
             "the position is calculated in the change".to_owned(),
@@ -239,13 +240,13 @@ fn cause(
             "calculate the other fields with `let` before the change",
         ),
         Reason::GivenAway(_) => (
-            "the array is given away in each round, so the next change has to copy it".to_owned(),
-            "give the array away after the loop, or keep a `List`",
+            "the whole array is used in each round, so the next change has to copy it".to_owned(),
+            "use the whole array only after the loop, or keep a `List`",
         ),
         Reason::InFunction(function) => return in_function(function, around, called),
         Reason::CallsItself(_) => return calls_itself(&around.name),
         Reason::Other => (
-            "the compiler cannot show that nothing else holds the array".to_owned(),
+            "other code may still use the array".to_owned(),
             "keep the array in its own `mut` variable, or use a `List`",
         ),
     };
@@ -256,9 +257,7 @@ fn cause(
 fn in_function(function: ItemId, around: &Function, called: &dyn Fn(ItemId) -> String) -> Cause {
     let name = called(function);
     Cause {
-        because: format!(
-            "`{name}` makes the change, and cannot know that nobody else needs the old one"
-        ),
+        because: format!("`{name}` makes the change, and other code may still use the old array"),
         fix: if function == around.id {
             WITH_A_CLOSURE
         } else {
@@ -270,7 +269,7 @@ fn in_function(function: ItemId, around: &Function, called: &dyn Fn(ItemId) -> S
 fn calls_itself(name: &str) -> Cause {
     Cause {
         because: format!(
-            "`{name}` calls itself with the changed array, and cannot know that nobody else needs the old one"
+            "`{name}` calls itself with the changed array, and other code may still use the old one"
         ),
         fix: WITH_A_CLOSURE,
     }

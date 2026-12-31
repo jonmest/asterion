@@ -94,8 +94,8 @@ impl Checker<'_, '_> {
         } = written
         {
             (
-                "a position is one number, and this is a range",
-                "a part of an array is `items.slice(from, to)`",
+                "`[ ]` takes one position, and this is a range",
+                "for a part of an array, write `items.slice(from, to)`",
             )
         } else if let Expr::Unary {
             operator: UnaryOperator::Negate,
@@ -103,8 +103,9 @@ impl Checker<'_, '_> {
         } = written
         {
             (
-                "a position is counted from the start, so it is never below 0",
-                "the last element is `items.last()`, and `items.take_last(count)` gives several",
+                "a position cannot be negative: the first element is at 0",
+                "for the last element, write `items.last()`, and for several, \
+                 `items.take_last(count)`",
             )
         } else {
             return None;
@@ -147,16 +148,16 @@ impl Checker<'_, '_> {
             return self.needs_type(SpecRule::EXP_42, self.node(value), array, " before `[`");
         }
         let found = self.writer().text(array);
-        let message = format!("only an `Array` has elements with positions, and this is `{found}`");
+        let message = format!("`[ ]` works only on an `Array`, and this is `{found}`");
         let ty = self.unifier.get(array);
         let advice = if matches!(ty, Ty::Primitive(Primitive::String)) {
-            "the characters of a text are `text.chars()`, an array; `take` and `skip` give a part \
-             of the text"
+            "for one character, write `text.chars()[position]`, and for a part of the text, \
+             `text.skip(from).take(count)`"
         } else if matches!(ty, Ty::Tuple(_)) {
-            "the parts of a tuple are `pair.0` and `pair.1`"
+            "for the parts of a tuple, write `pair.0` and `pair.1`"
         } else if is_map {
-            "the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and \
-             `map = map.insert(key, value)` gives it another one"
+            "to read a value, write `map.get(key)`, which is an `Option`, or `map.get_or(key, \
+             default)`; to change it, write `map = map.insert(key, value)`"
         } else {
             return self.fail(SpecRule::EXP_42, node, message);
         };

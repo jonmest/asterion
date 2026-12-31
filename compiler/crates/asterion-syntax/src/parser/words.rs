@@ -233,8 +233,8 @@ impl Parser<'_> {
         if self.at_resume() {
             self.error(
                 SpecRule::GRM_06,
-                "in a clause of `handle`, `resume` goes on with the handled code: choose another \
-                 name, such as `resume_value`",
+                "`resume` is a word of the language inside a `handle`: choose another name, such \
+                 as `resume_value`",
             );
         }
     }

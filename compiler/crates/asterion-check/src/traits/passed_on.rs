@@ -30,15 +30,15 @@ pub(crate) fn check(
         let message = format!("`{of}` cannot be derived, because of its function `{function}`");
         let report = Report::new(SpecRule::MOD_17, place, message);
         let note = format!(
-            "it could create values of this type that this module never checked; write \
-             `impl {of} for ...`, so that the module can check them"
+            "it creates values, and this module would not check them; write `impl {of} for ...`, \
+             so that the module can check them"
         );
         diagnostics.error(report.note(note));
         return;
     }
     if is_circle(found, context) {
         let message = format!(
-            "nothing here has the functions of `{}`, because this type only contains itself",
+            "`{}` cannot be derived, because this type contains only itself",
             context.text(of.name)
         );
         diagnostics.error(Report::new(SpecRule::MOD_17, place, message));
@@ -70,7 +70,9 @@ pub(crate) fn check(
         let (whole, of) = (writer.text(whole), context.text(of.name));
         report = report.note(format!("so `{whole}` does not implement `{of}` either"));
     }
-    diagnostics.error(report.note("an `opaque` type passes on what the type inside of it has"));
+    diagnostics.error(report.note(
+        "for this trait, `deriving` at an `opaque` type uses the functions of the type inside of it",
+    ));
 }
 
 /// The first function of a trait that gives out values of the type that implements it, and that the
