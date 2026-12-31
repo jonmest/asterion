@@ -32,7 +32,7 @@
   browser_modules = ["main", "screen"]
   ```
   - Without the key, a package with a module `main` is for `native`, the page of an app (`[PKG-30]`) is for `browser`, and a package without `main` is for both, because it is a library. A single file, and a directory without `asterion.toml`, is for `native`.
-  - Every module of a package SHALL work on each target of the package, whether a program uses it or not, and so SHALL its test files. Importing a module, naming an effect, or declaring a foreign function that one of these targets does not have is an error where it is written. This table says what each target has. A module of the library that it does not name is where the nearest module above it is, so `std/net/grpc/status` is `native`, as `std/net/grpc`; a part that every target has is `everywhere` in the table. What has no such module above it works everywhere:
+  - Every module of a package SHALL work on each target of the package, whether a program uses it or not, and so SHALL its test files. Importing a module or declaring a foreign function that one of these targets does not have is an error where it is written. This table says what each target has. A module of the library that it does not name is where the nearest module above it is, so `std/net/grpc/status` is `native`, as `std/net/grpc`; a part that every target has is `everywhere` in the table. What has no such module above it works everywhere:
 
     | Part | Works in |
     |---|---|
@@ -74,7 +74,9 @@
 
     The traits for columns, such as `ToSql` and `FromColumn`, are in every target, so a type that a page shows and a database keeps is written once, in a package for both.
 
-    What `deriving (Remote)` writes for a service may use `HttpStream` in a package for both, because a page does not call it.
+    What only one target has reaches a module for both in two ways, and each has its check:
+    - **A module** such as `std/system/files` cannot be imported there, whatever is used of it. The import is the error.
+    - **An effect** such as `HttpStream` or `Database` can be named, because the type of a function says that it needs the effect, and is checked as every other effect is: whoever calls the function has it in its own type, or puts a handler around the call. So a package for both can have the function that answers the calls of an API with a feed (`[PRG-24]`) beside what a page uses of it. A module that is only for the browser cannot name it, because nobody could call it there. A `main` that needs an effect which one target of its program does not have is an error at the call, which SHALL name the call, the effect, and the target. A test has no effects on any target (`[MOD-30]`).
   - `browser_modules` names modules that only the browser has, in a package for both, each with everything below it. So a library can have a part that shows its components in a page, and a service can write the same components as HTML. They are checked and compiled only for `browser`, and only modules like them can import them. If `main` is one of them, the package is a page whose other modules a service can use.
   - A module can import a module of a dependency only if that one has every target that the first one has. If the dependency is only for the browser and the imported module uses nothing of the browser, the message SHALL show the lines `targets` and `browser_modules` for the dependency.
   - `asterion run` and `asterion build` use the target `native` if `main` has it, and `browser` otherwise. `asterion test` uses `native` if the package has it, and `browser` otherwise. The tests of a library for both therefore run as machine code, while each command checks the library for both. `--target browser` runs them as JavaScript, too. Tests in `browser_modules` run only there.
