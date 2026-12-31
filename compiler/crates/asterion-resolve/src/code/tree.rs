@@ -143,8 +143,6 @@ pub enum Expr {
     },
     /// `resume`
     Resume,
-    /// `?name`
-    Hole(Option<Symbol>),
     /// `(a, b)`, or `()` without elements.
     Tuple(Box<[ExprId]>),
     /// `[a, b]` or `[a, ..rest]`

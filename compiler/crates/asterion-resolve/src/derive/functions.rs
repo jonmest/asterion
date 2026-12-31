@@ -51,7 +51,7 @@ impl Lowering<'_> {
             Derivable::Shaped => (target, self.library_type(ENCODING, "Shape", place)),
             Derivable::Arguments => (target, self.reader(place)),
             Derivable::Arbitrary => {
-                effects = self.choosing(node);
+                effects = self.choosing(place);
                 (target, target)
             }
         };
@@ -158,7 +158,7 @@ impl Lowering<'_> {
     }
 
     /// `Choices` of `std/testing`.
-    fn choosing(&mut self, node: NodeId) -> Row {
+    fn choosing(&mut self, Place { node, of, .. }: Place) -> Row {
         match signature::in_library(&self.names, TESTING_ARBITRARY, "Choices") {
             Some(effect) => Row {
                 effects: Box::new([EffectRef {
@@ -169,7 +169,7 @@ impl Lowering<'_> {
                 ..Row::default()
             },
             None => Row {
-                error: Some(self.missing(node)),
+                error: Some(of.err().unwrap_or_else(|| self.missing(node))),
                 ..Row::default()
             },
         }

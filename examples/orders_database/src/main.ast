@@ -8,6 +8,7 @@ import std/database/driver (Rows)
 import std/database/observed as statements
 import std/database/postgres
 import std/database/redis (Redis)
+import std/encoding (Codec)
 import std/net/http (Http, Refusal, Request, Response, Route)
 import std/net/http/observed
 import std/observe/log (Field, Log, LogEntry)

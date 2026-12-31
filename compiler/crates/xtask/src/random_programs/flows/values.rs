@@ -225,7 +225,7 @@ impl Writer {
 
     fn int(&mut self, scope: &Scope, depth: u32) -> String {
         let less = depth - 1;
-        match self.below(16) {
+        match self.below(17) {
             0 | 1 => {
                 let one = self.value(scope, Type::Int, less);
                 let other = self.value(scope, Type::Int, less);
@@ -259,6 +259,11 @@ impl Writer {
                 let rounds = self.value(scope, Type::Int, less);
                 let one = self.value(scope, Type::Crate, less);
                 format!("by_names({rounds}, {one})")
+            }
+            16 => {
+                let ty = [Type::Ints, Type::Crates].get(self.below(2)).copied();
+                let items = self.value(scope, ty.unwrap_or(Type::Ints), less);
+                format!("reports({items}, {})", self.value(scope, Type::Int, less))
             }
             11 => format!(
                 "({}).char_len().to_i32()",

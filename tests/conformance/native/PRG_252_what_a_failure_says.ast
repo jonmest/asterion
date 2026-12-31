@@ -1,6 +1,6 @@
 import std/async
 import std/database/redis (RedisError)
-import std/encoding (Decode)
+import std/encoding (Codec, Decode)
 import std/time (Date, Time)
 
 type Color = Red | Green deriving (Codec)

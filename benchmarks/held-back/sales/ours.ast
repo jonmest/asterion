@@ -2,6 +2,7 @@
 /// products, and the day of the week on which people buy the most. Rows that are wrong are counted.
 
 import std/core/decimal (Decimal)
+import std/encoding (Decode)
 import std/encoding/csv
 import std/time (Date)
 

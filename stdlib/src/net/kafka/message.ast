@@ -18,6 +18,7 @@ pub(pkg) type Message = {
 /// A message with a value as JSON. Without `with_key`, a later message can overtake it.
 ///
 /// ```ml
+/// import std/encoding (Encode)
 /// import std/net/kafka (Message)
 ///
 /// type Order = { id: i64, customer: String } deriving (Encode)

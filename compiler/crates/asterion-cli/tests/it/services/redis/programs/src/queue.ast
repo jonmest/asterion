@@ -4,6 +4,7 @@
 import std/async (Async, CanRetry)
 import std/database/redis (Redis, RedisError)
 import std/database/redis/streams
+import std/encoding (Codec)
 import std/time (Clock, Duration)
 
 type Letter = { to: String } deriving (Codec)

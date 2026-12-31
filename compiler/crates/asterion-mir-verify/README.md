@@ -29,6 +29,10 @@ functions, and the mistakes have the order of the program. The parts:
   any time (`Holds::Cell`).
 - `src/rules/marks.rs`: checks that a cell goes only to locals that are marked as cells, because only the
   mark says that other code can change what is read there.
+- `src/rules/handlers.rs`: checks that a handler is always that of the effect that the code around it means
+  (`Holds::Handler`): in both sides of a call, a lookup, what a clause captures, and an operation, which takes one of
+  its clauses. It also checks that a handler, which has no count as an argument, goes nowhere where it could live on.
+  It cannot see whether a type parameter in the text of an effect stands for the same as in another one.
 - `src/made.rs`: which fields of the objects that a function makes hold objects. A local without
   counts that is read from one needs that object too.
 - `src/rules/emptied.rs`: checks that a place from which `ast_empty_place` took an array has one again before other
@@ -67,7 +71,7 @@ functions, and the mistakes have the order of the program. The parts:
 
 ## Tests
 
-The tests of the check are in `asterion-mir-counts` (`tests/it/verify.rs` and `cells.rs`), because most of them
+The tests of the check are in `asterion-mir-counts` (`tests/it/verify.rs`, `cells.rs`, and `rules/`), because most of them
 test the counts and use the check to judge them. That crate uses this one for tests only
 (`test-only` in `compiler/layers.toml`). From `compiler/`:
 

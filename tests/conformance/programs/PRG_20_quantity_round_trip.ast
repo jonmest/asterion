@@ -1,6 +1,7 @@
 // A value of an opaque type with a validating decoder goes from the page to the service and back
 // as the same value: [PRG-20], [PRG-21], [MOD-21].
 
+import std/encoding (Decode, Encode)
 import std/net/http (Request, Response)
 import std/net/remote (Api)
 import std/net/remote/calling

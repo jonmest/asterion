@@ -151,7 +151,7 @@ fn a_match_with_many_arms_takes_time_for_each_of_them_once() {
 // [ARC-20]
 #[test]
 fn a_record_can_have_more_than_a_thousand_fields() {
-    let mut text = "type Row = {".to_owned();
+    let mut text = "import std/encoding (Codec)\n\ntype Row = {".to_owned();
     for number in 0..1_500 {
         write!(text, " field_{number}: i32,").unwrap();
     }
@@ -163,7 +163,7 @@ fn a_record_can_have_more_than_a_thousand_fields() {
 #[test]
 fn the_code_of_a_record_with_many_fields_grows_with_the_fields() {
     let record = |count: usize| {
-        let mut text = "import std/encoding (DecodeError)\nimport std/encoding/json\n\n\
+        let mut text = "import std/encoding (Codec, DecodeError)\nimport std/encoding/json\n\n\
                         type Row = {"
             .to_owned();
         for number in 0..count {
@@ -205,7 +205,8 @@ fn main() {
 #[test]
 fn a_wide_record_leaves_nothing_behind_wherever_its_decoder_stops() {
     let mut text =
-        "import std/encoding (DecodeError)\nimport std/encoding/json\n\ntype Wide = {".to_owned();
+        "import std/encoding (Codec, DecodeError)\nimport std/encoding/json\n\ntype Wide = {"
+            .to_owned();
     for number in 0..120 {
         write!(text, " f{number}: String,").unwrap();
     }

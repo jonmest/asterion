@@ -71,10 +71,12 @@ extern "intrinsic" {
 type Held = { number: i32 }
 
 /// For a handler of `Sqlite`: a database that is open. `Sqlite.close` ends its use.
+/// handlers: Sqlite
 pub opaque type SqlitePool = { number: i64, held: Held }
 
 /// Files with a database, which only the native target has. `database` performs its operations.
 /// Its operations are for a handler, and can change.
+/// handlers: Sqlite
 pub effect Sqlite {
   /// Opens the file, so that one that is no database is a failure at once.
   fn open(

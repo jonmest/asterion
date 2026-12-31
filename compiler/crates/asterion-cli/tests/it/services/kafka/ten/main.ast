@@ -4,9 +4,9 @@
 
 import std/async (Async)
 import std/crypto
-import std/database (Database, DatabaseError, sql)
+import std/database (Database, DatabaseError, FromRow, sql)
 import std/database/sqlite
-import std/encoding (DecodeError)
+import std/encoding (Codec, Decode, DecodeError)
 import std/encoding/hex
 import std/encoding/json
 import std/net/http (HttpError, Refusal, Request, Response, Route)

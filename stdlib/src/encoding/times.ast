@@ -2,6 +2,7 @@
 /// gets it if it has both `std/encoding` and `std/time`, so neither of the two brings the other along.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/json
 /// import std/time (Date, date)
 ///

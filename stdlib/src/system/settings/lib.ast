@@ -4,6 +4,7 @@
 ///
 /// ```ml
 /// import std/core/secret (Secret)
+/// import std/encoding (Decode)
 /// import std/system/env
 /// import std/system/files
 /// import std/system/settings (Settings)

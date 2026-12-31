@@ -10,7 +10,7 @@ Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more
   - The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.
   - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `does`, or `deriving`.
   So a statement after a block on the same line, as in `for x in items { ... } finish()`, needs a `;` between them. The message SHALL offer to put it on a line of its own, where the formatter puts it as well.
-- **[GRM-02]** A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-`, put the operator at the end of the line.
+- **[GRM-02]** A line starting with `-`, `(`, `[`, or `{` begins a new statement, because each of these can start an expression. So does one with `?`, which is an error there (`[GRM-15]`). To split a long expression at `-`, put the operator at the end of the line.
 - **[GRM-03]** A line starting with `|` continues the previous line inside a sum type declaration or a pattern.
 - **[GRM-04]** Match arms, handler clauses, and the signatures inside `effect`, `trait`, and `extern` are separated by a newline, `,`, or `;`. Record fields and arguments are separated by `,`.
 
@@ -113,14 +113,13 @@ call        = arguments [ block ] | block ;
 arguments   = "(" list([ lower ":" ] ( expr | "_" ) | lower ":") ")" ;
 name        = lower | Upper ;
 
-primary     = literal | template | name | "self" | "Self" | "resume" | hole
+primary     = literal | template | name | "self" | "Self" | "resume"
             | "(" list(expr) ")"
             | "[" list(expr | ".." expr) "]"
             | type_name "{" list(lower [ ":" expr ]) "}"
             | "{" ".." expr "," list(lower [ ":" expr ]) "}"
             | named_field | block | if | match | handle | for | while ;
 named_field = "." lower { "." lower } ;
-hole        = "?" [ lower ] ;
 template    = lower string ;
 
 if          = "if" ( "let" pattern "=" header | header ) block [ "else" ( if | block ) ] ;
@@ -137,7 +136,7 @@ header      = expr ;
 - **[GRM-13]** **Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) or a block after a call (`[EXP-50]`) unless it is inside parentheses or brackets. The first `{` after the expression therefore always belongs to the `if`, `match`, `handle`, `for`, or `while`. When the block that this `{` starts has no `=>` of its own and ends on a line where another `{`, a comparison, `&&`, or `||` follows it, as in `match f(a) { ... } {` and `if f(a) { ... } == b {`, a person meant a block after a call: the error says so, and says to put the call in parentheses, `match (f(a) { ... }) {`, or to give its value a name with `let` first.
 - **[GRM-23]** **A block after a call** (`call`, `[EXP-50]`) starts on the line where the call ends, and only one block follows a call. A block without `arguments` follows only a `lower` name, alone or after `.`. After an `Upper` name, `{` starts a record creation instead. A `stage` of a pipeline has no block.
 - **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.
-- **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`.
+- **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it is an error, whose message names `todo()` (`[PRG-77]`).
 - **[GRM-16]** In a pipeline, a trailing `?` applies to what the function gives: `x |> parse?` means `parse(x)?`, and `x |> read(_, limit)?` means `read(x, limit)?`. In an expression, `_` SHALL stand only for a whole argument of a call (`[EXP-11]`). In `f((_))`, `f(_ + 1)`, `f(_.name)`, `[_]`, and `"${_}"` it does not, and the message says to write a closure. In a pattern, `_` is something else (`[EXP-13]`), and no text can be both a pattern and an expression.
 - **[GRM-17]** The range check for a number literal includes a `-` directly before it, so `-2147483648` is a valid `i32`. Precedence is not affected (`[GRM-11]`), so `-2.abs()` would mean `-(2.abs())`, which is -2.
   - **A dot after a negative number:** A person who writes `-5.0.max(0.0)` means the number -5.0. So a `-` before a written number with a dot after it is a compile-time error, and the message shows both forms: `(-5.0).max(0.0)` and `-(5.0.max(0.0))`. After any other value, `-` means the same as ever: `-x.abs()` is `-(x.abs())`.

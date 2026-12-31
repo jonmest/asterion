@@ -57,7 +57,6 @@ impl BodyLowering<'_> {
             | ast::Expr::StringLit(_)
             | ast::Expr::TemplateExpr(_)
             | ast::Expr::NameExpr(_)
-            | ast::Expr::HoleExpr(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::TupleExpr(_)
             | ast::Expr::ArrayExpr(_)

@@ -2,6 +2,7 @@
 /// `REGISTRY_ADDRESS`. Without them, it is all on this machine.
 
 import std/core/secret (Secret)
+import std/encoding (Decode)
 import std/system/env (Env)
 import std/system/files (Files)
 import std/system/settings (Settings, SettingsError)

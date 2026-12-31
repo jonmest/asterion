@@ -1,6 +1,7 @@
 /// Fields of a draft whose values have values inside, what a query and a form cannot hold, and a box that is
 /// refused.
 
+import std/encoding (Codec, Decode, Encode)
 import std/net/http (Refusal, Request)
 import std/net/urls
 import std/testing (assert_panics)

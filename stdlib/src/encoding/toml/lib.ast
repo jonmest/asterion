@@ -1,6 +1,7 @@
 /// TOML 1.0, for settings that people write.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/toml
 ///
 /// type Database = { url: String, connections: u32 } deriving (Debug, Codec)

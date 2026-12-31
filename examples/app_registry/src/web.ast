@@ -1,5 +1,6 @@
 /// Answers other services that ask whether an organization can use an app.
 
+import std/encoding (Encode)
 import std/net/http (Refusal, Request, Response, Route)
 
 import core/names (AppId, Source)

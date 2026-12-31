@@ -1,4 +1,4 @@
-// Early exits and owned values for the test of the size of the native code: 4 calls that can stop, and 8 texts that stay owned across them. Made by a script, not to edit by hand.
+// Early exits and owned values for the test of the size of the native code: 12 calls that can stop, and 8 texts that stay owned across them. Made by a script, not to edit by hand.
 effect Stop { fn stop(code: usize) -> usize }
 
 fn work(t: String) -> usize does Stop {
@@ -15,6 +15,14 @@ fn work(t: String) -> usize does Stop {
   sum = sum + Stop.stop(1)
   sum = sum + Stop.stop(2)
   sum = sum + Stop.stop(3)
+  sum = sum + Stop.stop(4)
+  sum = sum + Stop.stop(5)
+  sum = sum + Stop.stop(6)
+  sum = sum + Stop.stop(7)
+  sum = sum + Stop.stop(8)
+  sum = sum + Stop.stop(9)
+  sum = sum + Stop.stop(10)
+  sum = sum + Stop.stop(11)
   sum = sum + t0.char_len()
   sum = sum + t1.char_len()
   sum = sum + t2.char_len()

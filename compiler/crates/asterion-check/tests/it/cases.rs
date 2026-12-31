@@ -826,6 +826,25 @@ fn a_division_by_zero_or_a_position_outside_of_an_array_in_the_code_is_a_warning
     assert_snapshot!(report(include_str!("../cases/certain_panics.txt")));
 }
 
+// [TYP-107]
+#[test]
+fn a_calculation_in_the_code_that_does_not_fit_is_a_warning() {
+    assert_snapshot!(report(include_str!("../cases/calculated.txt")));
+}
+
+// [TYP-107]
+#[test]
+fn a_calculation_that_fits_or_has_a_name_in_it_has_no_warning() {
+    let program = "fn a() -> i64 { 1000 * 60 * 60 * 24 * 30 }\n\
+                   fn b() -> Array[i64] { let days = 1000 * 60 * 60 * 24 * 30\n  [days] }\n\
+                   fn c() -> i32 { let day = 1000 * 60 * 60 * 24\n  day * 30 }\n\
+                   fn d() -> f32 { 1000 * 1000 * 1000 * 1000 }\n\
+                   fn e() -> i32 { -2147483647 - 1 }\n\
+                   fn f() -> usize { 7 - 7 }\n\
+                   fn g() -> Bool { 3000000000i64 * 4 > 5 }\n";
+    assert_eq!(Project::new(program).problems(), Vec::<String>::new());
+}
+
 // [TYP-64], [EXP-52]
 #[test]
 fn what_is_not_certain_to_panic_has_no_warning() {

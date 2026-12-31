@@ -11,6 +11,9 @@ pub enum Returns {
     Nothing,
     /// One word.
     Word,
+    /// An object that its first argument is or keeps. It has no reference of its own: the caller has it for as long as
+    /// it has the argument.
+    Lent,
     /// A value and a stop signal, in two registers.
     Pair,
     /// A panic. Without `catch_panic` around it, it ends the program and never returns. Inside
@@ -216,10 +219,7 @@ impl RuntimeFunction {
     /// Whether it only looks a handler up in an object of handlers. It gives the same each time.
     #[must_use]
     pub fn is_lookup(self) -> bool {
-        matches!(
-            self,
-            Self::Handler | Self::RowHandlers | Self::CalleeHandlers
-        )
+        self.returns() == Returns::Lent
     }
 
     /// What can run while it does.

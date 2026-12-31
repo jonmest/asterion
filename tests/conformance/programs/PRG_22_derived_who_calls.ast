@@ -1,6 +1,7 @@
 // The same program as `PRG_22_who_calls.ast`, with what carries the calls written by
 // `deriving (Remote)`.
 
+import std/encoding (Codec)
 import std/net/http (Request, Response)
 import std/net/remote (Api, CallProblem, Caller)
 import std/net/remote/calling

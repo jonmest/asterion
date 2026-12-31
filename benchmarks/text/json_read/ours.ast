@@ -1,5 +1,6 @@
 /// JSON into records whose types are checked, as every request to a service is read.
 
+import std/encoding (Codec)
 import std/encoding/json
 
 import rounds

@@ -53,20 +53,40 @@ pub fn is_whole(node: &SyntaxNode) -> bool {
 }
 
 /// The doc comment directly before a declaration, a field, or a variant, which the parser puts into
-/// its node. Without `///` and the other names (MOD-32), and empty if there is none.
+/// its node. Without `///` and the lines with a word of their own, and empty if there is none.
 #[must_use]
 pub fn documentation(node: &SyntaxNode) -> String {
-    let lines = comment_lines(node).filter(|line| other_names_in(line).is_empty());
+    let is_text = |line: &String| {
+        let words = [ALSO, HANDLERS];
+        words.iter().all(|word| names_after(word, line).is_empty())
+    };
+    let lines = comment_lines(node).filter(is_text);
     lines.collect::<Vec<_>>().join("\n")
 }
+
+/// Begins the line `/// also: drop, slice_from`.
+const ALSO: &str = "also: ";
+
+/// Begins the line `/// handlers: View`.
+const HANDLERS: &str = "handlers: ";
 
 /// The names in the line `/// also: drop, slice_from` of the comment before a declaration, a variant,
 /// or an operation (MOD-32).
 #[must_use]
 pub fn other_names(node: &SyntaxNode) -> Vec<String> {
-    let lines = comment_lines(node);
-    let names = lines.map(|line| {
-        let names = other_names_in(&line).into_iter();
+    names_in_comment(node, ALSO)
+}
+
+/// The effects in the line `/// handlers: View` of the comment before a declaration: only a handler of one of
+/// them needs it (CMD-06).
+#[must_use]
+pub fn handlers(node: &SyntaxNode) -> Vec<String> {
+    names_in_comment(node, HANDLERS)
+}
+
+fn names_in_comment(node: &SyntaxNode, word: &str) -> Vec<String> {
+    let names = comment_lines(node).map(|line| {
+        let names = names_after(word, &line).into_iter();
         names.map(str::to_owned).collect::<Vec<_>>()
     });
     names.flatten().collect()
@@ -82,13 +102,13 @@ fn comment_lines(node: &SyntaxNode) -> impl Iterator<Item = String> + use<> {
     })
 }
 
-/// The names in a line such as `also: drop, slice_from`. Other lines have none.
-fn other_names_in(line: &str) -> Vec<&str> {
+/// The names in a line such as `also: drop, slice_from`, which begins with `word`. Other lines have none.
+fn names_after<'line>(word: &str, line: &'line str) -> Vec<&'line str> {
     let is_name = |name: &&str| {
         let is_letter = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
         !name.is_empty() && name.chars().all(is_letter)
     };
-    let names = line.strip_prefix("also: ").map(|names| names.split(", "));
+    let names = line.strip_prefix(word).map(|names| names.split(", "));
     let names: Vec<_> = names.into_iter().flatten().collect();
     if names.iter().all(is_name) {
         names

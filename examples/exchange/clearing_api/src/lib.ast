@@ -6,6 +6,7 @@
 /// lost answer or a restart without moving anything twice.
 
 import std/core/decimal (Decimal)
+import std/encoding (Codec)
 import std/encoding/json
 import std/net/remote (Api)
 

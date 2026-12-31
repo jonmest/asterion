@@ -24,7 +24,7 @@ fn code(x: i32) -> i32 {
   let _ = "a" < "b"
   let _ = match x { _ => a }
   if x == 1 { return b }
-  ?rest
+  todo()
 }
 
 trait Show { fn show(self) -> String }

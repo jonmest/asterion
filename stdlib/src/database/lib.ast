@@ -2,7 +2,7 @@
 /// transactions, and migrations. `std/database/postgres` and `std/database/sqlite` connect to one.
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError, Migration, sql)
+/// import std/database (Database, DatabaseError, FromRow, Migration, sql)
 /// import std/database/sqlite
 ///
 /// type Note = { id: i64, text: String } deriving (Eq, Debug, FromRow)

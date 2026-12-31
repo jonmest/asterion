@@ -62,7 +62,8 @@ fn through[T, E](
 }
 ";
 
-const CALLER: &str = r#"import std/net/http (Http, Request, Response, Route)
+const CALLER: &str = r#"import std/encoding (Codec)
+import std/net/http (Http, Request, Response, Route)
 import std/net/remote (Api, CallProblem)
 import std/net/remote/calling (Answer)
 import std/observe/log
@@ -90,10 +91,11 @@ fn main() {
 }
 "#;
 
-const SERVICE: &str = r"import std/net/http (Request, Response, Route)
-import std/net/tcp
+const SERVICE: &str = r"import std/encoding (Codec)
+import std/net/http (Request, Response, Route)
 import std/net/remote (Api)
 import std/net/remote/calling (Answer)
+import std/net/tcp
 import std/observe/log
 
 fn main() {

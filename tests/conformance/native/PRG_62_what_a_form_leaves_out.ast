@@ -1,5 +1,6 @@
 // Fields for files in which nobody chose one, and parts whose content is asked for too late: [PRG-62].
 
+import std/encoding (Decode)
 import std/net/http (HttpStream, Refusal, Request, Response, Route)
 import std/net/http/upload
 import std/system/files (FileError, Files)

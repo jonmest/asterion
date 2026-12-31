@@ -225,7 +225,7 @@ fn an_api_with_derived_calls_works_everywhere() {
 fn a_type_of_a_page_can_be_a_column() {
     let both = |module: &str| problems(package(&[Native, Browser], &[], &[("lib", module)]));
     let found = both(
-        "import std/database (FromColumn, ToSql)\n\n\
+        "import std/database (FromColumn, ToSql)\nimport std/encoding (Codec)\n\n\
          pub type Status = | Waiting | Paid deriving (Codec, ToSql, FromColumn)\n",
     );
     assert_eq!(found, [""; 0]);

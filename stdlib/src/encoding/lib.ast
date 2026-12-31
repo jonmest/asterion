@@ -2,7 +2,7 @@
 /// derives, and what is said of a mistake.
 ///
 /// ```ml
-/// import std/encoding (DecodeError)
+/// import std/encoding (Codec, DecodeError)
 /// import std/encoding/json
 /// import std/encoding/yaml
 ///

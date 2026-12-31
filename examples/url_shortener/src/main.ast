@@ -6,6 +6,7 @@
 /// in-memory handler of `Links`, without sockets.
 
 import std/core/list (List)
+import std/encoding (Codec)
 import std/net/http (HttpError, Method, Refusal, Request, Response, Route)
 import std/observe/log
 

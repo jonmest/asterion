@@ -196,6 +196,32 @@ impl Parser<'_> {
         self.input.text(self.position + 1)
     }
 
+    /// Whether the function that begins at the current token calls itself by its name.
+    pub(crate) fn calls_itself(&self) -> bool {
+        let name = self.text_after();
+        let mut open = 0_usize;
+        let mut ahead = 2;
+        while self.nth(ahead) != SyntaxKind::EndOfFile {
+            let kind = self.nth(ahead);
+            if kind == SyntaxKind::LBrace {
+                open += 1;
+            } else if kind == SyntaxKind::RBrace {
+                open = open.saturating_sub(1);
+                if open == 0 {
+                    return false;
+                }
+            } else if open > 0
+                && kind == SyntaxKind::LowerIdent
+                && self.nth(ahead + 1) == SyntaxKind::LParen
+                && self.input.text(self.position + ahead) == name
+            {
+                return true;
+            }
+            ahead += 1;
+        }
+        false
+    }
+
     /// The space before a later token.
     pub(crate) fn spacing(&self, ahead: usize) -> Spacing {
         self.token(ahead).spacing

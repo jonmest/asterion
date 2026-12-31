@@ -1,3 +1,4 @@
+import std/encoding (Codec, Decode)
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml

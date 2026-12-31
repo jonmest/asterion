@@ -2,7 +2,7 @@
 
 import std/async (Async)
 import std/cloud/storage (About, Storage, StorageError)
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/encoding/compress (CompressError)
 import std/encoding/json
 

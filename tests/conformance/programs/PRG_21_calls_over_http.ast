@@ -3,7 +3,7 @@
 // function of the service in the same process, so the requests and the responses are the real
 // ones without a network.
 
-import std/encoding (Encode)
+import std/encoding (Codec, Encode)
 import std/net/http (HttpError, Request, Response)
 import std/net/remote (Api, CallProblem)
 import std/net/remote/calling (Answer)

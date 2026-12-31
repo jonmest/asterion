@@ -16,6 +16,16 @@ test "arrays, lists, sets, and ranges" {
   assert(Set.from_array(["b", "a"]).to_array().first() == Some("a") && (3..7).max() == Some(6))
 }
 
+test "sets and maps" {
+  let names = Set.from_array(["tea", "cake", "milk"])
+  assert(names.min() == Some("cake") && names.max() == Some("tea"))
+  assert(Set.from_array([1]).remove(1).min() == None)
+  let prices = Map.from_array([("tea", 4), ("cake", 9)])
+  assert(prices.min() == Some(("cake", 9)) && prices.max() == Some(("tea", 4)))
+  // The smaller one of two.
+  assert(Ord.min(names, Set.from_array(["ale"])) == Set.from_array(["ale"]))
+}
+
 test "every type that can be added" {
   assert([0.5, 0.25].sum() == 0.75 && [200u8, 55].sum() == 255)
   assert([decimal"0.1", decimal"0.2"].sum() == decimal"0.3")

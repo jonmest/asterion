@@ -1,9 +1,10 @@
 /// Forms with files, as a page sends them (`multipart/form-data`).
 ///
 /// ```ml
-/// import std/system/files (FileError, Files)
+/// import std/encoding (Decode)
 /// import std/net/http (HttpStream, Refusal, Request, Response, Route)
 /// import std/net/http/upload
+/// import std/system/files (FileError, Files)
 /// import std/system/random (Random)
 ///
 /// type About = { title: String } deriving (Decode)

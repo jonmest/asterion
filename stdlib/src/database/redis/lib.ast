@@ -3,8 +3,9 @@
 /// sets, sorted sets, streams, and locks.
 ///
 /// ```ml
-/// import std/time (Duration)
 /// import std/database/redis (Redis, RedisError)
+/// import std/encoding (Codec)
+/// import std/time (Duration)
 ///
 /// type Visitor = { name: String, visits: i64 } deriving (Debug, Codec)
 ///

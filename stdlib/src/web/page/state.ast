@@ -166,6 +166,7 @@ fn name_of[T](state: State[T]) -> String {
 /// A part of a state as a state of its own, so that a field can change it:
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/web/page (View, checkbox, field, state)
 ///
 /// type Wishes = { drink: String, is_warm: Bool } deriving (Codec)

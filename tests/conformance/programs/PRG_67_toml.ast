@@ -1,6 +1,6 @@
 //! TOML 1.0: tables, arrays of tables, strings, numbers, dates, writing, and failures.
 
-import std/encoding (Decode, DecodeError, Number, Value)
+import std/encoding (Decode, DecodeError, Encode, Number, Value)
 import std/encoding/json as json_format
 import std/encoding/toml
 

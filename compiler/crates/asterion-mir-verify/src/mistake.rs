@@ -177,6 +177,12 @@ pub enum Rule {
     StopLost,
     /// An array was taken out of its place, and the place is not filled again before somebody can see it.
     EmptyPlaceSeen,
+    /// A handler of one effect, or of none that is known, is where that of another one belongs.
+    OtherHandler,
+    /// An operation takes a clause that a handler of its effect does not have.
+    NoSuchClause,
+    /// A handler goes where it could live on after the code that it handles.
+    HandlerKept,
 }
 
 impl Rule {
@@ -186,6 +192,11 @@ impl Rule {
             Rule::StopLost => "it has the value of a stop, which is passed on to nobody here",
             Rule::EmptyPlaceSeen => {
                 "an array is taken out of it, and other code can run or read it before it has one again"
+            }
+            Rule::OtherHandler => "it is not the handler of the effect that belongs here",
+            Rule::NoSuchClause => "a handler of this effect has no such clause",
+            Rule::HandlerKept => {
+                "it has a handler without a count, and goes where it could live on"
             }
         }
     }

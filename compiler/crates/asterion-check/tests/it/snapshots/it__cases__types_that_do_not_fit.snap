@@ -89,35 +89,35 @@ fn l() -> Unit { let g = fn(x) (x.0, x); let _ = g }
 => main:6 error[EXP-39] `x`: the type of `x` has to be known before `.name()` (hint: write it after the parameter, as in `fn(x: i32)`) [line 6: it is needed here]
 => main:7 error[TYP-41] `x`: the type of `x` has to be known before its elements can be used (hint: write it after the parameter, as in `fn(x: i32)`) [line 7: it is needed here]
 
-fn f(x: i32) -> String { let y = "a"; let x = x + 1; ?rest }
-fn g() -> Unit { let _ = ? }
-fn h() -> i32 { 1 + ?more }
+fn f(x: i32) -> String { let y = "a"; let x = x + 1; todo() }
+fn g() -> Unit { let _ = todo() }
+fn h() -> i32 { 1 + todo() }
 effect Ask { fn ask() -> i32 }
-fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { ?rest }
-fn handled() -> i32 { handle ?body { Ask.ask() => resume(1) } }
+fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { todo() }
+fn handled() -> i32 { handle todo() { Ask.ask() => resume(1) } }
 effect Log { fn write(x: i32) -> Unit }
-fn twice() -> i32 does Ask, Log { handle ?body { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
-fn open() -> i32 { let run = fn() handle ?body { Ask.ask() => resume(1) }; run() }
-fn deferred() -> Unit does Fail[String] { defer ?later; () }
-fn tried() -> Result[i32, String] { attempt { ?body } }
-fn in_closure() -> fn() -> i32 does Ask { fn() ?rest }
-fn unknown() -> i32 { let f = fn() ?rest; f() }
+fn twice() -> i32 does Ask, Log { handle todo() { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
+fn open() -> i32 { let run = fn() handle todo() { Ask.ask() => resume(1) }; run() }
+fn deferred() -> Unit does Fail[String] { defer todo(); () }
+fn tried() -> Result[i32, String] { attempt { todo() } }
+fn in_closure() -> fn() -> i32 does Ask { fn() todo() }
+fn unknown() -> i32 { let f = fn() todo(); f() }
 => main:1 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
 => main:1 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:1 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `String` (`x` is `i32`) (`y` is `String`) (the code here can have no effects)
-=> main:2 warning[TYP-18] `?`: `?` still has to be written (the code here can have no effects)
-=> main:3 warning[TYP-18] `?more`: `?more` still has to be written, and should be `i32` (the code here can have no effects)
-=> main:5 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32` (`f` is `fn() -> i32 does E`) (the code here can have the effects `E`, `Ask`, `Fail[String]`)
-=> main:6 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32` (the code here can have the effects `Ask`)
+=> main:1 warning[PRG-77] `todo`: this still has to be written and should be `String`, and the program stops here (`x` is `i32`) (`y` is `String`) (the code here can have no effects)
+=> main:2 warning[PRG-77] `todo`: this still has to be written, and the program stops here (the code here can have no effects)
+=> main:3 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have no effects)
+=> main:5 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (`f` is `fn() -> i32 does E`) (the code here can have the effects `E`, `Ask`, `Fail[String]`)
+=> main:6 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have the effects `Ask`)
 => main:6 error[EFF-30] `ask`: the code does not have the effect `Ask`, so this never runs
-=> main:8 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32` (the code here can have the effects `Log`, `Ask`)
+=> main:8 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have the effects `Log`, `Ask`)
 => main:8 error[EFF-30] `write`: the code does not have the effect `Log`, so this never runs
-=> main:9 warning[TYP-18] `?body`: `?body` still has to be written, and should be `_`
+=> main:9 warning[PRG-77] `todo`: this still has to be written, and the program stops here
 => main:9 error[EFF-30] `ask`: the code does not have the effect `Ask`, so this never runs
-=> main:10 warning[TYP-18] `?later`: `?later` still has to be written, and should be `Unit`
-=> main:11 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32`
-=> main:12 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32` (the code here can have the effects `Ask`)
-=> main:13 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32`
+=> main:10 warning[PRG-77] `todo`: this still has to be written and should be `Unit`, and the program stops here
+=> main:11 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here
+=> main:12 warning[PRG-77] `todo`: this still has to be written and should be `i32`, and the program stops here (the code here can have the effects `Ask`)
+=> main:13 warning[PRG-77] `todo`: this still has to be written, and the program stops here
 
 type Seq[T] = | Empty | Link(T, Seq[T])
 fn f[T](x: Seq[T]) -> Seq[T] { Link(x, Empty) }

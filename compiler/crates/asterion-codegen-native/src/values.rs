@@ -120,7 +120,7 @@ impl Translator<'_, '_> {
                 self.enter(unreached);
                 Ok(self.builder.ins().iconst(I64, 0))
             }
-            Returns::Nothing | Returns::Word => self.runtime(function, &arguments),
+            Returns::Nothing | Returns::Word | Returns::Lent => self.runtime(function, &arguments),
         }
     }
 
@@ -263,7 +263,7 @@ impl Translator<'_, '_> {
             .load(I64, function::trusted(), table, offset);
         let results = match function.returns() {
             Returns::Nothing => 0,
-            Returns::Word | Returns::Panic => 1,
+            Returns::Word | Returns::Lent | Returns::Panic => 1,
             Returns::Pair => 2,
         };
         let signature = self
@@ -273,7 +273,7 @@ impl Translator<'_, '_> {
         let first = self.builder.inst_results(call).first().copied();
         match function.returns() {
             Returns::Nothing => Ok(self.builder.ins().iconst(I64, 0)),
-            Returns::Word | Returns::Pair | Returns::Panic => {
+            Returns::Word | Returns::Lent | Returns::Pair | Returns::Panic => {
                 first.ok_or(Problem::Broken("no result"))
             }
         }

@@ -1,7 +1,7 @@
 // A `Time` is its text in JSON, and an `i64` or `u64` is a number with all of its digits, which is read
 // from a text as well.
 
-import std/encoding (Decode)
+import std/encoding (Codec, Decode)
 import std/encoding/json
 import std/time (Time)
 

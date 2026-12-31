@@ -108,9 +108,18 @@ impl<'program> Checker<'program, '_> {
             None => "takes no arguments".to_owned(),
         };
         let message = format!("`{called}` {takes}, so it cannot be called on this `{owner}`");
-        let needed = self.needed_names(function).join(", ");
+        let names = self.needed_names(function);
+        let needed = names.join(", ");
         let report = Report::new(SpecRule::EXP_64, self.place(node), message);
-        report.note(format!("this function is called as `{called}({needed})`"))
+        let call = format!("this function is called as `{called}({needed})`");
+        let head = names.first().zip(first);
+        report.note(match head {
+            Some((name, first)) => {
+                let first = self.writer().text(first);
+                format!("{call}, where `{name}` is of type `{first}`, not this `{owner}`")
+            }
+            None => call,
+        })
     }
 
     /// The names of the parameters that every call of a function has to give.

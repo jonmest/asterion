@@ -4,7 +4,7 @@
 
 import std/async (Async)
 import std/async/cache (Cache)
-import std/testing (any, array_of, one_of, random_cases)
+import std/testing (Arbitrary, any, array_of, one_of, random_cases)
 import std/time (Clock, Duration)
 
 type Step =

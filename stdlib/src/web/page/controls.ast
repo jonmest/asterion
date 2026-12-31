@@ -324,6 +324,7 @@ pub(pkg) fn checkbox(label: String, state: State[Bool], disabled: Bool = false) 
 /// text. A value that is not in `all` is shown as well, until a person chooses another one.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/web/page (View, choice, state)
 ///
 /// type Stage = | Planned | Active deriving (Eq, Codec)

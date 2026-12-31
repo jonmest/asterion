@@ -65,7 +65,7 @@ impl Checker<'_, '_> {
             | Origin::Result
             | Origin::Element
             | Origin::Effects
-            | Origin::Hole
+            | Origin::Endless
             | Origin::OfEffect { .. } => "the type of this is not known here".to_owned(),
         };
         let report = Report::new(SpecRule::TYP_41, place, what);

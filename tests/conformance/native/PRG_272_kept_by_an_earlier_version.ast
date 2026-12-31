@@ -5,6 +5,7 @@
 import std/async
 import std/crypto (Key)
 import std/crypto/passwords
+import std/encoding (Codec)
 import std/encoding/base64
 import std/encoding/json
 import std/net/http (Request, Response)

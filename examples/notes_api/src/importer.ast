@@ -6,7 +6,7 @@
 /// it every request that `calling.answer` does not take.
 
 import std/async (Async)
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 import std/net/http (Http, Request, Response)
 import std/system/files (FileError)

@@ -21,7 +21,7 @@
 import std/async (Async)
 import std/core/secret (Secret)
 import std/crypto (Key)
-import std/encoding (Value)
+import std/encoding (Codec, Value)
 import std/encoding/base64
 import std/encoding/json
 import std/net/http (Http, HttpCall, HttpError, HttpOpen)

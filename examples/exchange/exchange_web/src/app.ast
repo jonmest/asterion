@@ -6,6 +6,7 @@
 /// `apply_tape`, and `apply_account`, so a page that stays open needs a new load only when its stream
 /// opens again.
 
+import std/encoding (Encode)
 import std/web/page (
   Changes,
   Data,

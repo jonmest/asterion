@@ -3,6 +3,7 @@
 import std/cloud/storage/error (StorageError)
 import std/cloud/storage/key (is_control)
 import std/cloud/storage/words (encoded)
+import std/encoding (Codec, Decode, Encode)
 import std/net/urls
 
 /// What is said about an object when it is written, and to everybody who reads it. `About.new("image/png")` makes

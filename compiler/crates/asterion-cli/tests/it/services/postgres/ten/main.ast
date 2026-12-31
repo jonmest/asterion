@@ -2,9 +2,10 @@
 /// listens, a stream of many rows in little memory, and what the log and the measurements say.
 
 import std/async (Async)
-import std/database (Database, DatabaseError, sql)
+import std/database (Database, DatabaseError, FromRow, sql)
 import std/database/observed
 import std/database/postgres (Postgres)
+import std/encoding (Encode)
 import std/net/http (Refusal, Request, Response, Route)
 import std/observe/inspect (Inspect)
 import std/observe/log
