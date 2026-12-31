@@ -23,18 +23,19 @@ pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
     let first = tables::first_word(text);
     if tables::ENDS.contains(&first.as_str()) {
         return Err(problems::refused(&format!(
-            "`{first}` is not sent as a statement: `database.transaction` begins a transaction, \
-             keeps it, and takes it back"
+            "`{first}` cannot be sent as a statement: write `database.transaction {{ ... }}`, \
+             which begins a transaction and ends it"
         )));
     }
     if let Some(what) = tables::of_one_connection(text) {
         return Err(problems::refused(&format!(
-            "{what} is not sent as a statement: it holds for one connection, and the program has several"
+            "{what} cannot be sent as a statement: it would change only one of the connections of \
+             the program"
         )));
     }
     if text.contains('\0') {
         return Err(Problem::BadValue(
-            "the statement has a character with the number 0, which SQLite takes for its end"
+            "the statement has a character with the number 0, where SQLite would stop reading it"
                 .to_owned(),
         ));
     }
@@ -42,7 +43,8 @@ pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
     if count > MOST_VALUES {
         return Err(Problem::BadValue(format!(
             "the statement has {count} values, and one statement of SQLite can have {MOST_VALUES}: \
-             `database.insert_all` adds any number of rows, and `Query.array` makes one value of many"
+             write `database.insert_all` to add any number of rows, or `Query.array` to send an \
+             array as one value"
         )));
     }
     Ok(())

@@ -27,13 +27,13 @@ test "f64 max, min, and clamp with NaN, infinities, and negative zero" {
 
 test "f64 clamp panics when low is larger than high" {
   let message = assert_panics { 5.0.clamp(10.0, 1.0) }
-  assert(message.starts_with("clamp low 10.0 is larger than high 1.0\n"))
+  assert(message.starts_with("`low` of `clamp` is 10.0, which is larger than `high`, 1.0\n"))
   assert(message.contains("TYP_63_float_functions.ast:"))
   let type_message = assert_panics { f64.clamp(5.0, 10.0, 1.0) }
-  assert(type_message.contains("clamp low 10.0 is larger than high 1.0"))
+  assert(type_message.contains("`low` of `clamp` is 10.0, which is larger than `high`, 1.0"))
   assert(type_message.contains("TYP_63_float_functions.ast:"))
   let nan_message = assert_panics { 5.0.clamp(0.0 / 0.0, 1.0) }
-  assert(nan_message.starts_with("clamp low NaN is larger than high 1.0\n"))
+  assert(nan_message.starts_with("`low` of `clamp` is NaN, which is larger than `high`, 1.0\n"))
 }
 
 test "f32 has max, min, clamp, abs, and pow both ways" {
@@ -55,6 +55,6 @@ test "f32 has max, min, clamp, abs, and pow both ways" {
   assert(infinite.max(a) == infinite && negative_infinite.min(a) == negative_infinite)
 
   let message = assert_panics { a.clamp(high, low) }
-  assert(message.starts_with("clamp low 10.0 is larger than high 0.0\n"))
+  assert(message.starts_with("`low` of `clamp` is 10.0, which is larger than `high`, 0.0\n"))
   assert(message.contains("TYP_63_float_functions.ast:"))
 }

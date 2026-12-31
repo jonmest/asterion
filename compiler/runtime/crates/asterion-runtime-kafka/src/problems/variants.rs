@@ -121,7 +121,7 @@ impl Problem {
         }
         // The whole text would have the value, which can be a password.
         Problem::refused(if let KafkaError::ClientConfig(_, _, name, _) = error {
-            format!("the client of Kafka does not take the value of `{name}`")
+            format!("the client of Kafka does not accept the value of `{name}`")
         } else {
             error.to_string()
         })
@@ -363,7 +363,7 @@ mod tests {
         let late = "no server answered within 30 seconds".to_owned();
         assert_eq!(of(None), Problem::NotConnected(late));
         let refused = Reason::of("a:1", "Connection refused", End::Other);
-        let text = "a:1: connection refused, because nothing listens there".to_owned();
+        let text = "a:1: nothing is listening there, so the connection was refused".to_owned();
         assert_eq!(of(Some(refused)), Problem::NotConnected(text));
     }
 }

@@ -27,11 +27,11 @@ impl Display for Unfit {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Unfit::NoNumber => "is not a number",
-            Unfit::Year => "is outside of the years 0 to 9999, which SQLite cannot keep",
+            Unfit::Year => "is outside of the years 0 to 9999, which are all that SQLite can store",
             Unfit::Large => {
-                "is larger than 9223372036854775807, the largest whole number that SQLite can keep"
+                "is larger than 9223372036854775807, the largest whole number that SQLite can store"
             }
-            Unfit::Endless => "has an element that JSON has no number for",
+            Unfit::Endless => "has an element that is not a number in JSON, such as infinity",
             Unfit::Bytes => "is an array of bytes, which JSON cannot have",
             Unfit::Unread => "was not read",
         })

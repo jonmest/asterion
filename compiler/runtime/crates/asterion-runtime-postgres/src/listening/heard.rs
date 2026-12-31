@@ -182,8 +182,8 @@ async fn begin(connection: &mut Connection, text: &str) -> Result<(), Problem> {
     if !is_direct.map_err(|error| problem(error, text))? {
         return Err(Problem::Rejected {
             code: UNSUPPORTED.to_owned(),
-            message: "something between the program and the database shares its connections, and \
-                      passes no notifications on: use the address of the database itself"
+            message: "a program between this one and the database, such as PgBouncer, does not \
+                      pass notifications on: use the address of the database itself"
                 .to_owned(),
         });
     }

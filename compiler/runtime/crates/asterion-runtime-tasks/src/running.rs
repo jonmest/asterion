@@ -145,7 +145,10 @@ pub(super) fn current_of(scheduler: Id) -> Option<Running> {
 /// Whose `Async` the handler under the key is. Panics for a handler that the program wrote.
 pub(super) fn target_of(handlers: u64, key: u64) -> Target {
     let Some(target) = system_target(handlers, key) else {
-        failure::panic("tasks cannot run under a handler for `Async` alone");
+        failure::panic(
+            "a task cannot start here, because a `handle` around it answers the operations of \
+             `Async` itself",
+        );
     };
     target
 }

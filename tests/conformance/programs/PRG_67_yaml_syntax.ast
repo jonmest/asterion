@@ -206,7 +206,7 @@ flow_merge: { <<: *base, a: 5, d: 4 }
 }
 
 test "tags and complex keys stay clear failures" {
-  assert(failure("a: !tag value\n").contains("the tag `!tag` is not known"))
+  assert(failure("a: !tag value\n").contains("the tag `!tag` is not supported"))
   assert(failure("? [a, b]\n: value\n").contains("cannot be the name of a field"))
   assert(failure("a: 1\na: 2\n").contains("twice"))
   assert(failure("a: 1\n\tb: 2\n").contains("tab"))
@@ -236,7 +236,7 @@ test "a name can be as long as it is, and a long one is written with a `?`" {
 }
 
 test "a tag is checked where it stands" {
-  let known = "only `!!str`, `!!int`, and the others of YAML are"
+  let known = "only those of YAML itself are"
   assert(told("a: !local 5") == "line 1, column 4: the tag `!local` is not known here: ${known}")
 
   assert(
@@ -263,7 +263,7 @@ test "text from outside takes time and memory in proportion to its length" {
     .join("")
   assert(yaml.parse("${handles}---\na")? == Text("a"))
   let long = "%TAG !a! ${"x".repeat(100000)}\n---\n[${"!a!x 1,".repeat(20000)}]"
-  assert(told(long).contains("the tag `!a!x` is not known here"))
+  assert(told(long).contains("the tag `!a!x` is not supported"))
   let deep = (0..100).to_array().map(fn(depth) "${" ".repeat(depth)}k:\n").join("")
   assert(yaml.parse("${deep}${"\n".repeat(300000)}").is_ok())
 }

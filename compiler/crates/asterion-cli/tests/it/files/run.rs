@@ -191,7 +191,7 @@ fn main() {
         (outcome.output.as_str(), outcome.code),
         ("Ada\n", Some(101))
     );
-    let message = "panic: this still has to be written\n  src/main.ast:1 in name\n";
+    let message = "panic: this code is not written yet\n  src/main.ast:1 in name\n";
     assert!(outcome.errors.contains(message), "{}", outcome.errors);
     let warning = "warning[PRG-77]: this code is not written yet and should be `String`, and the \
                    program stops here";
@@ -205,8 +205,8 @@ fn a_build_refuses_what_is_still_being_worked_on() {
     let path = folder.to_str().unwrap();
     let write = |text: &str| fs::write(folder.join("src/main.ast"), text).unwrap();
     write("fn main() { print_line(echo(1)) }\n");
-    let why = "error: the program is not finished: it uses `echo` at src/main.ast:1. Take that \
-               out first, or try the program with `asterion run`\n";
+    let why = "error: the program is not finished: it uses `echo` at src/main.ast:1. Replace that \
+               first, or try the program with `asterion run`\n";
     for target in ["native", "browser"] {
         let built = outcome(&["build", "--target", target, path]);
         assert!(built.errors.ends_with(why), "{}", built.errors);
@@ -837,7 +837,7 @@ fn a_panic_of_the_runtime_says_where_it_is() {
         ("let zero = 0\n  let _ = 1 / zero", "division by zero"),
         (
             "let big: i32 = 2147483647\n  let _ = big + 1",
-            "the result does not fit `i32`",
+            "the result is too large or too small for `i32`, which goes from -2147483648 to 2147483647",
         ),
         (
             "let none: Option[i32] = None\n  let _ = none.expect(\"a value\")",

@@ -7,13 +7,13 @@ fn work() -> i32 does Log {
   2
 }
 
-// panics: a handler stopped the code of a `defer`
+// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
 // |   expressions/EXP_36_deferred_code_that_stops.ast:13 in test "a handler around the block"
 test "a handler around the block" {
   assert(handle work() { Log.write(_) => 3 } == 3)
 }
 
-// panics: a handler stopped the code of a `defer`
+// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
 // |   expressions/EXP_36_deferred_code_that_stops.ast:20 in test "a handler further out"
 test "a handler further out" {
   let _: Result[i32, Bool] = attempt {

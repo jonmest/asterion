@@ -188,8 +188,8 @@ pub(crate) fn strictly<T>(
 ) -> Result<T, Problem> {
     if is_copy(text) {
         return Err(problems::refused(
-            "a table that is made with `as select` takes values of every type: make it with its columns, and fill it \
-             with `insert into .. select ..`",
+            "`create table .. as select` makes a table that accepts values of any type: write the \
+             columns with their types, and then `insert into .. select ..`",
         ));
     }
     let failed = |error: rusqlite::Error| problems::of(&error, settings);
@@ -222,8 +222,8 @@ fn not_strict(name: &str, text: &str) -> Problem {
     };
     let name = name.split_once('.').map_or(name, |(_, name)| name);
     problems::refused(&format!(
-        "each column of the table `{name}` would take values of every type, whatever type stands there: \
-         end the statement with {end}"
+        "the table `{name}` would accept values of any type in each column: write {end} at the end \
+         of the statement"
     ))
 }
 
@@ -238,7 +238,7 @@ pub(crate) fn broken_key(connection: &Connection) -> rusqlite::Result<Option<Pro
     Ok(Some(Problem::Violated {
         constraint: Constraint::ForeignKey,
         name: String::new(),
-        message: format!("a row of `{table}` refers to a row of `{other}` that is not there"),
+        message: format!("a row of `{table}` refers to a row of `{other}` that does not exist"),
         table,
     }))
 }

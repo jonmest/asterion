@@ -57,7 +57,7 @@ pub(pkg) fn found(profile: Option[String]) -> Source does Env, Files, Fail[AwsEr
 
   if let Some(name) = name {
     Fail.raise(
-      NotSet("`AWS_PROFILE` names `${name}`, and the files of the AWS tools have no keys for it"),
+      NotSet("`AWS_PROFILE` is `${name}`, but the files of the AWS tools have no keys for that profile"),
     )
   }
 
@@ -95,7 +95,9 @@ fn of_profile(
   before: Array[String],
 ) -> Option[Source] does Env, Files, Fail[AwsError] {
   if before.contains(name) {
-    Fail.raise(NotSet("the profile `${name}` leads to itself with `source_profile`"))
+    Fail.raise(
+      NotSet("`source_profile` of the profile `${name}` is that profile itself, directly or through others"),
+    )
   }
 
   let Some(profile) = all.get(name) else { return None }
@@ -130,7 +132,10 @@ fn of_profile(
     }
 
     let from = from
-      .ok_or(NotSet("the profile `${name}` has a role, and no keys with which to ask for it"))?
+      .ok_or(
+        NotSet("the profile `${name}` has a role, but no `source_profile` with keys to ask for it"),
+      )?
+
     return Some(OfRole { role, from })
   }
 
@@ -143,7 +148,7 @@ fn of_profile(
 
   if let (None, Some(other)) = (of_keys, others.find(fn(key) profile.contains(key))) {
     Fail.raise(
-      NotSet("the profile `${name}` gets its keys by `${other}`, which only the tools of AWS can do: `aws configure export-credentials --profile ${name} --format env` gives them"),
+      NotSet("the profile `${name}` gets its keys with `${other}`, which only the tools of AWS can do: run `aws configure export-credentials --profile ${name} --format env`, and set the variables that it prints"),
     )
   }
 
@@ -184,7 +189,7 @@ fn of_place() -> Source does Env, Fail[AwsError] {
   if let Some(path) = variable("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") {
     // Without it, the text would go on with the name of the server.
     if !path.starts_with("/") {
-      Fail.raise(NotSet("`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` is no path: it begins with `/`"))
+      Fail.raise(NotSet("`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` has to begin with `/`"))
     }
     return Container { url: "http://169.254.170.2${path}", token, token_file }
   }

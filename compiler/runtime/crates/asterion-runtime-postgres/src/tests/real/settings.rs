@@ -28,7 +28,9 @@ fn a_setting_or_a_lock_is_gone_before_the_next_user() {
         assert_eq!(first(locks).unwrap(), [Value::Whole(0)]);
         let refused = wait(run(&pool, "create temp table short (id int)", vec![])).unwrap_err();
         assert!(
-            refused.message().starts_with("what is temporary is gone"),
+            refused
+                .message()
+                .starts_with("a temporary table or view is gone"),
             "{refused:?}"
         );
         // It was the same connection all the time, and the address still says where names are.

@@ -398,7 +398,7 @@ fn unknown_encoding(headers: &HeaderMap) -> Option<Status> {
     if encoding == "gzip" || encoding == "identity" {
         return None;
     }
-    let text = "the messages are made smaller in another way than with gzip";
+    let text = "the messages are compressed in a way that is not supported: only gzip is";
     let mut refusal = Status::new(status::UNIMPLEMENTED, text);
     let known = HeaderValue::from_static("gzip");
     refusal.trailers.insert("grpc-accept-encoding", known);

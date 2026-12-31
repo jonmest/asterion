@@ -117,7 +117,7 @@ fn stops_cleanup() -> i32 does Ask {
   2
 }
 
-// panics: a handler stopped the code of a `defer`
+// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
 // |   expressions/EXP_33_every_way_out.ast:123 in test "a handler cannot stop deferred code"
 test "a handler cannot stop deferred code" {
   let _ = handle stops_cleanup() { Ask.ask() => 0 }

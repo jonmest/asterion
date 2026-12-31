@@ -200,7 +200,7 @@ test "no other scheme signs with a key or checks with it" {
   let key = PrivateKey.from_pem(p256())?
   for scheme in [Scheme.EdDsa, RsaPkcs1(Sha256), RsaPss(Sha1)] {
     let found = assert_panics { fixed { key.sign(message(), scheme: Some(scheme)) } }
-    assert(found.contains("a key of the kind `P256` does not sign with"))
+    assert(found.contains("a key of the kind `P256` cannot sign with"))
     assert(!key.public_key().verify(message(), message(), scheme: Some(scheme)))
   }
   let rsa = PrivateKey.from_pem(rsa())?

@@ -236,9 +236,9 @@ fn next_entry(text: local Source, from: Spot, indent: usize) -> Next does Fail[W
 
   if column(spot) > indent || !has_break {
     fail(spot.at, if next.has_tab {
-      "a tab cannot indent: use spaces"
+      "a tab cannot be an indent in YAML: use spaces"
     } else {
-      "this is indented further than what is before it, and belongs to nothing"
+      "this line is indented too far: indent it like the line before it"
     })
   }
 
@@ -248,7 +248,7 @@ fn next_entry(text: local Source, from: Spot, indent: usize) -> Next does Fail[W
 
 fn check_depth(at: usize, depth: usize) -> Unit does Fail[Wrong] {
   if depth >= deepest {
-    fail(at, "lists and maps are more than ${deepest} deep")
+    fail(at, "more than ${deepest} lists and maps are inside each other")
   }
 }
 

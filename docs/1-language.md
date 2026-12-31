@@ -1909,13 +1909,13 @@ Each service writes a line for each call. The first order is in the log of the o
 When the stock service is stopped, an order gets 503, and the order service goes on answering. Whoever placed the order reads why, without an address that is of no use to them:
 
 ```text
-{"problem":"The service cannot be reached: nobody listens there."}
+{"problem":"The service cannot be reached: nothing is listening there, so the connection was refused."}
 ```
 
 The log has the address, for the people who run the service:
 
 ```text
-2026-12-24T14:14:33.603194Z ERROR request request_id=a856c996bf6b58c5 method=POST path=/api/orders/place status=503 millis=0.362 failure="`http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nobody listens there"
+2026-12-24T14:14:33.603194Z ERROR request request_id=a856c996bf6b58c5 method=POST path=/api/orders/place status=503 millis=0.362 failure="`http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nothing is listening there, so the connection was refused"
 ```
 
 A service that answers people has to know who calls. The effect says nothing about it. The function that answers has the request, so it looks at it and gives the handler what it finds, or refuses as every route does: status 401 is `SignedOut` for the caller, so that the page shows its form for signing in, and 403 is `Denied` with the reason:

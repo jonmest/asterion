@@ -420,7 +420,8 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
         let lines: Vec<&str> = stdout.lines().collect();
         assert_eq!(lines.len(), 3, "{stdout}");
         let refused = format!(
-            "NotConnected `http://{address}/notes` cannot be reached: nobody listens there"
+            "NotConnected `http://{address}/notes` cannot be reached: nothing is listening there, \
+             so the connection was refused"
         );
         assert_eq!(lines[0], refused);
         assert_eq!(
@@ -429,7 +430,8 @@ fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
         );
         assert_eq!(
             lines[2],
-            "BadUrl `/notes` is not a whole URL: only a page in a browser can leave out `https://` and the server"
+            "BadUrl `/notes` is not a complete URL: write it with `https://` and the server, which \
+             only a page in a browser can leave out"
         );
     }
 }

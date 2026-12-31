@@ -8,10 +8,19 @@ test "the same number in every other type" {
 }
 
 test "the message has the number and the type" {
-  assert(assert_panics { 300.to_u8() }.contains("300 does not fit `u8`"))
-  assert(assert_panics { (-1i8).to_usize() }.contains("-1 does not fit `usize`"))
   assert(
-    assert_panics { u64.largest().to_i64() }.contains("18446744073709551615 does not fit `i64`"),
+    assert_panics { 300.to_u8() }
+      .contains("300 cannot be converted to `u8`, which goes from 0 to 255"),
+  )
+
+  assert(
+    assert_panics { (-1i8).to_usize() }
+      .contains("-1 cannot be converted to `usize`, which goes from 0 to 9007199254740991"),
+  )
+
+  assert(
+    assert_panics { u64.largest().to_i64() }
+      .contains("18446744073709551615 cannot be converted to `i64`, which goes from -9223372036854775808 to 9223372036854775807"),
   )
 }
 
@@ -19,12 +28,15 @@ fn narrow[N: Numeric](number: N) -> i8 { number.to_i8() }
 
 test "for any type of number" {
   assert(narrow(100u64) == 100 && narrow(-1.5) == -1)
-  assert(assert_panics { narrow(200) }.contains("200 does not fit `i8`"))
+  assert(
+    assert_panics { narrow(200) }
+      .contains("200 cannot be converted to `i8`, which goes from -128 to 127"),
+  )
 }
 
 fn port(number: i64) -> u16 { number.to_u16() }
 
-// panics: 70000 does not fit `u16`
+// panics: 70000 cannot be converted to `u16`, which goes from 0 to 65535
 // |   types/TYP_46_conversions_that_panic.ast:25 in TYP_46_conversions_that_panic.port
 // |   types/TYP_46_conversions_that_panic.ast:31 in test "the place of the call"
 test "the place of the call" {

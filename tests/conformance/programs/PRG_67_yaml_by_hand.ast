@@ -39,7 +39,7 @@ test "a whole number is written as one" {
 test "a setting with a wrong indent does not become text of the one before" {
   assert(
     failure("server: web\n  port: 80\n")
-      == "line 2, column 7: a name and its value cannot stand here: look at the indent, or use quotes",
+      == "line 2, column 7: a name and its value are not allowed here: correct the indent, or use quotes if this is a text",
   )
 
   assert(failure("- web\n  port: 80\n").starts_with("line 2"))

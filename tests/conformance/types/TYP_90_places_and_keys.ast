@@ -35,7 +35,7 @@ test "an element is taken out" {
 }
 
 test "a place that is not there" {
-  let place = "there is no place 4 in an array with 3 elements"
+  let place = "cannot insert at position 4 in an array with 3 elements"
   assert(assert_panics { [1, 2, 3].insert(4, 0) }.contains(place))
   let element = "there is no element at position 3 in an array with 3 elements"
   assert(assert_panics { [1, 2, 3].remove(3) }.contains(element))

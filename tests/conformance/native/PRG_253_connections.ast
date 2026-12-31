@@ -142,7 +142,11 @@ test "a wrong password fails at once, and a server that is away is waited for" {
   assert(!wrong.can_retry())
 
   let (nobody, written) = scripted([], asked)
-  assert(nobody == Err(NotConnected("`cache:6379` refused the connection")))
+  assert(
+    nobody
+      == Err(NotConnected("nothing is listening at `cache:6379`, so the connection was refused")),
+  )
+
   assert(written.len() > 5)
 }
 
@@ -190,7 +194,8 @@ fn problem(url: String) -> String {
 }
 
 test "an address says what is wrong with it, and never its password" {
-  let refused = "no connection to Redis: `cache:6379` refused the connection"
+  let refused =
+    "no connection to Redis: nothing is listening at `cache:6379`, so the connection was refused"
   let good = [
     "redis://cache",
     "valkeys://cache/0",
@@ -199,7 +204,10 @@ test "an address says what is wrong with it, and never its password" {
   ]
 
   for url in good { assert(problem(url) == refused) }
-  assert(problem("redis://[::1]:7") == "no connection to Redis: `[::1]:7` refused the connection")
+  assert(
+    problem("redis://[::1]:7")
+      == "no connection to Redis: nothing is listening at `[::1]:7`, so the connection was refused",
+  )
 
   let bad = [
     ("cache:6379", "looks like"),

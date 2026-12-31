@@ -41,7 +41,7 @@ test "an API that asks the provider hears the same as one that has its keys" {
 
   for guard in [by_keys, by_asking] {
     assert(asked(guard, good) == "7 orders:read")
-    assert(asked(guard, other) == "401 the token is for someone else")
+    assert(asked(guard, other) == "401 the token is for another audience")
     assert(asked(guard, "nothing") == "401 the token is not genuine")
   }
 

@@ -146,7 +146,7 @@ test "a profile in the files of the AWS tools" {
     no_keys(at_home(more: [("AWS_PROFILE", "nobody")])).contains("`AWS_PROFILE` names `nobody`"),
   )
 
-  assert(no_keys(at_home(), profile: Some("loop")).contains("leads to itself"))
+  assert(no_keys(at_home(), profile: Some("loop")).contains("is that profile itself"))
   assert(no_keys(at_home(), profile: Some("people")).contains("aws configure export-credentials"))
 }
 

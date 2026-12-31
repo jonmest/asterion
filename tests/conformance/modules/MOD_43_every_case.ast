@@ -183,7 +183,7 @@ test "a block that does not do the same again is a mistake" {
       let _second = one_of(0..2)
     }
   }
-  assert(message.starts_with("case 2 of `every_case` could not choose as an earlier case did"))
+  assert(message.starts_with("case 2 of `every_case` made other choices than the case before it"))
 }
 
 test "a block without a choice runs once" {

@@ -66,7 +66,7 @@ async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, 
         }
     }
     Err(HttpProblem::Other(format!(
-        "it pointed to another address more than {} times",
+        "it redirected to another address more than {} times",
         redirects::MOST
     )))
 }

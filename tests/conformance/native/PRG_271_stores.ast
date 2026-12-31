@@ -187,7 +187,7 @@ test "a session in a store has room for 64 KiB" {
   assert(served(Request.new(Post, "/keep/65000")).status == 204)
   let large = served(Request.new(Post, "/keep/65536"))
   assert(large.status == 500 && large.header("set-cookie") == None)
-  assert(large.cause == Some("the session has 65576 bytes, and there is room for 65536"))
+  assert(large.cause == Some("the session has 65576 bytes, but can have only 65536"))
 }
 
 /// A server that is slow to set values, so that everything else comes in between.

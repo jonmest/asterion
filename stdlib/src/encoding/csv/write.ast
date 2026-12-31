@@ -145,7 +145,7 @@ fn line_of(value: Value, names: Array[String], how: Written) -> String {
     }
 
     List(items) => line(items.map(fn(item) field(item, how)), how)
-    _ => panic("a row of CSV is a record or a list, and not ${value.kind()}")
+    _ => panic("a row of CSV has to be a record or a list, and not ${value.kind()}")
   }
 }
 
@@ -170,7 +170,7 @@ fn field(value: Value, how: Written) -> String {
     }
 
     Bytes(bytes) => base64.encode(bytes)
-    List(_) | Object(_) => panic("a field of CSV is one text, and not ${value.kind()}")
+    List(_) | Object(_) => panic("a field of CSV has to be one text, and not ${value.kind()}")
   }
 }
 

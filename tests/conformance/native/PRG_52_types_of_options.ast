@@ -44,7 +44,7 @@ test "what does not fit is told with its option" {
   )
   assert(
     read(usual().concat(["--wait=PT1S", "--mark=ab"]))
-      == "`--mark` cannot be `ab`: it is one character",
+      == "`--mark` cannot be `ab`: it has to be one character",
   )
 }
 
@@ -67,8 +67,7 @@ test "a secret is read, and no message shows it" {
 test "a secret that looks like an option is not shown either" {
   let Err(Wrong(text)) = login(["--token", "-x7f"], "1234") else { panic("this is an option") }
   assert(
-    text.lines()[0]
-      == "`--token` needs a value: one that begins with `-` is written `--token=<token>`",
+    text.lines()[0] == "`--token` needs a value: if it begins with `-`, write `--token=<token>`",
   )
   let found =
     login(["--token=-x7f"], "1234").map(fn(found) found.token.map(fn(token) token.reveal()))

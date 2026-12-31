@@ -167,7 +167,7 @@ test "a folder without links says so" {
       .map_err(fn(error) "${error}")
       .err()
       .unwrap_or("")
-      .contains("was given no `links`"),
+      .contains("this storage has no links"),
   )
 }
 

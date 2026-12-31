@@ -79,7 +79,7 @@ enum Problem {
 impl Display for Problem {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Problem::Other(name) => write!(formatter, "they do not begin as {name} does"),
+            Problem::Other(name) => write!(formatter, "they do not start as {name} always does"),
             Problem::Brotli => {
                 formatter.write_str("a part of them is wrong, or the end is missing")
             }

@@ -282,6 +282,23 @@ impl NumberType {
         matches!(self, NumberType::F32 | NumberType::F64)
     }
 
+    /// Its smallest and its largest value, if it is a type for whole numbers.
+    #[must_use]
+    pub fn range(self) -> Option<(i128, i128)> {
+        Some(match self {
+            NumberType::I8 => (i8::MIN.into(), i8::MAX.into()),
+            NumberType::I16 => (i16::MIN.into(), i16::MAX.into()),
+            NumberType::I32 => (i32::MIN.into(), i32::MAX.into()),
+            NumberType::I64 => (i64::MIN.into(), i64::MAX.into()),
+            NumberType::U8 => (0, u8::MAX.into()),
+            NumberType::U16 => (0, u16::MAX.into()),
+            NumberType::U32 => (0, u32::MAX.into()),
+            NumberType::U64 => (0, u64::MAX.into()),
+            NumberType::Usize => (0, (1 << 53) - 1),
+            NumberType::F32 | NumberType::F64 => return None,
+        })
+    }
+
     /// Its name in the language.
     #[must_use]
     pub fn name(self) -> &'static str {

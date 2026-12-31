@@ -35,7 +35,7 @@ impl Debug for ExitCode {
 /// The exit code with this number, which is from 0 to 255. Panics for another number.
 pub fn exit_code(code: i32) -> ExitCode {
   if code < 0 || code > 255 {
-    panic("an exit code is a number from 0 to 255")
+    panic("${code} is not an exit code, which goes from 0 to 255")
   }
   ExitCode(code)
 }
@@ -132,10 +132,10 @@ fn echo_at[T: Debug](place: local String, value: T) -> T {
 /// Stands for code that still has to be written, whatever its type is, and stops the program when
 /// it runs. Every use gets a warning, and `asterion build` and `asterion publish` refuse it.
 /// also: unimplemented, not_implemented
-pub fn todo() -> Never { stop("this still has to be written") }
+pub fn todo() -> Never { stop("this code is not written yet") }
 
 fn todo_at(place: local String) -> Never {
-  panic_at(place, "this still has to be written")
+  panic_at(place, "this code is not written yet")
 }
 
 // The compiler calls `assertion_failed` or `comparison_failed` when the condition of `assert` is

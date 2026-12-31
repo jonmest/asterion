@@ -201,7 +201,10 @@ pub(pkg) fn closing(content: Array[u8]) -> Result[Option[u16], Mistake] {
     code >= 1000 && code <= 1003 || code >= 1007 && code <= 1014 || code >= 3000 && code <= 4999
 
   if !is_code {
-    return Err(Mistake { code: 1002, reason: "nobody can close with ${code}" })
+    return Err(Mistake {
+      code: 1002,
+      reason: "${code} is not a code for closing a web socket",
+    })
   }
 
   match String.from_bytes(content.skip(2)) {

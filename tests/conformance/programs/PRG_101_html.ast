@@ -134,12 +134,12 @@ test "a value where it would be a part of the language is a panic" {
 
   assert(
     where(fn() html"<p onclick=\"go('${x}')\">")
-      .contains("the attribute `onclick`, whose value is code"),
+      .contains("cannot be in the attribute `onclick`, because that is code"),
   )
 
   assert(
     where(fn() html"<a href=\"javascript:go('${x}')\">")
-      .contains("the attribute `href`, whose value is code"),
+      .contains("cannot be in the attribute `href`, because that is code"),
   )
 
   assert(where(fn() html"<iframe srcdoc=\"${x}\">").contains("`srcdoc`"))

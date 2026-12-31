@@ -174,19 +174,19 @@ impl Pool {
         let wait = self.settings.wait;
         if others == Others::Stand {
             Problem::Conflict(
-                "a transaction or a stream is open, and nothing can end it meanwhile: a database in \
-                 memory has one connection"
+                "a transaction or a stream is still open, and a database in memory has only one \
+                 connection: end it before the next statement"
                     .to_owned(),
             )
         } else if access == Access::Writes {
             Problem::NotConnected(format!(
-                "other transactions of this program change the database, and `wait` was over \
-                 ({wait:?})"
+                "other transactions of this program were changing the database for longer than \
+                 `wait` ({wait:?})"
             ))
         } else {
             let count = self.settings.readers;
             Problem::NotConnected(format!(
-                "all {count} connections that read are in use, and `wait` was over ({wait:?})"
+                "all {count} connections for reading were in use for longer than `wait` ({wait:?})"
             ))
         }
     }

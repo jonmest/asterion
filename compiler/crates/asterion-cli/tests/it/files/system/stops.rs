@@ -361,8 +361,8 @@ fn a_program_says_what_the_system_does_not_give_it() {
         )
     };
     let (code, said) = under("-v 400000");
-    let expected =
-        "error: the system gives the program no thread with a stack of 1 GiB of addresses: ";
+    let expected = "error: the system did not start the main thread, which needs 1 GiB of \
+                    addresses for its stack: is there a limit, such as `ulimit -v`?: ";
     assert!(code == Some(70) && said.starts_with(expected), "{said}");
     let (code, said) = under("-n 5");
     let expected = "panic: the threads for tasks could not start: ";

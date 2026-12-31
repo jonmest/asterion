@@ -15,11 +15,11 @@ A panic of code that the program wrote prints its message, and then the file and
 | What panics | Message | Function to call for a value from outside |
 |---|---|---|
 | `a / b` or `a % b` of an integer type with `b == 0` | `division by zero` + place | `try_div(value, other) -> Option[T]` and `try_rem(value, other) -> Option[T]` on every integer type. Floating-point division does not panic: it gives `Infinity` or `NaN` |
-| `MIN / -1` of a signed integer type | `the result does not fit \`T\`` + place | `try_div` gives `None`. `MIN % -1` gives 0 and does not panic |
-| `a + b`, `a - b`, or `a * b` that overflows an integer type, also `0 - 1` of `usize` | `the result does not fit \`T\`` + place | `try_add`, `try_sub`, `try_mul` give `Option[T]`; `saturating_add`, `saturating_sub`, `saturating_mul` and `wrapping_add`, `wrapping_sub`, `wrapping_mul` give `T`, on every integer type |
-| `-a` on the smallest value of a signed integer type | `the result does not fit \`T\`` + place | `T.try_sub(0, value) -> Option[T]`; `saturating_sub` and `wrapping_sub` the same way |
-| `abs(value)` on the smallest value of a signed integer type | `the result does not fit \`T\`` + place | `if value < 0 { T.try_sub(0, value) } else { Some(value) }` |
-| `pow(value, exponent)` whose result does not fit | `the result does not fit \`T\`` + place | `try_pow(value, exponent: u32) -> Option[T]` on every integer type |
+| `MIN / -1` of a signed integer type | `the result is too large or too small for \`i32\`, which goes from -2147483648 to 2147483647` + place | `try_div` gives `None`. `MIN % -1` gives 0 and does not panic |
+| `a + b`, `a - b`, or `a * b` that overflows an integer type, also `0 - 1` of `usize` | `the result is too large or too small for \`i32\`, which goes from -2147483648 to 2147483647` + place | `try_add`, `try_sub`, `try_mul` give `Option[T]`; `saturating_add`, `saturating_sub`, `saturating_mul` and `wrapping_add`, `wrapping_sub`, `wrapping_mul` give `T`, on every integer type |
+| `-a` on the smallest value of a signed integer type | `the result is too large or too small for \`i32\`, which goes from -2147483648 to 2147483647` + place | `T.try_sub(0, value) -> Option[T]`; `saturating_sub` and `wrapping_sub` the same way |
+| `abs(value)` on the smallest value of a signed integer type | `the result is too large or too small for \`i32\`, which goes from -2147483648 to 2147483647` + place | `if value < 0 { T.try_sub(0, value) } else { Some(value) }` |
+| `pow(value, exponent)` whose result does not fit | `the result is too large or too small for \`i32\`, which goes from -2147483648 to 2147483647` + place | `try_pow(value, exponent: u32) -> Option[T]` on every integer type |
 | `shift_left(value, count)` or `shift_right(value, count)` when `count` is at least the width of the type | `cannot shift an \`i32\` by 32 bits` (with the type and width of the value) + place | `try_shift_left(value, count: usize) -> Option[T]` and `try_shift_right(value, count: usize) -> Option[T]` on every integer type |
 | `clamp(value, low, high)` when `low > high` | `clamp low 3 is larger than high 1` + place | `try_clamp(value, low, high) -> Option[T]` on every integer type, `f32`, and `f64` |
 | `Duration.seconds(count)`, and `micros`, `millis`, `minutes`, `hours`, `days`, and `duration.times(count)`, with a negative number or a result that does not fit | `a length of time cannot be negative, as -1 is: \`time.minus(duration)\` goes back`, or `a length of time is too long` | `duration"1s".try_times(count) -> Option[Duration]` |
@@ -29,17 +29,17 @@ A panic of code that the program wrote prints its message, and then the file and
 | `duration.divided_by(count)` when `count` is 0 or negative, and `duration.round(unit)` when `unit` is 0 | `a length of time has no 0 parts`, or `a length of time cannot be rounded to multiples of 0` | None: check the number |
 | Writing or reading with a pattern that does not fit, such as a date with `${Hour}` | the message says what is missing | None: a pattern is a part of the program |
 | `date.plus_days(count)`, `plus_months`, and `plus_years` more than 292,277 years from 1970 | `the date is out of range` | A look at `count` before it, if it is from outside |
-| `sum()`, `product()`, or a `fold` with `+` that overflows | `the result does not fit \`T\`` + place | A `fold` with `try_add` or `try_mul` |
-| `to_i32()` and the other conversions to whole numbers, if the number does not fit | `300 does not fit \`u8\`` + place | `try_to_i32() -> Option[i32]` and the others like it |
-| `to_base(base)` or `T.parse_base(text, base)` with a base that is not from 2 to 36 | `a base is a number from 2 to 36, and not 1` + place | None: the base is written in the code |
+| `sum()`, `product()`, or a `fold` with `+` that overflows | `the result is too large or too small for \`i32\`, which goes from -2147483648 to 2147483647` + place | A `fold` with `try_add` or `try_mul` |
+| `to_i32()` and the other conversions to whole numbers, if the number does not fit | `300 cannot be converted to \`u8\`, which goes from 0 to 255` + place | `try_to_i32() -> Option[i32]` and the others like it |
+| `to_base(base)` or `T.parse_base(text, base)` with a base that is not from 2 to 36 | `1 is not a base for numbers, which goes from 2 to 36` + place | None: the base is written in the code |
 | `T.from_u64(number)` of a number that `T` does not have | `300 is larger than 255, the largest number of its type` + place | `number.try_to_u8() -> Option[u8]` and the others like it, for a type that is known |
-| `range.len()` of more numbers than a `usize` can say, which only a range of `i64` or `u64` can have | `18446744073709551615 does not fit \`usize\`` + place | None: ask for `first()` and `last()` |
+| `range.len()` of more numbers than a `usize` can say, which only a range of `i64` or `u64` can have | `18446744073709551615 cannot be converted to \`usize\`, which goes from 0 to 9007199254740991` + place | None: ask for `first()` and `last()` |
 | `modulo(divisor)` of an integer type with `divisor == 0` | `division by zero` + place | `try_rem` gives `None` for the same divisor |
 | `items[i]` where `i` is not a position in the array | `there is no element at position 5 in an array with 3 elements` + place | `items.get(position) -> Option[T]`, `items.first()`, `items.last()` |
 | `items[i] = item` or `items.set(position, item)` where the position is not in the array | the same | Compare the position with `items.len()` first |
 | `items.slice(from, to)` when `from > to` | `slice start 3 is larger than end 2` + place | Compare them first, or `items.take(to).skip(from)`, which gives fewer elements |
 | `items.slice(from, to)` when `to` is larger than the length | `slice end 5 is larger than array length 3` + place | Compare them first, or `items.take(to).skip(from)`, which gives fewer elements |
-| `items.insert(position, item)` where `position` is larger than the length | `there is no place 5 in an array with 3 elements` + place | Compare the position with `items.len()` first |
+| `items.insert(position, item)` where `position` is larger than the length | `cannot insert at position 5 in an array with 3 elements` + place | Compare the position with `items.len()` first |
 | `items.remove(position)` where the position is not in the array | `there is no element at position 5 in an array with 3 elements` + place | Compare the position with `items.len()` first |
 | `push`, `concat`, `Array.repeat(item, count)`, and all others that make an array of more elements than the target can hold, about 268 million on the native target | `the array is too large` | Compare the count with a limit first |
 | `take`, `skip`, `zip`, `enumerate`, ranges, and `Map` or `Set` lookups | none: they stop at the length, give an empty array, or give `Option` | no check is needed |
@@ -55,7 +55,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `random.between(low, high)` when `low > high` | `there is no number from 5 to 1` + place | Compare them first |
 | `random.text(length, characters)` with empty `characters` | `there are no characters to pick from` + place | Ask `characters.is_empty()` first |
 | `random.pick(items)` | none: it gives `Option` | no check is needed |
-| `task.wait()` for a task that `task.cancel()` stopped, or that ended with its own scope without a result | `waited on a task that was cancelled`, or `that failed` | None: the program cancelled the task itself, or the task belongs to another scope. Send what is needed through a channel |
+| `task.wait()` for a task that `task.cancel()` stopped, or that ended with its own scope without a result | `waited for a task that was cancelled`, or `that failed` | None: the program cancelled the task itself, or the task belongs to another scope. Send what is needed through a channel |
 | `async.map(items, parallel: 0, change: change)`, `async.each` with the same, and `async.first([])` | `\`async.map\` needs at least one task at once`, `\`async.first\` needs at least one body` | None: check the number or the array |
 | `Lock.new(at_most: 0)`, `scope.channel(0)`, `publisher.subscribe(0)`, `async.retry(tries: 0)`, and `Rate.new` or `Cache.new` with a number of 0 | the message says what is needed at least | None: check the number |
 | `lock.run` or `lock.run_now` inside of the same lock | `this task already holds the lock` | None: the task would wait for itself. A function that needs the lock says so in its comment, and does not take it |

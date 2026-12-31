@@ -114,5 +114,8 @@ test "a token that no header can have is none" {
 
   let service = TokenService.new(App.new(provider, "shop"), "https://parcels.test")
   with pretend.oauth([], instead: Some(answer))
-  assert(service.token() == Err(Unreadable("its token cannot stand in a header")))
+
+  assert(
+    service.token() == Err(Unreadable("its token has characters that are not allowed in a header")),
+  )
 }

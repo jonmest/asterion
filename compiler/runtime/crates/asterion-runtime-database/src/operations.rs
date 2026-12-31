@@ -112,7 +112,7 @@ static ROWS_IN_PARTS: Opened<dyn Rows> = Opened::new(Handle::Rows);
 
 const CLOSED: &str = "the connections to the database were closed";
 const ENDED: &str = "the transaction has ended";
-const READ: &str = "the rows of the statement were read to their end or closed";
+const READ: &str = "the rows of this statement were already read to their end or closed";
 
 /// Waits for the end of some work.
 fn waited<T: Send + 'static>(wait: Wait, work: Waiting<T>) -> Waited<Result<T, Problem>> {

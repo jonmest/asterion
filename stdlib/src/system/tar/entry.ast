@@ -55,7 +55,7 @@ impl Display for TarError {
       NotTar(reason) => "this is not a tar file: ${reason}"
       BadName(name) => "a file in a tar file cannot have the name ${name.debug()}"
       Unsupported { name, reason } => "`${name}` cannot be used: ${reason}"
-      Damaged { name, reason } => "`${name}` is broken: ${reason}"
+      Damaged { name, reason } => "`${name}` is damaged: ${reason}"
       TooLarge { most_bytes } => "there are more bytes than the limit of ${most_bytes} bytes"
     }
   }

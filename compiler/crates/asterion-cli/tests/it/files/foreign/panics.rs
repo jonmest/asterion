@@ -62,7 +62,8 @@ fn javascript_cannot_catch_a_panic() {
     assert_eq!(outcome.output, "");
     assert_eq!(
         outcome.errors,
-        "panic: foreign code went on after a panic\n  src/main.ast:6 in main\n"
+        "panic: foreign code caught a panic and continued, which it must not do\n  src/main.ast:6 \
+         in main\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
@@ -96,12 +97,15 @@ fn javascript_cannot_catch_a_panic_in_other_ways() {
     fs::write(folder.join("src/page.js"), page).unwrap();
     let outcome = run::run_page(&folder);
     assert_eq!(outcome.output, "");
-    let message = "panic: foreign code went on after a panic\n  src/main.ast:11 in main\n";
+    let message = "panic: foreign code caught a panic and continued, which it must not do\n  \
+                   src/main.ast:11 in main\n";
     assert_eq!(outcome.errors, message);
     assert_eq!(outcome.code, Some(101));
     let tested = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
-    let expected = "failed main: in a field: foreign code went on after a panic\n  \
-                    src/main.ast:15 in test \"in a field\"\n0 of 1 tests passed\n";
+    let expected = "failed main: in a field: foreign code caught a panic and continued, which it \
+                    must not do\n  \
+                    src/main.ast:15 in test \"in a field\"\n\
+                    0 of 1 tests passed\n";
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }
 

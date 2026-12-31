@@ -513,7 +513,7 @@ fn without_a_debugger_the_command_says_what_is_needed() {
     let tools = only("debugger_none", &[]);
     let printed = debug(&tools, &[shop().to_str().unwrap()], &[]);
     assert!(
-        printed.contains("neither gdb nor lldb is installed"),
+        printed.contains("`asterion debug` needs gdb or lldb, and neither is installed"),
         "{printed}"
     );
 }

@@ -102,7 +102,7 @@ fn a_password_goes_only_to_a_server_that_was_checked() {
         assert_eq!(opened(&server, "localhost", &checked), Ok(()));
         let refused = reason(opened(&server, "localhost", "sslmode=no-verify"));
         assert!(
-            refused.contains("the server wants the password itself"),
+            refused.contains("the server asks for the password as plain text"),
             "{refused}"
         );
     }
@@ -118,7 +118,10 @@ fn a_login_that_has_to_be_bound_is_nothing_less() {
     let bound = format!("sslrootcert={root}&channel_binding=require");
     for asks in [&[0; 4][..], &[0, 0, 0, 3], b"\0\0\0\x0aSCRAM-SHA-256\0\0"] {
         let refused = reason(opened(&wants(asks), "localhost", &bound));
-        assert!(refused.contains("does not bind the login"), "{refused}");
+        assert!(
+            refused.contains("does not support channel binding"),
+            "{refused}"
+        );
     }
     // A server that does not prove that it knows the password is not the right one.
     let server = wants(b"\0\0\0\x0aSCRAM-SHA-256\0\0");

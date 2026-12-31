@@ -30,7 +30,7 @@ test "a longest time is not taken where nobody could check it" {
 
   for provider in [Provider.github(), own] {
     let why = assert_panics { plan(provider, [("max_age", "300")]) }
-    assert(why.contains("does not say when somebody signed in"))
+    assert(why.contains("does not say when a person signed in"))
   }
 
   for wrong in ["-300", "9223372036854775807", "5m"] {

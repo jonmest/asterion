@@ -122,7 +122,8 @@ test "one that was changed, moved, or ends its transaction is refused" {
   )
 
   assert(
-    problem(database.migrate([shops(), ends]), "2-ends").starts_with("has the statement `commit`"),
+    problem(database.migrate([shops(), ends]), "2-ends")
+      .starts_with("contains the statement `commit`"),
   )
 
   assert(
@@ -159,7 +160,7 @@ test "a table is made anew under its name, and a trigger has statements of its o
 
   let gone = migration("3-gone", "delete from shops")
   let failed = problem(database.migrate([shops(), anew, gone]), "3-gone")
-  assert(failed.contains("refers to a row of `shops` that is not there"))
+  assert(failed.contains("refers to a row of `shops` that does not exist"))
 
   // References count again.
   assert(database.execute(sql"insert into orders values (99)").is_err())
@@ -227,6 +228,6 @@ test "the names of the files that run one by one stand in the code" {
     let wrong = attempt {
       let _ = Migration.from_files(all, one_by_one: [name])?
     }
-    assert(problem(wrong, name) == "is to run one by one, but no file has this name")
+    assert(problem(wrong, name) == "is in `one_by_one`, but there is no file with this name")
   }
 }

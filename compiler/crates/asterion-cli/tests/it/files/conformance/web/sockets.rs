@@ -174,12 +174,12 @@ fn a_server_that_takes_a_socket_in_another_way_is_not_taken() {
         (
             "web_sockets_extension",
             with_line("sec-websocket-extensions: permessage-deflate"),
-            "it uses an extension that nobody asked for",
+            "it uses an extension that was not asked for",
         ),
         (
             "web_sockets_protocol",
             with_line("sec-websocket-protocol: chat"),
-            "it speaks a protocol that nobody asked for",
+            "it uses a protocol that was not asked for",
         ),
         (
             "web_sockets_no_change",

@@ -19,9 +19,9 @@ pub(pkg) fn not_asked_for(answer: Response, headers: Array[Header]) -> Option[St
   if !says("upgrade", "websocket") || !says("connection", "upgrade") {
     Some("its answer does not change to a web socket")
   } else if words(answer.headers, "sec-websocket-extensions").any(fn(one) !one.is_empty()) {
-    Some("it uses an extension that nobody asked for")
+    Some("it uses an extension that was not asked for")
   } else if given.any(fn(one) !one.is_empty() && !wanted.contains(one)) {
-    Some("it speaks a protocol that nobody asked for")
+    Some("it uses a protocol that was not asked for")
   } else {
     None
   }

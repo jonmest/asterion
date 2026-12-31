@@ -159,13 +159,13 @@ impl Target {
         // Files with an address end with a new line.
         let address = address.trim();
         if address.starts_with(['"', '\'']) {
-            return Err(wrong("the address stands in quotes: leave them out"));
+            return Err(wrong("the address has quotes around it: leave them out"));
         }
         let parameters: Vec<Parameter> = match address.split_once("://") {
             Some(("postgres" | "postgresql", rest)) => url::read(rest)?,
             Some((scheme, _)) if is_name(scheme) => {
                 return Err(wrong(&format!(
-                    "the address begins with `{scheme}://`, and has to begin with `postgres://`"
+                    "the address has to begin with `postgres://`, and not with `{scheme}://`"
                 )));
             }
             _ if address.contains('=') => words::read(address)?,
@@ -326,14 +326,14 @@ mod tests {
         let of = |end: &str| problem(&format!("postgres://a:secret@c/d?{end}"));
         assert_eq!(
             of("connection_limit=77"),
-            "the address has `connection_limit`, which is not known here: write `connections: 5` in \
-             the program, after the address"
+            "the address has the parameter `connection_limit`, which is not supported: write \
+             `connections: 5` in the program, after the address"
         );
         assert!(of("search_path=shop").contains("options=-c%20search_path%3Dshop"));
         assert!(of("statement_timeout=77").contains("`within: "));
         assert_eq!(
             of("odd=77"),
-            "the address has `odd`, which is not known here"
+            "the address has the parameter `odd`, which is not supported"
         );
         assert!(of("sslmode=77").starts_with("`sslmode` in the address is not one of "));
         assert!(of("ssl=false").contains("`sslmode=disable`"));
@@ -366,7 +366,7 @@ mod tests {
         ] {
             let message = problem(address);
             assert!(
-                message.contains("a password writes"),
+                message.contains("in a password, write"),
                 "{address}: {message}"
             );
             let is_shown = ["one", "two", "three", "four", "77"]
@@ -379,6 +379,6 @@ mod tests {
             !message.contains("bar") && !message.contains("baz") && !message.contains("foo"),
             "{message}"
         );
-        assert!(message.contains("stands in quotes"), "{message}");
+        assert!(message.contains("has quotes around it"), "{message}");
     }
 }

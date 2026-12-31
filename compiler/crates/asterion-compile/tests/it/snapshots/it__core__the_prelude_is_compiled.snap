@@ -29829,7 +29829,7 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
   }
   let #10 find: fn(i32) -> Open = fn(#7 number: i32) match impl Iter for Array[T].find[Open, ()](#2, fn(#8 entry: Open) i32.equal(#8.number, #7)) {
     Some{_0: #9 entry: Open} => #9
-    None{} => panic("this body was closed: it comes only once, so keep in an array what is needed twice")
+    None{} => panic("this body was already read or closed: it can be read only once, so keep it in an array if you need it twice")
   }
   let #13 change: fn(Open) -> Unit = fn(#11 changed: Open) {
     #2 = impl Iter for Array[T].map[Open, Open, ()](#2, fn(#12 entry: Open) match i32.equal(#12.number, #11.number) {

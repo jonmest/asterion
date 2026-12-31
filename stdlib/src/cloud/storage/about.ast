@@ -94,7 +94,7 @@ pub(pkg) fn checked_about(about: About) -> CheckedAbout does Fail[StorageError] 
       character >= 'a' && character <= 'z' || character.is_digit() || character == '-'
     })
     if !is_name || name.is_empty() || names.contains(name) || name == mark {
-      refuse("${name.take(80).debug()} cannot be a name in the metadata of an object, or is there twice")
+      refuse("${name.take(80).debug()} cannot be a name in the metadata of an object, or is given twice")
     }
     names = names.insert(name)
     size += name.byte_len() + encoded(value).byte_len()

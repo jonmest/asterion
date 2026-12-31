@@ -77,7 +77,7 @@ impl Desk<'_> {
             let ended = self.connection.execute_batch("rollback");
             ended.map_err(|error| self.failed(&error))?;
             return Err(problems::refused(
-                "a transaction begins with `database.transaction` and not with a statement",
+                "write `database.transaction` to begin a transaction, and not a statement",
             ));
         }
         answer.map(Some)
