@@ -14,7 +14,7 @@ use asterion_runtime_panics::{caught, failure};
 use asterion_runtime_values::{text, values};
 
 use super::cells::Cell;
-use super::channels::{self, Channel, Done, STUCK};
+use super::channels::{self, Channel, Done, Received, STUCK};
 use super::locking::{self, Guarded};
 use super::locks::{Lock, Without};
 use super::publishers;
@@ -137,9 +137,10 @@ pub extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
     let Some(found) = registry::scope(scope) else {
         return failure::raised(channels::SCOPE_ENDED);
     };
-    if let Some(running) = current_of(found.origin.scheduler)
-        && let Some(stop) = running.cell.stop_if_cancelled()
-    {
+    let stop = running::look_of(found.origin.scheduler, |running| {
+        running?.cell.stop_if_cancelled()
+    });
+    if let Some(stop) = stop {
         return stop;
     }
     answer(scopes::spawn(&found, task, results(objects)))
@@ -149,6 +150,12 @@ pub extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
 #[must_use]
 pub extern "C" fn ast_async_wait(task: u64) -> Pair {
     let target = task_in(task);
+    let ended = running::look_of(target.scheduler, |running| {
+        scopes::value_of_ended(target, &running?.cell)
+    });
+    if let Some(value) = ended {
+        return value;
+    }
     let Some(running) = current_of(target.scheduler) else {
         return failure::raised(OUTSIDE);
     };
@@ -369,8 +376,8 @@ pub extern "C" fn ast_async_receive(channel: u64) -> Pair {
         .then(|| waiting(channel))
         .flatten();
     then.finish();
-    let value = match received {
-        Done::Now(value) => value,
+    let Received { value, results } = match received {
+        Done::Now(received) => received,
         Done::Stuck => return failure::raised(STUCK),
         Done::Stopped(stop) => return stop,
         Done::Later => {
@@ -378,14 +385,20 @@ pub extern "C" fn ast_async_receive(channel: u64) -> Pair {
                 return answer(option(None, Results::Numbers));
             };
             // The task goes on with a value that a sender handed it, or with `None`.
-            let (reply, is_handed) = suspend_to_receive(&running);
+            let (reply, handed) = suspend_to_receive(&running);
             if reply.status != 0 {
                 return reply;
             }
-            is_handed.then_some(reply.value)
+            match handed {
+                Some(results) => Received {
+                    value: Some(reply.value),
+                    results,
+                },
+                None => return answer(option(None, Results::Numbers)),
+            }
         }
     };
-    answer(option(value, channel.results()))
+    answer(option(value, results))
 }
 
 /// `channel.close()`.
