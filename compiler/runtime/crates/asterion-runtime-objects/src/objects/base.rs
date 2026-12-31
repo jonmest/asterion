@@ -20,7 +20,7 @@ use crate::checks::{self, Checking};
 use crate::left::{self, Gone, Left, share};
 use crate::objects::arrays;
 use crate::reuse::Freed;
-use crate::{memory, reuse, room, samples, upward};
+use crate::{entries, memory, reuse, samples, upward};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -206,7 +206,7 @@ pub(crate) fn is_last(object: u64) -> bool {
 
 /// Tells the tasks that nobody has the object of one of their values any more, which takes their locks.
 fn native_freed(object: u64) {
-    room::ask(room::TO_LET_GO);
+    entries::ask_for_room(entries::TO_LET_GO);
     upward::native_freed(object);
 }
 
@@ -366,7 +366,7 @@ fn free(object: u64) {
     let size = memory::read(object, -8);
     memory::write(object, -16, FREED_MARK);
     memory::fill(object, usize::try_from(size).unwrap_or(0), POISON);
-    room::ask(room::TO_LET_GO);
+    entries::ask_for_room(entries::TO_LET_GO);
     let mut freed = FREED.lock().unwrap_or_else(PoisonError::into_inner);
     freed.keep(object - MARKS, size);
     while let Some(oldest) = freed.next_to_reuse() {

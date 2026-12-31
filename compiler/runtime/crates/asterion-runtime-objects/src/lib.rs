@@ -12,6 +12,5 @@ pub mod objects;
 pub mod once;
 pub mod pair;
 pub mod reuse;
-mod room;
 pub mod samples;
 pub mod upward;
