@@ -12,8 +12,8 @@ async/waiting Async { fn sleep ( duration : Duration ) -> Unit }
 core/cell Cell { value : T }
 core/compare Ordering | Less | Equal | Greater
 core/list List | Empty | Link ( T , List [ T ] )
-core/map Map { root : Node [ K , V ] , count : usize }
-core/map Node | Leaf ( Array [ K ] , Array [ V ] ) | Branch ( Array [ K ] , Array [ Node [ K , V ] ] )
+core/map Entries { keys : Array [ K ] , values : Array [ V ] }
+core/map Map { root : Entries [ K , V ] , count : usize , }
 core/option Option | Some ( T ) | None
 core/output Console { fn write ( text : String ) -> Unit fn write_bytes ( bytes : Array [ u8 ] ) -> Unit fn write_error ( text : String ) -> Unit fn read_line ( ) -> Option [ String ] fn read_bytes ( count : usize ) -> Array [ u8 ] fn read_secret ( ) -> Option [ String ] fn terminal ( part : ConsolePart ) -> Option [ Terminal ] }
 core/output ConsolePart Input | Output | Errors
@@ -21,6 +21,9 @@ core/output Terminal { columns : usize , has_colors : Bool , }
 core/result Result | Ok ( T ) | Err ( E )
 core/secret Secret { hidden : T }
 core/set Set Map [ T , Unit ]
+core/sorted_map Node | Leaf ( Array [ K ] , Array [ V ] ) | Branch ( Array [ K ] , Array [ Node [ K , V ] ] )
+core/sorted_map SortedMap { root : Node [ K , V ] , count : usize }
+core/sorted_set SortedSet SortedMap [ T , Unit ]
 crypto/digest Held { number : i32 }
 database/answer Rows { columns : Array [ Column ] , rows : Array [ Array [ ColumnValue ] ] , count : usize , waited : Duration , }
 database/ask Isolation | Standard | RepeatableRead | Serializable

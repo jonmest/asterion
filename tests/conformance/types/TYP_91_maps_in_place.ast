@@ -213,43 +213,6 @@ test "a change in the middle of another one" {
   assert(map.to_array() == [(1, 8), (2, 9)])
 }
 
-test "a state of another map gives an entry that is there, or none" {
-  let large = numbers(1024)
-  let mut small = large
-  let mut state = Iter.start(large)
-  let mut seen = 0
-
-  // Goes through a map by hand that gets smaller meanwhile, from its end.
-  while let Some(((key, _), next)) = Iter.next(small, state) {
-    assert(small.contains(key))
-    small = small.filter(fn((other, _)) other < 1024 - 40 * seen)
-    state = next
-    seen += 1
-  }
-
-  for map in [Map.new(), numbers(1), numbers(40), large] {
-    for place in [
-      1usize,
-      2,
-      63,
-      65,
-      127,
-      129,
-      4095,
-      4097,
-      131073,
-      4294967297,
-      9007199254740991,
-    ] {
-      let entry = Iter.next(map, place).map(fn((entry, _)) entry)
-      assert(entry.map(fn((key, value)) map.get(key) == Some(value)).unwrap_or(true))
-    }
-  }
-
-  assert(Iter.next(numbers(3), 9007199254740991) == None)
-  assert(Iter.next(Set.from_array([1, 2]), 9007199254740991) == None)
-}
-
 test "`NaN` is a key as every other, also between many" {
   let mut all: Map[f64, i32] = Map.new()
   for i in 0..200 { all = all.insert(i.to_f64() * 0.5, i) }
@@ -258,6 +221,20 @@ test "`NaN` is a key as every other, also between many" {
   assert(all.get(f64.nan()) == Some(-3) && all.get(7.5) == Some(15) && all.get(7.25) == None)
   assert(all.keys().last().map(fn(key) key.is_nan()) == Some(true))
   assert(all.remove(f64.nan()).len() == 201)
+}
+
+test "what a map gave stays as it was when the map changes" {
+  for count in [3, 40, 2000] {
+    let mut map: Map[i32, i32] = Map.new()
+    for number in 0..count { map = map.insert(number, number) }
+    let (keys, values, all) = (map.keys(), map.values(), map.to_array())
+    for number in 0..count {
+      map = map.insert(number, -1).insert(number - 5000, 0)
+    }
+    map = map.remove(0)
+    let right = (0..count).to_array()
+    assert(keys == right && values == right && all == right.map(fn(number) (number, number)))
+  }
 }
 
 /// Adds to the group of a key, and panics if the group has two elements then.

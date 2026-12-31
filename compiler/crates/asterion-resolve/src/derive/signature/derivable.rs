@@ -45,6 +45,8 @@ pub(crate) enum DerivedFunction {
     Shape,
     /// `debug_parts` of `Debug`: the value as data (TYP-50).
     Parts,
+    /// `_hash` of `Ord`: the hash by which a map finds the value (TYP-91). No program can write or call it.
+    Hash,
 }
 
 impl DerivedFunction {
@@ -52,6 +54,7 @@ impl DerivedFunction {
         match self {
             Self::Main | Self::Shape => of.function(),
             Self::Parts => "debug_parts",
+            Self::Hash => "_hash",
         }
     }
 }
@@ -124,8 +127,8 @@ impl Derivable {
         match self {
             Self::Debug => &[DerivedFunction::Main, DerivedFunction::Parts],
             Self::Shaped => &[DerivedFunction::Shape],
+            Self::Ord => &[DerivedFunction::Main, DerivedFunction::Hash],
             Self::Eq
-            | Self::Ord
             | Self::Display
             | Self::Encode
             | Self::Decode

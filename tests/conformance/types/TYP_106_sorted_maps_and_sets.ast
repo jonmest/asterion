@@ -1,0 +1,620 @@
+import std/core/sorted_map (SortedMap)
+import std/core/sorted_set (SortedSet)
+
+effect Order { fn next() -> i32 }
+
+fn positive_value(value: i32) -> i32 does Fail[String] {
+  if value < 0 { Fail.raise("negative") }
+  value
+}
+
+fn non_negative_entry(entry: (i32, i32)) -> Bool does Fail[String] {
+  let (key, value) = entry
+  if value < 0 { Fail.raise("negative") }
+  key + value > 0
+}
+
+fn positive_item(item: i32) -> Bool does Fail[String] {
+  if item < 0 { Fail.raise("negative") }
+  item % 2 == 0
+}
+
+test "building a map from pairs keeps the last value for each key" {
+  let empty: SortedMap[i32, String] = SortedMap.from_array([])
+  assert(empty.is_empty() && empty.to_array() == [])
+
+  let pairs = [(3, "three"), (1, "one"), (2, "two"), (1, "uno"), (3, "tres")]
+  let map = SortedMap.from_array(pairs)
+  assert(map.len() == 3)
+  assert(map.to_array() == [(1, "uno"), (2, "two"), (3, "tres")])
+  assert(map.get(1) == Some("uno") && map.get(3) == Some("tres"))
+}
+
+test "getting a value with a default" {
+  let empty: SortedMap[String, i32] = SortedMap.new()
+  assert(empty.get_or("Anna", 99) == 99)
+
+  let scores = SortedMap.from_array([("Ben", 20), ("Anna", 30)])
+  assert(scores.get_or("Anna", 0) == 30)
+  assert(scores.get_or("Cleo", 0) == 0)
+}
+
+test "mapping map values passes values in key order" {
+  let empty: SortedMap[i32, i32] = SortedMap.new()
+  assert(empty.map_values(fn(value) value + 1) == empty)
+
+  let map = SortedMap.from_array([(3, 30), (1, 10), (2, 20)])
+  let labeled = map.map_values(fn(value) "<${value}>")
+  assert(labeled.to_array() == [(1, "<10>"), (2, "<20>"), (3, "<30>")])
+  assert(map.to_array() == [(1, 10), (2, 20), (3, 30)])
+
+  let mut step = 0
+  let ordered = handle map.map_values(fn(value) "${Order.next()}:${value}") {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+
+  assert(ordered.to_array() == [(1, "1:10"), (2, "2:20"), (3, "3:30")])
+  assert(SortedMap.from_array([(1, 10), (2, -1)]).map_values(positive_value) == Err("negative"))
+}
+
+test "filtering a map visits entries in key order" {
+  let empty: SortedMap[i32, i32] = SortedMap.new()
+  assert(empty.filter(fn((_, _)) true) == empty)
+
+  let map = SortedMap.from_array([(4, 1), (1, 10), (3, 2), (2, 20)])
+  assert(map.filter(fn((key, value)) key + value > 10).to_array() == [(1, 10), (2, 20)])
+  assert(map.filter(fn((_, _)) false).is_empty())
+  assert(map.filter(fn((_, _)) true) == map)
+  assert(map.len() == 4)
+
+  let mut step = 0
+  let mut visited: Array[(i32, i32)] = []
+
+  let matching = handle map.filter(fn((key, value)) {
+    let n = Order.next()
+    visited = visited.concat([(n, key)])
+    value >= 10
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+
+  assert(visited == [(1, 1), (2, 2), (3, 3), (4, 4)])
+  assert(matching.to_array() == [(1, 10), (2, 20)])
+  assert(SortedMap.from_array([(1, 1), (2, -1)]).filter(non_negative_entry) == Err("negative"))
+}
+
+test "folding a map combines entries in key order" {
+  let empty: SortedMap[i32, String] = SortedMap.new()
+  assert(empty.fold("start", fn(acc, (key, value)) "${acc},${key}=${value}") == "start")
+
+  let map = SortedMap.from_array([(3, "c"), (1, "a"), (2, "b")])
+  let summary = map.fold("", fn(acc, (key, value)) "${acc}${key}:${value};")
+  assert(summary == "1:a;2:b;3:c;")
+
+  let mut step = 0
+  let with_effect = handle map.fold(
+    "",
+    fn(acc, (key, value)) "${acc}${Order.next()}(${key}=${value})",
+  ) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+  assert(with_effect == "1(1=a)2(2=b)3(3=c)")
+
+  let failed = map.fold(0, fn(acc, (key, value)) {
+    if value == "b" { Fail.raise("stop") }
+    acc + key
+  })
+
+  assert(failed == Err("stop"))
+}
+
+test "merging maps lets the other map win on shared keys" {
+  let empty: SortedMap[String, i32] = SortedMap.new()
+  let left = SortedMap.from_array([("b", 2), ("a", 1), ("c", 3)])
+  let right = SortedMap.from_array([("d", 4), ("b", 20), ("a", 10)])
+
+  assert(empty.merge(empty) == empty)
+  assert(empty.merge(left) == left && left.merge(empty) == left)
+
+  let merged = left.merge(right)
+  assert(merged.to_array() == [("a", 10), ("b", 20), ("c", 3), ("d", 4)])
+  assert(right.merge(left).to_array() == [("a", 1), ("b", 2), ("c", 3), ("d", 4)])
+  assert(left.get("a") == Some(1) && right.get("c") == None)
+}
+
+test "first and last entries of a map" {
+  let empty: SortedMap[i32, String] = SortedMap.new()
+  assert(empty.first() == None && empty.last() == None)
+
+  let single = SortedMap.from_array([(5, "five")])
+  assert(single.first() == Some((5, "five")) && single.last() == Some((5, "five")))
+
+  let map = SortedMap.from_array([(4, "d"), (2, "b"), (8, "h"), (1, "a"), (6, "f")])
+  assert(map.first() == Some((1, "a")) && map.last() == Some((8, "h")))
+
+  let trimmed = map.remove(1).remove(8)
+  assert(trimmed.first() == Some((2, "b")) && trimmed.last() == Some((6, "f")))
+
+  let mut big: SortedMap[i32, i32] = SortedMap.new()
+  for number in 0..20000 { big = big.insert(number, number * 2) }
+  assert(big.first() == Some((0, 0)) && big.last() == Some((19999, 39998)))
+}
+
+test "building a set from an array deduplicates and orders items" {
+  let empty: SortedSet[i32] = SortedSet.from_array([])
+  assert(empty.is_empty() && empty.to_array() == [])
+
+  let set = SortedSet.from_array([4, 1, 3, 1, 2, 4])
+  assert(set.len() == 4)
+  assert(set.to_array() == [1, 2, 3, 4])
+}
+
+test "set union, intersection, and difference" {
+  let empty: SortedSet[i32] = SortedSet.new()
+  let left = SortedSet.from_array([3, 1, 2])
+  let right = SortedSet.from_array([4, 2, 3, 5])
+  let disjoint = SortedSet.from_array([7, 8])
+
+  assert(empty.union(empty) == empty)
+  assert(empty.union(left) == left && left.union(empty) == left)
+  assert(left.union(right).to_array() == [1, 2, 3, 4, 5])
+  assert(right.union(left).to_array() == [1, 2, 3, 4, 5])
+
+  assert(empty.intersection(left) == empty && left.intersection(empty) == empty)
+  assert(left.intersection(disjoint) == empty)
+  assert(left.intersection(right).to_array() == [2, 3])
+  assert(right.intersection(left).to_array() == [2, 3])
+
+  assert(empty.difference(left) == empty && left.difference(empty) == left)
+  assert(left.difference(right).to_array() == [1])
+  assert(right.difference(left).to_array() == [4, 5])
+  assert(left.difference(left) == empty)
+  assert(left.difference(disjoint) == left)
+
+  assert(left.to_array() == [1, 2, 3] && right.to_array() == [2, 3, 4, 5])
+}
+
+test "checking whether one set is a subset of another" {
+  let empty: SortedSet[i32] = SortedSet.new()
+  let small = SortedSet.from_array([1, 3])
+  let big = SortedSet.from_array([1, 2, 3, 4])
+  let other = SortedSet.from_array([1, 5])
+
+  assert(empty.is_subset(empty))
+  assert(empty.is_subset(small))
+  assert(!small.is_subset(empty))
+  assert(small.is_subset(small))
+  assert(small.is_subset(big))
+  assert(!big.is_subset(small))
+  assert(!other.is_subset(big))
+  assert(!small.is_subset(other))
+}
+
+test "filtering and folding a set visit elements in order" {
+  let empty: SortedSet[i32] = SortedSet.new()
+  assert(empty.filter(fn(_) true) == empty)
+  assert(empty.fold("start", fn(acc, item) "${acc},${item}") == "start")
+
+  let set = SortedSet.from_array([4, 1, 3, 2])
+  assert(set.filter(fn(item) item % 2 == 0).to_array() == [2, 4])
+  assert(set.filter(fn(_) false) == empty)
+  assert(set.filter(fn(_) true) == set)
+  assert(set.fold("", fn(acc, item) "${acc}${item}") == "1234")
+
+  let mut step = 0
+  let mut order_seen: Array[(i32, i32)] = []
+
+  let matching = handle set.filter(fn(item) {
+    order_seen = order_seen.concat([(Order.next(), item)])
+    item > 2
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+
+  assert(order_seen == [(1, 1), (2, 2), (3, 3), (4, 4)])
+  assert(matching.to_array() == [3, 4])
+
+  let mut fold_step = 0
+  let folded = handle set.fold("", fn(acc, item) "${acc}${Order.next()}:${item};") {
+    Order.next() => {
+      fold_step = fold_step + 1
+      resume(fold_step)
+    }
+  }
+  assert(folded == "1:1;2:2;3:3;4:4;")
+
+  assert(SortedSet.from_array([2, -1]).filter(positive_item) == Err("negative"))
+
+  let fold_failed = set.fold(0, fn(acc, item) {
+    if item == 3 { Fail.raise("stop") }
+    acc + item
+  })
+
+  assert(fold_failed == Err("stop"))
+}
+
+test "first and last elements of a set" {
+  let empty: SortedSet[i32] = SortedSet.new()
+  assert(empty.first() == None && empty.last() == None)
+
+  let single = SortedSet.from_array([7])
+  assert(single.first() == Some(7) && single.last() == Some(7))
+
+  let set = SortedSet.from_array([40, 10, 30, 20])
+  assert(set.first() == Some(10) && set.last() == Some(40))
+  assert(set.remove(10).remove(40).first() == Some(20))
+  assert(set.remove(10).remove(40).last() == Some(30))
+
+  let mut big: SortedSet[i32] = SortedSet.new()
+  for number in 0..20000 { big = big.insert(number) }
+  assert(big.first() == Some(0) && big.last() == Some(19999))
+}
+
+type UnorderedKey = { id: i32 } deriving (Eq)
+
+type TagKey = { key: i32, tag: String }
+
+impl Eq for TagKey {
+  fn eq(self, other: Self) -> Bool { self.key == other.key }
+}
+
+impl Ord for TagKey {
+  fn compare(self, other: Self) -> Ordering {
+    Ord.compare(self.key, other.key)
+  }
+}
+
+test "filtering an empty map or set does not need Ord" {
+  let empty_map: SortedMap[UnorderedKey, i32] = SortedMap.new()
+  assert(empty_map.filter(fn((_, _)) true).is_empty())
+  let empty_set: SortedSet[UnorderedKey] = SortedSet.new()
+  assert(empty_set.filter(fn(_) true).is_empty())
+}
+
+test "equal keys by Ord keep the earlier key across operations" {
+  let first = TagKey { key: 1, tag: "first" }
+  let second = TagKey { key: 1, tag: "second" }
+
+  let from_arr = SortedMap.from_array([(first, 10), (second, 20)])
+  assert(from_arr.to_array()[0].0.tag == "first")
+  assert(from_arr.to_array()[0].1 == 20)
+
+  let small_map = SortedMap.from_array([(first, 10)])
+  let mut large_map = SortedMap.from_array([(second, 20)])
+
+  for n in 2..40 {
+    large_map = large_map.insert(TagKey { key: n, tag: "large" }, n)
+  }
+
+  let merged_small_left = small_map.merge(large_map)
+  assert(merged_small_left.to_array()[0].0.tag == "first")
+  assert(merged_small_left.to_array()[0].1 == 20)
+
+  let merged_large_left = large_map.merge(small_map)
+  assert(merged_large_left.to_array()[0].0.tag == "second")
+  assert(merged_large_left.to_array()[0].1 == 10)
+
+  let small_set = SortedSet.from_array([first])
+  let mut large_set = SortedSet.from_array([second])
+
+  for n in 2..40 {
+    large_set = large_set.insert(TagKey { key: n, tag: "large" })
+  }
+
+  assert(small_set.union(large_set).to_array()[0].tag == "first")
+  assert(large_set.union(small_set).to_array()[0].tag == "second")
+  assert(small_set.intersection(large_set).to_array()[0].tag == "first")
+  assert(large_set.intersection(small_set).to_array()[0].tag == "second")
+
+  let equal_left_map = SortedMap.from_array([(first, 1), (TagKey { key: 2, tag: "l2" }, 2)])
+  let equal_right_map = SortedMap.from_array([(second, 10), (TagKey { key: 3, tag: "r3" }, 30)])
+  let merged_equal = equal_left_map.merge(equal_right_map)
+  assert(merged_equal.to_array()[0].0.tag == "first")
+  assert(merged_equal.to_array()[0].1 == 10)
+
+  let updated_map = equal_left_map.update(second, fn(old) match old {
+    Some(v) => v + 100
+    None => 0
+  })
+
+  assert(updated_map.len() == 2)
+  assert(updated_map.to_array()[0].0.tag == "first")
+  assert(updated_map.to_array()[0].1 == 101)
+
+  let set_from_arr = SortedSet.from_array([first, second])
+  assert(set_from_arr.len() == 1)
+  assert(set_from_arr.to_array()[0].tag == "first")
+
+  let inserted_set = set_from_arr.insert(second)
+  assert(inserted_set.len() == 1)
+  assert(inserted_set.to_array()[0].tag == "first")
+
+  let equal_left_set = SortedSet.from_array([first, TagKey { key: 2, tag: "l2" }])
+  let equal_right_set = SortedSet.from_array([second, TagKey { key: 3, tag: "r3" }])
+  assert(equal_left_set.union(equal_right_set).to_array()[0].tag == "first")
+  assert(equal_left_set.intersection(equal_right_set).to_array()[0].tag == "first")
+}
+
+test "filtering large maps and sets keeps balance and order" {
+  let mut map: SortedMap[i32, i32] = SortedMap.new()
+  let mut set: SortedSet[i32] = SortedSet.new()
+
+  for n in 0..500 {
+    map = map.insert(n, n * 10)
+    set = set.insert(n)
+  }
+
+  let even_map = map.filter(fn((k, _)) k % 2 == 0)
+  assert(even_map.len() == 250)
+  assert(even_map.first() == Some((0, 0)) && even_map.last() == Some((498, 4980)))
+
+  let even_set = set.filter(fn(x) x % 2 == 0)
+  assert(even_set.len() == 250)
+  assert(even_set.first() == Some(0) && even_set.last() == Some(498))
+}
+
+test "merging, union, intersection, and difference across asymmetric and large sizes" {
+  let mut large_map: SortedMap[i32, i32] = SortedMap.new()
+  let mut other_large_map: SortedMap[i32, i32] = SortedMap.new()
+
+  for n in 0..100 {
+    large_map = large_map.insert(n * 2, n)
+    other_large_map = other_large_map.insert(n * 2 + 1, n + 1000)
+  }
+
+  let small_map = SortedMap.from_array([(0, -1), (201, -2)])
+  assert(small_map.merge(large_map).get(0) == Some(0))
+  assert(small_map.merge(large_map).get(201) == Some(-2))
+  assert(small_map.merge(large_map).len() == 101)
+  assert(large_map.merge(small_map).get(0) == Some(-1))
+  assert(large_map.merge(small_map).len() == 101)
+  assert(large_map.merge(other_large_map).len() == 200)
+
+  let mut large_set: SortedSet[i32] = SortedSet.new()
+  let mut other_large_set: SortedSet[i32] = SortedSet.new()
+
+  for n in 0..100 {
+    large_set = large_set.insert(n)
+    other_large_set = other_large_set.insert(n + 50)
+  }
+
+  let small_set = SortedSet.from_array([0, 99, 200])
+  assert(small_set.union(large_set).len() == 101)
+  assert(large_set.union(small_set).len() == 101)
+  assert(small_set.intersection(large_set).to_array() == [0, 99])
+  assert(large_set.intersection(small_set).to_array() == [0, 99])
+  assert(small_set.difference(large_set).to_array() == [200])
+  assert(large_set.difference(small_set).len() == 98)
+  assert(!large_set.difference(small_set).contains(0))
+  assert(!large_set.difference(small_set).contains(99))
+
+  assert(large_set.union(other_large_set).len() == 150)
+  assert(large_set.intersection(other_large_set).len() == 50)
+  assert(large_set.difference(other_large_set).len() == 50)
+}
+
+test "getting a value with a fallback function" {
+  let scores = SortedMap.from_array([("Anna", 30), ("Ben", 20)])
+  let mut calls = 0
+
+  let found = handle scores.get("Anna").unwrap_or_else(fn() {
+    calls = calls + 1
+    Order.next()
+  }) {
+    Order.next() => resume(99)
+  }
+  assert(found == 30 && calls == 0)
+
+  let missing = handle scores.get("Cleo").unwrap_or_else(fn() {
+    calls = calls + 1
+    Order.next()
+  }) {
+    Order.next() => resume(99)
+  }
+  assert(missing == 99 && calls == 1)
+
+  let ok_existing = scores.get("Ben").unwrap_or_else(fn() Fail.raise("missing"))
+  assert(ok_existing == Ok(20))
+
+  let failed_missing = scores.get("Cleo").unwrap_or_else(fn() Fail.raise("missing"))
+  assert(failed_missing == Err("missing"))
+}
+
+test "updating a map entry" {
+  let empty: SortedMap[String, i32] = SortedMap.new()
+  let first_insert = empty.update("a", fn(old) match old {
+    Some(n) => n + 1
+    None => 1
+  })
+  assert(first_insert.to_array() == [("a", 1)])
+
+  let bumped = first_insert.update("a", fn(old) match old {
+    Some(n) => n + 1
+    None => 1
+  })
+  assert(bumped.len() == 1 && bumped.to_array() == [("a", 2)])
+
+  let mut step = 0
+  let with_effect = handle bumped.update("b", fn(old) {
+    let base = old.unwrap_or(0)
+    base + Order.next()
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step * 10)
+    }
+  }
+  assert(with_effect.to_array() == [("a", 2), ("b", 10)])
+
+  let failed = bumped.update("a", fn(old) {
+    if old.is_some() { Fail.raise("exists") }
+    0
+  })
+
+  assert(failed == Err("exists"))
+}
+
+test "merging maps with a combining function" {
+  let empty: SortedMap[i32, i32] = SortedMap.new()
+  assert(empty.merge_with(empty, fn(a, b) a + b) == empty)
+
+  let small = SortedMap.from_array([(1, 10), (2, 20)])
+  assert(empty.merge_with(small, fn(a, b) a + b) == small)
+  assert(small.merge_with(empty, fn(a, b) a + b) == small)
+
+  let left = SortedMap.from_array([(1, 10), (2, 20), (3, 30)])
+  let right = SortedMap.from_array([(2, 2), (3, 3), (4, 4)])
+  let combined = left.merge_with(right, fn(mine, theirs) mine - theirs)
+  assert(combined.to_array() == [(1, 10), (2, 18), (3, 27), (4, 4)])
+
+  let mut step = 0
+  let mut seen: Array[i32] = []
+
+  let ordered = handle left.merge_with(right, fn(mine, theirs) {
+    seen = seen.push(mine)
+    mine + theirs + Order.next()
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+
+  assert(seen == [20, 30])
+  assert(ordered.to_array() == [(1, 10), (2, 23), (3, 35), (4, 4)])
+
+  let mut big: SortedMap[i32, i32] = SortedMap.new()
+  for n in 0..100 { big = big.insert(n, n) }
+
+  let small_overlap = SortedMap.from_array([(0, 5), (99, 10), (200, 1)])
+  assert(small_overlap.merge_with(big, fn(mine, theirs) mine * 1000 + theirs).get(0) == Some(5000))
+
+  assert(
+    small_overlap.merge_with(big, fn(mine, theirs) mine * 1000 + theirs).get(99) == Some(10099),
+  )
+
+  assert(
+    big.merge_with(small_overlap, fn(mine, theirs) mine * 1000 + theirs).get(99) == Some(99010),
+  )
+
+  let first = TagKey { key: 1, tag: "first" }
+  let second = TagKey { key: 1, tag: "second" }
+  let tag_small = SortedMap.from_array([(first, 5)])
+  let mut tag_big = SortedMap.from_array([(second, 7)])
+
+  for n in 2..40 {
+    tag_big = tag_big.insert(TagKey { key: n, tag: "big" }, n)
+  }
+
+  let merged_tag = tag_small.merge_with(tag_big, fn(mine, theirs) mine + theirs)
+  assert(merged_tag.to_array()[0].0.tag == "first")
+  assert(merged_tag.to_array()[0].1 == 12)
+
+  let failed = left.merge_with(right, fn(mine, theirs) {
+    if mine == 30 { Fail.raise("boom") }
+    mine + theirs
+  })
+
+  assert(failed == Err("boom"))
+}
+
+test "mapping a set visits elements in order and keeps every result" {
+  let empty: SortedSet[UnorderedKey] = SortedSet.new()
+  let mapped_empty: Array[i32] = empty.map(fn(item) item.id)
+  assert(mapped_empty.is_empty())
+
+  let set = SortedSet.from_array([1, 2, 3, 4])
+  let doubled = set.map(fn(n) n * 2)
+  assert(doubled == [2, 4, 6, 8])
+
+  // Equal results are all there, so that a sum over them is right.
+  let halves = set.map(fn(n) n / 2)
+  assert(halves == [0, 1, 1, 2] && halves.sum() == 4)
+
+  let mut step = 0
+  let mut order_seen: Array[(i32, i32)] = []
+
+  let with_effect = handle set.map(fn(n) {
+    let k = Order.next()
+    order_seen = order_seen.push((k, n))
+    n + k
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+
+  assert(order_seen == [(1, 1), (2, 2), (3, 3), (4, 4)])
+  assert(with_effect == [2, 4, 6, 8])
+
+  let failed = set.map(fn(n) {
+    if n == 3 { Fail.raise("bad") }
+    n
+  })
+
+  assert(failed == Err("bad"))
+}
+
+test "checking whether two sets are disjoint" {
+  let empty: SortedSet[i32] = SortedSet.new()
+  let left = SortedSet.from_array([1, 3, 5])
+  let right = SortedSet.from_array([2, 4, 6])
+  let overlap_first = SortedSet.from_array([1, 8, 9])
+  let overlap_last = SortedSet.from_array([0, 5])
+
+  assert(empty.is_disjoint(empty))
+  assert(empty.is_disjoint(left) && left.is_disjoint(empty))
+  assert(left.is_disjoint(right) && right.is_disjoint(left))
+  assert(!left.is_disjoint(overlap_first) && !overlap_first.is_disjoint(left))
+  assert(!left.is_disjoint(overlap_last) && !overlap_last.is_disjoint(left))
+
+  let mut large: SortedSet[i32] = SortedSet.new()
+  for n in 0..100 { large = large.insert(n * 2) }
+  assert(SortedSet.from_array([1, 3, 5]).is_disjoint(large))
+  assert(large.is_disjoint(SortedSet.from_array([1, 3, 5])))
+  assert(!SortedSet.from_array([1, 50, 5]).is_disjoint(large))
+  assert(!large.is_disjoint(SortedSet.from_array([1, 50, 5])))
+}
+
+/// Equal to every other one with the same number, so a test can see which of two stays.
+type Marked = { number: i32, mark: String } deriving (Debug)
+
+impl Eq for Marked { fn eq(self, other: Self) -> Bool { self.number == other.number } }
+
+impl Ord for Marked {
+  fn compare(self, other: Self) -> Ordering {
+    self.number.compare(other.number)
+  }
+}
+
+test "of two equal elements, the one of the set that the function is called on stays" {
+  let marked = fn(mark: String, count: i32) {
+    SortedSet.from_array((0..count).map(fn(number) Marked { number, mark }))
+  }
+
+  // One set is much larger than the other, both are alike, and the other way round.
+  for (mine, theirs) in [(100, 2), (3, 3), (2, 100)] {
+    let own = marked("mine", mine)
+    let other = marked("theirs", theirs)
+    let both = own.intersection(other)
+    assert(both.len() == mine.min(theirs).try_to_usize().unwrap_or(0))
+    assert(both.all(fn(item) item.mark == "mine"))
+    assert(own.union(other).filter(fn(item) item.mark == "mine").len() == own.len())
+    assert(own.difference(other).len() == own.len() - both.len())
+    assert(own.difference(other).to_array() == own.to_array().skip(both.len()))
+    assert(own.is_disjoint(marked("theirs", 0)) && !own.is_disjoint(other))
+  }
+}

@@ -3,8 +3,9 @@
 use asterion_abi::Kind;
 use asterion_runtime_objects::{memory, objects};
 
-use crate::maps::nodes::{self, BRANCH, ENTRIES, LEAF, Node, ROOT, Reach, WIDTH};
-use crate::maps::place::{Path, Place};
+use crate::maps::ordered::nodes::{self, BRANCH, ENTRIES, LEAF, Node, ROOT, Reach, WIDTH};
+use crate::maps::ordered::place::{Path, Place};
+use crate::orders::Keyed;
 use crate::{arrays, values};
 
 /// A key and its value, and where they go in their leaf.
@@ -27,7 +28,7 @@ struct Half {
 /// The map with a value at the place that `find` gave for the key. A key that is there stays. Bit 0 of
 /// `kinds` says whether keys are objects, and bit 1 whether values are.
 #[must_use]
-pub fn put(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 {
+pub(super) fn put(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 {
     let root = objects::field(map, ROOT);
     objects::retain(root);
     let entry = Entry::new(place, key, value, kinds);
@@ -38,7 +39,7 @@ pub fn put(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 {
 
 /// `put`, which takes the reference to the map, and changes the map itself if that was the only one.
 #[must_use]
-pub fn put_owned(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 {
+pub(crate) fn put_owned(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 {
     if !objects::is_only(map) {
         let changed = put(map, place, key, value, kinds);
         objects::release(map);
@@ -49,6 +50,15 @@ pub fn put_owned(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 
     let root = put_in_root(objects::field(map, ROOT), Reach::Alone, &entry);
     write_root(map, root, count);
     map
+}
+
+/// The root of a tree with an entry at a place. It takes the reference to the root.
+pub(super) fn put_in_tree(root: u64, around: Reach, place: u64, entry: Keyed, kinds: u64) -> u64 {
+    put_in_root(
+        root,
+        around,
+        &Entry::new(place, entry.key, entry.value, kinds),
+    )
 }
 
 /// Gives a map that nothing else reaches another root, whose reference it takes.

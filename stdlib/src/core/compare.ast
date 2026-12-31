@@ -9,6 +9,19 @@
 /// assert([1, 2] < [1, 3] && None < Some(1))
 /// ```
 
+extern "intrinsic" {
+  /// The hash of a number, a character, a `Bool`, or a text.
+  fn hash_of[T](value: local T) -> u64 does ()
+
+  /// The hash of two things, or 0 if one of them has none.
+  fn hash_both(first: u64, second: u64) -> u64 does ()
+}
+
+/// The hash of two things, for the code that `deriving` writes.
+fn _hash_both(first: u64, second: u64) -> u64 {
+  hash_both(first, second)
+}
+
 /// How two values compare.
 pub(pkg) type Ordering =
   | Less
@@ -44,10 +57,16 @@ pub(pkg) trait Eq {
 }
 
 /// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it. Only `compare` has to be
-/// written for a type, and `deriving (Ord)` does that.
+/// written for a type, and `deriving (Ord)` does that. A `Map` or a `Set` finds keys whose `compare`
+/// is written by hand in the time of a `SortedMap`, and all others faster.
 /// also: Comparable, PartialOrd
 pub(pkg) trait Ord: Eq {
   fn compare(local self, other: local Self) -> Ordering
+
+  /// The hash by which a map finds the value, or 0 if a part of it is compared by code that somebody
+  /// wrote, which can say of two values that look different that they are equal. Only the compiler
+  /// writes this function for a type, with `deriving (Ord)`.
+  fn _hash(local self) -> u64 { 0 }
 
   /// The larger one of the two, or `other` if they are equal.
   ///
@@ -127,66 +146,88 @@ impl Ord for i8 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for i16 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for i32 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for i64 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for u8 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for u16 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for u32 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for u64 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for usize {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for f32 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self.to_f64()) }
 }
 
 impl Ord for f64 {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 /// `false` comes before `true`.
@@ -194,12 +235,16 @@ impl Ord for Bool {
   fn compare(self, other: Self) -> Ordering {
     order(!self && other, self && !other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 impl Ord for Char {
   fn compare(self, other: Self) -> Ordering {
     order(self < other, self > other)
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 /// A long text is compared a second time only if it does not come first.
@@ -207,6 +252,8 @@ impl Ord for String {
   fn compare(self, other: Self) -> Ordering {
     if self < other { Less } else { order(false, self > other) }
   }
+
+  fn _hash(self) -> u64 { hash_of(self) }
 }
 
 /// `None` comes before every value.
@@ -245,6 +292,14 @@ impl[T: Ord] Ord for Array[T] {
     }
     Ord.compare(self.len(), other.len())
   }
+
+  // No program can write the order of an array or a tuple, and nothing can derive it, because no
+  // declaration has them. So this is what `deriving` would write. A package never needs it.
+  fn _hash(self) -> u64 {
+    let mut hash = hash_of(self.len())
+    for item in self { hash = hash_both(hash, item._hash()) }
+    hash
+  }
 }
 
 impl[A: Eq, B: Eq] Eq for (A, B) {
@@ -259,6 +314,10 @@ impl[A: Ord, B: Ord] Ord for (A, B) {
       Equal => Ord.compare(self.1, other.1)
       result => result
     }
+  }
+
+  fn _hash(self) -> u64 {
+    hash_both(self.0._hash(), self.1._hash())
   }
 }
 
@@ -277,6 +336,10 @@ impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
       }
       result => result
     }
+  }
+
+  fn _hash(self) -> u64 {
+    hash_both(hash_both(self.0._hash(), self.1._hash()), self.2._hash())
   }
 }
 
@@ -298,6 +361,13 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord] Ord for (A, B, C, D) {
       }
       result => result
     }
+  }
+
+  fn _hash(self) -> u64 {
+    hash_both(
+      hash_both(hash_both(self.0._hash(), self.1._hash()), self.2._hash()),
+      self.3._hash(),
+    )
   }
 }
 
@@ -327,6 +397,16 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord] Ord for (A, B, C, D, E) {
 
       result => result
     }
+  }
+
+  fn _hash(self) -> u64 {
+    hash_both(
+      hash_both(
+        hash_both(hash_both(self.0._hash(), self.1._hash()), self.2._hash()),
+        self.3._hash(),
+      ),
+      self.4._hash(),
+    )
   }
 }
 
@@ -361,5 +441,18 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] Ord for (A, B, C, D, E, F) 
 
       result => result
     }
+  }
+
+  fn _hash(self) -> u64 {
+    hash_both(
+      hash_both(
+        hash_both(
+          hash_both(hash_both(self.0._hash(), self.1._hash()), self.2._hash()),
+          self.3._hash(),
+        ),
+        self.4._hash(),
+      ),
+      self.5._hash(),
+    )
   }
 }

@@ -275,8 +275,15 @@ pub fn retain(object: u64) {
 
 /// The field at a position of an object with fields.
 #[must_use]
+#[inline]
 pub fn field(object: u64, field: u32) -> u64 {
-    memory::read(object, field_offset(field))
+    memory::read(object.wrapping_add(u64::from(field) * 8), FIELDS)
+}
+
+/// Writes the field at a position of an object with fields, which nobody else reads meanwhile.
+#[inline]
+pub fn set_field(object: u64, field: u32, word: u64) {
+    memory::write(object.wrapping_add(u64::from(field) * 8), FIELDS, word);
 }
 
 /// Whether the masks of an object with `fields` fields say that field `field` holds an object.

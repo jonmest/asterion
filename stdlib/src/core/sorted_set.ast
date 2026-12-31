@@ -1,0 +1,195 @@
+/// Different values that are kept in their order.
+///
+/// ```ml
+/// import std/core/sorted_set (SortedSet)
+///
+/// // The next job is the one with the smallest time.
+/// let mut jobs = SortedSet.from_array([(30, "report"), (10, "mail")])
+/// jobs = jobs.insert((20, "backup"))
+/// assert(jobs.first() == Some((10, "mail")))
+/// jobs = jobs.remove((10, "mail"))
+/// assert(jobs.first() == Some((20, "backup")))
+/// ```
+///
+/// A set is a `SortedMap` whose keys are its elements, and all that holds for one holds for the other. It
+/// does what a `Set` does, with the same results, and knows its first and its last element.
+
+import std/core/sorted_map (SortedMap) as map_mod
+import std/debug
+
+// A set looks the same as the map that it wraps.
+extern "intrinsic" {
+  fn map_find[T](
+    set: local SortedSet[T],
+    item: local T,
+    compare: fn(T, T) -> Ordering,
+  ) -> usize does ()
+  fn map_put[T](set: local SortedSet[T], place: usize, item: T, value: Unit) -> SortedSet[T] does ()
+  fn map_without[T](set: local SortedSet[T], place: usize) -> SortedSet[T] does ()
+}
+
+/// Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove`
+/// take the smallest one next.
+/// also: BTreeSet, TreeSet, OrderedSet, Heap, PriorityQueue
+pub opaque type SortedSet[T] = SortedMap[T, Unit]
+
+/// A set without elements.
+/// also: empty
+pub fn new[T]() -> SortedSet[T] { SortedSet(SortedMap.new()) }
+
+/// The set of these elements. Of several equal ones, the first one stays.
+/// also: from, from_list, of
+pub fn from_array[T: Ord](items: local Array[T]) -> SortedSet[T] {
+  SortedSet(SortedMap.from_array(items.map(fn(item) (item, ()))))
+}
+
+/// The set of elements of which each is larger than the one before it.
+fn from_sorted[T](items: Array[T]) -> SortedSet[T] {
+  SortedSet(map_mod.from_sorted(items, Array.repeat((), items.len())))
+}
+
+/// How many elements there are.
+/// also: length, size, count
+pub fn len[T](set: local SortedSet[T]) -> usize {
+  let SortedSet(map) = set
+  map.len()
+}
+
+/// Whether there are no elements.
+pub fn is_empty[T](set: local SortedSet[T]) -> Bool { set.len() == 0 }
+
+/// Whether `item` is in the set.
+/// also: has, includes
+pub fn contains[T: Ord](set: local SortedSet[T], item: local T) -> Bool {
+  // The lowest bit of a place says whether the key is there.
+  map_find(set, item, Ord.compare) % 2 == 1
+}
+
+/// The set with `item`. If it is there already, the set is the same.
+/// also: add, push, put
+pub fn insert[T: Ord](set: local SortedSet[T], item: T) -> SortedSet[T] {
+  let place = map_find(set, item, Ord.compare)
+  map_put(set, place, item, ())
+}
+
+/// The set without `item`, or the same set if the item is not there.
+/// also: delete, discard, erase
+pub fn remove[T: Ord](set: local SortedSet[T], item: local T) -> SortedSet[T] {
+  let place = map_find(set, item, Ord.compare)
+  map_without(set, place)
+}
+
+/// The smallest element, or `None` if there is none.
+/// also: min
+pub fn first[T](set: local SortedSet[T]) -> Option[T] {
+  let SortedSet(map) = set
+  map.first().map(fn((item, _)) item)
+}
+
+/// The largest element, or `None` if there is none.
+/// also: max
+pub fn last[T](set: local SortedSet[T]) -> Option[T] {
+  let SortedSet(map) = set
+  map.last().map(fn((item, _)) item)
+}
+
+/// The elements, in their order.
+/// also: values, to_list
+pub fn to_array[T](set: local SortedSet[T]) -> Array[T] {
+  let SortedSet(map) = set
+  map.keys()
+}
+
+/// The elements for which `condition` is true.
+pub fn filter[T, E](
+  set: local SortedSet[T],
+  condition: fn(T) -> Bool does E,
+) -> SortedSet[T] does E {
+  from_sorted(set.to_array().filter(condition))
+}
+
+/// The elements that are in one of the sets or in both.
+/// also: merge, plus, add, extend, bit_or
+pub fn union[T: Ord](set: SortedSet[T], other: SortedSet[T]) -> SortedSet[T] {
+  let SortedSet(mine) = set
+  let SortedSet(theirs) = other
+  SortedSet(mine.merge(theirs))
+}
+
+/// The elements that are in both sets.
+/// also: intersect, bit_and
+pub fn intersection[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> SortedSet[T] {
+  if set.len() <= other.len() {
+    return set.filter(fn(item) other.contains(item))
+  }
+
+  // Of two equal elements, that of this set stays.
+  let SortedSet(map) = set
+  from_sorted(other.filter_map(fn(item) map_mod.entry(map, item).map(fn((own, _)) own)))
+}
+
+/// The elements that are not in `other`.
+/// also: minus, sub, subtract, except
+pub fn difference[T: Ord](set: SortedSet[T], other: local SortedSet[T]) -> SortedSet[T] {
+  if other.len() <= set.len() / map_mod.few {
+    let mut left = set
+    for item in other { left = left.remove(item) }
+    return left
+  }
+
+  set.filter(fn(item) !other.contains(item))
+}
+
+/// Whether all elements are in `other` too.
+/// also: is_subset_of
+pub fn is_subset[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool {
+  set.len() <= other.len() && set.all(fn(item) other.contains(item))
+}
+
+/// Whether no element is in both sets.
+pub fn is_disjoint[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool {
+  if set.len() <= other.len() {
+    !set.any(fn(item) other.contains(item))
+  } else {
+    !other.any(fn(item) set.contains(item))
+  }
+}
+
+impl[T: Eq] Eq for SortedSet[T] {
+  fn eq(self, other: Self) -> Bool {
+    self.len() == other.len() && self.to_array() == other.to_array()
+  }
+}
+
+/// The first elements that differ decide, as for arrays.
+impl[T: Ord] Ord for SortedSet[T] {
+  fn compare(self, other: Self) -> Ordering {
+    Ord.compare(self.to_array(), other.to_array())
+  }
+}
+
+/// The code that makes the set, such as `SortedSet.from_array([1, 2])`.
+impl[T: Debug] Debug for SortedSet[T] {
+  fn debug(self) -> String {
+    "SortedSet.from_array(${Debug.debug(self.to_array())})"
+  }
+  fn debug_parts(self) -> debug.DebugParts {
+    Debug.debug_parts(self.to_array())
+  }
+}
+
+/// The state is that of a map.
+impl[T] Iter for SortedSet[T] {
+  type Item = T
+  type State = usize
+
+  fn start(self) -> usize {
+    let SortedSet(map) = self
+    Iter.start(map)
+  }
+
+  fn next(self, state: usize) -> Option[(T, usize)] {
+    let SortedSet(map) = self
+    Iter.next(map, state).map(fn(((item, _), after)) (item, after))
+  }
+}

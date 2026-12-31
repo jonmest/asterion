@@ -42,6 +42,11 @@ impl Context<'_> {
     }
 }
 
+/// Whether a type is one of the two kinds of maps.
+fn is_map(context: &Context<'_>, item: ItemId) -> bool {
+    context.is(item, names::MAP) || context.is(item, names::SORTED_MAP)
+}
+
 impl<'program> Search<'program, '_> {
     /// Whether the type cannot implement the trait because it would have no form outside.
     pub(crate) fn has_no_form(&mut self, ty: TyId, of: ItemId) -> bool {
@@ -54,7 +59,7 @@ impl<'program> Search<'program, '_> {
             return self.context.is_about_the_outside(of) && self.can_be_null(inside, 0);
         }
         if let [key, _] = arguments[..]
-            && self.context.is(item, names::MAP)
+            && is_map(&self.context, item)
         {
             return self.context.is_about_the_outside(of) && !self.can_be_a_name(key, 0);
         }
@@ -111,7 +116,14 @@ impl<'program> Search<'program, '_> {
             | Ty::Shared(_)
             | Ty::Variable(_) => return true,
         };
-        let others = [names::VALUE, names::LIST, names::SET, names::MAP];
+        let others = [
+            names::VALUE,
+            names::LIST,
+            names::SET,
+            names::SORTED_SET,
+            names::MAP,
+            names::SORTED_MAP,
+        ];
         if self.context.option() == Some(item)
             || others.into_iter().any(|known| self.context.is(item, known))
         {
@@ -181,7 +193,7 @@ impl Checker<'_, '_> {
             None
         } else if self.context.option() == Some(item) {
             Some(HOW_TO_AVOID_TWO_NULLS)
-        } else if self.context.is(item, names::MAP) {
+        } else if is_map(&self.context, item) {
             Some(HOW_TO_KEEP_OTHER_KEYS)
         } else {
             None

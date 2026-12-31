@@ -147,3 +147,26 @@ pub struct Used {
     /// implementation it comes from.
     pub member: Option<String>,
 }
+
+impl Used {
+    /// What stands in place of the name of a function in [`Self::order`].
+    const ORDER: &str = "the order of keys";
+
+    /// Evidence for `Ord` of the keys of a map, as the argument of the operation `of`, which nothing calls
+    /// (decision 0115).
+    #[must_use]
+    pub fn order(of: ItemId, key: Ty, evidence: Evidence) -> Self {
+        Self {
+            function: of,
+            types: [key].into(),
+            evidence: [evidence].into(),
+            member: Some(Self::ORDER.to_owned()),
+        }
+    }
+
+    /// Whether it is one that [`Self::order`] made.
+    #[must_use]
+    pub fn is_order(&self) -> bool {
+        self.member.as_deref() == Some(Self::ORDER)
+    }
+}

@@ -267,7 +267,7 @@ fn emptied(after: Vec<Statement>) -> String {
     ];
     body.extend(after);
     body.extend([mir::release(6), mir::ret(4)]);
-    let names = "items* record* taken* path zero done more* read other*";
+    let names = "items* record* taken* path zero done more* read other* text*";
     let main = mir::function("main", 0, names, body);
     let called = mir::function("called", 1, "n", vec![mir::ret(0)]);
     found(&mir::program(vec![main, called]))
@@ -279,6 +279,10 @@ fn a_place_without_its_array_is_filled_before_anybody_can_see_it() {
     // The other field can be read. Then nobody needs the old record.
     let read = mir::define(7, Value::Field(mir::l(1), 1));
     assert_eq!(emptied(vec![read, mir::release(1)]), "");
+    // So can text be made of a number, which nothing can stop.
+    let text = Value::Runtime(RuntimeFunction::IntegerText, vec![mir::l(4), mir::l(4)]);
+    let made = vec![mir::define(9, text), mir::release(1), mir::release(9)];
+    assert_eq!(emptied(made), "");
     let seen =
         "an array is taken out of it, and other code can run or read it before it has one again";
     let called = mir::define(7, mir::call(1, &[4]));

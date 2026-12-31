@@ -35,7 +35,13 @@ pub fn run(steps: Array[Array[String]]) -> Array[String] {
       "again" => set = Set.from_array(set.map(fn(item) item / 2))
 
       "ask" => {
-        let ends = (set.first(), set.last(), set.contains(one), set.is_empty())
+        let ends = (
+          set.to_array().first(),
+          set.to_array().last(),
+          set.contains(one),
+          set.is_empty(),
+        )
+
         answer = (
           ends,
           set.is_subset(other),

@@ -92,6 +92,8 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/core/result", include_str!("../../../../../stdlib/src/core/result.ast")),
     ("std/core/secret", include_str!("../../../../../stdlib/src/core/secret.ast")),
     ("std/core/set", include_str!("../../../../../stdlib/src/core/set.ast")),
+    ("std/core/sorted_map", include_str!("../../../../../stdlib/src/core/sorted_map.ast")),
+    ("std/core/sorted_set", include_str!("../../../../../stdlib/src/core/sorted_set.ast")),
     ("std/core/stream/lib", include_str!("../../../../../stdlib/src/core/stream/lib.ast")),
     ("std/core/stream/state", include_str!("../../../../../stdlib/src/core/stream/state.ast")),
     ("std/core/stream/stream", include_str!("../../../../../stdlib/src/core/stream/stream.ast")),

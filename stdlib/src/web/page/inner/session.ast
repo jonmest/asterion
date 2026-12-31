@@ -339,7 +339,9 @@ fn moved(session: Session, address: String, entry: String) -> Session {
   let now = Left { cells: session.cells, loads: session.loads }
   let mut left = session.left.insert(session.entry, now)
   if left.len() > most_left() {
-    if let Some((oldest, _)) = left.first() { left = left.remove(oldest) }
+    if let Some(oldest) = left.keys().first() {
+      left = left.remove(oldest)
+    }
   }
   { ..session, left, entry, address: paths.without_place(address) }
 }
