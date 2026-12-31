@@ -172,7 +172,7 @@ impl<T> Deliver<T> {
             (matches!(hot.state, State::Waiting(_)) && is_for_this)
                 .then_some((answer, Results::Numbers))
         });
-        cells::schedule(woken.into_iter().collect());
+        cells::schedule(woken);
         Poll::Ready(())
     }
 }
