@@ -138,6 +138,7 @@ fn is_quiet(statement: &Statement) -> bool {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
+        | Statement::Further(_)
         | Statement::Stopped { .. }
         | Statement::Unwind { .. }
         | Statement::Panic(..)

@@ -257,6 +257,7 @@ impl Groups<'_> {
                 self.stay(*signal);
             }
             Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
             | Statement::Loop(..)

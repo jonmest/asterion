@@ -463,6 +463,7 @@ mod tests {
                 convention: Convention::Code,
                 parameters: Vec::new(),
                 taken: Taken::NOTHING,
+                further: Vec::new(),
                 locals: vec![local("value"), local("result")],
                 body,
             }],

@@ -196,6 +196,10 @@ pub struct Function {
     pub taken: Taken,
     /// All its locals. A [`LocalId`] is a position in this list.
     pub locals: Vec<Local>,
+    /// The classes of the words that it gives back besides the one of `Return` (`Further`). A class that is known only
+    /// at run time names a parameter with the word of types. Only calls that name the function can know of them, so a
+    /// function whose address is a value has none.
+    pub further: Vec<Class>,
     /// Its code, which ends with `Return` on every path that does not stop the program.
     pub body: Block,
 }
@@ -297,6 +301,9 @@ pub enum Statement {
     Continue(LabelId),
     /// Ends the function with a value, which it takes over.
     Return(LocalId),
+    /// Comes right before a `Return`: the function also gives back these, which it takes over. There are as many as
+    /// `Function::further` says.
+    Further(Vec<LocalId>),
     /// Comes right after the `Let` of a call that can be stopped (ARC-26). If the call gave back a
     /// stop signal, the local of the call gets zero, `value` and `signal` get what the call gave
     /// back, and the block runs, which leaves. `value` is the result of the `handle` that `signal`

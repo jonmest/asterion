@@ -36,6 +36,7 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::Field(..)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
@@ -131,7 +132,9 @@ pub fn is_pure(value: &Value) -> bool {
         | Value::Token(_) => true,
         Value::Bits { .. } => !gives_signal(value),
         Value::Runtime(..) => is_lookup(value),
-        Value::Arithmetic { .. }
+        // Who does not take a further word would lose its reference.
+        Value::Further(..)
+        | Value::Arithmetic { .. }
         | Value::Negate { .. }
         | Value::Call(..)
         | Value::CallClosure(..) => false,
@@ -168,6 +171,7 @@ pub fn gives_signal(value: &Value) -> bool {
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
@@ -230,6 +234,7 @@ pub fn is_borrowed(value: &Value) -> bool {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Types(_)
@@ -267,6 +272,7 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
@@ -349,6 +355,7 @@ pub fn runs_code(value: &Value) -> bool {
         | Value::Closure(..)
         | Value::Array(_)
         | Value::Field(..)
+        | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)

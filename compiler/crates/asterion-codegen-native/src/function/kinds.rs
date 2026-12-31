@@ -159,9 +159,7 @@ impl Scan {
                 left,
                 right,
                 ..
-            } => {
-                self.say_all([local, *left, *right], *number);
-            }
+            } => self.say_all([local, *left, *right], *number),
             Value::Negate {
                 number, operand, ..
             } => self.say_all([local, *operand], *number),
@@ -200,6 +198,7 @@ impl Scan {
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
