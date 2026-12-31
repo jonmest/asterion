@@ -43,6 +43,7 @@ patterns, the repository checks, and the specification checker.
   position changes, or the step stops in its middle.
   With `--kind results`, functions give back records, tuples, and variants, which their callers open, keep, or give on.
   With `--kind chains`, loops hand their elements on in arrays, and many of them panic.
+  With `--kind keys`, they sort values of random types with a derived order, and use them as keys of maps.
 
 ## Main parts
 
