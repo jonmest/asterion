@@ -31,6 +31,10 @@ pub fn value(map: u64, place: u64, objects: u64) -> u64 {
 #[must_use]
 #[inline]
 pub fn take(map: u64, place: u64, objects: u64) -> u64 {
+    if objects == 0 {
+        // A number is copied, so nothing is gained if it leaves the map.
+        return value(map, place, objects);
+    }
     if hashed::is_hashed(map) {
         return hashed::take(map, place);
     }
