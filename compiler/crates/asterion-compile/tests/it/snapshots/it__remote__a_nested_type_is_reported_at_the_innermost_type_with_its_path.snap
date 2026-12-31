@@ -1,29 +1,26 @@
 ---
 source: crates/asterion-compile/tests/it/remote.rs
-expression: report(NESTED_TYPES)
+expression: "found.join(\"\\n\\n\")"
 ---
-
-type Note = { id: i32 }
-effect Notes { fn a(items: Array[Note]) -> Unit } deriving (Remote)
-=> 3:28 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+=> 6:15 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Encode` and `Decode`
    at `Array[Note]`
-   label at 2:6: write `deriving (Eq, Debug, Codec)` here
+   label at 3:6: write `deriving (Codec)` here
    at `Note`
-   note: the path to `Note` is `Array[Note]` -> element -> `Note`
+   note: `Note` is inside of `Array[Note]`: `Array[Note]` -> element -> `Note`
 
-type Note = { id: i32 }
-effect Notes { fn b(item: Option[Note]) -> Unit } deriving (Remote)
-=> 2:27 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+=> 6:14 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Encode` and `Decode`
    at `Option[Note]`
-   label at 1:6: write `deriving (Eq, Debug, Codec)` here
+   label at 3:6: write `deriving (Codec)` here
    at `Note`
-   note: the path to `Note` is `Option[Note]` -> variant `Some` -> value 1 -> `Note`
+   note: `Note` is inside of `Option[Note]`: `Option[Note]` -> variant `Some` -> value 1 -> `Note`
 
-type Note = { id: i32 }
-type Wrapper = { note: Note }
-effect Notes { fn add(wrapper: Wrapper) -> i32 } deriving (Remote)
-=> 3:32 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+=> 6:17 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Encode` and `Decode`
    at `Wrapper`
-   label at 1:6: write `deriving (Eq, Debug, Codec)` here
+   label at 3:6: write `deriving (Codec)` here
    at `Note`
-   note: the path to `Note` is `Wrapper` -> field `note` -> `Note`
+   note: `Note` is inside of `Wrapper`: `Wrapper` -> field `note` -> `Note`
+
+=> 6:15 error[PRG-20] `Result[i32, String]` cannot be sent in a call of `Notes`: it does not implement `Encode` and `Decode`
+   at `Option[Result[i32, String]]`
+   note: `Result[i32, String]` is inside of `Option[Result[i32, String]]`: `Option[Result[i32, String]]` -> variant `Some` -> value 1 -> `Result[i32, String]`
+   note: `Result` is a type of the standard library: use a type of your own with `deriving (Codec)` instead

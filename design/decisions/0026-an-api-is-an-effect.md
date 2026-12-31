@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-19
 
-**Later:** pages are written as components ([0028](0028-components.md)). The runners with a model, messages, and commands that this record names (`ui.run`, `ui.run_page`, `ui.call`, and `Cmd`) are gone.
+**Later:** pages are written as components ([0028](0028-components.md)). The runners with a model, messages, and commands that this record names (`ui.run`, `ui.run_page`, `ui.call`, and `Cmd`) are gone. `deriving (Remote)` is gone too: what it wrote stands in a file now ([0123](0123-the-code-between-two-programs-is-a-file.md)).
 
 ## Context
 The notes page and the notes service share their types (`examples/notes_shared`, with `deriving (Codec)`), and everything else was written twice by hand. Before this record, the page had 91 lines in `src/api.ast` of `examples/notes_web`: URLs as text, methods, encoding, three kinds of problems, and decoding. The service had 217 lines in `src/routes.ast` of `examples/notes_api`: matching paths, decoding, status codes, and encoding. Nothing checked that the two agree on a path, a method, a name in a query, or which type comes back.
@@ -12,7 +12,7 @@ The notes page and the notes service share their types (`examples/notes_shared`,
 ## The design
 The language has one big idea: a function says what it does, and the caller decides what that means. A service's API is such a thing. A package that both programs use declares it as an effect:
 
-```ml
+```text
 pub effect Notes {
   fn list(query: String) -> Array[NoteView]
   fn add(input: NoteInput) -> NoteView does Fail[NoteProblem]

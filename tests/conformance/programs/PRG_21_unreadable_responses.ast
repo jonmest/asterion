@@ -1,11 +1,10 @@
-// A pretend service that answers a call badly makes `calling.read` give `Unreadable`, or `Refused`
+// A pretend service that answers a call badly gives its caller `Unreadable`, or `Refused`
 // for a 500, never a wrong value and never a panic: [PRG-21], [PRG-24].
 
 import std/async
 import std/encoding (Codec, Decode, Encode)
-import std/net/http (Header, Response)
+import std/net/http (Header, Http, Response)
 import std/net/remote (Api, CallProblem, Feed)
-import std/net/remote/calling
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
 
@@ -22,29 +21,40 @@ fn quantity(count: i32) -> Quantity does Fail[String] {
 }
 
 effect Notes {
-  fn count() -> i32
-  fn add(title: String) -> i32 does Fail[NoteProblem]
-  fn amount() -> Quantity
-  fn changes() -> Feed[Change]
-} deriving (Remote)
+  fn count() -> i32 does Fail[CallProblem]
+  fn add(title: String) -> Result[i32, NoteProblem] does Fail[CallProblem]
+  fn amount() -> Quantity does Fail[CallProblem]
+  fn changes() -> Feed[Change] does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.count() => resume(service.call("count").send())
+    Notes.add(title) => resume(service.call("add").argument("title", title).send_result())
+    Notes.amount() => resume(service.call("amount").send())
+    Notes.changes() => resume(service.call("changes").send_feed())
+  }
+}
 
 fn count_with(response: Response) -> Result[i32, CallProblem] {
   http.answered(fn(_) response) {
-    Notes.through(fn(call) calling.send(api(), "", call)?) { Notes.count() }
+    at("http://service") { Notes.count()? }
   }
 }
 
 fn add_with(response: Response) -> Result[Result[i32, NoteProblem], CallProblem] {
   http.answered(fn(_) response) {
-    Notes.through(fn(call) calling.send(api(), "", call)?) { Notes.add("x") }
+    at("http://service") { Notes.add("x")? }
   }
 }
 
 fn amount_with(response: Response) -> Result[Quantity, CallProblem] {
   http.answered(fn(_) response) {
-    Notes.through(fn(call) calling.send(api(), "", call)?) { Notes.amount() }
+    at("http://service") { Notes.amount()? }
   }
 }
 
@@ -64,8 +74,8 @@ fn stream_response(body: String) -> Response {
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
     async.simulated(fn() {
-      Notes.through(fn(call) calling.send(api(), "", call)?) {
-        Notes.changes().values().next()?.map(fn(found) found.0)
+      at("http://service") {
+        Notes.changes()?.values().next()?.map(fn(found) found.0)
       }
     })
   }
@@ -78,13 +88,20 @@ test "a 200 or 422 answer that does not fit the operation is Unreadable" {
   )
 
   assert(
-    count_with(http.text("\"text\"")) == Err(Unreadable("expected a whole number, found a string")),
+    count_with(http.text("\"text\""))
+      == Err(Unreadable("line 1, column 1: expected a whole number, found a string")),
   )
 
-  assert(amount_with(http.text("0")) == Err(Unreadable("the quantity must be 1 to 99")))
+  assert(
+    amount_with(http.text("0"))
+      == Err(Unreadable("line 1, column 1: the quantity must be 1 to 99")),
+  )
+
   assert(
     add_with(http.text("{\"wrong\":1}", status: 422))
-      == Err(Unreadable("wrong: there is no field with this name\nreason: the field is missing")),
+      == Err(
+        Unreadable("line 1, column 1: reason: the field is missing\nline 1, column 2: wrong: there is no field with this name"),
+      ),
   )
 
   assert(
@@ -109,6 +126,8 @@ test "a stream whose event is not JSON or not the value is Unreadable" {
   )
   assert(
     next_change(stream_response("data: {\"name\":1}\n\n"))
-      == Err(Unreadable("name: there is no field with this name\ntitle: the field is missing")),
+      == Err(
+        Unreadable("line 1, column 1: title: the field is missing\nline 1, column 2: name: there is no field with this name"),
+      ),
   )
 }

@@ -14,6 +14,13 @@ fn e() -> String { if let Err(error) = (within { work(0) }) { error } else { "it
 fn f() -> Bool { let found = within { work(0) }; let same = found; same.is_err() }
 fn g() -> String { let found = within { work(0) }; match found { Ok(_) => "it worked", Err(error) => error } }
 fn h() -> String { let found = within { work(0) }; shown(found) }
+type Lost = | Away | Late
+type No = | Unknown | TooFew { left: i32 }
+effect Stock { fn take(item: String) -> Result[i32, No] does Fail[Lost] }
+fn i() -> String does Stock { match Stock.take("tea") { Ok(left) => "${left + 1}", Err(Unknown) => "none", Err(TooFew { left }) => "${left}" } }
+fn j() -> String does Stock { let taken = Stock.take("tea"); match taken { Ok(_) => "taken", Err(Unknown | TooFew { .. }) => "not enough" } }
+fn k() -> String does Stock { match Stock.take("tea") { Ok(Ok(_)) => "taken", Ok(Err(Unknown)) => "none", Ok(Err(_)) => "few", Err(Away) => "away", Err(Late) => "late" } }
+fn l() -> String does Stock, Fail[Lost] { match Stock.take("tea")? { Ok(_) => "taken", Err(Unknown) => "none", Err(TooFew { .. }) => "few" } }
 => main:5 warning[EFF-52] `within { work(0) }`: `within` can fail and gives a `Result` itself, so this is `Ok` even if the `Result` in it is an `Err` (to look at both, write the type: `let found: Result[Result[i32, String], String] = within(...)`) (hint: write `?` after `work(...)`, so that its failure is one of `within`)
 => main:6 warning[EFF-52] `within { work(0) }`: `within` can fail and gives a `Result` itself, so this is `Ok` even if the `Result` in it is an `Err` (to look at both, write the type: `let found: Result[Result[i32, String], String] = within(...)`) (hint: write `?` after `work(...)`, so that its failure is one of `within`)
 => main:7 warning[EFF-52] `within { work(0) }`: `within` can fail and gives a `Result` itself, so this is `Ok` even if the `Result` in it is an `Err` (to look at both, write the type: `let found: Result[Result[i32, String], String] = within(...)`) (hint: write `?` after `work(...)`, so that its failure is one of `within`)
@@ -22,3 +29,5 @@ fn h() -> String { let found = within { work(0) }; shown(found) }
 => main:10 warning[EFF-52] `within { work(0) }`: `within` can fail and gives a `Result` itself, so this is `Ok` even if the `Result` in it is an `Err` (to look at both, write the type: `let found: Result[Result[i32, String], String] = within(...)`) (hint: write `?` after `work(...)`, so that its failure is one of `within`)
 => main:11 warning[EFF-52] `within { work(0) }`: `within` can fail and gives a `Result` itself, so this is `Ok` even if the `Result` in it is an `Err` (to look at both, write the type: `let found: Result[Result[i32, String], String] = within(...)`) (hint: write `?` after `work(...)`, so that its failure is one of `within`)
 => main:12 warning[EFF-52] `within { work(0) }`: `within` can fail and gives a `Result` itself, so this is `Ok` even if the `Result` in it is an `Err` (to look at both, write the type: `let found: Result[Result[i32, String], String] = within(...)`) (hint: write `?` after `work(...)`, so that its failure is one of `within`)
+=> main:16 error[EFF-19] `Stock.take("tea")`: `Stock.take` can fail, so this is a `Result`, and the `Result[i32, No]` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `Lost`) (hint: write `?` after it to pass the failure on, and add `Fail[Lost]` to the effects of `i`)
+=> main:17 error[EFF-19] `Stock.take("tea")`: `Stock.take` can fail, so this is a `Result`, and the `Result[i32, No]` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `Lost`) (hint: write `?` after it to pass the failure on, and add `Fail[Lost]` to the effects of `j`) [line 17: needed as `Result[i32, No]` here]

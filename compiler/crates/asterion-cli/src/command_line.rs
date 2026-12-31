@@ -170,19 +170,15 @@ fn about_program(name: &'static str, about: &'static str) -> Command {
 
 pub(crate) fn api_command() -> Command {
     Command::new("api")
-        .about("Describes the APIs of a package, and compares them with the accepted ones")
+        .about("Writes what connects both sides of the APIs of a package, and compares them with earlier ones")
         .subcommand_required(true)
         .subcommand(about_package(
-            "describe",
-            "Writes what other programs see of the APIs of the package",
+            "write",
+            "Writes a file beside each effect with an `api`, and the APIs to `api.lock`",
         ))
         .subcommand(about_package(
             "check",
-            "Compares the APIs with `api.lock`, and fails on every difference",
-        ))
-        .subcommand(about_package(
-            "accept",
-            "Writes the APIs to `api.lock`, unless older callers cannot use a change",
+            "Writes nothing, and fails if a file or `api.lock` is not what the effects say",
         ))
 }
 

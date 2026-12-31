@@ -12,8 +12,7 @@ import std/database/postgres
 import std/database/redis (RedisError)
 import std/net/http (Client, Http, HttpError, Refusal, Request, Response, Route)
 import std/net/http/observed
-import std/net/remote (Api)
-import std/net/remote/calling
+import std/net/remote (Api, CallProblem)
 import std/net/tcp (TcpError)
 import std/observe/log (Field, Log)
 import std/observe/metrics (Metrics)
@@ -41,20 +40,16 @@ fn told[X: Display + Debug](kind: String, error: X) -> String does Console, Log 
   "${error}"
 }
 
-fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+let api: Api = remote.api("/api/stock", version: "1")
 
 /// Each address is asked while a request is answered, which gets 503 for it.
 fn asked(request: Request) -> Response does Console, Log, Http, Fail[Refusal] {
   let url = request.read_text()?
-  match http.get(url) {
-    Ok(_) => http.text("it is there")
-    Err(error) => {
-      let _ = told("http", error)
-      let problem = calling.read(api(), Err(error)).err().expect("it failed")
-      let _ = told("call", problem)
-      calling.unavailable(api(), request, problem)
-    }
-  }
+  if let Err(error) = http.get(url) { let _ = told("http", error) }
+  let left: Result[i32, CallProblem] = remote.service(api, url).call("left").send()
+  if let Err(problem) = left { let _ = told("call", problem) }
+  with call = remote.answer(api, Request.new(Post, "/api/stock/left"))
+  call.reply(left)
 }
 
 /// The same with a failure that nothing in the service treats.

@@ -1,4 +1,4 @@
-# Written by `asterion api accept`. `asterion api check` compares the APIs with it.
+# Written by `asterion api write`. `asterion api check` compares the APIs with it.
 api lib.Clearing at "/api/clearing" version "1"
   read account(trader: @exchange_api.Trader) -> @exchange_api.AccountView fails lib.ClearingProblem
   call hold(order: i32, price: @exchange_api.Price, quantity: @exchange_api.Quantity, side: @exchange_api.Side, symbol: @exchange_api.Symbol, trader: @exchange_api.Trader) -> Unit fails lib.ClearingProblem

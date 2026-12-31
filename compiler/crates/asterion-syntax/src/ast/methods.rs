@@ -43,7 +43,7 @@ impl BuiltInType {
 }
 
 impl DerivedTrait {
-    /// The names in `( )` after the derived name, as the operations in `Remote(list, stats)`.
+    /// The names in `( )` after the derived name, as the function in `Decode(parse)`.
     pub fn names(&self) -> impl Iterator<Item = SyntaxToken> + use<> {
         support::tokens(self.syntax(), SyntaxKind::LowerIdent)
     }

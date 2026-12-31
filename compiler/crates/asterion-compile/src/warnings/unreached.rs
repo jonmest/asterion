@@ -69,7 +69,6 @@ fn is_for_its_module(project: &Project<'_>, found: &Item) -> bool {
     is_looked_at(project, file)
         && found.kind == ItemKind::Function
         && found.visibility == Visibility::Private
-        && found.written_for.is_none()
         && name != "main"
         && !name.starts_with('_')
         && !is_twin(file, project, &name)

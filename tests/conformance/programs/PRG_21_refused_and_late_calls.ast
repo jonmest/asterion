@@ -1,56 +1,72 @@
 // What a caller hears of a service that refuses with 409, and whether a call that was late can be made again: [PRG-21],
 // [PRG-22].
 
-import std/async (Async)
-import std/net/http
-import std/net/remote (Api, CallProblem, Caller)
-import std/net/remote/calling
-import std/time (duration)
+import std/net/http (Http, HttpError, Refusal, Request, Response, Route)
+import std/net/remote (Api, CallProblem)
 
 effect Seats {
-  fn find(text: String) -> i32
-  fn take(number: i32) -> i32
-} deriving (Remote(find))
+  fn find(text: String) -> i32 does Fail[CallProblem]
+  fn take(number: i32) -> i32 does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/seats", version: "1" } }
+let api: Api = remote.api("/api/seats", version: "1", reads: ["find"])
+
+/// `Seats`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Seats, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Seats.find(text) => resume(service.call("find").argument("text", text).send())
+    Seats.take(number) => resume(service.call("take").argument("number", number).send())
+  }
+}
+
+/// The answer to a request that calls `Seats`.
+fn answer(request: Request) -> Response does Seats {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "find" => call.reply(Seats.find(call.argument("text")?))
+    "take" => call.reply(Seats.take(call.argument("number")?))
+    _ => call.unknown()
+  }
+}
 
 /// A service in which every seat is taken.
-fn full[T, E](body: fn() -> T does (Seats, E)) -> T does Caller, E {
-  handle body() {
-    Seats.find(_) => resume(0)
-    Seats.take(_) => Caller.refuse(http.refusal(409, "somebody has this seat"))
+fn full(request: Request) -> Response does Fail[Refusal] {
+  handle answer(request) {
+    Seats.find(_) => resume(Ok(0))
+    Seats.take(_) => Fail.raise(http.refusal(409, "somebody has this seat"))
   }
 }
 
 test "a service that refuses with 409 has the same version, and the caller hears why" {
-  with async.simulated
-  let taken: Result[i32, CallProblem] = Seats.answered(full) {
-    Seats.at("") { Seats.take(7) }
+  with http.answered(fn(request) http.answer([Route.all(full)], request)?)
+  with at("")
+  assert(Seats.take(7) == Err(Refused { status: 409, message: "somebody has this seat" }))
+  assert(Seats.find("a") == Ok(0))
+}
+
+/// Whether a call that was late can be made again, and how it was sent.
+fn late[T](call: fn() -> T does (Seats, Fail[CallProblem])) -> (Option[Bool], String) {
+  let mut method = ""
+  let result = {
+    with http.answered(fn(request) {
+      method = "${request.method}"
+      Fail.raise(HttpError { url: request.url, problem: TimedOut, repeatable: false })
+    })
+    with at("https://seats.test")
+    call()
   }
-  assert(taken == Err(Refused { status: 409, message: "somebody has this seat" }))
+
+  let can_retry = match result {
+    Err(Unreachable { repeatable, .. }) => Some(repeatable)
+    _ => None
+  }
+
+  (can_retry, method)
 }
 
 test "a call that was late can be made again if it only reads, however it was sent" {
-  let can_retry = fn(call: SeatsCall, waits: Bool) {
-    let late: Result[calling.Answer, CallProblem] = async.simulated {
-      with http.answered(fn(_) {
-        Async.sleep(duration"9s")
-        http.json(1)
-      })
-      let within = if waits { duration"1s" } else { duration"1h" }
-      calling.send_within(api(), "https://seats.test", within, call)
-    }
-
-    late.err().map(fn(problem) match problem {
-      Unreachable { repeatable, .. } => repeatable
-      _ => panic("another problem: ${problem}")
-    })
-  }
-
-  let long = "x".repeat(9000)
-  assert(calling.request(api(), "", SeatsCall.Find { text: long }).method == Post)
-  assert(can_retry(SeatsCall.Find { text: "a" }, true) == Some(true))
-  assert(can_retry(SeatsCall.Find { text: long }, true) == Some(true))
-  assert(can_retry(SeatsCall.Take { number: 1 }, true) == Some(false))
-  assert(can_retry(SeatsCall.Take { number: 1 }, false) == None)
+  assert(late { Seats.find("a")? } == (Some(true), "GET"))
+  assert(late { Seats.find("x".repeat(9000))? } == (Some(true), "POST"))
+  assert(late { Seats.take(1)? } == (Some(false), "POST"))
 }

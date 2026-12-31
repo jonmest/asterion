@@ -1,0 +1,4 @@
+# Written by `asterion api write`. `asterion api check` compares the APIs with it.
+api lib.Guests at "/api/guests" version "1"
+  read all() -> Array[String]
+  call sign(name: String) -> Unit fails String

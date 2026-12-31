@@ -43,6 +43,8 @@ pub struct Package {
     pub layers: Vec<Layer>,
     /// What it is compiled for (PKG-03).
     pub targets: PackageTargets,
+    /// Whether it comes from elsewhere, so that nobody here can change it.
+    pub is_fetched: bool,
     /// The other packages of the program that it does not depend on, and how it would list them.
     pub offers: Vec<Offer>,
     /// Its files.

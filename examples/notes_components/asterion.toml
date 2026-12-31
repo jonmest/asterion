@@ -4,4 +4,4 @@ targets = ["native", "browser"]
 browser_modules = ["main"]
 
 [dependencies]
-notes_shared = { path = "../notes_shared" }
+notes_shared = { path = "../notes_shared", allows = ["Async", "Http", "HttpStream"] }
