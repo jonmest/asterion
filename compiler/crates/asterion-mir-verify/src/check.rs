@@ -45,8 +45,12 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
             };
             structure::check(&mut reporter, unchecked);
             marks::check(&mut reporter, &captured);
-            emptied::check(&mut reporter);
-            stops::check(&mut reporter);
+            // These two know the shapes that the lowering and the simplifier make today. Nobody proved that there are
+            // no others, and a right program must not be refused, so only a debug build of the compiler has them.
+            if cfg!(debug_assertions) {
+                emptied::check(&mut reporter);
+                stops::check(&mut reporter);
+            }
             walk::check(&mut reporter, stage);
             mistakes.append(&mut reporter.mistakes);
         }

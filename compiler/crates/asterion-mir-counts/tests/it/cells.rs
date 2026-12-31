@@ -289,6 +289,29 @@ fn a_place_without_its_array_is_filled_before_anybody_can_see_it() {
     }
 }
 
+// [ARC-19], [EXP-07]
+#[test]
+fn a_record_that_is_made_only_to_take_an_array_out_of_it_is_never_filled() {
+    let path = PlaceStep::path(&[PlaceStep::Field(0)]).unwrap_or(0);
+    let found = |last: Statement| {
+        let place = vec![mir::l(2), mir::l(3), mir::l(1)];
+        let body = vec![
+            mir::define(0, Value::Array(vec![])),
+            mir::define(1, Value::Number(0)),
+            mir::define(2, object(&[0, 1])),
+            mir::define(3, Value::Number(path)),
+            mir::define(4, Value::Runtime(RuntimeFunction::EmptyPlace, place)),
+            last,
+        ];
+        let main = mir::function("main", 0, "items* zero record* path done", body);
+        let found =
+            asterion_mir_verify::verify(&mir::program(vec![main]), Stage::Lowered, Cores::ONE);
+        mir::lines(&found)
+    };
+    assert_eq!(found(mir::ret(1)), "");
+    assert!(found(mir::ret(2)).contains("an array is taken out of it"));
+}
+
 /// Takes the array out of the element at position 0 of the array `l1`, and puts another element at a position.
 fn replaced_at(position: u64) -> String {
     let path = PlaceStep::path(&[PlaceStep::Element, PlaceStep::Field(0)]).unwrap_or(0);

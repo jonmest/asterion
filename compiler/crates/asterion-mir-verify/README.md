@@ -36,6 +36,8 @@ functions, and the mistakes have the order of the program. The parts:
 - `src/rules/stops.rs`: checks that the value of a stop, which is in a local without counts, is passed on exactly
   once on each way. Where only some of the ways that meet have one, and where
   another stop goes on meanwhile, it says nothing.
+  Both rules run only in debug builds of the compiler: they know the shapes that the compiler makes today, and
+  nobody proved that there are no others. The tests and the random programs use such a build.
 - `src/state.rs`: what a local can hold, and how two ways that meet are compared.
 - `src/mistake.rs`: `Mistake` and what it is about. A mistake is data, not text: `Display` writes
   the message, and the names are those of the printed form of MIR.

@@ -3,12 +3,13 @@
 //! Right before `state.items` changes, `ast_empty_place` takes the array out of `state` and leaves an empty one there.
 //! The step ends when the variable gets its new value, or when nobody needs what is left of the old one. Until then,
 //! no other code may run, nothing may stop, and nobody may read the place. Everything beside it can be read: a new record
-//! gets its other fields from the old one.
+//! gets its other fields from the old one. A record that is made only to take the array out of it is never filled: the
+//! simplifier keeps the fields of a variable apart where it can, and nobody but the step sees such a record.
 //!
 //! One thing is not proven here. The step can check a position again, and only the pass of Core that planned it knows
 //! that this check cannot fail (`asterion-core/src/in_place`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::slice::Iter;
 
 use asterion_mir::blocks;
@@ -24,9 +25,11 @@ pub(crate) fn check(reporter: &mut Reporter<'_>) {
     let mut walk = Walk {
         reporter,
         numbers: BTreeMap::new(),
+        made: BTreeSet::new(),
+        named: BTreeSet::new(),
         next: 0,
     };
-    walk.find_numbers(&code.body);
+    walk.look_ahead(&code.body);
     walk.block(&code.body);
 }
 
@@ -34,20 +37,39 @@ struct Walk<'reporter, 'program> {
     reporter: &'reporter mut Reporter<'program>,
     /// The locals that are a number. Each gets it only once.
     numbers: BTreeMap<LocalId, u64>,
+    /// The locals that hold a new object with fields.
+    made: BTreeSet<LocalId>,
+    /// The locals that a statement names which does something else than taking an array out of them.
+    named: BTreeSet<LocalId>,
     /// The number of the next statement.
     next: u32,
 }
 
 impl Walk<'_, '_> {
-    fn find_numbers(&mut self, Block(statements): &Block) {
+    /// Finds the locals that are a number, and those that are named elsewhere.
+    fn look_ahead(&mut self, Block(statements): &Block) {
         for statement in statements {
-            if let Statement::Let(local, Value::Number(number)) = statement {
-                self.numbers.insert(*local, *number);
+            match statement {
+                Statement::Let(local, Value::Number(number)) => {
+                    self.numbers.insert(*local, *number);
+                }
+                Statement::Let(local, value @ Value::New { .. }) => {
+                    self.made.insert(*local);
+                    self.named.extend(blocks::locals_read(value));
+                }
+                Statement::Let(_, value) if ownership::emptied_place(value).is_some() => {}
+                Statement::Drop(_) => {}
+                other => self.named.extend(blocks::locals_of(other)),
             }
             for inner in blocks::inner_blocks(statement) {
-                self.find_numbers(inner);
+                self.look_ahead(inner);
             }
         }
+    }
+
+    /// Whether only the steps that take an array out of it name a new object.
+    fn is_unseen(&self, object: LocalId) -> bool {
+        self.made.contains(&object) && !self.named.contains(&object)
     }
 
     fn block(&mut self, Block(statements): &Block) {
@@ -61,7 +83,7 @@ impl Walk<'_, '_> {
                 let path = self.numbers.get(&path).copied();
                 let steps = path.map(ownership::way).unwrap_or_default();
                 let way = Way { steps, position };
-                if !self.is_filled(object, &way, left.clone()) {
+                if !self.is_unseen(object) && !self.is_filled(object, &way, left.clone()) {
                     let what = What::Broken(Rule::EmptyPlaceSeen);
                     self.reporter.about(Some(object), Some(place), what);
                 }
