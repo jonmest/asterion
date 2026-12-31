@@ -152,6 +152,9 @@ class Writer:
     def end_(self, node):
         return "stop %s" % self.of(node)
 
+    def answer_(self, node):
+        return "return %s" % self.of(node)
+
     def resume_(self, node):
         return "resume(%s)" % self.of(node)
 

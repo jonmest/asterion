@@ -218,15 +218,21 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// The calls of `resume` and the `stop`s that are the last thing in `id`.
+    /// The calls of `resume` and the `stop`s that are the last thing in `id`. Deferred code comes after a `resume`.
     fn last_ways_out(&self, id: ExprId, calls: &mut Vec<ExprId>) {
         let content = &self.body.expressions[id].content;
         if self.is_resume(id) || matches!(content, Expr::Stop(_)) {
             calls.push(id);
-        } else if let Expr::Block { value, .. } = content {
+        } else if let Expr::Block { statements, value } = content {
+            let mut found = Vec::new();
             if let Some(value) = value {
-                self.last_ways_out(*value, calls);
+                self.last_ways_out(*value, &mut found);
             }
+            let is_deferred = |statement: &Statement| matches!(statement, Statement::Defer(_));
+            if statements.iter().any(is_deferred) {
+                found.retain(|id| !self.is_resume(*id));
+            }
+            calls.extend(found);
         } else if !matches!(content, Expr::Binary { .. })
             && let Some(Choice { branches, .. }) = self.choice(id)
         {

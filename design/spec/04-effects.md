@@ -95,7 +95,7 @@
     Fail.raise(_) => stop stop None
   }
   ```
-  - A clause is like a function with the parameters, the result, and the `Fail` (`[EFF-44]`) of its operation. `return` answers early. `?` and `Fail.raise` go to whoever called the operation, if it can fail with that. If it cannot, they are a compile-time error, also where the code around the `handle` could fail like this.
+  - A clause is like a function with the parameters, the result, and the `Fail` (`[EFF-44]`) of its operation. `return` answers early. Its deferred expressions run before the answer, as they run before a function gives its result (`[EXP-34]`). `?` and `Fail.raise` go to whoever called the operation, if it can fail with that. If it cannot, they are a compile-time error, also where the code around the `handle` could fail like this.
   - The handler stays in place for the rest of the code, so later operations reach it too. An operation that a clause itself uses goes to the handlers further out, also the one of its own name: `Http.ask(call) => Http.ask(call)?` passes a request on, and does not call itself.
   - `break` and `continue` SHALL NOT leave a clause.
 - **[EFF-39]** A `handle` expression SHALL have exactly one clause for every operation of each effect it handles. A missing or repeated clause is a compile-time error.
@@ -124,7 +124,7 @@
   }
   ```
   - Every path of such a clause SHALL call `resume` exactly once, unless it ends with `stop` or never returns. A `stop` is the last thing of a branch of such a clause, and not in the handled code of another `handle` in it. It cannot be called twice, because continuing the same code twice would also run its cleanup twice. `resume` SHALL be called directly in the clause: it is not a value, and it SHALL NOT be used in a closure, a loop, or a `defer` expression.
-  - `resume(value)` as the last thing that a clause does is a compile-time error, because the value alone says the same. So wherever `resume` stands, something follows.
+  - `resume(value)` as the last thing that a clause does is a compile-time error, because the value alone says the same. So wherever `resume` stands, something follows. A `defer` of the clause also follows: it runs once the rest of the handled code is done.
   - Such a clause does not answer with its value, so `return`, `?`, and `Fail.raise` are a compile-time error in it. An operation that can fail is answered with `resume(Ok(value))` or `resume(Err(error))`.
 - **[EFF-61]** **A `handle` in a clause:** `stop` and `resume` belong to the innermost clause that they are written in. The handled code of a `handle` is not in one of its clauses, so there they belong to the clause around it, and leave both, as `return` leaves a `handle`:
   ```ml

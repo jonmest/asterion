@@ -66,7 +66,6 @@ module.exports = grammar({
     // `handle(a)` is a call until clauses follow (GRM-06).
     [$.identifier, $.handle_expression],
     // `stop` is a name outside of clauses (GRM-06).
-    [$.identifier, $.stop_expression],
   ],
 
   rules: {

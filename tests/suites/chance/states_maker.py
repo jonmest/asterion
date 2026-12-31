@@ -152,7 +152,7 @@ class Maker:
             answer = ("if", self.condition(inside), ("end", self.value(inside, ty, 1)), answer)
         elif kind in (1, 2):
             # Leaves the clause in its middle, maybe out of a loop: it ends the `handle`, or gives the answer.
-            early = ("end", self.value(inside, ty, 1)) if kind == 1 else ("leave", "return", self.value(inside, INT, 1))
+            early = ("end", self.value(inside, ty, 1)) if kind == 1 else ("answer", self.value(inside, INT, 1))
             leaves = ("if", self.condition(inside), early, ("block", [], None))
             if self.often(0.4):
                 leaves = ("for", self.name("i"), self.random.randint(1, 2), ("block", [leaves], None))

@@ -6492,10 +6492,6 @@
     [
       "identifier",
       "handle_expression"
-    ],
-    [
-      "identifier",
-      "stop_expression"
     ]
   ],
   "precedences": [],

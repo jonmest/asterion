@@ -56,6 +56,8 @@ fn fails() -> i32 does Fail[String] {
   }
 }
 fn save() -> i32 does Fail[String] { 1 }
+fn later() -> i32 { handle work() { Ask.ask(x) => { defer { save_later() }; resume(x) }, Ask.number() => 1, Ask.done() => () } }
+fn save_later() -> Unit { }
 fn early() -> i32 { handle work() { Ask.ask(x) => x, Ask.number() => 1, Ask.done() => { if true { stop 1 }; resume(()) + 1 } } }
 ----
 effect Ask { fn ask(x: i32) -> i32 }

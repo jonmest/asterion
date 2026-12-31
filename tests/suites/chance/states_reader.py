@@ -34,6 +34,14 @@ class Ended(Exception):
         self.value = value
 
 
+class Answered(Exception):
+    """`return` on its way out of a clause, with the answer. That of the code under the `handle` is a `Leave`, which
+    goes through a clause that waits for it."""
+
+    def __init__(self, value):
+        self.value = value
+
+
 class Around:
     """The variables of a block, and the handler of the code in it. A closure keeps those of its time."""
 
@@ -97,7 +105,9 @@ class Handler:
 
         inside.values.update({self.number: value, "resume": resume})
         try:
-            value = self.reader.called(self.clause, inside)
+            value = self.reader.run(self.clause, inside)
+        except Answered as answered:
+            value = answered.value
         except Ended as ended:
             self.stop()
             return ended.value
@@ -333,6 +343,9 @@ class Reader:
 
     def do_end(self, around, node):
         raise Ended(self.run(node, around))
+
+    def do_answer(self, around, node):
+        raise Answered(self.run(node, around))
 
     def do_resume(self, around, node):
         return around.find("resume")["resume"](self.run(node, around))

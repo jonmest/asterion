@@ -98,3 +98,11 @@ fn what_a_person_has_to_look_at_is_listed() {
     let (_, notes) = rewritten("Stock.left(a) => { let b = h(a)?; resume(b) }");
     assert_eq!(notes, "a.ast:7: `Stock.left` fails with `h(a)?`\n");
 }
+
+#[test]
+fn deferred_code_that_runs_after_a_resume_keeps_it_there() {
+    let clause = "Stock.left(_) => { defer { done() }; resume(1) }";
+    let (after, notes) = rewritten(clause);
+    assert_eq!(after, clause);
+    assert!(notes.contains("goes on after `resume`"), "{notes}");
+}

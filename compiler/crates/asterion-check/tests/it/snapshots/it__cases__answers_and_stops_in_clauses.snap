@@ -73,6 +73,8 @@ fn fails() -> i32 does Fail[String] {
   }
 }
 fn save() -> i32 does Fail[String] { 1 }
+fn later() -> i32 { handle work() { Ask.ask(x) => { defer { save_later() }; resume(x) }, Ask.number() => 1, Ask.done() => () } }
+fn save_later() -> Unit { }
 fn early() -> i32 { handle work() { Ask.ask(x) => x, Ask.number() => 1, Ask.done() => { if true { stop 1 }; resume(()) + 1 } } }
 => main:5 error[EFF-14] `resume(x + 1)`: nothing comes after this `resume`, and the value of a clause is the answer (a clause without `resume` ended the `handle` in earlier versions, and answers now) (hint: write the value alone)
 => main:6 error[EFF-14] `resume(Ok(1))`: nothing comes after this `resume`, and the value of a clause is the answer (a clause without `resume` ended the `handle` in earlier versions, and answers now) (hint: write the value alone)
@@ -83,7 +85,7 @@ fn early() -> i32 { handle work() { Ask.ask(x) => x, Ask.number() => 1, Ask.done
 => main:21 error[EFF-12] `way`: the answer of `done` should be `Unit`, but is `i32`
 => main:26 error[EFF-14] `Fail.raise("one")`: `Fail.raise` cannot be used in a clause with a `resume` (end the `handle` with it: `stop Fail.raise(...)`)
 => main:27 error[EFF-14] `save()`: `?` cannot be used in a clause with a `resume` (look at the `Result` here, for example with `match`, and end the `handle` with it: `Err(error) => stop Fail.raise(error)`)
-=> main:32 error[EFF-14] `stop 1`: in a clause with a `resume`, `stop` has to be the last thing of a branch (put the code after it into the other branch, after `else`)
+=> main:34 error[EFF-14] `stop 1`: in a clause with a `resume`, `stop` has to be the last thing of a branch (put the code after it into the other branch, after `else`)
 
 effect Ask { fn ask(x: i32) -> i32 }
 fn inner() -> i32 {

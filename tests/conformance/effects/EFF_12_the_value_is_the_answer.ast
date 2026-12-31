@@ -89,3 +89,53 @@ test "an answer from the middle of a loop, with code that is left for later" {
 
   assert(result == 2 && lines == ["a", "b", "done"])
 }
+
+test "deferred code of a clause runs before the answer, and after a `resume` at the end" {
+  let mut count = 0
+  let before = handle {
+    let found = Stock.left("b")
+    (found, count)
+  } {
+    Stock.left(_) => {
+      defer { count += 1 }
+      count
+    }
+    Stock.take(_, _) => 0
+    Stock.put(_) => ()
+  }
+
+  let after = handle {
+    let found = Stock.left("b")
+    (found, count)
+  } {
+    Stock.left(_) => {
+      defer { count += 1 }
+      resume(count)
+    }
+    Stock.take(_, _) => 0
+    Stock.put(_) => ()
+  }
+
+  assert(before == (0, 1) && after == (1, 1) && count == 2)
+}
+
+test "deferred code runs before the answer in one of several branches" {
+  let mut lines: Array[String] = []
+  let result = handle {
+    let first = Stock.left("a")
+    lines = lines.push("answered")
+    first + Stock.left("b")
+  } {
+    Stock.left(item) => if item == "a" {
+      defer { lines = lines.push("done with a") }
+      1
+    } else {
+      defer { lines = lines.push("done with ${item}") }
+      stop 7
+    }
+    Stock.take(_, _) => 0
+    Stock.put(_) => ()
+  }
+
+  assert(result == 7 && lines == ["done with a", "answered", "done with b"])
+}

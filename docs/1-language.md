@@ -731,7 +731,7 @@ fn steps_of(body: fn() -> Unit does Step) -> Array[String] {
 steps_of { Step.step("mix"); Step.step("bake") }   // ["mix", "bake"]
 ```
 
-The last value of such a clause is the result of the `handle`. Few handlers need this: if nothing comes after the answer, write the value alone. A task cannot use a handler around its scope that goes on after it ([part 7](#7-waiting-and-tasks)).
+The last value of such a clause is the result of the `handle`. Few handlers need this: if nothing comes after the answer, write the value alone. What a clause defers runs before its answer, and with `resume` after the rest of the code. A task cannot use a handler around its scope that goes on after it ([part 7](#7-waiting-and-tasks)).
 
 ### `main`
 A program starts at `main` in `src/main.ast`. It is the only function that may leave out its effects, because nothing calls it. `asterion build` says what they are, as in `the program uses Console, Files`. If you write them, as in `fn main() -> Unit does Console`, everything else is an error. That is good for a program that must never open a connection.

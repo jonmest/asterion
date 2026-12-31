@@ -33,7 +33,12 @@ impl Lowering<'_, '_> {
     pub(super) fn ends_of(&self, id: ExprId, ends: &mut Ends) {
         use asterion_resolve::Expr as E;
         let content = &self.code.body.expressions[id].content;
-        if let E::Block { statements, value } = content {
+        if let E::Block { statements, .. } = content
+            && statements.iter().any(is_deferred)
+        {
+            // The deferred code runs before the answer, as before the result of a function (EXP-34).
+            ends.add(id, End::Answer);
+        } else if let E::Block { statements, value } = content {
             match value.filter(|value| !self.code.checked.dropped.contains(value)) {
                 Some(value) if self.is_last_step(statements, value) => ends.add(value, End::Done),
                 Some(value) => self.ends_of(value, ends),
@@ -276,4 +281,8 @@ impl Lowering<'_, '_> {
     pub(super) fn is_primitive(&self, id: ExprId, primitive: Primitive) -> bool {
         matches!(self.code.ty(id), Some(Ty::Primitive(ty)) if *ty == primitive)
     }
+}
+
+fn is_deferred(statement: &Statement) -> bool {
+    matches!(statement, Statement::Defer(_))
 }

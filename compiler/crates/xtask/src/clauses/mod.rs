@@ -211,7 +211,9 @@ fn convert(clause: &ast::Clause, file: &str, operations: &Operations, changes: &
         return;
     }
     let ends = asterion_syntax::last_values(&body);
-    let is_end = |call: &ast::CallExpr| ends.iter().any(|end| end.syntax() == call.syntax());
+    let is_end = |call: &ast::CallExpr| {
+        ends.iter().any(|end| end.syntax() == call.syntax()) && !is_before_deferred(call, clause)
+    };
     if !resumes.iter().all(is_end) {
         changes.note(at, format!("`{written}` goes on after `resume`"));
         for end in &ends {
@@ -232,6 +234,18 @@ fn convert(clause: &ast::Clause, file: &str, operations: &Operations, changes: &
         }
     }
     stop_without_else(&body, changes);
+}
+
+/// Whether deferred code of the clause runs after the call.
+fn is_before_deferred(call: &ast::CallExpr, clause: &ast::Clause) -> bool {
+    let around = call.syntax().ancestors();
+    let mut blocks = around
+        .take_while(|node| node != clause.syntax())
+        .filter_map(ast::Block::cast);
+    blocks.any(|block| {
+        let mut statements = block.statements();
+        statements.any(|statement| matches!(statement, Statement::DeferStmt(_)))
+    })
 }
 
 /// Without an `else`, an `if` that answered in its block ended the `handle` where its condition does not hold.

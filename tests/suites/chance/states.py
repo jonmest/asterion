@@ -100,7 +100,7 @@ def smaller(node):
             yield node[2]
         elif node[0] == "op" and OPERATIONS[node[1]][0] == OPERATIONS[node[1]][1][0]:
             yield node[2][0]
-        elif node[0] in ("with", "say", "risky", "perform", "end"):
+        elif node[0] in ("with", "say", "risky", "perform", "end", "answer"):
             yield node[2 if node[0] == "with" else 1]
         elif node[0] in ("attempt", "handle", "choice", "fold"):
             yield node[{"attempt": 2, "handle": 1, "choice": 4, "fold": 2}[node[0]]]
