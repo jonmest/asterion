@@ -401,6 +401,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             convention: Convention::Code,
             parameters,
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals: self.locals,
             body: Block(statements),
         };

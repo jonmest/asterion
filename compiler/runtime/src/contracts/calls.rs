@@ -87,6 +87,7 @@ const GIVE_OBJECTS: &[F] = &[
     F::TextJoin,
     F::TextAppendOwned,
     F::TextJoinThree,
+    F::TextJoinSix,
     F::TextReplace,
     F::Quote,
     F::TextSplit,
@@ -275,10 +276,9 @@ impl Arguments {
     fn add(&mut self, name: &str) -> bool {
         let object = match name {
             "text" => Some(text::new("a b,a\n")),
-            "left" | "first" | "second" | "third" | "part" | "by" | "separator" | "more"
-            | "other" | "start" | "end" | "marks" | "pattern" | "item" | "key" => {
-                Some(text::new("a"))
-            }
+            "left" | "first" | "second" | "third" | "fourth" | "fifth" | "sixth" | "part"
+            | "by" | "separator" | "more" | "other" | "start" | "end" | "marks" | "pattern"
+            | "item" | "key" => Some(text::new("a")),
             "value" | "before" | "after" | "right" => Some(text::new("b")),
             "array" | "parts" | "others" => Some(self.texts(2)),
             "keys" | "values" => Some(self.texts(ENTRIES)),

@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::{chains, floats, flows, keys, places, program, shared};
+use super::{chains, floats, flows, keys, places, program, results, shared};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -26,6 +26,8 @@ enum Kind {
     Places,
     /// Numbers with a point.
     Floats,
+    /// What functions give back.
+    Results,
     /// Loops that hand their elements on in arrays.
     Chains,
     /// Values that are sorted, and keys of maps.
@@ -65,9 +67,10 @@ impl Options {
                         "chains" => Kind::Chains,
                         "places" => Kind::Places,
                         "floats" => Kind::Floats,
+                        "results" => Kind::Results,
                         "keys" => Kind::Keys,
                         _ => {
-                            let kinds = "`values`, `flows`, `shared`, `places`, `floats`, `chains`, or `keys`";
+                            let kinds = "`values`, `flows`, `shared`, `places`, `floats`, `chains`, `results`, or `keys`";
                             return Err(format!("--kind is {kinds}").into());
                         }
                     };
@@ -108,6 +111,7 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
         Kind::Shared => shared::generate(seed),
         Kind::Places => places::generate(seed),
         Kind::Floats => floats::generate(seed),
+        Kind::Results => results::generate(seed),
         Kind::Chains => chains::generate(seed),
         Kind::Keys => keys::generate(seed),
     };

@@ -47,6 +47,7 @@ fn everything() -> Function {
         convention: Convention::Code,
         parameters: vec![l(0)],
         taken: asterion_mir::Taken::NOTHING,
+        further: Vec::new(),
         locals: vec![
             local("flag", Class::Number),
             local("s", Class::Object),

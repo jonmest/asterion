@@ -27,7 +27,7 @@ use crate::checks;
 use crate::reuse::large;
 use crate::reuse::slabs::{self, CLASSES};
 use crate::reuse::watched;
-use crate::{memory, samples};
+use crate::{memory, room, samples};
 
 /// The blocks that a thread keeps of a class, and the part of its slab that is not cut yet.
 #[derive(Clone, Copy)]
@@ -200,6 +200,7 @@ fn allocate_in(class: usize) -> *mut u8 {
 /// A block of a class if `take_from` has none.
 #[inline(never)]
 fn more(class: usize) -> *mut u8 {
+    room::ask(room::FOR_BLOCKS);
     let taken = with_kept(class, |kept| {
         let block = kept.first;
         if block.is_null() {
@@ -286,6 +287,7 @@ pub fn free(block: *mut u8) {
 /// Lets go of a block of a class if `put_in` has no room for it.
 #[inline(never)]
 fn make_room(class: usize, block: *mut u8) {
+    room::ask(room::FOR_BLOCKS);
     let kept = with_kept(class, |kept| {
         if kept.room == 0 {
             if kept.first.is_null() {

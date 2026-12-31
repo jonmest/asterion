@@ -43,50 +43,70 @@ unsafe extern "C" {
     static asterion_no_entry: u8;
 }
 
-/// The code of an entry: notes the call, and jumps to the function `$inner`. The registers that it
+/// The code of an entry: notes the call, asks for room on the stack if `$needs_room`, and jumps to the function `$inner`. The registers that it
 /// changes are those that every call may change.
 #[cfg(target_arch = "x86_64")]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! entry_code {
-    ($inner:path) => {
+    ($inner:path, $needs_room:expr) => {
         ::std::arch::naked_asm!(
             "mov r11, qword ptr [rsp]",
             "mov qword ptr fs:[asterion_noted@tpoff], rbp",
             "mov qword ptr fs:[asterion_noted@tpoff + 8], r11",
+            // `room` says why.
+            ".if {needs_room}",
+            "test byte ptr [rsp - 4096], 0",
+            "test byte ptr [rsp - 8192], 0",
+            "test byte ptr [rsp - 12288], 0",
+            "test byte ptr [rsp - 16384], 0",
+            ".endif",
             "jmp {inner}",
+            needs_room = const if $needs_room { 1 } else { 0 },
             inner = sym $inner,
         )
     };
 }
 
-/// The code of an entry: notes the call, and jumps to the function `$inner`. The registers that it
+/// The code of an entry: notes the call, asks for room on the stack if `$needs_room`, and jumps to the function `$inner`. The registers that it
 /// changes are those that every call may change.
 #[cfg(target_arch = "aarch64")]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! entry_code {
-    ($inner:path) => {
+    ($inner:path, $needs_room:expr) => {
         ::std::arch::naked_asm!(
             "mrs x16, tpidr_el0",
             "add x16, x16, #:tprel_hi12:asterion_noted, lsl #12",
             "add x16, x16, #:tprel_lo12_nc:asterion_noted",
             "stp x29, x30, [x16]",
+            // `room` says why.
+            ".if {needs_room}",
+            "sub x16, sp, #4096",
+            "ldrb wzr, [x16]",
+            "sub x16, sp, #8192",
+            "ldrb wzr, [x16]",
+            "sub x16, sp, #12288",
+            "ldrb wzr, [x16]",
+            "sub x16, sp, #16384",
+            "ldrb wzr, [x16]",
+            ".endif",
             "b {inner}",
+            needs_room = const if $needs_room { 1 } else { 0 },
             inner = sym $inner,
         )
     };
 }
 
 /// The entry of the function `$inner` of the runtime library, for the program to call:
-/// `entry!(exports::ast_print, (text), ())`.
+/// `entry!(exports::ast_print, (text), (), true)`. The last one says whether it needs room on the stack (`room`).
 #[macro_export]
 macro_rules! entry {
-    ($inner:path, ($($parameter:ident),*), $returns:ty) => {{
+    ($inner:path, ($($parameter:ident),*), $returns:ty, $needs_room:expr) => {{
         #[unsafe(naked)]
         #[unsafe(link_section = "asterion_entries")]
         extern "C" fn entry($($parameter: u64),*) -> $returns {
-            $crate::entry_code!($inner)
+            $crate::entry_code!($inner, $needs_room)
         }
         entry
     }};
@@ -271,7 +291,7 @@ mod tests {
     // [PRG-55]
     #[test]
     fn an_entry_notes_where_its_call_comes_back_to() {
-        let entry: Code = entry!(noted_after, (word), u64);
+        let entry: Code = entry!(noted_after, (word), u64, false);
         let (first, second) = calls(entry);
         assert_ne!(first, 0);
         assert!(first < second, "{first:#x} {second:#x}");

@@ -176,6 +176,11 @@ impl Walker<'_, '_> {
             Statement::Loop(label, body) => self.loop_statement(*label, body, place),
             Statement::Labeled(label, body) => self.labeled(*label, body, place),
             Statement::Break(label) | Statement::Continue(label) => self.leave(statement, *label),
+            Statement::Further(values) => {
+                for value in values {
+                    self.hand_over(*value, place);
+                }
+            }
             Statement::Return(value) => {
                 self.hand_over(*value, place);
                 self.end(place);

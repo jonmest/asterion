@@ -94,6 +94,26 @@ fn a_key_that_is_too_deep_for_the_stack_of_its_task_panics() {
     assert!(errors.starts_with(calls), "{errors}");
 }
 
+/// The lock of the output must be free then. JavaScript has another number of calls until its stack is full.
+// [EFF-35], [EXP-48]
+#[test]
+fn other_tasks_print_after_one_ran_out_of_stack_while_it_printed() {
+    let executable = build("prints_until_full");
+    for check in ["0", "2"] {
+        let output = Command::new(&executable)
+            .env("ASTERION_CHECK_OBJECTS", check)
+            .output()
+            .unwrap();
+        let (mut lines, code) = seen(&output);
+        lines.retain(|line| line != "deep");
+        let cleaned: Vec<_> = (0..10).map(|n| format!("cleaned {n}")).collect();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!((lines, code), (cleaned, Some(101)), "{errors}");
+        let panic = "panic: the program ran out of stack\n  main.ast:7 in deeper\n";
+        assert!(errors.starts_with(panic), "{errors}");
+    }
+}
+
 // [EFF-33]
 #[test]
 fn clauses_that_tasks_on_all_cores_share_take_turns() {
