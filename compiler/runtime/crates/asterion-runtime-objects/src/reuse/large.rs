@@ -8,7 +8,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{mem, ptr};
 
-use crate::reuse::slabs;
+use crate::reuse::{idle, slabs};
 
 /// How many blocks wait at most.
 const PLACES: usize = 8;
@@ -59,6 +59,33 @@ fn waiting() -> MutexGuard<'static, Waiting> {
     WAITING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The addresses of the blocks that waited at the last look.
+static SEEN: Mutex<[usize; PLACES]> = Mutex::new([0; PLACES]);
+
+/// Whether blocks wait.
+pub(super) fn is_waiting() -> bool {
+    waiting().0.iter().any(|block| *block != NONE)
+}
+
+/// Gives back the blocks that waited at the last look already (`idle.rs`), and how many bytes they have.
+pub(super) fn give_idle() -> usize {
+    let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut idle = [NONE; PLACES];
+    let mut all = waiting();
+    for ((place, before), slot) in all.0.iter_mut().zip(*seen).zip(&mut idle) {
+        if before != 0 && seen.contains(&place.address) {
+            *slot = mem::replace(place, NONE);
+        }
+    }
+    *seen = all.0.map(|block| block.address);
+    drop(all);
+    for block in idle {
+        // SAFETY: the block came from `malloc`, and does not wait any more; or it is null.
+        unsafe { libc::free(ptr::with_exposed_provenance_mut(block.address)) };
+    }
+    idle.iter().map(|block| block.size).sum()
+}
+
 /// Memory for `bytes` bytes, aligned to 16. Null if there is none.
 pub(crate) fn allocate(bytes: usize) -> *mut u8 {
     let found = waiting().take(bytes);
@@ -77,6 +104,7 @@ pub(crate) fn free(block: *mut u8) {
     let mut gone = Block { address, size };
     if size > slabs::LARGEST && size <= LARGEST {
         gone = waiting().put(gone);
+        idle::wake();
     }
     // SAFETY: the block came from `malloc`, is still allocated, and does not wait; or it is null.
     unsafe { libc::free(ptr::with_exposed_provenance_mut(gone.address)) }

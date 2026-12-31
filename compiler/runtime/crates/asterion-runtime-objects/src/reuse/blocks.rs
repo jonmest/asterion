@@ -21,7 +21,7 @@
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::cell::UnsafeCell;
-use std::ptr;
+use std::{mem, ptr};
 
 use crate::checks;
 use crate::reuse::large;
@@ -100,16 +100,45 @@ pub(crate) fn give_all_back() {
     }
 }
 
+/// Takes the list of a class from this thread.
+pub(super) fn hand_out(class: usize) -> *mut u8 {
+    let first = with_kept(class, |kept| {
+        kept.room = most(class);
+        mem::replace(&mut kept.first, ptr::null_mut())
+    });
+    first.unwrap_or(ptr::null_mut())
+}
+
+/// Puts blocks that this thread had into its list again, or gives them to all if it has others by now.
+pub(super) fn take_in(class: usize, first: *mut u8) {
+    let is_kept = with_kept(class, |kept| {
+        let is_empty = kept.first.is_null();
+        if is_empty {
+            kept.room = most(class);
+            let mut block = first;
+            while !block.is_null() {
+                kept.room = kept.room.saturating_sub(1);
+                block = next_of(block);
+            }
+            kept.first = first;
+        }
+        is_empty
+    });
+    if is_kept != Some(true) {
+        slabs::give_batch(class, first);
+    }
+}
+
 /// The block after `block` in a list. A block holds the address of the next one in its first
 /// word, as bytes, so that it needs no alignment.
-fn next_of(block: *mut u8) -> *mut u8 {
+pub(super) fn next_of(block: *mut u8) -> *mut u8 {
     // SAFETY: `block` is a free block in a list, whose first word holds the next block.
     let next = unsafe { block.cast::<[u8; 8]>().read() };
     ptr::with_exposed_provenance_mut(usize::from_ne_bytes(next))
 }
 
 /// Makes `next` the block after `block` in a list.
-fn set_next(block: *mut u8, next: *mut u8) {
+pub(super) fn set_next(block: *mut u8, next: *mut u8) {
     let bytes = next.expose_provenance().to_ne_bytes();
     // SAFETY: `block` is a free block of at least 16 bytes, which nothing else uses.
     unsafe { block.cast::<[u8; 8]>().write(bytes) }
@@ -225,6 +254,17 @@ fn outside(class: usize) -> *mut u8 {
     unsafe { libc::aligned_alloc(align, size) }.cast()
 }
 
+/// Keeps all blocks of a list but the first one, which it gives back.
+fn keep_rest(kept: &mut Kept, first: *mut u8) -> *mut u8 {
+    kept.first = next_of(first);
+    let mut block = kept.first;
+    while !block.is_null() {
+        kept.room = kept.room.saturating_sub(1);
+        block = next_of(block);
+    }
+    first
+}
+
 /// How many blocks of a class a thread keeps at most.
 fn most(class: usize) -> usize {
     2 * slabs::batch(class)
@@ -237,17 +277,13 @@ fn refill(class: usize, kept: &mut Kept) -> *mut u8 {
     // The list is empty, so there is room for all.
     kept.room = most(class);
     if let Some(first) = slabs::take_batch(class) {
-        let rest = next_of(first);
-        let mut block = rest;
-        while !block.is_null() {
-            kept.room = kept.room.saturating_sub(1);
-            block = next_of(block);
-        }
-        kept.first = rest;
-        return first;
+        return keep_rest(kept, first);
     }
     let size = slabs::size(class);
     if kept.next.addr() + size > kept.end.addr() {
+        if let Some(first) = slabs::take_back(class) {
+            return keep_rest(kept, first);
+        }
         let Some((next, end)) = slabs::take_rest(class).or_else(|| slabs::new_slab(class)) else {
             return ptr::null_mut();
         };
