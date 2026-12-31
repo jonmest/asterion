@@ -21,20 +21,21 @@ const SETTINGS: [Setting; 3] = [
     Setting {
         label: "tag",
         written: "tag: \"type\"",
-        doc: "The field outside of the program that has the name of the variant, as in `{\"type\": \
-              \"Paid\", \"amount\": 5}`. A type with a variant that holds something needs one (TYP-102).",
+        doc: "The name of the field that says which variant it is, as in `{\"type\": \"Paid\", \
+              \"amount\": 5}`. A type needs one if a variant of it has fields (TYP-102).",
     },
     Setting {
         label: "names",
         written: "names: \"camelCase\"",
-        doc: "How the names of fields and variants are written outside of the program: `\"camelCase\"`, \
-              `\"PascalCase\"`, `\"snake_case\"`, `\"kebab-case\"`, or `\"UPPER_CASE\"` (TYP-67).",
+        doc: "How the names of fields and variants are written in JSON and elsewhere: \
+              `\"camelCase\"`, `\"PascalCase\"`, `\"snake_case\"`, `\"kebab-case\"`, or \
+              `\"UPPER_CASE\"` (TYP-67).",
     },
     Setting {
         label: "unknown",
         written: "unknown: Ignored",
-        doc: "Takes no notice of fields that the type does not have. Without it, each is a mistake when \
-              a value is read (TYP-103).",
+        doc: "Ignores fields that the type does not have. Without it, each is an error when a \
+              value is read (TYP-103).",
     },
 ];
 

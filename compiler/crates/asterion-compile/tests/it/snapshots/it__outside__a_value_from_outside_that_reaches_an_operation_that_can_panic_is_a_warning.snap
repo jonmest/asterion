@@ -69,7 +69,7 @@ fn main() {
 }
 => 8 `"a,b,c".split(separator)` warning[TYP-65] a request can cause a panic here
   8 `separator`: `separator` comes from the request and can be empty
-  note: ask `is_empty()` first
+  note: check it with `is_empty()` first
 
 import std/system/files (FileError, Files)
 
@@ -85,8 +85,8 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   6 `to`: `to` comes from a file and can be outside the array
   note: compare it with `len()` first
 => 9 `"ab".repeat(times)` warning[TYP-65] the standard input can stop the program here
-  9 `times`: `times` comes from the standard input and can be so large that the text is too long
-  note: compare it with a limit first
+  9 `times`: `times` comes from the standard input and can be so large that the text would be too long for the memory
+  note: check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`
 
 import std/system/env (Env)
 import std/system/random (Random)
@@ -103,7 +103,7 @@ fn main() -> Unit does Console, Env, Random {
   note: `try_clamp` gives `None` instead
 => 8 `random.between(0, bound)` warning[TYP-65] a command-line argument can stop the program here
   8 `bound`: `bound` comes from a command-line argument and can be smaller than `low`
-  note: compare it with a limit first
+  note: check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`
 => 8 `1.shift_left(shift)` warning[TYP-65] a command-line argument can stop the program here
   8 `shift`: `shift` comes from a command-line argument and can be as large as the number of bits of the type
   note: `try_shift_left` gives `None` instead
@@ -206,16 +206,16 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
 fn main() -> Unit {}
 => 7 `"a-b".replace(line, "+")` warning[TYP-65] data from the network can stop the program here
   7 `line`: `line` comes from the network and can be empty
-  note: ask `is_empty()` first
+  note: check it with `is_empty()` first
 => 8 `random.text(4, line)` warning[TYP-65] data from the network can stop the program here
   8 `line`: `line` comes from the network and can be empty
-  note: ask `is_empty()` first
+  note: check it with `is_empty()` first
 => 9 `"a-b".split_once(line)` warning[TYP-65] data from the network can stop the program here
   9 `line`: `line` comes from the network and can be empty
-  note: ask `is_empty()` first
+  note: check it with `is_empty()` first
 => 17 `"ab".pad_start(width)` warning[TYP-65] the answer of another server can stop the program here
-  17 `width`: `width` comes from the answer of another server and can be so large that the text is too long
-  note: compare it with a limit first
+  17 `width`: `width` comes from the answer of another server and can be so large that the text would be too long for the memory
+  note: check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`
 => 18 `[1, 2, 3].set(width, 0)` warning[TYP-65] the answer of another server can stop the program here
   18 `width`: `width` comes from the answer of another server and can be outside the array
   note: compare it with `len()` first
@@ -252,23 +252,23 @@ fn main() -> Unit does Console, Env {
 }
 => 6 `1000 / libraries` warning[TYP-65] a command-line argument can stop the program here
   6 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 7 `1001 / libraries` warning[TYP-65] a command-line argument can stop the program here
   7 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 8 `1002 / libraries` warning[TYP-65] a command-line argument can stop the program here
   8 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 9 `1003 / libraries` warning[TYP-65] a command-line argument can stop the program here
   9 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 10 `1004 / libraries` warning[TYP-65] a command-line argument can stop the program here
   10 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -291,31 +291,31 @@ fn main() -> Unit does Console, Env {
 }
 => 5 `100 / (count - 1)` warning[TYP-65] a command-line argument can stop the program here
   5 `count - 1`: this number comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 5 `200 / (count / 2)` warning[TYP-65] a command-line argument can stop the program here
   5 `count / 2`: this number comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 5 `300 / count.min(0)` warning[TYP-65] a command-line argument can stop the program here
   5 `count.min(0)`: this number comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 7 `400 / count` warning[TYP-65] a command-line argument can stop the program here
   7 `count`: `count` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 11 `500 / other` warning[TYP-65] a command-line argument can stop the program here
   11 `other`: `other` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 15 `600 / divisor` warning[TYP-65] a command-line argument can stop the program here
   15 `divisor`: `divisor` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 16 `700 / count` warning[TYP-65] a command-line argument can stop the program here
   16 `count`: `count` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -349,18 +349,18 @@ fn main() -> Unit does Console, Env, Fail[String] {
 => 14 `100 / count` warning[TYP-65] a command-line argument can stop the program here
   14 `count`: `count` can be 0
   note: it comes from a command-line argument through the call of `share` in `main`
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 20 `100 / one` warning[TYP-65] a command-line argument can stop the program here
   20 `one`: `one` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 23 `200 / two` warning[TYP-65] a command-line argument can stop the program here
   23 `two`: `two` comes from a command-line argument and can be 0
   note: `try_div` gives `None` instead
 => 25 `300 / three` warning[TYP-65] a command-line argument can stop the program here
   25 `three`: `three` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -380,31 +380,31 @@ fn main() -> Unit does Console, Env {
 }
 => 7 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   7 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 8 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   8 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 9 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   9 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 10 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   10 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 11 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   11 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 13 `three[position]` warning[TYP-65] a command-line argument can stop the program here
   13 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 14 `three[position]` warning[TYP-65] a command-line argument can stop the program here
   14 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 
 import std/system/env (Env)
@@ -420,20 +420,20 @@ fn main() -> Unit does Console, Env {
   print_line("${100 / i32.parse(text).unwrap_or(1)}")
 }
 => 5 `number.to_u8()` warning[TYP-65] a command-line argument can stop the program here
-  5 `number`: `number` comes from a command-line argument and can be a number that the other type does not have
-  note: no comparison on the way here excludes that
+  5 `number`: `number` comes from a command-line argument and can be too large or too small for the other type
+  note: it is compared before this, but that does not rule this case out
   note: `try_to_u8` gives `None` instead
 => 6 `1.shift_left(number.to_usize())` warning[TYP-65] a command-line argument can stop the program here
   6 `number.to_usize()`: this number comes from a command-line argument and can be as large as the number of bits of the type
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_shift_left` gives `None` instead
 => 8 `"ab".repeat(times)` warning[TYP-65] a command-line argument can stop the program here
-  8 `times`: `times` comes from a command-line argument and can be so large that the text is too long
-  note: no comparison on the way here excludes that
-  note: compare it with a limit first
+  8 `times`: `times` comes from a command-line argument and can be so large that the text would be too long for the memory
+  note: it is compared before this, but that does not rule this case out
+  note: check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`
 => 11 `100 / i32.parse(text).unwrap_or(1)` warning[TYP-65] a command-line argument can stop the program here
   11 `i32.parse(text).unwrap_or(1)`: this number comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/observe/log
@@ -449,11 +449,11 @@ fn main() {
 }
 => 8 `item / count` warning[TYP-65] a command-line argument can stop the program here
   8 `count`: `count` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 9 `100 / count` warning[TYP-65] a command-line argument can stop the program here
   9 `count`: `count` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -468,5 +468,5 @@ fn main() {
   note: `get` gives `None` instead
 => 6 `arguments[arguments.len() - 3]` warning[TYP-65] a command-line argument can stop the program here
   6 `arguments.len() - 3`: this number comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead

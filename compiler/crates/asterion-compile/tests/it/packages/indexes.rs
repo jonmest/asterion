@@ -58,7 +58,7 @@ pub type Lost = { day: i32 }
 pub fn go() -> i32 { 1 }
 ";
     let compilation = compile(text);
-    let note = "a type or effect";
+    let note = "which does not export";
     let found = compilation.diagnostics.iter().map(|found| {
         let report = found.report();
         assert!(report.notes().iter().any(|text| text.contains(note)));
@@ -190,9 +190,11 @@ fn main() -> Unit { let _ = first() + third(); second() }
         problems(&text),
         [
             "shop/main.ast:2 error[MOD-08] the module `data/yaml` has nothing called `inside`",
-            "shop/main.ast:4 error[EXP-39] `inside` can only be used inside of the package of `Document`",
+            "shop/main.ast:4 error[EXP-39] `inside` can be used only in the package that declares \
+             `Document`",
             "shop/main.ast:5 error[MOD-24] there is no function called `to_yaml` here",
-            "shop/main.ast:6 error[EXP-39] `parse_all` can only be used inside of the package of `Document`",
+            "shop/main.ast:6 error[EXP-39] `parse_all` can be used only in the package that \
+             declares `Document`",
         ]
     );
     let compilation = compile(&text);
