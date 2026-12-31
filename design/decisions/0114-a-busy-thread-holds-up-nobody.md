@@ -30,7 +30,7 @@ A thread that waits in a call of the system, such as for a slow disk, counts as 
 
 **All work of the runtime library that waits goes into the same lines,** and not only tasks: connections, the clients of databases, gRPC. `begin` and `begin_for` start it. If Tokio started it, a task that wakes a connection would put it into the place from which no other thread can take it, and it would wait until that task has calculated. That was so before: a part of an answer that was sent before a long calculation arrived after it. The type that the rest of the runtime library gets of Tokio has no `spawn`, and a pattern of `just quick` refuses the other ways. So new code cannot go past the lines by mistake.
 
-**Tokio stays below.** It waits for connections and timers, and runs the rounds in which a thread works through its line. A round ends after 32 turns, so that connections and timers get theirs.
+**Tokio stays below.** It waits for connections and timers, and runs the rounds in which a thread works through its line. A round ends after 32 turns, if it lasted for a tenth of a millisecond by then, so that connections and timers get theirs. It ended after 32 turns in any case at first. Many turns take less than a microsecond, and after each round Tokio looks for other work and wakes a thread for that.
 
 **The turn of a handler is free when a clause gives it back,** and one task that waits for it is woken to ask again. Before, the turn went to that task directly. As soon as one task waited, each clause ended with a change of tasks, which takes many times as long as most clauses: with 100 tasks that share a handler on 16 threads, an operation took 1.2 microseconds, and takes 0.1 now. A task that finds the turn taken looks again for about a microsecond before it waits, because a clause never waits while it has the turn. A task that has waited for a millisecond gets the turn directly, at most one in each millisecond. A task that was woken and found the turn taken goes to the front of the line again. **So the one that waits longest gets the turn at most a millisecond after it came to the front, once the clause that runs then gives it back, and one with ten others before it after about eleven.** To that comes the time until a thread runs it, as for every task. No rule promises an order here. A `Lock` promises one, so its places still go directly to the task that came first.
 
@@ -51,6 +51,18 @@ A thread that waits in a call of the system, such as for a slow disk, counts as 
 With one connection, a request is now three calls of the system in all: one read, one write, and one wait.
 
 **How this was counted.** `strace` stopped the program only at the calls that wake or wait (`--seccomp-bpf`). An earlier count, 2.9 for each request with 64 connections, came from `strace` stopping it at every call. That makes each call take many times as long, so threads run out of work and sleep that would not have slept, and then have to be woken. A count with many connections is only worth something if counting does not slow the program down.
+
+## A budget for calls of the system
+A call of the system takes about as long as 280 calls of a function, and one that wakes a thread ten times that. They creep in unseen, because each one alone is fast. So a test counts them for the operations of every day (`counts/calls.rs` of the tests of `asterion-cli`), and never looks at a clock.
+
+| Operation | Before | Now | Allowed |
+|---|---|---|---|
+| A request on an open connection | 11.3 | 3.0 | 3.5 |
+| A value to another task and one back | 0 to 2.6 | 0 to 0.03 | 0.1 |
+| Starting a task and waiting for it | 0.04 to 3.0 | 0.01 to 0.03 | 0.1 |
+| A lock that nobody has | 0 | 0 | 0.05 |
+
+The numbers before differed from run to run for the two operations with tasks, from hardly any call to one or more at each step. So with the old runtime the test for requests fails each time, and the others only now and then. They are there so that waking does not become the rule again. What is allowed is more than what is needed, because on a busy machine the watcher takes a thread for held up that only waits for its core. Only one operation runs at a time, so counting does not change what happens. `strace` counts, and without it the test passes and says so.
 
 ## What we did not choose
 **A smaller repair alone.** The first one gave a kept task to Tokio, so that it takes the place and what was there moves to the queue. That ended the worst case and stays true as a rule, but each task still woke a thread.
