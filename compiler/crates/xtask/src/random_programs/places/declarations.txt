@@ -1,0 +1,81 @@
+effect Ask { fn next(n: usize) -> usize }
+
+type At = { x: usize }
+type Row = { items: Array[usize], count: usize, marks: Map[usize, usize] }
+type State = {
+  rows: Array[Row],
+  grid: Array[Array[usize]],
+  items: Array[usize],
+  row: Row,
+  groups: Map[usize, Array[usize]],
+  at: At,
+  count: usize,
+}
+
+/// A page keeps notes about arrays with at least 8 elements, and copies the others.
+fn some(first: usize) -> Array[usize] { (first..first + 7).to_array() }
+
+fn new_row(first: usize) -> Row {
+  Row { items: some(first), count: first, marks: Map.from_array([(1, first)]) }
+}
+
+fn new_state() -> State {
+  State {
+    rows: [new_row(1), new_row(2), new_row(3)],
+    grid: [some(1), some(3), [5, 6]],
+    items: some(7),
+    row: new_row(4),
+    groups: Map.from_array([(1, some(1))]),
+    at: At { x: 2 },
+    count: 0,
+  }
+}
+
+fn top(i: usize) -> usize { i % 3 }
+fn given(items: Array[usize]) -> usize { items.len() }
+fn same(items: Array[usize]) -> Array[usize] { items }
+fn grown(items: Array[usize], more: usize) -> Array[usize] { items.push(more) }
+/// The same elements with room for more behind them, as in an array that has grown.
+fn roomy[T](items: Array[T], more: T) -> Array[T] {
+  let mut all = items
+  for _ in 0..5 { all = all.push(more) }
+  all.take(items.len())
+}
+fn checked(n: usize) -> usize does Fail[String] {
+  if n % 3 == 2 { Fail.raise("no ${n}") }
+  n
+}
+
+fn read_items(v: Array[usize]) -> String { v.map(fn(n) "${n}").join(",") }
+fn read_grid(v: Array[Array[usize]]) -> String { v.map(read_items).join(";") }
+fn read_marks(v: Map[usize, usize]) -> String { v.map(fn((k, n)) "${k}:${n}").join(",") }
+fn read_groups(v: Map[usize, Array[usize]]) -> String {
+  v.map(fn((k, items)) "${k}:${read_items(items)}").join(";")
+}
+fn read_row(v: Row) -> String { "${v.count}(${read_items(v.items)})(${read_marks(v.marks)})" }
+fn read_rows(v: Array[Row]) -> String { v.map(read_row).join(" ") }
+fn read_state(v: State) -> String {
+  let many = "${read_rows(v.rows)} | ${read_grid(v.grid)} | ${read_groups(v.groups)}"
+  "${many} | ${read_items(v.items)} | ${read_row(v.row)} | ${v.at.x} ${v.count}"
+}
+
+fn work(first: State) -> Unit does Console {
+  let order: Array[usize] = [2, 0, 1]
+  let at = At { x: 1 }
+  let mut i: usize = 0
+  let mut items = first.items
+  let mut rows = first.rows
+  let mut grid = first.grid
+  let mut cube = [first.grid, first.grid, [[1, 2], some(3), some(5)]]
+  let mut groups = first.groups
+  let mut state = first
+  let mut old = first
+  let mut before = first.rows
+  let mut kept: Array[Array[usize]] = []
+BLOCKS}
+
+fn main() -> Unit does Console {
+  let first = new_state()
+  work(first)
+  print_line("first ${read_state(first)}")
+}

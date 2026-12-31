@@ -289,6 +289,7 @@ Every technical word we use, sorted by where you meet it.
 | **Static object** | A value that a native program has once, before it runs, such as a text or a function used as a value. It is stored in the program image |
 | **Kind of machine** | The processor and the operating system that a program is built for, such as arm64 Linux |
 | **Processor core** | One part of a processor that runs code. A server has several, and several threads run at the same time |
+| **x86-64-v3** | A level of processors for PCs and servers: what those of Intel have since 2013 and those of AMD since 2015, except for some cheap ones. Native programs for x86-64 need it |
 | **Processor time** | The time that the processor spends running a program, not the time it waits. `/usr/bin/time` reports it as the time of the program and of the system |
 | **Thread** | A line of work that the operating system runs. Threads of one program share its memory |
 | **Stack** | The memory where a running function keeps its variables. Each call adds to it, and a stack that is full ends the program |

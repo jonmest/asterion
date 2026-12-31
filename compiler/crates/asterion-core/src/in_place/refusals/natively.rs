@@ -3,7 +3,8 @@
 //! A native program counts who has an array. If only one variable has it, that one gives it away before the change,
 //! also to another function, and then the change is in place (decision 0108). For these, it is too late or too early:
 //!
-//! - an element of an array, such as `grid[0]` in `grid[0] = grid[0].push(item)`: `grid` has it too,
+//! - an array in an array that the pass does not change in place, such as `cube[0][0]` in
+//!   `cube[0][0] = cube[0][0].push(item)`: `cube[0]` has it too,
 //! - an array that somebody else got before, who may still have it,
 //! - a variable that a closure or a clause shares: its place keeps the array while the new one is made.
 //!

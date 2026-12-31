@@ -1,0 +1,261 @@
+// Steps on a field and on an element change what is there in place. In these programs, somebody else still has the old
+// value, or the position is another one the second time, and each has to find what it would find after a copy.
+
+effect Ask {
+  fn next(n: usize) -> usize
+}
+
+type State = { items: Array[usize], count: usize, name: String }
+
+type Outer = { state: State, other: usize }
+
+/// A page keeps notes about arrays with at least 8 elements, and copies the others.
+fn long(first: usize, second: usize) -> Array[usize] { [first, second, 0, 0, 0, 0, 0, 0] }
+
+fn row(first: usize) -> State {
+  State { items: long(first, 0), count: 0, name: "r" }
+}
+
+fn show(state: State) -> String {
+  "${state.name}${state.count}:${state.items.map(fn(n) "${n}").join(",")}"
+}
+
+fn all(rows: Array[State]) -> String {
+  rows.map(show).join(" ")
+}
+
+/// The position is another one after the argument.
+fn moved_by_argument() -> String {
+  let mut rows = [row(1), row(2), row(3)]
+  let mut i = 0
+  for n in 10..14 {
+    rows[i % 3].items = rows[i % 3].items.push({
+      i = i + 1
+      n
+    })
+  }
+  "${i} ${all(rows)}"
+}
+
+/// The position is another one for the second field.
+fn moved_between_fields() -> String {
+  let mut rows = [row(1), row(2), row(3)]
+  let mut i = 0
+  for n in 10..13 {
+    rows[i % 3] = {
+      ..rows[i % 3],
+      count: {
+        i = i + 1
+        n
+      },
+      items: rows[i % 3].items.push(n),
+    }
+  }
+  "${i} ${all(rows)}"
+}
+
+/// A closure changes the variable of the position.
+fn moved_by_closure() -> String {
+  let mut rows = [row(1), row(2)]
+  let mut i = 0
+  let next = fn() {
+    i = i + 1
+    i
+  }
+  for _ in 0..3 { rows[i % 2].items = rows[i % 2].items.push(next()) }
+  "${i} ${all(rows)}"
+}
+
+/// A clause changes the variable of the position.
+fn moved_by_clause() -> String {
+  let mut rows = [row(1), row(2)]
+  let mut i = 0
+  handle {
+    for n in 0..3 { rows[i % 2].items = rows[i % 2].items.push(Ask.next(n)) }
+  } {
+    Ask.next(n) => {
+      i = i + 1
+      resume(n + 10)
+    }
+  }
+  "${i} ${all(rows)}"
+}
+
+/// The position depends on the array that changes.
+fn last_of_all() -> String {
+  let mut rows = [row(1)]
+  for n in 0..3 {
+    rows[rows.len() - 1].items = rows[rows.len() - 1].items.push(n)
+    rows = rows.push(row(n))
+  }
+  all(rows)
+}
+
+/// The argument reads the array that changes.
+fn read_by_argument() -> String {
+  let mut rows = [row(1), row(2)]
+  let mut state = row(3)
+  for n in 0..3 {
+    rows[n % 2].items = rows[n % 2].items.push(rows[n % 2].items.len() + rows[0].items.len())
+    state.items = state.items.push(state.items.len() + state.count)
+    state = { ..state, items: state.items.push(9), count: state.items.len() }
+  }
+  "${all(rows)} ${show(state)}"
+}
+
+/// Somebody else has the old values.
+fn kept_by_others() -> String {
+  let first = row(1)
+  let mut rows = [first, first]
+  let before = rows
+  let one = rows[1]
+  let items = rows[1].items
+  let look = fn() all(rows)
+  let mut outer = Outer { state: first, other: 0 }
+  let old = outer
+  for n in 2..4 {
+    rows[n % 2].items = rows[n % 2].items.push(n)
+    outer.state.items = outer.state.items.push(n)
+  }
+  let now = "${all(rows)} / ${all(before)} / ${show(one)} / ${items.len()} / ${look()}"
+  "${now} / ${show(outer.state)} / ${show(old.state)} / ${show(first)}"
+}
+
+/// A record in every round is kept.
+fn every_round() -> String {
+  let mut state = row(0)
+  let mut kept: Array[State] = []
+  for n in 1..4 {
+    state.items = state.items.push(n)
+    kept = kept.push(state)
+    state.items[0] = n * 10
+  }
+  "${all(kept)} / ${show(state)}"
+}
+
+fn checked(n: usize) -> usize does Fail[String] {
+  if n == 2 { Fail.raise("two") }
+  n
+}
+
+/// The step fails in the middle, and the variable is as it was.
+fn failing() -> String {
+  let mut rows = [row(1), row(2)]
+  let mut state = row(3)
+  let mut problems = 0
+  for n in 1..4 {
+    let done = attempt {
+      state = { ..state, items: state.items.push(n), count: checked(n)? }
+      rows[n % 2] = { ..rows[n % 2], items: rows[n % 2].items.push(n), count: checked(n + 1)? }
+    }
+    if done.is_err() { problems += 1 }
+  }
+  "${problems} ${all(rows)} ${show(state)}"
+}
+
+/// The step stops in the middle and never goes on.
+fn stopped() -> String {
+  let mut state = row(1)
+  let mut rows = [row(2)]
+  for n in 0..3 {
+    handle {
+      state = { ..state, items: state.items.push(n), count: Ask.next(n) }
+      rows[n - n] = { ..rows[n - n], items: rows[n - n].items.push(n), count: Ask.next(n + 1) }
+    } {
+      Ask.next(asked) => if asked < 2 { resume(asked) }
+    }
+  }
+  "${show(state)} ${all(rows)}"
+}
+
+fn grid_of(rows: Array[Array[usize]]) -> String {
+  rows.map(fn(row) row.map(fn(n) "${n}").join(",")).join(" ")
+}
+
+fn same(row: Array[usize]) -> Array[usize] { row }
+
+/// Two places have the same row, and others have the rows and the grid.
+fn rows_of_others() -> String {
+  let row = long(1, 2)
+  let mut grid = [row, row]
+  let before = grid
+  grid[0] = grid[0].push(3)
+  let first = grid[0]
+  let look = fn() grid_of(grid)
+  for n in 0..3 {
+    grid[n % 2] = grid[n % 2].push(n)
+    grid[1][n % 2] = n + 5
+    grid[1] = grid[0]
+  }
+  let taken = grid.map(same)
+  let found = grid.get(1).unwrap_or([])
+  grid[1][0] = 77
+  let kept = "${grid_of(before)} / ${grid_of([first])} / ${look()} / ${grid_of(taken)} / ${grid_of([found])}"
+  "${kept} / ${grid_of(grid)} / ${grid_of([row])}"
+}
+
+/// The new value reads the grid, or gives the row to somebody.
+fn rows_read_between() -> String {
+  let mut grid: Array[Array[usize]] = [long(1, 2), long(3, 4)]
+  let mut kept: Array[Array[usize]] = []
+  let mut i = 0
+  for n in 0..4 {
+    grid[n % 2] = grid[n % 2].push(grid[n % 2].len() + grid[0][0])
+    grid[i % 2][1] = {
+      kept = kept.push(grid[i % 2])
+      i = i + 1
+      grid[i % 2][0] + n
+    }
+    grid[i % 2] = grid[i % 2].push(same(grid[i % 2]).len())
+    kept = kept.push(same(grid[0]))
+  }
+  "${grid_of(grid)} / ${grid_of(kept)}"
+}
+
+/// A new value that fails leaves the row as it was.
+fn failing_row() -> String {
+  let mut grid: Array[Array[usize]] = [long(1, 2), long(3, 4)]
+  let mut problems = 0
+  for n in 0..4 {
+    let done = attempt {
+      grid[n % 2][0] = checked(n)?
+      grid[1] = grid[1].push(checked(n + 1)?)
+    }
+    if done.is_err() { problems += 1 }
+  }
+  "${problems} ${grid_of(grid)}"
+}
+
+/// A closure and a clause change the grid in the middle of a step.
+fn changed_between() -> String {
+  let mut grid: Array[Array[usize]] = [long(1, 0), long(2, 0)]
+  let clear = fn() {
+    grid[0] = long(9, 9)
+    grid[0].len()
+  }
+  for n in 0..2 { grid[0] = grid[0].push(clear() + n) }
+  handle { grid[1] = grid[1].push(Ask.next(4)) } {
+    Ask.next(n) => {
+      grid[1] = grid[1].push(n)
+      resume(n + 1)
+    }
+  }
+  grid_of(grid)
+}
+
+fn main() {
+  print_line("argument ${moved_by_argument()}")
+  print_line("fields ${moved_between_fields()}")
+  print_line("closure ${moved_by_closure()}")
+  print_line("clause ${moved_by_clause()}")
+  print_line("last ${last_of_all()}")
+  print_line("read ${read_by_argument()}")
+  print_line("others ${kept_by_others()}")
+  print_line("rounds ${every_round()}")
+  print_line("failing ${failing()}")
+  print_line("stopped ${stopped()}")
+  print_line("rows ${rows_of_others()}")
+  print_line("between ${rows_read_between()}")
+  print_line("failing row ${failing_row()}")
+  print_line("changed ${changed_between()}")
+}
