@@ -220,7 +220,7 @@ test "waiting task is cancelled at once without waiting for its sleep" {
   assert(events == ["cancelled-at-10", "clock-20"])
 }
 
-// panics: a handler stopped the code of a `defer`
+// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
 // |   effects/EFF_36_cancelling.ast:227 in a function in test "a handler stopping a defer of a cancelled task panics"
 // |   effects/EFF_36_cancelling.ast:227 in test "a handler stopping a defer of a cancelled task panics"
 test "a handler stopping a defer of a cancelled task panics" {
@@ -236,7 +236,7 @@ test "a handler stopping a defer of a cancelled task panics" {
   ()
 }
 
-// panics: a handler stopped the code of a `defer`
+// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
 // |   effects/EFF_36_cancelling.ast:244 in a function in test "a handler stopping a defer during sibling failure panics even inside attempt"
 // |   effects/EFF_36_cancelling.ast:243 in test "a handler stopping a defer during sibling failure panics even inside attempt"
 test "a handler stopping a defer during sibling failure panics even inside attempt" {

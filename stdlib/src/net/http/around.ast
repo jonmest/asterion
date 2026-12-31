@@ -56,7 +56,7 @@ pub fn cors[E](
 ) -> Response does E {
   let is_every = origins.contains("*")
   if cookies && is_every {
-    panic("a server that takes cookies has to name the sites that may ask it, instead of `*`")
+    panic("`origins` cannot be `*` together with `cookies: true`: list the sites that may send requests")
   }
 
   let origin = request.header("origin").unwrap_or("")
@@ -214,7 +214,7 @@ pub fn rate_limit[E](
 ) -> Response does Async, Clock, Fail[Refusal], E {
   if let Err(TooMany { wait }) = rate.take(key) {
     let seconds = (wait.to_millis() + 999) / 1000
-    let refusal = http.refusal(429, "too many requests: the next one is free in ${seconds} s")
+    let refusal = http.refusal(429, "too many requests: try again in ${seconds} s")
     Fail.raise(refusal.with_header("retry-after", "${seconds}"))
   }
   body()?

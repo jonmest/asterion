@@ -2,8 +2,8 @@
 
 use asterion_abi::Order;
 use asterion_core::{
-    BuiltIn, Choice, Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed,
-    Place, RunOperation, Trait, Ty, TypeDeclaration,
+    BuiltIn, Choice, Declarations, Definition, EffectDeclaration, Expr, FunctionType,
+    Implementation, Listed, Place, RunOperation, Trait, Ty, TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
@@ -14,12 +14,15 @@ use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
 use asterion_mir::ends::Panics;
-use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticId};
+use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticField, StaticId};
+use asterion_spec::library::HELD;
 
 /// The whole program while it is lowered.
 pub(crate) struct Context<'core> {
     /// The program in Core.
     pub(crate) core: &'core CoreProgram,
+    /// The files of the standard library.
+    standard: &'core UnorderedSet<FileId>,
     /// The MIR function of each Core function.
     functions: UnorderedMap<ItemId, FunctionId>,
     /// The Core functions, by their IDs.
@@ -55,6 +58,8 @@ pub(crate) struct Context<'core> {
     pub(crate) member_adapters: UnorderedMap<Adapter, FunctionId>,
     /// The function for each function as a value, by the number of values that it captures.
     pub(crate) adapters: UnorderedMap<Adapter, FunctionId>,
+    /// The orders of types that were looked for, and `None` for those that only code of the program compares.
+    pub(crate) known_orders: UnorderedMap<Ty, Option<StaticField>>,
     /// How the functions compare that are `compare` of `Ord` for a number or a text.
     pub(crate) orders: UnorderedMap<FunctionId, Order>,
     /// The functions of the program. Those of Core come first, in their order.
@@ -79,9 +84,13 @@ pub(crate) struct Context<'core> {
 
 impl<'core> Context<'core> {
     /// The context of a program, with an empty place for each of its functions.
-    pub(crate) fn new(core: &'core CoreProgram, standard: &UnorderedSet<FileId>) -> Lowered<Self> {
+    pub(crate) fn new(
+        core: &'core CoreProgram,
+        standard: &'core UnorderedSet<FileId>,
+    ) -> Lowered<Self> {
         let mut context = Context {
             core,
+            standard,
             functions: UnorderedMap::default(),
             code: UnorderedMap::default(),
             signatures: UnorderedMap::default(),
@@ -99,6 +108,7 @@ impl<'core> Context<'core> {
             members: UnorderedMap::default(),
             member_adapters: UnorderedMap::default(),
             adapters: UnorderedMap::default(),
+            known_orders: UnorderedMap::default(),
             orders: UnorderedMap::default(),
             output: Vec::new(),
             statics: Vec::new(),
@@ -185,6 +195,24 @@ impl<'core> Context<'core> {
     pub(crate) fn declaration(&self, id: ItemId) -> Lowered<&'core TypeDeclaration> {
         let found = self.types.get(&id).copied();
         found.ok_or(Problem::Broken("a type has no declaration"))
+    }
+
+    /// Whether something in the values of a type can be closed as soon as nobody has it any more.
+    pub(crate) fn closes(&self, ty: &Ty) -> bool {
+        self.asked(|declarations| declarations.closing(ty).is_some())
+    }
+
+    /// The same for the values of a declared type.
+    pub(crate) fn closes_in(&self, id: ItemId) -> bool {
+        self.asked(|declarations| declarations.closing_in(id).is_some())
+    }
+
+    fn asked(&self, ask: impl FnOnce(&Declarations<'_>) -> bool) -> bool {
+        ask(&Declarations {
+            types: &self.types,
+            is_library: &|file| self.standard.contains(&file),
+            held: HELD,
+        })
     }
 
     /// The declaration of an effect.

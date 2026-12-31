@@ -1,11 +1,14 @@
 //! `ColumnValue` of `std/database/driver`, as a Rust value and as an object of the program, and the
 //! answers and the rows that hold such values.
 
+use std::borrow::Cow;
+use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
-use asterion_runtime_values::{arrays, bytes, text, values};
+use asterion_runtime_values::text::{self, HeldText};
+use asterion_runtime_values::{arrays, bytes, values};
 
 /// The most memory that the answer to one statement can take.
 pub const MOST_BYTES: usize = 256 * 1024 * 1024;
@@ -22,15 +25,15 @@ pub enum Value {
     /// A floating-point number.
     Float(f64),
     /// The digits of an exact number.
-    Exact(String),
+    Exact(HeldText),
     /// Text.
-    Text(String),
+    Text(HeldText),
     /// The microseconds since 1970 of a `Time`.
     Moment(i64),
     /// The text of a UUID.
     Id(String),
     /// The text of JSON.
-    Document(String),
+    Document(HeldText),
     /// Bytes.
     Bytes(Vec<u8>),
     /// An array.
@@ -57,10 +60,10 @@ pub enum Value {
 /// The name of a column and the name of its type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Column {
-    /// The name of the column.
-    pub name: String,
+    /// The name of the column, which each part of an answer has.
+    pub name: Arc<str>,
     /// The name of its type in the database.
-    pub kind: String,
+    pub kind: Cow<'static, str>,
 }
 
 /// The answer to a statement.
@@ -118,8 +121,8 @@ impl Value {
             1 => Value::Flag(field != 0),
             2 => Value::Whole(field.cast_signed()),
             3 => Value::Float(f64::from_bits(field)),
-            4 => Value::Exact(text::string(field)),
-            5 => Value::Text(text::string(field)),
+            4 => Value::Exact(text::as_str(field).into()),
+            5 => Value::Text(text::as_str(field).into()),
             6 => Value::Bytes(bytes::to_vec(field)),
             8 => Value::Moment(field.cast_signed()),
             9 => Value::Day(field.cast_signed()),
@@ -129,7 +132,7 @@ impl Value {
                 micros: objects::field(field, 1).cast_signed(),
             },
             12 => Value::Id(id_text(field)),
-            13 => Value::Document(text::string(field)),
+            13 => Value::Document(text::as_str(field).into()),
             14 => Value::Length(field.cast_signed()),
             16 => Value::Large(field),
             _ => Value::Items(
@@ -141,19 +144,19 @@ impl Value {
         }
     }
 
-    /// A new object of the program with the value.
+    /// The value as an object of the program, which takes over its texts.
     #[must_use]
-    pub fn object(&self) -> u64 {
+    pub fn object(self) -> u64 {
         match self {
             Value::Null => values::fields(0, &[], 0),
-            Value::Flag(value) => values::fields(1, &[u64::from(*value)], 0),
+            Value::Flag(value) => values::fields(1, &[u64::from(value)], 0),
             Value::Whole(value) => values::fields(2, &[value.cast_unsigned()], 0),
             Value::Float(value) => values::fields(3, &[value.to_bits()], 0),
-            Value::Exact(digits) => values::fields(4, &[text::new(digits)], 1),
-            Value::Text(value) => values::fields(5, &[text::new(value)], 1),
-            Value::Bytes(value) => values::fields(6, &[bytes::array(value)], 1),
+            Value::Exact(digits) => values::fields(4, &[digits.given()], 1),
+            Value::Text(value) => values::fields(5, &[value.given()], 1),
+            Value::Bytes(value) => values::fields(6, &[bytes::array(&value)], 1),
             Value::Items(items) => {
-                let made: Vec<u64> = items.iter().map(Value::object).collect();
+                let made: Vec<u64> = items.into_iter().map(Value::object).collect();
                 values::fields(7, &[values::object_array(&made)], 1)
             }
             Value::Moment(micros) => values::fields(8, &[micros.cast_unsigned()], 0),
@@ -163,11 +166,11 @@ impl Value {
                 let fields = [day.cast_unsigned(), micros.cast_unsigned()];
                 values::fields(11, &[values::fields(0, &fields, 0)], 1)
             }
-            Value::Id(value) => values::fields(12, &[id_object(value)], 1),
-            Value::Document(value) => values::fields(13, &[text::new(value)], 1),
+            Value::Id(value) => values::fields(12, &[id_object(&value)], 1),
+            Value::Document(value) => values::fields(13, &[value.given()], 1),
             Value::Length(micros) => values::fields(14, &[micros.cast_unsigned()], 0),
             Value::Unread => values::fields(15, &[], 0),
-            Value::Large(number) => values::fields(16, &[*number], 0),
+            Value::Large(number) => values::fields(16, &[number], 0),
         }
     }
 
@@ -176,9 +179,8 @@ impl Value {
     pub fn size(&self) -> usize {
         const EACH: usize = 32;
         EACH + match self {
-            Value::Exact(text) | Value::Text(text) | Value::Id(text) | Value::Document(text) => {
-                text.len()
-            }
+            Value::Exact(text) | Value::Text(text) | Value::Document(text) => text.len(),
+            Value::Id(digits) => digits.len(),
             Value::Bytes(bytes) => bytes.len(),
             Value::Items(items) => items.iter().map(Value::size).sum(),
             Value::Null
@@ -197,9 +199,9 @@ impl Value {
 }
 
 impl Answer {
-    /// A new object with the `Rows` of the program.
+    /// The `Rows` of the program, which take over the texts of the values.
     #[must_use]
-    pub fn object(&self) -> u64 {
+    pub fn object(self) -> u64 {
         let columns: Vec<u64> = self
             .columns
             .iter()
@@ -210,9 +212,9 @@ impl Answer {
             .collect();
         let rows: Vec<u64> = self
             .rows
-            .iter()
+            .into_iter()
             .map(|row| {
-                let made: Vec<u64> = row.iter().map(Value::object).collect();
+                let made: Vec<u64> = row.into_iter().map(Value::object).collect();
                 values::object_array(&made)
             })
             .collect();
@@ -274,7 +276,7 @@ mod tests {
             },
         ];
         let value = Value::Items(all);
-        let object = value.object();
+        let object = value.clone().object();
         assert_eq!(Value::from_object(object), value);
         objects::release(object);
     }

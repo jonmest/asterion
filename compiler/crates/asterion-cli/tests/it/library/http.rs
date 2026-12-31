@@ -89,7 +89,7 @@ fn a_pretended_provider_can_stand_around_a_real_server() {
     let printed = String::from_utf8_lossy(&output.stdout);
     assert_eq!(printed, "123\n", "{problem}");
     assert!(
-        problem.contains("`http.without_server` is around a server"),
+        problem.contains("`http.without_server` cannot be around a server"),
         "{problem}"
     );
 }
@@ -267,7 +267,8 @@ fn a_setting_that_is_nothing_does_not_mean_without() {
         .unwrap();
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{said}");
-    let reason = "`clients` asks for certificates, and without `tls` nobody can show one";
+    let reason = "`clients` asks for certificates, which works only with `tls`: add `tls`, or \
+                  leave out `clients`";
     let expected = format!(
         "Some(TimedOut)\nSome(TimedOut)\nSome(Other(\"{reason}\"))\nSome((InvalidArgument, \"{reason}\"))\n"
     );

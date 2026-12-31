@@ -1,6 +1,6 @@
 //! The objects that one holds, and those that are left to visit while a value is shared.
 
-use asterion_abi::{COUNT, HANDLERS, Kind, LENGTH, MASK, MASKED, SHAPE, STATIC, Shape};
+use asterion_abi::{COUNT, HANDLERS, Kind, MASK, MASKED, SHAPE, STATIC, Shape};
 
 use crate::{checks, memory, objects};
 
@@ -91,7 +91,7 @@ pub(crate) fn holds_nothing(object: u64) -> bool {
 }
 
 /// Gives `visit` each object that `object` holds, whose second word is `shape`: from its first field or
-/// element to its last.
+/// element to its last. Whoever frees an array asks `parts::part_is_gone` before this.
 #[inline]
 pub(crate) fn visit_objects(object: u64, shape: u64, mut visit: impl FnMut(u64)) {
     match Kind::from_code(shape & 0xff) {
@@ -108,16 +108,9 @@ pub(crate) fn visit_objects(object: u64, shape: u64, mut visit: impl FnMut(u64))
                 }
             }
         }
-        Some(Kind::Objects) => {
-            let first = objects::elements(object);
-            for position in 0..memory::read(object, LENGTH) {
-                visit(memory::read(
-                    first.wrapping_add(position.wrapping_mul(8)),
-                    0,
-                ));
-            }
-        }
-        Some(Kind::Text | Kind::Numbers | Kind::Native) | None => {}
+        // Also an array of numbers can hold an object: a part of another one holds that one.
+        Some(Kind::Objects | Kind::Numbers) => objects::each_held(object, visit),
+        Some(Kind::Text | Kind::Native) | None => {}
     }
 }
 

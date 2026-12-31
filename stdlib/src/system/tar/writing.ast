@@ -62,7 +62,10 @@ fn whole[W, E](
 
 fn refuse_after(written: Written) -> Unit does Fail[TarError] {
   if let Some(name) = written.broken {
-    Fail.raise(TarError.Damaged { name, reason: "it was not written whole, so nothing can follow" })
+    Fail.raise(TarError.Damaged {
+      name,
+      reason: "it was not written completely, so nothing can be added after it",
+    })
   }
 }
 
@@ -174,7 +177,8 @@ pub fn add_folder[E](
         add_empty(archive, name, TarKind.Link(to), 0o777, changed)?
       }
 
-      Pipe | Socket | Device => Fail.raise(TarError.Unsupported { name, reason: "it is no file" })
+      Pipe | Socket | Device =>
+        Fail.raise(TarError.Unsupported { name, reason: "it is not a file" })
     }
   }
 }
@@ -195,7 +199,7 @@ fn add_empty[E](
 fn other_size(name: String, size: u64) -> TarError {
   TarError.Damaged {
     name,
-    reason: "it did not have ${size} bytes, which stands before it",
+    reason: "it did not have ${size} bytes, as was said before it was written",
   }
 }
 
@@ -221,7 +225,10 @@ fn check_name(name: String, kind: TarKind) -> Unit does Fail[TarError] {
 
   // Whoever reads it takes such a name for that of a folder.
   if kind == PlainFile && name.ends_with("/") {
-    Fail.raise(TarError.Unsupported { name, reason: "a folder has no bytes" })
+    Fail.raise(TarError.Unsupported {
+      name,
+      reason: "a name that ends with `/` is for a folder, which cannot have content",
+    })
   }
 }
 

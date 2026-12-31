@@ -91,7 +91,7 @@ impl<'work> Copy<'work> {
     /// The same, as the server says it now.
     async fn asked(&self, connection: &mut Connection) -> Result<Arc<Known>, Trouble> {
         sql::check_names(&self.insert).map_err(Trouble::Unsent)?;
-        let table = Value::Text(quoted(&self.added.table));
+        let table = Value::Text(quoted(&self.added.table).into());
         let mut is_slow = Ask {
             text: IS_SLOW,
             values: &[table],

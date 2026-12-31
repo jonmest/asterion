@@ -14,12 +14,14 @@ use crate::loops::join::{self, Chains};
 use crate::loops::room;
 use crate::loops::wanted::Wanted;
 use crate::order::{self, Group, Order};
+use crate::passes::first::{early, emptied, taken};
 use crate::passes::made::once;
-use crate::passes::{early, emptied, run};
+use crate::passes::run;
 use crate::reached;
 use crate::sites::{Added, Sites};
 use crate::unread::{self, Forgotten};
 use crate::whole::opened;
+use crate::whole::results;
 use crate::whole::turns;
 
 /// How often the code of others comes to a function: what a closure or a handler is can be known only after the
@@ -44,22 +46,42 @@ pub fn simplify_but(mut program: Program, forgotten: Option<Forgotten>, cores: C
     };
     turns::leave_out(&mut program, blank);
     round(&mut program, blank, cores);
+    let given = results::give_parts(&mut program, blank, cores);
     // First the fields, so that nobody passes one that is not read.
     let mut changed = opened::open(&mut program, cores);
+    for (changed, given) in changed.iter_mut().zip(&given) {
+        *changed |= given;
+    }
     unread::leave_out(&mut program, &mut changed, forgotten, cores);
     let statics = &program.statics;
-    let changed = program.functions.iter_mut().zip(changed);
-    let mut changed: Vec<&mut Function> = changed
-        .filter(|(_, has_changed)| *has_changed)
-        .map(|(function, _)| function)
+    let changed = program.functions.iter_mut().zip(changed).zip(given);
+    let changed = changed.filter(|((_, has_changed), _)| *has_changed);
+    let mut changed: Vec<Changed<'_>> = changed
+        .map(|((function, _), opens_results)| Changed {
+            function,
+            opens_results,
+        })
         .collect();
     // No code of others comes to them any more: what they call is as it was, only with less to do.
-    cores.each(&mut changed, |function| {
-        run::until_nothing_changes(function, statics, blank);
-        finish(function);
+    cores.each(&mut changed, |changed| {
+        let function = &mut *changed.function;
+        if changed.opens_results {
+            run::until_nothing_changes(function, statics, blank);
+        } else {
+            // Only something was left out. A second look finds nothing.
+            run::once(function, statics, blank);
+        }
+        finish(function, statics);
     });
     reached::only_reached(&mut program);
     program
+}
+
+/// A function that gets simpler once more.
+struct Changed<'program> {
+    function: &'program mut Function,
+    /// Whether it gives or gets the parts of objects (`results`). Then there is more to do.
+    opens_results: bool,
 }
 
 /// Makes each function simpler, after those that it calls.
@@ -189,7 +211,7 @@ impl Whole<'_> {
                 break;
             }
         }
-        finish(function);
+        finish(function, self.statics);
     }
 }
 
@@ -207,7 +229,7 @@ impl Whole<'_> {
             has_changed = true;
         }
         if has_changed {
-            finish(function);
+            finish(function, self.statics);
         }
     }
 
@@ -256,7 +278,8 @@ impl Whole<'_> {
 
 /// Puts what a function reads where its values can change in place, and takes out the locals that it does not need. What
 /// comes before knows more objects as locals each time, so this is right only after it.
-fn finish(function: &mut Function) {
+fn finish(function: &mut Function, statics: &[Static]) {
+    taken::take_first(function, statics);
     emptied::read_before(function);
     early::read_first(function);
     once::before_loops(function);

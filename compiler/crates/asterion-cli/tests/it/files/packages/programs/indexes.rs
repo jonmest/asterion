@@ -84,7 +84,8 @@ fn a_file_that_becomes_a_folder_changes_nothing_for_others() {
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "other packages see no change: the third number of the version is enough\n"
+        "nothing changed for other packages, so it is enough to raise the third number of the \
+         version\n"
     );
 }
 

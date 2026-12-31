@@ -62,6 +62,7 @@ pub(crate) fn function(
         convention: Convention::Code,
         parameters: (0..parameters).map(LocalId).collect(),
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: locals.collect(),
         body: Block(body),
     }
@@ -97,7 +98,7 @@ pub(crate) fn check(program: &Program) {
     assert!(lines.is_empty(), "{}\n{program}", lines.join("\n"));
 }
 
-fn main_of(program: &Program) -> String {
+pub(crate) fn main_of(program: &Program) -> String {
     program.functions.first().unwrap().to_string()
 }
 

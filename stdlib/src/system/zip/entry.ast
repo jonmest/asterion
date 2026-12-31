@@ -51,7 +51,7 @@ impl Display for ZipError {
       Repeated(name) => "`${name}` is there twice"
       Missing(name) => "there is no `${name}` in the zip file"
       Unsupported { name, reason } => "`${name}` cannot be used: ${reason}"
-      Damaged { name, reason } => "`${name}` is broken: ${reason}"
+      Damaged { name, reason } => "`${name}` is damaged: ${reason}"
       TooLarge { most_bytes } => "there are more bytes than the limit of ${most_bytes} bytes"
     }
   }

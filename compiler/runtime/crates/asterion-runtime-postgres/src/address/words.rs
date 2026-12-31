@@ -25,8 +25,8 @@ pub(super) fn read(text: &str) -> Result<Vec<Parameter>, Problem> {
         // What is not known can be the second word of a password, so it is not shown.
         let has_password = found.iter().any(|one| one.name == "password");
         if rest.next_if_eq(&'=').is_none() || (has_password && !parameters::is_known(&name)) {
-            let message = "the address has a word that is not known here; a value with a space \
-                           stands in quotes, as in `password='two words'`";
+            let message = "the address has a word that is not the name of a parameter; write a \
+                           value with a space in quotes, as in `password='two words'`";
             return Err(wrong(message));
         }
         while rest.next_if(|next| next.is_whitespace()).is_some() {}
@@ -47,7 +47,7 @@ fn value(rest: &mut Peekable<Chars<'_>>) -> Result<String, Problem> {
         }
     }
     if is_quoted {
-        return Err(wrong("a `'` in the address has no other one after it"));
+        return Err(wrong("a `'` in the address is not closed with another one"));
     }
     Ok(value)
 }

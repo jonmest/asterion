@@ -25,7 +25,7 @@ impl Display for NumberError {
   fn display(self) -> String {
     match self {
       NotANumber => "this is not a number"
-      OutOfRange => "this number is too small or too large"
+      OutOfRange => "this number is too large or too small for its type"
     }
   }
 }

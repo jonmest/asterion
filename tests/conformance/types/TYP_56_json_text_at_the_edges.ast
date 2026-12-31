@@ -77,7 +77,7 @@ test "numbers are written as they came" {
 }
 
 test "numbers that are not JSON are rejected" {
-  assert(problem("01") == "line 1, column 1: a number has no `0` in front")
+  assert(problem("01") == "line 1, column 1: a number cannot start with `0` and another digit")
   assert(problem("1.") == "line 1, column 3: expected a digit after the point")
   assert(problem(".5") == "line 1, column 1: this is not a value")
   assert(problem("+1") == "line 1, column 1: this is not a value")

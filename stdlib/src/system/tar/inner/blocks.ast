@@ -118,7 +118,7 @@ pub(pkg) fn leave[E](blocks: Blocks[E]) -> Unit does Fail[TarError], E {
 pub(pkg) fn of_file[E](blocks: Blocks[E], file: u64) -> Option[Array[u8]] does Fail[TarError], E {
   let position = blocks.now()
   if position.file != file {
-    panic("the bytes of a file in a tar file can only be read before the next file")
+    panic("the content of a file in a tar file has to be read before the next file")
   }
   if position.left == 0 { return None }
 

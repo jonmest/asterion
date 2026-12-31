@@ -263,7 +263,7 @@ fn a_service_goes_on_if_it_is_the_same_program_and_ends_before_asterion_dev() {
     let commented = format!("{SERVICE}// A comment at the end.\n");
     write(&folder, "service/src/main.ast", &commented);
     assert_eq!(events.next().0, "reload");
-    assert!(dev.prints("the service is the same program, which goes on"));
+    assert!(dev.prints("the change does not affect the service, which keeps running"));
     assert!(dev.prints("service/src/main.ast\n"), "{}", dev.printed());
     assert_eq!(service_port(&dev), port);
     let id = dev.child.id().to_string();

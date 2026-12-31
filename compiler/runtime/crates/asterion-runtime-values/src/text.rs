@@ -3,6 +3,7 @@
 mod base;
 mod case;
 mod chars;
+mod held;
 mod json;
 mod make;
 mod numbers;
@@ -13,11 +14,12 @@ mod units;
 mod written;
 
 pub use base::{
-    TOO_LONG, append_owned, as_str, bytes, find, join, join_three, new, quote, quote_character,
-    replace, string,
+    TOO_LONG, append_owned, as_str, bytes, find, join_all, new, quote, quote_character, replace,
+    string,
 };
 pub use case::{to_lower, to_upper};
 pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
+pub use held::HeldText;
 pub use json::{escape_json, json_escaped, json_text};
 pub use make::{none, some_object};
 pub use numbers::{char_is_letter, is_decimal_number, is_whole_number};

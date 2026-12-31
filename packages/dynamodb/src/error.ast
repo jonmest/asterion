@@ -43,10 +43,10 @@ pub(pkg) type DynamoError =
 impl Display for DynamoError {
   fn display(self) -> String {
     match self {
-      ConditionFailed { write: 0 } => "the condition of the write is not true"
-      ConditionFailed { write } => "the condition of the write ${write} is not true"
+      ConditionFailed { write: 0 } => "the condition of the write was not true"
+      ConditionFailed { write } => "the condition of the write ${write} was not true"
       Throttled(message) => "DynamoDB got too many requests: ${message}"
-      Conflict(message) => "another transaction was in the way: ${message}"
+      Conflict(message) => "a conflict with another transaction: ${message}"
       NoTable(message) => "there is no such table or index: ${message}"
       NotAllowed(message) => "DynamoDB did not allow it: ${message}"
       NotSetUp(error) => "${error}"
@@ -54,7 +54,7 @@ impl Display for DynamoError {
       ConnectionLost(reason) => "the connection to DynamoDB was lost: ${reason}"
       TimedOut(reason) => "DynamoDB did not answer in time: ${reason}"
       Rejected { code, message } => "${message} (${code})"
-      Unreadable(error) => "the item does not fit: ${error}"
+      Unreadable(error) => "the item cannot be read: ${error}"
     }
   }
 }

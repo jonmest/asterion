@@ -87,7 +87,10 @@ impl Service {
             return Ok(());
         };
         if self.current.is_same(&made.content) {
-            return writeln!(err, "the service is the same program, which goes on");
+            return writeln!(
+                err,
+                "the change does not affect the service, which keeps running"
+            );
         }
         self.address = None;
         program::stop(&self.current, err)?;
@@ -238,7 +241,8 @@ fn built(path: &Path, library: &Session, err: &mut impl Write) -> io::Result<Out
         if let Some(problem) = problem {
             writeln!(
                 err,
-                "{problem}\n  Or end this `asterion dev`, and start another one, which runs the program"
+                "{problem}\n  Or stop this `asterion dev` with Ctrl-C and start it again to run \
+                 the program"
             )?;
             return Ok(false);
         }

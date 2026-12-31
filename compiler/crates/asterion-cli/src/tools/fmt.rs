@@ -97,7 +97,7 @@ fn format_file(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result<Outc
             if mode == Mode::Check {
                 writeln!(err, "{}", path.display())?;
             } else if disk::is_only_for_reading(path)? {
-                let message = "this file is only for reading, so it was left alone";
+                let message = "this file is read-only, so it was not formatted";
                 writeln!(err, "{}: {message}", path.display())?;
                 return Ok(Outcome::Failed);
             } else if let Err(error) = disk::replace(path, &formatted) {
@@ -113,8 +113,8 @@ fn format_file(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result<Outc
             Ok(Outcome::Failed)
         }
         Err(FormatError::WouldChangeCode) => {
-            let message = "formatting would change this file's meaning, so it was left alone. \
-                           This is a bug in Asterion";
+            let message = "this file was not formatted, because that would have changed what its \
+                           code does. This is a bug in Asterion: please report it";
             writeln!(err, "{}: {message}", path.display())?;
             Ok(Outcome::Failed)
         }

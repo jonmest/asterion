@@ -74,7 +74,7 @@ pub fn lock(file: u64, kind: u64) -> Pair {
     let Some(file) = file_of(file) else {
         return failure::raised(CLOSED);
     };
-    let waited = reactor::wait_there(Work::File, async move {
+    let waited = reactor::wait(Work::File, async move {
         let mut pause = FIRST_WAIT;
         while !take_shared(&file, kind)? {
             time::sleep(pause).await;

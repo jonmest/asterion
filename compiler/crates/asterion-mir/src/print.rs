@@ -179,6 +179,7 @@ impl Printer<'_, '_> {
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
+            | Statement::Further(_)
             | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => self.numbered(depth, &simple(statement)),
@@ -204,6 +205,7 @@ fn simple(statement: &Statement) -> String {
         Statement::Break(label) => format!("break '{}", label.0),
         Statement::Continue(label) => format!("continue '{}", label.0),
         Statement::Return(value) => format!("return {}", local(*value)),
+        Statement::Further(values) => format!("further {}", locals(values)),
         Statement::Panic(message, _) => format!("panic {}", local(*message)),
         Statement::Dup(target) => format!("dup {}", local(*target)),
         Statement::Drop(target) => format!("drop {}", local(*target)),
@@ -250,6 +252,7 @@ impl Display for Printed<'_, Value> {
             Value::Array(elements) => format!("array [{}]", locals(elements)),
             Value::Field(object, field) => format!("field {}.{field}", local(*object)),
             Value::Tag(object) => format!("tag {}", local(*object)),
+            Value::Further(call, position) => format!("further {}.{position}", local(*call)),
             Value::Length(object) => format!("length {}", local(*object)),
             Value::Element(array, position) => {
                 format!("element {}[{}]", local(*array), local(*position))
@@ -317,6 +320,7 @@ fn described(position: usize, local: &Local) -> String {
     };
     let class = match local.holds {
         Holds::Value | Holds::Cell => class,
+        Holds::Kept => format!("{class}, kept by the caller"),
         Holds::Handler(EffectId(effect)) => format!("{class}, handler of e{effect}"),
         Holds::Member(MemberId(member)) => format!("{class}, member m{member}"),
     };
@@ -327,6 +331,7 @@ fn type_bit(bit: TypeBit) -> String {
     match bit {
         TypeBit::Number => "number".to_owned(),
         TypeBit::Object => "object".to_owned(),
+        TypeBit::Closing => "closing object".to_owned(),
         TypeBit::From { types, bit } => format!("{} bit {bit}", local(types)),
     }
 }

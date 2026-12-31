@@ -68,7 +68,8 @@ pub(pkg) fn value_of(text: String, shape: Shape) -> Result[Value, String] {
     _ => match texts_in(shape) {
       Some(element) if !text.is_empty() || !shape.takes_null() => values_of(text, element)
       _ => match more_than_a_text(shape) {
-        Some(what) if !text.is_empty() => Err("one text cannot be ${what}: write it in a file")
+        Some(what) if !text.is_empty() =>
+          Err("this has to be ${what}, which cannot be written as one text: write it in a file")
         _ => from_text(text, shape)
       }
     }

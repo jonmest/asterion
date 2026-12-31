@@ -95,12 +95,14 @@ impl Display for PackageError {
             Self::Workspace(error) => write!(f, "{error}"),
             Self::Outside { from, name } => write!(
                 f,
-                "{}: the dependency `{name}` of a package from Git has to stay inside its commit",
+                "{}: the `path` of the dependency `{name}` points outside of the Git repository of \
+                 this package",
                 from.display()
             ),
             Self::Link { from, name, link } => write!(
                 f,
-                "{}: the dependency `{name}` of a package from Git goes through a link: {}",
+                "{}: the `path` of the dependency `{name}` contains a link, which is not allowed \
+                 in a package from Git: {}",
                 from.display(),
                 link.display()
             ),
@@ -140,7 +142,7 @@ pub(super) fn no_package(from: &Path, name: &str, folder: &Path) -> PackageError
 
 /// The error about a dependency whose package is called `found`.
 pub(super) fn wrong_name(from: &Path, name: &str, found: &str) -> PackageError {
-    let problem = format!("is the package `{found}`. A dependency has the name of its package");
+    let problem = format!("is called `{found}` in its own `asterion.toml`: write that name");
     of_dependency(from, name, &problem)
 }
 
@@ -171,8 +173,8 @@ pub(crate) fn other_asterion(found: &[Found]) -> Option<PackageError> {
 fn no_version(f: &mut Formatter<'_>, from: &Path, name: &str) -> fmt::Result {
     write!(
         f,
-        "{}: the dependency `{name}` comes from Git, so its `asterion.toml` needs a `version`, \
-         such as `version = \"0.1.0\"`",
+        "{}: the dependency `{name}` is from Git, so its `asterion.toml` needs a `version`, such \
+         as `version = \"0.1.0\"`",
         from.display()
     )
 }
@@ -181,7 +183,8 @@ fn no_version(f: &mut Formatter<'_>, from: &Path, name: &str) -> fmt::Result {
 fn not_chosen(f: &mut Formatter<'_>, from: &Path, name: &str) -> fmt::Result {
     write!(
         f,
-        "{}: `{}` has no version of `{name}` yet: `asterion test` or `asterion build` chooses one",
+        "{}: `{}` has no version of `{name}` yet: run `asterion test` or `asterion build`, which \
+         chooses one",
         from.display(),
         lock::FILE
     )
@@ -238,8 +241,7 @@ fn disagree(f: &mut Formatter<'_>, asked: &[Asked]) -> fmt::Result {
     };
     write!(
         f,
-        "a program has one version of each package, and no version of `{}` is enough for all \
-         that need it:",
+        "a program can have only one version of `{}`, and these packages need different ones:",
         first.name
     )?;
     let is_one_repository = asked.iter().all(|other| other.url == first.url);
@@ -277,14 +279,14 @@ impl Display for Stale {
         let from = from.display();
         write!(
             f,
-            "{from}: `{name}` is needed in the version {asked}, but `{}` has ",
+            "{from}: this file asks for the version {asked} of `{name}`, but `{}` has ",
             lock::FILE
         )?;
         match locked {
             Some(version) => write!(f, "{version}")?,
-            None => write!(f, "a commit of it that was not chosen by this version")?,
+            None => write!(f, "a commit of it without a version")?,
         }
-        write!(f, ". To choose again, run `asterion update {name}`")
+        write!(f, ". Run `asterion update {name}` to choose again")
     }
 }
 
@@ -310,7 +312,10 @@ impl Display for NoRelease {
         write!(f, "{from}: there is no version of `{name}` for {asked}: ")?;
         match newest {
             Some(tag) => write!(f, "the newest Git tag of a version is `{tag}`"),
-            None => write!(f, "the repository has no Git tag for one, such as `v1.4.0`"),
+            None => write!(
+                f,
+                "the repository has no Git tag for a version, such as `v1.4.0`"
+            ),
         }
     }
 }

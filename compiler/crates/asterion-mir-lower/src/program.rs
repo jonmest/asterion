@@ -12,6 +12,7 @@ use crate::context::Context;
 use crate::effects::{self, Written};
 use crate::evidence::builder::{Builder, Code};
 use crate::problem::{Lowered, Problem};
+use crate::type_words::limits;
 use crate::types::{self, TypeScope};
 use asterion_mir::Value;
 use asterion_mir::{
@@ -99,6 +100,7 @@ fn lower_in(
     for function in context.output {
         functions.push(function.ok_or(Problem::Broken("a function was not lowered"))?);
     }
+    limits::check_words(&functions)?;
     let program = Program {
         functions,
         statics: context.statics,
@@ -119,6 +121,7 @@ fn lower_function<'core>(
     context: &mut Context<'core>,
     function: &'core CoreFunction,
 ) -> Lowered<()> {
+    limits::check_types(&function.name, function.type_parameters.len())?;
     let id = context.function(function.id)?;
     let allowed = !context.is_trait_member(function.id);
     let mut lowering = Lowering::new(context, &function.body);
@@ -247,6 +250,7 @@ fn start(context: &mut Context<'_>) -> Lowered<FunctionId> {
             convention: Convention::Entry,
             parameters: Vec::new(),
             taken: Taken::NOTHING,
+            further: Vec::new(),
             locals,
             body: Block(statements),
         },

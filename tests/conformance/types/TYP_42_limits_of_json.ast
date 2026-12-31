@@ -18,7 +18,7 @@ test "a name cannot be in an object twice" {
 test "lists and objects are at most 128 deep" {
   assert(problem("${"[".repeat(128)}${"]".repeat(128)}") == "no problem")
   let deeper = problem("${"[".repeat(129)}${"]".repeat(129)}")
-  assert(deeper == "line 1, column 129: lists and objects are more than 128 deep")
+  assert(deeper == "line 1, column 129: more than 128 lists and objects are inside each other")
 }
 
 test "the place of an error shows a name that is not a plain word in `[\"...\"]`" {

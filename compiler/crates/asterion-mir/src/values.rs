@@ -101,6 +101,10 @@ pub enum Value {
     },
     /// Calls a function, which takes over the arguments that it says. It gives back a new value.
     Call(FunctionId, Vec<LocalId>, Taken),
+    /// A further word that the call gave back whose first word is in the local: the one at this position of
+    /// `Function::further`. It is a new value, as the first one is. It comes right after the call and its `Stopped`,
+    /// where nobody has moved the first word yet.
+    Further(LocalId, u32),
     /// Calls a closure with arguments. The closure is the first argument of its function.
     CallClosure(LocalId, Vec<LocalId>),
     /// Calls a function of the runtime library.
@@ -144,13 +148,15 @@ pub enum Unfit {
     Stops,
 }
 
-/// Whether a type parameter of a called function stands for objects.
+/// Whether a type parameter of a called function stands for objects, and what they hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypeBit {
     /// Its values are numbers.
     Number,
-    /// Its values are objects.
+    /// Its values are objects, and nothing in them is closed when nobody has it any more.
     Object,
+    /// Its values are objects, and something in them can be closed as soon as nobody has it any more, such as a file.
+    Closing,
     /// As bit `bit` of the local `types` says.
     From {
         /// The local with the bits.

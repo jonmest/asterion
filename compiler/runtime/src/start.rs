@@ -53,8 +53,8 @@ pub(crate) fn run() -> ! {
         Ok(Ok(code)) => failure::end(code),
         Ok(Err(_)) => failure::end(70),
         Err(problem) => {
-            let said =
-                "error: the system gives the program no thread with a stack of 1 GiB of addresses";
+            let said = "error: the system did not start the main thread, which needs 1 GiB of \
+                        addresses for its stack: is there a limit, such as `ulimit -v`?";
             console::print_error_line(format!("{said}: {problem}").as_bytes());
             failure::end(70)
         }

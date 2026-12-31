@@ -107,10 +107,14 @@ fn a_test_that_does_not_end_fails_with_what_it_does() {
 fn a_case_that_failed_is_shown_when_the_search_for_a_simpler_one_does_not_end() {
     for target in ["native", "browser"] {
         let (results, _) = results_of("long_property", target, PROPERTY);
-        let found = "\n  while it looked for a simpler case than this one:\n  \
-                     a case of `random_cases` fails with these values:\n    9\n  \
-                     an assertion does not hold\n  \
-                     src/main.ast:8: assert(number < 7)\n    left:  9\n    right: 7\n";
+        let found = "\n  \
+                     while it looked for a simpler case than this one:\n  \
+                     a case of `random_cases` fails with these values:\n    \
+                     9\n  \
+                     an assertion failed\n  \
+                     src/main.ast:8: assert(number < 7)\n    \
+                     left:  9\n    \
+                     right: 7\n";
         assert!(
             results.contains("failed main: is small: it did not end within 2 seconds"),
             "{results}"

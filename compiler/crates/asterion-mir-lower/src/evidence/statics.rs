@@ -1,15 +1,16 @@
 //! Evidence that is known before the program runs, and so is a static object.
 
+use asterion_abi::{CLOSES, WITH_ORDER};
 use asterion_core::{Evidence, Implementation, Ty};
 use asterion_span::ItemId;
 
 use crate::context::Context;
 use crate::evidence::chosen::Passed;
-use crate::evidence::objects;
 use crate::evidence::objects::{Arguments, Entry, Made};
 use crate::problem::{Lowered, Problem};
+use crate::type_words::limits;
 use crate::types::TypeScope;
-use asterion_mir::{Class, Static, StaticField, StaticId};
+use asterion_mir::{Static, StaticField, StaticId, TypeBit};
 
 impl Context<'_> {
     /// The static object for evidence that is known before the program runs.
@@ -62,9 +63,11 @@ impl Context<'_> {
         if let Some(made) = made {
             return Ok(made.object);
         }
+        let order = self.order_of_evidence(implementation, types)?;
+        fields.extend(order);
         let object = self.add_static(Static::Object {
             kind: asterion_abi::Kind::Fields,
-            tag: 0,
+            tag: if order.is_some() { WITH_ORDER } else { 0 },
             fields,
         })?;
         self.evidence.push(Made {
@@ -99,17 +102,18 @@ impl Context<'_> {
         Ok(fields)
     }
 
-    /// The word with a bit for each of these types, which depend on no type parameter.
+    /// The word about these types, which depend on no type parameter.
     pub(super) fn static_bits(&self, types: &[Ty]) -> Lowered<u64> {
+        limits::check_types("impl", types.len())?;
         let mut word = 0;
         for (position, ty) in types.iter().enumerate() {
-            let bit = match self.class(ty, &TypeScope::default())? {
-                Class::Number => 0,
-                Class::Object => 1,
-                Class::Unknown { .. } => return Err(Problem::Broken("a type parameter")),
+            let bits: u64 = match self.type_bit(ty, &TypeScope::default())? {
+                TypeBit::Number => 0,
+                TypeBit::Object => 1,
+                TypeBit::Closing => 1 | 1 << CLOSES,
+                TypeBit::From { .. } => return Err(Problem::Broken("a type parameter")),
             };
-            let position = u32::try_from(position).map_err(|_| objects::many())?;
-            word |= bit << position.min(63);
+            word |= bits << position;
         }
         Ok(word)
     }

@@ -49,7 +49,7 @@ test "what the database refuses has its code, and no message has a value" {
   }
 
   match database.execute(sql"select ${1}, '${2}'") {
-    Err(BadValue(message)) => assert(message.contains("cannot stand inside of quotes"))
+    Err(BadValue(message)) => assert(message.contains("without quotes around it"))
     other => panic(other.debug())
   }
 }
@@ -66,10 +66,10 @@ test "a failure is a sentence for a person" {
 
   assert(shown == [
     "no connection to the database: refused",
-    "another transaction was in the way: two at once",
+    "a conflict with another transaction: two at once",
     "no table (42P01)",
     "the column `id`: it is null",
-    "the rows take more than 256 MiB of memory: `limit` asks for fewer, and `database.query_stream` reads any number",
+    "the rows take more than 256 MiB of memory: write a `limit` into the query, or read them one after the other with `database.query_stream`",
     "the migration `1-shops` has no statement",
   ])
 }

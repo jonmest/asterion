@@ -61,7 +61,7 @@ pub(pkg) fn serving[T, E](
 ) -> T does Tcp, Async, Clock, E {
   let { connections, wait, within, most_bytes } = settings
   if connections == 0 {
-    panic("`redis.client` needs at least one connection")
+    panic("`connections` of `redis.client` has to be at least 1")
   }
 
   let target = match read_address(url) {

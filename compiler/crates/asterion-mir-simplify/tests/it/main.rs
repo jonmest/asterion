@@ -5,13 +5,17 @@ mod cores;
 #[cfg(test)]
 mod joined;
 #[cfg(test)]
-mod later;
+mod known;
 #[cfg(test)]
-mod once;
+mod made;
+#[cfg(test)]
+mod maps;
 #[cfg(test)]
 mod opened;
 #[cfg(test)]
 mod passes;
+#[cfg(test)]
+mod results;
 #[cfg(test)]
 mod room;
 #[cfg(test)]

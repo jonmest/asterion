@@ -23,26 +23,22 @@ impl Display for StrayError {
         match self {
             Self::Link(path) => write!(
                 f,
-                "{} is a link, and nothing is written through a link: remove it and run the \
+                "{} is a link, and `asterion` never writes to a link: remove it and run the \
                  command again",
                 path.display()
             ),
             Self::Outside(path) => write!(
                 f,
-                "{} is a link that leads out of the package, and a build takes along only files \
-                 of the package",
+                "{} is a link to a file outside of the package, and a build can contain only files \
+                 of the package: copy the file into the package",
                 path.display()
             ),
             Self::NoFile(path) => write!(
                 f,
-                "{} is no file, and a build takes along only files",
+                "{} is not a file, and a build can contain only files",
                 path.display()
             ),
-            Self::Name(path) => write!(
-                f,
-                "the name of {} is not UTF-8, so it cannot be the same in what a build writes",
-                path.display()
-            ),
+            Self::Name(path) => write!(f, "the name of {} is not UTF-8: rename it", path.display()),
         }
     }
 }

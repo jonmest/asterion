@@ -45,8 +45,14 @@ test "ends of what can only be compared" {
 }
 
 test "a sum that does not fit" {
-  assert(assert_panics { [200u8, 100].sum() }.contains("the result does not fit `u8`"))
-  assert(assert_panics { (1..=30).product() }.contains("the result does not fit `i32`"))
+  assert(
+    assert_panics { [200u8, 100].sum() }
+      .contains("the result is too large or too small for `u8`, which goes from 0 to 255"),
+  )
+  assert(
+    assert_panics { (1..=30).product() }
+      .contains("the result is too large or too small for `i32`, which goes from -2147483648 to 2147483647"),
+  )
 }
 
 /// A type of a program.

@@ -1,6 +1,5 @@
 //! Servers: listening, the connections of clients, and the calls that come on them.
 
-use std::collections::BTreeMap;
 use std::future;
 use std::net::SocketAddr;
 use std::pin::pin;
@@ -8,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant as Beginning};
 
 use asterion_runtime_http::shared::Connection;
-use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::handles::{Handle, HasHandle};
 use asterion_runtime_io::places::{Busy, Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::reactor::Begun;
@@ -77,11 +76,13 @@ struct Shared {
     queue: mpsc::UnboundedSender<Came>,
 }
 
-/// The servers that listen, by their number.
-static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
+impl HasHandle for Server {
+    const HANDLE: Handle = Handle::GrpcServer;
+    const FIELD: u32 = 2;
+}
 
-/// Starts to take calls, and gives back the number of the server and its address.
-pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) {
+/// Starts to take calls, and gives back the server and its address.
+pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (Arc<Server>, String) {
     let address = listener.local_addr().map(addresses::text);
     let address = address.unwrap_or_default();
     let (sender, queue) = mpsc::unbounded_channel();
@@ -110,37 +111,21 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
     let taking = reactor::begin_for(taking);
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
     told::ready();
-    let number = handles::number(Handle::GrpcServer);
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.insert(number, server);
-    (number, address)
+    (server, address)
 }
 
 fn places(count: usize) -> usize {
     count.clamp(1, Semaphore::MAX_PERMITS)
 }
 
-/// The server with the number, if it was not stopped.
-pub(crate) fn find(number: u64) -> Option<Arc<Server>> {
-    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.get(&number).map(Arc::clone)
-}
-
 /// What owned the socket of a server that was stopped. Once it ended, the address is free again.
 pub(crate) type Stopping = Begun<Option<()>>;
 
-/// Stops a server. `None` if it was stopped already.
-pub(crate) fn stop(number: u64) -> Option<Stopping> {
-    let removed = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number)?;
-    removed.stopped.stop();
-    ending::forget(&removed.ending);
-    let mut taking = removed
-        .taking
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+/// Stops a server that no value stands for any more.
+pub(crate) fn stop(server: &Server) -> Option<Stopping> {
+    server.stopped.stop();
+    ending::forget(&server.ending);
+    let mut taking = server.taking.lock().unwrap_or_else(PoisonError::into_inner);
     taking.take()
 }
 
@@ -398,7 +383,7 @@ fn unknown_encoding(headers: &HeaderMap) -> Option<Status> {
     if encoding == "gzip" || encoding == "identity" {
         return None;
     }
-    let text = "the messages are made smaller in another way than with gzip";
+    let text = "the messages are compressed in a way that is not supported: only gzip is";
     let mut refusal = Status::new(status::UNIMPLEMENTED, text);
     let known = HeaderValue::from_static("gzip");
     refusal.trailers.insert("grpc-accept-encoding", known);

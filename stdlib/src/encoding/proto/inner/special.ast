@@ -83,11 +83,11 @@ fn timestamp_text(fields: Fields) -> String does Fail[ProtoJsonError] {
   let nanos = nanos_of(fields)
 
   if nanos < 0 || nanos > 999999999 {
-    refuse("the time has ${nanos} nanoseconds, and can have 0 to 999999999")
+    refuse("the time has ${nanos} nanoseconds, but can only have 0 to 999999999")
   }
 
   if seconds < first_second || seconds > last_second {
-    refuse("the time is not one of the years 1 to 9999")
+    refuse("the time is not in the years 1 to 9999")
   }
 
   let moment = "${Time.from_unix_seconds(seconds)}"
@@ -105,7 +105,7 @@ fn duration_text(fields: Fields) -> String does Fail[ProtoJsonError] {
   let nanos = nanos_of(fields)
   let is_mixed = seconds < 0 && nanos > 0 || seconds > 0 && nanos < 0
   if is_mixed || !is_length(seconds) || nanos < -999999999 || nanos > 999999999 {
-    refuse("the length of time is not one of at most ${most_seconds} seconds")
+    refuse("the length of time is more than ${most_seconds} seconds")
   }
   let sign = if seconds < 0 || nanos < 0 { "-" } else { "" }
   "${sign}${seconds.abs()}${fraction(nanos.abs())}s"
@@ -124,7 +124,7 @@ fn mask_text(fields: Fields) -> String does Fail[ProtoJsonError] {
   let written = paths.map(fn(path) {
     let written = camel(path)
     if snake(written) != Some(path) {
-      refuse("the name `${path}` would not come back from JSON, which has it as `${written}`")
+      refuse("the name `${path}` would be read back as another one, because JSON has it as `${written}`")
     }
     written
   })?
@@ -233,7 +233,7 @@ fn mask_fields(json: Value) -> Array[Field] does Fail[DecodeError] {
   if text.is_empty() { return [] }
   let paths = text.split(",").map(fn(path) match snake(path) {
     Some(path) => path
-    None => broken("the name `${path}` has a `_`, where JSON has a capital letter after it")
+    None => broken("the name `${path}` has a `_`: write a capital letter instead, as JSON does")
   })?
   repeated(1, string, paths)
 }

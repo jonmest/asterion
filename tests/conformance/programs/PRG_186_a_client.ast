@@ -173,5 +173,5 @@ test "the secrets of a client are not in its text" {
 
 test "a name that a server would read as another name and a password is a panic" {
   let message = assert_panics { Client.new("https://shop.example").with_basic("ada:x", "secret") }
-  assert(message.contains("a name with a `:`") && !message.contains("secret"))
+  assert(message.contains("the name cannot contain a `:`") && !message.contains("secret"))
 }

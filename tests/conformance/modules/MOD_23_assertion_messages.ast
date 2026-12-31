@@ -12,7 +12,7 @@ effect Count {
   fn next(name: String) -> i32
 }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_assertion_messages.ast:23: assert(a == 2)
 // |     left:  1
 // |     right: 2
@@ -24,7 +24,7 @@ test "which one" {
   assert(a == 1)
 }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_assertion_messages.ast:35: assert(a.len() < 2 && false)
 // |     is false: a.len() < 2
 // |     left:  2
@@ -35,19 +35,19 @@ test "a condition that is no comparison" {
   assert(a.len() < 2 && false)
 }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_assertion_messages.ast:41: assert(Plain(1) != Plain(1))
 // |   modules/MOD_23_assertion_messages.ast:41 in test "values without Debug"
 test "values without Debug" { assert(Plain(1) != Plain(1)) }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_assertion_messages.ast:48: assert("a\nb" >= "b")
 // |     left:  "a\nb"
 // |     right: "b"
 // |   modules/MOD_23_assertion_messages.ast:48 in test "text is shown as it is written"
 test "text is shown as it is written" { assert("a\nb" >= "b") }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_assertion_messages.ast:59: assert(order == Order { id: 1, name: "a", items: [] })
 // |     left (-) and right (+):
 // |     - Order { id: 1, name: "a", items: ["first item", "second item"] }
@@ -61,7 +61,7 @@ test "long values are on their own lines" {
 
 fn a_number_with_a_long_name(value: i32) -> i32 { value }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_assertion_messages.ast:70: assert(a_number_with_a_long_name(1) + a_number_with_a_long_name(1) == a_number_with_a_long_name(3) - 0)
 // |     left:  2
 // |     right: 3
@@ -112,7 +112,7 @@ fn parse(text: String) -> i32 does Fail[String] {
 // |   modules/MOD_23_assertion_messages.ast:113 in test "a side can fail"
 test "a side can fail" { assert(parse("x")? == 1) }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_assertion_messages.ast:121: assert(parse("x") == Ok(1))
 // |     left:  Err("not a number: x")
 // |     right: Ok(1)

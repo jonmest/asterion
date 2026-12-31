@@ -112,8 +112,8 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
             r#"no header can have the name or the value of \"x y\""#,
         ),
         cannot("/status", "there is no status 7"),
-        "ERROR request panicked method=GET path=/not-begun status=500 \
-         failure=\"an answer cannot have such a status or such headers\""
+        "ERROR request panicked method=GET path=/not-begun status=500 failure=\"this status or one \
+         of these headers is not allowed in an answer\""
             .to_owned(),
         "ERROR answer broken off method=GET path=/begun failure=\"the disk is full\"".to_owned(),
     ];

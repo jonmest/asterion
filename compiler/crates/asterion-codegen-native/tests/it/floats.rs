@@ -21,6 +21,7 @@ fn function(parameters: u32, locals: u32, body: Vec<Statement>) -> Program {
         convention: Convention::Code,
         parameters: (0..parameters).map(LocalId).collect(),
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: (0..locals).map(local).collect(),
         body: Block(body),
     };

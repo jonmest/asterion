@@ -9,3 +9,4 @@ mod inspect;
 mod left_out;
 mod logs;
 mod long_tests;
+mod words;

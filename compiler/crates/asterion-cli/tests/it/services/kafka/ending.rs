@@ -73,11 +73,12 @@ fn a_program_that_is_asked_to_stop_ends_its_message_and_says_that_it_is_done() {
         let ended = running.stop();
         assert_eq!(ended.lines, ["end orders/0/0", "over after 1 s", "left"]);
         assert_eq!(ended.signal, Some(15));
-        let expected = "WARNING kafka: a group has no place in a topic group=billing topic=orders messages=2 \
-                        begins=\"with the oldest of them\" next=\"if the group is not new, its name is wrong, \
-                        or it was away for so long that the servers forgot it\"\n\
-                        INFO kafka: messages are still in work, and the program stops when they have ended \
-                        group=billing messages=1 seconds=10\n";
+        let expected = "WARNING kafka: a group has no position in a topic yet group=billing \
+                        topic=orders messages=2 begins=\"with the oldest message\" next=\"if the \
+                        group is not new, its name is wrong, or it did not read for so long that \
+                        the servers forgot its position\"\nINFO kafka: some messages are still \
+                        being handled, and the program stops after them group=billing messages=1 \
+                        seconds=10\n";
         assert_eq!(program::without_times_of_entries(&ended.said), expected);
         // The second message never began.
         assert_eq!(server.counts(), (2, Some(1), 1));
@@ -150,21 +151,21 @@ fn each_certificate_that_cannot_be_used_has_its_own_failure() {
         .env("SSL_CERT_FILE", certificates.join("root.pem"))
         .output()
         .unwrap();
-    let expected = "expired: no connection to Kafka: localhost:PORT: its certificate has expired: it \
-                    needs a new one\n\
-                    stranger: no connection to Kafka: localhost:PORT: nobody whom this machine trusts \
-                    signed its certificate: `SSL_CERT_FILE` can name a file with the root certificate \
-                    to trust\n\
-                    stranger: no connection to Kafka: localhost:PORT: nobody whom this machine trusts \
-                    signed its certificate: `SSL_CERT_FILE` can name a file with the root certificate \
-                    to trust\n\
-                    localhost: no connection to Kafka: 127.0.0.1:PORT: its certificate is for another \
-                    name: use a name that stands in it as the address, or give the server a certificate \
-                    with this one\n\
-                    localhost: no connection to Kafka: 127.0.0.1:PORT: its certificate is for another \
-                    name: use a name that stands in it as the address, or give the server a certificate \
-                    with this one\n\
-                    stranger: no connection to Kafka: the file `no such file.pem` with the roots cannot \
-                    be read: No such file or directory (os error 2)\n";
+    let expected = "expired: no connection to Kafka: localhost:PORT: its certificate has expired: \
+                    it needs a new one\n\
+                    stranger: no connection to Kafka: localhost:PORT: its certificate is not \
+                    signed by anybody that this machine trusts: set `SSL_CERT_FILE` to a file with \
+                    the root certificate\n\
+                    stranger: no connection to Kafka: localhost:PORT: its certificate is not \
+                    signed by anybody that this machine trusts: set `SSL_CERT_FILE` to a file with \
+                    the root certificate\n\
+                    localhost: no connection to Kafka: 127.0.0.1:PORT: its certificate is for \
+                    another name: use a name in the certificate as the address, or give the server \
+                    a certificate with this name\n\
+                    localhost: no connection to Kafka: 127.0.0.1:PORT: its certificate is for \
+                    another name: use a name in the certificate as the address, or give the server \
+                    a certificate with this name\n\
+                    stranger: no connection to Kafka: the file `no such file.pem` with the roots \
+                    cannot be read: No such file or directory (os error 2)\n";
     assert_eq!(text(&output.stdout), expected, "{}", text(&output.stderr));
 }

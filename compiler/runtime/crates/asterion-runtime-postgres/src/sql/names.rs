@@ -15,7 +15,7 @@ pub(crate) fn check_name(what: &str, name: &str) -> Result<(), Problem> {
         return Ok(());
     }
     Err(Problem::BadValue(format!(
-        "{what} has 1 to {LONGEST} bytes, and `{name}` has {bytes}"
+        "{what} can have 1 to {LONGEST} bytes, but `{name}` has {bytes}"
     )))
 }
 

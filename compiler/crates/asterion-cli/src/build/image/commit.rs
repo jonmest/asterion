@@ -28,11 +28,17 @@ pub(super) enum Why {
 
 impl Display for Why {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "the image names no commit, because ")?;
+        write!(
+            f,
+            "the image does not say from which commit it was built, because "
+        )?;
         match self {
-            Self::Changed => write!(f, "files of the repository differ from the last one"),
+            Self::Changed => write!(
+                f,
+                "files of the repository were changed since the last commit"
+            ),
             Self::Missing(files) => {
-                write!(f, "the last one does not have these files in it:")?;
+                write!(f, "these files are not in the last commit:")?;
                 for file in files {
                     write!(f, "\n  {}", file.display())?;
                 }

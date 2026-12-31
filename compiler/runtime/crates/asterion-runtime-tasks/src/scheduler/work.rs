@@ -156,6 +156,14 @@ pub fn begin<T>(work: impl Future<Output = T> + Send + 'static) -> Stop {
     Stop(step)
 }
 
+/// Begins a piece of work with its first step on this thread, which has asked already and knows that the work has to
+/// wait. So whatever it waits for wakes it from then on, without a turn through the line only to say so.
+pub fn begin_here(work: impl Future<Output = ()> + Send + 'static) -> Stop {
+    let step = Step::new(work);
+    Arc::clone(&step).poll();
+    Stop(step)
+}
+
 /// Begins a piece of work whose result somebody waits for.
 pub fn begin_for<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Begun<T> {
     let (sender, result) = oneshot::channel();

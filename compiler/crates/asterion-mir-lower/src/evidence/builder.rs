@@ -116,6 +116,7 @@ impl<'context, 'core> Code<'context, 'core> {
                 convention,
                 parameters,
                 taken: Taken::NOTHING,
+                further: Vec::new(),
                 locals: self.locals,
                 body: Block(self.statements),
             },

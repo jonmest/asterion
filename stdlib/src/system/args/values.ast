@@ -27,7 +27,7 @@ impl Arguments for Bool {
         Words([word, ..]) => match word.text {
           "true" | "1" => true
           "false" | "0" => false
-          _ => refuse(word, "it is `true` or `false`")
+          _ => refuse(word, "it has to be `true` or `false`")
         }
         Words([]) | Below => false
       },
@@ -58,7 +58,7 @@ impl Arguments for Char {
   fn reader() -> Reader[Self] {
     value(fn(text) match text.chars() {
       [character] => character
-      _ => Fail.raise("it is one character")
+      _ => Fail.raise("it has to be one character")
     })
   }
 }
@@ -71,7 +71,7 @@ impl[T: Arguments] Arguments for Option[T] {
       Single(kind) if kind.count == Once => Shape.Single({ ..kind, count: AtMostOnce })
       Commands(about, variants, true) => Commands(about, variants, false)
       Impossible(why) => Impossible(why)
-      _ => Impossible("an `Option` holds what is given once")
+      _ => Impossible("an `Option` can contain only a type whose value is given once")
     }
 
     let texts = fn(value: Option[T]) match value {
@@ -94,7 +94,7 @@ impl[T: Arguments] Arguments for Array[T] {
     let shape = match as_field(shape_of(inside)) {
       Single(kind) if kind.count == Once => Shape.Single({ ..kind, count: AnyNumber })
       Impossible(why) => Impossible(why)
-      _ => Impossible("an `Array` holds what is read from one text")
+      _ => Impossible("an `Array` can contain only a type that is read from one text")
     }
 
     let texts = fn(values: Array[T]) values.flat_map(fn(value) inside.texts_of(value))

@@ -131,7 +131,7 @@ fn an_answer_that_comes_at_once_is_refused_with_the_same_reason() {
             panic!("{connected:?}");
         };
         assert!(
-            problem.contains("nobody whom this machine trusts signed its certificate"),
+            problem.contains("its certificate is not signed by anybody that this machine trusts"),
             "{problem}"
         );
         Ok(())

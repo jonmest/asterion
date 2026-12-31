@@ -73,7 +73,7 @@ impl Display for ProcessError {
     let program = self.program
     match self.problem {
       NotFound => "there is no program `${program}`"
-      NotAllowed => "the program `${program}` may not be run"
+      NotAllowed => "there is no permission to run the program `${program}`"
       NoFolder(folder) => "`${program}` cannot start in `${folder}`, which is not a folder"
 
       Failed { exit, errors } => {
@@ -87,7 +87,7 @@ impl Display for ProcessError {
 
       TooMuchOutput(most) => "`${program}` was stopped after more than ${most} bytes of output"
       TimedOut(limit) => "`${program}` was stopped after ${limit}"
-      InputEnded => "`${program}` reads no more input"
+      InputEnded => "`${program}` stopped reading its input"
       NotText => "the output of `${program}` is not text in UTF-8"
       Other(message) => "`${program}`: ${message}"
     }

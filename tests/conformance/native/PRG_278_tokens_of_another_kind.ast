@@ -115,7 +115,7 @@ test "a provider that calls every token good does not open an API to an ID token
     [name("token_type", "Bearer"), name("token_use", "refresh_token")],
     [name("nonce", "n")],
   ] {
-    assert(say(more) == "401 the token is for another use")
+    assert(say(more) == "401 the token is of another kind")
   }
 }
 
@@ -149,8 +149,8 @@ test "two issuers can have their keys at one address" {
     assert(let_in("one", "one") == "7 ")
     assert(let_in("two", "two") == "7 ")
     assert(let_in("one", "one") == "7 ")
-    assert(let_in("one", "two") == "401 the token is from someone else")
-    assert(let_in("two", "one") == "401 the token is from someone else")
+    assert(let_in("one", "two") == "401 the token is from another issuer")
+    assert(let_in("two", "one") == "401 the token is from another issuer")
   }
 }
 

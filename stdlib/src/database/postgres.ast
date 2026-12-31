@@ -143,7 +143,7 @@ pub fn database[T, E](
   let pool = Postgres.open(url, connections, wait, within)?
   defer Postgres.close(pool)
   if let Some(server) = Postgres.unchecked(pool) {
-    log.warning("postgres: nobody checks who answers as the server", fields: [
+    log.warning("postgres: the server is not checked, so another one could answer", fields: [
       Field.new("server", server),
       Field.new("reason", "its address says `sslmode=no-verify`"),
     ])

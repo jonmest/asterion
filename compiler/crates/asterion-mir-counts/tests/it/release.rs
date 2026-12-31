@@ -27,6 +27,7 @@ fn drops(Block(statements): &Block) -> usize {
             | Statement::Return(_)
             | Statement::Unwind { .. }
             | Statement::Panic(..)
+            | Statement::Further(_)
             | Statement::Dup(_) => 0,
         })
         .sum()

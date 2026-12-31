@@ -223,7 +223,7 @@ e: [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]
 }
 
 test "what is left out is a clear failure, not a guess" {
-  assert(failure("a: !tag value\n").contains("the tag `!tag` is not known"))
+  assert(failure("a: !tag value\n").contains("the tag `!tag` is not supported"))
   assert(failure("? [a, b]\n: value\n").contains("cannot be the name of a field"))
   assert(failure("a: 1\na: 2\n").contains("twice"))
   assert(failure("a: \"open\n").contains("closed"))

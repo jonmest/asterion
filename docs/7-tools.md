@@ -49,7 +49,7 @@ For a page, `ast dev` shows its address and loads it again in the browser. In th
 ```text
 $ ast test shop --watch
 changed: shop/src/cart.ast
-12 tests passed before, and the change does not reach them
+12 tests were not run again: they passed before, and the change does not affect them
 ok cart: a total
 1 of 1 tests passed
 waiting for a change, until Ctrl-C

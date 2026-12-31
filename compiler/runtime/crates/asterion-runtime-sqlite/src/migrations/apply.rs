@@ -146,7 +146,10 @@ impl Desk<'_> {
             let text = statement.expanded_sql().unwrap_or_default();
             drop(statement);
             let first = tables::first_word(&text);
-            if let Some(word) = tables::ENDS.into_iter().find(|word| *word == first) {
+            if let Some(word) = tables::ENDS
+                .into_iter()
+                .find(|word| first.eq_ignore_ascii_case(word))
+            {
                 return Err(migration.breaks(word));
             }
             let run = |text: &str| {

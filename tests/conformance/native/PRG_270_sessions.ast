@@ -347,7 +347,7 @@ test "a key can be changed, and a value can be too long for a cookie" {
     let long = with_cookies_of(post("/theme/${"a".repeat(3000)}"), first)
     let refused = served(settings(), long)
     assert(refused.status == 500 && refused.header("set-cookie") == None)
-    assert(refused.cause.unwrap_or("").ends_with(" bytes, and there is room for 3900"))
+    assert(refused.cause.unwrap_or("").ends_with(" bytes, but can have only 3900"))
 
     // Without `https` the cookie has its plain name.
     let plain = SessionSettings.new(key("board"), https_only: false)

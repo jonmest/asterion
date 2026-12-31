@@ -38,6 +38,11 @@ pub const FIELDS: i32 = 24;
 /// program has the array.
 pub const ELEMENTS: i32 = 24;
 
+/// In a word that says of several types whether their values are objects, bit `i` is that of type `i`, and the bit this
+/// many places above it says whether something in its values is closed as soon as nobody has them any more, such as a
+/// file (decision 0121). So one word can have this many types.
+pub const CLOSES: u32 = 32;
+
 /// Where the elements of a new array start, which are behind the address in the same object.
 pub const OWN_ELEMENTS: i32 = 32;
 
@@ -169,16 +174,19 @@ pub enum Order {
     Double,
     /// As texts.
     Text,
+    /// As `f32`.
+    Single,
 }
 
 impl Order {
     /// All of them, in the order of their tags.
-    pub const ALL: [Order; 5] = [
+    pub const ALL: [Order; 6] = [
         Order::Called,
         Order::Signed,
         Order::Unsigned,
         Order::Double,
         Order::Text,
+        Order::Single,
     ];
 
     /// The tag of a closure that compares in this way.
@@ -198,9 +206,28 @@ impl Order {
     }
 }
 
-/// The largest tag of an [`Order`]. The order of the keys of a map is such a tag, or the address of the
-/// evidence for `Ord`, which is larger (decision 0115).
-pub const LAST_ORDER_TAG: u64 = 4;
+/// The largest tag of an [`Order`]. The order of the keys of a map is such a tag, or the address of an object, which
+/// is larger: one that describes the order (below), or the evidence for `Ord` (decision 0115).
+pub const LAST_ORDER_TAG: u64 = 5;
+
+/// The tag of an object that describes the order of a record, a tuple, or a variant (decision 0129). Its first field
+/// is the number that the hash starts with, or 0 if it starts with that of the first part. The others are the orders
+/// of the parts, one after the other. Each is what the order of the keys of a map can be, but never evidence.
+pub const ORDER_OF_PARTS: u16 = 0xd0;
+
+/// The tag of an object that describes the order of a type with variants. Its fields are the orders of the parts of
+/// each variant.
+pub const ORDER_OF_VARIANTS: u16 = 0xd1;
+
+/// The tag of an object that describes the order of arrays. Its field is the order of the elements.
+pub const ORDER_OF_ARRAY: u16 = 0xd2;
+
+/// The tag of evidence for `Ord` whose last field is the order, because the runtime library can follow it.
+pub const WITH_ORDER: u16 = 0xd3;
+
+/// What stands in place of the position of `compare` in evidence, where the runtime library gets the order itself and
+/// not a function (`ast_array_sort_by`).
+pub const ORDER_ITSELF: u64 = 0xffff;
 
 /// The field of a loop over a `Map` that says how many entries it has at the moment (decision 0115). The field before
 /// it is the address of the first key, as that of the first element of an array, so entries are read as elements are.
@@ -280,6 +307,23 @@ impl NumberType {
     #[must_use]
     pub fn is_float(self) -> bool {
         matches!(self, NumberType::F32 | NumberType::F64)
+    }
+
+    /// Its smallest and its largest value, if it is a type for whole numbers.
+    #[must_use]
+    pub fn range(self) -> Option<(i128, i128)> {
+        Some(match self {
+            NumberType::I8 => (i8::MIN.into(), i8::MAX.into()),
+            NumberType::I16 => (i16::MIN.into(), i16::MAX.into()),
+            NumberType::I32 => (i32::MIN.into(), i32::MAX.into()),
+            NumberType::I64 => (i64::MIN.into(), i64::MAX.into()),
+            NumberType::U8 => (0, u8::MAX.into()),
+            NumberType::U16 => (0, u16::MAX.into()),
+            NumberType::U32 => (0, u32::MAX.into()),
+            NumberType::U64 => (0, u64::MAX.into()),
+            NumberType::Usize => (0, (1 << 53) - 1),
+            NumberType::F32 | NumberType::F64 => return None,
+        })
     }
 
     /// Its name in the language.

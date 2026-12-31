@@ -109,14 +109,29 @@ impl Server {
         receiver
     }
 
+    /// Asks the program to end, as a machine does, and gives what it wrote to the standard error. No request waits for
+    /// the log, so a program that is killed after an answer can lose the entry about it.
     pub(super) fn stop(mut self) -> String {
-        kill_group(&mut self.child);
-        self.stopped = true;
-        let mut errors = String::new();
-        if let Some(mut stderr) = self.stderr.take() {
-            drop(stderr.read_to_string(&mut errors));
+        let stderr = self.stderr.take();
+        let errors = thread::spawn(move || {
+            let mut errors = String::new();
+            if let Some(mut stderr) = stderr {
+                drop(stderr.read_to_string(&mut errors));
+            }
+            errors
+        });
+        signal_group(&self.child, "-TERM");
+        let mut looks = 0;
+        while self.child.try_wait().unwrap().is_none() {
+            if looks == LOOKS {
+                kill_group(&mut self.child);
+                break;
+            }
+            looks += 1;
+            sleep(LOOK);
         }
-        errors
+        self.stopped = true;
+        errors.join().unwrap()
     }
 }
 
@@ -142,12 +157,20 @@ fn forward(stdout: BufReader<ChildStdout>, sender: &mpsc::Sender<String>) {
     }
 }
 
+/// How often it is looked at whether a program that was asked to end did so, and how many times: for five seconds. A
+/// request that runs on purpose could take longer.
+const LOOK: Time = Time::from_millis(5);
+const LOOKS: u32 = 1000;
+
+fn signal_group(child: &Child, signal: &str) {
+    let group = format!("-{}", child.id());
+    let sent = Command::new("kill").args([signal, "--", &group]).output();
+    // It fails if the program ended on its own.
+    drop(sent);
+}
+
 fn kill_group(child: &mut Child) {
-    drop(
-        Command::new("kill")
-            .args(["-KILL", "--", &format!("-{}", child.id())])
-            .status(),
-    );
+    signal_group(child, "-KILL");
     drop(child.wait());
 }
 

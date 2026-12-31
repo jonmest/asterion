@@ -188,7 +188,11 @@ pub fn cookie(request: local Request, name: String) -> Option[String] {
 /// `Decode(unknown: Ignored)`, because they add names of their own, such as `utm_source`. A query that does not
 /// fit gives 400, with every mistake. A record in a field is a panic, because a query has no place for one.
 pub fn read_query[T: Decode](request: Request) -> T does Fail[Refusal] {
-  read_pairs(400, "the query does not fit", pairs_of_query(request))?
+  read_pairs(
+    400,
+    "the query of ${request.in_words()} cannot be read",
+    pairs_of_query(request),
+  )?
 }
 
 /// The fields of a form of a page as a record, in the same way as `read_query`. The files of a form are
@@ -202,7 +206,12 @@ pub fn read_form[T: Decode](request: Request) -> T does Fail[Refusal] {
     refuse_packed(request)?
     multipart.texts(request.header("content-type").unwrap_or(""), request.body)?
   }
-  read_pairs(422, "the form does not fit", pairs)?
+  read_pairs(422, "the form of ${request.in_words()} cannot be read", pairs)?
+}
+
+/// The request in a message about it, as `POST /orders`.
+pub(pkg) fn in_words(request: local Request) -> String {
+  "`${request.method} ${request.raw_path()}`"
 }
 
 /// How many fields a query or a form can have.
@@ -234,8 +243,17 @@ pub fn read_json[T: Decode](request: Request) -> T does Fail[Refusal] {
   }
 
   let text = request.read_text()?
-  let value = json.parse(text).map_err(fn(error) unfit(400, "the body is not JSON", error))?
-  T.decode(value).map_err(fn(error) unfit(422, "the body does not fit", error))?
+  let value = json.parse(text).map_err(
+    fn(error) unfit(400, "the body of ${request.in_words()} is not JSON", error),
+  )?
+
+  T.decode(value).map_err(
+    fn(error) unfit(
+      422,
+      "the body of ${request.in_words()} cannot be read from JSON",
+      error,
+    ),
+  )?
 }
 
 /// Refuses a body that is packed, with 415 and the header that says so (RFC 9110, 15.5.16): what it would be unpacked
@@ -250,7 +268,7 @@ fn refuse_packed(request: Request) -> Unit does Fail[Refusal] {
   if packed != "identity" {
     let refusal = refusal(
       415,
-      "the body is in the form `${packed}`, and only plain ones are taken here",
+      "the body is compressed with `${packed}`, which is not accepted here",
     )
     Fail.raise(refusal.with_header("accept-encoding", "identity"))
   }
@@ -265,7 +283,7 @@ pub fn read_text(request: Request) -> String does Fail[Refusal] {
   if request.body.is_empty()
     && request.arrival.is_some()
     && length_of(request.headers).unwrap_or(0) > 0 {
-    panic("the route of `${request.raw_path()}` is `streamed`, so its body is only in `request.body_stream()`")
+    panic("the route of `${request.raw_path()}` is `streamed`, so read its body with `request.body_stream()`")
   }
   String.from_bytes(request.body).ok_or(refusal(400, "the body is not text in UTF-8"))?
 }
@@ -286,7 +304,7 @@ pub fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[R
       .map_err(fn(error) match error.problem {
         // It was read to its end already, which is no mistake of the client.
         Other(why) => panic(why)
-        _ => refusal(400, "the connection was lost before the body was whole")
+        _ => refusal(400, "the connection was lost before the whole body came")
       })?
     if part.is_empty() { return None }
 

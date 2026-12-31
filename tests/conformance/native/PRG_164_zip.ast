@@ -235,7 +235,7 @@ test "broken zip files" {
 
   // Another letter in `hello`, which is not packed.
   let changed = zip.open(usual().set(105, 0))?
-  assert(problem(fn() changed.read("s.txt")?) == "`s.txt` is broken: its bytes were changed")
+  assert(problem(fn() changed.read("s.txt")?) == "`s.txt` is damaged: its bytes were changed")
 
   // Every byte that is another one gives a failure or the same content, and never a panic.
   for position in 0..whole.len() {
@@ -305,8 +305,9 @@ test "a link leads nowhere" {
   assert(files.read_text("secret/key") == Ok("x7f"))
 }
 
-test "a folder has no bytes" {
-  let expected = "`a/` cannot be used: a folder has no bytes"
+test "a name that ends with `/` is for a folder, which cannot have content" {
+  let expected =
+    "`a/` cannot be used: a name that ends with `/` is for a folder, which cannot have content"
   assert(problem(fn() zip.pack([("a/", [1])])?) == expected)
 
   let added: Result[Array[u8], ZipError] = Writer.in_memory(fn(out) {
@@ -339,7 +340,11 @@ test "a second name in UTF-8" {
     "2d000000000000002100000000000000000000000000080010000000000000000000000000000000676f6f64",
     "2e74787475700c00019f7879f46576696c2e7368504b0506000000000100010046000000260000000000",
   ])
-  assert(problem(fn() zip.open(other)?) == "`good.txt` is broken: it has a second name, `evil.sh`")
+
+  assert(
+    problem(fn() zip.open(other)?)
+      == "`good.txt` is damaged: it has two names, and the other one is `evil.sh`",
+  )
 
   // The same, but the second name belongs to a name that was there before.
   let old = bytes([
@@ -358,7 +363,10 @@ test "a file that is further behind than a number can say" {
     "00000000000000210000000000000000000000000001000c0000000000000000000000ffffffff6101000800",
     "ffffffffffffffff504b050600000000010001003b0000001f0000000000",
   ])
-  assert(problem(fn() zip.open(far)?) == "`a` is broken: it is not where the list says")
+  assert(
+    problem(fn() zip.open(far)?)
+      == "`a` is damaged: it is not at the position that the list of files says",
+  )
 }
 
 test "a file that fails in its middle is left out" {
@@ -433,7 +441,7 @@ test "links are made if they stay inside" {
   assert(files.read_text("linked/top")? == "tea")
 
   let written: Result[Unit, ZipError] = zip.open(leading_out())?.extract("led")?
-  let reason = "it is a link out of the folder"
+  let reason = "it is a link to something outside of the folder"
   assert(written == Err(Unsupported { name: "sub/out", reason }))
   assert(files.exists("led/sub/out")? == false)
 }

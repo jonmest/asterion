@@ -96,7 +96,7 @@ fn of_machine(address: String) -> Loaded does Loading, Fail[AwsError] {
   let token = match token {
     Ok(token) => token
     Err(NoAnswer(error)) if error.status().is_none() => Fail.raise(
-      NoKeys("neither the environment nor a profile has any, and ${error}, as it would on a machine of AWS"),
+      NoKeys("neither the environment nor a profile has any, and this is no machine of AWS that could give some: ${error}"),
     )
     Err(error) => Fail.raise(error)
   }
@@ -139,7 +139,7 @@ fn text_of_answer(request: Request, within: Duration) -> String does Http, Fail[
 fn pointing_elsewhere(request: Request) -> HttpError {
   HttpError {
     url: request.url,
-    problem: Other("it points to another address"),
+    problem: Other("it redirects to another address"),
     repeatable: false,
   }
 }

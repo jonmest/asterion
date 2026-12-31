@@ -91,7 +91,7 @@ fn numbers_and_text_come_back_as_they_went() {
             back("float8", Value::Float(number));
         }
         for digits in ["0", "-0.5", "1.00", "NaN", "12345678901234567890.123456789"] {
-            back("numeric", Value::Exact(digits.to_owned()));
+            back("numeric", Value::Exact(digits.into()));
         }
         for words in ["", "a\tb\\N\n\r\"'", "æøå 🦀", "null"] {
             back("text", text(words));
@@ -112,11 +112,11 @@ fn numbers_and_text_come_back_as_they_went() {
         );
         back(
             "json",
-            Value::Document("{\"a\": 12345678901234567890}".to_owned()),
+            Value::Document("{\"a\": 12345678901234567890}".into()),
         );
         back(
             "jsonb",
-            Value::Document("{\"a\": 12345678901234567890}".to_owned()),
+            Value::Document("{\"a\": 12345678901234567890}".into()),
         );
     });
 }

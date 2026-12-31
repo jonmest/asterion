@@ -94,13 +94,15 @@ impl Case<'_> {
             Some(Trouble::TooLarge(kept)) => {
                 let end = match (self.place, kept) {
                     (Place::Alone, Kept::Yes) => "the statement was done",
-                    (Place::Alone, Kept::Unknown) => "whether the statement was done is not known",
+                    (Place::Alone, Kept::Unknown) => {
+                        "it is not known whether the statement was done"
+                    }
                     (Place::Alone, Kept::No) | (Place::Inside | Place::Commit, _) => {
                         "the statement was stopped"
                     }
                 };
                 let message = format!(
-                    "the answer has more than {} MiB, which is the most for an answer; {end}",
+                    "the answer is too large: it has more than {} MiB; {end}",
                     MOST_BYTES / 1024 / 1024
                 );
                 Problem::TooLarge {
@@ -268,9 +270,10 @@ pub(crate) fn without_values(message: &str, values: &[Value]) -> String {
     let mut message = message.to_owned();
     for value in values {
         match value {
-            Value::Exact(text) | Value::Text(text) | Value::Document(text) | Value::Id(text) => {
+            Value::Exact(text) | Value::Text(text) | Value::Document(text) => {
                 message = without(message, text);
             }
+            Value::Id(digits) => message = without(message, digits),
             Value::Whole(number) => message = without(message, &number.to_string()),
             Value::Large(number) => message = without(message, &number.to_string()),
             Value::Items(items) => message = without_items(&message, items),

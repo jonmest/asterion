@@ -58,6 +58,10 @@ the result.
   code, a broken MIR invariant, an unsupported relocation, or a program too large. Unsupported
   language features are refused earlier, by `asterion-mir-lower`, with `Problem::NotYet`.
 
+- **Further words (`Function::further`).** A function can give back more words after the value and the stop signal. It then
+  has the convention `Tail` of Cranelift, whose calls have more registers for results (`Machine::result_registers`); all others have `SystemV`. Nothing
+  but code from here calls such a function.
+
 ## Heads-up when changing it
 
 - **Code for x86-64 uses what `X64_NEEDS` of `asterion-abi` says, and nothing else** (decision 0122). The runtime

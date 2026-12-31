@@ -20,7 +20,8 @@
 //!   up in an object of handlers) borrows the value if it can (`about.rs`): no count changes, and what it was read from is needed as long as the local is. Otherwise a
 //!   `Dup` right after the `Let` makes it an owner. A `Copy` of a local that nobody needs any more takes its
 //!   reference over.
-//! - A parameter is borrowed, if the function does not take it over: the caller keeps its reference.
+//! - A parameter is borrowed, if the function does not take it over: the caller keeps its reference. A variable that
+//!   only walks through such a parameter needs no counts either (`walks.rs`).
 //! - A call that was stopped gives back zero, so in the block of the `Stopped` after it, its local has no value.
 //!   The value that `Stopped` gives is in a local without counts: it holds the one reference of the result of a
 //!   `handle`, which the code passes on as it is, to `Unwind` or to the `Set` of the result of the `handle`.
@@ -44,7 +45,7 @@ use crate::about::{self, About};
 use crate::live::Live;
 use crate::output::{self, Backwards, Counts};
 use crate::panics::{self, Deferred};
-use crate::{classes, kept, takes};
+use crate::{classes, kept, takes, walks};
 
 /// How often a function is walked to find the locals that need a reference of their own. After that, all that could
 /// borrow get one.
@@ -70,6 +71,9 @@ pub fn add_counts_but(mut program: Program, mut borrowed: Option<usize>, cores: 
     kept::until_blocks_end(&mut program, panics);
     classes::of_arguments(&mut program);
     takes::find(&mut program);
+    if program.names.is_none() {
+        cores.each(&mut program.functions, walks::leave_out);
+    }
     // A debugger shows the variables also where the program stops for good.
     let shown = if program.names.is_some() {
         Shown::AtTheEnd
@@ -202,7 +206,9 @@ impl Counter<'_> {
         match statement {
             Statement::Let(local, value) => self.define(*local, value, live, output),
             Statement::Set(local, value) => self.set(*local, *value, live, output),
-            Statement::SetGlobal(..) => self.simple(statement, live, output),
+            Statement::SetGlobal(..) | Statement::Further(_) => {
+                self.simple(statement, live, output);
+            }
             Statement::SetField { object, .. } => {
                 self.changes(*object, live);
                 self.changes_cells(live);
@@ -233,15 +239,7 @@ impl Counter<'_> {
             }
             Statement::Loop(label, body) => output.push(self.loop_statement(*label, body, live)),
             Statement::Labeled(label, body) => {
-                self.labels.push(Label {
-                    id: *label,
-                    after: live.clone(),
-                    head: Live::default(),
-                });
-                let (body, before) = self.block(body, mem::take(live));
-                self.labels.pop();
-                *live = before;
-                output.push(Statement::Labeled(*label, body));
+                output.push(self.labeled_statement(*label, body, live));
             }
             Statement::Break(label) | Statement::Continue(label) => {
                 let is_break = matches!(statement, Statement::Break(_));
@@ -258,6 +256,18 @@ impl Counter<'_> {
                 output.push(statement.clone());
             }
         }
+    }
+
+    fn labeled_statement(&mut self, label: LabelId, body: &Block, live: &mut Live) -> Statement {
+        self.labels.push(Label {
+            id: label,
+            after: live.clone(),
+            head: Live::default(),
+        });
+        let (body, before) = self.block(body, mem::take(live));
+        self.labels.pop();
+        *live = before;
+        Statement::Labeled(label, body)
     }
 
     /// `Let`: the value reads or takes over its operands, and the local owns or borrows what it gives.

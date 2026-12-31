@@ -48,10 +48,10 @@ pub(pkg) fn value(text: local Source, at: usize, depth: usize) -> Read does Fail
       None if digit(code).filter(fn(digit) digit < 10).is_some() || code == 43 || code == 45 => {
         fail(
           at,
-          "`${word}` is not a number: digits have no `0` in front, and a `_` stands between two of them",
+          "`${word}` is not a number: it cannot start with `0` and another digit, and a `_` has to be between two digits",
         )
       }
-      None => fail(at, "`${word}` is not a value: a text needs quotes")
+      None => fail(at, "`${word}` is not a value: write a text in quotes")
     }
   }
 }

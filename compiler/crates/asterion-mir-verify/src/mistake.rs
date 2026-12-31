@@ -183,10 +183,20 @@ pub enum Rule {
     NoSuchClause,
     /// A handler goes where it could live on after the code that it handles.
     HandlerKept,
+    /// A local is marked as kept by the caller, and its value may go earlier, or goes to somebody who needs a reference.
+    NotKept,
     /// A number is where the code that gets it reads an object.
     NumberPassed,
     /// A call or a closure has fewer or more values than its function reads.
     OtherCount,
+    /// A function gives other further words than it says, or a call does not take each of them once, right after it.
+    FurtherCount,
+    /// A further word is an object on one side and a number on the other.
+    FurtherClass,
+    /// A function gives further words, and somebody calls it who does not know that.
+    FurtherUnseen,
+    /// A function gives more words than a machine has registers for.
+    FurtherMany,
 }
 
 impl Rule {
@@ -202,10 +212,25 @@ impl Rule {
             Rule::HandlerKept => {
                 "it has a handler without a count, and goes where it could live on"
             }
+            Rule::NotKept => {
+                "it has no count because the caller keeps its value, but this value may go earlier or needs a count here"
+            }
             Rule::NumberPassed => {
                 "it is a number, and the code that gets it takes it for an object, which would crash the program"
             }
             Rule::OtherCount => "it does not get as many values as its function takes",
+            Rule::FurtherCount => {
+                "the further words are not those that the function says, each given and taken once"
+            }
+            Rule::FurtherClass => {
+                "it is a further word, and is an object for only one of the function and its caller"
+            }
+            Rule::FurtherUnseen => {
+                "the function gives further words, and is called by somebody who cannot know that"
+            }
+            Rule::FurtherMany => {
+                "the function gives more words than each machine has registers for"
+            }
         }
     }
 }

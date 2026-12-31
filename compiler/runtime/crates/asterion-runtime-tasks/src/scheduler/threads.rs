@@ -37,7 +37,10 @@ pub(super) fn tokio() -> &'static Runtime {
         // Tokio panics if the system refuses a thread, and has no other way to say so.
         let hook = panic::take_hook();
         panic::set_hook(Box::new(|_| {
-            failure::panic("the system gives the program no more threads, and its tasks need them")
+            failure::panic(
+                "the system did not start another thread for the tasks of the program: is there a \
+                 limit, such as `ulimit -u`?",
+            )
         }));
         let workers = workers();
         let built = Builder::new_multi_thread()
@@ -198,7 +201,8 @@ pub(super) fn step(cell: Arc<Cell>) -> Arc<Cell> {
             Step::Waits(target) => {
                 answer = fibers::wait(target, fiber).unwrap_or_else(|| {
                     failure::panic(
-                        "code inside `async.simulated` waited on a task or handler from outside",
+                        "code inside `async.simulated` cannot wait for a task or a handler outside \
+                         of it",
                     )
                 });
             }
