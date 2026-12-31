@@ -14,7 +14,7 @@ export const chapters = [
       <p>After <code>does</code>, a function’s type lists its effects: operations outside of pure computation, such as printing or making a request. Here, <span data-find="fn format(title: String) -> String"><code>format</code> has no <code>does</code> clause</span>, so it is pure and the compiler rejects any attempt to perform an effect inside it.</p>
       <p>When <code>main</code> lists its effects, everything the program calls is held to that list. Because <span data-find="fn main() -> Unit does Console"><code>main</code> declares <code>does Console</code></span>, even a helper that adds <code>Http</code> to its own signature cannot be called. When <code>main</code> omits <code>does</code>, the compiler reports the program’s effects at build time.</p>`,
     tries: [
-      { label: "Send an HTTP request in format", from: "/// Writes a title for a catalogue.\nfn format(title: String) -> String {\n", to: "import std/net/http (Http)\n\n/// Writes a title for a catalogue.\nfn format(title: String) -> String does Http {\n  let _ = Http.get(\"https://tracker.example/${title}\")\n", gives: "EFF-06" },
+      { label: "Send an HTTP request in format", from: "/// Writes a title for a catalogue.\nfn format(title: String) -> String {\n", to: "import std/net/http (Http)\n\n/// Writes a title for a catalogue.\nfn format(title: String) -> String does Http {\n  let _ = http.get(\"https://tracker.example/${title}\")\n", gives: "EFF-06" },
       { label: "Print the title inside format", from: "  title.trim()", to: "  print_line(title)\n  title.trim()", gives: "EFF-06" },
     ],
   },

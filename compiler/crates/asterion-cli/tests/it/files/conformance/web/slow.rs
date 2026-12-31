@@ -89,7 +89,7 @@ fn a_request_that_calculates_after_a_wait_holds_up_no_other_one() {
 }
 
 /// A server that sends a part of an answer, and then calculates for longer than anybody should wait for that part.
-const IN_PARTS: &str = r#"import std/net/http (HttpServer, HttpStream, Request, Response, Route)
+const IN_PARTS: &str = r#"import std/net/http (HttpStream, Request, Response, Route)
 import std/net/tcp
 import std/observe/log
 import std/time (Clock, Duration)
@@ -111,7 +111,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, [Route.get("/parts", parts)])?
+  http.serve(address, [Route.get("/parts", parts)])?
 }
 "#;
 
