@@ -9668,17 +9668,21 @@ fn digit(#0 code: u32) match match u32.greater_or_equal(#0, 48u32) {
 }
 fn breaks(#0 text: Source, #1 from: usize, #2 to: usize) {
   let mut #3 count: usize = 0usize
-  let mut #4 next: usize = until(#0, #1, "")
+  let mut #4 at: usize = #1
   loop0 match usize.less(#4, #2) {
     true => {
-      match ends_line(#0, #4) {
+      let #5 next: usize = until(#0, #4, "")
+      match match usize.less(#5, #2) {
+        true => ends_line(#0, #5)
+        false => false
+      } {
         true => {
           #3 = usize.add(#3, 1usize)
           ()
         }
         false => ()
       }
-      #4 = until(#0, usize.add(#4, 1usize), "")
+      #4 = usize.add(#5, 1usize)
       ()
     }
     false => break loop0
@@ -19214,14 +19218,17 @@ fn before(#0 header: Bool) match #0 {
 }
 fn parse_stream[E](#0 bytes: Stream[Array[u8], E], #1 separator: Char, #2 header: Bool, #3 most_bytes: usize) {
   let #4 marks: Marks = marks(#1)
-  pieces[Header, Open, CsvRow, E](#0, #3, before(#2), fn(#5 window: Window, #6 at: usize, #7 header: Header, #8 is_last: Bool) does Fail[DecodeError] match next_right_row(#5, #6, #7, #8, #4) {
-    Found{value: #9 value: Placed, begin: #10 begin: usize, end: #11 end: usize, state: #12 state: Header} => {
-      let #13 line: usize = usize.add(#5.base.line, breaks(#5.text, #5.from, #9.at))
-      Step[Header, Open, CsvRow].Found { value: CsvRow { line: #13, names: #9.names, values: #9.texts }, begin: #10, end: #11, state: #12 }
+  pieces[Before, Open, CsvRow, E](#0, #3, Before { header: before(#2), line: 1usize }, fn(#5 window: Window, #6 at: usize, #7 before: Before, #8 is_last: Bool) does Fail[DecodeError] {
+    let {header: #9 header: Header, line: #10 line: usize} = #7
+    match next_right_row(#5, #6, #9, #8, #4) {
+      Found{value: #11 value: Placed, begin: #12 begin: usize, end: #13 end: usize, state: #14 state: Header} => {
+        let #15 line: usize = usize.add(#10, breaks(#5.text, #6, #11.at))
+        Step[Before, Open, CsvRow].Found { value: CsvRow { line: #15, names: #11.names, values: #11.texts }, begin: #12, end: #13, state: Before { header: #14, line: usize.add(#15, breaks(#5.text, #11.at, #13)) } }
+      }
+      More{at: #16 next: usize, state: #17 state: Header, open: #18 open: Option[Open]} => Step[Before, Open, CsvRow].More { at: #16, state: Before { header: #17, line: usize.add(#10, breaks(#5.text, #6, #16)) }, open: #18 }
+      Over{} => Step[Before, Open, CsvRow].Over { }
     }
-    More{at: #14 at: usize, state: #15 state: Header, open: #16 open: Option[Open]} => Step[Header, Open, CsvRow].More { at: #14, state: #15, open: #16 }
-    Over{} => Step[Header, Open, CsvRow].Over { }
-  }, fn(#17 text: Source, #18 open: Open) goes_on(#17, 0usize, #18, #4))
+  }, fn(#19 text: Source, #20 open: Open) goes_on(#19, 0usize, #20, #4))
 }
 fn marks(#0 separator: Char) {
   let #1 code: u32 = code(#0)
@@ -19956,7 +19963,7 @@ fn all_of(#0 text: String) {
   let #1 text: String = join(#0)
   Window { text: new(without_mark(#1)), base: Position { line: 1usize, column: 1usize }, from: 0usize }
 }
-fn far() 4096usize
+fn far() 256usize
 fn moved_to(#0 window: Window, #1 at: usize) {
   match usize.less(#1, usize.add(#0.from, far)) {
     true => return #0
