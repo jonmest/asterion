@@ -87,17 +87,11 @@ pub fn collected[T, E](
   }
 
   let result = handle body() {
-    Console.write(text) => {
-      output = output.concat(text.to_bytes())
-    }
+    Console.write(text) => output = output.concat(text.to_bytes())
 
-    Console.write_bytes(bytes) => {
-      output = output.concat(bytes)
-    }
+    Console.write_bytes(bytes) => output = output.concat(bytes)
 
-    Console.write_error(text) => {
-      errors = "${errors}${text}"
-    }
+    Console.write_error(text) => errors = "${errors}${text}"
 
     Console.read_line() => next_line()
     Console.read_secret() => next_line()
@@ -108,9 +102,7 @@ pub fn collected[T, E](
       input.slice(from, at)
     }
 
-    Console.terminal(_) => {
-      columns.map(fn(columns) Terminal { columns, has_colors: true })
-    }
+    Console.terminal(_) => columns.map(fn(columns) Terminal { columns, has_colors: true })
   }
 
   (result, Written { output: text(output), errors })

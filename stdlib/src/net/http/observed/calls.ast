@@ -178,9 +178,7 @@ effect Uploads {
 fn uploads[T, E](body: fn() -> T does (Uploads, E)) -> T does E {
   let mut begun: Map[i32, (Request, Duration)] = Map.new()
   handle body() {
-    Uploads.keep(number, request, start) => {
-      begun = begun.insert(number, (request, start))
-    }
+    Uploads.keep(number, request, start) => begun = begun.insert(number, (request, start))
 
     Uploads.end(number) => {
       let found = begun.get(number)

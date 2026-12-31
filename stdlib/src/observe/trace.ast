@@ -184,9 +184,7 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
       Some((context, Time.from_unix_millis(0), Duration.zero()))
     }
 
-    Trace.end(span) => {
-      spans = spans.push(span)
-    }
+    Trace.end(span) => spans = spans.push(span)
   }
 
   (result, spans)

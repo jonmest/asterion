@@ -70,17 +70,13 @@ fn acted(run: fn() -> Unit does Action) -> Unit does Now, Flow, Http, Async, Clo
     Reading.slot(place) => Now.session().loads.get(place).map(slot)
     Reading.hears(stream) => session.updates(Now.session(), stream)
 
-    Acting.change(place, next) => {
-      Flow.keep(session.with_cell(Now.session(), place, next))
-    }
+    Acting.change(place, next) => Flow.keep(session.with_cell(Now.session(), place, next))
 
     Acting.change_outside(place, next) => {
       Flow.keep(session.with_outside(Now.session(), place, next))
     }
 
-    Acting.end_code(key, problem) => {
-      Flow.keep(session.told(Now.session(), key, problem))
-    }
+    Acting.end_code(key, problem) => Flow.keep(session.told(Now.session(), key, problem))
 
     Acting.load_again(place) => Flow.keep(session.again(Now.session(), place))
     Acting.visit(address) => Flow.keep(session.went(Now.session(), address))

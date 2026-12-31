@@ -103,9 +103,7 @@ fn kept_in_memory[T, E](
     Files.file_info(file) => state.file_info(number_of_file(file))
     Files.keep_file(file, _) => done(state.keep(number_of_file(file)))?
 
-    Files.close_file(file) => {
-      state = state.close(number_of_file(file))
-    }
+    Files.close_file(file) => state = state.close(number_of_file(file))
 
     Files.info(path) => state.disk_of().info(path, Through)?
     Files.link_info(path) => state.disk_of().info(path, Itself)?
@@ -136,9 +134,7 @@ fn kept_in_memory[T, E](
       on_disk(fn(disk) disk.set_permissions(path, permissions)?)?
     }
 
-    Files.set_owner(path, user, group) => {
-      on_disk(fn(disk) disk.set_owner(path, user, group)?)?
-    }
+    Files.set_owner(path, user, group) => on_disk(fn(disk) disk.set_owner(path, user, group)?)?
 
     Files.change_dates(path, changed, read) => {
       on_disk(fn(disk) disk.set_dates(path, changed, read)?)?

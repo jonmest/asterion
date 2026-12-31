@@ -36,9 +36,7 @@ pub(pkg) fn answered[T, E](
       part
     }
 
-    Database.close_rows(rows) => {
-      open = open.remove(rows.number_of())
-    }
+    Database.close_rows(rows) => open = open.remove(rows.number_of())
 
     Database.copy_rows(_, table, columns, rows) =>
       checked(queries.insert(table, columns, rows), answer).map(fn(_) ())?

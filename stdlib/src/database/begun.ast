@@ -23,9 +23,7 @@ pub(pkg) effect Begun[T] {
 pub(pkg) fn remembered[T, R, E](body: fn() -> R does (Begun[T], E)) -> R does E {
   let mut all: Map[Key, T] = Map.new()
   handle body() {
-    Begun[T].keep(key, value) => {
-      all = all.insert(key, value)
-    }
+    Begun[T].keep(key, value) => all = all.insert(key, value)
 
     Begun[T].change(key, change) => {
       if let Some(value) = all.get(key) {

@@ -133,13 +133,9 @@ pub(pkg) fn run[E](
         value
       }
 
-      Choices.begin(part) => {
-        now = with_begin(now, part)
-      }
+      Choices.begin(part) => now = with_begin(now, part)
 
-      Choices.made(text) => {
-        now = with_made(now, text)
-      }
+      Choices.made(text) => now = with_made(now, text)
 
       Choices.give_up() => {
         end = DidNotCount

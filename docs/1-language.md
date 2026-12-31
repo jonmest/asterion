@@ -612,9 +612,7 @@ test "a discount is saved" {
   let mut saved = 0
   handle apply_discount(1) {
     Store.load(id) => Order { id, total: 20 }
-    Store.save(order) => {
-      saved = order.total
-    }
+    Store.save(order) => saved = order.total
   }
   assert(saved == 15)
 }
@@ -644,9 +642,7 @@ fn orders_in_memory[T, E](orders: Map[i32, Order], body: fn() -> T does (Store, 
   let mut orders = orders
   handle body() {
     Store.load(id) => orders.get_or(id, Order { id, total: 0 })
-    Store.save(order) => {
-      orders = orders.insert(order.id, order)
-    }
+    Store.save(order) => orders = orders.insert(order.id, order)
   }
 }
 
@@ -1353,9 +1349,7 @@ fn count_visits() -> i32 does Async {
     scope.spawn { Counter.add(1) }
     scope.spawn { Counter.add(1) }
   }) {
-    Counter.add(amount) => {
-      count += amount
-    }
+    Counter.add(amount) => count += amount
   }
 
   count

@@ -49,9 +49,7 @@ pub(pkg) fn collected[T, E](
     Kafka.age(member, place) => memory.age(member, place)
     Kafka.leave(member) => memory.leave(member)
 
-    Kafka.open_reader(topic, from, is_endless) => {
-      memory.open_reader(topic, from, is_endless)
-    }
+    Kafka.open_reader(topic, from, is_endless) => memory.open_reader(topic, from, is_endless)
 
     Kafka.next_read(reader) => memory.next_read(reader)
     Kafka.close_reader(reader) => memory.close_reader(reader)

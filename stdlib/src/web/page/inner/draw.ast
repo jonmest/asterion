@@ -294,9 +294,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       "a${names}"
     }
 
-    Drawing.part_of_address(name) => {
-      around.parts.find(fn(part) part.0 == name).map(fn(part) part.1)
-    }
+    Drawing.part_of_address(name) => around.parts.find(fn(part) part.0 == name).map(fn(part) part.1)
 
     Drawing.target(address) => (around.target)(address)
 

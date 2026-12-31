@@ -1007,9 +1007,7 @@ test "an order that comes twice is one bill" {
     with log.ignored
     with kafka.collected(given: [kafka.json("orders", Order { id: 7 })], twice: true)
     handle bill_all()? {
-      Bills.add(order) => {
-        bills = bills.insert(order.id, order)
-      }
+      Bills.add(order) => bills = bills.insert(order.id, order)
     }
   }?
   assert(bills.len() == 1 && sent.is_empty())

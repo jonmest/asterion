@@ -82,9 +82,7 @@ pub(pkg) fn in_memory[T, E](
       }
     }
 
-    SessionStore.remove(id) => {
-      kept = without(kept, id)
-    }
+    SessionStore.remove(id) => kept = without(kept, id)
 
     SessionStore.remove_all(person) => {
       let theirs = kept.of_people.to_array().filter(fn((_, id)) {

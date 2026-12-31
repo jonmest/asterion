@@ -40,9 +40,7 @@ effect Running {
 fn running[T, E](body: fn() -> T does (Running, E)) -> T does E {
   let mut calls: Map[i32, Began] = Map.new()
   handle body() {
-    Running.keep(number, began) => {
-      calls = calls.insert(number, began)
-    }
+    Running.keep(number, began) => calls = calls.insert(number, began)
 
     Running.end(number) => {
       let found = calls.get(number)

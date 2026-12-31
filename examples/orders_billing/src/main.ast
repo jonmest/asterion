@@ -27,9 +27,7 @@ fn main() {
   with kafka.client(Env.variable("KAFKA_SERVERS")?)?
   print_line("waiting for orders")
   handle bill_all()? {
-    Bills.add(event) => {
-      print_line("${event.customer} pays for ${event.quantity} ${event.item}")
-    }
+    Bills.add(event) => print_line("${event.customer} pays for ${event.quantity} ${event.item}")
   }
 }
 

@@ -92,9 +92,7 @@ test "a page that fails cancels the other tasks, and their defer expressions run
       "done"
     }
   }) {
-    Trace.add(entry) => {
-      events = events.push(entry)
-    }
+    Trace.add(entry) => events = events.push(entry)
   }
 
   assert(outcome == Err("there is no page called `missing`"))

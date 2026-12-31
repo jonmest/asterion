@@ -51,6 +51,8 @@ impl Lowering<'_, '_> {
             for branch in branches {
                 self.ends_of(branch, ends);
             }
+        } else if let E::Assign { .. } = content {
+            ends.add(id, End::Done);
         } else if !self.is_primitive(id, Primitive::Never) || !self.failing_end(id).is_empty() {
             ends.add(id, End::Answer);
         }

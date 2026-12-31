@@ -171,9 +171,7 @@ pub fn error(message: String, fields: Array[Field] = []) -> Unit does Log {
 /// also: with_fields, context, bind
 pub fn fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E {
   handle body() {
-    Log.write(entry) => {
-      Log.write({ ..entry, fields: fields.concat(entry.fields) })
-    }
+    Log.write(entry) => Log.write({ ..entry, fields: fields.concat(entry.fields) })
   }
 }
 
@@ -287,9 +285,7 @@ pub fn ignored[T, E](body: fn() -> T does (Log, E)) -> T does E {
 pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E {
   let mut entries: Array[LogEntry] = []
   let result = handle body() {
-    Log.write(entry) => {
-      entries = entries.push(entry)
-    }
+    Log.write(entry) => entries = entries.push(entry)
   }
   (result, entries)
 }

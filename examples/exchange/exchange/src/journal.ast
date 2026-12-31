@@ -100,9 +100,7 @@ pub fn in_folder[T, E](
 pub fn recorded[T, E](body: fn() -> T does (EngineJournal, E)) -> (T, Option[EngineFile]) does E {
   let mut last: Option[EngineFile] = None
   let result = handle body() {
-    EngineJournal.save(file) => {
-      last = Some(file)
-    }
+    EngineJournal.save(file) => last = Some(file)
   }
   (result, last)
 }

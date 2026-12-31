@@ -50,9 +50,7 @@ pub(pkg) fn remembering[T, E](body: fn() -> T does (Desk, E)) -> T does Clock, E
   let mut all: Map[String, Ticket] = Map.new()
 
   handle body() {
-    Desk.keep(text, grant, ends) => {
-      all = all.insert(text, Ticket { grant, ends })
-    }
+    Desk.keep(text, grant, ends) => all = all.insert(text, Ticket { grant, ends })
 
     Desk.find(text) => {
       let now = Clock.now()
@@ -60,9 +58,7 @@ pub(pkg) fn remembering[T, E](body: fn() -> T does (Desk, E)) -> T does Clock, E
       found.map(fn(ticket) ticket.grant)
     }
 
-    Desk.drop(text) => {
-      all = all.remove(text)
-    }
+    Desk.drop(text) => all = all.remove(text)
 
     Desk.end_all(family) => {
       // They stay, because a signed token would look good otherwise.

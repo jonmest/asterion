@@ -103,9 +103,7 @@ fn told(shared: Shared, story: Story) -> Unit does Runs, Async {
     Flow.call(request) => identified { exchange(request, usual_ways()) }
     Flow.bytes_of(file) => Browser.bytes_of(file)
     // The loop starts it, because a task can start others only in a scope of its own.
-    Flow.begin(run) => {
-      Browser.post(happening(Act { key: "", overlap: Beside, run }))
-    }
+    Flow.begin(run) => Browser.post(happening(Act { key: "", overlap: Beside, run }))
   }
 
   // A field whose change was not taken over shows its state again.

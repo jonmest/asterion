@@ -163,9 +163,7 @@ pub(pkg) fn checked[T, E](
       }
     }
 
-    Files.start_watch(path, leave_out) => {
-      { Files.start_watch(reads("watch", path)?, leave_out)? }
-    }
+    Files.start_watch(path, leave_out) => Files.start_watch(reads("watch", path)?, leave_out)?
 
     Files.next_changes(watch) => Files.next_changes(watch)?
   }
@@ -207,15 +205,11 @@ fn remembered[T, E](body: fn() -> T does (Checked, E)) -> T does E {
   let mut folders: Map[i32, String] = Map.new()
 
   handle body() {
-    Checked.keep(file, path) => {
-      opened = opened.insert(file, path)
-    }
+    Checked.keep(file, path) => opened = opened.insert(file, path)
 
     Checked.path_of(file) => opened.get(file)
 
-    Checked.forget(file) => {
-      opened = opened.remove(file)
-    }
+    Checked.forget(file) => opened = opened.remove(file)
 
     Checked.close(walk, folder, error) => {
       errors = errors.insert(walk, error)

@@ -165,9 +165,7 @@ fn run(
       table.keys()
     }
 
-    Store.put(key, value) => {
-      table = table.insert(key, value)
-    }
+    Store.put(key, value) => table = table.insert(key, value)
 
     Store.remove(key) => {
       let was_there = match table.get(key) {

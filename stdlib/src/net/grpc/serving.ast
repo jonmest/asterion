@@ -141,12 +141,8 @@ fn with_caller[T, E](arrived: Arrived, body: fn() -> T does (GrpcCaller, E)) -> 
     GrpcCaller.name() => arrived.name
     GrpcCaller.panicked() => open.panic_of(link).map(fn(panic) (panic.message, panic.calls))
 
-    GrpcCaller.send_headers(headers) => {
-      open.start(link, headers)
-    }
+    GrpcCaller.send_headers(headers) => open.start(link, headers)
 
-    GrpcCaller.add_trailers(trailers) => {
-      open.trail(link, trailers)
-    }
+    GrpcCaller.add_trailers(trailers) => open.trail(link, trailers)
   }
 }

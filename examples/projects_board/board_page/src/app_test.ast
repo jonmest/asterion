@@ -30,9 +30,7 @@ fn pretend[T, E](name: Option[String], body: fn() -> T does (Http, E)) -> T does
 
     Board.sign_up(_, _) => Err(NameTaken)
 
-    Board.sign_out() => {
-      who = None
-    }
+    Board.sign_out() => who = None
 
     Board.projects() => Versioned { version: 0, value: projects }
 
