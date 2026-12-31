@@ -162,10 +162,7 @@ fn a_match_can_have_thousands_of_arms() {
     let twice = twice.replace("\"other 3999\"", "\"text 8\"");
     let problems = Project::new(&twice).problems();
     assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems[0].contains("this arm is never used"),
-        "{problems:?}"
-    );
+    assert!(problems[0].contains("this arm never runs"), "{problems:?}");
     let missing = program.replace("    V2000 => 2000\n", "");
     let problems = Project::new(&missing).problems();
     assert_eq!(problems.len(), 1, "{problems:?}");

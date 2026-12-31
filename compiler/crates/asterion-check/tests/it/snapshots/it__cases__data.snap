@@ -34,8 +34,8 @@ fn i() -> Shape { Squar { side: 1 } }
 => main:2 error[TYP-15] `Circle`: this should be `Shape`, but is `fn(i32) -> Shape` (this is a function; add `(...)` to call it) [line 2: the type of the result]
 => main:3 error[EXP-08] `2`: `Circle` needs 1 argument, but gets 2
 => main:4 error[TYP-11] `Square`: the fields of `Square` have names (write `Square { side: ... }`)
-=> main:5 error[TYP-11] `Dot`: `Dot` contains nothing; leave out the parentheses
-=> main:6 error[TYP-11] `Dot { x: 1 }`: `Dot` contains nothing; leave out the braces
+=> main:5 error[TYP-11] `Dot`: `Dot` has no fields; leave out the parentheses
+=> main:6 error[TYP-11] `Dot { x: 1 }`: `Dot` has no fields; leave out the braces
 => main:7 error[TYP-06] `Square { }`: `side: i32` is missing in this `Square`
 => main:8 error[TYP-40] `Triangle`: `Shape` has no variant called `Triangle` (it has `Circle`, `Dot`, `Square`)
 => main:9 error[MOD-24] `Shape`: `Shape` is a type, not a value
@@ -85,12 +85,12 @@ fn j(x: Point) -> Point { { ..x, x: 1 } }
 fn k(x: Choice) -> i32 { match x { Left => 1, Right => 2 } }
 fn l(x: Email) -> String { x }
 => main:2 error[MOD-14] `Email`: `Email` is `opaque`: only the module that declares it can create one or read its fields
-=> main:3 error[MOD-14] `Left`: only the module that declares `Choice` can create or open it
+=> main:3 error[MOD-14] `Left`: `Choice` is `opaque`: only the module that declares it can create one or read its fields
 => main:4 error[MOD-14] `Point { x: 1 }`: `Point` is `opaque`: only the module that declares it can create one or read its fields
-=> main:5 error[MOD-14] `x`: only the module that declares `Point` can create or open it
-=> main:6 error[MOD-14] `x`: only the module that declares `Point` can create or open it
-=> main:7 error[MOD-14] `Left`: only the module that declares `Choice` can create or open it
-=> main:7 error[MOD-14] `Right`: only the module that declares `Choice` can create or open it
+=> main:5 error[MOD-14] `x`: `Point` is `opaque`: only the module that declares it can create one or read its fields
+=> main:6 error[MOD-14] `x`: `Point` is `opaque`: only the module that declares it can create one or read its fields
+=> main:7 error[MOD-14] `Left`: `Choice` is `opaque`: only the module that declares it can create one or read its fields
+=> main:7 error[MOD-14] `Right`: `Choice` is `opaque`: only the module that declares it can create one or read its fields
 => main:8 error[TYP-15] `x`: this should be `String`, but is `Email` [line 8: the type of the result]
 
 type A = | Open | Same
@@ -100,4 +100,4 @@ fn g() -> Unit { let _ = Shut }
 fn h() -> Unit { let _ = Open }
 fn i(x: Option[A]) -> Unit { let _ = match x { Some(Shut) => 1, _ => 2 } }
 => main:5 error[TYP-40] `Open`: `Open` can be a variant of several types here, so write the type before it (write `A.Open` or `B.Open`)
-=> main:6 error[EXP-13] `Shut`: this fits only `B`, but the value is `A`
+=> main:6 error[EXP-13] `Shut`: this pattern is for the type `B`, but the value has the type `A`

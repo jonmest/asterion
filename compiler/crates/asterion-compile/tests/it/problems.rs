@@ -1261,7 +1261,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
         ),
         ("print_line(text.to_i32())", "`i32.parse(text)`"),
         ("print_line(text.toUpperCase())", "`value.to_upper()`"),
-        ("print_line(text[0])", "`text.chars()`"),
+        ("print_line(text[0])", "`text.chars()[position]`"),
         ("print_line((1, 2)[0])", "`pair.0`"),
         ("print_line(Map.from_array([(1, 2)])[1])", "`map.get(key)`"),
     ] {
@@ -1275,7 +1275,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
 fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
     let notes = notes("handle print_line(1) { Console.write(\"1\") => resume(()) }");
     assert!(
-        notes.join("\n").contains("look at it with `match`"),
+        notes.join("\n").contains("and a `match` in the code"),
         "{notes:?}"
     );
 }

@@ -119,8 +119,8 @@ type Maybe = Option[i32]
 trait Wrap { fn wrap(self) -> i32 }
 impl Wrap for Num { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
 impl Wrap for Maybe { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
-=> main:4 error[MOD-24] `Self`: `Self` stands for `i32`, whose values are not created by name
-=> main:5 error[MOD-24] `Self`: `Self` stands for `Option[i32]`, whose values are not created by name
+=> main:4 error[MOD-24] `Self`: `Self` is another name for `i32`, and not a value
+=> main:5 error[MOD-24] `Self`: `Self` is another name for `Option[i32]`, and not a value
 
 import std/core/list (List)
 

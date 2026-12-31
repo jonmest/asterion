@@ -424,7 +424,7 @@ fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {
     compare(&[
         (
             "fn f(items: Array[i32]) -> Array[i32] { items[1..3] }",
-            "a position is one number, and this is a range: a part of an array is \
+            "`[ ]` takes one position, and this is a range: for a part of an array, write \
              `items.slice(from, to)`",
         ),
         (

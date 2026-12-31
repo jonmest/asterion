@@ -525,7 +525,7 @@ fn small_words_that_are_missing_are_written() {
     assert!(fixed(ignored, "Ignore it with `let _ = `").contains("  let _ = [1].len()\n"));
     let array =
         "pub fn two() -> Array[i32] {\n  let mut items = [1]\n  ^items.push(2)\n  items\n}\n";
-    let main = fixed(array, "Give the new array to `items`");
+    let main = fixed(array, "Write the new array back to `items`");
     assert!(main.contains("  items = items.push(2)\n"), "{main}");
     let without = "pub fn two(n: i32) -> i32 { ^if n > 1 { 2 } }\n";
     assert!(fixed(without, "Add an `else`").contains("{ 2 } else { todo() }"));

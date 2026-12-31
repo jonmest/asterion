@@ -1217,9 +1217,8 @@ fn a_block_without_its_value_says_to_write_one() {
     let program = "fn f() -> i32 { let x = 1; { let _ = x } }";
     let problems = Project::new(program).problems();
     assert!(
-        problems
-            .iter()
-            .any(|problem| problem.contains("write a last expression of type `i32`")),
+        problems.iter().any(|problem| problem
+            .contains("write the value on the last line of the block, without `let` before it")),
         "{problems:#?}"
     );
 }

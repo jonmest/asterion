@@ -18,7 +18,7 @@ fn j() -> Unit does Page[A] { on_click(Halt) }
 fn k() -> Unit does Page[A] { run { on_click(Stop) } }
 fn l() -> Unit does Page[A], Page[B] { run { on_click(Stop) } }
 => main:5 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`)
-=> main:6 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`) (or write the type of `click` in its `let`, as in `let click: ... = ...`: code after the `let` does not decide it)
+=> main:6 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`) (or write the type of `click` in its `let`, as in `let click: ... = ...`: later code is not enough to show the type)
 => main:7 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`)
 => main:8 error[EFF-06] `on_click(Stop)`: `on_click` can use the effect `Page[_]`, but the type of `i` does not say so (write `does Page[_]` after the type of the result)
 => main:8 error[TYP-40] `Stop`: `Stop` can be a variant of several types here, so write the type before it (write `A.Stop`)

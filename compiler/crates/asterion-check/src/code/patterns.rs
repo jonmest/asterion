@@ -85,7 +85,9 @@ impl Checker<'_, '_> {
                 None
             };
             let (value, pattern) = self.writer().both(ty, found);
-            let message = format!("this fits only `{pattern}`, but the value is `{value}`");
+            let message = format!(
+                "this pattern is for the type `{pattern}`, but the value has the type `{value}`"
+            );
             let report = Report::new(SpecRule::EXP_13, self.place(node), message);
             let fits_inside = inside.is_some_and(|ty| self.unifier.unify(ty, found).is_ok());
             self.report(if fits_inside {
@@ -108,7 +110,8 @@ impl Checker<'_, '_> {
         }
         let owner = self.owner_of_variant(ty, instance.name);
         let (ty, found) = self.writer().both(ty, instance.ty);
-        let message = format!("this fits only `{found}`, but the value is `{ty}`");
+        let message =
+            format!("this pattern is for the type `{found}`, but the value has the type `{ty}`");
         let report = Report::new(SpecRule::EXP_13, self.place(node), message);
         self.report(match owner {
             Some(owner) => {
@@ -232,7 +235,7 @@ impl Checker<'_, '_> {
         let types = match instance.content {
             Content::Nothing if payload.is_none() => return,
             Content::Nothing => {
-                let message = format!("`{name}` contains nothing; leave out the parentheses");
+                let message = format!("`{name}` has no fields; leave out the parentheses");
                 self.fail(SpecRule::TYP_11, node, message);
                 return self.give_up_on(parts.iter().copied());
             }
@@ -253,7 +256,7 @@ impl Checker<'_, '_> {
             let message = format!("`{name}` contains {number}, {found}");
             let places = vec!["_"; types.len()].join(", ");
             let report = Report::new(SpecRule::TYP_11, self.place(node), message);
-            self.report(report.note(format!("write `{name}({places})` to ignore what is inside")));
+            self.report(report.note(format!("write `{name}({places})` to ignore them")));
             return self.give_up_on(parts.iter().copied());
         }
         for (part, ty) in parts.iter().zip(types) {

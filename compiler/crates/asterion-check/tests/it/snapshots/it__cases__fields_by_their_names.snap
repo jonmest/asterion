@@ -31,7 +31,7 @@ import std/core/record (FieldOf)
 import std/core/secret (Secret)
 fn read[R, V](record: R, field: FieldOf[R, V]) -> V { field.get(record) }
 fn a(secret: Secret[String]) -> String { read(secret, .hidden) }
-=> main:4 error[MOD-14] `hidden`: only the module that declares `Secret` can create or open it
+=> main:4 error[MOD-14] `hidden`: `Secret` is `opaque`: only the module that declares it can create one or read its fields
 
 import std/core/record (FieldOf)
 type Order = { title: String, total: i32 }

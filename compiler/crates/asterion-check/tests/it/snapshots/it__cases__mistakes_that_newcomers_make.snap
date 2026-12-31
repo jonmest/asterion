@@ -4,13 +4,13 @@ expression: "report(include_str!(\"../cases/newcomers.txt\"))"
 ---
 type User = { name: String, age: i32, email: String }
 fn make() -> User { User { name: "Ada", agee: 3 } }
-=> main:2 error[TYP-06] `User { name: "Ada", agee: 3 }`: the fields of this `User` are not the right ones: `email: String` is missing and `agee` should be `age` {expected `User { name, age, email: String }`, actual `User { name, agee }`}
+=> main:2 error[TYP-06] `User { name: "Ada", agee: 3 }`: the fields of this `User` are wrong: `email: String` is missing and `agee` should be `age` {expected `User { name, age, email: String }`, actual `User { name, agee }`}
 
 type User = { name: String, age: i32, email: String, city: String }
 fn a() -> User { User { name: "Ada", town: "Oslo", agee: 3 } }
 fn b() -> User { User { emails: "Ada", names: "Oslo", age: 3 } }
-=> main:2 error[TYP-06] `User { name: "Ada", town: "Oslo", agee: 3 }`: the fields of this `User` are not the right ones: `email: String` and `city: String` are missing, `agee` should be `age` and there is no field `town` {expected `User { name, age, email: String, city: String }`, actual `User { name, agee, town }`}
-=> main:3 error[TYP-06] `User { emails: "Ada", names: "Oslo", age: 3 }`: the fields of this `User` are not the right ones: `city: String` is missing, `emails` should be `email` and `names` should be `name` {expected `User { name, age, email, city: String }`, actual `User { names, age, emails }`}
+=> main:2 error[TYP-06] `User { name: "Ada", town: "Oslo", agee: 3 }`: the fields of this `User` are wrong: `email: String` and `city: String` are missing, `agee` should be `age` and there is no field `town` {expected `User { name, age, email: String, city: String }`, actual `User { name, agee, town }`}
+=> main:3 error[TYP-06] `User { emails: "Ada", names: "Oslo", age: 3 }`: the fields of this `User` are wrong: `city: String` is missing, `emails` should be `email` and `names` should be `name` {expected `User { name, age, email, city: String }`, actual `User { names, age, emails }`}
 
 type User = { name: String, age: i32 }
 fn make() -> User { User { name: "Ada", age: 3, city: "Oslo" } }
@@ -214,8 +214,8 @@ fn without(one: Set[i32], two: Set[i32]) -> Set[i32] { one - two }
 fn all(items: Array[i32]) -> Array[i32] { items.filter(true) }
 => main:1 error[TYP-20] `text`: `String` does not implement `Iter` (the characters of a text are `text.chars()`, and its lines `text.lines()`: both are arrays)
 => main:1 error[EFF-06] `print_line("${letter}")`: `print_line` can use the effect `Console`, but the type of `letters` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
-=> main:4 error[EXP-42] `counts[word]`: only an `Array` has elements with positions, and this is `Map[String, i32]` (the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and `map = map.insert(key, value)` gives it another one)
-=> main:5 error[EXP-42] `counts["a"]`: only an `Array` has elements with positions, and this is `Map[String, i32]` (the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and `map = map.insert(key, value)` gives it another one)
+=> main:4 error[EXP-42] `counts[word]`: `[ ]` works only on an `Array`, and this is `Map[String, i32]` (to read a value, write `map.get(key)`, which is an `Option`, or `map.get_or(key, default)`; to change it, write `map = map.insert(key, value)`)
+=> main:5 error[EXP-42] `counts["a"]`: `[ ]` works only on an `Array`, and this is `Map[String, i32]` (to read a value, write `map.get(key)`, which is an `Option`, or `map.get_or(key, default)`; to change it, write `map = map.insert(key, value)`)
 => main:8 error[TYP-23] `one + two`: it is not possible to calculate with values of type `Array[i32]` (write `value.push(item)` or `value.concat(others)`)
 => main:9 error[EXP-39] `one.bit_or(two)`: `Set` has no function `bit_or` (`bit_or` is called `union` here, as in `value.union(other)`)
 => main:10 error[TYP-23] `one - two`: it is not possible to calculate with values of type `Set[i32]` (write `value.difference(other)`)
@@ -283,9 +283,9 @@ fn joined(numbers: Array[i32], options: Array[Option[i32]]) -> Array[String] {
 => main:7 error[EXP-39] `(0..10).take(3)`: `Range` has no function `take` (an array has it: `value.to_array().take(count)`)
 => main:8 error[EXP-39] `text.filter(fn(letter) letter != ' ')`: `String` has no function `filter` (the characters are an array: `value.chars().filter(fn(...) ...)`)
 => main:9 error[EXP-39] `text.take_last(4)`: `String` has no function `take_last` (the characters are an array: `value.chars().take_last(count)`)
-=> main:10 error[MOD-14] `map`: only the module that declares `Map` can create or open it (`len` is a function, so write `.len()`)
-=> main:10 error[MOD-14] `set`: only the module that declares `Set` can create or open it (`len` is a function, so write `.len()`)
-=> main:11 error[MOD-14] `map`: only the module that declares `Map` can create or open it (`size` is called `len()` here)
+=> main:10 error[MOD-14] `map`: `Map` is `opaque`: only the module that declares it can create one or read its fields (`len` is a function, so write `.len()`)
+=> main:10 error[MOD-14] `set`: `Set` is `opaque`: only the module that declares it can create one or read its fields (`len` is a function, so write `.len()`)
+=> main:11 error[MOD-14] `map`: `Map` is `opaque`: only the module that declares it can create one or read its fields (`size` is called `len()` here)
 => main:14 error[EXP-39] `items.clone()`: `Array[i32]` has no function `clone` (a value never changes, so nothing has to be copied: write `let other = value`)
 => main:15 error[EXP-39] `items.iter()`: `Array[i32]` has no function `iter` (`for` goes through the value itself, and functions such as `map` are called on it)
 => main:16 error[EXP-39] `items.tail()`: `Array[i32]` has no function `tail` (`tail` is called `skip` or `take_last` here)
@@ -311,7 +311,7 @@ fn parts(items: Array[i32], text: String) -> Unit {
 }
 => main:2 error[MOD-14] `Map`: `Map` is `opaque`: only the module that declares it can create one or read its fields (write `Map.new(...)` or `Map.from_array(...)`)
 => main:3 error[MOD-14] `Set`: `Set` is `opaque`: only the module that declares it can create one or read its fields (write `Set.new(...)` or `Set.from_array(...)`)
-=> main:6 error[EXP-42] `-1`: a position is counted from the start, so it is never below 0 (the last element is `items.last()`, and `items.take_last(count)` gives several)
+=> main:6 error[EXP-42] `-1`: a position cannot be negative: the first element is at 0 (for the last element, write `items.last()`, and for several, `items.take_last(count)`)
 => main:7 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` (`..` adds the elements of a list; an array gets more with `items.push(item)` and `items.concat(others)`)
 => main:8 error[EXP-08] `fn(a, b) b - a`: `sort` needs no arguments besides the value that it is called on, but gets 1 (`sort_by(key)` sorts by what a function gives for each element, and `sort_with(compare)` by a comparison of two)
 => main:9 error[TYP-23] `1`: this should be `Option[i32]`, but is `i32` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) (write `Some(...)` around it) [line 9: this is `Option[i32]`]
