@@ -66,13 +66,13 @@ extern "js" from "./page.js" {
 }
 
 fn show(when: String) -> Unit does Console, Clock {
-  Console.print_line("${when}: the clock runs: ${Time.to_unix_millis(Clock.now()) > 0}")
+  print_line("${when}: the clock runs: ${Time.to_unix_millis(Clock.now()) > 0}")
 }
 
 fn main() -> Unit does Console, Clock, IO {
   now(show)
   later(show)
-  Console.print_line("main is done")
+  print_line("main is done")
 }
 "#;
 
@@ -113,17 +113,17 @@ extern "js" from "./page.js" {
 }
 
 fn refuse(when: String) -> Unit does Console, Fail[String] {
-  defer Console.print_line("deferred ${when}")
+  defer print_line("deferred ${when}")
   Fail.raise("refused ${when}")
 }
 
 fn main() -> Unit does Console, IO, Fail[String] {
   match now(refuse) {
-    Ok(_) => Console.print_line("no failure")
-    Err(text) => Console.print_line("caught: ${text}")
+    Ok(_) => print_line("no failure")
+    Err(text) => print_line("caught: ${text}")
   }
   later(refuse)?
-  Console.print_line("main is done")
+  print_line("main is done")
 }
 "#;
 
@@ -176,7 +176,7 @@ extern "js" from "./page.js" {
 }
 
 fn count(when: String) -> Unit does Console, Counter {
-  Console.print_line("${when}: ${Counter.next()}")
+  print_line("${when}: ${Counter.next()}")
 }
 
 fn main() -> Unit does Console, IO {
@@ -190,7 +190,7 @@ fn main() -> Unit does Console, IO {
       resume(total)
     }
   }
-  Console.print_line("main is done")
+  print_line("main is done")
 }
 "#;
 
@@ -223,10 +223,10 @@ extern "js" from "./page.js" {
 fn main() -> Unit does Console, IO, Async {
   later(fn(when) {
     let line = Console.read_line().unwrap_or("nothing")
-    Console.print_line("${when}: ${line}")
+    print_line("${when}: ${line}")
   })
   Async.sleep(Duration.millis(50))
-  Console.print_line("main is done")
+  print_line("main is done")
 }
 "#;
 

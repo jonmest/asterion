@@ -107,16 +107,16 @@ test "a folder on the disk and back, packed" {
     archive.add_folder("site", "site", leave_out: [".git"])?
   }
 
-  let unpacked = compress.unpack_stream(Gzip, Files.parts("site.tar.gz"))
+  let unpacked = compress.unpack_stream(Gzip, files.parts("site.tar.gz"))
   tar.extract(unpacked, "again")?
 
-  let names = Files.walk("again")
+  let names = files.walk("again")
     .to_array()?
     .unwrap_or([])
     .map(fn(entry) entry.path.skip(11))
 
   assert(names == ["", "bin", "bin/run.sh", "index.html", "r\u{0}e9.txt", "start.html"])
-  assert(Files.read_text("again/site/start.html") == Ok("<p>Hello</p>"))
+  assert(files.read_text("again/site/start.html") == Ok("<p>Hello</p>"))
   assert(Files.read_link("again/site/start.html") == Ok("index.html"))
   assert(Files.info("again/site/index.html")?.changed == changed)
 
@@ -181,7 +181,7 @@ test "a limit holds for all files together" {
   let packed = tar.pack([("a", "0".repeat(60).to_bytes()), ("b", "0".repeat(60).to_bytes())])?
   let written: Result[Unit, TarError] = tar.extract(in_parts(packed), "out", most_bytes: 100)?
   assert(written == Err(TooLarge { most_bytes: 100 }))
-  assert(Files.list("out") == Ok(["a"]))
+  assert(files.list("out") == Ok(["a"]))
 }
 
 test "a wrong check at the end of a packed one is found" {
@@ -281,7 +281,7 @@ test "a link below another link stays in the folder as well" {
   let written: Result[Unit, TarError] = tar.extract(in_parts(second), "out")?
   let reason = "it is a link out of the folder"
   assert(written == Err(Unsupported { name: "x/y/way/link", reason }))
-  assert(Files.list("out/top") == Ok(["a.txt"]))
+  assert(files.list("out/top") == Ok(["a.txt"]))
 }
 
 test "of a link and a file with one name, the last one counts" {
@@ -297,7 +297,7 @@ test "of a link and a file with one name, the last one counts" {
 
   tar.extract(in_parts(packed), "out")?
   assert(Files.link_info("out/a")?.kind == PlainFile)
-  assert(Files.read_text("out/a") == Ok("a file"))
+  assert(files.read_text("out/a") == Ok("a file"))
 }
 
 // The next name was read as the rest of the bytes, and nobody said so.
@@ -378,10 +378,10 @@ test "a file or a link takes the place of a link that is there already" {
 
   unpack(second, "out")?
   assert(
-    Files.link_info("out/now")?.kind == PlainFile && Files.read_text("out/now") == Ok("second"),
+    Files.link_info("out/now")?.kind == PlainFile && files.read_text("out/now") == Ok("second"),
   )
 
-  assert(Files.read_text("out/first.txt") == Ok("first"))
+  assert(files.read_text("out/first.txt") == Ok("first"))
   assert(Files.read_link("out/lost") == Ok("first.txt"))
 }
 
@@ -392,7 +392,7 @@ test "a file takes the place of a link that leads out, and a folder does not" {
   Files.create_link("out/b", to: "../secret")?
 
   unpack(tar.pack([("a", "tea".to_bytes())])?, "out")?
-  assert(Files.read_text("out/a") == Ok("tea") && Files.read_text("secret/key") == Ok("x7f"))
+  assert(files.read_text("out/a") == Ok("tea") && files.read_text("secret/key") == Ok("x7f"))
 
   for name in ["b/", "b/key"] {
     let written: Result[Unit, TarError] = unpack(tar.pack([(name, [])])?, "out")?
@@ -405,7 +405,7 @@ test "a file takes the place of a link that leads out, and a folder does not" {
     )
   }
 
-  assert(Files.read_text("secret/key") == Ok("x7f"))
+  assert(files.read_text("secret/key") == Ok("x7f"))
 }
 
 // `tar` writes two links that are one on the disk in this way, as in a copy that `cp -al` made.

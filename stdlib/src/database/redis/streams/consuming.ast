@@ -131,13 +131,13 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
             Ok(name) => member.change(fn(now) ({ ..now, name }, ()))
             Err(error) if !error.is_temporary() => Fail.raise(error)
             // The next question finds out again that the group is not there.
-            Err(_) => Async.sleep_about(pause)
+            Err(_) => async.sleep_about(pause)
           }
 
           Err(error) if !error.is_temporary() => Fail.raise(error)
 
           Err(_) => {
-            Async.sleep_about(pause)
+            async.sleep_about(pause)
             pause = pause.times(2).min(duration"5s")
           }
         }

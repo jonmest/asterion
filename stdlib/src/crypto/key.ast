@@ -172,7 +172,7 @@ pub fn open(
 ///
 /// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
 ///   with file = files.write("orders.sealed")?
-///   for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
+///   for part in key.seal_stream(files.parts("orders.db"))? { file.write(part)? }
 /// }
 /// ```
 pub fn seal_stream[E](

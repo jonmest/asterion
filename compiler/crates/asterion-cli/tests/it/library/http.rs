@@ -6,7 +6,7 @@ use crate::files::folder;
 
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
 const AS_IT_CAME: &str = r#"import std/encoding/compress
-import std/net/http (Header, Http, HttpServer, Request, Response, Route)
+import std/net/http (Header, Request, Response, Route)
 import std/observe/log
 
 fn main() {
@@ -16,10 +16,10 @@ fn main() {
     let headers = [Header { name: "content-encoding", value: "gzip" }]
     Response { status: 200, headers, body: small, url: "", cause: None }
   }
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", packed)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.get("/", packed)])?)?
   let request = Request.new(Get, url)
-  print_line(Http.send(request)?.read_text()?)
-  let plain = Http.send(request.with_header("Accept-Encoding", "identity"))?
+  print_line(http.send(request)?.read_text()?)
+  let plain = http.send(request.with_header("Accept-Encoding", "identity"))?
   print_line("${plain.body == small} ${plain.header("content-encoding").debug()}")
 }
 "#;
@@ -53,14 +53,14 @@ fn serve() -> Unit does HttpServer, HttpStream, Async, Log, Fail[HttpError] {
   let numbers: Route[HttpStream] = Route.get("/", fn(_) {
     http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}") })
   })
-  HttpServer.serve("127.0.0.1:0", [numbers])?
+  http.serve("127.0.0.1:0", [numbers])?
 }
 
 fn answer(serve: kept fn() -> Unit does (HttpServer, HttpStream, Async, Clock, Log, Random, Fail[HttpError])) -> String
   does (HttpServer, HttpStream, Http, Async, Clock, Log, Random, Fail[HttpError])
 {
   with url = http.served(serve)?
-  match Http.get(url) {
+  match http.get(url) {
     Ok(answer) => answer.read_text().unwrap_or("no text")
     Err(error) => error.status().debug()
   }
@@ -96,7 +96,7 @@ fn a_pretended_provider_can_stand_around_a_real_server() {
 
 /// A server for one connection, and two requests at the same time, of which the second waits for the first.
 const FULL: &str = r#"import std/async (Async)
-import std/net/http (Http, HttpServer, Route)
+import std/net/http (Route)
 import std/observe/log
 import std/time (Duration)
 
@@ -106,8 +106,8 @@ fn main() {
     Async.sleep(Duration.millis(300))
     http.empty()
   }
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", slow)], most: 1)?)?
-  let answers = async.map([1, 2], parallel: 2, change: fn(_) Http.get(url)?.status)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.get("/", slow)], most: 1)?)?
+  let answers = async.map([1, 2], parallel: 2, change: fn(_) http.get(url)?.status)?
   print_line(answers.debug())
 }
 "#;
@@ -132,7 +132,7 @@ fn a_server_with_no_room_for_more_connections_says_so_once() {
 
 /// A service whose log is JSON, in which a request panics, two others need the only place, and `main` panics.
 const NOTES: &str = r#"import std/async (Async)
-import std/net/http (Http, HttpServer, Route)
+import std/net/http (Route)
 import std/observe/log
 import std/time (Duration)
 
@@ -147,9 +147,9 @@ fn main() {
       http.empty()
     }),
   ]
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes, most: 1)?)?
-  let _ = Http.get("${url}/panic")
-  let _ = async.map([1, 2], parallel: 2, change: fn(_) Http.get("${url}/slow").is_ok())
+  with url = http.served(fn() http.serve("127.0.0.1:0", routes, most: 1)?)?
+  let _ = http.get("${url}/panic")
+  let _ = async.map([1, 2], parallel: 2, change: fn(_) http.get("${url}/slow").is_ok())
   panic("over\n\"and\" out")
 }
 "#;
@@ -193,15 +193,15 @@ fn what_the_library_says_is_json_in_a_log_that_is_json() {
 /// A server of HTTP and one of gRPC, whose log says when they listen and with which address.
 const LISTENS: &str = r#"import std/net/grpc
 import std/net/grpc/health
-import std/net/http (Http, HttpServer, Route)
+import std/net/http (Route)
 import std/observe/log
 import std/async
 import std/time (Duration)
 
 fn main() {
   let (_, entries) = log.collected {
-    with url = http.served(fn() HttpServer.serve("0.0.0.0:1", [Route.get("/", fn(_) http.empty())])?)?
-    let _ = Http.get(url)
+    with url = http.served(fn() http.serve("0.0.0.0:1", [Route.get("/", fn(_) http.empty())])?)?
+    let _ = http.get(url)
     let _ = async.timeout(Duration.millis(100)) {
       grpc.serve("127.0.0.1:0", health.with_health([]))?
     }?
@@ -232,7 +232,7 @@ fn the_log_says_when_a_server_listens_and_when_it_stops() {
 /// servers that nobody shows one to.
 const NOTHING: &str = r#"import std/async (Async)
 import std/net/grpc (Status)
-import std/net/http (Client, HttpError, HttpServer, Route)
+import std/net/http (Client, HttpError, Route)
 import std/observe/log
 import std/time (Duration)
 
@@ -242,13 +242,13 @@ fn main() {
     Async.sleep(Duration.seconds(3))
     http.empty()
   }
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", slow)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.get("/", slow)])?)?
   for within in [Duration.zero(), Duration.micros(1)] {
     print_line(Client.new(url, within:).get("/").err().map(fn(error) error.problem).debug())
   }
 
   let secret: Result[Unit, HttpError] =
-    HttpServer.serve("127.0.0.1:0", [], clients: Required("roots.pem"))
+    http.serve("127.0.0.1:0", [], clients: Required("roots.pem"))
   print_line(secret.err().map(fn(error) error.problem).debug())
   let calls: Result[Unit, Status] = grpc.serve("127.0.0.1:0", [], clients: Optional("roots.pem"))
   print_line(calls.err().map(fn(status) (status.code, status.message)).debug())

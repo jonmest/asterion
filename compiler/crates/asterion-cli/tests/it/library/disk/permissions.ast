@@ -9,23 +9,23 @@ fn tell(what: String, path: String) -> Unit does Console, Files, Fail[FileError]
 
 /// A file with these permissions and the text `old`.
 fn old(path: String, permissions: u32) -> Unit does Files, Fail[FileError] {
-  Files.write_text(path, "old")?
+  files.write_text(path, "old")?
   Files.set_permissions(path, permissions)?
 }
 
 fn new_files() -> Unit does Console, Files, Fail[FileError] {
   for mode in [FileMode.Write, Append, CreateNew] {
-    Files.open("d/${mode.debug()}", mode)?.write_text("a")?
+    files.open("d/${mode.debug()}", mode)?.write_text("a")?
     tell("new, ${mode.debug()}", "d/${mode.debug()}")?
-    Files.open("d/p${mode.debug()}", Private(mode))?.write_text("a")?
+    files.open("d/p${mode.debug()}", Private(mode))?.write_text("a")?
     tell("new, private, ${mode.debug()}", "d/p${mode.debug()}")?
   }
 
-  Files.write_text("d/text", "a")?
+  files.write_text("d/text", "a")?
   tell("new, write_text", "d/text")?
-  Files.write_text("d/ptext", "a", private: true)?
+  files.write_text("d/ptext", "a", private: true)?
   tell("new, private, write_text", "d/ptext")?
-  Files.write_bytes("d/pbytes", [1], private: true)?
+  files.write_bytes("d/pbytes", [1], private: true)?
   tell("new, private, save_bytes", "d/pbytes")?
 
   {
@@ -34,43 +34,43 @@ fn new_files() -> Unit does Console, Files, Fail[FileError] {
   }
 
   tell("new, private, save", "d/psave")?
-  Files.append_text("d/log", "a")?
+  files.append_text("d/log", "a")?
   tell("new, append_text", "d/log")?
-  Files.append_text("d/plog", "a", private: true)?
+  files.append_text("d/plog", "a", private: true)?
   tell("new, private, append_text", "d/plog")?
 }
 
 fn files_there() -> Unit does Console, Files, Fail[FileError] {
   old("d/run", 0o755)?
-  Files.write_text("d/run", "new")?
+  files.write_text("d/run", "new")?
   tell("there, write_text", "d/run")?
-  Files.write_text("d/run", "new", private: true)?
+  files.write_text("d/run", "new", private: true)?
   tell("there, private, write_text", "d/run")?
-  Files.write_text("d/run", "new")?
+  files.write_text("d/run", "new")?
   tell("private there, write_text", "d/run")?
 
   for mode in [FileMode.Read, Write, Append] {
     old("d/there", 0o644)?
-    let _ = Files.open("d/there", Private(mode))?.write_text("new")
+    let _ = files.open("d/there", Private(mode))?.write_text("new")
     tell(
-      "there, private, ${mode.debug()}: ${Files.read_text("d/there")?}",
+      "there, private, ${mode.debug()}: ${files.read_text("d/there")?}",
       "d/there",
     )?
   }
 
-  print_line(Files.open("d/there", Private(Private(Read)))?.read(1)?.debug())
-  print_line(Files.open("d/there", Private(CreateNew)).is_err().debug())
+  print_line(files.open("d/there", Private(Private(Read)))?.read(1)?.debug())
+  print_line(files.open("d/there", Private(CreateNew)).is_err().debug())
 }
 
 fn copies() -> Unit does Console, Files, Fail[FileError] {
   for permissions in [0o644, 0o755, 0o640, 0o600] {
     let text = "${permissions / 64}${permissions / 8 % 8}${permissions % 8}"
     old("d/from", permissions)?
-    Files.copy("d/from", "d/copy")?
+    files.copy("d/from", "d/copy")?
     tell("copy of ${text}", "d/copy")?
     Files.remove("d/copy")?
     old("d/to", 0o604)?
-    Files.copy("d/from", "d/to")?
+    files.copy("d/from", "d/to")?
     tell("copy of ${text} in place of 604", "d/to")?
     Files.move("d/from", "d/moved")?
     tell("moved ${text}", "d/moved")?

@@ -105,9 +105,9 @@ import std/system/files (Files)
 import std/text/html (ToHtml)
 
 fn main() {
-  let cases: Array[Array[Array[String]]] = json.decode(Files.read_text("templates.json")?)?
+  let cases: Array[Array[Array[String]]] = json.decode(files.read_text("templates.json")?)?
   let made = cases.map(fn(one) "${html.html(one[0], one[1].map(fn(value) value.to_html()))}")
-  Files.write_text("made.json", json.encode(made))?
+  files.write_text("made.json", json.encode(made))?
 }
 ''')
 done = subprocess.run([asterion, "run", "templates.ast"], cwd=folder, capture_output=True, text=True)

@@ -166,7 +166,7 @@ pub extern "C" fn ast_async_cancel(task: u64) {
     with(|world| scopes::cancel_task(world, task));
 }
 
-/// `Async.check()` with the handlers of the call and the key of `Async` (EFF-36).
+/// `async.check()` with the handlers of the call and the key of `Async` (EFF-36).
 #[must_use]
 pub extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     let Some(running) = current(target_of(handlers, key)) else {

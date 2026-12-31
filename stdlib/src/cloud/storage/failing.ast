@@ -8,12 +8,12 @@ import std/cloud/storage/key (ObjectKey, text)
 /// before: what does a program do when its storage is away? Lists and links still work.
 ///
 /// ```ml
-/// import std/cloud/storage (About, Storage)
+/// import std/cloud/storage (About)
 ///
 /// let kept = {
 ///   with storage.in_memory
 ///   with storage.failing("letters/7", TimedOut("nobody answered"))
-///   Storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))
+///   storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))
 /// }
 /// assert(kept.is_err())
 /// ```

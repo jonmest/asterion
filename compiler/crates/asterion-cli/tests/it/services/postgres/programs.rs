@@ -130,7 +130,7 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
 /// A program with one connection, which a slow statement uses while a second task waits for it.
 const COUNTING: &str = r#"import std/async (Async)
 import std/time (Duration)
-import std/database (Database, DatabaseError, sql)
+import std/database (DatabaseError, sql)
 import std/database/postgres
 import std/system/env (Env)
 import std/observe/inspect (Inspect)
@@ -143,7 +143,7 @@ fn main() {
     print_line(Inspect.usage().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
-        scope.spawn(fn() { let _ = Database.execute(sql"select sleep") })
+        scope.spawn(fn() { let _ = database.execute(sql"select sleep") })
       }
       Async.sleep(Duration.millis(200))
       print_line(Inspect.usage().databases.debug())
@@ -203,11 +203,11 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let start = |name: &str| folder::read(&start.with_file_name(name));
     let client = built("postgres_client", include_str!("scripted/main.ast"));
     assert!(client.starts_with(&start("asterion-start")));
-    let answered = "import std/database (Database, sql)\nimport std/database/driver\n\n\
+    let answered = "import std/database (sql)\nimport std/database/driver\n\n\
                     fn main() -> Unit does Console {\n  \
                     let done = driver.answered(fn(_) driver.changed(1)) {\n    \
-                    Database.execute(sql\"delete from orders\")\n  }\n  \
-                    Console.print_line(done.debug())\n}\n";
+                    database.execute(sql\"delete from orders\")\n  }\n  \
+                    print_line(done.debug())\n}\n";
     assert!(built("postgres_answered", answered).starts_with(&start("asterion-start-plain")));
 }
 
@@ -269,7 +269,7 @@ fn arrays_of_any_type_come_back_from_a_real_server_if_there_is_one() {
 }
 
 /// Prints what the log has of connections to a server, first with an address that says that nobody checks who answers.
-const UNCHECKED: &str = r#"import std/database (Database, sql)
+const UNCHECKED: &str = r#"import std/database (sql)
 import std/database/postgres
 import std/observe/log
 import std/system/env (Env)
@@ -279,7 +279,7 @@ fn main() {
   for url in [url.replace("sslmode=disable", "sslmode=no-verify"), url] {
     let (_, entries) = log.collected {
       with postgres.database(url)?
-      let _: i32 = Database.query_one(sql"select 1")?
+      let _: i32 = database.query_one(sql"select 1")?
     }?
     print_line(entries.map(fn(entry) "${entry.level} ${entry.message} ${entry.fields[1].debug()}").debug())
   }
@@ -343,8 +343,8 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
   let inner = Postgres.begin(pool, Some(outer), Standard, false)?
   Postgres.finish(outer)
   match Postgres.run_query(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
-    Ok(_) => Console.print_line("unexpected")
-    Err(error) => Console.print_line("${error}")
+    Ok(_) => print_line("unexpected")
+    Err(error) => print_line("${error}")
   }
   Postgres.finish(inner)
   Postgres.close(pool)
@@ -369,8 +369,8 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
   let url = Env.variable("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
   match Postgres.run_query(pool, None, sql"begin") {
-    Ok(_) => Console.print_line("unexpected")
-    Err(error) => Console.print_line("${error}")
+    Ok(_) => print_line("unexpected")
+    Err(error) => print_line("${error}")
   }
   Postgres.close(pool)
 }
@@ -423,8 +423,8 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
   let url = Env.variable("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
   match Postgres.run_query(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
-    Ok(_) => Console.print_line("unexpected")
-    Err(error) => Console.print_line("${error}")
+    Ok(_) => print_line("unexpected")
+    Err(error) => print_line("${error}")
   }
   Postgres.close(pool)
 }

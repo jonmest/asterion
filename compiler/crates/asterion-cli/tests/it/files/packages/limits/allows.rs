@@ -119,7 +119,7 @@ fn wanted_of(dependency: &str, way: &str) -> String {
 fn foreign_code_that_the_program_does_not_reach_needs_no_word() {
     let folder = shop(
         "trust_not_reached",
-        "fn main() -> Unit does Console { Console.print_line(ui.html(\"hi\")) }\n",
+        "fn main() -> Unit does Console { print_line(ui.html(\"hi\")) }\n",
     );
     let shop = folder.join("shop");
     let outcome = run(&shop);
@@ -163,7 +163,7 @@ fn foreign_code_behind_other_functions_has_to_be_allowed() {
 // [PKG-11]
 #[test]
 fn foreign_code_in_an_implementation_has_to_be_allowed() {
-    let main = "fn main() -> Unit does Console { Console.print_line(\"${ui.widget(\"abc\")}\") }\n";
+    let main = "fn main() -> Unit does Console { print_line(\"${ui.widget(\"abc\")}\") }\n";
     let message = refused("trust_implementation", main);
     assert_eq!(
         message,
@@ -186,7 +186,7 @@ fn foreign_code_in_a_closure_in_a_value_has_to_be_allowed() {
 // [PKG-11], [PRG-04]
 #[test]
 fn foreign_code_in_a_top_level_value_has_to_be_allowed() {
-    let main = "fn main() -> Unit does Console { Console.print_line(\"${ui.size}\") }\n";
+    let main = "fn main() -> Unit does Console { print_line(\"${ui.size}\") }\n";
     let message = refused("trust_value", main);
     assert_eq!(
         message,
@@ -199,7 +199,7 @@ fn foreign_code_in_a_top_level_value_has_to_be_allowed() {
 fn foreign_code_that_only_a_test_reaches_has_to_be_allowed_only_for_tests() {
     let folder = shop(
         "trust_only_tests",
-        "fn main() -> Unit does Console { Console.print_line(ui.html(\"hi\")) }\n",
+        "fn main() -> Unit does Console { print_line(ui.html(\"hi\")) }\n",
     );
     let shop = folder.join("shop");
     let test =
@@ -260,7 +260,7 @@ fn foreign_code_of_a_dependency_of_a_dependency_belongs_to_the_line_that_brings_
             ],
         )
     };
-    let folder = files("fn main() -> Unit does Console { Console.print_line(pages.plain()) }\n");
+    let folder = files("fn main() -> Unit does Console { print_line(pages.plain()) }\n");
     let outcome = run(&folder.join("shop"));
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, "<p>plain</p>\n");
@@ -304,7 +304,7 @@ fn audit_says_whether_main_reaches_foreign_code() {
     };
     let (code, output, errors) = audit(
         "trust_audit_unused",
-        "fn main() -> Unit does Console { Console.print_line(ui.html(\"hi\")) }\n",
+        "fn main() -> Unit does Console { print_line(ui.html(\"hi\")) }\n",
     );
     assert_eq!(errors, "");
     assert_eq!(code, Some(0));
@@ -387,7 +387,7 @@ fn audit_follows_a_library_without_main_from_every_public_function() {
 fn audit_with_tests_lists_what_only_tests_reach() {
     let folder = shop(
         "trust_audit_tests",
-        "fn main() -> Unit does Console { Console.print_line(ui.html(\"hi\")) }\n",
+        "fn main() -> Unit does Console { print_line(ui.html(\"hi\")) }\n",
     );
     let shop = folder.join("shop");
     let test =

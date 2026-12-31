@@ -12012,7 +12012,7 @@ fn impl Display for DatabaseError.display(#0 self: DatabaseError) match #0 {
   BadColumn{column: #9 column: String, problem: #10 problem: String} => join("the column `", #9, "`: ", #10)
   NoRow{} => "there is no row"
   ManyRows{} => "there are several rows, and only one was expected"
-  TooLarge{most_bytes: #11 most_bytes: usize} => join("the rows take more than ", usize.text(usize.divide(#11, 1048576usize)), " MiB of memory: `limit` asks for fewer, and `Database.query_stream` reads any number")
+  TooLarge{most_bytes: #11 most_bytes: usize} => join("the rows take more than ", usize.text(usize.divide(#11, 1048576usize)), " MiB of memory: `limit` asks for fewer, and `database.query_stream` reads any number")
   BadMigration{name: #12 name: String, problem: #13 problem: String} => join("the migration `", #12, "` ", #13)
 }
 fn transaction_of(#0 number: i64) Transaction { number: #0, held: Held { number: 0i32 }, waited: impl Zero for Duration.zero() }
@@ -13983,9 +13983,9 @@ fn check(#0 command: RedisCommand) does Fail[RedisError] {
   let #1 instead: String = match word(#0, 0usize) {
     "" => perform Fail[RedisError].raise(RedisError.BadValue { _0: "a command needs at least one word" })
     "select" => "the number of the database is in the address, as in `redis://localhost:6379/2`"
-    ("multi" | "exec" | "discard") => "`Redis.transaction` runs several commands together"
-    ("watch" | "unwatch") => "`Redis.script` decides by what is there, with nothing in between"
-    ("subscribe" | "psubscribe" | "ssubscribe" | "unsubscribe" | "punsubscribe" | "sunsubscribe") => "`Redis.listen` gives what is published"
+    ("multi" | "exec" | "discard") => "`redis.transaction` runs several commands together"
+    ("watch" | "unwatch") => "`redis.script` decides by what is there, with nothing in between"
+    ("subscribe" | "psubscribe" | "ssubscribe" | "unsubscribe" | "punsubscribe" | "sunsubscribe") => "`redis.listen` gives what is published"
     ("auth" | "hello") => "the user and the password are in the address"
     ("monitor" | "sync" | "psync" | "replconf" | "quit" | "reset" | "asking" | "readonly" | "readwrite") => "it is for a connection of its own"
     "client" => match word(#0, 1usize) {
@@ -17854,7 +17854,7 @@ fn transaction[T, E](#0 isolation: Isolation, #1 read_only: Bool, #2 body: fn() 
       next_rows(#11 rows: OpenRows) => resume(perform Database.next_rows(#11))
       close_rows(#12 rows: OpenRows) => resume(perform Database.close_rows(#12))
       copy_rows(#13 transaction: Option[Transaction], #14 table: String, #15 columns: Array[String], #16 rows: Array[Array[ColumnValue]]) => resume(perform Database.copy_rows(or[Transaction](#13, Option[Transaction].Some { _0: #5 }), #14, #15, #16))
-      apply(#17 value: Array[Migration], #18 value: Duration) => resume(Result[Unit, DatabaseError].Err { _0: DatabaseError.Rejected { code: "25001", message: "`Database.migrate` has transactions of its own, so it cannot be inside of one" } })
+      apply(#17 value: Array[Migration], #18 value: Duration) => resume(Result[Unit, DatabaseError].Err { _0: DatabaseError.Rejected { code: "25001", message: "`database.migrate` has transactions of its own, so it cannot be inside of one" } })
       begin(#19 transaction: Option[Transaction], #20 inner: Isolation, #21 only_reads: Bool) => resume(perform Database.begin(or[Transaction](#19, Option[Transaction].Some { _0: #5 }), #20, #21))
       commit(#22 inner: Transaction) => resume(perform Database.commit(#22))
       finish(#23 inner: Transaction) => resume(perform Database.finish(#23))

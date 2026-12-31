@@ -1,6 +1,6 @@
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/net/http (HttpServer)
+import std/net/http
 import std/net/http/static
 import std/net/remote
 import std/observe/log
@@ -25,7 +25,7 @@ fn main() {
   with log.to_standard_error
   let folder = Env.variable("GUESTS_FILES")?
   with guests_in_memory
-  HttpServer.serve(Env.variable("GUESTS_ADDRESS")?, [
+  http.serve(Env.variable("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
     static.files("/", folder),
   ])?

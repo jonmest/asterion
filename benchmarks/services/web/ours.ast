@@ -4,7 +4,7 @@
 
 import std/database (Database, DatabaseError, sql)
 import std/database/postgres
-import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, Route)
 import std/observe/log
 import std/system/env (Env)
 import std/system/random (Random)
@@ -19,8 +19,8 @@ type Fortune = { id: i64, message: String } deriving (FromRow)
 effect App = Database, Random
 
 fn random_world() -> World does App, Fail[DatabaseError] {
-  let id: i64 = Random.between(1, 10000)
-  Database.query_one(sql"select id, number from worlds where id = ${id}")?
+  let id: i64 = random.between(1, 10000)
+  database.query_one(sql"select id, number from worlds where id = ${id}")?
 }
 
 /// How many rows a request asks for, from 1 to 100.
@@ -38,15 +38,15 @@ fn many(request: Request) -> Response does App, Fail[DatabaseError], Fail[Refusa
 
 fn changed(request: Request) -> Response does App, Fail[DatabaseError], Fail[Refusal] {
   let worlds = (0..count(request)).map(fn(_) {
-    let world = { ..random_world()?, number: Random.between(1, 10000) }
-    Database.execute(sql"update worlds set number = ${world.number} where id = ${world.id}")?
+    let world = { ..random_world()?, number: random.between(1, 10000) }
+    database.execute(sql"update worlds set number = ${world.number} where id = ${world.id}")?
     world
   })?
   http.json(worlds)
 }
 
 fn page(_request: Request) -> Response does App, Fail[DatabaseError], Fail[Refusal] {
-  let kept: Array[Fortune] = Database.query(sql"select id, message from fortunes")?
+  let kept: Array[Fortune] = database.query(sql"select id, message from fortunes")?
   let all = kept.push(Fortune { id: 0, message: "Added while the page was asked for" })
   let rows = all.sort_by(fn(fortune) fortune.message).map(fn(fortune) {
     html"<tr><td>${fortune.id}</td><td>${fortune.message}</td></tr>"
@@ -69,5 +69,5 @@ fn main() {
   let port = Env.arguments().first().ok_or("which port?")?
   with log.to_standard_error
   with postgres.database(Env.variable("DATABASE_URL")?, connections: 16)?
-  HttpServer.serve("127.0.0.1:${port}", routes())?
+  http.serve("127.0.0.1:${port}", routes())?
 }

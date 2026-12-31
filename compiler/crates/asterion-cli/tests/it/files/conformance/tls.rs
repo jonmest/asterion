@@ -51,7 +51,7 @@ Promise.all(servers.map(listen)).then((ports) => console.log(ports.join(" ")));
 
 /// The client: one request to each server, and one to the first under a name that its certificate
 /// does not have.
-const CLIENT: &str = r#"import std/net/http (Http, HttpError, HttpProblem, Response)
+const CLIENT: &str = r#"import std/net/http (HttpError, HttpProblem, Response)
 
 fn kind(problem: HttpProblem) -> String {
   match problem {
@@ -74,17 +74,17 @@ fn shown(result: Result[Response, HttpError]) -> String {
 }
 
 fn main() {
-  print_line(shown(Http.get("https://localhost:GOOD/good")))
-  print_line(shown(Http.get("https://127.0.0.1:GOOD/wrong")))
-  print_line(shown(Http.get("https://localhost:STRANGER/stranger")))
-  print_line(shown(Http.get("https://localhost:EXPIRED/expired")))
-  print_line(shown(Http.get("https://localhost:CLOSER/closer")))
+  print_line(shown(http.get("https://localhost:GOOD/good")))
+  print_line(shown(http.get("https://127.0.0.1:GOOD/wrong")))
+  print_line(shown(http.get("https://localhost:STRANGER/stranger")))
+  print_line(shown(http.get("https://localhost:EXPIRED/expired")))
+  print_line(shown(http.get("https://localhost:CLOSER/closer")))
 }
 "#;
 
 /// The client against a server that offers HTTP/2: whole bodies, headers that come twice, and a stream of events whose
 /// first event comes before the server sends the rest.
-const BOTH: &str = r#"import std/net/http (Client, Http, HttpError, Request, Response)
+const BOTH: &str = r#"import std/net/http (Client, HttpError, Request, Response)
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {
@@ -98,14 +98,14 @@ fn shown(result: Result[Response, HttpError]) -> String {
 
 fn main() {
   let base = "https://localhost:BOTH"
-  print_line(shown(Http.get("${base}/a")))
-  print_line(shown(Http.send(Request.new(Post, "${base}/b").with_body("hello".to_bytes(), "text/plain; charset=utf-8"))))
+  print_line(shown(http.get("${base}/a")))
+  print_line(shown(http.send(Request.new(Post, "${base}/b").with_body("hello".to_bytes(), "text/plain; charset=utf-8"))))
   let events = Client.new(base).open(Request.new(Get, "/events"))?
   let kind = events.header("content-type")
   print_line("events: ${events.status} ${kind.debug()}")
   let first = events.body.next()?.unwrap_or([])
   print_line("first: ${String.from_bytes(first).unwrap_or("?").trim()}")
-  print_line(shown(Http.get("${base}/release")))
+  print_line(shown(http.get("${base}/release")))
   let mut rest = ""
   for part in events.body? { rest = "${rest}${String.from_bytes(part).unwrap_or("?")}" }
   print_line("rest: ${rest.trim().replace("\n\n", " ")}")
@@ -143,11 +143,11 @@ Promise.all(["X25519MLKEM768", "X25519", "P-384"].map(listen)).then((ports) => c
 "#;
 
 /// A client that asks each of them.
-const ASKING: &str = r#"import std/net/http (Http)
+const ASKING: &str = r#"import std/net/http
 
 fn main() {
   for port in [PORTS] {
-    print_line(Http.get("https://localhost:${port}/")?.read_text()?)
+    print_line(http.get("https://localhost:${port}/")?.read_text()?)
   }
 }
 "#;
@@ -367,13 +367,13 @@ server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 
 /// Eight tasks that each send ten requests, also some that must not be sent twice.
 const MANY: &str = r#"import std/async
-import std/net/http (Http, Request)
+import std/net/http (Request)
 
 fn main() {
   let ended = async.map((0..8).to_array(), parallel: 8, change: fn(_) {
     (0..10).to_array().map(fn(number) {
       let request = Request.new(if number % 2 == 0 { Get } else { Post }, "https://localhost:PORT/")
-      match Http.send(request) {
+      match http.send(request) {
         Ok(_) => "done"
         Err(error) => "${error.debug()}"
       }

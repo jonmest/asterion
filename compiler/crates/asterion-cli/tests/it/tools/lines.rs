@@ -29,10 +29,10 @@ pub(super) fn run(folder: &Path, text: &str, more: &[&str]) -> Outcome {
 fn lines_run_with_the_effects_that_they_have() {
     let folder = folder::empty("lines_run");
     folder::write(&folder.join("name.txt"), "Ada\n");
-    let lines = "import std/system/env (Env)\nimport std/system/files (Files)\n\n\
+    let lines = "import std/system/env (Env)\nimport std/system/files\n\n\
                  fn twice(text: String) -> String { \"${text}${text}\" }\n\n\
                  // The name.\n\
-                 let name = Files.read_text(\"name.txt\")?.trim()\n\
+                 let name = files.read_text(\"name.txt\")?.trim()\n\
                  print_line(\"${twice(name)} ${Env.arguments().len()}\")\n";
     let outcome = run(&folder, lines, &["a", "b"]);
     assert_eq!((outcome.code, &*outcome.errors), (Some(0), ""));

@@ -216,7 +216,7 @@ pub(pkg) fn new_link(
         note_away(pool, tried_at, error)
         let left = pool.wait.try_sub(Clock.elapsed() - asked_at).unwrap_or(duration"0s")
         if left == duration"0s" { Fail.raise(error) }
-        Async.sleep_about(pause.min(left))
+        async.sleep_about(pause.min(left))
       }
     }
 
@@ -251,7 +251,7 @@ pub(pkg) fn watch(pool: local Pool) -> Unit does Tcp, Async, Clock {
         }
         // It is there, and whoever asks next hears what it said.
         Err(error) if !error.can_retry() => change(pool, fn(state) { ..state, away: None })
-        Err(_) => Async.sleep_about(pause)
+        Err(_) => async.sleep_about(pause)
       }
       pause = pause.times(2).min(duration"1s")
     }

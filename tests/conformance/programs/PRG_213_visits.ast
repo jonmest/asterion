@@ -1,7 +1,7 @@
 /// Tests that use a page as a person does.
 
 import std/async (Async)
-import std/net/http (Http)
+import std/net/http
 import std/testing
 import std/time (Clock, Duration)
 import std/web/page (
@@ -98,7 +98,7 @@ test "waiting takes no time, and the clock of a test is the same in every run" {
 }
 
 test "a page that calls a service in a test without calls says which" {
-  let view = fn() button("Ask") { let _ = Http.get("/api/tea") }
+  let view = fn() button("Ask") { let _ = http.get("/api/tea") }
   let problem = testing.assert_panics {
     visit.without_calls { visit.open([route("/", view)]).click("Ask") }
   }

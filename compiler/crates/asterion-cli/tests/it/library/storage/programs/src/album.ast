@@ -19,7 +19,7 @@ pub fn run(has_server: Bool) -> Unit does Storage, Http, Async, Console, Fail[St
   let photo = "a photo of tea".to_bytes()
   let about = About.new("image/png", cache: Some("private, max-age=3600"))
   let size = photo.len().to_u64()
-  let link = Storage.upload_link("ten/album/tea", duration"5m", about, only: IfAbsent, size: Some(size))?
+  let link = storage.upload_link("ten/album/tea", duration"5m", about, only: IfAbsent, size: Some(size))?
 
   if has_server {
     let sent = async.retry { send(link, photo)? }?
@@ -27,15 +27,15 @@ pub fn run(has_server: Bool) -> Unit does Storage, Http, Async, Console, Fail[St
     let larger = send(link, photo.concat(photo))?
     print_line("album: ${sent / 100} ${again / 100} ${larger / 100}")
   } else {
-    Storage.put("ten/album/tea", photo, about, only: IfAbsent)?
+    storage.put("ten/album/tea", photo, about, only: IfAbsent)?
     print_line("album: 2 4 4")
   }
 
-  let page = Storage.page("ten/album/")?
+  let page = storage.page("ten/album/")?
   for item in page.items {
-    let url = Storage.download_link(item.key, duration"1h", save_as: Some("tea.png"))?
+    let url = storage.download_link(item.key, duration"1h", save_as: Some("tea.png"))?
     if has_server {
-      let answer = Http.get(url)?
+      let answer = http.get(url)?
       assert(answer.body == photo && answer.header("content-type") == Some("image/png"))
       assert(answer.header("content-disposition").unwrap_or("").starts_with("attachment"))
     }

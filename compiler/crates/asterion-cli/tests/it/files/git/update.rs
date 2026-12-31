@@ -119,10 +119,10 @@ fn update_stops_when_a_new_version_does_more_than_its_line_allows() {
     );
     let more = "import std/system/files (Files)\n\n\
                 pub fn answer() -> i32 { 2 }\n\
-                pub fn load() -> Bool does Files { Files.read_text(\"more\").is_ok() }\n";
+                pub fn load() -> Bool does Files { files.read_text(\"more\").is_ok() }\n";
     let harmless = setup::commit_of(&world.repository, &native("1.1.0"), more);
     let hidden = "import std/system/files (Files)\n\n\
-                  pub fn answer() -> i32 does Files { if Files.read_text(\"more\").is_ok() { 3 } else { 4 } }\n";
+                  pub fn answer() -> i32 does Files { if files.read_text(\"more\").is_ok() { 3 } else { 4 } }\n";
     let greedy = setup::commit_of(&world.repository, &native("2.0.0"), hidden);
     world.depend_on(&first);
     assert_eq!(world.run(), "1\n");

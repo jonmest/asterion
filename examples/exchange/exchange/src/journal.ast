@@ -4,7 +4,7 @@
 /// The live exchange calls `EngineJournal.save` before each thing that it asks of the clearing
 /// house, and asks only if the save succeeded. A crash after a settlement leaves its trade marked
 /// unsettled; the retry loop settles it again, and the clearing house ignores a trade that it has
-/// already settled. `in_folder` writes the snapshot with `Files.write_text`; `ignored` keeps
+/// already settled. `in_folder` writes the snapshot with `files.write_text`; `ignored` keeps
 /// nothing, for tests and simulation.
 
 import std/encoding (DecodeError)
@@ -53,7 +53,7 @@ pub fn ignored[T, E](body: fn() -> T does (EngineJournal, E)) -> T does E {
 /// unreadable or corrupt file is an error, never silently replaced.
 pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
   let path = "${folder}/engine.json"
-  match Files.read_text(path) {
+  match files.read_text(path) {
     Err(error) => match error.problem {
       FileProblem.NotFound => Ok(None)
       _ => Err("cannot read `${path}`: ${error.display()}")
@@ -69,7 +69,7 @@ pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
   }
 }
 
-/// Runs `body` with `EngineJournal.save` writing `folder/engine.json` with `Files.write_text`.
+/// Runs `body` with `EngineJournal.save` writing `folder/engine.json` with `files.write_text`.
 /// The engine tries again and again, so the console hears only of the first save that fails, and of
 /// the first one that succeeds after it.
 pub fn in_folder[T, E](
@@ -82,11 +82,11 @@ pub fn in_folder[T, E](
   handle body() {
     EngineJournal.save(file) => {
       let _ = Files.create_folder(folder)
-      let saved = Files.write_text(path, json.encode(file))
+      let saved = files.write_text(path, json.encode(file))
       match saved {
         Err(error) if !is_failing =>
-          Console.print_line("exchange: cannot save `${path}`: ${error.display()}")
-        Ok(_) if is_failing => Console.print_line("exchange: can save `${path}` again")
+          print_line("exchange: cannot save `${path}`: ${error.display()}")
+        Ok(_) if is_failing => print_line("exchange: can save `${path}` again")
         _ => ()
       }
       is_failing = saved.is_err()

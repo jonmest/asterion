@@ -1,4 +1,4 @@
-//! `Files.watch`: what changes in a folder and everything below it, several changes at once.
+//! `files.watch`: what changes in a folder and everything below it, several changes at once.
 
 use std::io;
 use std::mem;
@@ -42,7 +42,7 @@ struct Watch {
 /// The folders that are watched, by the number of their watch.
 static OPEN: Table<Arc<Watch>> = Table::new();
 
-/// The operation behind `Files.watch`.
+/// The operation behind `files.watch`.
 #[must_use]
 pub fn watch(path: u64, leave_out: u64) -> Pair {
     let leave_out = text_array(leave_out);

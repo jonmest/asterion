@@ -15,7 +15,7 @@ const SOON: Duration = Duration::from_secs(4);
 /// A server that answers with the path of the request and its body.
 const ECHO: &str = r#"import std/observe/log
 import std/time (Duration)
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/net/tcp
 
 fn main() {
@@ -23,7 +23,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let echo = Route.all(fn(request) http.text("${request.read_text()?}${request.url}"))
-  HttpServer.serve(address, [echo], most: 2, idle: Duration.seconds(5))?
+  http.serve(address, [echo], most: 2, idle: Duration.seconds(5))?
 }
 "#;
 
@@ -47,7 +47,7 @@ fn a_body_that_comes_slowly_holds_up_no_other_request() {
 const CALCULATES: &str = r#"import std/async (Async)
 import std/observe/log
 import std/time (Clock, Duration)
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/net/tcp
 
 fn calculate(seconds: i64) -> i32 does Clock {
@@ -71,7 +71,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, routes())?
+  http.serve(address, routes())?
 }
 "#;
 
@@ -168,7 +168,7 @@ fn a_connection_without_a_whole_head_is_closed() {
 /// A server over TLS with five places, which reads bodies whole or in parts as `PARTS` says, and
 /// answers with the size of the body. It prints when its function for `/parts` ends.
 const SIZES: &str = r#"import std/async (Async)
-import std/net/http (HttpServer, HttpStream, Refusal, Request, Response, Route, Tls)
+import std/net/http (HttpStream, Refusal, Request, Response, Route, Tls)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration)
@@ -188,7 +188,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let route = if PARTS { Route.all(size).streamed() } else { Route.all(size) }
-  HttpServer.serve(address, [route], tls:, most: 5, idle: Duration.seconds(10))?
+  http.serve(address, [route], tls:, most: 5, idle: Duration.seconds(10))?
 }
 "#;
 

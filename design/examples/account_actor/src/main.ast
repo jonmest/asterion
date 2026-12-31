@@ -31,7 +31,7 @@ fn ask_balance(inbox: Channel[Message]) -> Option[i64] does Async {
 }
 
 fn main() {
-  Async.scope(fn(s) {
+  async.scope(fn(s) {
     let inbox: Channel[Message] = s.channel(16)
     s.spawn(fn() account(inbox))
 
@@ -41,8 +41,8 @@ fn main() {
     let _ = second.wait()
 
     match ask_balance(inbox) {
-      Some(balance) => Console.print_line("Balance: ${balance}")
-      None => Console.print_line("The account did not answer.")
+      Some(balance) => print_line("Balance: ${balance}")
+      None => print_line("The account did not answer.")
     }
 
     inbox.close()

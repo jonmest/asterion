@@ -150,7 +150,7 @@ button { font: inherit; margin: 0.5rem 0; padding: 0.25rem 1rem; }
 const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sends the files of the page.
 
 import PACKAGE_NAME_api (Tasks)
-import std/net/http (HttpServer)
+import std/net/http
 import std/net/http/static
 import std/observe/log
 import std/system/env (Env)
@@ -172,7 +172,7 @@ fn main() {
   with log.to_standard_error
   let folder = Env.variable("PACKAGE_UPPER_FILES")?
   with in_memory
-  HttpServer.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, [
+  http.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, [
     // The tasks are around the whole server, so the route only asks for them.
     Tasks.route(fn(call) call()),
     static.files("/", folder),

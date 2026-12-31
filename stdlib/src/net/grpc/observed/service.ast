@@ -116,7 +116,7 @@ pub(pkg) fn traced[E](
     .map(fn(header) header.value)
     .join(",")
 
-  let parent = GrpcCaller.header("traceparent").and_then(
+  let parent = caller.header("traceparent").and_then(
     fn(text) attempt { SpanContext.parse(text, state:)? }.ok(),
   )
 

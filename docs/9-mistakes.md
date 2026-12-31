@@ -78,7 +78,7 @@ import std/system/files (FileError, Files)
 <!-- wrong: EFF-19 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
-  Files.read_text(path).lines()
+  files.read_text(path).lines()
 }
 ```
 
@@ -89,7 +89,7 @@ import std/system/files (FileError, Files)
 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
-  Files.read_text(path)?.lines()
+  files.read_text(path)?.lines()
 }
 ```
 
@@ -100,7 +100,7 @@ import std/system/files (Files)
 -->
 ```ml
 fn lines_or_none(path: String) -> Array[String] does Files {
-  Files.read_text(path).unwrap_or("").lines()
+  files.read_text(path).unwrap_or("").lines()
 }
 ```
 
@@ -150,7 +150,7 @@ Wrong:
 <!-- with
 import std/system/files (FileError, Files)
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
+  files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 <!-- wrong: MOD-23 -->
@@ -165,7 +165,7 @@ A test reaches nothing outside of the program, so that it gives the same result 
 <!-- with
 import std/system/files (FileError, Files)
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
+  files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 ```ml

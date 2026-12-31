@@ -293,7 +293,7 @@ mod tests {
         let mistakes = [
             "fn wrong() -> i32 { true }",
             "fn wrong() -> i32 { unknown }",
-            "fn wrong() -> String { Files.read_text(\"a\") }",
+            "fn wrong() -> String { files.read_text(\"a\") }",
             "import std/filez (Files)",
             "fn wrong( { }",
         ];

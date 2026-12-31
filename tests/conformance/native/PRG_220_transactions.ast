@@ -2,15 +2,15 @@ import std/database (Database, DatabaseError, sql)
 import std/database/sqlite
 
 fn table() -> Unit does Database, Fail[DatabaseError] {
-  Database.execute(sql"create table names (name text not null unique) strict")?
+  database.execute(sql"create table names (name text not null unique) strict")?
 }
 
 fn add(name: String) -> Unit does Database, Fail[DatabaseError] {
-  Database.execute(sql"insert into names values (${name})")?
+  database.execute(sql"insert into names values (${name})")?
 }
 
 fn names() -> Array[String] does Database, Fail[DatabaseError] {
-  Database.query(sql"select name from names order by name")?
+  database.query(sql"select name from names order by name")?
 }
 
 test "a transaction keeps all or nothing, and an inner one is taken back alone" {
@@ -78,7 +78,7 @@ test "only the outermost transaction says how it runs beside others" {
 
 test "migrations do not run inside of a transaction" {
   with sqlite.in_memory
-  let ended: Result[Unit, DatabaseError] = database.transaction { Database.migrate([])? }
+  let ended: Result[Unit, DatabaseError] = database.transaction { database.migrate([])? }
   match ended {
     Err(Rejected { message, .. }) => assert(message.contains("transactions of its own"))
     other => panic(other.debug())
@@ -87,12 +87,12 @@ test "migrations do not run inside of a transaction" {
 
 test "a statement cannot end the transaction around it" {
   with sqlite.in_memory
-  Database.execute(sql"create table notes (text text not null) strict")?
+  database.execute(sql"create table notes (text text not null) strict")?
 
   for wrong in [sql"commit", sql"-- a comment\nEND", sql"rollback", sql"release s1"] {
     let ended = database.transaction {
-      Database.execute(sql"insert into notes values ('a')")?
-      Database.execute(wrong)?
+      database.execute(sql"insert into notes values ('a')")?
+      database.execute(wrong)?
     }
     match ended {
       Err(Rejected { message, .. }) => assert(message.contains("`database.transaction`"))
@@ -100,5 +100,5 @@ test "a statement cannot end the transaction around it" {
     }
   }
 
-  assert(Database.query_one(sql"select count(*) from notes") == Ok(0))
+  assert(database.query_one(sql"select count(*) from notes") == Ok(0))
 }

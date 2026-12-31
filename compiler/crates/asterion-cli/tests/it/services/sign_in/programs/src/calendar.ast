@@ -18,7 +18,7 @@ import browser
 
 fn keep(who: String, tokens: Tokens, key: Key) -> Unit does Database, Random, Fail[DatabaseError] {
   let sealed = tokens.seal(key)
-  Database.execute(sql"""
+  database.execute(sql"""
     insert into tokens (person, sealed) values (${who}, ${sealed})
     on conflict (person) do update set sealed = excluded.sealed
     """)?
@@ -36,7 +36,7 @@ fn today(
   app: App,
   key: Key,
 ) -> String does (Database, Http, OAuth, Clock, Random, Fail[Missing]) {
-  let sealed: Option[String] = Database.query_optional(sql"select sealed from tokens where person = ${who}")
+  let sealed: Option[String] = database.query_optional(sql"select sealed from tokens where person = ${who}")
     .map_err(fn(error) Missing.Broken("${error}"))?
   let old = sealed.and_then(fn(text) Tokens.open(text, key)).ok_or(Missing.NobodyKnown)?
 
@@ -107,7 +107,7 @@ test "a calendar is read hours after somebody signed in, by five tasks at once" 
   )
 
   with sqlite.in_memory
-  Database.execute(sql"create table tokens (person text primary key, sealed text not null) strict")?
+  database.execute(sql"create table tokens (person text primary key, sealed text not null) strict")?
 
   let key = browser.key()
   let serve = fn(request: Request) http.answer(routes(app, key), request).expect("no failure")

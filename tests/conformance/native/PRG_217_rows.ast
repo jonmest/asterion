@@ -1,4 +1,4 @@
-import std/database (Database, DatabaseError, FromRow, Row, sql)
+import std/database (DatabaseError, FromRow, Row, sql)
 import std/database/driver (ColumnValue)
 import std/database/sqlite
 
@@ -13,7 +13,7 @@ fn asked[T: FromRow](
   columns: Array[String],
   rows: Array[Array[ColumnValue]],
 ) -> Result[Array[T], DatabaseError] {
-  driver.answered(fn(_) driver.rows(columns, rows)) { Database.query(sql"")? }
+  driver.answered(fn(_) driver.rows(columns, rows)) { database.query(sql"")? }
 }
 
 test "a record is read by the names of its columns, in any order" {
@@ -81,11 +81,11 @@ test "one row, perhaps one, and too many" {
       driver.rows(["n"], (0..count).map(fn(number) [Integer(number)]))
     },
   ) {
-    let none: Result[i64, DatabaseError] = Database.query_one(sql"${0}")
-    let one: Result[i64, DatabaseError] = Database.query_one(sql"${1}")
-    let two: Result[i64, DatabaseError] = Database.query_one(sql"${2}")
-    let perhaps: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${0}")
-    let some: Result[Option[i64], DatabaseError] = Database.query_optional(sql"${2}")
+    let none: Result[i64, DatabaseError] = database.query_one(sql"${0}")
+    let one: Result[i64, DatabaseError] = database.query_one(sql"${1}")
+    let two: Result[i64, DatabaseError] = database.query_one(sql"${2}")
+    let perhaps: Result[Option[i64], DatabaseError] = database.query_optional(sql"${0}")
+    let some: Result[Option[i64], DatabaseError] = database.query_optional(sql"${2}")
     (none, one, two, perhaps, some)
   }
 
@@ -97,7 +97,7 @@ test "an answer that is too large is a failure, and the database goes on" {
   let large: Result[
     Array[Array[u8]],
     DatabaseError,
-  ] = Database.query(sql"with recursive n (i) as (select 1 union all select i + 1 from n where i < 300) select zeroblob(1048576) from n")
+  ] = database.query(sql"with recursive n (i) as (select 1 union all select i + 1 from n where i < 300) select zeroblob(1048576) from n")
   assert(large == Err(TooLarge { most_bytes: 268435456 }))
-  assert(Database.query_one(sql"select 1") == Ok(1))
+  assert(database.query_one(sql"select 1") == Ok(1))
 }

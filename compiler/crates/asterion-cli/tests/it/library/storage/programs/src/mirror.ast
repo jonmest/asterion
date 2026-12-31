@@ -14,7 +14,7 @@ fn mirror(
   prefix: String,
 ) -> Moved does Storage, Files, Async, Fail[StorageError], Fail[FileError] {
   let mut here: Map[String, String] = Map.new()
-  for entry in Files.walk(folder)? {
+  for entry in files.walk(folder)? {
     if entry.kind == PlainFile {
       here = here.insert("${prefix}${entry.path.skip(folder.char_len() + 1)}", entry.path)
     }
@@ -23,16 +23,16 @@ fn mirror(
   // Eight at a time, each of which looks whether the storage has the same already.
   let sent = async.map(here.to_array(), 8, fn(file) {
     let (key, path) = file
-    let digest = hex.encode(digest(Sha256, Files.read_bytes(path)?))
-    let is_there = Storage.find(key)?.and_then(fn(info) info.sha256) == Some(digest)
-    if !is_there { Storage.put_file(key, path, About.new(media_type(path)))? }
+    let digest = hex.encode(digest(Sha256, files.read_bytes(path)?))
+    let is_there = storage.find(key)?.and_then(fn(info) info.sha256) == Some(digest)
+    if !is_there { storage.put_file(key, path, About.new(media_type(path)))? }
     !is_there
   })?
 
   let mut removed = 0
-  for item in Storage.list(prefix)? {
+  for item in storage.list(prefix)? {
     if !here.contains(item.key) {
-      Storage.remove(item.key)?
+      storage.remove(item.key)?
       removed += 1
     }
   }
@@ -44,12 +44,12 @@ pub fn run(
 ) -> Unit does Storage, Files, Async, Console, Fail[StorageError], Fail[FileError] {
   let site = "${folder}/site"
   Files.create_folder("${site}/css")?
-  for number in 0..20 { Files.write_text("${site}/${number}.html", "<p>${number}")? }
-  Files.write_text("${site}/css/ä b.css", "p { color: red }")?
+  for number in 0..20 { files.write_text("${site}/${number}.html", "<p>${number}")? }
+  files.write_text("${site}/css/ä b.css", "p { color: red }")?
   print_line("mirror: ${mirror(site, "ten/site/")?.debug()}")
   Files.remove("${site}/3.html")?
-  Files.write_text("${site}/4.html", "<p>four")?
+  files.write_text("${site}/4.html", "<p>four")?
   print_line("mirror: ${mirror(site, "ten/site/")?.debug()}")
-  let css = Storage.get("ten/site/css/ä b.css")?
+  let css = storage.get("ten/site/css/ä b.css")?
   print_line("mirror: ${css.info.about.content_type} ${css.read_text()?}")
 }

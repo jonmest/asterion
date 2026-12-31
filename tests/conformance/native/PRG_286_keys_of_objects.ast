@@ -45,20 +45,20 @@ fn refuses(key: String) -> Unit does Storage, Async {
   let part = UploadedPart { number: 1, version: "v", size: 1, crc32: None }
   let about = About.new("text/plain")
   let minute = Duration.minutes(1)
-  assert(is_refused(Storage.remove(key)))
-  assert(is_refused(Storage.put(key, [], about)))
-  assert(is_refused(Storage.put(key, [], about, only: IfAbsent)))
+  assert(is_refused(storage.remove(key)))
+  assert(is_refused(storage.put(key, [], about)))
+  assert(is_refused(storage.put(key, [], about, only: IfAbsent)))
   assert(is_refused(storage.write(key, about, fn(out) out.write([])?)))
-  assert(is_refused(Storage.info(key)))
-  assert(is_refused(Storage.find(key)))
-  assert(is_refused(Storage.get(key)))
-  assert(is_refused(Storage.get_range(key, 0, 10)))
-  assert(is_refused(Storage.get_stream(key).to_array()))
-  assert(is_refused(Storage.copy(key, "a")))
-  assert(is_refused(Storage.copy("a", key)))
-  assert(is_refused(Storage.download_link(key, minute)))
-  assert(is_refused(Storage.upload_link(key, minute, about)))
-  assert(is_refused(Storage.start_upload(key, about)))
+  assert(is_refused(storage.info(key)))
+  assert(is_refused(storage.find(key)))
+  assert(is_refused(storage.get(key)))
+  assert(is_refused(storage.get_range(key, 0, 10)))
+  assert(is_refused(storage.get_stream(key).to_array()))
+  assert(is_refused(storage.copy(key, "a")))
+  assert(is_refused(storage.copy("a", key)))
+  assert(is_refused(storage.download_link(key, minute)))
+  assert(is_refused(storage.upload_link(key, minute, about)))
+  assert(is_refused(storage.start_upload(key, about)))
   assert(is_refused(upload.put_part(1, [])))
   assert(is_refused(upload.part_link(1, minute)))
   assert(is_refused(upload.uploaded_parts()))
@@ -83,7 +83,7 @@ let wrong: Array[String] = [
 ]
 
 test "removing the object without a name does not remove the bucket" {
-  assert(sent { let _ = Storage.remove("") } == [])
+  assert(sent { let _ = storage.remove("") } == [])
 }
 
 test "a server is asked nothing for a key that is none" {
@@ -95,9 +95,9 @@ test "a server is asked nothing for a key that is none" {
 test "a storage in memory refuses the same keys" {
   with async.simulated
   with storage.in_memory
-  Storage.put("a", [], About.new("text/plain"))?
+  storage.put("a", [], About.new("text/plain"))?
   for key in wrong { refuses(key) }
-  assert(Storage.find("a")?.is_some())
+  assert(storage.find("a")?.is_some())
 }
 
 test "keys that look strange and are right" {
@@ -120,21 +120,21 @@ test "keys that look strange and are right" {
 
   with storage.in_memory
   for key in right {
-    Storage.put(key, key.to_bytes(), About.new("text/plain"))?
+    storage.put(key, key.to_bytes(), About.new("text/plain"))?
   }
 
-  for key in right { assert(Storage.get(key)?.read_text()? == key) }
+  for key in right { assert(storage.get(key)?.read_text()? == key) }
 
   // What looks the same is not.
-  assert(Storage.page("")?.items.len() == right.len())
+  assert(storage.page("")?.items.len() == right.len())
 }
 
 test "a name of a bucket that leads somewhere else" {
   for name in ["", ".", "..", "a/b", "a?b", "a b", "a\n"] {
     let asked = sent(bucket: name) {
-      assert(is_refused(Storage.remove("b")))
-      assert(is_refused(Storage.page("")))
-      assert(is_refused(Storage.download_link("b", Duration.minutes(1))))
+      assert(is_refused(storage.remove("b")))
+      assert(is_refused(storage.page("")))
+      assert(is_refused(storage.download_link("b", Duration.minutes(1))))
     }
     assert(asked == [])
   }
@@ -142,12 +142,12 @@ test "a name of a bucket that leads somewhere else" {
 
 test "the beginning of keys can be anything, and finds nothing if no key begins so" {
   with storage.in_memory
-  Storage.put("a/b", [], About.new("text/plain"))?
+  storage.put("a/b", [], About.new("text/plain"))?
   for prefix in ["/", "a//", "../", "a/../", "a\n", "é".repeat(600)] {
-    assert(Storage.page(prefix)?.items.is_empty())
-    assert(sent { let _ = Storage.page(prefix) } == [])
+    assert(storage.page(prefix)?.items.is_empty())
+    assert(sent { let _ = storage.page(prefix) } == [])
   }
-  assert(Storage.page("a/")?.items.len() == 1)
+  assert(storage.page("a/")?.items.len() == 1)
 }
 
 test "what cannot be said about an object" {
@@ -171,9 +171,9 @@ test "what cannot be said about an object" {
 
   let asked = sent {
     for about in wrong {
-      assert(is_refused(Storage.put("a", [], about)))
-      assert(is_refused(Storage.start_upload("a", about)))
-      assert(is_refused(Storage.copy("a", "b", about: Some(about))))
+      assert(is_refused(storage.put("a", [], about)))
+      assert(is_refused(storage.start_upload("a", about)))
+      assert(is_refused(storage.copy("a", "b", about: Some(about))))
     }
   }
 

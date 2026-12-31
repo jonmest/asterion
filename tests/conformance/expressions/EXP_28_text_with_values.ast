@@ -47,7 +47,7 @@ test "characters that mean something in JavaScript" {
 }
 
 fn number(text: String, value: i32) -> i32 does Console {
-  Console.print_line(text)
+  print_line(text)
   value
 }
 

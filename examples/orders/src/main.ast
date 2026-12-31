@@ -10,7 +10,7 @@
 /// ```
 
 import std/async (Async)
-import std/net/http (Http, HttpServer, Request, Response, Route)
+import std/net/http (Http, Request, Response, Route)
 import std/net/http/observed
 import std/net/remote/calling
 import std/observe/log (Log)
@@ -33,10 +33,10 @@ fn stock_url() -> String does Env {
 }
 
 fn main() {
-  Console.print_line("the stock service is asked at ${stock_url()}")
+  print_line("the stock service is asked at ${stock_url()}")
   with log.to_standard_error
   with taking.book_in_memory
-  HttpServer.serve(address(), service())?
+  http.serve(address(), service())?
 }
 
 /// The one route, with an entry in the log for each request. It has the `request-id`, by which the line

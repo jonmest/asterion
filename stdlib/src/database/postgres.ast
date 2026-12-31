@@ -1,7 +1,7 @@
 /// Postgres: how a program connects to it. Everything else is in `std/database`.
 ///
 /// ```ml
-/// import std/database (Database, sql)
+/// import std/database (sql)
 /// import std/database/postgres
 /// import std/observe/log
 /// import std/system/env (Env)
@@ -9,7 +9,7 @@
 /// fn main() {
 ///   with log.to_standard_error
 ///   with postgres.database(Env.variable("DATABASE_URL")?, connections: 20)?
-///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
+///   let count: i64 = database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count} orders")
 /// }
 /// ```
@@ -42,7 +42,7 @@ pub opaque type PostgresPool = { number: i64, held: Held }
 /// For a handler of `Postgres`: a connection that hears what others send to a channel.
 pub opaque type Notifications = { number: i64, held: Held }
 
-/// The client of Postgres, which only the native target has. `database`, `Postgres.listen`, and
+/// The client of Postgres, which only the native target has. `database`, `postgres.listen`, and
 /// `in_test` perform its operations. Its operations are for a handler, and can change.
 pub effect Postgres {
   /// Opens a first connection, so that a wrong address or password is a failure at once.
@@ -175,7 +175,7 @@ fn serving[T, E](pool: PostgresPool, body: fn() -> T does (Database, E)) -> T do
 ///
 /// /// Does the jobs in a table, and waits for more.
 /// fn work(url: String) -> Unit does Postgres, Database, Fail[DatabaseError] {
-///   for _ in Postgres.listen(url, "jobs")? {
+///   for _ in postgres.listen(url, "jobs")? {
 ///     while next_job()? {}
 ///   }
 /// }
@@ -183,7 +183,7 @@ fn serving[T, E](pool: PostgresPool, body: fn() -> T does (Database, E)) -> T do
 /// /// Does one job, if there is one. Other workers take others meanwhile.
 /// fn next_job() -> Bool does Database, Fail[DatabaseError] {
 ///   let next = sql"select id from jobs order by id for update skip locked limit 1"
-///   Database.execute_count(sql"delete from jobs where id = (${next})")? == 1
+///   database.execute_count(sql"delete from jobs where id = (${next})")? == 1
 /// }
 /// ```
 ///
@@ -212,13 +212,13 @@ pub fn listen[E](
 /// stopped, a later one removes its database.
 ///
 /// ```ml
-/// import std/database (Database, Migration, sql)
+/// import std/database (Migration, sql)
 /// import std/database/postgres
 ///
 /// test "two orders cannot take the last cup" {
 ///   let stock = "create table stock (item text primary key, cups int check (cups >= 0))"
 ///   with postgres.in_test([Migration { name: "1-stock", sql: stock, runs: InTransaction }])
-///   Database.execute(sql"insert into stock values ('cup', 1)")?
+///   database.execute(sql"insert into stock values ('cup', 1)")?
 ///   // ... `async.map` with two orders at the same time
 /// }
 /// ```

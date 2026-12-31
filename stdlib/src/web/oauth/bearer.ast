@@ -225,9 +225,13 @@ fn by_asking(
   life: Duration,
   token: String,
 ) -> TokenAccess does OAuth, Clock, Fail[OAuthError] {
-  let address = offered(OAuth.addresses(guard.provider)?.introspect, "asking about tokens")?
+  let address = offered(
+    providers.addresses(guard.provider)?.introspect,
+    "asking about tokens",
+  )?
+
   let form = [("token", token), ("token_type_hint", "access_token")]
-  let answer = OAuth.send(app, address, form, For(life))?
+  let answer = providers.send(app, address, form, For(life))?
 
   let Object(said) = answer.json else {
     return Fail.raise(Unreadable("it did not say whether the token holds"))

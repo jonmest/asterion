@@ -36,8 +36,8 @@ pub fn new(at_most: usize = 1) -> Lock does Async {
 ///
 /// fn add(saving: Lock, note: String) -> Unit does Async, Fail[FileError], Files {
 ///   with saving.run
-///   let notes = Files.read_text("notes.txt")?
-///   Files.write_text("notes.txt", "${notes}${note}\n")?
+///   let notes = files.read_text("notes.txt")?
+///   files.write_text("notes.txt", "${notes}${note}\n")?
 /// }
 /// ```
 pub fn run[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E) {

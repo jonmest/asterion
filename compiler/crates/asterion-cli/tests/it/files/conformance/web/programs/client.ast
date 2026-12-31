@@ -48,9 +48,9 @@ fn requests_one_after_the_other_share_a_connection() -> Unit
   with tasks = async.scope
   let asked: Channel[Unit] = tasks.channel(1000)
   with address = tcp.served(fn(connection) numbered(asked, 1000, connection)?)?
-  let first = Http.get("http://${address}/")?.read_text()?
+  let first = http.get("http://${address}/")?.read_text()?
   for _ in 0..200 {
-    assert(Http.get("http://${address}/")?.read_text()? == first)
+    assert(http.get("http://${address}/")?.read_text()? == first)
   }
 }
 
@@ -60,7 +60,7 @@ fn many_at_once_take_as_many_connections_as_they_need() -> Unit
   with tasks = async.scope
   let asked: Channel[Unit] = tasks.channel(1000)
   with address = tcp.served(fn(connection) numbered(asked, 1000, connection)?)?
-  let ask = fn(_: i32) Http.get("http://${address}/")?.read_text()?
+  let ask = fn(_: i32) http.get("http://${address}/")?.read_text()?
   let answers = async.map((0..100).to_array(), parallel: 10, change: ask)?
   let used = answers.distinct().len()
   assert(used <= 10)
@@ -74,7 +74,7 @@ fn connection_that_the_server_closed_is_not_used_again() -> Unit
   with address = tcp.served(fn(connection) numbered(asked, 1, connection)?)?
   let mut last = ""
   for _ in 0..20 {
-    let this = Http.get("http://${address}/")?.read_text()?
+    let this = http.get("http://${address}/")?.read_text()?
     assert(this != last)
     last = this
   }
@@ -96,7 +96,7 @@ fn no_request_gets_what_is_left_of_another_answer() -> Unit
     }),
   ]
 
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
   let client = Client.new(url)
 
   let ask = fn(task: i32) for step in 0..50 {
@@ -123,12 +123,12 @@ fn answer_is_asked_for_again_when_it_helps() -> Unit
     Route.get("/missing", fn(_) http.text("missing", status: 404)),
   ]
 
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes)?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
   let count = fn(path: String) {
     asked = 0
     let answer = async.retry(tries: 3, first: Duration.millis(1)) {
       asked += 1
-      Http.get("${url}${path}")?
+      http.get("${url}${path}")?
     }
     assert(answer.is_err())
     asked
@@ -203,7 +203,7 @@ fn proxy_only_opens_the_way_for_https() -> Unit
 
 fn secure() -> Unit does HttpServer, Async, Log, Fail[HttpError] {
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
-  HttpServer.serve(
+  http.serve(
     "127.0.0.1:0",
     [
       Route.get("/hello", fn(_) http.text("hello")),
@@ -272,7 +272,7 @@ fn api() -> Api { Api { path: "/api/ticks", version: "1" } }
 fn limit_of_a_call_is_not_for_the_values_of_a_stream() -> Unit
   does HttpServer, HttpStream, Http, Async, Log, Fail[HttpError], Fail[remote.CallProblem]
 {
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Ticks.route(ticking)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Ticks.route(ticking)])?)?
   let short = fn(call) calling.send_within(api(), url, Duration.millis(200), call)?
   let found = Ticks.through(short) { Ticks.ticks().values().to_array()? }
   assert(found == Ok(Some([0, 1])))
@@ -283,7 +283,7 @@ fn limit_of_a_call_is_not_for_the_values_of_a_stream() -> Unit
 fn five_calls_at_once_take_as_long_as_one() -> Unit
   does HttpServer, HttpStream, Http, Async, Clock, Log, Fail[HttpError], Fail[remote.CallProblem]
 {
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Ticks.route(ticking)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", [Ticks.route(ticking)])?)?
   let start = Clock.elapsed()
 
   let answers = Ticks.at(url) {

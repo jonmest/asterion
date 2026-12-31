@@ -39,7 +39,7 @@ type Line =
 /// import std/database/redis (Redis, RedisError)
 ///
 /// fn news() -> Unit does Redis, Async, Console, Fail[RedisError] {
-///   for heard in Redis.listen([Named("news")])? {
+///   for heard in redis.listen([Named("news")])? {
 ///     match heard {
 ///       Listening => print_line("listening")
 ///       Message { content, .. } => {
@@ -109,7 +109,7 @@ fn subscribed_again(topics: Array[Topic]) -> Subscription does Redis, Async, Fai
     match Redis.subscribe(topics) {
       Ok(subscription) => return subscription
       Err(error) if !error.is_temporary() => Fail.raise(error)
-      Err(_) => Async.sleep_about(pause)
+      Err(_) => async.sleep_about(pause)
     }
     pause = pause.times(2).min(duration"5s")
   }

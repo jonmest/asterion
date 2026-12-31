@@ -5,6 +5,7 @@ import std/cloud/storage/effect (LinkPurpose, Storage)
 import std/cloud/storage/error (StorageError)
 import std/cloud/storage/key (text)
 import std/cloud/storage/kinds (ObjectInfo, UploadLink)
+import std/cloud/storage/reading
 import std/cloud/storage/s3/headers (headers_of_link)
 import std/crypto (Key, hmac, is_same)
 import std/encoding/base64
@@ -153,7 +154,7 @@ fn read(
   key: String,
   save_as: Option[String],
 ) -> Response does Storage, HttpStream, Fail[Refusal], Fail[StorageError] {
-  let info = Storage.info(key)?
+  let info = reading.info(key)?
   let tag = "\"${info.version}\""
   let headers = headers_for(info, tag, save_as)
 
@@ -184,7 +185,7 @@ fn read(
   with out = http.stream_answer(info.about.content_type, status:, headers:)
   let version = Some(info.version)
 
-  for part in Storage.get_stream(key, from:, count: Some(count), version:)? {
+  for part in reading.get_stream(key, from:, count: Some(count), version:)? {
     out.write(part)
   }
 }

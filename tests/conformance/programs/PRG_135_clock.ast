@@ -25,7 +25,7 @@ test "today depends on the zone, and a test chooses that of the machine" {
   let stockholm = in_zone("Europe/Stockholm")
   let days = time.clock_at(now, zone: Some(stockholm)) {
     let machine = Clock.zone().expect("the zone of the test")
-    (Clock.today(machine), Clock.today(Zone.utc()))
+    (time.today(machine), time.today(Zone.utc()))
   }
   assert(days == (date"2027-02-01", date"2027-01-31"))
 }

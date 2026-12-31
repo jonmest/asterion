@@ -1,6 +1,6 @@
 //! Blocks of `every_case` and `random_cases` that need something new for each case: `[MOD-43]`.
 
-import std/database (Database, sql)
+import std/database (sql)
 import std/database/sqlite
 import std/testing (any, array_of, every_case, one_of, random_cases)
 
@@ -8,11 +8,11 @@ test "a database that is new for each case" {
   every_case {
     let count = one_of(0..=3)
     with sqlite.in_memory
-    Database.execute(sql"create table notes (id integer primary key) strict")?
+    database.execute(sql"create table notes (id integer primary key) strict")?
     for id in 0..count {
-      Database.execute(sql"insert into notes values (${id})")?
+      database.execute(sql"insert into notes values (${id})")?
     }
-    let found: Array[i32] = Database.query(sql"select count(*) from notes")?
+    let found: Array[i32] = database.query(sql"select count(*) from notes")?
     assert(found == [count])
   }
 }
@@ -20,22 +20,22 @@ test "a database that is new for each case" {
 test "the choices can come from inside of the database" {
   random_cases(20) {
     with sqlite.in_memory
-    Database.execute(sql"create table notes (id integer primary key, text text not null) strict")?
+    database.execute(sql"create table notes (id integer primary key, text text not null) strict")?
     let texts: Array[String] = array_of(0..=5) { any() }
     for (id, text) in texts.enumerate() {
-      Database.execute(sql"insert into notes values (${id}, ${text})")?
+      database.execute(sql"insert into notes values (${id}, ${text})")?
     }
-    let found: Array[String] = Database.query(sql"select text from notes order by id")?
+    let found: Array[String] = database.query(sql"select text from notes order by id")?
     assert(found == texts)
   }
 }
 
 test "a database around all cases keeps what they did" {
   with sqlite.in_memory
-  Database.execute(sql"create table notes (id integer primary key) strict")?
+  database.execute(sql"create table notes (id integer primary key) strict")?
   every_case {
-    Database.execute(sql"insert into notes values (${one_of(1..=5)})")?
+    database.execute(sql"insert into notes values (${one_of(1..=5)})")?
   }
-  let found: Array[i32] = Database.query(sql"select count(*) from notes")?
+  let found: Array[i32] = database.query(sql"select count(*) from notes")?
   assert(found == [5])
 }

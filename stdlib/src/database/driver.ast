@@ -7,7 +7,7 @@
 /// import std/database/driver
 ///
 /// fn stock(item: String) -> i64 does Database, Fail[DatabaseError] {
-///   Database.query_one(sql"select available from stock where item = ${item}")?
+///   database.query_one(sql"select available from stock where item = ${item}")?
 /// }
 ///
 /// let found = driver.answered(fn(query) {

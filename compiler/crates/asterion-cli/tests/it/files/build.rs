@@ -271,7 +271,7 @@ fn a_build_removes_what_an_earlier_build_wrote_and_it_does_not() {
     built(&folder);
     let dist = folder.join("dist");
     fs::write(dist.join("notes.txt"), "mine").unwrap();
-    let main = "fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    let main = "fn main() -> Unit does Console { print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(!dist.join("foreign/ui/parts/draw.js").exists());
@@ -291,7 +291,7 @@ fn a_build_keeps_a_file_of_an_earlier_build_that_was_changed_since() {
     built(&folder);
     let draw = folder.join("dist/foreign/ui/parts/draw.js");
     fs::write(&draw, "mine").unwrap();
-    let main = "fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    let main = "fn main() -> Unit does Console { print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert_eq!(fs::read_to_string(&draw).unwrap(), "mine");
@@ -369,7 +369,7 @@ struct Program {
 const PROGRAMS: [Program; 5] = [
     Program {
         name: "hello",
-        source: "fn main() -> Unit does Console { Console.print_line(\"hello\") }
+        source: "fn main() -> Unit does Console { print_line(\"hello\") }
 ",
         parts: &["core", "console", "end"],
         printed: "hello\n",
@@ -383,7 +383,7 @@ const PROGRAMS: [Program; 5] = [
   for item in items {
     total = total + item
   }
-  Console.print_line(\"${total} ${items.len()}\")
+  print_line(\"${total} ${items.len()}\")
 }
 ",
         parts: &["core", "arrays", "console", "end"],
@@ -403,7 +403,7 @@ fn main() -> Unit does Async, Console {
     let b = s.spawn(fn() 2)
     a.wait() + b.wait()
   })
-  Console.print_line(\"${total}\")
+  print_line(\"${total}\")
 }
 ",
         parts: &["core", "generators", "tasks", "console", "input", "end"],
@@ -425,7 +425,7 @@ fn main() -> Unit does Async, Console {
     while let Some(n) = numbers.receive() { sum = sum + n }
     sum
   })
-  Console.print_line(\"${total}\")
+  print_line(\"${total}\")
 }
 ",
         parts: &[
@@ -444,9 +444,9 @@ fn main() -> Unit does Async, Console {
         source: "import std/net/http (Http)
 
 fn main() -> Unit does Console, Http {
-  match Http.get(\"not a url\") {
-    Ok(_) => Console.print_line(\"an answer\")
-    Err(_) => Console.print_line(\"no answer\")
+  match http.get(\"not a url\") {
+    Ok(_) => print_line(\"an answer\")
+    Err(_) => print_line(\"no answer\")
   }
 }
 ",

@@ -34,7 +34,7 @@ import std/web/oauth/provider (Addresses, Provider)
 /// also: connect
 ///
 /// ```ml
-/// import std/net/http (HttpServer, Route)
+/// import std/net/http (Route)
 /// import std/observe/log
 /// import std/web/oauth (OAuth)
 ///
@@ -42,7 +42,7 @@ import std/web/oauth/provider (Addresses, Provider)
 ///   with log.to_standard_error
 ///   let routes: Array[Route[OAuth]] = []
 ///   with oauth.client
-///   HttpServer.serve("127.0.0.1:8080", routes)?
+///   http.serve("127.0.0.1:8080", routes)?
 /// }
 /// ```
 pub(pkg) fn client[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E {

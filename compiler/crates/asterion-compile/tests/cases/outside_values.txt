@@ -1,4 +1,4 @@
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 fn answer(request: Request) -> Response {
@@ -9,7 +9,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
 import std/system/env (Env)
@@ -40,12 +40,12 @@ fn main() -> Unit does Console, Env {
   print_line("${1000u32 % columns}")
 }
 ----
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/observe/log
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
+  http.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
     let separator = request.query("by").unwrap_or(",")
     let parts = "a,b,c".split(separator)
     http.text("${parts.len()}")
@@ -70,11 +70,11 @@ fn main() -> Unit does Console, Env, Random {
   let arguments = Env.arguments()
   let bound = i32.parse(arguments.first().unwrap_or("0")).unwrap_or(0)
   let shift = usize.parse(arguments.last().unwrap_or("0")).unwrap_or(0)
-  print_line("${5.clamp(bound, 10)} ${Random.between(0, bound)} ${1.shift_left(shift)}")
+  print_line("${5.clamp(bound, 10)} ${random.between(0, bound)} ${1.shift_left(shift)}")
   print_line("${100 / arguments.len()}")
 }
 ----
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { total / count }
@@ -90,10 +90,10 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
+  http.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
 }
 ----
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (Request, Response, Route)
 import std/observe/log
 
 type Page = { size: usize, number: usize }
@@ -107,7 +107,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
 }
 ----
 import std/async (Async)
@@ -130,7 +130,7 @@ fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
 
 fn main() -> Unit does Console, Clock, Http, HttpServer, HttpStream, Async, Fail[HttpError] {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Shop.route(serving)])?
+  http.serve("127.0.0.1:8080", [Shop.route(serving)])?
 }
 ----
 import std/net/http (Http, HttpError)
@@ -140,13 +140,13 @@ import std/system/random (Random)
 pub fn talk(connection: Connection) -> Unit does Console, Tcp, Random, Fail[TcpError] {
   let line = connection.read_line()?.unwrap_or("-")
   print_line("a-b".replace(line, "+"))
-  print_line(Random.text(4, line))
+  print_line(random.text(4, line))
   let (left, right) = ("a-b".split_once(line).unwrap_or(("", "")), 0)
   print_line("${left.0} ${right}")
 }
 
 pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
-  let response = Http.get(url)?
+  let response = http.get(url)?
   let text = response.read_text()?
   let width = usize.parse(text).unwrap_or(4)
   print_line("ab".pad_start(width))
@@ -155,7 +155,7 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
 
 fn main() -> Unit {}
 ----
-import std/net/http (HttpServer, Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, Route)
 import std/observe/log
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
@@ -165,7 +165,7 @@ fn answer(request: Request) -> Response does Fail[Refusal] {
 
 fn main() {
   with log.to_standard_error
-  HttpServer.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
+  http.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
 }
 ----
 import std/system/env (Env)

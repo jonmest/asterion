@@ -9,7 +9,7 @@ use crate::files::folder;
 /// Ten requests at once to a service that takes half a second for each, where both sides look at what
 /// they do. Five of them write their bodies in parts.
 const TEN: &str = r#"import std/async (Async)
-import std/net/http (Client, Http, HttpError, HttpServer, Request, Route)
+import std/net/http (Client, Http, HttpError, Request, Route)
 import std/net/http/observed
 import std/observe/log (Log)
 import std/observe/metrics (Metrics)
@@ -42,7 +42,7 @@ fn ask(url: String) -> Unit does App, Http, Console, Fail[HttpError] {
   let start = Clock.elapsed()
   async.scope(fn(scope) {
     for _ in 0..5 {
-      scope.spawn { let _ = Http.get("${url}/slow")? }
+      scope.spawn { let _ = http.get("${url}/slow")? }
       scope.spawn {
         let _ = Client.new(url).send_stream(Request.new(Post, "/slow"), fn(body) {
           body.write_text("tea")?
@@ -59,7 +59,7 @@ fn main() {
   let ((), spans) = trace.collected {
     with metrics.in_memory
     let address = "127.0.0.1:0"
-    http.served(fn() HttpServer.serve(address, service())?, fn(url) ask(url)?)?
+    http.served(fn() http.serve(address, service())?, fn(url) ask(url)?)?
     let counts = Metrics.text().split("\n").filter(
       fn(line) line.starts_with("http_client_request_duration_seconds_count"),
     )

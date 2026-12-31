@@ -15,7 +15,7 @@ const MAIN: &str = "import prices (price)
 
 fn main() -> Unit does Console {
   let total = price(3)
-  Console.print_line(\"${total}\")
+  print_line(\"${total}\")
 }
 ";
 

@@ -11,7 +11,7 @@ use super::programs::{Serving, by_node, serving};
 
 /// A server, with `SETTINGS` for `serve`.
 const SERVER: &str = r#"import std/async (Async)
-import std/net/http (HttpServer, Route)
+import std/net/http (Route)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration)
@@ -27,7 +27,7 @@ fn main() {
       http.text("whole")
     }),
   ]
-  HttpServer.serve(address, routesSETTINGS)?
+  http.serve(address, routesSETTINGS)?
 }
 "#;
 
