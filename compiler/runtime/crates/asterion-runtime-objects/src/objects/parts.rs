@@ -8,13 +8,17 @@ use std::sync::atomic::Ordering;
 
 use asterion_abi::{COUNT, ELEMENTS, Kind, LENGTH, SHAPE, STATIC};
 
-use crate::objects::arrays::{self, GROWN, ONE_PART, PART, SECRET, TAKEN, WHOLE};
+use crate::objects::arrays::{self, EMPTYING, GROWN, ONE_PART, PART, SECRET, TAKEN, WHOLE};
 use crate::objects::base;
 use crate::{memory, objects};
 
 /// The bit that says of elements that something in them is closed as soon as nobody has it any more, such as a file. It
 /// is that of the first type in a word about types, whose bit 0 says whether they are objects.
 const CLOSES: u64 = 1 << asterion_abi::CLOSES;
+
+/// What says of elements that something in them can be closed, for code that does not know what they are, or wants a
+/// copy.
+pub const MAY_CLOSE: u64 = 1 | CLOSES;
 
 /// The size of a part, in bytes.
 const PART_BYTES: u64 = 40;
@@ -118,31 +122,91 @@ fn part(whole: u64, first: u64, length: u64) -> u64 {
     part
 }
 
+/// The elements of an array from `from` on, `count` of them, as a part of it. `None` if a copy is better: if the part
+/// would keep more than four times its own size alive, if something in the elements can be closed (`holds`), or for a
+/// secret. It takes no reference.
+#[must_use]
+pub fn some_of(array: u64, from: u64, count: u64, holds: u64) -> Option<u64> {
+    let whole = arrays::whole_of(array);
+    let shape = arrays::shape(whole);
+    let is_large = count != 0 && count.saturating_mul(SHARE) >= shape >> 32;
+    if !is_large || can_close(holds) || shape & SECRET != 0 {
+        return None;
+    }
+    one_more(whole);
+    objects::retain(whole);
+    Some(part(whole, arrays::place(array, from), count))
+}
+
+/// Makes a part that only the caller has begin later and end earlier. It is `None` as for [`some_of`], or for an array
+/// that is no such part. It takes the reference to the array only if there is a result.
+#[must_use]
+pub fn less_of(array: u64, from: u64, count: u64) -> Option<u64> {
+    if arrays::shape(array) & PART == 0 || !objects::is_only(array) {
+        return None;
+    }
+    let room = arrays::shape(memory::read(array, WHOLE)) >> 32;
+    if count == 0 || count.saturating_mul(SHARE) < room {
+        return None;
+    }
+    memory::write(array, ELEMENTS, arrays::place(array, from));
+    memory::write(array, LENGTH, count);
+    Some(array)
+}
+
+/// A part has at least this share of the room of the whole, as one out of so many.
+const SHARE: u64 = 4;
+
+/// Counts a new part. Only a whole that has grown needs to know: nobody can take places behind another one.
+fn one_more(whole: u64) {
+    if arrays::shape(whole) & GROWN == 0 || objects::count(whole) == STATIC {
+        return;
+    }
+    let places = memory::atomic_word(arrays::taken_place(whole), 0);
+    if objects::count(whole) < 0 {
+        places.fetch_add(ONE_PART, Ordering::Relaxed);
+    } else {
+        places.store(places.load(Ordering::Relaxed) + ONE_PART, Ordering::Relaxed);
+    }
+}
+
 /// Tells the whole that a part is freed, if the array is one. If it was the last part, this gives the objects that others
 /// put behind the elements of the whole: nobody can reach them any more.
-pub(super) fn part_is_gone(array: u64, mut each: impl FnMut(u64)) {
+pub(super) fn part_is_gone(array: u64, each: impl FnMut(u64)) {
     if arrays::shape(array) & PART == 0 {
         return;
     }
     let whole = memory::read(array, WHOLE);
+    if arrays::shape(whole) & GROWN == 0 || objects::count(whole) == STATIC {
+        return;
+    }
     let places = memory::atomic_word(arrays::taken_place(whole), 0);
     let mut now = places.load(Ordering::Acquire);
-    while now / ONE_PART != 1 || now % ONE_PART == 0 {
-        let (yes, no) = (Ordering::AcqRel, Ordering::Acquire);
-        match places.compare_exchange(now, now - ONE_PART, yes, no) {
+    loop {
+        let taken = now % ONE_PART;
+        let is_last = now / ONE_PART == 1 && taken != 0 && taken & EMPTYING == 0;
+        let left = now - ONE_PART + if is_last { EMPTYING } else { 0 };
+        match places.compare_exchange(now, left, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) if is_last => return empty(whole, taken, each),
             Ok(_) => return,
             Err(other) => now = other,
         }
     }
-    // The last part, and somebody took places. Only a part ends where these do, so no other task changes the word before
-    // it is 0. After that, the places can have something else in them.
+}
+
+/// Gives the objects in the places behind the elements of a whole that has no part, and then makes the places free.
+///
+/// Another task that has the whole can make a new part of it meanwhile. That one ends before these places, and as long as
+/// they are not free, nobody gets one of them.
+fn empty(whole: u64, taken: u64, mut each: impl FnMut(u64)) {
     if arrays::shape(whole) & 0xff == Kind::Objects.code() {
         let start = arrays::length(whole);
-        for position in start..start + now % ONE_PART {
+        for position in start..start + taken {
             each(memory::read(arrays::own_elements(whole) + position * 8, 0));
         }
     }
-    places.store(0, Ordering::Release);
+    let places = memory::atomic_word(arrays::taken_place(whole), 0);
+    places.fetch_sub(taken | EMPTYING, Ordering::Release);
     if objects::count(whole) > 0 {
         memory::write(whole, SHAPE, arrays::shape(whole) & !TAKEN);
     }
@@ -154,15 +218,25 @@ mod tests {
 
     use asterion_abi::{COUNT, Kind};
 
-    use super::{Behind, CLOSES};
+    use super::{Behind, CLOSES, less_of, some_of};
     use crate::memory;
     use crate::objects::{
-        Own, count, each_held, element, length, make_static, new_array, release, retain, share,
+        Own, count, each_held, element, hidden, length, make_static, new_array, release, retain,
+        share,
     };
 
     /// An array of the numbers from 0, with free room.
     fn roomy(length: u64, room: u64) -> u64 {
         let mut own = Own::with_room(room, length, Kind::Numbers);
+        for position in 0..length {
+            own.set(position, position);
+        }
+        own.done()
+    }
+
+    /// An array of the numbers from 0 that never grew.
+    fn numbers(length: u64) -> u64 {
+        let mut own = Own::new(length, Kind::Numbers);
         for position in 0..length {
             own.set(position, position);
         }
@@ -275,6 +349,83 @@ mod tests {
         let mut behind = Behind::of(old, 1, Kind::Objects, 1).unwrap();
         behind.set(0, item);
         (old, behind.done(), item)
+    }
+
+    /// An array never grew if it was made with as many elements as it has. It has no word that counts its parts, so nothing
+    /// may look for one behind it.
+    // [EXP-07], [TYP-60]
+    #[test]
+    fn an_array_that_never_grew_can_have_parts() {
+        let items = [(); 4].map(|()| new_array(0, Kind::Numbers));
+        let mut own = Own::new(4, Kind::Objects);
+        for (position, item) in (0..).zip(items) {
+            own.set(position, item);
+        }
+        let old = own.done();
+        let rest = some_of(old, 1, 3, 1).unwrap();
+        assert_eq!((count(old), all(rest)), (2, items[1..].to_vec()));
+        let last = some_of(rest, 2, 1, 1).unwrap();
+        // It refers to the array with the elements and not to the other part.
+        assert_eq!((count(old), count(rest), all(last)), (3, 1, vec![items[3]]));
+        assert!(Behind::of(last, 1, Kind::Objects, 1).is_none());
+        release(old);
+        release(rest);
+        // The last one keeps all of them, and may write when it is alone.
+        assert_eq!(items.map(count), [1; 4]);
+        let own = Own::of(last).unwrap();
+        assert_eq!((own.room(), length(own.array())), (1, 1));
+        release(own.done());
+    }
+
+    // [TYP-60]
+    #[test]
+    fn a_part_keeps_at_most_four_times_its_size() {
+        let exact = numbers(8);
+        let part = some_of(exact, 6, 2, 0).unwrap();
+        assert_eq!(all(part), [6, 7]);
+        assert!(some_of(exact, 7, 1, 0).is_none());
+        assert!(some_of(exact, 3, 0, 0).is_none());
+        // The room that nobody uses is kept alive as well.
+        let open = roomy(8, 12);
+        assert!(some_of(open, 0, 2, 0).is_none());
+        let third = some_of(open, 0, 3, 0).unwrap();
+        for array in [part, exact, third, open] {
+            release(array);
+        }
+    }
+
+    // [EXP-07], [TYP-60]
+    #[test]
+    fn a_part_that_only_the_caller_has_moves_on_itself() {
+        let old = roomy(8, 9);
+        let rest = some_of(old, 1, 7, 0).unwrap();
+        assert_eq!(less_of(rest, 1, 6), Some(rest));
+        assert_eq!(all(rest), [2, 3, 4, 5, 6, 7]);
+        // The free place is still behind it.
+        let longer = pushed(rest, 9).unwrap();
+        assert_eq!((longer, all(longer)), (rest, vec![2, 3, 4, 5, 6, 7, 9]));
+        // Somebody else has it, or it would be too small, or it has its elements itself.
+        retain(rest);
+        assert!(less_of(rest, 1, 6).is_none());
+        release(rest);
+        assert!(less_of(rest, 0, 2).is_none());
+        assert!(less_of(old, 0, 4).is_none());
+        release(old);
+        let mut own = Own::of(rest).unwrap();
+        assert_eq!(own.room(), 7);
+        own.set(0, 5);
+        release(own.done());
+    }
+
+    // [PRG-13], [PRG-36]
+    #[test]
+    fn nobody_has_a_part_of_what_is_closed_or_of_a_secret() {
+        let old = numbers(4);
+        assert!(some_of(old, 0, 3, CLOSES).is_none());
+        let secret = hidden(old);
+        assert!(some_of(secret, 0, 3, 0).is_none());
+        release(secret);
+        release(old);
     }
 
     // [EFF-32]
@@ -441,6 +592,53 @@ mod tests {
             let longer = pushed_by(9, old).unwrap();
             assert_eq!(length(longer), 2);
             release(longer);
+        }
+    }
+
+    /// Makes a part of an array that tasks share, reads it, and lets go of it, a few times. Then it lets go of the array.
+    fn part_often(old: u64) {
+        for _ in 0..3 {
+            let part = some_of(old, 0, 1, 1).unwrap();
+            assert_eq!((length(part), length(element(part, 0))), (1, 0));
+            release(part);
+        }
+        release(old);
+    }
+
+    /// Half of the tasks put something behind the array and let go of it, and the others make parts of it meanwhile.
+    // [EXP-07], [EFF-32]
+    #[test]
+    fn a_new_part_can_be_made_while_the_last_one_goes() {
+        for _ in 0..ROUNDS {
+            let old = shared_by_tasks();
+            thread::scope(|scope| {
+                for task in 0..TASKS / 2 {
+                    scope.spawn(move || push_often(task, old));
+                    scope.spawn(move || part_often(old));
+                }
+            });
+            let own = Own::of(old).unwrap();
+            assert_eq!((length(own.array()), own.room()), (1, 3));
+            let longer = pushed_by(9, own.done()).unwrap();
+            release(longer);
+        }
+    }
+
+    /// The part and the array with the elements go at the same time, and nobody else has either.
+    // [EXP-07], [EFF-32], [ARC-14]
+    #[test]
+    fn the_last_two_owners_can_let_go_at_the_same_time() {
+        for _ in 0..ROUNDS {
+            let mut own = Own::with_room(3, 1, Kind::Objects);
+            own.set(0, new_array(0, Kind::Numbers));
+            let old = own.done();
+            share(old);
+            retain(old);
+            let longer = pushed_by(7, old).unwrap();
+            thread::scope(|scope| {
+                scope.spawn(move || release(longer));
+                scope.spawn(move || release(old));
+            });
         }
     }
 }

@@ -206,7 +206,13 @@ fn concat_shared(array: u64, others: u64, kind: Kind, holds: u64) -> u64 {
     if kind == Kind::Objects {
         retain_range(others, 0, added);
     }
-    if let Some(mut behind) = Behind::of(array, added, kind, holds) {
+    // The elements of a secret do not go into memory that nobody overwrites.
+    let behind = if objects::is_secret(others) {
+        None
+    } else {
+        Behind::of(array, added, kind, holds)
+    };
+    if let Some(mut behind) = behind {
         for position in 0..added {
             behind.set(position, element(others, position));
         }
@@ -300,17 +306,33 @@ pub fn reverse(array: u64) -> u64 {
         let source = length.saturating_sub(position).saturating_sub(1);
         result.set(position, element(array, source));
     }
+    result.keep_secret(array);
     result.done()
 }
 
-/// The elements from `from` up to, but not including, `to`, as a new array. Positions after the
-/// end count as the end.
+/// The elements from `from` up to, but not including, `to`. Positions after the end count as the end. It takes the
+/// reference to the array. The result shares the elements with it if that keeps at most four times its own size alive;
+/// `holds` says what they are. A part that nobody else has becomes shorter itself.
 #[must_use]
-pub fn slice(array: u64, from: u64, to: u64) -> u64 {
-    copy(array, from, to).done()
+pub fn slice_owned(array: u64, from: u64, to: u64, holds: u64) -> u64 {
+    let length = length(array);
+    let to = to.min(length);
+    let from = from.min(to);
+    let count = to.saturating_sub(from);
+    if count == length {
+        return array;
+    }
+    if let Some(shorter) = objects::less_of(array, from, count) {
+        return shorter;
+    }
+    let result = objects::some_of(array, from, count, holds);
+    let result = result.unwrap_or_else(|| copy(array, from, to).done());
+    objects::release(array);
+    result
 }
 
-/// `slice`, for somebody who changes the result: it has elements of its own, whatever `slice` does.
+/// The same elements as those of `slice_owned`, in a new array of their own, which the caller can change. It takes no
+/// reference.
 pub(crate) fn copy(array: u64, from: u64, to: u64) -> Own {
     let length = length(array);
     let to = to.min(length);
@@ -325,17 +347,12 @@ pub(crate) fn copy(array: u64, from: u64, to: u64) -> Own {
     result
 }
 
-/// The first `count` elements, or all of them if there are fewer, as a new array.
+/// The first `count` elements, or all of them if there are fewer. It takes the reference to the array, and changes the
+/// array itself if that was the only one.
 #[must_use]
-pub fn take(array: u64, count: u64) -> u64 {
-    slice(array, 0, count)
-}
-
-/// `take`, which takes the reference to the array, and changes the array itself if that was the only one.
-#[must_use]
-pub fn take_owned(array: u64, count: u64) -> u64 {
+pub fn take_owned(array: u64, count: u64, holds: u64) -> u64 {
     let Some(mut own) = Own::of(array) else {
-        return copied(array, |array| take(array, count));
+        return slice_owned(array, 0, count, holds);
     };
     let length = length(array);
     if count < length {
@@ -422,9 +439,10 @@ mod tests {
     use asterion_runtime_objects::{memory, objects};
 
     use super::{
-        MOST_ROOM, Own, concat_owned, elements, empty, length, new, push, push_owned, slice,
+        MOST_ROOM, Own, concat_owned, elements, empty, length, new, push, push_owned, slice_owned,
         take_owned, with_owned,
     };
+    use crate::arrays::shift;
 
     fn room(array: u64) -> u64 {
         Own::of(array).unwrap().room()
@@ -432,6 +450,46 @@ mod tests {
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
+    }
+
+    /// Every array that gets elements of a secret is one, also if somebody else still has the first one.
+    // [PRG-36]
+    #[test]
+    fn what_is_made_of_a_secret_is_a_secret() {
+        type Make = fn(u64) -> u64;
+        let ways: [(&str, Make); 8] = [
+            ("slice", |key| slice_owned(key, 1, 3, 0)),
+            ("take", |key| take_owned(key, 2, 0)),
+            ("push", |key| push(key, 9, 0)),
+            ("concat", |key| super::concat(key, numbers(&[1]), 0)),
+            ("behind another one", |key| {
+                super::concat(numbers(&[1]), key, 0)
+            }),
+            ("with", |key| super::with(key, 0, 9)),
+            ("reverse", super::reverse),
+            ("insert", |key| shift::insert_owned(key, 1, 9, 0)),
+        ];
+        for (name, make) in ways {
+            let key = objects::hidden(numbers(&[1, 2, 3, 4]));
+            // Another owner, so that nothing is changed in place.
+            objects::retain(key);
+            let made = make(key);
+            assert_ne!(made, key, "{name}");
+            assert!(objects::is_secret(made), "{name}");
+        }
+        // An array that has free room, and that others have, does not take the elements of a secret in.
+        let mut open = push_owned(numbers(&[1, 2, 3, 4]), 5, 0);
+        objects::retain(open);
+        let key = objects::hidden(numbers(&[6]));
+        open = concat_owned(open, key, 0);
+        assert!(objects::is_secret(open));
+        // One that grows in place becomes a secret, and stays one when it needs more room.
+        let mut grown = concat_owned(numbers(&[1]), key, 0);
+        for number in 0..20 {
+            grown = push_owned(grown, number, 0);
+        }
+        assert!(objects::is_secret(grown));
+        assert!(!objects::is_secret(numbers(&[1])));
     }
 
     // [TYP-60]
@@ -488,7 +546,7 @@ mod tests {
         assert_eq!(elements(second), [1, 2, 3, 4, 5, 6]);
         let changed = with_owned(second, 1, 9);
         assert_eq!((changed, memory::read(changed, COUNT)), (second, 1));
-        let taken = take_owned(changed, 2);
+        let taken = take_owned(changed, 2, 0);
         assert_eq!((taken, elements(taken)), (changed, vec![1, 9]));
         // Whoever puts an array after itself needs a second reference to it.
         objects::retain(taken);
@@ -526,10 +584,35 @@ mod tests {
         assert_eq!(elements(pushed), [1, 2, 3]);
         let copy = push(array, 4, 0);
         assert_eq!(elements(copy), [1, 2, 4]);
-        let sliced = slice(array, 1, 9);
+        objects::retain(array);
+        let sliced = slice_owned(array, 1, 9, 0);
         assert_eq!(elements(sliced), [2]);
         for object in [pushed, copy, sliced, array] {
             objects::release(object);
         }
+    }
+
+    /// A part as large as a quarter of the array shares its elements, whoever has the array, and a smaller one does not
+    /// keep it alive.
+    // [TYP-60]
+    #[test]
+    fn a_reader_that_goes_on_makes_one_object_for_most_of_its_steps() {
+        let all: Vec<u64> = (0..100).collect();
+        let array = numbers(&all);
+        objects::retain(array);
+        let mut rest = array;
+        let mut objects_of_rest = Vec::new();
+        for left in (0..100).rev() {
+            rest = slice_owned(rest, 1, u64::MAX, 0);
+            assert_eq!(elements(rest), all[usize::try_from(100 - left).unwrap()..]);
+            if objects_of_rest.last() != Some(&rest) {
+                objects_of_rest.push(rest);
+            }
+        }
+        // A part of 99, and copies of 24, 5, 1, and 0, each with a part that goes on in it.
+        assert!(objects_of_rest.len() <= 9, "{}", objects_of_rest.len());
+        assert_eq!(elements(array), all);
+        objects::release(rest);
+        objects::release(array);
     }
 }
