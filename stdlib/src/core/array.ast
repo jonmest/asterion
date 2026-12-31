@@ -254,13 +254,21 @@ fn slice_at[T](place: local String, items: local Array[T], from: usize, to: usiz
 /// assert(["a", "b"].zip([1, 2, 3]) == [("a", 1), ("b", 2)])
 /// ```
 pub fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)] {
-  (0..items.len().min(others.len())).map(fn(position) (items[position], others[position]))
+  let mut result: Array[(A, B)] = []
+  for position in 0..items.len().min(others.len()) {
+    result = array_grow(result, (items[position], others[position]))
+  }
+  result
 }
 
 /// Pairs of each position and its element.
 /// also: with_index, indexed, each_with_index
 pub fn enumerate[T](items: local Array[T]) -> Array[(usize, T)] {
-  (0..items.len()).map(fn(position) (position, items[position]))
+  let mut result: Array[(usize, T)] = []
+  for position in 0..items.len() {
+    result = array_grow(result, (position, items[position]))
+  }
+  result
 }
 
 /// The elements for which `condition` is true, and the others.

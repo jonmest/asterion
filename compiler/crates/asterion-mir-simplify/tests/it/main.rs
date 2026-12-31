@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod cores;
 #[cfg(test)]
+mod joined;
+#[cfg(test)]
 mod later;
 #[cfg(test)]
 mod once;
@@ -10,6 +12,8 @@ mod once;
 mod opened;
 #[cfg(test)]
 mod passes;
+#[cfg(test)]
+mod room;
 #[cfg(test)]
 mod turns;
 #[cfg(test)]
