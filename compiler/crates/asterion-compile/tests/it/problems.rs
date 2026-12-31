@@ -60,7 +60,7 @@ fn warnings_do_not_stop_the_program() {
 #[test]
 fn a_row_is_a_record_of_columns_or_a_type_that_one_column_holds() {
     let kinds = "a row is read as a record that is not `opaque`, whose fields are the columns, or \
-                 as a type that one column holds";
+                 as a type that is read from one column";
     for (code, message) in [
         ("type A = | B(i32) deriving (FromRow)", kinds),
         ("opaque type A = { b: i32 } deriving (FromRow)", kinds),
@@ -89,7 +89,7 @@ fn text_is_no_query_and_the_message_shows_one() {
                 fn f(name: String) -> Query { \"select '${name}'\" }\n";
     let problems = problems_with_advice(code);
     assert!(
-        problems.contains("a query has `sql` before its text"),
+        problems.contains("write `sql` before the text"),
         "{problems}"
     );
 }
@@ -112,7 +112,7 @@ fn an_array_in_a_query_says_what_to_write_for_it() {
 // [PRG-28], [TYP-24], [MOD-21]
 #[test]
 fn only_an_opaque_type_around_another_can_derive_from_column() {
-    let one_value = "a column is read as one value";
+    let one_value = "`FromColumn` reads one value";
     for (code, message) in [
         ("type A = | B(i32) deriving (FromColumn)", one_value),
         ("type A = { b: i32 } deriving (FromColumn)", one_value),
@@ -139,7 +139,7 @@ fn only_an_opaque_type_around_another_can_derive_from_column() {
 // [PRG-52], [TYP-24]
 #[test]
 fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
-    let opaque = "arguments are read as a type that is not `opaque`";
+    let opaque = "`Arguments` cannot be derived for an `opaque` type";
     for (code, message) in [
         ("opaque type A = i32 deriving (Arguments)", opaque),
         ("opaque type A = { b: i32 } deriving (Arguments)", opaque),
@@ -164,7 +164,7 @@ fn a_type_of_arguments_is_open_and_has_only_parts_that_can_be_read() {
 // [MOD-25], [TYP-24]
 #[test]
 fn a_type_whose_values_are_made_up_is_open_and_has_only_parts_that_can_be() {
-    let opaque = "values that are made up could break what an `opaque` type promises";
+    let opaque = "made-up values would not go through the checks of this `opaque` type";
     for (code, message) in [
         ("opaque type A = i32 deriving (Arbitrary)", opaque),
         ("opaque type A = { b: i32 } deriving (Arbitrary)", opaque),
@@ -293,7 +293,8 @@ fn top_level_bindings_need_their_types() {
 #[test]
 fn code_that_is_not_written_yet_says_its_type_and_checking_goes_on() {
     let found = problems("fn f(x: i32) -> String {\n  let _: String = todo()\n  x + 1\n}\n");
-    let wanted = "warning[PRG-77] this still has to be written and should be `String`, and the program stops here";
+    let wanted = "warning[PRG-77] this code is not written yet and should be `String`, and the \
+                  program stops here";
     assert!(found.contains(wanted), "{found}");
     assert!(found.contains("error[TYP-15]"), "{found}");
 }
@@ -418,7 +419,7 @@ fn unused_parameters_and_variables_that_only_get_values() {
     );
     let expected = [
         "main.ast:2 warning[ARC-21] `unused` is never used; write `_unused` if that is on purpose",
-        "main.ast:4 warning[ARC-21] `count` gets values, but they are never used",
+        "main.ast:4 warning[ARC-21] `count` is assigned but never read",
     ];
     assert_eq!(program::problems(&compilation), expected);
 }
@@ -761,8 +762,9 @@ fn a_reserved_word_declared_in_a_function_gives_one_message() {
 // [TYP-102], [PRG-20], [GRM-06]
 #[test]
 fn a_field_with_the_name_of_the_tag_is_an_error() {
-    let field = "main.ast:2 error[TYP-102] the name of the variant stands in the field `type`, so \
-                 `Added` cannot have a field with this name outside; give one of the two another name";
+    let field = "main.ast:2 error[TYP-102] the field `type` already says which variant it is, so \
+                 `Added` cannot have a field with that name in JSON; give one of the two another \
+                 name";
     let code = |traits: &str| {
         let ty = "type Event = | Added { type: i32 } | Gone";
         format!("{ty}\n  deriving ({traits})\n")
@@ -784,8 +786,8 @@ fn a_field_with_the_name_of_the_tag_is_an_error() {
 fn a_name_for_the_outside_is_one_that_something_uses() {
     let styles = "`\"camelCase\"`, `\"PascalCase\"`, `\"snake_case\"`, `\"kebab-case\"`, or \
                   `\"UPPER_CASE\"`";
-    let nothing = "nothing reads or writes values of this type with its names for the outside; add \
-                   what does, such as `deriving (Codec)`";
+    let nothing = "the name after `as` has no effect, because nothing reads or writes this type; \
+                   add a trait that does, such as `deriving (Codec)`";
     for (code, message) in [
         ("type A = { b: u8 } deriving (Codec(names: \"aB\"))", styles),
         (
@@ -797,19 +799,19 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
         ("type A = B as \"b\" | C", nothing),
         (
             "type A = { b as \"c\": u8, c: u8 } deriving (Codec)",
-            "two fields are called `c` outside",
+            "two fields have the name `c` in JSON and elsewhere",
         ),
         (
             "type A = B as \"new_one\" | NewOne deriving (Codec(names: \"snake_case\"))",
-            "two variants are called `new_one` outside",
+            "two variants have the name `new_one` in JSON and elsewhere",
         ),
         (
             "type A = { b as \"\": u8 } deriving (Codec)",
-            "the name of `b` for the outside is empty",
+            "the name after `as` for `b` is empty",
         ),
         (
             "type A = | B { c as \"type\": u8 } | D deriving (Decode(tag: \"type\"))",
-            "`B` cannot have a field with this name outside",
+            "`B` cannot have a field with that name in JSON",
         ),
     ] {
         let problems = program::problems(&program::compile(&program::with_derived(code)));
@@ -827,14 +829,15 @@ fn a_name_for_the_outside_is_one_that_something_uses() {
 // [TYP-80], [TYP-81], [TYP-82], [EXP-15]
 #[test]
 fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() {
-    let one = "so there is only one, and it is the last variant";
-    let holds = "holds nothing, or the name that came, as in `Other(String) as _`";
+    let one = "so only the last variant can have it";
+    let holds = "has no fields, or only a `String` for the name that was read, as in \
+                 `Other(String) as _`";
     for (code, message) in [
         ("type A = Other as _ | B deriving (Decode)", one),
         ("type A = B | C as _ | D as _ deriving (Decode)", one),
         (
             "type A = B | Other as \"other\" (String) as _ deriving (Decode)",
-            "so it has no name of its own; leave one of the two out",
+            "so this variant cannot have a name of its own as well; leave one of the two out",
         ),
         (
             "type A = B | Other(i32) as _ deriving (Decode, FromColumn)",
@@ -871,11 +874,11 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
         ),
         (
             "type A = B | Other(String) as _ deriving (Arguments)",
-            "`Other` would take every other word too",
+            "`Other` accepts every word",
         ),
         (
             "type A = B | Other(String) as _ deriving (Eq, Debug)",
-            "nothing reads or writes values of this type with its names for the outside",
+            "nothing reads or writes this type",
         ),
         (
             "type A = B | Other as _ deriving (Decode)\nfn f(a: A) -> u8 { match a { B => 1 } }",
@@ -898,8 +901,8 @@ fn one_value_of_a_database_is_a_type_whose_variants_all_hold_nothing() {
         problems.first().cloned().unwrap_or_default()
     };
     for (of, takes) in [
-        ("FromColumn", "a column is read as one value"),
-        ("ToSql", "a query takes one value"),
+        ("FromColumn", "`FromColumn` reads one value"),
+        ("ToSql", "`ToSql` writes one value"),
     ] {
         assert_eq!(refused("type A = Open | Closed", of), "");
         for other in ["type A = Open | Paid(i32)", "type A = { id: i32 }"] {
@@ -1195,7 +1198,7 @@ fn messages_say_what_was_probably_meant() {
     assert_eq!(notes("f\"${text}\""), [text]);
     let both = "compare with both ends, as in `'a' <= letter && letter <= 'z'`";
     assert_eq!(notes("print_line(('a'..='z').len())"), [both]);
-    let call = "this is a function, and no value of it: add `(...)` to call it; `print_line` needs \
+    let call = "this is a function and not its result: add `(...)` to call it; `print_line` needs \
                 this for its type parameter `T`";
     assert_eq!(notes("print_line(i32.min)"), [call]);
     let code = "effect State { fn get() -> i32 }\n\
@@ -1211,9 +1214,10 @@ fn messages_say_what_was_probably_meant() {
         found,
         [
             "it has `get`",
-            "what the program was given is `Env.arguments()` of `std/system/env`",
-            "go through an array in it, or write `impl Iter for Grid` with `start` and `next`, which \
-             `asterion doc Iter` shows",
+            "for the arguments of the program, write `Env.arguments()`, with `import \
+             std/system/env (Env)`",
+            "write an array in it after `in`, or write `impl Iter for Grid` with `start` and \
+             `next`, which `asterion doc Iter` shows",
         ]
     );
 }
@@ -1251,9 +1255,9 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
             "print_line(text.index_of(\"b\"))",
             "`text.split_once(part)`",
         ),
-        ("print_line(text.to_i32())", "`i32.parse(text)`"),
+        ("print_line(text.to_i32())", "`i32.parse(text)?`"),
         ("print_line(text.toUpperCase())", "`value.to_upper()`"),
-        ("print_line(text[0])", "`text.chars()`"),
+        ("print_line(text[0])", "`text.chars()[position]`"),
         ("print_line((1, 2)[0])", "`pair.0`"),
         ("print_line(Map.from_array([(1, 2)])[1])", "`map.get(key)`"),
     ] {
@@ -1267,7 +1271,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
 fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
     let notes = notes("handle print_line(1) { Console.write(\"1\") => resume(()) }");
     assert!(
-        notes.join("\n").contains("look at it with `match`"),
+        notes.join("\n").contains("and a `match` in the code"),
         "{notes:?}"
     );
 }
@@ -1484,7 +1488,7 @@ fn the_type_of_what_writes_into_the_log_says_so() {
         ),
     ] {
         let said = problems_with_advice(&format!("{imports}\nfn main() {{\n  {call}\n}}\n"));
-        let wanted = format!("`{name}` can use the effect `Log`, but nothing here handles it");
+        let wanted = format!("`{name}` can use the effect `Log`, but nothing handles that effect");
         assert!(said.contains(&wanted), "{call}: {said}");
         let line =
             "write `with log.to_standard_error` at the start of `main`, or `with log.ignored`";
@@ -1818,17 +1822,15 @@ fn what_is_missing_is_said_as_it_is_written() {
     assert_eq!(
         all.join("\n"),
         "main.ast:5 error[TYP-15] this element should be a `Route` of `(Desk, Http)`, but is a \
-         `Route` of `Desk`\n  \
-         `fn small[E](...) -> Route[(Desk, E)]` gives a value that fits wherever there are more \
-         effects\n\
-         main.ast:8 error[TYP-20] `Never` does not implement `Encode`\n  \
-         nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
-         that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
-         main.ast:8 error[TYP-20] `Never` does not implement `Decode`\n  \
-         nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
-         that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
-         main.ast:2 error[TYP-06] `unknown: Unknown` is missing in this `StringValue`\n  \
-         write `{ ..StringValue.empty(), ... }`, which has a value for each field that is not \
-         written"
+         `Route` of `Desk`\n  declare it as `fn small[E](...) -> Route[(Desk, E)]`, so that its \
+         result can be used with more effects\nmain.ast:8 error[TYP-20] `Never` does not implement \
+         `Encode`\n  the code does not say what `T` is in `Session[T]` of `in_store`: write it in \
+         the type of the code that uses `Session`, as in `does Session[Unit]` or \
+         `Route[Session[Unit]]`\nmain.ast:8 error[TYP-20] `Never` does not implement `Decode`\n  \
+         the code does not say what `T` is in `Session[T]` of `in_store`: write it in the type of \
+         the code that uses `Session`, as in `does Session[Unit]` or \
+         `Route[Session[Unit]]`\nmain.ast:2 error[TYP-06] `unknown: Unknown` is missing in this \
+         `StringValue`\n  write `{ ..StringValue.empty(), ... }`, which has a value for each field \
+         that is not written"
     );
 }

@@ -18,20 +18,20 @@ fn i[T](order: T) -> String { read(order, .title) }
 fn j(order: Order) -> i32 { read(order, .title) }
 => main:5 error[TYP-06] `titles`: `Order` has no field called `titles` (did you mean `title`?)
 => main:6 error[TYP-06] `sizes`: `Pool` has no field called `sizes` (did you mean `size`?)
-=> main:7 error[EXP-67] `size`: `.more` is `Option[Pool]` and no record, so it has no field `size` (a path goes only through fields that always hold a record; a function that looks at both cases is written with `fn`)
-=> main:8 error[EXP-67] `size`: `.total` is `i32` and no record, so it has no field `size`
+=> main:7 error[EXP-67] `size`: `.more` has the type `Option[Pool]`, which is not a record, so it has no field `size` (every field before the last one has to be a record; for an `Option`, write a function with `fn` that handles both cases)
+=> main:8 error[EXP-67] `size`: `.total` has the type `i32`, which is not a record, so it has no field `size`
 => main:9 error[TYP-15] `"title"`: `field` of `read` should be `FieldOf[Order, String]`, but is `String` (a field is not a text: write `.title`)
 => main:10 error[TYP-15] `"poolSize"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is not a text: write `.pool_size`)
 => main:11 error[TYP-15] `"pool.size"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is not a text: write `.pool.size`)
 => main:12 error[TYP-15] `"the size"`: `field` of `read` should be `FieldOf[Order, u32]`, but is `String` (a field is written as `.title`, and not as a text)
-=> main:13 error[EXP-67] `title`: `T` is no record, so it has no field `title`
-=> main:14 error[EXP-67] `.title`: `.title` is `String`, and a field that is `i32` is needed here
+=> main:13 error[EXP-67] `title`: `T` is not a record, so it has no field `title`
+=> main:14 error[EXP-67] `.title`: `field` of `read` should be a field of the type `i32`, but `.title` has the type `String`
 
 import std/core/record (FieldOf)
 import std/core/secret (Secret)
 fn read[R, V](record: R, field: FieldOf[R, V]) -> V { field.get(record) }
 fn a(secret: Secret[String]) -> String { read(secret, .hidden) }
-=> main:4 error[MOD-14] `hidden`: only the module that declares `Secret` can create or open it
+=> main:4 error[MOD-14] `hidden`: `Secret` is `opaque`: only the module that declares it can create one or read its fields
 
 import std/core/record (FieldOf)
 type Order = { title: String, total: i32 }
@@ -47,14 +47,14 @@ fn e() -> String { text(.title) }
 fn f(orders: Array[Order], total: FieldOf[Order, i32]) -> Array[i32] { orders.map(total) }
 fn g() -> Kind { kind(.paid) }
 fn h() -> i32 { .total }
-=> main:7 error[EXP-67] `.title`: nothing says of which record `.title` is a field (write its type at a `let`, as in `let title: FieldOf[Order, String] = .title`)
-=> main:8 error[EXP-67] `.total`: nothing says of which record `.total` is a field (write its type at a `let`, as in `let total: FieldOf[Order, i32] = .total`)
-=> main:9 error[EXP-67] `.title`: `.title` is `String`, and a field that is `i32` is needed here
-=> main:10 error[EXP-67] `.total`: `.total` names a field and is no function: `fn(value) value.total` is one
-=> main:11 error[EXP-67] `.title`: `.title` names a field, and `String` is needed here: for the value of the field, write the record in front, as in `record.title`
-=> main:12 error[TYP-15] `total`: `change` of `map` should be `fn(Order) -> i32`, but is `FieldOf[Order, i32]` (this is a field and no function: the function that reads it is `field.get(_)`)
-=> main:13 error[EXP-67] `.paid`: `.paid` names a field, and `Kind` is needed here: for the value of the field, write the record in front, as in `record.paid`
-=> main:14 error[EXP-67] `.total`: `.total` names a field, and `i32` is needed here: for the value of the field, write the record in front, as in `record.total`
+=> main:7 error[EXP-67] `.title`: the code does not say which record has the field `.title` (write its type at a `let`, as in `let title: FieldOf[Order, String] = .title`)
+=> main:8 error[EXP-67] `.total`: the code does not say which record has the field `.total` (write its type at a `let`, as in `let total: FieldOf[Order, i32] = .total`)
+=> main:9 error[EXP-67] `.title`: this should be a field of the type `i32`, but `.title` has the type `String`
+=> main:10 error[EXP-67] `.total`: `.total` is a field and not a function: write `fn(value) value.total`
+=> main:11 error[EXP-67] `.title`: `text` of `text` should be `String`, but `.title` is a field without a record: write the record before it, as in `record.title`
+=> main:12 error[TYP-15] `total`: `change` of `map` should be `fn(Order) -> i32`, but is `FieldOf[Order, i32]` (this is a field and not a function: write `field.get(_)`)
+=> main:13 error[EXP-67] `.paid`: `kind` of `kind` should be `Kind`, but `.paid` is a field without a record: write the record before it, as in `record.paid`
+=> main:14 error[EXP-67] `.total`: this should be `i32`, but `.total` is a field without a record: write the record before it, as in `record.total`
 
 import std/core/record (FieldOf)
 type Order = { title: String, total: i32 }
@@ -65,13 +65,13 @@ fn needed[R, V](rules: Rules[R], field: FieldOf[R, V]) -> Rules[R] {
 }
 fn a() -> usize { let all = rules().needed(.title); all.names.len() }
 fn b() -> usize { let all: Rules[Order] = rules().needed(.titles); all.names.len() }
-=> main:8 error[EXP-67] `.title`: nothing says of which record `.title` is a field (hint: write its type after the name: `let all: Rules[Order] = ...`) [line 8: `all` is `Rules[_]`, and nothing says what `_` is]
+=> main:8 error[EXP-67] `.title`: the code does not say which record has the field `.title` (hint: write its type after the name: `let all: Rules[Order] = ...`) [line 8: `all` has the type `Rules[_]`, and the code does not show what `_` is]
 => main:9 error[TYP-06] `titles`: `Order` has no field called `titles` (did you mean `title`?)
 
 import std/core/record (FieldOf)
 type Order = { title: String }
 fn a() -> FieldOf[Order, String] { FieldOf { path: "title", read: fn(order) order.title, replace: fn(order, _) order } }
 fn b() -> FieldOf[Order, String] { record.made("title", fn(order) order.title, fn(order, _) order) }
-=> main:3 error[MOD-14] `FieldOf { path: "title", read: fn(order) order.title, replace: fn(order, _) order }`: only the module that declares `FieldOf` can create or open it
-=> main:3 error[TYP-41] `order`: the type of `order` has to be known before its fields can be used (hint: write it after the parameter: `fn(order: Order)`) [line 3: it is needed here]
-=> main:4 error[MOD-24] `made`: `record` does not declare `made` (it has `get`, `names`, `set`)
+=> main:3 error[MOD-14] `FieldOf { path: "title", read: fn(order) order.title, replace: fn(order, _) order }`: `FieldOf` is `opaque`: only the module that declares it can create one or read its fields
+=> main:3 error[TYP-41] `order`: the type of `order` has to be known before its fields can be used (hint: write it after the parameter: `fn(order: Order)`) [line 3: this code needs its type]
+=> main:4 error[MOD-24] `made`: the module `record` has nothing called `made` (it has `get`, `names`, `set`)

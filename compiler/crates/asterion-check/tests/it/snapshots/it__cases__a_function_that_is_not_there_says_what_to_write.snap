@@ -27,7 +27,7 @@ fn three(user: User) -> String { user.hidden() }
 fn four() -> User { User.new("Ada") }
 => main:2 error[EXP-39] `user.greet()`: `User` has no function `greet` (it has `shown`) (to add it, write `pub fn greet(user: User)` in the file of `User`) [line 1: `User` is declared in this file]
 => main:3 error[EXP-39] `user.shwn()`: `User` has no function `shwn` (did you mean `shown`?)
-=> main:4 error[EXP-39] `user.hidden()`: `hidden` is private to the module of `User`
+=> main:4 error[EXP-39] `user.hidden()`: `hidden` can be used only in the module that declares `User`, because it has no `pub`
 => main:5 error[EXP-40] `User.new`: `User` has no function `new` (it has `shown`) (to add it, write `pub fn new(...) -> User` in the file of `User`) [line 1: `User` is declared in this file]
 
 //! file: words
@@ -99,6 +99,6 @@ fn one[T](x: T) -> i32 { x.size() }
 fn two[T: Shape](x: T) -> i32 { x.size() }
 fn three[I: Iter](items: I) -> i32 { for item in items { let _ = item.size() }; 1 }
 => main:1 error[EXP-39] `self.corners()`: `Self` has no function `corners` (to add it, write `fn corners(self)` in the trait `Shape`)
-=> main:2 error[EXP-39] `x.size()`: `T` has no function `size` (`T` can be any type, so it has only the functions of its traits: write a trait with `size`, and ask for it where `T` is declared)
-=> main:3 error[EXP-39] `x.size()`: `T` has no function `size` (`T` can be any type, so it has only the functions of its traits: write a trait with `size`, and ask for it where `T` is declared)
-=> main:4 error[EXP-39] `item.size()`: `I.Item` has no function `size` (`I.Item` can be any type, so it has only the functions of its traits: write a trait with `size`, and ask for it)
+=> main:2 error[EXP-39] `x.size()`: `T` has no function `size` (`T` can be any type, so only the functions of its traits can be called: write a trait with `size`, and add it as in `T: Trait` where `T` is declared)
+=> main:3 error[EXP-39] `x.size()`: `T` has no function `size` (`T` can be any type, so only the functions of its traits can be called: write a trait with `size`, and add it as in `T: Trait` where `T` is declared)
+=> main:4 error[EXP-39] `item.size()`: `I.Item` has no function `size` (`I.Item` can be any type, so only the functions of its traits can be called: write a trait with `size`, and add it as in `I.Item: Trait`)

@@ -42,11 +42,12 @@ pub(crate) fn needs(signature: &Signature, context: &Context<'_>) -> Vec<Need> {
 }
 
 /// The message for [`Missing::TooLarge`].
-pub(crate) const TOO_LARGE: &str = "finding the implementations for this type takes too long";
+pub(crate) const TOO_LARGE: &str = "this type is too complex to find its implementations; write a \
+                                    type of your own for a part of it";
 
 /// The message for [`Missing::Unclear`].
-const UNCLEAR: &str = "this type has one effect several times, and it is not clear which of them \
-                       is which one in the implementation of the trait";
+const UNCLEAR: &str = "this type has the same effect several times, so the implementation of the \
+                       trait cannot be used for it; write the effect once";
 
 /// Why a type does not implement a trait.
 pub(crate) enum Missing {

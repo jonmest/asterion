@@ -54,7 +54,7 @@ fn a_module_does_not_get_a_name_that_changes_other_code() {
     let kept = world().renamed("start").err().unwrap().0;
     assert_eq!(
         kept,
-        "`start` would then stand for something else in shop/src/main.ast:5"
+        "`start` would then mean something else in shop/src/main.ast:5: choose another name"
     );
     let main = world().renamed("main").err().unwrap().0;
     assert_eq!(main, "`main` already exists here");

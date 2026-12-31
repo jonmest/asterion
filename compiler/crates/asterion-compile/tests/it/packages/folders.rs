@@ -113,9 +113,10 @@ fn a_part_of_an_index_cannot_be_imported_from_outside() {
     assert_eq!(
         found,
         [
-            "`std/sky/calendar/day` is a part of `std/sky/calendar`, and only its own package can import it\n  \
-          `next` needs no import: it is called on a value, as in `value.next(...)`, or on its type, \
-          as in `Type.next(...)`\n  write `import std/sky/calendar (Day)`"
+            "`std/sky/calendar/day` can be imported only in its own package; other packages import \
+             from `std/sky/calendar`\n  `next` needs no import: it is called on a value, as in \
+             `value.next(...)`, or on its type, as in `Type.next(...)`\n  write `import \
+             std/sky/calendar (Day)`"
         ]
     );
 }
@@ -129,9 +130,10 @@ fn a_function_of_a_type_is_not_one_of_the_index() {
     );
     assert_eq!(
         found,
-        ["`calendar` does not declare `next`\n  \
-          `next` needs no import: it is called on a value, as in `value.next(...)`, or on its type, \
-          as in `Type.next(...)`"]
+        [
+            "the module `calendar` has nothing called `next`\n  `next` needs no import: it is \
+             called on a value, as in `value.next(...)`, or on its type, as in `Type.next(...)`"
+        ]
     );
 }
 
@@ -140,7 +142,8 @@ fn a_function_of_a_type_is_not_one_of_the_index() {
 fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
     let by_the_dot = "`next` needs no import: it is called on a value, as in `value.next(...)`, \
                       or on its type, as in `Type.next(...)`";
-    let part = "is a part of `std/sky/calendar`, and only its own package can import it";
+    let part = "can be imported only in its own package; other packages import from \
+                `std/sky/calendar`";
     assert_eq!(
         said("import std/sky/calendar/day (next)\n"),
         [format!("`std/sky/calendar/day` {part}\n  {by_the_dot}")]
@@ -148,15 +151,15 @@ fn the_import_that_a_message_shows_has_only_what_the_index_gives() {
     assert_eq!(
         said("import std/sky/calendar/week (FirstDay, Moon)\n"),
         [format!(
-            "`std/sky/calendar/week` {part}\n  `std/sky/calendar` has no `Moon` for other \
-             packages\n  write `import std/sky/calendar (FirstDay)`"
+            "`std/sky/calendar/week` {part}\n  `std/sky/calendar` does not export `Moon`, so other \
+             packages cannot use it\n  write `import std/sky/calendar (FirstDay)`"
         )]
     );
     // `Iter` has a function `next` as well, which is not meant.
     assert_eq!(
         said("import std/sky/calendar (next)\n"),
         [format!(
-            "`std/sky/calendar` does not declare `next`\n  {by_the_dot}"
+            "the module `std/sky/calendar` has nothing called `next`\n  {by_the_dot}"
         )]
     );
 }
@@ -167,16 +170,20 @@ fn a_function_of_a_trait_without_a_value_is_called_on_its_type() {
     assert_eq!(
         said("import std/core/list (zero, pow, parse, sum)\n"),
         [
-            "`std/core/list` does not declare `zero`\n  `zero` is a function of the trait `Zero`: write `Type.zero(...)`",
-            "`std/core/list` does not declare `pow`\n  `pow` is called on a number: write `value.pow(...)`",
-            "`std/core/list` does not declare `parse`\n  `parse` is a function of the trait `Integer`: write `i32.parse(...)`",
-            "`std/core/list` does not declare `sum`\n  `sum` is a function of the trait `Iter`: write `value.sum(...)`",
+            "the module `std/core/list` has nothing called `zero`\n  `zero` is a function of the \
+             trait `Zero`: write `Type.zero(...)`",
+            "the module `std/core/list` has nothing called `pow`\n  `pow` is called on a number: \
+             write `value.pow(...)`",
+            "the module `std/core/list` has nothing called `parse`\n  `parse` is a function of the \
+             trait `Integer`: write `i32.parse(...)`",
+            "the module `std/core/list` has nothing called `sum`\n  `sum` is a function of the \
+             trait `Iter`: write `value.sum(...)`",
         ]
     );
     // [MOD-42]: the types of numbers have no modules any more.
     assert_eq!(
         said("import std/i32\n\nfn f() -> i32 { i32.largest() }\n"),
-        ["there is no module `std/i32`\n  what it had needs no import now: leave the import out"]
+        ["there is no module `std/i32`\n  its names need no import any more: leave the import out"]
     );
 }
 
@@ -218,14 +225,18 @@ fn what_needs_no_import_any_more_says_how_it_is_called() {
         found,
         [
             "there is no module `std/range`\n  `reverse` needs no import: it is called on a value, as in `value.reverse(...)`, or on its type, as in `Type.reverse(...)`",
-            "there is no module `std/ordering`\n  what it had needs no import now: leave the import out",
-            "there is no module `std/array`\n  what it had needs no import now: leave the import out",
+            "there is no module `std/ordering`\n  its names need no import any more: leave the \
+             import out",
+            "there is no module `std/array`\n  its names need no import any more: leave the import \
+             out",
         ]
     );
     let found =
         said("import std/console (Console)\n\nfn f() -> Unit does Console { print_line(1) }\n");
     assert_eq!(
         found,
-        ["there is no module `std/console`\n  `Console` needs no import: every module knows it"]
+        [
+            "there is no module `std/console`\n  `Console` needs no import: it can be used everywhere"
+        ]
     );
 }

@@ -21,8 +21,8 @@ fn compare(rule: &str, cases: &[(&str, &[&str])]) {
 fn the_form_that_the_language_had_before_is_shown_as_it_is_now() {
     let shown = |clause: &str| {
         format!(
-            "a type has no name outside, so it has no `as`; how the names in it are written there \
-             stands after the trait that writes them: `deriving ({clause})`"
+            "a type cannot have `as`, only its fields and variants; to change how all their names \
+             are written in JSON and elsewhere, write `deriving ({clause})`"
         )
     };
     for (code, clause) in [
@@ -52,7 +52,7 @@ fn the_form_that_the_language_had_before_is_shown_as_it_is_now() {
     ] {
         compare("TYP-67", &[(code, &[&shown(clause)])]);
     }
-    let without_names = "a type has no name outside, so it has no `as`";
+    let without_names = "a type cannot have `as`, only its fields and variants";
     compare(
         "TYP-67",
         &[("type A as \"camelCase\" = u8", &[without_names])],
@@ -64,8 +64,8 @@ fn the_form_that_the_language_had_before_is_shown_as_it_is_now() {
 fn only_a_trait_that_uses_names_has_a_way_to_write_them() {
     let unused = |name: &str| {
         format!(
-            "`{name}` does not use names for the outside, so `names` has no meaning here; it stands \
-             after a trait that reads or writes values, such as `Codec`"
+            "`names` has no effect on `{name}`; write it at a trait that reads or writes values, \
+             as in `Codec(names: \"camelCase\")`"
         )
     };
     for name in ["Eq", "Ord", "Debug", "Arbitrary"] {
@@ -83,8 +83,8 @@ fn only_a_trait_that_uses_names_has_a_way_to_write_them() {
             (
                 "type A = B | C deriving (FromColumn, FromRow(names: \"camelCase\"))",
                 &[
-                    "`FromRow` reads this type from one column with `FromColumn`, so `names` stands \
-                   after `FromColumn`",
+                    "`FromRow` reads this type from one column with `FromColumn`, so write `names` \
+                     at `FromColumn`",
                 ],
             ),
         ],
@@ -162,7 +162,7 @@ fn two_traits_that_belong_together_write_names_in_the_same_way() {
 // [TYP-67]
 #[test]
 fn two_names_are_the_same_only_for_a_trait_that_writes_both_so() {
-    let same = "two fields are called `bC` outside";
+    let same = "two fields have the name `bC` in JSON and elsewhere";
     let fields = "{ b_c: u8, d as \"bC\": u8 }";
     let with = |traits: &str| format!("type A = {fields} deriving ({traits})");
     compare(
@@ -176,7 +176,7 @@ fn two_names_are_the_same_only_for_a_trait_that_writes_both_so() {
             ),
             (
                 "type A = B { c_d: u8, cD: u8 } | E deriving (Encode(tag: \"a\", names: \"camelCase\"))",
-                &["two fields are called `cD` outside"],
+                &["two fields have the name `cD` in JSON and elsewhere"],
             ),
         ],
     );
@@ -185,7 +185,9 @@ fn two_names_are_the_same_only_for_a_trait_that_writes_both_so() {
 // [TYP-101]
 #[test]
 fn a_name_for_several_traits_stands_for_others() {
-    let itself = |name: &str| format!("`{name}` stands for itself, so it names no traits");
+    let itself = |name: &str| {
+        format!("`{name}` is declared with itself: write the names of other traits after the `=`")
+    };
     compare(
         "TYP-101",
         &[
@@ -206,14 +208,17 @@ fn a_name_for_several_traits_stands_for_others() {
         "MOD-12",
         &[(
             "trait A { fn b(self) -> u8 }\npub trait C = A + Eq",
-            &["this declaration is for everyone, but `A` is not"],
+            &["everyone can use this declaration, but not the `A` in it"],
         )],
     );
     compare(
         "TYP-33",
         &[(
             "import std/encoding (Codec)\nfn f(_a: Codec) -> u8 { 1 }",
-            &["this is a trait; use it as a bound, as in `[T: Show]`"],
+            &[
+                "this is a trait and not a type; write a type parameter that has the trait, as in \
+                 `fn show[T: Display](value: T)`",
+            ],
         )],
     );
 }
@@ -240,8 +245,8 @@ fn a_name_for_several_traits_has_nothing_of_its_own() {
             (
                 &with("fn f[T: Codec[Item = u8]](a: T) -> Value { a.encode() }"),
                 &[
-                    "`Codec` is a name for several traits and has no `Item`; fix it at the trait that \
-                   has it, as in `Codec + Iter[Item = i32]`",
+                    "`Codec` is a name for several traits and has no `Item`; write `Item = ...` at \
+                     the trait that has it, as in `Codec + Iter[Item = i32]`",
                 ],
             ),
             (
@@ -271,8 +276,8 @@ fn what_is_after_a_name_for_several_traits_goes_to_those_that_can_use_it() {
             "import std/encoding (Encode)\ntrait Kept = Eq + Encode\n\
              type A = { b: u8 } deriving (Kept(check))\nfn check(a: A) -> A { a }",
             &[
-                "no trait that `Kept` stands for has a function in parentheses; only `Decode` and \
-               `FromColumn` have one, as in `Decode(parse)`",
+                "`Kept` cannot have a function in parentheses; only `Decode` and `FromColumn` have \
+                 one, as in `Decode(parse)`",
             ],
         )],
     );

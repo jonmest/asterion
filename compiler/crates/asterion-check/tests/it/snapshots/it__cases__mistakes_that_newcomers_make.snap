@@ -4,13 +4,13 @@ expression: "report(include_str!(\"../cases/newcomers.txt\"))"
 ---
 type User = { name: String, age: i32, email: String }
 fn make() -> User { User { name: "Ada", agee: 3 } }
-=> main:2 error[TYP-06] `User { name: "Ada", agee: 3 }`: the fields of this `User` are not the right ones: `email: String` is missing and `agee` should be `age` {expected `User { name, age, email: String }`, actual `User { name, agee }`}
+=> main:2 error[TYP-06] `User { name: "Ada", agee: 3 }`: the fields of this `User` are wrong: `email: String` is missing and `agee` should be `age` {expected `User { name, age, email: String }`, actual `User { name, agee }`}
 
 type User = { name: String, age: i32, email: String, city: String }
 fn a() -> User { User { name: "Ada", town: "Oslo", agee: 3 } }
 fn b() -> User { User { emails: "Ada", names: "Oslo", age: 3 } }
-=> main:2 error[TYP-06] `User { name: "Ada", town: "Oslo", agee: 3 }`: the fields of this `User` are not the right ones: `email: String` and `city: String` are missing, `agee` should be `age` and there is no field `town` {expected `User { name, age, email: String, city: String }`, actual `User { name, agee, town }`}
-=> main:3 error[TYP-06] `User { emails: "Ada", names: "Oslo", age: 3 }`: the fields of this `User` are not the right ones: `city: String` is missing, `emails` should be `email` and `names` should be `name` {expected `User { name, age, email, city: String }`, actual `User { names, age, emails }`}
+=> main:2 error[TYP-06] `User { name: "Ada", town: "Oslo", agee: 3 }`: the fields of this `User` are wrong: `email: String` and `city: String` are missing, `agee` should be `age` and there is no field `town` {expected `User { name, age, email: String, city: String }`, actual `User { name, agee, town }`}
+=> main:3 error[TYP-06] `User { emails: "Ada", names: "Oslo", age: 3 }`: the fields of this `User` are wrong: `city: String` is missing, `emails` should be `email` and `names` should be `name` {expected `User { name, age, email, city: String }`, actual `User { names, age, emails }`}
 
 type User = { name: String, age: i32 }
 fn make() -> User { User { name: "Ada", age: 3, city: "Oslo" } }
@@ -32,13 +32,13 @@ fn i(x: String) -> String { x.replace("a", 1) }
 fn k() -> Option[i32] { Clock.now() None }
 fn l() -> i32 { async.sleep(1) 2 }
 => main:3 error[EXP-08] `send("ada", 3)`: `send` needs 5 arguments, but gets 2 {expected `send(to: String, subject: String, size: i32, urgent: Bool, retries: i64)`, actual `send(to: String, size: i32)`}
-=> main:4 error[EXP-08] `true`: the arguments `size` and `urgent` of `send` are swapped [line 4: this fits `size`, which is `i32`]
-=> main:5 error[EXP-08] `true`: the arguments `to` and `urgent` of `send` are swapped [line 5: this fits `to`, which is `String`]
+=> main:4 error[EXP-08] `true`: the arguments `size` and `urgent` of `send` are swapped [line 4: this has the type of `size`, `i32`]
+=> main:5 error[EXP-08] `true`: the arguments `to` and `urgent` of `send` are swapped [line 5: this has the type of `to`, `String`]
 => main:6 error[EXP-08] `4`: `send` needs 5 arguments, but gets 6
-=> main:7 error[EXP-08] `fn(a, b) a + b`: the arguments `start` and `combine` of `fold` are swapped [line 7: this fits `start`, which is `i32`]
+=> main:7 error[EXP-08] `fn(a, b) a + b`: the arguments `start` and `combine` of `fold` are swapped [line 7: this has the type of `start`, `i32`]
 => main:8 error[EXP-08] `send("ada", "hi", 5, 3)`: `send` needs 5 arguments, but gets 4 (`urgent: Bool` is missing)
 => main:9 error[EXP-08] `items.map()`: `map` needs 1 argument besides the value that it is called on, but gets none (`change: fn(i32) -> _` is missing)
-=> main:10 error[EXP-08] `1`: two arguments of `Named` are swapped [line 10: this fits where `String` is needed]
+=> main:10 error[EXP-08] `1`: two arguments of `Named` are swapped [line 10: this has the type `String`, which another argument needs]
 => main:11 error[TYP-15] `1`: `new` of `replace` should be `String`, but is `i32` (a number can be shown as text: write `value.display()` or `"${value}"`)
 => main:12 error[MOD-24] `Clock`: `Clock` is not imported here (hint: `Clock` is in `std/time`: write `import std/time (Clock)` at the top of the file)
 => main:12 error[GRM-01] `None`: expected a new line or `;` before `None`
@@ -47,7 +47,7 @@ fn l() -> i32 { async.sleep(1) 2 }
 
 fn greet(name: String, times: i32) -> String { "${name} ${times}" }
 fn a() -> String { greet(3, "Ada") }
-=> main:2 error[EXP-08] `3`: the arguments `name` and `times` of `greet` are swapped [line 2: this fits `name`, which is `String`]
+=> main:2 error[EXP-08] `3`: the arguments `name` and `times` of `greet` are swapped [line 2: this has the type of `name`, `String`]
 
 fn greet(name: String, times: i32, loud: Bool) -> String { "${name} ${times} ${loud}" }
 fn a() -> String { greet("Ada", true) }
@@ -78,8 +78,8 @@ fn passes() -> Unit { long(given) }
 => main:4 error[GRM-01] `Mail`: expected a new line or `;` before `Mail`
 => main:5 error[EFF-06] `all()`: `all` has the effects `Store` and `Mail`, but the type of `some` does not say so {expected `does Log`, actual `does Log, Store, Mail`} (write `does Log, Store, Mail` after the type of the result)
 => main:6 error[EFF-06] `all()`: `all` has the effects `Log`, `Store` and `Mail`, but the type of `none` does not say so (write `does Log, Store, Mail` after the type of the result)
-=> main:13 error[TYP-19] `scale`: the trait needs another type here: the second parameter of `scale` should be `i32`, but is `i64`, and 1 more part differs {expected `fn(Square, i32, String) -> Option[i32]`, actual `fn(Square, i64, String) -> Option[i64]`} [line 8: the function in the trait `Shape`]
-=> main:14 error[TYP-19] `i64`: the trait needs `i32` here, and not `i64` [line 9: the function in the trait `Shape`]
+=> main:13 error[TYP-19] `scale`: the trait has another type here: the second parameter of `scale` should be `i32`, but is `i64`, and 1 more part differs {expected `fn(Square, i32, String) -> Option[i32]`, actual `fn(Square, i64, String) -> Option[i64]`} [line 8: the function in the trait `Shape`]
+=> main:14 error[TYP-19] `i64`: the trait has the type `i32` here, and not `i64` [line 9: the function in the trait `Shape`]
 => main:18 error[TYP-15] `use_it`: `f` of `both` can use the effect `Mail`, which is not allowed here {expected `fn(i32) -> Unit does (Log, Store)`, actual `fn(i32) -> Unit does (Mail)`}
 => main:22 error[TYP-15] `given`: the second value of a group inside `a` of `long` should be `i32`, but is `i64` {expected `fn(Map[String, Array[Option[i32]]], Result[Array[String], Option[String]], Array[(String, i32)]) -> Result[Map[String, i32], String]`, actual `fn(Map[String, Array[Option[i32]]], Result[Array[String], Option[String]], Array[(String, i64)]) -> Result[Map[String, i32], String]`}
 
@@ -94,8 +94,8 @@ impl Store for Memory {
 
 fn first(items: Array[String]) -> String { items.get(0) }
 fn len(items: Array[i32]) -> i32 { items.get(0) + 1 }
-=> main:1 error[TYP-15] `items.get(0)`: this should be `String`, but is `Option[String]` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) [line 1: the type of the result]
-=> main:2 error[TYP-23] `items.get(0) + 1`: it is not possible to calculate with values of type `Option[i32]` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases)
+=> main:1 error[TYP-15] `items.get(0)`: this should be `String`, but is `Option[String]` (the value may be missing: write `.unwrap_or(...)` with what to use then, or a `match` for both cases) [line 1: the type of the result]
+=> main:2 error[TYP-23] `items.get(0) + 1`: it is not possible to calculate with values of type `Option[i32]` (the value may be missing: write `.unwrap_or(...)` with what to use then, or a `match` for both cases)
 
 type User = { name: String }
 fn f(user: User) -> String { user.greet() }
@@ -117,10 +117,10 @@ fn find(id: i32) -> User { if id == 1 { User { name: "a" } } else { null } }
 type Problem = | Empty
 fn check(n: i32) -> i32 does Fail[Problem] { n }
 fn a() -> Result[i32, Problem] { check(1)? }
-=> main:3 error[EFF-18] `check(1)`: the `Result` of `check` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+=> main:3 error[EFF-18] `check(1)`: the code around this takes the whole `Result` of `check`, but `?` takes only the value out of it (leave out `?`)
 
 fn a() -> Bool { "a" == 'a' }
-=> main:1 error[TYP-23] `'a'`: this should be `String`, but is `Char` (text has `"` around it, also with one character, as in `"a"`) [line 1: this is `String`]
+=> main:1 error[TYP-23] `'a'`: this should be `String`, but is `Char` (write a text with `"`, also if it has one character, as in `"a"`) [line 1: this is `String`]
 
 fn a() -> i32 {
   if true { 1 } 2
@@ -149,16 +149,16 @@ fn h() -> Option[i32] { " 1 ".trim().display().parsed().ok() }
 fn parsed(text: String) -> i32 does Fail[String] { 1 }
 fn i() -> Unit { while let Ok(n) = read("x")? { let _ = n } }
 fn main() { match i32.parse("x")? { Ok(n) => print_line(n), Err(_) => print_line("bad") } }
-=> main:2 error[EFF-18] `i32.parse(text)`: the `Result` of `i32.parse` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:3 error[EFF-18] `i32.parse(text)`: the `Result` of `i32.parse` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:4 error[EFF-18] `i32.parse("x")`: the `Result` of `i32.parse` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:5 error[EFF-18] `read("x")`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:6 error[EFF-18] `read("x")`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:7 error[EFF-18] `read("x")`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:8 error[EFF-18] `read(" x ".trim())`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+=> main:2 error[EFF-18] `i32.parse(text)`: the code around this takes the whole `Result` of `i32.parse`, but `?` takes only the value out of it (leave out `?`)
+=> main:3 error[EFF-18] `i32.parse(text)`: the code around this takes the whole `Result` of `i32.parse`, but `?` takes only the value out of it (leave out `?`)
+=> main:4 error[EFF-18] `i32.parse("x")`: the code around this takes the whole `Result` of `i32.parse`, but `?` takes only the value out of it (leave out `?`)
+=> main:5 error[EFF-18] `read("x")`: the code around this takes the whole `Result` of `read`, but `?` takes only the value out of it (leave out `?`)
+=> main:6 error[EFF-18] `read("x")`: the code around this takes the whole `Result` of `read`, but `?` takes only the value out of it (leave out `?`)
+=> main:7 error[EFF-18] `read("x")`: the code around this takes the whole `Result` of `read`, but `?` takes only the value out of it (leave out `?`)
+=> main:8 error[EFF-18] `read(" x ".trim())`: the code around this takes the whole `Result` of `read`, but `?` takes only the value out of it (leave out `?`)
 => main:9 error[EXP-39] `" 1 ".trim().display().parsed()`: `String` has no function `parsed` (`parsed` is a function of its own, so write `parsed(value)`)
-=> main:11 error[EFF-18] `read("x")`: the `Result` of `read` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
-=> main:12 error[EFF-18] `i32.parse("x")`: the `Result` of `i32.parse` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
+=> main:11 error[EFF-18] `read("x")`: the code around this takes the whole `Result` of `read`, but `?` takes only the value out of it (leave out `?`)
+=> main:12 error[EFF-18] `i32.parse("x")`: the code around this takes the whole `Result` of `i32.parse`, but `?` takes only the value out of it (leave out `?`)
 
 fn read(text: String) -> i32 does Fail[String] {
   if text == "" { return Err("empty") }
@@ -166,15 +166,15 @@ fn read(text: String) -> i32 does Fail[String] {
   i32.parse(text)?
 }
 fn both() -> Unit { let _ = read("${i32.parse("1")?}") }
-=> main:2 error[TYP-15] `Err("empty")`: this should be `i32`, but is `Result[_, String]` (a function fails with `Fail.raise(...)`, and not with a value) [line 1: the type of the result]
-=> main:3 error[TYP-15] `Ok(2)`: this should be `i32`, but is `Result[i32, _]` (a function that can fail gives the value itself, without `Ok(...)`) [line 1: the type of the result]
+=> main:2 error[TYP-15] `Err("empty")`: this should be `i32`, but is `Result[_, String]` (write `Fail.raise(...)` instead of `Err(...)` to fail) [line 1: the type of the result]
+=> main:3 error[TYP-15] `Ok(2)`: this should be `i32`, but is `Result[i32, _]` (leave out `Ok(...)`: a function that can fail gives the value itself) [line 1: the type of the result]
 => main:4 error[EFF-06] `i32.parse(text)`: `Integer.parse` can fail with `NumberError`, but the type of `read` does not say so (add `Fail[NumberError]` to the effects of `read` to pass it on, or leave out `?`, and look at the `Result` of the call) (hint: turn it into the `String` that this function can fail with: `i32.parse(...).map_err(fn(error) ...)?`)
 => main:6 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `both` does not say so (write `does Fail[NumberError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
 
 fn mask(i: usize) -> u64 = 1.shift_left(i)
 fn wide(n: i32) -> u64 = n.shift_left(2)
-=> main:1 error[TYP-17] `1.shift_left(i)`: this should be `u64`, but is `i32` (`1` is an `i32` here, and everything after its dot as well: for `u64`, write `1u64`) [line 1: the type of the result]
-=> main:2 error[TYP-17] `n.shift_left(2)`: this should be `u64`, but is `i32` (numbers are never converted on their own) (the conversion is `to_u64()`, which stops the program if the number does not fit; `try_to_u64()` gives `None` there) [line 2: the type of the result]
+=> main:1 error[TYP-17] `1.shift_left(i)`: this should be `u64`, but is `i32` (`1` is an `i32` here: for `u64`, write `1u64`) [line 1: the type of the result]
+=> main:2 error[TYP-17] `n.shift_left(2)`: this should be `u64`, but is `i32` (numbers are never converted automatically) (to convert it, write `to_u64()`, which stops the program if the number is too large or too small for `u64`, or `try_to_u64()`, which gives `None` then) [line 2: the type of the result]
 
 type Draft = { note: String }
 type Paid = { receipt: String }
@@ -194,12 +194,12 @@ fn later() -> String { todo() }
 type Hidden = { a: i32 }
 test "a" { print_line("a"); echo(Hidden { a: 1 }) }
 => main:2 error[EFF-06] `print_line(items.len())`: `print_line` can use the effect `Console`, but the type of `pure` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
-=> main:3 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
-=> main:4 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
-=> main:7 warning[PRG-77] `todo`: this still has to be written and should be `String`, and the program stops here (the code here can have no effects)
+=> main:3 warning[PRG-77] `echo`: `echo` is only for finding a mistake: remove it before you run `asterion build`
+=> main:4 warning[PRG-77] `echo`: `echo` is only for finding a mistake: remove it before you run `asterion build`
+=> main:7 warning[PRG-77] `todo`: this code is not written yet and should be `String`, and the program stops here (the code here can have no effects)
 => main:9 error[MOD-23] `print_line("a")`: `print_line` can use the effect `Console`, but this test does not handle it (`console.collected { ... }` around it gives what was written) (to look at a value while you find a mistake, `echo(value)` needs no effect)
 => main:9 error[TYP-20] `echo`: `Hidden` does not implement `Debug` (`echo` needs this for its type parameter `T`) [line 8: add `deriving (Debug)` to this type]
-=> main:9 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
+=> main:9 warning[PRG-77] `echo`: `echo` is only for finding a mistake: remove it before you run `asterion build`
 
 fn letters(text: String) -> Unit { for letter in text { print_line("${letter}") } }
 fn counted(words: Array[String]) -> Map[String, i32] {
@@ -212,14 +212,14 @@ fn both(one: Array[i32], two: Array[i32]) -> Array[i32] { one + two }
 fn sets(one: Set[i32], two: Set[i32]) -> Set[i32] { one.bit_or(two) }
 fn without(one: Set[i32], two: Set[i32]) -> Set[i32] { one - two }
 fn all(items: Array[i32]) -> Array[i32] { items.filter(true) }
-=> main:1 error[TYP-20] `text`: `String` does not implement `Iter` (the characters of a text are `text.chars()`, and its lines `text.lines()`: both are arrays)
+=> main:1 error[TYP-20] `text`: `String` does not implement `Iter` (write `text.chars()` for its characters, or `text.lines()` for its lines)
 => main:1 error[EFF-06] `print_line("${letter}")`: `print_line` can use the effect `Console`, but the type of `letters` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
-=> main:4 error[EXP-42] `counts[word]`: only an `Array` has elements with positions, and this is `Map[String, i32]` (the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and `map = map.insert(key, value)` gives it another one)
-=> main:5 error[EXP-42] `counts["a"]`: only an `Array` has elements with positions, and this is `Map[String, i32]` (the value for a key is `map.get(key)`, an `Option`, or `map.get_or(key, default)`, and `map = map.insert(key, value)` gives it another one)
+=> main:4 error[EXP-42] `counts[word]`: `[ ]` works only on an `Array`, and this is `Map[String, i32]` (to read a value, write `map.get(key)`, which is an `Option`, or `map.get_or(key, default)`; to change it, write `map = map.insert(key, value)`)
+=> main:5 error[EXP-42] `counts["a"]`: `[ ]` works only on an `Array`, and this is `Map[String, i32]` (to read a value, write `map.get(key)`, which is an `Option`, or `map.get_or(key, default)`; to change it, write `map = map.insert(key, value)`)
 => main:8 error[TYP-23] `one + two`: it is not possible to calculate with values of type `Array[i32]` (write `value.push(item)` or `value.concat(others)`)
 => main:9 error[EXP-39] `one.bit_or(two)`: `Set` has no function `bit_or` (`bit_or` is called `union` here, as in `value.union(other)`)
 => main:10 error[TYP-23] `one - two`: it is not possible to calculate with values of type `Set[i32]` (write `value.difference(other)`)
-=> main:11 error[TYP-15] `true`: `condition` of `filter` should be `fn(i32) -> Bool`, but is `Bool` (this is one value, and a function is needed that gives one each time: `fn(_) ...` always gives the same)
+=> main:11 error[TYP-15] `true`: `condition` of `filter` should be `fn(i32) -> Bool`, but is `Bool` (this is a value and not a function: write `fn(_)` before it for a function that always gives this value)
 
 fn array(items: Array[i32]) -> Unit {
   let _ = items.unshift(1)
@@ -248,8 +248,8 @@ fn text(text: String) -> Unit {
 => main:11 error[EXP-39] `set.pop()`: `Set` has no function `pop` (a `SortedSet` has `first()` and `last()`, with `import std/core/sorted_set (SortedSet)`; for a single look, `set.to_array().first()` is the smallest element)
 => main:12 error[EXP-39] `set.is_superset(set)`: `Set` has no function `is_superset` (ask the other one: `other.is_subset(set)`)
 => main:15 error[EXP-39] `text.last_index_of("a")`: `String` has no function `last_index_of` (`text.split_last(part)` gives what is before and after the last one)
-=> main:16 error[EXP-39] `text.count("a")`: `String` has no function `count` (the number of characters is `text.char_len()`, and a part is there `text.split(part).len() - 1` times)
-=> main:17 error[EXP-39] `text.capitalize()`: `String` has no function `capitalize` (a text with a capital letter at its start is `"${text.take(1).to_upper()}${text.skip(1)}"`)
+=> main:16 error[EXP-39] `text.count("a")`: `String` has no function `count` (the number of characters is `text.char_len()`, and `text.split(part).len() - 1` says how many times a part is in it)
+=> main:17 error[EXP-39] `text.capitalize()`: `String` has no function `capitalize` (to begin with a capital letter, write `"${text.take(1).to_upper()}${text.skip(1)}"`)
 => main:18 error[EXP-39] `text.is_digit()`: `String` has no function `is_digit` (ask each character, as in `text.chars().all(Char.is_digit)`)
 
 import std/core/queue (Queue)
@@ -283,19 +283,19 @@ fn joined(numbers: Array[i32], options: Array[Option[i32]]) -> Array[String] {
 => main:7 error[EXP-39] `(0..10).take(3)`: `Range` has no function `take` (an array has it: `value.to_array().take(count)`)
 => main:8 error[EXP-39] `text.filter(fn(letter) letter != ' ')`: `String` has no function `filter` (the characters are an array: `value.chars().filter(fn(...) ...)`)
 => main:9 error[EXP-39] `text.take_last(4)`: `String` has no function `take_last` (the characters are an array: `value.chars().take_last(count)`)
-=> main:10 error[MOD-14] `map`: only the module that declares `Map` can create or open it (`len` is a function, so write `.len()`)
-=> main:10 error[MOD-14] `set`: only the module that declares `Set` can create or open it (`len` is a function, so write `.len()`)
-=> main:11 error[MOD-14] `map`: only the module that declares `Map` can create or open it (`size` is called `len()` here)
+=> main:10 error[MOD-14] `map`: `Map` is `opaque`: only the module that declares it can create one or read its fields (`len` is a function, so write `.len()`)
+=> main:10 error[MOD-14] `set`: `Set` is `opaque`: only the module that declares it can create one or read its fields (`len` is a function, so write `.len()`)
+=> main:11 error[MOD-14] `map`: `Map` is `opaque`: only the module that declares it can create one or read its fields (`size` is called `len()` here)
 => main:14 error[EXP-39] `items.clone()`: `Array[i32]` has no function `clone` (a value never changes, so nothing has to be copied: write `let other = value`)
-=> main:15 error[EXP-39] `items.iter()`: `Array[i32]` has no function `iter` (`for` goes through the value itself, and functions such as `map` are called on it)
+=> main:15 error[EXP-39] `items.iter()`: `Array[i32]` has no function `iter` (this call is not needed: write `for item in items { ... }`, or call functions such as `map` on the value itself)
 => main:16 error[EXP-39] `items.tail()`: `Array[i32]` has no function `tail` (`tail` is called `skip` or `take_last` here)
 => main:17 error[EXP-39] `items.sum_by(fn(item) item)`: `Array[i32]` has no function `sum_by` (the sum of what each element has is `items.map(fn(item) ...).sum()`)
 => main:18 error[EXP-39] `items.split_at(1)`: `Array[i32]` has no function `split_at` (the two parts are `items.take(count)` and `items.skip(count)`)
-=> main:19 error[EXP-39] `option.map_or(0, fn(value) value + 1)`: `Option` has no function `map_or` (the changed value or a default is `value.map(change).unwrap_or(default)`)
+=> main:19 error[EXP-39] `option.map_or(0, fn(value) value + 1)`: `Option` has no function `map_or` (for the changed value or a default, write `value.map(change).unwrap_or(default)`)
 => main:20 error[EXP-39] `option.contains(1)`: `Option` has no function `contains` (compare the option: `value == Some(other)`, or ask `value.filter(condition).is_some()`)
-=> main:23 error[TYP-15] `numbers`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`)
-=> main:23 error[TYP-15] `[1, 2]`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (the texts of the elements are `items.map(fn(item) "${item}")`)
-=> main:23 error[TYP-15] `options`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `Option[i32]` {expected `Array[String]`, actual `Array[Option[i32]]`} (the texts of the elements are `items.map(fn(item) item.debug())`)
+=> main:23 error[TYP-15] `numbers`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (to make a text of each element, write `items.map(fn(item) "${item}")`)
+=> main:23 error[TYP-15] `[1, 2]`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `i32` {expected `Array[String]`, actual `Array[i32]`} (to make a text of each element, write `items.map(fn(item) "${item}")`)
+=> main:23 error[TYP-15] `options`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `Option[i32]` {expected `Array[String]`, actual `Array[Option[i32]]`} (to make a text of each element, write `items.map(fn(item) item.debug())`)
 => main:23 error[TYP-15] `[fn() 1]`: `items` of `join` should be an `Array` of `String`, but is an `Array` of `fn() -> i32` {expected `Array[String]`, actual `Array[fn() -> i32]`}
 
 fn made() -> Unit {
@@ -309,12 +309,12 @@ fn parts(items: Array[i32], text: String) -> Unit {
   let _ = items.first() > 1
   let _ = text * 3
 }
-=> main:2 error[MOD-14] `Map`: only the module that declares `Map` can create or open it (write `Map.new(...)` or `Map.from_array(...)`)
-=> main:3 error[MOD-14] `Set`: only the module that declares `Set` can create or open it (write `Set.new(...)` or `Set.from_array(...)`)
-=> main:6 error[EXP-42] `-1`: a position is counted from the start, so it is never below 0 (the last element is `items.last()`, and `items.take_last(count)` gives several)
-=> main:7 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` (`..` adds the elements of a list; an array gets more with `items.push(item)` and `items.concat(others)`)
-=> main:8 error[EXP-08] `fn(a, b) b - a`: `sort` needs no arguments besides the value that it is called on, but gets 1 (`sort_by(key)` sorts by what a function gives for each element, and `sort_with(compare)` by a comparison of two)
-=> main:9 error[TYP-23] `1`: this should be `Option[i32]`, but is `i32` (the value may be missing: `.unwrap_or(...)` says what to use then, and `match` looks at both cases) (write `Some(...)` around it) [line 9: this is `Option[i32]`]
+=> main:2 error[MOD-14] `Map`: `Map` is `opaque`: only the module that declares it can create one or read its fields (write `Map.new(...)` or `Map.from_array(...)`)
+=> main:3 error[MOD-14] `Set`: `Set` is `opaque`: only the module that declares it can create one or read its fields (write `Set.new(...)` or `Set.from_array(...)`)
+=> main:6 error[EXP-42] `-1`: a position cannot be negative: the first element is at 0 (for the last element, write `items.last()`, and for several, `items.take_last(count)`)
+=> main:7 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` (`..` works only with a `List`; for an array, write `items.push(item)` or `items.concat(others)`)
+=> main:8 error[EXP-08] `fn(a, b) b - a`: `sort` needs no arguments besides the value that it is called on, but gets 1 (write `sort_by(fn(item) item.name)` to sort by one part of each element, or `sort_with(fn(a, b) ...)` to compare two of them)
+=> main:9 error[TYP-23] `1`: this should be `Option[i32]`, but is `i32` (the value may be missing: write `.unwrap_or(...)` with what to use then, or a `match` for both cases) (write `Some(...)` around it) [line 9: this is `Option[i32]`]
 => main:10 error[TYP-23] `text * 3`: it is not possible to calculate with values of type `String` (write `value.repeat(count)`)
 
 //! file: answers

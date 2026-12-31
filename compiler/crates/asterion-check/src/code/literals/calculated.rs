@@ -84,16 +84,14 @@ impl Checker<'_, '_> {
                 continue;
             };
             let is_first = range.contains(&calculation.left) && range.contains(&calculation.right);
-            if !is_first || range.contains(&calculation.result) {
+            let result = calculation.result;
+            let Some(outside) = primitive.outside(result).filter(|_| is_first) else {
                 continue;
-            }
-            let (name, result) = (primitive.name(), calculation.result);
+            };
             let message = format!(
-                "this is {result}, which does not fit `{name}`, so it always stops the program"
+                "this calculation always stops the program: its result, {result}, is {outside}"
             );
-            let (smallest, largest) = (range.start(), range.end());
             let report = Report::new(SpecRule::TYP_107, self.place(calculation.node), message);
-            let report = report.note(format!("`{name}` goes from {smallest} to {largest}"));
             let report = if primitive == Primitive::I32 {
                 report.note("for a larger type, write it at the first number, as in `1000i64 * 60`")
             } else {

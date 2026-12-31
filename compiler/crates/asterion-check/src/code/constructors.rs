@@ -171,7 +171,7 @@ impl Checker<'_, '_> {
             }
             Content::Nothing => {
                 let name = self.text(instance.name);
-                let message = format!("`{name}` contains nothing; leave out the parentheses");
+                let message = format!("`{name}` has no fields; leave out the parentheses");
                 Err(self.fail(SpecRule::TYP_11, node, message))
             }
             Content::Labeled(fields) => Err(self.needs_fields(instance.name, &fields, node)),
@@ -348,7 +348,7 @@ impl Checker<'_, '_> {
         let message = if name == ty {
             format!("`{name}` is a type, not a value")
         } else {
-            format!("`{name}` stands for `{ty}`, whose values are not created by name")
+            format!("`{name}` is another name for `{ty}`, and not a value")
         };
         self.report(Report::new(SpecRule::MOD_24, self.place(node), message))
     }
@@ -373,7 +373,7 @@ impl Checker<'_, '_> {
     /// The report about code that looks into an `opaque` type of another module.
     pub(crate) fn closed(&self, item: ItemId, node: NodeId) -> Report {
         let name = self.text(item.name);
-        let message = format!("only the module that declares `{name}` can create or open it");
+        let message = asterion_resolve::opaque_type(&name);
         let report = Report::new(SpecRule::MOD_14, self.place(node), message);
         if self.context.module_type(names::LIST) != Some(item) {
             return report;
@@ -484,15 +484,15 @@ impl Checker<'_, '_> {
         };
         let name = self.local_text(local);
         report.note(format!(
-            "or write the type of `{name}` in its `let`, as in `let {name}: ... = ...`: code \
-             after the `let` does not decide it"
+            "or write the type of `{name}` in its `let`, as in `let {name}: ... = ...`: later code \
+             is not enough to show the type"
         ))
     }
 
     /// The error for a block that should end with a value of type `ty` but has none (EXP-02).
     pub(crate) fn fail_missing_value(&mut self, node: NodeId, ty: &str) -> TyId {
-        let message = format!("this block should end with a value of type `{ty}`, but has none");
-        let advice = format!("write a last expression of type `{ty}`");
+        let message = format!("this block needs a value of type `{ty}` at its end, but has none");
+        let advice = "write the value on the last line of the block, without `let` before it";
         let report = Report::new(SpecRule::EXP_02, self.place(node), message).note(advice);
         let error = self.report(report);
         self.poison(error)

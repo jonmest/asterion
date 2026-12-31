@@ -12,8 +12,9 @@ const SLICE: &str = "stops the program when the range is not in the array";
 const SPLIT: &str = "stops the program when the separator is empty";
 const SPLIT_ONCE: &str = "stops the program when the separator is empty";
 const REPLACE: &str = "stops the program when the part is empty";
-const CLAMP: &str = "stops the program when low is above high; `try_clamp` gives `None` instead";
-const BETWEEN: &str = "stops the program when low is above high";
+const CLAMP: &str = "stops the program when `low` is larger than `high`; `try_clamp` gives `None` \
+                     instead";
+const BETWEEN: &str = "stops the program when `low` is larger than `high`";
 const TEXT: &str = "stops the program when there are no characters";
 
 /// A function of the standard library that can stop the program, and its hint.

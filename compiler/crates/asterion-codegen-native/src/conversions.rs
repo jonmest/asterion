@@ -2,7 +2,9 @@
 //! machine instruction (TYP-46, TYP-43, TYP-48, TYP-47).
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_mir::{BitOperator, FloatOperator, LocalId, Operator, Value as MirValue};
+use asterion_mir::{
+    BitOperator, CountOperator, FloatOperator, LocalId, Operator, Value as MirValue,
+};
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::types::{F32, F64, I64};
 use cranelift_codegen::ir::{InstBuilder, Type, Value};
@@ -239,6 +241,54 @@ impl Translator<'_, '_> {
             FloatOperator::Floor => self.builder.ins().floor(value),
             FloatOperator::Ceil => self.builder.ins().ceil(value),
             FloatOperator::Trunc => self.builder.ins().trunc(value),
+            FloatOperator::Round => self.round(number, value),
+        })
+    }
+
+    /// The nearest whole number, with a half going away from zero (TYP-47): the processor only knows how to round a half
+    /// to an even number. So almost a half is added, away from zero, and the fraction is cut off. It is the largest
+    /// number below a half, because with a half itself, the number before a half would become 1.
+    fn round(&mut self, number: NumberType, value: Value) -> Value {
+        let almost = if number == NumberType::F32 {
+            self.builder.ins().f32const(0.5_f32.next_down())
+        } else {
+            self.builder.ins().f64const(0.5_f64.next_down())
+        };
+        let away = self.builder.ins().fcopysign(almost, value);
+        let sum = self.builder.ins().fadd(value, away);
+        self.builder.ins().trunc(sum)
+    }
+
+    /// Counts bits of a whole number in the width of its type (TYP-48).
+    fn count(
+        &mut self,
+        operator: CountOperator,
+        number: NumberType,
+        operand: LocalId,
+    ) -> Made<Value> {
+        let shape = integer_shape(number).ok_or(Problem::Broken("the bits of a float"))?;
+        let word = self.get(operand)?;
+        let others = 64 - shape.bits;
+        // A word has more bits than the type, and they are 1 if a number is below zero.
+        let own = if shape.signed && others > 0 {
+            let mask = (u64::MAX >> others).cast_signed();
+            self.builder.ins().band_imm(word, mask)
+        } else {
+            word
+        };
+        Ok(match operator {
+            CountOperator::Ones => self.builder.ins().popcnt(own),
+            CountOperator::LeadingZeros => {
+                let zeros = self.builder.ins().clz(own);
+                self.builder.ins().iadd_imm(zeros, -i64::from(others))
+            }
+            CountOperator::TrailingZeros if others > 0 => {
+                // With a 1 after the last bit of the type, 0 has as many zeros as the type has bits.
+                let end = (1_u64 << shape.bits).cast_signed();
+                let ended = self.builder.ins().bor_imm(word, end);
+                self.builder.ins().ctz(ended)
+            }
+            CountOperator::TrailingZeros => self.builder.ins().ctz(word),
         })
     }
 
@@ -259,7 +309,7 @@ impl Translator<'_, '_> {
         Ok(self.builder.ins().uextend(I64, finite))
     }
 
-    /// A value that computes with numbers: conversions, wrapping, bits, and a float operation.
+    /// A value that computes with numbers: conversions, wrapping, bits, and the operations on one number.
     pub(crate) fn number_value(&mut self, value: &MirValue) -> Made<Value> {
         if let MirValue::Convert { from, to, operand } = value {
             return self.convert(*from, *to, *operand);
@@ -289,6 +339,14 @@ impl Translator<'_, '_> {
         } = value
         {
             return self.float(*operator, *number, *operand);
+        }
+        if let MirValue::Count {
+            operator,
+            number,
+            operand,
+        } = value
+        {
+            return self.count(*operator, *number, *operand);
         }
         Err(Problem::Broken("a value that is not about numbers"))
     }

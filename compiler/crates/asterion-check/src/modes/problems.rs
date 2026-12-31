@@ -110,7 +110,7 @@ impl Checker<'_, '_> {
         let what = match limit.reason {
             Reason::Parameter => format!("`{name}` is `local`"),
             Reason::Uses => format!("{closure} uses `{name}`, which is `local`"),
-            Reason::Shares => format!("{closure} shares the variable `{name}`"),
+            Reason::Shares => format!("{closure} uses the variable `{name}`, which can change"),
             Reason::Element => format!("`{name}` is `local` because the collection is"),
         };
         let consequence = match how {
@@ -118,15 +118,18 @@ impl Checker<'_, '_> {
             Use::Stored => "it cannot be put into another value".to_owned(),
             Use::Passed => "it cannot be passed to a parameter that may keep it".to_owned(),
             Use::Task => "it cannot run as a task".to_owned(),
-            Use::Ordinary => "it cannot be used where any value can be kept".to_owned(),
+            Use::Ordinary => "it cannot be used here, where it could be kept".to_owned(),
             Use::Resumed => "it cannot be given to `resume`".to_owned(),
             Use::Assigned(variable) => {
                 let variable = self.variable_name(variable);
-                format!("it cannot be put into `{variable}`, which holds values that may be kept")
+                format!("it cannot be put into `{variable}`, whose values may be kept")
             }
             Use::Outlived(variable) => {
                 let variable = self.variable_name(variable);
-                format!("it cannot be put into `{variable}`, which can be used for longer")
+                format!(
+                    "it cannot be put into `{variable}`, which can still be used later, when it is \
+                     not valid any more"
+                )
             }
             Use::Circle(variable) => {
                 let variable = self.variable_name(variable);
@@ -136,12 +139,11 @@ impl Checker<'_, '_> {
                 )
             }
             Use::Leaves if limit.reason == Reason::Shares => {
-                format!("it cannot leave the block of `{name}`")
+                format!("it cannot be used outside of the block that declares `{name}`")
             }
-            Use::Leaves => "it cannot leave the code that it was passed to".to_owned(),
+            Use::Leaves => "it cannot be used outside of the code that it was passed to".to_owned(),
             Use::AfterResume => {
-                "it cannot be used after `resume`, when the code that passed it has gone on"
-                    .to_owned()
+                "it cannot be used after `resume`: do what needs it before `resume`".to_owned()
             }
         };
         let rule = match (limit.reason, how) {
@@ -170,8 +172,8 @@ impl Checker<'_, '_> {
         };
         if rule == SpecRule::EFF_31 && limit.reason == Reason::Shares {
             return report.note(
-                "a task gives what it found as its result, and tasks change one thing together through a \
-                 handler around their scope",
+                "give what the task found as its result; for a value that several tasks change, \
+                 write a `handle` around their scope",
             );
         }
         report
@@ -188,8 +190,8 @@ impl Checker<'_, '_> {
             .implementation(self.signature.enclosing?.item)?;
         let name = self.text(around.implementation.of.ok()?.name);
         let note = format!(
-            "the trait `{name}` does not keep this argument, so this function cannot either; the \
-             implementation writes no mode for it, so it has the mode of the trait"
+            "the trait `{name}` promises not to keep this argument (`local`), so this function may \
+             not keep it either"
         );
         Some(note)
     }

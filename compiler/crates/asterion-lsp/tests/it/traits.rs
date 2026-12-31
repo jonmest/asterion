@@ -219,10 +219,10 @@ fn a_word_after_a_derived_trait_shows_what_it_means() {
     let mut package = Memory::new(&[("src/main.ast", text)]);
     let (found, _) = memory::session(&mut package, &messages);
     for (id, wanted) in [
-        (1, "the name of the variant"),
+        (1, "which variant it is"),
         (2, "UPPER_CASE"),
-        (3, "Takes no notice"),
-        (4, "Takes no notice"),
+        (3, "Ignores fields"),
+        (4, "Ignores fields"),
     ] {
         let hover = memory::answer(&found, id)["result"]["contents"]["value"].to_string();
         assert!(hover.contains(wanted), "{id}: {hover}");
