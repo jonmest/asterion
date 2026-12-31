@@ -1,6 +1,7 @@
 //! Lowers Core to MIR.
 
 mod built_in;
+mod closing;
 mod code;
 mod context;
 mod control;

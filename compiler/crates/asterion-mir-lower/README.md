@@ -16,6 +16,7 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 | Path | What is in it |
 |---|---|
 | `context.rs`, `types.rs`, `statics.rs` | The state of the whole program, the types of Core as MIR needs them, and static objects |
+| `closing.rs` | Which types can hold something that is closed when nobody has it any more, such as a file (decision 0121) |
 | `code/` | Expressions, calls, closures, and arrays inside a function, and the places of arrays that change in place (`code/places.rs`); `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
 | `code/maps.rs` | Changes of arrays, maps, and texts that go through the runtime library, and what a map has at a place |
 | `code/names.rs` | For a debugger: the names of functions and variables, the descriptions of their types, and a local for each variable |
@@ -26,8 +27,9 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 | `built_in/` | The functions that every target has itself: text, characters, numbers, the effects of the system, and showing a value for the message of a failed test |
 | `problem.rs` | `Problem` and `Feature` |
 
-Hidden parameters of functions become ordinary MIR locals, in this order: a word with a bit for
-each type parameter that says whether it stands for objects, the text of each type parameter that
+Hidden parameters of functions become ordinary MIR locals, in this order: a word with two bits for
+each type parameter, which say whether it stands for objects, and whether these can hold something that is
+closed when nobody has it any more, the text of each type parameter that
 the keys of the function's handlers need, the evidence for its needs, the handlers of its effects,
 and its own parameters. A closure, and every function as a value, gets itself, then handlers (zero
 if it has no effects), then its parameters. A call does not pass a mark for a row variable that

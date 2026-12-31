@@ -326,6 +326,7 @@ fn type_bit(bit: TypeBit) -> String {
     match bit {
         TypeBit::Number => "number".to_owned(),
         TypeBit::Object => "object".to_owned(),
+        TypeBit::Closing => "closing object".to_owned(),
         TypeBit::From { types, bit } => format!("{} bit {bit}", local(types)),
     }
 }

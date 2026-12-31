@@ -15,11 +15,14 @@ use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
 use asterion_mir::ends::Panics;
 use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticId};
+use asterion_spec::library::HELD;
 
 /// The whole program while it is lowered.
 pub(crate) struct Context<'core> {
     /// The program in Core.
     pub(crate) core: &'core CoreProgram,
+    /// The files of the standard library.
+    standard: &'core UnorderedSet<FileId>,
     /// The MIR function of each Core function.
     functions: UnorderedMap<ItemId, FunctionId>,
     /// The Core functions, by their IDs.
@@ -79,9 +82,13 @@ pub(crate) struct Context<'core> {
 
 impl<'core> Context<'core> {
     /// The context of a program, with an empty place for each of its functions.
-    pub(crate) fn new(core: &'core CoreProgram, standard: &UnorderedSet<FileId>) -> Lowered<Self> {
+    pub(crate) fn new(
+        core: &'core CoreProgram,
+        standard: &'core UnorderedSet<FileId>,
+    ) -> Lowered<Self> {
         let mut context = Context {
             core,
+            standard,
             functions: UnorderedMap::default(),
             code: UnorderedMap::default(),
             signatures: UnorderedMap::default(),
@@ -185,6 +192,18 @@ impl<'core> Context<'core> {
     pub(crate) fn declaration(&self, id: ItemId) -> Lowered<&'core TypeDeclaration> {
         let found = self.types.get(&id).copied();
         found.ok_or(Problem::Broken("a type has no declaration"))
+    }
+
+    /// Whether the values of a type are something of the runtime library that notices when nobody has it any more. In
+    /// the standard library, such a type has the name `Held`, or it is a record without fields, as a lock is.
+    pub(crate) fn is_held(&self, id: ItemId) -> Lowered<bool> {
+        if !self.standard.contains(&id.file) {
+            return Ok(false);
+        }
+        let declaration = self.declaration(id)?;
+        let has_no_fields =
+            matches!(&declaration.definition, Definition::Record(fields) if fields.is_empty());
+        Ok(has_no_fields || declaration.name == HELD)
     }
 
     /// The declaration of an effect.

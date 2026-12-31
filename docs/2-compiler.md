@@ -382,7 +382,7 @@ The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists 
 | A `handle` around calls whose effects have a row variable (listed in the enum) | `\`handle\` around calls whose effects have a row variable` |
 | Effects whose type depends on a type parameter | `effects whose type depends on a type parameter` |
 | Types that implementations choose | `types that implementations choose` |
-| More than 64 type parameters in the same code | `code with more than 64 type parameters` |
+| More than 32 type parameters in the same code | `code with more than 32 type parameters` |
 | Billions of functions, fields, or other parts | `programs with billions of parts` |
 | Traits that other traits require | `traits that other traits require` |
 | Foreign code | `foreign code` |
