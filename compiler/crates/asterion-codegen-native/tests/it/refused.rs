@@ -19,6 +19,7 @@ fn function(name: &str, parameters: Vec<LocalId>, first: Value) -> Function {
         convention: Convention::Code,
         parameters,
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: ["result", "given"].map(local).into(),
         body: Block(vec![
             Statement::Let(LocalId(0), first),

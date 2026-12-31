@@ -14,13 +14,13 @@ use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
 
-use asterion_abi::{COUNT, FIELDS, Kind, MASKED, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASKED, SHAPE, STATIC, Shape, WORD};
 
 use crate::checks::{self, Checking};
 use crate::left::{self, Gone, Left, share};
 use crate::objects::arrays;
 use crate::reuse::Freed;
-use crate::{memory, reuse, samples, upward};
+use crate::{entries, memory, reuse, samples, upward};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -149,9 +149,10 @@ fn release_any(object: u64) {
             let shape = memory::read(object, SHAPE);
             left::visit_objects(object, shape, |inner| left.push(inner));
             match Kind::from_code(shape & 0xff) {
-                Some(Kind::Native) => upward::native_freed(object),
+                Some(Kind::Native) => native_freed(object),
                 Some(Kind::Numbers) => arrays::wipe_secret(object, shape),
-                Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
+                Some(Kind::Text) => checks::count_text(memory::read(object, LENGTH)),
+                Some(Kind::Fields | Kind::Closure | Kind::Objects) | None => {}
             }
             free(object);
         }
@@ -169,7 +170,7 @@ fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
         let shape = memory::read(object, SHAPE);
         left::visit_objects(object, shape, |inner| gone.let_go(inner));
         match Kind::from_code(shape & 0xff) {
-            Some(Kind::Native) => upward::native_freed(object),
+            Some(Kind::Native) => native_freed(object),
             Some(Kind::Numbers) => arrays::wipe_secret(object, shape),
             Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
         }
@@ -201,6 +202,12 @@ pub(crate) fn is_last(object: u64) -> bool {
         memory::write(object, COUNT, (count - 1).cast_unsigned());
     }
     count == 1
+}
+
+/// Tells the tasks that nobody has the object of one of their values any more, which takes their locks.
+fn native_freed(object: u64) {
+    entries::ask_for_room(entries::TO_LET_GO);
+    upward::native_freed(object);
 }
 
 /// Adds a reference to any object.
@@ -359,6 +366,7 @@ fn free(object: u64) {
     let size = memory::read(object, -8);
     memory::write(object, -16, FREED_MARK);
     memory::fill(object, usize::try_from(size).unwrap_or(0), POISON);
+    entries::ask_for_room(entries::TO_LET_GO);
     let mut freed = FREED.lock().unwrap_or_else(PoisonError::into_inner);
     freed.keep(object - MARKS, size);
     while let Some(oldest) = freed.next_to_reuse() {
