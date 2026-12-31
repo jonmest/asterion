@@ -7,7 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_runtime_objects::objects;
-use hyper::body::Incoming;
+use asterion_runtime_values::text;
+use hyper::body::{Body, Incoming};
 use hyper::header::{CONNECTION, CONTENT_TYPE, HOST, HeaderValue, TRANSFER_ENCODING, UPGRADE};
 use hyper::upgrade::{self, OnUpgrade};
 use hyper::{Method, Request, Response, StatusCode, Version};
@@ -24,7 +25,7 @@ use crate::shapes;
 /// How long a client may send nothing of a body that the server waits for.
 pub(crate) const SILENCE: Duration = Duration::from_secs(10);
 
-/// A body of a request that arrived, which the program reads in parts, with the URL of the request.
+/// A body of a request that arrived, which the program reads in parts, with the URL of the request for a failure.
 pub(crate) struct InParts {
     pub(crate) body: Incoming,
     pub(crate) url: String,
@@ -45,7 +46,8 @@ pub(crate) struct Peer {
 /// A request that arrived, with the way to answer it.
 pub(crate) struct Arrived {
     pub(crate) request: Held,
-    pub(crate) in_parts: InParts,
+    /// Its body, if it came with one.
+    pub(crate) in_parts: Option<InParts>,
     /// The connection itself, if the request asks to go on in another protocol.
     pub(crate) upgrade: Option<OnUpgrade>,
     pub(crate) peer: Arc<Peer>,
@@ -53,24 +55,28 @@ pub(crate) struct Arrived {
     pub(crate) gone: Arc<Gone>,
 }
 
-/// The headers of a request that arrived, which this holds until the program gets them.
-pub(crate) struct Held {
-    pub(crate) method: u16,
-    headers: u64,
-}
+/// The URL and the headers of a request that arrived, which this holds until the program gets them.
+pub(crate) struct Held(shapes::Came);
 
 impl Held {
-    /// Takes the headers.
-    pub(crate) fn take(mut self) -> u64 {
-        mem::take(&mut self.headers)
+    /// Takes the request.
+    pub(crate) fn take(mut self) -> shapes::Came {
+        let nothing = shapes::Came {
+            method: 0,
+            url: 0,
+            headers: 0,
+        };
+        mem::replace(&mut self.0, nothing)
     }
 }
 
 impl Drop for Held {
     /// A request that the program did not get, as when its server stopped, lets go of its value.
     fn drop(&mut self) {
-        if self.headers != 0 {
-            objects::release(self.headers);
+        for value in [self.0.url, self.0.headers] {
+            if value != 0 {
+                objects::release(value);
+            }
         }
     }
 }
@@ -183,20 +189,23 @@ fn is_host(host: &[u8]) -> bool {
     })
 }
 
-/// The URL and the headers of a request as the program sees them, the headers as an array of
-/// `Header`: the path with the query, and one header `host`. A request of HTTP/2 has its host and path in the URL,
-/// and one of HTTP/1.1 to a proxy as well, whose header `host` then does not count (RFC 9112, 3.2.2).
-fn url_and_headers<B>(request: &mut Request<B>) -> (String, u64) {
-    let authority = request.uri().authority().cloned();
+/// The URL of a request as the program sees it, the path with the query, as a text.
+fn url<B>(request: &Request<B>) -> &str {
     let path = request.uri().path_and_query();
-    let path = path.map_or("/", |path| path.as_str()).to_owned();
+    path.map_or("/", |path| path.as_str())
+}
+
+/// The headers of a request as the program sees them, as an array of `Header`, with one header `host`. A request of HTTP/2 has its host and path in the URL,
+/// and one of HTTP/1.1 to a proxy as well, whose header `host` then does not count (RFC 9112, 3.2.2).
+fn headers<B>(request: &mut Request<B>) -> u64 {
+    let authority = request.uri().authority().cloned();
     let map = request.headers_mut();
     let host = authority.filter(|_| {
         map.remove(HOST);
         true
     });
     let host = host.as_ref().map(|authority| ("host", authority.as_str()));
-    (path, shapes::headers_of_map(map, host))
+    shapes::headers_of_map(map, host)
 }
 
 /// Whether an answer with `status` can have a body (RFC 9110, 6.4.1 and 15.3.6). That of 101 is the connection.
@@ -227,15 +236,22 @@ pub(crate) async fn arrived(
     let asked = request.method().clone();
     let asks = request.headers().contains_key(UPGRADE) && request.version() == Version::HTTP_11;
     let upgrade = asks.then(|| upgrade::on(&mut request));
-    let (url, headers) = url_and_headers(&mut request);
+    let came = shapes::Came {
+        method,
+        url: text::new(url(&request)),
+        headers: headers(&mut request),
+    };
+    // Most requests have no body, and nothing is kept for it then.
+    let in_parts = (!request.body().is_end_stream()).then(|| url(&request).to_owned());
+    let in_parts = in_parts.map(|url| InParts {
+        body: request.into_body(),
+        url,
+    });
     let (answer, answered) = oneshot::channel();
     let gone = Gone::new();
     let arrived = Arrived {
-        request: Held { method, headers },
-        in_parts: InParts {
-            body: request.into_body(),
-            url,
-        },
+        request: Held(came),
+        in_parts,
         upgrade,
         peer,
         answer,

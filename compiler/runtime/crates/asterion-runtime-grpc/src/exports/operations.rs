@@ -4,10 +4,9 @@
 use std::sync::Arc;
 
 use asterion_runtime_http::shared::{self, Address};
-use asterion_runtime_io::handles::Handle;
+use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::reactor::{self, Waited};
 use asterion_runtime_io::{addresses, results};
-use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
@@ -16,13 +15,12 @@ use asterion_runtime_values::{bytes, text};
 use http::HeaderMap;
 use tokio::net::TcpListener;
 
-use crate::calls::Message;
 use crate::calls::coming::Came;
 use crate::calls::sending::Part;
-use crate::calls::{self, Call};
+use crate::calls::{Call, Message};
 use crate::client::{self, Asked};
 use crate::headers;
-use crate::server;
+use crate::server::{self, Server};
 use crate::shapes;
 use crate::status::{self, Status};
 
@@ -58,8 +56,8 @@ pub fn listen(address: u64, settings: u64) -> Pair {
     });
     results::answer(bound, |bound| match bound {
         Ok(listener) => {
-            let (number, address) = server::begin(listener, settings);
-            results::ok_object(shapes::server(number, &address))
+            let (server, address) = server::begin(listener, settings);
+            results::ok_object(shapes::server(server, &address))
         }
         Err(error) => {
             let text = format!("the server cannot listen at {address}: {error}");
@@ -74,15 +72,12 @@ const STOPPED: &str = "the server was stopped";
 /// `Grpc.next(server)`.
 #[must_use]
 pub fn next(server: u64) -> Pair {
-    let Some(server) = server::find(objects::field(server, 0)) else {
+    let Some(server) = handles::find::<Server>(server) else {
         return failure::raised(STOPPED);
     };
     let came = reactor::wait(Work::Request, async move { server.next().await });
     results::answer(came, |came| match came {
-        Some(came) => {
-            let number = calls::keep(came.call);
-            results::ok_object(shapes::arrived(number, &came.arrived))
-        }
+        Some(came) => results::ok_object(shapes::arrived(came.call, &came.arrived)),
         None => failed(&Status::new(status::CANCELLED, STOPPED)),
     })
 }
@@ -90,10 +85,13 @@ pub fn next(server: u64) -> Pair {
 /// `Grpc.stop(server)`.
 #[must_use]
 pub fn stop_server(server: u64) -> Pair {
-    match server::stop(objects::field(server, 0)) {
+    let Some(server) = handles::close::<Server>(server) else {
+        return failure::raised(STOPPED);
+    };
+    match server::stop(&server) {
         // The address is free again when this gives back.
         Some(taking) => results::answer(reactor::wait(Work::Request, taking), |_| 0),
-        None => failure::raised(STOPPED),
+        None => results::unit(),
     }
 }
 
@@ -122,14 +120,14 @@ pub fn open(outgoing: u64) -> Pair {
     };
     let opened = reactor::wait(Work::Answer, client::open(asked));
     results::answer(opened, |opened| match opened {
-        Ok(call) => results::ok_object(shapes::link(calls::keep(call))),
+        Ok(call) => results::ok_object(shapes::link(call)),
         Err(status) => failed(&status),
     })
 }
 
 /// The call of a `Link`, unless its use ended, as it can for a task that still sends.
 pub(crate) fn call_of(link: u64) -> Option<Arc<Call>> {
-    calls::find(objects::field(link, 0))
+    handles::find(link)
 }
 
 /// `grpc_receive(link)`: the next message, or the end.
@@ -206,14 +204,24 @@ pub fn head(link: u64) -> Pair {
 
 /// `grpc_stop(link)`: ends the use of a call. One that is not over is broken off.
 pub fn stop(link: u64) {
-    calls::forget(objects::field(link, 0));
+    if let Some(call) = handles::close::<Call>(link) {
+        call.end();
+    }
 }
 
-/// Closes what has the number, when the last reference to its value of `std/net/grpc` went.
-pub fn unused(handle: Handle, number: u64) {
+/// Closes what a `Held` of `std/net/grpc` has, when the last reference to that went.
+pub fn unused(handle: Handle, held: u64) {
     match handle {
-        Handle::GrpcServer => drop(server::stop(number)),
-        Handle::GrpcCall => calls::forget(number),
+        Handle::GrpcServer => {
+            if let Some(server) = handles::take_back::<Server>(held) {
+                drop(server::stop(&server));
+            }
+        }
+        Handle::GrpcCall => {
+            if let Some(call) = handles::take_back::<Call>(held) {
+                call.end();
+            }
+        }
         Handle::File
         | Handle::Walk
         | Handle::Watch

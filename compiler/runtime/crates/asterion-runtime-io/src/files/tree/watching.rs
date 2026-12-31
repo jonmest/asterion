@@ -6,7 +6,6 @@ use std::os::fd::AsRawFd;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{text, values};
 use tokio::io::Interest;
@@ -19,7 +18,7 @@ use super::snapshot::{Change, Difference, Snapshot};
 use super::walking::text_array;
 use crate::files::paths::{self, Place};
 use crate::files::problems::{Failed, FileProblem};
-use crate::handles::{self, Handle, Table};
+use crate::handles::{self, Handle, HasHandle, Opened};
 use crate::reactor::{self, Work};
 use crate::results;
 
@@ -39,8 +38,10 @@ struct Watch {
     events: Mutex<Vec<Event>>,
 }
 
-/// The folders that are watched, by the number of their watch.
-static OPEN: Table<Arc<Watch>> = Table::new();
+impl HasHandle for Watch {
+    const HANDLE: Handle = Handle::Watch;
+    const FIELD: u32 = 1;
+}
 
 /// The operation behind `files.watch`.
 #[must_use]
@@ -56,9 +57,7 @@ pub fn watch(path: u64, leave_out: u64) -> Pair {
         })
     };
     paths::with_path("watch", path, work, |watch| {
-        let number = handles::number(Handle::Watch);
-        OPEN.insert(number, Arc::new(watch));
-        let held = handles::held(Handle::Watch, number);
+        let Opened { number, held } = handles::opened(Arc::new(watch));
         results::ok_object(values::fields(0, &[number, held], 0b10))
     })
 }
@@ -80,10 +79,7 @@ fn refused(place: &Place, error: &io::Error) -> Failed {
 /// The next changes of a watch: `None` when what it watches is gone.
 #[must_use]
 pub fn next_changes(watch: u64) -> Pair {
-    let found = OPEN.get(objects::field(watch, 0));
-    let watch =
-        found.map(|watch| Arc::clone(&watch.lock().unwrap_or_else(PoisonError::into_inner)));
-    let Some(watch) = watch else {
+    let Some(watch) = handles::find::<Watch>(watch) else {
         return Pair {
             value: results::ok_object(text::none()),
             status: 0,
@@ -203,7 +199,7 @@ impl Watch {
     }
 }
 
-/// Ends the watch with a number, when the last reference to it went.
-pub fn unused(number: u64) {
-    OPEN.remove(number);
+/// Ends the watch of a `Held`, when the last reference to that went.
+pub fn unused(held: u64) {
+    drop(handles::take_back::<Watch>(held));
 }

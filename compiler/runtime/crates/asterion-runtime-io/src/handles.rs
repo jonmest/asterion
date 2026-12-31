@@ -1,15 +1,16 @@
-//! What files, connections, listeners, and the servers and bodies of `std/net/http` hold in a program:
-//! a number of the type `i32`, and a `Held` of the library that keeps the number in use. When the
-//! last reference to a `Held` goes, what has the number is closed if the program did not close it,
-//! and the number may be given again. So a value never means another file or connection than the
-//! one that it was made for, however long the program runs.
+//! What files, connections, listeners, and the servers and bodies of `std/net/http` are in a program: a record of the
+//! library with a number of the type `i32`, and a `Held` that has what is open itself. So whoever uses it finds it
+//! there, and needs no table that all threads share. Closing takes it out of its `Held`, and so does the end of the last
+//! reference to that. Then the number may be given again. So a value never means another file or connection than the one
+//! that it was made for, however long the program runs.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use asterion_abi::Native;
-use asterion_runtime_objects::objects;
+use asterion_abi::{Kind, Native, SHAPE, Shape};
+use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_panics::failure;
 
 /// What a `Held` keeps open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -218,58 +219,105 @@ pub fn let_go(handle: Handle, number: u64) {
     numbers(handle).let_go(number);
 }
 
-/// The `Held` of a handle.
+/// Something that a program opens. Each type has a handle of its own, and each handle one type.
+pub trait HasHandle: Send + Sync + 'static {
+    /// The handle of its `Held`.
+    const HANDLE: Handle;
+
+    /// The field of its record in the library that has the `Held`.
+    const FIELD: u32;
+}
+
+/// Where a `Held` has what is open, until somebody closes it.
+struct Place<T: ?Sized>(Mutex<Option<Arc<T>>>);
+
+impl<T: ?Sized> Place<T> {
+    fn lock(&self) -> MutexGuard<'_, Option<Arc<T>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The word of a `Held` with its handle, after which come its number and its `Place`.
+const CODE: u32 = 0;
+const NUMBER: u32 = 1;
+const PLACE: u32 = 2;
+
+/// What the record of something that is open gets.
+#[derive(Debug, Clone, Copy)]
+pub struct Opened {
+    /// Its number.
+    pub number: u64,
+    /// The `Held` that has it, which the record takes.
+    pub held: u64,
+}
+
+/// A new number for something that is open, and a new `Held` that has it.
 #[must_use]
-pub fn held(handle: Handle, number: u64) -> u64 {
-    objects::native(handle.native(), &[number])
+pub fn opened<T: HasHandle + ?Sized>(open: Arc<T>) -> Opened {
+    let number = number(T::HANDLE);
+    let held = held(number, open);
+    Opened { number, held }
+}
+
+/// A new `Held` that has something open, for a number that `number` gave.
+#[must_use]
+pub fn held<T: HasHandle + ?Sized>(number: u64, open: Arc<T>) -> u64 {
+    let place = Arc::new(Place(Mutex::new(Some(open))));
+    objects::native(T::HANDLE.native(), &[number, memory::arc_word(place)])
+}
+
+/// Looks into the `Held` of a record. `None` if it is not one of the runtime library: a program can use a value of a
+/// handler of its own, or of one in memory, with the handler of the system.
+fn look<T: HasHandle + ?Sized, R>(record: u64, look: impl FnOnce(&Place<T>) -> R) -> Option<R> {
+    let held =
+        (objects::field_count(record) > T::FIELD).then(|| objects::field(record, T::FIELD))?;
+    let kind = Shape::from_word(memory::read(held, SHAPE))?.kind;
+    let is_one = kind == Kind::Native && objects::field(held, CODE) == T::HANDLE.code();
+    // Only `held` makes an object of this kind with this code, and it has a place of this type.
+    is_one.then(|| memory::arc_look(objects::field(held, PLACE), look))
+}
+
+/// What the record of a program has open, or `None` if it was closed.
+#[must_use]
+pub fn find<T: HasHandle + ?Sized>(record: u64) -> Option<Arc<T>> {
+    look(record, |place: &Place<T>| place.lock().clone())?
+}
+
+/// Takes what is open out of the record of a program, or gives `None` if somebody did so before. Work that has it goes on
+/// with it.
+#[must_use]
+pub fn close<T: HasHandle + ?Sized>(record: u64) -> Option<Arc<T>> {
+    look(record, |place: &Place<T>| place.lock().take())?
+}
+
+/// Takes what is still open out of a `Held` whose last reference went. Called once for each, with its own type.
+#[must_use]
+pub fn take_back<T: HasHandle + ?Sized>(held: u64) -> Option<Arc<T>> {
+    if objects::field(held, CODE) != T::HANDLE.code() {
+        failure::panic("something that is open has another handle");
+    }
+    let place: Arc<Place<T>> = memory::arc_take(objects::field(held, PLACE));
+    place.lock().take()
 }
 
 /// The handle and the number of a value of the runtime library whose last reference went, if it is
-/// a `Held`. The caller closes what has the number, and then lets go of the number.
+/// a `Held`. The caller takes back what it has open, and then lets go of the number.
 #[must_use]
 pub fn freed(object: u64) -> Option<(Handle, u64)> {
-    let code = objects::field(object, 0);
+    let code = objects::field(object, CODE);
     let handle = Handle::ALL
         .into_iter()
         .find(|handle| handle.code() == code)?;
-    Some((handle, objects::field(object, 1)))
-}
-
-/// Something that is open, which several threads can use.
-type Shared<T> = Arc<Mutex<T>>;
-
-/// What is open, by its number.
-pub(crate) struct Table<T>(Mutex<BTreeMap<u64, Shared<T>>>);
-
-impl<T> Table<T> {
-    pub(crate) const fn new() -> Table<T> {
-        Table(Mutex::new(BTreeMap::new()))
-    }
-
-    pub(crate) fn insert(&self, number: u64, opened: T) {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.insert(number, Arc::new(Mutex::new(opened)));
-    }
-
-    /// What has the number, if it is open. The table is free again when this returns, because other
-    /// tasks close what they opened after a panic (EFF-35).
-    pub(crate) fn get(&self, number: u64) -> Option<Shared<T>> {
-        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.get(&number).map(Arc::clone)
-    }
-
-    /// Lets go of what has the number, and says whether it was open.
-    pub(crate) fn remove(&self, number: u64) -> bool {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let removed = all.remove(&number);
-        drop(all);
-        removed.is_some()
-    }
+    Some((handle, objects::field(object, NUMBER)))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Handle, MOST, Numbers, freed, held};
+    use std::sync::Arc;
+
+    use asterion_runtime_values::values;
+
+    use super::{Handle, HasHandle, MOST, Numbers, close, find, freed, held, take_back};
 
     // [PRG-13]
     #[test]
@@ -284,10 +332,51 @@ mod tests {
         assert_eq!(numbers.next(), 4);
     }
 
+    struct Door;
+
+    impl HasHandle for Door {
+        const HANDLE: Handle = Handle::File;
+        const FIELD: u32 = 1;
+    }
+
+    struct Window;
+
+    impl HasHandle for Window {
+        const HANDLE: Handle = Handle::Walk;
+        const FIELD: u32 = 1;
+    }
+
+    // [PRG-13]
     #[test]
-    fn a_held_says_what_it_keeps_open() {
-        for handle in Handle::ALL {
-            assert_eq!(freed(held(handle, 7)), Some((handle, 7)));
-        }
+    fn a_record_has_what_is_open_until_somebody_closes_it() {
+        let door = Arc::new(Door);
+        let made = held(7, Arc::clone(&door));
+        assert_eq!(freed(made), Some((Handle::File, 7)));
+        let record = values::fields(0, &[7, made], 0b10);
+        assert!(find::<Door>(record).is_some_and(|found| Arc::ptr_eq(&found, &door)));
+        assert!(find::<Window>(record).is_none());
+        // The record, and this test.
+        assert_eq!(Arc::strong_count(&door), 2);
+        assert!(close::<Door>(record).is_some());
+        assert!(close::<Door>(record).is_none() && find::<Door>(record).is_none());
+        assert!(take_back::<Door>(made).is_none());
+        assert_eq!(Arc::strong_count(&door), 1);
+    }
+
+    // [PRG-13]
+    #[test]
+    fn a_record_that_nobody_has_any_more_gives_back_what_is_open() {
+        let door = Arc::new(Door);
+        let made = held(8, Arc::clone(&door));
+        assert!(take_back::<Door>(made).is_some());
+        assert_eq!(Arc::strong_count(&door), 1);
+    }
+
+    // [PRG-13]
+    #[test]
+    fn a_record_that_the_library_made_has_nothing_open() {
+        let own = values::fields(0, &[7], 0);
+        let record = values::fields(0, &[7, own], 0b10);
+        assert!(find::<Door>(record).is_none() && close::<Door>(record).is_none());
     }
 }

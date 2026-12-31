@@ -18,8 +18,10 @@ files, the network, other programs, the reactor that they wait on, and the effec
 - **`results.rs`.** The `Result` values that operations of system effects give back.
 - **`addresses.rs`.** Addresses of the network as text, `host:port`, as the JavaScript target reads
   and writes them.
-- **`handles.rs`.** The numbers of files, connections, and the values of `std/net/http`, and the object
-  `Held` in each of these values, which tells the runtime library when its last reference goes.
+- **`handles.rs`.** What a program opens: files, connections, databases, and so on. The record of the program has a
+  number, and an object `Held` that has what is open itself, so there is no table that all threads share. A type says
+  with `HasHandle` which `Held` is its own. `find` gives what is open, `close` takes it out, and `take_back` does so when
+  the last reference to the `Held` went.
 - **`files.rs` and `files/`.** The file system (PRG-13, PRG-53, PRG-110 to PRG-113, decision 0069):
   open files with their positions, buffers, and locks (`opened/`), which read what the system has in memory on the
   thread of the task and wait for a disk on another one, files that take the place of others

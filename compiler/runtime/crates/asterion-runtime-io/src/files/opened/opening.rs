@@ -5,18 +5,19 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{text, values};
 
-use super::file::{AtOnce, Mode, OPEN, OpenFile, Waiting};
+use super::file::{AtOnce, Mode, OpenFile, Waiting};
 use crate::files::paths::Place;
 use crate::files::permissions::{self, Access, NEW_FILE, PRIVATE};
 use crate::files::problems::{self, Failed, FileProblem};
 use crate::files::replacing;
-use crate::handles::{self, Handle};
+use crate::handles::{self, Opened};
 use crate::results;
 
 /// The position of the variant `Private` of `Mode`.
@@ -47,9 +48,7 @@ fn opened(path: String, mode: Mode, access: Access) -> Pair {
     let changes = mode.can_write() || mode == Mode::Replace;
     let work = move || open_file(path, mode, access);
     let make = |file| {
-        let number = handles::number(Handle::File);
-        OPEN.insert(number, file);
-        let held = handles::held(Handle::File, number);
+        let Opened { number, held } = handles::opened(Arc::new(Mutex::new(file)));
         results::ok_object(values::fields(0, &[number, held], 0b10))
     };
     // Opening can make a file, or empty one.

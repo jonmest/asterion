@@ -1,9 +1,8 @@
 //! The operations of `Processes`.
 
-use std::collections::BTreeMap;
 use std::io;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use asterion_runtime_objects::objects;
@@ -17,7 +16,7 @@ use super::child::{self, Answer, Child, Exit, Launched};
 use super::command::{self, Command, Destination, Use};
 use super::pipes::{Pipes, Which};
 use super::problems::Problem;
-use crate::handles::{self, Handle};
+use crate::handles::{self, Handle, HasHandle, Opened};
 use crate::reactor::{self, Waited};
 use crate::results;
 
@@ -44,8 +43,10 @@ struct Open {
     is_late: AtomicBool,
 }
 
-/// The commands that were started and not stopped, by their number.
-static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
+impl HasHandle for Open {
+    const HANDLE: Handle = Handle::Process;
+    const FIELD: u32 = 1;
+}
 
 /// What a program gave.
 struct Finished {
@@ -275,7 +276,6 @@ fn opened(line: Arc<Line>, pipes: Pipes, rest: Use) -> u64 {
     if let Some(first) = line.children.first() {
         pipes.input.begin(rest.input, first);
     }
-    let number = handles::number(Handle::Process);
     let open = Arc::new(Open {
         line,
         pipes,
@@ -292,8 +292,7 @@ fn opened(line: Arc<Line>, pipes: Pipes, rest: Use) -> u64 {
             }
         });
     }
-    change_open(|all| all.insert(number, open));
-    let held = handles::held(Handle::Process, number);
+    let Opened { number, held } = handles::opened(open);
     results::ok_object(values::fields(0, &[number, held], 0b10))
 }
 
@@ -335,17 +334,12 @@ impl Open {
     }
 }
 
-fn change_open<T>(change: impl FnOnce(&mut BTreeMap<u64, Arc<Open>>) -> T) -> T {
-    change(&mut OPEN.lock().unwrap_or_else(PoisonError::into_inner))
-}
-
 /// The message of the panic for the use of a process that was stopped.
 const STOPPED: &str = "the process was stopped";
 
 /// The programs of a `Process`, or `None` if it was stopped.
 fn open_of(process: u64) -> Option<Arc<Open>> {
-    let number = objects::field(process, 0);
-    change_open(|all| all.get(&number).cloned())
+    handles::find(process)
 }
 
 /// `Processes.read_part(process, errors, count)`: at most `count` bytes, and none at the end.
@@ -460,7 +454,7 @@ pub fn wait(process: u64) -> Pair {
 /// `Processes.stop(process)`. Stopping a process twice is a panic.
 #[must_use]
 pub fn stop(process: u64) -> Pair {
-    let Some(open) = change_open(|all| all.remove(&objects::field(process, 0))) else {
+    let Some(open) = handles::close::<Open>(process) else {
         return failure::raised(STOPPED);
     };
     let line = Arc::clone(&open.line);
@@ -469,10 +463,9 @@ pub fn stop(process: u64) -> Pair {
     results::answer(gone_if_stopped(waited, &line), |()| 0)
 }
 
-/// Stops the program with a number if it was not, when the last reference to its `Process` went.
-/// Does not wait for its end.
-pub fn unused(number: u64) {
-    if let Some(open) = change_open(|all| all.remove(&number)) {
+/// Stops the program of a `Held` if it was not, when the last reference to that went. Does not wait for its end.
+pub fn unused(held: u64) {
+    if let Some(open) = handles::take_back::<Open>(held) {
         open.line.end();
     }
 }

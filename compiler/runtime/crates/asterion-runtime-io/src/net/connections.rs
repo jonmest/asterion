@@ -1,10 +1,9 @@
 //! Connections: opening, reading, writing, and closing them.
 
-use std::collections::BTreeMap;
 use std::future::{Future, ready};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Waker};
 use std::time::Duration;
 
@@ -22,7 +21,7 @@ use tokio::time;
 use super::names;
 use super::problems::{self, NetProblem};
 use crate::addresses;
-use crate::handles::{self, Handle};
+use crate::handles::{self, Handle, HasHandle, Opened};
 use crate::race::{self, Stopper};
 use crate::reactor::{self, Work};
 use crate::results;
@@ -57,8 +56,10 @@ impl Drop for Connection {
     }
 }
 
-/// The connections that are open, by their number.
-static OPEN: Mutex<BTreeMap<u64, Arc<Connection>>> = Mutex::new(BTreeMap::new());
+impl HasHandle for Connection {
+    const HANDLE: Handle = Handle::Connection;
+    const FIELD: u32 = 2;
+}
 
 /// Keeps a stream as an open connection, and gives back its `Open`.
 pub(super) fn opened(stream: TcpStream) -> u64 {
@@ -83,10 +84,7 @@ fn kept(peer: &str, halves: Halves) -> u64 {
         lost: AtomicBool::new(false),
         closed: Stopper::new(),
     };
-    let number = handles::number(Handle::Connection);
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.insert(number, Arc::new(connection));
-    let held = handles::held(Handle::Connection, number);
+    let Opened { number, held } = handles::opened(Arc::new(connection));
     values::fields(0, &[number, text::new(peer), held], 0b110)
 }
 
@@ -96,13 +94,6 @@ fn closed(connection: u64) -> Pair {
     results::answer(reactor::Waited::Done(()), |()| {
         NetProblem::Closed.failure(&peer)
     })
-}
-
-/// The open connection of an `Open`, or `None` for one that was closed.
-fn connection_of(connection: u64) -> Option<Arc<Connection>> {
-    let number = objects::field(connection, 0);
-    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.get(&number).map(Arc::clone)
 }
 
 /// Opens a connection to `address`, and makes the two directions of it with `encrypt`, all of it in at most
@@ -184,7 +175,7 @@ pub fn connect_tls(address: u64, millis: u64) -> Pair {
 /// `tcp.read(connection, count)`: at most `count` bytes, and none at the end.
 #[must_use]
 pub fn read(connection: u64, count: u64) -> Pair {
-    let Some(found) = connection_of(connection) else {
+    let Some(found) = handles::find::<Connection>(connection) else {
         return closed(connection);
     };
     let peer = found.peer.clone();
@@ -228,7 +219,7 @@ pub fn read(connection: u64, count: u64) -> Pair {
 /// `tcp.write(connection, bytes)`: writes all bytes.
 #[must_use]
 pub fn write(connection: u64, bytes: u64) -> Pair {
-    let Some(found) = connection_of(connection) else {
+    let Some(found) = handles::find::<Connection>(connection) else {
         return closed(connection);
     };
     let peer = found.peer.clone();
@@ -266,23 +257,18 @@ pub fn write(connection: u64, bytes: u64) -> Pair {
 /// `Tcp.close_open(open)`. Closing a connection again does nothing.
 #[must_use]
 pub fn close(connection: u64) -> Pair {
-    remove(objects::field(connection, 0));
+    ends(handles::close(connection));
     results::unit()
 }
 
-/// Closes the connection with a number if it is open, when the last reference to its `Connection`
-/// went.
-pub fn unused(number: u64) {
-    remove(number);
+/// Closes the connection of a `Held` if it is open, when the last reference to that went.
+pub fn unused(held: u64) {
+    ends(handles::take_back(held));
 }
 
-/// Closes the connection with a number, if it is open.
-fn remove(number: u64) {
-    let removed = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number);
-    if let Some(found) = removed {
-        found.closed.stop();
+/// Ends what others do with a connection that was closed.
+fn ends(connection: Option<Arc<Connection>>) {
+    if let Some(connection) = connection {
+        connection.closed.stop();
     }
 }

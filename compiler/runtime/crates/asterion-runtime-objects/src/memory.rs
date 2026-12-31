@@ -157,6 +157,14 @@ pub fn arc_clone<T>(word: u64) -> Arc<T> {
     unsafe { Arc::from_raw(pointer) }
 }
 
+/// Looks at the value of a word from `arc_word`, without a reference of its own. The object that holds the word stays
+/// alive meanwhile.
+pub fn arc_look<T, R>(word: u64, look: impl FnOnce(&T) -> R) -> R {
+    // SAFETY: the word came from `arc_word` for a value of the type `T`, and the object that holds it is alive until
+    // `look` ends, so the word keeps its reference.
+    look(unsafe { &*pointer::<T>(word) })
+}
+
 /// Takes back the reference that a word from `arc_word` keeps, when the object that holds it is
 /// freed.
 #[must_use]

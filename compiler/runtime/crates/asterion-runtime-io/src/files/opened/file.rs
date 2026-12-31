@@ -4,14 +4,13 @@ use std::fs::File;
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
 use crate::files::facts::{self, Facts};
 use crate::files::problems::{self, Failed, FileProblem};
 use crate::files::replacing::Replacing;
-use crate::handles::Table;
+use crate::handles::{self, Handle, HasHandle};
 use crate::reactor::{self, Waited, Work};
 use crate::results;
 
@@ -82,8 +81,11 @@ impl Mode {
     }
 }
 
-/// The files that are open, by their number. Work on several threads can use one.
-pub(super) static OPEN: Table<OpenFile> = Table::new();
+/// Work on several threads can use an open file.
+impl HasHandle for Mutex<OpenFile> {
+    const HANDLE: Handle = Handle::File;
+    const FIELD: u32 = 1;
+}
 
 impl OpenFile {
     pub(super) fn failed(&self, tried: &str, error: &io::Error) -> Failed {
@@ -117,7 +119,7 @@ pub(super) const CLOSED: &str = "the file was closed";
 
 /// The open file of a `File`, or `None` for one that was closed.
 pub(super) fn file_of(file: u64) -> Option<Arc<Mutex<OpenFile>>> {
-    OPEN.get(objects::field(file, 0))
+    handles::find(file)
 }
 
 /// Runs work on an open file on a thread for work that blocks, and makes its answer.
@@ -223,14 +225,14 @@ pub fn file_info(file: u64) -> Pair {
 /// `Files.close_file(file)`. Closing a file that was closed is a panic.
 #[must_use]
 pub fn close(file: u64) -> Pair {
-    if OPEN.remove(objects::field(file, 0)) {
+    if handles::close::<Mutex<OpenFile>>(file).is_some() {
         results::unit()
     } else {
         failure::raised(CLOSED)
     }
 }
 
-/// Closes the file with a number if it is open, when the last reference to its `File` went.
-pub fn unused(number: u64) {
-    OPEN.remove(number);
+/// Closes the file of a `Held` if it is open, when the last reference to that went.
+pub fn unused(held: u64) {
+    drop(handles::take_back::<Mutex<OpenFile>>(held));
 }

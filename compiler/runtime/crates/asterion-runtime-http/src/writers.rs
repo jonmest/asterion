@@ -1,16 +1,14 @@
 //! Writers: the bodies in parts that a server answers with, or that the client sends (PRG-19).
 //! A part waits until the other side took the one before, so a slow reader slows the writer.
 
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::handles::{self, Handle, HasHandle};
 use asterion_runtime_io::reactor::Stop;
 use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::results;
-use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
@@ -23,6 +21,7 @@ use crate::client::{self, Limit};
 use crate::outgoing::Outgoing;
 use crate::problems::{self, About, HttpProblem};
 use crate::server::ending::gone::{Gone, Watch};
+use crate::shapes;
 
 /// Why a request of the client failed, once it did, which the request and its writer share.
 pub(super) type Failed = Arc<Mutex<Option<HttpProblem>>>;
@@ -61,10 +60,37 @@ pub(super) struct Writer {
     client: Option<Client>,
 }
 
-/// The writers that are open, by their number.
-static OPEN: Mutex<BTreeMap<u64, Writer>> = Mutex::new(BTreeMap::new());
+/// A writer that a value of the program has.
+struct Kept(Mutex<Writer>);
 
-/// A new body in parts, and its writer, which is not kept yet. The body of a server watches
+impl HasHandle for Kept {
+    const HANDLE: Handle = Handle::Writer;
+    const FIELD: u32 = 4;
+}
+
+impl Kept {
+    fn lock(&self) -> MutexGuard<'_, Writer> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Stops the writer: a body that was not ended is broken off, and so is a request of the client.
+    fn stop(&self) {
+        let (parts, client) = {
+            let mut writer = self.lock();
+            if writer.parts.is_some() {
+                writer.broken.store(true, Ordering::Relaxed);
+            }
+            (writer.parts.take(), writer.client.take())
+        };
+        // The other side looks at `broken` once this is gone.
+        drop(parts);
+        if let Some(client) = client {
+            client.abort.stop();
+        }
+    }
+}
+
+/// A new body in parts, and its writer, which the program does not have yet. The body of a server watches
 /// whether its client goes away.
 fn writer(about: About, gone: Option<&Arc<Gone>>) -> (Outgoing, Writer) {
     let (sender, parts) = mpsc::channel(1);
@@ -87,28 +113,18 @@ fn writer(about: About, gone: Option<&Arc<Gone>>) -> (Outgoing, Writer) {
     (body, writer)
 }
 
-/// Keeps a writer, and gives back its number.
-fn keep(writer: Writer) -> u64 {
-    let number = handles::number(Handle::Writer);
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.insert(number, writer);
-    number
+/// Gives a writer to the program, as an `HttpOpen`.
+pub(super) fn keep(writer: Writer) -> u64 {
+    shapes::outgoing(handles::opened(Arc::new(Kept(Mutex::new(writer)))))
 }
 
-/// A body in parts that a server answers the client at `from` with, and the number of its writer.
-pub(super) fn for_server(from: &str, gone: &Arc<Gone>) -> (Outgoing, u64) {
-    let (body, writer) = writer(About::server(from), Some(gone));
-    (body, keep(writer))
+/// A body in parts that a server answers the client at `from` with, and its writer.
+pub(super) fn for_server(from: &str, gone: &Arc<Gone>) -> (Outgoing, Writer) {
+    writer(About::server(from), Some(gone))
 }
 
-/// The parts for a connection that goes on in another protocol, and the number of their writer.
-pub(super) fn for_connection(url: &str) -> (mpsc::Receiver<Bytes>, u64) {
-    let (parts, writer) = for_client_connection(About::server(url));
-    (parts, keep(writer))
-}
-
-/// The same for a connection of the client, whose writer `keep_client` keeps.
-pub(super) fn for_client_connection(about: About) -> (mpsc::Receiver<Bytes>, Writer) {
+/// The parts for a connection that goes on in another protocol, and their writer.
+pub(super) fn for_connection(about: About) -> (mpsc::Receiver<Bytes>, Writer) {
     let (sender, parts) = mpsc::channel(1);
     let writer = Writer {
         about,
@@ -121,7 +137,7 @@ pub(super) fn for_client_connection(about: About) -> (mpsc::Receiver<Bytes>, Wri
     (parts, writer)
 }
 
-/// Keeps the writer of a request of the client, whose server has to take each part in `patience`.
+/// Gives the program the writer of a request of the client, whose server has to take each part in `patience`.
 pub(super) fn keep_client(mut writer: Writer, client: Client, patience: Option<Duration>) -> u64 {
     writer.client = Some(client);
     writer.patience = patience;
@@ -131,14 +147,6 @@ pub(super) fn keep_client(mut writer: Writer, client: Client, patience: Option<D
 /// A body in parts that the client sends, and the writer, which `keep_client` keeps.
 pub(super) fn for_client(about: About) -> (Outgoing, Writer) {
     writer(about, None)
-}
-
-/// Forgets a writer whose answer could not be sent.
-pub(super) fn forget(number: u64) {
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.remove(&number);
-    drop(open);
-    handles::let_go(Handle::Writer, number);
 }
 
 /// How a program used a writer wrongly, which is a panic.
@@ -166,9 +174,8 @@ fn with_writer<T>(
     writer: u64,
     using: impl FnOnce(&mut Writer) -> Result<T, Misused>,
 ) -> Result<T, Misused> {
-    let number = objects::field(writer, 0);
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.get_mut(&number).map_or(Err(Misused::Stopped), using)
+    let kept = handles::find::<Kept>(writer).ok_or(Misused::Stopped)?;
+    using(&mut kept.lock())
 }
 
 /// A `Pair` of a value without a stop signal.
@@ -294,48 +301,16 @@ pub fn reply(writer: u64) -> Pair {
 /// stopped is a panic.
 #[must_use]
 pub fn stop(writer: u64) -> Pair {
-    if remove(objects::field(writer, 0)) {
-        done(0)
-    } else {
-        failure::raised(Misused::Stopped.message())
-    }
-}
-
-/// Stops the writer `number` if it is open, when the last reference to its `Writer` went.
-pub(crate) fn unused(number: u64) {
-    remove(number);
-}
-
-/// Stops the writer `number`, and says whether it was open.
-fn remove(number: u64) -> bool {
-    let removed = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number);
-    let Some(removed) = removed else {
-        return false;
+    let Some(kept) = handles::close::<Kept>(writer) else {
+        return failure::raised(Misused::Stopped.message());
     };
-    if removed.parts.is_some() {
-        removed.broken.store(true, Ordering::Relaxed);
-    }
-    if let Some(client) = removed.client {
-        client.abort.stop();
-    }
-    true
+    kept.stop();
+    done(0)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{Gone, for_server, forget};
-
-    #[test]
-    fn a_writer_that_is_forgotten_is_gone() {
-        let (_, number) = for_server("a:1", &Gone::new());
-        forget(number);
-        assert!(
-            super::OPEN
-                .lock()
-                .is_ok_and(|open| !open.contains_key(&number))
-        );
+/// Stops the writer of a `Held` if it is open, when the last reference to that went.
+pub(crate) fn unused(held: u64) {
+    if let Some(kept) = handles::take_back::<Kept>(held) {
+        kept.stop();
     }
 }
