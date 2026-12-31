@@ -254,7 +254,8 @@ impl<'program, 'state> Written<'program, 'state> {
                 | Ty::Associated(_)
                 | Ty::Tuple(_)
                 | Ty::Function(_)
-                | Ty::Effect(..) => {
+                | Ty::Effect(..)
+                | Ty::Shared(_) => {
                     let message = "this type parameter stands for a type, and not for effects";
                     let error = self.error(SpecRule::EFF_38, node, message.to_owned());
                     return self.types.error(error);

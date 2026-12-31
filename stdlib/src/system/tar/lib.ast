@@ -19,9 +19,9 @@
 /// test "a folder is there again" {
 ///   with files.in_memory(contents: [("notes/a.txt", "Buy milk"), ("notes/b.tmp", "")])
 ///   back_up("notes", "notes.tar.gz")?
-///   tar.extract(compress.unpack_stream(Gzip, Files.parts("notes.tar.gz")), "again")?
-///   assert(Files.read_text("again/backup/a.txt") == Ok("Buy milk"))
-///   assert(Files.exists("again/backup/b.tmp") == Ok(false))
+///   tar.extract(compress.unpack_stream(Gzip, files.parts("notes.tar.gz")), "again")?
+///   assert(files.read_text("again/backup/a.txt") == Ok("Buy milk"))
+///   assert(files.exists("again/backup/b.tmp") == Ok(false))
 /// }
 /// ```
 

@@ -4,11 +4,11 @@ import std/core/stream (Stream, Writer)
 import std/system/processes/command (Command, programs)
 import std/system/processes/problem (Exit, Finished, ProcessError, exit_of_all, failed_one, failure)
 
-/// Other programs: call `Processes.run(command)` and the others. A test answers for them with
+/// Other programs: call `processes.run(command)` and the others. A test answers for them with
 /// `processes.answered`. Its operations are for a handler, and can change.
 /// also: subprocess, exec, shell
 pub(pkg) effect Processes {
-  /// Runs all programs of a command to their ends. `Processes.finish` puts together what they gave.
+  /// Runs all programs of a command to their ends. `processes.finish` puts together what they gave.
   fn run_to_end(command: Command) -> Array[Finished] does Fail[ProcessError]
 
   /// Starts a program, or all of a pipe. `processes.started` also stops it.

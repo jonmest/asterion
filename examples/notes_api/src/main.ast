@@ -16,7 +16,7 @@
 /// query; `POST` with the arguments in the body works for them too.
 
 import std/async (Async, Publisher)
-import std/net/http (Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
+import std/net/http (Http, HttpError, HttpStream, Request, Response, Route)
 import std/net/remote (Versioned)
 import std/net/remote/calling
 import std/observe/log
@@ -95,7 +95,7 @@ fn logged[E](
     None => ""
   }
 
-  Console.print_line("${line}${operation}${id}")
+  print_line("${line}${operation}${id}")
   response
 }
 
@@ -108,5 +108,5 @@ fn main() {
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.changes(changes)
-  HttpServer.serve(address(), Route.around_all(all_routes(page_folder), logged))?
+  http.serve(address(), Route.around_all(all_routes(page_folder), logged))?
 }

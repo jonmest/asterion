@@ -271,7 +271,7 @@ fn a_build_removes_what_an_earlier_build_wrote_and_it_does_not() {
     built(&folder);
     let dist = folder.join("dist");
     fs::write(dist.join("notes.txt"), "mine").unwrap();
-    let main = "fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    let main = "fn main() -> Unit does Console { print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert!(!dist.join("foreign/ui/parts/draw.js").exists());
@@ -291,7 +291,7 @@ fn a_build_keeps_a_file_of_an_earlier_build_that_was_changed_since() {
     built(&folder);
     let draw = folder.join("dist/foreign/ui/parts/draw.js");
     fs::write(&draw, "mine").unwrap();
-    let main = "fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    let main = "fn main() -> Unit does Console { print_line(\"plain\") }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     succeed(&["build", "--target", "browser", folder.to_str().unwrap()]);
     assert_eq!(fs::read_to_string(&draw).unwrap(), "mine");
@@ -369,7 +369,7 @@ struct Program {
 const PROGRAMS: [Program; 5] = [
     Program {
         name: "hello",
-        source: "fn main() -> Unit does Console { Console.print_line(\"hello\") }
+        source: "fn main() -> Unit does Console { print_line(\"hello\") }
 ",
         parts: &["core", "console", "end"],
         printed: "hello\n",
@@ -383,7 +383,7 @@ const PROGRAMS: [Program; 5] = [
   for item in items {
     total = total + item
   }
-  Console.print_line(\"${total} ${items.len()}\")
+  print_line(\"${total} ${items.len()}\")
 }
 ",
         parts: &["core", "arrays", "console", "end"],
@@ -403,7 +403,7 @@ fn main() -> Unit does Async, Console {
     let b = s.spawn(fn() 2)
     a.wait() + b.wait()
   })
-  Console.print_line(\"${total}\")
+  print_line(\"${total}\")
 }
 ",
         parts: &["core", "generators", "tasks", "console", "input", "end"],
@@ -425,7 +425,7 @@ fn main() -> Unit does Async, Console {
     while let Some(n) = numbers.receive() { sum = sum + n }
     sum
   })
-  Console.print_line(\"${total}\")
+  print_line(\"${total}\")
 }
 ",
         parts: &[
@@ -444,9 +444,9 @@ fn main() -> Unit does Async, Console {
         source: "import std/net/http (Http)
 
 fn main() -> Unit does Console, Http {
-  match Http.get(\"not a url\") {
-    Ok(_) => Console.print_line(\"an answer\")
-    Err(_) => Console.print_line(\"no answer\")
+  match http.get(\"not a url\") {
+    Ok(_) => print_line(\"an answer\")
+    Err(_) => print_line(\"no answer\")
   }
 }
 ",
@@ -476,20 +476,6 @@ fn runtime_parts(folder: &Path) -> Vec<String> {
         .filter_map(|line| line.strip_prefix("  // part: "));
     let names = lines.map(|line| line.split(" needs: ").next().unwrap().to_owned());
     names.collect()
-}
-
-/// Copies the files of the folder `from` into `to`, without what a build wrote.
-fn copy(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap();
-        if path.is_dir() && name != "dist" {
-            copy(&path, &to.join(name));
-        } else if path.is_file() {
-            fs::copy(&path, to.join(name)).unwrap();
-        }
-    }
 }
 
 // [TYP-91]
@@ -544,7 +530,7 @@ fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {
     assert_eq!(runtime_parts(&page), parts);
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let copied = folder::empty("build_parts_examples");
-    copy(&examples.join("counter"), &copied.join("counter"));
+    folder::copy(&examples.join("counter"), &copied.join("counter"));
     let parts = [
         "core",
         "generators",

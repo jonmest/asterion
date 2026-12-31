@@ -85,7 +85,7 @@ test "a task can stop itself" {
           Some(task) => task.cancel()
           None => ()
         }
-        Async.check()
+        async.check()
         Log.write("goes on")
       }
       let _ = own.send_now(task)
@@ -153,7 +153,7 @@ test "a task that stopped itself goes on to its next operation, also through def
         }
 
         Log.write("after both")
-        Async.check()
+        async.check()
         Log.write("goes on")
       }
 

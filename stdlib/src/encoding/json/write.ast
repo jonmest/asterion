@@ -29,7 +29,12 @@ pub(pkg) fn encode[T: Encode](value: T, indent: usize = 0) -> String {
 
 /// Adds the text of the value on several lines, part by part. `line` is the end of a line and the spaces of the
 /// next.
-fn indented(add: fn(String) -> Unit, value: local Value, step: String, line: String) -> Unit {
+fn indented[E](
+  add: fn(String) -> Unit does E,
+  value: local Value,
+  step: String,
+  line: String,
+) -> Unit does E {
   let inside = "${line}${step}"
   match value {
     List(items) if !items.is_empty() => {

@@ -263,6 +263,11 @@ impl Checker<'_, '_> {
         want: Want,
         node: NodeId,
     ) -> Report {
+        if mismatch == Mismatch::Different
+            && let Some(report) = self.shares_too_much(found, want, node)
+        {
+            return report;
+        }
         let place = self.place(node);
         let (expected, actual) = self.writer().both(want.ty, found);
         let subject = self.subject(want.because);

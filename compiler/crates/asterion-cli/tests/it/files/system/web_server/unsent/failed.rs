@@ -7,7 +7,7 @@ use std::time::Duration;
 use super::super::basics::{Client, Server};
 
 const PROGRAM: &str = r#"import std/async (Async)
-import std/net/http (Header, HttpServer, HttpStream, Response, Route)
+import std/net/http (Header, HttpStream, Response, Route)
 import std/net/http/around
 import std/net/tcp
 import std/observe/log
@@ -32,13 +32,13 @@ fn routes() -> Array[Route[(Async, HttpStream)]] {
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
-  Console.print_line(address)
+  print_line(address)
   let all = Route.around_all(routes(), fn(request, next) {
     with around.timeout(duration"300ms")
     with around.cors(request, origins: ["https://a.example"])
     next()?
   })
-  HttpServer.serve(address, all)?
+  http.serve(address, all)?
 }
 "#;
 

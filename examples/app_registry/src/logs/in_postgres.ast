@@ -66,7 +66,7 @@ fn for_logs(error: DatabaseError) -> LogsError {
 
 fn add(events: Array[Event]) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
-    for event in events { Database.execute(insert(event))? }
+    for event in events { database.execute(insert(event))? }
   }?
 }
 
@@ -91,19 +91,19 @@ fn read(logs: Array[Log]) -> Array[Event] does Database, Fail[DatabaseError] {
 
 fn names_of(apps: Array[AppId]) -> Array[Event] does Database, Fail[DatabaseError] {
   let rows: Array[NameRow] =
-    Database.query(sql"select * from names where app = any(${Query.array(apps)})")?
+    database.query(sql"select * from names where app = any(${Query.array(apps)})")?
   rows.map(fn({ app, name, at }) Event.AppChanged(app, Named { name, at }))
 }
 
 fn retirements_of(apps: Array[AppId]) -> Array[Event] does Database, Fail[DatabaseError] {
   let rows: Array[RetiredRow] =
-    Database.query(sql"select * from retired where app = any(${Query.array(apps)})")?
+    database.query(sql"select * from retired where app = any(${Query.array(apps)})")?
   rows.map(fn({ app }) Event.AppChanged(app, Retired))
 }
 
 fn switches_of(orgs: Array[OrgId]) -> Array[Event] does Database, Fail[DatabaseError] {
   let rows: Array[SwitchRow] =
-    Database.query(sql"select * from switches where org = any(${Query.array(orgs)})")?
+    database.query(sql"select * from switches where org = any(${Query.array(orgs)})")?
 
   rows.map(fn({ org, app, kind, id, at, position }) {
     Event.SwitchMoved(org, Switched { app, by: Source { kind, id }, at, to: position })

@@ -40,5 +40,5 @@ fn a() -> i32 { shapes.square(2).area() + shapes.square(3).scaled(2).perimeter()
 fn b() -> i32 { shapes.Shape.parse("abc").side + shapes.hide(1).shown() }
 fn c() -> i32 { shapes.Tick.parse("a").scaled(3).count }
 fn d() -> i32 { shapes.square(2).round() }
-fn e() -> Unit does shapes.Draw { shapes.Draw.drawn(shapes.square(1)); shapes.square(2).drawn() }
+fn e() -> Unit does shapes.Draw { shapes.drawn(shapes.square(1)); shapes.square(2).drawn() }
 fn f() -> Unit { shapes.on_paper(fn() e()) }

@@ -2,7 +2,7 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
-import std/net/http (Client, Http, HttpError, HttpServer, HttpStream, Request, Route)
+import std/net/http (Client, Http, HttpError, HttpStream, Request, Route)
 import std/net/http/around
 import std/net/http/events (Event)
 import std/net/http/upload
@@ -18,7 +18,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   Files.create_folder("photos")?
 
-  let serve = fn() HttpServer.serve("127.0.0.1:0", routes(), proxies: ["127.0.0.1", "10.0.0.0/8"])?
+  let serve = fn() http.serve("127.0.0.1:0", routes(), proxies: ["127.0.0.1", "10.0.0.0/8"])?
   with url = http.served(serve)?
   let address = url.replace("http://", "")
   form_can_come_in_small_parts_that_cut_everywhere(address)?
@@ -250,7 +250,7 @@ fn address_of_a_proxy_that_is_known_counts(
 }
 
 fn request_that_takes_too_long_is_ended(url: String) -> Unit does Http, Fail[HttpError] {
-  let error = Http.get("${url}/long").err()
+  let error = http.get("${url}/long").err()
   assert(error.and_then(fn(error) error.status()) == Some(503))
 }
 

@@ -45,6 +45,7 @@ impl What {
             | Ty::Associated(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => Self::new("value"),
         }
     }
@@ -301,6 +302,7 @@ impl Headline<'_, '_, '_> {
             | Ty::Associated(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => {
                 let what = What::named(self.writer, ty);
                 format!("{} {}", what.article, what.word)

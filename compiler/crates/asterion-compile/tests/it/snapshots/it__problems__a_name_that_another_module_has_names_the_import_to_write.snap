@@ -6,6 +6,7 @@ main.ast:1 error[MOD-08] there is no module `std/sky`
   help: `Route` is in `std/net/http`: write `import std/net/http (Route)`
 main.ast:2 error[MOD-08] there is no module `std/net/http/server`
   help: `serve` is in `std/net/grpc`: write `import std/net/grpc (serve)`
+  help: `serve` is in `std/net/http`: write `import std/net/http (serve)`
   help: `serve` is in `std/net/tcp`: write `import std/net/tcp (serve)`
 main.ast:3 error[MOD-08] `std/time` does not declare `Request`
   help: `Request` is in `std/net/http`: write `import std/net/http (Request)`

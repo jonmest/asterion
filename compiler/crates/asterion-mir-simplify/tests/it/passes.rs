@@ -6,6 +6,7 @@ use asterion_mir::{
     Program, Statement, Static, StaticId, Taken, Value,
 };
 use asterion_mir_verify::Stage;
+use asterion_span::Cores;
 
 fn l(id: u32) -> LocalId {
     LocalId(id)
@@ -78,13 +79,13 @@ fn simplified(functions: Vec<Function>) -> Program {
         names: None,
     };
     check(&program);
-    let program = asterion_mir_simplify::simplify(program);
+    let program = asterion_mir_simplify::simplify(program, Cores::ONE);
     check(&program);
     program
 }
 
 fn check(program: &Program) {
-    let mistakes = asterion_mir_verify::verify(program, Stage::Lowered);
+    let mistakes = asterion_mir_verify::verify(program, Stage::Lowered, Cores::ONE);
     let lines: Vec<String> = mistakes.iter().map(ToString::to_string).collect();
     assert!(lines.is_empty(), "{}\n{program}", lines.join("\n"));
 }

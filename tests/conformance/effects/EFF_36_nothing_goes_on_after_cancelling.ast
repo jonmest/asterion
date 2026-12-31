@@ -104,7 +104,7 @@ test "a task that let others go first is cancelled there" {
     let got: Result[Unit, String] = async.scope(fn(tasks) {
       tasks.spawn {
         let text = async.timeout(Duration.seconds(1)) { "a text".to_upper() }
-        Async.check()
+        async.check()
         Log.write("never ${text.debug()}")
       }
       tasks.spawn { Fail.raise("stop ${1}") }

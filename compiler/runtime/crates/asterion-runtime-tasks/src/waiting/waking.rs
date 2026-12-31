@@ -43,7 +43,7 @@ pub(crate) fn suspended_cell(found: &Cell) {
     }
 }
 
-/// `Async.check()`: the task lets the tasks that are ready run first.
+/// `async.check()`: the task lets the tasks that are ready run first.
 pub(crate) fn take_turns(world: &mut World, task: Id) {
     let Some(cell) = registry::task(task) else {
         return;

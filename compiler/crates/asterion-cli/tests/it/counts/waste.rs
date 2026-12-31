@@ -183,9 +183,9 @@ fn joined(left: Array[i64], right: Array[i64]) -> Array[i64] { left.push(9).conc
 }
 
 /// Functions without effects in their types that give something else each time.
-const STEPS: &str = "fn twice(step: fn(i32) -> i32) -> (i32, i32) { (step(1), step(1)) }
-fn often(step: fn(i32) -> i32, count: i32) -> i32 { let mut last: i32 = 0; for _ in 0..count { last = step(1) }; last }
-fn unused(step: fn(i32) -> i32) -> i32 { let _ = step(1); 7 }";
+const STEPS: &str = "fn twice[E](step: fn(i32) -> i32 does E) -> (i32, i32) does E { (step(1), step(1)) }
+fn often[E](step: fn(i32) -> i32 does E, count: i32) -> i32 does E { let mut last: i32 = 0; for _ in 0..count { last = step(1) }; last }
+fn unused[E](step: fn(i32) -> i32 does E) -> i32 does E { let _ = step(1); 7 }";
 
 // [MODE-20]
 #[test]

@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 use std::mem;
 
 use asterion_abi::Kind;
-use asterion_mir::ends;
-use asterion_mir::{Program, Static, StaticId};
+use asterion_mir::ends::{self, Panics};
+use asterion_mir::{Function, FunctionId, Program, Site, Static, StaticId};
+use asterion_span::{Cores, Finished};
 
-use crate::inline::Inliner;
+use crate::inline::{self, Bodies, Body, Inliner};
+use crate::order::{self, Group, Order};
 use crate::passes::{early, run};
-use crate::sites::Sites;
-use crate::{inline, order, reached};
+use crate::reached;
+use crate::sites::{Added, Sites};
 
 /// How often the code of others comes to a function: what a closure or a handler is can be known only after the
 /// functions that make it came.
@@ -18,42 +20,131 @@ const ROUNDS: usize = 4;
 
 /// Makes a program simpler. It does the same as before, also in the calls that a panic lists.
 #[must_use]
-pub fn simplify(mut program: Program) -> Program {
+pub fn simplify(mut program: Program, cores: Cores) -> Program {
     let Some(blank) = blank(&mut program.statics) else {
         return program;
     };
-    let panics = ends::panics(&program);
-    let mut sites = Sites::new(mem::take(&mut program.sites));
-    let mut bodies = BTreeMap::new();
+    let Order {
+        groups,
+        group_of,
+        needs,
+    } = Order::of(&program);
+    let sites = Sites::new(mem::take(&mut program.sites), groups.len());
+    let whole = Whole {
+        panics: ends::panics(&program),
+        statics: &program.statics,
+        blank,
+        sites: &sites,
+        group_of,
+    };
+    let functions = mem::take(&mut program.functions).into_iter();
+    let mut functions: Vec<Option<Function>> = functions.map(Some).collect();
+    let groups = groups.into_iter().enumerate();
+    let groups = groups.map(|(position, group)| Work {
+        position,
+        functions: taken_out(group, &mut functions),
+    });
     // What a function calls comes first, so that it is as simple as it gets when it comes to the call.
-    for id in order::callees_first(&program) {
-        let position = usize::try_from(id.0).ok();
-        let Some(function) = position.and_then(|position| program.functions.get_mut(position))
-        else {
-            continue;
-        };
-        let mut inliner = Inliner {
-            bodies: &bodies,
-            sites: &mut sites,
-            statics: &program.statics,
-            panics,
-        };
-        for _ in 0..ROUNDS {
-            let has_changed = inliner.inline(function);
-            run::until_nothing_changes(function, &program.statics, blank);
-            if !has_changed {
-                break;
+    let simpler = |work, done: Finished<'_, Done>| whole.simpler(work, &done);
+    let done = cores.map_after(groups.collect(), &needs, simpler);
+    let mut added = Vec::new();
+    for done in done {
+        added.push(done.sites);
+        for Numbered { id, function } in done.functions {
+            if let Some(place) = order::position(id).and_then(|id| functions.get_mut(id)) {
+                *place = Some(function);
             }
         }
-        early::read_first(function);
-        reached::only_used_locals(function);
-        if let Some(body) = inline::body_of(function, id) {
-            bodies.insert(id, body);
-        }
     }
-    program.sites = sites.all;
+    let (sites, numbers) = sites.join(added);
+    program.functions = functions.into_iter().flatten().collect();
+    cores.each(&mut program.functions, |function| {
+        numbers.put_into_function(function);
+    });
+    program.sites = sites;
     reached::only_reached(&mut program);
     program
+}
+
+/// A function that is taken out of the program while it gets simpler.
+struct Numbered {
+    id: FunctionId,
+    function: Function,
+}
+
+/// Takes the functions of a group out of a program.
+fn taken_out(group: Group, functions: &mut [Option<Function>]) -> Vec<Numbered> {
+    let taken = group.into_iter().filter_map(|id| {
+        let function = functions.get_mut(order::position(id)?)?.take()?;
+        Some(Numbered { id, function })
+    });
+    taken.collect()
+}
+
+/// A group that gets simpler.
+struct Work {
+    position: usize,
+    functions: Vec<Numbered>,
+}
+
+/// The functions of a group, after they got simpler.
+struct Done {
+    functions: Vec<Numbered>,
+    bodies: BTreeMap<FunctionId, Body>,
+    /// The places that came to those of the program.
+    sites: Vec<Site>,
+}
+
+/// What each function needs to know of the program.
+struct Whole<'program> {
+    panics: Panics,
+    statics: &'program [Static],
+    blank: StaticId,
+    sites: &'program Sites,
+    /// The position of the group of each function.
+    group_of: Vec<Option<usize>>,
+}
+
+impl Whole<'_> {
+    /// Makes the functions of a group simpler, one after the other. `done` has the groups that they call.
+    fn simpler(&self, work: Work, done: &Finished<'_, Done>) -> Done {
+        let Work {
+            position,
+            mut functions,
+        } = work;
+        let sites_of = |group| Some(&*done.get(group)?.sites);
+        let mut inliner = Inliner {
+            bodies: Bodies {
+                others: &|id| {
+                    let group = self.group_of.get(order::position(id)?).copied()??;
+                    done.get(group)?.bodies.get(&id)
+                },
+                own: BTreeMap::new(),
+            },
+            sites: Added::new(self.sites, position, &sites_of),
+            statics: self.statics,
+            panics: self.panics,
+        };
+        for Numbered { id, function } in &mut functions {
+            for _ in 0..ROUNDS {
+                let has_changed = inliner.inline(function);
+                run::until_nothing_changes(function, self.statics, self.blank);
+                if !has_changed {
+                    break;
+                }
+            }
+            early::read_first(function);
+            reached::only_used_locals(function);
+            if let Some(body) = inline::body_of(function, *id) {
+                inliner.bodies.own.insert(*id, body);
+            }
+        }
+        Done {
+            functions,
+            bodies: inliner.bodies.own,
+            sites: inliner.sites.finish(),
+        }
+    }
 }
 
 /// The object without fields that is a part of the program.

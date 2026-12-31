@@ -3,13 +3,18 @@
 
 use asterion_mir::{Statement, Value};
 use asterion_mir_verify::Stage;
+use asterion_span::Cores;
 
 use crate::mir;
 
 /// The messages of the check for `main` with these locals and this body, whose counts are in it already.
 fn found(locals: &str, body: Vec<Statement>) -> String {
     let program = mir::program(vec![mir::function("main", 1, locals, body)]);
-    mir::lines(&asterion_mir_verify::verify(&program, Stage::Counted))
+    mir::lines(&asterion_mir_verify::verify(
+        &program,
+        Stage::Counted,
+        Cores::ONE,
+    ))
 }
 
 // [ARC-19]

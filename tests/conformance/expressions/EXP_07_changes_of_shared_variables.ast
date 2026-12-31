@@ -7,7 +7,7 @@ effect Emit {
   fn item(n: i32) -> Unit
 }
 
-fn run(body: fn() -> Unit) -> Unit { body() }
+fn run[E](body: fn() -> Unit does E) -> Unit does E { body() }
 
 test "a change can read the variable that it changes" {
   let mut items = [1, 2]

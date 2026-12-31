@@ -9,13 +9,14 @@ use std::time::Duration;
 use crate::files::folder;
 
 /// Writes more than a pipe holds, waits until its standard input ends, and writes once more.
-const TALKATIVE: &str = r#"import std/observe/log (Field)
+const TALKATIVE: &str = r#"import std/system/console
+import std/observe/log (Field)
 
 fn main() {
   with log.to_standard_error
   for number in 0..5000 { log.info("line", fields: [Field.new("number", number)]) }
   print_line("goes on")
-  let _ = Console.read_all()
+  let _ = console.read_all()
   log.info("again")
 }
 "#;
@@ -51,7 +52,8 @@ fn main() {
 
 /// Writes an entry that is much longer than a pipe, and prints whether that held it for longer than the
 /// second that it may wait. Then it waits until its standard input ends, and writes once more.
-const LONG: &str = r#"import std/observe/log (Field)
+const LONG: &str = r#"import std/system/console
+import std/observe/log (Field)
 import std/time (Clock, duration)
 
 fn main() {
@@ -59,7 +61,7 @@ fn main() {
   let start = Clock.elapsed()
   log.info("much", fields: [Field.new("text", "x".repeat(400000))])
   print_line("${Clock.elapsed() - start < duration"4s"}")
-  let _ = Console.read_all()
+  let _ = console.read_all()
   log.info("again")
 }
 "#;

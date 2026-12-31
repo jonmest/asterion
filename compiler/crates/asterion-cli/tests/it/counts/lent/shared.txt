@@ -1,0 +1,42 @@
+[a,b,c]
+[a0,b1,c2]
+[a0,b1,c2,13,23,33]
+[a0,b1,c2,13,23,33,a0,b1,c2,13,23,33]
+[a02,b12,c22,132,232,332,a02,b12,c22,132,232,332]
+[a022,b122,c222,1322,2322,3322,a022,b122,c222,1322,2322,3322,after,after,after,after,after,after,after,after,after,after,after,after]
+[a022,b122,c222,1322,2322,3322,a022,b122,c222,1322,2322,3322,after,after,after,after,after,after,after,after,after,after,after,after]
+a022 9
+b122 9
+c222 9
+1322 9
+2322 9
+3322 9
+a022 9
+b122 9
+c222 9
+1322 9
+2322 9
+3322 9
+after 9
+after 9
+after 9
+after 9
+after 9
+after 9
+after 9
+after 9
+after 9
+after 9
+after 9
+after 9
+[a022,b122,c222,1322,2322,3322,a022,b122,c222] [a0220,b1222,c2224,13226,23228,332210,a02212,b12214,c22216]
+[a02200,b12221,c22242,132263,232284,3322105,a022126,b122147,c222168,deferred]
+a022001
+bag 0 [q0,r1]
+new 0 [q00,r11]
+new3 4 [q00,r11]
+text34
+1:one,2:one1,3:two2
+1:one?,2:one1,3:two2
+[10,21];[3]
+[k0][f0]

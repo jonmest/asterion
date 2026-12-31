@@ -1,0 +1,22 @@
+import std/async (Async)
+import std/time (Duration)
+
+fn double(number: i32) -> i32 = number * 2
+
+/// Takes a while, as a request would.
+fn fetch(number: i32) -> i32 does Async {
+  Async.sleep(Duration.millis(200))
+  number * 2
+}
+
+fn main() {
+  // A function that only calculates.
+  print_line([1, 2, 3].map(double).debug())
+
+  // One that can fail.
+  print_line(["1", "2"].map(i32.parse).debug())
+  print_line(["1", "two"].map(i32.parse).debug())
+
+  // One that waits.
+  print_line([1, 2, 3].map(fetch).debug())
+}

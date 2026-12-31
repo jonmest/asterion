@@ -2,7 +2,7 @@
 //! here. The argument is the path of the file.
 
 import std/async
-import std/database (Database, DatabaseError, Migration, sql)
+import std/database (DatabaseError, Migration, sql)
 import std/database/sqlite
 import std/system/env (Env)
 
@@ -34,12 +34,12 @@ fn migrations() -> Array[Migration] {
 fn main() {
   let path = Env.arguments()[0]
   let results = async.map([1, 2, 3], parallel: 3, change: fn(_) {
-    let done: Result[Unit, DatabaseError] = sqlite.database(path) { Database.migrate(migrations())? }
+    let done: Result[Unit, DatabaseError] = sqlite.database(path) { database.migrate(migrations())? }
     done
   })
   print_line(results.debug())
   with sqlite.database(path)?
-  let names: Array[String] = Database.query(sql"select name from asterion_migrations order by position")?
-  let count: i64 = Database.query_one(sql"select count(*) from made")?
+  let names: Array[String] = database.query(sql"select name from asterion_migrations order by position")?
+  let count: i64 = database.query_one(sql"select count(*) from made")?
   print_line("${names.debug()}, and ${count} row")
 }

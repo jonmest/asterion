@@ -1,28 +1,10 @@
 //! Comparisons between values that hold on a path through a function.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use asterion_mir::Comparison;
 
 use super::key::{Truth, ValueKey};
-
-/// The array lengths whose key is the same on both paths.
-pub(crate) fn shared_lengths(
-    left: &Rc<BTreeMap<ValueKey, ValueKey>>,
-    right: &Rc<BTreeMap<ValueKey, ValueKey>>,
-) -> Rc<BTreeMap<ValueKey, ValueKey>> {
-    if Rc::ptr_eq(left, right) {
-        return Rc::clone(left);
-    }
-    let mut shared = BTreeMap::new();
-    for (array, key) in left.iter() {
-        if right.get(array) == Some(key) {
-            shared.insert(*array, *key);
-        }
-    }
-    Rc::new(shared)
-}
 
 /// A comparison that holds between two value keys, for one number type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -33,10 +15,11 @@ struct Relation {
     right: ValueKey,
 }
 
-/// The ordered comparisons that hold on a path.
-#[derive(Debug, Clone, Default)]
+/// The comparisons that hold on a path between one value and values that were made before it. There are few: a value
+/// that is compared with many others, as that of a `match`, was made before them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Relations {
-    known: Rc<BTreeSet<Relation>>,
+    known: Option<Rc<Vec<Relation>>>,
 }
 
 impl Relations {
@@ -48,40 +31,29 @@ impl Relations {
         left: ValueKey,
         right: ValueKey,
     ) {
-        Rc::make_mut(&mut self.known).insert(Relation {
+        let relation = Relation {
             number,
             operator,
             left,
             right,
-        });
+        };
+        if !self.all().contains(&relation) {
+            Rc::make_mut(self.known.get_or_insert_default()).push(relation);
+        }
+    }
+
+    fn all(&self) -> &[Relation] {
+        self.known.as_ref().map_or(&[], |known| known.as_slice())
     }
 
     /// The relations that hold on both of two paths.
-    pub(crate) fn merge(&self, other: &Relations) -> Relations {
-        if Rc::ptr_eq(&self.known, &other.known) {
-            return self.clone();
-        }
-        let known = self.known.intersection(&other.known).copied().collect();
+    pub(crate) fn known_to_both(&self, other: &Relations) -> Relations {
+        let own = self.all().iter().copied();
+        let both: Vec<Relation> = own
+            .filter(|relation| other.all().contains(relation))
+            .collect();
         Relations {
-            known: Rc::new(known),
-        }
-    }
-
-    /// Forgets every relation about a value that does not stay. If there are none but those of `start`, all
-    /// of their values do.
-    pub(crate) fn keep(&mut self, start: &Relations, stays: impl Fn(ValueKey) -> bool) {
-        if !Rc::ptr_eq(&self.known, &start.known) {
-            let known = Rc::make_mut(&mut self.known);
-            known.retain(|relation| stays(relation.left) && stays(relation.right));
-        }
-    }
-
-    /// Forgets every relation that mentions any of `keys`.
-    pub(crate) fn forget(&mut self, keys: &BTreeSet<ValueKey>) {
-        let is_about =
-            |relation: &Relation| keys.contains(&relation.left) || keys.contains(&relation.right);
-        if self.known.iter().any(is_about) {
-            Rc::make_mut(&mut self.known).retain(|relation| !is_about(relation));
+            known: (!both.is_empty()).then(|| Rc::new(both)),
         }
     }
 
@@ -108,7 +80,7 @@ impl Relations {
             left,
             right,
         };
-        self.known
+        self.all()
             .iter()
             .any(|relation| relation_makes(*relation, wanted))
     }

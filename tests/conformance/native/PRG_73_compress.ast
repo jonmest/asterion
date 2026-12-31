@@ -157,7 +157,10 @@ effect Collect {
   fn collect(part: Array[u8]) -> Unit
 }
 
-fn collected[T, E](add: fn(Array[u8]) -> Unit, body: fn() -> T does (Collect, E)) -> T does E {
+fn collected[T, E](
+  add: fn(Array[u8]) -> Unit does E,
+  body: fn() -> T does (Collect, E),
+) -> T does E {
   handle body() {
     Collect.collect(part) => resume(add(part))
   }

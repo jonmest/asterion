@@ -334,6 +334,10 @@ impl Checker<'_, '_> {
             self.report_nothing_to_pass_on(need.performed.name, need.performed.node);
             return;
         }
+        if let Ty::Shared(variable) = *self.unifier.get(effect) {
+            self.report_sharing(effect, variable, need);
+            return;
+        }
         let source = self.source(&need.performed, effect);
         let can = self.can(effect, source.name);
         // `Fail.raise` has no name in a message, and a `?` after a value is no call.

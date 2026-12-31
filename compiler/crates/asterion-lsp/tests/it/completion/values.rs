@@ -179,16 +179,7 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
             "read_line",
             "read_bytes",
             "read_secret",
-            "terminal",
-            "print",
-            "print_line",
-            "print_error",
-            "read_all",
-            "input",
-            "output",
-            "styled",
-            "ask",
-            "ask_secret"
+            "terminal"
         ]
     );
     assert_eq!(item(memory::answer(&answers, 2), "write")["kind"], 2);
@@ -199,21 +190,24 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
 
 // [PKG-24], [EXP-40]
 #[test]
-fn a_dot_after_an_effect_also_offers_the_functions_that_have_it() {
-    let main = main_with("  Files.");
+fn a_dot_after_an_effect_offers_its_operations_and_one_after_the_module_the_rest() {
+    let main = main_with("  Files.\n  files.");
     let import = "import std/system/files (Files)\nimport geometry (";
     let main = main.replacen("import geometry (", import, 1);
     let messages = [
         memory::initialize(&[]),
         memory::open("src/main.ast", &main),
         memory::at(1, "textDocument/completion", "src/main.ast", LINE + 1, 8),
+        memory::at(2, "textDocument/completion", "src/main.ast", LINE + 2, 8),
     ];
     let (answers, _) = memory::session(&mut package(&main), &messages);
-    let names = labels(memory::answer(&answers, 1));
-    assert!(names.contains(&"list".to_owned()), "{names:?}");
-    assert!(names.contains(&"read_text".to_owned()), "{names:?}");
-    // A record of `std/system/files`, and a function without the effect, are only behind `files.`.
-    assert!(!names.contains(&"Entry".to_owned()), "{names:?}");
+    let of_effect = labels(memory::answer(&answers, 1));
+    let of_module = labels(memory::answer(&answers, 2));
+    for (name, is_operation) in [("remove", true), ("list", false), ("read_text", false)] {
+        let name = name.to_owned();
+        assert_eq!(of_effect.contains(&name), is_operation, "{of_effect:?}");
+        assert_eq!(of_module.contains(&name), !is_operation, "{of_module:?}");
+    }
 }
 
 // [PKG-24]

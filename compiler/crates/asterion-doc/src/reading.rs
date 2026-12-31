@@ -9,7 +9,7 @@ use crate::members;
 use crate::modules::{self, Item, Kind, Module, ModuleText, PassedOn, Role};
 use crate::names::Names;
 use crate::traits::Traits;
-use crate::written::{self, Calls};
+use crate::written;
 
 /// The module that every other one knows.
 pub(crate) const PRELUDE: &str = "prelude";
@@ -52,11 +52,10 @@ pub fn read(modules: &[ModuleText<'_>]) -> Vec<Module> {
         .map(|module| parts(module, &traits))
         .collect();
     let parts: Vec<_> = all.iter().flat_map(|index| parts_of(index, &all)).collect();
-    let calls = Calls::of(modules);
     let mut found = Vec::new();
     for read in &all {
         let mut items = items(read, &all, &traits);
-        written::note(&read.path, &mut items, &calls);
+        written::note(&read.path, &mut items);
         let inner = items.iter().filter(|item| item.is_for_handlers());
         let inner: Vec<_> = inner.map(|item| item.name.clone()).collect();
         for item in &mut items {

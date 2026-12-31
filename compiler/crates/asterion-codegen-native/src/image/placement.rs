@@ -147,6 +147,9 @@ fn fused(code: &[u8], at: usize) -> usize {
 /// from a block that Cranelift moved to the end of the function, as the one that panics, is not,
 /// and a block that goes to itself is how Cranelift lists a block that does not return.
 pub(super) fn innermost_loop(edges: &[(usize, usize)]) -> Option<Vec<usize>> {
+    let is_back = |(from, to): &&(usize, usize)| to < from;
+    // Most functions have no loop, and finding the cycles takes much longer than this.
+    edges.iter().find(is_back)?;
     let mut next = Neighbors::new();
     let mut before = Neighbors::new();
     for (from, to) in edges {
@@ -156,7 +159,7 @@ pub(super) fn innermost_loop(edges: &[(usize, usize)]) -> Option<Vec<usize>> {
     let cycles = cycles(&next, &before);
     let (from, to) = edges
         .iter()
-        .filter(|(from, to)| to < from)
+        .filter(is_back)
         .filter(|(from, to)| cycles.get(from) == cycles.get(to))
         .min_by_key(|(from, to)| (from - to, *to))?;
     // The blocks of the loop reach the jump back without going through its header again.

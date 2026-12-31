@@ -47,7 +47,7 @@ pub(pkg) fn check(
   }
 
   let checked = fn(name: Option[String]) {
-    let keys = OAuth.keys(provider, name)?
+    let keys = asking.keys(provider, name)?
     jwt.check(token, keys, audience, kind:, leeway:).map_err(OAuthError.BadToken)?
   }
 
@@ -58,7 +58,7 @@ pub(pkg) fn check(
   }
 
   let tenant = text_of(claims.more, "tid").unwrap_or("{tenantid}")
-  let issuer = OAuth.addresses(provider)?.issuer.replace("{tenantid}", tenant)
+  let issuer = asking.addresses(provider)?.issuer.replace("{tenantid}", tenant)
   if claims.issuer != Some(issuer) { Fail.raise(BadToken(WrongIssuer)) }
   claims
 }

@@ -9,17 +9,7 @@ use crate::files::conformance::same;
 const PROGRAM: &str = r#"import std/async (Async)
 import std/observe/log
 import std/system/files (Files)
-import std/net/http (
-  Client,
-  Cookie,
-  Http,
-  HttpServer,
-  HttpStream,
-  Refusal,
-  Request,
-  Response,
-  Route,
-)
+import std/net/http (Client, Cookie, Http, HttpStream, Refusal, Request, Response, Route)
 import std/net/http/around
 import std/net/http/static
 import std/net/http/upload
@@ -62,7 +52,7 @@ fn described(response: Response, names: Array[String]) -> String {
 }
 
 fn shown(request: Request, names: Array[String]) -> String does Http {
-  match Http.send(request) {
+  match http.send(request) {
     Ok(response) => described(response, names)
     Err({ problem: Status(response), .. }) => described(response, names)
     Err(error) => error.problem.debug()
@@ -71,7 +61,7 @@ fn shown(request: Request, names: Array[String]) -> String does Http {
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", routes())?)?
   let asking = fn(range: String) {
     let request = Request.new(Get, "${base}/files/text.txt").with_header("range", range)
     print_line(shown(request, ["content-range", "accept-ranges"]))
@@ -144,7 +134,7 @@ import std/core/stream (Stream)
 import std/net/tcp
 import std/observe/log
 import std/system/files (Files)
-import std/net/http (Header, Http, HttpServer, HttpStream, Method, Request, Route)
+import std/net/http (Header, HttpStream, Method, Request, Route)
 import std/net/http/around
 import std/net/http/events
 import std/net/http/static
@@ -171,7 +161,7 @@ fn routes() -> Array[Route[(Async, Files, HttpStream)]] {
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", routes())?)?
   let sent = fn(method: Method, path: String) {
     let connection = tcp.open(base.strip_prefix("http://").unwrap_or(""))?
     defer connection.close()
@@ -188,7 +178,7 @@ fn main() {
     found
   }
   let ask = fn(method: Method, path: String) {
-    match Http.send(Request.new(method, "${base}${path}")) {
+    match http.send(Request.new(method, "${base}${path}")) {
       Ok(got) => {
         let text = String.from_bytes(got.body).unwrap_or("?")
         let is_right = text == "x".repeat(5000)
@@ -237,7 +227,7 @@ fn answers_go_over_a_network_in_a_smaller_form() {
 
 /// A service whose answers are those of another one, some with another body, and what comes over one connection.
 const PASSED_ON: &str = r#"import std/async (Async)
-import std/net/http (Http, HttpError, HttpServer, HttpStream, Response, Route)
+import std/net/http (Http, HttpError, HttpStream, Response, Route)
 import std/net/http/around
 import std/net/tcp
 import std/observe/log
@@ -250,7 +240,7 @@ fn first() -> Array[Route[(Async, HttpStream)]] {
 }
 
 fn second(first: String) -> Array[Route[(Http, HttpStream)]] {
-  let text = fn() -> Response does Http, Fail[HttpError] { Http.get("${first}/text")? }
+  let text = fn() -> Response does Http, Fail[HttpError] { http.get("${first}/text")? }
   [
     Route.get("/same", fn(_) text()?),
     Route.get("/shorter", fn(_) { { ..text()?, body: "cake".to_bytes() } }),
@@ -264,8 +254,8 @@ fn second(first: String) -> Array[Route[(Http, HttpStream)]] {
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with first = http.served(fn() HttpServer.serve("127.0.0.1:0", first())?)?
-  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", second(first))?)?
+  with first = http.served(fn() http.serve("127.0.0.1:0", first())?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", second(first))?)?
   let connection = tcp.open(url.strip_prefix("http://").unwrap_or(""))?
   defer connection.close()
   for path in ["same", "shorter", "wrong", "chunks", "known", "early", "last"] {

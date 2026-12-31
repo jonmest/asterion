@@ -1,24 +1,12 @@
 // Sends requests by chance to a real server on this machine and to its routes without a network, and writes what
 // came back from both.
 
-import std/async (Async)
+import std/async
 import std/encoding/json
-import std/net/http (
-  Client,
-  Header,
-  Http,
-  HttpError,
-  HttpServer,
-  HttpStream,
-  Method,
-  Refusal,
-  Request,
-  Response,
-  Route,
-)
+import std/net/http (Client, Header, Http, HttpError, Method, Refusal, Request, Response, Route)
 import std/observe/log
 import std/system/env (Env)
-import std/system/files (Files)
+import std/system/files
 
 type Said = { name: String, value: String } deriving (Codec)
 
@@ -135,10 +123,10 @@ fn ask(client: Client, cases: Array[Case]) -> Array[String] does Http {
 fn main() {
   with log.to_standard_error
   let cases: Array[Case] =
-    json.decode(Files.read_text(Env.arguments().first().ok_or("name the cases")?)?)?
+    json.decode(files.read_text(Env.arguments().first().ok_or("name the cases")?)?)?
 
   let real = {
-    with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes(cases))?)?
+    with url = http.served(fn() http.serve("127.0.0.1:0", routes(cases))?)?
     ask(Client.new(url, follows_redirects: false), cases)
   }
 
@@ -147,5 +135,5 @@ fn main() {
     ask(Client.new("http://127.0.0.1:80", follows_redirects: false), cases)
   }
 
-  Files.write_text("found.json", json.encode([real, without]))?
+  files.write_text("found.json", json.encode([real, without]))?
 }

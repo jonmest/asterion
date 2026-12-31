@@ -60,7 +60,7 @@ fn plain_name(name: String) -> String {
   }
 }
 
-/// Whether a file with this name is one that `Files.write` still writes.
+/// Whether a file with this name is one that `files.write` still writes.
 pub(pkg) fn is_unfinished(name: String) -> Bool {
   name.starts_with(".asterion-")
 }

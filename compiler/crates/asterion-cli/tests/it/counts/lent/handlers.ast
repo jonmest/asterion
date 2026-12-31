@@ -1,0 +1,36 @@
+effect Log { fn write(text: String) -> Unit }
+effect Ask { fn next(n: i64) -> i64 }
+effect Note { fn add(n: i64) -> i64 }
+
+fn noting(n: i64) -> i64 does Note, Log {
+  Log.write("notes ${n}")
+  let first = Note.add(n)
+  Log.write("noted ${first}")
+  first + Note.add(n + 1)
+}
+
+fn asked(body: fn() -> i64 does (Ask, Log)) -> i64 does Log {
+  handle body() {
+    Ask.next(n) => {
+      let result = handle noting(n) {
+        Note.add(k) => {
+          let rest = resume(k * 2)
+          Log.write("rest ${rest}")
+          rest + 1
+        }
+      }
+      resume(result)
+    }
+  }
+}
+
+fn main() {
+  let mut lines: Array[String] = []
+  let result = handle asked(fn() Ask.next(4)) {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+  print_line("${result}: ${lines.join(", ")}")
+}

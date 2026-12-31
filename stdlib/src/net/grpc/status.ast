@@ -155,7 +155,7 @@ pub fn new(code: Code, message: String) -> Status {
 /// import std/net/grpc (Status)
 ///
 /// fn count() -> i64 does Database, Fail[Status] {
-///   Database.query_one(sql"select count(*) from parcels").map_err(Status.from_failure)?
+///   database.query_one(sql"select count(*) from parcels").map_err(Status.from_failure)?
 /// }
 /// ```
 /// also: wrap, convert, internal

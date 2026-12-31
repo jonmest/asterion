@@ -1,4 +1,4 @@
-// `Async.sleep_about` waits for all of the time where a test handles `Async`.
+// `async.sleep_about` waits for all of the time where a test handles `Async`.
 
 import std/async (Async)
 import std/time (Clock, Duration)
@@ -6,7 +6,7 @@ import std/time (Clock, Duration)
 test "a simulation waits for all of it" {
   let took = async.simulated {
     for millis in [0, 1, 7, 1000, 86400000] {
-      Async.sleep_about(Duration.millis(millis))
+      async.sleep_about(Duration.millis(millis))
     }
     Clock.elapsed().to_millis()
   }
@@ -15,7 +15,7 @@ test "a simulation waits for all of it" {
 
 test "also a length below a millisecond" {
   let took = async.simulated {
-    Async.sleep_about(Duration.micros(601))
+    async.sleep_about(Duration.micros(601))
     Clock.elapsed()
   }
   assert(took == Duration.micros(601))
@@ -23,7 +23,7 @@ test "also a length below a millisecond" {
 
 test "and so does a handler of the program" {
   let mut waits: Array[Duration] = []
-  handle Async.sleep_about(Duration.seconds(3)) {
+  handle async.sleep_about(Duration.seconds(3)) {
     Async.sleep(duration) => {
       waits = waits.push(duration)
       resume(())
@@ -35,7 +35,7 @@ test "and so does a handler of the program" {
 test "a length that hardly fits a number" {
   let longest = Duration.micros(9223372036854775807)
   let mut waits: Array[Duration] = []
-  handle Async.sleep_about(longest) {
+  handle async.sleep_about(longest) {
     Async.sleep(duration) => {
       waits = waits.push(duration)
       resume(())

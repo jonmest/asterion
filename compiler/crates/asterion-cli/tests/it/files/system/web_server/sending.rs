@@ -81,7 +81,7 @@ fn main() {
     }
     out.write_text("second part")?
   })?
-  Console.print_line("${response.status} ${response.read_text()?}")
+  print_line("${response.status} ${response.read_text()?}")
 }
 "#;
 

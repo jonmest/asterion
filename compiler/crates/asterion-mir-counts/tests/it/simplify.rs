@@ -4,12 +4,13 @@
 use asterion_abi::RuntimeFunction;
 use asterion_mir::{Block, Statement, Value};
 use asterion_mir_verify::Stage;
+use asterion_span::Cores;
 
 use crate::mir;
 
 fn simplified(program: asterion_mir::Program, id: usize) -> String {
-    let program = asterion_mir_counts::add_counts(program);
-    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted);
+    let program = asterion_mir_counts::add_counts(program, Cores::ONE);
+    let mistakes = asterion_mir_verify::verify(&program, Stage::Counted, Cores::ONE);
     assert!(mistakes.is_empty(), "{}\n{program}", mir::lines(&mistakes));
     program
         .functions

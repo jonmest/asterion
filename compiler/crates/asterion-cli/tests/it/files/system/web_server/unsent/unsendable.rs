@@ -10,7 +10,7 @@ use crate::files::system::deadline::DEADLINE;
 use crate::program;
 
 const SOURCE: &str = r#"import std/async (Async)
-import std/net/http (HttpServer, HttpStream, Route)
+import std/net/http (HttpStream, Route)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration)
@@ -49,7 +49,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, routes())?
+  http.serve(address, routes())?
 }
 "#;
 
@@ -126,7 +126,7 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
 }
 
 const AWAY: &str = r#"import std/async (Async, CanRetry)
-import std/net/http (HttpServer, HttpStream, Request, Response, Route)
+import std/net/http (HttpStream, Request, Response, Route)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration, duration)
@@ -162,7 +162,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, routes())?
+  http.serve(address, routes())?
 }
 "#;
 

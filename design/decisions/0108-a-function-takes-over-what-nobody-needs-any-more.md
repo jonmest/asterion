@@ -15,11 +15,23 @@ The counts came from six passes. The first one gave each value more references t
 - **Parameters.** A function takes over what it hands on or changes, and borrows what it only looks at. The pass finds this for all functions together, also through several of them. A call says which arguments it gives away, and the check of MIR (`[ARC-19]`) compares both sides.
 - **Changes in place.** The functions of the runtime library that change an array, a map, or a text take over their first argument. They look at the count: with one reference they change the object, with more they make a new one. There is no second set of functions that always copies.
 - **Reading borrows.** A part of an object needs no count while the object is there. A cell, which other code can change, is the exception as soon as such code can run. The lowering marks cells (`Holds::Cell`), and no pass guesses them.
+- **Nothing from a cell is lent to code that runs.** In `a = sorted(a, fn(n) { a = a.push(0); n })`, the closure gives `a` another array while `sorted` still reads the old one. At first, this pass asked only what is needed *after* a call, so `sorted` got the array without a reference, and read memory that was free. So what a call gets counts as needed while it runs. The value that was read from the cell itself gets the reference; its elements and fields are kept by it. The code that runs can be a closure, a clause, deferred code, or another task, and can have the cell in another local.
 - **A function that is used as a value borrows all of its parameters**, because its callers do not know which one it is. Most of them are known after decision 0109, and then this rule is not needed.
 
 ## What we looked at
 - **A second copy of each function that owns its arguments.** It helps function values too, but each function would be there twice.
 - **Marks that people write**, as `move` in other languages. The compiler can find this itself, so nobody should have to learn it.
+
+## How we know that it is right
+The check of MIR (`[ARC-19]`) had the same gap as the pass, so it said nothing. It now has these rules, and a program that breaks one is not built:
+- Code that runs gets nothing that is borrowed from a cell.
+- After code ran, or a cell got a new value, nothing that was borrowed from *any* cell is used, because two locals can have the same one.
+- A cell goes only to locals that are marked as cells, also through a closure, a call, or a copy.
+- A local without counts that stands for an object, such as the handlers of a function, needs the object that it was read from, and goes into no other object.
+
+The last rule found a second fault of the simplifier (decision 0109). If a clause has a `handle` that goes on after `resume`, its fiber gets the handlers of the clause. When the clause came to its call, these handlers stayed in a local without counts, and the function let go of the clause that had them. Now the object itself stands there. Only the value of a stop is passed on without a count, and only two functions of the runtime library take one.
+
+A test makes the pass leave out one reference after the other, and the check has to refuse the program each time. With the pass as it was at first, 47 of 761 programs of the repository break the first rule. Random programs of a kind of their own (`--kind shared`) change a variable while others read its value, and the native ones write over the memory that they free.
 
 ## What this changes for a program
 - A value goes away right after its last use, and not at the end of its block. The memory is free earlier. A time that a program takes around a call can now include letting go of its arguments.

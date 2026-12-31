@@ -22,14 +22,19 @@ pub(crate) fn place(function: &mut Function) -> bool {
 /// Moves each `Declare` into the one block that uses the local. Gives back whether there was one.
 fn sink(Block(statements): &mut Block) -> bool {
     let places = places_of(statements);
-    let mut has_changed = false;
+    let mut sunk: BTreeMap<Place, Vec<Statement>> = BTreeMap::new();
+    for (local, place) in &places {
+        if *place != Place::Here {
+            let there = sunk.entry(*place).or_default();
+            there.push(Statement::Declare(*local));
+        }
+    }
+    let mut has_changed = !sunk.is_empty();
     for (at, statement) in statements.iter_mut().enumerate() {
         for (block, Block(inner)) in change::inner_blocks(statement).into_iter().enumerate() {
-            let here = Place::Inside { at, block };
-            let sunk = places.iter().filter(|(_, place)| **place == here);
-            let sunk: Vec<Statement> = sunk.map(|(local, _)| Statement::Declare(*local)).collect();
-            has_changed |= !sunk.is_empty();
-            inner.splice(0..0, sunk);
+            if let Some(declared) = sunk.remove(&Place::Inside { at, block }) {
+                inner.splice(0..0, declared);
+            }
         }
     }
     if has_changed {
@@ -102,7 +107,7 @@ impl Places {
 }
 
 /// Where a block uses a local.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Place {
     /// In more than one place, or directly in the block.
     Here,

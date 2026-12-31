@@ -149,8 +149,8 @@ std/remote.route_in_parts -> std/net/remote.route
 std/remote.answer_within !> std/net/remote/calling.answer   # `most_bytes:` at the end; a server has `Notes.route(serving, most_bytes: ..)`
 std/remote.answer_from !> std/net/remote/calling.answer   # `origins:` at the end; a server has `Notes.route(serving, origins: ..)`
 std/remote.answer_within_from !> std/net/remote/calling.answer   # `origins:` and `most_bytes:` at the end; a server has `Notes.route(serving, ..)`
-std/remote.answer_in_parts !> std/net/remote.route   # a route of `HttpServer.serve`; `origins:` and `most_bytes:`
-std/remote.answer_in_parts_from !> std/net/remote.route   # a route of `HttpServer.serve`; `origins:` and `most_bytes:`
+std/remote.answer_in_parts !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
+std/remote.answer_in_parts_from !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
 std/remote.api_service -> std/net/remote.answered
 std/clock.Clock.elapsed_nanos !> std/time.Clock.elapsed   # gives a Duration
 std/env.Env.zone -> std/time.Clock.zone
@@ -242,8 +242,8 @@ std/csv.records !> std/encoding/csv.decode   # takes the text and not rows
 std/csv.parse_records !> std/encoding/csv.decode   # options are parameters
 std/csv.write_row !> std/encoding/csv.encode   # `encode([row], header: false)`
 std/csv.write !> std/encoding/csv.encode   # `header: false` for rows that have one already
-std/csv/table.read !> std/encoding/csv.parse_stream   # `for row in csv.parse_stream(Files.parts(path))? { }`
-std/csv/table.read_records !> std/encoding/csv.decode_stream   # `for row in csv.decode_stream(Files.parts(path))? { }`
+std/csv/table.read !> std/encoding/csv.parse_stream   # `for row in csv.parse_stream(files.parts(path))? { }`
+std/csv/table.read_records !> std/encoding/csv.decode_stream   # `for row in csv.decode_stream(files.parts(path))? { }`
 std/json.{parse decode_bytes} -> std/encoding/json.*
 std/json.Json -> std/encoding.Value
 std/json.{DecodeError Encode Decode Shape expected at} -> std/encoding.*
@@ -772,7 +772,7 @@ std/trace.request -> std/net/http/observed.traced
 std/trace.passed_on -> std/net/http/observed.calls_traced
 std/trace.sent_to -> std/net/http/observed.traces_sent
 std/crypto/encoding.is_same -> std/crypto.is_same
-std/database.Database.{run begin commit finish} !> std/database/driver.answered   # a handler by hand
+std/database.{run begin commit finish} !> std/database/driver.answered   # a handler by hand
 std/postgres.Postgres.* -> -   # only the library handles it
 std/sqlite.Sqlite.* -> -   # only the library handles it
 std/database.Isolation.AsSet -> std/database.Isolation.Standard
@@ -794,7 +794,7 @@ std/database.Part.* -> -   # opaque
 std/database/types.Cell.value !> std/database.ColumnCell.value   # `cell.value()`
 std/database/types.Cell.kind !> std/database.ColumnCell.kind   # `cell.kind()`
 std/database.{Query sql embed Row Constraint DatabaseError Isolation Database transaction FromRow Migration} -> std/database.*
-std/database.{query execute migrate} -> std/database.Database.*
+std/database.{query execute migrate} -> std/database.*
 std/database.{text join values} -> std/database.Query.*
 std/database.column -> std/database.Row.column
 std/database.Part -> std/database.SqlPart
@@ -805,12 +805,12 @@ std/database.Column !> std/database/driver.rows   # a name is a text
 std/database.rows !> std/database/driver.rows   # the names of the columns are texts
 std/database.number -> -   # inside
 std/database.transaction_at !> std/database.transaction   # `isolation:`, `read_only: true`
-std/database.one -> std/database.Database.query_one
-std/database.maybe -> std/database.Database.query_optional
-std/database.column_of -> std/database.Database.query
-std/database.value -> std/database.Database.query_one
-std/database.maybe_value -> std/database.Database.query_optional
-std/database.affected_rows -> std/database.Database.execute_count
+std/database.one -> std/database.query_one
+std/database.maybe -> std/database.query_optional
+std/database.column_of -> std/database.query
+std/database.value -> std/database.query_one
+std/database.maybe_value -> std/database.query_optional
+std/database.affected_rows -> std/database.execute_count
 std/database/types.Value -> std/database/driver.ColumnValue
 std/database/types.Cell -> std/database.ColumnCell
 std/database/types.FromColumn -> std/database.*
@@ -888,8 +888,8 @@ std/oauth/sign_in.SignedIn -> std/web/oauth/sign_in.Returned
 std/oauth/sign_in.{start finish} -> -   # inside; `routes` does it
 std/console.{Console print print_line} -> std/core.*
 std/console.Console.{print print_line} -> std/core/output.*
-std/console.Console.read_all -> std/core/output.read_all
-std/console.Console.is_terminal !> std/core/output.Console.terminal   # `Console.terminal(Output).is_some()`, and `Console.styled(text, Red)` for colors
+std/console.Console.read_all -> std/system/console.read_all
+std/console.Console.is_terminal !> std/core/output.Console.terminal   # `Console.terminal(Output).is_some()`, and `console.styled(text, Red)` for colors
 std/console.StandardError.print -> std/core/output.Console.write_error
 std/console.StandardError.print_line -> std/core/output.print_error
 std/console.StandardError.is_terminal !> std/core/output.Console.terminal   # `Console.terminal(Errors).is_some()`
@@ -915,7 +915,7 @@ std/files.write_text -> std/system/files/file.write_text
 std/files.save_text -> std/system/files.write_text
 std/files.save_bytes -> std/system/files.write_bytes
 std/files.save -> std/system/files.write
-std/files.opened !> std/system/files.open   # the file closes by itself: `let file = Files.open(path, Read)?`
+std/files.opened !> std/system/files.open   # the file closes by itself: `let file = files.open(path, Read)?`
 std/files.failing !> std/system/files.in_memory   # `files.in_memory(contents, failing: [(path, problem)])`
 std/files.{file number} -> -   # only the library handles `Files`
 std/files.{Walk Watch} -> -   # only the library handles `Files`
@@ -955,7 +955,7 @@ std/process.Command -> std/system/processes.Command
 std/process.Command.{program arguments folder} -> std/system/processes/command.*
 std/process.Command.{variables input output errors most within} !> std/system/processes/command.new   # the parameters of `Command.new`; `most` is `most_bytes`
 std/process.command -> std/system/processes/command.new
-std/process.succeed !> std/system/processes.run   # gives nothing; `Processes.output` gives the text
+std/process.succeed !> std/system/processes.run   # gives nothing; `processes.output` gives the text
 std/process.Processes.run -> std/system/processes.finish
 std/process.Processes.start -> std/system/processes/running.Processes.start
 std/process.Processes.stop -> std/system/processes/running.Processes.stop
@@ -997,18 +997,18 @@ std/objects.Upload -> std/cloud/storage.PartUpload
 std/objects.Part -> std/cloud/storage.UploadedPart
 std/objects.Link -> std/cloud/storage.UploadLink
 std/objects.about !> std/cloud/storage.new   # `About.new(..)`
-std/objects.page !> std/cloud/storage.page   # `Storage.page(prefix, by_folder: ..)?`
+std/objects.page !> std/cloud/storage.page   # `storage.page(prefix, by_folder: ..)?`
 std/objects.Object -> std/cloud/storage.StoredObject
 std/objects.Search !> std/cloud/storage.page   # parameters
 std/objects.{Purpose checked checked_about checked_purpose} -> -   # inside
 std/objects.ObjectError -> std/cloud/storage.StorageError
 std/objects.Objects -> std/cloud/storage.Storage
 std/objects.save_as -> std/cloud/storage.attachment
-std/objects.put_parts !> std/cloud/storage.write   # `with out = Storage.write(key, about)?`
-std/objects.get_parts !> std/cloud/storage.get_stream   # `for part in Storage.get_stream(key)? { }`
+std/objects.put_parts !> std/cloud/storage.write   # `with out = storage.write(key, about)?`
+std/objects.get_parts !> std/cloud/storage.get_stream   # `for part in storage.get_stream(key)? { }`
 std/objects.delete -> std/cloud/storage.remove
 std/objects.search !> std/cloud/storage.list   # a Stream
-std/objects.each !> std/cloud/storage.list   # `for item in Storage.list(prefix)? { }`
+std/objects.each !> std/cloud/storage.list   # `for item in storage.list(prefix)? { }`
 std/objects/folder.keep -> std/cloud/storage.in_folder
 std/objects/links.Links -> std/cloud/storage.FolderLinks
 std/objects/links.at !> std/cloud/storage.new   # `FolderLinks.new(address, key)`, with a `Key`

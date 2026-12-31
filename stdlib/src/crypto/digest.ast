@@ -58,7 +58,7 @@ pub(pkg) fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8] {
 }
 
 /// The digest of bytes that come in parts, such as those of a large file, of which only one part is
-/// in memory: `crypto.digest_stream(Sha256, Files.parts(path))?`.
+/// in memory: `crypto.digest_stream(Sha256, files.parts(path))?`.
 pub(pkg) fn digest_stream[E](hash: Hash, bytes: Stream[Array[u8], E]) -> Array[u8] does E {
   let mut unfinished = start(hash)
   for part in bytes { unfinished = add(unfinished, part) }

@@ -1,5 +1,5 @@
 /// What every module can use without importing it. It also has the effect `Console` and the
-/// functions `print` and `print_line` of `std/core/output`.
+/// functions `print` and `print_line` of `std/system/console`.
 
 import std/core/output (Console, print, print_line)
 import std/debug

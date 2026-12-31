@@ -174,11 +174,11 @@ fn many_requests_over_http2_share_few_connections_and_do_not_wait_for_one_that_l
 }
 
 /// Asks for each path, and says how it ended.
-const ASKS: &str = r#"import std/net/http (Http)
+const ASKS: &str = r#"import std/net/http
 
 fn main() {
   for path in ["many", "chunk"] {
-    match Http.get("http://127.0.0.1:PORT/${path}") {
+    match http.get("http://127.0.0.1:PORT/${path}") {
       Ok(answer) => print_line("${answer.header("x-899").debug()} ${answer.read_text()?}")
       Err(error) => print_line(error.problem.debug())
     }
@@ -221,12 +221,12 @@ fn an_answer_may_have_many_headers_and_one_that_breaks_the_rules_is_no_lost_conn
 
 /// Two requests that must not be sent twice, with a second and a half between them.
 const POSTS: &str = r#"import std/async (Async)
-import std/net/http (Http)
+import std/net/http
 import std/time (Duration)
 
 fn main() {
   for path in ["short", "short", "long", "long"] {
-    print_line(Http.post("http://127.0.0.1:PORT/${path}", 1)?.read_text()?)
+    print_line(http.post("http://127.0.0.1:PORT/${path}", 1)?.read_text()?)
     Async.sleep(Duration.millis(1500))
   }
 }
@@ -264,12 +264,12 @@ fn a_connection_that_the_server_closes_soon_is_left_before() {
 }
 
 /// Two requests of which the server does the second one and goes away.
-const PUTS: &str = r#"import std/net/http (Http, Request)
+const PUTS: &str = r#"import std/net/http (Request)
 
 fn main() {
   for path in ["one", "two"] {
     let request = Request.new(Put, "http://127.0.0.1:PORT/${path}").with_json(1)
-    match Http.send(request) {
+    match http.send(request) {
       Ok(answer) => print_line(answer.read_text()?)
       Err({ problem: ConnectionLost(_), .. }) => print_line("lost")
       Err(error) => print_line(error.problem.debug())

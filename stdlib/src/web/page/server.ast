@@ -66,7 +66,7 @@ pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
   }
 
   let first = fn(request: Request) -> Response does Files, HttpStream, Fail[HttpError], E {
-    match Files.read_text("${folder}/index.html") {
+    match files.read_text("${folder}/index.html") {
       Ok(file) => first_page(app, request, file, given)?
       Err(_) => http.text("there is no index.html: build the page first", status: 404)
     }

@@ -53,7 +53,7 @@ fn brought(headers: Array[Header]) -> Option[Array[Header]] {
 /// import std/net/http (Http)
 ///
 /// fn title(id: i32) -> String does Http {
-///   Http.get("https://shop.example.com/books/${id}")
+///   http.get("https://shop.example.com/books/${id}")
 ///     .and_then(fn(answer) answer.read_text())
 ///     .unwrap_or("nothing")
 /// }

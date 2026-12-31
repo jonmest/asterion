@@ -1,6 +1,6 @@
 fn greet(name: String) -> Unit does Console {
-  Console.print_line("hello")
-  Console.print_line(name)
+  print_line("hello")
+  print_line(name)
 }
 
 fn count_lines(code: fn() -> Unit does Console) -> i32 {

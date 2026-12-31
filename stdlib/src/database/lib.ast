@@ -8,29 +8,40 @@
 /// type Note = { id: i64, text: String } deriving (Eq, Debug, FromRow)
 ///
 /// fn keep(text: String) -> Note does Database, Fail[DatabaseError] {
-///   Database.query_one(sql"insert into notes (text) values (${text}) returning id, text")?
+///   database.query_one(sql"insert into notes (text) values (${text}) returning id, text")?
 /// }
 ///
 /// test "a note gets a number" {
 ///   with sqlite.in_memory
 ///   let sql = "create table notes (id integer primary key, text text not null) strict"
-///   Database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
+///   database.migrate([Migration { name: "1-notes", sql, runs: InTransaction }])?
 ///   assert(keep("'; drop table notes; --")? == Note { id: 1, text: "'; drop table notes; --" })
-///   assert(Database.query_one(sql"select count(*) from notes") == Ok(1))
+///   assert(database.query_one(sql"select count(*) from notes") == Ok(1))
 /// }
 /// ```
 ///
 /// | To | Write |
 /// |---|---|
-/// | Read rows, one row, or perhaps one | `Database.query`, `Database.query_one`, `Database.query_optional` |
-/// | Read more rows than fit into memory | `Database.query_stream` |
-/// | Change something, and hear how much | `Database.execute`, `Database.execute_count` |
-/// | Add many rows | `Database.insert_all`, or `Query.rows` with `on conflict` |
+/// | Read rows, one row, or perhaps one | `database.query`, `database.query_one`, `database.query_optional` |
+/// | Read more rows than fit into memory | `database.query_stream` |
+/// | Change something, and hear how much | `database.execute`, `database.execute_count` |
+/// | Add many rows | `database.insert_all`, or `Query.rows` with `on conflict` |
 /// | Put a query together | `Query.join`, `Query.list`, `Query.identifier` |
 /// | Keep several changes or none | `database.transaction` |
 /// | See what is slow, and why | `observed.logged` of `std/database/observed` |
 
-pub import std/database/ask (Database, Isolation)
+pub import std/database/ask (
+  Database,
+  Isolation,
+  query,
+  query_one,
+  query_optional,
+  query_stream,
+  execute,
+  execute_count,
+  insert_all,
+  migrate,
+)
 
 pub import std/database/cell (ColumnCell)
 

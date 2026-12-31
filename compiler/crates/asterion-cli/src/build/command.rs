@@ -9,7 +9,7 @@ use asterion_compile::PackageTarget;
 use crate::build::dist;
 use crate::build::foreign::{self, Wanted};
 use crate::build::page;
-use crate::build::record::{Build, File};
+use crate::build::record::{Build, File, Library, Made};
 use crate::changes;
 use crate::disk::{self, Use};
 use crate::program::{self, Compiled, Place, Session};
@@ -100,10 +100,11 @@ fn write(
     let Some(locked) = dist::locked(path, err)? else {
         return Ok(ExitCode::FAILURE);
     };
+    let library = Library::new().with(&[asterion_js::runtime().as_bytes()]);
     let build = Build {
         compiled,
         target: PackageTarget::Browser.name(),
-        added: &[asterion_js::runtime().as_bytes()],
+        library: &library,
         locked: &locked,
         foreign,
         read: &[],
@@ -119,7 +120,7 @@ fn write(
 
 /// The files that the build makes besides the foreign code, for the package in `folder` with the
 /// name `name`.
-fn made(folder: &Path, name: Option<&str>, code: String) -> Vec<File> {
+fn made(folder: &Path, name: Option<&str>, code: String) -> Vec<Made> {
     let mut made = vec![File {
         name: "main.js".to_owned(),
         content: code.into_bytes(),
@@ -131,7 +132,7 @@ fn made(folder: &Path, name: Option<&str>, code: String) -> Vec<File> {
             content: page::index(name).into_bytes(),
         });
     }
-    made
+    made.into_iter().map(Made::new).collect()
 }
 
 /// The folder in `dist` for the foreign code of the package at `index`.

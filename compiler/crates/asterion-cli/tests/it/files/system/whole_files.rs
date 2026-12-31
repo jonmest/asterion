@@ -18,20 +18,20 @@ fn shown(result: Result[Unit, FileError]) -> String {
 
 fn save() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("data/folder")?
-  Files.write_text("data/a.txt", "old text that is longer")?
-  Files.write_text("data/a.txt", "new")?
-  Console.print_line(files.read_text("data/a.txt")?)
+  files.write_text("data/a.txt", "old text that is longer")?
+  files.write_text("data/a.txt", "new")?
+  print_line(files.read_text("data/a.txt")?)
   files.write_bytes("data/b", [0, 255])?
-  Console.print_line(files.read_bytes("data/b")?.debug())
-  Console.print_line(shown(Files.write_text("none/a.txt", "x")))
-  Console.print_line(shown(Files.write_text("data/folder", "x")))
+  print_line(files.read_bytes("data/b")?.debug())
+  print_line(shown(files.write_text("none/a.txt", "x")))
+  print_line(shown(files.write_text("data/folder", "x")))
   let lost = files.write("data/a.txt", fn(file) {
     file.write_text("lost")?
     let _ = Files.info("missing")?
   })
-  Console.print_line(shown(lost))
-  Console.print_line(files.read_text("data/a.txt")?)
-  Console.print_line("${Files.list("data")?.debug()} ${Files.list("data/folder")?.debug()}")
+  print_line(shown(lost))
+  print_line(files.read_text("data/a.txt")?)
+  print_line("${files.list("data")?.debug()} ${files.list("data/folder")?.debug()}")
 }
 "#;
 

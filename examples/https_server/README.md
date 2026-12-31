@@ -1,6 +1,6 @@
 # https_server
 
-A web server that speaks TLS, with `HttpServer.serve` and its keys as `tls`.
+A web server that speaks TLS, with `http.serve` and its keys as `tls`.
 
 Make a certificate and key for local use with `openssl`:
 

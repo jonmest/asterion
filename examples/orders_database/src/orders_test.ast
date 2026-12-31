@@ -10,14 +10,14 @@ import orders (Line, NewOrder, OrderError, find, place)
 fn with_stock[T](body: fn() -> T does Database) -> T {
   sqlite.in_memory {
     let made = attempt {
-      Database.execute(sql"""
+      database.execute(sql"""
         create table stock (
           item text primary key,
           available integer not null constraint enough_stock check (available >= 0)
         ) strict
         """)?
 
-      Database.execute(sql"""
+      database.execute(sql"""
         create table orders (
           id integer primary key,
           customer text not null,
@@ -25,7 +25,7 @@ fn with_stock[T](body: fn() -> T does Database) -> T {
         ) strict
         """)?
 
-      Database.execute(sql"""
+      database.execute(sql"""
         create table order_lines (
           order_id integer not null references orders (id),
           item text not null references stock (item),
@@ -33,7 +33,7 @@ fn with_stock[T](body: fn() -> T does Database) -> T {
         ) strict
         """)?
 
-      Database.execute(sql"insert into stock (item, available) values ('tea', 10), ('cups', 2)")?
+      database.execute(sql"insert into stock (item, available) values ('tea', 10), ('cups', 2)")?
     }
 
     let _ = made.expect("the tables")
@@ -44,7 +44,7 @@ fn with_stock[T](body: fn() -> T does Database) -> T {
 /// How much of `item` is left.
 fn left(item: String) -> i32 does Database {
   let found: Result[i32, DatabaseError] =
-    Database.query_one(sql"select available from stock where item = ${item}")
+    database.query_one(sql"select available from stock where item = ${item}")
   found.expect("the item")
 }
 

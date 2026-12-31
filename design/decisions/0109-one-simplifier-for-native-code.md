@@ -34,4 +34,16 @@ Both sweeps of `review/speed`, with 142 and 40 operations, on one core, the best
 
 The largest gains are where nothing is left to do: `Option`, `?`, and changes of records take 2 to 10 % of the time. The losses that came back in each run are loops over a map and `contains` of a set, which take about a fifth longer. We do not know why: what is left of their loops in MIR is less than before.
 
-A `match` with 1,800 arms takes 1.4 s to build in place of 0.6 s. The time still grows with the number of arms and not with its square. For this, the walks of the check of MIR forget a local after the last statement that names it.
+### Long functions
+The simplifier puts the arms of a long `match` into one block, one after the other. For two walks over the code, that was the worst case: the check of MIR, and the one that finds which checks of numbers are not needed. At each arm, they looked at all locals of the block again. So this record said at first that the time grows with the number of arms, which was not so. Now a local begins at the first statement that names it and ends at the last one, and what two values are compared with goes away with them. No walk looks at a local in between.
+
+Processor time to build a `match` on a number, with a debug build of `asterion`:
+
+| Arms | With the simplifier at first | Now |
+|---|---|---|
+| 450 | 0.37 s | 0.38 s |
+| 900 | 0.68 s | 0.59 s |
+| 1,800 | 1.79 s | 1.14 s |
+| 3,600 | 5.95 s | 2.33 s |
+
+Thousands of values that are all needed at the same time still take a time that grows faster than their number. That is the choice of registers in Cranelift.

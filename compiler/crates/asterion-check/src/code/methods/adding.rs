@@ -22,7 +22,9 @@ impl Checker<'_, '_> {
         let text = self.text(name);
         let declared = match *self.unifier.get(ty) {
             // Nothing is known of a type that the compiler still has to find.
-            Ty::Variable(_) | Ty::Error(_) | Ty::Row(_) | Ty::Effect(..) => return report,
+            Ty::Variable(_) | Ty::Error(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Shared(_) => {
+                return report;
+            }
             Ty::Param(_) | Ty::Associated(_) => {
                 return report.note(self.how_to_add_to_any(ty, &text));
             }

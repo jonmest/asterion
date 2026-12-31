@@ -232,7 +232,7 @@ fn named(make: Other) -> Maker { make }
 type Tx = { id: i32 }
 trait Keeper { fn keep(self) -> Self }
 impl Keeper for fn() -> i32 { fn keep(kept self) -> fn() -> i32 { self } }
-fn transaction[T](body: fn(local Tx) -> T) -> T { body(Tx { id: 1 }) }
+fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does E { body(Tx { id: 1 }) }
 fn outer(tx: local Tx) -> i32 { let mut current = tx; transaction(fn(inner) { current = inner; 0 }) }
 fn broken(tx: local Tx) -> Tx { let _ = unknown_name; tx }
 => main:3 error[MODE-41] `kept self`: `kept` is written only before the type of a function

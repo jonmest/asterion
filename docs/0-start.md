@@ -39,7 +39,7 @@ Hello, world!
 
 import std/core/decimal (Decimal)
 import std/system/env (Env)
-import std/system/files (Files)
+import std/system/files
 
 type Purchase = { what: String, price: Decimal } deriving (Eq, Debug)
 
@@ -58,7 +58,7 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 
 fn main() {
   let file = Env.arguments().first().ok_or("name a file, as in `asterion run spending week.txt`")?
-  let purchases = Files.read_text(file)?.lines().map(purchase)?
+  let purchases = files.read_text(file)?.lines().map(purchase)?
   print_line("${purchases.len()} purchases, ${total(purchases).to_fixed(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
     print_line("${what}: ${total(group).to_fixed(2)}")
@@ -99,11 +99,11 @@ error: `bread 3.20` has no comma
 
 What is new, from the top:
 
-- `import std/system/files (Files)` makes `Files.read_text` known. If you forget a line, the message says which one to add.
+- `import std/system/files` makes `files.read_text` known. If you forget a line, the message says which one to add.
 - A function says what it takes and what it gives. `purchase` gives a `Purchase` and can **fail** with a text: `does Fail[String]`. Nothing fails without saying so.
 - `let` gives a value a name, and `let mut` makes a variable that can change. The last line of a function is its result.
 - `let Some((what, text)) = ... else { ... }` takes a value apart. `split_once` gives `None` if there is no comma, and then the code after `else` runs. There is no `null`.
-- `Decimal.parse` can fail, so it gives a `Result`: the number, or what is wrong. `.ok_or(text)` puts a text of our own in place of what is wrong, and `?` takes the number out, or ends `purchase` with the failure. `Files.read_text(file)?` does the same. `map(purchase)` can fail because `purchase` can, so it has a `?` too.
+- `Decimal.parse` can fail, so it gives a `Result`: the number, or what is wrong. `.ok_or(text)` puts a text of our own in place of what is wrong, and `?` takes the number out, or ends `purchase` with the failure. `files.read_text(file)?` does the same. `map(purchase)` can fail because `purchase` can, so it has a `?` too.
 - `main` says nothing about what it does, because nobody calls it. A failure that nobody caught ends the program with its text and exit code 1.
 - A `test` stands beside the code that it checks:
 
@@ -372,7 +372,7 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 ```ml
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/net/http (HttpServer)
+import std/net/http
 import std/net/http/static
 import std/net/remote
 import std/observe/log
@@ -397,7 +397,7 @@ fn main() {
   with log.to_standard_error
   let folder = Env.variable("GUESTS_FILES")?
   with guests_in_memory
-  HttpServer.serve(Env.variable("GUESTS_ADDRESS")?, [
+  http.serve(Env.variable("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
     static.files("/", folder),
   ])?

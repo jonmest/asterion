@@ -1,7 +1,7 @@
 /// HTTP: services that answer requests, and requests to other services.
 ///
 /// ```ml
-/// import std/net/http (HttpServer, Refusal, Request, Response, Route)
+/// import std/net/http (Refusal, Request, Response, Route)
 /// import std/observe/log
 ///
 /// type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
@@ -16,7 +16,7 @@
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   HttpServer.serve("127.0.0.1:8080", routes())?
+///   http.serve("127.0.0.1:8080", routes())?
 /// }
 ///
 /// test "a note is found" {
@@ -29,10 +29,10 @@
 /// `Http` asks one address, and a `Client` asks a service again and again:
 ///
 /// ```ml
-/// import std/net/http (Client, Http)
+/// import std/net/http (Client)
 ///
 /// fn main() {
-///   print_line(Http.get("https://example.com")?.read_text()?)
+///   print_line(http.get("https://example.com")?.read_text()?)
 ///   let shop = Client.new("https://shop.example.com/api").with_header("accept", "application/json")
 ///   print_line(shop.get("/books")?.read_text()?)
 /// }
@@ -67,10 +67,17 @@ pub import std/net/http/route (Route)
 
 pub import std/net/http/health (health)
 
-pub import std/net/http/serving (ClientCertificates, HttpServer, HttpSettings, answer, served)
+pub import std/net/http/serving (
+  ClientCertificates,
+  HttpServer,
+  HttpSettings,
+  answer,
+  serve,
+  served,
+)
 
 /// Clients
-pub import std/net/http/sending (Http, HttpCall, Tls)
+pub import std/net/http/sending (Http, HttpCall, Tls, get, post, send)
 
 pub import std/net/http/client (Client, Download)
 

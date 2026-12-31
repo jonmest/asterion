@@ -12,22 +12,22 @@ fn closed_folders() -> Unit does Console, Files, Fail[FileError] {
   let folder = files.temporary_folder(
     fn(folder) attempt {
       Files.create_folder("${folder}/a/b")?
-      Files.write_text("${folder}/a/b/c", "")?
+      files.write_text("${folder}/a/b/c", "")?
       Files.set_permissions("${folder}/a/b", 0o500)?
       Files.set_permissions("${folder}/a", 0o500)?
       folder
     },
   )??
-  print_line("left behind: ${Files.exists(folder)?}")
+  print_line("left behind: ${files.exists(folder)?}")
 }
 
 /// The dates of a file belong to its user, also if nobody may read or write it.
 fn closed_file() -> Unit does Console, Files, Fail[FileError] {
-  Files.write_text("closed", "")?
+  files.write_text("closed", "")?
   Files.set_permissions("closed", 0)?
-  Files.set_dates("closed", changed: Time.parse("2020-01-02T03:04:05.678901Z").ok())?
+  files.set_dates("closed", changed: Time.parse("2020-01-02T03:04:05.678901Z").ok())?
   let first = Files.info("closed")?
-  Files.set_dates("closed", read: Time.parse("1969-12-31T23:59:59.5Z").ok())?
+  files.set_dates("closed", read: Time.parse("1969-12-31T23:59:59.5Z").ok())?
   let second = Files.info("closed")?
   print_line("${first.changed} ${second.changed == first.changed} ${second.read}")
 }
@@ -35,17 +35,17 @@ fn closed_file() -> Unit does Console, Files, Fail[FileError] {
 /// Another folder takes the place of the one with the file.
 fn watched_file() -> Unit does Console, Files, Async, Fail[FileError] {
   Files.create_folder("d")?
-  Files.write_text("d/f", "1")?
+  files.write_text("d/f", "1")?
 
-  let changes = Files.watch("d/f")
+  let changes = files.watch("d/f")
   Files.create_folder("new")?
-  Files.write_text("new/f", "2")?
+  files.write_text("new/f", "2")?
   Files.move("d", "old")?
   Files.move("new", "d")?
 
   let first = async.timeout(duration"20s") { changes.next()? }?
   print_line(first.debug())
-  Files.write_text("d/f", "3")?
+  files.write_text("d/f", "3")?
 
   let second = async.timeout(duration"20s") { changes.next()? }?
   print_line(second.debug())
@@ -64,7 +64,7 @@ fn zero_characters() -> Unit does Console, Processes {
     Command.new("printf", [], variables: [("A", "a\u{0}b")]),
     Command.new("printf", [], folder: Some("a\u{0}b")),
   ] {
-    if let Err(error) = Processes.run(command) {
+    if let Err(error) = processes.run(command) {
       print_line(error.problem.debug())
     }
   }

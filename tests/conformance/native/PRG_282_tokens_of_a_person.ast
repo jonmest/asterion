@@ -109,7 +109,7 @@ test "a service gets a token for its own name, and one without `https` gets none
   world(instead: Some(api)) {
     let more = [("resource", "https://parcels.test")]
     let parcels = TokenService.new(app(), "https://parcels.test", scopes: ["read"], more:)
-    let sent = access.sent_to(parcels) { Http.get("https://parcels.test/a").expect("an answer") }
+    let sent = access.sent_to(parcels) { http.get("https://parcels.test/a").expect("an answer") }
     let request = Request.new(Get, "/a")
       .with_header("authorization", sent.read_text().unwrap_or(""))
 
@@ -120,7 +120,7 @@ test "a service gets a token for its own name, and one without `https` gets none
     assert(by_name("https://parcels.test") == Some(Some("shop")) && by_name("shop") == None)
 
     let plain = TokenService.new(app(), "http://parcels.test")
-    let refused = access.sent_to(plain) { Http.get("http://parcels.test/a") }
+    let refused = access.sent_to(plain) { http.get("http://parcels.test/a") }
     let words = refused.map_err(fn(error) "${error}").err().unwrap_or("")
     assert(words.contains("`http://parcels.test` has to start with `https://`"))
   }?

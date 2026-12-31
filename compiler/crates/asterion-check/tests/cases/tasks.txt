@@ -46,7 +46,9 @@ fn generic[E](work: fn() -> Unit does (Counter, E)) -> i32 does E {
 ----
 import std/async (Async)
 effect Counter { fn inc() -> Unit }
-fn apply(f: fn(fn() -> i32 does (Async, Counter)) -> i32 does Async) -> i32 does Async {
+fn apply[E](
+  f: fn(fn() -> i32 does (Async, Counter)) -> i32 does (Async, E),
+) -> i32 does Async, E {
   f(fn() 1)
 }
 fn through_a_parameter() -> i32 does Async {

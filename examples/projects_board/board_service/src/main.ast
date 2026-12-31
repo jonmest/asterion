@@ -15,7 +15,7 @@
 import std/async (Async, Publisher)
 import std/crypto (Key)
 import std/encoding/json
-import std/net/http (Http, HttpServer, HttpStream, Request, Response, Route, Tls)
+import std/net/http (Http, HttpStream, Request, Response, Route, Tls)
 import std/net/http/observed
 import std/net/http/static
 import std/net/remote (Versioned)
@@ -51,7 +51,7 @@ fn answer(request: Request) -> Response does App, Fail[String] {
 /// Writes everything to the file at `path`. It has the hashes of the passwords, so nobody else may
 /// read it.
 fn save(path: String, stored: Stored) -> Unit does Files, Fail[String] {
-  let saved = Files.write_text(path, json.encode(stored), private: true)
+  let saved = files.write_text(path, json.encode(stored), private: true)
   saved.map_err(fn(error) "${error}")?
 }
 
@@ -86,7 +86,7 @@ fn main() {
   let scheme = if tls == None { "http" } else { "https" }
   let is_open = Env.variable("BOARD_URL").unwrap_or("").starts_with("https://")
   let settings = SessionSettings.new(key, https_only: is_open || scheme == "https")
-  Console.print_line("the board is at ${scheme}://${address}")
+  print_line("the board is at ${scheme}://${address}")
 
   // The page is the folder that `asterion build` made, or the one of the page while `asterion dev` runs.
   let calls = "${api().path}/*call"
@@ -103,7 +103,7 @@ fn main() {
     next()?
   })
 
-  HttpServer.serve(address, board, tls:)?
+  http.serve(address, board, tls:)?
 }
 
 test "only one of the two files for TLS is a mistake" {

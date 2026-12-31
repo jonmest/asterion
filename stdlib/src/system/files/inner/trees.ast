@@ -131,14 +131,14 @@ type Copying = {
 
 /// Copies a folder with everything in it. Folders that are there already get what is missing. `so_far` gets the disk
 /// after each step, because what was copied before a failure stays.
-pub(pkg) fn copy(
+pub(pkg) fn copy[E](
   disk: Disk,
   from: String,
   to: String,
   links: LinkRule,
   leave_out: Array[String],
-  so_far: fn(Disk) -> Unit,
-) -> Disk does Fail[FileError] {
+  so_far: fn(Disk) -> Unit does E,
+) -> Disk does Fail[FileError], E {
   let tried = "copy `${from}` to"
 
   // This fails first if there is no such folder.
@@ -166,13 +166,13 @@ fn nearest(disk: local Disk, path: String) -> String {
   }
 }
 
-fn copy_folder(
+fn copy_folder[E](
   disk: Disk,
   from: String,
   to: String,
   how: Copying,
-  so_far: fn(Disk) -> Unit,
-) -> Disk does Fail[FileError] {
+  so_far: fn(Disk) -> Unit does E,
+) -> Disk does Fail[FileError], E {
   let tried = "copy `${how.from}` to"
   let real = disk.real_path(from)?
 
@@ -198,13 +198,13 @@ fn copy_folder(
   if is_new { with_facts_of(copied, from, to)? } else { copied }
 }
 
-fn copy_entry(
+fn copy_entry[E](
   disk: Disk,
   entry: FileEntry,
   to: String,
   how: Copying,
-  so_far: fn(Disk) -> Unit,
-) -> Disk does Fail[FileError] {
+  so_far: fn(Disk) -> Unit does E,
+) -> Disk does Fail[FileError], E {
   let kind = if entry.kind == Link && how.links == Followed {
     let found = disk.info(entry.path, Through)
     found.map_err(fn(error) { ..error, tried: "copy" })?.kind

@@ -15,14 +15,14 @@ fn main() {
     let _ = second.wait()
 
     match account.balance(inbox) {
-      Some(balance) => Console.print_line("Balance: ${balance}")
-      None => Console.print_line("The account has ended.")
+      Some(balance) => print_line("Balance: ${balance}")
+      None => print_line("The account has ended.")
     }
 
     match account.withdraw(inbox, 150) {
-      Some(Ok(balance)) => Console.print_line("Paid 150, left: ${balance}")
-      Some(Err(TooLittleMoney)) => Console.print_line("Refused: too little money for 150")
-      None => Console.print_line("The account has ended.")
+      Some(Ok(balance)) => print_line("Paid 150, left: ${balance}")
+      Some(Err(TooLittleMoney)) => print_line("Refused: too little money for 150")
+      None => print_line("The account has ended.")
     }
 
     inbox.close()

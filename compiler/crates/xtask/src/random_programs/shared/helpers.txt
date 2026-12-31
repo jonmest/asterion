@@ -1,0 +1,71 @@
+
+fn small_KIND[E](v: TYPE, f: fn(i64) -> i64 does E) -> TYPE does E { let n = f(1); grow_KIND(v, "${n}") }
+
+fn before_KIND[E](v: TYPE, f: fn(i64) -> i64 does E) -> TYPE does E {
+  let seen = read_KIND(v)
+  let n = f(2)
+  grow_KIND(v, "${seen.byte_len()}n${n}")
+}
+
+fn held_KIND[E](v: TYPE, f: fn(i64) -> i64 does E) -> TYPE does E {
+  let mut out = v
+  for i in 0..3 {
+    let n = f(i)
+    out = grow_KIND(out, "${n}h${read_KIND(v).byte_len()}")
+  }
+  out
+}
+
+fn slowly_KIND[E](v: TYPE, f: fn(i64) -> i64 does E, left: i64) -> TYPE does E {
+  if left <= 0 { return v }
+  let n = f(left)
+  let inner = slowly_KIND(v, f, left - 1)
+  grow_KIND(inner, "${n}s${read_KIND(v).byte_len()}")
+}
+
+fn taken_KIND[E](v: TYPE, f: fn(i64) -> i64 does E) -> TYPE does E {
+  let mine = grow_KIND(v, "t")
+  let n = f(4)
+  grow_KIND(mine, "${n}")
+}
+
+fn passed_KIND[E](v: TYPE, f: fn(i64) -> i64 does E) -> TYPE does E { held_KIND(before_KIND(v, f), f) }
+
+fn pair_KIND[E](v: TYPE, f: fn(i64) -> i64 does E) -> (TYPE, i64) does E { (v, f(5)) }
+
+fn emitting_KIND(v: TYPE) -> TYPE does Emit {
+  let mut out = v
+  for i in 0..2 { out = grow_KIND(out, "${Emit.item(i)}e${read_KIND(v).byte_len()}") }
+  out
+}
+
+fn failing_KIND[E](v: TYPE, f: fn(i64) -> i64 does E) -> TYPE does Fail[String], E {
+  let n = f(1)
+  if n % 3 == 0 { Fail.raise(read_KIND(v)) }
+  grow_KIND(v, "${f(2)}f${n}")
+}
+
+fn either_KIND[E](first: TYPE, second: TYPE, f: fn(i64) -> i64 does E) -> TYPE does E {
+  if f(6) % 2 == 0 { grow_KIND(first, read_KIND(second)) } else { grow_KIND(second, read_KIND(first)) }
+}
+
+fn again_KIND[E](v: TYPE, f: fn(i64) -> i64 does E, left: i64) -> TYPE does E {
+  let n = f(left)
+  if left <= 0 { return grow_KIND(v, "${n}") }
+  let rest = again_KIND(grow_KIND(v, "a"), f, left - 1)
+  grow_KIND(rest, "${n}w${read_KIND(v).byte_len()}")
+}
+
+fn reading_KIND[E](v: TYPE, f: fn(i64) -> i64 does E, left: i64) -> String does E {
+  if left <= 0 { return read_KIND(v) }
+  let n = f(left)
+  let rest = reading_KIND(v, f, left - 1)
+  "${n}${rest.byte_len()}${read_KIND(v)}"
+}
+
+fn asking_KIND(v: TYPE, left: i64) -> TYPE does Emit {
+  if left <= 0 { return v }
+  let n = Emit.item(left)
+  let rest = asking_KIND(v, left - 1)
+  grow_KIND(rest, "${n}q${read_KIND(v).byte_len()}")
+}

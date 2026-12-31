@@ -12,7 +12,7 @@ use super::postgres::server::Server;
 use crate::files::conformance::same;
 
 /// Waits for a statement without a scope around it.
-const STATEMENT: &str = r#"import std/database (Database, sql)
+const STATEMENT: &str = r#"import std/database (sql)
 import std/database/postgres
 import std/observe/log
 import std/system/env (Env)
@@ -20,21 +20,21 @@ import std/system/env (Env)
 fn main() {
   with log.to_standard_error(least: Warning)
   with postgres.database(Env.variable("DATABASE_URL")?)?
-  Database.execute(sql"select sleep")?
+  database.execute(sql"select sleep")?
 }
 "#;
 
 /// Writes to a file again and again.
 const WRITES: &str = r#"import std/async
-import std/database (Database, sql)
+import std/database (sql)
 import std/database/sqlite
 
 fn main() {
   with sqlite.database("work/data.db")?
-  Database.execute(sql"create table notes (text text) strict")?
+  database.execute(sql"create table notes (text text) strict")?
   async.scope(fn(scope) {
     scope.spawn {
-      while true { Database.execute(sql"insert into notes values ('one')")? }
+      while true { database.execute(sql"insert into notes values ('one')")? }
     }
   })?
 }

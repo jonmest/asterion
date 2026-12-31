@@ -1,6 +1,7 @@
 //! Does the programs of `tasks.rs`, each a line of numbers, with `std/async`.
 
 import std/async (Async, Channel, Lock, Task)
+import std/system/console
 import std/time (Clock, Duration)
 
 type Step = { id: usize, what: What }
@@ -195,7 +196,7 @@ fn do_one(step: Step, world: World, group: Array[Task[Unit]]) -> Unit does Doing
       Saw.say(id, "w")
     }
 
-    Check => Async.check()
+    Check => async.check()
 
     Stop(task) => {
       Saw.say(id, "a")
@@ -299,7 +300,7 @@ fn at_once(line: String) -> String does Async, Clock {
 }
 
 fn main() {
-  let lines = Console.read_all().lines()
+  let lines = console.read_all().lines()
   let programs = lines.skip(1)
   let results = if lines[0] == "simulated" {
     programs.map(simulated)

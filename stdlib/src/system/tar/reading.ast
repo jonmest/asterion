@@ -29,11 +29,11 @@ type Said = Map[String, Array[u8]]
 /// them is in memory at a time.
 ///
 /// ```ml
-/// import std/system/files (Files)
+/// import std/system/files
 /// import std/system/tar
 ///
 /// fn main() {
-///   for (entry, _) in tar.read(Files.parts("backup.tar"))? {
+///   for (entry, _) in tar.read(files.parts("backup.tar"))? {
 ///     print_line("${entry.name}: ${entry.size} bytes")
 ///   }
 /// }
@@ -87,11 +87,11 @@ fn next_entry[E](
       }
 
       Entry(kind) => {
-        let found = fn(key: String) {
+        let entry = entry_of(head, kind, fn(key) {
           let value = long.get(key).or(said.get(key)).or(for_all.get(key))
           value.filter(fn(value) !value.is_empty())
-        }
-        return Some((entry_of(head, kind, found)?, for_all))
+        })?
+        return Some((entry, for_all))
       }
 
       Unknown => Fail.raise(TarError.Unsupported {
@@ -313,7 +313,7 @@ pub(pkg) fn extract[E](
   // Writing into a folder changes its date, and one that nobody may write to takes no file.
   for (path, entry) in folders.reverse() {
     Files.set_permissions(path, entry.permissions.bit_and(0o755).bit_or(0o700))?
-    Files.set_dates(path, changed: Some(entry.changed))?
+    files.set_dates(path, changed: Some(entry.changed))?
   }
 }
 
@@ -326,7 +326,7 @@ fn make_second_name(
 ) -> Unit does Files, Fail[TarError], Fail[FileError] {
   if !is_inside(shown(to)) { Fail.raise(TarError.BadName(to)) }
 
-  let from = Files.inside(folder, to)?.ok_or(TarError.BadName(to))?
+  let from = files.inside(folder, to)?.ok_or(TarError.BadName(to))?
   if Files.link_info(from).map(fn(info) info.kind) != Ok(PlainFile) {
     Fail.raise(TarError.Damaged {
       name,

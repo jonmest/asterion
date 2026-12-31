@@ -8,8 +8,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, UNIX_EPOCH};
-use std::{env, fs, io, process};
+use std::{env, fs, io, process, thread};
 
+use asterion_span::Cores;
 use rustix::fs::{FlockOperation, flock};
 use rustix::io::Errno;
 
@@ -445,6 +446,12 @@ pub(crate) fn terminal() -> io::Result<Stdio> {
 /// The value of a variable of the environment, if it is set.
 pub(crate) fn variable(name: &str) -> Option<OsString> {
     env::var_os(name)
+}
+
+/// How many processors the system lets this process use, which can be fewer than there are: a container
+/// has a limit, and `taskset` sets one.
+pub(crate) fn cores() -> Cores {
+    thread::available_parallelism().map_or(Cores::ONE, Cores::new)
 }
 
 /// The running `asterion`, for this process to start again. Its name does not do: when somebody installs

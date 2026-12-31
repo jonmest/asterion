@@ -280,6 +280,7 @@ impl<'state> Check<'_, 'state> {
             | Ty::Error(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => false,
         };
         if is_own(of) || is_own_type {

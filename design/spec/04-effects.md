@@ -12,7 +12,7 @@
     }
     ```
   - A clause for such an operation works for every type. In the clause, each of these type parameters is a type that is not known, and only its bounds say what can be done with its values. Such a value can be passed to `resume` and to other functions, but it SHALL NOT leave the clause in another way, such as in a variable from outside or as the result of the `handle`, because the type is another one in each call.
-- **[EFF-03]** Effect operations are invoked using qualified syntax (`Http.get(url)`); invoking an operation requires the corresponding effect to be present in the enclosing function's effect row. If the row contains several versions of the effect, such as `State[i32]` and `State[String]`, the argument and expected result types decide which one is meant; if they do not, it is a compile-time error.
+- **[EFF-03]** Effect operations are invoked using qualified syntax (`Files.remove(path)`); invoking an operation requires the corresponding effect to be present in the enclosing function's effect row. If the row contains several versions of the effect, such as `State[i32]` and `State[String]`, the argument and expected result types decide which one is meant; if they do not, it is a compile-time error.
 - **[EFF-44]** **Operations that can fail:** An operation MAY declare one `Fail` in its signature. No other effect is allowed there, and no second kind of `Fail`, because `resume(Err(error))` would not say which one is meant: one sum type says what can go wrong. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the handler's clause, `resume` takes a `Result`: `resume(Ok(value))` returns normally, and `resume(Err(error))` raises the error where the operation was called.
   ```ml
   effect Db { fn query(query: Query) -> Array[Row] does Fail[DbError] }
@@ -24,7 +24,7 @@
 - **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Only `main` MAY leave out effects that it has (`[PRG-78]`), and those of a closure are inferred (`[EXP-27]`). Where an empty row has to be written, it is `does ()`.
 - **[EFF-06]** A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
-  - A stream is the exception (`[PRG-120]`): each value that is read is gone from it, also if reading has no effects. So `numbers.next()` of a `Stream[i32, ()]` gives another value each time, and two calls that make a stream give two.
+  - A stream is the exception (`[PRG-120]`): each value that is read is gone from it, also if reading has no effects. So `numbers.next()` of a `Stream[i32, ()]` gives another value each time, and two calls that make a stream give two. The same holds for functions of the standard library that keep something in a cell of `std/core/cell`, which only the library can use.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.
 - **[EFF-07]** Effect rows are unordered sets: `does Http, Clock` is equivalent to `does Clock, Http`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both. When two rows are compared, and one of them has an effect several times with type arguments that are not known, as in `Fail[A], Fail[B]`, the effects of the other row decide which is which. If they fit in several ways, it is a compile-time error where the two rows meet, as in [EFF-03]. A variable for more effects is one of these ways: `Fail[String], Fail[i32]` fits `Fail[X], E` with either failure as `Fail[X]` and the other one in `E`, so that is an error as well, and a single `Fail[String]` is `Fail[X]`. An implementation for a type with such a row is valid, and the compiler SHALL warn that a type which has the effects with different type arguments cannot use it.
 - **[EFF-51]** **Several failures that are treated alike:** A function that takes a function which can fail in several ways lists as many as it takes, each with a type parameter. If nothing in its signature tells these type parameters apart, it does not matter which failure is which, and `[EFF-07]` asks nobody to say it. This is so if they are used only for a `Fail`, in the same rows (that of the function itself is one), and have the same bounds:
@@ -35,6 +35,22 @@
   - Each failure of the function that is passed takes the next one of these type parameters that is left, in an order that the compiler chooses, and one that is left over is `Never` (`[EFF-09]`). A failure that the signature names itself, as `Refusal` here, is always that one.
   - More failures than the signature has room for are a compile-time error, also if there is a variable for more effects, because it matters which one goes on with them. If the code is written there, the message SHALL say which failures fit.
   - Type parameters that are used anywhere else, as in the type of the result, or that have other bounds, are told apart, so `[EFF-07]` holds for them.
+- **[EFF-59]** **Closures over variables that change:** A closure that changes a `mut` variable from outside has an effect, and so has one that reads such a variable if the variable can change while the closure can still be called. So a function without effects never gets one of them, and gives the same result for the same values (`[EFF-06]`):
+  ```ml
+  fn twice(count: fn(i32) -> i32) -> (i32, i32) { (count(1), count(1)) }
+
+  fn sums() -> i32 {
+    let mut sum = 0
+    let both = twice(fn(n) { sum += n; sum })     // error: this closure changes `sum`
+    let all = [1, 2].map(fn(n) { sum += n })      // fine: `map` has the effects of its function
+    let same = twice(fn(n) n + sum)               // fine: `sum` stays as it is during the call
+    sum
+  }
+  ```
+  - The effect is called `Mutate`. The compiler finds it, also for a closure whose other effects are written, and a program cannot write it. A function passes it on with a row variable (`[EFF-08]`).
+  - It is about one variable, and ends with the block of that variable, which the closure cannot leave (`[MODE-20]`). So a function that changes only its own variables has no effect.
+  - A closure that is an argument can be called until that call ends, and any other one until the block of the variable ends. A variable can change in that time if an assignment to it, or to a part of it, comes later in the code, or is in code that can run meanwhile: in another closure, in a clause of a `handle`, or in a loop around both.
+  - A closure without this effect behaves as if it had copied the values of its variables when it was made. Two of them are equal only if the copied values are.
 
 ## 3. Effect Polymorphism
 - **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `Eff1, Eff2, E`, meaning the named effects plus whatever effects `E` stands for. `E` is declared among the type parameters, which tells it apart from an effect:
@@ -140,6 +156,16 @@
   assert(sent.is_ok())
   ```
   The compiler SHALL warn about such a call where the code shows that nobody looks at the inner one: before `.is_ok()`, `.is_err()`, or `.err()`, for a parameter that takes a `Result` with any value, and in a `match` or `if let` that leaves the value in `Ok` out. If a `let` without a type gives it a name, this holds for the uses of the name, and there is no warning if one of them can see the inner one, as a pattern `Ok(Err(problem))`, a comparison with `==`, and `found?` do.
+- **[EFF-60]** **A failure in a closure that gets a value:** A closure that gets a value and only makes a call that can fail has to say what happens to the failure: `?` ends all of it at the first one, and `attempt { ... }` keeps each. `items.map(save)` ends at the first failure. `items.map(fn(item) save(item))` looks the same, and would go on and put a `Result` for each item into the array, where nobody sees a failure. So it is a compile-time error:
+  ```ml
+  items.map(save)?                               // ends at the first failure
+  items.map(fn(item) save(item)?)?               // the same
+  items.map(fn(item) attempt { save(item)? })    // keeps each, as a `Result`
+  ```
+  - This holds also for a gap (`[EXP-11]`), as in `items.map(price(_, today))`, and for a block whose last line is such a call. If the function that gets the closure gives back what the closure gives, as `transaction` does, the `Result` is in plain sight (`[EFF-19]`), and there is no error.
+  - A type that is written, as in `let all: Array[Result[Unit, String]] = ...`, says that a `Result` is meant.
+  - A closure without parameters, and a block after a call, MAY give a `Result`: in `async.timeout(limit, fn() ask(address))`, whether the answer came in time and whether it is a failure are two questions about one piece of work. If nobody looks at the second one, that is a warning (`[EFF-52]`).
+  - A closure that has to give `Unit` cannot drop a `Result` (`[EXP-45]`).
 - **[EFF-49]** **`attempt`** in the prelude gives one `Result` for several calls:
   ```ml
   fn attempt[T, X, E](body: fn() -> T does (Fail[X], E)) -> Result[T, X] does E
@@ -187,7 +213,7 @@
   - What is done with a value stands behind its dot: `s.spawn { ... }`, `task.wait()`, `lock.run { ... }`, `channel.send(value)`.
   - The result of `body` is the result of the scope, once all tasks have ended.
   - A task uses the handlers around `async.scope`, not those around the `spawn` call.
-  - A scope needs the handler of `Async` that the runtime gives to `main`, or the one of `async.simulated`. Under a `handle` for `Async` that the program wrote, `async.scope`, `async.timeout`, `lock.run`, and `Async.check` panic, because such a handler can only answer `sleep`.
+  - A scope needs the handler of `Async` that the runtime gives to `main`, or the one of `async.simulated`. Under a `handle` for `Async` that the program wrote, `async.scope`, `async.timeout`, `lock.run`, and `async.check` panic, because such a handler can only answer `sleep`.
   - Tasks run at the same time as each other and as `body` (`[EFF-32]`).
 - **[EFF-22]** Tasks that outlive every scope do not exist. Work that should run as long as the program does belongs in a scope in `main`.
 - **[EFF-32]** **Tasks run in parallel:** Tasks MAY run at the same time, on different processor cores, as they do in machine code. On JavaScript they take turns on one thread: a task runs until it waits, and then another one runs. A program SHALL NOT rely on either of these:
@@ -225,7 +251,7 @@
   }
   ```
   On JavaScript a clause runs alone until it waits, so the turn costs nothing there. In machine code it is a lock.
-- **[EFF-58]** **Tasks and code after `resume`:** A task cannot use a handler that goes on after `resume`, because that handler waits in the middle of one task until the handled code ends. If a clause of a `handle` does something after `resume`, it is a compile-time error when code uses one of the effects of that `handle` in the block of `async.scope`, in a task, or in the block of `async.timeout`, or in a function that runs its code there, such as `async.map` and `HttpServer.serve`, and that scope is under the `handle`. This holds on every target.
+- **[EFF-58]** **Tasks and code after `resume`:** A task cannot use a handler that goes on after `resume`, because that handler waits in the middle of one task until the handled code ends. If a clause of a `handle` does something after `resume`, it is a compile-time error when code uses one of the effects of that `handle` in the block of `async.scope`, in a task, or in the block of `async.timeout`, or in a function that runs its code there, such as `async.map` and `http.serve`, and that scope is under the `handle`. This holds on every target.
   - The compiler follows the calls: a function that uses the effect in a task is found, and so is one that gets the code as a parameter and calls it under such a `handle`. A function value whose code it cannot follow, such as a field of a record, counts as one that runs tasks if `Async` is among its effects.
   - Code that only waits uses the handler like all other code. So does code that handles `Async` itself under the `handle`, as `async.simulated` does: it runs its tasks where they can reach the handler.
   ```ml
@@ -239,10 +265,10 @@
   ```
   The `handle` can be inside of the function of the task, or a clause can end with `resume` and keep what it collects in a `mut` variable (`[EFF-33]`).
 - **[EFF-35]** **When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, or let the task give the `Result`.
-  - A panic goes on like this from scope to scope, up to the request that `HttpServer.serve` answers with the code (`[PRG-100]`), or to the end of the program. It ends the program only after the other tasks of each of them have run their pending `defer` expressions. The task that panicked and the code that waits for one of these scopes do not run theirs (`[MODE-26]`), and their locks (`[EFF-47]`) and turns (`[EFF-33]`) are free again.
+  - A panic goes on like this from scope to scope, up to the request that `http.serve` answers with the code (`[PRG-100]`), or to the end of the program. It ends the program only after the other tasks of each of them have run their pending `defer` expressions. The task that panicked and the code that waits for one of these scopes do not run theirs (`[MODE-26]`), and their locks (`[EFF-47]`) and turns (`[EFF-33]`) are free again.
   - The program ends at the latest 5 seconds after the panic, because a `defer` can wait forever, and a task that calculates without an operation of `Async` cannot be stopped (`[EFF-36]`). What did not run by then never runs. On JavaScript a task that calculates also holds up this end, as it holds up every other task there.
   - Only the message of the first panic is written. It MAY be written before or after the `defer` expressions run.
-- **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. Only one that waits for a change of a file stops when that is done (`[PRG-13]`). A task that runs is cancelled at its next operation of `Async`. A long calculation can call `Async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while it runs such an expression stops where that ends.
+- **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. Only one that waits for a change of a file stops when that is done (`[PRG-13]`). A task that runs is cancelled at its next operation of `Async`. A long calculation can call `async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while it runs such an expression stops where that ends.
   - A task that waits for something from outside of the program, and gets it in the moment in which it is cancelled, goes on with it to its next operation of `Async`. So bytes that came over a connection, a message, a line of the input, or a part of a file are not lost to a program that stops waiting now and then.
   - `task.cancel()` cancels one task, and the others of its scope go on. It does not wait for the `defer` expressions of the task, and does nothing to a task that ended.
   - A task that failed or was cancelled has no result, so `wait` for it is a panic, before and after. This says nothing about the tasks of one scope when one of them fails: those that wait for it are cancelled with it (`[EFF-35]`). It is for a task that `cancel` stopped, and for one of another scope, whose `Task` came through a channel: nobody stops the task that waits for it, so without the panic it would end and nobody would learn why. A program that cancels both a task and the one that waits for it cancels the one that waits first: in the other order, that one can panic before it is cancelled, which `async.simulated` does not show.
@@ -363,7 +389,7 @@
   - `map` gives `change` of each item, in the order of the items, with at most `parallel` of them running at the same time. `parallel` of 0 is a panic:
     ```ml
     with address = async.map(addresses, parallel: 8)
-    Http.get(address)?
+    http.get(address)?
     ```
   - `each` runs a function for every item of a stream, which may have no end, with at most `parallel` of them running at the same time. It SHALL ask the stream for the next item only when one can begin, so an item that is taken from a queue is not held while others run. When the stream ends, it waits for those that run. A failure of one also closes the stream. `parallel` of 0 is a panic.
   - `both` runs two functions at the same time, whose results can have different types.
@@ -378,4 +404,4 @@
   let balance = inbox.ask(fn(answer) Balance { account: "ada", answer })
   ```
   - It gives `None` if `inbox` is closed, or if the scope of `inbox` ends before the answer came: then nobody is left who could answer. While that scope goes on, its tasks have to answer every question, also those that are still in `inbox` when it is closed. An answer that nobody waits for any more, because `ask` was cancelled, does nothing.
-- **[EFF-57]** **Waits that differ by chance:** `Async.sleep_about(duration)` waits for between half of `duration` and all of it, so that programs that lost the same service do not come back at the same moment. Where a test handles `Async`, and under `async.simulated`, it waits for all of it, so that a test can say how long something takes.
+- **[EFF-57]** **Waits that differ by chance:** `async.sleep_about(duration)` waits for between half of `duration` and all of it, so that programs that lost the same service do not come back at the same moment. Where a test handles `Async`, and under `async.simulated`, it waits for all of it, so that a test can say how long something takes.

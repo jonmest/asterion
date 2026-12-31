@@ -98,6 +98,7 @@ impl Checker<'_, '_> {
                 | Ty::Tuple(_)
                 | Ty::Row(_)
                 | Ty::Effect(..)
+                | Ty::Shared(_)
                 | Ty::Function(_),
             ) => {
                 let ty = self.writer().text(want.ty);

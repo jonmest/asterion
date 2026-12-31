@@ -1,0 +1,10 @@
+/// The fee for a book that was kept for some days. `rule` gets the days it is late.
+fn fee(days: i32, rule: fn(i32) -> i32) -> i32 {
+  if days <= 14 { 0 } else { rule(days - 14) }
+}
+
+fn main() {
+  let daily = fee(20, fn(late) late * 5)
+  let capped = fee(90, fn(late) (late * 5).min(100))
+  print_line("${daily} and ${capped} kronor")
+}

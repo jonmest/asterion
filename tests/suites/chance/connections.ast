@@ -6,7 +6,7 @@ import std/encoding/json
 import std/net/tcp (Connection, Tcp, TcpError)
 import std/observe/log
 import std/system/env (Env)
-import std/system/files (Files)
+import std/system/files
 import std/time (duration)
 
 type Step = { kind: String, text: String, number: usize } deriving (Codec)
@@ -21,7 +21,7 @@ fn server(connection: Connection) -> Unit does Tcp, Async, Fail[TcpError], Fail[
     if line.starts_with("parts") {
       for char in rest.chars() {
         connection.write_text("${char}")?
-        Async.check()
+        async.check()
       }
       connection.write_text("\r\n")?
     }
@@ -92,7 +92,7 @@ fn client(address: String, steps: Array[Step]) -> Array[String] does Tcp {
 fn main() {
   with log.to_standard_error
   let scripts: Array[Array[Step]] =
-    json.decode(Files.read_text(Env.arguments().first().ok_or("name the steps")?)?)?
+    json.decode(files.read_text(Env.arguments().first().ok_or("name the steps")?)?)?
 
   let real = {
     with address = tcp.served(server)?
@@ -110,5 +110,5 @@ fn main() {
     )
   }
 
-  Files.write_text("found.json", json.encode([real, in_memory]))?
+  files.write_text("found.json", json.encode([real, in_memory]))?
 }

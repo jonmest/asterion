@@ -1,0 +1,24 @@
+fn main() {
+  let mut a = [3, 1, 2]
+  a = a.sort_by(fn(n) {
+    a = a.push(0)
+    n
+  })
+
+  print_line("no closure around: ${a.debug()}")
+
+  let mut c = [3, 1, 2]
+  let d = c.sort_by(fn(n) {
+    c = c.push(0)
+    n
+  })
+  print_line("result elsewhere: ${d.debug()}")
+
+  let mut e = [3, 1, 2]
+  let f = e.sort_by(fn(n) {
+    e = [n]
+    n
+  })
+
+  print_line("a new array: ${f.debug()}")
+}

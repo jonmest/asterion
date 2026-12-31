@@ -237,6 +237,7 @@ impl Checker<'_, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => {
                 return Err(self.not_created(name, variant, ty, node));
             }

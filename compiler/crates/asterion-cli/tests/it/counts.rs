@@ -3,5 +3,6 @@
 
 #[cfg(target_os = "linux")]
 mod calls;
+mod lent;
 mod slips;
 mod waste;

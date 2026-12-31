@@ -81,7 +81,7 @@ impl Display for DatabaseError {
 
       TooLarge {
         most_bytes,
-      } => "the rows take more than ${most_bytes / 1048576} MiB of memory: `limit` asks for fewer, and `Database.query_stream` reads any number"
+      } => "the rows take more than ${most_bytes / 1048576} MiB of memory: `limit` asks for fewer, and `database.query_stream` reads any number"
 
       BadMigration { name, problem } => "the migration `${name}` ${problem}"
     }

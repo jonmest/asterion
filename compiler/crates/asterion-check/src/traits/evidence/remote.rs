@@ -236,6 +236,7 @@ impl<'program, 'state> Scan<'program, 'state> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
+            | Ty::Shared(_)
             | Ty::Variable(_) => None,
         }
     }

@@ -1,0 +1,20 @@
+import std/async (Async)
+import std/time (Clock, Duration)
+
+/// Reminds a reader once a day until the book is back.
+fn remind(days: i32) -> i32 does Async, Console {
+  let mut sent = 0
+  for day in 1..=days {
+    Async.sleep(Duration.days(1))
+    print_line("day ${day}: please return the book")
+    sent += 1
+  }
+  sent
+}
+
+fn main() {
+  let start = Clock.elapsed()
+  let sent = async.simulated { remind(5) }
+  let took = Clock.elapsed() - start
+  print_line("${sent} reminders in ${took}")
+}

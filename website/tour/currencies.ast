@@ -1,0 +1,27 @@
+import std/core/decimal (Decimal)
+
+/// An amount of money. Its currency is only in the type.
+opaque type Money[Currency] = Decimal
+
+type Kronor = {}
+type Euros = {}
+
+fn kronor(amount: Decimal) -> Money[Kronor] { Money(amount) }
+
+fn euros(amount: Decimal) -> Money[Euros] { Money(amount) }
+
+fn plus[C](first: Money[C], second: Money[C]) -> Money[C] {
+  let (Money(first), Money(second)) = (first, second)
+  Money(first + second)
+}
+
+fn amount[C](money: Money[C]) -> Decimal {
+  let Money(amount) = money
+  amount
+}
+
+fn main() {
+  let fees = kronor(decimal"30").plus(kronor(decimal"12.50"))
+  let postage = euros(decimal"4.20")
+  print_line("${fees.amount()} kronor and ${postage.amount()} euros")
+}

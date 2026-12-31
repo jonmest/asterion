@@ -120,7 +120,7 @@ pub fn file[T: Decode](
   path: String,
   optional: Bool = false,
 ) -> Settings[T] does Files {
-  match Files.read_text(path) {
+  match files.read_text(path) {
     Ok(content) => text(settings, path, content)
     Err(FileError { problem: NotFound, .. }) if optional => settings
     Err(error) => without_source(settings, path, "", "${error}")

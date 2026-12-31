@@ -1,5 +1,5 @@
 import std/core/decimal (Decimal)
-import std/database (Database, DatabaseError, FromColumn, Query, sql)
+import std/database (DatabaseError, FromColumn, Query, sql)
 import std/database/driver (ColumnValue)
 import std/database/sqlite
 import std/encoding (Number, Value)
@@ -10,7 +10,7 @@ import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, duration)
 fn read[T: FromColumn](value: ColumnValue) -> Result[Option[T], String] {
   let answer = driver.rows(["it"], [[value]])
   let found: Result[Option[T], DatabaseError] =
-    driver.answered(fn(_) answer) { Database.query_one(sql"")? }
+    driver.answered(fn(_) answer) { database.query_one(sql"")? }
   found.map_err(fn(error) "${error}")
 }
 
@@ -47,7 +47,7 @@ test "a whole number is read from every type that has it, and never changed" {
 fn length(text: String) -> Result[Option[Duration], String] {
   let rows = driver.rows(["it", "kind"], [[Duration(duration"1s"), Null], [Text(text), Null]])
   let found: Result[Array[(Option[Duration], Option[i64])], DatabaseError] =
-    driver.answered(fn(_) rows) { Database.query(sql"")? }
+    driver.answered(fn(_) rows) { database.query(sql"")? }
   found.map(fn(rows) rows[1].0).map_err(fn(error) "${error}")
 }
 
@@ -72,7 +72,7 @@ test "an interval is a duration if its length is fixed" {
 
 test "null needs an option, and what no type holds is told" {
   let nothing: Result[String, DatabaseError] =
-    driver.answered(fn(_) driver.rows(["it"], [[Null]])) { Database.query_one(sql"")? }
+    driver.answered(fn(_) driver.rows(["it"], [[Null]])) { database.query_one(sql"")? }
   assert(nothing == Err(BadColumn {
     column: "it",
     problem: "it is null, and `String` cannot be; an `Option` can",
@@ -81,7 +81,7 @@ test "null needs an option, and what no type holds is told" {
   // The kind of a column is that of its first value.
   let rows = driver.rows(["at"], [[Timestamp(Time.from_unix_seconds(0))], [Text("infinity")]])
   let times: Result[Array[Time], DatabaseError] = driver.answered(fn(_) rows) {
-    Database.query(sql"")?
+    database.query(sql"")?
   }
 
   assert(
@@ -92,7 +92,7 @@ test "null needs an option, and what no type holds is told" {
   let texts: Result[Array[String], DatabaseError] = driver.answered(
     fn(_) driver.rows(["at"], [[Text("infinity")]]),
   ) {
-    Database.query(sql"")?
+    database.query(sql"")?
   }
 
   assert(texts == Ok(["infinity"]))
@@ -146,7 +146,7 @@ test "a value of each type comes back from SQLite as it was" {
   }
 
   with sqlite.in_memory
-  Database.execute(sql"""
+  database.execute(sql"""
     create table everything (
       small integer, byte integer, whole integer, large integer, half real, double real,
       is_open integer, price text, name text, letter text, bytes blob, at text, day text,
@@ -154,13 +154,13 @@ test "a value of each type comes back from SQLite as it was" {
     ) strict
     """)?
 
-  Database.insert_all("everything", [all, all])?
-  Database.execute(sql"insert into everything ${Query.rows([all])}")?
+  database.insert_all("everything", [all, all])?
+  database.execute(sql"insert into everything ${Query.rows([all])}")?
 
-  let found: Array[Everything] = Database.query(sql"select * from everything")?
+  let found: Array[Everything] = database.query(sql"select * from everything")?
   assert(found == [all, all, all])
 
-  let same: i64 = Database.query_one(sql"select count(*) from everything where at = ${all.at} and length = ${all.length}")?
+  let same: i64 = database.query_one(sql"select count(*) from everything where at = ${all.at} and length = ${all.length}")?
   assert(same == 3)
 }
 
@@ -181,13 +181,13 @@ test "types of a program are columns, and their functions check what is read" {
 
   let rows = driver.rows(["size"], [[Text("Large")], [Text("Huge")]])
   let sizes: Result[Array[Size], DatabaseError] = driver.answered(fn(_) rows) {
-    Database.query(sql"")?
+    database.query(sql"")?
   }
   assert(sizes == Err(BadColumn { column: "size", problem: "there is no variant `Huge`" }))
 
   let rows = driver.rows(["address"], [[Text("ada")]])
   let addresses: Result[Array[Email], DatabaseError] = driver.answered(fn(_) rows) {
-    Database.query(sql"")?
+    database.query(sql"")?
   }
 
   assert(addresses == Err(BadColumn { column: "address", problem: "an address has an `@`" }))
@@ -202,11 +202,11 @@ test "arrays are read from an array of Postgres and from the JSON of SQLite" {
 
   with sqlite.in_memory
   let ids = Query.array([Some(1), None, Some(3)])
-  let found: Array[Option[i32]] = Database.query_one(sql"select ${ids}")?
+  let found: Array[Option[i32]] = database.query_one(sql"select ${ids}")?
   assert(found == [Some(1), None, Some(3)])
 
   let some: Array[i32] =
-    Database.query(sql"select value from json_each(${Query.array([3, 4])}) order by value")?
+    database.query(sql"select value from json_each(${Query.array([3, 4])}) order by value")?
   assert(some == [3, 4])
 }
 
@@ -219,22 +219,22 @@ test "a whole number above the largest i64 is one that SQLite cannot keep, where
 
   with sqlite.in_memory
   assert(
-    Database.execute(sql"create table t (id integer primary key, n integer, name text, f real) strict")
+    database.execute(sql"create table t (id integer primary key, n integer, name text, f real) strict")
       == Ok(()),
   )
 
   for column in ["id", "n", "name", "f"] {
     let place = Query.identifier(column)
-    let said = kind(Database.execute(sql"insert into t (${place}) values (${large})"))
+    let said = kind(database.execute(sql"insert into t (${place}) values (${large})"))
     assert(said.starts_with("the value $1 is larger than 9223372036854775807"))
   }
 
   let found: Result[Array[i64], DatabaseError] =
-    Database.query(sql"select id from t where id = ${large}")
+    database.query(sql"select id from t where id = ${large}")
   assert(kind(found.map(fn(_) ())).contains("larger than"))
 
-  let listed = Database.execute(sql"insert into t (name) values (${Query.array([large])})")
+  let listed = database.execute(sql"insert into t (name) values (${Query.array([large])})")
   assert(kind(listed).contains("larger than"))
-  assert(Database.execute(sql"insert into t (id) values (${large - 1})") == Ok(()))
+  assert(database.execute(sql"insert into t (id) values (${large - 1})") == Ok(()))
   assert(sql"${large}".values() == [TooLargeInteger(large)])
 }

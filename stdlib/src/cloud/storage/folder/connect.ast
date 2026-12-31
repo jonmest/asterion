@@ -18,9 +18,9 @@ import std/time (Clock)
 /// The program answers links itself, with `links.routes()`, and without `links` there are none.
 ///
 /// ```ml
-/// import std/cloud/storage (About, FolderLinks, Storage)
+/// import std/cloud/storage (About, FolderLinks)
 /// import std/crypto (Key)
-/// import std/net/http (HttpServer)
+/// import std/net/http
 /// import std/observe/log
 /// import std/time (duration)
 ///
@@ -28,9 +28,9 @@ import std/time (Clock)
 ///   with log.to_standard_error
 ///   let links = FolderLinks.new("http://localhost:8080/files", Key.new())
 ///   with storage.in_folder("photos", links: Some(links))
-///   Storage.put_file("tea.png", "tea.png", About.new("image/png"))?
-///   print_line(Storage.download_link("tea.png", duration"1h")?)
-///   HttpServer.serve("127.0.0.1:8080", links.routes())?
+///   storage.put_file("tea.png", "tea.png", About.new("image/png"))?
+///   print_line(storage.download_link("tea.png", duration"1h")?)
+///   http.serve("127.0.0.1:8080", links.routes())?
 /// }
 /// ```
 pub(pkg) fn in_folder[T, E](

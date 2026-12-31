@@ -1,0 +1,33 @@
+import std/database (Database, DatabaseError, sql)
+import std/database/postgres
+import std/net/http (Response, Route)
+import std/observe/log
+import std/system/env (Env)
+
+type Loan = { title: String, reader: String } deriving (Encode, FromRow)
+
+pub type Search =
+  | All
+  | Late
+  | Reader(String)
+
+pub fn loans(search: Search) -> Response does Database, Fail[DatabaseError] {
+  let query = match search {
+    All => sql"select title, reader from loans"
+    Late => sql"select title, reader from loans where due < current_date"
+    Reader(name) => sql"select title, reader from loans where reader = ${name}"
+  }
+  let found: Array[Loan] = database.query(query)?
+  http.json(found)
+}
+
+fn main() {
+  with log.to_standard_error
+  with postgres.database(Env.variable("DATABASE_URL").ok_or("set DATABASE_URL")?)?
+  let routes = [
+    Route.get("/loans", fn(_) loans(All)?),
+    Route.get("/loans/late", fn(_) loans(Late)?),
+    Route.get("/loans/:reader", fn(request) loans(Reader(request.param("reader")?))?),
+  ]
+  http.serve("0.0.0.0:8080", routes)?
+}

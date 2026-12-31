@@ -46,7 +46,11 @@ fn printed(output: &Output) -> String {
 fn compare(package: &Path) -> Outcome {
     let path = package.to_str().unwrap();
     let expected = program::asterion(&["run", "--target", "browser", path]);
-    let native = program::asterion(&["run", "--target", "native", path]);
+    let native = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", path])
+        .env("ASTERION_CHECK_OBJECTS", "2")
+        .output()
+        .unwrap();
     let errors = String::from_utf8_lossy(&native.stderr).into_owned();
     if errors.contains(REFUSED) {
         let reason = errors.lines().find(|line| line.contains(REFUSED));
@@ -80,6 +84,14 @@ fn random_programs_do_the_same_on_both_targets() {
 #[test]
 fn random_programs_do_the_same_things_in_the_same_order() {
     compare_programs("flows");
+}
+
+/// Programs whose closures, clauses, and deferred code change a variable while a function still reads its value.
+/// The native ones run with the check of objects, which writes over the memory that is freed.
+// [ARC-18], [ARC-14], [MODE-20]
+#[test]
+fn random_programs_do_the_same_if_other_code_changes_what_a_function_reads() {
+    compare_programs("shared");
 }
 
 fn compare_programs(kind: &str) {

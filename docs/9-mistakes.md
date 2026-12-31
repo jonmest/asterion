@@ -78,7 +78,7 @@ import std/system/files (FileError, Files)
 <!-- wrong: EFF-19 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
-  Files.read_text(path).lines()
+  files.read_text(path).lines()
 }
 ```
 
@@ -89,7 +89,7 @@ import std/system/files (FileError, Files)
 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
-  Files.read_text(path)?.lines()
+  files.read_text(path)?.lines()
 }
 ```
 
@@ -100,7 +100,7 @@ import std/system/files (Files)
 -->
 ```ml
 fn lines_or_none(path: String) -> Array[String] does Files {
-  Files.read_text(path).unwrap_or("").lines()
+  files.read_text(path).unwrap_or("").lines()
 }
 ```
 
@@ -110,13 +110,47 @@ If a call can fail in several ways, `?` passes all of them on. To look at one, w
 
 A `?` can also be missing in a block. `within(limit) { send(mail) }` gives a `Result` in a `Result` then, which is `Ok` even if `send` failed. The compiler warns where nobody looks at the inner one (`EFF-52`): write `within(limit) { send(mail)? }`.
 
+In a closure with a parameter, a missing `?` is an error (`EFF-60`), because `mails.map(fn(mail) send(mail))` would go on after a failure without a word. Write `mails.map(send)?` to stop at the first one, or `mails.map(fn(mail) attempt { send(mail)? })` for a `Result` of each.
+
+## EFF-59: A Closure Changes a Variable
+Wrong:
+
+<!-- wrong: EFF-59 -->
+```ml
+fn each(items: Array[i32], step: fn(i32) -> Unit) -> Unit {
+  for item in items { step(item) }
+}
+
+fn sum(items: Array[i32]) -> i32 {
+  let mut sum = 0
+  each(items, fn(item) { sum += item })
+  sum
+}
+```
+
+A function without `does` gives the same for the same values. So it takes no function that changes a variable outside of itself, or that sees one change. With `does E`, it has the effects of the function that it gets:
+
+```ml
+fn each[E](items: Array[i32], step: fn(i32) -> Unit does E) -> Unit does E {
+  for item in items { step(item) }
+}
+
+fn sum(items: Array[i32]) -> i32 {
+  let mut sum = 0
+  each(items, fn(item) { sum += item })
+  sum
+}
+```
+
+If the function belongs to somebody else, write a `for` loop. If the closure only reads the variable, copy the value first, as in `let now = sum`, and use `now` in it.
+
 ## MOD-23: A Test Uses an Effect
 Wrong:
 
 <!-- with
 import std/system/files (FileError, Files)
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
+  files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 <!-- wrong: MOD-23 -->
@@ -131,7 +165,7 @@ A test reaches nothing outside of the program, so that it gives the same result 
 <!-- with
 import std/system/files (FileError, Files)
 fn first_name() -> String does Files, Fail[FileError] {
-  Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
+  files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
 -->
 ```ml
