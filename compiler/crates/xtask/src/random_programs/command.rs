@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::{floats, flows, program, shared};
+use super::{floats, flows, keys, program, shared};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -24,6 +24,8 @@ enum Kind {
     Shared,
     /// Numbers with a point.
     Floats,
+    /// Values that are sorted, and keys of maps.
+    Keys,
 }
 
 impl Options {
@@ -57,8 +59,11 @@ impl Options {
                         "flows" => Kind::Flows,
                         "shared" => Kind::Shared,
                         "floats" => Kind::Floats,
+                        "keys" => Kind::Keys,
                         _ => {
-                            return Err("--kind is `values`, `flows`, `shared`, or `floats`".into());
+                            return Err(
+                                "--kind is `values`, `flows`, `shared`, `floats`, or `keys`".into(),
+                            );
                         }
                     };
                 }
@@ -97,6 +102,7 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
         Kind::Flows => flows::generate(seed),
         Kind::Shared => shared::generate(seed),
         Kind::Floats => floats::generate(seed),
+        Kind::Keys => keys::generate(seed),
     };
     files::write_file(&package.join("asterion.toml"), &manifest)?;
     files::write_file(&package.join("src/main.ast"), &program)?;
