@@ -66,19 +66,11 @@ impl<'text> Iterator for Parts<'text> {
     }
 }
 
-/// The first words of a statement, in small letters.
-fn words(text: &str) -> impl Iterator<Item = String> {
-    let words = text.split(|character: char| !character.is_ascii_alphabetic());
-    words
-        .filter(|word| !word.is_empty())
-        .map(str::to_ascii_lowercase)
-}
-
 /// The first words of the statements that begin or end a transaction.
 pub(crate) const ENDS: [&str; 6] = ["begin", "commit", "end", "rollback", "savepoint", "release"];
 
-/// The first word of a statement, in small letters. Comments before it do not count.
-pub(crate) fn first_word(text: &str) -> String {
+/// The first word of a statement, in the letters that it is written in. Comments before it do not count.
+pub(crate) fn first_word(text: &str) -> &str {
     let mut rest = text.trim_start();
     loop {
         let after = if rest.starts_with("--") {
@@ -90,16 +82,19 @@ pub(crate) fn first_word(text: &str) -> String {
         };
         rest = after.trim_start();
     }
-    words(rest).next().unwrap_or_default()
+    let mut words = rest.split(|character: char| !character.is_ascii_alphabetic());
+    words.find(|word| !word.is_empty()).unwrap_or_default()
+}
+
+/// Whether `word` is one of these, in small letters or in large ones.
+pub(crate) fn is_one_of(word: &str, words: &[&str]) -> bool {
+    words.iter().any(|known| word.eq_ignore_ascii_case(known))
 }
 
 /// Whether a statement looks as if it only reads. `SQLite` says whether it does.
 pub(crate) fn may_read(text: &str) -> bool {
-    let first = first_word(text);
-    matches!(
-        first.as_str(),
-        "select" | "with" | "values" | "explain" | "pragma"
-    )
+    let reading = ["select", "with", "values", "explain", "pragma"];
+    is_one_of(first_word(text), &reading)
 }
 
 /// The settings that `SQLite` keeps for one connection.
@@ -142,10 +137,10 @@ const SETTINGS: [&str; 33] = [
 /// What a statement changes for one connection only, while the program has several: another database, or a setting.
 pub(crate) fn of_one_connection(text: &str) -> Option<String> {
     let first = first_word(text);
-    if first == "attach" || first == "detach" {
-        return Some(format!("`{first}`"));
+    if is_one_of(first, &["attach", "detach"]) {
+        return Some(format!("`{}`", first.to_ascii_lowercase()));
     }
-    if first != "pragma" {
+    if !is_one_of(first, &["pragma"]) {
         return None;
     }
     let all: Vec<&str> = parts(text).take(5).collect();
@@ -159,11 +154,12 @@ pub(crate) fn of_one_connection(text: &str) -> Option<String> {
 
 /// Whether a statement makes a table.
 pub(crate) fn makes_one(text: &str) -> bool {
-    let mut parts = parts(text).map(str::to_ascii_lowercase);
-    parts.next().is_some_and(|first| first == "create")
+    let mut parts = parts(text);
+    let is_made = |part: &str| is_one_of(part, &["create"]);
+    parts.next().is_some_and(is_made)
         && parts
-            .find(|part| part != "temp" && part != "temporary")
-            .is_some_and(|part| part == "table")
+            .find(|part| !is_one_of(part, &["temp", "temporary"]))
+            .is_some_and(|part| is_one_of(part, &["table"]))
 }
 
 /// Whether a statement that makes a table fills it with the rows of a query, as `create table a as select ..`.
@@ -188,8 +184,8 @@ pub(crate) fn strictly<T>(
 ) -> Result<T, Problem> {
     if is_copy(text) {
         return Err(problems::refused(
-            "a table that is made with `as select` takes values of every type: make it with its columns, and fill it \
-             with `insert into .. select ..`",
+            "`create table .. as select` makes a table that accepts values of any type: write the \
+             columns with their types, and then `insert into .. select ..`",
         ));
     }
     let failed = |error: rusqlite::Error| problems::of(&error, settings);
@@ -222,8 +218,8 @@ fn not_strict(name: &str, text: &str) -> Problem {
     };
     let name = name.split_once('.').map_or(name, |(_, name)| name);
     problems::refused(&format!(
-        "each column of the table `{name}` would take values of every type, whatever type stands there: \
-         end the statement with {end}"
+        "the table `{name}` would accept values of any type in each column: write {end} at the end \
+         of the statement"
     ))
 }
 
@@ -238,7 +234,7 @@ pub(crate) fn broken_key(connection: &Connection) -> rusqlite::Result<Option<Pro
     Ok(Some(Problem::Violated {
         constraint: Constraint::ForeignKey,
         name: String::new(),
-        message: format!("a row of `{table}` refers to a row of `{other}` that is not there"),
+        message: format!("a row of `{table}` refers to a row of `{other}` that does not exist"),
         table,
     }))
 }
@@ -259,7 +255,7 @@ mod tests {
             "with a as (select 1) insert into b select * from a"
         ));
         assert!(!may_read("insert into a select 1"));
-        assert_eq!(first_word("-- a\n /* b */ Commit;"), "commit");
+        assert_eq!(first_word("-- a\n /* b */ Commit;"), "Commit");
         assert_eq!(first_word(" -- a"), "");
     }
 
@@ -291,12 +287,12 @@ mod tests {
         for (text, end) in [
             (
                 "create table a (b int);\n",
-                "end the statement with `) strict`",
+                "write `) strict` at the end of the statement",
             ),
-            ("create table a (b int); -- done", "with `) strict`"),
+            ("create table a (b int); -- done", "write `) strict`"),
             (
                 "create table a (b int) without rowid -- it's one",
-                "with `) without rowid, strict`",
+                "write `) without rowid, strict`",
             ),
         ] {
             let said = format!("{:?}", not_strict("main.a", text));

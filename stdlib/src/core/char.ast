@@ -77,7 +77,7 @@ pub fn to_digit(character: Char, base: u32 = 10) -> Option[u32] {
 /// `to_digit`, for a caller that says where the call is.
 fn to_digit_at(place: local String, character: Char, base: u32) -> Option[u32] {
   if base < 2 || base > 36 {
-    panic_at(place, "a base is a number from 2 to 36, and not ${base}")
+    panic_at(place, "${base} is not a base for numbers, which goes from 2 to 36")
   }
 
   let code = character.code()

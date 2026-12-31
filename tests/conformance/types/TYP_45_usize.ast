@@ -4,7 +4,7 @@ test "the largest size" {
   assert(next(9007199254740990) == 9007199254740991)
 }
 
-// panics: the result does not fit `usize`
+// panics: the result is too large or too small for `usize`, which goes from 0 to 9007199254740991
 // |   types/TYP_45_usize.ast:1 in TYP_45_usize.next
 // |   types/TYP_45_usize.ast:10 in test "one more"
 test "one more" { let _ = next(9007199254740991) }

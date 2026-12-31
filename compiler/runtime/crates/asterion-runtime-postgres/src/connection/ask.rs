@@ -272,8 +272,9 @@ fn check_count(values: &[Value]) -> Result<(), Trouble> {
         return Ok(());
     }
     Err(Trouble::Unsent(Problem::BadValue(format!(
-        "the statement has {} values, and one statement of Postgres can have {MOST_VALUES}: \
-         `database.insert_all` adds any number of rows, and `Query.array` makes one value of many",
+        "the statement has {} values, and one statement of Postgres can have {MOST_VALUES}: write \
+         `database.insert_all` to add any number of rows, or `Query.array` to send an array as one \
+         value",
         values.len()
     ))))
 }

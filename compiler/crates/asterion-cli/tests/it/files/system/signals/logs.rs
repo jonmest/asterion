@@ -130,7 +130,7 @@ fn a_program_goes_on_while_nobody_reads_its_log() {
     };
     let note = said_as_json(note);
     assert!(
-        note.starts_with("nobody read the standard error for a while: "),
+        note.starts_with("the standard error was not read for a while: "),
         "{note}"
     );
     assert!(last.contains("\"message\":\"again\""), "{last}");
@@ -178,7 +178,7 @@ fn a_slow_reader_holds_a_long_entry_for_a_second_and_not_for_each_part_of_it() {
     assert!(cut.ends_with('x'), "{} bytes", cut.len());
     assert_eq!(
         said_as_json(note),
-        "nobody read the standard error for a while: 1 text is lost"
+        "the standard error was not read for a while: 1 text is lost"
     );
     assert!(last.contains("\"message\":\"again\""), "{last}");
 }

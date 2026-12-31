@@ -102,13 +102,13 @@ pub fn command[T, R: Arguments](
   let of = match shape_of(reader) {
     Group { of, .. } => of
     _ => {
-      mistakes = mistakes.push("what `command` describes is no record of options")
+      mistakes = mistakes.push("`command` can describe only a record of options")
       ""
     }
   }
 
   if own.version.is_some() || own.completes {
-    mistakes = mistakes.push("`version` and `completions` belong to the program, and to no command")
+    mistakes = mistakes.push("`version` and `completions` are only for the program itself, and not for one of its commands")
   }
 
   let settings = own.settings.map(fn(setting) { ..setting, of: setting.of.or(Some(of)) })

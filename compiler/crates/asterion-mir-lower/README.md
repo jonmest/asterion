@@ -42,6 +42,8 @@ it was the last number before it adds one.
 
 A function that compares two values is a closure. That of `compare` for numbers, characters, and texts
 has a mark in its shape (`Order` of `asterion-abi`), so the runtime library compares them itself.
+For a type whose order nobody wrote by hand, `evidence/orders.rs` makes a static object that describes the
+order, and maps and sorts get that in place of the function (decision 0129).
 
 ## What callers rely on
 

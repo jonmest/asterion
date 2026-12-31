@@ -2,7 +2,7 @@
 //! control flow is structured: `if`, `switch`, `loop`, and blocks with labels, but no free jumps
 //! (ARC-11). Every value is one word: a number, or the address of an object.
 
-use asterion_abi::Kind;
+use asterion_abi::{Kind, RESULT_WORDS};
 
 use crate::names::Names;
 use crate::values::{Taken, Value};
@@ -202,6 +202,14 @@ pub struct Function {
     pub further: Vec<Class>,
     /// Its code, which ends with `Return` on every path that does not stop the program.
     pub body: Block,
+}
+
+impl Function {
+    /// Whether it gives back more words than each machine has registers for.
+    #[must_use]
+    pub fn gives_too_many(&self) -> bool {
+        self.further.len() >= RESULT_WORDS
+    }
 }
 
 /// A local variable.

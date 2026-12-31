@@ -9,7 +9,7 @@ test "TcpError shows its address and problem" {
   let shown = fn(problem) TcpError { address: "127.0.0.1:80", problem }.display()
   assert(shown(BadAddress) == "`127.0.0.1:80` is not a valid address")
   assert(shown(InUse) == "`127.0.0.1:80` is already in use")
-  assert(shown(Refused) == "`127.0.0.1:80` refused the connection")
+  assert(shown(Refused) == "nothing is listening at `127.0.0.1:80`, so the connection was refused")
   assert(shown(NotAllowed) == "`127.0.0.1:80` cannot be used here")
   assert(shown(Closed) == "`127.0.0.1:80` is closed")
   assert(shown(Other("full")) == "`127.0.0.1:80`: full")
@@ -111,7 +111,7 @@ test "nothing to read, and no room for a connection, are mistakes of the program
       )
     }
   }
-  assert(nothing.contains("room for a byte"))
+  assert(nothing.contains("`most_bytes` of `read` has to be at least 1"))
 }
 
 test "a connection in memory acts as a real one when it is closed, and its server ends with the test" {

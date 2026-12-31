@@ -1,6 +1,6 @@
 //! The table of the functions of the runtime library, in the order that the compiled code expects.
 
-use asterion_abi::with_runtime_functions;
+use asterion_abi::{RuntimeFunction, with_runtime_functions};
 use asterion_runtime_objects::entry;
 use asterion_runtime_objects::pair::Pair;
 
@@ -44,7 +44,12 @@ macro_rules! table {
 
         /// The table: an entry for each function, so that every call from the program is noted.
         pub(crate) static TABLE: Table = Table {
-            $($name: entry!(exports::$name, ($($parameter),*), result!($returns)),)*
+            $($name: entry!(
+                exports::$name,
+                ($($parameter),*),
+                result!($returns),
+                RuntimeFunction::$variant.needs_room()
+            ),)*
         };
     };
 }

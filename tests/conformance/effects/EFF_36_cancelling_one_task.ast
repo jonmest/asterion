@@ -191,7 +191,7 @@ test "a task that is cancelled in its deferred code stops where that ends" {
 }
 
 test "waiting for a task that was cancelled is a panic" {
-  let expected = "waited on a task that was cancelled"
+  let expected = "waited for a task that was cancelled"
   let after = assert_panics {
     let _ = logged {
       async.scope(fn(s) {

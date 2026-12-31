@@ -123,8 +123,8 @@ fn replicas(sender: &Sender, topic: &str) -> Option<String> {
     let all = partitions.iter().map(|one| one.replicas().len()).max()?;
     Some(if in_step < all {
         format!(
-            "{in_step} of {all} replicas of the topic `{topic}` are in step, and it can want more for \
-             a message (`min.insync.replicas`)"
+            "{in_step} of {all} replicas of the topic `{topic}` are in step, which can be fewer \
+             than the topic needs for a message (`min.insync.replicas`)"
         )
     } else {
         format!(

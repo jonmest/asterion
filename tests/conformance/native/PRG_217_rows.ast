@@ -33,7 +33,8 @@ test "a column that is missing, there twice, or null is told with its name" {
     Integer(2),
   ]])
 
-  let problem = "the answer has more than one; give them names with `as`"
+  let problem =
+    "the answer has more than one column with this name; give them different names with `as`"
   assert(shops == Err(BadColumn { column: "id", problem }))
 }
 

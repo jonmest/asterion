@@ -126,5 +126,8 @@ test "settings that cannot work are found when the program starts" {
     assert_panics { SessionSettings.new(key, name:, idle:) }
   }
   assert(why("my session", duration"7d").contains("no cookie can have the name"))
-  assert(why("session", Duration.zero()).contains("sessions that live for no time are none"))
+  assert(
+    why("session", Duration.zero())
+      .contains("`idle` and `longest` of the sessions have to be longer than 0"),
+  )
 }

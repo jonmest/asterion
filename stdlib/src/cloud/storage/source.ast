@@ -86,7 +86,7 @@ pub(pkg) fn next_of(open: OpenObject) -> Array[u8] {
       let (from, to) = next_place(place)
       bytes.slice(from.to_usize(), to.to_usize())
     }
-    _ => panic("this object is of another storage")
+    _ => panic("this object is from another storage than the one of the `with` around this code")
   }
 }
 

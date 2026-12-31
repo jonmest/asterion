@@ -21,7 +21,7 @@ use asterion_runtime_panics::failure;
 use super::kept::{self, Keeping};
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
-use super::waiting::deliver::Slot;
+use super::waiting::deliver::Outside;
 use super::{Clock, Id, World, answer, cancelled, with};
 
 /// A task.
@@ -142,7 +142,7 @@ pub(super) struct Hot {
     /// Whether an object of the program refers to it.
     pub(super) held: bool,
     /// The work outside of the program that it waits for.
-    pub(super) outside: Option<Arc<Slot>>,
+    pub(super) outside: Option<Arc<dyn Outside>>,
     /// What the runtime library keeps with it (`kept`).
     pub(super) kept: Keeping,
 }
@@ -162,8 +162,8 @@ impl Pending {
     pub(super) fn message(self) -> Option<&'static str> {
         match self {
             Pending::No => None,
-            Pending::WaitedOnCancelled => Some("waited on a task that was cancelled"),
-            Pending::WaitedOnFailed => Some("waited on a task that failed"),
+            Pending::WaitedOnCancelled => Some("waited for a task that was cancelled"),
+            Pending::WaitedOnFailed => Some("waited for a task that failed"),
         }
     }
 }
@@ -388,13 +388,14 @@ impl Cell {
         Ok(())
     }
 
-    /// After the task got its answer: notes whether it is its stop signal. The task has the value of a channel now, so a
+    /// After the task got its answer: notes whether it is its stop signal. It waits for nothing any more. The task has the value of a channel now, so a
     /// cancel no longer gives it back.
     pub(super) fn answered(&self, answer: Pair) -> Answered {
         let mut hot = self.hot();
         if answer.status != 0 && answer.status == hot.fiber {
             hot.cancel = Cancel::Unwinding;
         }
+        hot.outside = None;
         Answered {
             message: mem::replace(&mut hot.pending, Pending::No).message(),
             handed: hot.handed.take().map(|_| hot.answer_results),

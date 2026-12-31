@@ -86,43 +86,53 @@ pub(super) fn free_address() -> String {
 }
 
 /// What the program prints when it only gets an address.
-const CALLS: &str = "\
-hello
+const CALLS: &str = "hello
 100000
 no letters today: ☃ (FAILED_PRECONDITION)
 come back on Monday
-again 0
+\
+                     again 0
 again 1
 again 2
 3
 enough (ABORTED)
 the rest is gone (DATA_LOSS)
-re: one
+re: \
+                     one
 re: two
 true
 50000
 50000
 true
 true
-the time for the call is up (DEADLINE_EXCEEDED)
+the call took longer than its time \
+                     limit (DEADLINE_EXCEEDED)
 true
 a stream 0
-a message has 203 bytes, and at most 100 are taken (RESOURCE_EXHAUSTED)
+a message has 203 bytes, but at \
+                     most 100 are allowed (RESOURCE_EXHAUSTED)
 100000
 x-seen: Grace
-the service has no method `Burn` (UNIMPLEMENTED)
-the server has no service `letters.v1.Bank` (UNIMPLEMENTED)
+the service \
+                     has no method `Burn` (UNIMPLEMENTED)
+the server has no service \
+                     `letters.v1.Bank` (UNIMPLEMENTED)
 x-seen: Ada
 true true
-the server has no service `letters.v1.Bank` (NOT_FOUND)
+the server has no \
+                     service `letters.v1.Bank` (NOT_FOUND)
 the service failed (INTERNAL)
 still here
-`a stream` ended
+\
+                     `a stream` ended
 `again` ended
 the burning letter is put away
-the caller of `a timeout` left
+the caller of \
+                     `a timeout` left
 the caller of `the limit of the target` left
-the messages of this call were read to their end: they come only once, so keep in an array what is needed twice
+the messages of \
+                     this call were already read: they can be read only once, so keep them in an \
+                     array if you need them twice
 ";
 
 // [PRG-74], [PRG-75], [PRG-237]
@@ -168,7 +178,7 @@ fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_man
     thread::sleep(Duration::from_millis(700));
     send("TERM", &server);
     let ends: Vec<String> = lines.map(Result::unwrap).collect();
-    let refused = "the server takes no more calls now (UNAVAILABLE), again: true";
+    let refused = "the server does not accept calls now (UNAVAILABLE), again: true";
     assert_eq!(ends, ["slow", "slow", refused]);
     assert!(caller.wait().unwrap().success());
 
@@ -375,8 +385,8 @@ fn a_target_can_name_the_roots_that_its_server_has_to_lead_to() {
         .output()
         .unwrap();
     let (output, errors) = proto::texts(&ran);
-    let refused = "there is no safe connection to it: \
-                   unable to verify the first certificate (UNAVAILABLE)";
+    let refused = "an encrypted connection to it is not possible: unable to verify the first \
+                   certificate (UNAVAILABLE)";
     let missing =
         format!("the certificate `{certificates}/none.pem` cannot be read (INVALID_ARGUMENT)");
     let lines: Vec<&str> = output.lines().collect();
@@ -388,7 +398,10 @@ fn a_target_can_name_the_roots_that_its_server_has_to_lead_to() {
 fn the_example_has_what_its_proto_file_says() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let (output, _) = proto::asterion(&["proto", "--check"], &examples.join("parcels"));
-    assert_eq!(output, "the modules are what the `.proto` files say\n");
+    assert_eq!(
+        output,
+        "the modules are up to date with the `.proto` files\n"
+    );
 }
 
 // [PRG-74], [PKG-03]
@@ -396,7 +409,10 @@ fn the_example_has_what_its_proto_file_says() {
 fn the_package_grpc_extras_passes_its_tests() {
     let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/grpc_extras");
     let (output, _) = proto::asterion(&["proto", "--check"], &package);
-    assert_eq!(output, "the modules are what the `.proto` files say\n");
+    assert_eq!(
+        output,
+        "the modules are up to date with the `.proto` files\n"
+    );
     let (output, errors) = proto::asterion(&["test"], &package);
     assert!(output.ends_with(" tests passed\n"), "{output}{errors}");
 }
@@ -493,7 +509,15 @@ fn a_failure_of_the_system_has_every_field_of_a_status() {
     );
     assert_eq!(
         output,
-        [refused, all("Unavailable", "nobody listens there", true)].concat()
+        [
+            refused,
+            all(
+                "Unavailable",
+                "nothing is listening there, so the connection was refused",
+                true
+            )
+        ]
+        .concat()
     );
 }
 
@@ -501,29 +525,62 @@ fn a_failure_of_the_system_has_every_field_of_a_status() {
 const OBSERVED: &str = include_str!("grpc/observed.ast");
 
 /// What `OBSERVED` prints: the spans, the entries, and how many calls the numbers have.
-const SEEN: &str = "\
-Internal work 1/1 in 0:
-Client grpc.health.v1.Health/Check 1/2 in 1: server.address=127.0.0.1 rpc.status_code=OK
-Server grpc.health.v1.Health/Check 1/3 in 2: rpc.status_code=OK
-Client grpc.health.v1.Health/Check failed 1/4 in 1: server.address=127.0.0.1 rpc.status_code=NOT_FOUND error.type=NOT_FOUND error.message=\"the server has no service `tea`\"
-Server grpc.health.v1.Health/Check 1/5 in 4: rpc.status_code=NOT_FOUND
-Client grpc.health.v1.Health/Tea failed 1/6 in 1: server.address=127.0.0.1 rpc.status_code=UNIMPLEMENTED error.type=UNIMPLEMENTED error.message=\"the service has no method `Tea`\"
-Server _OTHER failed 1/7 in 6: rpc.status_code=UNIMPLEMENTED error.type=UNIMPLEMENTED
-Client grpc.health.v1.Health/Check failed 1/8 in 1: server.address=127.0.0.1 rpc.status_code=UNAVAILABLE error.type=UNAVAILABLE error.message=\"nobody listens there\"
-Info call: method=grpc.health.v1.Health/Check status=NOT_FOUND failure=\"the server has no service `tea`\"
+const SEEN: &str = "Internal work 1/1 in 0:
+Client grpc.health.v1.Health/Check 1/2 in 1: \
+                    server.address=127.0.0.1 rpc.status_code=OK
+Server grpc.health.v1.Health/Check \
+                    1/3 in 2: rpc.status_code=OK
+Client grpc.health.v1.Health/Check failed 1/4 in \
+                    1: server.address=127.0.0.1 rpc.status_code=NOT_FOUND error.type=NOT_FOUND \
+                    error.message=\"the server has no service `tea`\"
+Server \
+                    grpc.health.v1.Health/Check 1/5 in 4: rpc.status_code=NOT_FOUND
+Client \
+                    grpc.health.v1.Health/Tea failed 1/6 in 1: server.address=127.0.0.1 \
+                    rpc.status_code=UNIMPLEMENTED error.type=UNIMPLEMENTED error.message=\"the \
+                    service has no method `Tea`\"
+Server _OTHER failed 1/7 in 6: \
+                    rpc.status_code=UNIMPLEMENTED error.type=UNIMPLEMENTED
+Client \
+                    grpc.health.v1.Health/Check failed 1/8 in 1: server.address=127.0.0.1 \
+                    rpc.status_code=UNAVAILABLE error.type=UNAVAILABLE error.message=\"nothing is \
+                    listening there, so the connection was refused\"
+Info call: \
+                    method=grpc.health.v1.Health/Check status=NOT_FOUND failure=\"the server has \
+                    no service `tea`\"
 Info call: method=grpc.health.v1.Health/Check status=OK
-Info call: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
+\
+                    Info call: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the \
+                    service has no method `Tea`\"
 Info listens no more:
 Info listens:
-Warning a call failed: method=grpc.health.v1.Health/Check status=UNAVAILABLE failure=\"nobody listens there\"
-Warning a call failed: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
-rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"1\",rpc_status_code=\"UNAVAILABLE\"} 1
-rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"NOT_FOUND\"} 1
-rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"OK\"} 1
-rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Tea\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"UNIMPLEMENTED\"} 1
-rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"_OTHER\",rpc_status_code=\"UNIMPLEMENTED\"} 1
-rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",rpc_status_code=\"NOT_FOUND\"} 1
-rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",rpc_status_code=\"OK\"} 1
+Warning a \
+                    call failed: method=grpc.health.v1.Health/Check status=UNAVAILABLE \
+                    failure=\"nothing is listening there, so the connection was refused\"
+Warning \
+                    a call failed: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED \
+                    failure=\"the service has no method `Tea`\"
+\
+                    rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"1\",rpc_status_code=\"UNAVAILABLE\"} \
+                    1
+\
+                    rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"NOT_FOUND\"} \
+                    1
+\
+                    rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"OK\"} \
+                    1
+\
+                    rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Tea\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"UNIMPLEMENTED\"} \
+                    1
+\
+                    rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"_OTHER\",rpc_status_code=\"UNIMPLEMENTED\"} \
+                    1
+\
+                    rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",rpc_status_code=\"NOT_FOUND\"} \
+                    1
+\
+                    rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",rpc_status_code=\"OK\"} \
+                    1
 ";
 
 // [PRG-174]

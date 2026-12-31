@@ -50,7 +50,9 @@ pub(pkg) fn message(
 
     let is_taken = field.choice.map(fn(choice) choices.contains(choice)).unwrap_or(false)
     if is_taken || seen.contains(field.number) {
-      inside(key) { broken("the field, or another one in its place, is there already") }?
+      inside(key) {
+        broken("the field is there twice, or another field of the same `oneof` is there")
+      }?
     }
 
     seen = seen.push(field.number)
@@ -62,7 +64,7 @@ pub(pkg) fn message(
 }
 
 fn unknown_type(name: local String) -> Never does Fail[DecodeError] {
-  broken("the type `${name}` is not known: name its file in `types`")
+  broken("the type `${name}` is not known: add its file to `types`")
 }
 
 /// The field that a name of JSON stands for. One that another file adds is in brackets, with its
@@ -131,7 +133,7 @@ fn entry_value(
 ) -> Array[Wire] does Fail[DecodeError] {
   let holds = fn(number: u32) match shape.fields.find(fn(field) field.number == number) {
     Some(field) => field.holds
-    None => broken("the map has no such part")
+    None => broken("an entry of a map can have only `key` and `value`")
   }
 
   let (name, json) = entry
@@ -223,7 +225,7 @@ fn json_value(reading: Reading, json: Value, depth: u32) -> Array[Field] does Fa
     Object(_) => (5u32, below("google.protobuf.Struct")?)
     List(_) => (6u32, below("google.protobuf.ListValue")?)
     // JSON has no such values, but those who make a `Value` themselves can put one here.
-    Bytes(_) | Moment(_) => broken("a `Value` cannot hold bytes or a time")
+    Bytes(_) | Moment(_) => broken("a `Value` cannot contain bytes or a time here")
   }
 
   [Field { number, value }]

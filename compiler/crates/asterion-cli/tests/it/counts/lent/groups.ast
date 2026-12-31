@@ -1,0 +1,195 @@
+// `update` of a map in a field, in an element, and in a variable that others share. The array in the map grows in place,
+// unless somebody else has the map, the function reads it, or the step fails or stops before the map has a value again.
+
+effect Ask {
+  fn next(n: usize) -> usize
+}
+
+type State = { groups: Map[usize, Array[usize]], count: usize }
+
+fn some(first: usize) -> State {
+  State { groups: Map.from_array([(1, [first]), (2, [first, 2])]), count: 0 }
+}
+
+fn show(state: State) -> String {
+  let shown = state.groups.map(fn((key, items)) "${key}:${items.map(fn(n) "${n}").join("+")}")
+  "${shown.join(",")}/${state.count}"
+}
+
+fn checked(n: usize) -> usize does Fail[String] {
+  if n % 2 == 1 { Fail.raise("odd ${n}") }
+  n
+}
+
+fn plain() -> String {
+  let mut state = some(1)
+  let old = state
+  let mut kept: Array[Map[usize, Array[usize]]] = []
+  for n in 0..4 {
+    state.groups = state.groups.update(n % 3, fn(now) now.unwrap_or([]).push(n))
+    if n == 2 { kept = kept.push(state.groups) }
+  }
+  let one = kept.map(fn(groups) show(State { groups, count: 9 })).join(" ")
+  "${show(state)} ${show(old)} ${one}"
+}
+
+fn read_by_function() -> String {
+  let mut state = some(1)
+  for n in 0..3 {
+    state.groups = state.groups.update(1, fn(now) now.unwrap_or([]).push(state.groups.len() + n))
+    state.groups = state.groups.update(2, fn(now) {
+      let all = state.groups.get(2).unwrap_or([])
+      now.unwrap_or([]).concat(all.take(1))
+    })
+  }
+  show(state)
+}
+
+fn failing() -> String {
+  let mut state = some(1)
+  let mut problems = 0
+
+  for n in 0..4 {
+    let done = attempt {
+      state.groups = state.groups.update(1, fn(now) now.unwrap_or([]).push(checked(n)?))?
+    }
+    let also = attempt {
+      state = State {
+        groups: state.groups.update(2, fn(now) now.unwrap_or([]).push(n)),
+        count: checked(n)?,
+      }
+    }
+    if done.is_err() || also.is_err() { problems += 1 }
+  }
+
+  "${problems} ${show(state)}"
+}
+
+fn shared() -> String {
+  let mut state = some(1)
+  let add = fn(key: usize, n: usize) {
+    state.groups = state.groups.update(key, fn(now) now.unwrap_or([]).push(n))
+    state.count += 1
+  }
+  for n in 0..3 { add(1, n) }
+
+  let old = state
+  for n in 3..5 { add(1, n) }
+
+  // The function changes the variable in the middle of the step.
+  state.groups = state.groups.update(1, fn(now) {
+    add(1, 100)
+    now.unwrap_or([]).push(200)
+  })
+
+  "${show(state)} ${show(old)}"
+}
+
+fn asked() -> String {
+  let mut state = some(1)
+  handle {
+    for n in 0..3 {
+      state.groups = state.groups.update(1, fn(now) now.unwrap_or([]).push(Ask.next(n)))
+    }
+  } {
+    Ask.next(n) => {
+      state.groups = state.groups.update(1, fn(now) now.unwrap_or([]).push(n + 50))
+      if n < 2 { resume(n + 10) }
+    }
+  }
+
+  show(state)
+}
+
+fn in_elements() -> String {
+  let first = some(1)
+  let mut rows = [first, first, some(3)]
+  let mut i = 0
+  for n in 0..6 {
+    rows[i % 3].groups = rows[i % 3].groups.update(1, fn(now) now.unwrap_or([]).push(n))
+    i = i + 1
+  }
+  "${rows.map(show).join(" ")} ${show(first)}"
+}
+
+/// Too long to be put into its caller, so nobody knows there that it does not look at the variable.
+fn grown(old: Option[Array[usize]], n: usize) -> Array[usize] {
+  let mut items = old.unwrap_or([])
+  let mut rest = n
+
+  while rest > 0 {
+    if rest % 3 == 0 {
+      items = items.push(rest)
+    } else if rest % 5 == 0 {
+      items = items.push(rest + 100)
+    }
+    rest -= 1
+  }
+
+  for item in items.reverse() { if item == n { return items } }
+  items.push(n)
+}
+
+/// The function of `update` runs code that looks at the variable, or that could.
+fn looked_at() -> String {
+  let mut state = some(1)
+  let mut seen: Array[usize] = []
+  let look = fn() { seen = seen.push(state.groups.get(1).unwrap_or([]).len()) }
+  let grow = fn(n: usize) { state.groups = state.groups.update(1, fn(now) grown(now, n)) }
+
+  for n in 0..3 {
+    state.groups = state.groups.update(1, fn(now) {
+      let items = now.unwrap_or([])
+      look()
+      items.push(n)
+    })
+    grow(n + 4)
+  }
+
+  "${seen.debug()} ${show(state)}"
+}
+
+type Row = { items: Array[usize], count: usize }
+
+fn longer(old: Option[Row], n: usize) -> Row {
+  let row = old.unwrap_or(Row { items: [], count: 0 })
+  { ..row, items: row.items.push(n), count: row.count + 1 }
+}
+
+/// The function of `update` reads another record, which could be the one that the map is in.
+fn beside_another() -> String {
+  let mut rows: Map[usize, Row] = Map.new()
+  let start = Row { items: [], count: 3 }
+  let last = (0..4).fold(start, fn(row: Row, n: usize) {
+    rows = rows.update(n % 2, fn(old) longer(old, row.count))
+    Row { items: row.items, count: row.count + 1 }
+  })
+  let texts =
+    rows.map(fn((key, row)) "${key}:${row.items.map(fn(n) n.display()).join("+")}/${row.count}")
+  "${texts.join(",")} ${last.count}"
+}
+
+/// The variable with the map gets another one before the step on the old one.
+fn renamed() -> String {
+  let mut groups = some(1).groups
+  let mut results: Array[State] = []
+  for n in 0..3 {
+    let old = groups
+    groups = some(n + 5).groups
+    let more = old.update(1, fn(now) now.unwrap_or([]).push(n))
+    results = results.push(State { groups: more, count: n }).push(State { groups, count: 7 })
+  }
+  results.map(show).join(" ")
+}
+
+fn main() {
+  print_line("plain ${plain()}")
+  print_line("read ${read_by_function()}")
+  print_line("failing ${failing()}")
+  print_line("shared ${shared()}")
+  print_line("asked ${asked()}")
+  print_line("looked at ${looked_at()}")
+  print_line("beside another ${beside_another()}")
+  print_line("renamed ${renamed()}")
+  print_line("elements ${in_elements()}")
+}

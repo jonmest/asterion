@@ -51,8 +51,8 @@ const KNOWN: [Known; 13] = [
     known(
         &["hostname mismatch", "IP address mismatch"],
         Hope::None,
-        "its certificate is for another name: use a name that stands in it as the address, or give \
-         the server a certificate with this one",
+        "its certificate is for another name: use a name in the certificate as the address, or \
+         give the server a certificate with this name",
     ),
     known(
         &[
@@ -61,8 +61,8 @@ const KNOWN: [Known; 13] = [
             "verify the first certificate",
         ],
         Hope::None,
-        "nobody whom this machine trusts signed its certificate: `SSL_CERT_FILE` can name a file \
-         with the root certificate to trust",
+        "its certificate is not signed by anybody that this machine trusts: set `SSL_CERT_FILE` to \
+         a file with the root certificate",
     ),
     known(
         &[
@@ -76,18 +76,18 @@ const KNOWN: [Known; 13] = [
     known(
         &["to a PLAINTEXT broker listener"],
         Hope::Some,
-        "it hangs up when TLS begins. It is not ready yet, or it does not speak TLS: `plaintext://` \
-         in front of the servers connects without it",
+        "it closes the connection when TLS begins. It is not ready yet, or it does not speak TLS: \
+         write `plaintext://` before the servers to connect without TLS",
     ),
     known(
         &["wrong version number", "packet length too long"],
         Hope::None,
-        "it does not speak TLS: `plaintext://` in front of the servers connects without it",
+        "it does not speak TLS: write `plaintext://` before the servers to connect without TLS",
     ),
     known(
         &["mechanism handshake failed"],
         Hope::None,
-        "it does not take this kind of login",
+        "it does not support this kind of login",
     ),
     known(
         &["SASL authentication error", "Authentication failed"],
@@ -97,32 +97,33 @@ const KNOWN: [Known; 13] = [
     known(
         &["Failed to resolve"],
         Hope::Some,
-        "nobody knows an address for this name",
+        "there is no server with this name",
     ),
     known(
         &["Connection refused"],
         Hope::Some,
-        "connection refused, because nothing listens there",
+        "nothing is listening there, so the connection was refused",
     ),
     known(
         &["No route to host", "Network is unreachable"],
         Hope::Some,
-        "no way leads there from this machine",
+        "this machine has no route to it",
     ),
     known(&["timed out"], Hope::Some, "it does not answer"),
 ];
 
 /// Why a server hangs up at the first question, and why right after it.
-const NO_TLS: &str =
-    "it hangs up at once. It is not ready yet, or it wants TLS: then leave out `plaintext://`";
-const NO_LOGIN: &str = "it hangs up at once. It is not ready yet, or it wants a login";
+const NO_TLS: &str = "it closes the connection at once. It is not ready yet, or it needs TLS: then \
+                      leave out `plaintext://`";
+const NO_LOGIN: &str = "it closes the connection at once. It is not ready yet, or it needs a login";
 
 /// Before the reason why a certificate cannot be used, which comes last (`patches/`).
 const UNVERIFIED: &str = "certificate verify failed";
 
 /// What it can be if nobody says it.
-const NO_REASON: &str = "it has expired, is for another name, or nobody whom this machine trusts signed \
-                         it (`SSL_CERT_FILE` can name a file with the root certificate to trust)";
+const NO_REASON: &str = "it has expired, is for another name, or is not signed by anybody that \
+                         this machine trusts (then set `SSL_CERT_FILE` to a file with the root \
+                         certificate)";
 
 /// Before the kinds of login that a server takes.
 const KINDS: &str = "broker's supported mechanisms:";
@@ -154,7 +155,7 @@ impl Reason {
         };
         let shown = match text.split_once(KINDS).map(|(_, kinds)| kinds.trim()) {
             None => shown,
-            Some("") => "it takes no login: leave out `login`".to_owned(),
+            Some("") => "it does not use logins: leave out `login`".to_owned(),
             Some(kinds) => format!("{shown}, but {kinds}"),
         };
         Reason {
@@ -228,7 +229,7 @@ mod tests {
         );
         assert_eq!(
             text,
-            "it does not take this kind of login, but SCRAM-SHA-512"
+            "it does not support this kind of login, but SCRAM-SHA-512"
         );
         assert_eq!(
             of("Connect to ipv4#127.0.0.1:1 failed: Connection refused").0,
@@ -236,7 +237,7 @@ mod tests {
         );
         let (_, text) =
             of("SASL PLAIN mechanism handshake failed: broker's supported mechanisms: ");
-        assert_eq!(text, "it takes no login: leave out `login`");
+        assert_eq!(text, "it does not use logins: leave out `login`");
         let hangs_up = "Disconnected: connection closed by peer: receive 0 after POLLIN";
         let at_first = Reason::of("a:1", hangs_up, End::AtTheFirstQuestion);
         assert!(at_first.text.contains("`plaintext://`"), "{at_first}");

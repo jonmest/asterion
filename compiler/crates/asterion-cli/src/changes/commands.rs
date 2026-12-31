@@ -39,8 +39,8 @@ pub(crate) fn update(arguments: &ArgMatches) -> io::Result<ExitCode> {
                     };
                     writeln!(
                         err,
-                        "`{folder}` is a folder here, and `asterion update` takes a name for that of \
-                         a dependency: write `asterion update ./{folder}`"
+                        "`{folder}` is a folder and not a dependency: for the program in this \
+                         folder, write `asterion update ./{folder}`"
                     )?;
                     return Ok(ExitCode::from(2));
                 }
@@ -70,7 +70,7 @@ pub(crate) fn publish_command() -> Command {
                 .long("against")
                 .value_parser(value_parser!(PathBuf))
                 .requires("check")
-                .help("Only compares the package with this folder, which has an earlier state of it"),
+                .help("Only compares the package with an earlier version of it in this folder"),
         )
 }
 
@@ -85,6 +85,6 @@ pub(crate) fn update_command() -> Command {
             Arg::new("accept")
                 .long("accept")
                 .action(ArgAction::Append)
-                .help("A package that may change more than its version says"),
+                .help("A package to update even if its version does not allow its changes"),
         )
 }

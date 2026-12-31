@@ -161,7 +161,7 @@ pub(super) async fn tunnel(
     while !head.ends_with(b"\r\n\r\n") {
         if head.len() >= MOST_OF_ANSWER {
             return Err(HttpProblem::NotConnected(
-                "the proxy did not answer as one".to_owned(),
+                "the proxy sent an answer that is not valid".to_owned(),
             ));
         }
         head.push(stream.read_u8().await.map_err(lost)?);

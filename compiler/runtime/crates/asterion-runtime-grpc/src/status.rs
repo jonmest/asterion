@@ -50,7 +50,10 @@ impl Status {
 
     /// The status of a call whose time is up.
     pub(crate) fn late() -> Status {
-        Status::new(DEADLINE_EXCEEDED, "the time for the call is up")
+        Status::new(
+            DEADLINE_EXCEEDED,
+            "the call took longer than its time limit",
+        )
     }
 
     /// The status of a call whose use the program ended.
@@ -60,8 +63,8 @@ impl Status {
 
     /// The failure of a second loop through the messages of a call.
     pub(crate) fn read_before() -> Status {
-        let text = "the messages of this call were read to their end: they come only once, so keep in an array \
-                    what is needed twice";
+        let text = "the messages of this call were already read: they can be read only once, so \
+                    keep them in an array if you need them twice";
         Status::new(FAILED_PRECONDITION, text)
     }
 
@@ -76,9 +79,12 @@ impl Status {
             Some(_) | None => UNAVAILABLE,
         };
         if error.is_reset() && error.reason() == Some(h2::Reason::REFUSED_STREAM) {
-            Status::new(code, "the server takes no more calls now").never_begun()
+            Status::new(code, "the server does not accept calls now").never_begun()
         } else {
-            Status::new(code, format!("the call broke off: {error}"))
+            Status::new(
+                code,
+                format!("the connection was lost during the call: {error}"),
+            )
         }
     }
 

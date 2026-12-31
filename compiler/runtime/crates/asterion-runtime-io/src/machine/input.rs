@@ -1,6 +1,6 @@
 //! Standard input for `Console.read_line`, `read_bytes`, and `read_secret` (PRG-11).
 
-use std::io::{self, ErrorKind};
+use std::io;
 use std::mem;
 use std::sync::{Mutex, MutexGuard};
 
@@ -9,9 +9,12 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::{bytes, text, values};
 use tokio::sync::watch;
 
-use super::terminal;
+use super::{filling, terminal};
 use crate::reactor::{self, Waited, Work};
 use crate::results;
+
+/// The most that one read of the system takes.
+const PART: usize = 65536;
 
 /// What has been read from standard input and not used yet.
 struct Input {
@@ -71,11 +74,16 @@ impl Input {
     }
 
     /// Adds what was read, which is nothing at the end.
-    fn add(&mut self, part: &[u8]) {
+    fn add(&mut self, part: impl Into<Vec<u8>>) {
+        let part = part.into();
         self.bytes.drain(..self.start);
         self.start = 0;
-        self.bytes.extend_from_slice(part);
         self.done = part.is_empty();
+        if self.bytes.is_empty() {
+            self.bytes = part;
+        } else {
+            self.bytes.extend(part);
+        }
         self.parts += 1;
     }
 }
@@ -205,7 +213,7 @@ fn begin_reading() -> watch::Receiver<Option<Read>> {
         input.reading = None;
         let ended = match read {
             Ok(part) => {
-                input.add(&part);
+                input.add(part);
                 Read::Whole
             }
             Err(error) => Read::Failed(error.to_string()),
@@ -218,20 +226,9 @@ fn begin_reading() -> watch::Receiver<Option<Read>> {
 
 /// Reads what comes next, which is nothing at the end.
 fn read_part() -> io::Result<Vec<u8>> {
-    let mut buffer = vec![0u8; 65536];
-    loop {
-        // SAFETY: `buffer` is a live mutable array, and `read` writes at most its length bytes
-        // into it.
-        let result = unsafe { libc::read(0, buffer.as_mut_ptr().cast(), buffer.len()) };
-        if let Ok(count) = usize::try_from(result) {
-            buffer.truncate(count);
-            return Ok(buffer);
-        }
-        let error = io::Error::last_os_error();
-        if error.kind() != ErrorKind::Interrupted {
-            return Err(error);
-        }
-    }
+    let mut part = Vec::new();
+    filling::read(&io::stdin(), &mut part, PART, None)?;
+    Ok(part)
 }
 
 /// Text from bytes of UTF-8, where a part that is not UTF-8 becomes U+FFFD. U+FEFF stays, as in the

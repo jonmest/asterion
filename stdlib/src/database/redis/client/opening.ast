@@ -20,7 +20,7 @@ pub(pkg) fn opened(
 ) -> Link does Tcp, Async, Clock, Fail[RedisError] {
   let address = target.address
   let hint = if target.tls {
-    "; without TLS, the address begins with `redis://`"
+    "; if it does not use TLS, write `redis://` at the start of the address"
   } else {
     ""
   }
@@ -46,7 +46,7 @@ pub(pkg) fn opened(
     Some(Ok(replies)) => replies
     // Both sides wait for the other one, or close it, if only one of them speaks TLS.
     Some(Err(_)) if !target.tls => Fail.raise(
-      NotConnected("`${address}` closed the connection; if it wants TLS, the address begins with `rediss://`"),
+      NotConnected("`${address}` closed the connection; if it needs TLS, write `rediss://` at the start of the address"),
     )
     Some(Err(error)) => Fail.raise(NotConnected("`${address}`: ${reason(error)}"))
     None => Fail.raise(too_late)
@@ -85,7 +85,7 @@ fn refuse(is_ping: Bool, code: String, message: String) -> Unit does Fail[RedisE
 
     "NOAUTH" => Fail.raise(Rejected {
       code,
-      message: "the server wants a password, and the address has none",
+      message: "the server needs a password, but the address has none",
     })
 
     _ => Fail.raise(Rejected { code, message })
