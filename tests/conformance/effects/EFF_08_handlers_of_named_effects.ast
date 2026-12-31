@@ -1,0 +1,247 @@
+import std/async (Async)
+import std/testing (assert_panics)
+import std/time (Duration)
+
+effect Count {
+  fn next() -> i32
+  fn add(number: i32) -> Unit
+}
+
+effect Store[T] {
+  fn get() -> T
+  fn put(value: T) -> Unit
+}
+
+/// Handles `Count` with a variable of its own.
+fn counting[T, E](from: i32, body: fn() -> T does (Count, E)) -> (T, i32) does E {
+  let mut now = from
+  let result = handle body() {
+    Count.next() => {
+      now += 1
+      resume(now)
+    }
+    Count.add(number) => {
+      now += number
+      resume(())
+    }
+  }
+
+  (result, now)
+}
+
+fn stored[S, T, E](first: S, body: fn() -> T does (Store[S], E)) -> (T, S) does E {
+  let mut value = first
+  let result = handle body() {
+    Store.get() => resume(value)
+    Store.put(new) => {
+      value = new
+      resume(())
+    }
+  }
+  (result, value)
+}
+
+trait Tally {
+  type Problem
+  fn tally(self) -> i32 does Count
+  fn checked(self) -> i32 does Count, Fail[Self.Problem]
+  fn twice(self) -> i32 does Count { self.tally() * 100 + self.tally() }
+}
+
+impl Tally for i32 {
+  type Problem = String
+
+  fn tally(self) -> i32 does Count {
+    Count.add(self)
+    Count.next()
+  }
+
+  fn checked(self) -> i32 does Count, Fail[String] {
+    if self < 0 {
+      Fail.raise("${Count.next()} below 0")
+    } else {
+      self.tally()
+    }
+  }
+}
+
+impl[T: Tally] Tally for Array[T] {
+  type Problem = (usize, T.Problem)
+
+  fn tally(self) -> i32 does Count {
+    let mut last = 0
+    for item in self { last = item.tally() }
+    last
+  }
+
+  fn checked(self) -> i32 does Count, Fail[(usize, T.Problem)] {
+    for (at, item) in self.enumerate() {
+      if let Err(problem) = item.checked() { Fail.raise((at, problem)) }
+    }
+    self.len().to_i32()
+  }
+}
+
+/// It has no effects of its own.
+impl Tally for Bool {
+  type Problem = Unit
+  fn tally(self) -> i32 { if self { 1 } else { 0 } }
+  fn checked(self) -> i32 does Fail[Unit] {
+    if self { 1 } else { Fail.raise(()) }
+  }
+}
+
+opaque type Meters = i32 deriving (Tally)
+
+fn all[T: Tally](items: Array[T]) -> Array[i32] does Count {
+  items.map(Tally.tally)
+}
+
+fn first_problem[T: Tally](item: T) -> Option[T.Problem] does Count {
+  match item.checked() {
+    Ok(_) => None
+    Err(problem) => Some(problem)
+  }
+}
+
+test "a handler goes through functions of traits" {
+  assert(counting(0, fn() [1, 2, 3].tally()) == (9, 9))
+  assert(counting(0, fn() [[1], [2, 3]].twice()) == (918, 18))
+  assert(counting(5, fn() [true, false].tally()) == (0, 5))
+  assert(counting(0, fn() Meters(4).twice()) == (510, 10))
+}
+
+test "a function of a trait is a value" {
+  assert(counting(0, fn() all([10, 20])) == ([11, 32], 32))
+  assert(counting(1, fn() all([Meters(1)])) == ([3], 3))
+}
+
+test "a failure whose type the implementation chooses" {
+  assert(counting(0, fn() first_problem([[5, 6], [7, -1]])) == (Some((1, (1, "22 below 0"))), 22))
+  assert(counting(0, fn() first_problem(3)) == (None, 4))
+}
+
+fn swapped[T](value: T) -> T does Store[T] {
+  let before = Store.get()
+  Store.put(value)
+  before
+}
+
+fn applied[T, E](times: i32, start: T, change: fn(T) -> T does E) -> T does E {
+  let mut now = start
+  for _ in 0..times { now = change(now) }
+  now
+}
+
+fn passed_as_value[T](value: T) -> T does Store[T] {
+  applied(3, swapped(value), swapped)
+}
+
+test "an effect with a type parameter goes through generic functions" {
+  assert(stored("a", fn() passed_as_value("b")) == ("b", "a"))
+  assert(stored(1, fn() passed_as_value(2)) == (2, 1))
+  assert(stored([1], fn() passed_as_value([2])) == ([2], [1]))
+}
+
+/// Each round has the two types the other way round.
+fn turns[A, B](times: i32, one: A, other: B) -> Unit does Store[A], Store[B] {
+  if times > 0 {
+    Store.put(one)
+    turns(times - 1, other, one)
+  }
+}
+
+test "the types of an effect change from round to round" {
+  assert(stored("", fn() stored(0, fn() turns(3, "x", 7))) == (((), 7), "x"))
+  assert(stored("", fn() stored(0, fn() turns(1, 7, "x"))) == (((), 7), ""))
+}
+
+fn outer_and_inner() -> i32 does Count {
+  let (inner, _) = counting(100, fn() Count.next() + Count.next())
+  let own = handle [1, 2].tally() {
+    Count.next() => resume(Count.next() * 1000)
+    Count.add(number) => {
+      Count.add(number * 10)
+      resume(())
+    }
+  }
+  inner + own
+}
+
+test "a clause performs the effect that it handles" {
+  assert(counting(0, outer_and_inner) == (32203, 32))
+}
+
+fn hidden[E](body: fn() -> i32 does E) -> i32 does Count, E {
+  let (result, own) = counting(1000, fn() body() + Count.next())
+  result + own + Count.next()
+}
+
+test "a row variable that hides the same effect keeps its handler" {
+  assert(counting(0, fn() hidden(fn() Count.next())) == (1 + 1001 + 1001 + 2, 2))
+}
+
+effect Choice {
+  fn choose() -> Bool
+}
+
+fn chosen() -> i32 does Count, Choice {
+  if Choice.choose() { [1, 2].tally() } else { Count.next() }
+}
+
+fn both_kinds() -> i32 does Count {
+  let result = handle chosen() {
+    Choice.choose() => {
+      let after = resume(true)
+      Count.add(after)
+      after * 10 + Count.next()
+    }
+  }
+  result + Count.next()
+}
+
+test "code after `resume` has the handlers of the function around it" {
+  assert(counting(0, both_kinds) == (5 * 10 + 11 + 12, 12))
+}
+
+fn leaves(items: Array[i32]) -> i32 does Count {
+  defer { Count.add(100) }
+  for item in items {
+    if item == 3 { return item.tally() }
+    Count.add(1)
+  }
+  0
+}
+
+test "deferred code has them as well" {
+  assert(counting(0, fn() leaves([1, 2, 3])) == (6, 106))
+}
+
+test "a panic leaves them behind" {
+  let message = assert_panics {
+    counting(0, fn() {
+      let total = [1, 2].tally()
+      panic("after ${total}")
+    })
+  }
+  assert(message.contains("after 5"))
+  assert(counting(0, fn() [1, 2].tally()) == (5, 5))
+}
+
+fn together(tasks: i32, times: i32) -> Unit does Count, Async {
+  async.scope(fn(scope) {
+    for number in 0..tasks {
+      scope.spawn {
+        for _ in 0..times {
+          let _ = [number, 1].tally()
+          Async.sleep(Duration.millis(1))
+        }
+      }
+    }
+  })
+}
+
+test "tasks share the handler of the code around them" {
+  let (_, total) = async.simulated(fn() counting(0, fn() together(4, 5)))
+  assert(total == (0 + 1 + 2 + 3 + 4 * 3) * 5)
+}

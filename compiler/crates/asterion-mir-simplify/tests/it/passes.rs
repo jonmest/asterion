@@ -75,6 +75,8 @@ fn simplified(functions: Vec<Function>) -> Program {
         start: None,
         main: Some(FunctionId(0)),
         tests: Vec::new(),
+        effects: Vec::new(),
+        members: Vec::new(),
         sites: Vec::new(),
         names: None,
     };

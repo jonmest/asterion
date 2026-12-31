@@ -4,7 +4,8 @@
 //! A function of the program gets, in this order: a word with a bit for each type parameter that
 //! says whether it stands for objects (if it has type parameters), the text of each type parameter
 //! that the keys of its handlers need (see `effects/keys/texts.rs`), the evidence for its needs, the
-//! handlers of its effects (if it has effects), and its own parameters. A closure, and every
+//! handlers of its effects (if it has effects), the handlers that it gets as arguments of their own
+//! (`effects/direct.rs`), and its own parameters. A closure, and every
 //! function as a value, gets itself, then handlers (zero if it has no effects), then its
 //! parameters.
 
@@ -14,6 +15,7 @@ use asterion_span::ItemId;
 
 use crate::code::function::{Lowering, Valued};
 use crate::effects::{self, Marked};
+use crate::evidence::members;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{self};
 use asterion_mir::LocalId;
@@ -38,6 +40,7 @@ impl Lowering<'_, '_> {
         if has_effects {
             let marks = self.marks_for(used, &code.type_parameters, &code.body.effects)?;
             all.push(self.handlers_with(effects, marks)?);
+            all.extend(self.handler_arguments(effects, used)?);
         }
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
@@ -68,6 +71,7 @@ impl Lowering<'_, '_> {
             let field = Value::Field(evidence, position);
             self.assign("member", Ty::Unit, field)?.local
         };
+        members::mark_member(self, member, used.function)?;
         let (declared, _) = self.context.member(used.function)?;
         let wanted = declared
             .functions
@@ -76,6 +80,7 @@ impl Lowering<'_, '_> {
         let wanted = wanted.ok_or(Problem::Broken("a function of a trait that does not exist"))?;
         let marks = self.marks_for(used, &wanted.type_parameters, &wanted.effects)?;
         let mut all = vec![self.handlers_with(effects, marks)?];
+        all.extend(self.handler_arguments(effects, used)?);
         all.extend(hidden);
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
