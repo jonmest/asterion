@@ -100,7 +100,7 @@ fn a_check_that_comes_a_little_later_is_the_check_of_the_call() {
     let waits = passes::function("small", 1, "n made* called one value signal", body);
     let program = passes::simplified(vec![main(vec![]), waits]);
     let text = text_of(&program);
-    // One for the call in `main` itself, and one for that of the other function.
+    // The call in `main` itself has none here, and that of the other function has the one that it had.
     assert_eq!(text.matches("ast_http_call_handler").count(), 2, "{text}");
-    assert!(text.matches("if stopped").count() <= 2, "{text}");
+    assert_eq!(text.matches("if stopped").count(), 1, "{text}");
 }
