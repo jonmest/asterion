@@ -238,10 +238,12 @@ pub fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[R
         _ => refusal(400, "the connection was lost before the body was whole")
       })?
     if part.is_empty() { return None }
+
     let size = before + part.len()
     if let Some(most) = most_bytes {
       if size > most { Fail.raise(too_large(most)) }
     }
+
     Some((part, size))
   }
 
