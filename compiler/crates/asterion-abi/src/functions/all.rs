@@ -201,9 +201,11 @@ macro_rules! with_runtime_functions {
             /// `ast_text_join`, but in place if nothing else refers to the first text (TYP-92). Takes the first
             /// text, and may give back the same object.
             fn ast_text_append_owned(text, more) -> Word = TextAppendOwned;
-            /// Three texts after each other, as new text: a template of more parts needs fewer
-            /// steps between, which each copy what came before.
+            /// Three texts after each other, as new text.
             fn ast_text_join_three(first, second, third) -> Word = TextJoinThree;
+            /// Six texts after each other, as new text: a template of more parts needs fewer steps
+            /// between, which each make a text and copy what came before.
+            fn ast_text_join_six(first, second, third, fourth, fifth, sixth) -> Word = TextJoinSix;
             /// The text of a whole number of the type `number` (TYP-50).
             fn ast_integer_text(value, number) -> Word = IntegerText;
             /// The text of a floating-point number of the type `number`, given by its bits (TYP-50).

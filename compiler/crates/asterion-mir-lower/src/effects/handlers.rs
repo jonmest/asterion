@@ -254,6 +254,7 @@ impl Context<'_> {
                 convention: Convention::Code,
                 parameters: vec![closure, handlers, error],
                 taken: Taken::NOTHING,
+                further: Vec::new(),
                 locals,
                 body: Block(statements),
             },

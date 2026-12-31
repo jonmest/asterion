@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: cargo install --locked just cargo-nextest@0.9.128
       - run: just check-postgres
         env:
@@ -39,6 +40,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: cargo install --locked just cargo-nextest@0.9.128
       - run: just check-redis
         env:
@@ -48,6 +50,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: cargo install --locked just cargo-nextest@0.9.128
       - run: just check-storage
         env:
@@ -58,6 +61,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: cargo install --locked just@1.46.0
       - run: just check-proxies
       - run: just check-clients
@@ -107,6 +111,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: cargo install --locked just@1.46.0
       - run: just runtime
       - run: just chance $RANDOM
@@ -120,6 +125,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      - run: sudo apt-get update && sudo apt-get install --yes clang
       - run: cargo install --locked just@1.46.0
       - run: just runtime
       - run: just states $RANDOM 100000 browser
