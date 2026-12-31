@@ -1,0 +1,67 @@
+/// Two of these are equal if they differ only in large and small letters, so its order is written by hand.
+type Name = { text: String } deriving (Debug)
+
+impl Eq for Name {
+  fn eq(self, other: Self) -> Bool { self.text.to_lower() == other.text.to_lower() }
+}
+
+impl Ord for Name {
+  fn compare(self, other: Self) -> Ordering { self.text.to_lower().compare(other.text.to_lower()) }
+}
+
+/// It contains itself.
+type Tree = Leaf | Node(Tree, i32, Tree) deriving (Eq, Ord, Debug)
+
+/// Sorts by looking for the smallest one again and again, with nothing but `<`.
+fn by_hand[T: Ord](items: Array[T]) -> Array[T] {
+  let mut left = items
+  let mut sorted: Array[T] = []
+  while !left.is_empty() {
+    let mut least = 0
+    for position in 0..left.len() {
+      if left[position] < left[least] { least = position }
+    }
+    sorted = sorted.push(left[least])
+    left = left.remove(least)
+  }
+  sorted
+}
+
+/// The elements that `==` finds no earlier one for.
+fn different[T: Eq](items: Array[T]) -> Array[T] {
+  let mut found: Array[T] = []
+  for item in items { if !found.contains(item) { found = found.push(item) } }
+  found
+}
+
+fn say(what: String, is_right: Bool) -> Unit does Console {
+  if !is_right { print_line("  ${what} is wrong") }
+}
+
+/// Sorts these values in every way, uses them as keys, and compares all with what `<` and `==` say.
+fn check[T: Ord + Debug](name: String, items: Array[T]) -> Unit does Console {
+  let sorted = by_hand(items)
+  print_line("${name}: ${sorted.debug()}")
+  say("sort", items.sort().debug() == sorted.debug())
+  say("sort from the largest", items.sort(descending: true) == sorted.reverse())
+  say("sort by a key", items.sort_by(fn(item) (1, item)).debug() == sorted.debug())
+  say("the largest", items.max_by(fn(item) item) == sorted.last())
+
+  let keys = different(items)
+  let mut set: Set[T] = Set.new()
+  let mut counts: Map[(T, i32), i32] = Map.new()
+  for item in items {
+    set = set.insert(item)
+    counts = counts.update((item, 1), fn(old) old.unwrap_or(0) + 1)
+  }
+  say("the set", set.len() == keys.len() && set.to_array() == by_hand(keys))
+  say("the map", counts.len() == keys.len() && counts.values().sum() == items.len().to_i32())
+  print_line("  ${counts.debug()}")
+
+  for (position, key) in keys.enumerate() {
+    say("a key", set.contains(key) && counts.contains((key, 1)) && !counts.contains((key, 2)))
+    if position % 2 == 0 { set = set.remove(key) }
+  }
+  say("what is left", keys.enumerate().all(fn((position, key)) set.contains(key) == (position % 2 == 1)))
+  print_line("  ${set.debug()}")
+}

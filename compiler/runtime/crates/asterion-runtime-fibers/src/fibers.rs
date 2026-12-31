@@ -207,10 +207,9 @@ pub fn task(code: Box<dyn FnOnce() -> Pair>, caught: Caught, opener: Frame) -> u
 
 /// Why a task of `main` cannot use an operation of a `handle` around its scope whose clauses go on
 /// after `resume`: the code of that `handle` waits on another thread.
-const OUTSIDE_THE_TASK: &str = "a task used an operation of a `handle` around its scope whose \
-    clauses go on after `resume`. Tasks run on threads of their own on the native target, so they \
-    cannot reach it. Put that `handle` inside the function of the task, or end its clauses with \
-    `resume`";
+const OUTSIDE_THE_TASK: &str = "a task used an effect whose `handle` has code after `resume`, \
+                                which a task cannot do. Put that `handle` inside the function of \
+                                the task, or make `resume` the last call in its clauses";
 
 /// Goes on with the code of a task with an answer, until it ends or waits. An operation of a
 /// `handle` around the scheduler goes out to its fiber on the way.

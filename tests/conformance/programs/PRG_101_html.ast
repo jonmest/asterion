@@ -134,20 +134,20 @@ test "a value where it would be a part of the language is a panic" {
 
   assert(
     where(fn() html"<p onclick=\"go('${x}')\">")
-      .contains("the attribute `onclick`, whose value is code"),
+      .contains("cannot be in the attribute `onclick`, because that is code"),
   )
 
   assert(
     where(fn() html"<a href=\"javascript:go('${x}')\">")
-      .contains("the attribute `href`, whose value is code"),
+      .contains("cannot be in the attribute `href`, because that is code"),
   )
 
   assert(where(fn() html"<iframe srcdoc=\"${x}\">").contains("`srcdoc`"))
   assert(where(fn() html"<script>let a = '${x}'</script>").contains("the element `script`"))
   assert(where(fn() html"<STYLE>p { color: ${x} }</STYLE>").contains("the element `style`"))
   assert(where(fn() html"<!-- ${x} -->").contains("a comment"))
-  assert(where(fn() html"<p").contains("ends in the name of a tag"))
-  assert(where(fn() html"<script>").contains("ends in the element `script`"))
+  assert(where(fn() html"<p").contains("ends inside the name of a tag"))
+  assert(where(fn() html"<script>").contains("ends inside the element `script`"))
 
   assert(
     where(fn() html"<script>let a = '</scripts>${x}'</script>").contains("the element `script`"),

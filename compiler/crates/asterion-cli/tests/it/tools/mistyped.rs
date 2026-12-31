@@ -46,7 +46,7 @@ fn a_mistyped_command_does_nothing_and_says_what_was_meant() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "error: there is no command `tset`: did you mean `test`?\n\
-         `asterion --help` shows what there is\n"
+        "error: there is no command `tset`: did you mean `test`?\n`asterion --help` lists them \
+         all\n"
     );
 }

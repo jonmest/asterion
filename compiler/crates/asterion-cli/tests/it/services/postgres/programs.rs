@@ -293,7 +293,7 @@ fn a_server_that_nobody_checks_is_in_the_log_if_there_is_a_real_one() {
         return;
     };
     assert!(url.contains("sslmode=disable"), "{url}");
-    let said = "warning postgres: nobody checks who answers as the server \
+    let said = "warning postgres: the server is not checked, so another one could answer \
                 reason=\\\"its address says `sslmode=no-verify`\\\"";
     assert_eq!(
         ran("postgres_unchecked", UNCHECKED, &url),
@@ -377,8 +377,8 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 "#;
         let source = format!("{CONNECTING}{body}");
         let printed = ran("postgres_raw_begin", &source, &server.url());
-        let expected = "`begin` is not sent as a statement: `database.transaction` begins a \
-                        transaction, keeps it, and takes it back (0A000)\n";
+        let expected = "`begin` cannot be sent as a statement: write `database.transaction { ... \
+                        }`, which begins a transaction and ends it (0A000)\n";
         assert_eq!(printed, expected);
         assert_eq!(server.asked(), ["connection"]);
     });

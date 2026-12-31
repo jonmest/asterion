@@ -31,7 +31,7 @@ impl Display for Unknown {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Unknown::NoSuchName => "there is no server with this name",
-            Unknown::NoAnswer => "no name server says where it is",
+            Unknown::NoAnswer => "its address was not found, because no name server answered",
         })
     }
 }

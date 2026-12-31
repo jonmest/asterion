@@ -30,7 +30,7 @@ pub(crate) fn command() -> Command {
             Arg::new("shell")
                 .required(true)
                 .value_parser(PossibleValuesParser::new(SHELLS.map(|(name, _)| name)))
-                .help("The shell that reads them"),
+                .help("The shell that you use"),
         )
         .after_help(
             "Put this at the end of the file that the shell reads when it starts:\n  \

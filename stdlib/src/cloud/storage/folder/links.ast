@@ -128,7 +128,7 @@ fn done(
   request: Request,
   purpose: LinkPurpose,
 ) -> Response does Storage, HttpStream, Fail[Refusal], Fail[StorageError] {
-  let refuse = fn() http.refuse(403, "the request is another one than the link is for")
+  let refuse = fn() http.refuse(403, "this link is for another request")
 
   match purpose {
     ToRead { key, save_as } => {
@@ -185,7 +185,7 @@ fn read(
     All => (200, 0, info.size)
     From(first, last) => (206, first, last - first + 1)
     Outside => {
-      let refusal = http.refusal(416, "the object does not have these bytes")
+      let refusal = http.refusal(416, "the object is shorter than the part that was asked for")
       return Fail.raise(refusal.with_header("content-range", "bytes */${info.size}"))
     }
   }

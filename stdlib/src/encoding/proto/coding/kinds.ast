@@ -59,7 +59,7 @@ fn other(found: Wire) -> Never does Fail[DecodeError] {
     Bytes(_) => "bytes"
     Group(_) => "a group"
   }
-  broken("a field has ${name} where the message has something else")
+  broken("a field has ${name}, but the message needs another kind of value there")
 }
 
 /// A kind of numbers, with what makes a number of a value and how it comes back.

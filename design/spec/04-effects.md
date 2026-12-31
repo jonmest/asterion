@@ -369,7 +369,7 @@
   - A `Publisher` is an ordinary value, as a `Lock` is. It is in `std/async`, its functions are functions of the library with `Async`, and they work under `async.simulated` in the same way.
 - **[EFF-43]** **Waiting forever:** If every task waits, and nothing can wake one, the program panics with a list of what each task waits for. Nothing can wake a task when no timer is set and nothing from outside is awaited, such as a request, a connection, or a promise of foreign code. Under `async.simulated`, that is when no task is ready and no timer is left.
   ```text
-  `async.simulated` cannot go on: every task waits, and nothing can wake one
+  `async.simulated` is stuck: every task waits, and nothing can wake one
     the body of `async.simulated` waits to receive from channel 1
       src/shop.ast:31 in shop.orders
     task 1 waits to send to channel 2, which is full

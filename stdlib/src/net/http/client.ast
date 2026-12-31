@@ -78,7 +78,7 @@ pub fn with_bearer(client: Client, token: String) -> Client {
 /// because a server would take what comes after it for the password.
 pub fn with_basic(client: Client, name: String, password: String) -> Client {
   if name.contains(":") {
-    panic("a name with a `:` cannot be sent, because the password begins after the first one")
+    panic("the name cannot contain a `:`, because the password begins after the first one")
   }
   let both = base64.encode("${name}:${password}".to_bytes())
   client.with_header("authorization", "Basic ${both}")

@@ -18,7 +18,7 @@ pub(pkg) fn parts[E](
   path: String,
   size: usize = 65536,
 ) -> Stream[Array[u8], (Files, Fail[FileError], E)] {
-  if size == 0 { panic("a part of a file has at least one byte") }
+  if size == 0 { panic("`size` of `parts` has to be at least 1") }
 
   let next = fn(file) {
     let part = file.read(size)?

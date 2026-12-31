@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use asterion_abi::RESULT_WORDS;
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, LocalId, Program, Statement, Static,
     StaticField, Value, blocks,
@@ -12,10 +13,6 @@ use super::layout::{Layout, Slot, Variant, WordClass};
 use super::origins::{self, Origins, Source};
 use super::useful;
 use crate::order;
-
-/// How many words come in the place of an object, at most: with the stop signal and one to spare, as many as the calling
-/// convention has registers for.
-const WORDS: usize = 6;
 
 /// How many objects can be around a field whose words are all given back.
 const DEPTH: usize = 2;
@@ -179,7 +176,7 @@ fn finished(known: Known) -> Option<Layout> {
     let Known::Made(layout) = known else {
         return None;
     };
-    let fits = |layout: &Layout| (1..=WORDS).contains(&layout.words().len());
+    let fits = |layout: &Layout| (1..=RESULT_WORDS).contains(&layout.words().len());
     let layout = if fits(&layout) { layout } else { layout.flat() };
     (layout.has_fields() && fits(&layout)).then_some(layout)
 }

@@ -45,7 +45,7 @@ pub(crate) fn of(error: &Error, settings: &Settings) -> Problem {
         (SQLITE_CONSTRAINT_DATATYPE, _) | (_, SQLITE_MISMATCH) => Problem::BadValue(message),
         (_, SQLITE_INTERRUPT) => Problem::late(settings.limit),
         (_, SQLITE_BUSY | SQLITE_LOCKED) => Problem::Conflict(format!(
-            "another program changes the database, and `wait` was over ({:?})",
+            "another program was changing the database for longer than `wait` ({:?})",
             settings.wait
         )),
         (_, SQLITE_TOOBIG) => Problem::BadInput(message),
@@ -90,7 +90,7 @@ pub(crate) fn message(error: &Error) -> String {
     {
         message.clone()
     } else if matches!(error, Error::MultipleStatement) {
-        "only one statement can run at a time".to_owned()
+        "this text has several statements, and only one can run at a time".to_owned()
     } else {
         error.to_string()
     }

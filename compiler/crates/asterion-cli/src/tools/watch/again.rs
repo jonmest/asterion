@@ -25,7 +25,7 @@ pub(crate) fn flag() -> Arg {
     Arg::new("watch")
         .long("watch")
         .action(ArgAction::SetTrue)
-        .help("Goes on, and does it again after each change of a file")
+        .help("Keeps running, and does it again after each change of a file")
 }
 
 /// What a command does again.

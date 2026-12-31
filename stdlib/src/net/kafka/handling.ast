@@ -85,12 +85,12 @@ pub(pkg) fn begin(
   }
 
   if within == duration"0s" || within > duration"1h" {
-    panic("`within` is how long the block may take for one try: more than nothing, and at most an hour")
+    panic("`within`, which says how long the block may take for one try, has to be more than 0 and at most an hour")
   }
 
   if let Some(topic) = set_aside {
     if topics.contains(topic) {
-      panic("messages that are set aside in `${topic}` would come to the group `${group}` again and again")
+      panic("`set_aside` cannot be `${topic}`, which the group `${group}` reads itself: use another topic")
     }
   }
 
@@ -264,7 +264,7 @@ pub(pkg) fn set_aside[X, Y, Z](
         Field.new("reason", short(reason)),
         Field.new(
           "next",
-          "it comes again after the next start, and `set_aside: Some(..)` would keep such messages in another topic",
+          "it is read again after the next start; with `set_aside: Some(..)`, such messages go to another topic",
         ),
       ],
     })
@@ -277,11 +277,11 @@ pub(pkg) fn set_aside[X, Y, Z](
     say(work, [received], Said {
       level: Error,
       about: "end ${place}",
-      message: "`consume` ends, because it is not the messages that are wrong",
+      message: "`consume` ends, because so many messages failed that the cause is probably somewhere else",
       fields: [
         Field.new("set_aside_in_a_row", most_in_a_row),
         Field.new("reason", short(reason)),
-        Field.new("next", "the message comes again after the next start"),
+        Field.new("next", "the message is read again after the next start"),
       ],
     })
 
@@ -319,7 +319,7 @@ pub(pkg) fn set_aside[X, Y, Z](
         fields: [
           Field.new("set_aside", topic),
           Field.new("reason", short("${problem}")),
-          Field.new("next", "it is tried again without an end"),
+          Field.new("next", "it is tried again until it works"),
         ],
       })
 
@@ -391,7 +391,7 @@ fn say_well(work: Work, messages: Array[Received], tries: usize) -> Unit does Ka
   say(work, messages, Said {
     level: Info,
     about: "well ${messages[0].place.topic}",
-    message: "a message went well after all",
+    message: "a message was handled after several tries",
     fields: [
       Field.new("tries", tries + 1),
       Field.new("seconds", roughly(age).to_seconds_f64()),

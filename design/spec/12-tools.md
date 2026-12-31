@@ -73,5 +73,5 @@ Commands for everyday work. Those that make, build, and publish packages are in 
   ```text
   $ asterion test --onli cart
   error: `asterion test` has no option `--onli`: did you mean `--only`?
-  `asterion test --help` shows what there is
+  `asterion test --help` lists them all
   ```

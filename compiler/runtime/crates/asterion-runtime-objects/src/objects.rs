@@ -19,5 +19,5 @@ pub(crate) use base::{check, is_last, is_marked};
 pub use natives::native;
 pub use parts::{Behind, can_close};
 
-pub use crate::checks::{alive, bytes_made, sample, texts};
+pub use crate::checks::{alive, blocks_made, bytes_made, sample, texts};
 pub use crate::left::{make_static, share};

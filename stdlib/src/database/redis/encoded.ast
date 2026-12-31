@@ -41,7 +41,7 @@ pub(pkg) fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError] {
     Binary => T.decode(Bytes(bytes))
 
     _ => {
-      let text = String.from_bytes(bytes).ok_or(Unreadable("it is no text in UTF-8"))?
+      let text = String.from_bytes(bytes).ok_or(Unreadable("it is not text in UTF-8"))?
       match (shape, json.parse(text)) {
         (AnyText, _) | (_, Err(_)) => T.decode(Text(text))
         (_, Ok(Number(number))) => match T.decode(Number(number)) {
@@ -93,7 +93,7 @@ fn without_value(problem: String) -> String {
     [_] => problem
     [start, _, end] => "${start}..${end}"
     [start, _, middle, example, end] => "${start}..${middle}`${example}`${end}"
-    _ => "it has another form"
+    _ => "it does not have the form of its type"
   }
 }
 

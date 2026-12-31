@@ -25,5 +25,5 @@ pub use server::requests::{
     Ended, answering, asked, border, call_handler, clause_stopped, panic_of, some_panic,
 };
 pub use server::servers::{listen, next, stop};
-pub use streams::{close, end_body, read};
+pub use streams::{close, read};
 pub use writers::{end as finish_body, reply, stop as leave, write};

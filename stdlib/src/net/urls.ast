@@ -62,13 +62,13 @@ impl CanRetry for UrlError {}
 impl Display for UrlError {
   fn display(self) -> String {
     match self {
-      NoScheme => "a URL starts with `https://` or `http://`"
-      NoHost => "the URL names no server"
-      BadHost => "the URL names something that is no server"
+      NoScheme => "a URL has to start with `https://` or `http://`"
+      NoHost => "the URL has no server"
+      BadHost => "the server in the URL is not a valid name or address"
       BadPort => "the port of the URL is not a number from 0 to 65535"
-      HasPassword => "a URL with a user or a password is not taken"
-      BadCharacter => "a URL has no space and no line end"
-      BadStep => "a step of a path cannot be empty, `.`, or `..`"
+      HasPassword => "a URL with a user or a password is not allowed"
+      BadCharacter => "a URL cannot contain a space or a line end"
+      BadStep => "a part of a path cannot be empty, `.`, or `..`"
     }
   }
 }

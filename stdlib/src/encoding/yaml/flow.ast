@@ -34,7 +34,7 @@ pub(pkg) fn brackets(
   depth: usize,
 ) -> Parsed does Fail[Wrong] {
   if depth >= deepest {
-    fail(from.at, "lists and maps are more than ${deepest} deep")
+    fail(from.at, "more than ${deepest} lists and maps are inside each other")
   }
   let inside = Brackets { open: from.at, least, depth: depth + 1 }
   if document.text.unit(from.at) == 91 {

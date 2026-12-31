@@ -412,7 +412,7 @@ test "a channel works the same in every run" {
   assert(first == second)
 }
 
-// panics: a channel needs room for at least one value
+// panics: the capacity of a channel has to be at least 1
 // |   effects/EFF_23_channels.ast:422 in a function in test "a capacity of 0 is a panic"
 // |   effects/EFF_23_channels.ast:420 in a function in test "a capacity of 0 is a panic"
 // |   effects/EFF_23_channels.ast:419 in test "a capacity of 0 is a panic"

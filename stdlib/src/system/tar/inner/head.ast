@@ -38,7 +38,7 @@ pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
   // Old programs took bytes from 128 on for negative ones.
   let said = number(bytes, 148, 8)?.try_to_i64()
   if said != Some(sum) && said != Some(sum - large * 256) {
-    Fail.raise(TarError.NotTar("the check of a file in it is wrong"))
+    Fail.raise(TarError.NotTar("the checksum of a file in it is wrong"))
   }
 
   let first = text(bytes, 0, 100)

@@ -106,7 +106,7 @@ fn routes_answer_requests_over_a_network() {
         "206 bytes 7-9/10 bytes 789",
         "206 bytes 8-9/10 bytes 89",
         "200 - bytes 0123456789",
-        r#"416 bytes */10 - {"title":"Range Not Satisfiable","status":416,"detail":"the file does not have these bytes"}"#,
+        r#"416 bytes */10 - {"title":"Range Not Satisfiable","status":416,"detail":"the file is shorter than the part that was asked for"}"#,
         "200  0123456789",
         "200 10 ",
         r#"200  [["title",null,3],["photo","a.png",600000]]"#,

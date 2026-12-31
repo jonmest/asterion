@@ -18,7 +18,7 @@ const ELSEWHERE: [(&str, &str); 6] = [
     ),
     (
         "clean",
-        "all that a build writes is in the folder `dist`, which you can remove",
+        "a build writes only into the folder `dist`: delete that folder",
     ),
     ("format", "`asterion fmt` formats code"),
     ("init", "`asterion new .` makes a package in this folder"),
@@ -135,12 +135,12 @@ impl Display for Mistyped {
             (None, None) if *what == What::OptionOfProgram => {
                 write!(
                     f,
-                    ": what the program gets comes after `--`, as in `-- {written}`"
+                    ": write the arguments of your program after `--`, as in `-- {written}`"
                 )?;
             }
             (None, None) => {}
         }
-        write!(f, "\n`{command} --help` shows what there is")
+        write!(f, "\n`{command} --help` lists them all")
     }
 }
 
@@ -182,8 +182,8 @@ mod tests {
             ),
             (
                 "asterion run --port 80",
-                "`asterion run` has no option `--port`: what the program gets comes after `--`, as in \
-                 `-- --port`",
+                "`asterion run` has no option `--port`: write the arguments of your program after \
+                 `--`, as in `-- --port`",
             ),
         ] {
             assert_eq!(said(line).as_deref(), Some(meant));

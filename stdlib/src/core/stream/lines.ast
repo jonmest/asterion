@@ -14,7 +14,9 @@ pub(pkg) fn lines[E](
   bytes: Stream[Array[u8], E],
   most_bytes: usize = 1048576,
 ) -> Stream[String, E] {
-  if most_bytes == 0 { panic("a line has at least one byte") }
+  if most_bytes == 0 {
+    panic("`most_bytes` of `lines` has to be at least 1")
+  }
 
   from_source(
     bytes,

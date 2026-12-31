@@ -144,7 +144,7 @@ fn in_token(
   if let Some(most) = expected.max_age { check_age(claims.more, most)? }
 
   let subject = claims.subject.filter(fn(subject) !subject.is_empty())
-  let subject = subject.ok_or(OAuthError.Unreadable("the ID token names nobody"))?
+  let subject = subject.ok_or(OAuthError.Unreadable("the ID token does not say who the person is"))?
   person_from(provider, claims.issuer.unwrap_or(""), subject, claims.more)
 }
 
@@ -236,7 +236,7 @@ pub(pkg) fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuth
     _ => text_of(said, "sub")
   }
 
-  let subject = subject.ok_or(OAuthError.Unreadable("it names nobody"))?
+  let subject = subject.ok_or(OAuthError.Unreadable("it does not say who the person is"))?
   let person = person_from(provider, addresses.issuer, subject, said)
 
   if source == FromGitHub {

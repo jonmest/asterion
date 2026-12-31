@@ -132,7 +132,7 @@ fn with_more[S, P](
 
   let Some((text, left)) =
     String.from_part(if cut.is_empty() { bytes } else { cut.concat(bytes) }) else {
-    Fail.raise(problem("the bytes are no text in UTF-8, after line ${base.line}"))
+    Fail.raise(problem("the bytes are not text in UTF-8, after line ${base.line}"))
   }
 
   // Only what comes after a `\r` says whether a line ends with it, or with the `\n` that follows.

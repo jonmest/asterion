@@ -77,8 +77,9 @@ fn a_package_whose_files_were_changed_is_rejected() {
     fs::write(code, "pub fn answer() -> i32 { 666 }\n").unwrap();
     let problem = world.problem();
     assert!(
-        problem
-            .starts_with("the files of `json` are not those that `asterion.lock` was written for"),
+        problem.contains(
+            "were changed after they were downloaded: delete this folder and build again"
+        ),
         "{problem}"
     );
 }
@@ -105,8 +106,8 @@ fn a_commit_with_files_whose_names_differ_only_in_case_is_rejected() {
     world.depend_on(&id);
     assert_eq!(
         world.problem(),
-        "the package `json` has the files `src/Order.ast` and `src/order.ast`, whose names \
-         differ only in upper and lower case: not every system can hold both\n"
+        "the package `json` has the files `src/Order.ast` and `src/order.ast`, whose names differ \
+         only in upper and lower case, which does not work on every system: rename one of them\n"
     );
 }
 
@@ -135,8 +136,8 @@ fn a_package_from_git_needs_a_version() {
     world.depend_on(&id);
     assert_eq!(
         world.problem(),
-        "shop/asterion.toml: the dependency `json` comes from Git, so its `asterion.toml` needs \
-         a `version`, such as `version = \"0.1.0\"`\n"
+        "shop/asterion.toml: the dependency `json` is from Git, so its `asterion.toml` needs a \
+         `version`, such as `version = \"0.1.0\"`\n"
     );
 }
 
@@ -154,8 +155,8 @@ fn a_lock_file_with_another_version_is_rejected() {
     let problem = world.problem();
     assert_eq!(
         problem,
-        "`asterion.lock` says `json` has version 9.9.9, but its `asterion.toml` says 1.0.1. \
-         Run `asterion update` to write it anew\n"
+        "`asterion.lock` says `json` has version 9.9.9, but its `asterion.toml` says 1.0.1. Run \
+         `asterion update` to correct it\n"
     );
 }
 
@@ -172,8 +173,9 @@ fn a_changed_commit_is_rejected_before_its_manifest_is_read() {
     fs::write(fetched.join("asterion.toml"), manifest).unwrap();
     let problem = world.problem();
     assert!(
-        problem
-            .starts_with("the files of `json` are not those that `asterion.lock` was written for"),
+        problem.contains(
+            "were changed after they were downloaded: delete this folder and build again"
+        ),
         "{problem}"
     );
 }
@@ -268,7 +270,7 @@ fn a_changed_folder_of_the_same_commit_is_rejected_for_another_package() {
     let problem = world.problem();
     assert!(
         problem.starts_with("the files of `")
-            && problem.contains("` are not those that `asterion.lock` was written for"),
+            && problem.contains("were changed after they were downloaded"),
         "{problem}"
     );
 }
@@ -298,7 +300,7 @@ fn a_lock_file_names_only_what_asterion_toml_can_name() {
             assert_eq!(output.status.code(), Some(1));
             let problem = String::from_utf8(output.stderr).unwrap();
             assert!(
-                problem.contains("that no `asterion.toml` can name"),
+                problem.contains("delete the file, and run the command again"),
                 "{problem}"
             );
         }

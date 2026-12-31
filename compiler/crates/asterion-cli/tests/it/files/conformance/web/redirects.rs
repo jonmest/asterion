@@ -133,7 +133,7 @@ fn shown(request: Request) -> String does Http {
       let what = match error.problem {
         Status(response) => "${response.status}"
         NotConnected(_) => "refused"
-        Other(text) if text.contains("the server pointed to") => "elsewhere"
+        Other(text) if text.contains("the server redirected to") => "elsewhere"
         other => other.debug()
       }
       "${what}: ${error.can_retry()} ${error.is_temporary()}"

@@ -102,7 +102,7 @@ fn next(text: local Source, at: usize, state: Before, is_last: Bool) -> Next doe
 
     Outside => fail(
       from,
-      "expected a list: leave out `in_list` for values without one around them",
+      "`in_list` reads a list, and this is none: leave out `in_list` if the values are not in a list",
     )
 
     Opened | Item if code == 93 => next(text, from + 1, Closed, is_last)?

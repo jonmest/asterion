@@ -50,11 +50,11 @@ impl Display for KeyError {
     let counted = fn(count: usize) if count == 1 { "1 byte" } else { "${count} bytes" }
     match self {
       NotAKey(reason) => reason
-      WrongLength(count) => "this is ${counted(count)}, and a key has 32"
+      WrongLength(count) => "a key needs 32 bytes, but this has ${counted(count)}"
       TooShort { bytes, least } => {
-        "this is ${counted(bytes)}, and a secret for this needs at least ${least}"
+        "the secret has ${counted(bytes)}, but it needs at least ${least}"
       }
-      WrongKey => "another key sealed this, or it was changed or cut off"
+      WrongKey => "this was sealed with another key, or was changed or cut off"
     }
   }
 }

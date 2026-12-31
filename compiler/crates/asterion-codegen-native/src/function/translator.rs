@@ -47,7 +47,7 @@ pub(crate) fn signature(parameters: usize, results: usize) -> Signature {
 pub(crate) const RESULTS: usize = 2;
 
 /// The signature of a function of MIR. `SystemV` has two registers for results. A function that gives back more words
-/// has the convention `Tail` of Cranelift, with eight of them. Only code that Cranelift made calls such a function.
+/// has the convention `Tail` of Cranelift, with more of them (`Machine::result_registers`). Only code that Cranelift made calls such a function.
 pub(crate) fn signature_of(function: &Function) -> Signature {
     let results = RESULTS + function.further.len();
     let mut signature = signature(function.parameters.len(), results);

@@ -91,7 +91,7 @@ pub(pkg) trait Ord: Eq {
   /// ```
   fn clamp(self, low: Self, high: Self) -> Self {
     if low > high {
-      panic("the low end of `clamp` is larger than the high one")
+      panic("`low` of `clamp` is larger than `high`")
     }
     if self < low {
       low
@@ -114,7 +114,7 @@ fn _clamp_at[T: Ord + Debug](place: local String, value: T, low: T, high: T) -> 
   if low > high {
     panic_at(
       place,
-      "clamp low ${low.debug()} is larger than high ${high.debug()}",
+      "`low` of `clamp` is ${low.debug()}, which is larger than `high`, ${high.debug()}",
     )
   }
   value.clamp(low, high)

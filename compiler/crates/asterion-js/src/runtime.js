@@ -82,7 +82,9 @@ const $ = (() => {
 
   // Checks the result of a calculation. JavaScript has a second zero, `-0`, which becomes `0`.
   const integer = (type, smallest, largest) => (value, place) => {
-    if (value < smallest || value > largest) panicAt(`the result does not fit \`${type}\``, place);
+    if (value < smallest || value > largest) {
+      panicAt(`the result is too large or too small for \`${type}\`, which goes from ${smallest} to ${largest}`, place);
+    }
     return value === 0 ? 0 : value;
   };
 
@@ -172,7 +174,7 @@ const $ = (() => {
   };
   const checkStop = (error, run) => {
     if (!(error instanceof Stop)) throw error;
-    if (!run[leaves]) panic("a handler stopped the code of a `defer`");
+    if (!run[leaves]) panic("a clause without `resume` stopped the code of a `defer`, which always has to run to its end");
     return error;
   };
 
@@ -280,7 +282,7 @@ const $ = (() => {
     return `"${text.replace(/["\\]|\$\{|[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, escape)}"`;
   };
 
-  const FULL_STACK = "the program ran out of stack";
+  const FULL_STACK = "the program ran out of stack: too many calls are inside each other, as when a function calls itself without end";
 
   // The message of a panic that an error stands for, or `undefined` if it is not from the program.
   // A `RangeError` is a full stack, a text that is too long, or an array that is too large.
@@ -750,7 +752,7 @@ const $ = (() => {
     while (step.value === CLOSE_CHECK) step = generator.next();
     if (!step.done) {
       if (step.value instanceof TaskOp) {
-        panic("tasks cannot run under a handler for `Async` alone");
+        panic("a task cannot start here, because a `handle` around it answers the operations of `Async` itself");
       }
       panic("code waited without a handler for `Async`");
     }
@@ -2546,7 +2548,7 @@ const $ = (() => {
     }
     task.nextKind = "throw";
     task.nextInput = new Panic(
-      `waited on a task that ${ended.status === "failed" ? "failed" : "was cancelled"}`,
+      `waited for a task that ${ended.status === "failed" ? "failed" : "was cancelled"}`,
     );
     task.nextIsPanic = true;
   };
@@ -2791,7 +2793,7 @@ const $ = (() => {
       case OP_SPAWN: {
         const { scope, fn } = req.data;
         if (scope.closed) {
-          finishTask(scheduler, task, "failed", new Panic("the scope has already ended"), true);
+          finishTask(scheduler, task, "failed", new Panic("this scope has already ended: use it only while the function that got it runs"), true);
           return null;
         }
         if (scope.cancelling) {
@@ -3055,7 +3057,7 @@ const $ = (() => {
           hasPanicked = true;
           reported = true;
           report({
-            panic: `the program cannot go on: every task waits, and nothing can wake one${waitLines(scheduler)}`,
+            panic: `the program is stuck: every task waits, and nothing can wake one${waitLines(scheduler)}`,
           });
         }
       } finally {
@@ -3120,12 +3122,12 @@ const $ = (() => {
   };
   function* asyncLocked(lock, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
-    if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
+    if (scheduler === undefined) panic("a task cannot start here, because a `handle` around it answers the operations of `Async` itself");
     const task = currentTask;
     if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
-      panic("tasks cannot run under a handler for `Async` alone");
+      panic("a task cannot start here, because a `handle` around it answers the operations of `Async` itself");
     }
-    if (hasPlace(lock, task)) panic("this task already holds the lock");
+    if (hasPlace(lock, task)) panic("this task already has this lock, so it would wait for itself forever");
     try {
       // A task that gets a place at once goes on without its scheduler, unless it has to stop here.
       if (task !== null && !stopsNow(task) && lock.holders.size < lock.places) {
@@ -3291,7 +3293,7 @@ const $ = (() => {
     return scheduler;
   };
 
-  const SIM_DEADLOCK = "`async.simulated` cannot go on: every task waits, and nothing can wake one";
+  const SIM_DEADLOCK = "`async.simulated` is stuck: every task waits, and nothing can wake one";
 
   const asyncSimulate = (body, handlers, asyncKey) => {
     const scheduler = startSimulation(body, handlers, asyncKey);
@@ -3301,7 +3303,7 @@ const $ = (() => {
       if (next !== undefined) {
         const forwarded = stepTask(scheduler, next);
         if (forwarded !== null) {
-          panic("code inside `async.simulated` waited on a task or handler from outside");
+          panic("code inside `async.simulated` cannot wait for a task or a handler outside of it");
         }
         continue;
       }
@@ -3496,8 +3498,8 @@ const $ = (() => {
   };
 
   const asyncChannel = (scope, capacity) => {
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
+    if (capacity < 1) panic("the capacity of a channel has to be at least 1");
+    if (scope.closed) panic("this scope has already ended: use it only while the function that got it runs");
     const { scheduler } = scope;
     scheduler.channels = (scheduler.channels ?? 0) + 1;
     const finish = () => dropChannel(channel);
@@ -3571,7 +3573,7 @@ const $ = (() => {
   // the end of the scope, also if there are values in it that nobody receives any more. The scope does
   // not know the publisher itself, which would stay in there.
   const asyncPublisher = (scope) => {
-    if (scope.closed) panic("the scope has already ended");
+    if (scope.closed) panic("this scope has already ended: use it only while the function that got it runs");
     return { scope, subscribers: new Set() };
   };
 
@@ -3652,7 +3654,7 @@ const $ = (() => {
   // part: foreign needs: core, numbers
   // Foreign code that catches a panic does not let the program go on.
   const back = () => {
-    if (hasPanicked) panic("foreign code went on after a panic");
+    if (hasPanicked) panic("foreign code caught a panic and continued, which it must not do");
   };
 
   // A function of the program that is passed to foreign code. Foreign code can call it later, from
@@ -3912,7 +3914,7 @@ const $ = (() => {
     } finally {
       passing.isRunning = false;
     }
-    if (passing.escaped !== undefined) panic("foreign code went on after a failure of the program passed through it");
+    if (passing.escaped !== undefined) panic("foreign code caught a failure of the program and continued, which it must not do");
     return returned(border, shape.result, result, did);
   };
   // A function from foreign code. What the program calls it with is passed as any other value, and
@@ -3960,7 +3962,7 @@ const $ = (() => {
         if (typeof found !== "function" || typeof name === "symbol") return found;
         return (...values) => {
           if (!passing.isRunning && !handler[lasting]) {
-            panic(`\`${key}\` has no handler: foreign code called a function after \`${passing.name}\` returned, and the handlers of the program around that call answer only while it runs`);
+            panic(`\`${key}\` has no handler any more: foreign code called this function after \`${passing.name}\` had returned`);
           }
           const operation = (handler[blocking] ?? handler)[name];
           if (operation[waits] !== true) return operation(...values);
@@ -4051,7 +4053,7 @@ const $ = (() => {
   // Only a program of the native target can hide what is typed.
   const refuseSecret = () => {
     if (globalThis.process?.stdin?.isTTY === true)
-      panic("a program for the browser cannot hide what is typed; build it for this machine");
+      panic("a program for the browser cannot hide what is typed: build it as a native program");
   };
   // Bytes for the output. Bytes of a character can come one after the other.
   const outputText = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -4209,9 +4211,9 @@ const $ = (() => {
         : systemMessage(error);
     switch (cause?.code ?? error?.code) {
       case "ECONNREFUSED":
-        return { tag: "NotConnected", _0: "nobody listens there" };
+        return { tag: "NotConnected", _0: "nothing is listening there, so the connection was refused" };
       case "EAI_AGAIN":
-        return { tag: "NotConnected", _0: "no name server says where it is" };
+        return { tag: "NotConnected", _0: "its address was not found, because no name server answered" };
       case "ENOTFOUND":
       case "EAI_NONAME":
       case "EAI_NODATA":
@@ -4364,7 +4366,7 @@ const $ = (() => {
   const isAfterAnswer = (about) => about.isElsewhere && !about.repeatable;
   const elsewhere = (what) => ({
     tag: "Other",
-    _0: `no answer came from the address that the server pointed to (${what})`,
+    _0: `the server redirected to another address, and that did not answer (${what})`,
   });
   // Ends a request that takes longer than its time: until the body was read if the program wants all of it, and
   // otherwise until the next thing comes. `signal` says that the time ran out, and not that somebody stopped it.
@@ -4462,7 +4464,7 @@ const $ = (() => {
     // An answer that points to another address, which a browser does not let a page see.
     if (response.type === "opaqueredirect") {
       limit.end();
-      const message = "it points to another address";
+      const message = "it redirects to another address";
       return httpError(about, { tag: "Other", _0: message });
     }
     lastStream = newNumber(lastStream, openStreams);
@@ -4498,7 +4500,7 @@ const $ = (() => {
   };
   const readStream = waiting(function* (stream, count) {
     const state = openStreams.get(stream.number);
-    if (state === undefined || state.closed) panic("this body was closed: it comes only once, so keep in an array what is needed twice");
+    if (state === undefined || state.closed) panic("this body was already read or closed: it can be read only once, so keep it in an array if you need it twice");
     if (count === 0) return ok([]);
     if (state.buffered.length > 0) return takeBuffered(state, count);
     if (state.ended) return ok([]);
@@ -4527,7 +4529,7 @@ const $ = (() => {
   });
   const closeStream = (stream) => {
     const state = openStreams.get(stream.number);
-    if (state === undefined) panic("this body was closed: it comes only once, so keep in an array what is needed twice");
+    if (state === undefined) panic("this body was already read or closed: it can be read only once, so keep it in an array if you need it twice");
     openStreams.delete(stream.number);
     stopStream(state);
   };
@@ -4913,7 +4915,7 @@ const $ = (() => {
   const showScreen = ({ nodes, title, orders }) => {
     if (isFirst) {
       if (container() === null) {
-        panic("index.html has no element with the id `app` before the script of the page, which draws it there");
+        panic("`index.html` needs an element with the id `app` before the script of the page, as in `<main id=\"app\"></main>`");
       }
       ownTitle = document.querySelector("title")?.dataset.own ?? document.title;
       listen();
@@ -4932,7 +4934,7 @@ const $ = (() => {
         obey[order.tag](order);
       } catch (error) {
         // An address that is none, or a browser that has enough of new addresses. The page goes on.
-        console.warn(`the browser refused what the page asked for: ${error.message}`);
+        console.warn(`the browser did not do what the page asked for: ${error.message}`);
       }
     }
     if (wantedFocus !== null && wantedFocus()) wantedFocus = null;
@@ -5360,7 +5362,7 @@ const $ = (() => {
       else storage()?.setItem(name, content._0);
     } catch (error) {
       // The storage is full. The page still has the value.
-      console.warn(`the browser does not keep \`${name}\`: ${error.message}`);
+      console.warn(`the browser did not save \`${name}\`: ${error.message}`);
     }
   };
 

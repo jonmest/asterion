@@ -15,6 +15,8 @@ pub(crate) struct Gone {
     over: AtomicBool,
     /// The client went away before its answer was whole.
     has_left: AtomicBool,
+    /// Its answer has no end of its own (`finishing.rs`).
+    pub(super) is_endless: AtomicBool,
 }
 
 impl Gone {

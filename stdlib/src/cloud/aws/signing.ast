@@ -74,7 +74,7 @@ pub(pkg) fn sign_url(
   lives: Duration,
 ) -> String {
   if lives.to_seconds() < 1 || lives.to_seconds() > 604800 {
-    panic("a URL of AWS lives at least 1 second and at most 7 days, and not ${lives}")
+    panic("a URL of AWS can be valid for 1 second to 7 days, and not for ${lives}")
   }
 
   let scope = Scope { credentials, region, service, time }

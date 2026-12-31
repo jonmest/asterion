@@ -51,7 +51,7 @@ pub(crate) fn command() -> Command {
     let check = Arg::new("check")
         .long("check")
         .action(ArgAction::SetTrue)
-        .help("Writes nothing, and fails if a module is not what its file says");
+        .help("Writes nothing, and fails if a module is out of date");
     Command::new("proto")
         .about("Makes modules with records and effects from the `.proto` files of a package")
         .arg(path)
@@ -114,16 +114,20 @@ fn run(
     };
     if task == Task::Check {
         for change in &changes.different {
-            writeln!(err, "{} is not what its `.proto` file says", change.file)?;
+            writeln!(
+                err,
+                "{} is out of date: its `.proto` file was changed",
+                change.file
+            )?;
         }
         for file in &changes.left {
-            writeln!(err, "{file} is made from a `.proto` file that is gone")?;
+            writeln!(err, "{file} is out of date: its `.proto` file was removed")?;
         }
         if changes.is_empty() {
-            writeln!(out, "the modules are what the `.proto` files say")?;
+            writeln!(out, "the modules are up to date with the `.proto` files")?;
             return Ok(ExitCode::SUCCESS);
         }
-        writeln!(err, "`asterion proto` makes them again")?;
+        writeln!(err, "run `asterion proto` to make them again")?;
         return Ok(ExitCode::FAILURE);
     }
     for change in &changes.different {
@@ -144,7 +148,7 @@ fn run(
     Ok(ExitCode::SUCCESS)
 }
 
-/// During a build: a warning if a module is not what its `.proto` file says.
+/// During a build: a warning if a module is out of date: its `.proto` file was changed.
 pub(crate) fn warn(path: &Path, err: &mut impl Write) -> io::Result<()> {
     if disk::is_file(path) || !disk::is_file(&path.join(manifest::FILE)) {
         return Ok(());
@@ -156,8 +160,8 @@ pub(crate) fn warn(path: &Path, err: &mut impl Write) -> io::Result<()> {
             for file in files.chain(gone) {
                 writeln!(
                     err,
-                    "warning: `{file}` is not what the `.proto` files say: `asterion proto` makes \
-                     it again (PRG-74)"
+                    "warning: `{file}` is out of date, because the `.proto` files were changed: \
+                     run `asterion proto` (PRG-74)"
                 )?;
             }
             Ok(())
@@ -200,11 +204,11 @@ impl Display for Failed {
             ),
             Self::Manifest(message) => write!(f, "{message}"),
             Self::Proto(problem) => write!(f, "{problem}"),
-            Self::Unreadable(path) => write!(f, "no module can be made for `{path}`"),
+            Self::Unreadable(path) => write!(f, "`{path}` cannot be the name of a module"),
             Self::Taken(path) => write!(
                 f,
-                "`{path}` would be made from a `.proto` file, but a person wrote it: give one of \
-                 them another name"
+                "`asterion proto` would overwrite `{path}`, which it did not make: rename that \
+                 file or the `.proto` file"
             ),
         }
     }
@@ -219,7 +223,7 @@ struct Changes {
     left: Vec<String>,
 }
 
-/// A module that is not what its `.proto` file says.
+/// A module that is out of date: its `.proto` file was changed.
 #[derive(Debug)]
 struct Change {
     /// Its file, from the folder of the package.

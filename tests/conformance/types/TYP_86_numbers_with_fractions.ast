@@ -39,8 +39,14 @@ test "rounding" {
 
 test "a whole number from the nearest one" {
   assert(2.5.round().to_i32() == 3 && 2.9.to_i32() == 2 && (-2.9).to_i32() == -2)
-  assert(assert_panics { f64.nan().to_i32() }.contains("NaN does not fit `i32`"))
-  assert(assert_panics { 3e9.to_i32() }.contains("3000000000.0 does not fit `i32`"))
+  assert(
+    assert_panics { f64.nan().to_i32() }
+      .contains("NaN cannot be converted to `i32`, which goes from -2147483648 to 2147483647"),
+  )
+  assert(
+    assert_panics { 3e9.to_i32() }
+      .contains("3000000000.0 cannot be converted to `i32`, which goes from -2147483648 to 2147483647"),
+  )
 }
 
 test "the bits" {
