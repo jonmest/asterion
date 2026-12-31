@@ -27,7 +27,7 @@ use crate::checks;
 use crate::reuse::large;
 use crate::reuse::slabs::{self, CLASSES};
 use crate::reuse::watched;
-use crate::{checks, memory, samples};
+use crate::{memory, samples};
 
 /// The blocks that a thread keeps of a class, and the part of its slab that is not cut yet.
 #[derive(Clone, Copy)]
