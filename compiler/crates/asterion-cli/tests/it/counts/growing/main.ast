@@ -8,11 +8,13 @@ import std/database/redis (Redis, RedisError)
 import std/database/redis/lists
 import std/database/redis/sorted_sets
 import std/database/redis/streams
+import std/encoding (DecodeError)
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml
 import std/encoding/yaml
-import std/net/http
+import std/net/http (Client, Header, Response)
+import std/net/http/events (Event, EventError)
 import std/net/kafka
 import std/observe/log (Field)
 import std/observe/trace
@@ -64,6 +66,40 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
     (
       "csv",
       fn(n) csv.parse("a,b\n${"1,2\n".repeat(n)}").map(fn(rows) rows.len()).unwrap_or(0),
+    ),
+    (
+      "json_in_parts",
+      fn(n) {
+        let start: Array[Array[u8]] = ["\"".to_bytes()]
+        let parts = start.concat(Array.repeat("aaaa".to_bytes(), n)).push("\"".to_bytes())
+        let texts: Result[Option[Array[String]], DecodeError] =
+          json.decode_stream(Stream.from_items(parts)).to_array()
+        texts.map(fn(texts) texts.map(fn(texts) texts[0].byte_len()).unwrap_or(0)).unwrap_or(0)
+      },
+    ),
+    (
+      "chunks",
+      fn(n) {
+        let whole = Stream.from_items(0..n.try_to_i32().unwrap_or(0)).chunks(n).to_array()
+        whole.map(fn(parts) parts[0].len()).unwrap_or(0)
+      },
+    ),
+    (
+      "events",
+      fn(n) {
+        let answer = Response {
+          status: 200,
+          headers: [Header { name: "content-type", value: "text/event-stream" }],
+          body: "${"data: a\n".repeat(n)}\n".to_bytes(),
+          url: "",
+          cause: None,
+        }
+
+        with http.answered(fn(_) answer)
+        let heard: Result[Option[Array[Event]], EventError] =
+          events.listen(Client.new("http://a"), "/").to_array()
+        heard.map(fn(heard) heard.map(fn(heard) heard[0].data.byte_len()).unwrap_or(0)).unwrap_or(0)
+      },
     ),
     (
       "lines",
@@ -212,7 +248,9 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
         let input = "a line\n".repeat(n)
         let (count, _) = console.collected(input:) {
           let mut count: usize = 0
-          while Console.read_line().is_some() && !Console.read_bytes(7).is_empty() { count += 1 }
+          while Console.read_line().is_some() && !Console.read_bytes(7).is_empty() {
+            count += 1
+          }
           count
         }
         count
@@ -221,7 +259,9 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
     (
       "top",
       fn(n) in_redis {
-        for number in 0..n { let _ = sorted_sets.set("a", number, number.to_f64())? }
+        for number in 0..n {
+          let _ = sorted_sets.set("a", number, number.to_f64())?
+        }
         let all: Array[(usize, f64)] = sorted_sets.top("a", n)?
         assert(all.len() == n)
       },

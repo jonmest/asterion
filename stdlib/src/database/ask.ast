@@ -1,6 +1,7 @@
 /// The effect `Database` of `std/database`, and the functions with which a program asks one.
 
 import std/core/stream (Stream)
+import std/core/stream/moves (steps)
 import std/database/answer (Rows)
 import std/database/error (DatabaseError)
 import std/database/handles (OpenRows, Transaction)
@@ -128,23 +129,23 @@ type Reading =
 pub(pkg) fn query_stream[T: FromRow, E](
   query: Query,
 ) -> Stream[T, (Database, Fail[DatabaseError], E)] {
-  Stream.unfold(
+  steps(
     NotBegun,
     fn(reading) {
       let mut reading = match reading {
-        NotBegun => Open { rows: Database.open_rows(None, query)?, part: [], at: 0 }
+        NotBegun => return Wait(Open { rows: Database.open_rows(None, query)?, part: [], at: 0 })
         Open { .. } => reading
       }
 
       while let Open { rows, part, at } = reading {
         if let Some(row) = part.get(at) {
-          return Some((T.from_row(row)?, Open { rows, part, at: at + 1 }))
+          return Give(T.from_row(row)?, Open { rows, part, at: at + 1 })
         }
         let Some(next) = Database.next_rows(rows)? else { break }
         reading = Open { rows, part: each(next), at: 0 }
       }
 
-      None
+      Finish
     },
     fn(reading) if let Open { rows, .. } = reading { Database.close_rows(rows) },
   )

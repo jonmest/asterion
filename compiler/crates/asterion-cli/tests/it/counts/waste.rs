@@ -212,20 +212,18 @@ fn a_function_value_that_reads_a_variable_sees_each_change_of_it() {
     assert_writes("reads", "", main, "[1, 11, 11, 21, 21, 31]\n");
 }
 
-// [MODE-20]
+// [EFF-06], [PRG-120]
 #[test]
-fn two_values_that_hold_something_that_changes_are_two() {
+fn the_same_stream_gives_the_same_value_each_time() {
     let declarations = "import std/core/stream (Stream)
-fn first(numbers: Stream[i32, ()]) -> i32 { numbers.next().unwrap_or(0) }
+fn first(numbers: Stream[i32, ()]) -> i32 { numbers.next().map(fn(found) found.0).unwrap_or(0) }
 fn numbers() -> Stream[i32, ()] { Stream.from_items([1, 2, 3]) }";
     let main = "  let one = numbers()
-  let other = numbers()
-  let a = one.next()
-  let b = one.next()
-  let mut all = [a.unwrap_or(0), b.unwrap_or(0), first(one), first(one), first(other), first(other)]
+  let Some((a, rest)) = one.next() else { return () }
+  let mut all = [a, first(one), first(rest), first(one), first(rest)]
   for _ in 0..2 { let fresh = numbers(); all = all.push(first(fresh)); all = all.push(first(fresh)) }
   print_line(all.debug())";
-    let expected = "[1, 2, 3, 0, 1, 2, 1, 2, 1, 2]\n";
+    let expected = "[1, 1, 2, 1, 2, 1, 1, 1, 1]\n";
     assert_writes("two", declarations, main, expected);
 }
 

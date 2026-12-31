@@ -4,6 +4,8 @@
 
 **Status:** That `for` goes through a stream with a `?` is decided by the owner. The rest is proposed.
 
+**Changed by [0119](0119-a-stream-is-a-value.md):** a stream keeps no state and has no cell. It is a value, `next` gives the stream after the value beside it, each loop begins at the start, and a stream can stand outside of functions. One type, the meaning of `for`, and how it closes are still as here.
+
 ## Context
 The library had seven ways to give many values one after the other: a `Stream` in `std/files`, others in `std/remote`, `std/http`, and `std/grpc`, channels, functions that call a block for each value, and parsers that are fed by hand. Nothing written for one worked with another. `for` knew two of them, by name, and closed neither: after a `break`, a file stayed open until nobody used it any more, and a task that sent into a channel waited forever.
 

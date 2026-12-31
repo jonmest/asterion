@@ -37,12 +37,18 @@ fn titles(
   count: i32,
 ) -> Array[String] does Http, Async, Fail[CallProblem] {
   let mut got: Array[String] = []
+  let mut changes = changes
+
   for _ in 0..count {
     match changes.next()? {
-      Some(change) => got = got.push(change.title)
+      Some((change, rest)) => {
+        got = got.push(change.title)
+        changes = rest
+      }
       None => got = got.push("the end")
     }
   }
+
   got
 }
 
@@ -81,14 +87,13 @@ test "the stream ends when the channel of the service is closed and empty" {
       no_network {
         attempt {
           let feed: Feed[i32] = calling.feed(answer)?
-          let stream = feed.values()
-          [stream.next()?, stream.next()?, stream.next()?]
+          feed.values().to_array()?
         }
       }
     })?
   }?
 
-  assert(got == Ok([Some(1), Some(2), None]))
+  assert(got == Ok(Some([1, 2])))
 }
 
 test "over HTTP, the answer opens a stream of events, one line of JSON for each value" {

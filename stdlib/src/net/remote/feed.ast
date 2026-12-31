@@ -2,6 +2,7 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
+import std/core/stream/moves (widened)
 import std/encoding (Decode, Encode, Value)
 import std/net/http (Http)
 import std/net/remote/api (CallProblem)
@@ -32,35 +33,21 @@ impl[T] Debug for Feed[T] {
 /// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
 pub fn new[T](values: Stream[T, Async]) -> Feed[T] { Own(values) }
 
-/// The values as a stream, which waits for each. They come once, so a second loop gets what the first
-/// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
+/// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of
+/// the first one is a panic, so go on with the stream that `next` gives beside each value. Reading fails with `Unreachable` when the connection breaks,
 /// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
 /// the caller go away.
 pub fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)] {
   match feed {
-    Own(values) => with_effects(values)
+    Own(values) => widened(values, fn(values, wish) values.asked(wish))
     Read { source, decode } => {
-      let values = match source {
-        Pulled(values) => with_effects(values)
-        Body(values) => over_http(values)
+      let values: Stream[Value, (Http, Async, Fail[CallProblem], E)] = match source {
+        Pulled(values) => widened(values, fn(values, wish) values.asked(wish))
+        Body(values) => widened(values, fn(values, wish) values.asked(wish)?)
       }
       values.map(fn(json) decode(json).map_err(Unreadable)?)
     }
   }
-}
-
-/// A stream of this program with more effects than it uses.
-fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
-  let next = fn(_) values.next().map(fn(value) (value, ()))
-  Stream.unfold((), next, fn(_) values.close())
-}
-
-/// The same for a stream of another program.
-fn over_http[T, E](
-  values: Stream[T, (Http, Async, Fail[CallProblem])],
-) -> Stream[T, (Http, Async, Fail[CallProblem], E)] {
-  let next = fn(_) values.next()?.map(fn(value) (value, ()))
-  Stream.unfold((), next, fn(_) values.close()?)
 }
 
 /// The feed of the JSON of these values.
@@ -105,11 +92,11 @@ pub(pkg) fn values_here(feed: Feed[Value]) -> Option[Stream[Value, Async]] {
   match feed {
     Own(values) => Some(values)
     Read { source: Pulled(values), decode } => {
-      let next = fn(_) values
-        .next()
-        .and_then(fn(json) decode(json).ok())
-        .map(fn(json) (json, ()))
-      Some(Stream.unfold((), next, fn(_) values.close()))
+      let read = values.map(fn(json) decode(json)).take_while(fn(value) value.is_ok())
+      Some(read.flat_map(fn(value) match value {
+        Ok(json) => [json]
+        Err(_) => []
+      }))
     }
     Read { source: Body(_), decode: _ } => None
   }

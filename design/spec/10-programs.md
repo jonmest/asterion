@@ -389,7 +389,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - It begins with the call of `watch` and not with the loop, so that no change in between is lost. If it cannot begin, that is the failure of the first value. Changes that come less than 50 ms after each other are one value, but no value waits for more than half a second. It has each path once, in their order, with what is different from the value before: what was created and removed in between is not in it.
   - New folders are watched too, and what is in them when they are found is `Created`. A new name is `Removed` for the old path and `Created` for the new one. A file that another one takes the place of is `Changed`. Links are not followed. Folders that the program may not read are not watched, and neither are the files of `write` that are not at their path yet (`.asterion-`).
-  - The stream ends after the folder was removed. A file is watched also when it is removed, until its folder is. If another folder takes the place of the one that is watched, or of that of the file, it goes on with that one. If the system lost changes because there were too many, everything is looked at again.
+  - The stream ends after the folder was removed, and the watch also when nothing in the program has the stream any more. A file is watched also when it is removed, until its folder is. If another folder takes the place of the one that is watched, or of that of the file, it goes on with that one. If the system lost changes because there were too many, everything is looked at again.
 - **[PRG-113]** **Paths and patterns:** `std/system/paths` changes paths as text and looks at no disk. It works on every target.
 
   | Function of `std/system/paths` | Result |
@@ -1161,7 +1161,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The handler of the operation gives a feed of a stream (`[PRG-120]`), often of a channel that is the subscription to a `Publisher` (`[EFF-48]`): the values that tasks put into the channel, in their order, until it is closed and empty. When the caller goes away, the service closes the stream. That closes the channel, so a task that sends into it gets `Closed`, and a subscription ends.
   - On the way, the call is a request as in `[PRG-21]`. If the service takes it, the answer has status 200, the headers `content-type: text/event-stream`, `cache-control: no-cache`, and `api-version`, and a body that goes on as long as the stream: each value is an event, a line `data: ` with its JSON and an empty line. So `curl -N` and the tools of a browser show the values as they come, and a proxy knows not to wait for the end of the body. Where no value came for 15 seconds, the service sends a comment, a line `:` and an empty line, so that a proxy does not close the connection as idle, and so that writing it shows that a caller went away without closing the connection. The end of the body ends the stream. The caller reads what has arrived of the body, however it is cut into parts on the way; a line may end with `\r\n`, and a last event whose lines end is a value also without its empty line. A body that ends in the middle of a line cannot be read, since the service did not end the stream between events. An event whose data has more than 1 MiB (1,048,576 bytes) cannot be read, so that a service that never ends a line cannot fill the memory of its caller. A call that the service does not take, as with a wrong version or `deny` (`[PRG-22]`), is answered as in `[PRG-21]`, with a whole body.
   - `remote.route` sends the values of a feed as they come. `calling.answer` cannot, because it has no `HttpStream`, and answers the call of an operation that gives a stream with status 501, which `read` gives as `Refused`. `calling.answer_in_parts` is `answer` for a server that has one function for all requests, and sends them as well. `answer` finds such a call with `Call`, before `serve` runs, so the code of the service does not run for it, and nothing subscribes.
-  - `calling.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `feed.values()` gives them as a stream, which ends once the service has ended it. They come once, so a second stream of the feed gets what the first one left. Reading a value raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the feed, is longer than 1 MiB, or is cut by the end of the body. When the loop ends before that, the service sees the caller go away (`[EXP-61]`). Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. The operation gives a `Feed` and not a `Stream`, because the effects of reading differ: the service waits for a channel, and the caller asks `Http` and can fail. A feed is a connection or a channel, not a value, so neither `Feed` nor `Answer` implements `Eq`.
+  - `calling.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `feed.values()` gives them as a stream, which ends once the service has ended it. Those of another service come once: `next` gives the stream that goes on, and a second loop after the end is a panic. Reading a value raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the feed, is longer than 1 MiB, or is cut by the end of the body. When the loop ends before that, the service sees the caller go away (`[EXP-61]`). Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. The operation gives a `Feed` and not a `Stream`, because the effects of reading differ: the service waits for a channel, and the caller asks `Http` and can fail. A feed is a connection or a channel, not a value, so neither `Feed` nor `Answer` implements `Eq`.
   - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
   - What cannot be derived, in addition to `[PRG-20]`: a `Feed` in the type of a parameter, a `Feed` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
   - A page that keeps what it sends as values (`[PRG-23]`) listens to a stream with `calling.listen(api, through, ask, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`. `Notes.listen(body, message)` is `calling.listen` for one API (`[PRG-20]`), and `changes(Notes.listen) { Notes.changes() }` of `std/web/page` is the stream that `live` follows (`[PRG-207]`).
@@ -2469,11 +2469,20 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - **It does nothing until a value is read.** A function that gives a stream SHOULD NOT have a `Fail` of its own: what goes wrong while it is opened is the failure of the first value.
   - **It fits where more effects are needed:** A function of the library that gives a stream has a type parameter for more effects at the end of its row, as `lines[E]`, whose result is `Stream[String, (Files, Fail[FileError], E)]`. So the lines of a file go before the rows of a table with `concat`, and into `grpc.messages`. The tables of this chapter leave this `E` out. A program SHOULD do the same in a function that others put together with streams of another kind.
-  - **One value at a time** is in memory, and each comes once. After the end, `next` gives `None`.
-  - **`Iter` or `Stream`:** What is in memory implements `Iter` (`[TYP-34]`): an `Array`, `List`, `Map`, `Set`, or `Range`. Going through it changes nothing, has no effects, and can be done again. A stream changes with each value, can wait and fail, and has to be closed, which `next` of `Iter` can do none of. `Stream.from_items(items)` makes a stream of everything with `Iter`, and `to_array` goes the other way.
-  - A stream is used by one task at a time. If two ask it for a value at the same moment, the second one panics, because the values would go to them by chance. A channel hands values to several tasks (`[EFF-23]`).
-  - If a task is cancelled while `next` waits, as by `async.timeout`, the stream can be asked again, and what was read for that one value, such as a half line, is in the next one (`[PRG-122]`). Only what the `next` of a program's own stream reads in several steps can be lost.
-- **[PRG-121]** **Making a stream:** `next(stream)` gives `Some` with the next value or `None`, and `close(stream)` ends its use. The effects of all three functions are `E`:
+  - **It is a value.** Reading a stream does not change it. Two loops through the same one both begin at its start, and so do two tasks. So a stream of a file opens the file twice, and one of a query sends the query twice. Who reads once and needs the values twice puts them into an array.
+  - **What comes only once:** Some things outside of the program cannot begin again. A second loop gets what is left there, or it is told:
+
+    | Stream of | A second loop |
+    |---|---|
+    | a file, a folder, rows of a database, a topic of Kafka, keys and entries of Redis, objects, `events.listen` | begins again, and does everything outside again |
+    | a channel, the messages of a web socket | gets what is still in it, and nothing after its end, as `receive` does |
+    | the standard input, the output of a program, `files.watch` | gets what comes from then on |
+    | the messages of a call of gRPC | fails after the first one has ended: they come only once |
+    | the body of an answer or of a request, a `Feed` of another service | panics after the first one has ended: it comes only once |
+
+  - **One value at a time** is in memory.
+  - **`Iter` or `Stream`:** What is in memory implements `Iter` (`[TYP-34]`): an `Array`, `List`, `Map`, `Set`, or `Range`. Going through it has no effects. A stream can wait and fail, and has to be closed, which `next` of `Iter` can do none of. `Stream.from_items(items)` makes a stream of everything with `Iter`, and `to_array` goes the other way.
+- **[PRG-121]** **Making a stream:** The effects of the functions that they take are `E`:
 
   | Function | Type |
   |---|---|
@@ -2487,9 +2496,20 @@ Each effect is in the module of the standard library with its name, such as `std
   // of a calculation that remembers something
   Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
   ```
-  - `open` runs when the first value is read. If it fails, the next value opens again.
-  - `close` runs once: at the end, before `next` gives `None`, or when the stream is closed before its end. If `open` did not run, there is nothing to close. So what is open before the stream is made, such as a connection, is the `start` of `unfold`, which closes it also if no value was read. Closing a stream again does nothing.
-  - A failure of `next` closes nothing. The loop does this (`[EXP-61]`), or whoever called `next`.
+  - `open` runs in each loop, when the first value is read. If it fails, there is nothing to close.
+  - `close` runs once in each loop, however it ends (`[EXP-61]`), for what `open` gave. For `unfold`, it gets what `next` gave last, also if no value was read. So what is open before the stream is made, such as a connection, is the `start` of `unfold`.
+  - If something fails, `close` of `unfold` MAY get what `next` gave some values before. So `next` SHOULD NOT open anything: that is what `new` is for.
+  - **By hand:** `stream.next()` gives `Some((value, rest))` with the first value and the stream after it, or `None` at the end. It is for code that cannot be a loop, such as one that reads two streams in turns:
+    ```ml
+    let mut left = files.lines(path)
+    defer { let _ = left.close() }
+    while let Some((line, rest)) = left.next()? {
+      left = rest
+      print_line(line)
+    }
+    ```
+    - Whoever reads by hand closes: once, the stream that they have at the end, also after `None` and after a failure. What `next` opened before it failed or found nothing, it closes itself.
+    - Reading the same stream again gives the same values, as far as they do not come from outside. Of a stream from outside, only the last `rest` is good for anything.
 - **[PRG-122]** **Working with streams:** These functions read a value when it is asked for, and give a stream or go through all of it. They have the names and the meaning of those of `Array`, and close the stream that they read from.
 
   | Function | What it gives |
@@ -2501,8 +2521,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `fold(start, add)` | One value of all |
   | `to_array(most: 100000)`, `to_bytes(most_bytes: 16777216)` | All of it together, or `None` if there is more |
 
-  - If reading fails and the stream is asked again, nothing is counted twice and no pair is shifted: `skip` skips only what is left, and `zip` keeps the value that it has for the next pair.
-  - **Stopping in the middle:** A task can stop waiting for the next value, as with `async.timeout(limit) { stream.next() }`, and ask again later. `lines`, `chunks`, the streams of values of JSON and CSV, those that a `Key` seals and opens, and the events of a server (`[PRG-62]`) read several parts for one value. What came of it until then is in the next one, and nothing is lost. The functions that `map`, `filter`, `take_while`, and `flat_map` take can wait and fail as well: one that was stopped or that failed gets the same value again.
+  - **Stopping in the middle:** After a failure of `next`, or if a task stopped waiting for it, as with `async.timeout(limit) { stream.next() }`, the same stream can be asked again. A value that comes whole from outside, such as one of a channel or a line of `files.lines`, is not lost then. What was read for a part of a value is: the values in an unfinished array of `chunks`, the start of a line of `lines`, one half of a pair of `zip`, what `skip` passed over, and what the readers of JSON, CSV, events, and sealed bytes have of a value. To collect for a limited time, a program reads a channel itself, with `channel.receive()`.
   - `take_while` reads the first value that does not fit, which is lost, and nothing after it.
   - `take` reads no value more than it gives. Everything else that `Array` can do is there after `to_array`, or as a line in the loop.
   - The function that `map` and `filter` take has the effects of the stream. If it can fail in another way, its `Result` is the value: `for number in lines.map(fn(line) i32.parse(line))? { sum += number? }`.

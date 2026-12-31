@@ -1,11 +1,12 @@
-// A second loop through a feed gets what the first one left, and closing ends the feed of the service
-// also if nobody read a value.
+// The values of another service come once: `next` gives the stream that goes on, and a second loop says that nothing is there
+// any more. Closing ends the feed of the service also if nobody read a value.
 
 import std/async (Async, Channel, Closed)
 import std/core/stream (Stream)
 import std/net/http (Http)
 import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling
+import std/testing (assert_panics)
 
 effect Notes {
   fn changes() -> Feed[String]
@@ -33,18 +34,25 @@ fn with_service[T, E](
 test "the values of a feed come once" {
   let left = async.simulated {
     with_service(Feed.new(Stream.from_items(["a", "b", "c"]))) {
-      let changes = Notes.changes()
-      let values = changes.values()
-      assert(values.next()? == Some("a"))
-      let left = changes.values().to_array()?
-      // The answer is closed already, so this has nothing to do.
-      values.close()?
-      for _ in changes.values()? { panic("there is nothing left") }
-      left
+      let Some((first, rest)) = Notes.changes().values().next()? else { panic("there are three") }
+      assert(first == "a")
+      rest.to_array()?
     }
   }
-
   assert(left == Ok(Some(["b", "c"])))
+}
+
+test "a second loop through a feed of another service is no loop through nothing" {
+  let message = assert_panics {
+    async.simulated {
+      with_service(Feed.new(Stream.from_items(["a"]))) {
+        let changes = Notes.changes()
+        for _ in changes.values()? {}
+        for _ in changes.values()? {}
+      }
+    }
+  }
+  assert(message.contains("it comes only once"))
 }
 
 test "closing before the first value ends the feed of the service" {

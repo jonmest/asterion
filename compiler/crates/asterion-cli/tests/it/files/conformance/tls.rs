@@ -103,11 +103,11 @@ fn main() {
   let events = Client.new(base).open(Request.new(Get, "/events"))?
   let kind = events.header("content-type")
   print_line("events: ${events.status} ${kind.debug()}")
-  let first = events.body.next()?.unwrap_or([])
+  let Some((first, body)) = events.body.next()? else { panic("there is an event") }
   print_line("first: ${String.from_bytes(first).unwrap_or("?").trim()}")
   print_line(shown(http.get("${base}/release")))
   let mut rest = ""
-  for part in events.body? { rest = "${rest}${String.from_bytes(part).unwrap_or("?")}" }
+  for part in body? { rest = "${rest}${String.from_bytes(part).unwrap_or("?")}" }
   print_line("rest: ${rest.trim().replace("\n\n", " ")}")
 }
 "#;

@@ -162,10 +162,12 @@ fn talk(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
   with letters.post_at(target)
   with scope = async.scope
   let turns: Channel[Letter] = scope.channel(1)
-  let answers = Post.talk(turns.stream())
+  let mut answers = Post.talk(turns.stream())
   for text in ["one", "two"] {
     let _: Result[Unit, Closed] = turns.send(letter(text))
-    print_line(answers.next()?.map(fn(answer) answer.text).unwrap_or("nothing"))
+    let Some((answer, rest)) = answers.next()? else { panic("there is an answer") }
+    print_line(answer.text)
+    answers = rest
   }
   turns.close()
   print_line("${answers.next()?.is_none()}")

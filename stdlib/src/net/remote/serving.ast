@@ -141,23 +141,23 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
     Http.download(stream, wanted) => {
       let number = stream.number()
       let Some(entry) = open.find(fn(entry) entry.number == number) else {
-        panic("the stream was closed")
+        panic("this body was closed: it comes only once, so keep in an array what is needed twice")
       }
 
       // Other tasks can open and close streams while this one waits for a value.
-      let (bytes, at) = match entry.values {
+      let (bytes, at, values) = match entry.values {
         Some(values) if entry.at >= entry.bytes.len() => match values.next() {
-          Some(json) => (events.json(json).written().to_bytes(), 0)
-          None => ([], 0)
+          Some((json, rest)) => (events.json(json).written().to_bytes(), 0, Some(rest))
+          None => ([], 0, Some(values))
         }
-        _ => (entry.bytes, entry.at)
+        values => (entry.bytes, entry.at, values)
       }
 
       let end = bytes.len().min(at.saturating_add(wanted))
 
       open = open.map(fn(other) {
         if other.number == number {
-          { ..other, bytes, at: end }
+          { ..other, bytes, at: end, values }
         } else {
           other
         }
@@ -169,7 +169,7 @@ pub(pkg) fn answered[C: Decode + Call, T, E](
     Http.drop_answer(stream) => {
       let number = stream.number()
       match open.position(fn(entry) entry.number == number) {
-        None => panic("the stream was closed")
+        None => panic("this body was closed: it comes only once, so keep in an array what is needed twice")
 
         Some(at) => {
           match open[at].values {

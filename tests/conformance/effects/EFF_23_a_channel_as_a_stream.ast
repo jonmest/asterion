@@ -42,9 +42,9 @@ test "a value that comes after a time limit is not lost" {
       let stream: Stream[i32, Async] = numbers.stream()
       let early = async.timeout(Duration.millis(5)) { stream.next() }
       numbers.send(5)?
-      (early, stream.next())
+      (early.is_some(), stream.next().map(fn(found) found.0))
     })
   }
 
-  assert(found == Ok((None, Some(5))))
+  assert(found == Ok((false, Some(5))))
 }

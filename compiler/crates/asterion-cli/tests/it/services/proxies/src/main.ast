@@ -97,7 +97,7 @@ fn ask(address: String) -> Unit does Http, Async, Clock, Console, Random {
   let echoed = attempt {
     with chat = socket.connect("${address.replace("http", "ws")}/socket")?
     chat.send_text("hello")?
-    chat.messages().next()?
+    chat.messages().next()?.map(fn(found) found.0)
   }
 
   print_line("web socket: ${echoed.debug()}")

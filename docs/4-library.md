@@ -3765,6 +3765,77 @@ fn main() {
 }
 ```
 
+### Many values together
+
+```ml
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero.
+///
+/// Also known as `batch`, `window`, `buffer`.
+fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E]
+
+/// `add` of all values, one after the other: at first with `start`, and then with what it gave.
+/// A closure that is written in the call can add to an array without copying it each time, as in
+/// `Iter.fold`.
+///
+/// Also known as `reduce`.
+fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E
+
+/// All values together, or `None` if there are more than `most`, so that no stream from outside
+/// fills the memory.
+///
+/// Also known as `collect`, `to_list`.
+fn to_array[T, E](stream: Stream[T, E], most: usize = 100000) -> Option[Array[T]] does E
+
+/// All bytes together, or `None` if there are more than `most_bytes`.
+fn to_bytes[E](
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 16777216,
+) -> Option[Array[u8]] does E
+
+/// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
+/// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
+/// so that a text without line ends does not fill the memory; with less than 4, characters are cut. Panics if
+/// `most_bytes` is 0.
+///
+/// Also known as `read_lines`, `split_lines`.
+fn lines[E](
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 1048576,
+) -> Stream[String, E]
+```
+
+### Two streams as one
+
+- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. What packs the bytes on their way, such as `zip.create` and `compress.writer`, can only do what `out` does. If it has to read a file or a table as well, give it a writer of your own, which leaves room for that: ```ml import std/core/stream (Writer) import std/encoding/compress import std/net/http (HttpStream, Request, Response) import std/system/files (FileError, Files) fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] { with out = http.stream_answer("application/gzip") with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes))) for part in files.parts("server.log")? { packed.write(part)? } } ``` Also known as `Sink`, `OutputStream`.
+
+```ml
+/// The values of `stream`, and then those of `after`, which nobody reads before: what is there now, and then
+/// each change.
+///
+/// ```ml
+/// import std/core/stream (Stream)
+///
+/// let all = Stream.from_items([1, 2]).concat(Stream.from_items([3]))
+/// assert(all.to_array() == Some([1, 2, 3]))
+/// ```
+///
+/// Also known as `chain`, `then`, `followed_by`, `append`, `start_with`.
+fn concat[T, E](stream: Stream[T, E], after: Stream[T, E]) -> Stream[T, E]
+
+/// Pairs of the values that both streams give at the same position, up to the end of the shorter one.
+/// Both streams are closed then.
+///
+/// ```ml
+/// import std/core/stream (Stream)
+///
+/// let pairs = Stream.from_items(["a", "b"]).zip(Stream.from_items([1, 2, 3]))
+/// assert(pairs.to_array() == Some([("a", 1), ("b", 2)]))
+/// ```
+///
+/// Also known as `pair`, `combine`.
+fn zip[A, B, E](stream: Stream[A, E], others: Stream[B, E]) -> Stream[(A, B), E]
+```
+
 ### Functions of `Stream`
 
 ```ml
@@ -3792,7 +3863,8 @@ fn new[S, T, E](
 
 /// A stream that is calculated step by step: `next` gets what it remembers, at first `start`, and
 /// gives a value and what to remember now, or `None` at the end. `close` runs once, at the end or
-/// when nobody wants more, for what `next` reads from.
+/// when nobody wants more, for what `next` reads from. If `next` fails, that is what it remembered then, or
+/// some values before. So `next` opens nothing: that is what `new` is for.
 ///
 /// ```ml
 /// import std/core/stream (Stream)
@@ -3813,16 +3885,32 @@ fn unfold[S, T, E](
 /// Also known as `from_array`, `of`, `iter`.
 fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E]
 
-/// The next value, and `None` at the end and from then on. At the end, it closes the stream.
-fn next[T, E](stream: Stream[T, E]) -> Option[T] does E
+/// The first value and the stream after it, or `None` at the end. `for` does all of this by itself. This is for code
+/// that cannot be a loop, such as one that reads two streams in turns.
+///
+/// Whoever calls it holds one stream at a time, and closes that at the end with `close`: the one after the last
+/// value, also after `None` and after a failure. After a failure, or if a task stops waiting, as by `async.timeout`, the
+/// stream can be asked again. What was read from outside for a part of a value, as `chunks` and `lines` do it, is lost
+/// then.
+///
+/// ```ml
+/// import std/core/stream (Stream)
+///
+/// let numbers = Stream.from_items([1, 2, 3])
+/// let Some((first, rest)) = numbers.next() else { panic("there are none") }
+/// assert(first == 1)
+/// assert(rest.to_array() == Some([2, 3]))
+/// assert(numbers.to_array() == Some([1, 2, 3]))
+/// ```
+///
+/// Also known as `uncons`, `head`, `pop`, `step`.
+fn next[T, E](stream: Stream[T, E]) -> Option[(T, Stream[T, E])] does E
 
-/// Ends the use of the stream: nothing comes any more, and what it reads from is closed. Only code
-/// that calls `next` itself needs it. Closing a stream that has ended does nothing.
+/// Closes what is open in the stream, also if its task is cancelled meanwhile. A loop does it by itself: only code that
+/// calls `next` needs it, once for the stream that it has at its end.
 fn close[T, E](stream: Stream[T, E]) -> Unit does E
 
-/// A stream of `change` of each value. If `change` fails, or a task stops waiting for it, as by `async.timeout` around
-/// `next`, it gets the same value again when the stream is asked again. So do the functions of `filter`, `take_while`,
-/// and `flat_map`.
+/// A stream of `change` of each value.
 fn map[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Stream[B, E]
 
 /// The values for which `condition` holds.
@@ -3888,70 +3976,11 @@ fn flat_map[A, B, E](
   change: kept fn(A) -> Array[B] does E,
 ) -> Stream[B, E]
 
-/// Pairs of the values that both streams give at the same position, up to the end of the shorter one.
-/// Both streams are closed then.
-///
-/// ```ml
-/// import std/core/stream (Stream)
-///
-/// let pairs = Stream.from_items(["a", "b"]).zip(Stream.from_items([1, 2, 3]))
-/// assert(pairs.to_array() == Some([("a", 1), ("b", 2)]))
-/// ```
-///
-/// Also known as `pair`, `combine`.
-fn zip[A, B, E](stream: Stream[A, E], others: Stream[B, E]) -> Stream[(A, B), E]
-
-/// The values of `stream`, and then those of `after`, which nobody reads before: what is there now, and then
-/// each change.
-///
-/// ```ml
-/// import std/core/stream (Stream)
-///
-/// let all = Stream.from_items([1, 2]).concat(Stream.from_items([3]))
-/// assert(all.to_array() == Some([1, 2, 3]))
-/// ```
-///
-/// Also known as `chain`, `then`, `followed_by`, `append`, `start_with`.
-fn concat[T, E](stream: Stream[T, E], after: Stream[T, E]) -> Stream[T, E]
-
 /// The same values with another error: `change` makes one of what goes wrong.
 fn map_err[T, X, Y, E](
   stream: Stream[T, (Fail[X], E)],
   change: kept fn(X) -> Y,
 ) -> Stream[T, (Fail[Y], E)]
-
-/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, or a task
-/// stops waiting in the middle of an array, as by `async.timeout` around `next`, the values that came are in the next one.
-///
-/// Also known as `batch`, `window`, `buffer`.
-fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E]
-
-/// `add` of all values, one after the other: at first with `start`, and then with what it gave.
-/// A closure that is written in the call can add to an array without copying it each time, as in
-/// `Iter.fold`.
-///
-/// Also known as `reduce`.
-fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E
-
-/// All values together, or `None` if there are more than `most`, so that no stream from outside
-/// fills the memory.
-///
-/// Also known as `collect`, `to_list`.
-fn to_array[T, E](stream: Stream[T, E], most: usize = 100000) -> Option[Array[T]] does E
-
-/// All bytes together, or `None` if there are more than `most_bytes`.
-fn to_bytes[E](
-  bytes: Stream[Array[u8], E],
-  most_bytes: usize = 16777216,
-) -> Option[Array[u8]] does E
-
-/// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
-/// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
-/// so that a text without line ends does not fill the memory; with less than 4, characters are cut. A task that stops
-/// waiting in the middle of a line, as by `async.timeout` around `next`, loses nothing of it. Panics if `most_bytes` is 0.
-///
-/// Also known as `read_lines`, `split_lines`.
-fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E]
 ```
 
 ### Functions of `Writer`
@@ -3977,8 +4006,7 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 
 ### More
 
-- `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
-- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. What packs the bytes on their way, such as `zip.create` and `compress.writer`, can only do what `out` does. If it has to read a file or a table as well, give it a writer of your own, which leaves room for that: ```ml import std/core/stream (Writer) import std/encoding/compress import std/net/http (HttpStream, Request, Response) import std/system/files (FileError, Files) fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] { with out = http.stream_answer("application/gzip") with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes))) for part in files.parts("server.log")? { packed.write(part)? } } ``` Also known as `Sink`, `OutputStream`.
+- `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes what is open, however it ends. Only one of them is in memory at a time. A stream is a value that says how to begin. So two loops through `files.lines("server.log")` read the file twice. Who wants its values twice and reads them once puts them into an array with `to_array`. What comes from outside and cannot begin again, such as the values of a channel, gives a second loop what is left of it. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
 
 ## `std/crypto`
 Cryptography where nothing is left to choose: hiding bytes with a key, digests, and comparing
@@ -9818,8 +9846,9 @@ fn answer[E](
   headers: Array[Header] = [],
 ) -> Response does HttpStream, Async, E
 
-/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for. An
-/// answer that is no stream of events, such as a page, is `NoAnswer`, and one with status 204 has none.
+/// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for,
+/// and each loop sends a request of its own. An answer that is no stream of events, such as a page, is `NoAnswer`, and one with
+/// status 204 has none.
 ///
 /// Also known as `subscribe`, `EventSource`.
 fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventError], E)]
@@ -10016,7 +10045,7 @@ fn accept[E](
 /// fn first() -> Option[SocketMessage] does Http, Async, Random, Fail[SocketError] {
 ///   with chat = socket.connect("wss://chat.example.com/")?
 ///   chat.send_text("hello")?
-///   chat.messages().next()?
+///   chat.messages().next()?.map(fn(found) found.0)
 /// }
 /// ```
 fn connect[T, E](
@@ -10951,8 +10980,8 @@ fn cause(problem: CallProblem) -> String
 /// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
 fn new[T](values: Stream[T, Async]) -> Feed[T]
 
-/// The values as a stream, which waits for each. They come once, so a second loop gets what the first
-/// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
+/// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of
+/// the first one is a panic, so go on with the stream that `next` gives beside each value. Reading fails with `Unreachable` when the connection breaks,
 /// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
 /// the caller go away.
 fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)]
@@ -12649,7 +12678,7 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 /// `for changes in files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
-/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
+/// ends when the folder is removed, or when nothing in the program has the stream any more. If it cannot begin, that is the failure of the first value. A
 /// task that waits for the next changes can be cancelled. Links are not followed, so for a file at a
 /// link give `Files.real_path(path)`, and what the program changes itself counts too.
 ///

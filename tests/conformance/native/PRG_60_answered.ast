@@ -54,8 +54,8 @@ fn talk(command: Command) -> String does Processes, Fail[ProcessError] {
   running.input().write_text("one\n")?
   running.end_input()
   let lines = running.output_stream().lines().to_array()?.unwrap_or([])
-  let ended = running.output_stream().next()?
-  let error = running.error_stream().lines().next()?
+  let ended = running.output_stream().next()?.map(fn(found) found.0)
+  let error = running.error_stream().lines().next()?.map(fn(found) found.0)
   "${lines.debug()} ${ended.debug()} ${error.debug()} ${running.wait()?}"
 }
 
@@ -233,6 +233,6 @@ test "only an output that is kept can be read, and no more of it than the comman
   )
 
   with running = processes.started(Command.new("make", [], errors: Shown))?
-  assert(running.output_stream().next()? == Some("out".to_bytes()))
-  assert(running.error_stream().next()? == None)
+  assert(running.output_stream().next()?.map(fn(found) found.0) == Some("out".to_bytes()))
+  assert(running.error_stream().next()?.is_none())
 }

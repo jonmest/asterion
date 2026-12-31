@@ -129,7 +129,7 @@ pub(pkg) fn answers[T: ProtoMessage](
   link: Link,
   most_bytes: usize,
 ) -> Stream[T, (Async, Fail[Status])] {
-  Stream.unfold((), fn(_) message_of(link, most_bytes)?, fn(_) stop(link))
+  Stream.outside(link, fn(link) receive(link, most_bytes)?, fn(link) stop(link))
 }
 
 /// The messages of a request. The call goes on after them, because its answer comes.
@@ -137,15 +137,7 @@ pub(pkg) fn requests[T: ProtoMessage](
   link: Link,
   most_bytes: usize,
 ) -> Stream[T, (Async, Fail[Status])] {
-  Stream.unfold((), fn(_) message_of(link, most_bytes)?, fn(_) ())
-}
-
-/// The next message as a stream wants it, which has nothing to remember.
-fn message_of[T: ProtoMessage](
-  link: Link,
-  most_bytes: usize,
-) -> Option[(T, Unit)] does Async, Fail[Status] {
-  receive(link, most_bytes)?.map(fn(message) (message, ()))
+  Stream.outside(link, fn(link) receive(link, most_bytes)?, fn(_) ())
 }
 
 /// What came for a call: the `answer`, and what the server said besides it, `headers` before it and

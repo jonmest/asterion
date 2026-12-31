@@ -1,7 +1,7 @@
 /// The calls of a client. `asterion proto` writes the uses of these functions.
 
 import std/async (Async, Channel, Closed, Scope)
-import std/core/stream (Stream)
+import std/core/stream/moves (widened)
 import std/encoding/proto (ProtoMessage)
 import std/net/grpc/inner/link (Link, Replied) as open
 import std/net/grpc/network (Grpc)
@@ -157,6 +157,5 @@ pub(pkg) fn exchange_many[Q: ProtoMessage, A: ProtoMessage, E](
   Grpc.ended(link, None)
   let failed = send_beside(scope, link, requests, target.compresses())
   let answers: MessageStream[A] = open.answers(link, target.most_bytes())
-  let next = fn(_: Unit) or_own_failure(answers.next(), failed)?.map(fn(answer) (answer, ()))
-  Stream.unfold((), next, fn(_) answers.close()?)
+  widened(answers, fn(answers, wish) or_own_failure(answers.asked(wish), failed)?)
 }

@@ -43,13 +43,15 @@ fn stumbling(last: i32) -> Stream[i32, (Luck, Fail[String])] {
 
 fn all_of[T](stream: Stream[T, (Luck, Fail[String])]) -> Array[T] does Luck {
   let mut items: Array[T] = []
-  let mut is_over = false
+  let mut stream = stream
 
-  while !is_over {
-    let found = attempt { stream.next()? }
-    match found {
-      Ok(Some(item)) => { items = items.push(item) }
-      Ok(None) => { is_over = true }
+  while true {
+    match stream.next() {
+      Ok(Some((item, rest))) => {
+        items = items.push(item)
+        stream = rest
+      }
+      Ok(None) => break
       Err(_) => ()
     }
   }
@@ -57,13 +59,13 @@ fn all_of[T](stream: Stream[T, (Luck, Fail[String])]) -> Array[T] does Luck {
   items
 }
 
-/// All values of a stream that is asked again whenever it fails, which is every other time.
+/// All values of a stream that is asked again whenever it fails, which is every fifth time.
 fn patient[T](stream: Stream[T, (Luck, Fail[String])]) -> Array[T] {
-  let mut is_out = false
+  let mut asked = 0
   handle all_of(stream) {
     Luck.is_out() => {
-      is_out = !is_out
-      resume(is_out)
+      asked += 1
+      resume(asked % 5 == 1)
     }
   }
 }
@@ -148,9 +150,8 @@ test "both streams are closed if closing the first one fails" {
   ] {
     let notes = logged {
       let closed = attempt {
-        let both = join()
-        let _ = both.next()?
-        both.close()?
+        let Some((_, rest)) = join().next()? else { panic("there are values") }
+        rest.close()?
       }
       assert(closed.is_err())
     }

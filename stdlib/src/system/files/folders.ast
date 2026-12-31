@@ -129,7 +129,7 @@ pub(pkg) fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
 /// `for changes in files.watch("src", leave_out: ["*.tmp"])? { build() }`
 ///
 /// It begins with this call and not with the loop, so that no change before the loop is lost, and
-/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
+/// ends when the folder is removed, or when nothing in the program has the stream any more. If it cannot begin, that is the failure of the first value. A
 /// task that waits for the next changes can be cancelled. Links are not followed, so for a file at a
 /// link give `Files.real_path(path)`, and what the program changes itself counts too.
 /// also: notify, on_change
@@ -137,10 +137,10 @@ pub(pkg) fn watch[E](
   path: String,
   leave_out: Array[String] = [],
 ) -> Stream[Array[FileChange], (Files, Fail[FileError], E)] does Files {
-  // The watch is only in what the stream remembers, so it ends when the stream is closed.
-  Stream.unfold(
+  // The watch ends when the last reference to it goes.
+  Stream.outside(
     Files.start_watch(path, leave_out),
-    fn(begun) Files.next_changes(begun?)?.map(fn(changes) (changes, begun)),
+    fn(begun) Files.next_changes(begun?)?,
     fn(_) (),
   )
 }

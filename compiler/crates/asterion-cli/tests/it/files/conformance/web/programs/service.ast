@@ -264,10 +264,10 @@ fn events_come_one_by_one_and_a_break_is_no_end(
   let slow = texts("/slow-news").to_array()?.unwrap_or([])
   assert(slow.map(fn(text) text.byte_len()) == [100000])
 
-  let news = texts("/broken-news")
-  assert(news.next()? == Some("one"))
+  let Some((first, rest)) = texts("/broken-news").next()? else { panic("there is an event") }
+  assert(first == "one")
 
-  let broken = news
+  let broken = rest
     .next()
     .err()
     .and_then(fn(error) match error {

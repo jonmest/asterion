@@ -1214,7 +1214,7 @@ fn repeat(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
 fn greet(address: String) -> Option[SocketMessage] does Http, Async, Random, Fail[SocketError] {
   with chat = socket.connect(address)?
   chat.send_text("hello")?
-  chat.messages().next()?
+  chat.messages().next()?.map(fn(found) found.0)
 }
 ```
 

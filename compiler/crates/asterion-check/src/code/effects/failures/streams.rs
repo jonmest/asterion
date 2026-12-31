@@ -18,8 +18,8 @@ use crate::types::ty::{Ty, TyId};
 /// A type of the library whose next value is found with effects, which `next` of `Iter` cannot have.
 pub(crate) struct Source {
     ty: Known,
-    /// The function of its module that gives the next value, or `None` at the end. Nobody else has
-    /// to see it.
+    /// The function of its module that gives the next value: as an `Option` for a channel, and as a step for a
+    /// stream. Nobody else has to see it.
     next: &'static str,
     /// The function of its module that ends its use, with the same type parameters.
     close: &'static str,
@@ -152,9 +152,9 @@ impl Checker<'_, '_> {
             call: None,
         };
         self.perform_all(id, performed);
-        // `Option[Item]`
+        // `Option[Item]`, or `Step[Item, E]`
         if let Ty::Named(_, found) = self.unifier.get(function.result)
-            && let [item] = found[..]
+            && let [item, ..] = found[..]
         {
             return item;
         }

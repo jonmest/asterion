@@ -129,9 +129,9 @@ fn main() {
 
 // [PRG-62]
 #[test]
-fn a_limit_of_time_around_an_event_loses_nothing_of_it() {
+fn an_event_is_whole_wherever_its_parts_end() {
     let program = built(
-        "net_limits_around_events",
+        "net_events_in_parts",
         r#"import std/async (Async)
 import std/net/http (Client, Route)
 import std/net/http/events
@@ -152,20 +152,12 @@ fn main() {
 
   with address = http.served(fn() http.serve("127.0.0.1:0", [route])?)?
   let news = events.listen(Client.new(address), "/")
-  let mut stopped = 0
-  while true {
-    match async.timeout(duration"20ms", fn() news.next()?)? {
-      Some(Some({ name, id, data, .. })) => print_line("${name.debug()} ${id.debug()} ${data.debug()}")
-      Some(None) => break
-      None => stopped += 1
-    }
-  }
-  print_line("${stopped > 5}")
+  for { name, id, data } in news? { print_line("${name.debug()} ${id.debug()} ${data.debug()}") }
 }
 "#,
     );
     let output = Command::new(program).output().unwrap();
-    let expected = "Some(\"tick\") Some(\"7\") \"one\\ntwo\"\nNone None \"three\"\ntrue\n";
+    let expected = "Some(\"tick\") Some(\"7\") \"one\\ntwo\"\nNone None \"three\"\n";
     assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
 }
 

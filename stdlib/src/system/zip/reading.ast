@@ -1,6 +1,8 @@
 /// Reading zip files: the type `ZipArchive` of `std/system/zip`.
 
 import std/core/stream (Stream)
+import std/core/stream/moves (from_source, opening, widened)
+import std/core/stream/stream (Step) as pulled
 import std/encoding/compress (CompressError)
 import std/system/files (FileError, Files)
 import std/system/zip/entry (ZipEntry, ZipError)
@@ -82,75 +84,62 @@ pub fn read_stream[E](
   name: String,
   most_bytes: usize = 1073741824,
 ) -> Stream[Array[u8], (Fail[ZipError], E)] {
-  let next = fn(reading) {
-    let reading = match reading {
-      Waiting => {
-        let place = archive.by_name.get(name).ok_or(ZipError.Missing(name))?
-        if place.entry.size > most_bytes.to_u64() {
-          Fail.raise(ZipError.TooLarge { most_bytes })
-        }
-        Reading {
-          place,
-          bytes: bytes_of(archive, place, most_bytes)?,
-          size: 0,
-          crc: 0,
-        }
-      }
-
-      Begun(reading) => reading
+  opening(fn() {
+    let place = archive.by_name.get(name).ok_or(ZipError.Missing(name))?
+    if place.entry.size > most_bytes.to_u64() {
+      Fail.raise(ZipError.TooLarge { most_bytes })
     }
-
-    next_part(reading)?.map(fn(found) (found.0, Begun(found.1)))
-  }
-
-  Stream.unfold(Progress.Waiting, next, fn(reading) match reading {
-    Waiting => ()
-    Begun(reading) => close_packed(reading.bytes)?
+    checked(place, bytes_of(archive, place, most_bytes)?)
   })
 }
 
-/// How far a file was read.
-type Progress[E] = Waiting | Begun(Reading[E])
-
-/// A file that is read, and the size and the check of what came of it.
-type Reading[E] = { place: Place, bytes: Packed[E], size: u64, crc: u32 }
-
 type Packed[E] = Stream[Array[u8], (Fail[CompressError], Fail[ZipError], E)]
 
-/// The next part of a file, whose size and check are looked at when nothing comes any more.
-fn next_part[E](reading: Reading[E]) -> Option[(Array[u8], Reading[E])] does Fail[ZipError], E {
-  let { place, bytes, .. } = reading
+/// A part of a file that nobody has yet, and the size and the check of what came of it.
+type Reading = { part: Option[Array[u8]], size: u64, crc: u32, is_last: Bool }
+
+/// The bytes of a file, whose size and check are looked at when nothing comes any more.
+fn checked[E](place: Place, bytes: Packed[E]) -> Stream[Array[u8], (Fail[ZipError], E)] {
   let name = place.entry.name
-  let found: Result[Option[Array[u8]], CompressError] = bytes.next()?
 
-  match found {
-    Err(error) => Fail.raise(ZipError.Damaged { name, reason: "${error}" })
+  let bytes: Stream[Array[u8], (Fail[ZipError], E)] = widened(bytes, fn(bytes, wish) {
+    let step: Result[Step[Array[u8], (Fail[CompressError], Fail[ZipError], E)], CompressError] =
+      bytes.asked(wish)?
+    match (step, wish) {
+      (Ok(step), _) => step
+      (Err(error), GoOn) => Fail.raise(ZipError.Damaged { name, reason: "${error}" })
+      // Closing a stream that nobody reads any more has no failure that somebody waits for.
+      (Err(_), End) => Over
+    }
+  })
 
-    Ok(Some(part)) => {
+  from_source(
+    bytes,
+    Reading { part: None, size: 0, crc: 0, is_last: false },
+    fn(reading) match reading {
+      { part: Some(part), .. } => Give(part, { ..reading, part: None })
+      { is_last: false, .. } => Wait(reading)
+
+      { size, crc, .. } => {
+        if size != place.entry.size {
+          Fail.raise(ZipError.Damaged { name, reason: "it has fewer bytes than the list says" })
+        }
+        if crc != place.crc {
+          Fail.raise(ZipError.Damaged { name, reason: "its bytes were changed" })
+        }
+        Finish
+      }
+    },
+    fn(reading, part) {
+      let Some(part) = part else { return { ..reading, is_last: true } }
       let size = reading.size + part.len().to_u64()
       if size > place.entry.size {
         Fail.raise(ZipError.Damaged { name, reason: "it has more bytes than the list says" })
       }
       let crc = compress.crc32(part, before: reading.crc)
-      Some((part, { ..reading, size, crc }))
-    }
-
-    Ok(None) => {
-      if reading.size != place.entry.size {
-        Fail.raise(ZipError.Damaged { name, reason: "it has fewer bytes than the list says" })
-      }
-      if reading.crc != place.crc {
-        Fail.raise(ZipError.Damaged { name, reason: "its bytes were changed" })
-      }
-      None
-    }
-  }
-}
-
-/// Closing a stream that nobody reads any more has no failure that somebody waits for.
-fn close_packed[E](bytes: Packed[E]) -> Unit does Fail[ZipError], E {
-  let closed: Result[Unit, CompressError] = bytes.close()?
-  let _ = closed
+      Reading { part: Some(part), size, crc, is_last: false }
+    },
+  )
 }
 
 /// The bytes of a file as they were before they were packed.
@@ -194,7 +183,7 @@ fn bytes_of[E](
 
 /// The bytes of a file that is not packed.
 fn as_they_are[E](bytes: Stream[Array[u8], (Fail[ZipError], E)]) -> Packed[E] {
-  Stream.unfold((), fn(_) bytes.next()?.map(fn(part) (part, ())), fn(_) bytes.close()?)
+  widened(bytes, fn(bytes, wish) bytes.asked(wish)?)
 }
 
 /// Where the bytes of a file begin: after a head, whose name has to be that of the list. Otherwise
