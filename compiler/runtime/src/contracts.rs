@@ -156,6 +156,9 @@ const GIVE_NUMBERS: &[F] = &[
     F::HashText,
 ];
 
+/// Those that put something else into a cell, which is what cells are for.
+const CHANGE_CELLS: &[F] = &[F::CellSwap, F::CellReplace];
+
 /// Those that give an object back without a reference.
 const LEND: &[F] = &[F::Handler, F::RowHandlers, F::CalleeHandlers];
 
@@ -325,8 +328,8 @@ enum Others {
     Some,
 }
 
-/// Calls a function, and compares the counts of everything that it got.
-fn compare(entry: &Entry, gives: Gives, tree: Tree, others: Others) {
+/// The arguments of a function with this tree.
+fn arguments_of(entry: &Entry, tree: Tree) -> Arguments {
     let function = entry.function;
     let mut arguments = Arguments {
         tree,
@@ -346,19 +349,33 @@ fn compare(entry: &Entry, gives: Gives, tree: Tree, others: Others) {
         arguments.words.pop();
         arguments.words.push(TEXT);
     }
-    let takes = function.first() == First::Taken;
-    let changes = function.first() != First::Borrowed;
+    arguments
+}
+
+fn counts(objects: &[u64]) -> Vec<i64> {
+    objects.iter().map(|one| objects::count(*one)).collect()
+}
+
+/// How many references an argument has before a call and after it. The test keeps one of its own, if there are others.
+fn references(function: F, position: usize, others: Others) -> (i64, i64) {
+    let is_first = position == 0;
+    let before = match others {
+        Others::None if is_first => 1,
+        Others::None | Others::Some => 2,
+    };
+    let taken = i64::from(is_first && function.first() == First::Taken);
+    (before, before - taken)
+}
+
+/// Calls a function, and compares the counts of everything that it got.
+fn compare(entry: &Entry, gives: Gives, tree: Tree, others: Others) {
+    let function = entry.function;
+    let arguments = arguments_of(entry, tree);
     for (position, object) in &arguments.objects {
-        let is_only = others == Others::None && changes && *position == 0;
-        if !is_only {
+        if references(function, *position, others).0 == 2 {
             objects::retain(*object);
         }
     }
-    let counts = |all: &[u64]| {
-        all.iter()
-            .map(|one| objects::count(*one))
-            .collect::<Vec<_>>()
-    };
     let parts = counts(&arguments.parts);
     let result = (entry.call)(&arguments.words);
     match gives {
@@ -369,23 +386,18 @@ fn compare(entry: &Entry, gives: Gives, tree: Tree, others: Others) {
         }
         Gives::Number => {}
     }
-    for (position, name) in entry.parameters.iter().enumerate() {
-        let Some(object) = arguments.objects.get(&position) else {
-            continue;
-        };
-        let is_taken = takes && position == 0;
-        if is_taken && others == Others::None {
-            // It is gone with the result.
-            continue;
+    if function.first() == First::Borrowed && !CHANGE_CELLS.contains(&function) {
+        // Everything in the first argument is still there.
+        assert_eq!(counts(&arguments.parts), parts, "{function:?}, {others:?}");
+    }
+    for (position, object) in &arguments.objects {
+        let (_, left) = references(function, *position, others);
+        // What has none left is gone with the result, so nobody may look at it.
+        if left > 0 {
+            let said = format!("{function:?}, argument {position}, {others:?}");
+            assert_eq!(objects::count(*object), left, "{said}");
         }
-        let is_only = others == Others::None && changes && position == 0;
-        let expected = if is_taken || is_only { 1 } else { 2 };
-        assert_eq!(
-            objects::count(*object),
-            expected,
-            "{function:?}, `{name}`, {others:?}"
-        );
-        for _ in 0..expected {
+        for _ in 0..left {
             objects::release(*object);
         }
     }
@@ -407,9 +419,7 @@ fn each_function_does_with_its_references_what_the_table_says() {
         let entry = entry.unwrap();
         for tree in trees_of(*function) {
             compare(entry, *gives, *tree, Others::Some);
-            if function.first() != First::Borrowed {
-                compare(entry, *gives, *tree, Others::None);
-            }
+            compare(entry, *gives, *tree, Others::None);
         }
     }
     // Each function that takes something over is among them, but for those that only the way of a stop needs.
