@@ -62,6 +62,8 @@ pub(crate) enum Because {
     Answer(Symbol),
     /// It is the result of a `handle`.
     Handled,
+    /// It is the value of a `stop`, which is that of this `handle`.
+    Stopped(NodeId),
     /// It is the code of a `defer`.
     Deferred,
     /// It is the block of a loop.
@@ -248,6 +250,7 @@ impl Checker<'_, '_> {
             | Because::Statement
             | Because::Answer(_)
             | Because::Handled
+            | Because::Stopped(_)
             | Because::Deferred
             | Because::Loop
             | Because::For
@@ -378,7 +381,8 @@ impl Checker<'_, '_> {
             | Because::Loop
             | Because::For
             | Because::Assigned(_)
-            | Because::Handled => "this".to_owned(),
+            | Because::Handled
+            | Because::Stopped(_) => "this".to_owned(),
         }
     }
 
@@ -419,6 +423,10 @@ impl Checker<'_, '_> {
             }
             Because::Test => report.note("a test has no result"),
             Because::Handled => report.note("this is the result of the whole `handle`"),
+            Because::Stopped(handle) => report.label(
+                self.place(handle),
+                "`stop` ends this `handle`, and this is its value",
+            ),
             Because::Deferred => report.note("the code of a `defer` has no value"),
             Because::Loop | Because::For => report.note("the block of a loop has no value"),
             Because::ClosureResult(ClosureForm::Fn) => {
@@ -472,6 +480,7 @@ fn rule(because: Because) -> SpecRule {
         | Because::Element(_)
         | Because::Rest
         | Because::Handled
+        | Because::Stopped(_)
         | Because::Branch(_) => SpecRule::TYP_15,
         Because::Position => SpecRule::EXP_42,
         Because::Answer(_) => SpecRule::EFF_12,

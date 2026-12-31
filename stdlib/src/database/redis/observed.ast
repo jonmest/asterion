@@ -140,10 +140,19 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace
         Field.new("db.system.name", "redis"),
         Field.new("db.query.text", shown(commands)),
       ]
-      trace.span_of("redis ${name_of(commands)}", Client, fields, Trace.current()) {
+
+      let name = "redis ${name_of(commands)}"
+      let answers: Result[Answers, RedisError] = trace.span_of(
+        name,
+        Client,
+        fields,
+        Trace.current(),
+      ) {
         let ended = Redis.send_commands(commands, wait)
         (ended, about(ended))
-      }?
+      }
+
+      answers?
     }
 
     Redis.subscribe(topics) => Redis.subscribe(topics)?

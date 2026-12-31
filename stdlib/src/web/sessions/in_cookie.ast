@@ -33,7 +33,7 @@ pub(pkg) fn in_cookie[T: Codec, E](
   let name = cookie_name(settings)
   let key = key_for(settings, "cookie")
 
-  // It does not go on with a request whose session does not fit: that clause does not resume.
+  // It does not go on with a request whose session does not fit: that clause ends with `stop`.
   let sealed = fn(session: Current) {
     let text = base64.encode_url(key.seal(json.encode(session).to_bytes(), bound: name))
     if text.byte_len() > most_bytes {

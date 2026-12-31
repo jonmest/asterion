@@ -12,7 +12,7 @@ fn on_click[M](message: M) -> Unit does Page[M] { Page.click(message) }
 fn run[E](body: fn() -> Unit does E) -> Unit does E { body() }
 fn f() -> Unit does Page[A], Page[B] { on_click(Stop) }
 fn g() -> Unit does Page[A] { let click = fn() on_click(Stop); click() }
-fn h() -> Unit does Page[A] { handle on_click(Stop) { Page.click(_) => resume(()) } }
+fn h() -> Unit does Page[A] { handle on_click(Stop) { Page.click(_) => () } }
 fn i() -> Unit { on_click(Stop) }
 fn j() -> Unit does Page[A] { on_click(Halt) }
 fn k() -> Unit does Page[A] { run { on_click(Stop) } }

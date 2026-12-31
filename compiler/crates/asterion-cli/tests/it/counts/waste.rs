@@ -287,7 +287,8 @@ fn work(n: i32) -> i32 does Log {
   defer Log.write(\"end ${n}\")
   match half(n) { Some(m) => { Log.write(\"some\"); m }, None => { Log.write(\"none\"); 0 } }
 }";
-    let main = "  let sum = handle { work(4) + work(3) } { Log.write(text) => { print_line(text) } }
+    let main =
+        "  let sum = handle { work(4) + work(3) } { Log.write(text) => { print_line(text) } }
   print_line(\"${sum}\")
   let stopped = handle { let first = work(6); first + work(8) } {
     Log.write(text) => if text == \"end 6\" { stop -1 } else { print_line(text) }

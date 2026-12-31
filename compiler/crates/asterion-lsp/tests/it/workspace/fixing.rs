@@ -563,3 +563,37 @@ fn an_import_has_a_short_name_in_the_menu() {
         ]
     );
 }
+
+// [PKG-24], [EFF-14]
+#[test]
+fn a_resume_at_the_end_of_a_clause_becomes_the_value() {
+    let code = |clause: &str| {
+        format!(
+            "pub effect Stock {{\n  fn take(item: String) -> i32 does Fail[String]\n}}\n\n\
+             fn found(item: String) -> Result[i32, String] {{ Ok(item.byte_len().to_i32()) }}\n\n\
+             pub fn stock[T, E](body: fn() -> T does (Stock, E)) -> T does E {{\n  \
+               handle body() {{\n    Stock.take(item) => {clause}\n  }}\n}}\n"
+        )
+    };
+    for (before, after) in [
+        (
+            "^resume(Ok(item.byte_len().to_i32()))",
+            "item.byte_len().to_i32()",
+        ),
+        ("^resume(found(item))", "found(item)?"),
+        (
+            "if item == \"\" { ^resume(Err(\"empty\")) } else { resume(found(item)) }",
+            "if item == \"\" { Fail.raise(\"empty\") } else { resume(found(item)) }",
+        ),
+    ] {
+        let changed = chosen(&World::file(&code(before)), "Write the value alone");
+        let main = changed.module("shop", "main");
+        assert!(
+            main.contains(&format!("Stock.take(item) => {after}\n")),
+            "{main}"
+        );
+        let left = changed.problems();
+        let is_left = left.iter().any(|problem| problem.contains("nothing comes after"));
+        assert_eq!(is_left, after.contains("resume"), "{left:?}");
+    }
+}

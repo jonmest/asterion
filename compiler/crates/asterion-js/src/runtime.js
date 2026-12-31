@@ -104,8 +104,8 @@ const $ = (() => {
     if (waiting.length >= MOST_WAITING) {
       panic(
         `\`${operation}\` was called too often: its clause has code after \`resume\`, which only runs when the code in the ` +
-          `\`handle\` has ended, and a \`handle\` allows ${MOST_WAITING} such calls. Write \`resume\` last in the clause, and collect ` +
-          "the result in a `mut` variable before it: `total += x; resume(x)`",
+          `\`handle\` has ended, and a \`handle\` allows ${MOST_WAITING} such calls. End the clause with its answer in ` +
+          "place of `resume`, and collect the result in a `mut` variable before it: `total += x; x`",
       );
     }
     waiting.push(clause);

@@ -228,9 +228,7 @@ fn waiting_changes() -> usize { 64 }
 /// A `Store` in memory that begins with `start`. `save` is called with each new value before it
 /// counts. Changes are made one at a time.
 ///
-/// The clause of `change` resumes with the `Result` of the save, so the code that asked for the
-/// change gets its failure. With a `?`, the failure would go to where this handler stands, around the
-/// server, and end the service.
+/// A save that fails is a failure of `change`, so it ends one request and not the service.
 pub fn in_memory[T, E](
   start: Stored,
   save: fn(Stored) -> Unit does (Fail[String], E),

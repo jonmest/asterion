@@ -138,9 +138,8 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
 /// A change waits under a lock while another one is writing, so two requests at the same time do
 /// not lose a note. The file itself is replaced as a whole.
 ///
-/// A change that cannot be saved is given back to the code that asked for it, with
-/// `resume(outcome)`. With a `?` here, the failure would go to where this handler stands, around the
-/// server, and end the service for everybody.
+/// The failure of a change that cannot be saved goes to the code that asked for it, so it ends one request
+/// and not the service.
 ///
 /// When a program has `Files` and `Async`, file operations wait, so two requests can interleave.
 pub fn in_folder[T, E](

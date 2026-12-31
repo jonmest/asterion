@@ -17,7 +17,20 @@ impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
         if let Some(position) = self.ends.iter().position(|(end, _)| *end == id) {
             let (_, end) = self.ends.swap_remove(position);
-            return self.at_end(id, end);
+            let points = self.points.len();
+            let value = self.at_end(id, end)?;
+            self.place(id, value);
+            // Mostly, the code of `id` itself was noted already.
+            let node = self.node(id);
+            let is_noted = self
+                .points
+                .get(points..)
+                .is_some_and(|new| new.contains(&node));
+            return Ok(if is_noted {
+                value
+            } else {
+                self.noted(id, value)
+            });
         }
         if let Some(variable) = self.asked.get(&id) {
             return Ok(self.expressions.alloc(Expr::Variable(*variable)));
@@ -46,7 +59,7 @@ impl Lowering<'_, '_> {
 
     /// Remembers where an expression is, for warnings about the code that it becomes. The
     /// assignment or loop is the value of the block around it, if there are steps first.
-    fn place(&mut self, id: ExprId, mut value: asterion_core::ExprId) {
+    pub(crate) fn place(&mut self, id: ExprId, mut value: asterion_core::ExprId) {
         let node = self.node(id);
         self.places.insert(value, node);
         while let Expr::Block { value: inner, .. } = &self.expressions[value] {
@@ -444,6 +457,11 @@ impl Lowering<'_, '_> {
                 _ => self.optional(value)?,
             },
         };
+        let (last, value) = match self.steps_before_done(value) {
+            Some((last, value)) => (last, value),
+            None => (Box::default(), value),
+        };
+        steps.extend(last);
         if steps.is_empty() {
             return Ok(self.expressions[value].clone());
         }

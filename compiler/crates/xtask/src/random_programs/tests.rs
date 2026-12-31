@@ -214,6 +214,7 @@ fn programs_about_order_use_every_way_to_leave_code() {
         "defer {",
         "Fail.raise(",
         "= resume(",
+        "stop ",
         "attempt {",
         "counted(",
         "[T: Weigh",

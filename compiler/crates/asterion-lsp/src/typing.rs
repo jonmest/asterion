@@ -2,4 +2,5 @@
 
 pub(crate) mod completion;
 pub(crate) mod derived;
+pub(crate) mod outward;
 pub(crate) mod signature;

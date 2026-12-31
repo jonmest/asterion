@@ -40,7 +40,7 @@ pub(pkg) fn in_store[T: Codec, E](
   request: Request,
   body: fn() -> Response does (Session[T], E),
 ) -> Response does SessionStore, Clock, Random, E {
-  // It does not go on with the request: its clauses do not resume.
+  // It does not go on with the request: the clauses that need it end with `stop`.
   let away = fn(problem: Problem) match problem {
     Away(error) => {
       let refusal = http.refusal(503, "nobody can be recognized at the moment: try again")

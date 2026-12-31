@@ -53,7 +53,7 @@ fn main() {
   print_line("fine")
   with passing
   let _ = work()?
-  handle print_line(work()?) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
+  handle print_line(work()?) { Store.load() => 1, Fail[Odd].raise(_) => stop, Fail[String].raise(_) => stop }
 }
 => main:8 error[PRG-03] `work()`: `work` can fail with `Odd`, which cannot end the program, because `Odd` does not implement `Display` (look at it: `let found: Result[i32, Odd] = work()?`, or write `impl Display for Odd`) [line 7: this call passes it on]
 => main:8 error[PRG-03] `work()`: `work` can use the effect `Store`, but nothing here handles it (put a `handle` with the operations of `Store` around it, or a function that has one; the system handles only effects of the standard library, such as `Console`) [line 7: this call passes it on]

@@ -62,12 +62,15 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
   let memory = Cell { value: Memory { stored: Map.new(), begun: Map.new(), count: 0 } }
 
   handle body() {
-    Storage.put_object(key, bytes, about, only) => memory.change(fn(memory) {
-      match refused(memory, key, only) {
-        Some(error) => (memory, Err(error))
-        None => (with_object(memory, key, bytes, about, None), Ok(()))
-      }
-    })?
+    Storage.put_object(key, bytes, about, only) => {
+      let changed: Result[Unit, StorageError] = memory.change(fn(memory) {
+        match refused(memory, key, only) {
+          Some(error) => (memory, Err(error))
+          None => (with_object(memory, key, bytes, about, None), Ok(()))
+        }
+      })
+      changed?
+    }
 
     Storage.open_object(key, range) => opened(memory.now(), key, range)?
 
@@ -77,8 +80,8 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
     Storage.object_info(key) => found(memory.now(), key).map(fn(stored) stored.info)?
 
     Storage.remove_object(key) => memory.change(fn(memory) {
-      ({ ..memory, stored: memory.stored.remove(key.text()) }, Ok(()))
-    })?
+      ({ ..memory, stored: memory.stored.remove(key.text()) }, ())
+    })
 
     Storage.list_page(search) => {
       let stored = memory.now().stored
@@ -91,17 +94,21 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
       })?
     }
 
-    Storage.copy_object(from, to, about) => memory.change(fn(memory) {
-      match found(memory, from) {
-        Err(error) => (memory, Err(error))
-        // As on a server, an object that is there with all of this stays as it is.
-        Ok(_) if from == to && about.is_none() => (memory, Ok(()))
-        Ok(stored) => {
-          let about = about.unwrap_or(kept(stored.info.about))
-          (with_object(memory, to, stored.bytes, about, None), Ok(()))
+    Storage.copy_object(from, to, about) => {
+      let changed: Result[Unit, StorageError] = memory.change(fn(memory) {
+        match found(memory, from) {
+          Err(error) => (memory, Err(error))
+          // As on a server, an object that is there with all of this stays as it is.
+          Ok(_) if from == to && about.is_none() => (memory, Ok(()))
+          Ok(stored) => {
+            let about = about.unwrap_or(kept(stored.info.about))
+            (with_object(memory, to, stored.bytes, about, None), Ok(()))
+          }
         }
-      }
-    })?
+      })
+
+      changed?
+    }
 
     Storage.make_link(purpose, lives) => link(purpose, lives)
 
@@ -109,42 +116,49 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
       let upload = PartUpload { key: key.text(), id: "${memory.count}" }
       let begun = Begun { key, about, has_sums, parts: Map.new() }
       let begun = memory.begun.insert(upload.id, begun)
-      ({ ..memory, begun, count: memory.count + 1 }, Ok(upload))
-    })?
+      ({ ..memory, begun, count: memory.count + 1 }, upload)
+    })
 
-    Storage.write_part(upload, number, bytes) => memory.change(fn(memory) {
-      match upload_of(memory, upload) {
-        Err(error) => (memory, Err(error))
+    Storage.write_part(upload, number, bytes) => {
+      let changed: Result[UploadedPart, StorageError] = memory.change(fn(memory) {
+        match upload_of(memory, upload) {
+          Err(error) => (memory, Err(error))
 
-        Ok(begun) => {
-          let crc32 = if begun.has_sums { Some(crc32(bytes)) } else { None }
-          let part = UploadedPart {
-            number,
-            version: version_of(bytes),
-            size: bytes.len().to_u64(),
-            crc32,
+          Ok(begun) => {
+            let crc32 = if begun.has_sums { Some(crc32(bytes)) } else { None }
+            let part = UploadedPart {
+              number,
+              version: version_of(bytes),
+              size: bytes.len().to_u64(),
+              crc32,
+            }
+
+            let begun = { ..begun, parts: begun.parts.insert(number, (part, bytes)) }
+            ({ ..memory, begun: memory.begun.insert(upload.id, begun) }, Ok(part))
           }
-
-          let begun = { ..begun, parts: begun.parts.insert(number, (part, bytes)) }
-          ({ ..memory, begun: memory.begun.insert(upload.id, begun) }, Ok(part))
         }
-      }
-    })?
+      })
+
+      changed?
+    }
 
     Storage.list_parts(upload) => upload_of(memory.now(), upload).map(fn(begun) {
       begun.parts.values().map(fn(part) part.0)
     })?
 
-    Storage.finish_upload(upload, parts, only, _) => memory.change(fn(memory) {
-      match finished(memory, upload, parts, only) {
-        Ok(memory) => (memory, Ok(()))
-        Err(error) => (memory, Err(error))
-      }
-    })?
+    Storage.finish_upload(upload, parts, only, _) => {
+      let changed: Result[Unit, StorageError] = memory.change(fn(memory) {
+        match finished(memory, upload, parts, only) {
+          Ok(memory) => (memory, Ok(()))
+          Err(error) => (memory, Err(error))
+        }
+      })
+      changed?
+    }
 
     Storage.cancel_upload(upload) => memory.change(fn(memory) {
-      ({ ..memory, begun: memory.begun.remove(upload.id) }, Ok(()))
-    })?
+      ({ ..memory, begun: memory.begun.remove(upload.id) }, ())
+    })
   }
 }
 

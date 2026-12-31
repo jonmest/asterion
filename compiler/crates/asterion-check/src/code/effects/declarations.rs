@@ -41,8 +41,8 @@ fn check_operation(
     diagnostics.error(report.note("what it needs to do its work belongs to its handler"));
 }
 
-/// The report about an operation that can fail in several ways. `resume` could not say which one
-/// `Err(error)` means (EFF-44).
+/// The report about an operation that can fail in several ways. `Err(error)` after
+/// `resume` could not say which one it means (EFF-44).
 fn several_failures(
     item: ItemId,
     operation: &Operation,

@@ -100,10 +100,10 @@ fn asked(rng: &mut Random, text: &mut String, width: Width) -> fmt::Result {
         text,
         "  {variable} = handle {function}({start}, {rounds}) {{"
     )?;
-    writeln!(text, "    Ask.wide(x) => {{ w1 = x; resume(x + {wide}) }}")?;
+    writeln!(text, "    Ask.wide(x) => {{ w1 = x; x + {wide} }}")?;
     writeln!(
         text,
-        "    Ask.narrow(x) => {{ n1 = x; resume(x - {narrow}) }}\n  }}"
+        "    Ask.narrow(x) => {{ n1 = x; x - {narrow} }}\n  }}"
     )
 }
 

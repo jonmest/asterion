@@ -987,7 +987,7 @@ fn a_failure_in_a_clause_is_given_to_the_code_that_called_the_operation() {
     for row in ["", "Fail[Wrong], "] {
         for code in ["save(); 1", "let n = save(); n + 1"] {
             let told = advice("Wrong", row, code);
-            assert!(told.contains("write `?`"), "{row} {code}: {told}");
+            assert!(told.contains("`?` after it"), "{row} {code}: {told}");
             assert!(!told.contains("to the effects of"), "{told}");
         }
         let right = advice("Wrong", row, "let n = save()?; n");

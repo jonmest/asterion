@@ -247,7 +247,7 @@ impl Checker<'_, '_> {
     }
 
     /// Reports the `?` after the call `id` where its `Result` is needed, as in
-    /// `resume(save(order)?)` for an operation that can fail.
+    /// `kept(save(order)?)` for a function that takes the `Result`.
     pub(crate) fn report_question_too_much(&mut self, id: ExprId) -> TyId {
         let called = self.called_text(id);
         if let Some(several) = self.found.several.get(&id).copied() {

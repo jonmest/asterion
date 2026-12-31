@@ -109,7 +109,7 @@ impl<'program> Checker<'program, '_> {
         for group in &groups {
             self.check_complete(group, node);
             for clause in &group.clauses {
-                self.clause(group.handled, clause, outcome.want);
+                self.clause(group.handled, clause, outcome.want, node);
             }
         }
         self.record_handled(handle, &groups);
@@ -299,7 +299,7 @@ impl<'program> Checker<'program, '_> {
         }
     }
 
-    fn clause(&mut self, handled: Handled, clause: &Clause, want: Want) {
+    fn clause(&mut self, handled: Handled, clause: &Clause, want: Want, handle: NodeId) {
         let Some(operation) = self.find_operation(handled.effect, clause) else {
             return;
         };
@@ -350,7 +350,10 @@ impl<'program> Checker<'program, '_> {
                 }
             }
             checker.stops.push(Stop {
-                want,
+                want: Want {
+                    ty: want.ty,
+                    because: Because::Stopped(handle),
+                },
                 scopes: checker.scopes.len(),
             });
             checker.with_resume(resume, |checker| {

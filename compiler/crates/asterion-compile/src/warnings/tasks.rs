@@ -132,7 +132,7 @@ fn report(program: &Program, lowered: &LoweredAll, problem: &Unreachable) -> Opt
         report = report.label(place, "this `handle`");
     }
     Some(report.note(
-        "put the `handle` inside of the function of the task, or let each clause end with \
-         `resume(...)` and keep what it collects in a `mut` variable",
+        "put the `handle` inside of the function of the task, or let each clause answer \
+         with its value and keep what it collects in a `mut` variable",
     ))
 }

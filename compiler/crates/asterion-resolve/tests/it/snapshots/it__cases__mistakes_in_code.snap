@@ -41,23 +41,22 @@ fn l() -> Unit { resume(1) }
 let m: i32 = return 5
 let n: fn() -> i32 = fn() return 5
 let o: i32 = { break; 1 }
-fn p() -> Unit { handle f() { Fail.raise(_) => (), return v => return v } }
-fn q() -> Unit { while true { handle f() { Fail.raise(_) => (), return _ => break } } }
-fn r() -> Unit { handle f() { Fail.raise(_) => (), return _ => resume(1) } }
-let s: Unit = handle f() { Fail.raise(_) => (), return v => return v }
+fn p() -> Unit { handle f() { Fail.raise(_) => stop, return v => return v } }
+fn q() -> Unit { while true { handle f() { Fail.raise(_) => stop, return _ => break } } }
+fn r() -> Unit { handle f() { Fail.raise(_) => stop, return _ => resume(1) } }
+let s: Unit = handle f() { Fail.raise(_) => stop, return v => return v }
 => main:1 error[EXP-21] `break`: `break` can be used only in a loop
 => main:2 error[EXP-22] `break`: `break` cannot leave a closure
 => main:3 error[EXP-36] `continue`: `continue` cannot leave a `defer`
 => main:4 error[EXP-36] `return`: `return` cannot leave a `defer`
 => main:6 error[EXP-22] `break`: `break` cannot leave a handler clause
-=> main:8 error[EXP-22] `return`: `return` cannot leave a handler clause (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
 => main:9 error[EFF-12] `resume`: `resume` has a meaning only in the clauses of `handle`
 => main:10 error[EXP-22] `return 5`: `return` can be used only in a function or a closure
 => main:12 error[EXP-21] `break`: `break` can be used only in a loop
-=> main:13 error[EXP-22] `return v`: `return` cannot leave a handler clause
+=> main:13 error[EXP-22] `return v`: `return` cannot leave the `return` clause of a `handle`; its last expression is its value
 => main:14 error[EXP-22] `break`: `break` cannot leave a handler clause
 => main:15 error[EFF-12] `resume`: `resume` has a meaning only in the clauses of `handle`
-=> main:16 error[EXP-22] `return v`: `return` cannot leave a handler clause
+=> main:16 error[EXP-22] `return v`: `return` cannot leave the `return` clause of a `handle`; its last expression is its value
 
 fn f() -> i32 { 99999999999999999999 }
 => main:1 error[LEX-13] `99999999999999999999`: this number is too large for every type
@@ -85,6 +84,16 @@ import std/core/record (FieldOf)
 type P = { x: i32 }
 fn f(p: P) -> i32 { .x.abs() }
 fn g(p: P) -> i32 { .x() }
+fn t() -> Unit { handle f() { Fail.raise(_) => { let g = fn() stop 1; g() } } }
+fn u() -> Unit { handle f() { Fail.raise(_) => { defer { stop }; stop } } }
+fn v() -> Unit { handle f() { Fail.raise(_) => { g { stop 1 }; stop } } }
+fn w() -> Unit { handle f() { Fail.raise(_) => stop, return _ => stop 1 } }
+fn x() -> Unit { handle f() { Fail.raise(_) => { return resume(1) } } }
 => main:1 error[MOD-08] `import std/core/record (FieldOf)`: there is no module `std/core/record` (the first part of an import names a module of this package, a dependency listed under `[dependencies]` in `asterion.toml`, or `std`)
 => main:3 error[EXP-67] `.x.abs()`: `.x.abs` names a field and has no value on which something could be called; a function that does it is `fn(value) value.x.abs()`
 => main:4 error[EXP-67] `.x()`: `.x` names a field and has no value on which something could be called; a function that does it is `fn(value) value.x()`
+=> main:5 error[EFF-13] `stop 1`: `stop` cannot leave a closure, which can run when the `handle` has ended (write `stop` in the clause itself, for example after the call that gets the closure)
+=> main:6 error[EFF-13] `stop`: `stop` cannot leave a `defer` (write `stop` in the clause itself)
+=> main:7 error[EFF-13] `stop 1`: `stop` cannot leave the block after a call (write `stop` in the clause itself, after the call)
+=> main:8 error[EFF-13] `stop 1`: `stop` has no meaning in the `return` clause, because the handled code has ended there (write the value alone)
+=> main:9 error[EFF-14] `return resume(1)`: `return` cannot leave a clause that has a `resume` (write `stop value` to end the `handle` with this value, or `resume(answer)` in one branch and the rest in the other)

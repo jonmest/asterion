@@ -77,7 +77,7 @@ fn get[K](key: K) -> Option[String] does Cache[K] { Cache.get(key) }
 => main:2 error[TYP-20] `Cache[K]`: `K` does not implement `Ord` (write `K: Ord` where `K` is declared)
 
 effect Cache[K: Ord] { fn get(key: K) -> Option[String] }
-fn get() -> Option[String] { handle Cache.get(fn() 1) { Cache.get(_) => resume(None) } }
+fn get() -> Option[String] { handle Cache.get(fn() 1) { Cache.get(_) => None } }
 => main:2 error[TYP-20] `Cache.get`: `fn() -> i32` does not implement `Ord` (`Cache` needs this for its type parameter `K`)
 
 type Sorted[T: Ord] = { items: Array[T] }

@@ -66,7 +66,7 @@ effect Next { fn next() -> i32 }
 fn twice(count: fn(i32) -> i32) -> i32 { count(1) + count(1) }
 fn a() -> i32 {
   let mut asked = 0
-  handle Next.next() { Next.next() => resume(twice(fn(n) { asked += n; asked })) }
+  handle Next.next() { Next.next() => twice(fn(n) { asked += n; asked }) }
 }
 => main:5 error[EFF-59] `asked += n`: this closure changes `asked`, and `twice` takes only functions without effects (write `fn twice[E](count: fn(i32) -> i32 does E) -> i32 does E`)
 
@@ -119,15 +119,15 @@ fn around_next(count: fn() -> i32) -> (i32, i32) does Next {
 }
 fn a() -> (i32, i32) {
   let mut round = 0
-  handle around_next(fn() round) { Next.next() => { round += 1; resume(()) } }
+  handle around_next(fn() round) { Next.next() => { round += 1 } }
 }
 fn b() -> (i32, i32) {
   let mut round = 0
   let run = fn() around_next(fn() round)
-  handle run() { Next.next() => { round += 1; resume(()) } }
+  handle run() { Next.next() => { round += 1 } }
 }
 fn answering(answer: fn() -> Unit, body: fn() -> (i32, i32) does Next) -> (i32, i32) {
-  handle body() { Next.next() => { answer(); resume(()) } }
+  handle body() { Next.next() => { answer() } }
 }
 fn c() -> (i32, i32) {
   let mut round = 0

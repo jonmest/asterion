@@ -26,6 +26,12 @@ impl Checker<'_, '_> {
             return;
         }
         let operation = format!("{}.{}", self.text(effect.name), self.text(clause.operation));
+        // These errors leave no type open, so they do not hide those in other clauses.
+        self.report_resumes(&operation, clause);
+        self.error = None;
+    }
+
+    fn report_resumes(&mut self, operation: &str, clause: &Clause) {
         let mut without = Vec::new();
         self.path(clause.value, &mut without);
         for branch in &without {

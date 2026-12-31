@@ -45,7 +45,7 @@ fn run(body: fn() -> Unit) -> Unit { body() }
 fn logged(body: fn() -> Unit does Log) -> Unit does Log { body() }
 fn quietly[T, E](body: fn() -> T does (Log, E)) -> T does E {
   handle body() {
-    Log.write(_) => resume(())
+    Log.write(_) => ()
   }
 }
 fn a() -> Unit { run { Log.write("a") } }

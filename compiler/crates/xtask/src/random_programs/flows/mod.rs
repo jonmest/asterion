@@ -151,6 +151,6 @@ fn main(writer: &mut Writer) -> String {
     };
     format!(
         "fn main() -> Unit does Console {{\nhandle {{\n{calls}}} {{\n\
-         Tell.tell(text) => {{\nprint_line(text)\nresume(())\n}}\n}}\n}}\n"
+         Tell.tell(text) => print_line(text)\n}}\n}}\n"
     )
 }

@@ -86,8 +86,8 @@ fn e() -> Result[i32, String] { number("a")? }
 fn f() -> i32 does Fail[String] { number("a")?? }
 fn g() -> i32 { Ok(1)? }
 effect Shop { fn buy(item: String) -> i32 does Fail[String] }
-fn h() -> i32 { handle 1 + Shop.buy("a").unwrap_or(0) { Shop.buy(item) => resume(number(item)?) } }
-fn i() -> i32 { handle number("a") { Fail.raise(_) => 0 } }
+fn h() -> i32 { handle 1 + Shop.buy("a").unwrap_or(0) { Shop.buy(item) => number(item)? } }
+fn i() -> i32 { handle number("a") { Fail.raise(_) => stop 0 } }
 => main:3 error[EFF-18] `fine(1)?`: `fine` cannot fail, so there is nothing for `?` to pass on (leave out `?`)
 => main:4 error[EFF-18] `n?`: `?` needs a `Result`, but this is `i32` (leave out `?`, which is only for a call that can fail and for a `Result`)
 => main:5 error[EFF-18] `n?`: `?` needs a `Result`, but this is `Option[i32]` (write `.ok_or(error)?`, which fails with `error` if there is no value)
@@ -95,7 +95,6 @@ fn i() -> i32 { handle number("a") { Fail.raise(_) => 0 } }
 => main:7 error[EFF-18] `number("a")`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
 => main:8 error[EFF-18] `number("a")??`: `?` needs a `Result`, but this is `i32` (leave out `?`, which is only for a call that can fail and for a `Result`)
 => main:9 error[EFF-06] `Ok(1)?`: this can fail with `_`, but the type of `g` does not say so (write `does Fail[_]` after the type of the result)
-=> main:11 error[EFF-18] `number(item)`: the `Result` of `number` is needed here, but `?` takes the value out and passes the failure on (leave out `?`)
 => main:12 error[EFF-19] `number("a")`: `number` can fail, so this is a `Result`, and the `i32` in it is needed (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on)
 
 type Problem = | NotANumber(String) | Empty

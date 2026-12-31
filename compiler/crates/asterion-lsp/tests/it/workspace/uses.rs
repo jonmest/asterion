@@ -110,3 +110,21 @@ fn a_clause_shows_its_operation() {
     assert!(uri.ends_with("board_api/src/lib.ast"), "{uri}");
     assert_eq!(definition["result"]["range"]["start"]["line"], 1);
 }
+
+// [PKG-24], [EFF-12]
+#[test]
+fn an_operation_in_its_own_clause_says_where_it_goes() {
+    let shown = |call: &str| {
+        let text = format!(
+            "effect Ask {{ fn ask(x: i32) -> i32 }}\n\n\
+             fn more[T, E](body: fn() -> T does (Ask, E)) -> T does Ask, E {{\n  \
+               handle body() {{ Ask.ask(x) => {call} }}\n}}\n"
+        );
+        let world = World::file(&text);
+        world.ask("textDocument/hover", &world.place())["result"].to_string()
+    };
+    let further_out = "goes to the handler further out";
+    assert!(shown("Ask.^ask(x + 1)").contains(further_out));
+    assert!(!shown("handle Ask.^ask(x) { Ask.ask(y) => y }").contains(further_out));
+    assert!(!shown("x.^abs()").contains(further_out));
+}

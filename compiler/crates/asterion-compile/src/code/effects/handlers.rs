@@ -275,8 +275,13 @@ impl Lowering<'_, '_> {
             && self.code.checked.handled.get(&clause.value).is_some();
         let value = if is_answer {
             let value = self.answer(clause)?;
-            let value = self.after(steps, value);
-            self.expressions.alloc(value)
+            self.place(clause.value, value);
+            if steps.is_empty() {
+                value
+            } else {
+                let steps = steps.into();
+                self.expressions.alloc(Expr::Block { steps, value })
+            }
         } else {
             self.stops_of(clause.value);
             self.after_steps(steps, clause.value)?
