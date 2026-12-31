@@ -457,9 +457,10 @@ mod tests {
     // [EXP-07]
     #[test]
     fn what_is_added_to_a_shared_array_with_room_shares_the_others() {
+        type Add = fn(u64, u64) -> u64;
         let open = push_owned(numbers(&[1, 2, 3, 4]), 5, 0);
         let more = numbers(&[7, 8]);
-        let ways: [fn(u64, u64) -> u64; 2] = [
+        let ways: [Add; 2] = [
             |array, _| push_owned(array, 6, 0),
             |array, more| concat_owned(array, more, 0),
         ];
