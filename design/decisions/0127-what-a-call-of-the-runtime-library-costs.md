@@ -20,8 +20,11 @@ The functions were counted one by one, by kind. How often our own programs call 
 2. **Where the work is still much less than the call, it is done in place, in MIR.** A few raw operations, such as reading a word of an object, are put in place of the call after the simplifier and before the reference counts. The call stays for the rare case, and for programs for a debugger, which do not go through the simplifier.
 3. **An operation that a few machine instructions do is an operation of MIR,** and the runtime library has no function for it.
 4. **Making and freeing objects stay calls.**
+5. **One line for every function.** `compiler/runtime/border.txt` has each function under its kind, with the instructions of a call in its usual case. `just border` counts them again, and fails if a function has no line, or if a number is another one by more than a twentieth. A number that goes up needs a reason that a person accepts (`[GRD-15]`).
 
 **Who may write into an array** stays one question. What is asked for will be data in `asterion-abi`, which both `Own` of the runtime library and the compiler read. The check of MIR will refuse a raw write that did not ask. This comes with the first raw write.
+
+**How it is counted.** The processor stops after each instruction, and a signal handler counts. So a number is the same on every machine, however busy it is. The numbers are those of x86-64.
 
 ## What was tried and not taken
 Counted are instructions for one step, with the loop around it.
@@ -53,3 +56,5 @@ Counted are instructions for one step, with the loop around it.
 | `is_letter`, over the characters of a text | 41 | 28 |
 
 The hash of a number stays a call. The runtime library makes nearly all hashes itself, so compiled code seldom needs one.
+
+- **The line for every function,** with numbers for 101 of them. The others have none, for the reason under their heading.

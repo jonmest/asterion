@@ -63,6 +63,16 @@ test: runtime
     @if [ -s target/tmp/cheaper.txt ]; then echo "these cost less than tests/abstractions/costs.txt says:"; cat target/tmp/cheaper.txt; fi
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
 
+# How many instructions a call from compiled code into the runtime library takes, for each of its functions, against
+# `runtime/border.txt` (decision 0127). It counts in the optimized runtime library, on x86-64. `just check` leaves it out,
+# because it builds that library once more: GitHub runs it, and so does whoever changes such a function.
+border:
+    cd runtime && cargo test --release --locked --target {{musl}} --no-default-features --package asterion-runtime border --quiet
+
+# Writes the numbers of today into `runtime/border.txt`.
+border-write:
+    ASTERION_BORDER_WRITE=1 just border
+
 fmt:
     cargo fmt
     cd runtime && cargo fmt --all
