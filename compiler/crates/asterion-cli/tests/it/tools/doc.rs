@@ -61,6 +61,12 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
     let expected =
         "money/all\n\npub opaque type Cents\n\nAn amount in cents.\n\nTraits: Eq, Debug\n";
     assert_eq!(cents.output, expected);
+}
+
+// [CMD-06]
+#[test]
+fn names_of_the_library_are_shown() {
+    let folder = workspace("doc_library").join("shop");
     let module = doc(&folder, &["std/system/uuid"]);
     assert!(
         module.output.starts_with("std/system/uuid\n"),
