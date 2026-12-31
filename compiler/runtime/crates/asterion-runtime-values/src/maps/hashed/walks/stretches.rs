@@ -144,7 +144,7 @@ fn fill(walk: u64, leaves: &[u64]) {
     } else if let Some(places) = order::known(map) {
         let mut reading = Reading {
             leaves,
-            in_order: &mut in_order,
+            in_order: tree.is_some().then_some(&mut in_order),
         };
         reading.read(places, usize::try_from(rank).unwrap_or(0), slots);
     }
@@ -154,20 +154,31 @@ fn fill(walk: u64, leaves: &[u64]) {
 /// Reads the entries by their places.
 struct Reading<'tree> {
     leaves: &'tree [u64],
-    in_order: &'tree mut ordered::Going,
+    /// The ordered tree, if the map has one.
+    in_order: Option<&'tree mut ordered::Going>,
 }
 
 impl Reading<'_> {
     fn read(&mut self, places: Places, from: usize, slots: &mut [u64]) {
         // One loop for each case, so that none asks again for each entry.
-        match places {
-            Places::Narrow(words) => self.each::<16>(words, from, slots),
-            Places::Wide(words) => self.each::<32>(words, from, slots),
+        let has_leaves_only = self.in_order.is_none();
+        match (places, has_leaves_only) {
+            (Places::Narrow(words), true) => self.each::<16, true>(words, from, slots),
+            (Places::Narrow(words), false) => self.each::<16, false>(words, from, slots),
+            (Places::Wide(words), true) => self.each::<32, true>(words, from, slots),
+            (Places::Wide(words), false) => self.each::<32, false>(words, from, slots),
         }
     }
 
+    /// With `ONLY_LEAVES`, no entry is in the ordered tree. Then no other function is called in the loop, and all that it
+    /// needs stays in registers.
     #[inline]
-    fn each<const BITS: u32>(&mut self, words: &[u64], from: usize, slots: &mut [u64]) {
+    fn each<const BITS: u32, const ONLY_LEAVES: bool>(
+        &mut self,
+        words: &[u64],
+        from: usize,
+        slots: &mut [u64],
+    ) {
         // All stretches but the last one have `MOST` entries, so `from` is the first place of a word.
         let each = order::in_word::<BITS>();
         let words = words.get(from / each..).unwrap_or_default();
@@ -180,8 +191,10 @@ impl Reading<'_> {
                         let [key, value] = leaf.map_or([0, 0], |leaf| leaf.entry(at));
                         write(slot, key, value);
                     }
+                    Spot::InOrder if ONLY_LEAVES => write(slot, 0, 0),
                     Spot::InOrder => {
-                        let entry = self.in_order.next();
+                        let entry = self.in_order.as_mut().map(|tree| tree.next());
+                        let entry = entry.unwrap_or(Keyed { key: 0, value: 0 });
                         write(slot, entry.key, entry.value);
                     }
                 }
