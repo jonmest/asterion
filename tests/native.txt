@@ -506,6 +506,7 @@ types/TYP_100_ranges_of_days.ast
 types/TYP_101_names_for_several_traits.ast
 types/TYP_104_what_one_function_of_a_trait_needs.ast
 types/TYP_84_closures_at_the_call.ast
+types/TYP_84_loops_that_hand_on_an_array.ast
 types/TYP_85_numbers_in_generic_code.ast
 types/TYP_86_numbers_with_fractions.ast
 types/TYP_87_sums_and_ends.ast

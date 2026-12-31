@@ -72,7 +72,14 @@ impl Exits<'_> {
             if let Statement::Let(_, Value::Runtime(RuntimeFunction::TurnTake, turn)) = &statement {
                 self.turn = self.turn.or_else(|| turn.first().copied());
             }
-            output.push(self.inside(statement));
+            let is_quiet = matches!(&statement, Statement::Stopped { .. })
+                && matches!(output.last(), Some(Statement::Let(_, value)) if ownership::stops_quietly(value));
+            output.push(if is_quiet {
+                // It is no panic, and has no message to pass on.
+                statement
+            } else {
+                self.inside(statement)
+            });
             if unchecked && let Some(check) = self.check() {
                 output.push(check);
             }
