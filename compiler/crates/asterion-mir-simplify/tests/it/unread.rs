@@ -243,3 +243,38 @@ fn what_can_fail_happens_also_if_nobody_reads_it() {
     let text = text_of(&program, "main");
     assert_eq!(text.matches("call f").count(), 2, "{text}");
 }
+
+// [ARC-11], [TYP-31]
+#[test]
+fn nothing_is_read_for_the_class_of_a_value_that_is_gone() {
+    // `opens(both, n)` reads a word about types and a value of such a type, and passes the value on to `drops`.
+    let again = vec![
+        define(2, Value::Number(0)),
+        define(3, call(1, &[0, 2])),
+        Statement::Return(l(3)),
+    ];
+    let end = vec![
+        define(4, Value::Field(l(0), 0)),
+        define(5, Value::Field(l(0), 1)),
+        define(6, call(2, &[1, 5])),
+        Statement::Return(l(6)),
+    ];
+    let body = vec![when(1, again, end)];
+    let mut opens = function("opens", 2, "both* n zero again types value result", body);
+    opens.locals[5].class = Class::Unknown {
+        types: l(4),
+        bit: 0,
+    };
+    let body = vec![
+        define(1, Value::Types(vec![TypeBit::Object])),
+        define(2, object(0, &[0])),
+        define(3, object(0, &[1, 2])),
+        define(4, call(1, &[3, 0])),
+        Statement::Return(l(4)),
+    ];
+    let main = function("main", 1, "n types made* both* result", body);
+    let drops = repeating(2, "drops", Value::Copy(l(0)));
+    let program = simplified(vec![main, opens, drops]);
+    assert!(!text_of(&program, "main").contains("new"), "{program}");
+    assert!(!text_of(&program, "opens").contains("field"), "{program}");
+}
