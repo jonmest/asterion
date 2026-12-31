@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::files::folder;
-use crate::program::asterion;
+use crate::program;
 
 /// How many tests share the programs.
 const PARTS: usize = 4;
@@ -61,7 +61,7 @@ fn compile(part: usize) {
     );
     let mut broken = Vec::new();
     for program in programs.iter().skip(part).step_by(PARTS) {
-        let output = asterion(&["check", program.to_str().unwrap()]);
+        let output = program::asterion(&["check", program.to_str().unwrap()]);
         let said = String::from_utf8_lossy(&output.stderr);
         if !output.status.success() || said.contains("warning") {
             broken.push(said.into_owned());
