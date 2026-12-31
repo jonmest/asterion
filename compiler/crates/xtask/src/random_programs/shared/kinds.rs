@@ -14,7 +14,8 @@ pub(super) enum Kind {
     Shape,
 }
 
-/// The types, how each value is shown, how one gets something more, and how it stays small.
+/// The types, how each value is shown, how one gets something more, and how it stays small. What it gets is short:
+/// otherwise a value that gets another one in each round has twice as much after each, and the program never ends.
 const TYPES: &str = "\
 effect Emit { fn item(n: i64) -> i64 }
 
@@ -22,15 +23,15 @@ type Bag = { items: Array[String], table: Map[i64, String], name: String, count:
 type Shape = | Empty | Many(Array[String], String)
 
 fn read_items(v: Array[String]) -> String { v.join(\",\") }
-fn grow_items(v: Array[String], s: String) -> Array[String] { v.push(s) }
+fn grow_items(v: Array[String], s: String) -> Array[String] { v.push(cut_text(s)) }
 fn cut_items(v: Array[String]) -> Array[String] { v.map(cut_text).take(6) }
 
 fn read_text(v: String) -> String { v }
-fn grow_text(v: String, s: String) -> String { \"${v}${s}\" }
+fn grow_text(v: String, s: String) -> String { \"${v}${cut_text(s)}\" }
 fn cut_text(v: String) -> String { if v.byte_len() > 24 { \"c${v.byte_len()}\" } else { v } }
 
 fn read_table(v: Map[i64, String]) -> String { v.map(fn((k, s)) \"${k}:${s}\").join(\",\") }
-fn grow_table(v: Map[i64, String], s: String) -> Map[i64, String] { v.insert(v.len().to_i64(), s) }
+fn grow_table(v: Map[i64, String], s: String) -> Map[i64, String] { v.insert(v.len().to_i64(), cut_text(s)) }
 fn cut_table(v: Map[i64, String]) -> Map[i64, String] {
   v.filter(fn((k, _)) k < 6).map_values(cut_text)
 }
@@ -38,7 +39,7 @@ fn cut_table(v: Map[i64, String]) -> Map[i64, String] {
 fn read_bag(v: Bag) -> String {
   \"${v.name}/${v.count}/${read_items(v.items)}/${read_table(v.table)}\"
 }
-fn grow_bag(v: Bag, s: String) -> Bag { { ..v, items: v.items.push(s), count: v.count + 1 } }
+fn grow_bag(v: Bag, s: String) -> Bag { { ..v, items: v.items.push(cut_text(s)), count: v.count + 1 } }
 fn cut_bag(v: Bag) -> Bag {
   Bag {
     items: cut_items(v.items),
@@ -50,7 +51,7 @@ fn cut_bag(v: Bag) -> Bag {
 
 fn read_grid(v: Array[Array[String]]) -> String { v.map(read_items).join(\";\") }
 fn grow_grid(v: Array[Array[String]], s: String) -> Array[Array[String]] {
-  if v.is_empty() { [[s]] } else { v.set(0, v[0].push(s)) }
+  if v.is_empty() { [[cut_text(s)]] } else { v.set(0, v[0].push(cut_text(s))) }
 }
 fn cut_grid(v: Array[Array[String]]) -> Array[Array[String]] { v.map(cut_items).take(4) }
 
@@ -62,8 +63,8 @@ fn read_shape(v: Shape) -> String {
 }
 fn grow_shape(v: Shape, s: String) -> Shape {
   match v {
-    Empty => Many([s], \"many\")
-    Many(items, name) => Many(items.push(s), name)
+    Empty => Many([cut_text(s)], \"many\")
+    Many(items, name) => Many(items.push(cut_text(s)), name)
   }
 }
 fn cut_shape(v: Shape) -> Shape {
