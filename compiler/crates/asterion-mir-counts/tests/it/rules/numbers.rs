@@ -1,6 +1,6 @@
 //! Numbers where code reads an object: in arguments, in what a closure captures, and in results.
 
-use asterion_abi::Kind;
+use asterion_abi::{Kind, RuntimeFunction};
 use asterion_mir::{
     Class, Convention, Function, FunctionId, Holds, Member, MemberId, Program, Statement, Static,
     StaticField, StaticId, Taken, TypeBit, Value,
@@ -280,6 +280,22 @@ fn a_function_that_gives_back_numbers_gives_no_object() {
     functions[0].locals[4].class = Class::Object;
     functions[0].body.0[4] = mir::define(4, mir::call(3, &[]));
     refused(&mir::program(functions), "local l4", NUMBER);
+}
+
+// [ARC-19]
+#[test]
+fn the_runtime_library_gets_as_many_values_as_it_takes_and_objects_where_it_reads_them() {
+    let runtime = |function: RuntimeFunction, arguments: &[u32]| {
+        let arguments = arguments.iter().copied().map(mir::l).collect();
+        with(4, mir::define(4, Value::Runtime(function, arguments)))
+    };
+    let hash = RuntimeFunction::HashText;
+    accepted(&runtime(hash, &[0]));
+    refused(&runtime(hash, &[1]), "local l1", NUMBER);
+    refused(&runtime(hash, &[]), "local l4", COUNT);
+    // What goes into a cell can be a number.
+    let swap = RuntimeFunction::CellSwap;
+    accepted(&runtime(swap, &[0, 1]));
 }
 
 // [ARC-19]

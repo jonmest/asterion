@@ -38,10 +38,10 @@ macro_rules! with_collection_functions {
             /// `descending` is 1. `compare` and `how` are as for `ast_array_sort_by`.
             fn ast_array_places(array, compare, descending, how) -> Pair = ArrayPlaces;
             /// The place of a key in a map, or the one where it would be (TYP-91, decision 0079).
-            /// `compare` and `how` are as for `ast_array_sort_by`. For a `Map` (decision 0115), `compare` is the
-            /// order of its keys: the tag of an `Order`, or the evidence for `Ord`. Then bit 0 of `how` says
+            /// `order` and `how` are as `compare` and `how` for `ast_array_sort_by`. For a `Map` (decision 0115), `order`
+            /// is the order of its keys: the tag of an `Order`, or the evidence for `Ord`. Then bit 0 of `how` says
             /// whether keys are objects, bit 1 whether values are, and bit 2 whether all values are `Unit`.
-            fn ast_map_find(map, key, compare, how) -> Pair = MapFind;
+            fn ast_map_find(map, key, order, how) -> Pair = MapFind;
             /// The value at a place where a key is. `objects` is 1 if values are objects.
             fn ast_map_value(map, place, objects) -> Word = MapValue;
             /// The map with a value at the place that `ast_map_find` gave for the key. Bit 0 of `kinds` says

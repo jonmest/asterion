@@ -78,6 +78,8 @@ impl Check<'_, '_> {
             }
         } else if let Value::CallClosure(closure, arguments) = value {
             self.closure_call(*closure, arguments, local, place);
+        } else if let Value::Runtime(..) = value {
+            self.runtime(value, local, place);
         } else if let Value::Closure(function, captured) = value {
             self.captured(*function, captured, local, place);
         } else if let Value::Static(id) = value {
@@ -137,6 +139,18 @@ impl Check<'_, '_> {
         };
         for function in self.numbers.members(member) {
             self.arguments(*function, &all, local, place);
+        }
+    }
+
+    /// The arguments of a function of the runtime library.
+    fn runtime(&mut self, value: &Value, local: LocalId, place: Place) {
+        if !ownership::has_all_arguments(value) {
+            self.wrong(local, place, Rule::OtherCount);
+        }
+        for object in ownership::objects_for_runtime(value) {
+            if self.is_number(object) {
+                self.wrong(object, place, Rule::NumberPassed);
+            }
         }
     }
 

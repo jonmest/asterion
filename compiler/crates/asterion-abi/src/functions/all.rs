@@ -9,6 +9,9 @@
 //! `collections.rs` if it is about arrays or maps. Then write the function
 //! with the same name and the same number of parameters in `exports.rs` of the runtime library. The
 //! runtime library does not compile until both agree.
+//!
+//! A parameter with the name `array`, `body`, `cell`, `closure`, `compare`, `map`, `object`, or `text` always gets an
+//! object. The check of MIR relies on that, so one that can be zero has another name.
 
 /// Calls the macro `$then` with the list of all functions of the runtime library, in the order of
 /// their table. Each line is `fn name(parameters) -> result = Variant;`, where the result is

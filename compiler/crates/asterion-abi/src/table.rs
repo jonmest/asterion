@@ -140,6 +140,12 @@ macro_rules! declare {
                 }
             }
 
+            fn parameter_names(self) -> &'static [&'static str] {
+                match self {
+                    $(RuntimeFunction::$variant => &[$(stringify!($parameter)),*],)*
+                }
+            }
+
             /// What it gives back.
             #[must_use]
             pub fn returns(self) -> Returns {
@@ -153,7 +159,20 @@ macro_rules! declare {
 
 crate::with_runtime_functions!(declare);
 
+/// The names in the list of parameters that always get an object. What has another name can be a number, at least
+/// sometimes.
+const OBJECTS: [&str; 8] = [
+    "array", "body", "cell", "closure", "compare", "map", "object", "text",
+];
+
 impl RuntimeFunction {
+    /// Whether the parameter at a position always gets an object. If not, that says nothing: `value` can be both.
+    #[must_use]
+    pub fn takes_object(self, position: usize) -> bool {
+        let name = self.parameter_names().get(position);
+        name.is_some_and(|name| OBJECTS.contains(name))
+    }
+
     /// Its position in the table.
     #[must_use]
     pub fn index(self) -> usize {
@@ -194,6 +213,9 @@ mod tests {
         assert_eq!(join.name(), "ast_text_join");
         assert_eq!(join.parameters(), 2);
         assert_eq!(join.returns(), Returns::Word);
+        let read = RuntimeFunction::CellRead;
+        assert!(read.takes_object(0) && !read.takes_object(1));
+        assert!(!RuntimeFunction::Alloc.takes_object(0));
         assert_eq!(RuntimeFunction::Panic.returns(), Returns::Panic);
     }
 }
