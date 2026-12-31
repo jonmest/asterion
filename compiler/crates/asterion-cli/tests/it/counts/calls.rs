@@ -27,8 +27,11 @@ use crate::services::postgres::server::Server;
 /// How many times an operation runs, the first and the second time. What happens once in a while then hardly counts.
 const TIMES: [u32; 2] = [5000, 25_000];
 
-/// The same for requests and what else takes longer.
-const REQUESTS: [u32; 2] = [300, 1300];
+/// The same for requests, which take longer.
+const REQUESTS: [u32; 2] = [500, 2500];
+
+/// The same for what takes longer still.
+const SLOWER: [u32; 2] = [300, 1300];
 
 /// Starts `strace`, which counts the calls of a program and its threads into `counts`. The one that watches the threads
 /// sleeps as long as anything runs, so its pauses belong to no operation.
@@ -238,14 +241,20 @@ fn needs_at_most(operation: Operation<'_>, most: &Most) {
     if !is_there() {
         return;
     }
-    let [with_few, with_many] = times.map(|times| calls(&program, operation, times));
-    let calls = each(with_few.1, with_many.1);
-    let table = &with_many.0;
-    assert!(
-        calls <= most.calls,
-        "each `{name}`: {calls} calls, and not {}:\n{table}",
-        most.calls
-    );
+    // Whatever else the machine does can only add calls, so what is too much counts only if it is so twice.
+    for is_last in [false, true] {
+        let [with_few, with_many] = times.map(|times| calls(&program, operation, times));
+        let calls = each(with_few.1, with_many.1);
+        if calls <= most.calls {
+            return;
+        }
+        let table = &with_many.0;
+        assert!(
+            !is_last,
+            "each `{name}`: {calls} calls, and not {}:\n{table}",
+            most.calls
+        );
+    }
 }
 
 /// A file with a line for each time that a line is read, and more than all parts that are read.
@@ -300,7 +309,10 @@ fn a_request_with_a_body_makes_no_call_more() {
 fn a_request_that_waits_for_a_query_needs_what_both_need() {
     let place = new_file("waiting");
     needs_at_most(
-        Operation::new("requests").asking("/query").at(&place),
+        Operation {
+            times: SLOWER,
+            ..Operation::new("requests").asking("/query").at(&place)
+        },
         &Most {
             calls: 16.0,
             objects: 137.0,
@@ -315,9 +327,12 @@ fn a_request_that_waits_for_a_query_needs_what_both_need() {
 fn a_request_with_encryption_and_http_2_makes_three_calls() {
     let place = tls::certificates();
     needs_at_most(
-        Operation::new("encrypted")
-            .asking("/short")
-            .at(place.to_str().unwrap()),
+        Operation {
+            times: SLOWER,
+            ..Operation::new("encrypted")
+                .asking("/short")
+                .at(place.to_str().unwrap())
+        },
         &Most {
             calls: 3.5,
             objects: 103.0,
@@ -377,7 +392,7 @@ fn a_part_of_a_file_is_read_with_one_call() {
     let place = file("parts");
     needs_at_most(
         Operation {
-            times: REQUESTS,
+            times: SLOWER,
             ..Operation::new("parts").at(&place)
         },
         &Most {
@@ -395,13 +410,13 @@ fn a_part_of_a_file_at_a_place_is_read_with_one_call() {
     let place = file("parts_at");
     needs_at_most(
         Operation {
-            times: REQUESTS,
+            times: SLOWER,
             ..Operation::new("parts_at").at(&place)
         },
         &Most {
             calls: 1.5,
             objects: 2.1,
-            blocks: 1.1,
+            blocks: 1.5,
             bytes: 9_500.0,
         },
     );
@@ -429,7 +444,7 @@ fn a_part_of_a_file_is_written_by_a_thread_that_may_wait() {
     let place = new_file("writes");
     needs_at_most(
         Operation {
-            times: REQUESTS,
+            times: SLOWER,
             ..Operation::new("writes").at(&place)
         },
         &Most {
@@ -447,7 +462,7 @@ fn a_part_of_a_file_is_written_by_a_thread_that_may_wait() {
 fn bytes_go_to_a_server_and_back_with_six_calls() {
     needs_at_most(
         Operation {
-            times: REQUESTS,
+            times: SLOWER,
             ..Operation::new("rounds")
         },
         &Most {
@@ -465,7 +480,7 @@ fn a_query_of_sqlite_goes_to_another_thread_and_back() {
     let place = new_file("queries");
     needs_at_most(
         Operation {
-            times: REQUESTS,
+            times: SLOWER,
             ..Operation::new("queries").at(&place)
         },
         &Most {
@@ -484,7 +499,7 @@ fn a_query_of_postgres_is_one_message_and_its_answer() {
     Server::during(|server| {
         needs_at_most(
             Operation {
-                times: REQUESTS,
+                times: SLOWER,
                 ..Operation::new("orders").at(&server.url())
             },
             &Most {

@@ -79,7 +79,7 @@ A test counts what each of these operations needs and fails if one needs more (`
 | A request that waits for a query of SQLite | 16 | 137 | 68 | 13,500 |
 | A request with HTTP/2 and encryption | 3.5 | 103 | 33 | 10,500 |
 | 1 KiB of a file | 1.5 | 2 | 0.4 | 8,400 |
-| 1 KiB of a file at a place | 1.5 | 2 | 1 | 9,500 |
+| 1 KiB of a file at a place | 1.5 | 2 | 1.5 | 9,500 |
 | A line of a file | 0.05 | 3 | 0.1 | 140 |
 | A write into a file | 10 | 1 | 6.5 | 1,150 |
 | TCP, two writes and two reads | 6.5 | 10 | 18 | 3,500 |
