@@ -175,6 +175,36 @@ fn texts_that_begin_alike_are_in_order() {
     }
 }
 
+// [TYP-91]
+#[test]
+fn leaves_with_room_for_values_and_without_are_in_one_map() {
+    // Generic code does not know that the values of a set are all `Unit`.
+    let order = u64::from(Order::Unsigned.tag());
+    for first in [5, 12, 18, 40, 300] {
+        for [one, other] in [[0, 4], [4, 0]] {
+            let keys: Vec<u64> = (0..first).map(|at| at * 7).collect();
+            let given = arrays::new(&keys, Kind::Numbers);
+            let nothing = arrays::new(&vec![0; keys.len()], Kind::Numbers);
+            let mut map = hashed::collected(given, nothing, order, one).value;
+            let mut model: BTreeMap<u64, u64> = keys.iter().map(|key| (*key, 0)).collect();
+            for key in 0..200 {
+                map =
+                    hashed::put_owned(map, looks::place_of(map, key, order, other), key, 0, order);
+                model.insert(key, 0);
+                assert_eq!(looks::walked(map), looks::pairs(&model));
+            }
+            for key in (0..200).step_by(2) {
+                map = hashed::without_owned(map, looks::place_of(map, key, order, one));
+                model.remove(&key);
+                assert_eq!(looks::walked(map), looks::pairs(&model));
+            }
+            for object in [map, given, nothing] {
+                objects::release(object);
+            }
+        }
+    }
+}
+
 /// An object with one field that holds nothing yet.
 fn waiting() -> u64 {
     let object = objects::allocate(32);

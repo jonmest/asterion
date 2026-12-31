@@ -11,9 +11,9 @@ use asterion_abi::{Kind, MASK, WALK_COUNT, WALK_LEFT, WALK_START};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 
-use crate::maps::hashed::leaves::{BYTES, Leaf};
+use crate::maps::hashed::leaves::Leaf;
 use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ROOT, kind};
-use crate::maps::hashed::walks::order::{self, Places, Spot};
+use crate::maps::hashed::walks::order::{self, Known, Places, Spot};
 use crate::maps::ordered;
 use crate::orders::Keyed;
 use crate::{arrays, values};
@@ -115,7 +115,7 @@ fn room_for(entries: u64) -> u64 {
     nodes::with_fields(0, WALK_START + u32::try_from(entries).unwrap_or(0) * 2)
 }
 
-/// Writes the next entries. `leaves` has the addresses of all leaves if the entries are found by their places.
+/// Writes the next entries. `leaves` has all leaves as words if the entries are found by their places.
 fn fill(walk: u64, leaves: &[u64]) {
     let map = objects::field(walk, MAP);
     let left = objects::field(walk, WALK_LEFT);
@@ -165,37 +165,26 @@ struct Reading<'tree> {
 
 impl Reading<'_> {
     fn read(&mut self, places: Places, from: usize, slots: ChunksExactMut<'_, u64>) {
-        let first = self.leaves.first().map(|leaf| Leaf::of(*leaf));
-        let has_values = first.is_some_and(|leaf| leaf.has.has_values());
-        let stride = first.map_or(1, Leaf::stride);
         // One loop for each case, so that none asks again for each entry.
-        match (places, has_values) {
-            (Places::Narrow(words), true) => self.each::<16, true>(words, from, stride, slots),
-            (Places::Narrow(words), false) => self.each::<16, false>(words, from, stride, slots),
-            (Places::Wide(words), true) => self.each::<32, true>(words, from, stride, slots),
-            (Places::Wide(words), false) => self.each::<32, false>(words, from, stride, slots),
+        match places {
+            Places::Narrow(words) => self.each::<16>(words, from, slots),
+            Places::Wide(words) => self.each::<32>(words, from, slots),
         }
     }
 
     #[inline]
-    fn each<const BITS: u32, const HAS_VALUES: bool>(
+    fn each<const BITS: u32>(
         &mut self,
         words: &[u64],
         from: usize,
-        stride: u32,
         slots: ChunksExactMut<'_, u64>,
     ) {
         for (rank, slot) in (from..).zip(slots) {
             match order::spot_in::<BITS>(words, rank) {
                 Spot::Leaf(leaf, at) => {
-                    let leaf = self.leaves.get(leaf).copied().unwrap_or(0);
-                    let field = BYTES + at * stride;
-                    let value = if HAS_VALUES {
-                        objects::field(leaf, field + 1)
-                    } else {
-                        0
-                    };
-                    write(slot, objects::field(leaf, field), value);
+                    let leaf = self.leaves.get(leaf).copied().map(Known);
+                    let [key, value] = leaf.map_or([0, 0], |leaf| leaf.entry(at));
+                    write(slot, key, value);
                 }
                 Spot::InOrder => {
                     let entry = self.in_order.next();

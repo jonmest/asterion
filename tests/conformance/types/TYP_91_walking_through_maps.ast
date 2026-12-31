@@ -148,3 +148,22 @@ test "tasks that go through one map at the same time" {
   })
   assert(all == (0..8).map(fn(task) (right, ("0", task), true)))
 }
+
+test "sets that were filtered or joined grow and shrink" {
+  for count in counts {
+    let mut set = Set.from_array(mixed(count)).filter(fn(number) number % 2 == 0)
+    let mut right = set.to_array()
+
+    for number in 0..60 {
+      if !set.contains(number) { right = right.push(number).sort() }
+      set = set.insert(number)
+      if number % 10 == 0 { assert(set.to_array() == right) }
+    }
+
+    let both = set.union(Set.from_array(mixed(50)).filter(fn(number) number % 3 == 0))
+    let wanted = right.concat(mixed(50).filter(fn(number) number % 3 == 0))
+    assert(both.to_array() == wanted.distinct().sort())
+    for number in 0..60 { set = set.remove(number) }
+    assert(set.to_array() == right.filter(fn(number) number >= 60))
+  }
+}
