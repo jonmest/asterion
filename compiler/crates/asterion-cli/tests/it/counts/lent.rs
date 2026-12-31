@@ -69,6 +69,12 @@ fn the_handlers_of_a_clause_stay_while_a_handle_in_it_goes_on() {
     );
 }
 
+// [TYP-91], [ARC-14]
+#[test]
+fn a_map_is_as_it_was_for_everybody_else_whatever_the_function_of_update_does() {
+    assert_eq!(written("updated.ast"), include_str!("lent/updated.txt"));
+}
+
 /// The counts leave out one reference at a time that a value needs because a cell can change, or because what it is a
 /// part of goes away. The check has to refuse each of these programs without running it.
 // [ARC-19], [MODE-20]

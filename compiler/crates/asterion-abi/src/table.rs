@@ -181,6 +181,82 @@ impl RuntimeFunction {
     }
 }
 
+// What each function does with the references that it gets. The pass that adds the counts, the check of MIR, and the
+// simplifier all follow this. A wrong line would mislead all three, and none of them would notice. So the tests of the
+// runtime library call the functions and compare the counts with what is said here.
+
+/// What a function does with the reference of its first argument. It borrows all others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum First {
+    /// It borrows it, too. If it needs an argument for longer than it runs, it adds a reference by itself.
+    Borrowed,
+    /// It borrows it, and changes what is in it.
+    Changed,
+    /// It takes the object over, to change it in place if nobody else has it.
+    Taken,
+    /// It takes over the value of a stop, whose one reference is in a local without counts.
+    Stop,
+}
+
+/// Whether code of the program can run while a function of the runtime library does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runs {
+    /// Only the function itself.
+    Nothing,
+    /// Maybe code of the program: a function that it gets, or that of another task or fiber while it waits. This is
+    /// said of each function of which nobody made sure that it is not so.
+    Program,
+}
+
+impl RuntimeFunction {
+    /// What it does with the reference of its first argument.
+    #[must_use]
+    pub fn first(self) -> First {
+        if matches!(self, Self::DeferLeave | Self::StopReplaced) {
+            First::Stop
+        } else if self.takes_first() {
+            First::Taken
+        } else if matches!(self, Self::EmptyPlace | Self::MapTake) {
+            First::Changed
+        } else {
+            First::Borrowed
+        }
+    }
+
+    fn takes_first(self) -> bool {
+        matches!(
+            self,
+            Self::ArrayPushOwned
+                | Self::ArrayConcatOwned
+                | Self::ArrayWithOwned
+                | Self::ArrayTakeOwned
+                | Self::ArrayInsertOwned
+                | Self::ArrayRemoveOwned
+                | Self::MapHold
+                | Self::MapPutOwned
+                | Self::MapWithoutOwned
+                | Self::MapWalkOn
+                | Self::TextAppendOwned
+        )
+    }
+
+    /// Whether it only looks a handler up in an object of handlers. It gives the same each time.
+    #[must_use]
+    pub fn is_lookup(self) -> bool {
+        self.returns() == Returns::Lent
+    }
+
+    /// What can run while it does.
+    #[must_use]
+    pub fn runs(self) -> Runs {
+        match self.first() {
+            First::Changed | First::Taken => Runs::Nothing,
+            First::Borrowed if self.is_lookup() => Runs::Nothing,
+            First::Borrowed | First::Stop => Runs::Program,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;

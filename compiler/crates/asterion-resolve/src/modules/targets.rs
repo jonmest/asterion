@@ -306,6 +306,16 @@ impl Modules {
         })
     }
 
+    /// The targets whose programs can have the module in `file`. The standard library does not name its targets, but
+    /// the table says them. `None` if the package of the module names none.
+    #[must_use]
+    pub fn targets_with(&self, file: FileId) -> Option<Vec<PackageTarget>> {
+        if self.is_in_library(file) {
+            return Some(only_on(self.module_path(file)?, None));
+        }
+        self.targets_of(file)
+    }
+
     /// The targets of the module in `file`. `None` if its package names none.
     #[must_use]
     pub fn targets_of(&self, file: FileId) -> Option<Vec<PackageTarget>> {

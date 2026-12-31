@@ -99,3 +99,38 @@ fn a_function_that_only_looks_at_a_value_borrows_it() {
     assert!(text.starts_with("look(l0)"), "{text}");
     assert!(!text.contains("dup") && !text.contains("drop"), "{text}");
 }
+
+// [ARC-14], [EXP-07]
+#[test]
+fn a_function_takes_over_a_record_that_it_builds_again_and_not_one_that_it_reads_a_part_of() {
+    let again = mir::function(
+        "again",
+        1,
+        "found* items* one made*",
+        vec![
+            mir::define(1, Value::Field(mir::l(0), 0)),
+            mir::define(2, Value::Number(1)),
+            mir::define(
+                3,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(1), mir::l(2)],
+                },
+            ),
+            mir::ret(3),
+        ],
+    );
+    let part = mir::function(
+        "part",
+        1,
+        "found* items*",
+        vec![mir::define(1, Value::Field(mir::l(0), 0)), mir::ret(1)],
+    );
+    let program = mir::program(vec![again, part]);
+    let again = mir::counted(program.clone(), 0);
+    assert!(again.starts_with("again(take l0)"), "{again}");
+    let [let_go, made] = ["drop l0", "new 0"].map(|what| again.find(what));
+    assert!(let_go.is_some() && let_go < made, "{again}");
+    let part = mir::counted(program, 1);
+    assert!(part.starts_with("part(l0)"), "{part}");
+}

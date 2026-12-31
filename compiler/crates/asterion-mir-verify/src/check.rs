@@ -5,8 +5,7 @@ use crate::mistake::{Mistake, Named, Place, What};
 use crate::rules::handlers::{self, Kept};
 use crate::rules::marks::{self, Captured};
 use crate::rules::numbers::Numbers;
-use crate::rules::passed;
-use crate::rules::structure;
+use crate::rules::{emptied, passed, stops, structure};
 use crate::walk;
 use asterion_mir::ends;
 use asterion_mir::ends::{Ends, Panics};
@@ -54,6 +53,12 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
             };
             structure::check(&mut reporter, unchecked);
             marks::check(&mut reporter, &captured);
+            // These two know the shapes that the lowering and the simplifier make today. Nobody proved that there are
+            // no others, and a right program must not be refused, so only a debug build of the compiler has them.
+            if cfg!(debug_assertions) {
+                emptied::check(&mut reporter);
+                stops::check(&mut reporter);
+            }
             handlers::check(&mut reporter, &kept);
             if FOLLOWS_NUMBERS {
                 passed::check(&mut reporter, &numbers);

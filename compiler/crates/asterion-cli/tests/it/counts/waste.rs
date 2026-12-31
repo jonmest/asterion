@@ -183,6 +183,28 @@ fn twice(bag: Bag, item: i64) -> Bag { added(added(bag, item), item) }";
     assert!(made.objects <= 2 && made.bytes < 250, "{made:?}");
 }
 
+// [ARC-14], [EXP-07]
+#[test]
+fn a_function_that_builds_a_record_again_lets_go_of_the_old_one() {
+    let declarations = "type Tree = | Leaf | Node(Tree, i64, Tree)
+type Found = { values: Array[i64], leaves: i64 }
+fn long(count: i64) -> Tree { let mut tree = Leaf; for i in 0..count { tree = Node(tree, i, Leaf) }; tree }
+fn visit(tree: Tree, found: Found) -> Found {
+  match tree {
+    Leaf => { ..found, leaves: found.leaves + 1 }
+    Node(left, value, right) => {
+      let one = visit(left, found)
+      visit(right, { ..one, values: one.values.push(value) })
+    }
+  }
+}";
+    let main = "  let found = visit(long(ROUNDS), Found { values: [], leaves: 0 })
+  print_line(\"${found.values.len()} ${found.leaves}\")";
+    // A copy of the array in each call would be thousands of bytes.
+    let made = each_round("built_again", declarations, main);
+    assert!(made.bytes < 400, "{made:?}");
+}
+
 // [EXP-07], [ARC-14]
 #[test]
 fn a_fold_changes_the_array_that_goes_from_round_to_round() {

@@ -18,6 +18,7 @@ mod nodes;
 mod place;
 mod put;
 mod remove;
+mod take;
 
 pub(crate) use find::{find, value};
 pub use find::{leaf, next_leaf};
@@ -27,6 +28,7 @@ pub(crate) use inside::{
 };
 pub(crate) use put::put_owned;
 pub(crate) use remove::without_owned;
+pub(crate) use take::take;
 
 #[cfg(test)]
 mod tests;

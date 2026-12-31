@@ -1,0 +1,10 @@
+40: 0=v0 1=v1 2=v2 39=v39 | 40: 0=v0 1=v1+second 2=v2 39=v39
+41: 0=v0 1=v1+a+b 2=v2+with 39=v39 77=new
+v1,40: 0=v0 1=v1 2=v2 39=v39
+40: 0=v0 1=v1+outer 2 2=v2 39=v39
+no 1 40: 0=v0 1=v1 2=v2 39=v39
+never resumed 1
+40: 0=v0 1=v1 2=v2 39=v39 | 40: 0=v0 1=v1+asked 2 2=v2 39=v39 | 40: 0=v0 1=v1+asked 2 2=v2 39=v39
+shared 2: 1=shared+x 2=shared 2: 1=shared 2=shared
+40: 0=v0 1=v1 2=v2 39=v39 | 40: 0=v0 1=v1 2=v2+through 39=v39
+40: 0=v0 1=v1+task 2=v2 39=v39 | 40: 0=v0 1=v1 2=v2+task 39=v39 | 40: 0=v0 1=v1 2=v2 39=v39

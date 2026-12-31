@@ -171,6 +171,12 @@ impl Display for Mistake {
 /// A rule that is checked apart from who owns each reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rule {
+    /// The value of a stop is passed on a second time.
+    StopPassedTwice,
+    /// The value of a stop goes nowhere.
+    StopLost,
+    /// An array was taken out of its place, and the place is not filled again before somebody can see it.
+    EmptyPlaceSeen,
     /// A handler of one effect, or of none that is known, is where that of another one belongs.
     OtherHandler,
     /// An operation takes a clause that a handler of its effect does not have.
@@ -186,6 +192,11 @@ pub enum Rule {
 impl Rule {
     fn text(self) -> &'static str {
         match self {
+            Rule::StopPassedTwice => "it has the value of a stop, and passes it on a second time",
+            Rule::StopLost => "it has the value of a stop, which is passed on to nobody here",
+            Rule::EmptyPlaceSeen => {
+                "an array is taken out of it, and other code can run or read it before it has one again"
+            }
             Rule::OtherHandler => "it is not the handler of the effect that belongs here",
             Rule::NoSuchClause => "a handler of this effect has no such clause",
             Rule::HandlerKept => {

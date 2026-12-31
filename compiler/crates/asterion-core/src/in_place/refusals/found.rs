@@ -4,10 +4,9 @@
 //! The program is right either way, but each step copies the whole array, so a loop takes time that
 //! grows with the square of the length. This only reads what the pass decided: it changes nothing.
 
-use std::iter;
-
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
+use crate::in_place::refusals::natively::{self, Held, Natively, Shared};
 use crate::in_place::refusals::{reasons, recursive};
 use crate::in_place::tree::Reach;
 use crate::in_place::variables::{Code, Plan};
@@ -42,6 +41,8 @@ pub struct Refusal {
     pub reason: Reason,
     /// The loop or clause that repeats the change, if there is one.
     pub around: Option<Around>,
+    /// What it does in a native program.
+    pub natively: Natively,
 }
 
 /// Code that runs the same change again and again.
@@ -121,6 +122,7 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
     }
     let bindings = reasons::Bindings::of(code);
     let mut shortened = Shortened::default();
+    let mut shared = Shared::default();
     let mut kept = Vec::new();
     for assign in code.tree.all() {
         let Expr::Assign { variable, value } = code.body.expressions[*assign] else {
@@ -128,32 +130,59 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
         };
         let calls = bindings.changes_of(code, variable, value);
         let unplanned = calls.iter().filter(|call| !planned.contains(&call.call));
-        let mut reasons =
-            unplanned.map(|call| reasons::why(code, &bindings, (variable, value), call));
-        let Some(first) = reasons.next() else {
-            if !calls.is_empty() {
-                kept.push((*assign, variable));
-            }
+        let is_element = unplanned.clone().any(reasons::Found::comes_from_element);
+        let held = is_element.then_some(Held::Longer);
+        let reasons = unplanned.map(|call| reasons::why(code, &bindings, (variable, value), call));
+        let Some(reason) = first_known(reasons) else {
+            let around = around(code, &bindings, &mut shortened, *assign);
+            kept.extend(around.filter(|_| !calls.is_empty()).map(|around| Kept {
+                assign: *assign,
+                variable,
+                around,
+            }));
             continue;
         };
-        let reason = iter::once(first)
-            .chain(reasons)
-            .find(|reason| *reason != Reason::Other);
+        let held = held.unwrap_or_else(|| shared.held(code, variable));
         found.push(Refusal {
             function,
             assign: *assign,
             variable,
-            reason: reason.unwrap_or(Reason::Other),
+            reason,
             around: around(code, &bindings, &mut shortened, *assign),
+            natively: natively::of(held, reason),
         });
     }
+    let copies = later_copies(code, plan, function, &found, &kept);
+    found.extend(copies);
+    // One reason is enough for a function that also has a loop with such a call.
+    let is_said = found.iter().any(Refusal::is_worth_saying);
+    if !is_said {
+        found.extend(recursive::of(code, function));
+    }
+    found
+}
+
+/// A change in place that something repeats.
+struct Kept {
+    assign: ExprId,
+    variable: VariableId,
+    around: Around,
+}
+
+/// The changes in place of which the next one copies, because a read in the same loop or clause gives the array away.
+fn later_copies(
+    code: &Code<'_>,
+    plan: &Plan,
+    function: ItemId,
+    found: &[Refusal],
+    kept: &[Kept],
+) -> Vec<Refusal> {
     let refused: Vec<ExprId> = found.iter().map(|refusal| refusal.assign).collect();
     // What each variable gives away is the same for all of its changes in a loop.
     let mut given = UnorderedMap::default();
-    for (assign, variable) in kept {
-        let Some(around) = around(code, &bindings, &mut shortened, assign) else {
-            continue;
-        };
+    let mut copies = Vec::new();
+    for change in kept {
+        let (variable, around) = (change.variable, change.around);
         let key = Changing {
             variable,
             by: around.expr,
@@ -162,20 +191,24 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
             given.insert(key, given_away(code, plan, variable, around, &refused));
         }
         let read = given.get(&key).copied().flatten();
-        found.extend(read.map(|read| Refusal {
+        copies.extend(read.map(|read| Refusal {
             function,
-            assign,
+            assign: change.assign,
             variable,
             reason: Reason::GivenAway(read),
             around: Some(around),
+            natively: Natively::Copies,
         }));
     }
-    // One reason is enough for a function that also has a loop with such a call.
-    let is_said = found.iter().any(Refusal::is_worth_saying);
-    if !is_said {
-        found.extend(recursive::of(code, function));
-    }
-    found
+    copies
+}
+
+/// The first reason that says something, or `Other` if none does. `None` without any.
+fn first_known(reasons: impl Iterator<Item = Reason>) -> Option<Reason> {
+    let mut reasons = reasons.peekable();
+    let first = reasons.peek().copied()?;
+    let known = reasons.find(|reason| *reason != Reason::Other);
+    Some(known.unwrap_or(first))
 }
 
 impl Refusal {

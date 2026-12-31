@@ -492,8 +492,8 @@ fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool
 /// Also known as `set`, `put`, `add`.
 fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
 
-/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. As with
-/// `update`, an array that is a value is copied each time that `combine` adds to it.
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. An array
+/// that is a value is copied when `combine` adds to it, or not, as with `update`.
 ///
 /// ```ml
 /// let mut latest = Map.from_array([("ada", 3)])
@@ -510,8 +510,9 @@ fn insert_with[K: Ord, V, E](
 ) -> Map[K, V] does E
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
-/// An array that is a value is copied each time that `change` adds to it: `group_by` makes groups at
-/// once.
+/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
+/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
+/// each time: `group_by` makes groups at once.
 ///
 /// ```ml
 /// let counts = Map.from_array([("a", 2)])
@@ -3814,8 +3815,8 @@ fn contains[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Bool
 /// Also known as `set`, `put`, `add`.
 fn insert[K: Ord, V](map: local SortedMap[K, V], key: K, value: V) -> SortedMap[K, V]
 
-/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. As with
-/// `update`, an array that is a value is copied each time that `combine` adds to it.
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. An array
+/// that is a value is copied when `combine` adds to it, or not, as with `update`.
 ///
 /// Also known as `merge_value`, `accumulate`, `upsert`.
 fn insert_with[K: Ord, V, E](
@@ -3826,8 +3827,9 @@ fn insert_with[K: Ord, V, E](
 ) -> SortedMap[K, V] does E
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
-/// An array that is a value is copied each time that `change` adds to it: `group_by` makes groups at
-/// once.
+/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
+/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
+/// each time: `group_by` makes groups at once.
 ///
 /// Also known as `upsert`, `modify`, `alter`, `entry`.
 fn update[K: Ord, V, E](

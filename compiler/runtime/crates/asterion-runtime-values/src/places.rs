@@ -7,8 +7,8 @@ use asterion_runtime_objects::{memory, objects};
 
 use crate::arrays;
 
-/// An array without elements that every place can hold.
-fn nothing() -> u64 {
+/// An array without elements that every place can hold. It is static, so letting go of it does nothing.
+pub(crate) fn nothing() -> u64 {
     static NOTHING: OnceLock<u64> = OnceLock::new();
     *NOTHING.get_or_init(|| {
         let array = objects::new_array(0, Kind::Numbers);

@@ -41,6 +41,13 @@ functions, and the mistakes have the order of the program. The parts:
   which is what all tests use, until it was quiet for long enough (decision 0120).
 - `src/made.rs`: which fields of the objects that a function makes hold objects. A local without
   counts that is read from one needs that object too.
+- `src/rules/emptied.rs`: checks that a place from which `ast_empty_place` took an array has one again before other
+  code runs or somebody reads it. It does not prove that a position that is checked again in between fits.
+- `src/rules/stops.rs`: checks that the value of a stop, which is in a local without counts, is passed on exactly
+  once on each way. Where only some of the ways that meet have one, and where
+  another stop goes on meanwhile, it says nothing.
+  Both rules run only in debug builds of the compiler: they know the shapes that the compiler makes today, and
+  nobody proved that there are no others. The tests and the random programs use such a build.
 - `src/state.rs`: what a local can hold, and how two ways that meet are compared.
 - `src/mistake.rs`: `Mistake` and what it is about. A mistake is data, not text: `Display` writes
   the message, and the names are those of the printed form of MIR.
@@ -63,6 +70,10 @@ functions, and the mistakes have the order of the program. The parts:
 
 - A mistake after `add_counts` is a compiler bug, not a user error.
 - The messages refer to the numbers of the statements in the printed form (`ASTERION_DEBUG_MIR=1`).
+
+- Which function of the runtime library borrows, takes over, or lets code of the program run is said in
+  `asterion-abi` (`RuntimeFunction::first` and `runs`), and believed here. A test of the runtime library calls
+  the functions and compares the counts (`runtime/src/contracts.rs`).
 
 ## Tests
 

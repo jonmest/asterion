@@ -1,8 +1,11 @@
 //! The functions whose code goes into a step that calls them, and the steps that do.
 
+use std::borrow::Cow;
+
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::copies::Inside;
+use crate::in_place::inlined::holds;
 use crate::in_place::inlined::splice::{self, Splice};
 use crate::in_place::library::Library;
 use crate::in_place::tree;
@@ -41,10 +44,8 @@ impl Changers {
         let mut found = Self {
             functions: UnorderedMap::default(),
         };
-        let mut left: Vec<&Function> = functions
-            .iter()
-            .filter(|one| is_simple(&one.body))
-            .collect();
+        let simple = functions.iter().filter(|one| is_simple(&one.body));
+        let mut left: Vec<Cow<'_, Function>> = simple.map(holds::without_holds).collect();
         // A function can call another one of them, as `with_cookie` calls `add_header`.
         for _ in 0..ROUNDS {
             let count = left.len();
@@ -52,7 +53,7 @@ impl Changers {
                 let Some(changed) = found.changed_parameter(&function.body, library) else {
                     return true;
                 };
-                let function = (*function).clone();
+                let function = function.as_ref().clone();
                 found
                     .functions
                     .insert(function.id, Changer { function, changed });

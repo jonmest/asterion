@@ -111,6 +111,9 @@ impl Translator<'_, '_> {
         if let (RuntimeFunction::TextUnit, [text, position]) = (function, arguments.as_slice()) {
             return Ok(self.text_unit(*text, *position));
         }
+        if let (RuntimeFunction::MapHold, [map]) = (function, arguments.as_slice()) {
+            return Ok(*map);
+        }
         match function.returns() {
             Returns::Pair => self.runtime_pair(local, function, &arguments),
             Returns::Panic => {

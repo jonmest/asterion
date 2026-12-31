@@ -36,6 +36,15 @@ extern "intrinsic" {
   /// The value at the place of a key that is there.
   fn map_value[K, V](map: local SortedMap[K, V], place: usize) -> V does ()
 
+  /// The same map, held by one more. Without it, `map_take` would not know that the caller of `update` still
+  /// needs its map: a function that is put into its caller works with the very object that the caller has.
+  fn map_hold[K, V](map: local SortedMap[K, V]) -> SortedMap[K, V] does ()
+
+  /// The value at the place of a key that is there, right before `map_put` puts another one there. If nobody
+  /// else has the map, the value leaves it, so that an array in it can grow in place. Nothing but `map_put`
+  /// may be done with the map after it.
+  fn map_take[K, V](map: local SortedMap[K, V], place: usize) -> V does ()
+
   /// The map with a value at the place that `map_find` gave for the key. A key that is there stays.
   fn map_put[K, V](
     map: local SortedMap[K, V],
@@ -192,8 +201,8 @@ pub fn insert[K: Ord, V](map: local SortedMap[K, V], key: K, value: V) -> Sorted
   map_put(map, place, key, value)
 }
 
-/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. As with
-/// `update`, an array that is a value is copied each time that `combine` adds to it.
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. An array
+/// that is a value is copied when `combine` adds to it, or not, as with `update`.
 /// also: merge_value, accumulate, upsert
 pub fn insert_with[K: Ord, V, E](
   map: local SortedMap[K, V],
@@ -202,17 +211,19 @@ pub fn insert_with[K: Ord, V, E](
   combine: fn(V, V) -> V does E,
 ) -> SortedMap[K, V] does E {
   let place = map_find(map, key, Ord.compare)
+  let mine = map_hold(map)
   let combined = if is_there(place) {
-    combine(map_value(map, place), value)
+    combine(map_take(mine, place), value)
   } else {
     value
   }
-  map_put(map, place, key, combined)
+  map_put(mine, place, key, combined)
 }
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
-/// An array that is a value is copied each time that `change` adds to it: `group_by` makes groups at
-/// once.
+/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
+/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
+/// each time: `group_by` makes groups at once.
 /// also: upsert, modify, alter, entry
 pub fn update[K: Ord, V, E](
   map: local SortedMap[K, V],
@@ -220,8 +231,9 @@ pub fn update[K: Ord, V, E](
   change: fn(Option[V]) -> V does E,
 ) -> SortedMap[K, V] does E {
   let place = map_find(map, key, Ord.compare)
-  let value = change(if is_there(place) { Some(map_value(map, place)) } else { None })
-  map_put(map, place, key, value)
+  let mine = map_hold(map)
+  let value = change(if is_there(place) { Some(map_take(mine, place)) } else { None })
+  map_put(mine, place, key, value)
 }
 
 /// The map without `key`, or the same map if the key is not there.

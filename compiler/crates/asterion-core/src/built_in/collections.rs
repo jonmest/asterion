@@ -19,6 +19,11 @@ pub enum CollectionOperation {
     MapFind,
     /// The value at the place of a key that is there.
     MapValue,
+    /// The same map, with a reference of its own, for [`Self::MapTake`].
+    MapHold,
+    /// The value at the place of a key that is there, for a function that puts another one there next. It leaves the
+    /// map if nothing else has it.
+    MapTake,
     /// A map with a value at the place of a key, which stays if it is there. The last argument is as for
     /// [`Self::MapFind`].
     MapPut,
@@ -84,12 +89,14 @@ pub enum CollectionOperation {
 
 impl CollectionOperation {
     /// Those that the standard library can call. The compiler writes the others.
-    pub(super) const IN_LIBRARY: [Self; 19] = [
+    pub(super) const IN_LIBRARY: [Self; 21] = [
         Self::ArrayPlaces,
         Self::ArrayInsert,
         Self::ArrayRemove,
         Self::MapFind,
         Self::MapValue,
+        Self::MapHold,
+        Self::MapTake,
         Self::MapPut,
         Self::MapWithout,
         Self::MapNew,
@@ -123,6 +130,8 @@ impl CollectionOperation {
             Self::ArrayRemove => "array_remove",
             Self::MapFind => "map_find",
             Self::MapValue => "map_value",
+            Self::MapHold => "map_hold",
+            Self::MapTake => "map_take",
             Self::MapPut => "map_put",
             Self::MapWithout => "map_without",
             Self::MapNew => "map_new",

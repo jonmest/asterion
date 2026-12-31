@@ -1,0 +1,130 @@
+// `update` and `insert_with` take the value out of a map that nobody else has. These programs keep the old map, or read
+// it later, and have to find it as it was, whatever the function does: it fails, stops, waits, or goes on later.
+
+import std/async (Async)
+import std/time (Duration)
+
+effect Ask {
+  fn next(n: i64) -> i64
+}
+
+fn table() -> Map[i64, Array[String]] {
+  let mut table: Map[i64, Array[String]] = Map.new()
+  for key in 0..40 { table = table.insert(key, ["v${key}"]) }
+  table
+}
+
+fn show(table: Map[i64, Array[String]]) -> String {
+  let few = table.filter(fn((key, _)) key < 3 || key > 38)
+  let shown = few.map(fn((key, values)) "${key}=${values.join("+")}")
+  "${table.len()}: ${shown.join(" ")}"
+}
+
+fn added(old: Option[Array[String]], more: String) -> Array[String] {
+  old.unwrap_or([]).push(more)
+}
+
+fn failing(table: Map[i64, Array[String]], key: i64) -> Map[i64, Array[String]] does Fail[String] {
+  table.update(key, fn(old) {
+    let changed = added(old, "lost")
+    if changed.len() > 1 { Fail.raise("no ${key}") }
+    changed
+  })?
+}
+
+fn asking(table: Map[i64, Array[String]]) -> Map[i64, Array[String]] does Ask {
+  table.update(1, fn(old) added(old, "asked ${Ask.next(1)}"))
+}
+
+/// The map belongs to this function alone when the code stops.
+fn stopped_alone() -> String {
+  handle {
+    let own = asking(table())
+    show(own)
+  } {
+    Ask.next(n) => "never resumed ${n}"
+  }
+}
+
+fn main() {
+  let first = table()
+
+  // The old map is read later.
+  let second = first.update(1, fn(old) added(old, "second"))
+  print_line("${show(first)} | ${show(second)}")
+
+  // The variable is the only one that has it, and gets the new one.
+  let mut own = table()
+  own = own.update(1, fn(old) added(old, "a")).update(1, fn(old) added(old, "b"))
+  own = own.update(77, fn(old) added(old, "new"))
+  own = own.insert_with(2, ["with"], fn(old, new) old.concat(new))
+  print_line(show(own))
+
+  // The function reads the map that it is about.
+  let mut read = table()
+  read = read.update(1, fn(old) added(old, show(read)))
+  print_line(read.get(1).unwrap_or([]).join(","))
+
+  // The function changes the variable.
+  let mut changed = table()
+  changed = changed.update(1, fn(old) {
+    changed = changed.update(1, fn(inner) added(inner, "inner"))
+    added(old, "outer ${changed.get(1).unwrap_or([]).len()}")
+  })
+
+  print_line(show(changed))
+
+  // It fails, and the variable is as it was.
+  let mut kept = table()
+  let problem = match failing(kept, 1) {
+    Ok(better) => {
+      kept = better
+      "none"
+    }
+    Err(reason) => reason
+  }
+  print_line("${problem} ${show(kept)}")
+
+  // It never goes on, or later.
+  print_line(stopped_alone())
+
+  let mut later = table()
+  let text = handle {
+    later = asking(later)
+    show(later)
+  } {
+    Ask.next(n) => {
+      let before = show(later)
+      let rest = resume(n + 1)
+      "${before} | ${rest} | ${show(later)}"
+    }
+  }
+  print_line(text)
+
+  // Two names, and a value that somebody else has.
+  let shared = ["shared"]
+  let mut names = Map.from_array([(1, shared), (2, shared)])
+  let other = names
+  names = names.update(1, fn(old) added(old, "x"))
+  print_line("${shared.join("+")} ${show(names)} ${show(other)}")
+
+  // As a function value.
+  let update = Map.update
+  let through = update(first, 2, fn(old) added(old, "through"))
+  print_line("${show(first)} | ${show(through)}")
+
+  // Tasks have the same map.
+  let results = async.scope(fn(scope) {
+    let tasks = [1, 2].map(
+      fn(key) scope.spawn {
+        first.update(key, fn(old) {
+          Async.sleep(Duration.millis(1))
+          added(old, "task")
+        })
+      },
+    )
+    tasks.map(fn(task) show(task.wait()))
+  })
+
+  print_line("${results.join(" | ")} | ${show(first)}")
+}

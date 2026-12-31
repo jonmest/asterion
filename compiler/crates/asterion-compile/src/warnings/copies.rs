@@ -1,8 +1,12 @@
 //! Changes of arrays in loops and clauses that copy the whole array (EXP-07).
+//!
+//! A native program changes more of them in place than JavaScript, so what is said depends on the targets of the module
+//! (PKG-03). Where nobody says them, as for a single file that is only checked, the program is a native one.
 
-use asterion_core::{Expr, ExprId, Function, Holds, InPlace, Reason, Refusal, Repeat};
+use asterion_core::{Expr, ExprId, Function, Holds, InPlace, Natively, Reason, Refusal, Repeat};
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_span::{FileId, ItemId, NodeId, UnorderedMap};
+use asterion_resolve::{Modules, PackageTarget};
+use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::code::lowering::Places;
@@ -14,7 +18,7 @@ pub(crate) fn warnings(
     project: &Project<'_>,
     changed: &InPlace,
     places: &UnorderedMap<ItemId, Places>,
-    is_test_file: &dyn Fn(FileId) -> bool,
+    modules: &Modules,
 ) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
     for refusal in &changed.refusals {
@@ -26,11 +30,14 @@ pub(crate) fn warnings(
             continue;
         }
         // Without a reason, the warning could not say what to do.
-        if !refusal.is_worth_saying() || !is_looked_at || is_test_file(item.file) {
+        if !refusal.is_worth_saying() || !is_looked_at || modules.is_test_file(item.file) {
             continue;
         }
+        let Some(copied) = copied_in(refusal, modules.targets_with(item.file)) else {
+            continue;
+        };
         if let (Some(function), Some(places)) = (function, places.get(&item))
-            && let Some(report) = report(functions, function, places, refusal)
+            && let Some(report) = report(functions, function, places, refusal, copied)
         {
             diagnostics.warning(report);
         }
@@ -38,11 +45,37 @@ pub(crate) fn warnings(
     diagnostics
 }
 
+/// The programs in which a change copies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Where {
+    /// All that the module is for.
+    Everywhere,
+    /// Only pages, and the module is also for native programs.
+    InPages,
+}
+
+/// Where a change copies, in a module with these targets. `None` if it does nowhere.
+fn copied_in(refusal: &Refusal, targets: Option<Vec<PackageTarget>>) -> Option<Where> {
+    let targets = targets.unwrap_or_else(|| vec![PackageTarget::Native]);
+    if refusal.natively == Natively::Copies {
+        return Some(Where::Everywhere);
+    }
+    if !targets.contains(&PackageTarget::Browser) {
+        return None;
+    }
+    if targets.contains(&PackageTarget::Native) {
+        Some(Where::InPages)
+    } else {
+        Some(Where::Everywhere)
+    }
+}
+
 fn report(
     functions: &[Function],
     function: &Function,
     places: &Places,
     refusal: &Refusal,
+    copied: Where,
 ) -> Option<Report> {
     let item = function.id;
     let at = |expr: ExprId| -> Option<Location> {
@@ -70,7 +103,11 @@ fn report(
         found.map_or_else(String::new, |function| function.name.clone())
     };
     let cause = cause(refusal.reason, function, array, &name, &called);
-    let message = format!("{what} `{array}`, because {}", cause.because);
+    let pages = match copied {
+        Where::Everywhere => "",
+        Where::InPages => "in the browser, ",
+    };
+    let message = format!("{pages}{what} `{array}`, because {}", cause.because);
     let mut report = Report::new(SpecRule::EXP_07, changed, message);
     if let Reason::GivenAway(read) = refusal.reason
         && let Some(place) = at(read)

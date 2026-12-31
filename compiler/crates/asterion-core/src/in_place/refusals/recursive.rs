@@ -12,6 +12,7 @@ use asterion_span::{ItemId, UnorderedSet};
 use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::branches;
 use crate::in_place::refusals::found::{Reason, Refusal};
+use crate::in_place::refusals::natively::Natively;
 use crate::in_place::tree::{self, Reach};
 use crate::in_place::variables::Code;
 use crate::pattern::Pattern;
@@ -38,6 +39,7 @@ pub(super) fn of(code: &Code<'_>, function: ItemId) -> Option<Refusal> {
             variable: *parameter,
             reason: Reason::CallsItself(call),
             around: None,
+            natively: Natively::InPlace,
         })
     });
     found.next()

@@ -12,4 +12,5 @@
 //! only calculate, and only where nothing between the read of the variable and the change can change it.
 
 pub(crate) mod changers;
+pub(crate) mod holds;
 mod splice;

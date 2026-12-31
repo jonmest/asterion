@@ -2185,6 +2185,9 @@ const $ = (() => {
     map_key: (map, place) => leafAt(map, place)._0[positionIn(place)],
     map_find: mapFind,
     map_value: (map, place) => leafAt(map, place)._1[positionIn(place)],
+    // Nobody can tell here whether something else has the map, so the value stays in it.
+    map_hold: (map) => map,
+    map_take: (map, place) => leafAt(map, place)._1[positionIn(place)],
     map_leaf: leafAt,
     map_next_leaf: (map, place) => {
       let next = 0;

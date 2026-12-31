@@ -1,6 +1,6 @@
 //! What each value does with references, which the counts and the check of MIR both follow (ARC-14).
 
-use asterion_abi::{Returns, RuntimeFunction};
+use asterion_abi::{First, PlaceStep, Returns, Runs, RuntimeFunction};
 
 use crate::tree::LocalId;
 use crate::values::{BitOperator, Value};
@@ -47,19 +47,7 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
 /// else has it.
 #[must_use]
 pub fn takes_first(function: RuntimeFunction) -> bool {
-    matches!(
-        function,
-        RuntimeFunction::ArrayPushOwned
-            | RuntimeFunction::ArrayConcatOwned
-            | RuntimeFunction::ArrayWithOwned
-            | RuntimeFunction::ArrayTakeOwned
-            | RuntimeFunction::ArrayInsertOwned
-            | RuntimeFunction::ArrayRemoveOwned
-            | RuntimeFunction::MapPutOwned
-            | RuntimeFunction::MapWithoutOwned
-            | RuntimeFunction::MapWalkOn
-            | RuntimeFunction::TextAppendOwned
-    )
+    function.first() == First::Taken
 }
 
 /// Whether a function of the runtime library takes over its first argument as the value of a stop, whose one reference
@@ -67,10 +55,7 @@ pub fn takes_first(function: RuntimeFunction) -> bool {
 /// itself.
 #[must_use]
 pub fn takes_stop(function: RuntimeFunction) -> bool {
-    matches!(
-        function,
-        RuntimeFunction::DeferLeave | RuntimeFunction::StopReplaced
-    )
+    function.first() == First::Stop
 }
 
 /// The arguments of a function of the runtime library that are always objects. Others can be, too.
@@ -97,7 +82,7 @@ pub fn has_all_arguments(value: &Value) -> bool {
 /// Whether a value only looks a handler up in an object of handlers. It gives the same each time.
 #[must_use]
 pub fn is_lookup(value: &Value) -> bool {
-    matches!(value, Value::Runtime(function, _) if function.returns() == Returns::Lent)
+    matches!(value, Value::Runtime(function, _) if function.is_lookup())
 }
 
 /// The key with which a value looks up the handler of one effect, if it does.
@@ -236,7 +221,7 @@ pub fn is_borrowed(value: &Value) -> bool {
 pub fn changes_argument(value: &Value) -> Option<LocalId> {
     match value {
         Value::Runtime(function, arguments)
-            if takes_first(*function) || *function == RuntimeFunction::EmptyPlace =>
+            if matches!(function.first(), First::Taken | First::Changed) =>
         {
             arguments.first().copied()
         }
@@ -273,6 +258,42 @@ pub fn changes_cells(value: &Value) -> bool {
     runs_code(value) || empties_place(value)
 }
 
+/// The steps of the way to a place, for `ast_empty_place`.
+#[must_use]
+pub fn way(path: u64) -> Vec<PlaceStep> {
+    let mut steps = Vec::new();
+    let mut left = path;
+    while let Some((step, rest)) = PlaceStep::first(left) {
+        steps.push(step);
+        left = rest;
+    }
+    steps
+}
+
+/// The object of a place that a value empties, the way to the place in it, and the position of an element on the way.
+#[must_use]
+pub fn emptied_place(value: &Value) -> Option<[LocalId; 3]> {
+    if let Value::Runtime(RuntimeFunction::EmptyPlace, arguments) = value
+        && let [object, path, position] = arguments.as_slice()
+    {
+        Some([*object, *path, *position])
+    } else {
+        None
+    }
+}
+
+/// The array in which a value replaces an element, the position, and the new element.
+#[must_use]
+pub fn replaced_element(value: &Value) -> Option<[LocalId; 3]> {
+    if let Value::Runtime(RuntimeFunction::ArrayWithOwned, arguments) = value
+        && let [array, position, item] = arguments.as_slice()
+    {
+        Some([*array, *position, *item])
+    } else {
+        None
+    }
+}
+
 /// Whether a value takes an array out of its place, right before the array changes.
 #[must_use]
 pub fn empties_place(value: &Value) -> bool {
@@ -287,9 +308,7 @@ pub fn empties_place(value: &Value) -> bool {
 pub fn runs_code(value: &Value) -> bool {
     match value {
         Value::Call(..) | Value::CallClosure(..) => true,
-        Value::Runtime(function, _) => {
-            !takes_first(*function) && !is_lookup(value) && *function != RuntimeFunction::EmptyPlace
-        }
+        Value::Runtime(function, _) => function.runs() == Runs::Program,
         Value::Copy(_)
         | Value::Number(_)
         | Value::Static(_)

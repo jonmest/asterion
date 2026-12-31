@@ -61,5 +61,5 @@ Each copy of more than 32 KiB took ten times as long as moving the bytes. The `m
 
 ## Costs
 - The code of maps is there twice, 330 lines in Rust and 200 in JavaScript. Tests compare both with models in Rust and Python by random programs.
-- `map.update(key, fn(old) old.unwrap_or([]).push(item))` still copies the array in the map each time, because the map has it while the function runs. For 20,000 items with one key that takes 0.07 s, and a hundred times as long for ten times as many. `items.group_by(key)` does not.
+- In a browser, `map.update(key, fn(old) old.unwrap_or([]).push(item))` copies the array in the map each time, because the map has it while the function runs. `items.group_by(key)` does not. A native program takes the value out of the map first, if nobody else has the map: `update` finds the place of the key, holds the map (`map_hold`), takes the value out (`map_take`), and puts the new one there (`map_put`). An empty array that is never freed is in the place meanwhile, so a map that goes away because the function failed needs no special care. In a field, or if the variable is shared with a closure or a clause, the array is still copied: the variable has the map while the function runs, which could fail or look at it.
 - A map in a record in an array, as `rows[i].seen = rows[i].seen.insert(x)`, copies the nodes on the way to the key.

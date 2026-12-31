@@ -26,10 +26,19 @@ pub fn value(map: u64, place: u64, objects: u64) -> u64 {
     ordered::value(map, place, objects)
 }
 
-/// The value at the place of a key of a `Map`, which leaves a hole there if nothing else has the map.
+/// The value at a place where a key is, for somebody who puts another one there next. It leaves the map if nothing else
+/// has that. `objects` is 1 if values are objects.
 #[must_use]
-pub fn take(map: u64, place: u64) -> u64 {
-    hashed::take(map, place)
+#[inline]
+pub fn take(map: u64, place: u64, objects: u64) -> u64 {
+    if objects == 0 {
+        // A number is copied, so nothing is gained if it leaves the map.
+        return value(map, place, objects);
+    }
+    if hashed::is_hashed(map) {
+        return hashed::take(map, place);
+    }
+    ordered::take(map, place, objects)
 }
 
 /// The map with a value at the place that `find` gave for the key. A key that is there stays. It takes the

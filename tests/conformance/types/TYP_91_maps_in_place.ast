@@ -236,3 +236,22 @@ test "what a map gave stays as it was when the map changes" {
     assert(keys == right && values == right && all == right.map(fn(number) (number, number)))
   }
 }
+
+/// Adds to the group of a key, and panics if the group has two elements then.
+fn grown(groups: Map[i32, Array[String]], key: i32) -> Map[i32, Array[String]] {
+  groups.update(key, fn(old) {
+    let group = old.unwrap_or([]).push("more")
+    if group.len() == 2 { panic("two in ${key}") }
+    group
+  })
+}
+
+test "a function of `update` that panics leaves the group in the map" {
+  let groups = Map.from_array([(1, ["a"]), (2, ["b", "c"])])
+  let message = assert_panics { grown(groups, 1) }
+  assert(message.contains("two in 1"))
+  assert(groups.to_array() == [(1, ["a"]), (2, ["b", "c"])])
+  // Here only the code that panics has the map.
+  assert(assert_panics(fn() grown(Map.from_array([(1, ["a"])]), 1)).contains("two in 1"))
+  assert(grown(grown(groups, 2), 3).get(2) == Some(["b", "c", "more"]))
+}
