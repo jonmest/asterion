@@ -13,16 +13,18 @@ use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::{caught, failure};
 use asterion_runtime_values::{text, values};
 
-use super::channels::{self, Channel, Done, STUCK, Then};
+use super::cells::Cell;
+use super::channels::{self, Channel, Done, STUCK};
 use super::locking::{self, Guarded};
 use super::locks::{Lock, Without};
 use super::publishers;
 use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
-    Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
-    current_of, id_of, innermost, is_innermost_task, lock_object, native, option, registry,
-    results, running, stopping, suspend, system_target, target_of, with,
+    Clock, Native, Running, Target, answer, channel_from, channel_in, channel_object,
+    closure_target, current, current_of, id_of, innermost, is_innermost_task, lock_object, native,
+    option, registry, results, running, stopping, suspend, suspend_to_receive, system_target,
+    target_of, task_in, with,
 };
 
 const OUTSIDE: &str = "code inside `async.simulated` waited on a task or handler from outside";
@@ -144,10 +146,10 @@ pub extern "C" fn ast_async_spawn(scope: u64, task: u64, objects: u64) -> Pair {
 }
 
 /// `task.wait()`.
+#[must_use]
 pub extern "C" fn ast_async_wait(task: u64) -> Pair {
-    let target = id_of(task, Native::Task);
-    let scheduler = registry::task(target).map(|found| found.scheduler);
-    let Some(running) = scheduler.and_then(current_of) else {
+    let target = task_in(task);
+    let Some(running) = current_of(target.scheduler) else {
         return failure::raised(OUTSIDE);
     };
     let now = if running.cell.clock == Clock::Real {
@@ -310,96 +312,77 @@ pub extern "C" fn ast_async_answer(inbox: u64) -> u64 {
     channel_object(with(|world| channels::answer_for(world, &inbox)))
 }
 
-/// The task that runs for the scheduler of a channel, after it stopped if it was cancelled.
-fn channel_task(channel: &Channel) -> Result<Option<Running>, Pair> {
-    let running = current_of(channel.scheduler);
-    if let Some(stop) = running
-        .as_ref()
-        .and_then(|running| running.cell.stop_if_cancelled())
-    {
-        return Err(stop);
-    }
-    Ok(running)
+/// Does something with a channel for the task that runs for its scheduler, or gives back the stop signal of the task if
+/// it was cancelled.
+fn with_task<T>(
+    channel: &Channel,
+    change: impl FnOnce(Option<&Arc<Cell>>) -> T,
+) -> Result<T, Pair> {
+    running::look_of(channel.scheduler, |running| {
+        let cell = running.map(|running| &running.cell);
+        match cell.and_then(|cell| cell.stop_if_cancelled()) {
+            Some(stop) => Err(stop),
+            None => Ok(change(cell)),
+        }
+    })
 }
 
-/// Schedules the tasks that a channel woke. A task of a simulation that waits on it now makes its
-/// scope go on after the others.
-fn finish(channel: &Channel, then: Then, waits: Option<&Running>) {
-    if channel.clock == Clock::Simulated
-        && let Some(running) = waits
-    {
+/// The task that waits on a channel now. A task of a simulation makes its scope go on after the others.
+fn waiting(channel: &Channel) -> Option<Running> {
+    let running = current_of(channel.scheduler)?;
+    if channel.clock == Clock::Simulated {
         scopes::suspended(running.task);
     }
-    then.finish();
+    Some(running)
 }
 
 /// `async_send(channel, value)`, which gives back whether the value went in. `objects`
 /// is 1 if the value is an object.
 pub extern "C" fn ast_async_send(channel: u64, value: u64, objects: u64) -> Pair {
-    let channel = channel_from(channel);
-    let running = match channel_task(&channel) {
-        Ok(running) => running,
+    let channel = channel_in(channel);
+    let sent = with_task(channel, |task| channel.send(task, value, results(objects)));
+    let (sent, then) = match sent {
+        Ok(sent) => sent,
         Err(stop) => return stop,
     };
-    let (sent, then) = channel.send(
-        running.as_ref().map(|running| &running.cell),
-        value,
-        results(objects),
-    );
+    let waiting = matches!(sent, Done::Later)
+        .then(|| waiting(channel))
+        .flatten();
+    then.finish();
     match sent {
-        Done::Now(sent) => {
-            finish(&channel, then, None);
-            answer(u64::from(sent))
-        }
-        Done::Stopped(stop) => {
-            finish(&channel, then, None);
-            stop
-        }
-        Done::Later => {
-            finish(&channel, then, running.as_ref());
-            running.as_ref().map_or(answer(0), suspend)
-        }
-        Done::Stuck => {
-            finish(&channel, then, None);
-            failure::raised(STUCK)
-        }
+        Done::Now(sent) => answer(u64::from(sent)),
+        Done::Stopped(stop) => stop,
+        Done::Later => waiting.as_ref().map_or(answer(0), suspend),
+        Done::Stuck => failure::raised(STUCK),
     }
 }
 
 /// `channel.receive()`, which gives back an `Option`.
 #[must_use]
 pub extern "C" fn ast_async_receive(channel: u64) -> Pair {
-    let channel = channel_from(channel);
-    let running = match channel_task(&channel) {
-        Ok(running) => running,
+    let channel = channel_in(channel);
+    let (received, then) = match with_task(channel, |task| channel.receive(task)) {
+        Ok(received) => received,
         Err(stop) => return stop,
     };
-    let (received, then) = channel.receive(running.as_ref().map(|running| &running.cell));
+    let waiting = matches!(received, Done::Later)
+        .then(|| waiting(channel))
+        .flatten();
+    then.finish();
     let value = match received {
-        Done::Now(value) => {
-            finish(&channel, then, None);
-            value
-        }
-        Done::Stuck => {
-            finish(&channel, then, None);
-            return failure::raised(STUCK);
-        }
-        Done::Stopped(stop) => {
-            finish(&channel, then, None);
-            return stop;
-        }
+        Done::Now(value) => value,
+        Done::Stuck => return failure::raised(STUCK),
+        Done::Stopped(stop) => return stop,
         Done::Later => {
-            finish(&channel, then, running.as_ref());
-            let Some(running) = running else {
+            let Some(running) = waiting else {
                 return answer(option(None, Results::Numbers));
             };
             // The task goes on with a value that a sender handed it, or with `None`.
-            let reply = suspend(&running);
+            let (reply, is_handed) = suspend_to_receive(&running);
             if reply.status != 0 {
                 return reply;
             }
-            let handed = running.cell.hot().handed.take();
-            handed.map(|_| reply.value)
+            is_handed.then_some(reply.value)
         }
     };
     answer(option(value, channel.results()))
@@ -407,16 +390,16 @@ pub extern "C" fn ast_async_receive(channel: u64) -> Pair {
 
 /// `channel.close()`.
 pub extern "C" fn ast_async_close(channel: u64) {
-    let channel = channel_from(channel);
-    with(|world| channels::close(world, &channel));
+    let channel = channel_in(channel);
+    with(|world| channels::close(world, channel));
 }
 
 /// `channel.send_now(value)`.
 #[must_use]
 pub extern "C" fn ast_async_try_send(channel: u64, value: u64, objects: u64) -> u64 {
-    let channel = channel_from(channel);
+    let channel = channel_in(channel);
     let (sent, then) = channel.try_send(value, results(objects));
-    finish(&channel, then, None);
+    then.finish();
     u64::from(sent)
 }
 

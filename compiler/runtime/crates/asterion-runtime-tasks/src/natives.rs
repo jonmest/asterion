@@ -13,6 +13,7 @@ use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::values;
 
+use super::cells::Cell;
 use super::{Id, with};
 use super::{channels, locks, publishers, scopes};
 
@@ -122,11 +123,30 @@ fn native_with(what: Native, id: Id, reference: u64) -> u64 {
     object
 }
 
+/// A new value for a task, which holds a reference to the task itself.
+pub(super) fn task_object(task: Arc<Cell>) -> u64 {
+    native_with(Native::Task, task.id, memory::arc_word(task))
+}
+
+/// The channel of a value for one, for as long as the caller has the value.
+pub(super) fn channel_in<'object>(object: u64) -> &'object channels::Channel {
+    id_of(object, Native::Channel);
+    // The value holds a reference to the channel from `channel_object` until it is freed.
+    memory::arc_value(objects::field(object, 2))
+}
+
 /// The channel of a value for one, with a reference of its own.
 pub(super) fn channel_from(object: u64) -> Arc<channels::Channel> {
     id_of(object, Native::Channel);
-    // The value holds a reference to the channel from `channel_object` until it is freed.
+    // As above.
     memory::arc_clone(objects::field(object, 2))
+}
+
+/// The task of a value for one, for as long as the caller has the value.
+pub(super) fn task_in<'object>(object: u64) -> &'object Cell {
+    id_of(object, Native::Task);
+    // The value holds a reference to the task from `task_object` until it is freed.
+    memory::arc_value(objects::field(object, 2))
 }
 
 /// The lock of a value for one, with a reference of its own.
@@ -139,6 +159,12 @@ pub(super) fn lock_from(object: u64) -> Arc<locks::Lock> {
 /// Takes back the reference that a value for a lock holds, when the value is freed.
 fn lock_of(object: u64) -> Arc<locks::Lock> {
     // The value held this reference from `lock_object`, and is freed now.
+    memory::arc_take(objects::field(object, 2))
+}
+
+/// Takes back the reference that a value for a task holds, when the value is freed.
+fn task_of(object: u64) -> Arc<Cell> {
+    // The value held this reference from `task_object`, and is freed now.
     memory::arc_take(objects::field(object, 2))
 }
 
@@ -167,7 +193,7 @@ pub fn freed(object: u64) {
         Native::Channel => drop(channel_of(object)),
         Native::Lock => drop(lock_of(object)),
         // A task and a scope have locks of their own.
-        Native::Task => return scopes::let_go(id),
+        Native::Task => return scopes::let_go(&task_of(object)),
         Native::Scope => return,
         Native::Publisher | Native::Turn => {}
     }

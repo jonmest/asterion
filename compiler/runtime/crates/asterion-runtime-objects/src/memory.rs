@@ -157,6 +157,16 @@ pub fn arc_clone<T>(word: u64) -> Arc<T> {
     unsafe { Arc::from_raw(pointer) }
 }
 
+/// The value of a word from `arc_word`, without a reference of its own: only for as long as the caller has the object
+/// that holds the word.
+#[must_use]
+pub fn arc_value<'object, T>(word: u64) -> &'object T {
+    let pointer = pointer::<T>(word).cast_const();
+    // SAFETY: the word came from `arc_word` for a value of the type `T`, and the object that holds it keeps its
+    // reference. Compiled code has every argument that it passes until the call comes back.
+    unsafe { &*pointer }
+}
+
 /// Takes back the reference that a word from `arc_word` keeps, when the object that holds it is
 /// freed.
 #[must_use]

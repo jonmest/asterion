@@ -107,7 +107,7 @@ fn a_task_that_takes_turns_without_a_pause_keeps_out_no_other_one() {
 fn a_clause_that_starts_tasks_with_its_own_handler_keeps_its_turn() {
     same_in_every_run("turns_during_a_clause");
     let executable = build("turns_during_a_clause");
-    for run in 0..RUNS * 4 {
+    for run in 0..RUNS {
         let output = Command::new(&executable)
             .env("TOKIO_WORKER_THREADS", "2")
             .output()

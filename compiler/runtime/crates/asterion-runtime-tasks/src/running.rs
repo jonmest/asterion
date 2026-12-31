@@ -12,6 +12,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::handlers;
 
 use super::Id;
+use super::cells::Answered;
 use super::shape;
 use super::{cells, scopes, turns};
 
@@ -90,6 +91,15 @@ pub(super) fn is_innermost_task(task: Id) -> bool {
 #[inline(never)]
 pub(super) fn look<R>(look: impl FnOnce(Option<&Running>) -> R) -> R {
     RUNNING.with_borrow(|running| look(running.last()))
+}
+
+/// The same for the innermost task of a scheduler.
+#[inline(never)]
+pub(super) fn look_of<R>(scheduler: Id, look: impl FnOnce(Option<&Running>) -> R) -> R {
+    RUNNING.with_borrow(|running| {
+        let mut running = running.iter().rev();
+        look(running.find(|found| found.scheduler == scheduler))
+    })
 }
 
 /// The innermost task that runs on this thread and meets the condition.
@@ -171,14 +181,17 @@ pub(super) fn cancelled(fiber: u64) -> Pair {
 /// Puts the task aside until its scheduler goes on with it, and gives back the answer. Other tasks have
 /// the turns of its clauses meanwhile (EFF-33).
 pub(super) fn suspend(running: &Running) -> Pair {
+    suspend_to_receive(running).0
+}
+
+/// The same, and gives back whether a channel handed the task its answer (EFF-23).
+pub(super) fn suspend_to_receive(running: &Running) -> (Pair, bool) {
     let given = turns::give_all(&running.cell);
     let answer = put_aside(running);
-    let message = running.cell.answered(answer);
+    let Answered { message, is_handed } = running.cell.answered(answer);
     turns::take_back(running, &given);
-    match message {
-        Some(message) => failure::raised(message),
-        None => answer,
-    }
+    let answer = message.map_or(answer, failure::raised);
+    (answer, is_handed)
 }
 
 /// Puts the task aside with all that it has, and gives back what it was woken with.

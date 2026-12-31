@@ -267,10 +267,11 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
             mem::replace(&mut hot.answer, answer(0))
         }
     };
-    match running.cell.answered(reply) {
-        Some(message) => failure::raised(message),
-        None => reply,
-    }
+    running
+        .cell
+        .answered(reply)
+        .message
+        .map_or(reply, failure::raised)
 }
 
 /// Lets a parent wait for a scope whose body is about to run on its fiber. A cancel finds the body running

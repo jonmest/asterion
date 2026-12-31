@@ -73,3 +73,11 @@ A closure, a handler, or an object of handlers that a loop would make in the sam
 `board` makes 7,964 objects in place of 49,229.
 
 **What we looked at again:** the handler of an operation that never comes back as an argument, so that no object of handlers is needed. Decision 0117 found no gain, but since decision 0120 nobody makes what nobody reads. `board` took 9.6 times as long as in Go in place of 9.8, so it stays as it is.
+
+## Channels and tasks are looked at and not copied
+`ping_pong` and `many` cost the same on one core as on ten. So the time was not in waking threads, but in the locks and atomic steps of our own path. Each takes about 5 nanoseconds, also if nobody else wants it.
+
+- **A send or a receive that does not wait makes no reference** to the channel or to the task. Whoever calls it has both.
+- **The object of a task holds the task itself,** as those of channels and locks do. `wait`, the end of a task, and its object found it in a table with a lock before. The table stays for what only has a number, such as the list of what waits.
+- **A task that goes on after a receive takes its lock once** and not twice.
+- **How many wait in the line of a thread is no part of the strict order** of the marks for the watcher. Only the thread itself puts something in, before its round ends or before one begins.
