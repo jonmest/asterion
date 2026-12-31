@@ -173,6 +173,12 @@ pub fn concat(array: u64, others: u64, objects: u64) -> u64 {
 /// `concat`, which takes the reference to the first array, and changes that itself if that was the only one.
 #[must_use]
 pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
+    if length(array) == 0 && length(others) != 0 {
+        // Values never change, so the result is the other array itself.
+        objects::retain(others);
+        objects::release(array);
+        return others;
+    }
     let kind = kind_for(array, objects.max(u64::from(holds_objects(others))));
     let Some(own) = Own::of(array) else {
         return concat_shared(array, others, kind, objects);
@@ -426,6 +432,47 @@ mod tests {
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
+    }
+
+    // [TYP-60]
+    #[test]
+    fn what_is_added_to_nothing_is_not_copied() {
+        let items = new(&[1, 2], Kind::Numbers);
+        for start in [new(&[], Kind::Numbers), new(&[], Kind::Objects)] {
+            let same = concat_owned(start, items, 0);
+            assert_eq!(same, items);
+            // Somebody else has it too, so what comes next changes only the copy.
+            let longer = push_owned(same, 3, 0);
+            assert_eq!(
+                (elements(items), elements(longer)),
+                (vec![1, 2], vec![1, 2, 3])
+            );
+            objects::release(longer);
+        }
+        assert_eq!(objects::count(items), 1);
+        objects::release(items);
+    }
+
+    /// With `push` and with `concat`, the elements are in the same memory afterwards.
+    // [EXP-07]
+    #[test]
+    fn what_is_added_to_a_shared_array_with_room_shares_the_others() {
+        let open = push_owned(numbers(&[1, 2, 3, 4]), 5, 0);
+        let more = numbers(&[7, 8]);
+        let ways: [fn(u64, u64) -> u64; 2] = [
+            |array, _| push_owned(array, 6, 0),
+            |array, more| concat_owned(array, more, 0),
+        ];
+        for add in ways {
+            objects::retain(open);
+            let longer = add(open, more);
+            assert_ne!(longer, open);
+            assert_eq!(objects::elements(longer), objects::elements(open));
+            assert_eq!(elements(open), [1, 2, 3, 4, 5]);
+            objects::release(longer);
+        }
+        objects::release(open);
+        objects::release(more);
     }
 
     // [EXP-07]
