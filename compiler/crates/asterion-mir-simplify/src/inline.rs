@@ -39,8 +39,6 @@ pub(crate) struct Body {
     code: Block,
     /// For each parameter, whether the code hands it over.
     handed_over: Vec<bool>,
-    /// How many panics it has, each of which stops all that is around it.
-    panics: usize,
     pub(crate) loops: usize,
     /// The variable with the array that it fills in a loop and gives back.
     pub(crate) fills: Option<LocalId>,
@@ -66,10 +64,9 @@ pub(crate) fn body_of(function: &Function, id: FunctionId) -> Option<Body> {
     if function.convention == Convention::Entry || fresh::size(statements, SMALL) > SMALL {
         return None;
     }
-    let (mut panics, mut loops) = (0, 0);
+    let mut loops = 0;
     let mut left: Vec<&Statement> = statements.iter().collect();
     while let Some(statement) = left.pop() {
-        panics += usize::from(matches!(statement, Statement::Panic(..)));
         loops += usize::from(matches!(statement, Statement::Loop(..)));
         if !can_move(statement, id) {
             return None;
@@ -87,7 +84,6 @@ pub(crate) fn body_of(function: &Function, id: FunctionId) -> Option<Body> {
         handed_over: parameters
             .map(|parameter| uses.of_local(*parameter).is_handed_over)
             .collect(),
-        panics,
         loops,
         fills: if loops > 0 {
             wanted::given_back(function)
@@ -247,7 +243,7 @@ impl Caller<'_, '_> {
         let mut left = statements.into_iter().peekable();
         while let Some(mut statement) = left.next() {
             if let Statement::Let(local, Value::Call(function, arguments, _)) = &statement
-                && let Some(names) = self.names(*local, *function, arguments, left.peek())
+                && let Some(names) = self.names(*local, *function, arguments)
             {
                 let call = Call {
                     result: *local,
@@ -289,19 +285,15 @@ impl Caller<'_, '_> {
         result: LocalId,
         function: FunctionId,
         arguments: &[LocalId],
-        next: Option<&Statement>,
     ) -> Option<Names> {
         let body = self.inliner.bodies.get(function)?;
-        let is_checked = matches!(next, Some(Statement::Stopped { .. }));
         let cause = self
             .wanted
             .and_then(|wanted| wanted.cause(body.fills, result, arguments));
         if self.wanted.is_some() && cause.is_none() {
             return None;
         }
-        // A panic in a request runs the deferred code of the caller, which only a call says.
-        if is_checked && body.panics > 0 && self.inliner.panics == Panics::EndRequest
-            || self.size > LARGE
+        if self.size > LARGE
             || body.parameters.len() != arguments.len()
             || body.loops > 0 && cause.is_none() && !self.gets_something_known(function, arguments)
         {
@@ -455,6 +447,15 @@ impl Ends {
                         output.extend(stop.check(into));
                     }
                 }
+                (Statement::Panic(message, site), Some(stop)) => {
+                    if !is_raised(&output)
+                        && let Some(into) = checks.as_deref_mut()
+                    {
+                        output.extend(stop.raise(*message, *site, into).into_iter().flatten());
+                    }
+                    // It says that the code goes no further.
+                    output.push(statement);
+                }
                 _ => output.push(statement),
             }
         }
@@ -469,6 +470,24 @@ impl Stop {
             Statement::Set(self.signal, signal),
             Statement::Break(self.label),
         ]
+    }
+
+    /// A panic that leads to where the call would, as the lowering writes one with deferred code around it. The code after
+    /// the check runs that.
+    fn raise(
+        self,
+        message: LocalId,
+        site: Option<SiteId>,
+        into: &mut Into<'_>,
+    ) -> Option<[Statement; 2]> {
+        let raised = into.local(Local {
+            name: "raised".to_owned(),
+            class: Class::Number,
+            site: site.or_else(|| site_of(into.locals, message)),
+            holds: Holds::Value,
+        })?;
+        let panic = Value::Runtime(RuntimeFunction::Panic, vec![message]);
+        Some([Statement::Let(raised, panic), self.check(into)?])
     }
 
     fn check(self, into: &mut Into<'_>) -> Option<Statement> {
@@ -487,6 +506,18 @@ impl Stop {
             then: Block(self.with(value, signal).into()),
         })
     }
+}
+
+/// Whether the last statements are a panic that leads somewhere.
+fn is_raised(statements: &[Statement]) -> bool {
+    matches!(
+        statements,
+        [
+            ..,
+            Statement::Let(_, Value::Runtime(RuntimeFunction::Panic, _)),
+            Statement::Stopped { .. },
+        ]
+    )
 }
 
 fn class_of(locals: &[Local], LocalId(local): LocalId) -> Option<Class> {
