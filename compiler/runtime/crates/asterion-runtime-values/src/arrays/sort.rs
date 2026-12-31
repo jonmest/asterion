@@ -1,7 +1,7 @@
 //! Sorting arrays by a function that compares two values (TYP-60).
 
 use asterion_abi::Kind;
-use asterion_runtime_objects::objects;
+use asterion_runtime_objects::objects::{self, Own};
 use asterion_runtime_objects::pair::Pair;
 
 use crate::arrays::base;
@@ -12,16 +12,16 @@ use crate::orders::{self, Compares, Direction, WithOrder};
 /// request. `compare` and `how` are as for `with_order`.
 #[must_use]
 pub fn sort_by(array: u64, compare: u64, how: u64) -> Pair {
-    let result = base::slice(array, 0, u64::MAX);
-    finish(result, orders::with_order(compare, how, Sorting(result)))
+    let mut result = base::copy(array, 0, u64::MAX);
+    let stopped = orders::with_order(compare, how, Sorting(&mut result));
+    finish(result, stopped)
 }
 
 /// The positions of the elements of an array in the order that a closure gives for two elements, or
 /// the other way round if `descending` is not zero. Equal elements keep their order.
 #[must_use]
 pub fn places(array: u64, compare: u64, descending: u64, how: u64) -> Pair {
-    let length = base::length(array);
-    let result = base::allocate(length, length, Kind::Numbers);
+    let mut result = Own::new(base::length(array), Kind::Numbers);
     let direction = if descending == 0 {
         Direction::Ascending
     } else {
@@ -29,14 +29,16 @@ pub fn places(array: u64, compare: u64, descending: u64, how: u64) -> Pair {
     };
     let placing = Placing {
         keys: array,
-        places: result,
+        places: &mut result,
         direction,
     };
-    finish(result, orders::with_order(compare, how, placing))
+    let stopped = orders::with_order(compare, how, placing);
+    finish(result, stopped)
 }
 
 /// The array, or the stop signal of the function that compared.
-fn finish(array: u64, stopped: Option<Pair>) -> Pair {
+fn finish(array: Own, stopped: Option<Pair>) -> Pair {
+    let array = array.done();
     if let Some(stopped) = stopped {
         objects::release(array);
         return stopped;
@@ -48,30 +50,30 @@ fn finish(array: u64, stopped: Option<Pair>) -> Pair {
 }
 
 /// Sorts the elements of an array that nobody else has.
-struct Sorting(u64);
+struct Sorting<'array>(&'array mut Own);
 
-impl WithOrder for Sorting {
+impl WithOrder for Sorting<'_> {
     type Result = Option<Pair>;
 
     fn with(self, order: &mut impl Compares) -> Option<Pair> {
-        order.sort(base::words_mut(self.0));
+        order.sort(self.0.words());
         order.stopped()
     }
 }
 
 /// Puts the positions of the keys into another array.
-struct Placing {
+struct Placing<'array> {
     keys: u64,
-    places: u64,
+    places: &'array mut Own,
     direction: Direction,
 }
 
-impl WithOrder for Placing {
+impl WithOrder for Placing<'_> {
     type Result = Option<Pair>;
 
     fn with(self, order: &mut impl Compares) -> Option<Pair> {
         let found = order.places(base::words(self.keys), self.direction);
-        base::words_mut(self.places).copy_from_slice(&found);
+        self.places.words().copy_from_slice(&found);
         order.stopped()
     }
 }

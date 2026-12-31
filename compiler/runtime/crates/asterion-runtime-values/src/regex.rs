@@ -6,8 +6,6 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
-use asterion_abi::Kind;
-use asterion_runtime_objects::objects;
 use regex::{Regex, RegexBuilder};
 
 use crate::{arrays, text, values};
@@ -88,13 +86,7 @@ fn compiled(pattern: &str) -> Result<Arc<Regex>, regex::Error> {
 
 /// A new array of whole numbers.
 fn numbers(values: &[i64]) -> u64 {
-    let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
-    let array = objects::new_array(length, Kind::Numbers);
-    let words = arrays::words_mut(array);
-    for (word, value) in words.iter_mut().zip(values) {
-        *word = u64::from_ne_bytes(value.to_ne_bytes());
-    }
-    array
+    arrays::of_numbers(values.iter().map(|value| value.cast_unsigned()))
 }
 
 /// Why a pattern is not valid, or empty text if it is.

@@ -67,7 +67,7 @@ functions, and the mistakes have the order of the program. The parts:
 
 - Which function of the runtime library borrows, takes over, or lets code of the program run is said in
   `asterion-abi` (`RuntimeFunction::first` and `runs`), and believed here. A test of the runtime library calls
-  the functions and compares the counts (`runtime/src/contracts.rs`).
+  the functions and compares the counts, and what others see of the arguments (`runtime/src/contracts/`).
 
 ## Tests
 

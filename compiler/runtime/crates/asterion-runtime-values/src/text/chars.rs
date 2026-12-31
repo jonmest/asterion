@@ -3,10 +3,10 @@
 use std::str;
 
 use asterion_abi::Kind;
-use asterion_runtime_objects::objects;
+use asterion_runtime_objects::objects::Own;
 
-use crate::arrays;
 use crate::text::{base, make};
+use crate::{arrays, bytes};
 
 /// How many Unicode scalar values the text has.
 #[must_use]
@@ -54,22 +54,15 @@ fn after_characters(text: &str, count: usize) -> usize {
 pub fn chars(text: u64) -> u64 {
     let bytes = base::bytes(text);
     if bytes.is_ascii() {
-        let count = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        let array = objects::new_array(count, Kind::Numbers);
-        let words = arrays::words_mut(array);
-        for (word, byte) in words.iter_mut().zip(bytes) {
-            *word = u64::from(*byte);
-        }
-        return array;
+        return bytes::array(bytes);
     }
     let source = base::as_str(text);
     let count = u64::try_from(source.chars().count()).unwrap_or(u64::MAX);
-    let array = objects::new_array(count, Kind::Numbers);
-    let words = arrays::words_mut(array);
-    for (word, character) in words.iter_mut().zip(source.chars()) {
+    let mut array = Own::new(count, Kind::Numbers);
+    for (word, character) in array.words().iter_mut().zip(source.chars()) {
         *word = u64::from(u32::from(character));
     }
-    array
+    array.done()
 }
 
 /// A text with the characters whose Unicode scalar values the array holds, in order.
@@ -83,14 +76,7 @@ pub fn from_chars(characters: u64) -> u64 {
 /// The bytes of the text in UTF-8, as an array.
 #[must_use]
 pub fn text_bytes(text: u64) -> u64 {
-    let bytes = base::bytes(text);
-    let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    let array = objects::new_array(length, Kind::Numbers);
-    let words = arrays::words_mut(array);
-    for (word, byte) in words.iter_mut().zip(bytes) {
-        *word = u64::from(*byte);
-    }
-    array
+    bytes::array(base::bytes(text))
 }
 
 /// The text that the bytes are in UTF-8, or `None` if they are not UTF-8.
@@ -174,8 +160,7 @@ mod tests {
         for object in [text, array, back] {
             objects::release(object);
         }
-        let invalid = objects::new_array(1, Kind::Numbers);
-        objects::set_element(invalid, 0, 255);
+        let invalid = arrays::new(&[255], Kind::Numbers);
         let none = from_bytes_array(invalid);
         assert_eq!(tag(none), 1);
         for object in [invalid, none] {

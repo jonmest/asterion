@@ -2,8 +2,8 @@
 
 use std::sync::OnceLock;
 
-use asterion_abi::{FIELDS, Kind, PlaceStep};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::{Kind, PlaceStep};
+use asterion_runtime_objects::objects::{self, Own};
 
 /// An array without elements that every place can hold. It is static, so letting go of it does nothing.
 pub(crate) fn nothing() -> u64 {
@@ -23,22 +23,56 @@ pub fn empty(object: u64, path: u64, position: u64) {
     let mut around = object;
     let mut left = path;
     while let Some((step, rest)) = PlaceStep::first(left) {
-        if step != PlaceStep::Cell && !objects::is_only(around) {
+        let Some(mut place) = Place::of(step, around, position) else {
             return;
-        }
-        let field = |field: u32| around.wrapping_add(u64::from(field) * 8);
-        let (object, offset) = match step {
-            PlaceStep::Cell => (around, FIELDS),
-            PlaceStep::Field(number) => (field(number), FIELDS),
-            PlaceStep::Element => (objects::elements(around).wrapping_add(position * 8), 0),
         };
-        let inside = memory::read(object, offset);
+        let inside = place.inside();
         if rest == 0 {
-            memory::write(object, offset, nothing());
+            place.put(nothing());
             objects::release(inside);
             return;
         }
         (around, left) = (inside, rest);
+    }
+}
+
+/// A place that can get something else, because nothing else can reach it.
+enum Place {
+    /// A field of a record, or that of a cell.
+    Field { object: u64, field: u32 },
+    /// An element of an array.
+    Element { array: Own, position: u64 },
+}
+
+impl Place {
+    /// The place that a step goes to, if nothing else has the object or the array around it. A cell is there for all
+    /// who have it.
+    fn of(step: PlaceStep, around: u64, position: u64) -> Option<Place> {
+        match step {
+            PlaceStep::Cell => Some(Place::Field {
+                object: around,
+                field: 0,
+            }),
+            PlaceStep::Field(field) => objects::is_only(around).then_some(Place::Field {
+                object: around,
+                field,
+            }),
+            PlaceStep::Element => Own::of(around).map(|array| Place::Element { array, position }),
+        }
+    }
+
+    fn inside(&self) -> u64 {
+        match self {
+            Place::Field { object, field } => objects::field(*object, *field),
+            Place::Element { array, position } => objects::element(array.array(), *position),
+        }
+    }
+
+    fn put(&mut self, value: u64) {
+        match self {
+            Place::Field { object, field } => objects::set_field(*object, *field, value),
+            Place::Element { array, position } => array.set(*position, value),
+        }
     }
 }
 

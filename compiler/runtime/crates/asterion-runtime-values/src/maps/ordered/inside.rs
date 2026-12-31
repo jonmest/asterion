@@ -19,15 +19,12 @@ pub(crate) fn empty() -> u64 {
 /// The root of a tree with entries that fit into one leaf and are in their order. It takes the references to them.
 pub(crate) fn of_few(entries: impl Iterator<Item = Keyed> + Clone, kinds: u64) -> u64 {
     let array = |words: Vec<u64>, is_object: bool| {
-        let count = u64::try_from(words.len()).unwrap_or(0);
         let kind = if is_object {
             Kind::Objects
         } else {
             Kind::Numbers
         };
-        let array = objects::new_array(count, kind);
-        arrays::words_mut(array).copy_from_slice(&words);
-        array
+        arrays::taking(&words, kind)
     };
     let keys = array(
         entries.clone().map(|entry| entry.key).collect(),
