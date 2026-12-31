@@ -163,6 +163,7 @@ fn run_child(function: u64, report: i32, limit: Limit) -> ! {
     });
     drop(watching);
     let failed = failure::failed(Image::call(function));
+    failure::note_texts();
     if let Some(message) = &failed {
         failure::write_all(report, format!("it failed with {message}").as_bytes());
     }

@@ -151,6 +151,9 @@ fn line_count(bytes: &[u8]) -> u64 {
 pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
     let separator = base::bytes(separator);
     let count = arrays::length(parts);
+    if count == 1 {
+        return Some(base::shared(arrays::element(parts, 0)));
+    }
     let total = join_length(separator.len(), parts, count);
     let object = base::try_text(total)?;
     let mut at = 0usize;
@@ -281,6 +284,12 @@ mod tests {
         let joined = join_parts(sep, array).unwrap_or_else(|| base::new("too long"));
         assert_eq!(base::string(joined), "a, b");
         for object in [sep, array, joined] {
+            objects::release(object);
+        }
+        let (sep, one) = (base::new(", "), base::new("one"));
+        let array = make::object_array(&[one]);
+        assert_eq!(join_parts(sep, array), Some(one));
+        for object in [sep, array, one] {
             objects::release(object);
         }
         let sep = base::new(", ");

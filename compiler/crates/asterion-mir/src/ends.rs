@@ -83,6 +83,7 @@ impl Ends {
             | Value::Closure(..)
             | Value::Array(_)
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
@@ -163,6 +164,7 @@ impl Reach<'_> {
             | Statement::Set(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::Further(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => true,
         }

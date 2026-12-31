@@ -224,6 +224,7 @@ fn can_fall(statement: &Statement) -> bool {
         | Statement::Declare(_)
         | Statement::Set(..)
         | Statement::SetGlobal(..)
+        | Statement::Further(_)
         | Statement::Loop(..)
         | Statement::Labeled(..)
         | Statement::Stopped { .. }
