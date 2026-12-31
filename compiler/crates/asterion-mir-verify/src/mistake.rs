@@ -102,6 +102,8 @@ pub enum What {
     /// A cell goes to a place that is not marked as one, or the other way round. Then nobody would know that other
     /// code can change what is read there.
     CellUnmarked,
+    /// A rule of its own is broken.
+    Broken(Rule),
     /// A field is changed of an object that is no cell.
     SetFieldOfNoCell,
     /// The class of a value does not match the field of the cell it is written to.
@@ -166,6 +168,29 @@ impl Display for Mistake {
     }
 }
 
+/// A rule that is checked apart from who owns each reference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule {
+    /// The value of a stop is passed on a second time.
+    StopPassedTwice,
+    /// The value of a stop goes nowhere.
+    StopLost,
+    /// An array was taken out of its place, and the place is not filled again before somebody can see it.
+    EmptyPlaceSeen,
+}
+
+impl Rule {
+    fn text(self) -> &'static str {
+        match self {
+            Rule::StopPassedTwice => "it has the value of a stop, and passes it on a second time",
+            Rule::StopLost => "it has the value of a stop, which is passed on to nobody here",
+            Rule::EmptyPlaceSeen => {
+                "an array is taken out of it, and other code can run or read it before it has one again"
+            }
+        }
+    }
+}
+
 impl Display for What {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
@@ -202,6 +227,7 @@ impl Display for What {
             What::NumberAsObject => formatter.write_str(
                 "it gets a number but holds objects, so letting go of it would crash the program",
             ),
+            What::Broken(rule) => formatter.write_str(rule.text()),
             What::NoValue => formatter.write_str("it is used before it has a value"),
             What::MaybeNoValue(since) => write!(
                 formatter,
@@ -265,6 +291,7 @@ fn reuse(what: &What, formatter: &mut Formatter<'_>) -> fmt::Result {
         | What::LeftOwned { .. }
         | What::Overwritten { .. }
         | What::Unbalanced { .. }
+        | What::Broken(_)
         | What::NoSuchLocal(_)
         | What::NoSuchFunction(_)
         | What::TakesSomethingElse(_)

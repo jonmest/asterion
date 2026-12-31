@@ -1,9 +1,9 @@
 //! The check of MIR (ARC-19): it runs after the lowering and after the counts are added, and finds
 //! the mistakes of the compiler that would make a native program crash or leave objects alive.
 
-use crate::marks::{self, Captured};
 use crate::mistake::{Mistake, Named, Place, What};
-use crate::structure;
+use crate::rules::marks::{self, Captured};
+use crate::rules::{emptied, stops, structure};
 use crate::walk;
 use asterion_mir::ends;
 use asterion_mir::ends::{Ends, Panics};
@@ -45,6 +45,8 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
             };
             structure::check(&mut reporter, unchecked);
             marks::check(&mut reporter, &captured);
+            emptied::check(&mut reporter);
+            stops::check(&mut reporter);
             walk::check(&mut reporter, stage);
             mistakes.append(&mut reporter.mistakes);
         }

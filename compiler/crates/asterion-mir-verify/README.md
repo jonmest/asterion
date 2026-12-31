@@ -13,7 +13,7 @@ and the numbered statement that it is about; it prints nothing. Several processo
 functions, and the mistakes have the order of the program. The parts:
 
 - `src/check.rs`: `Stage`, `verify`, and the `Reporter` that collects mistakes.
-- `src/structure.rs`: the checks that need no ways through the code: every name refers to
+- `src/rules/structure.rs`: the checks that need no ways through the code: every name refers to
   something that exists, a local gets its value from `Let` or `Declare` at most once, and labels
   are unique and around the `Break` and `Continue` that name them. Once the counts are added to a
   program that calls `catch_panic`, every value that gives a stop signal is checked by a
@@ -27,10 +27,14 @@ functions, and the mistakes have the order of the program. The parts:
   cell.
 - `src/cells.rs`: finds the class of the value in each cell, an object whose one field may change at
   any time (`Holds::Cell`).
-- `src/marks.rs`: checks that a cell goes only to locals that are marked as cells, because only the
+- `src/rules/marks.rs`: checks that a cell goes only to locals that are marked as cells, because only the
   mark says that other code can change what is read there.
 - `src/made.rs`: which fields of the objects that a function makes hold objects. A local without
   counts that is read from one needs that object too.
+- `src/rules/emptied.rs`: checks that a place from which `ast_empty_place` took an array has one again before other
+  code runs or somebody reads it. It does not prove that a position that is checked again in between fits.
+- `src/rules/stops.rs`: checks that the value of a stop, which is in a local without counts, is passed on exactly
+  once on each way. Where only some of the ways that meet have one, it says nothing.
 - `src/state.rs`: what a local can hold, and how two ways that meet are compared.
 - `src/mistake.rs`: `Mistake` and what it is about. A mistake is data, not text: `Display` writes
   the message, and the names are those of the printed form of MIR.
@@ -53,6 +57,10 @@ functions, and the mistakes have the order of the program. The parts:
 
 - A mistake after `add_counts` is a compiler bug, not a user error.
 - The messages refer to the numbers of the statements in the printed form (`ASTERION_DEBUG_MIR=1`).
+
+- Which function of the runtime library borrows, takes over, or lets code of the program run is said in
+  `asterion-abi` (`RuntimeFunction::first` and `runs`), and believed here. A test of the runtime library calls
+  the functions and compares the counts (`runtime/src/contracts.rs`).
 
 ## Tests
 

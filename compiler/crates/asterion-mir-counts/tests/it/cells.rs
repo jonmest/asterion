@@ -1,7 +1,8 @@
 //! Values in cells, the variables that closures and clauses share: any code that runs can change them, also while a
 //! function still reads the value that it got (MODE-20).
 
-use asterion_mir::{Function, FunctionId, Program, Statement, Value};
+use asterion_abi::RuntimeFunction;
+use asterion_mir::{Function, FunctionId, PlaceStep, Program, Statement, Value};
 use asterion_mir_verify::Stage;
 use asterion_span::Cores;
 
@@ -247,4 +248,76 @@ fn a_local_without_counts_that_stands_for_an_object_goes_into_no_other_object() 
         found(&mir::program(vec![main])),
         "in f0 `main`, local l2 `lent`, statement 3: it stands for an object without a reference of its own, and gives it to a local that needs one"
     );
+}
+
+/// Takes the array out of the first field of `l1`, adds an item to it, and goes on with these statements.
+fn emptied(after: Vec<Statement>) -> String {
+    let path = PlaceStep::path(&[PlaceStep::Field(0)]).unwrap_or(0);
+    let place = vec![mir::l(1), mir::l(3), mir::l(4)];
+    let pushed = vec![mir::l(2), mir::l(4), mir::l(4)];
+    let mut body = vec![
+        mir::define(0, Value::Array(vec![])),
+        mir::define(4, Value::Number(0)),
+        mir::define(1, object(&[0, 4])),
+        mir::define(2, Value::Field(mir::l(1), 0)),
+        mir::dup(2),
+        mir::define(3, Value::Number(path)),
+        mir::define(5, Value::Runtime(RuntimeFunction::EmptyPlace, place)),
+        mir::define(6, Value::Runtime(RuntimeFunction::ArrayPushOwned, pushed)),
+    ];
+    body.extend(after);
+    body.extend([mir::release(6), mir::ret(4)]);
+    let names = "items* record* taken* path zero done more* read other*";
+    let main = mir::function("main", 0, names, body);
+    let called = mir::function("called", 1, "n", vec![mir::ret(0)]);
+    found(&mir::program(vec![main, called]))
+}
+
+// [ARC-19], [EXP-07]
+#[test]
+fn a_place_without_its_array_is_filled_before_anybody_can_see_it() {
+    // The other field can be read. Then nobody needs the old record.
+    let read = mir::define(7, Value::Field(mir::l(1), 1));
+    assert_eq!(emptied(vec![read, mir::release(1)]), "");
+    let seen =
+        "an array is taken out of it, and other code can run or read it before it has one again";
+    let called = mir::define(7, mir::call(1, &[4]));
+    let read = mir::define(8, Value::Field(mir::l(1), 0));
+    for before in [called, read] {
+        let found = emptied(vec![before, mir::release(1)]);
+        assert!(found.contains(seen), "{found}");
+    }
+}
+
+/// Takes the array out of the element at position 0 of the array `l1`, and puts another element at a position.
+fn replaced_at(position: u64) -> String {
+    let path = PlaceStep::path(&[PlaceStep::Element, PlaceStep::Field(0)]).unwrap_or(0);
+    let place = vec![mir::l(1), mir::l(3), mir::l(4)];
+    let replaced = vec![mir::l(1), mir::l(7), mir::l(6)];
+    let body = vec![
+        mir::define(0, Value::Array(vec![])),
+        mir::define(4, Value::Number(0)),
+        mir::define(2, object(&[0, 4])),
+        mir::define(1, Value::Array(vec![mir::l(2)])),
+        mir::define(3, Value::Number(path)),
+        mir::define(5, Value::Runtime(RuntimeFunction::EmptyPlace, place)),
+        mir::define(6, mir::static_text()),
+        mir::define(7, Value::Number(position)),
+        mir::dup(1),
+        mir::define(8, Value::Runtime(RuntimeFunction::ArrayWithOwned, replaced)),
+        mir::release(6),
+        mir::release(1),
+        mir::release(8),
+        mir::ret(4),
+    ];
+    let names = "items* records* record* path zero done other* position new*";
+    found(&mir::program(vec![mir::function("main", 0, names, body)]))
+}
+
+// [ARC-19], [EXP-07]
+#[test]
+fn an_empty_place_goes_with_its_element_only_if_that_is_the_one_replaced() {
+    let seen = "an array is taken out of it";
+    assert_eq!(replaced_at(0), "");
+    assert!(replaced_at(1).contains(seen), "{}", replaced_at(1));
 }

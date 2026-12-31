@@ -1,0 +1,6 @@
+//! The rules that each have a walk of their own through a function, apart from who owns each reference.
+
+pub(crate) mod emptied;
+pub(crate) mod marks;
+pub(crate) mod stops;
+pub(crate) mod structure;

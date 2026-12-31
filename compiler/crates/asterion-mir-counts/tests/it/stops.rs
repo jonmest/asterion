@@ -1,5 +1,6 @@
 //! The counts and the check of MIR around calls that can be stopped, cells, and parameters.
 
+use asterion_abi::RuntimeFunction;
 use asterion_mir::{Block, Function, Program, Statement, Value};
 use asterion_mir_verify::Stage;
 use asterion_span::Cores;
@@ -280,5 +281,44 @@ fn a_local_that_holds_objects_never_gets_a_number() {
             Cores::ONE
         )),
         "in f0 `main`, local l0 `shown`, statement 0: it gets a number but holds objects, so letting go of it would crash the program"
+    );
+}
+
+// [ARC-19], [EFF-13]
+#[test]
+fn the_value_of_a_stop_goes_on_exactly_once() {
+    let found = |then: Vec<Statement>| {
+        let mut program = calls_make(then);
+        let locals = &mut program.functions.first_mut().unwrap().locals;
+        let number = locals.last().unwrap().clone();
+        locals.extend([number.clone(), number.clone(), number]);
+        let counted = asterion_mir_counts::add_counts(program, Cores::ONE);
+        mir::lines(&asterion_mir_verify::verify(
+            &counted,
+            Stage::Counted,
+            Cores::ONE,
+        ))
+    };
+    let replaced = |function: RuntimeFunction| {
+        let stop = vec![mir::l(4), mir::l(5)];
+        Statement::Let(mir::l(6), Value::Runtime(function, stop))
+    };
+    assert_eq!(found(vec![unwind()]), "");
+    let twice = found(vec![replaced(RuntimeFunction::StopReplaced), unwind()]);
+    assert!(twice.contains("passes it on a second time"), "{twice}");
+    let lost = found(vec![mir::ret(0)]);
+    assert!(lost.contains("which is passed on to nobody here"), "{lost}");
+    // This one takes the value only if it is stopped itself.
+    let left = Statement::Stopped {
+        value: mir::l(7),
+        signal: mir::l(8),
+        then: Block(vec![Statement::Unwind {
+            value: mir::l(7),
+            signal: mir::l(8),
+        }]),
+    };
+    assert_eq!(
+        found(vec![replaced(RuntimeFunction::DeferLeave), left, unwind()]),
+        ""
     );
 }

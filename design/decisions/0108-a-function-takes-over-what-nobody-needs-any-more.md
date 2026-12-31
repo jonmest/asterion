@@ -28,10 +28,16 @@ The check of MIR (`[ARC-19]`) had the same gap as the pass, so it said nothing. 
 - After code ran, or a cell got a new value, nothing that was borrowed from *any* cell is used, because two locals can have the same one.
 - A cell goes only to locals that are marked as cells, also through a closure, a call, or a copy.
 - A local without counts that stands for an object, such as the handlers of a function, needs the object that it was read from, and goes into no other object.
+- The value of a stop, which no count shows, is passed on exactly once on each way.
+- A place from which an array was taken for a change has one again before other code runs or reads it.
 
 The last rule found a second fault of the simplifier (decision 0109). If a clause has a `handle` that goes on after `resume`, its fiber gets the handlers of the clause. When the clause came to its call, these handlers stayed in a local without counts, and the function let go of the clause that had them. Now the object itself stands there. Only the value of a stop is passed on without a count, and only two functions of the runtime library take one.
 
 A test makes the pass leave out one reference after the other, and the check has to refuse the program each time. With the pass as it was at first, 47 of 761 programs of the repository break the first rule. Random programs of a kind of their own (`--kind shared`) change a variable while others read its value, and the native ones write over the memory that they free.
+
+The passes and the check believe one table: what each function of the runtime library takes over, and whether code of the program can run meanwhile. So a test of the runtime library calls 59 of its functions that need only texts, arrays, maps, and cells, and compares the counts before and after with the table. All functions that take something over for a change are among them. Whether code of the program can run is not measured: the table says that it can, except for the few functions where somebody made sure that it cannot.
+
+What the check does not see: whether a program calculates the right thing, whether a position that is checked again while a place is empty fits, whether an object that tasks share is marked as shared, objects that hold each other in a circle, and the machine code that is made from MIR. There, the random programs and the tests of both targets are what we have.
 
 ## What this changes for a program
 - A value goes away right after its last use, and not at the end of its block. The memory is free earlier. A time that a program takes around a call can now include letting go of its arguments.
