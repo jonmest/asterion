@@ -1,8 +1,9 @@
 // Names for the outside in what only a native program has: options, settings, and rows of a database.
 
-import std/database (DatabaseError, sql)
+import std/database (DatabaseError, FromColumn, FromRow, ToSql, sql)
 import std/database/driver (rows)
-import std/system/args (Program)
+import std/encoding (Codec, Decode)
+import std/system/args (Arguments, Program)
 import std/system/env
 import std/system/settings (Settings, SettingsError)
 

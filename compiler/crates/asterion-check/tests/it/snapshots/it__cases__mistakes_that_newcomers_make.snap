@@ -196,7 +196,7 @@ test "a" { print_line("a"); echo(Hidden { a: 1 }) }
 => main:2 error[EFF-06] `print_line(items.len())`: `print_line` can use the effect `Console`, but the type of `pure` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
 => main:3 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
 => main:4 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
-=> main:7 warning[PRG-77] `todo`: this still has to be written, and the program stops here
+=> main:7 warning[PRG-77] `todo`: this still has to be written and should be `String`, and the program stops here (the code here can have no effects)
 => main:9 error[MOD-23] `print_line("a")`: `print_line` can use the effect `Console`, but this test does not handle it (`console.collected { ... }` around it gives what was written) (to look at a value while you find a mistake, `echo(value)` needs no effect)
 => main:9 error[TYP-20] `echo`: `Hidden` does not implement `Debug` (`echo` needs this for its type parameter `T`) [line 8: add `deriving (Debug)` to this type]
 => main:9 warning[PRG-77] `echo`: `echo` is for finding a mistake, and has to go before the program is built
@@ -337,4 +337,4 @@ fn read(page: Page) -> Unit {
 => main:3 error[EXP-39] `page.text()`: `Page` has no function `text` (`text` is called `read_text` here, as in `value.read_text()`)
 => main:4 error[EXP-39] `page.json()`: `Page` has no function `json` (`json` is called `read_json` here, as in `value.read_json()`)
 => main:5 error[EXP-39] `page.body()`: `Page` has no function `body` (`body` is a field, so write `value.body`)
-=> main:6 error[EXP-64] `page.html()`: `answers.html` takes a value of `String` first, so it cannot be called on this `Page` (this function is called as `answers.html(content)`)
+=> main:6 error[EXP-64] `page.html()`: `answers.html` takes a value of `String` first, so it cannot be called on this `Page` (this function is called as `answers.html(content)`, where `content` is of type `String`, not this `Page`)

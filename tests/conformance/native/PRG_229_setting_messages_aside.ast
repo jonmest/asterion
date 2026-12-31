@@ -1,5 +1,5 @@
 import std/async (Async)
-import std/encoding (DecodeError)
+import std/encoding (Codec, DecodeError)
 import std/net/kafka (Kafka, KafkaError, Message)
 import std/observe/log
 

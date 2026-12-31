@@ -119,9 +119,13 @@ fn buy(money: i32) -> i32 does Shop, Async, Fail[ShopError], Fail[NotEnough] {
 
 test "a block that can fail in two ways, and each failure says what helps" {
   let bought = fn(money: i32) {
-    let kept: Result[Result[i32, NotEnough], ShopError] = attempt { buy(money)? }
+    let kept: Result[Result[i32, NotEnough], ShopError] = attempt {
+      let bought: Result[i32, NotEnough] = buy(money)?
+      bought
+    }
     kept
   }
+
   let away = Err(Away)
   assert(with_shop([away, Ok(7)], fn() bought(10)) == (Ok(Ok(3)), [0, 100]))
   assert(with_shop([away, Ok(7)], fn() bought(5)) == (Ok(Err(NotEnough { missing: 2 })), [0, 100]))
@@ -144,9 +148,13 @@ fn read_any(text: String) -> i32 does Shop, Async, Fail[ShopError], Fail[String]
 
 test "three ways, and each is found where the program looks for it" {
   let kept = fn(text: String) {
-    let kept: Result[Result[i32, String], ShopError] = attempt { read_any(text)? }
+    let kept: Result[Result[i32, String], ShopError] = attempt {
+      let read: Result[i32, String] = read_any(text)?
+      read
+    }
     kept
   }
+
   assert(with_shop([Err(Away), Ok(7)], fn() kept("1")) == (Ok(Ok(8)), [0, 100]))
   assert(with_shop([], fn() kept("x")) == (Ok(Ok(-1)), []))
   assert(with_shop([], fn() kept("0")) == (Ok(Err("nothing")), []))

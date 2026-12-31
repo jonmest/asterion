@@ -2,6 +2,7 @@
 
 import std/async (Async)
 import std/crypto (Key)
+import std/encoding (Codec)
 import std/net/http (Request, Response, Route)
 import std/system/random (Random)
 import std/time (Clock, Duration, Time)

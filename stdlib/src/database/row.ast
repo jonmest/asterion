@@ -46,7 +46,7 @@ fn columns_of(all: Array[Column]) -> Columns {
 /// also: Row, FromSqlRow
 ///
 /// ```ml
-/// import std/database (Database, DatabaseError, sql)
+/// import std/database (Database, DatabaseError, FromRow, sql)
 ///
 /// type Shop = { id: i64, name: String, city: Option[String] } deriving (FromRow)
 ///

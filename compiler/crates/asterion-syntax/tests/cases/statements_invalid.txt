@@ -133,3 +133,6 @@ f(.a.)
 f(..title)
 ----
 .a b
+----
+let price = ?price
+let other = f(?)

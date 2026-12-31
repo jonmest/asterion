@@ -1,6 +1,7 @@
 //! A server that sends the files of a folder whose name is empty, as from a variable that is not set, does not send those
 //! of the whole machine.
 
+import std/encoding (Decode)
 import std/net/http (HttpStream, Refusal, Request, Route)
 import std/net/http/static
 import std/net/http/upload (SavedForm)

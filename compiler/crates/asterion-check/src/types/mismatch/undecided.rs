@@ -36,7 +36,7 @@ impl Unifier {
         }
     }
 
-    /// Gives numbers their usual types (LEX-13), holes the type `Never`, because code never gets
+    /// Gives numbers their usual types (LEX-13), what only code that never ends gives the type `Never`, because code never gets
     /// past them, and functions no more effects than they were found to have. A type that only an
     /// effect that is not there names is `Never` too, because no value of it is made (EFF-09, TYP-41).
     pub(crate) fn use_defaults(&mut self) {

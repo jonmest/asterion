@@ -197,7 +197,6 @@ impl<'code, 'program> Walk<'code, 'program> {
             | Expr::Operation { .. }
             | Expr::FunctionOf { .. }
             | Expr::Resume
-            | Expr::Hole(_)
             // It has no value of the program in it.
             | Expr::NamedField(_) => Taint::default(),
             Expr::Literal(_) | Expr::Const(_) | Expr::Constructor(_) => self.written(id),

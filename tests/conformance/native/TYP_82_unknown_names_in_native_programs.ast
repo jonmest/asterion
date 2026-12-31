@@ -1,8 +1,9 @@
 // A variant for all other names in what only a native program has: settings, and columns of a
 // database.
 
-import std/database (DatabaseError, sql)
+import std/database (DatabaseError, FromColumn, FromRow, ToSql, sql)
 import std/database/driver (ColumnValue, rows)
+import std/encoding (Codec, Decode)
 import std/system/env
 import std/system/settings (Settings, SettingsError)
 

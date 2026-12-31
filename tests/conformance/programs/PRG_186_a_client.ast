@@ -1,5 +1,6 @@
 //! A client for one service: its address, its headers, and its limits, against a service that a function plays.
 
+import std/encoding (Codec)
 import std/net/http (Client, Header, Http, HttpError, HttpProblem, Request, Response, Route)
 import std/testing (assert_panics)
 

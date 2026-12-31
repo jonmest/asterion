@@ -1,6 +1,6 @@
 //! No row and no field of CSV is lost without a word.
 
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/csv
 import std/testing (every_case, one_of)
 

@@ -1,6 +1,7 @@
 /// What a page remembers: whose state is whose, what happens to a state that goes and comes back, and
 /// what is kept in the address and in the browser.
 
+import std/encoding (Codec)
 import std/testing
 import std/web/page (
   PageRoute,

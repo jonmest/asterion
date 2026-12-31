@@ -219,6 +219,7 @@ fn programs_about_order_use_every_way_to_leave_code() {
         "[T: Weigh",
         "rounds - 1",
         "by_names(",
+        "reports(",
     ];
     for part in parts {
         let library = include_str!("flows/library.txt");

@@ -1,5 +1,6 @@
 // Does what a list of steps by chance says, on the disk and in memory, and writes what each step gave.
 
+import std/encoding (Codec)
 import std/encoding/json
 import std/system/env (Env)
 import std/system/files (File, FileError, FileMode, Files, LinkRule)

@@ -87,9 +87,16 @@ fn misplaced_declaration(p: &mut Parser<'_>) {
     let word = p.current_text();
     let message = if p.at(SyntaxKind::FnKw) {
         let name = p.text_after();
-        format!(
-            "a function inside of another one is a closure: write `let {name} = fn(...) {{ ... }}`"
-        )
+        if p.calls_itself() {
+            format!(
+                "a function inside of another one cannot call itself: move `fn {name}(...)` out of this \
+                 function, with a parameter for each variable that it uses"
+            )
+        } else {
+            format!(
+                "a function inside of another one is a closure: write `let {name} = fn(...) {{ ... }}`"
+            )
+        }
     } else {
         format!("a declaration with `{word}` goes outside of functions")
     };

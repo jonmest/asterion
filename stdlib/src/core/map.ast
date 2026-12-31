@@ -295,6 +295,12 @@ pub fn values[K, V](map: local Map[K, V]) -> Array[V] {
   map_entries(map).values
 }
 
+/// The entry with the smallest key. `Ord.min(one, other)` is the smaller one of two maps.
+pub fn min[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)] = Iter.min(map)
+
+/// The entry with the largest key. `Ord.max(one, other)` is the larger one of two maps.
+pub fn max[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)] = Iter.max(map)
+
 /// All entries in an order that means nothing, for functions whose result does not show it.
 pub(pkg) fn unsorted[K, V](map: local Map[K, V]) -> Entries[K, V] {
   map_unsorted(map)

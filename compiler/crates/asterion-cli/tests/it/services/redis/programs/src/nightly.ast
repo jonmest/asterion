@@ -5,6 +5,7 @@ import std/async (Async)
 import std/database/redis (Redis, RedisError)
 import std/database/redis/hashes
 import std/database/redis/locks (LockError)
+import std/encoding (Codec)
 import std/time (Clock, Duration)
 
 type Report = { text: String, number: i64 } deriving (Codec)

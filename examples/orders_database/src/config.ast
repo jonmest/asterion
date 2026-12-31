@@ -2,6 +2,7 @@
 
 import std/core/secret (Secret)
 import std/crypto (Key)
+import std/encoding (Decode)
 import std/system/env (Env)
 import std/system/files (Files)
 import std/system/settings (Settings, SettingsError)

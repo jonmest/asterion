@@ -1,6 +1,6 @@
 //! Tests that try all combinations of some values: `[MOD-43]`.
 
-import std/testing (any, array_of, assert_panics, assume, every_case, one_of)
+import std/testing (Arbitrary, any, array_of, assert_panics, assume, every_case, one_of)
 import std/time (date)
 
 type Role = Owner | Editor | Guest deriving (Eq, Ord, Debug, Arbitrary)

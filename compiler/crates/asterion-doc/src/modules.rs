@@ -64,6 +64,9 @@ pub struct Item {
     pub comment: String,
     /// What people may call it instead (MOD-32).
     pub other_names: Vec<String>,
+    /// The effects whose handler needs it, and nobody else (CMD-06). An effect with its own name has operations
+    /// that only its handler needs.
+    pub handlers: Vec<String>,
     /// The declaration without what only its module has to know: the body of a function, and the
     /// content of an opaque type.
     pub code: String,
@@ -165,12 +168,6 @@ const KINDS: [(&str, &[Kind]); 4] = [
     ("Traits", &[Kind::Trait]),
     ("Values", &[Kind::Value]),
 ];
-
-/// How the comment of something begins that only a handler of an effect needs.
-const FOR_HANDLERS: &str = "For a handler of ";
-
-/// What the comment of an effect says if programs do not call its operations.
-const OPERATIONS_FOR_HANDLERS: &str = "Its operations are for a handler";
 
 impl Module {
     /// The groups that an index makes (CMD-06), without what is in none of them.
@@ -291,17 +288,15 @@ impl Item {
         Some(&*passed_on.heading).filter(|heading| !heading.is_empty())
     }
 
-    /// Whether only a handler of an effect needs it, as its comment says at the start.
+    /// Whether only a handler of an effect needs it, as the line `/// handlers: View` says.
     pub(crate) fn is_for_handlers(&self) -> bool {
-        self.comment.starts_with(FOR_HANDLERS)
+        self.handlers.iter().any(|effect| *effect != self.name)
     }
 
-    /// Notes which operations of an effect are only for its handler: all if its comment says so, and otherwise
-    /// those that take or give one of the types `inner`, which only a handler needs.
+    /// Notes which operations of an effect are only for its handler: all if that line has its own name, and
+    /// otherwise those that take or give one of the types `inner`, which only a handler needs.
     pub(crate) fn note_operations(&mut self, inner: &[String]) {
-        // The comment can go on in the next line there.
-        let words: Vec<_> = self.comment.split_whitespace().collect();
-        let all = words.join(" ").contains(OPERATIONS_FOR_HANDLERS);
+        let all = self.handlers.contains(&self.name);
         if self.kind != Kind::Effect {
             return;
         }
@@ -355,6 +350,7 @@ pub(crate) fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option
         name: name(node)?,
         comment: comment(node),
         other_names: asterion_syntax::other_names(node),
+        handlers: asterion_syntax::handlers(node),
         code: match kind {
             Kind::Function | Kind::Value => without_pub.to_owned(),
             Kind::Type | Kind::Opaque | Kind::Effect => format!("pub {without_pub}"),

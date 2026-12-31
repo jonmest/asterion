@@ -134,7 +134,7 @@ impl Checker<'_, '_> {
         allowed
     }
 
-    /// A sentence for the message of a hole (TYP-18). `None` if the effects are not known.
+    /// A sentence for the message of `todo()` (PRG-77). `None` if the effects are not known.
     pub(crate) fn allowed_text(&self, allowed: &Allowed) -> Option<String> {
         let writer = self.writer();
         let mut names = Vec::new();

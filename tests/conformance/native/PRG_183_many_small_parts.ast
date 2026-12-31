@@ -2,6 +2,7 @@
 //! test in this file would take minutes.
 
 import std/async
+import std/encoding (Decode)
 import std/net/http (Refusal, Request)
 import std/net/http/socket (SocketMessage)
 import std/net/urls (Url)

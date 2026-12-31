@@ -24,6 +24,7 @@ pub(pkg) type Run = kept fn() -> Unit does Action
 pub(pkg) type Handler[T] = kept fn(T) -> Unit does Action
 
 /// For a handler of `View`: what only a draw can do. The functions of `std/web/page` perform it.
+/// handlers: View
 pub(pkg) effect Drawing {
   /// Starts an element. What comes until the next `close` is inside of it.
   fn open(name: String, class: String, id: String) -> Unit
@@ -91,6 +92,7 @@ pub(pkg) effect Reading {
 }
 
 /// For a handler of `Action`: what only the code of an event can do.
+/// handlers: Action
 pub(pkg) effect Acting {
   /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
   fn change(place: String, next: kept fn(Option[Remembered]) -> Option[Value]) -> Unit
@@ -130,6 +132,7 @@ pub(pkg) effect Acting {
 }
 
 /// For a handler of `View`: what the page has for a state.
+/// handlers: View
 pub(pkg) opaque type Remembered = Stamped
 
 /// The value of a state as JSON, and a number that no other value of a state has, so that whoever
@@ -147,12 +150,15 @@ pub(pkg) type LinkTarget =
   deriving (Eq, Debug)
 
 /// For a handler of `View`: something of an element besides its name and what is in it.
+/// handlers: View
 pub(pkg) opaque type Detail = Attribute
 
 /// For a handler of `View`: something of a page that is no element.
+/// handlers: View
 pub(pkg) opaque type Wish = Wanted
 
 /// For a handler of `View`: what the page knows of a load.
+/// handlers: View
 pub(pkg) opaque type Slot = LoadState
 
 pub(pkg) fn detail(attribute: Attribute) -> Detail {

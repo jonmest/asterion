@@ -37,10 +37,12 @@ pub(pkg) type Login =
   deriving (Debug)
 
 /// For a handler of `KafkaClient`: connections that are open.
+/// handlers: KafkaClient
 pub(pkg) opaque type KafkaConnection = { number: i64 }
 
 /// The client of Kafka, which only native programs have. `client` performs its operations, which
 /// are those of `Kafka` but for the connections themselves. Its operations are for a handler, and can change.
+/// handlers: KafkaClient
 pub(pkg) effect KafkaClient {
   fn open(
     servers: String,

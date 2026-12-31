@@ -1,5 +1,5 @@
 import std/core/secret (Secret)
-import std/encoding (DecodeError)
+import std/encoding (Decode, DecodeError)
 import std/encoding/json
 
 type Reader = {

@@ -137,7 +137,6 @@ StringLit = { interpolations = "Interpolation*" }
 Interpolation = { value = "Expr" }
 TemplateExpr = { tag = "LowerIdent", text = "StringLit" }
 NameExpr = {}
-HoleExpr = { name = "LowerIdent" }
 ParenExpr = { inner = "Expr" }
 TupleExpr = { elements = "Expr*" }
 ArrayExpr = { elements = "Expr*", rest = "RestExpr" }
@@ -194,7 +193,7 @@ Item = ["Fn", "TypeDecl", "Trait", "Impl", "Effect", "Extern", "BuiltInType", "C
 Type = ["ModeType", "PathType", "TupleType", "FnType"]
 Statement = ["LetStmt", "DeferStmt", "WithStmt", "Assignment", "ExprStmt"]
 Expr = [
-  "Literal", "StringLit", "TemplateExpr", "NameExpr", "HoleExpr", "ParenExpr", "TupleExpr",
+  "Literal", "StringLit", "TemplateExpr", "NameExpr", "ParenExpr", "TupleExpr",
   "ArrayExpr", "RecordExpr", "UpdateExpr", "Block", "IfExpr", "MatchExpr", "HandleExpr", "ForExpr",
   "WhileExpr", "ClosureExpr", "ReturnExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
   "UnaryExpr", "FieldExpr", "NamedFieldExpr", "CallExpr", "IndexExpr", "QuestionExpr",

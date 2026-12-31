@@ -1,24 +1,10 @@
 //! What the code that `deriving` writes names in the standard library.
 
-use crate::library::{Known, names, paths};
+use crate::library::{Known, paths};
 
-/// What a name after `deriving` needs from the library, also without an import.
-pub const DERIVED: &[Known] = &[
-    names::ARBITRARY,
-    names::ARGUMENTS,
-    names::DECODE,
-    names::ENCODE,
-    names::FROM_COLUMN,
-    names::FROM_ROW,
-    names::TO_ROW,
-    names::TO_SQL,
-    // What the written code needs besides the trait.
-    derived("Decode", paths::ENCODING_DERIVED),
-    derived("Encode", paths::ENCODING_DERIVED),
-    derived("Remote", paths::ASYNC),
-    derived("Remote", paths::HTTP),
-    derived("Remote", paths::REMOTE),
-];
+/// The modules that the code of `deriving (Remote)` needs, also if the module of the effect does not import
+/// them. Every other name after `deriving` is imported, which brings what its code needs.
+pub const FOR_REMOTE: &[&str] = &[paths::ASYNC, paths::HTTP, paths::REMOTE];
 
 const fn derived(name: &'static str, module: &'static str) -> Known {
     Known { module, name }

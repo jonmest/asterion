@@ -106,11 +106,13 @@ fn report_dependency(program_text: &str, dependency_text: &str) -> String {
 }
 
 const PROBLEMS: &str = r"
+import std/encoding (Codec)
 type Note = { title: String } deriving (Codec)
 effect Notes { fn list() -> Array[Note] } deriving (Codex)
 ----
 effect Notes { fn list() -> i32 } deriving (Eq, Remote)
 ----
+import std/encoding (Codec)
 type Note = { title: String } deriving (Codec, Remote)
 ----
 effect Notes[T] { fn list() -> Array[T] } deriving (Remote)
@@ -153,6 +155,7 @@ effect Notes {
 type Note = { title: String }
 effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
 ----
+import std/encoding (Encode)
 type Note = { title: String } deriving (Encode)
 effect Notes { fn latest() -> Note } deriving (Remote)
 ----
@@ -201,7 +204,8 @@ fn the_short_forms_need_their_names_and_a_function_api() {
     assert_snapshot!(report(SHORT_FORMS));
 }
 
-const VALID: &str = r#"
+const VALID: &str = r#"import std/encoding (Codec)
+
 /// `remote` is a function here. The code that `deriving (Remote)` writes uses `std/net/remote` all the
 /// same, and the module does not import it.
 fn remote() -> i32 { 1 }
@@ -262,6 +266,7 @@ type Note = { id: i32, title: String }
 type Problem = | Missing
 effect Notes { fn get(id: i32) -> Note does Fail[Problem] } deriving (Remote)
 ----
+import std/encoding (Encode)
 type Note = { id: i32, title: String } deriving (Encode)
 effect Notes { fn latest() -> Note } deriving (Remote)
 ";

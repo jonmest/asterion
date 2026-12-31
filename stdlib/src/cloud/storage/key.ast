@@ -1,6 +1,7 @@
 /// Keys that mean the same in every storage.
 
 import std/cloud/storage/error (StorageError)
+import std/encoding (Decode, Encode)
 
 /// The key of an object, which was checked. The operations of `Storage` take only this, so nothing can ask a
 /// server for the key without a text, whose address is that of the whole bucket.

@@ -70,8 +70,18 @@ fn board[T, E](
   handle body() {
     Board.me() => resume(Session.current().map(fn(found) found.person))
     Board.provider() => resume(Elsewhere.name())
-    Board.sign_up(name, password) => resume(sign_up("${name}", board_api.secret(password))?)
-    Board.sign_in(name, password) => resume(sign_in("${name}", board_api.secret(password))?)
+
+    // The page hears an `AccountProblem`. What goes wrong in the store ends the call.
+    Board.sign_up(name, password) => {
+      let made: Result[Unit, AccountProblem] = sign_up("${name}", board_api.secret(password))?
+      resume(made)
+    }
+
+    Board.sign_in(name, password) => {
+      let found: Result[Unit, AccountProblem] = sign_in("${name}", board_api.secret(password))?
+      resume(found)
+    }
+
     Board.sign_out() => resume(Session.stop())
 
     Board.projects() => {

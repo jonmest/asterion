@@ -7,7 +7,7 @@ use crate::program;
 
 /// The APIs of a package with the module `lib`.
 fn apis(text: &str) -> Apis {
-    let compilation = program::compile(&format!("//! file: lib\n{text}"));
+    let compilation = program::compile(&format!("//! file: lib\n{}", program::with_derived(text)));
     let problems = program::problems(&compilation);
     assert!(problems.is_empty(), "{problems:?}");
     compilation.apis

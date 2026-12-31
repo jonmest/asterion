@@ -1,6 +1,7 @@
 /// JSON (RFC 8259): the format of most services.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/encoding/json
 ///
 /// type Item = { name: String, price: f64 } deriving (Eq, Debug, Codec)

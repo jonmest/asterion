@@ -11,7 +11,7 @@ use crate::program;
 /// The number that the change from `old` to `new` needs, and the reasons.
 fn changes(old: &str, new: &str) -> (Number, Vec<String>) {
     let surface = |text| {
-        let compilation = program::compile(text);
+        let compilation = program::compile(&program::with_derived(text));
         let problems = program::problems(&compilation);
         compilation
             .surface

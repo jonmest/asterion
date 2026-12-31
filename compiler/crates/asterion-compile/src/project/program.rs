@@ -3,7 +3,6 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use asterion_check::UnfinishedKind;
 use asterion_core::Program;
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
@@ -190,7 +189,7 @@ impl Project<'_> {
         copies::warnings(self, &changed, &lowered.places, whole.modules)
     }
 
-    /// Where the program uses `echo` and `todo` or has a hole, without its tests (PRG-77).
+    /// Where the program uses `echo` and `todo`, without its tests (PRG-77).
     fn unfinished(&self, whole: &Whole<'_>) -> Vec<Unfinished> {
         let modules = whole.known.program.modules;
         let is_test = |declaration: &&Resolved<'_>| {
@@ -206,13 +205,7 @@ impl Project<'_> {
                 let node = used.node;
                 let place = self.file(item.file).line(Anchor { item: *item, node });
                 found.push(Unfinished {
-                    name: match used.kind {
-                        UnfinishedKind::Function(name) => self.text(name),
-                        UnfinishedKind::Hole(name) => {
-                            let name = name.map(|name| self.text(name));
-                            format!("?{}", name.unwrap_or_default())
-                        }
-                    },
+                    name: self.text(used.name),
                     place: place.unwrap_or_default(),
                 });
             }

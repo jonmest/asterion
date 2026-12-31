@@ -1,8 +1,8 @@
-//! `?` after a call that can fail in several ways, where the `Result` with one of the failures is
-//! needed: `let placed: Result[i64, OrderError] = place(order)?` passes all others on (EFF-50).
+//! `?` after a call that can fail in several ways, where a `let` asks for the `Result` with one of the
+//! failures: `let placed: Result[i64, OrderError] = place(order)?` passes all others on (EFF-50).
 
 use asterion_diag::Report;
-use asterion_resolve::{Expr, ExprId, Primitive};
+use asterion_resolve::{Expr, ExprId, Primitive, Statement};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
@@ -50,6 +50,31 @@ impl Checker<'_, '_> {
             matches!(content, Expr::Closure(closure) if self.ends_in_result(closure.value))
         });
         Some(want).filter(|_| !is_open || gives_result)
+    }
+
+    /// Whether this call, with its `?` or without, is the value of a `let` with a written type: only there, the
+    /// line says which failure stays.
+    // [EFF-50]
+    pub(crate) fn has_written_type(&self, call: ExprId) -> bool {
+        let is_it = |statement: &Statement| {
+            let Statement::Let {
+                annotation: Some(_),
+                value,
+                ..
+            } = *statement
+            else {
+                return false;
+            };
+            value == call || self.body.expressions[value].content == Expr::Question(call)
+        };
+        let mut expressions = self.body.expressions.iter();
+        expressions.any(|(_, expression)| {
+            if let Expr::Block { statements, .. } = &expression.content {
+                statements.iter().any(is_it)
+            } else {
+                false
+            }
+        })
     }
 
     /// Whether a function gives the `Result` itself that is needed.
@@ -138,7 +163,10 @@ impl Checker<'_, '_> {
         }
         let is_several = failures.len() > 1;
         if let Some(effect) = self.one_with(error, failures).filter(|_| is_several) {
-            return Ok(Some(Kept { effect, ok: given }));
+            if self.has_written_type(call.id) {
+                return Ok(Some(Kept { effect, ok: given }));
+            }
+            return Err(self.report_kept_without_name(call.id, given, effect));
         }
         match failures {
             _ if self.is_result(given) => Ok(None),
@@ -147,6 +175,24 @@ impl Checker<'_, '_> {
             }
             _ => Err(self.report_question_too_much(call.id)),
         }
+    }
+
+    /// Reports `resume(sign_up(name)?)`, where the `Result` with one of the failures is needed, and the line
+    /// does not say so.
+    // [EFF-50]
+    fn report_kept_without_name(&mut self, id: ExprId, given: TyId, effect: TyId) -> TyId {
+        let called = self.called_text(id);
+        let error = self.error_of(effect).unwrap_or(effect);
+        let one = self.writer().text(error);
+        let message = format!(
+            "`?` passes all failures of `{called}` on, and a `Result` with the error `{one}` is needed here"
+        );
+        let report = Report::new(SpecRule::EFF_50, self.place(self.node(id)), message);
+        let kept = self.kept_text(id, given, &one);
+        let error = self.report(report.note(format!(
+            "to keep this one, give it a name in a line before: `{kept}`"
+        )));
+        self.poison(error)
     }
 
     /// Reports that no failure of a call has the error of the `Result` that is needed.

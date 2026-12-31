@@ -3,7 +3,7 @@
 
 import std/async (Async, Channel, Publisher)
 import std/core/stream (Stream)
-import std/encoding (Encode)
+import std/encoding (Codec, Encode)
 import std/net/http (Http, HttpError)
 import std/net/remote (Api, CallProblem, Feed)
 import std/net/remote/calling (Answer)

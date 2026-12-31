@@ -149,8 +149,7 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Template { .. }
         | Expr::Binary { .. }
         | Expr::Const(_)
-        | Expr::Unary { .. }
-        | Expr::Hole(_) => None,
+        | Expr::Unary { .. } => None,
         Expr::Error(_) => Some(OTHERS),
     }
 }

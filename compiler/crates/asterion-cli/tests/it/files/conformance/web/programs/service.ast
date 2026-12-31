@@ -2,6 +2,7 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
+import std/encoding (Decode)
 import std/net/http (Client, Http, HttpError, HttpStream, Request, Route)
 import std/net/http/around
 import std/net/http/events (Event)

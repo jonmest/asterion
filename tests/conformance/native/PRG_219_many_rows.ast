@@ -1,4 +1,4 @@
-import std/database (Database, DatabaseError, Query, SqlPart, ToRow, ToSql, sql)
+import std/database (Database, DatabaseError, FromRow, Query, SqlPart, ToRow, ToSql, sql)
 import std/database/driver
 import std/database/sqlite
 

@@ -14,6 +14,9 @@ macro_rules! result {
     (Word) => {
         u64
     };
+    (Lent) => {
+        u64
+    };
     (Pair) => {
         Pair
     };

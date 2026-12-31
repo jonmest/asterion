@@ -1,3 +1,4 @@
+import std/encoding (Codec, Decode, Encode)
 import domain/order (Order, confirm)
 import util/json as j
 pub(pkg) opaque type Email = String deriving (Eq, Debug)
@@ -89,6 +90,9 @@ pub import std/encoding/yaml/writer (to_text)
 
 let pub_import: i32 = 1
 ----
+import std/database (FromRow)
+import std/encoding (Codec, Decode, Encode)
+
 type User[T] = { user_id as "id": u32, as: T, as_of as "as": T }
   deriving (FromRow, Codec(names: "camelCase"))
 type Status = Open as "open" | Paid as "paid"(i32) | Sent as "sent" { at: i32 }

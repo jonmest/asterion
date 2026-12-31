@@ -18,8 +18,9 @@ pub use asterion_abi::PlaceStep;
 pub use homes::{Homes, Stay, Stays};
 pub use shared::Shared;
 pub use tree::{
-    Block, Class, Convention, Function, FunctionId, GlobalId, Holds, LabelId, Local, LocalId,
-    Program, Site, SiteId, Statement, Static, StaticField, StaticId, Test,
+    Block, Class, Convention, Effect, EffectId, Function, FunctionId, GlobalId, Holds, LabelId,
+    Local, LocalId, Member, MemberId, Program, Site, SiteId, Statement, Static, StaticField,
+    StaticId, Test,
 };
 pub use values::{
     BitOperator, Compared, Comparison, FloatOperator, Operator, Taken, TypeBit, Value,

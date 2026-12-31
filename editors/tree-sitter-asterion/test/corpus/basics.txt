@@ -93,8 +93,8 @@ fn greet(name: String) -> String does Log {
   let query = sql"""
     SELECT * FROM users WHERE name = ${name}
   """
-  handle log.info(msg) {
-    log.info(m) => resume(())
+  handle Log.info(msg) {
+    Log.info(m) => resume(())
     return x => x
   }
   msg

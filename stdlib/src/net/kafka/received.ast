@@ -53,7 +53,7 @@ pub fn content(received: local Received) -> Array[u8] does Fail[DecodeError] {
 /// in: all in the value, or with its attributes in headers.
 ///
 /// ```ml
-/// import std/encoding (DecodeError)
+/// import std/encoding (Decode, DecodeError)
 /// import std/encoding/json
 /// import std/net/kafka (Received)
 ///

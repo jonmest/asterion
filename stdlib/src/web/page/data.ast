@@ -127,6 +127,7 @@ fn wanted[T](
 /// loaded value has already is not applied twice, and one that comes before the value waits for it.
 ///
 /// ```ml
+/// import std/encoding (Codec)
 /// import std/net/remote (Api, Feed, Versioned)
 /// import std/web/page (View, changes, li, live, show, text, ul)
 ///

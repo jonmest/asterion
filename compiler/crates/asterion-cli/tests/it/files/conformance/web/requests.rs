@@ -6,13 +6,14 @@ use std::fs;
 use crate::files::conformance::same;
 
 /// A server, and a client in the same program that prints what it gets.
-const PROGRAM: &str = r#"import std/async (Async)
-import std/observe/log
-import std/system/files (Files)
+const PROGRAM: &str = r#"import std/encoding (Codec)
+import std/async (Async)
 import std/net/http (Client, Cookie, Http, HttpStream, Refusal, Request, Response, Route)
 import std/net/http/around
 import std/net/http/static
 import std/net/http/upload
+import std/observe/log
+import std/system/files (Files)
 
 type Entry = { name: String, tags: Array[String] } deriving (Codec)
 
@@ -131,13 +132,13 @@ fn routes_answer_requests_over_a_network() {
 /// the library leaves out the headers about a packed body that it unpacked, so they come from the connection.
 const PACKED: &str = r#"import std/async (Async)
 import std/core/stream (Stream)
-import std/net/tcp
-import std/observe/log
-import std/system/files (Files)
 import std/net/http (Header, HttpStream, Method, Request, Route)
 import std/net/http/around
 import std/net/http/events
 import std/net/http/static
+import std/net/tcp
+import std/observe/log
+import std/system/files (Files)
 import std/time (Duration)
 
 fn routes() -> Array[Route[(Async, Files, HttpStream)]] {

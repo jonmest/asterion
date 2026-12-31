@@ -1,6 +1,6 @@
 //! A name that the type does not have is a mistake in every format, unless the type takes no notice of it.
 
-import std/encoding (Decode, DecodeError, Value)
+import std/encoding (Codec, Decode, DecodeError, Value)
 import std/encoding/csv
 import std/encoding/json
 import std/encoding/toml

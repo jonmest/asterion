@@ -1,22 +1,22 @@
 //! What the lowering of one function keeps track of.
 
-use std::mem;
 use std::rc::Rc;
 
 use asterion_core::{Body, ExprId, LoopId, Place, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::names::Bound;
+use crate::code::prologue::{FoundHandlers, FoundMember};
 use crate::code::rounds::Rounds;
 use crate::context::Context;
-use crate::effects::{self, Exit, Left, Resumed};
+use crate::effects::{self, Exit, Left, OwnHandlers, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::TypeScope;
 use asterion_mir::Value;
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, Holds, LabelId, Local, LocalId,
 };
-use asterion_mir::{SiteId, Statement, StaticId, Taken};
+use asterion_mir::{SiteId, Statement, Taken};
 
 /// Whether a chain of handlers has a mark of the function's own row variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +52,7 @@ pub(crate) struct Lowering<'context, 'core> {
     /// The locals so far.
     pub(crate) locals: Vec<Local>,
     /// The blocks that are not finished, the innermost last.
-    blocks: Vec<Vec<Statement>>,
+    pub(super) blocks: Vec<Vec<Statement>>,
     /// The local of each Core variable.
     variables: UnorderedMap<VariableId, LocalId>,
     /// The place that a variable stands for, which has no local (`places.rs`).
@@ -71,6 +71,8 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) needs: Vec<ItemId>,
     /// The handlers of its effects, if it has any.
     pub(crate) handlers: Option<LocalId>,
+    /// The handlers that it has in locals of their own.
+    pub(crate) own: OwnHandlers,
     /// What the ways out of the current code pass, the innermost last (ARC-26).
     pub(crate) exits: Vec<Exit>,
     /// In a request: what the ways out pass at a value whose panic nothing checks yet.
@@ -87,17 +89,17 @@ pub(crate) struct Lowering<'context, 'core> {
     /// In a clause of a `handle` that tasks may share: its turn (EFF-33).
     pub(crate) turn: Option<LocalId>,
     /// The statements that look up the handlers of row variables, placed once before the body.
-    prologue: Vec<Statement>,
+    pub(super) prologue: Vec<Statement>,
     /// How many statements of the outer block come before the prologue.
-    prologue_at: usize,
+    pub(super) prologue_at: usize,
     /// The handlers looked up for each row variable, once for each object of handlers.
-    row_handlers: Vec<FoundHandlers>,
+    pub(super) row_handlers: Vec<FoundHandlers>,
     /// The empty object of handlers, once it is in the prologue.
-    empty_handlers: Option<LocalId>,
+    pub(super) empty_handlers: Option<LocalId>,
     /// How many locals exist before the prologue, so their values are known there.
-    ready: usize,
+    pub(super) ready: usize,
     /// The closure of each function of a trait, looked up once in each object of evidence.
-    members: Vec<FoundMember>,
+    pub(super) members: Vec<FoundMember>,
     /// For a function whose effects are only one row variable: that variable and the local with
     /// its handlers, which is the handlers parameter itself.
     pub(crate) direct_row: Option<DirectRow>,
@@ -115,26 +117,6 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) gives: Option<Ty>,
     /// The variables that a debugger shows.
     pub(crate) bound: Vec<Bound>,
-}
-
-/// The closure of a function of a trait in an object of evidence.
-struct FoundMember {
-    /// The object of evidence.
-    evidence: LocalId,
-    /// The position of the closure in it.
-    position: u32,
-    /// The local that holds the closure.
-    local: LocalId,
-}
-
-/// The handlers of a row variable that were looked up already.
-struct FoundHandlers {
-    /// The object of handlers that the lookup reads.
-    handlers: LocalId,
-    /// The name of the row variable.
-    parameter: String,
-    /// The local that holds the handlers.
-    local: LocalId,
 }
 
 impl<'context, 'core> Lowering<'context, 'core> {
@@ -164,6 +146,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             evidence: Vec::new(),
             needs: Vec::new(),
             handlers: None,
+            own: OwnHandlers::default(),
             exits: Vec::new(),
             unchecked: None,
             problem: None,
@@ -261,7 +244,9 @@ impl<'context, 'core> Lowering<'context, 'core> {
     ) -> Lowered<(Block, T)> {
         self.check_panic();
         self.blocks.push(Vec::new());
+        let known = self.own.known_so_far();
         let result = lower(self);
+        self.own.forget_from(known);
         self.check_panic();
         let statements = self.blocks.pop().unwrap_or_default();
         Ok((Block(statements), result?))
@@ -311,7 +296,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
     /// Remembers the local of a Core variable, which holds its cell if it is in one.
     pub(crate) fn bind(&mut self, variable: VariableId, local: LocalId) {
         if self.is_cell(variable) {
-            self.mark_cell(local);
+            self.note(local, Holds::Cell);
         }
         self.variables.insert(variable, local);
         self.note_variable(variable, local);
@@ -381,92 +366,6 @@ impl<'context, 'core> Lowering<'context, 'core> {
     /// Whether a Core variable has a local already.
     pub(crate) fn has_variable(&self, variable: VariableId) -> bool {
         self.variables.get(&variable).is_some()
-    }
-
-    /// Says that the statements so far set up the handlers, so that the statements of the prologue
-    /// come after them.
-    pub(crate) fn setup_handlers_done(&mut self) {
-        if let Some(block) = self.blocks.last() {
-            self.prologue_at = block.len();
-        }
-        self.ready = self.locals.len();
-    }
-
-    /// Adds a statement to the prologue, which runs once at the start of the function.
-    pub(crate) fn prologue(&mut self, statement: Statement) {
-        self.prologue.push(statement);
-    }
-
-    /// The local that holds the handlers of a row variable, which is looked up once for each object
-    /// of handlers and used again each time a closure with that effect row is called.
-    pub(crate) fn cached_row_handlers(&mut self, parameter: &str) -> Option<LocalId> {
-        let handlers = self.handlers?;
-        let found = self
-            .row_handlers
-            .iter()
-            .find(|found| found.handlers == handlers && found.parameter == parameter);
-        found.map(|found| found.local)
-    }
-
-    /// Remembers where the handlers of a row variable are kept.
-    pub(crate) fn remember_row_handlers(&mut self, parameter: &str, local: LocalId) {
-        if let Some(handlers) = self.handlers {
-            self.row_handlers.push(FoundHandlers {
-                handlers,
-                parameter: parameter.to_owned(),
-                local,
-            });
-        }
-    }
-
-    /// The local that holds the empty object of handlers, created once in the prologue.
-    pub(crate) fn empty_handlers(&mut self, object: StaticId) -> Lowered<LocalId> {
-        if let Some(local) = self.empty_handlers {
-            return Ok(local);
-        }
-        let local = self.local("handlers", Class::Object)?;
-        self.prologue(Statement::Let(local, Value::Static(object)));
-        self.empty_handlers = Some(local);
-        Ok(local)
-    }
-
-    /// The closure at `position` of an evidence object that is known before the body runs, looked
-    /// up once; otherwise a new local with the field, which is loaded where the call is.
-    pub(crate) fn member_closure(
-        &mut self,
-        evidence: LocalId,
-        position: u32,
-    ) -> Lowered<Option<LocalId>> {
-        let ready = usize::try_from(evidence.0).is_ok_and(|index| index < self.ready);
-        if !ready {
-            return Ok(None);
-        }
-        let found = self
-            .members
-            .iter()
-            .find(|found| found.evidence == evidence && found.position == position);
-        if let Some(found) = found {
-            return Ok(Some(found.local));
-        }
-        let local = self.local("member", Class::Object)?;
-        let value = Value::Field(evidence, position);
-        self.prologue(Statement::Let(local, value));
-        self.members.push(FoundMember {
-            evidence,
-            position,
-            local,
-        });
-        Ok(Some(local))
-    }
-
-    /// Puts the prologue in its place in the innermost block, once the code after it is lowered.
-    pub(crate) fn place_prologue(&mut self) {
-        let prologue = mem::take(&mut self.prologue);
-        self.forget_places(&prologue);
-        if let Some(block) = self.blocks.last_mut() {
-            let at = self.prologue_at.min(block.len());
-            block.splice(at..at, prologue);
-        }
     }
 
     /// Adds the function to the program, once its code is lowered.

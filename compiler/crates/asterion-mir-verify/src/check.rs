@@ -2,6 +2,7 @@
 //! the mistakes of the compiler that would make a native program crash or leave objects alive.
 
 use crate::mistake::{Mistake, Named, Place, What};
+use crate::rules::handlers::{self, Kept};
 use crate::rules::marks::{self, Captured};
 use crate::rules::{emptied, stops, structure};
 use crate::walk;
@@ -28,6 +29,7 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
     let ends = Ends::of(program);
     let panics = ends::panics(program);
     let captured = Captured::of(program);
+    let kept = Kept::of(program);
     let unchecked = match (stage, panics) {
         (Stage::Counted, Panics::EndCatch | Panics::EndRequest) => Unchecked::Mistake,
         (Stage::Lowered, _) | (Stage::Counted, Panics::EndProgram) => Unchecked::Allowed,
@@ -51,6 +53,7 @@ pub fn verify(program: &Program, stage: Stage, cores: Cores) -> Vec<Mistake> {
                 emptied::check(&mut reporter);
                 stops::check(&mut reporter);
             }
+            handlers::check(&mut reporter, &kept);
             walk::check(&mut reporter, stage);
             mistakes.append(&mut reporter.mistakes);
         }

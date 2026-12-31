@@ -34,6 +34,7 @@ pub opaque type Listener = { number: i32, address: String, held: Held }
 pub opaque type Connection = { open: TcpOpen, unread: Cell[Unread] }
 
 /// For a handler of `Tcp`: what the system knows of a connection.
+/// handlers: Tcp
 pub opaque type TcpOpen = { number: i32, peer: String, held: Held }
 
 /// What keeps a listener or a connection in use. The runtime library puts a value of its own here, and
@@ -44,6 +45,7 @@ type Held = { number: i32 }
 type Unread = { part: Array[u8], at: usize }
 
 /// Connections: call `tcp.connect` and the others. Its operations are for a handler, and can change.
+/// handlers: Tcp
 /// also: Net, Socket
 pub effect Tcp {
   /// Starts to take connections at `address`. Port 0 lets the system choose. `notices` is where it says that the

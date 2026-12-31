@@ -6,7 +6,7 @@ use crate::program;
 /// Compares all problems of each program, each with its rule.
 fn compare(cases: &[(&str, &[&str])]) {
     for (code, wanted) in cases {
-        let found = program::problems(&program::compile(code));
+        let found = program::problems(&program::compile(&program::with_derived(code)));
         let found = found.iter().map(|problem| {
             let said = problem.split_once(" error[");
             said.map_or(problem.as_str(), |(_, said)| said)
