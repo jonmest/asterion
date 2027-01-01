@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 use std::mem;
 
 use asterion_mir::{
-    Block, Class, Function, FunctionId, GlobalId, LocalId, Statement, Static, Taken, Value, blocks,
-    change,
+    Block, Class, Function, FunctionId, GlobalId, LocalId, Statement, Static, StaticId, Taken,
+    Value, blocks, change,
 };
 
 use crate::loops::held::sources::Sources;
@@ -28,10 +28,11 @@ pub(crate) struct Assumed {
 pub(crate) fn next(
     function: &Function,
     statics: &[Static],
+    blank: StaticId,
     given_up: &BTreeSet<LocalId>,
     can_come: impl Fn(FunctionId) -> bool,
 ) -> Option<Assumed> {
-    let sources = Sources::of(function, statics);
+    let sources = Sources::of(function, statics, blank);
     let uses = Uses::of(function);
     let called = blocks::values_given(&function.body);
     called.into_iter().find_map(|(_, value)| {
@@ -45,7 +46,7 @@ pub(crate) fn next(
             variable,
             function: functions.next()?,
         };
-        let is_new = held.has_others && !given_up.contains(&variable);
+        let is_new = !given_up.contains(&variable);
         (is_new && functions.next().is_none() && can_come(assumed.function)).then_some(assumed)
     })
 }
@@ -121,8 +122,8 @@ impl Assumed {
 
     /// Whether every value that the variable gets is a closure of the function. That is the proof by induction: the first
     /// one is, and what a round makes was found under the assumption that the ones before it are.
-    pub(crate) fn is_proved(self, trial: &Function, statics: &[Static]) -> bool {
-        let sources = Sources::of(trial, statics);
+    pub(crate) fn is_proved(self, trial: &Function, statics: &[Static], blank: StaticId) -> bool {
+        let sources = Sources::of(trial, statics, blank);
         let mut given = Vec::new();
         proofs_in(&trial.body, &mut given);
         given.into_iter().all(|value| {

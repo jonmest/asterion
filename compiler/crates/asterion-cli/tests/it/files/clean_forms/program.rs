@@ -149,7 +149,7 @@ import std/observe/log
 const SERVES: &str = "
 fn serve() -> Unit does Console, HttpServer, Async {
   with log.ignored
-  let served = http.serve(\"127.0.0.1:0\", [Route.get(\"/\", fn(_) http.text(\"hello\"))])
+  let served = http.serve(\"127.0.0.1:0\", http.routed([Route.get(\"/\", fn(_) http.text(\"hello\"))]))
   if let Err(problem) = served { print_line(\"${problem}\") }
 }
 ";

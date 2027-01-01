@@ -41,7 +41,7 @@ failures/let_else                   29.2    24.0   0.0   0.0 |    29.2    24.0  
   server debt: where the `Option` is made, its case is known, and it is asked for once more after that.
 failures/option_map                 21.4    21.4   0.0   0.0 |   163.4    21.4   0.5   0.0
   server debt: when there is a server, the calls of `half` and `map` can be stopped and are not put in place, so the clean form checks after each one and makes objects; by hand the loop only calculates.
-formats/object                    2139.6  1295.9   2.1   3.1 |  2284.6  1296.9   3.1   3.1
+formats/object                    1378.9  1289.6   2.1   3.1 |  1378.9  1290.6   2.1   3.1
   debt: it adds each part to the text on its own, and by hand it is one text with all parts.
   server debt: it adds each part to the text on its own, and by hand it is one text with all parts.
 maps/walk                           55.7    17.0   0.0   0.0 |    56.7    17.0   0.0   0.0
@@ -50,8 +50,7 @@ maps/walk                           55.7    17.0   0.0   0.0 |    56.7    17.0  
 scopes/default                      36.0    36.0   0.0   0.0 |    36.0    36.0   0.0   0.0
 scopes/defer                        27.2    27.6   0.0   0.0 |    27.2    27.6   0.0   0.0
 scopes/with                         20.0    20.0   0.0   0.0 |    20.0    20.0   0.0   0.0
-streams/map                       1475.0    16.0   6.0   0.0 |  1486.0    16.0   6.0   0.0
-  debt: each step makes the rest of the stream, which is a closure with a state, for both `from_items` and `map`.
+streams/map                         16.0    16.0   0.0   0.0 |    32.0    16.0   0.0   0.0
   server debt: each step makes the rest of the stream, which is a closure with a state, for both `from_items` and `map`.
 tasks/map                         1970.6  3852.4   4.3   2.0 |  1924.0  3755.1   4.3   2.0
   objects: it takes half of the instructions. The objects are a queue of the items with their numbers, and the results in pairs to sort them.

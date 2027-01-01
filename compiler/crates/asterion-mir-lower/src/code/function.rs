@@ -11,13 +11,15 @@ use crate::code::rounds::Rounds;
 use crate::context::Context;
 use crate::effects::{self, Exit, Left, OwnHandlers, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
+use crate::type_words::layout::Layout;
 use crate::types::TypeScope;
-use asterion_mir::TypeBit;
 use asterion_mir::Value;
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, Holds, LabelId, Local, LocalId,
 };
 use asterion_mir::{SiteId, Statement, Taken};
+
+pub(crate) use crate::code::flat::values::{ValueWords, Valued};
 
 /// Whether a chain of handlers has a mark of the function's own row variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,13 +37,13 @@ pub(crate) struct DirectRow {
     pub(crate) local: LocalId,
 }
 
-/// A value that lowered code computed: the local that holds it, and its type.
-#[derive(Debug, Clone)]
-pub(crate) struct Valued {
-    /// The local.
-    pub(crate) local: LocalId,
-    /// Its type in Core.
-    pub(crate) ty: Ty,
+/// Whether the code being lowered is a function, or a closure or clause inside one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClosureKind {
+    /// A function of the program.
+    Function,
+    /// A closure or a clause.
+    Closure,
 }
 
 /// The lowering of one function.
@@ -54,8 +56,8 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) locals: Vec<Local>,
     /// The blocks that are not finished, the innermost last.
     pub(super) blocks: Vec<Vec<Statement>>,
-    /// The local of each Core variable.
-    variables: UnorderedMap<VariableId, LocalId>,
+    /// The locals of each Core variable.
+    variables: UnorderedMap<VariableId, ValueWords>,
     /// The place that a variable stands for, which has no local (`places.rs`).
     pub(crate) places: UnorderedMap<VariableId, ExprId>,
     /// The label of each Core loop.
@@ -68,7 +70,7 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) scope: TypeScope,
     /// For a copy of a generic function for a known shape of its type parameters, the classes of
     /// those parameters.
-    pub(crate) shape: Option<Box<[TypeBit]>>,
+    pub(crate) shape: Option<Box<[Layout]>>,
     /// The evidence that the function gets, in the order of its needs.
     pub(crate) evidence: Vec<LocalId>,
     /// The trait of each evidence.
@@ -119,6 +121,8 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) start: Option<Place>,
     /// The type of what the function gives back, once its code is lowered.
     pub(crate) gives: Option<Ty>,
+    /// Whether this code is a closure or a clause, which cannot give back two words.
+    pub(crate) closure: ClosureKind,
     /// The variables that a debugger shows.
     pub(crate) bound: Vec<Bound>,
 }
@@ -126,7 +130,14 @@ pub(crate) struct Lowering<'context, 'core> {
 impl<'context, 'core> Lowering<'context, 'core> {
     /// Starts to lower a function with this code.
     pub(crate) fn new(context: &'context mut Context<'core>, body: &'core Body) -> Self {
-        Lowering::inside(context, body, effects::shared_variables(body).into())
+        let mut lowering = Lowering::inside(context, body, effects::shared_variables(body).into());
+        lowering.closure = ClosureKind::Function;
+        lowering
+    }
+
+    /// Whether this code is a closure or a clause.
+    pub(crate) fn is_closure(&self) -> bool {
+        self.closure == ClosureKind::Closure
     }
 
     /// Starts to lower a closure or a clause inside of such a function, which has the same cells. They
@@ -172,6 +183,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             at: None,
             start: None,
             gives: None,
+            closure: ClosureKind::Closure,
             bound: Vec::new(),
         }
     }
@@ -203,6 +215,9 @@ impl<'context, 'core> Lowering<'context, 'core> {
 
     /// A new local with a value.
     pub(crate) fn assign(&mut self, name: &str, ty: Ty, value: Value) -> Lowered<Valued> {
+        if let Some(key) = self.flat_words(&ty)? {
+            return Err(Problem::DisabledFlat(Box::new(key)));
+        }
         let at = self.at;
         if self.context.is_profiled {
             self.at = self.place_of_new(&ty, &value);
@@ -211,7 +226,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.at = at;
         let local = local?;
         self.emit(Statement::Let(local, value));
-        Ok(Valued { local, ty })
+        Ok(Valued::one(local, ty))
     }
 
     /// A new local with a number.
@@ -237,7 +252,8 @@ impl<'context, 'core> Lowering<'context, 'core> {
             let message = "a call that never comes back came back";
             let message = self.context.text(message)?;
             let message = self.assign("message", Ty::String, Value::Static(message))?;
-            self.push(Statement::Panic(message.local, self.at));
+            let message = self.one(&message)?;
+            self.push(Statement::Panic(message, self.at));
         }
         Ok(called)
     }
@@ -298,29 +314,40 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.continue_blocks.pop();
     }
 
-    /// Remembers the local of a Core variable, which holds its cell if it is in one.
-    pub(crate) fn bind(&mut self, variable: VariableId, local: LocalId) {
+    /// Remembers the locals of a Core variable, which holds its cell if it is in one.
+    pub(crate) fn bind_words(&mut self, variable: VariableId, words: ValueWords) {
         if self.is_cell(variable) {
-            self.note(local, Holds::Cell);
+            self.note(words.first, Holds::Cell);
         }
-        self.variables.insert(variable, local);
+        let local = words.first;
+        self.variables.insert(variable, words);
         self.note_variable(variable, local);
+    }
+
+    /// Remembers the local of a Core variable of one word.
+    pub(crate) fn bind(&mut self, variable: VariableId, local: LocalId) {
+        self.bind_words(variable, ValueWords::one(local));
     }
 
     /// Gives a Core variable its value, in a new cell if clauses share it: an object
     /// whose one field holds the value.
-    pub(crate) fn bind_value(&mut self, variable: VariableId, local: LocalId) -> Lowered<()> {
+    pub(crate) fn bind_value(&mut self, variable: VariableId, value: &Valued) -> Lowered<()> {
         if !self.is_cell(variable) {
-            let local = if self.body.variables[variable].is_mutable {
-                local
+            let words = if self.body.variables[variable].is_mutable || value.words.is_flat() {
+                value.words.clone()
             } else {
-                self.own_local(variable, local)?
+                let local = self.one(value)?;
+                let local = self.own_local(variable, local)?;
+                ValueWords::one(local)
             };
-            self.bind(variable, local);
+            self.bind_words(variable, words);
             return Ok(());
         }
+        if let Some(key) = self.flat_words(&value.ty)? {
+            return Err(Problem::DisabledFlat(Box::new(key)));
+        }
         let cell = self.local("cell", Class::Object)?;
-        let fields = vec![local];
+        let fields = vec![value.words.first];
         self.emit(Statement::Let(cell, Value::New { tag: 0, fields }));
         self.bind(variable, cell);
         Ok(())
@@ -328,16 +355,21 @@ impl<'context, 'core> Lowering<'context, 'core> {
 
     /// Gives a parameter its value. One that can change is the function's own variable: the
     /// caller keeps its value, and the function changes a copy of it.
-    pub(crate) fn bind_parameter(&mut self, variable: VariableId, local: LocalId) -> Lowered<()> {
+    pub(crate) fn bind_parameter(
+        &mut self,
+        variable: VariableId,
+        words: ValueWords,
+    ) -> Lowered<()> {
         let declared = &self.body.variables[variable];
+        let ty = declared.ty.clone();
         if !declared.is_mutable {
-            self.bind(variable, local);
+            self.bind_words(variable, words);
             return Ok(());
         }
-        let ty = declared.ty.clone();
-        let own = self.local_of(&declared.name.clone(), &ty)?;
-        self.emit(Statement::Let(own, Value::Copy(local)));
-        self.bind_value(variable, own)
+        let value = self.valued_from_words(ty, &words.locals())?;
+        let name = declared.name.clone();
+        let own = self.copy_value(&name, &value)?;
+        self.bind_value(variable, &own)
     }
 
     /// Whether a Core variable lives in a cell, whose field 0 holds its value.
@@ -362,9 +394,14 @@ impl<'context, 'core> Lowering<'context, 'core> {
         Ok(())
     }
 
-    /// The local of a Core variable.
+    /// The local of a Core variable of one word.
     pub(crate) fn variable(&self, variable: VariableId) -> Lowered<LocalId> {
-        let found = self.variables.get(&variable).copied();
+        self.variable_words(variable)?.local()
+    }
+
+    /// The locals of a Core variable.
+    pub(crate) fn variable_words(&self, variable: VariableId) -> Lowered<ValueWords> {
+        let found = self.variables.get(&variable).cloned();
         found.ok_or(Problem::Broken("a variable is used before it exists"))
     }
 
@@ -401,12 +438,16 @@ impl<'context, 'core> Lowering<'context, 'core> {
         }
         self.place_prologue();
         let statements = self.blocks.pop().unwrap_or_default();
+        let further = match &self.gives {
+            Some(ty) if self.flat_words(ty)?.is_some() => vec![Class::Number],
+            Some(_) | None => Vec::new(),
+        };
         let function = Function {
             name,
             convention: Convention::Code,
             parameters,
             taken: Taken::NOTHING,
-            further: Vec::new(),
+            further,
             locals: self.locals,
             body: Block(statements),
         };

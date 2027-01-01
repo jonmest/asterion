@@ -17,6 +17,7 @@
 /// ```
 
 import std/core/steps (Steps, put_together) as writing
+import std/core/units (Source)
 import std/net/inner/codes (decoded_exactly)
 import std/net/urls
 
@@ -105,14 +106,21 @@ pub(pkg) fn read_path(text: String) -> PathRead {
 /// Whether each piece between two `/` is a step as it is: without a code, a `\`, and a sign outside of ASCII, and with nothing
 /// that is empty or begins with a dot. Most addresses are like this, so it is one look at each byte.
 fn is_plain(text: String) -> Bool {
-  let mut before: u8 = 0
-  for byte in text.to_bytes() {
-    let is_strange = byte == 37 || byte == 92 || byte >= 128
-    if is_strange || before == 47 && (byte == 47 || byte == 46) {
+  let source = Source.new(text)
+  let length = source.units()
+  let mut at = 0
+  let mut before: u32 = 0
+
+  while at < length {
+    let code = source.unit(at)
+    let is_strange = code == 37 || code == 92 || code >= 128
+    if is_strange || before == 47 && (code == 47 || code == 46) {
       return false
     }
-    before = byte
+    before = code
+    at += 1
   }
+
   true
 }
 

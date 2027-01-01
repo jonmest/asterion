@@ -55,7 +55,7 @@ impl Translator<'_, '_> {
         }
     }
 
-    fn integer_arithmetic(
+    pub(super) fn integer_arithmetic(
         &mut self,
         operator: Operator,
         number: NumberType,
@@ -232,6 +232,18 @@ impl Translator<'_, '_> {
         unfit: Unfit,
     ) -> Made<Value> {
         let safety = self.current_safety();
+        if let Some(divisor) = safety.divisor_value()
+            && divisor != 0
+            && !self.is_constant_word(right)
+        {
+            return self.constant_division(super::divide::Division {
+                operator,
+                number,
+                left,
+                divisor,
+                unfit,
+            });
+        }
         if !safety.divisor_nonzero() {
             let (bad, good) = (self.builder.create_block(), self.builder.create_block());
             self.builder.ins().brif(right, good, &[], bad, &[]);

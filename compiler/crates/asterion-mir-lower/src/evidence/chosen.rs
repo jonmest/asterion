@@ -351,28 +351,35 @@ impl Context<'_> {
     }
 }
 
-impl<'core> Lowering<'_, 'core> {
+impl Lowering<'_, '_> {
     /// The type of a parameter or the result of a called function, with what the call passes.
     pub(crate) fn called_type(&self, ty: &Ty, used: &Used) -> Lowered<Ty> {
-        let signature = self.context.signature(used.function)?;
+        self.context.called_type(ty, used, &self.scope)
+    }
+}
+
+impl Context<'_> {
+    /// The type of a parameter or the result of a called function, with what the call passes.
+    pub(crate) fn called_type(&self, ty: &Ty, used: &Used, scope: &TypeScope) -> Lowered<Ty> {
+        let signature = self.signature(used.function)?;
         let passed = Passed {
             names: &signature.type_parameters,
             types: &used.types,
             needs: self.needs_of_called(used)?,
             evidence: &used.evidence,
         };
-        let ty = self.context.passed(ty, &passed)?;
-        Ok(types::fix(&ty, &self.scope.names.fixed))
+        let ty = self.passed(ty, &passed)?;
+        Ok(types::fix(&ty, &scope.names.fixed))
     }
 
     /// What the type parameters of a called function have to implement.
-    fn needs_of_called(&self, used: &Used) -> Lowered<&'core [Need]> {
+    fn needs_of_called(&self, used: &Used) -> Lowered<&[Need]> {
         if used.member.is_none()
-            && let Some(code) = self.context.code(used.function)
+            && let Some(code) = self.code(used.function)
         {
             return Ok(&code.needs);
         }
-        let (declared, position) = self.context.member(used.function)?;
+        let (declared, position) = self.member(used.function)?;
         let function = declared.functions.get(position);
         let function = function.ok_or(Problem::Broken("a function of a trait"))?;
         Ok(&function.needs)

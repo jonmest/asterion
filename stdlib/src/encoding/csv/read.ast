@@ -2,6 +2,7 @@
 
 import std/core/stream (Stream)
 import std/encoding/csv/columns (Column, check_header, check_type, columns_of)
+import std/encoding/csv/reader (RowReader, new_reader, set_row)
 import std/encoding/csv/rows (Header, Placed, before, fields, header_alone, next_row)
 import std/encoding/csv/scan (Marks, Open, field_start, goes_on, marks)
 import std/encoding/error (
@@ -140,11 +141,11 @@ pub(pkg) fn decode_results[T: Decode, E](
 }
 
 /// What stays the same for all rows. `skips` is whether rows come after one that has no right form.
-type Reading = { shape: Shape, marks: Marks, skips: Bool }
+type Reading = { shape: Shape, marks: Marks, skips: Bool, reader: RowReader }
 
 fn reading(shape: Shape, separator: Char, skips: Bool) -> Reading {
   check_type(shape)
-  Reading { shape, marks: marks(separator), skips }
+  Reading { shape, marks: marks(separator), skips, reader: new_reader() }
 }
 
 /// What is known before a row. The columns are those of every row that has the names of the header,
@@ -164,7 +165,7 @@ fn next_record[T: Decode](
   is_last: Bool,
   how: Reading,
 ) -> Step[State, Open, Result[T, DecodeError]] does Fail[DecodeError] {
-  let { shape, marks, skips } = how
+  let { shape, marks, skips, reader } = how
   match next_row(window, at, state.header, is_last, marks, skips)? {
     More { at, state: header, open } => {
       More { at, state: { ..state, header: header }, open }
@@ -199,12 +200,20 @@ fn next_record[T: Decode](
       }
 
       Found {
-        value: record(window, row, shape, columns, marks),
+        value: record(window, row, shape, columns, marks, reader),
         begin,
         end,
         state: State { header, is_first: false, columns: columns_after },
       }
     }
+  }
+}
+
+/// Whether a row of this shape can be read directly, without values in between.
+fn direct_shape(shape: local Shape) -> Bool {
+  match shape {
+    Fields { .. } | Elements(_) | Distinct(_) => true
+    _ => false
   }
 }
 
@@ -215,10 +224,18 @@ fn record[T: Decode](
   shape: Shape,
   columns: Array[Column],
   marks: Marks,
+  reader: RowReader,
 ) -> Result[T, DecodeError] {
   if row.names.all.is_empty() && row.texts.len() > columns.len() {
     let problem = "the row has ${fields(row.texts.len())}, and the type has ${columns.len()}"
     return Err(at_position(window.position(row.at), problem))
+  }
+
+  if direct_shape(shape) {
+    set_row(reader, row.texts, columns)
+    if let Some(found) = T.read(reader) {
+      return Ok(found)
+    }
   }
 
   let mut mistakes: Array[Mistake] = []

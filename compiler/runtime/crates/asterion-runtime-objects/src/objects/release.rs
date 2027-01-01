@@ -11,7 +11,6 @@ use crate::objects::{arrays, header};
 use crate::{entries, memory, reuse, upward};
 
 use super::base::free;
-use super::field;
 use super::freeing::{Stack, let_go_of_held, release_unchecked};
 use super::{array_holds_nothing, check};
 
@@ -80,10 +79,6 @@ impl<const COUNT: usize> Children<COUNT> {
         let slot = self.places.as_ptr().cast::<u64>().wrapping_add(self.len);
         // SAFETY: each place below `len` was written by `push` and is read once.
         Some(unsafe { slot.read() })
-    }
-
-    pub(super) fn count(&self) -> usize {
-        self.len
     }
 
     /// Pushes the children on `stack` in the order in which they are, and empties this.

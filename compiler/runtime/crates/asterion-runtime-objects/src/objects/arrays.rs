@@ -25,6 +25,8 @@ pub(super) const PART: u64 = 1 << 17;
 pub(super) const GROWN: u64 = 1 << 18;
 /// Somebody took places there.
 pub(super) const TAKEN: u64 = 1 << 19;
+/// The array of numbers has elements of two words each.
+pub(super) const WIDE: u64 = 1 << 20;
 
 /// In the word behind the places of a grown whole, one part. The places that were taken are in the bits below. There
 /// are never as many parts as bits above, because each one is an object.
@@ -252,6 +254,111 @@ pub fn new_array(length: u64, kind: Kind) -> u64 {
 pub(crate) fn array_bytes(length: u64) -> u64 {
     let start = u64::from(OWN_ELEMENTS.unsigned_abs());
     length.saturating_mul(8).saturating_add(start)
+}
+
+/// The size of a new array of `length` elements of `words` words each.
+pub(crate) fn array_bytes_words(length: u64, words: u64) -> u64 {
+    array_bytes(length).saturating_add(length.saturating_mul(words.saturating_sub(1) * 8))
+}
+
+/// How many words each element of an array takes.
+#[must_use]
+#[inline]
+pub fn width(array: u64) -> u64 {
+    if shape(array) & WIDE == 0 { 1 } else { 2 }
+}
+
+/// Where the first word of an element of a wide array is.
+#[inline]
+pub(super) fn place_wide(array: u64, position: u64) -> u64 {
+    elements(array).wrapping_add(position.wrapping_mul(16))
+}
+
+/// How many elements a wide whole has before the first one of an array in it.
+#[inline]
+pub(super) fn start_in_wide(whole: u64, array: u64) -> u64 {
+    (elements(array) - own_elements(whole)) / 16
+}
+
+/// Where a grown wide whole counts the places that others took.
+pub(super) fn taken_place_wide(whole: u64) -> u64 {
+    own_elements(whole) + (shape(whole) >> 32) * 16
+}
+
+/// A new array of `length` elements of two words each, which compiled code fills in.
+#[must_use]
+pub fn new_array_wide(length: u64) -> u64 {
+    Own::new_words(length, Kind::Numbers, 2).done()
+}
+
+impl Own {
+    /// A new array of `length` elements of `words` words each.
+    #[must_use]
+    pub fn new_words(length: u64, kind: Kind, words: u64) -> Own {
+        if words == 1 {
+            return Self::new(length, kind);
+        }
+        whole(length, array_bytes_words(length, words), kind.code() | WIDE)
+    }
+
+    /// A new wide array with room for more elements than the `length` it has now.
+    #[must_use]
+    pub fn with_room_words(room: u64, length: u64, kind: Kind, words: u64) -> Own {
+        if words == 1 {
+            return Self::with_room(room, length, kind);
+        }
+        let mut own = whole(
+            room,
+            array_bytes_words(room.saturating_add(1), words),
+            kind.code() | GROWN | WIDE,
+        );
+        memory::write(place_wide(own.array, room), 0, 0);
+        own.set_length(length);
+        own
+    }
+
+    /// How many words each element takes.
+    #[must_use]
+    #[inline]
+    pub fn width(&self) -> u64 {
+        width(self.array)
+    }
+
+    /// Writes all words of a wide element at a position that it has room for.
+    #[inline]
+    pub fn set_words(&mut self, position: u64, words: &[u64]) {
+        let place = place_wide(self.array, position);
+        for (index, word) in words.iter().enumerate() {
+            if let Ok(offset) = i32::try_from(index.saturating_mul(8)) {
+                memory::write(place, offset, *word);
+            }
+        }
+    }
+
+    /// The words of all elements of a wide array.
+    #[inline]
+    pub fn words_wide(&mut self) -> &mut [u64] {
+        let length = length(self.array);
+        memory::words_mut(
+            elements(self.array),
+            usize::try_from(length.saturating_mul(2)).unwrap_or(0),
+        )
+    }
+
+    /// Copies `count` elements of another wide array, without references of its own to them.
+    pub fn copy_from_wide(&mut self, position: u64, source: u64, from: u64, count: u64) {
+        if count != 0 {
+            let bytes = usize::try_from(count).unwrap_or(0).saturating_mul(16);
+            let source_place = place_wide(source, from);
+            let to = place_wide(self.array, position);
+            if to == source_place {
+                self.keep_secret(source);
+                return;
+            }
+            memory::copy(to, 0, memory::bytes(source_place, 0, bytes));
+        }
+        self.keep_secret(source);
+    }
 }
 
 /// The kind, the bits of the tag, and the room. Tasks can set a bit of it at the same time.

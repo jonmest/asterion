@@ -1821,14 +1821,8 @@ fn what_is_missing_is_said_as_it_is_written() {
         all.join("\n"),
         "main.ast:5 error[TYP-15] this element should be a `Route` of `(Desk, Http)`, but is a \
          `Route` of `Desk`\n  declare it as `fn small[E](...) -> Route[(Desk, E)]`, so that its \
-         result can be used with more effects\nmain.ast:8 error[TYP-20] `Never` does not implement \
-         `Encode`\n  the code does not say what `T` is in `Session[T]` of `in_store`: write it in \
-         the type of the code that uses `Session`, as in `does Session[Unit]` or \
-         `Route[Session[Unit]]`\nmain.ast:8 error[TYP-20] `Never` does not implement `Decode`\n  \
-         the code does not say what `T` is in `Session[T]` of `in_store`: write it in the type of \
-         the code that uses `Session`, as in `does Session[Unit]` or \
-         `Route[Session[Unit]]`\nmain.ast:2 error[TYP-06] `unknown: Unknown` is missing in this \
-         `StringValue`\n  write `{ ..StringValue.empty(), ... }`, which has a value for each field \
-         that is not written"
+         result can be used with more effects\n\nmain.ast:2 error[TYP-06] `unknown: Unknown` is \
+         missing in this `StringValue`\n  write `{ ..StringValue.empty(), ... }`, which has a \
+         value for each field that is not written"
     );
 }

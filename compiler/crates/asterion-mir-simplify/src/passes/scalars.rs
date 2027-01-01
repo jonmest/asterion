@@ -19,7 +19,7 @@ use asterion_abi::RuntimeFunction;
 use asterion_mir::change;
 use asterion_mir::ownership;
 use asterion_mir::{
-    Block, Class, Function, Holds, Local, LocalId, Statement, Static, StaticId, Value,
+    Block, Class, Function, FunctionId, Holds, Local, LocalId, Statement, Static, StaticId, Value,
 };
 
 use crate::passes::groups::{self, Apart, Emptied, Numbers, Part, Shape};
@@ -27,7 +27,7 @@ use crate::passes::groups::{self, Apart, Emptied, Numbers, Part, Shape};
 /// Changes a function, and says whether it did. `blank` is an object without fields, which stands where a field has
 /// no value.
 pub(crate) fn take_apart(function: &mut Function, statics: &[Static], blank: StaticId) -> bool {
-    let apart = groups::find(function, statics);
+    let apart = groups::find(function, statics, blank);
     if apart.is_empty() {
         return false;
     }
@@ -51,6 +51,7 @@ struct Scalars {
     tag: Option<LocalId>,
     parts: BTreeMap<Part, LocalId>,
     made_again: Option<Shape>,
+    made_closure: Option<FunctionId>,
 }
 
 impl Scalars {
@@ -73,6 +74,7 @@ impl Splitter<'_> {
             has_tag,
             parts,
             made_again,
+            made_closure,
         } = apart;
         let scalars = Scalars {
             tag: has_tag.then(|| self.beside(local, Class::Number)),
@@ -80,6 +82,7 @@ impl Splitter<'_> {
                 .map(|part| (part, self.beside(local, part.class)))
                 .collect(),
             made_again,
+            made_closure,
         };
         self.scalars.insert(local, scalars);
     }
@@ -261,11 +264,13 @@ impl Splitter<'_> {
             | Value::CallClosure(..)
             | Value::Runtime(..)
             | Value::Array(_)
+            | Value::ArrayWide { .. }
             | Value::Field(..)
             | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
+            | Value::ElementWide { .. }
             | Value::Types(_)
             | Value::Token(_) => (0, 0, &[][..]),
         };
@@ -321,13 +326,23 @@ impl Splitter<'_> {
             let Some(Shape { tag, classes }) = &scalars.made_again else {
                 continue;
             };
-            let fields = (0..).zip(classes).filter_map(|(field, class)| {
-                let class = *class;
-                scalars.parts.get(&Part { field, class }).copied()
-            });
-            let value = Value::New {
-                tag: *tag,
-                fields: fields.collect(),
+            let value = if let Some(function) = scalars.made_closure {
+                let fields = (1..)
+                    .zip(classes.iter().skip(1))
+                    .filter_map(|(field, class)| {
+                        let class = *class;
+                        scalars.parts.get(&Part { field, class }).copied()
+                    });
+                Value::Closure(function, fields.collect())
+            } else {
+                let fields = (0..).zip(classes).filter_map(|(field, class)| {
+                    let class = *class;
+                    scalars.parts.get(&Part { field, class }).copied()
+                });
+                Value::New {
+                    tag: *tag,
+                    fields: fields.collect(),
+                }
             };
             let made = self.beside(*local, Class::Object);
             output.push(Statement::Let(made, value));

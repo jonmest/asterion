@@ -240,7 +240,10 @@ fn a_name_for_several_traits_has_nothing_of_its_own() {
             ),
             (
                 &with("fn f(a: Value) -> Value { Codec.write(a) }"),
-                &["`Codec` is a name for several traits, and none of them has a function `write`"],
+                &[
+                    "`Codec` is a name for several traits, and has no functions of its own: write \
+                   `Encode.write`",
+                ],
             ),
             (
                 &with("fn f[T: Codec[Item = u8]](a: T) -> Value { a.encode() }"),

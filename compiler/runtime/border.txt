@@ -15,6 +15,7 @@ ast_make_static 126
 # Stay calls (0127). The compiler knows the size.
 ast_alloc 21
 ast_array_new 57
+ast_array_new_wide -
 ast_array_with_room 42
 
 ## lets go of an object
@@ -37,6 +38,9 @@ ast_map_next_leaf -
 # To be written in place: the work is five to eighteen instructions.
 ast_array_push_owned 30
 ast_array_with_owned 23
+ast_array_push_owned_wide -
+ast_array_with_owned_wide -
+ast_array_concat_owned_wide -
 ast_array_take_owned 43
 ast_empty_place 191
 ast_text_append_owned 84
@@ -50,6 +54,12 @@ ast_array_remove_owned 89
 ast_array_reverse 121
 ast_array_slice_owned 201
 ast_array_from_list -
+ast_array_from_list_wide -
+ast_array_reverse_wide -
+ast_array_slice_owned_wide -
+ast_array_take_owned_wide -
+ast_array_insert_owned_wide -
+ast_array_remove_owned_wide -
 
 ## compares and looks at the start
 # The first question can be asked in place: the length, and the first eight bytes.
@@ -60,7 +70,7 @@ ast_text_ends_with 35
 ast_text_stands_at 38
 
 ## searches a text
-ast_text_contains 478
+ast_text_contains 504
 ast_text_until 134
 ast_text_char_count 106
 ast_is_whole_number 67
@@ -129,6 +139,7 @@ ast_text_take 202
 ast_text_skip 206
 ast_text_trim_start 206
 ast_text_trim_end 197
+ast_text_trim 254
 ast_text_without_start 160
 ast_text_without_end 150
 ast_text_repeat 247
@@ -140,8 +151,8 @@ ast_text_split_first 671
 ast_text_split_last 652
 ast_text_lines 356
 ast_text_words 1018
-ast_text_to_upper 485
-ast_text_to_lower 486
+ast_text_to_upper 459
+ast_text_to_lower 247
 ast_text_json_escaped 202
 ast_quote 1986
 ast_quote_character 908

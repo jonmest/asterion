@@ -12,6 +12,7 @@ mod release;
 pub(crate) use arrays::array_bytes;
 pub use arrays::{
     MOST_ELEMENTS, Own, element, elements, hidden, is_secret, kind, length, new_array,
+    new_array_wide, width,
 };
 pub(crate) use arrays::{bytes_of, each_held, holds_nothing as array_holds_nothing};
 pub(crate) use base::check;

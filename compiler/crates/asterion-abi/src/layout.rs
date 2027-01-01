@@ -336,6 +336,15 @@ pub const ORDER_OF_VARIANTS: u16 = 0xd1;
 /// The tag of an object that describes the order of arrays. Its field is the order of the elements.
 pub const ORDER_OF_ARRAY: u16 = 0xd2;
 
+/// The tag of an object that describes the order of a flat record or tuple whose value is one word: the word itself is
+/// the part. Its first field is the number that the hash starts with, and its second the order of the part.
+pub const ORDER_OF_FLAT: u16 = 0xd4;
+
+/// The tag of an object that describes the order of a flat record or tuple whose value is two words. Its first field
+/// is the number that the hash starts with, its second the order of the first word, and its third the order of the
+/// second word.
+pub const ORDER_OF_FLAT2: u16 = 0xd5;
+
 /// The tag of evidence for `Ord` whose last field is the order, because the runtime library can follow it.
 pub const WITH_ORDER: u16 = 0xd3;
 

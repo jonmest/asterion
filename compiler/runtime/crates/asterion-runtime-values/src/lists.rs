@@ -23,6 +23,19 @@ pub fn to_array(list: u64, link: u64, objects: u64) -> u64 {
     arrays::new(&elements, kind)
 }
 
+/// An array of pairs of words from a list whose links have two words for the element and the
+/// rest after them.
+#[must_use]
+pub fn to_array_wide(list: u64, link: u64) -> u64 {
+    let mut pairs = Vec::new();
+    let mut rest = list;
+    while u64::from(objects::tag_of(rest)) == link {
+        pairs.push([objects::field(rest, 0), objects::field(rest, 1)]);
+        rest = objects::field(rest, 2);
+    }
+    arrays::from_words(pairs)
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_abi::allocation_bytes;

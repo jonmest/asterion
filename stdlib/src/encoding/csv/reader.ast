@@ -1,0 +1,134 @@
+/// A row of CSV that is read into a type of the program without a `Value` in between.
+
+import std/core/cell (Cell)
+import std/encoding/csv/columns (Column)
+import std/encoding/inner/one_text (from_text)
+import std/encoding/number (Number, written_loose)
+import std/encoding/value (Value, ValueReader)
+
+/// The row that is read now, its columns, and the column in it. The column and its position in the
+/// row are two numbers in one array, because a cell holds objects.
+pub(pkg) type RowReader = {
+  texts: Cell[Array[String]],
+  columns: Cell[Array[Column]],
+  state: Cell[Array[usize]],
+}
+
+/// An array for a cell that holds nothing, which is never changed.
+let no_state: Array[usize] = []
+let no_texts: Array[String] = []
+let no_columns: Array[Column] = []
+
+/// A reader that has no row yet.
+pub(pkg) fn new_reader() -> RowReader {
+  RowReader {
+    texts: Cell { value: no_texts },
+    columns: Cell { value: no_columns },
+    state: Cell { value: [0, 0] },
+  }
+}
+
+fn write_step(reader: local RowReader, index: usize, position: usize) -> Unit {
+  let mut state = reader.state.swap(no_state)
+  state = state.set(0, index)
+  state = state.set(1, position)
+  let _ = reader.state.swap(state)
+}
+
+/// Puts a row and its columns into the reader, before its first field.
+pub(pkg) fn set_row(reader: local RowReader, texts: Array[String], columns: Array[Column]) -> Unit {
+  let _ = reader.texts.swap(texts)
+  let _ = reader.columns.swap(columns)
+  let mut state = reader.state.swap(no_state)
+  state = state.set(0, 0)
+  state = state.set(1, 0)
+  let _ = reader.state.swap(state)
+}
+
+fn current_text(reader: local RowReader) -> Option[String] {
+  let state = reader.state.now()
+  if state[0] == 0 { return None }
+  let texts = reader.texts.now()
+  Some(texts[state[1]])
+}
+
+impl ValueReader for RowReader {
+  fn read_value(self) -> Option[Value] {
+    let state = self.state.now()
+    let index = state[0]
+    if index == 0 { return None }
+    let columns = self.columns.now()
+    let shape = columns[index - 1].shape
+    let texts = self.texts.now()
+    match from_text(texts[state[1]], shape) {
+      Ok(value) => Some(value)
+      Err(_) => None
+    }
+  }
+
+  fn take_null(self) -> Bool {
+    match current_text(self) {
+      Some(text) => text.is_empty()
+      None => false
+    }
+  }
+
+  fn take_boolean(self) -> Option[Bool] {
+    match current_text(self) {
+      Some("true") => Some(true)
+      Some("false") => Some(false)
+      _ => None
+    }
+  }
+
+  fn take_number(self) -> Option[Number] {
+    match current_text(self) {
+      Some(text) => written_loose(text)
+      None => None
+    }
+  }
+
+  fn take_text(self) -> Option[String] {
+    current_text(self)
+  }
+
+  fn open_list(self) -> Bool {
+    let state = self.state.now()
+    state[0] == 0
+  }
+
+  fn next_item(self, first: Bool) -> i32 {
+    let state = self.state.now()
+    let index = state[0]
+    let columns = self.columns.now()
+    if index >= columns.len() { return 0 }
+    let column = columns[index]
+    write_step(self, index + 1, column.position)
+    1
+  }
+
+  fn open_object(self) -> Bool {
+    let state = self.state.now()
+    state[0] == 0
+  }
+
+  fn next_field(self, first: Bool) -> Option[String] {
+    let state = self.state.now()
+    let index = state[0]
+    let columns = self.columns.now()
+    if index >= columns.len() { return None }
+    let column = columns[index]
+    write_step(self, index + 1, column.position)
+    Some(column.name)
+  }
+
+  fn failed(self) -> Bool {
+    false
+  }
+
+  fn at_end(self) -> Bool {
+    let state = self.state.now()
+    let columns = self.columns.now()
+    state[0] >= columns.len()
+  }
+}

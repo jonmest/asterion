@@ -29,14 +29,15 @@ the result.
   a stop signal as two words. A value that only panics goes on to the statements before its check,
   so that they let go of what they hold. Calls, closures, fields, arrays, globals, and runtime calls follow
   the layout in `asterion-abi`.
-- **Numbers (`numbers.rs`, `conversions.rs`).** Arithmetic checks overflow and division by zero
+- **Numbers (`numbers/`, `conversions.rs`).** Arithmetic checks overflow and division by zero
   and panics through the runtime. A check is left out when local facts (`facts/`) from constants,
   conversions, array lengths, and comparisons show that it cannot fail. A comparison or branch
   that those facts prove is left out too, and two lengths of the same unchanged array are the
   same value. A call that changes an array in place forgets its length and the comparisons
-  about it, also when the call is in a loop body. Conversions, wrapping
-  operations, bit operations, and floating-point operations follow the language's number rules,
-  including `NaN` ordering.
+  about it, also when the call is in a loop body. A division or remainder whose divisor the facts
+  know, but which is not a constant in the code, uses a multiply and shift instead of a division
+  instruction. Conversions, wrapping operations, bit operations, and floating-point operations
+  follow the language's number rules, including `NaN` ordering.
 - **Numbers with a point (`function/kinds.rs`, `function/locals.rs`, `function/floats.rs`).** `kinds.rs` finds the
   locals that are an `f32` or `f64` for certain. They stay in the registers for such numbers, and become words only
   for calls, `f32` also for objects. The value beside a stop signal can be of any type, so an `f32` never has it.

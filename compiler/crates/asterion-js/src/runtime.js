@@ -1186,6 +1186,67 @@ const $ = (() => {
     Object.assign(integerOperations, operations);
   }
 
+  // Checked and saturating arithmetic (TYP-43).
+  const boundedOperations = {};
+  const zeroSome = { tag: "None" };
+  for (const type of Object.keys(integers)) {
+    const info = integers[type];
+    const big = Boolean(info.big);
+    const smallest = big ? info.smallest : Number(info.smallest);
+    const largest = big ? info.largest : Number(info.largest);
+    const zero = big ? 0n : 0;
+    const minusOne = big ? -1n : -1;
+    const some = (value) =>
+      value < smallest || value > largest ? zeroSome : { tag: "Some", _0: value };
+    const clamp = (value) =>
+      value < smallest ? smallest : value > largest ? largest : value;
+    const quotient = (a, b) => (big ? a / b : (a - (a % b)) / b);
+    const power = (a, e) => {
+      let result = big ? 1n : 1;
+      let base = a;
+      let left = e;
+      while (left > 0) {
+        if ((left & 1) === 1) {
+          result = result * base;
+          if (result < smallest || result > largest) return null;
+        }
+        left = left >>> 1;
+        if (left > 0) {
+          base = base * base;
+          if (base < smallest || base > largest) return null;
+        }
+      }
+      return result;
+    };
+    Object.assign(boundedOperations, {
+      [`try_add_${type}`]: (a, b) => some(a + b),
+      [`try_sub_${type}`]: (a, b) => some(a - b),
+      [`try_mul_${type}`]: (a, b) => some(a * b),
+      [`try_div_${type}`]: (a, b) =>
+        b === zero || (a === smallest && b === minusOne)
+          ? zeroSome
+          : { tag: "Some", _0: quotient(a, b) },
+      [`try_rem_${type}`]: (a, b) =>
+        b === zero ? zeroSome : { tag: "Some", _0: a % b },
+      [`saturating_add_${type}`]: (a, b) => clamp(a + b),
+      [`saturating_sub_${type}`]: (a, b) => clamp(a - b),
+      [`saturating_mul_${type}`]: (a, b) => clamp(a * b),
+      [`integer_pow_${type}`]: (a, e) => {
+        const result = power(a, e);
+        if (result === null) {
+          panic(
+            `the result is too large or too small for \`${type}\`, which goes from ${smallest} to ${largest}`,
+          );
+        }
+        return result;
+      },
+      [`try_pow_${type}`]: (a, e) => {
+        const result = power(a, e);
+        return result === null ? zeroSome : { tag: "Some", _0: result };
+      },
+    });
+  }
+
   const readings = {};
   for (const type of Object.keys(integers)) {
     Object.assign(readings, reading(type));
@@ -1195,6 +1256,7 @@ const $ = (() => {
     ...conversions,
     ...floats,
     ...integerOperations,
+    ...boundedOperations,
   });
 
   // part: decimals needs: core
@@ -1209,7 +1271,7 @@ const $ = (() => {
   const floatText = (value) => {
     if (!Number.isFinite(value)) return String(value);
     const text = Object.is(value, -0) ? "-0" : String(value).replace("e+", "e");
-    return /[.e]/.test(text) ? text : `${text}.0`;
+    return text.includes(".") || text.includes("e") ? text : `${text}.0`;
   };
 
   // JavaScript would write all digits of the `f64` with the same value.
@@ -1476,6 +1538,13 @@ const $ = (() => {
       while (end > 0 && isSpace(text.charCodeAt(end - 1))) end -= 1;
       return text.slice(0, end);
     },
+    text_trim: (text) => {
+      let start = 0;
+      while (start < text.length && isSpace(text.charCodeAt(start))) start += 1;
+      let end = text.length;
+      while (end > start && isSpace(text.charCodeAt(end - 1))) end -= 1;
+      return text.slice(start, end);
+    },
     // A function, because `$&` in a text would stand for what was found.
     text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
     text_join: (separator, parts) => parts.join(separator),
@@ -1500,8 +1569,30 @@ const $ = (() => {
     text_unit: (text, at) => (at < text.length ? text.charCodeAt(at) : 0xffffffff),
     text_part: (text, from, to) => (from < to ? text.slice(from, to) : ""),
     text_until: (text, at, marks) => {
-      while (at < text.length && text.charCodeAt(at) >= 32 && !marks.includes(text[at])) at += 1;
-      return Math.min(at, text.length);
+      const length = text.length;
+      if (marks.length === 1) {
+        const mark = marks.charCodeAt(0);
+        while (at < length) {
+          const code = text.charCodeAt(at);
+          if (code < 32 || code === mark) break;
+          at += 1;
+        }
+      } else if (marks.length === 2) {
+        const first = marks.charCodeAt(0);
+        const second = marks.charCodeAt(1);
+        while (at < length) {
+          const code = text.charCodeAt(at);
+          if (code < 32 || code === first || code === second) break;
+          at += 1;
+        }
+      } else {
+        while (at < length) {
+          const code = text.charCodeAt(at);
+          if (code < 32 || marks.includes(text[at])) break;
+          at += 1;
+        }
+      }
+      return Math.min(at, length);
     },
     text_stands_at: (text, at, other) => text.startsWith(other, at),
     text_without_start: (text, start) => text.slice(start.length),
@@ -1597,11 +1688,25 @@ const $ = (() => {
 
   // part: json needs: core, decimals
   // The escapes of a string of JSON, as `std/encoding/json` writes it.
-  const jsonEscaped = (text) =>
-    text.replace(/["\\\u0000-\u001f]/g, (character) => {
-      const named = { '"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" }[character];
-      return named ?? `\\u00${character.charCodeAt(0).toString(16).padStart(2, "0")}`;
-    });
+  const jsonHex = "0123456789abcdef";
+  const jsonEscaped = (text) => {
+    let out = "";
+    let start = 0;
+    for (let at = 0; at < text.length; at += 1) {
+      const code = text.charCodeAt(at);
+      let escape;
+      if (code === 34) escape = '\\"';
+      else if (code === 92) escape = "\\\\";
+      else if (code === 10) escape = "\\n";
+      else if (code === 13) escape = "\\r";
+      else if (code === 9) escape = "\\t";
+      else if (code < 32) escape = `\\u00${jsonHex[code >> 4]}${jsonHex[code & 15]}`;
+      else continue;
+      out += text.slice(start, at) + escape;
+      start = at + 1;
+    }
+    return start === 0 ? text : out + text.slice(start);
+  };
 
   // A `Value` of `std/encoding` as text without spaces.
   const jsonText = (json) => {
@@ -1633,22 +1738,27 @@ const $ = (() => {
         case "Moment":
           parts.push(`"${jsonEscaped(value._0)}"`);
           break;
-        case "List":
+        case "List": {
           parts.push("[");
-          value._0.forEach((item, position) => {
-            if (position > 0) parts.push(",");
-            write(item);
-          });
+          const items = value._0;
+          for (let at = 0; at < items.length; at += 1) {
+            if (at > 0) parts.push(",");
+            write(items[at]);
+          }
           parts.push("]");
           break;
-        default:
+        }
+        default: {
           parts.push("{");
-          value._0.forEach(([name, item], position) => {
-            if (position > 0) parts.push(",");
-            parts.push(`"${jsonEscaped(name)}":`);
-            write(item);
-          });
+          const fields = value._0;
+          for (let at = 0; at < fields.length; at += 1) {
+            if (at > 0) parts.push(",");
+            const field = fields[at];
+            parts.push(`"${jsonEscaped(field[0])}":`);
+            write(field[1]);
+          }
           parts.push("}");
+        }
       }
     };
     write(json);

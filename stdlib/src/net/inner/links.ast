@@ -1,0 +1,23 @@
+/// Paths of links as a browser reads them.
+
+import std/net/inner/codes (decoded)
+
+/// Whether the path has a step that leads to this folder or the one above it for a browser or a server,
+/// also if its dots are `%` codes, it is after a `\`, or a line end is in it, which many leave out.
+pub(pkg) fn leads_up(path: String) -> Bool {
+  as_browsers_read(path).split("/").any(fn(step) {
+    let step = decoded(step, 43)
+    step == "." || step == ".."
+  })
+}
+
+/// Whether a link on a page leads to the server that stands in it, as `//example.com` does.
+pub(pkg) fn names_server(link: String) -> Bool {
+  as_browsers_read(link).starts_with("//")
+}
+
+/// The path of a link, with `/` for each `\`, and without the line ends that a browser leaves out.
+fn as_browsers_read(link: String) -> String {
+  let path = link.split("?")[0].split("#")[0].replace("\\", "/")
+  ["\n", "\r", "\t"].fold(path, fn(path, end) path.replace(end, ""))
+}

@@ -196,6 +196,14 @@ test "a value can stand after a comment, a script, and an odd tag" {
   assert("${html"<!doctype html>\n<p a='>' b>${x}"}" == "<!doctype html>\n<p a='>' b>&lt;")
 }
 
+test "values stand beside characters that are not English" {
+  let x = "<"
+  assert("${html"<p title=\"é${x}😀\">ü</p>"}" == "<p title=\"é&lt;😀\">ü</p>")
+  assert("${html"<p>${"é"}${x}</p>"}" == "<p>é&lt;</p>")
+  let base = html"<p>é</p>"
+  assert("${html"${base}<i>ü</i>"}" == "<p>é</p><i>ü</i>")
+}
+
 test "a template can have many lines" {
   let title = "a & b"
   let page = html"""

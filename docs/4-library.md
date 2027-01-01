@@ -6988,6 +6988,12 @@ pub trait Encode: Shaped {
 
   /// An array of values of this type. Only bytes have a form of their own.
   fn encode_many(items: Array[Self]) -> Value
+
+  /// Writes one value to a writer without a `Value` in between.
+  fn write[R: ValueWriter](self, writer: R) -> Unit
+
+  /// Writes an array of values to a writer. Only bytes have a form of their own.
+  fn write_many[R: ValueWriter](items: Array[Self], writer: R) -> Unit
 }
 
 /// Types whose values can be read from every format, in the one form that the table of `Encode` has. A text is no
@@ -7013,6 +7019,12 @@ pub trait Decode: Shaped {
 
   /// An array of values of this type. Only bytes have a form of their own.
   fn decode_many(value: Value) -> Array[Self] does Fail[DecodeError]
+
+  /// Reads one value from a reader without a `Value` in between. `None` if the text does not fit.
+  fn read[R: ValueReader](reader: R) -> Option[Self]
+
+  /// An array of values of this type from a reader. Only bytes have a form of their own.
+  fn read_many[R: ValueReader](reader: R) -> Option[Array[Self]]
 }
 
 /// Types that say what their values look like outside of the program, which `deriving` writes with
@@ -7023,6 +7035,97 @@ pub trait Shaped {
 
   /// The shape of an array of values of this type. Only bytes have one of their own.
   fn shape_of_many() -> Shape
+}
+
+/// A reader of one format, which a `Decode` uses to fill a value while it reads the text, without a
+/// `Value` in between. `None` means that the text does not fit, and then the format reads a `Value`
+/// to give the mistakes with their places.
+pub trait ValueReader {
+  /// Reads one value at the place where reading is.
+  fn read_value(self) -> Option[Value]
+
+  /// Takes `null` if it is there, and leaves the place where it is otherwise.
+  fn take_null(self) -> Bool
+
+  /// Takes `true` or `false` if one is there.
+  fn take_boolean(self) -> Option[Bool]
+
+  /// Takes a number if one is there.
+  fn take_number(self) -> Option[Number]
+
+  /// Takes a text if one is there.
+  fn take_text(self) -> Option[String]
+
+  /// Takes the start of a list. False if a list does not begin here.
+  fn open_list(self) -> Bool
+
+  /// At a list after its `[`, with `first` true before its first element: `1` if an element follows,
+  /// with the separator before it taken, `0` at the `]`, and `-1` if the text does not fit.
+  fn next_item(self, first: Bool) -> i32
+
+  /// Takes the start of an object. False if an object does not begin here.
+  fn open_object(self) -> Bool
+
+  /// At an object after its `{`, with `first` true before its first field: `Some(name)` if a field
+  /// follows, with its name and the `:` taken, and `None` at the `}`. `failed` says whether the text
+  /// did not fit instead.
+  fn next_field(self, first: Bool) -> Option[String]
+
+  /// Whether a method gave up because the text does not fit.
+  fn failed(self) -> Bool
+
+  /// Whether only space is left after the value.
+  fn at_end(self) -> Bool
+}
+
+/// A writer of one format, which an `Encode` uses to write a value while it goes through the type,
+/// without a `Value` in between.
+pub trait ValueWriter {
+  /// Writes a value that is already a `Value`.
+  fn write_value(self, value: local Value) -> Unit
+
+  /// Writes `null`.
+  fn write_null(self) -> Unit
+
+  /// Writes `true` or `false`.
+  fn write_boolean(self, value: Bool) -> Unit
+
+  /// Writes a number as the format writes it.
+  fn write_number(self, value: Number) -> Unit
+
+  /// Writes a whole number of 64 bits with a sign.
+  fn write_i64(self, value: i64) -> Unit
+
+  /// Writes a whole number of 64 bits without a sign.
+  fn write_u64(self, value: u64) -> Unit
+
+  /// Writes a floating-point number of 64 bits.
+  fn write_f64(self, value: f64) -> Unit
+
+  /// Writes a text, with the escapes that the format needs.
+  fn write_text(self, value: String) -> Unit
+
+  /// Writes bytes in the form that the type has outside, such as base64 in JSON.
+  fn write_bytes(self, value: Array[u8]) -> Unit
+
+  /// Writes the start of a list.
+  fn begin_list(self) -> Unit
+
+  /// Writes the end of a list.
+  fn end_list(self) -> Unit
+
+  /// Writes the start of an object.
+  fn begin_object(self) -> Unit
+
+  /// Writes the end of an object.
+  fn end_object(self) -> Unit
+
+  /// Writes the name of a field and the sign after it, with the escapes that the format needs, and
+  /// the sign before it unless it is the first field.
+  fn write_field(self, first: Bool, name: String) -> Unit
+
+  /// Writes the sign between two elements or fields.
+  fn write_comma(self) -> Unit
 }
 
 /// A number that stands in quotes outside of the program: `"9007199254740993"`. Programs in JavaScript

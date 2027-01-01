@@ -198,6 +198,8 @@ pub enum TextOperation {
     TrimStart,
     /// The same for the end.
     TrimEnd,
+    /// The text without white space at both ends.
+    Trim,
     /// The text with every part that is not empty changed to another text, from the left.
     Replace,
     /// The texts of an array with a separator between them.
@@ -245,7 +247,7 @@ pub enum TextOperation {
 
 impl TextOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 28] = [
+    pub(super) const ALL: [Self; 29] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
@@ -256,6 +258,7 @@ impl TextOperation {
         Self::Words,
         Self::TrimStart,
         Self::TrimEnd,
+        Self::Trim,
         Self::Replace,
         Self::Join,
         Self::Repeat,
@@ -289,6 +292,7 @@ impl TextOperation {
             Self::Words => "text_words",
             Self::TrimStart => "text_trim_start",
             Self::TrimEnd => "text_trim_end",
+            Self::Trim => "text_trim",
             Self::Replace => "text_replace",
             Self::Join => "text_join",
             Self::Repeat => "text_repeat",

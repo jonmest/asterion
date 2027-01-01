@@ -14,13 +14,14 @@ use std::mem;
 
 use asterion_core::{Body, Effects, Expr, ExprId, Function as CoreFunction, Ty, Used};
 
-use crate::code::function::{Lowering, Valued};
+use crate::code::function::{Lowering, ValueWords, Valued};
 use crate::effects;
 use crate::evidence::chosen;
 use crate::problem::{Lowered, Problem};
+use crate::type_words::layout::Layout;
 use crate::types::{self, Names, TypeScope, TypeText};
 use asterion_mir::Value;
-use asterion_mir::{Class, LabelId, LocalId, Statement, TypeBit};
+use asterion_mir::{Class, LabelId, LocalId, Statement};
 
 /// The loop around the code of a function that ends by calling itself.
 #[derive(Debug)]
@@ -36,8 +37,8 @@ pub(crate) struct Rounds {
 /// Where a round finds what it gets.
 #[derive(Debug, Clone)]
 enum Next {
-    /// In a local for each parameter that changes. All others stay as they are.
-    Locals(Vec<Option<LocalId>>),
+    /// In locals for each parameter that changes. All others stay as they are.
+    Locals(Vec<Option<ValueWords>>),
     /// In the fields of the object in this local.
     Object { object: LocalId, passed: Passed },
 }
@@ -130,9 +131,9 @@ impl Lowering<'_, '_> {
     }
 
     /// Lowers the code from its parameters on, which are in these locals.
-    fn lower_round(&mut self, parameters: &[LocalId]) -> Lowered<()> {
+    fn lower_round(&mut self, parameters: &[ValueWords]) -> Lowered<()> {
         for (variable, local) in self.body.parameters.iter().zip(parameters) {
-            self.bind_parameter(*variable, *local)?;
+            self.bind_parameter(*variable, local.clone())?;
         }
         self.setup_handlers_done();
         self.lower_result()
@@ -140,8 +141,10 @@ impl Lowering<'_, '_> {
 
     fn lower_result(&mut self) -> Lowered<()> {
         let result = self.expression(self.body.value)?;
-        self.emit(Statement::Return(result.local));
-        self.gives = Some(result.ty);
+        if self.gives.is_none() {
+            self.gives = Some(result.ty.clone());
+        }
+        self.emit_return(&result)?;
         Ok(())
     }
 
@@ -154,12 +157,13 @@ impl Lowering<'_, '_> {
         for (position, (variable, local)) in body.parameters.iter().zip(parameters).enumerate() {
             let declared = &body.variables[*variable];
             if !declared.is_mutable && !is_changed(body, &calls, position) {
-                self.bind(*variable, local);
+                self.bind_words(*variable, local);
                 next.push(None);
                 continue;
             }
-            let own = self.assign(&declared.name, declared.ty.clone(), Value::Copy(local))?;
-            next.push(Some(own.local));
+            let value = self.valued_from_words(declared.ty.clone(), &local.locals())?;
+            let own = self.copy_value(&declared.name, &value)?;
+            next.push(Some(own.words));
         }
         self.setup_handlers_done();
         let locals = next.clone();
@@ -167,14 +171,14 @@ impl Lowering<'_, '_> {
             for (variable, local) in body.parameters.iter().zip(locals) {
                 let Some(local) = local else { continue };
                 let declared = &body.variables[*variable];
+                let value = this.valued_from_words(declared.ty.clone(), &local.locals())?;
                 if !declared.is_mutable {
-                    let ty = declared.ty.clone();
-                    let round = this.assign(&declared.name, ty, Value::Copy(local))?;
-                    this.bind(*variable, round.local);
+                    let round = this.copy_value(&declared.name, &value)?;
+                    this.bind_words(*variable, round.words);
                 } else if this.is_cell(*variable) {
                     this.bind_parameter(*variable, local)?;
                 } else {
-                    this.bind(*variable, local);
+                    this.bind_words(*variable, local);
                 }
             }
             this.lower_result()
@@ -196,7 +200,10 @@ impl Lowering<'_, '_> {
         } else {
             self.handlers_input(inputs, Class::Number)?;
         }
-        fields.extend(self.parameter_inputs(inputs)?);
+        let parameters = self.parameter_inputs(inputs)?;
+        for parameter in &parameters {
+            fields.extend(parameter.locals());
+        }
         let object = Value::New { tag: 0, fields };
         let object = self.local_value("round", Class::Object, object)?;
         self.repeat(calls, Next::Object { object, passed }, |this| {
@@ -255,8 +262,16 @@ impl Lowering<'_, '_> {
                 }
                 for (local, value) in locals.into_iter().zip(values) {
                     // An argument that never has a value ends the way before this.
-                    if let Some(local) = local.filter(|_| value.ty != Ty::Never) {
-                        self.emit(Statement::Set(local, value.local));
+                    let Some(local) = local.filter(|_| value.ty != Ty::Never) else {
+                        continue;
+                    };
+                    let targets = local.locals();
+                    let sources = value.locals();
+                    if targets.len() != sources.len() {
+                        return Err(Problem::Broken("a round with another number of words"));
+                    }
+                    for (target, source) in targets.into_iter().zip(sources) {
+                        self.emit(Statement::Set(target, source));
                     }
                 }
             }
@@ -269,7 +284,8 @@ impl Lowering<'_, '_> {
                     fields.push(self.handlers_with(effects, marks)?);
                 }
                 for argument in arguments {
-                    fields.push(self.expression(*argument)?.local);
+                    let value = self.expression(*argument)?;
+                    fields.extend(value.locals());
                 }
                 let value = Value::New { tag: 0, fields };
                 let value = self.local_value("round", Class::Object, value)?;
@@ -316,13 +332,30 @@ impl Lowering<'_, '_> {
     }
 
     /// The parameters that the function has in the code.
-    fn parameter_inputs(&mut self, inputs: &mut Inputs) -> Lowered<Vec<LocalId>> {
+    fn parameter_inputs(&mut self, inputs: &mut Inputs) -> Lowered<Vec<ValueWords>> {
         let body = self.body;
         let mut locals = Vec::new();
         for parameter in &body.parameters {
             let declared = &body.variables[*parameter];
-            let class = self.context.class(&declared.ty, &self.scope)?;
-            locals.push(self.input(inputs, &declared.name, class)?);
+            let layout = self.context.layout_of(&declared.ty, &self.scope)?;
+            let class = layout.class();
+            if layout.words() == 2 {
+                let key = match &layout {
+                    Layout::Flat(flat) => flat.key.clone(),
+                    Layout::Scalar(_)
+                    | Layout::Object { .. }
+                    | Layout::Array { .. }
+                    | Layout::Function { .. }
+                    | Layout::Dynamic(_) => None,
+                };
+                let key = key.ok_or(Problem::Broken("a flat value without a key"))?;
+                let first = self.input(inputs, &declared.name, class)?;
+                let second = self.input(inputs, &declared.name, class)?;
+                locals.push(ValueWords::flat(first, second, key));
+            } else {
+                let local = self.input(inputs, &declared.name, class)?;
+                locals.push(ValueWords::one(local));
+            }
         }
         Ok(locals)
     }
@@ -337,7 +370,7 @@ impl Lowering<'_, '_> {
             let fixed = self
                 .shape
                 .as_deref()
-                .map_or_else(Vec::new, <[TypeBit]>::to_vec);
+                .map_or_else(Vec::new, <[Layout]>::to_vec);
             self.scope = TypeScope {
                 names: Names {
                     parameters: function.type_parameters.clone(),

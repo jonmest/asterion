@@ -245,24 +245,29 @@ impl Whole<'_> {
         let most = fresh::size(&function.body.0, usize::MAX) + LONGER;
         for _ in 0..ASSUMED {
             let can_come = |id| inliner.bodies.get(id).is_some();
-            let Some(assumed) = held::next(function, self.statics, &given_up, can_come) else {
+            let Some(assumed) = held::next(function, self.statics, self.blank, &given_up, can_come)
+            else {
                 break;
             };
             let mut trial = function.clone();
             assumed.assume(&mut trial);
             inliner.steps.insert(assumed.function);
             self.get_simpler(&mut trial, inliner);
-            if !assumed.is_proved(&trial, self.statics) || fresh::size(&trial.body.0, most) > most {
+            if !assumed.is_proved(&trial, self.statics, self.blank)
+                || fresh::size(&trial.body.0, most) > most
+            {
                 given_up.insert(assumed.variable);
                 continue;
             }
             held::forget_proof(&mut trial.body);
             run::until_nothing_changes(&mut trial, self.statics, self.blank);
-            while held::replace(&mut trial, self.statics) {
+            while held::replace(&mut trial, self.statics, self.blank) {
                 self.get_simpler(&mut trial, inliner);
             }
             *function = trial;
             has_changed = true;
+            // What could not be assumed before may be known now.
+            given_up.clear();
         }
         inliner.steps.clear();
         if has_changed {
@@ -342,15 +347,11 @@ fn finish(function: &mut Function, statics: &[Static]) {
 
 /// The object without fields that is a part of the program.
 fn blank(statics: &mut Vec<Static>) -> Option<StaticId> {
-    let blank = Static::Object {
+    let position = statics.len();
+    statics.push(Static::Object {
         kind: Kind::Fields,
         tag: 0,
         fields: Vec::new(),
-    };
-    let found = statics.iter().position(|object| *object == blank);
-    let position = found.unwrap_or(statics.len());
-    if found.is_none() {
-        statics.push(blank);
-    }
+    });
     u32::try_from(position).ok().map(StaticId)
 }

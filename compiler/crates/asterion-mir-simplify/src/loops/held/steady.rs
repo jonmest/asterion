@@ -14,17 +14,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
 use asterion_mir::{
-    Block, Class, Function, LocalId, Statement, Static, TypeBit, Value, blocks, change,
+    Block, Class, Function, LocalId, Statement, Static, StaticId, TypeBit, Value, blocks, change,
 };
 
 use crate::loops::held::sources::{Source, Sources};
 use crate::uses::Uses;
 
 /// Changes a function, and says whether it did.
-pub(crate) fn replace(function: &mut Function, statics: &[Static]) -> bool {
+pub(crate) fn replace(function: &mut Function, statics: &[Static], blank: StaticId) -> bool {
     let steady = Finder {
         uses: Uses::of(function),
-        sources: Sources::of(function, statics),
+        sources: Sources::of(function, statics, blank),
         function,
     }
     .find();
@@ -86,7 +86,15 @@ impl Finder<'_> {
 
     /// The local whose value a variable always has, if that is there before the variable is.
     fn first_value(&self, variable: LocalId, seen: &BTreeSet<LocalId>) -> Option<LocalId> {
-        let roots = self.sources.roots(variable);
+        let roots: Vec<_> = self
+            .sources
+            .roots(variable)
+            .into_iter()
+            .filter(|(_, source)| !self.sources.is_blank(*source))
+            .collect();
+        if roots.is_empty() {
+            return None;
+        }
         let is_first = |local: &LocalId| seen.contains(local) && self.uses.is_fixed(*local);
         let first = roots.iter().map(|(local, _)| *local).find(is_first)?;
         let is_same = |(local, source): &(LocalId, Source<'_>)| {

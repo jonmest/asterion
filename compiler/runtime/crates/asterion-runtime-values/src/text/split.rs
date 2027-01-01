@@ -154,6 +154,40 @@ pub fn join_parts(separator: u64, parts: u64) -> Option<u64> {
     if count == 1 {
         return Some(base::shared(arrays::element(parts, 0)));
     }
+    if separator.is_empty() {
+        let mut only = 0u64;
+        let mut found = 0u64;
+        let mut total = 0u64;
+        for position in 0..count {
+            let part = arrays::element(parts, position);
+            let length = u64::try_from(base::bytes(part).len()).unwrap_or(0);
+            if length > 0 {
+                only = part;
+                found = found.saturating_add(1);
+                total = total.saturating_add(length);
+            }
+        }
+        if found == 0 {
+            if count > 0 {
+                return Some(base::shared(arrays::element(parts, 0)));
+            }
+            return base::try_text(0);
+        }
+        if found == 1 {
+            return Some(base::shared(only));
+        }
+        let object = base::try_text(total)?;
+        let mut at = 0usize;
+        for position in 0..count {
+            let part = arrays::element(parts, position);
+            let bytes = base::bytes(part);
+            if !bytes.is_empty() {
+                base::put(object, at, bytes);
+                at = at.saturating_add(bytes.len());
+            }
+        }
+        return Some(object);
+    }
     let total = join_length(separator.len(), parts, count);
     let object = base::try_text(total)?;
     let mut at = 0usize;
