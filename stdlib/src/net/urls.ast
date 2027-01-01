@@ -14,11 +14,15 @@
 
 import std/async (CanRetry)
 import std/core/list (List)
+import std/core/units (Source)
 import std/encoding (Decode, DecodeError, Encode, Shape, Shaped, Value)
 import std/encoding/inner/derived (checked)
-import std/net/inner/codes (decoded, encoded, is_plain)
+import std/net/inner/codes (decoded, encoded)
 import std/net/inner/fields
 import std/net/inner/hosts
+import std/net/inner/links
+import std/net/inner/parsing
+import std/net/inner/userinfo
 
 /// The address of something on a server. Its text is `"${url}"`. It is read as browsers read it, so
 /// `url.host()` is the server that they go to, and two texts for the same address are equal.
@@ -98,45 +102,93 @@ impl Shaped for Url { fn shape() -> Shape { FormedText } }
 
 /// Reads a whole URL.
 pub fn parse(text: String) -> Url does Fail[UrlError] {
-  let Some((scheme, rest)) = with_scheme(text) else { return Fail.raise(problem_without(text)) }
+  let source = Source.new(text)
+  let Some(colon) = parsing.scheme_end(source) else { return Fail.raise(problem_without(text)) }
+  let scheme = parsing.lower_scheme(source, colon)
   let is_web = is_web(scheme)
 
-  let rest = match rest.strip_prefix("//") {
-    // Browsers take a `\` for a `/`, and any number of them before the server.
-    Some(rest) if is_web => without_slashes(rest)
-    Some(rest) => rest
-    None => return Fail.raise(problem_without(text))
+  let mut start = colon + 1
+  if source.unit(start) != 47 || source.unit(start + 1) != 47 {
+    return Fail.raise(problem_without(text))
   }
 
-  let (rest, fragment) = cut(rest, "#")
-  let (rest, query) = cut(rest, "?")
-  let rest = if is_web { rest.replace("\\", "/") } else { rest }
+  start += 2
 
-  let (server, path) = match rest.split_once("/") {
-    Some((server, path)) => (server, "/${path}")
-    None => (rest, "/")
+  // Browsers take a `\` for a `/`, and any number of them before the server.
+  if is_web {
+    while source.unit(start) == 47 || source.unit(start) == 92 {
+      start += 1
+    }
   }
-  if scheme == "file" { Fail.raise(NoHost) }
 
-  let (host, port) = place(server, is_web)?
-  made(Url {
+  let total = source.units()
+  let mut hash = start
+  let mut question = start
+  let mut found_question = false
+
+  while hash < total {
+    let code = source.unit(hash)
+    if code == 35 { break }
+    if code == 63 && !found_question {
+      question = hash
+      found_question = true
+    }
+    hash += 1
+  }
+
+  if !found_question { question = hash }
+
+  let slash = parsing.find_slash(source, start, question, is_web)
+  let path = if slash == question {
+    "/"
+  } else {
+    parsing.path_of(source, slash, question, is_web)
+  }
+  if scheme.byte_len() == 4 && scheme == "file" { Fail.raise(NoHost) }
+
+  let (host, port) = place(source, start, slash, is_web)?
+  let port = port.filter(fn(port) usual_port(scheme) != Some(port))
+  if parsing.has_space(path) { Fail.raise(BadCharacter) }
+
+  if question < hash && parsing.has_space_in(source, question + 1, hash) {
+    Fail.raise(BadCharacter)
+  }
+
+  if hash < total && parsing.has_space_in(source, hash + 1, total) {
+    Fail.raise(BadCharacter)
+  }
+
+  let of_query = if is_web { signs_of_web_query } else { signs_of_query }
+  let query = if question < hash {
+    Some(encoded(source.part(question + 1, hash), of_query))
+  } else {
+    None
+  }
+
+  let fragment = if hash < total {
+    Some(encoded(source.part(hash + 1, total), signs_of_fragment))
+  } else {
+    None
+  }
+
+  Url {
     scheme,
     host,
-    port: port.filter(fn(port) usual_port(scheme) != Some(port)),
-    path,
+    port,
+    path: encoded(followed(path), signs_of_path),
     query,
     fragment,
-  })?
+  }
 }
 
 /// The URL that a link `to` on the page `url` leads to: a whole URL, a path that starts with `/`, a path
 /// next to that of the page, or only `?` and a query or `#` and a fragment.
 /// also: resolve, relative
 pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
-  if with_scheme(to).is_some() { return parse(to)? }
+  if parsing.scheme_end(Source.new(to)).is_some() { return parse(to)? }
 
-  let (rest, fragment) = cut(to, "#")
-  let (rest, query) = cut(rest, "?")
+  let (rest, fragment) = parsing.cut(to, "#")
+  let (rest, query) = parsing.cut(rest, "?")
   let rest = if is_web(url.scheme) { rest.replace("\\", "/") } else { rest }
 
   if rest.starts_with("//") {
@@ -155,7 +207,17 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
     "${folder(url.path)}${rest}"
   }
 
-  made({ ..url, path, query, fragment })?
+  checked_parts(path, query, fragment)?
+
+  let of_query = if is_web(url.scheme) { signs_of_web_query } else { signs_of_query }
+  Url {
+    scheme: url.scheme,
+    host: url.host,
+    port: url.port,
+    path: encoded(followed(path), signs_of_path),
+    query: query.map(fn(text) encoded(text, of_query)),
+    fragment: fragment.map(fn(text) encoded(text, signs_of_fragment)),
+  }
 }
 
 /// `http`, `https`, or another scheme, in small letters.
@@ -253,22 +315,11 @@ pub fn pairs[T: Encode](value: T) -> Array[(String, String)] {
 
 /// Whether the path has a step that leads to this folder or the one above it for a browser or a server,
 /// also if its dots are `%` codes, it is after a `\`, or a line end is in it, which many leave out.
-pub(pkg) fn leads_up(path: String) -> Bool {
-  as_browsers_read(path).split("/").any(fn(step) {
-    let step = decode(step)
-    step == "." || step == ".."
-  })
-}
+pub(pkg) fn leads_up(path: String) -> Bool { links.leads_up(path) }
 
 /// Whether a link on a page leads to the server that stands in it, as `//example.com` does.
 pub(pkg) fn names_server(link: String) -> Bool {
-  as_browsers_read(link).starts_with("//")
-}
-
-/// The path of a link, with `/` for each `\`, and without the line ends that a browser leaves out.
-fn as_browsers_read(link: String) -> String {
-  let path = link.split("?")[0].split("#")[0].replace("\\", "/")
-  ["\n", "\r", "\t"].fold(path, fn(path, end) path.replace(end, ""))
+  links.names_server(link)
 }
 
 /// Whether a text is an address of the web with others below it, as that of a service or a storage: with `http` or
@@ -286,129 +337,135 @@ pub(pkg) fn is_start(text: String) -> Bool {
 /// that is not written as a `%` code ends the server too early, as in `http://ada:a/b@example.com`, and is left out too.
 /// A line end, or another sign that changes a terminal, is a space, so that a message stays in its line.
 pub fn without_password(text: String) -> String {
-  let is_shown = fn(one: Char) one.code() >= 32 && one.code() != 127
-  let text = String.from_chars(text.chars().map(fn(one) if is_shown(one) { one } else { ' ' }))
-
-  let (scheme, rest) = match text.split_once("://") {
-    Some((scheme, rest)) => ("${scheme}://", rest)
-    None => ("", text)
-  }
-
-  let end = rest
-    .chars()
-    .take_while(fn(one) !['/', '?', '#', '\\'].contains(one))
-    .len()
-
-  let (server, after) = (rest.take(end), rest.skip(end))
-  if let Some((_, server)) = server.split_last("@") {
-    return "${scheme}***@${server}${after}"
-  }
-
-  // What stands after the `:` of a server is a number, so this is a password that ended too early.
-  let port = server.split_once(":").map(fn(parts) parts.1).unwrap_or("")
-  let is_password = !server.starts_with("[") && !port.chars().all(fn(one) one.is_digit())
-
-  match after.split_last("@") {
-    Some((_, server)) if is_password => "${scheme}***@${server}"
-    _ => text
-  }
+  userinfo.without_password(text)
 }
 
 /// The schemes for which browsers read a `\` as a `/`, with their ports.
 fn usual_port(scheme: String) -> Option[u16] {
-  match scheme {
-    "http" | "ws" => Some(80)
-    "https" | "wss" => Some(443)
-    "ftp" => Some(21)
+  match scheme.byte_len() {
+    2 => if scheme == "ws" { Some(80) } else { None }
+
+    3 => if scheme == "wss" {
+      Some(443)
+    } else if scheme == "ftp" {
+      Some(21)
+    } else {
+      None
+    }
+
+    4 => if scheme == "http" { Some(80) } else { None }
+    5 => if scheme == "https" { Some(443) } else { None }
     _ => None
   }
 }
 
 fn is_web(scheme: String) -> Bool { usual_port(scheme).is_some() }
 
-/// The scheme in small letters and what comes after its `:`.
-fn with_scheme(text: String) -> Option[(String, String)] {
-  let Some((scheme, rest)) = text.split_once(":") else { return None }
-  let Some(first) = scheme.chars().first() else { return None }
-  let is_right = first.is_ascii_letter()
-    && scheme.to_bytes().all(fn(byte) is_plain(byte) || byte == 43 || byte == 45 || byte == 46)
-  if is_right { Some((scheme.to_lower(), rest)) } else { None }
-}
-
 /// Why a text has no `://` in the right place.
 fn problem_without(text: String) -> UrlError {
-  if has_space(text) { BadCharacter } else { NoScheme }
-}
-
-fn has_space(text: String) -> Bool {
-  text.to_bytes().any(fn(byte) byte <= 32 || byte == 127)
-}
-
-/// `text` before the first `sign`, and what comes after it, if it is there.
-fn cut(text: String, sign: String) -> (String, Option[String]) {
-  match text.split_once(sign) {
-    Some((before, after)) => (before, Some(after))
-    None => (text, None)
-  }
-}
-
-fn without_slashes(text: String) -> String {
-  let count = text.to_bytes().take_while(fn(byte) byte == 47 || byte == 92).len()
-  text.skip(count)
+  if parsing.has_space(text) { BadCharacter } else { NoScheme }
 }
 
 /// The host and the port of a server such as `example.com:8080` or `[::1]:80`.
-fn place(server: String, is_web: Bool) -> (String, Option[u16]) does Fail[UrlError] {
-  if has_space(server) { Fail.raise(BadCharacter) }
-  if server.contains("@") { Fail.raise(HasPassword) }
+fn place(
+  text: local Source,
+  from: usize,
+  to: usize,
+  is_web: Bool,
+) -> (String, Option[u16]) does Fail[UrlError] {
+  let mut at = from
+  let mut space = false
+  let mut password = false
+  let mut closing = to
+  let mut colon = to
 
-  let (name, port) = match server.split_once("]") {
-    Some((address, "")) => ("${address}]", "")
-    Some((address, after)) => match after.strip_prefix(":") {
-      Some(port) => ("${address}]", port)
-      None => return Fail.raise(BadHost)
+  while at < to {
+    let code = text.unit(at)
+    if code <= 32 || code == 127 {
+      space = true
+    } else if code == 64 {
+      password = true
     }
-    None => server.split_once(":").unwrap_or((server, ""))
+    if code == 93 && closing == to { closing = at }
+    if code == 58 && colon == to { colon = at }
+    at += 1
   }
 
-  if name.is_empty() { Fail.raise(NoHost) }
+  if space { Fail.raise(BadCharacter) }
+  if password { Fail.raise(HasPassword) }
 
+  let (name_end, port_from) = if closing < to {
+    if closing + 1 == to {
+      (to, to)
+    } else if text.unit(closing + 1) == 58 {
+      (closing + 1, closing + 2)
+    } else {
+      return Fail.raise(BadHost)
+    }
+  } else if colon < to {
+    (colon, colon + 1)
+  } else {
+    (to, to)
+  }
+  if name_end == from { Fail.raise(NoHost) }
+
+  let name = text.part(from, name_end)
   let host = if is_web { hosts.host(name) } else { hosts.other_host(name) }
   let host = host.ok_or(BadHost)?
-  if port.is_empty() { return (host, None) }
+  if port_from == to { return (host, None) }
 
-  let is_number = port.to_bytes().all(fn(byte) byte >= 48 && byte <= 57)
-  match u16.parse(port) {
-    Ok(port) if is_number => (host, Some(port))
-    _ => Fail.raise(BadPort)
+  let mut at = port_from
+  while at < to {
+    let code = text.unit(at)
+    if code < 48 || code > 57 { Fail.raise(BadPort) }
+    at += 1
+  }
+
+  match u16.parse(text.part(port_from, to)) {
+    Ok(port) => (host, Some(port))
+    Err(_) => Fail.raise(BadPort)
   }
 }
 
 /// The signs that stay as they are in each part of a URL.
 let signs_of_path: String = "!#$%&'()*+,-./:;=?@[\\]_|~"
-
 let signs_of_query: String = "!#$%&'()*+,-./:;=?@[\\]^_`{|}~"
-
 let signs_of_web_query: String = "!#$%&()*+,-./:;=?@[\\]^_`{|}~"
-
 let signs_of_fragment: String = "!#$%&'()*+,-./:;=?@[\\]^_{|}~"
 
-/// The URL whose path, query, and fragment came from outside, in the form that browsers send.
-fn made(url: local Url) -> Url does Fail[UrlError] {
-  let texts = [url.path, url.query.unwrap_or(""), url.fragment.unwrap_or("")]
-  if texts.any(has_space) { Fail.raise(BadCharacter) }
-
-  let of_query = if is_web(url.scheme) { signs_of_web_query } else { signs_of_query }
-  {
-    ..url,
-    path: encoded(followed(url.path), signs_of_path),
-    query: url.query.map(fn(text) encoded(text, of_query)),
-    fragment: url.fragment.map(fn(text) encoded(text, signs_of_fragment)),
+/// Why a text of a URL has a space or a control character.
+fn checked_parts(
+  path: String,
+  query: Option[String],
+  fragment: Option[String],
+) -> Unit does Fail[UrlError] {
+  if parsing.has_space(path) { Fail.raise(BadCharacter) }
+  if let Some(text) = query {
+    if parsing.has_space(text) { Fail.raise(BadCharacter) }
+  }
+  if let Some(text) = fragment {
+    if parsing.has_space(text) { Fail.raise(BadCharacter) }
   }
 }
 
 /// The path after following its steps of dots, of which each can be a `%` code.
 fn followed(path: String) -> String {
+  let source = Source.new(path)
+  let count = source.units()
+  let mut at = 0
+  let mut special = false
+
+  while at < count {
+    let code = source.unit(at)
+    if code == 46 || code == 37 {
+      special = true
+      break
+    }
+    at += 1
+  }
+
+  if !special { return path }
+
   let steps = path.skip(1).split("/")
 
   // The last step that was taken comes first.

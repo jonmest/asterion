@@ -1,0 +1,95 @@
+/// Reading the parts of a URL from a text, without making a copy of each piece.
+
+import std/core/units (Source, end)
+
+/// Where the `:` of a scheme ends, if the text begins with one.
+pub(pkg) fn scheme_end(text: local Source) -> Option[usize] {
+  if !is_letter(text.unit(0)) { return None }
+  let mut at = 1
+  let mut code = text.unit(at)
+  while code != end && code != 58 {
+    if !is_scheme(code) { return None }
+    at += 1
+    code = text.unit(at)
+  }
+  if code == 58 { Some(at) } else { None }
+}
+
+fn is_letter(code: u32) -> Bool {
+  code >= 65 && code <= 90 || code >= 97 && code <= 122
+}
+
+fn is_scheme(code: u32) -> Bool {
+  is_letter(code) || code >= 48 && code <= 57 || code == 43 || code == 45 || code == 46
+}
+
+/// The scheme of the text in small letters, without a copy when it has no capital letter.
+pub(pkg) fn lower_scheme(text: local Source, to: usize) -> String {
+  let mut at = 0
+  let mut needs = false
+
+  while at < to {
+    let code = text.unit(at)
+    if code >= 65 && code <= 90 {
+      needs = true
+      break
+    }
+    at += 1
+  }
+
+  let scheme = text.part(0, to)
+  if needs { scheme.to_lower() } else { scheme }
+}
+
+/// Whether the text between two positions has a space or a control character.
+pub(pkg) fn has_space_in(text: local Source, from: usize, to: usize) -> Bool {
+  let mut at = from
+  while at < to {
+    let code = text.unit(at)
+    if code <= 32 || code == 127 { return true }
+    at += 1
+  }
+  false
+}
+
+/// Whether the text has a space or a control character.
+pub(pkg) fn has_space(text: String) -> Bool {
+  let source = Source.new(text)
+  has_space_in(source, 0, source.units())
+}
+
+/// The first `/` or `\` from `from` before `to`, or `to`.
+pub(pkg) fn find_slash(text: local Source, from: usize, to: usize, backslash: Bool) -> usize {
+  let mut at = from
+  while at < to && text.unit(at) != 47 && !(backslash && text.unit(at) == 92) {
+    at += 1
+  }
+  at
+}
+
+/// The path between two positions, with each `\` as a `/` for the browsers that read it so.
+pub(pkg) fn path_of(text: local Source, from: usize, to: usize, is_web: Bool) -> String {
+  let mut at = from
+  let mut has_backslash = false
+
+  if is_web {
+    while at < to {
+      if text.unit(at) == 92 {
+        has_backslash = true
+        break
+      }
+      at += 1
+    }
+  }
+
+  let path = text.part(from, to)
+  if has_backslash { path.replace("\\", "/") } else { path }
+}
+
+/// `text` before the first `sign`, and what comes after it, if it is there.
+pub(pkg) fn cut(text: String, sign: String) -> (String, Option[String]) {
+  match text.split_once(sign) {
+    Some((before, after)) => (before, Some(after))
+    None => (text, None)
+  }
+}
