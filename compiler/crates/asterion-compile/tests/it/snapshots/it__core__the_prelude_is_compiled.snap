@@ -15927,37 +15927,6 @@ fn kind(#0 query: Query) {
   }
   kind_of(#1)
 }
-fn decided_kind(#0 text: String) {
-  let mut #1 rest: String = trim_start(#0)
-  loop0 match starts_with(#1, "--") {
-    true => match split_once(#1, "\n") {
-      Some{_0: #2 parts: (String, String)} => {
-        #1 = trim_start(#2.1)
-        ()
-      }
-      None{} => return Option[String].None { }
-    }
-    false => break loop0
-  }
-  match is_empty(#1) {
-    true => return Option[String].None { }
-    false => ()
-  }
-  let #3 first: String = to_lower(take(#1, 6usize))
-  let #4 kinds: Array[String] = Array[String].of("select", "insert", "update", "delete")
-  match impl Iter for Array[T].find[String, ()](#4, fn(#5 kind: String) String.equal(#3, #5)) {
-    Some{_0: #6 kind: String} => return Option[String].Some { _0: #6 }
-    _ => ()
-  }
-  match match usize.less(char_len(#1), 6usize) {
-    true => impl Iter for Array[T].any[String, ()](#4, fn(#7 kind: String) starts_with(#7, #3))
-    false => false
-  } {
-    true => return Option[String].None { }
-    false => ()
-  }
-  Option[String].Some { _0: "other" }
-}
 fn written(#0 query: Query) {
   let mut #1 pieces: Array[String] = Array[String].of()
   let mut #2 values: Array[ColumnValue] = Array[ColumnValue].of()
@@ -21054,6 +21023,37 @@ fn shortened(#0 text: String) {
     true => #1
     false => join(take(#1, 1000usize), "..")
   }
+}
+fn decided_kind(#0 text: String) {
+  let mut #1 rest: String = trim_start(#0)
+  loop0 match starts_with(#1, "--") {
+    true => match split_once(#1, "\n") {
+      Some{_0: #2 parts: (String, String)} => {
+        #1 = trim_start(#2.1)
+        ()
+      }
+      None{} => return Option[String].None { }
+    }
+    false => break loop0
+  }
+  match is_empty(#1) {
+    true => return Option[String].None { }
+    false => ()
+  }
+  let #3 first: String = to_lower(take(#1, 6usize))
+  let #4 kinds: Array[String] = Array[String].of("select", "insert", "update", "delete")
+  match impl Iter for Array[T].find[String, ()](#4, fn(#5 kind: String) String.equal(#3, #5)) {
+    Some{_0: #6 kind: String} => return Option[String].Some { _0: #6 }
+    _ => ()
+  }
+  match match usize.less(char_len(#1), 6usize) {
+    true => impl Iter for Array[T].any[String, ()](#4, fn(#7 kind: String) starts_with(#7, #3))
+    false => false
+  } {
+    true => return Option[String].None { }
+    false => ()
+  }
+  Option[String].Some { _0: "other" }
 }
 fn kind_of(#0 text: String) {
   let mut #1 rest: String = trim_start(#0)
