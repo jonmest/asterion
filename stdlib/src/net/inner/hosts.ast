@@ -114,6 +114,7 @@ pub(pkg) fn host(text: String) -> String {
 
   let state = checked_host(Source.new(name))
   if state == 0 { return "" }
+
   let name = if state == 3 { name.to_lower() } else { name }
   if is_number_name(name) {
     let parts = name.split(".")

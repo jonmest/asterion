@@ -38,6 +38,7 @@ pub(pkg) fn encode[T: Encode](
     marks: mark.of_field,
     guard_formulas,
   }
+
   match direct_names(shape) {
     Some((names, by_name)) => {
       let writer = new_writer(names, how, by_name)
@@ -85,6 +86,7 @@ pub(pkg) fn encode_stream[T: Encode, E](
     marks: mark.of_field,
     guard_formulas,
   }
+
   match direct_names(shape) {
     Some((names, by_name)) => encode_stream_direct(records, names, by_name, header, how)
     None => encode_stream_slow(records, header, how)

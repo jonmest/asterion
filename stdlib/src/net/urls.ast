@@ -437,6 +437,7 @@ fn place(
 
   let mut port: u32 = 0
   let mut at = port_from
+
   while at < to {
     let code = text.unit(at)
     if code < 48 || code > 57 { Fail.raise(BadPort) }

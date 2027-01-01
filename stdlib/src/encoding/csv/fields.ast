@@ -46,15 +46,21 @@ pub(pkg) fn field(value: local Value, how: Written) -> String {
 }
 
 fn in_quotes(text: String, how: Written) -> String {
-  if needs_quotes(text, how) { "\"${text.replace("\"", "\"\"")}\"" } else { text }
+  if needs_quotes(text, how) {
+    "\"${text.replace("\"", "\"\"")}\""
+  } else {
+    text
+  }
 }
 
 /// Whether the text has the separator, a quote, a line end, or the mark at the start of a text that a
 /// reader takes for no field.
 fn needs_quotes(text: String, how: Written) -> Bool {
   if text.starts_with("\u{feff}") { return true }
+
   let source = Source.new(text)
   let mut at: usize = 0
+
   while true {
     at = source.until(at, how.marks)
     let code = source.unit(at)
@@ -70,10 +76,16 @@ fn needs_quotes(text: String, how: Written) -> Bool {
 /// the wide form of East Asia, which some take for the usual one.
 fn begins_formula(text: String) -> Bool {
   let first = Source.new(text).unit(0)
-  if first == 61 || first == 43 || first == 45 || first == 64 || first == 9 || first == 13 ||
+  if first == 61 ||
+    first == 43 ||
+    first == 45 ||
+    first == 64 ||
+    first == 9 ||
+    first == 13 ||
     first == 10 {
     return true
   }
+
   ["＝", "＋", "－", "＠"].any(fn(start) text.starts_with(start))
 }
 
