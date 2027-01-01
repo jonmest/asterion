@@ -149,42 +149,17 @@ fn exact_decimal(value: f64) -> Option<(u64, u32)> {
 }
 
 /// Writes a whole number and `.0`.
-fn write_whole(mut whole: u64, text: &mut FloatText) {
-    let mut buffer = [b'0'; 20];
-    let mut at = buffer.len();
-    loop {
-        at -= 1;
-        if let Some(place) = buffer.get_mut(at) {
-            *place = b'0' + u8::try_from(whole % 10).unwrap_or(0);
-        }
-        whole /= 10;
-        if whole == 0 {
-            break;
-        }
-    }
-    text.put(buffer.get(at..).unwrap_or_default());
+fn write_whole(whole: u64, text: &mut FloatText) {
+    let digits = super::text::decimal_digits(whole);
+    text.put(digits.as_bytes());
     text.put(b".0");
 }
 
 /// Writes a decimal with this many digits, the last `places` of them after the point.
-fn write_exact_decimal(mut digits: u64, places: u32, text: &mut FloatText) {
-    let mut buffer = [b'0'; 20];
-    let mut at = buffer.len();
-    let mut count = 0usize;
-    if digits == 0 {
-        at -= 1;
-        count = 1;
-    } else {
-        while digits > 0 {
-            at -= 1;
-            if let Some(place) = buffer.get_mut(at) {
-                *place = b'0' + u8::try_from(digits % 10).unwrap_or(0);
-            }
-            digits /= 10;
-            count += 1;
-        }
-    }
-    let written = buffer.get(at..).unwrap_or_default();
+fn write_exact_decimal(digits: u64, places: u32, text: &mut FloatText) {
+    let digits = super::text::decimal_digits(digits);
+    let written = digits.as_bytes();
+    let count = written.len();
     let places = usize::try_from(places).unwrap_or(0);
     if count <= places {
         text.put(b"0.");
