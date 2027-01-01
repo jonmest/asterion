@@ -141,9 +141,56 @@ impl Check<'_, '_> {
         let Some(Holds::Member(member)) = self.values.holds(closure) else {
             return;
         };
-        for function in self.numbers.members(member) {
-            self.arguments(*function, &all, local, place);
+        let members = self.numbers.members(member).to_vec();
+        let viable: Vec<_> = members
+            .iter()
+            .copied()
+            .filter(|function| self.member_can_take(*function, &all))
+            .collect();
+        if viable.is_empty() {
+            for function in members {
+                self.arguments(function, &all, local, place);
+            }
+        } else {
+            for function in viable {
+                self.arguments(function, &all, local, place);
+            }
         }
+    }
+
+    /// Whether an implementation of a trait function can be the one that this call selects,
+    /// because it can take the arguments that are certainly numbers or objects.
+    fn member_can_take(&mut self, function: FunctionId, arguments: &[LocalId]) -> bool {
+        let Some(called) = numbers::function_of(self.reporter.program, function) else {
+            return true;
+        };
+        if called.parameters.len() != arguments.len() {
+            return true;
+        }
+        for (argument, parameter) in arguments.iter().zip(&called.parameters) {
+            let needed = numbers::class_of(called, *parameter);
+            let needs_object = match needed {
+                Some(Class::Object) => true,
+                Some(Class::Unknown { types, bit }) => {
+                    let Some(position) = called.parameters.iter().position(|own| *own == types)
+                    else {
+                        continue;
+                    };
+                    let Some(types) = arguments.get(position) else {
+                        continue;
+                    };
+                    matches!(
+                        self.values.bit(*types, bit),
+                        Some(TypeBit::Object | TypeBit::Closing)
+                    )
+                }
+                Some(Class::Number) | None => false,
+            };
+            if needs_object && self.is_number(*argument) {
+                return false;
+            }
+        }
+        true
     }
 
     /// The arguments of a function of the runtime library.

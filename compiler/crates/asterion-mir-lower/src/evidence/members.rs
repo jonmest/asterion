@@ -8,12 +8,11 @@ use crate::code::function::{Lowering, Valued};
 use crate::context::{Adapter, Context};
 use crate::effects::{self, OwnHandler};
 use crate::evidence::builder::{Builder, Code};
-use crate::evidence::chosen;
 use crate::evidence::objects::{self, Entry, Given};
-use crate::evidence::parameters;
+use crate::evidence::parameters::{self, MemberParameters};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::statics;
-use crate::types::{self, TypeScope};
+use crate::types;
 use asterion_mir::{Class, FunctionId, LocalId, Statement, StaticId};
 use asterion_mir::{TypeBit, Value};
 
@@ -47,41 +46,27 @@ impl Context<'_> {
         let (traited, position) = self.member(member.wanted)?;
         let wanted = traited.functions.get(position);
         let wanted = wanted.ok_or(Problem::Broken("a function of a trait"))?;
-        let count = self.signature(member.wanted)?.parameters.len();
+        let parameter_types = parameters::member_parameter_types(self, implementation, wanted)?;
         let mut code = Code::new(self);
         let itself = code.add_local("closure", Class::Number)?;
         let object = code.add_local("evidence", Class::Object)?;
-        let forwarded = forwarded_parameters(&mut code, wanted, count)?;
-        let mut field = traited.functions.len() + implementation.required.len();
-        if !implementation.types.is_empty() {
-            field += 1 + implementation.types.len();
-        }
-        let mut bits = None;
-        let mut own_texts = Vec::new();
-        if !implementation.type_parameters.is_empty() {
-            bits = Some(code.let_local("types", Class::Number, field_of(object, field)?)?);
-            field += 1;
-            let first = u32::try_from(field).map_err(|_| Problem::Broken("many fields"))?;
-            let (texts, next) = parameters::read_texts(&mut code, implementation, object, first)?;
-            own_texts = texts;
-            field = usize::try_from(next).map_err(|_| Problem::Broken("many fields"))?;
-        }
-        let mut evidence = Vec::new();
-        for _ in &implementation.needs {
-            evidence.push(code.let_local("evidence", Class::Object, field_of(object, field)?)?);
-            field += 1;
-        }
-        let needs: Vec<_> = implementation.needs.iter().map(|need| need.of).collect();
-        let scope = match bits {
-            Some(bits) => {
-                let parameters = implementation.type_parameters.clone();
-                let given = (&evidence[..], &implementation.needs[..]);
-                let mut scope = chosen::widen(&mut code, parameters, bits, given)?;
-                scope.texts.extend(own_texts);
-                scope
-            }
-            None => TypeScope::default(),
-        };
+        let mut forwarded = forwarded_parameters(&mut code, wanted)?;
+        let parameters::MemberScope {
+            scope,
+            evidence,
+            needs,
+        } = parameters::member_scope(&mut code, implementation, traited, object)?;
+        parameters::member_parameters(
+            &mut code,
+            MemberParameters {
+                implementation,
+                wanted,
+                scope: &scope,
+                types_word: forwarded.types,
+                parameter_types: &parameter_types,
+            },
+            &mut forwarded.parameters,
+        )?;
         let given = Given {
             evidence: &evidence,
             needs: &needs,
@@ -154,11 +139,7 @@ impl Context<'_> {
 }
 
 /// The parameters of the closure of a function of an implementation after itself and the object.
-fn forwarded_parameters(
-    code: &mut Code<'_, '_>,
-    wanted: &TraitFunction,
-    count: usize,
-) -> Lowered<Forwarded> {
+fn forwarded_parameters(code: &mut Code<'_, '_>, wanted: &TraitFunction) -> Lowered<Forwarded> {
     let handlers = code.add_local("handlers", Class::Number)?;
     let mut own = Vec::new();
     for effect in code.context().direct.of(wanted.id).to_vec() {
@@ -177,17 +158,13 @@ fn forwarded_parameters(
     for _ in wanted.needs.iter().skip(1) {
         evidence.push(code.add_local("evidence", Class::Object)?);
     }
-    let mut parameters = Vec::new();
-    for _ in 0..count {
-        parameters.push(code.add_local("parameter", Class::Number)?);
-    }
     Ok(Forwarded {
         handlers,
         own,
         types,
         texts,
         evidence,
-        parameters,
+        parameters: Vec::new(),
     })
 }
 

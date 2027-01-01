@@ -1,0 +1,48 @@
+//! An effectful trait passes the types that implement it through its evidence, so a
+//! one-field record that implements one stays an object like every other type of the trait.
+
+// [EFF-08] [TYP-07]
+effect Ask { fn ask() -> i32 }
+
+trait Source {
+  fn read(self) -> i32 does Ask
+}
+
+type Fixed = { number: i32 }
+
+impl Source for Fixed {
+  fn read(self) -> i32 { self.number }
+}
+
+impl Source for Option[i32] {
+  fn read(self) -> i32 does Ask {
+    match self {
+      Some(value) => value
+      None => Ask.ask()
+    }
+  }
+}
+
+fn twice[S: Source](source: S) -> i32 does Ask {
+  source.read() + source.read()
+}
+
+test "a one-field record and a sum type both pass through an effectful trait" {
+  let fixed = handle twice(Fixed { number: 2 }) {
+    Ask.ask() => 7
+  }
+  assert(fixed == 4)
+
+  let some: Option[i32] = Some(3)
+  let present = handle twice(some) {
+    Ask.ask() => 7
+  }
+  assert(present == 6)
+
+  let none: Option[i32] = None
+  let missing = handle twice(none) {
+    Ask.ask() => 7
+  }
+
+  assert(missing == 14)
+}
