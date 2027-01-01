@@ -35964,17 +35964,6 @@ fn value_in(#0 header: String, #1 name: String) {
   }
   Option[String].None { }
 }
-fn append_piece(#0 value: String, #1 source: Source, #2 from: usize, #3 to: usize) {
-  match usize.greater_or_equal(#2, #3) {
-    true => return #0
-    false => ()
-  }
-  let #4 piece: String = part(#1, #2, #3)
-  match is_empty(#0) {
-    true => #4
-    false => join(#0, #4)
-  }
-}
 fn safe_name(#0 given: String) {
   let #1 last: String = unwrap_or[String](last[String](split(replace(#0, "\\", "/"), "/")), "")
   let mut #2 taken: Array[Char] = Array[Char].of()
@@ -36084,6 +36073,17 @@ fn start(#0 boundary: String, #1 head: Head) {
   join("\r\n--", #0, "\r\n", #8, #7, "\r\n")
 }
 fn finish(#0 boundary: String) join("\r\n--", #0, "--\r\n")
+fn append_piece(#0 value: String, #1 source: Source, #2 from: usize, #3 to: usize) {
+  match usize.greater_or_equal(#2, #3) {
+    true => return #0
+    false => ()
+  }
+  let #4 piece: String = part(#1, #2, #3)
+  match is_empty(#0) {
+    true => #4
+    false => join(#0, #4)
+  }
+}
 fn is_from_another_site(#0 headers: Array[Header], #1 origins: Array[String]) {
   match found(#0, "origin") {
     Some{_0: #2 origin: String} => {
