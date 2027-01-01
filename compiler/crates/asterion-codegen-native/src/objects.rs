@@ -83,39 +83,86 @@ impl Translator<'_, '_> {
         self.fill(Kind::Closure, 0, values, captured)
     }
 
+    /// The mask bits of a field that is known to hold an object, or not.
+    fn mark_known(field: u32, head: &mut u64, extras: &mut [u64]) -> Made<()> {
+        if field < HEADER_MASKED {
+            *head |= 1_u64 << (28 + field);
+            return Ok(());
+        }
+        let rest = field - HEADER_MASKED;
+        let group = usize::try_from(rest / MASKED).map_err(|_| Problem::TooLarge)?;
+        let bits = extras.get_mut(group).ok_or(Problem::TooLarge)?;
+        *bits |= 1_u64 << (rest % MASKED);
+        Ok(())
+    }
+
+    /// A mask word with the bits `bits` and the runtime bits of `runtime`, if any.
+    fn mask_value(&mut self, runtime: Option<Value>, bits: u64) -> Value {
+        match runtime {
+            Some(value) if bits == 0 => value,
+            Some(value) => {
+                let constant = self.builder.ins().iconst(I64, bits.cast_signed());
+                self.builder.ins().bor(constant, value)
+            }
+            None => self.builder.ins().iconst(I64, bits.cast_signed()),
+        }
+    }
+
     /// The mask of the first fields and the further mask words of an object. Its fields are
     /// `first` numbers, and then the values of `counted`, whose classes say which are objects.
     fn masks_of(&mut self, first: usize, counted: &[LocalId]) -> Made<Masks> {
         let fields = u32::try_from(first + counted.len()).map_err(|_| Problem::TooLarge)?;
-        let mut head = self.builder.ins().iconst(I64, 0);
-        let mut extras = Vec::new();
-        for group in 0..asterion_abi::mask_words(fields) {
-            let start = HEADER_MASKED + group * MASKED;
-            let offset = asterion_abi::mask_offset(fields, start).ok_or(Problem::TooLarge)?;
-            extras.push(Mask {
-                value: self.builder.ins().iconst(I64, 0),
-                offset,
-            });
+        let groups =
+            usize::try_from(asterion_abi::mask_words(fields)).map_err(|_| Problem::TooLarge)?;
+        let mut offsets = Vec::with_capacity(groups);
+        for group in 0..groups {
+            let start =
+                HEADER_MASKED + u32::try_from(group).map_err(|_| Problem::TooLarge)? * MASKED;
+            offsets.push(asterion_abi::mask_offset(fields, start).ok_or(Problem::TooLarge)?);
         }
+        let mut head_bits = 0_u64;
+        let mut extra_bits = vec![0_u64; groups];
+        let mut unknown = Vec::new();
         for position in first..first + counted.len() {
             let field = u32::try_from(position).map_err(|_| Problem::TooLarge)?;
             let local = counted
                 .get(position - first)
                 .copied()
                 .ok_or(Problem::TooLarge)?;
-            let bit = self.is_object(local)?;
-            if field < HEADER_MASKED {
-                let shift = i64::from(28 + field);
-                let bit = self.builder.ins().ishl_imm(bit, shift);
-                head = self.builder.ins().bor(head, bit);
-            } else {
-                let group = usize::try_from((field - HEADER_MASKED) / MASKED).unwrap_or(0);
-                let shift = i64::from((field - HEADER_MASKED) % MASKED);
-                let bit = self.builder.ins().ishl_imm(bit, shift);
-                if let Some(mask) = extras.get_mut(group) {
-                    mask.value = self.builder.ins().bor(mask.value, bit);
-                }
+            match self.class(local)? {
+                Class::Number => {}
+                Class::Object => Self::mark_known(field, &mut head_bits, &mut extra_bits)?,
+                class @ Class::Unknown { .. } => unknown.push((field, class)),
             }
+        }
+        let mut head_runtime = None;
+        let mut extra_runtime: Vec<Option<Value>> = (0..groups).map(|_| None).collect();
+        for (field, class) in unknown {
+            let bit = self.is_object_of(class)?;
+            if field < HEADER_MASKED {
+                let bit = self.builder.ins().ishl_imm(bit, i64::from(28 + field));
+                head_runtime = Some(match head_runtime {
+                    Some(old) => self.builder.ins().bor(old, bit),
+                    None => bit,
+                });
+            } else {
+                let rest = field - HEADER_MASKED;
+                let group = usize::try_from(rest / MASKED).map_err(|_| Problem::TooLarge)?;
+                let bit = self.builder.ins().ishl_imm(bit, i64::from(rest % MASKED));
+                let slot = extra_runtime.get_mut(group).ok_or(Problem::TooLarge)?;
+                *slot = Some(match *slot {
+                    Some(old) => self.builder.ins().bor(old, bit),
+                    None => bit,
+                });
+            }
+        }
+        let head = self.mask_value(head_runtime, head_bits);
+        let mut extras = Vec::with_capacity(groups);
+        for (group, offset) in offsets.into_iter().enumerate() {
+            let bits = extra_bits.get(group).copied().unwrap_or(0);
+            let runtime = extra_runtime.get_mut(group).and_then(Option::take);
+            let value = self.mask_value(runtime, bits);
+            extras.push(Mask { value, offset });
         }
         Ok(Masks { head, extras })
     }
@@ -204,17 +251,20 @@ impl Translator<'_, '_> {
 
     /// A new array with these elements.
     pub(crate) fn new_array(&mut self, _array: LocalId, elements: &[LocalId]) -> Made<Value> {
-        let length = i64::try_from(elements.len()).map_err(|_| Problem::TooLarge)?;
+        let count = u64::try_from(elements.len()).map_err(|_| Problem::TooLarge)?;
+        let length = i64::try_from(count).map_err(|_| Problem::TooLarge)?;
         let objects = match elements.first() {
             Some(first) => self.is_object(*first)?,
             None => self.builder.ins().iconst(I64, 0),
         };
         // The array, and the words of its elements, which follow its header (`OWN_ELEMENTS`).
-        let bytes = length
-            .checked_add(5)
-            .ok_or(Problem::TooLarge)?
-            .checked_mul(8);
-        let bytes = bytes.ok_or(Problem::TooLarge)?;
+        let head = u64::from(OWN_ELEMENTS.unsigned_abs());
+        let stride = u64::from(WORD.unsigned_abs());
+        let bytes = count
+            .checked_mul(stride)
+            .and_then(|size| size.checked_add(head))
+            .ok_or(Problem::TooLarge)?;
+        let bytes = i64::try_from(bytes).map_err(|_| Problem::TooLarge)?;
         let bytes = self.builder.ins().iconst(I64, bytes);
         let array = self.runtime(RuntimeFunction::Alloc, &[bytes])?;
         let header = Kind::Numbers.code().cast_signed() | (1_i64 << 32);
