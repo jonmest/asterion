@@ -481,7 +481,6 @@ impl Analysis {
         let key = self.facts.fresh_key();
         self.facts.set_local(local, key);
     }
-
     fn runtime_value(&mut self, local: LocalId, value: &Value) {
         if let Some(array) = ownership::changes_argument(value)
             && let Some(key) = self.facts.key_of(array)
@@ -799,7 +798,6 @@ mod tests {
         assert!(safety.of(LocalId(6)).overflow_safe());
         assert!(!safety.of(LocalId(7)).overflow_safe());
     }
-
     // [TYP-43]
     #[test]
     fn a_value_from_an_array_length_bounds_its_conversion_but_not_usize() {

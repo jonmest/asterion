@@ -48,13 +48,20 @@ pub(crate) enum TruthSource {
     },
 }
 
+/// A range under one number type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct KnownRange {
+    pub(crate) number: NumberType,
+    pub(crate) interval: Interval,
+}
+
 /// What is known about one value.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct KeyInfo {
     /// Its exact word, if it is a constant.
     pub(super) constant: Option<u64>,
     /// A range under one number type.
-    pub(super) range: Option<(NumberType, Interval)>,
+    pub(super) range: Option<KnownRange>,
     /// How it computes a truth value, if it is a comparison or its negation.
     pub(super) truth: Option<TruthSource>,
     /// The key of its length, if it is an array.
@@ -182,10 +189,10 @@ impl Facts {
         {
             range = super::interval::exact(value);
         }
-        if let Some((stored, other)) = info.range
-            && stored == number
+        if let Some(known) = info.range
+            && known.number == number
         {
-            range = range.intersect(other);
+            range = range.intersect(known.interval);
         }
         Some(range)
     }
@@ -193,10 +200,13 @@ impl Facts {
     pub(crate) fn set_interval(&mut self, key: ValueKey, number: NumberType, range: Interval) {
         if let Some(info) = self.info_mut(key) {
             let next = match info.range {
-                Some((stored, old)) if stored == number => old.intersect(range),
+                Some(known) if known.number == number => known.interval.intersect(range),
                 Some(_) | None => range,
             };
-            info.range = Some((number, next));
+            info.range = Some(KnownRange {
+                number,
+                interval: next,
+            });
         }
     }
 
@@ -253,9 +263,9 @@ impl Facts {
             high: i128::from(raw),
         });
         match (constant, info.range) {
-            (Some(raw), Some((_, range))) => Some(raw.intersect(range)),
+            (Some(raw), Some(known)) => Some(raw.intersect(known.interval)),
             (Some(raw), None) => Some(raw),
-            (None, Some((_, range))) => Some(range),
+            (None, Some(known)) => Some(known.interval),
             (None, None) => None,
         }
     }

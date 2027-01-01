@@ -103,17 +103,22 @@ fn append_indented(writer: local JsonWriter, depth: usize) -> Unit {
 /// value of a field or the whole value gets nothing.
 fn before_value(writer: local JsonWriter) -> Unit {
   if writer.step.is_empty() { return }
+
   let state = writer.state.now()
   if state.is_empty() { return }
+
   let depth = state[0]
   if depth == 0 { return }
+
   let entry = state[depth]
   if frame_kind(entry) != frame_list { return }
+
   if entry < frame_used {
     let mut next = writer.state.swap(no_state)
     next = next.set(depth, entry + frame_used)
     let _ = writer.state.swap(next)
   }
+
   append_indented(writer, depth)
 }
 
@@ -122,15 +127,19 @@ fn end_container(writer: local JsonWriter, close: String) -> Unit {
     append(writer, close)
     return
   }
+
   let mut state = writer.state.swap(no_state)
   let depth = state[0]
+
   if depth == 0 {
     let _ = writer.state.swap(state)
     append(writer, close)
     return
   }
+
   let entry = state[depth]
   state = state.set(0, depth - 1)
+
   let _ = writer.state.swap(state)
   if entry >= frame_used {
     let mut out = writer.out.swap(no_text)
@@ -157,6 +166,7 @@ fn append_field(writer: local JsonWriter, first: Bool, name: String) -> Unit {
   let depth = state[0]
   let entry = state[depth]
   if entry < frame_used { state = state.set(depth, entry + frame_used) }
+
   let _ = writer.state.swap(state)
 
   let mut out = writer.out.swap(no_text)
@@ -165,6 +175,7 @@ fn append_field(writer: local JsonWriter, first: Bool, name: String) -> Unit {
   for _ in 0..depth { out = "${out}${writer.step}" }
   out = text_append_json_escaped(out, name)
   out = "${out}: "
+
   let _ = writer.out.swap(out)
 }
 

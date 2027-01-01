@@ -194,12 +194,12 @@ impl Joiner<'_> {
 }
 
 /// What the code after the loops and the code that runs again need.
-struct Restoring<'a> {
-    after: &'a [Statement],
-    setup: &'a [Statement],
-    defined: &'a BTreeSet<LocalId>,
-    changed: &'a Changed,
-    names: &'a fresh::Names,
+struct Restoring<'code> {
+    after: &'code [Statement],
+    setup: &'code [Statement],
+    defined: &'code BTreeSet<LocalId>,
+    changed: &'code Changed,
+    names: &'code fresh::Names,
 }
 
 /// Gives the variables that the code after the loops reads the values of the loops that ran again.

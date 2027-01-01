@@ -192,7 +192,7 @@ fn joined_range(
     a: &KeyInfo,
     b: &KeyInfo,
     same_constant: bool,
-) -> (Option<u64>, Option<(NumberType, Interval)>) {
+) -> (Option<u64>, Option<super::key::KnownRange>) {
     let Some(number) = join_type(a, b) else {
         return (
             same_constant.then_some(a.constant).flatten(),
@@ -231,16 +231,28 @@ fn joined_range(
     if union.low == union.high
         && let Some(raw) = canonical(number, union.low)
     {
-        return (Some(raw), Some((number, union)));
+        return (
+            Some(raw),
+            Some(super::key::KnownRange {
+                number,
+                interval: union,
+            }),
+        );
     }
-    (None, Some((number, union)))
+    (
+        None,
+        Some(super::key::KnownRange {
+            number,
+            interval: union,
+        }),
+    )
 }
 
 /// The number type of the facts of two ways, if they agree.
 fn join_type(a: &KeyInfo, b: &KeyInfo) -> Option<NumberType> {
     let candidates = [
-        a.range.map(|(number, _)| number),
-        b.range.map(|(number, _)| number),
+        a.range.map(|known| known.number),
+        b.range.map(|known| known.number),
         a.lower.map(|bound| bound.number),
         a.upper.map(|bound| bound.number),
         b.lower.map(|bound| bound.number),

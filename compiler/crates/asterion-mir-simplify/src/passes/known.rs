@@ -258,7 +258,6 @@ impl Known<'_> {
         self.forget_set(&cases.iter().collect::<Vec<_>>());
         output.push(Statement::Switch { value, cases });
     }
-
     /// A block that runs only if a local is a number.
     fn block_if(&mut self, local: LocalId, number: u64, block: Block) -> Block {
         let learned = self.learned.len();
@@ -276,7 +275,6 @@ impl Known<'_> {
         self.facts.truncate(facts);
         block
     }
-
     /// Whether a value is a comparison of locals that never get another value.
     fn fixed_comparison(&self, value: &Value) -> bool {
         let Value::Compare { left, right, .. } = value else {
@@ -284,7 +282,6 @@ impl Known<'_> {
         };
         self.uses.is_fixed(*left) && self.uses.is_fixed(*right)
     }
-
     /// What a branch that goes on said about a comparison, if it did.
     pub(crate) fn fact(&self, value: &Value) -> Option<u64> {
         self.facts
@@ -292,7 +289,6 @@ impl Known<'_> {
             .rev()
             .find_map(|(known, number)| (known == value).then_some(*number))
     }
-
     /// From here on, a local is a number, and so is what it says of others.
     fn learn(&mut self, local: LocalId, number: u64) {
         let mut left = vec![(local, number)];
@@ -329,7 +325,6 @@ impl Known<'_> {
             }
         }
     }
-
     /// Takes back what branches taught, but for the first `count`.
     fn forget_from(&mut self, count: usize) {
         for (local, value) in self.learned.drain(count..).rev() {
@@ -338,7 +333,6 @@ impl Known<'_> {
             }
         }
     }
-
     /// Puts the block that runs in the place of the statement that chose it.
     fn put(&mut self, Block(chosen): Block, output: &mut Vec<Statement>) {
         self.has_changed = true;

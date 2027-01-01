@@ -256,10 +256,10 @@ impl Facts {
         {
             range = super::interval::exact(value).intersect(full);
         }
-        if let Some((stored, other)) = info.range
-            && stored == number
+        if let Some(known) = info.range
+            && known.number == number
         {
-            range = range.intersect(other);
+            range = range.intersect(known.interval);
         }
         Some(range)
     }

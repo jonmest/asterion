@@ -1,6 +1,6 @@
-import std/testing (assert_panics)
 import std/core/sorted_map (SortedMap)
 import std/core/sorted_set (SortedSet)
+import std/testing (assert_panics)
 
 type Age = { years: i64 } deriving (Eq, Ord, Debug)
 
@@ -11,7 +11,9 @@ type Record = { key: i64, label: String, size: i64 } deriving (Eq, Ord, Debug)
 type Bad = { number: i64, breaks: Bool }
 
 impl Eq for Bad {
-  fn eq(self, other: Self) -> Bool { self.number == other.number && self.breaks == other.breaks }
+  fn eq(self, other: Self) -> Bool {
+    self.number == other.number && self.breaks == other.breaks
+  }
 }
 
 impl Ord for Bad {
@@ -30,14 +32,20 @@ fn ordered(items: Array[Record], descending: Bool) -> Bool {
   while at < items.len() {
     let before = items[at - 1]
     let after = items[at]
+
     if descending {
       if before.key < after.key { return false }
     } else if before.key > after.key {
       return false
     }
-    if before.key == after.key && before.size >= after.size { return false }
+
+    if before.key == after.key && before.size >= after.size {
+      return false
+    }
+
     at += 1
   }
+
   true
 }
 
@@ -53,6 +61,7 @@ test "sort and sort_with keep duplicate keys and objects in order" {
 
   let by_with = items.sort_with(fn(a, b) a.key.compare(b.key))
   assert(ordered(by_with, false))
+
   let with_down = items.sort_with(fn(a, b) b.key.compare(a.key))
   assert(ordered(with_down, true))
 
@@ -85,27 +94,56 @@ test "mutable arrays sort in place but older values stay" {
 }
 
 test "flat and wide records and keys sort" {
-  let ages = [Age { years: 3 }, Age { years: 1 }, Age { years: 2 }, Age { years: 1 }]
-  assert(ages.sort() == [Age { years: 1 }, Age { years: 1 }, Age { years: 2 }, Age { years: 3 }])
-  assert(
-    ages.sort(descending: true)
-      == [Age { years: 3 }, Age { years: 2 }, Age { years: 1 }, Age { years: 1 }],
-  )
+  let ages = [
+    Age { years: 3 },
+    Age { years: 1 },
+    Age { years: 2 },
+    Age { years: 1 },
+  ]
+
+  assert(ages.sort() == [
+    Age { years: 1 },
+    Age { years: 1 },
+    Age { years: 2 },
+    Age { years: 3 },
+  ])
+
+  assert(ages.sort(descending: true) == [
+    Age { years: 3 },
+    Age { years: 2 },
+    Age { years: 1 },
+    Age { years: 1 },
+  ])
+
   let mut mutable = ages
   mutable = mutable.sort()
-  assert(mutable == [Age { years: 1 }, Age { years: 1 }, Age { years: 2 }, Age { years: 3 }])
-  assert(ages == [Age { years: 3 }, Age { years: 1 }, Age { years: 2 }, Age { years: 1 }])
+
+  assert(mutable == [
+    Age { years: 1 },
+    Age { years: 1 },
+    Age { years: 2 },
+    Age { years: 3 },
+  ])
+
+  assert(ages == [
+    Age { years: 3 },
+    Age { years: 1 },
+    Age { years: 2 },
+    Age { years: 1 },
+  ])
 
   let wides = [
     Wide { first: 2, second: 1 },
     Wide { first: 1, second: 5 },
     Wide { first: 1, second: 2 },
   ]
+
   let expected = [
     Wide { first: 1, second: 2 },
     Wide { first: 1, second: 5 },
     Wide { first: 2, second: 1 },
   ]
+
   assert(wides.sort() == expected)
   assert(wides.sort(descending: true) == expected.reverse())
   assert(wides.sort_by(fn(wide) (wide.first, wide.second)) == expected)
@@ -137,20 +175,21 @@ test "floats sort with NaN last and equal zeros in order" {
     (-0.0, 1),
     (nan, 6),
   ]
+
   let by_key = marked.sort_by(fn(pair) pair.0)
   assert(by_key.map(fn(pair) pair.1) == [4, 2, 1, 5, 6])
+
   let by_key_down = marked.sort_by(fn(pair) pair.0, descending: true)
   assert(by_key_down.map(fn(pair) pair.1) == [5, 6, 2, 1, 4])
 }
 
 test "a custom comparison orders, panics, and keeps an owned array" {
   let items = [(3, "c"), (1, "a"), (2, "b"), (1, "d")]
-  assert(
-    items.sort_with(fn(a, b) a.0.compare(b.0))
-      == [(1, "a"), (1, "d"), (2, "b"), (3, "c")],
-  )
+  assert(items.sort_with(fn(a, b) a.0.compare(b.0)) == [(1, "a"), (1, "d"), (2, "b"), (3, "c")])
+
   let mut owned: Array[i64] = [3, 2, 1, 5, 4]
   let before = owned
+
   let _ = assert_panics {
     owned = owned.sort_with(fn(a, b) {
       if a == 3 || b == 3 { panic("stop") }
@@ -174,6 +213,7 @@ test "a custom comparison orders, panics, and keeps an owned array" {
     numbers = next
     ()
   }
+
   assert(failed == Err("no key") && numbers == [3, 2, 1])
 }
 

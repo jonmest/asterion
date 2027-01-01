@@ -57,8 +57,8 @@ extern "intrinsic" {
 /// Appends the text of the number, as `Display` writes it, to a text, which it takes over.
 pub(pkg) fn append_display(number: local Number, text: String) -> String {
   match number {
-    Whole(value) => text_append_i64(text, value.to_i64()),
-    Binary(value) => text_append_f64(text, value),
+    Whole(value) => text_append_i64(text, value.to_i64())
+    Binary(value) => text_append_f64(text, value)
     Written(digits) => {
       let mut out = text
       out = "${out}${digits}"
@@ -70,7 +70,8 @@ pub(pkg) fn append_display(number: local Number, text: String) -> String {
 /// Appends the JSON text of the number to a text, which it takes over.
 pub(pkg) fn append_json(number: local Number, text: String) -> String {
   match number {
-    Whole(value) => text_append_i64(text, value.to_i64()),
+    Whole(value) => text_append_i64(text, value.to_i64())
+
     Binary(value) => if value.is_finite() {
       text_append_f64(text, value)
     } else if value.is_nan() {
@@ -85,7 +86,8 @@ pub(pkg) fn append_json(number: local Number, text: String) -> String {
       let mut out = text
       out = "${out}\"Infinity\""
       out
-    },
+    }
+
     Written(digits) => {
       let mut out = text
       out = "${out}${digits}"

@@ -217,7 +217,7 @@ fn simple(statement: &Statement) -> String {
             position,
             first,
             second,
-        } => try_set_text(*changed, *result, *array, (*position, *first, *second)),
+        } => try_set_text(*changed, *result, *array, *position, *first, *second),
         Statement::TryPush {
             changed,
             result,
@@ -225,7 +225,7 @@ fn simple(statement: &Statement) -> String {
             first,
             second,
             objects,
-        } => try_push_text(*changed, *result, *array, (*first, *second), *objects),
+        } => try_push_text(*changed, *result, *array, *first, *second, *objects),
         Statement::Unwind { value, signal } => {
             format!("unwind {} {}", local(*value), local(*signal))
         }
@@ -249,7 +249,9 @@ fn try_set_text(
     changed: LocalId,
     result: LocalId,
     array: LocalId,
-    (position, first, second): (LocalId, LocalId, Option<LocalId>),
+    position: LocalId,
+    first: LocalId,
+    second: Option<LocalId>,
 ) -> String {
     let words = match second {
         Some(second) => format!("{} {}", local(first), local(second)),
@@ -265,7 +267,8 @@ fn try_push_text(
     changed: LocalId,
     result: LocalId,
     array: LocalId,
-    (first, second): (LocalId, Option<LocalId>),
+    first: LocalId,
+    second: Option<LocalId>,
     objects: Option<LocalId>,
 ) -> String {
     let words = match second {

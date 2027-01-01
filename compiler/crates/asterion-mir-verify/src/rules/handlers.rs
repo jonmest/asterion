@@ -293,14 +293,12 @@ impl<'program> Handlers<'_, 'program> {
             | Value::Token(_) => self.no_handler(local, place),
         }
     }
-
     /// What a local gets is no handler, so it may not say that it has one.
     fn no_handler(&mut self, local: LocalId, place: Place) {
         if self.effect_of(local).is_some() {
             self.wrong(local, Some(place), Rule::OtherHandler);
         }
     }
-
     fn field(&mut self, local: LocalId, object: LocalId, field: u32, place: Place) {
         let own = self.effect_of(local);
         if let Some(effect) = self.effect_of(object) {

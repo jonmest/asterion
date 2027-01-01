@@ -218,10 +218,10 @@ impl Uses {
             }
             Statement::TrySet { array, .. } | Statement::TryPush { array, .. } => {
                 self.add(*array, Use::Is(Interest::Changes));
-                for local in about::taken_by(statement)
+                let taken = about::taken_by(statement)
                     .into_iter()
-                    .filter(|local| local != array)
-                {
+                    .filter(|local| local != array);
+                for local in taken {
                     self.add(local, Use::Is(Interest::Keeps));
                 }
             }

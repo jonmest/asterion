@@ -208,13 +208,13 @@ fn always_in(
 }
 
 /// What `params_in` reads of the types of the program.
-struct UseTypes<'a, 'program> {
+struct UseTypes<'types, 'program> {
     /// The types whose values always hold a cell.
-    always: &'a UnorderedSet<ItemId>,
+    always: &'types UnorderedSet<ItemId>,
     /// The type parameters of each type through which a cell can be in a field.
-    uses: &'a UnorderedMap<ItemId, Vec<usize>>,
+    uses: &'types UnorderedMap<ItemId, Vec<usize>>,
     /// All declared types, by their item.
-    declarations: &'a UnorderedMap<ItemId, &'program TypeDeclaration>,
+    declarations: &'types UnorderedMap<ItemId, &'program TypeDeclaration>,
 }
 
 /// Adds the type parameters of the declaration that this type can let a cell be in.

@@ -1,7 +1,7 @@
 /// The address of a person behind proxies.
 
 import std/net/http/arrival (Arrival)
-import std/net/http/headers (Header, all)
+import std/net/http/headers (all)
 import std/net/http/request (Request)
 import std/net/inner/addresses (Range, address, has, range, without_port)
 

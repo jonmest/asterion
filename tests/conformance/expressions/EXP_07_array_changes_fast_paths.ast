@@ -1,7 +1,6 @@
 // Arrays that only one variable can reach change in place, while shared copies, elements of
 // records, flat two-word elements, and arrays in maps keep their old values (EXP-07).
 
-
 type Item = { name: String, count: i64 } deriving (Eq)
 type Row = { items: Array[i64], total: i64 }
 
@@ -33,9 +32,11 @@ test "flat two-word elements grow and change without changing a copy" {
   for i in 0..20 {
     pairs = pairs.push((i, i * 2))
   }
+
   let before = pairs
   pairs[4] = (40, 80)
   pairs = pairs.push((21, 42))
+
   let last = pairs[20]
   pairs[20] = (0, 0)
   assert(before[4] == (4, 8) && before.len() == 20)
@@ -48,6 +49,7 @@ test "arrays in a record and in a map change in place" {
   for i in 0..10 {
     row = { ..row, items: row.items.push(i), total: row.total + i }
   }
+
   let before = row
   row.items[2] = 99
   assert(before.items[2] == 2 && before.total == 45 && row.items[2] == 99)
@@ -58,8 +60,10 @@ test "arrays in a record and in a map change in place" {
     let old = map.get(key).unwrap_or([])
     map = map.insert(key, old.push(i))
   }
+
   let first = map.get(0).expect("key")
   map = map.insert(0, first.push(100))
+
   let shared = map.get(0).expect("key")
   map = map.insert(0, shared.set(0, -1))
   assert(first == [0, 3, 6, 9] && shared[0] == 0 && shared.len() == 5)

@@ -219,8 +219,10 @@ test "indentation writes types and values with the same text" {
     json.encode(Pair { first: 1, second: "x" }, indent: 2)
       == "{\n  \"first\": 1,\n  \"second\": \"x\"\n}",
   )
+
   assert(json.encode(Empty {}, indent: 2) == "{}")
   assert(json.encode(Tagged.Nothing, indent: 2) == "{\n  \"type\": \"Nothing\"\n}")
+
   let empty: Array[i32] = []
   assert(json.encode(empty, indent: 2) == "[]")
   assert(json.encode(1, indent: 2) == "1")
@@ -235,6 +237,7 @@ test "indentation writes types and values with the same text" {
       Value.Object([("k", Value.Text("v"))]),
     ]),
   }
+
   assert(
     json.encode(mixed, indent: 2)
       == "{\n  \"character\": \"x\",\n  \"none\": null,\n  \"flag\": true,\n  \"text\": \"q\",\n  \"value\": [\n    1,\n    {\n      \"k\": \"v\"\n    }\n  ]\n}",
@@ -246,6 +249,7 @@ test "indentation writes types and values with the same text" {
     note: Some("a\nb"),
     bytes: [0, 255, 16],
   }
+
   assert(
     json.encode(wide, indent: 1)
       == "{\n \"count\": 9007199254740993,\n \"ratio\": \"Infinity\",\n \"note\": \"a\\nb\",\n \"bytes\": \"AP8Q\"\n}",
