@@ -28,6 +28,9 @@ pub(pkg) fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) ->
   ]
 }
 
+let alive_answer: Response = text("alive").with_header("cache-control", "no-store")
+let ready_answer: Response = text("ready").with_header("cache-control", "no-store")
+
 /// The answer that a service is alive: 200, which no cache keeps. What does not give it is started again.
 /// also: liveness, healthz, livez
 ///
@@ -43,9 +46,7 @@ pub(pkg) fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) ->
 ///   }
 /// }
 /// ```
-pub(pkg) fn alive() -> Response {
-  text("alive").with_header("cache-control", "no-store")
-}
+pub(pkg) fn alive() -> Response { alive_answer }
 
 /// The answer whether a service is ready for requests: 200 if `check` returns, and 503 if it fails. No cache keeps it, and
 /// only the log says why it failed. `check` asks for what the requests need, such as the database, and not for what the
@@ -56,7 +57,7 @@ pub(pkg) fn ready[X: Display, E](
 ) -> Response does Fail[Refusal], E {
   let checked: Result[Unit, X] = check()
   match checked {
-    Ok(_) => text("ready").with_header("cache-control", "no-store")
+    Ok(_) => ready_answer
     Err(error) => {
       let refusal = refusal(503, "the service is not ready").with_cause("${error}")
       Fail.raise(refusal.with_header("cache-control", "no-store"))

@@ -193,7 +193,7 @@ impl Taking {
 
     /// Answers the requests of a connection in a task of Tokio.
     fn begin(&self, stream: TcpStream, peer: SocketAddr, place: (Place, Open)) {
-        let from: Arc<str> = Arc::from(addresses::text(peer));
+        let from: Arc<str> = addresses::text_arc(peer);
         let arrival = Arc::clone(&self.arrival);
         let stopped = self.server.stopped.stopped();
         let around = Around {
@@ -322,18 +322,27 @@ pub fn next(server: u64) -> Pair {
 
 /// The `Request` of a request that arrived, which then waits for its answer.
 fn request_of(arrived: Arrived) -> u64 {
-    let gone = Arc::clone(&arrived.gone);
-    let body = arrived.in_parts.map_or_else(RequestBody::nothing, |body| {
+    let Arrived {
+        request,
+        in_parts,
+        upgrade,
+        peer: asking_peer,
+        answer,
+        gone: asking_gone,
+    } = arrived;
+    let gone = Arc::clone(&asking_gone);
+    let body = in_parts.map_or_else(RequestBody::nothing, |body| {
         let of_request = OfRequest {
             gone,
-            unread: arrived.peer.unread.clone(),
+            unread: asking_peer.unread.clone(),
         };
         RequestBody::new(body.url, body.body, of_request)
     });
-    let peer = Arc::clone(&arrived.peer);
-    let waiting = Waiting::new(arrived.answer, arrived.gone, arrived.peer, arrived.upgrade);
+    let peer = Arc::clone(&asking_peer);
+    let waiting = Waiting::new(answer, asking_gone, asking_peer, upgrade);
     let opened = handles::opened(Arc::new(Asked::new(waiting, body)));
-    shapes::arrived_request(opened, &arrived.request.take(), &peer)
+    let came = shapes::came_of(request);
+    shapes::arrived_request(opened, &came, &peer)
 }
 
 /// The ends of the servers that listen.

@@ -1,6 +1,8 @@
 //! Objects of the shapes that the system effects of the program answer with.
 
 use asterion_abi::{FIELDS, Kind, Shape};
+use asterion_runtime_objects::memory;
+use asterion_runtime_objects::objects::{self, Own};
 use asterion_runtime_objects::{memory, objects};
 
 use crate::arrays;
@@ -41,6 +43,16 @@ pub fn object_array(values: &[u64]) -> u64 {
     arrays::taking(values, Kind::Objects)
 }
 
+/// An array of objects with room for `length` elements, which `fill` writes into. The objects in it
+/// are its references.
+#[must_use]
+pub fn object_array_filled(length: usize, fill: impl FnOnce(&mut [u64])) -> u64 {
+    let count = u64::try_from(length).unwrap_or(u64::MAX);
+    let mut array = Own::new(count, Kind::Objects);
+    fill(array.words());
+    array.done()
+}
+
 /// The variant of an object, by its place in the declaration of its type.
 #[must_use]
 pub fn tag(object: u64) -> u16 {
@@ -52,7 +64,7 @@ mod tests {
     use asterion_abi::{Kind, SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
 
-    use super::{fields, object_array};
+    use super::{fields, object_array, object_array_filled};
     use crate::text;
 
     // [TYP-60]
@@ -92,6 +104,17 @@ mod tests {
         let shape = Shape::from_legacy(memory::read(array, SHAPE));
         assert_eq!(shape.map(|shape| shape.kind), Some(Kind::Objects));
         objects::release(array);
+        let third = text::new("c");
+        let fourth = text::new("d");
+        let filled = object_array_filled(2, |words| {
+            for (place, word) in words.iter_mut().zip([third, fourth]) {
+                *place = word;
+            }
+        });
+        assert_eq!(objects::field_count(filled), 2);
+        assert_eq!(objects::element(filled, 0), third);
+        assert_eq!(objects::element(filled, 1), fourth);
+        objects::release(filled);
     }
 }
 

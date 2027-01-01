@@ -3,7 +3,7 @@
 import std/async (Async, CanRetry, Channel)
 import std/core/cell (Cell)
 import std/net/http/arrival (Arrival, added_headers, with_a_part)
-import std/net/http/headers (Header, is_name, is_value, length_in, with_missing)
+import std/net/http/headers (Header, is_name, is_value, length_in, method_name, with_missing)
 import std/net/http/inner/forwarded (Proxies, proxies_of, with_person)
 import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/open (HttpOpen)
@@ -44,9 +44,11 @@ pub(pkg) effect HttpServer {
   /// Waits for the next request, which comes as soon as its head has. Its `body` is empty.
   fn next_request(server: local HttpOpen) -> Request does Fail[HttpError]
 
-  /// The next bytes of the body of a request, at most `count`, and none at its end. With a `count` of more than 65536,
-  /// it waits until so many came or the body has ended.
+  /// The next bytes of the body of a request, at most `count`, and none at its end; with more than 65536 it waits until so many came or the end.
   fn read_request(arrival: local Arrival, count: usize) -> Array[u8] does Fail[HttpError]
+
+  /// Reads and throws away up to `count` bytes of the body of a request, and gives how many, without making an array.
+  fn discard_request(arrival: local Arrival, count: usize) -> usize does Fail[HttpError]
 
   /// Sends the answer to a request. Each request is answered once.
   fn send_answer(arrival: local Arrival, response: Response) -> Unit does Fail[HttpError]
@@ -223,6 +225,7 @@ fn at_a_free_port[E](
 
     HttpServer.next_request(server) => HttpServer.next_request(server)?
     HttpServer.read_request(arrival, count) => HttpServer.read_request(arrival, count)?
+    HttpServer.discard_request(arrival, count) => HttpServer.discard_request(arrival, count)?
     HttpServer.send_answer(arrival, response) => HttpServer.send_answer(arrival, response)?
     HttpServer.stop_server(server) => HttpServer.stop_server(server)
   }
@@ -304,7 +307,7 @@ fn say_what_failed(
 /// The method and the path of a request, without the query, which can have what nobody else should read.
 fn asked(request: Request) -> Array[Field] {
   [
-    Field.new("method", "${request.sent_method()}"),
+    Field.new("method", method_name(request.sent_method())),
     Field.new("path", request.raw_path()),
   ]
 }
@@ -314,7 +317,12 @@ fn asked(request: Request) -> Array[Field] {
 fn with_added(answer: Response, arrival: Arrival) -> Response {
   let added = arrival.added_headers()
   if added.is_empty() { return answer }
-  let added = added.filter(fn(header) header.name.to_lower() != "set-cookie")
+  let has_cookie = added.any(fn(header) header.name.to_lower() == "set-cookie")
+  let added = if has_cookie {
+    added.filter(fn(header) header.name.to_lower() != "set-cookie")
+  } else {
+    added
+  }
   { ..answer, headers: with_missing(answer.headers, added) }
 }
 
@@ -446,19 +454,19 @@ pub(pkg) fn answer[
 /// How many bytes of a body that nobody wants are read before the answer: 16 MiB.
 let most_left_out: usize = 16777216
 
-/// The answer, after what is left of the body of a refused request was read, up to a limit, because many
-/// clients only see an answer after they have sent all of it.
+/// The answer, after what is left of the body of a refused request was read up to a limit, because many clients only see an answer after sending all of it.
 fn refused(arrival: Arrival, request: Request, response: Response) -> Response does HttpServer {
+  let length = request.header("content-length")
   let is_ready = response.status < 400
-    || !has_body(request, request.header("content-length"))
-    || length_in(request.header("content-length")) > most_left_out
+    || !has_body(request, length)
+    || length_in(length) > most_left_out
     // This client sends its body only if it is told to.
     || request.header("expect").is_some()
 
   let mut left = if is_ready { 0 } else { most_left_out }
   while left > 0 {
-    match HttpServer.read_request(arrival, left.min(65536)) {
-      Ok(part) if !part.is_empty() => left -= part.len()
+    match HttpServer.discard_request(arrival, left) {
+      Ok(dropped) if dropped > 0 => left -= dropped
       _ => break
     }
   }
@@ -486,7 +494,6 @@ fn begun_body(
   length: Option[String],
 ) -> Read does HttpServer, Fail[HttpError] {
   if !has_body(request, length) { return Whole([]) }
-
   // All at once, because parts that wait in the program take eight times their size.
   let body = HttpServer.read_request(arrival, (most + 1).max(65537))?
   if body.len() > most { Larger(body) } else { Whole(body) }

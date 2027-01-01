@@ -1,19 +1,24 @@
 //! The values of `std/net/http` that the runtime library reads and makes: methods, headers, requests,
 //! answers, and what an operation holds open.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use asterion_abi::Kind;
 use asterion_runtime_io::handles::Opened;
 use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
-use hyper::header::{HeaderMap, HeaderName, HeaderValue};
+use hyper::Uri;
+use hyper::header::{HOST, HeaderMap, HeaderName, HeaderValue};
 
 use crate::client::Limit;
 use crate::server::arrived::Peer;
+
+mod common;
+
+use common::common_value;
+pub(super) use common::{empty_bytes, header, url_text};
 
 /// The names of the variants of `Method`, in the order of its declaration.
 const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
@@ -166,8 +171,16 @@ fn tag(object: u64) -> u16 {
 
 /// The tag of the `Method` with this name, if `Method` has it.
 pub(super) fn method_tag(name: &str) -> Option<u16> {
-    let position = METHODS.iter().position(|known| *known == name)?;
-    u16::try_from(position).ok()
+    match name {
+        "GET" => Some(0),
+        "HEAD" => Some(1),
+        "POST" => Some(2),
+        "PUT" => Some(3),
+        "PATCH" => Some(4),
+        "DELETE" => Some(5),
+        "OPTIONS" => Some(6),
+        _ => None,
+    }
 }
 
 /// The name of a `Method`.
@@ -242,115 +255,66 @@ fn value_of(mut text: &[u8]) -> Option<HeaderValue> {
     while let [b' ' | b'\t', rest @ ..] | [rest @ .., b' ' | b'\t'] = text {
         text = rest;
     }
-    HeaderValue::from_bytes(text).ok()
-}
-
-/// The names of headers that requests often have, which are the same text in every request.
-const COMMON_NAMES: [&str; 20] = [
-    "host",
-    "user-agent",
-    "accept",
-    "accept-encoding",
-    "accept-language",
-    "connection",
-    "content-type",
-    "content-length",
-    "cookie",
-    "referer",
-    "origin",
-    "authorization",
-    "cache-control",
-    "if-none-match",
-    "if-modified-since",
-    "x-request-id",
-    "x-forwarded-for",
-    "upgrade-insecure-requests",
-    "sec-fetch-mode",
-    "transfer-encoding",
-];
-
-/// The values that every request of a server can share, so that they are not made for each one.
-/// They are static: never freed, and their counts never change.
-struct Shared {
-    /// A `Method` of each variant.
-    methods: [u64; METHODS.len()],
-    /// The empty body.
-    empty: u64,
-    /// No parts of the path, which the program finds itself, and no headers.
-    nothing: u64,
-    /// `None`, for a client without a name.
-    none: u64,
-    /// An empty text.
-    no_text: u64,
-    /// The text of each of `COMMON_NAMES`.
-    names: [u64; COMMON_NAMES.len()],
-    /// A `Header` array that waits for added headers, before anything is added.
-    empty_added: u64,
-}
-
-/// The values that requests share, made once.
-fn shared() -> &'static Shared {
-    static SHARED: OnceLock<Shared> = OnceLock::new();
-    SHARED.get_or_init(|| {
-        let made = |object: u64| {
-            objects::make_static(object);
-            object
-        };
-        let mut methods = [0; METHODS.len()];
-        for (tag, method) in (0_u16..).zip(methods.iter_mut()) {
-            *method = made(values::fields(tag, &[], 0));
-        }
-        let empty = made(bytes::array(&[]));
-        let nothing = made(objects::new_array(0, Kind::Objects));
-        Shared {
-            methods,
-            empty,
-            nothing,
-            none: made(text::none()),
-            no_text: made(text::new("")),
-            names: COMMON_NAMES.map(|name| made(text::new(name))),
-            empty_added: made(values::fields(0, &[nothing], 0b1)),
-        }
-    })
-}
-
-/// The text of the name of a header: the same text for a common one.
-fn name_text(name: &str) -> u64 {
-    match COMMON_NAMES.iter().position(|common| *common == name) {
-        Some(position) => shared()
-            .names
-            .get(position)
-            .copied()
-            .unwrap_or_else(|| text::new(name)),
-        None => text::new(name),
+    if let Some(value) = common_value(text) {
+        return Some(value);
     }
-}
-
-/// A `Header`.
-pub(super) fn header(name: &str, value: &[u8]) -> u64 {
-    let value = text::new(&String::from_utf8_lossy(value));
-    values::fields(0, &[name_text(name), value], 0b11)
-}
-
-/// The empty bytes array that every empty body shares.
-pub(super) fn empty_bytes() -> u64 {
-    shared().empty
+    HeaderValue::from_bytes(text).ok()
 }
 
 /// The array of `Header` of a map of hyper, in its order, after `first` if there is one.
 pub(super) fn headers_of_map(map: &HeaderMap, first: Option<(&str, &str)>) -> u64 {
     if first.is_none() && map.is_empty() {
-        return shared().nothing;
+        return common::shared().nothing;
     }
-    let extra = usize::from(first.is_some());
-    let mut made = Vec::with_capacity(map.len() + extra);
-    if let Some((name, value)) = first {
-        made.push(header(name, value.as_bytes()));
+    let length = map.len().saturating_add(usize::from(first.is_some()));
+    values::object_array_filled(length, |words| {
+        let mut place = words.iter_mut();
+        if let Some((name, value)) = first
+            && let Some(word) = place.next()
+        {
+            *word = header(name, value.as_bytes());
+        }
+        for (name, value) in map {
+            if let Some(word) = place.next() {
+                *word = header(name.as_str(), value.as_bytes());
+            }
+        }
+    })
+}
+
+/// The URL of a request as the program sees it, the path with the query, as a text.
+pub(super) fn url_of(uri: &Uri) -> &str {
+    uri.path_and_query().map_or("/", |path| path.as_str())
+}
+
+/// The head of a request that arrived, before the program takes it. Its headers and URL become
+/// values only then, so that one that never reaches a function makes no value of them.
+pub(super) struct Head {
+    pub(super) method: u16,
+    pub(super) uri: Uri,
+    pub(super) headers: HeaderMap,
+}
+
+/// Turns the head of a request into the URL and headers that its `Request` takes.
+pub(super) fn came_of(head: Head) -> Came {
+    let Head {
+        method,
+        uri,
+        mut headers,
+    } = head;
+    // A request of HTTP/2 has its host and path in the URL, and one of HTTP/1.1 to a proxy as well,
+    // whose header `host` then does not count (RFC 9112, 3.2.2).
+    let host = uri.authority().map(|authority| authority.as_str());
+    if host.is_some() {
+        headers.remove(HOST);
     }
-    for (name, value) in map {
-        made.push(header(name.as_str(), value.as_bytes()));
+    let url = url_text(url_of(&uri));
+    let headers = headers_of_map(&headers, host.map(|authority| ("host", authority)));
+    Came {
+        method,
+        url,
+        headers,
     }
-    values::object_array(&made)
 }
 
 /// What a request that arrived has besides its body.
@@ -366,7 +330,7 @@ pub(super) struct Came {
 /// all requests. The `Arrival` in it has what the server knows of the request (`Asked`), and ends its use with the last
 /// reference to it.
 pub(super) fn arrived_request(opened: Opened, came: &Came, peer: &Peer) -> u64 {
-    let shared = shared();
+    let shared = common::shared();
     let method = match shared.methods.get(usize::from(came.method)) {
         Some(method) => *method,
         None => values::fields(came.method, &[], 0),
@@ -447,7 +411,10 @@ pub(super) fn call(call: u64) -> Call {
 /// Adds the headers of an array of `Header` to a map of hyper, without making Rust strings of
 /// them. Gives back `None` if a name or a value is not allowed.
 pub(super) fn into_map_of(array: u64, map: &mut HeaderMap) -> Option<()> {
-    for position in 0..arrays::length(array) {
+    let length = arrays::length(array);
+    let reserve = usize::try_from(length).unwrap_or(usize::MAX).min(64);
+    map.reserve(reserve);
+    for position in 0..length {
         let header = arrays::element(array, position);
         let name = HeaderName::from_bytes(text::bytes(objects::field(header, 0))).ok()?;
         let value = value_of(text::bytes(objects::field(header, 1)))?;
@@ -470,17 +437,17 @@ pub(super) fn address_of(open: u64) -> u64 {
 
 /// An `HttpOpen` of a server.
 pub(super) fn server(opened: Opened, address: &str) -> u64 {
-    open(opened, 0, shared().nothing, text::new(address))
+    open(opened, 0, common::shared().nothing, text::new(address))
 }
 
 /// An `HttpOpen` of an answer that is read, with the array of `Header` that it has.
 pub(super) fn incoming(opened: Opened, status: u16, headers: u64) -> u64 {
-    open(opened, status, headers, shared().no_text)
+    open(opened, status, headers, common::shared().no_text)
 }
 
 /// An `HttpOpen` of a body that is written.
 pub(super) fn outgoing(opened: Opened) -> u64 {
-    let shared = shared();
+    let shared = common::shared();
     open(opened, 0, shared.nothing, shared.no_text)
 }
 
@@ -492,9 +459,10 @@ mod tests {
     use asterion_runtime_values::{arrays, text, values};
     use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
+    use super::common::empty_bytes;
     use super::{
-        Came, Opened, arrived_request, empty_bytes, has_event_stream, header_pairs_of,
-        headers_of_map, into_map_of, method, method_tag, number_of, value_of,
+        Came, Opened, arrived_request, has_event_stream, header_pairs_of, headers_of_map,
+        into_map_of, method, method_tag, number_of, value_of,
     };
     use crate::server::arrived::Peer;
 
@@ -549,6 +517,29 @@ mod tests {
         assert_eq!(sent(" \ta b\t "), Some(b"a b".to_vec()));
         assert_eq!(sent("  "), Some(Vec::new()));
         assert_eq!(sent(" a\n "), None);
+    }
+
+    // [PRG-18]
+    #[test]
+    fn the_head_of_a_request_becomes_its_url_and_headers_only_when_taken() {
+        let mut map = HeaderMap::new();
+        map.append("host", HeaderValue::from_static("old"));
+        map.append("x-a", HeaderValue::from_static("1"));
+        let head = super::Head {
+            method: 1,
+            uri: "http://a.test/b?c".parse().ok().unwrap(),
+            headers: map,
+        };
+        let came = super::came_of(head);
+        assert_eq!(text::string(came.url), "/b?c");
+        let headers = header_list(came.headers);
+        let pairs: Vec<(&str, &str)> = headers
+            .iter()
+            .map(|header| (header.name.as_str(), header.value.as_str()))
+            .collect();
+        assert_eq!(pairs, [("host", "a.test"), ("x-a", "1")]);
+        objects::release(came.url);
+        objects::release(came.headers);
     }
 
     // [PRG-18]

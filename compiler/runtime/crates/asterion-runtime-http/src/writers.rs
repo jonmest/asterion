@@ -120,8 +120,8 @@ pub(super) fn keep(writer: Writer) -> u64 {
 }
 
 /// A body in parts that a server answers the client at `from` with, and its writer.
-pub(super) fn for_server(from: &str, gone: &Arc<Gone>) -> (Outgoing, Writer) {
-    writer(About::server(from), Some(gone))
+pub(super) fn for_server(from: &Arc<str>, gone: &Arc<Gone>) -> (Outgoing, Writer) {
+    writer(About::shared(Arc::clone(from)), Some(gone))
 }
 
 /// The parts for a connection that goes on in another protocol, and their writer.
@@ -230,13 +230,14 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
     if let Some(stop) = reactor::stops() {
         return stop;
     }
-    let first = match parts.try_send(Bytes::from(bytes)) {
+    let data = Bytes::from(bytes);
+    let data = match parts.try_send(data) {
         Ok(()) => return done(results::ok_number(0)),
         Err(TrySendError::Closed(_)) => return done(refused()),
-        Err(TrySendError::Full(part)) => part,
+        Err(TrySendError::Full(data)) => data,
     };
     let waited = reactor::wait(Work::BodyWritten, async move {
-        let sending = parts.send(first);
+        let sending = parts.send(data);
         match patience {
             Some(patience) => time::timeout(patience, sending).await.ok(),
             None => Some(sending.await),

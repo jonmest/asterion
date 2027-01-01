@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::text;
-use hyper::body::{Body, Incoming};
+use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::{CONNECTION, CONTENT_TYPE, HOST, HeaderValue, TRANSFER_ENCODING, UPGRADE};
 use hyper::upgrade::{self, OnUpgrade};
-use hyper::{Method, Request, Response, StatusCode, Uri, Version};
+use hyper::{Method, Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
 
 use super::ending::gone::{Gone, Watch};
@@ -29,7 +29,7 @@ pub(crate) const SILENCE: Duration = Duration::from_secs(10);
 /// A body of a request that arrived, which the program reads in parts, with the URL of the request for a failure.
 pub(crate) struct InParts {
     pub(crate) body: Incoming,
-    pub(crate) url: String,
+    pub(crate) url: Arc<str>,
 }
 
 /// The other side of a connection of a server.
@@ -79,7 +79,7 @@ impl Drop for Peer {
 
 /// A request that arrived, with the way to answer it.
 pub(crate) struct Arrived {
-    pub(crate) request: Held,
+    pub(crate) request: shapes::Head,
     /// Its body, if it came with one.
     pub(crate) in_parts: Option<InParts>,
     /// The connection itself, if the request asks to go on in another protocol.
@@ -89,46 +89,55 @@ pub(crate) struct Arrived {
     pub(crate) gone: Arc<Gone>,
 }
 
-/// The URL and the headers of a request that arrived, which this holds until the program gets them.
-pub(crate) struct Held(shapes::Came);
-
-impl Held {
-    /// Takes the request.
-    pub(crate) fn take(mut self) -> shapes::Came {
-        let nothing = shapes::Came {
-            method: 0,
-            url: 0,
-            headers: 0,
-        };
-        mem::replace(&mut self.0, nothing)
-    }
-}
-
-impl Drop for Held {
-    /// A request that the program did not get, as when its server stopped, lets go of its value.
-    fn drop(&mut self) {
-        for value in [self.0.url, self.0.headers] {
-            if value != 0 {
-                objects::release(value);
-            }
-        }
-    }
-}
-
 /// What the connections of a server share.
 pub(crate) struct Arrival {
     pub(crate) queue: mpsc::UnboundedSender<Arrived>,
 }
 
+/// The body of a refusal that is the same in every program, as bytes that are not made again.
+fn refusal_body(status: StatusCode, reason: &str) -> Option<&'static [u8]> {
+    let body: &'static [u8] = match (status, reason) {
+        (StatusCode::BAD_REQUEST, "the path does not begin with a slash") => {
+            br#"{"title":"Bad Request","status":400,"detail":"the path does not begin with a slash"}"#
+        }
+        (StatusCode::BAD_REQUEST, "the header host is missing") => {
+            br#"{"title":"Bad Request","status":400,"detail":"the header host is missing"}"#
+        }
+        (StatusCode::BAD_REQUEST, "the header host is there twice") => {
+            br#"{"title":"Bad Request","status":400,"detail":"the header host is there twice"}"#
+        }
+        (StatusCode::BAD_REQUEST, "the header host does not name a server") => {
+            br#"{"title":"Bad Request","status":400,"detail":"the header host does not name a server"}"#
+        }
+        (StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE, "the headers are too large") => {
+            br#"{"title":"Request Header Fields Too Large","status":431,"detail":"the headers are too large"}"#
+        }
+        (StatusCode::NOT_IMPLEMENTED, ONLY_CHUNKED) => {
+            br#"{"title":"Not Implemented","status":501,"detail":"only bodies in chunks are known here"}"#
+        }
+        (StatusCode::NOT_IMPLEMENTED, "there is no such method here") => {
+            br#"{"title":"Not Implemented","status":501,"detail":"there is no such method here"}"#
+        }
+        _ => return None,
+    };
+    Some(body)
+}
+
 /// The answer to a request that never reaches the program.
 fn refused(refusal: &Refusal) -> Response<Outgoing> {
     let Refusal { status, reason } = refusal;
-    let title = status.canonical_reason().unwrap_or_default();
-    let body = format!(
-        "{{\"title\":\"{title}\",\"status\":{},\"detail\":\"{reason}\"}}",
-        status.as_u16()
-    );
-    let mut response = Response::new(Outgoing::whole(body.into_bytes()));
+    let body = match refusal_body(*status, reason) {
+        Some(body) => Outgoing::Whole(Some(Bytes::from_static(body))),
+        None => {
+            let title = status.canonical_reason().unwrap_or_default();
+            let body = format!(
+                "{{\"title\":\"{title}\",\"status\":{},\"detail\":\"{reason}\"}}",
+                status.as_u16()
+            );
+            Outgoing::whole(body.into_bytes())
+        }
+    };
+    let mut response = Response::new(body);
     *response.status_mut() = *status;
     let headers = response.headers_mut();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static(shapes::PROBLEM));
@@ -223,13 +232,8 @@ fn is_host(host: &[u8]) -> bool {
     })
 }
 
-/// The URL of a request as the program sees it, the path with the query, as a text.
-fn path_and_query(uri: &Uri) -> &str {
-    uri.path_and_query().map_or("/", |path| path.as_str())
-}
-
 /// Whether an answer with `status` can have a body (RFC 9110, 6.4.1 and 15.3.6). That of 101 is the connection.
-fn status_has_body(status: StatusCode) -> bool {
+pub(super) fn status_has_body(status: StatusCode) -> bool {
     !matches!(
         status,
         StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT | StatusCode::NOT_MODIFIED
@@ -287,30 +291,20 @@ fn hand_on(
     let asks = request.headers().contains_key(UPGRADE) && request.version() == Version::HTTP_11;
     let upgrade = asks.then(|| upgrade::on(&mut request));
     let (mut parts, body) = request.into_parts();
-    let url = path_and_query(&parts.uri);
-    // A request of HTTP/2 has its host and path in the URL, and one of HTTP/1.1 to a proxy as well,
-    // whose header `host` then does not count (RFC 9112, 3.2.2).
-    let host = match parts.uri.authority() {
-        Some(authority) => {
-            parts.headers.remove(HOST);
-            Some(("host", authority.as_str()))
-        }
-        None => None,
-    };
-    let came = shapes::Came {
-        method,
-        url: text::new(url),
-        headers: shapes::headers_of_map(&parts.headers, host),
-    };
     // Most requests have no body, and nothing is kept for it then.
     let in_parts = (!body.is_end_stream()).then(|| InParts {
         body,
-        url: url.to_owned(),
+        url: Arc::from(shapes::url_of(&parts.uri)),
     });
+    let came = shapes::Head {
+        method,
+        uri: mem::take(&mut parts.uri),
+        headers: mem::take(&mut parts.headers),
+    };
     let (answer, answered) = oneshot::channel();
     let gone = Gone::new();
     let arrived = Arrived {
-        request: Held(came),
+        request: came,
         in_parts,
         upgrade,
         peer,
@@ -349,9 +343,12 @@ async fn answer(waiting: Waiting, asked: &Method) -> Result<Response<Outgoing>, 
 
 #[cfg(test)]
 mod tests {
+    use hyper::header::{CONNECTION, CONTENT_TYPE};
     use hyper::{Request, StatusCode};
 
-    use super::wrong;
+    use super::{ONLY_CHUNKED, Refusal, refused as refusal_response, wrong};
+    use crate::outgoing::Outgoing;
+    use crate::shapes;
 
     /// The status for a request with this first line and these headers.
     fn refused(method: &str, uri: &str, headers: &[(&str, &str)]) -> Option<StatusCode> {
@@ -395,5 +392,53 @@ mod tests {
             encoded(&["chunked", "chunked"]),
             Some(StatusCode::NOT_IMPLEMENTED)
         );
+    }
+
+    // [PRG-18]
+    #[test]
+    fn refused_requests_answer_with_the_same_bytes_every_time() {
+        let cases = [
+            (
+                StatusCode::BAD_REQUEST,
+                "the path does not begin with a slash",
+            ),
+            (StatusCode::BAD_REQUEST, "the header host is missing"),
+            (StatusCode::BAD_REQUEST, "the header host is there twice"),
+            (
+                StatusCode::BAD_REQUEST,
+                "the header host does not name a server",
+            ),
+            (
+                StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+                "the headers are too large",
+            ),
+            (StatusCode::NOT_IMPLEMENTED, ONLY_CHUNKED),
+            (StatusCode::NOT_IMPLEMENTED, "there is no such method here"),
+        ];
+        for (status, reason) in cases {
+            let response = refusal_response(&Refusal { status, reason });
+            let title = status.canonical_reason().unwrap_or_default();
+            let expected = format!(
+                "{{\"title\":\"{title}\",\"status\":{},\"detail\":\"{reason}\"}}",
+                status.as_u16()
+            );
+            let Outgoing::Whole(Some(body)) = response.body() else {
+                panic!("a refusal has a body");
+            };
+            assert_eq!(body.as_ref(), expected.as_bytes());
+            assert_eq!(
+                response
+                    .headers()
+                    .get(CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok()),
+                Some(shapes::PROBLEM)
+            );
+            let closes = status == StatusCode::BAD_REQUEST || reason == ONLY_CHUNKED;
+            assert_eq!(
+                response.headers().contains_key(CONNECTION),
+                closes,
+                "{status} {reason}"
+            );
+        }
     }
 }

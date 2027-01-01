@@ -360,6 +360,7 @@ ast_http_ask -
 ast_http_begin_call -
 ast_http_reply -
 ast_http_read -
+ast_http_drain -
 ast_http_close -
 ast_postgres_open -
 ast_postgres_unchecked -

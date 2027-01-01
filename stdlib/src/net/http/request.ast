@@ -1,6 +1,7 @@
 /// Requests: those that a client sends, and those that came to a server.
 
 import std/core/stream (Stream)
+import std/core/units (Source)
 import std/encoding (Decode, DecodeError, Encode)
 import std/encoding/json
 import std/net/http/arrival (
@@ -18,6 +19,7 @@ import std/net/http/inner/multipart
 import std/net/http/inner/origins as sites
 import std/net/http/path (Path, read_path) as paths
 import std/net/http/refusals (Refusal, refusal, refuse, unfit)
+import std/net/inner/codes (decoded)
 import std/net/inner/fields
 import std/net/urls (decode_query, encode_query)
 
@@ -156,7 +158,8 @@ pub fn path(request: local Request) -> Path does Fail[Refusal] {
 /// The path as it came, before the `?`, with its `%` codes. It is for a log or for sending it on: two texts can be the same
 /// path, so a program that decides by it can be led around. `path` is for that.
 pub fn raw_path(request: local Request) -> String {
-  let before = until(until(request.url, "?"), "#")
+  let source = Source.new(request.url)
+  let before = source.part(0, question_or_hash(source))
   if before.starts_with("/") { return before }
   match before.split_once("://") {
     Some((scheme, rest)) if !scheme.contains("/") => match rest.split_once("/") {
@@ -167,9 +170,16 @@ pub fn raw_path(request: local Request) -> String {
   }
 }
 
-/// What is before the first `sign`, or the whole text without one.
-fn until(text: String, sign: String) -> String {
-  text.split_once(sign).map(fn(pieces) pieces.0).unwrap_or(text)
+/// Where the query or the fragment of a URL begins.
+fn question_or_hash(source: local Source) -> usize {
+  let length = source.units()
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    if code == 63 || code == 35 { return at }
+    at += 1
+  }
+  length
 }
 
 /// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
@@ -192,12 +202,89 @@ pub fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal] 
 
 /// The first value in the query with `name`. `read_query` reads the whole query into a record.
 pub fn query(request: local Request, name: String) -> Option[String] {
-  pairs_of_query(request).find(fn(pair) pair.0 == name).map(fn(pair) pair.1)
+  let source = Source.new(request.url)
+  let (start, end) = query_span(source)
+  if start == end { return None }
+
+  let mut at = start
+  while at < end {
+    let mut pair_end = at
+    while pair_end < end && source.unit(pair_end) != 38 { pair_end += 1 }
+
+    if pair_end > at {
+      let mut equals = pair_end
+      let mut scan = at
+      while scan < pair_end {
+        if source.unit(scan) == 61 {
+          equals = scan
+          break
+        }
+        scan += 1
+      }
+
+      let same = if span_is_plain(source, at, equals) {
+        span_equals(source, at, equals, name)
+      } else {
+        decoded(source.part(at, equals), 32) == name
+      }
+      if same {
+        let value_start = if equals < pair_end { equals + 1 } else { pair_end }
+        let raw = if value_start == pair_end { "" } else { source.part(value_start, pair_end) }
+        return Some(decoded(raw, 32))
+      }
+    }
+
+    at = pair_end + 1
+  }
+
+  None
+}
+
+/// Where the query of a URL begins and ends, without its `?` and before its `#`.
+fn query_span(source: local Source) -> (usize, usize) {
+  let length = source.units()
+  let mut at = 0
+  let mut question: Option[usize] = None
+  while at < length {
+    let code = source.unit(at)
+    if code == 35 { break }
+    if code == 63 && question.is_none() { question = Some(at) }
+    at += 1
+  }
+  match question {
+    Some(start) => (start + 1, at)
+    None => (0, 0),
+  }
+}
+
+/// Whether the part of a URL between two positions has no `%` code and no `+`.
+fn span_is_plain(source: local Source, from: usize, to: usize) -> Bool {
+  let mut at = from
+  while at < to {
+    let code = source.unit(at)
+    if code == 37 || code == 43 { return false }
+    at += 1
+  }
+  true
+}
+
+/// Whether the part of a URL between two positions is exactly `wanted`.
+fn span_equals(source: local Source, from: usize, to: usize, wanted: String) -> Bool {
+  let text = Source.new(wanted)
+  if text.units() != to - from { return false }
+  let mut at = 0
+  while from + at < to {
+    if source.unit(from + at) != text.unit(at) { return false }
+    at += 1
+  }
+  true
 }
 
 fn pairs_of_query(request: local Request) -> Array[(String, String)] {
-  let (_, query) = until(request.url, "#").split_once("?").unwrap_or(("", ""))
-  decode_query(query)
+  let source = Source.new(request.url)
+  let (start, end) = query_span(source)
+  if start == end { return decode_query("") }
+  decode_query(source.part(start, end))
 }
 
 /// The value of a cookie that the browser sent, the first one if there are several with this name.
@@ -316,7 +403,8 @@ pub fn read_text(request: Request) -> String does Fail[Refusal] {
 /// also: body_reader, chunks
 pub fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal], E)] {
   let Some(arrival) = request.arrival.filter(is_partly_read) else {
-    return Stream.from_items([request.body].filter(fn(part) !part.is_empty()))
+    if request.body.is_empty() { return Stream.from_items([]) }
+    return Stream.from_items([request.body])
   }
 
   let most_bytes = arrival.most_bytes()

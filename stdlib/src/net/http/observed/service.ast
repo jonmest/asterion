@@ -3,7 +3,7 @@
 import std/async (CanRetry)
 import std/encoding/hex
 import std/net/http (Refusal, Request, Response)
-import std/net/http/headers (request_id)
+import std/net/http/headers (method_name, request_id)
 import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/observed/names (ends)
 import std/net/http/refusals (always_answered)
@@ -59,7 +59,7 @@ pub(pkg) fn logged[
   ending = Some(response)
 
   // The server writes no second entry for what this one has.
-  { ..response, cause: None }
+  if response.cause.is_none() { response } else { { ..response, cause: None } }
 }
 
 /// Writes the entry about a request, which panicked or was stopped if it has no answer.
@@ -70,7 +70,7 @@ fn write_request(
 ) -> Unit does Log, Clock {
   let millis = (Clock.elapsed() - start).to_micros().to_f64() / 1000.0
   let asked = [
-    Field.new("method", "${request.sent_method()}"),
+    Field.new("method", method_name(request.sent_method())),
     Field.new("path", request.raw_path()),
   ]
 
@@ -173,7 +173,7 @@ pub(pkg) fn measured[
     E,
   ),
 ) -> Response does Metrics, Clock, E {
-  let method = "${request.sent_method()}"
+  let method = method_name(request.sent_method())
   let start = Clock.elapsed()
   active.move_by(1.0, labels: [method])
   defer active.move_by(-1.0, labels: [method])
@@ -212,18 +212,22 @@ pub(pkg) fn traced[
     E,
   ),
 ) -> Response does Trace, Log, E {
-  let state = request.header_values("tracestate").join(",")
+  let state = if request.header("tracestate").is_some() {
+    request.header_values("tracestate").join(",")
+  } else {
+    ""
+  }
   let parent = request.header("traceparent").and_then(
     fn(text) attempt { SpanContext.parse(text, state:)? }.ok(),
   )
 
+  let method = method_name(request.sent_method())
   let fields = [
-    Field.new("http.request.method", "${request.sent_method()}"),
+    Field.new("http.request.method", method),
     // A stranger can send a long one, and spans can wait for a while.
     Field.new("url.path", request.raw_path().take(1000)),
   ]
 
-  let method = "${request.sent_method()}"
   with trace.span_of(method, Server, fields, parent)
 
   let place = match Trace.current() {

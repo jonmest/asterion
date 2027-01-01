@@ -18,7 +18,9 @@ pub use base::{
     TOO_LONG, append_owned, as_str, bytes, find, from_ascii, join_all, new, replace, rfind, string,
 };
 pub use case::{to_lower, to_upper};
-pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
+pub use chars::{
+    char_count, chars, from_bytes_array, from_bytes_lossy, from_chars, skip, take, text_bytes,
+};
 pub use coded::{
     from_base64, from_hex, from_percent, from_percent_exactly, html_plain, in_base, in_base_signed,
     to_base64, to_hex, to_html, to_percent,
