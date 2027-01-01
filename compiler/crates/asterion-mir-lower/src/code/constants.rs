@@ -26,8 +26,8 @@ impl Lowering<'_, '_> {
     /// Whether everything in an expression is written in the program.
     fn is_constant(&self, id: ExprId) -> bool {
         let expression = &self.body.expressions[id];
-        if let Expr::Create { fields, .. } = expression {
-            fields.iter().all(|field| self.is_constant(field.value))
+        if let Expr::Create { ty, fields, .. } = expression {
+            !self.is_flat_type(ty) && fields.iter().all(|field| self.is_constant(field.value))
         } else if let Expr::Tuple(parts) = expression {
             parts.iter().all(|part| self.is_constant(*part))
         } else if let Expr::Wrap { value, .. } = expression {
@@ -40,6 +40,13 @@ impl Lowering<'_, '_> {
         } else {
             matches!(expression, Expr::Literal(_))
         }
+    }
+
+    /// Whether a type is represented flat now.
+    fn is_flat_type(&self, ty: &Ty) -> bool {
+        self.context
+            .flat_of(ty, &self.scope)
+            .is_ok_and(|flat| flat.is_some())
     }
 
     /// Whether the code of a closure uses nothing from outside.

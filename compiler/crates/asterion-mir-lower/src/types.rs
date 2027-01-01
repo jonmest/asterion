@@ -3,10 +3,10 @@
 use std::convert::Infallible;
 
 use asterion_abi::NumberType;
-use asterion_core::{Associated, Definition, Fixed, Float, Integer, Number, Ty};
+use asterion_core::{Associated, Fixed, Float, Integer, Number, Ty};
 
 use crate::context::Context;
-use crate::problem::{Feature, Lowered, Problem};
+use crate::problem::{Lowered, Problem};
 use asterion_mir::TypeBit;
 use asterion_mir::{Class, LocalId};
 
@@ -18,9 +18,9 @@ pub(crate) struct TypeScope {
     /// The local with the bits that say which of them stand for objects: first one for each type
     /// parameter, then one for each chosen type in `names`.
     pub(crate) bits: Option<LocalId>,
-    /// The classes of the first type parameters, which a copy for a known shape of a call fixes. They
+    /// The layouts of the first type parameters, which a copy for a known shape of a call fixes. They
     /// come before the bits, which still have every position.
-    pub(crate) fixed: Vec<TypeBit>,
+    pub(crate) fixed: Vec<super::type_words::layout::Layout>,
     /// Where the first of these bits came from, if the local got them from others in the middle of the code. What the
     /// code had before names its class by those, and one type must not have two names.
     pub(crate) sources: Vec<TypeBit>,
@@ -45,7 +45,7 @@ impl TypeScope {
     /// The bit of the type at a position: a type parameter, or a chosen type behind all of them.
     pub(crate) fn bit(&self, position: usize) -> Lowered<TypeBit> {
         if let Some(fixed) = self.fixed.get(position) {
-            return Ok(*fixed);
+            return Ok(fixed.type_bit());
         }
         if let Some(source) = self.sources.get(position) {
             return Ok(*source);
@@ -53,15 +53,6 @@ impl TypeScope {
         let types = self.bits.ok_or(Problem::Broken("bits are missing"))?;
         let bit = u32::try_from(position).map_err(|_| Problem::Broken("many"))?;
         Ok(TypeBit::From { types, bit })
-    }
-
-    /// Whether a value of the type at a position is an object, as [`Self::bit`] says.
-    fn class(&self, position: usize) -> Lowered<Class> {
-        Ok(match self.bit(position)? {
-            TypeBit::Number => Class::Number,
-            TypeBit::Object | TypeBit::Closing => Class::Object,
-            TypeBit::From { types, bit } => Class::Unknown { types, bit },
-        })
     }
 
     /// The locals that a closure or a clause captures to have the same type parameters.
@@ -106,62 +97,12 @@ pub(crate) fn fix(ty: &Ty, fixed: &[Fixed]) -> Ty {
 impl Context<'_> {
     /// Whether values of a type are objects.
     pub(crate) fn class(&self, ty: &Ty, scope: &TypeScope) -> Lowered<Class> {
-        match ty {
-            Ty::Integer(_)
-            | Ty::Float(_)
-            | Ty::Char
-            | Ty::Bool
-            | Ty::Unit
-            | Ty::Never
-            | Ty::Row(_)
-            | Ty::Effect { .. } => Ok(Class::Number),
-            Ty::String | Ty::Array(_) | Ty::Tuple(_) | Ty::Function { .. } => Ok(Class::Object),
-            Ty::Named { id, arguments, .. } => {
-                let declaration = self.declaration(*id)?;
-                match &declaration.definition {
-                    Definition::Record(_) | Definition::Sum(_) => Ok(Class::Object),
-                    Definition::Wrapper(inner) => {
-                        let inner =
-                            self.declared(inner, &declaration.type_parameters, arguments)?;
-                        self.class(&inner, scope)
-                    }
-                }
-            }
-            Ty::Parameter(name) => {
-                let position = scope
-                    .names
-                    .parameters
-                    .iter()
-                    .position(|other| other == name);
-                match (position, scope.bits) {
-                    (Some(position), Some(_)) => scope.class(position),
-                    (None, _) | (_, None) => Err(Problem::Broken("an unknown type parameter")),
-                }
-            }
-            Ty::Associated(chosen) => {
-                let position = scope
-                    .names
-                    .chosen
-                    .iter()
-                    .position(|other| same_type(other, chosen));
-                match (position, scope.bits) {
-                    (Some(position), Some(_)) => {
-                        scope.class(scope.names.parameters.len() + position)
-                    }
-                    (None, _) | (_, None) => Err(Problem::NotYet(Feature::AssociatedType)),
-                }
-            }
-        }
+        Ok(self.layout_of(ty, scope)?.class())
     }
 
     /// Whether a type that a call passes for a type parameter stands for objects, and what they hold.
     pub(crate) fn type_bit(&self, ty: &Ty, scope: &TypeScope) -> Lowered<TypeBit> {
-        Ok(match self.class(ty, scope)? {
-            Class::Number => TypeBit::Number,
-            Class::Object if self.closes(ty) => TypeBit::Closing,
-            Class::Object => TypeBit::Object,
-            Class::Unknown { types, bit } => TypeBit::From { types, bit },
-        })
+        Ok(self.layout_of(ty, scope)?.type_bit())
     }
 }
 

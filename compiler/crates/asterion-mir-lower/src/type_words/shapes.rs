@@ -1,83 +1,45 @@
 //! The shapes of type parameters that a copy of a generic function is made for.
 //!
-//! A call that knows for each type parameter whether its values are numbers or objects uses a
-//! copy of the function in which that is fixed. Within the copy the classes of the locals and the
-//! words about types are constants, so the code asks no questions about the classes at run time.
+//! A call that knows the layout of each type parameter uses a copy of the function in which those
+//! layouts are fixed. Within the copy the classes of the locals and the words about types are
+//! constants, so the code asks no questions about the classes at run time.
 
-use asterion_abi::CLOSES;
 use asterion_core::{Expr, Function, Ty};
 use asterion_span::ItemId;
 
 use crate::context::Context;
-use crate::problem::{Lowered, Problem};
-use asterion_mir::{FunctionId, TypeBit};
+use crate::problem::Lowered;
+use crate::type_words::layout::Layout;
+use asterion_mir::FunctionId;
 
-/// How many bits one type parameter takes in a shape.
-const BITS: u32 = 2;
-
-/// The classes of the type parameters of one copy, in their order, two bits for each.
-pub(crate) type Key = u64;
-
-/// A Core function and the shape of its type parameters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// A Core function and the layouts of its type parameters.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Specialization {
     /// The Core function.
     pub(crate) item: ItemId,
-    /// The shape of its type parameters.
-    pub(crate) shape: Key,
+    /// The layouts of its type parameters.
+    pub(crate) shape: Box<[Layout]>,
 }
 
-/// The shape with these classes, or `None` if one is only known at run time or there are too many.
-pub(crate) fn encode(bits: &[TypeBit]) -> Option<Key> {
-    if bits.len() > usize::try_from(CLOSES).unwrap_or(usize::MAX) {
-        return None;
-    }
-    let mut key = 0;
-    for (position, bit) in bits.iter().enumerate() {
-        let code = match bit {
-            TypeBit::Number => 0,
-            TypeBit::Object => 1,
-            TypeBit::Closing => 2,
-            TypeBit::From { .. } => return None,
-        };
-        let position = u32::try_from(position).ok()?.checked_mul(BITS)?;
-        key |= code << position;
-    }
-    Some(key)
-}
-
-/// The classes that a shape stands for.
-pub(crate) fn decode(key: Key, count: usize) -> Lowered<Vec<TypeBit>> {
-    let mut bits = Vec::new();
-    for position in 0..count {
-        let position = u32::try_from(position)
-            .ok()
-            .and_then(|position| position.checked_mul(BITS));
-        let position = position.ok_or(Problem::Broken("a shape that is too large"))?;
-        let bit = match (key >> position) & 3 {
-            0 => TypeBit::Number,
-            1 => TypeBit::Object,
-            2 => TypeBit::Closing,
-            _ => return Err(Problem::Broken("a shape with a class that does not exist")),
-        };
-        bits.push(bit);
-    }
-    Ok(bits)
+/// The layouts with these shapes, or `None` if one is known only at run time.
+pub(crate) fn key_of(layouts: &[Layout]) -> Option<Box<[Layout]>> {
+    let any = layouts.iter().any(Layout::is_dynamic);
+    (!any).then(|| layouts.to_vec().into_boxed_slice())
 }
 
 /// A copy of a generic function that waits to be lowered.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct Waiting {
     /// The MIR function that the copy gets.
     pub(crate) id: FunctionId,
     /// The Core function to copy.
     pub(crate) item: ItemId,
-    /// The classes of its type parameters.
-    pub(crate) shape: Key,
+    /// The layouts of its type parameters.
+    pub(crate) shape: Box<[Layout]>,
 }
 
 impl Context<'_> {
-    /// Whether a direct call of a function with known classes of its type parameters can use a copy
+    /// Whether a direct call of a function with known layouts of its type parameters can use a copy
     /// for their shape.
     pub(crate) fn can_specialize(&mut self, id: ItemId) -> bool {
         if let Some(found) = self.specializable.get(&id) {
@@ -93,8 +55,11 @@ impl Context<'_> {
 
     /// The MIR function of a Core function for the shape of the type parameters of a call, which is
     /// lowered later if it is new.
-    pub(crate) fn specialized(&mut self, id: ItemId, shape: Key) -> Lowered<FunctionId> {
-        let key = Specialization { item: id, shape };
+    pub(crate) fn specialized(&mut self, id: ItemId, shape: Box<[Layout]>) -> Lowered<FunctionId> {
+        let key = Specialization {
+            item: id,
+            shape: shape.clone(),
+        };
         if let Some(found) = self.specialized.get(&key) {
             return Ok(*found);
         }

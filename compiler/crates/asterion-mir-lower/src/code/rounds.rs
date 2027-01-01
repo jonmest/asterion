@@ -18,9 +18,10 @@ use crate::code::function::{Lowering, Valued};
 use crate::effects;
 use crate::evidence::chosen;
 use crate::problem::{Lowered, Problem};
+use crate::type_words::layout::Layout;
 use crate::types::{self, Names, TypeScope, TypeText};
 use asterion_mir::Value;
-use asterion_mir::{Class, LabelId, LocalId, Statement, TypeBit};
+use asterion_mir::{Class, LabelId, LocalId, Statement};
 
 /// The loop around the code of a function that ends by calling itself.
 #[derive(Debug)]
@@ -337,7 +338,7 @@ impl Lowering<'_, '_> {
             let fixed = self
                 .shape
                 .as_deref()
-                .map_or_else(Vec::new, <[TypeBit]>::to_vec);
+                .map_or_else(Vec::new, <[Layout]>::to_vec);
             self.scope = TypeScope {
                 names: Names {
                     parameters: function.type_parameters.clone(),

@@ -1,8 +1,9 @@
 //! A generic function gets a copy for each shape of its type parameters that a call knows.
 
 use asterion_core::{
-    Body, Declared, Effects, Expr, Function, FunctionType, Holds, Integer, Literal, Pattern,
-    Places, Program, Start, Step, Ty, Used, Variable,
+    Body, Declared, Definition, Effects, Expr, Field, FieldType, Float, Function, FunctionType,
+    Holds, Integer, Literal, Pattern, Places, Program, Start, Step, Ty, TypeDeclaration, Used,
+    Variable,
 };
 use asterion_mir::Class;
 use asterion_span::{Arena, ArenaIndex, ItemId, SourceFiles, SymbolTable};
@@ -71,6 +72,21 @@ impl Writer {
             arguments: [argument].into(),
             effects: Effects::none(),
         })
+    }
+
+    fn array(&mut self, ty: Ty, element: ArenaIndex<Expr>) -> ArenaIndex<Expr> {
+        self.add(Expr::Array {
+            ty,
+            elements: [element].into(),
+        })
+    }
+
+    fn keep(&mut self, keep: ItemId, ty: Ty, value: ArenaIndex<Expr>) -> Step {
+        let called = self.call(keep, &[ty], value);
+        Step {
+            pattern: self.patterns.alloc(Pattern::Any),
+            value: called,
+        }
     }
 
     fn finish(self, parameters: Vec<ArenaIndex<Variable>>, value: ArenaIndex<Expr>) -> Body {
@@ -142,26 +158,24 @@ fn program() -> Program {
     }
 }
 
-/// `main` calls `keep` with an `i64` and a `String` and gives back unit.
+/// `main` calls `keep` with numbers of two widths, a text, and arrays of both, and gives back unit.
 fn main_function(main_id: ItemId, keep_id: ItemId) -> Function {
     let mut main = Writer::default();
     let number = main.add(Expr::Literal(Literal::Integer(7, Integer::I64)));
+    let float = main.add(Expr::Literal(Literal::Float("2.5".to_owned(), Float::F64)));
     let text = main.add(Expr::Literal(Literal::String("hi".to_owned())));
-    let first = main.call(keep_id, &[I64], number);
-    let second = main.call(keep_id, &[Ty::String], text);
-    let first_pattern = main.patterns.alloc(Pattern::Any);
-    let second_pattern = main.patterns.alloc(Pattern::Any);
-    let unit = main.add(Expr::Literal(Literal::Unit));
+    let one = main.add(Expr::Literal(Literal::Integer(1, Integer::I64)));
+    let numbers = main.array(Ty::Array(Box::new(I64)), one);
+    let word = main.add(Expr::Literal(Literal::String("a".to_owned())));
+    let words = main.array(Ty::Array(Box::new(Ty::String)), word);
     let steps = [
-        Step {
-            pattern: first_pattern,
-            value: first,
-        },
-        Step {
-            pattern: second_pattern,
-            value: second,
-        },
+        main.keep(keep_id, I64, number),
+        main.keep(keep_id, Ty::Float(Float::F64), float),
+        main.keep(keep_id, Ty::String, text),
+        main.keep(keep_id, Ty::Array(Box::new(I64)), numbers),
+        main.keep(keep_id, Ty::Array(Box::new(Ty::String)), words),
     ];
+    let unit = main.add(Expr::Literal(Literal::Unit));
     let value = main.add(Expr::Block {
         steps: steps.into(),
         value: unit,
@@ -178,7 +192,7 @@ fn a_generic_function_gets_a_copy_for_each_shape_that_a_call_knows() {
         .iter()
         .filter(|function| function.name == "keep")
         .collect();
-    assert_eq!(keeps.len(), 3, "{lowered}");
+    assert_eq!(keeps.len(), 6, "{lowered}");
     let classes: Vec<Option<Class>> = keeps
         .iter()
         .map(|function| {
@@ -196,4 +210,102 @@ fn a_generic_function_gets_a_copy_for_each_shape_that_a_call_knows() {
             .any(|class| matches!(class, Some(Class::Unknown { .. }))),
         "{lowered}"
     );
+}
+
+/// `type Age = { years: i64 }`, with `make(years)` and `read(age)`, both flat.
+fn flat_program() -> Program {
+    let names = Names::new();
+    let age_id = names.id("Age");
+    let age = Ty::Named {
+        id: age_id,
+        name: "Age".to_owned(),
+        arguments: Box::default(),
+    };
+    let make_id = names.id("make");
+    let read_id = names.id("read");
+    let functions = vec![
+        make_age(make_id, age.clone()),
+        read_age(read_id, age.clone()),
+    ];
+    let function_type = |id: ItemId, parameters: Box<[Ty]>, result: Ty| FunctionType {
+        id,
+        type_parameters: Vec::new(),
+        parameters,
+        result,
+    };
+    Program {
+        functions,
+        declared: Declared {
+            choices: Vec::new(),
+            functions: vec![
+                function_type(make_id, [I64].into(), age.clone()),
+                function_type(read_id, [age].into(), I64),
+            ],
+            types: vec![TypeDeclaration {
+                id: age_id,
+                name: "Age".to_owned(),
+                type_parameters: Vec::new(),
+                definition: Definition::Record(
+                    [FieldType {
+                        name: "years".to_owned(),
+                        ty: I64,
+                    }]
+                    .into(),
+                ),
+            }],
+            effects: Vec::new(),
+        },
+        ..Program::default()
+    }
+}
+
+/// `fn make(years: i64) -> Age { Age { years } }`
+fn make_age(id: ItemId, age: Ty) -> Function {
+    let mut make = Writer::default();
+    let years = make.variable("years", I64);
+    let value = make.add(Expr::Variable(years));
+    let field = Field {
+        name: "years".to_owned(),
+        value,
+    };
+    let record = make.add(Expr::Create {
+        ty: age,
+        variant: None,
+        fields: [field].into(),
+    });
+    function(id, "make", Vec::new(), make.finish(vec![years], record))
+}
+
+/// `fn read(age: Age) -> i64 { age.years }`
+fn read_age(id: ItemId, age: Ty) -> Function {
+    let mut read = Writer::default();
+    let parameter = read.variable("age", age);
+    let value = read.add(Expr::Variable(parameter));
+    let field = read.add(Expr::Field {
+        value,
+        name: "years".to_owned(),
+    });
+    function(id, "read", Vec::new(), read.finish(vec![parameter], field))
+}
+
+// [TYP-07]
+#[test]
+fn a_record_of_one_number_has_no_object() {
+    let lowered = asterion_mir_lower::lower(&flat_program()).unwrap();
+    for name in ["make", "read"] {
+        let function = lowered
+            .functions
+            .iter()
+            .find(|function| function.name == name)
+            .unwrap();
+        let text = function.to_string();
+        assert!(!text.contains("new "), "{text}");
+        assert!(!text.contains("field "), "{text}");
+        assert!(
+            function
+                .locals
+                .iter()
+                .all(|local| local.class == Class::Number)
+        );
+    }
 }

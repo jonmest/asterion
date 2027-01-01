@@ -416,6 +416,18 @@ impl Lowering<'_, '_> {
             let empty = self.context.empty_variant(layout.tag)?;
             return self.assign("variant", ty.clone(), Value::Static(empty));
         }
+        if self.context.flat_of(ty, &self.scope)?.is_some() {
+            let declared = layout
+                .fields
+                .first()
+                .ok_or(Problem::Broken("a flat record without a field"))?;
+            let found = computed.iter().find(|(name, _)| *name == declared.name);
+            let (_, local) = found.ok_or(Problem::Broken("a field has no value"))?;
+            return Ok(Valued {
+                local: *local,
+                ty: ty.clone(),
+            });
+        }
         let mut locals = Vec::new();
         for declared in layout.fields {
             let found = computed.iter().find(|(name, _)| *name == declared.name);
@@ -446,6 +458,12 @@ impl Lowering<'_, '_> {
         let value = self.expression(value)?;
         let layout = self.context.fields_of(&value.ty, None)?;
         let (position, ty) = layout.field(name)?;
+        if self.context.flat_of(&value.ty, &self.scope)?.is_some() {
+            return Ok(Valued {
+                local: value.local,
+                ty,
+            });
+        }
         self.assign(name, ty, Value::Field(value.local, position))
     }
 }

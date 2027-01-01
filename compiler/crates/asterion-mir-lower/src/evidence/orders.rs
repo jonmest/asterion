@@ -4,7 +4,7 @@
 //! nobody wrote the order of a type by hand, all of it follows from the type: which fields there are, and which of
 //! them are numbers and texts. So the program has a static object that says this, and the runtime library follows it.
 
-use asterion_abi::{ORDER_OF_ARRAY, ORDER_OF_PARTS, ORDER_OF_VARIANTS};
+use asterion_abi::{ORDER_OF_ARRAY, ORDER_OF_FLAT, ORDER_OF_PARTS, ORDER_OF_VARIANTS};
 use asterion_core::{Definition, FieldType, Implementation, Member, Ty};
 use asterion_mir::{Static, StaticField};
 use asterion_span::ItemId;
@@ -13,6 +13,7 @@ use crate::context::Context;
 use crate::evidence::found;
 use crate::problem::Lowered;
 use crate::statics;
+use crate::types::TypeScope;
 
 /// The function of `Ord` that only the compiler and the library write. Where it is that of the trait, somebody
 /// wrote the order by hand.
@@ -100,6 +101,9 @@ impl Context<'_> {
                 match &declaration.definition {
                     Definition::Record(fields) => {
                         let parts = self.types_of(fields, names, arguments)?;
+                        if self.flat_of(ty, &TypeScope::default())?.is_some() {
+                            return self.flat_order(&parts, around);
+                        }
                         self.order_of_parts(1, &parts, around)
                     }
                     Definition::Sum(variants) => {
@@ -156,6 +160,17 @@ impl Context<'_> {
             fields.push(order);
         }
         self.order_object(ORDER_OF_PARTS, fields)
+    }
+
+    /// The order of a flat record, whose single word is compared as its part.
+    fn flat_order(&mut self, parts: &[Ty], around: &mut Vec<Ty>) -> Lowered<Option<StaticField>> {
+        let [part] = parts else {
+            return Ok(None);
+        };
+        let Some(order) = self.order_inside(part, around)? else {
+            return Ok(None);
+        };
+        self.order_object(ORDER_OF_FLAT, vec![StaticField::Number(1), order])
     }
 
     /// The order of a type with variants that have these parts. The hash of each starts with another number.
