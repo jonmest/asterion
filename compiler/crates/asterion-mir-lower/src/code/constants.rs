@@ -44,9 +44,7 @@ impl Lowering<'_, '_> {
 
     /// Whether a type is represented flat now.
     fn is_flat_type(&self, ty: &Ty) -> bool {
-        self.context
-            .flat_of(ty, &self.scope)
-            .is_ok_and(|flat| flat.is_some())
+        self.context.is_flat(ty, &self.scope).is_ok_and(|flat| flat)
     }
 
     /// Whether the code of a closure uses nothing from outside.

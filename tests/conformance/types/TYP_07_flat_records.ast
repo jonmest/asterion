@@ -24,3 +24,30 @@ test "a record of one number is that number" {
   assert(copied.age.years == 10)
   assert(copied.name == "nine")
 }
+
+// A record with one field of another type is that field's word too, also when the field is an
+// object.
+
+type Nick = { word: String } deriving (Eq, Ord, Debug)
+
+type Wrapper = { nick: Nick, age: Age } deriving (Eq, Debug)
+
+test "a record around one object is the object's word" {
+  let nick = Nick { word: "ada" }
+  assert(nick.word == "ada")
+  assert(nick == Nick { word: "ada" })
+
+  let nicks = [Nick { word: "b" }, Nick { word: "a" }]
+  assert(nicks.sort() == [Nick { word: "a" }, Nick { word: "b" }])
+
+  let map = Map.from_array([(Nick { word: "key" }, Age { years: 4 })])
+  assert(map.get(Nick { word: "key" }) == Some(Age { years: 4 }))
+
+  let wrapper = Wrapper { nick, age: Age { years: 2 } }
+  assert(wrapper.nick == nick)
+  assert(wrapper.age.years == 2)
+
+  let bigger = { ..wrapper, age: older(wrapper.age, 3) }
+  assert(bigger.age == Age { years: 5 })
+  assert(bigger.nick.word == "ada")
+}

@@ -416,7 +416,7 @@ impl Lowering<'_, '_> {
             let empty = self.context.empty_variant(layout.tag)?;
             return self.assign("variant", ty.clone(), Value::Static(empty));
         }
-        if self.context.flat_of(ty, &self.scope)?.is_some() {
+        if self.context.is_flat(ty, &self.scope)? {
             let declared = layout
                 .fields
                 .first()
@@ -458,7 +458,7 @@ impl Lowering<'_, '_> {
         let value = self.expression(value)?;
         let layout = self.context.fields_of(&value.ty, None)?;
         let (position, ty) = layout.field(name)?;
-        if self.context.flat_of(&value.ty, &self.scope)?.is_some() {
+        if self.context.is_flat(&value.ty, &self.scope)? {
             return Ok(Valued {
                 local: value.local,
                 ty,

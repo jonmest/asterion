@@ -46,11 +46,12 @@ local asks the word of bits which class it has. A function whose tail calls pass
 parameters keeps its one copy with the word of bits, and a function as a value or a function of a
 trait calls that one.
 
-A record with one field that is a number (or another such record) is flat: its value is that one
-word, so it needs no object in locals, in arrays, in other records, or as a map key. Its order
-description has the tag `ORDER_OF_FLAT` and compares and hashes the word itself. Other records and
-tuples of numbers already have their flat layout in `Layout`, but take several words and are not
-flat yet. A debugger keeps the objects, because it reads each value as one word.
+A record with one field whose value takes one word (a number, a text, an array, another object, or
+another such record) is flat: its value is that one word, so it needs no object in locals, in
+arrays, in other records, or as a map key. Its order description has the tag `ORDER_OF_FLAT` and
+compares and hashes the word as the field itself. Other records and tuples of numbers already have
+their flat layout in `Layout`, but take several words and are not flat yet. A debugger keeps the
+objects, because it reads each value as one word.
 
 A `for` over a range written with two ends counts directly with its number: without the upper
 end the round tests the number before the body, and with the upper end the round tests whether

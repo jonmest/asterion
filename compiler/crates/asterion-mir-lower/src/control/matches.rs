@@ -121,7 +121,7 @@ impl Lowering<'_, '_> {
     ) -> Lowered<()> {
         let body = self.body;
         let layout = self.context.fields_of(&value.ty, variant)?;
-        if self.context.flat_of(&value.ty, &self.scope)?.is_some() {
+        if self.context.is_flat(&value.ty, &self.scope)? {
             return self.test_flat_fields(value, &layout, fields, fail);
         }
         if let (Some(fail), Some(_)) = (fail, variant) {

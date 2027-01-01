@@ -101,7 +101,7 @@ impl Context<'_> {
                 match &declaration.definition {
                     Definition::Record(fields) => {
                         let parts = self.types_of(fields, names, arguments)?;
-                        if self.flat_of(ty, &TypeScope::default())?.is_some() {
+                        if self.is_flat(ty, &TypeScope::default())? {
                             return self.flat_order(&parts, around);
                         }
                         self.order_of_parts(1, &parts, around)

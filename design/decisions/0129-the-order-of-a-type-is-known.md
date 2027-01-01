@@ -18,7 +18,7 @@ Nearly all types of keys have a derived order. Then nobody wrote anything that h
 - **In generic code as well.** Evidence for `Ord` that is known before the program runs has the order as its last field. So a function with `K: Ord` passes it on without knowing it.
 - **A map keeps no hashes of such keys** any more, because it can make them again. That is 8 bytes for each entry.
 
-**A flat record of one number** has the tag `ORDER_OF_FLAT`: its first field is the number that the hash starts with, and its second the order of the one part, which is the word itself. So the runtime library compares and hashes it without an object to read fields from.
+**A record with one field** whose value is one word has the tag `ORDER_OF_FLAT`: its first field is the number that the hash starts with, and its second the order of the one part, which is the word itself or the object that it is. So the runtime library compares and hashes it without an object of the record to read fields from.
 
 **The results are the same.** The order is that of the derived `compare`, and the hash that of the derived function, bit by bit. No code of the program ran before that anybody could have noticed: a derived order has no effects.
 

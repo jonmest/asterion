@@ -1,6 +1,6 @@
 //! How the values of a type lie in memory: as one number, as an object, or flat in words.
 
-use asterion_core::{Definition, FieldType, Float, Integer, Ty};
+use asterion_core::{Definition, FieldType, Ty};
 use asterion_mir::{Class, TypeBit};
 
 use crate::context::Context;
@@ -11,72 +11,7 @@ use crate::types::{self, TypeScope};
 /// The largest number of words that a flat value takes.
 pub(crate) const MOST_WORDS: u8 = 4;
 
-/// The kind of number that one word holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum NumberShape {
-    /// `i8`
-    I8,
-    /// `i16`
-    I16,
-    /// `i32`
-    I32,
-    /// `i64`
-    I64,
-    /// `u8`
-    U8,
-    /// `u16`
-    U16,
-    /// `u32`
-    U32,
-    /// `u64`
-    U64,
-    /// `usize`
-    Usize,
-    /// `f32`
-    F32,
-    /// `f64`
-    F64,
-    /// `Bool`
-    Bool,
-    /// `Char`
-    Char,
-    /// `()`
-    Unit,
-    /// `Never`
-    Never,
-}
-
-impl NumberShape {
-    /// The shape of a type of numbers, if it is one.
-    fn of(ty: &Ty) -> Option<Self> {
-        match ty {
-            Ty::Integer(Integer::I8) => Some(Self::I8),
-            Ty::Integer(Integer::I16) => Some(Self::I16),
-            Ty::Integer(Integer::I32) => Some(Self::I32),
-            Ty::Integer(Integer::I64) => Some(Self::I64),
-            Ty::Integer(Integer::U8) => Some(Self::U8),
-            Ty::Integer(Integer::U16) => Some(Self::U16),
-            Ty::Integer(Integer::U32) => Some(Self::U32),
-            Ty::Integer(Integer::U64) => Some(Self::U64),
-            Ty::Integer(Integer::Usize) => Some(Self::Usize),
-            Ty::Float(Float::F32) => Some(Self::F32),
-            Ty::Float(Float::F64) => Some(Self::F64),
-            Ty::Bool => Some(Self::Bool),
-            Ty::Char => Some(Self::Char),
-            Ty::Unit => Some(Self::Unit),
-            Ty::Never => Some(Self::Never),
-            Ty::String
-            | Ty::Parameter(_)
-            | Ty::Named { .. }
-            | Ty::Array(_)
-            | Ty::Associated(_)
-            | Ty::Tuple(_)
-            | Ty::Function { .. }
-            | Ty::Row(_)
-            | Ty::Effect { .. } => None,
-        }
-    }
-}
+use super::number_shape::NumberShape;
 
 /// One field of a flat record or tuple.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -206,18 +141,77 @@ fn bit_class(bit: TypeBit) -> Class {
 impl Context<'_> {
     /// How the values of a type lie in memory.
     pub(crate) fn layout_of(&self, ty: &Ty, scope: &TypeScope) -> Lowered<Layout> {
-        if let Some(layout) = self.flat_value(ty, scope, &mut Vec::new())?
-            && let Layout::Flat(flat) = &layout
-            && flat.words == 1
-            && self.naming.is_none()
-        {
-            return Ok(layout);
+        self.layout_of_inside(ty, scope, &mut Vec::new())
+    }
+
+    /// The layout of a type, with the types around it that lead to it.
+    fn layout_of_inside(
+        &self,
+        ty: &Ty,
+        scope: &TypeScope,
+        around: &mut Vec<Ty>,
+    ) -> Lowered<Layout> {
+        if around.contains(ty) {
+            return self.single_layout(ty, scope, around);
         }
-        self.single_layout(ty, scope)
+        if self.naming.is_none() {
+            if let Some(layout) = self.single_field_inside(ty, scope, around)? {
+                return Ok(layout);
+            }
+            if let Some(layout) = self.flat_value(ty, scope, &mut Vec::new())?
+                && let Layout::Flat(flat) = &layout
+                && flat.words == 1
+            {
+                return Ok(layout);
+            }
+        }
+        self.single_layout(ty, scope, around)
+    }
+
+    /// The layout of a record with one field, when that field takes one word: the record is that
+    /// field's word itself, with no object around it.
+    fn single_field_inside(
+        &self,
+        ty: &Ty,
+        scope: &TypeScope,
+        around: &mut Vec<Ty>,
+    ) -> Lowered<Option<Layout>> {
+        if around.contains(ty) {
+            return Ok(None);
+        }
+        let Ty::Named { id, arguments, .. } = ty else {
+            return Ok(None);
+        };
+        let declaration = self.declaration(*id)?;
+        let Definition::Record(fields) = &declaration.definition else {
+            return Ok(None);
+        };
+        let [field] = fields.as_ref() else {
+            return Ok(None);
+        };
+        let field_ty = self.declared(&field.ty, &declaration.type_parameters, arguments)?;
+        around.push(ty.clone());
+        let layout = self.layout_of_inside(&field_ty, scope, around)?;
+        around.pop();
+        Ok((layout.words() == 1 && !matches!(layout, Layout::Flat(_))).then_some(layout))
+    }
+
+    /// Whether a value of a type is flat now.
+    pub(crate) fn is_flat(&self, ty: &Ty, scope: &TypeScope) -> Lowered<bool> {
+        if self.naming.is_some() {
+            return Ok(false);
+        }
+        if self
+            .single_field_inside(ty, scope, &mut Vec::new())?
+            .is_some()
+        {
+            return Ok(true);
+        }
+        Ok(matches!(self.layout_of(ty, scope)?, Layout::Flat(_)))
     }
 
     /// The layout of a value that is not flat.
-    fn single_layout(&self, ty: &Ty, scope: &TypeScope) -> Lowered<Layout> {
+    fn single_layout(&self, ty: &Ty, scope: &TypeScope, around: &mut Vec<Ty>) -> Lowered<Layout> {
         Ok(match ty {
             Ty::Integer(_)
             | Ty::Float(_)
@@ -234,7 +228,7 @@ impl Context<'_> {
                 closes: self.closes(ty),
             },
             Ty::Array(element) => Layout::Array {
-                element: Box::new(self.layout_of(element, scope)?),
+                element: Box::new(self.layout_of_inside(element, scope, around)?),
                 closes: self.closes(ty),
             },
             Ty::Function { .. } => Layout::Function {
@@ -246,7 +240,10 @@ impl Context<'_> {
                     Definition::Wrapper(inner) => {
                         let inner =
                             self.declared(inner, &declaration.type_parameters, arguments)?;
-                        self.layout_of(&inner, scope)?
+                        around.push(ty.clone());
+                        let layout = self.layout_of_inside(&inner, scope, around)?;
+                        around.pop();
+                        layout
                     }
                     Definition::Record(_) | Definition::Sum(_) => Layout::Object {
                         closes: self.closes(ty),
@@ -305,18 +302,6 @@ fn position_layout(ty: &Ty, scope: &TypeScope) -> Lowered<Layout> {
 }
 
 impl Context<'_> {
-    /// The layout of a value that is flat now, if it is one.
-    pub(crate) fn flat_of(&self, ty: &Ty, scope: &TypeScope) -> Lowered<Option<Flat>> {
-        match self.layout_of(ty, scope)? {
-            Layout::Flat(flat) => Ok(Some(flat)),
-            Layout::Scalar(_)
-            | Layout::Object { .. }
-            | Layout::Array { .. }
-            | Layout::Function { .. }
-            | Layout::Dynamic(_) => Ok(None),
-        }
-    }
-
     /// The flat layout of a value when it is only made of numbers, or `None` if it has an object or is too large.
     fn flat_value(
         &self,
