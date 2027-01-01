@@ -142,5 +142,12 @@ pub(pkg) fn all_sent(headers: Array[Header]) -> Array[(String, String)] {
 
 /// The value of the cookie `name` that a browser sent.
 pub(pkg) fn sent(headers: Array[Header], name: String) -> Option[String] {
-  all_sent(headers).find(fn(cookie) cookie.0 == name).map(fn(cookie) cookie.1)
+  for cookies in all(headers, "cookie") {
+    for pair in cookies.split(";") {
+      let pair = pair.trim()
+      let Some((key, value)) = pair.split_once("=") else { continue }
+      if key == name { return Some(urls.decode(value)) }
+    }
+  }
+  None
 }

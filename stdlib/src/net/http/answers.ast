@@ -1,5 +1,6 @@
 /// The answers of a service.
 
+import std/core/units (Source)
 import std/encoding (Encode)
 import std/encoding/json as values
 import std/net/http/headers (Header, checked)
@@ -38,11 +39,28 @@ pub(pkg) fn bytes(content: Array[u8], content_type: String, status: u16 = 200) -
   of_type(content, content_type, status)
 }
 
+/// The header of each content type that answers often have.
+let headers_json: Array[Header] = [
+  Header { name: "content-type", value: "application/json" },
+]
+let headers_text: Array[Header] = [
+  Header { name: "content-type", value: "text/plain; charset=utf-8" },
+]
+let headers_html: Array[Header] = [
+  Header { name: "content-type", value: "text/html; charset=utf-8" },
+]
+
 /// An answer whose `content_type` can be the value of a header.
 fn of_type(body: Array[u8], content_type: String, status: u16) -> Response {
+  let headers = match content_type {
+    "application/json" => headers_json
+    "text/plain; charset=utf-8" => headers_text
+    "text/html; charset=utf-8" => headers_html
+    _ => [Header { name: "content-type", value: content_type }]
+  }
   Response {
     status,
-    headers: [Header { name: "content-type", value: content_type }],
+    headers,
     body,
     url: "",
     cause: None,
@@ -61,7 +79,14 @@ pub(pkg) fn empty(status: u16 = 204) -> Response {
 /// line end, becomes `%` codes.
 pub(pkg) fn redirect(location: String, status: u16 = 303) -> Response {
   let location = encoded(location, all_signs)
-  empty(status:).with_header("location", location)
+  Response {
+    status,
+    headers: [Header { name: "location", value: location }],
+    body: [],
+    url: "",
+    cause: None,
+    named: None,
+  }
 }
 
 /// The kinds of files by their extensions.
@@ -127,10 +152,23 @@ let kinds: Array[(String, String)] = [
 /// known.
 /// also: mime_type, content_type
 pub(pkg) fn media_type(path: String) -> String {
-  let name = path.split("/").last().unwrap_or("").to_lower()
-  let end = name.split(".").last().unwrap_or("")
+  let source = Source.new(path)
+  let total = source.units()
+  let mut dot = total
+  let mut at = 0
+  while at < total {
+    let code = source.unit(at)
+    if code == 47 {
+      dot = total
+    } else if code == 46 {
+      dot = at
+    }
+    at += 1
+  }
+  if dot == total { return "application/octet-stream" }
+  let end = source.part(dot + 1, total).to_lower()
   kinds
-    .find(fn(kind) name.contains(".") && kind.0 == end)
+    .find(fn(kind) kind.0 == end)
     .map(fn(kind) kind.1)
     .unwrap_or("application/octet-stream")
 }

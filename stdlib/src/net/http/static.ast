@@ -15,6 +15,7 @@
 /// }
 /// ```
 
+import std/core/units (Source)
 import std/crypto (digest)
 import std/encoding/base64
 import std/net/http (HttpStream, Refusal, Request, Response, Route, media_type)
@@ -112,8 +113,7 @@ pub(pkg) fn file_in(
   request: Request,
 ) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[FileError] {
   // A `/` that is written as `%2F` belongs to a name, and no file has one.
-  let is_plain = !request.raw_path().to_lower().contains("%2f")
-  if !is_plain { return None }
+  if has_encoded_slash(request.raw_path()) { return None }
 
   let steps = rest.split("/")
   let steps = if steps.last() == Some("") {
@@ -122,6 +122,21 @@ pub(pkg) fn file_in(
     steps
   }
   at(folder, steps, request)?
+}
+
+/// Whether a path has a `/` written as a percent code, in either case.
+fn has_encoded_slash(text: String) -> Bool {
+  let source = Source.new(text)
+  let length = source.units()
+  let mut at = 0
+  while at + 2 < length {
+    if source.unit(at) == 37 && source.unit(at + 1) == 50 {
+      let code = source.unit(at + 2)
+      if code == 102 || code == 70 { return true }
+    }
+    at += 1
+  }
+  false
 }
 
 /// The answer to `request` with the file of `folder` at `steps`, or `None` if there is none.

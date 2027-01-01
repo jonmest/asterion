@@ -3,7 +3,7 @@
 import std/async (Async, CanRetry, Channel)
 import std/core/cell (Cell)
 import std/net/http/arrival (Arrival, added_headers, with_a_part)
-import std/net/http/headers (Header, is_name, is_value, length_in, with_missing)
+import std/net/http/headers (Header, is_name, is_value, length_in, method_name, with_missing)
 import std/net/http/inner/forwarded (Proxies, proxies_of, with_person)
 import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/open (HttpOpen)
@@ -304,7 +304,7 @@ fn say_what_failed(
 /// The method and the path of a request, without the query, which can have what nobody else should read.
 fn asked(request: Request) -> Array[Field] {
   [
-    Field.new("method", "${request.sent_method()}"),
+    Field.new("method", method_name(request.sent_method())),
     Field.new("path", request.raw_path()),
   ]
 }
@@ -314,7 +314,12 @@ fn asked(request: Request) -> Array[Field] {
 fn with_added(answer: Response, arrival: Arrival) -> Response {
   let added = arrival.added_headers()
   if added.is_empty() { return answer }
-  let added = added.filter(fn(header) header.name.to_lower() != "set-cookie")
+  let has_cookie = added.any(fn(header) header.name.to_lower() == "set-cookie")
+  let added = if has_cookie {
+    added.filter(fn(header) header.name.to_lower() != "set-cookie")
+  } else {
+    added
+  }
   { ..answer, headers: with_missing(answer.headers, added) }
 }
 
@@ -449,9 +454,10 @@ let most_left_out: usize = 16777216
 /// The answer, after what is left of the body of a refused request was read, up to a limit, because many
 /// clients only see an answer after they have sent all of it.
 fn refused(arrival: Arrival, request: Request, response: Response) -> Response does HttpServer {
+  let length = request.header("content-length")
   let is_ready = response.status < 400
-    || !has_body(request, request.header("content-length"))
-    || length_in(request.header("content-length")) > most_left_out
+    || !has_body(request, length)
+    || length_in(length) > most_left_out
     // This client sends its body only if it is told to.
     || request.header("expect").is_some()
 

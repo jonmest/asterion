@@ -16,6 +16,18 @@ pub(pkg) type Method =
   deriving (Eq, Debug)
 
 /// The name that HTTP uses, such as `GET`.
+pub(pkg) fn method_name(method: Method) -> String {
+  match method {
+    Get => "GET"
+    Head => "HEAD"
+    Post => "POST"
+    Put => "PUT"
+    Patch => "PATCH"
+    Delete => "DELETE"
+    Options => "OPTIONS"
+  }
+}
+
 impl Display for Method {
   fn display(self) -> String {
     match self {
@@ -177,11 +189,18 @@ pub(pkg) fn is_value(text: String) -> Bool {
 /// The kind of a body without what follows it, such as `application/json`, in small letters.
 pub(pkg) fn kind_of(headers: Array[Header]) -> String {
   let value = found(headers, "content-type").unwrap_or("")
-  let kind = match value.split_once(";") {
-    Some((kind, _)) => kind
-    None => value
+  let source = Source.new(value)
+  let length = source.units()
+  let mut end = length
+  let mut at = 0
+  while at < length {
+    if source.unit(at) == 59 {
+      end = at
+      break
+    }
+    at += 1
   }
-  kind.trim().to_lower()
+  source.part(0, end).trim().to_lower()
 }
 
 /// How many bytes the body has, if a header says so.
@@ -205,7 +224,7 @@ pub(pkg) fn with_missing(headers: Array[Header], more: Array[Header]) -> Array[H
     let is_there = headers.any(fn(one) one.name.to_lower() == name)
     !is_there || (name == "vary" || name == "set-cookie") && !headers.contains(header)
   })
-  headers.concat(missing)
+  if missing.is_empty() { headers } else { headers.concat(missing) }
 }
 
 /// The header of an answer with a cookie: a cache that many use would give the cookie to all of them.
