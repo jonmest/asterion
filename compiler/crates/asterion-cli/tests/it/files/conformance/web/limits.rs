@@ -150,7 +150,7 @@ import std/observe/log
 import std/time (Duration)
 
 fn answer(request: Request) -> Response does Async {
-  if request.path() == "/slow" { Async.sleep(Duration.millis(5500)) }
+  if request.raw_path() == "/slow" { Async.sleep(Duration.millis(5500)) }
   http.text(request.url)
 }
 

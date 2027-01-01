@@ -1,0 +1,165 @@
+/// Records, pairs, opaque types, traits, and closures, against bare numbers and code in place.
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+type Totals = { sum: i64, odd: i64, most: i64 }
+
+pub fn record_in_a_loop_clean(items: Array[i64]) -> i64 {
+  let mut totals = Totals { sum: 0, odd: 0, most: 0 }
+  for item in items {
+    totals = { ..totals, sum: totals.sum + item, most: totals.most.max(item) }
+    if item % 2 != 0 { totals = { ..totals, odd: totals.odd + 1 } }
+  }
+  totals.sum + totals.odd + totals.most
+}
+
+pub fn record_in_a_loop_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  let mut odd = 0i64
+  let mut most = 0i64
+  for item in items {
+    sum += item
+    most = most.max(item)
+    if item % 2 != 0 { odd += 1 }
+  }
+  sum + odd + most
+}
+
+/// It calls itself, so it is not written in place.
+fn halves(number: i64, steps: i64) -> (i64, i64) {
+  if number % 2 != 0 || number == 0 {
+    (number, steps)
+  } else {
+    halves(number / 2, steps + 1)
+  }
+}
+
+fn odd_part(number: i64) -> i64 {
+  if number % 2 != 0 || number == 0 {
+    number
+  } else {
+    odd_part(number / 2)
+  }
+}
+
+fn steps_of(number: i64, steps: i64) -> i64 {
+  if number % 2 != 0 || number == 0 {
+    steps
+  } else {
+    steps_of(number / 2, steps + 1)
+  }
+}
+
+pub fn pair_as_result_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    let (part, steps) = halves(item, 0)
+    sum += part * 3 + steps
+  }
+  sum
+}
+
+pub fn pair_as_result_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += odd_part(item) * 3 + steps_of(item, 0) }
+  sum
+}
+
+opaque type Cents = i64
+
+fn cents(amount: i64) -> Cents { Cents(amount) }
+
+fn plus(one: Cents, other: Cents) -> Cents {
+  let (Cents(one), Cents(other)) = (one, other)
+  Cents(one + other)
+}
+
+fn amount(cents: Cents) -> i64 {
+  let Cents(amount) = cents
+  amount
+}
+
+pub fn opaque_clean(items: Array[i64]) -> i64 {
+  let mut all = cents(0)
+  for item in items { all = plus(all, cents(item)) }
+  amount(all)
+}
+
+pub fn opaque_by_hand(items: Array[i64]) -> i64 {
+  let mut all = 0i64
+  for item in items { all += item }
+  all
+}
+
+trait Area {
+  fn area(self) -> i64
+}
+
+type Square = { side: i64 }
+
+type Strip = { length: i64 }
+
+impl Area for Square {
+  fn area(self) -> i64 { self.side * self.side }
+}
+
+impl Area for Strip {
+  fn area(self) -> i64 { self.length }
+}
+
+fn twice[A: Area](shape: A) -> i64 { shape.area() * 2 }
+
+pub fn trait_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    sum += twice(Square { side: item }) + twice(Strip { length: item })
+  }
+  sum
+}
+
+pub fn trait_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += item * item * 2 + item * 2 }
+  sum
+}
+
+fn applied(items: local Array[i64], change: fn(i64) -> i64) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += change(item) }
+  sum
+}
+
+pub fn closure_clean(items: Array[i64]) -> i64 {
+  let by = items.len().to_i64()
+  applied(items, fn(item) item * by + 1)
+}
+
+pub fn closure_by_hand(items: Array[i64]) -> i64 {
+  let by = items.len().to_i64()
+  let mut sum = 0i64
+  for item in items { sum += item * by + 1 }
+  sum
+}
+
+pub type Place = { x: i64, y: i64 }
+
+pub fn places(count: usize) -> Array[Place] {
+  (0..count).map(fn(at) Place { x: at.to_i64(), y: 3 })
+}
+
+pub fn destructuring_clean(places: Array[Place]) -> i64 {
+  let mut sum = 0i64
+  for place in places {
+    let Place { x, y } = place
+    sum += x * y
+  }
+  sum
+}
+
+pub fn destructuring_by_hand(places: Array[Place]) -> i64 {
+  let mut sum = 0i64
+  for place in places { sum += place.x * place.y }
+  sum
+}

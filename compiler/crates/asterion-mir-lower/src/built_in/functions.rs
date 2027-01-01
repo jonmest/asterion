@@ -50,6 +50,7 @@ impl Lowering<'_, '_> {
             (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
             (BuiltIn::Regex(operation), _) => self.regex_built_in(operation, &values),
             (BuiltIn::Sqlite(operation), _) => self.sqlite(operation, &values),
+            (BuiltIn::Coding(operation), _) => self.coding(operation, &values),
             (BuiltIn::Compress(operation), _) => self.compress(operation, &values),
             (BuiltIn::Grpc(operation), _) => self.grpc(operation, &values),
             (function, _) if is_of_system(function) => self.of_system(function, &values),

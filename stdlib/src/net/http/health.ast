@@ -36,7 +36,7 @@ pub(pkg) fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) ->
 /// import std/net/http (Refusal, Request, Response)
 ///
 /// fn answer(request: Request) -> Response does Database, Fail[Refusal] {
-///   match (request.method, request.path()) {
+///   match (request.method, request.raw_path()) {
 ///     (Get, "/health/live") => http.alive()
 ///     (Get, "/health/ready") => http.ready { let _ = database.execute(sql"select 1")? }?
 ///     _ => http.not_found()

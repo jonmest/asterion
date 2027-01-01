@@ -1,0 +1,22 @@
+/// `async.map` against tasks of one's own, in one thread with a fixed order.
+
+import std/async
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+pub fn map_clean(items: Array[i64]) -> i64 {
+  async.simulated { async.map(items, parallel: 4, change: fn(item) item * 3).sum() }
+}
+
+/// A task for each item. It has no limit for how many run at once, which `async.map` has.
+pub fn map_by_hand(items: Array[i64]) -> i64 {
+  async.simulated {
+    with scope = async.scope
+    let tasks = items.map(fn(item) scope.spawn { item * 3 })
+    let mut sum = 0i64
+    for task in tasks { sum += task.wait() }
+    sum
+  }
+}

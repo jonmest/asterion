@@ -178,6 +178,7 @@ impl Checker<'_, '_> {
             | Pattern::Record { .. }
             | Pattern::Tuple(_)
             | Pattern::List { .. }
+            | Pattern::Text(_)
             | Pattern::Or(_) => None,
         }
     }

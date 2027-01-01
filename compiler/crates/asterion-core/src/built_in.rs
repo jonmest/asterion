@@ -1,6 +1,7 @@
 //! Functions that every target has itself.
 
 mod cell;
+mod coding;
 mod collections;
 mod compress;
 mod crypto;
@@ -14,6 +15,7 @@ mod sqlite;
 mod zones;
 
 pub use cell::CellOperation;
+pub use coding::CodingOperation;
 pub use collections::CollectionOperation;
 pub use compress::CompressOperation;
 pub use crypto::CryptoOperation;

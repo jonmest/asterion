@@ -167,7 +167,7 @@ pub fn route(
   request: Request,
 ) -> Response does Store, Requests, Changes, Http, HttpStream, Async, Fail[FileError] {
   let _ = Requests.next()
-  match request.path() {
+  match request.raw_path() {
     "/import" => importer.answer(request)?
     path if path.starts_with("/api/notes/") => {
       with notes?

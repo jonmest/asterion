@@ -1,0 +1,88 @@
+/// Chains of functions over an array, against one loop.
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+pub fn map_filter_sum_clean(items: Array[i64]) -> i64 {
+  items.map(fn(item) item * 3).filter(fn(item) item % 2 == 0).sum()
+}
+
+pub fn map_filter_sum_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    let tripled = item * 3
+    if tripled % 2 == 0 { sum += tripled }
+  }
+  sum
+}
+
+pub fn map_clean(items: Array[i64]) -> Array[i64] {
+  items.map(fn(item) item + 1)
+}
+
+pub fn map_by_hand(items: Array[i64]) -> Array[i64] {
+  let mut found = []
+  for item in items { found = found.push(item + 1) }
+  found
+}
+
+pub fn filter_clean(items: Array[i64]) -> Array[i64] {
+  items.filter(fn(item) item > 500)
+}
+
+pub fn filter_by_hand(items: Array[i64]) -> Array[i64] {
+  let mut found = []
+  for item in items { if item > 500 { found = found.push(item) } }
+  found
+}
+
+pub fn fold_clean(items: Array[i64]) -> i64 {
+  items.fold(0i64, fn(all, item) (all * 31 + item) % 1000003)
+}
+
+pub fn fold_by_hand(items: Array[i64]) -> i64 {
+  let mut all = 0i64
+  for item in items { all = (all * 31 + item) % 1000003 }
+  all
+}
+
+pub fn zip_clean(items: Array[i64]) -> i64 {
+  items.zip(items).map(fn((one, other)) one * other).sum()
+}
+
+pub fn zip_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for at in 0..items.len() { sum += items[at] * items[at] }
+  sum
+}
+
+pub fn enumerate_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for (at, item) in items.enumerate() { sum += at.to_i64() * item }
+  sum
+}
+
+pub fn enumerate_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for at in 0..items.len() { sum += at.to_i64() * items[at] }
+  sum
+}
+
+pub fn any_clean(items: Array[i64]) -> Bool {
+  items.any(fn(item) item > 5000)
+}
+
+pub fn any_by_hand(items: Array[i64]) -> Bool {
+  for item in items { if item > 5000 { return true } }
+  false
+}
+
+pub fn find_clean(items: Array[i64]) -> i64 {
+  items.find(fn(item) item > 5000).unwrap_or(-1)
+}
+
+pub fn find_by_hand(items: Array[i64]) -> i64 {
+  for item in items { if item > 5000 { return item } }
+  -1
+}

@@ -35,6 +35,18 @@ test "arrays inside of other patterns" {
   }
 }
 
+test "a rest pattern of an array gives the other elements" {
+  match [1, 2, 3] {
+    [first, ..rest] => assert(first == 1 && rest == [2, 3] && rest.len() == 2)
+    [] => assert(false)
+  }
+  if let [_, ..rest] = [1, 2] {
+    assert(rest == [2])
+  } else {
+    assert(false)
+  }
+}
+
 test "what is expected decides between lists and arrays" {
   let array = [1, 2]
   let list: List[i32] = [1, 2]

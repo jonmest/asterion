@@ -24,7 +24,7 @@ fn item(position: i32) -> Response {
 }
 
 fn answer(request: Request) -> Response {
-  match request.path() {
+  match request.raw_path() {
     "/average" => match average(number(request, "total"), number(request, "count")) {
       Some(value) => http.text("${value}")
       None => http.text("the count is 0", status: 400)

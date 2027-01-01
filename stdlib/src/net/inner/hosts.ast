@@ -2,7 +2,7 @@
 /// sees the one that a browser goes to: `http://0x7f.1` is `127.0.0.1`.
 
 import std/net/inner/addresses
-import std/net/inner/codes (decoded, digit, encoded)
+import std/net/inner/codes (all_signs, decoded, digit, encoded)
 
 /// What no name of a server has.
 fn forbidden() -> Array[u8] { " #%/:<>?@[\\]^|".to_bytes() }
@@ -48,7 +48,7 @@ pub(pkg) fn other_host(text: String) -> Option[String] {
   let forbidden = forbidden()
   let is_wrong = fn(byte: u8) byte != 37 && forbidden.contains(byte)
   if text.is_empty() || text.to_bytes().any(is_wrong) { return None }
-  Some(encoded(text, fn(byte) byte > 32 && byte < 127))
+  Some(encoded(text, all_signs))
 }
 
 /// The address that one to four numbers stand for, of which the last one fills what is left.

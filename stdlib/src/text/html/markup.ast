@@ -6,6 +6,10 @@ import std/text/html/addresses (is_address, is_code, is_harmless, scheme)
 import std/text/html/places (At, is_letter, name_of)
 import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay)
 
+extern "intrinsic" {
+  fn text_to_html(text: local String) -> String does ()
+}
+
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
 pub(pkg) opaque type Html = {
   /// The parts of the text, the last one first, and each shorter than the one before it in the text. What
@@ -129,12 +133,7 @@ fn text_of(part: HtmlPart) -> String {
 
 /// `text` without the characters that mean something in HTML.
 pub(pkg) fn escaped(text: String) -> String {
-  text
-    .replace("&", "&amp;")
-    .replace("<", "&lt;")
-    .replace(">", "&gt;")
-    .replace("\"", "&quot;")
-    .replace("'", "&#39;")
+  text_to_html(text)
 }
 
 /// Pieces one after the other. An array of them can also stand in a `${}`.

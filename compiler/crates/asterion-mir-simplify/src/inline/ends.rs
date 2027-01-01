@@ -7,8 +7,8 @@ use asterion_mir::{
     Block, Class, Holds, LabelId, Local, LocalId, SiteId, Statement, Value, change, ownership,
 };
 
+use super::calls::site_of;
 use super::checks::PassedOn;
-use super::site_of;
 use crate::fresh::Into;
 
 /// Where the ends of the code go.

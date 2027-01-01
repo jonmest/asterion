@@ -4,7 +4,6 @@ use std::fmt::{self, Display, Formatter};
 
 use asterion_span::ItemId;
 
-use crate::built_in::{Arithmetic, Comparison};
 use crate::display::types::{After, TypeArguments};
 use crate::foreign::Foreign;
 use crate::pattern::{Length, Pattern};
@@ -385,13 +384,18 @@ impl Code<'_> {
             }
             Pattern::Literal(literal) => literal.to_string(),
             Pattern::Tuple(parts) => format!("({})", self.patterns(parts, ", ")),
-            Pattern::Array { elements, length } => {
-                let more = match length {
-                    Length::Same => "",
-                    Length::SameOrMore if elements.is_empty() => "..",
-                    Length::SameOrMore => ", ..",
-                };
-                format!("[{}{more}]", self.patterns(elements, ", "))
+            Pattern::Array {
+                elements,
+                length,
+                rest,
+            } => {
+                let elements = elements.iter().map(|element| self.pattern(*element));
+                let mut elements: Vec<_> = elements.collect();
+                if *length == Length::SameOrMore {
+                    let rest = rest.map(|rest| self.pattern(rest)).unwrap_or_default();
+                    elements.push(format!("..{rest}"));
+                }
+                format!("[{}]", elements.join(", "))
             }
             Pattern::Fields { variant, fields } => {
                 let fields = fields.iter();
@@ -451,31 +455,6 @@ impl Display for Literal {
             Self::Bool(value) => write!(f, "{value}"),
             Self::String(text) => write!(f, "{text:?}"),
             Self::Unit => f.write_str("()"),
-        }
-    }
-}
-
-impl Arithmetic {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Add => "add",
-            Self::Subtract => "subtract",
-            Self::Multiply => "multiply",
-            Self::Divide => "divide",
-            Self::Remainder => "remainder",
-        }
-    }
-}
-
-impl Comparison {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Equal => "equal",
-            Self::NotEqual => "not_equal",
-            Self::Less => "less",
-            Self::LessOrEqual => "less_or_equal",
-            Self::Greater => "greater",
-            Self::GreaterOrEqual => "greater_or_equal",
         }
     }
 }

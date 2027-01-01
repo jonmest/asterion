@@ -63,7 +63,10 @@ fn world[T](body: fn() -> T does All) -> T {
 
   async.simulated {
     handle ({
-      with pretend.oauth([there()], instead: Some(fn(request) World.swapped(request.path())))
+      with pretend.oauth(
+        [there()],
+        instead: Some(fn(request) World.swapped(request.raw_path())),
+      )
       body()
     }) {
       Clock.now() => resume(now)

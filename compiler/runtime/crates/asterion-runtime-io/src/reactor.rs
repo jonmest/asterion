@@ -113,12 +113,46 @@ pub fn stops() -> Option<Pair> {
 /// connections and channels count as well. After them, it has to wait once, so that others on the thread get theirs.
 #[must_use]
 pub fn has_turn() -> bool {
+    if !coop::has_budget_remaining() {
+        return false;
+    }
     let mut nobody = Context::from_waker(Waker::noop());
     let Poll::Ready(turn) = coop::poll_proceed(&mut nobody) else {
         return false;
     };
     turn.made_progress();
     true
+}
+
+/// What became of the turn of a task.
+#[derive(Debug, Clone, Copy)]
+pub enum Turn {
+    /// It has one, so something else than that kept it from going on.
+    Here,
+    /// It had none left, and has new ones after the others on its thread had theirs.
+    Back,
+    /// It was asked to stop while it waited for them.
+    Stopped(Pair),
+}
+
+/// Lets the others on the thread go first if the task has no turn left. That needs no other thread and no call.
+#[must_use]
+pub fn turn(work: Work) -> Turn {
+    if has_turn() {
+        return Turn::Here;
+    }
+    let others = poll_fn(|context| {
+        if coop::has_budget_remaining() {
+            return Poll::Ready(());
+        }
+        // Behind all others in the line.
+        context.waker().wake_by_ref();
+        Poll::Pending
+    });
+    match wait(work, others) {
+        Waited::Done(()) => Turn::Back,
+        Waited::Stopped(stop) => Turn::Stopped(stop),
+    }
 }
 
 /// Runs `code`, which does `work` and blocks its thread, on a thread of Tokio for such work, and

@@ -1,7 +1,9 @@
 //! Lowers `match`, and the patterns of `let` and of parameters.
 
+use asterion_abi::RuntimeFunction;
 use asterion_core::{Arm, Body, Definition, ExprId, Literal, Pattern, PatternId, Ty, VariableId};
 
+use crate::code::arrays;
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
@@ -85,7 +87,14 @@ impl Lowering<'_, '_> {
             }
             Pattern::Literal(literal) => self.test_literal(literal, value, fail),
             Pattern::Tuple(parts) => self.test_tuple(parts, value, fail),
-            Pattern::Array { elements, length } => self.test_array(elements, *length, value, fail),
+            Pattern::Array {
+                elements,
+                length,
+                rest,
+            } => {
+                self.test_array(elements, *length, value, fail)?;
+                self.rest_of_array(*rest, elements.len(), value)
+            }
             Pattern::Fields { variant, fields } => {
                 let layout = self.context.fields_of(&value.ty, variant.as_deref())?;
                 if let (Some(fail), Some(_)) = (fail, variant) {
@@ -116,6 +125,35 @@ impl Lowering<'_, '_> {
             }
             Pattern::Or(alternatives) => self.test_alternatives(alternatives, value, fail),
         }
+    }
+
+    /// Gives the array of the elements from a position on to the variable of `..rest`.
+    fn rest_of_array(
+        &mut self,
+        rest: Option<PatternId>,
+        from: usize,
+        value: &Valued,
+    ) -> Lowered<()> {
+        let Some(rest) = rest else {
+            return Ok(());
+        };
+        // `..` alone wants nothing.
+        let Pattern::Variable(variable, _) = &self.body.patterns[rest] else {
+            return Ok(());
+        };
+        // An opaque type around the array looks as the array does.
+        let ty = self.body.variables[*variable].ty.clone();
+        let from = u64::try_from(from).map_err(|_| Problem::Broken("a large pattern"))?;
+        let count = Ty::Integer(asterion_core::Integer::Usize);
+        let from = self.number(count.clone(), from)?;
+        let to = self.assign("length", count, Value::Length(value.local))?;
+        let objects = self.holds_objects(&arrays::element_type(&value.ty)?)?;
+        let slice = Value::Runtime(
+            RuntimeFunction::ArraySliceOwned,
+            vec![value.local, from.local, to.local, objects],
+        );
+        let rest_value = self.assign("rest", ty, slice)?;
+        self.bind_pattern(rest, &rest_value)
     }
 
     fn test_tuple(
@@ -324,7 +362,10 @@ impl Lowering<'_, '_> {
             Pattern::Tuple(parts) | Pattern::Or(parts) => {
                 parts.iter().any(|part| self.names_values(*part))
             }
-            Pattern::Array { elements, .. } => elements.iter().any(|part| self.names_values(*part)),
+            Pattern::Array { elements, rest, .. } => {
+                let mut parts = elements.iter().chain(rest);
+                parts.any(|part| self.names_values(*part))
+            }
             Pattern::Fields { fields, .. } => {
                 fields.iter().any(|field| self.names_values(field.pattern))
             }
@@ -377,8 +418,8 @@ pub(crate) fn pattern_variables(body: &Body, pattern: PatternId, found: &mut Vec
                 pattern_variables(body, *first, found);
             }
         }
-        Pattern::Array { elements, .. } => {
-            for part in elements {
+        Pattern::Array { elements, rest, .. } => {
+            for part in elements.iter().chain(rest) {
                 pattern_variables(body, *part, found);
             }
         }
