@@ -9578,8 +9578,7 @@ pub effect HttpServer {
   /// Waits for the next request, which comes as soon as its head has. Its `body` is empty.
   fn next_request(server: local HttpOpen) -> Request does Fail[HttpError]
 
-  /// The next bytes of the body of a request, at most `count`, and none at its end. With a `count` of more than 65536,
-  /// it waits until so many came or the body has ended.
+  /// The next bytes of the body of a request, at most `count`, and none at its end; with more than 65536 it waits until so many came or the end.
   fn read_request(arrival: local Arrival, count: usize) -> Array[u8] does Fail[HttpError]
 
   /// Reads and throws away up to `count` bytes of the body of a request, and gives how many, without making an array.

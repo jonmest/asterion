@@ -6,7 +6,6 @@ mod chars;
 mod coded;
 mod held;
 mod json;
-mod lossy;
 mod make;
 mod numbers;
 mod pad;
@@ -20,14 +19,15 @@ pub use base::{
     replace, rfind, string,
 };
 pub use case::{to_lower, to_upper};
-pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
+pub use chars::{
+    char_count, chars, from_bytes_array, from_bytes_lossy, from_chars, skip, take, text_bytes,
+};
 pub use coded::{
     from_base64, from_hex, from_percent, from_percent_exactly, html_plain, in_base, in_base_signed,
     to_base64, to_hex, to_html, to_percent,
 };
 pub use held::HeldText;
 pub use json::{append_json_escaped, escape_json, json_escaped, json_text};
-pub use lossy::from_bytes_lossy;
 pub use make::{none, some_object};
 pub use numbers::{
     append_f64, append_i64, append_u64, char_is_letter, is_decimal_number, is_whole_number,
