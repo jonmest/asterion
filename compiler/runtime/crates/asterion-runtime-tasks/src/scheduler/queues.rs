@@ -7,6 +7,7 @@
 //! another thread. What waits in the line of a thread that is held up is moved by the one that watches
 //! (`watcher.rs`).
 
+use std::cell::Cell as StdCell;
 use std::collections::VecDeque;
 use std::mem;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -212,10 +213,39 @@ pub(super) fn queues() -> &'static [Queue] {
     })
 }
 
-/// The number and the line of this thread, if Tokio runs its work on it.
+/// The worker of this thread, once looked for.
+#[derive(Clone, Copy)]
+enum Worker {
+    Unknown,
+    None,
+    Owned(usize, &'static Queue),
+}
+
+thread_local! {
+    static OWN: StdCell<Worker> = const { StdCell::new(Worker::Unknown) };
+}
+
+/// The number and the line of this thread, if Tokio runs its work on it. A thread never changes
+/// from being a worker to not being one, so this is remembered in the thread.
 pub(super) fn own() -> Option<(usize, &'static Queue)> {
-    let number = runtime::worker_index()?;
-    Some((number, queues().get(number)?))
+    OWN.with(|own| match own.get() {
+        Worker::Unknown => {
+            let found = runtime::worker_index()
+                .and_then(|number| queues().get(number).map(|queue| (number, queue)));
+            match found {
+                Some((number, queue)) => {
+                    own.set(Worker::Owned(number, queue));
+                    Some((number, queue))
+                }
+                None => {
+                    own.set(Worker::None);
+                    None
+                }
+            }
+        }
+        Worker::None => None,
+        Worker::Owned(number, queue) => Some((number, queue)),
+    })
 }
 
 /// Takes in what is ready: into the line of this thread, if it is one of Tokio. Nobody is woken for that. What
@@ -339,6 +369,12 @@ mod tests {
             }
             assert!(turns <= MOST_IN_A_ROW, "it never ran");
         }
+    }
+
+    #[test]
+    fn a_thread_that_is_not_a_worker_remembers_that_it_is_not_one() {
+        assert!(super::own().is_none());
+        assert!(super::own().is_none());
     }
 
     #[test]
