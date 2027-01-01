@@ -12,7 +12,7 @@ use asterion_runtime_io::tls;
 use rustls::ConfigBuilder;
 use rustls::client::{ClientConfig, WantsClientCert};
 use rustls::pki_types::ServerName;
-use tokio::net::TcpStream;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
@@ -134,11 +134,14 @@ fn no_answer(message: &str) -> HttpProblem {
 }
 
 /// Makes `stream` a TLS connection to `host`, whose certificate is checked.
-pub(super) async fn connect(
+pub(super) async fn connect<S>(
     config: Arc<ClientConfig>,
     host: &str,
-    stream: TcpStream,
-) -> Result<TlsStream<TcpStream>, HttpProblem> {
+    stream: S,
+) -> Result<TlsStream<S>, HttpProblem>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let name = ServerName::try_from(host.to_owned()).map_err(|_| {
         no_answer(&format!(
             "`{host}` is not a name that a certificate can have"
@@ -149,7 +152,7 @@ pub(super) async fn connect(
 }
 
 /// Whether the server chose HTTP/2 during the handshake (ALPN).
-pub(super) fn is_http2(stream: &TlsStream<TcpStream>) -> bool {
+pub(super) fn is_http2<S>(stream: &TlsStream<S>) -> bool {
     stream.get_ref().1.alpn_protocol() == Some(b"h2")
 }
 

@@ -10,21 +10,20 @@ use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 
 use super::connections::opening::Refusal;
 use crate::problems;
 
 /// A TLS connection of the client that keeps the refusal of the server, if one comes.
-pub(super) struct Listening {
-    stream: TlsStream<TcpStream>,
+pub(super) struct Listening<S> {
+    stream: TlsStream<S>,
     refusal: Refusal,
 }
 
-impl Listening {
+impl<S> Listening<S> {
     /// `stream`, and where a refusal will be.
-    pub(super) fn new(stream: TlsStream<TcpStream>) -> (Listening, Refusal) {
+    pub(super) fn new(stream: TlsStream<S>) -> (Listening<S>, Refusal) {
         let refusal: Refusal = Arc::new(OnceLock::new());
         let listening = Listening {
             stream,
@@ -46,7 +45,10 @@ impl Listening {
 
     /// The result of writing. When it failed, the server may have said why before it closed the
     /// connection, and nobody read it yet.
-    fn wrote<T>(&mut self, result: Poll<io::Result<T>>) -> Poll<io::Result<T>> {
+    fn wrote<T>(&mut self, result: Poll<io::Result<T>>) -> Poll<io::Result<T>>
+    where
+        S: AsFd,
+    {
         if !matches!(result, Poll::Ready(Err(_))) {
             return result;
         }
@@ -59,7 +61,7 @@ impl Listening {
 
 /// The error of TLS in what came on a connection that can no longer be written. Whatever else came
 /// stays there to be read. Tokio may not know yet that something came, so this asks the system.
-fn last_words(stream: &mut TlsStream<TcpStream>) -> Option<io::Error> {
+fn last_words<S: AsFd>(stream: &mut TlsStream<S>) -> Option<io::Error> {
     let (tcp, session) = stream.get_mut();
     let mut tcp = net::TcpStream::from(tcp.as_fd().try_clone_to_owned().ok()?);
     let tcp: &mut dyn Read = &mut tcp;
@@ -74,7 +76,7 @@ fn last_words(stream: &mut TlsStream<TcpStream>) -> Option<io::Error> {
     }
 }
 
-impl AsyncRead for Listening {
+impl<S: AsyncRead + AsyncWrite + Unpin> AsyncRead for Listening<S> {
     fn poll_read(
         mut self: Pin<&mut Self>,
         context: &mut Context<'_>,
@@ -85,7 +87,7 @@ impl AsyncRead for Listening {
     }
 }
 
-impl AsyncWrite for Listening {
+impl<S: AsyncRead + AsyncWrite + Unpin + AsFd> AsyncWrite for Listening<S> {
     fn poll_write(
         mut self: Pin<&mut Self>,
         context: &mut Context<'_>,

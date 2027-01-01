@@ -122,9 +122,9 @@ impl Address {
 /// A connection with TLS or without it.
 pub enum Connection {
     /// Without TLS.
-    Plain(TcpStream),
+    Plain(proxies::Stream),
     /// One of the client.
-    ToServer(Box<client::TlsStream<TcpStream>>),
+    ToServer(Box<client::TlsStream<proxies::Stream>>),
     /// One of a server.
     ToClient(Box<server::TlsStream<TcpStream>>),
 }
@@ -134,8 +134,8 @@ impl Connection {
     #[must_use]
     pub fn tcp(&self) -> &TcpStream {
         match self {
-            Connection::Plain(stream) => stream,
-            Connection::ToServer(stream) => stream.get_ref().0,
+            Connection::Plain(stream) => stream.tcp(),
+            Connection::ToServer(stream) => stream.get_ref().0.tcp(),
             Connection::ToClient(stream) => stream.get_ref().0,
         }
     }

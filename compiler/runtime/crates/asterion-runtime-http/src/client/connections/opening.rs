@@ -7,6 +7,7 @@
 use std::future::Ready;
 use std::future::{self, Future};
 use std::io;
+use std::os::fd::AsFd;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::task::Poll;
@@ -22,6 +23,7 @@ use hyper::header::CONNECTION;
 use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::time;
 #[cfg(feature = "tls")]
@@ -291,7 +293,7 @@ pub(in crate::client) async fn open(target: &Target) -> Result<Connection, HttpP
 
 /// TLS on a connection, and HTTP/2 or HTTP/1.1 on top, as the server chose.
 #[cfg(feature = "tls")]
-async fn secure(target: &Target, stream: TcpStream) -> Result<Connection, HttpProblem> {
+async fn secure(target: &Target, stream: proxies::Stream) -> Result<Connection, HttpProblem> {
     let mut config = tls::config(target.identity.as_ref())?;
     if target.goes_on {
         config = tls::only_http1(&config);
@@ -305,9 +307,10 @@ async fn secure(target: &Target, stream: TcpStream) -> Result<Connection, HttpPr
 
 /// HTTP/2 or HTTP/1.1 on a TLS connection.
 #[cfg(feature = "tls")]
-pub(in crate::client) async fn over_tls(
-    secure: TlsStream<TcpStream>,
-) -> Result<Connection, HttpProblem> {
+pub(in crate::client) async fn over_tls<S>(secure: TlsStream<S>) -> Result<Connection, HttpProblem>
+where
+    S: AsyncRead + AsyncWrite + AsFd + Unpin + Send + 'static,
+{
     let http2 = tls::is_http2(&secure);
     let (stream, refusal) = Listening::new(secure);
     let sender = if http2 {
@@ -321,25 +324,28 @@ pub(in crate::client) async fn over_tls(
 /// Without TLS, an `https` URL is not answered. `asterion` gives a program that sends requests the
 /// start program with TLS, so this happens only when it is chosen by hand.
 #[cfg(not(feature = "tls"))]
-fn secure(_: &Target, _: TcpStream) -> Ready<Result<Connection, HttpProblem>> {
+fn secure(_: &Target, _: proxies::Stream) -> Ready<Result<Connection, HttpProblem>> {
     future::ready(tls::config(None).map(|never| match never {}))
 }
 
 /// Connects to the target, or to the proxy in front of it, which then connects to it if what comes is encrypted.
-pub(in crate::client) async fn connect(target: &Target) -> Result<TcpStream, HttpProblem> {
+pub(in crate::client) async fn connect(target: &Target) -> Result<proxies::Stream, HttpProblem> {
     let Some(proxy) = &target.proxy else {
-        return reach(&target.host, target.port).await;
+        return reach(&target.host, target.port)
+            .await
+            .map(proxies::Stream::plain);
     };
-    let mut stream = reach(&proxy.host, proxy.port).await.map_err(|problem| {
+    let stream = reach(&proxy.host, proxy.port).await.map_err(|problem| {
         let HttpProblem::NotConnected(reason) = problem else {
             return problem;
         };
         HttpProblem::NotConnected(format!("the proxy cannot be reached: {reason}"))
     })?;
     if target.scheme == Scheme::Tls || target.goes_on {
-        proxies::tunnel(&mut stream, proxy, target).await?;
+        proxies::tunnel(stream, proxy, target).await
+    } else {
+        Ok(proxies::Stream::plain(stream))
     }
-    Ok(stream)
 }
 
 /// How long one address may take before the next one is tried as well. So a server with an address that nobody can
