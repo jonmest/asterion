@@ -29,20 +29,20 @@ let deepest: usize = 32
 let longest_line: usize = 1048576
 
 /// The bytes of commands, each a list of parts.
-pub(pkg) fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8] {
+pub(pkg) fn written(commands: Array[Array[Array[u8]]]) -> Array[u8] {
   let end: Array[u8] = [13, 10]
-  let mut bytes: Array[u8] = []
+  let mut parts: Array[Array[u8]] = []
 
   for command in commands {
-    bytes = bytes.concat("*${command.len()}\r\n".to_bytes())
+    parts = parts.push("*${command.len()}\r\n".to_bytes())
     for part in command {
-      bytes = bytes.concat("$${part.len()}\r\n".to_bytes())
-      bytes = bytes.concat(part)
-      bytes = bytes.concat(end)
+      parts = parts.push("$${part.len()}\r\n".to_bytes())
+      parts = parts.push(part)
+      parts = parts.push(end)
     }
   }
 
-  bytes
+  parts.flatten()
 }
 
 /// Reads `count` replies from what is left of `start` and the bytes that `more` gives after it, and
