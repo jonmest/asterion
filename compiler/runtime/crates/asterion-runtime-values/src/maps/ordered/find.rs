@@ -5,10 +5,10 @@ use std::cmp::Ordering;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 
-use crate::maps::ordered::nodes::{BRANCH, KEYS, REST, ROOT};
+use crate::arrays;
+use crate::maps::ordered::nodes::{BRANCH, KEYS, REST, ROOT, tag_of};
 use crate::maps::ordered::place::{Found, Place};
 use crate::orders::{self, Compares, WithOrder};
-use crate::{arrays, values};
 
 /// The place of a key, or the one where it would be, or the stop signal of the function that compares.
 /// `compare` and `how` are as for `with_order`.
@@ -42,7 +42,7 @@ impl WithOrder for Search {
 pub(super) fn place_in(root: u64, key: u64, order: &mut impl Compares) -> Place {
     let mut node = root;
     let mut place = Place::default();
-    while values::tag(node) == BRANCH {
+    while tag_of(node) == BRANCH {
         // The first key is never looked at: the child has all that is smaller, too.
         let found = search(objects::field(node, KEYS), 1, key, order);
         let child = if found.is_there {
@@ -60,10 +60,12 @@ pub(super) fn place_in(root: u64, key: u64, order: &mut impl Compares) -> Place 
 #[inline]
 fn search(keys: u64, from: u64, key: u64, order: &mut impl Compares) -> Found {
     let words = arrays::words(keys);
-    let (mut low, mut high) = (from, arrays::length(keys));
+    let length = words.len();
+    let mut low = usize::try_from(from).unwrap_or(0);
+    let mut high = length;
     while low < high {
         let middle = low.midpoint(high);
-        let Some(other) = usize::try_from(middle).ok().and_then(|at| words.get(at)) else {
+        let Some(other) = words.get(middle) else {
             break;
         };
         match order.order(key, *other) {
@@ -71,14 +73,14 @@ fn search(keys: u64, from: u64, key: u64, order: &mut impl Compares) -> Found {
             Ordering::Greater => low = middle.saturating_add(1),
             Ordering::Equal => {
                 return Found {
-                    position: middle,
+                    position: u64::try_from(middle).unwrap_or(0),
                     is_there: true,
                 };
             }
         }
     }
     Found {
-        position: low,
+        position: u64::try_from(low).unwrap_or(0),
         is_there: false,
     }
 }
@@ -88,7 +90,7 @@ fn search(keys: u64, from: u64, key: u64, order: &mut impl Compares) -> Found {
 pub(super) fn leaf_at(root: u64, place: Place) -> u64 {
     let mut node = root;
     let mut path = place.path();
-    while values::tag(node) == BRANCH {
+    while tag_of(node) == BRANCH {
         let children = objects::field(node, REST);
         let (child, rest) = path.first();
         if child >= arrays::length(children) {
@@ -135,7 +137,7 @@ pub(super) fn next_leaf_in(root: u64, place: Place) -> u64 {
     let mut path = place.path();
     let mut passed = Place::default();
     let mut next = 0;
-    while values::tag(node) == BRANCH {
+    while tag_of(node) == BRANCH {
         let children = objects::field(node, REST);
         let (child, rest) = path.first();
         let after = child.saturating_add(1);

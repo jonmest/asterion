@@ -44,7 +44,7 @@ fn copied(node: u64, left: &mut &[u64], kinds: u64) -> u64 {
     let (keys, rest) = (objects::field(node, KEYS), objects::field(node, REST));
     objects::retain(keys);
     let children = arrays::words(rest);
-    if values::tag(node) == LEAF {
+    if nodes::tag_of(node) == LEAF {
         let (own, others) = left.split_at(children.len().min(left.len()));
         *left = others;
         let kind = if kinds & 2 == 0 {
@@ -140,7 +140,7 @@ pub(crate) fn entries_of(root: u64) -> Vec<Keyed> {
     let mut left = vec![root];
     while let Some(node) = left.pop() {
         let rest = objects::field(node, REST);
-        if values::tag(node) == LEAF {
+        if nodes::tag_of(node) == LEAF {
             let keys = objects::field(node, KEYS);
             let entries = 0..arrays::length(keys);
             found.extend(entries.map(|at| Keyed {

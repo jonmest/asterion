@@ -85,12 +85,14 @@ impl Entry {
     }
 }
 
-/// The room of a leaf that gets this many entries. One without any is that of a new map.
+/// The room of a leaf that gets this many entries. One without any is that of a new map. It grows in
+/// steps of two times, so that a leaf that gains entries is not moved again for each one.
 fn room_for(count: u32) -> u32 {
     match count {
-        0..=2 => count,
-        3..=8 => count.next_multiple_of(2),
-        9..=12 => 12,
+        0 => 0,
+        1..=2 => 2,
+        3..=4 => 4,
+        5..=8 => 8,
         _ => WIDTH,
     }
 }
@@ -98,7 +100,12 @@ fn room_for(count: u32) -> u32 {
 impl Leaf {
     #[inline]
     pub(super) fn of(node: u64) -> Self {
-        let tag = nodes::tag_of(node);
+        Self::with_tag(node, nodes::tag_of(node))
+    }
+
+    /// The leaf whose tag is known already.
+    #[inline]
+    pub(super) fn with_tag(node: u64, tag: u32) -> Self {
         Self {
             node,
             count: tag & 31,
@@ -274,15 +281,59 @@ impl Leaf {
 
     /// This leaf, or a smaller one if it has much room. Room comes back only then, so that a map does not get
     /// and give it in turns.
+    #[inline]
     pub(super) fn fitting(self) -> Self {
-        if self.room > 2 && self.count * 3 <= self.room {
-            let form = self.form;
-            return self.moved(Self {
-                form,
-                ..Self::new(self.count, self.has)
-            });
+        if self.count > 0 && self.room > 2 && self.count * 8 <= self.room {
+            self.shrink()
+        } else {
+            self
         }
-        self
+    }
+
+    /// This leaf as a smaller one, with room for only what it has.
+    #[cold]
+    fn shrink(self) -> Self {
+        let form = self.form;
+        self.moved(Self {
+            form,
+            ..Self::new(self.count, self.has)
+        })
+    }
+
+    /// Takes the entry at `at` off, for a leaf whose keys and values are numbers, so that no mask holds
+    /// references that it has to count.
+    pub(super) fn remove_number(&mut self, at: u32) {
+        let last = self.count.saturating_sub(1);
+        if at >= self.count {
+            return;
+        }
+        if at < last {
+            let (to_field, to_shift) = (at / 8, at % 8 * 8);
+            let (from_field, from_shift) = (last / 8, last % 8 * 8);
+            let from_word = objects::field(self.node, from_field);
+            let from_byte = from_word >> from_shift & 0xff;
+            if to_field == from_field {
+                let word = objects::field(self.node, to_field);
+                let word = (word & !(0xff << to_shift)) | from_byte << to_shift;
+                let word = word & !(0xff << from_shift);
+                objects::set_field(self.node, to_field, word);
+            } else {
+                let word = objects::field(self.node, to_field);
+                let word = (word & !(0xff << to_shift)) | from_byte << to_shift;
+                objects::set_field(self.node, to_field, word);
+                objects::set_field(self.node, from_field, from_word & !(0xff << from_shift));
+            }
+            let width = self.has.count();
+            let from_start = self.key_field(last);
+            let to_start = self.key_field(at);
+            for part in 0..width {
+                let value = objects::field(self.node, from_start + part);
+                objects::set_field(self.node, to_start + part, value);
+            }
+        } else {
+            self.set_byte(last, 0);
+        }
+        self.set_count(last);
     }
 
     /// Lets go of a leaf whose entries go to others, which get the references to them.
@@ -307,6 +358,10 @@ impl Leaf {
             return;
         }
         let field = self.value_field(at);
+        if class == Class::Number {
+            objects::set_field(self.node, field, value);
+            return;
+        }
         let old = objects::field(self.node, field);
         let had_old = self.holds_object(field);
         nodes::store(self.node, field, value, class);
@@ -326,6 +381,16 @@ impl Leaf {
             self.move_field(self.key_field(last) + part, self.key_field(at) + part);
         }
         self.set_count(last);
+    }
+
+    /// Moves a word and its bit of the mask. If both places are one, nothing is there afterwards.
+    fn move_field(self, from: u32, to: u32) {
+        let word = objects::field(self.node, from);
+        objects::set_field(self.node, to, word);
+        let mask = memory::read(self.node, MASK);
+        let moved = if from == to { 0 } else { mask >> from & 1 };
+        let left = mask & !(1 << from) & !(1 << to);
+        memory::write(self.node, MASK, left | moved << to);
     }
 
     /// Makes a gap at a position, into which an entry can be written. There has to be room.
@@ -366,22 +431,20 @@ impl Leaf {
         }
     }
 
-    /// Moves a word and its bit of the mask. If both places are one, nothing is there afterwards.
-    fn move_field(self, from: u32, to: u32) {
-        let word = objects::field(self.node, from);
-        objects::set_field(self.node, to, word);
-        let mask = memory::read(self.node, MASK);
-        let moved = if from == to { 0 } else { mask >> from & 1 };
-        let left = mask & !(1 << from) & !(1 << to);
-        memory::write(self.node, MASK, left | moved << to);
-    }
-
     /// This leaf with room for `count` entries, as one that can change: itself, or a new one, which takes the
     /// reference to this one.
+    #[inline]
     pub(super) fn own(self, count: u32) -> Self {
         if objects::is_only(self.node) && count <= self.room {
-            return self;
+            self
+        } else {
+            self.own_shared(count)
         }
+    }
+
+    /// This leaf with room for `count` entries, in a new object that takes its reference.
+    #[cold]
+    fn own_shared(self, count: u32) -> Self {
         let form = self.form;
         self.moved(Self {
             form,

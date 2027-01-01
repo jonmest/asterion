@@ -70,12 +70,13 @@ impl WithOrder for Given {
     type Result = Pair;
 
     fn with(self, order: &mut impl Compares) -> Pair {
-        if arrays::length(self.keys) <= u64::from(WIDTH) {
+        let length = arrays::length(self.keys);
+        if length <= u64::from(WIDTH) {
             return self.few(order);
         }
-        let count = usize::try_from(arrays::length(self.keys)).unwrap_or(0);
+        let count = usize::try_from(length).unwrap_or(0);
         let mut entries = Vec::with_capacity(count);
-        for at in 0..arrays::length(self.keys) {
+        for at in 0..length {
             let entry = self.entry(at, order);
             if let Some(stopped) = order.stopped() {
                 return stopped;
@@ -211,7 +212,7 @@ impl<Order: Compares> Groups<'_, Order> {
             return Ok(self.leaf(entries));
         }
         let ends = grouped(entries, others, depth);
-        let mut branch = Branch::new(4);
+        let mut branch = Branch::new();
         let all = entries.len();
         let mut start = 0;
         for (part, end) in (0..).zip(ends) {

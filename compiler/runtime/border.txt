@@ -29,8 +29,8 @@ ast_rested 14
 
 ## reads what a place names
 ast_text_unit 20
-ast_map_key 65
-ast_map_value 66
+ast_map_key 56
+ast_map_value 58
 ast_map_leaf -
 ast_map_next_leaf -
 
@@ -44,7 +44,7 @@ ast_array_concat_owned_wide -
 ast_array_take_owned 43
 ast_empty_place 191
 ast_text_append_owned 84
-ast_map_take 99
+ast_map_take 92
 
 ## moves many elements
 # Most of the work is the loop over the elements.
@@ -113,11 +113,11 @@ ast_float_atan2 145
 ast_float_hypot 91
 
 ## finds or changes in a map
-ast_map_find 236
-ast_map_put_owned 343
+ast_map_find 191
+ast_map_put_owned 216
 ast_map_without_owned 472
 ast_map_walk 18784
-ast_map_walk_on 986
+ast_map_walk_on 930
 ast_hash_text 35
 
 ## whole maps
@@ -126,7 +126,7 @@ ast_map_revalued -
 ast_map_picked -
 ast_map_unsorted 8759
 ast_map_like -
-ast_map_collect 19430
+ast_map_collect 18210
 
 ## makes a text
 # The work is a new object and copying.

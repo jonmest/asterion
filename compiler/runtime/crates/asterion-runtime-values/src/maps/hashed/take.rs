@@ -43,8 +43,8 @@ fn own_leaf(map: u64, place: Place) -> Option<Leaf> {
     }
     let mut depth = 0;
     while kind(node) == NodeKind::Branch {
-        let field = Branch { node }.field_of(place.hash().part(depth))?;
-        node = is_own(objects::field(node, field))?;
+        let child = Branch { node }.child_of(place.hash().part(depth))?;
+        node = is_own(child)?;
         depth += 1;
     }
     Some(Leaf::of(node))

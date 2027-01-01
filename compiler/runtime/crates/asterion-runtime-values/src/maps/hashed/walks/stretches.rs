@@ -11,7 +11,7 @@ use asterion_runtime_objects::{memory, objects};
 
 use crate::arrays;
 use crate::maps::hashed::leaves::Leaf;
-use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ROOT, kind};
+use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ROOT, WIDTH, kind};
 use crate::maps::hashed::walks::lined;
 use crate::maps::hashed::walks::order::{self, Known, Places, Spot};
 use crate::maps::ordered;
@@ -248,22 +248,55 @@ impl Reading<'_> {
         // All stretches but the last one have `MOST` entries, so `from` is the first place of a word.
         let each = order::in_word::<BITS>();
         let words = words.get(from / each..).unwrap_or_default();
+        if ONLY_LEAVES {
+            self.each_leaves::<BITS>(words, slots);
+        } else {
+            self.each_spots::<BITS>(words, slots);
+        }
+    }
+
+    /// The entries when no entry is in the ordered tree, so no place is its mark.
+    #[inline]
+    fn each_leaves<const BITS: u32>(&self, words: &[u64], slots: &mut [u64]) {
+        let each = order::in_word::<BITS>();
+        let mask = (1 << BITS) - 1;
         for (places, slots) in words.iter().zip(slots.chunks_mut(each * 2)) {
             let mut places = *places;
             for slot in slots.chunks_exact_mut(2) {
-                match Spot::first_of::<BITS>(places) {
-                    Spot::Leaf(leaf, at) => {
-                        let leaf = self.leaves.get(leaf).copied().map(Known);
-                        let [key, value] = leaf.map_or([0, 0], |leaf| leaf.entry(at));
-                        write(slot, key, value);
-                    }
-                    Spot::InOrder if ONLY_LEAVES => write(slot, 0, 0),
+                let place = places & mask;
+                let leaf = usize::try_from(place / u64::from(WIDTH)).unwrap_or(0);
+                let at = place % u64::from(WIDTH);
+                let [key, value] = self
+                    .leaves
+                    .get(leaf)
+                    .map_or([0, 0], |word| Known(*word).entry(at));
+                write(slot, key, value);
+                places >>= BITS;
+            }
+        }
+    }
+
+    /// The entries when some can be in the ordered tree.
+    #[inline]
+    fn each_spots<const BITS: u32>(&mut self, words: &[u64], slots: &mut [u64]) {
+        let each = order::in_word::<BITS>();
+        for (places, slots) in words.iter().zip(slots.chunks_mut(each * 2)) {
+            let mut places = *places;
+            for slot in slots.chunks_exact_mut(2) {
+                let [key, value] = match Spot::first_of::<BITS>(places) {
+                    Spot::Leaf(leaf, at) => self
+                        .leaves
+                        .get(leaf)
+                        .copied()
+                        .map(Known)
+                        .map_or([0, 0], |leaf| leaf.entry(at)),
                     Spot::InOrder => {
                         let entry = self.in_order.as_mut().map(|tree| tree.next());
                         let entry = entry.unwrap_or(Keyed { key: 0, value: 0 });
-                        write(slot, entry.key, entry.value);
+                        [entry.key, entry.value]
                     }
-                }
+                };
+                write(slot, key, value);
                 places >>= BITS;
             }
         }

@@ -153,11 +153,11 @@ fn is_split(leaf: Leaf, hash: Hash, depth: u32, order: &mut impl Compares) -> bo
 fn end_of_way(root: u64, hash: Hash) -> End {
     let (mut node, mut depth) = (root, 0);
     while kind(node) == NodeKind::Branch {
-        let Some(field) = Branch { node }.field_of(hash.part(depth)) else {
+        let Some(child) = Branch { node }.child_of(hash.part(depth)) else {
             return End { leaf: None, depth };
         };
         depth += 1;
-        node = objects::field(node, field);
+        node = child;
     }
     End {
         leaf: Some(Leaf::of(node)),
@@ -178,7 +178,11 @@ fn same_bytes(word: u64, byte: u8) -> u64 {
 }
 
 /// The position of a key in a leaf. The bytes say where to look, eight at once.
-#[inline]
+#[expect(
+    clippy::inline_always,
+    reason = "the caller keeps the leaf and its place in registers"
+)]
+#[inline(always)]
 pub(super) fn position(leaf: Leaf, hash: Hash, key: u64, order: &mut impl Compares) -> Option<u32> {
     let byte = hash.byte();
     for (start, word) in [0, 8].into_iter().zip(leaf.bytes()) {
