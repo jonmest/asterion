@@ -62,10 +62,15 @@ impl Writer {
             clauses,
             can_fail: false,
         };
-        let ask = self.clause(scope, clause, Type::Int);
-        let find = self.clause(scope, clause, Type::Text);
-        let kept = self.fresh();
-        let keep = self.keep_clause(scope, clause, &kept);
+        // A clause and the handled code must not both name a value that may be a function, because
+        // a task can run a clause while the handled code runs.
+        let (ask, find, kept, keep) = self.without_own(|writer| {
+            let ask = writer.clause(scope, clause, Type::Int);
+            let find = writer.clause(scope, clause, Type::Text);
+            let kept = writer.fresh();
+            let keep = writer.keep_clause(scope, clause, &kept);
+            (ask, find, kept, keep)
+        });
         format!(
             "handle {{\nTell.tell(\"asked ${{Ask.ask({first})}}\")\n{statements}{last}\n}} {{\n\
              Ask.ask({number}) => {{\nlet _ = {number}\n{ask}\n}}\n\

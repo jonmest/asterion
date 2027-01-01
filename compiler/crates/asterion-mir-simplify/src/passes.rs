@@ -4,6 +4,7 @@ pub(crate) mod first;
 mod groups;
 mod known;
 pub(crate) mod made;
+mod masks;
 mod place;
 pub(crate) mod run;
 mod scalars;

@@ -87,6 +87,9 @@ fn tasks_that_walk_at_the_same_time_get_the_same() {
                     objects::retain(map);
                     let found = looks::walked(map);
                     assert!(found.is_sorted() && found.len() > 2_999);
+                    // One of them writes the entries next to each other, and others are reading them then.
+                    let again = [(); 3].map(|()| looks::walked(map));
+                    assert!(again.iter().all(|again| *again == found));
                     // It copies what the others may be finding out.
                     let place = looks::place_of(map, 0, 2, 0);
                     let other = hashed::put_owned(map, place, 0, 9, 2);

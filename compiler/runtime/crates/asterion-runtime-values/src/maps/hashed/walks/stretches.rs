@@ -12,6 +12,7 @@ use asterion_runtime_objects::{memory, objects};
 use crate::arrays;
 use crate::maps::hashed::leaves::Leaf;
 use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ROOT, kind};
+use crate::maps::hashed::walks::lined;
 use crate::maps::hashed::walks::order::{self, Known, Places, Spot};
 use crate::maps::ordered;
 use crate::orders::Keyed;
@@ -30,14 +31,16 @@ const NEXT: u32 = 5;
 /// The start of a loop over a map, or the stop signal of a function of the program.
 #[must_use]
 pub(crate) fn walk(map: u64) -> Pair {
-    let count = objects::field(map, ENTRIES);
-    let root = objects::field(map, ROOT);
-    let (hashed, _) = nodes::sides(root);
-    let is_one_leaf = kind(root) == NodeKind::Small || count == 0;
-    let has_places = !is_one_leaf && !has_nothing(hashed);
-    if !has_places {
+    if let Some(first) = lined::first_entry(map) {
+        return Pair {
+            value: over_all(map, first),
+            status: 0,
+        };
+    }
+    if !needs_places(map) {
         return started(map, &[]);
     }
+    let (hashed, _) = nodes::sides(objects::field(map, ROOT));
     order::with_leaves(hashed, |leaves| {
         if order::known(map).is_none()
             && let Err(stopped) = order::find_out(map, leaves)
@@ -48,15 +51,46 @@ pub(crate) fn walk(map: u64) -> Pair {
     })
 }
 
+/// Whether the entries of a map are found by the places that it keeps.
+fn needs_places(map: u64) -> bool {
+    let root = objects::field(map, ROOT);
+    let is_one_leaf = kind(root) == NodeKind::Small || objects::field(map, ENTRIES) == 0;
+    !is_one_leaf && !has_nothing(nodes::sides(root).0)
+}
+
+/// Gives the leaves of a map to a function as [`write_from`] needs them, if the order of the entries is known.
+pub(super) fn with_places(map: u64, then: impl FnOnce(&[u64])) -> Option<()> {
+    if needs_places(map) {
+        order::known(map)?;
+        order::with_leaves(nodes::sides(objects::field(map, ROOT)).0, then);
+    } else {
+        then(&[]);
+    }
+    Some(())
+}
+
+/// A loop that has all entries from the start, where the map has them next to each other.
+fn over_all(map: u64, first: u64) -> u64 {
+    let walk = nodes::with_fields(0, WALK_START);
+    objects::retain(map);
+    for field in [WALK_LEFT, LEAVES, NEXT] {
+        objects::set_field(walk, field, 0);
+    }
+    objects::set_field(walk, MAP, map);
+    objects::set_field(walk, WALK_COUNT, objects::field(map, ENTRIES));
+    memory::write(walk, ELEMENTS, first);
+    memory::write(walk, MASK, 1 << MAP);
+    walk
+}
+
 /// The loop with its first entries. `leaves` is as for [`fill`].
 fn started(map: u64, leaves: &[u64]) -> Pair {
     let count = objects::field(map, ENTRIES);
-    let (_, in_order) = nodes::sides(objects::field(map, ROOT));
     let walk = room_for(count.min(MOST));
     objects::retain(map);
     objects::set_field(walk, MAP, map);
     objects::set_field(walk, WALK_LEFT, count);
-    objects::set_field(walk, NEXT, u64::from(in_order.is_some()));
+    objects::set_field(walk, NEXT, From::start_of(map).next);
     objects::set_field(walk, LEAVES, 0);
     let mut mask = 1 << MAP;
     if count > MOST && !leaves.is_empty() {
@@ -116,26 +150,58 @@ fn room_for(entries: u64) -> u64 {
     walk
 }
 
-/// Writes the next entries. `leaves` has all leaves as words if the entries are found by their places.
+/// Writes the next entries. `leaves` is as for [`write_from`].
 fn fill(walk: u64, leaves: &[u64]) {
     let map = objects::field(walk, MAP);
     let left = objects::field(walk, WALK_LEFT);
     let count = left.min(MOST);
-    let rank = objects::field(map, ENTRIES).saturating_sub(left);
+    let from = From {
+        rank: objects::field(map, ENTRIES).saturating_sub(left),
+        next: objects::field(walk, NEXT),
+    };
     objects::set_field(walk, WALK_LEFT, left - count);
     objects::set_field(walk, WALK_COUNT, count);
+    if left == count {
+        lined::note_end(map);
+    }
     let words = usize::try_from(count * 2).unwrap_or(0);
     let slots = memory::words_mut(objects::elements(walk), words);
+    let next = write_from(map, leaves, from, slots);
+    objects::set_field(walk, NEXT, next);
+}
+
+/// Where in a map a loop is.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct From {
+    /// How many entries were before, which is a multiple of the places in a word.
+    rank: u64,
+    /// The place in the ordered tree of the next entry that comes from there.
+    next: u64,
+}
+
+impl From {
+    pub(super) fn start_of(map: u64) -> Self {
+        let (_, in_order) = nodes::sides(objects::field(map, ROOT));
+        Self {
+            rank: 0,
+            next: u64::from(in_order.is_some()),
+        }
+    }
+}
+
+/// Writes keys and values one after the other until `slots` is full, and gives back the next place in the ordered tree.
+/// `leaves` has all leaves as words if the entries are found by their places.
+pub(super) fn write_from(map: u64, leaves: &[u64], from: From, slots: &mut [u64]) -> u64 {
     let root = objects::field(map, ROOT);
     if leaves.is_empty() && kind(root) != NodeKind::Both {
         let leaf = Leaf::of(root);
         for (at, slot) in (0..).zip(slots.chunks_exact_mut(2)) {
             write(slot, leaf.key(at), leaf.value(at));
         }
-        return;
+        return from.next;
     }
     let tree = nodes::sides(root).1;
-    let mut in_order = ordered::Going::new(tree, objects::field(walk, NEXT));
+    let mut in_order = ordered::Going::new(tree, from.next);
     if leaves.is_empty() {
         for slot in slots.chunks_exact_mut(2) {
             let entry = in_order.next();
@@ -146,9 +212,9 @@ fn fill(walk: u64, leaves: &[u64]) {
             leaves,
             in_order: tree.is_some().then_some(&mut in_order),
         };
-        reading.read(places, usize::try_from(rank).unwrap_or(0), slots);
+        reading.read(places, usize::try_from(from.rank).unwrap_or(0), slots);
     }
-    objects::set_field(walk, NEXT, in_order.place());
+    in_order.place()
 }
 
 /// Reads the entries by their places.

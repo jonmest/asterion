@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use asterion_abi::{WALK_COUNT, WALK_LEFT, WALK_START};
-use asterion_runtime_objects::objects;
+use asterion_abi::{WALK_COUNT, WALK_LEFT};
+use asterion_runtime_objects::{memory, objects};
 
 use crate::arrays;
 use crate::maps::hashed::branches::Branch;
@@ -45,10 +45,10 @@ pub(super) fn walked(map: u64) -> Vec<(u64, u64)> {
     assert_eq!(started.status, 0);
     let (mut walk, mut found) = (started.value, Vec::new());
     loop {
-        for at in 0..u32::try_from(objects::field(walk, WALK_COUNT)).unwrap() {
-            let field = WALK_START + at * 2;
-            found.push((objects::field(walk, field), objects::field(walk, field + 1)));
-        }
+        // Compiled code reads them from the address that the object says.
+        let count = usize::try_from(objects::field(walk, WALK_COUNT)).unwrap();
+        let words = memory::words(objects::elements(walk), count * 2);
+        found.extend(words.chunks_exact(2).map(|entry| (entry[0], entry[1])));
         if objects::field(walk, WALK_LEFT) == 0 {
             break;
         }
