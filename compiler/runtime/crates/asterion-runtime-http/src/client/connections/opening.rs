@@ -7,6 +7,7 @@
 use std::future::Ready;
 use std::future::{self, Future};
 use std::io;
+#[cfg(feature = "tls")]
 use std::os::fd::AsFd;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -23,6 +24,7 @@ use hyper::header::CONNECTION;
 use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
+#[cfg(feature = "tls")]
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::time;

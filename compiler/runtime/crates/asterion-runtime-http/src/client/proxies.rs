@@ -141,7 +141,7 @@ fn fits(entry: &str, host: &str, port: u16) -> bool {
 
 /// A connection to a target, after the answer of a proxy. Bytes that came after that answer are
 /// given to TLS or HTTP before the connection itself is read.
-pub struct Stream {
+pub(super) struct Stream {
     stream: TcpStream,
     rest: Vec<u8>,
     at: usize,
@@ -161,6 +161,7 @@ impl Stream {
     }
 
     /// The TCP connection below.
+    #[cfg(feature = "tls")]
     pub(super) fn tcp(&self) -> &TcpStream {
         &self.stream
     }
