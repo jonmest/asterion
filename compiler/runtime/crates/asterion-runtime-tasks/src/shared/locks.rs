@@ -71,6 +71,7 @@ impl WokenList {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         usize::from(self.first.is_some()) + self.others.len()
     }
@@ -80,14 +81,14 @@ impl WokenList {
     }
 
     pub(crate) fn schedule(self) {
-        if self.first.is_none() && self.others.is_empty() {
+        if self.is_empty() {
             return;
         }
         cells::schedule(self.first.into_iter().chain(self.others));
     }
 
     pub(crate) fn schedule_in(self, world: &mut World) {
-        if self.first.is_none() && self.others.is_empty() {
+        if self.is_empty() {
             return;
         }
         cells::schedule_in(world, self.first.into_iter().chain(self.others));
