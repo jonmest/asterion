@@ -81,11 +81,18 @@ const $ = (() => {
   const panicAt = (message, place) => panic(place === undefined ? message : `${message}\n  ${place}`);
 
   // Checks the result of a calculation. JavaScript has a second zero, `-0`, which becomes `0`.
-  const integer = (type, smallest, largest) => (value, place) => {
-    if (value < smallest || value > largest) {
-      panicAt(`the result is too large or too small for \`${type}\`, which goes from ${smallest} to ${largest}`, place);
+  const integer = (type, smallest, largest) => {
+    const tooLarge = `the result is too large or too small for \`${type}\`, which goes from ${smallest} to ${largest}`;
+    if (typeof smallest === "bigint") {
+      return (value, place) => {
+        if (value < smallest || value > largest) panicAt(tooLarge, place);
+        return value;
+      };
     }
-    return value === 0 ? 0 : value;
+    return (value, place) => {
+      if (value < smallest || value > largest) panicAt(tooLarge, place);
+      return value === 0 ? 0 : value;
+    };
   };
 
   const checkDivisor = (divisor, place) => {
@@ -607,6 +614,14 @@ const $ = (() => {
 
   // The names of `$`.
   const exported = {};
+  // A list with no elements never changes, so all of them are the same value.
+  const emptyList = { tag: "Empty" };
+  const list = (elements, rest = emptyList) => {
+    for (let at = elements.length - 1; at >= 0; at -= 1) {
+      rest = { tag: "Link", _0: elements[at], _1: rest };
+    }
+    return rest;
+  };
   Object.assign(exported, {
     calls: setCalls,
     panic,
@@ -621,8 +636,7 @@ const $ = (() => {
     usize: integer("usize", 0, Number.MAX_SAFE_INTEGER),
 
     // A list consists of the variants of `List` in the prelude.
-    list: (elements, rest = { tag: "Empty" }) =>
-      elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
+    list,
     quote,
     write_note: (text) => console.error("%s", text),
     handle,
@@ -642,12 +656,20 @@ const $ = (() => {
     },
 
     // `try`. Gives the variants of `Result` in the prelude.
-    attempt: (run) =>
-      handle(
-        (stop) => [{ raise: (error) => stop({ tag: "Err", _0: error }) }],
-        run,
-        (value) => ({ tag: "Ok", _0: value }),
-      ),
+    attempt: (run) => {
+      const owner = {};
+      try {
+        const value = run({
+          raise: (error) => {
+            throw new Stop(owner, { tag: "Err", _0: error });
+          },
+        });
+        return { tag: "Ok", _0: value };
+      } catch (error) {
+        if (error instanceof Stop && error.owner === owner) return error.value;
+        throw error;
+      }
+    },
 
     // The mark of a type parameter for effects that stands for none.
     none: Symbol("no effects"),
@@ -678,10 +700,10 @@ const $ = (() => {
     // The text of several effects, in which their order does not matter.
     row: (effects) => `{${[...new Set(effects)].sort().join(", ")}}`,
 
-    // Taking the remainder away first makes the division exact.
+    // Taking the remainder away first makes the division exact. BigInt divides as integers do.
     divide: (left, right, place) => {
       checkDivisor(right, place);
-      return (left - (left % right)) / right;
+      return typeof left === "bigint" ? left / right : (left - (left % right)) / right;
     },
     remainder: (left, right, place) => {
       checkDivisor(right, place);
@@ -955,10 +977,6 @@ const $ = (() => {
     usize: { smallest: 0n, largest: BigInt(Number.MAX_SAFE_INTEGER), bits: 53 },
   };
 
-  const asBigInt = (value) => (typeof value === "bigint" ? value : BigInt(value));
-
-  const fromBigInt = (type, value) => (integers[type].big ? value : Number(value));
-
   // The number that the last bits of a type are (TYP-43). JavaScript calculates with 32 bits itself.
   const lastBits = {
     i8: (value) => (value << 24) >> 24,
@@ -1014,15 +1032,49 @@ const $ = (() => {
   // The same for `i64`, `u64`, and `usize`.
   const largeBitsOf = (type) => {
     const { bits } = integers[type];
+    const big = Boolean(integers[type].big);
     const checked = checkedShift(type);
     const last = type.startsWith("i") ? BigInt.asIntN : BigInt.asUintN;
-    const both = (calculate) => (value, other) =>
-      fromBigInt(type, last(bits, calculate(asBigInt(value), asBigInt(other))));
-    // The first bits, and the last 32.
-    const halves = (value) =>
-      typeof value === "bigint"
-        ? [Number(BigInt.asUintN(64, value) >> 32n), Number(BigInt.asUintN(32, value))]
-        : [Math.floor(value / 2 ** 32), value >>> 0];
+    const both = (calculate) =>
+      big
+        ? (value, other) => last(bits, calculate(value, other))
+        : (value, other) => Number(last(bits, calculate(BigInt(value), BigInt(other))));
+    const shiftLeft = big
+      ? (value, count) => last(bits, value << BigInt(checked(count)))
+      : (value, count) => Number(last(bits, BigInt(value) << BigInt(checked(count))));
+    const shiftRight = big
+      ? (value, count) => last(bits, value >> BigInt(checked(count)))
+      : (value, count) => Number(last(bits, BigInt(value) >> BigInt(checked(count))));
+    const countOnes = big
+      ? (value) => {
+          const high = Number(BigInt.asUintN(64, value) >> 32n);
+          const low = Number(BigInt.asUintN(32, value));
+          return onesOf(high) + onesOf(low);
+        }
+      : (value) => onesOf(Math.floor(value / 2 ** 32)) + onesOf(value >>> 0);
+    const leadingZeros = big
+      ? (value) => {
+          const high = Number(BigInt.asUintN(64, value) >> 32n);
+          const low = Number(BigInt.asUintN(32, value));
+          return (high === 0 ? 32 + Math.clz32(low) : Math.clz32(high)) - (64 - bits);
+        }
+      : (value) => {
+          const high = Math.floor(value / 2 ** 32);
+          return (high === 0 ? 32 + Math.clz32(value >>> 0) : Math.clz32(high)) - (64 - bits);
+        };
+    const trailingZeros = big
+      ? (value) => {
+          const high = Number(BigInt.asUintN(64, value) >> 32n);
+          const low = Number(BigInt.asUintN(32, value));
+          if (low !== 0) return lastZerosOf(low);
+          return high === 0 ? bits : 32 + lastZerosOf(high);
+        }
+      : (value) => {
+          const low = value >>> 0;
+          if (low !== 0) return lastZerosOf(low);
+          const high = Math.floor(value / 2 ** 32);
+          return high === 0 ? bits : 32 + lastZerosOf(high);
+        };
     return {
       [`wrapping_add_${type}`]: both((value, other) => value + other),
       [`wrapping_sub_${type}`]: both((value, other) => value - other),
@@ -1030,27 +1082,16 @@ const $ = (() => {
       [`bit_and_${type}`]: both((value, other) => value & other),
       [`bit_or_${type}`]: both((value, other) => value | other),
       [`bit_xor_${type}`]: both((value, other) => value ^ other),
-      [`shift_left_${type}`]: (value, count) =>
-        fromBigInt(type, last(bits, asBigInt(value) << BigInt(checked(count)))),
-      [`shift_right_${type}`]: (value, count) =>
-        fromBigInt(type, asBigInt(value) >> BigInt(checked(count))),
-      [`count_ones_${type}`]: (value) => {
-        const [high, low] = halves(value);
-        return onesOf(high) + onesOf(low);
-      },
-      [`leading_zeros_${type}`]: (value) => {
-        const [high, low] = halves(value);
-        return (high === 0 ? 32 + Math.clz32(low) : Math.clz32(high)) - (64 - bits);
-      },
-      [`trailing_zeros_${type}`]: (value) => {
-        const [high, low] = halves(value);
-        if (low !== 0) return lastZerosOf(low);
-        return high === 0 ? bits : 32 + lastZerosOf(high);
-      },
+      [`shift_left_${type}`]: shiftLeft,
+      [`shift_right_${type}`]: shiftRight,
+      [`count_ones_${type}`]: countOnes,
+      [`leading_zeros_${type}`]: leadingZeros,
+      [`trailing_zeros_${type}`]: trailingZeros,
     };
   };
 
   // Finds out whether the number in a text fits a type, and reads it. What is no number of the type is 0.
+  const wholeNumber = /^-?[0-9]+$/;
   const reading = (type) => {
     const { smallest, largest, big } = integers[type];
     return {
@@ -1059,7 +1100,7 @@ const $ = (() => {
         return value >= smallest && value <= largest;
       },
       [`read_${type}`]: (text) => {
-        const value = /^-?[0-9]+$/.test(text) ? BigInt(text) : 0n;
+        const value = wholeNumber.test(text) ? BigInt(text) : 0n;
         const fitting = value >= smallest && value <= largest ? value : 0n;
         return big ? fitting : Number(fitting);
       },
@@ -1168,9 +1209,16 @@ const $ = (() => {
       [`to_bits_${type}`]: (value) => bitsOfFloat(type, value),
       [`from_bits_${type}`]: (bits) => floatOfBits(type, bits),
     };
-    const round = type === "f32" ? Math.fround : (value) => value;
+    const isF32 = type === "f32";
+    const binary = new Set(["pow", "hypot", "atan2"]);
     for (const [name, operation] of Object.entries(floatOperations)) {
-      functions[`${name}_${type}`] = (...values) => round(operation(...values));
+      if (binary.has(name)) {
+        functions[`${name}_${type}`] = isF32
+          ? (value, other) => Math.fround(operation(value, other))
+          : operation;
+      } else {
+        functions[`${name}_${type}`] = isF32 ? (value) => Math.fround(operation(value)) : operation;
+      }
     }
     return functions;
   };
@@ -1282,25 +1330,25 @@ const $ = (() => {
     return floatText(Number(value.toPrecision(digits)));
   };
 
+  // One view for the bits of numbers, which only one calculation uses at a time.
+  const decimalView = new DataView(new ArrayBuffer(8));
+
   // The bits of an `f32`, and the `f32` value of bits.
   const f32Bits = (value) => {
-    const view = new DataView(new ArrayBuffer(4));
-    view.setFloat32(0, value, false);
-    return view.getUint32(0, false);
+    decimalView.setFloat32(0, value, false);
+    return decimalView.getUint32(0, false);
   };
 
   const f32FromBits = (bits) => {
-    const view = new DataView(new ArrayBuffer(4));
-    view.setUint32(0, bits, false);
-    return view.getFloat32(0, false);
+    decimalView.setUint32(0, bits, false);
+    return decimalView.getFloat32(0, false);
   };
 
   // The exact value of an `f64` as a whole number times a power of two.
   const decomposeDouble = (value) => {
-    const view = new DataView(new ArrayBuffer(8));
-    view.setFloat64(0, value, false);
-    const high = view.getUint32(0, false);
-    const low = view.getUint32(4, false);
+    decimalView.setFloat64(0, value, false);
+    const high = decimalView.getUint32(0, false);
+    const low = decimalView.getUint32(4, false);
     const negative = (high & 0x80000000) !== 0;
     const exponent = (high & 0x7ff00000) >>> 20;
     let mantissa = BigInt(high & 0xfffff) * 0x100000000n + BigInt(low);
@@ -1378,9 +1426,11 @@ const $ = (() => {
     return higher ? rounded : neighbor;
   };
 
+  const wholeNumberText = /^-?[0-9]+$/;
+  const decimalNumberText = /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/;
   Object.assign(exported, {
-    is_whole_number: (text) => /^-?[0-9]+$/.test(text),
-    is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
+    is_whole_number: (text) => wholeNumberText.test(text),
+    is_decimal_number: (text) => decimalNumberText.test(text),
     read_f64: (text) => Number(text),
     number_parse_base: (text, base) => {
       let start = text.startsWith("-") ? 1 : 0;
@@ -1435,7 +1485,10 @@ const $ = (() => {
   };
 
   // Whether a unit is white space of Unicode, all of which is one unit long.
-  const isSpace = (unit) => (unit < 128 ? unit === 32 || (unit >= 9 && unit <= 13) : /\p{White_Space}/u.test(String.fromCharCode(unit)));
+  const spaceUnit = /\p{White_Space}/u;
+  const spaceRun = /\p{White_Space}+/u;
+  const letterUnit = /\p{Alphabetic}/u;
+  const isSpace = (unit) => (unit < 128 ? unit === 32 || (unit >= 9 && unit <= 13) : spaceUnit.test(String.fromCharCode(unit)));
 
   // A call of `TextEncoder` or `TextDecoder` takes about a microsecond, which is most of the time for a
   // text of fewer units than this.
@@ -1466,8 +1519,15 @@ const $ = (() => {
   };
 
   // How many bytes `text` has in UTF-8. Each half of a character above U+FFFF counts for two.
+  let textEncoder;
+  let byteBuffer = new Uint8Array(0);
   const byteLength = (text) => {
-    if (text.length >= SHORT) return new TextEncoder().encode(text).length;
+    if (text.length >= SHORT) {
+      textEncoder ??= new TextEncoder();
+      const needed = text.length * 3;
+      if (byteBuffer.length < needed) byteBuffer = new Uint8Array(needed);
+      return textEncoder.encodeInto(text, byteBuffer).written;
+    }
     let bytes = text.length;
     for (let index = 0; index < text.length; index += 1) {
       const unit = text.charCodeAt(index);
@@ -1479,12 +1539,30 @@ const $ = (() => {
   // The bytes of `text` in UTF-8. An array of what `TextEncoder` gives takes three times as long.
   const toBytes = (text) => {
     const bytes = [];
-    for (const character of text) {
-      const code = character.codePointAt(0);
-      if (code < 0x80) bytes.push(code);
-      else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 63));
-      else if (code < 0x10000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
-      else bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 63), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+    const length = text.length;
+    for (let at = 0; at < length; at += 1) {
+      const code = text.charCodeAt(at);
+      if (code < 0x80) {
+        bytes.push(code);
+      } else if (code < 0x800) {
+        bytes.push(0xc0 | (code >> 6), 0x80 | (code & 63));
+      } else if (code >= 0xd800 && code <= 0xdbff && at + 1 < length) {
+        const low = text.charCodeAt(at + 1);
+        if (low >= 0xdc00 && low <= 0xdfff) {
+          const point = ((code - 0xd800) << 10) + (low - 0xdc00) + 0x10000;
+          bytes.push(
+            0xf0 | (point >> 18),
+            0x80 | ((point >> 12) & 63),
+            0x80 | ((point >> 6) & 63),
+            0x80 | (point & 63),
+          );
+          at += 1;
+        } else {
+          bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+        }
+      } else {
+        bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      }
     }
     return bytes;
   };
@@ -1501,10 +1579,15 @@ const $ = (() => {
     return count;
   };
 
+  let strictDecoder;
+  const decodeStrict = (bytes) => {
+    strictDecoder ??= new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    return strictDecoder.decode(bytes);
+  };
   Object.assign(exported, {
     quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,
     char_code: (character) => character.codePointAt(0),
-    char_is_letter: (character) => /\p{Alphabetic}/u.test(character),
+    char_is_letter: (character) => letterUnit.test(character),
     char_from_code: (code) =>
       code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
         ? { tag: "None" }
@@ -1518,8 +1601,7 @@ const $ = (() => {
         return { tag: "Some", _0: String.fromCharCode(...bytes) };
       }
       try {
-        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-        return { tag: "Some", _0: text.decode(Uint8Array.from(bytes)) };
+        return { tag: "Some", _0: decodeStrict(Uint8Array.from(bytes)) };
       } catch {
         return { tag: "None" };
       }
@@ -1538,16 +1620,31 @@ const $ = (() => {
     text_lines: (text) => {
       const pieces = text.split("\n");
       const last = pieces.pop();
-      const lines = pieces.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
-      if (last !== "") lines.push(last);
-      return lines;
+      for (let at = 0; at < pieces.length; at += 1) {
+        const line = pieces[at];
+        if (line.endsWith("\r")) pieces[at] = line.slice(0, -1);
+      }
+      if (last !== "") pieces.push(last);
+      return pieces;
     },
     text_split_last: (text, separator) => {
       const at = lastPlace(text, separator);
       return at < 0 ? [text] : [text.slice(0, at), text.slice(at + separator.length)];
     },
     // White space is what Unicode calls so. `trim` of JavaScript removes U+FEFF too, and leaves U+0085.
-    text_words: (text) => text.split(/\p{White_Space}+/u).filter((word) => word !== ""),
+    text_words: (text) => {
+      const pieces = text.split(spaceRun);
+      let kept = 0;
+      for (let at = 0; at < pieces.length; at += 1) {
+        const piece = pieces[at];
+        if (piece !== "") {
+          pieces[kept] = piece;
+          kept += 1;
+        }
+      }
+      pieces.length = kept;
+      return pieces;
+    },
     text_trim_start: (text) => {
       let start = 0;
       while (start < text.length && isSpace(text.charCodeAt(start))) start += 1;
@@ -1626,11 +1723,20 @@ const $ = (() => {
 
   // The text that the `%` codes of a text stand for. A row of them is read at once, because several can stand for one
   // character. With `fatal`, bytes that are no UTF-8 end it.
+  const percentCodes = /(?:%[0-9A-Fa-f]{2})+/g;
+  const looseDecoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
+  const fatalDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const withoutCodes = (text, fatal) =>
-    text.replace(/(?:%[0-9A-Fa-f]{2})+/g, (codes) => {
+    text.replace(percentCodes, (codes) => {
       const bytes = Uint8Array.from(codes.slice(1).split("%"), (code) => Number.parseInt(code, 16));
-      return new TextDecoder("utf-8", { fatal, ignoreBOM: true }).decode(bytes);
+      return (fatal ? fatalDecoder : looseDecoder).decode(bytes);
     });
+  const base64Text = /^(?:[A-Za-z0-9+/]*|[A-Za-z0-9_-]*)={0,2}$/;
+  const hexText = /^(?:[0-9A-Fa-f]{2})*$/;
+  const percentSigns = /[^A-Za-z0-9]/gu;
+  const htmlSpecial = /[&<>"']/g;
+  const htmlEscapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const htmlEscape = (character) => htmlEscapes[character];
 
   // The six bits of a letter of either alphabet of base64.
   const base64Bits = (code) => {
@@ -1653,7 +1759,7 @@ const $ = (() => {
       const fill = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
       const length = text.length - fill;
       if (fill > 0 && text.length % 4 !== 0) return { tag: "None" };
-      if (length % 4 === 1 || !/^(?:[A-Za-z0-9+/]*|[A-Za-z0-9_-]*)={0,2}$/.test(text)) return { tag: "None" };
+      if (length % 4 === 1 || !base64Text.test(text)) return { tag: "None" };
       const bytes = [];
       let bits = 0;
       let count = 0;
@@ -1675,7 +1781,7 @@ const $ = (() => {
       return text;
     },
     bytes_from_hex: (text) => {
-      if (!/^(?:[0-9A-Fa-f]{2})*$/.test(text)) return { tag: "None" };
+      if (!hexText.test(text)) return { tag: "None" };
       const bytes = [];
       const value = (code) => (code < 58 ? code - 48 : (code & 31) + 9);
       for (let at = 0; at < text.length; at += 2) {
@@ -1684,7 +1790,7 @@ const $ = (() => {
       return { tag: "Some", _0: bytes };
     },
     text_to_percent: (text, signs) =>
-      text.replace(/[^A-Za-z0-9]/gu, (character) => {
+      text.replace(percentSigns, (character) => {
         if (character >= "\u0080") return encodeURIComponent(character);
         if (signs.includes(character)) return character;
         return `%${hexDigits[character.charCodeAt(0)].toUpperCase()}`;
@@ -1698,11 +1804,7 @@ const $ = (() => {
         return { tag: "None" };
       }
     },
-    text_to_html: (text) =>
-      text.replace(
-        /[&<>"']/g,
-        (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character],
-      ),
+    text_to_html: (text) => text.replace(htmlSpecial, htmlEscape),
     text_html_plain: (text) => {
       let index = 0;
       while (index < text.length) {
@@ -2183,7 +2285,7 @@ const $ = (() => {
       copy.push(element);
       return copy;
     },
-    array_reverse: (array) => array.slice().reverse(),
+    array_reverse: (array) => array.toReversed(),
     array_slice: (array, from, to) => array.slice(from, to),
     array_take: (array, count) => array.slice(0, count),
     array_share: (array) => {
@@ -2203,7 +2305,7 @@ const $ = (() => {
     },
     array_concat_owned: (array, others) => {
       if (!owned.get(array)) return owning(array.concat(others));
-      for (const element of others) array.push(element);
+      for (let at = 0; at < others.length; at += 1) array.push(others[at]);
       return array;
     },
     array_take_owned: (array, count) => {
@@ -2233,10 +2335,12 @@ const $ = (() => {
     },
     array_places: (array, compare, descending) => {
       const sign = signBy(compare);
-      const places = Array.from(array.keys());
-      return places.sort((left, right) =>
-        descending ? sign(array[right], array[left]) : sign(array[left], array[right]),
-      );
+      const places = new Array(array.length);
+      for (let at = 0; at < array.length; at += 1) places[at] = at;
+      const order = descending
+        ? (left, right) => sign(array[right], array[left])
+        : (left, right) => sign(array[left], array[right]);
+      return places.sort(order);
     },
     array_push_held: (outer, array, element) => {
       if (array.length < NOTED) return [...array, element];
@@ -2261,7 +2365,7 @@ const $ = (() => {
       if (held.get(array)) held.set(array, undefined);
       return array;
     },
-    array_sort_by: (array, compare) => array.slice().sort(signBy(compare)),
+    array_sort_by: (array, compare) => array.toSorted(signBy(compare)),
     array_from_list: (list) => {
       const array = [];
       for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);

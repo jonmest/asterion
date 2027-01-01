@@ -470,3 +470,105 @@ fn every_name_of_the_runtime_comes_with_the_parts_for_it() {
     assert!(all.lines().count() > 100, "{all}");
     assert_eq!(node(&module), "");
 }
+
+// [TYP-43]
+#[test]
+fn integer_helpers_keep_wrapping_and_truncation() {
+    let run = r#"
+const show = (name, value) => console.log(`${name}=${String(value)}`);
+show("add", $.wrapping_add_i64(9223372036854775807n, 1n));
+show("sub", $.wrapping_sub_u64(0n, 1n));
+show("mul", $.wrapping_mul_u64(18446744073709551615n, 2n));
+show("left", $.shift_left_i64(1n, 63));
+show("right", $.shift_right_i64(-1n, 1));
+show("ones", $.count_ones_u64(18446744073709551615n));
+show("leading", $.leading_zeros_i64(1n));
+show("trailing", $.trailing_zeros_u64(18446744073709551616n / 2n));
+show("usize", $.wrapping_sub_usize(0, 1));
+show("usize_ones", $.count_ones_usize(9007199254740991));
+show("divide", $.divide(-7n, 2n, undefined));
+show("remainder", $.remainder(-7n, 2n, undefined));
+console.log(`negative_zero=${Object.is($.i32(-0), 0) ? "yes" : "no"}`);
+"#;
+    let expected = "add=-9223372036854775808\n\
+                    sub=18446744073709551615\n\
+                    mul=18446744073709551614\n\
+                    left=-9223372036854775808\n\
+                    right=-1\n\
+                    ones=64\n\
+                    leading=63\n\
+                    trailing=63\n\
+                    usize=9007199254740991\n\
+                    usize_ones=53\n\
+                    divide=-3\n\
+                    remainder=-1\n\
+                    negative_zero=yes\n";
+    assert_eq!(node(&format!("{}{run}", runtime())), expected);
+}
+
+// [TYP-49]
+#[test]
+fn text_helpers_keep_unicode_and_share_their_decoders() {
+    let run = r#"
+const some = (tag) => tag.tag === "Some" ? tag._0 : "None";
+const textOf = (bytes) => some($.text_from_bytes(bytes));
+console.log(JSON.stringify(textOf([0xc3, 0xa5])));
+console.log(JSON.stringify(textOf([0xff])));
+console.log(JSON.stringify(textOf([0xe2, 0x82, 0xac])));
+console.log(JSON.stringify($.text_bytes("aå€😀")));
+console.log($.byte_length("Åbc".repeat(100)));
+console.log(JSON.stringify($.text_lines("a\r\nb\n\nc")));
+console.log(JSON.stringify($.text_words("  a\tb  ")));
+console.log($.text_to_html("<\"&>'a"));
+"#;
+    let expected = "\"å\"\n\
+                    \"None\"\n\
+                    \"€\"\n\
+                    [97,195,165,226,130,172,240,159,152,128]\n\
+                    400\n\
+                    [\"a\",\"b\",\"\",\"c\"]\n\
+                    [\"a\",\"b\"]\n\
+                    &lt;&quot;&amp;&gt;&#39;a\n";
+    assert_eq!(node(&format!("{}{run}", runtime())), expected);
+}
+
+// [EXP-07]
+#[test]
+fn array_ownership_marks_keep_copies_apart() {
+    let run = r#"
+const initial = $.array_constant([]);
+const grown = $.array_grow(initial, 1);
+const again = $.array_grow(grown, 2);
+const shared = $.array_share(again);
+const pushed = $.array_push_owned(shared, 3);
+console.log(JSON.stringify(initial));
+console.log(again === grown, JSON.stringify(again));
+console.log(pushed === shared, JSON.stringify(shared), JSON.stringify(pushed));
+"#;
+    let expected = "[]\n\
+                    true [1,2]\n\
+                    false [1,2] [1,2,3]\n";
+    assert_eq!(node(&format!("{}{run}", runtime())), expected);
+}
+
+// [EFF-44]
+#[test]
+fn attempt_catches_only_its_own_stop() {
+    let run = r#"
+const failed = $.attempt((handler) => {
+  handler.raise("bad");
+  return 1;
+});
+const ok = $.attempt(() => 7);
+console.log(failed.tag, failed._0, ok.tag, ok._0);
+try {
+  $.attempt(() => {
+    throw new RangeError("other");
+  });
+} catch (error) {
+  console.log(error.name);
+}
+"#;
+    let expected = "Err bad Ok 7\nRangeError\n";
+    assert_eq!(node(&format!("{}{run}", runtime())), expected);
+}
