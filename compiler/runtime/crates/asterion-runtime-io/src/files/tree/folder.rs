@@ -5,6 +5,7 @@
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::{File, OpenOptions};
 use std::io;
+use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, RawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -217,13 +218,36 @@ impl Folder {
     }
 
     fn look_at(&self, name: &OsStr) -> io::Result<Option<Kind>> {
-        // Opening with `O_PATH` neither waits nor follows, and gives what `metadata` needs.
-        let flags = libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-        match self.opened(name, flags) {
-            Ok(found) => Ok(Some(Kind::of(found.metadata()?.file_type()))),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error),
+        let name = text(name)?;
+        let mut found = MaybeUninit::<libc::stat>::uninit();
+        // SAFETY: the folder is open, `name` ends with a zero, and `found` is valid for writing.
+        let result = unsafe {
+            libc::fstatat(
+                self.0.as_raw_fd(),
+                name.as_ptr(),
+                found.as_mut_ptr(),
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if result < 0 {
+            let error = io::Error::last_os_error();
+            return if error.kind() == io::ErrorKind::NotFound {
+                Ok(None)
+            } else {
+                Err(error)
+            };
         }
+        // SAFETY: the call succeeded and wrote what it found into `found`.
+        let found = unsafe { found.assume_init() };
+        let kind = match found.st_mode & libc::S_IFMT {
+            libc::S_IFREG => Kind::PlainFile,
+            libc::S_IFDIR => Kind::Folder,
+            libc::S_IFLNK => Kind::Link,
+            libc::S_IFIFO => Kind::Pipe,
+            libc::S_IFSOCK => Kind::Socket,
+            _ => Kind::Device,
+        };
+        Ok(Some(kind))
     }
 }
 
@@ -233,4 +257,33 @@ pub(crate) fn is_gone(error: &io::Error) -> bool {
         error.raw_os_error(),
         Some(libc::ENOENT | libc::ENOTDIR | libc::ELOOP)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    use std::{env, process};
+
+    use super::Folder;
+    use crate::files::facts::Kind;
+
+    // [PRG-53]
+    #[test]
+    fn an_unknown_kind_is_found_without_opening_the_name() {
+        let folder = env::temp_dir().join(format!("asterion-folder-kind-{}", process::id()));
+        fs::create_dir_all(folder.join("dir")).unwrap();
+        fs::write(folder.join("file"), b"x").unwrap();
+        symlink("file", folder.join("link")).unwrap();
+        let open = Folder::open(&folder).unwrap();
+        assert_eq!(
+            open.look_at(OsStr::new("file")).unwrap(),
+            Some(Kind::PlainFile)
+        );
+        assert_eq!(open.look_at(OsStr::new("dir")).unwrap(), Some(Kind::Folder));
+        assert_eq!(open.look_at(OsStr::new("link")).unwrap(), Some(Kind::Link));
+        assert_eq!(open.look_at(OsStr::new("missing")).unwrap(), None);
+        fs::remove_dir_all(folder).unwrap();
+    }
 }
