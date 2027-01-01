@@ -229,11 +229,16 @@ fn index(number: u32) -> Made<usize> {
 
 /// The executable for a machine: the start program, the image at the next page, and the trailer.
 #[must_use]
-pub fn executable(start: Vec<u8>, image: &[u8], machine: Machine) -> Vec<u8> {
+pub fn executable(start: &[u8], image: &[u8], machine: Machine) -> Vec<u8> {
     let page = usize::try_from(machine.page()).unwrap_or(4096);
-    let mut bytes = start;
-    bytes.resize(bytes.len().next_multiple_of(page), 0);
-    let trailer = trailer(u64::try_from(bytes.len()).unwrap_or_default(), image);
+    let place = start.len().next_multiple_of(page);
+    let trailer = trailer(u64::try_from(place).unwrap_or_default(), image);
+    let capacity = place
+        .saturating_add(image.len())
+        .saturating_add(trailer.len());
+    let mut bytes = Vec::with_capacity(capacity);
+    bytes.extend_from_slice(start);
+    bytes.resize(place, 0);
     bytes.extend_from_slice(image);
     bytes.extend_from_slice(&trailer);
     debug_assert_eq!(trailer.len(), TRAILER_SIZE);
@@ -249,4 +254,24 @@ pub(super) fn trailer(place: u64, image: &[u8]) -> Vec<u8> {
         fingerprint: FINGERPRINT,
     };
     trailer.bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_abi::{Machine, TRAILER_SIZE};
+
+    use super::executable;
+
+    // [ARC-18]
+    #[test]
+    fn the_executable_joins_the_start_program_and_the_image_at_a_page() {
+        let start = b"start";
+        let image = [7_u8; 16];
+        let machine = Machine::X64;
+        let page = usize::try_from(machine.page()).unwrap();
+        let bytes = executable(start, &image, machine);
+        assert!(bytes.starts_with(start));
+        assert_eq!(bytes.get(page..page + image.len()), Some(&image[..]));
+        assert_eq!(bytes.len(), page + image.len() + TRAILER_SIZE);
+    }
 }

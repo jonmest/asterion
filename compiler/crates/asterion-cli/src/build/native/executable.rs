@@ -376,7 +376,7 @@ impl Prepared {
         let bytes = if is_for_debugger() {
             self.for_debugger(machine, err)?.unwrap_or_default()
         } else {
-            asterion_codegen_native::executable(start, &image, machine)
+            asterion_codegen_native::executable(&start, &image, machine)
         };
         Ok(Some((
             Executable {
@@ -408,8 +408,12 @@ impl Prepared {
         let Some((mir, start)) = mir.zip(start) else {
             return Ok(None);
         };
-        match asterion_codegen_native::executable_for_debugger(&mir, &start, machine, disk::cores())
-        {
+        match asterion_codegen_native::executable_for_debugger(
+            &mir,
+            start.as_ref(),
+            machine,
+            disk::cores(),
+        ) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(problem) => {
                 writeln!(err, "error: the compiler made a mistake: {problem}")?;

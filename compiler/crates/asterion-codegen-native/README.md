@@ -12,8 +12,8 @@ runtime library, or read files.
 - `compile(&Program, Machine) -> Result<Vec<u8>, Problem>` compiles every MIR function, applies
   relocations, and lays out the header, code, runtime function table, globals, static objects,
   tests, and fixup list into one image.
-- `executable(start, image, machine) -> Vec<u8>` joins the bytes of the runtime start program, the image
-  at a page boundary, and the trailer that says where the image is.
+- `executable(start: &[u8], image, machine) -> Vec<u8>` joins the bytes of the runtime start program,
+  the image at a page boundary, and the trailer that says where the image is.
 
 - `executable_for_debugger(&Program, start, machine) -> Result<Vec<u8>, Problem>` does both for a
   program that was lowered with names, without optimization, and adds what a debugger reads
