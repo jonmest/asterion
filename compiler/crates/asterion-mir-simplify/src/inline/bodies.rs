@@ -14,7 +14,7 @@ use crate::uses::Uses;
 pub(super) const SMALL: usize = 48;
 
 /// How many it can have to come where a variable of a loop holds it (`loops/held.rs`).
-const STEP: usize = 200;
+const STEP: usize = 400;
 
 /// A function that can come to the place of its calls.
 pub(crate) struct Body {
@@ -55,14 +55,6 @@ impl Bodies<'_> {
 /// circle with others or with itself.
 pub(crate) fn body_of(function: &Function, id: FunctionId, circle: Circle) -> Option<Body> {
     let Block(statements) = &function.body;
-    let most = match circle {
-        Circle::Alone => SMALL,
-        Circle::WithOthers => STEP,
-    };
-    let size = fresh::size(statements, most);
-    if function.convention == Convention::Entry || size > most {
-        return None;
-    }
     let mut loops = 0;
     let mut left: Vec<&Statement> = statements.iter().collect();
     while let Some(statement) = left.pop() {
@@ -73,6 +65,14 @@ pub(crate) fn body_of(function: &Function, id: FunctionId, circle: Circle) -> Op
         for Block(inner) in blocks::inner_blocks(statement) {
             left.extend(inner);
         }
+    }
+    let most = match circle {
+        Circle::Alone if loops == 0 => SMALL,
+        Circle::Alone | Circle::WithOthers => STEP,
+    };
+    let size = fresh::size(statements, most);
+    if function.convention == Convention::Entry || size > most {
+        return None;
     }
     let uses = Uses::of(function);
     let parameters = function.parameters.iter();

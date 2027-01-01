@@ -1,51 +1,18 @@
-//! Finds the objects that never leave their function, for `scalars.rs`.
-//!
-//! Locals that give each other their values are one group. Its objects can be taken apart if each of them is made in
-//! the function, and all that happens to them is that somebody asks for the variant or reads a field.
+//! Finds the groups, and takes apart what can be.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use asterion_abi::{Kind, PlaceStep};
+use asterion_abi::Kind;
 use asterion_mir::blocks;
-use asterion_mir::ownership;
 use asterion_mir::{
-    Block, Class, Function, Holds, Local, LocalId, Statement, Static, StaticId, Value,
+    Block, Class, Function, FunctionId, Holds, Local, LocalId, Statement, Static, StaticId, Value,
 };
+
+use super::types::{Apart, Numbers, Part, Shape};
 
 /// How many fields an object can have.
 const FIELDS: usize = 32;
-
-/// A part of an object: the field at a position, with the class of its values. Two variants can have values of
-/// different classes at one position.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Part {
-    pub(crate) field: u32,
-    pub(crate) class: Class,
-}
-
-/// The variant of an object and the classes of its fields.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Shape {
-    pub(crate) tag: u16,
-    pub(crate) classes: Vec<Class>,
-}
-
-impl Shape {
-    fn class_of(&self, field: u32) -> Option<Class> {
-        self.classes.get(usize::try_from(field).ok()?).copied()
-    }
-}
-
-/// What the objects of a local become.
-#[derive(Debug, Clone)]
-pub(crate) struct Apart {
-    /// Whether somebody asks for the variant.
-    pub(crate) has_tag: bool,
-    pub(crate) parts: BTreeSet<Part>,
-    /// The object that is made where one leaves the function.
-    pub(crate) made_again: Option<Shape>,
-}
 
 /// The locals that give each other their values, and what happens to them.
 #[derive(Debug, Clone, Default)]
@@ -54,6 +21,8 @@ struct Group {
     shapes: BTreeSet<Shape>,
     /// The fields that somebody reads.
     reads: BTreeSet<Part>,
+    /// The functions whose closures the objects are.
+    functions: BTreeSet<FunctionId>,
     /// How many statements make one, and how many loops are around the innermost of them.
     made: u32,
     made_in_loops: u32,
@@ -77,49 +46,10 @@ enum Mark {
     IsClosure,
 }
 
-/// Takes an array out of its place in an object, right before it changes. The way to it begins in a field of the object.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Emptied {
-    pub(crate) object: LocalId,
-    pub(crate) field: u32,
-    /// The way from the field on, or 0 if the array is in the field itself.
-    pub(crate) rest: u64,
-    pub(crate) position: LocalId,
-}
-
-/// The numbers that locals of a function are, for the ways to places.
-#[derive(Debug, Default)]
-pub(crate) struct Numbers(BTreeMap<LocalId, u64>);
-
-impl Numbers {
-    pub(crate) fn note(&mut self, statement: &Statement) {
-        if let Statement::Let(local, Value::Number(number)) = statement {
-            self.0.insert(*local, *number);
-        }
-    }
-
-    /// What a value does if it empties a place whose way is known.
-    pub(crate) fn emptied(&self, value: &Value) -> Option<Emptied> {
-        let [object, path, position] = ownership::emptied_place(value)?;
-        let (step, rest) = PlaceStep::first(*self.0.get(&path)?)?;
-        let field = match step {
-            PlaceStep::Field(field) => field,
-            // The one field of the cell.
-            PlaceStep::Cell => 0,
-            PlaceStep::Element => return None,
-        };
-        Some(Emptied {
-            object,
-            field,
-            rest,
-            position,
-        })
-    }
-}
-
 /// The groups of a function.
 pub(crate) struct Groups<'program> {
     statics: &'program [Static],
+    blank: StaticId,
     function: &'program Function,
     /// For each local, another one of its group, or itself.
     next: Vec<usize>,
@@ -131,7 +61,11 @@ pub(crate) struct Groups<'program> {
 }
 
 /// What each local becomes whose objects can be taken apart.
-pub(crate) fn find(function: &Function, statics: &[Static]) -> BTreeMap<LocalId, Apart> {
+pub(crate) fn find(
+    function: &Function,
+    statics: &[Static],
+    blank: StaticId,
+) -> BTreeMap<LocalId, Apart> {
     let of_local = |local: &Local| Group {
         size: 1,
         marks: (local.holds == Holds::Cell)
@@ -142,6 +76,7 @@ pub(crate) fn find(function: &Function, statics: &[Static]) -> BTreeMap<LocalId,
     };
     let mut groups = Groups {
         statics,
+        blank,
         function,
         next: (0..function.locals.len()).collect(),
         all: function.locals.iter().map(of_local).collect(),
@@ -283,14 +218,21 @@ impl Groups<'_> {
             let classes = fields.iter().map(|field| self.class(*field)).collect();
             self.make(local, *tag, classes);
             self.leave_all(fields);
-        } else if let Value::Closure(_, captured) = value {
+        } else if let Value::Closure(function, captured) = value {
             // The first field is the address of the code.
             let code = [Class::Number].into_iter();
             let classes = captured.iter().map(|field| self.class(*field));
             let classes = code.chain(classes).collect();
             self.make(local, 0, classes);
             self.mark(local, Mark::IsClosure);
+            self.change(local, |group| {
+                group.functions.insert(*function);
+            });
             self.leave_all(captured);
+        } else if let Value::Static(id) = value
+            && *id == self.blank
+        {
+            // The placeholder of a field that this variant does not have.
         } else if let Value::Static(id) = value
             && let Some(tag) = self.tag_of_empty(*id)
         {
@@ -373,6 +315,7 @@ impl Group {
         self.marks.extend(other.marks);
         self.shapes.extend(other.shapes);
         self.reads.extend(other.reads);
+        self.functions.extend(other.functions);
         self.made += other.made;
         self.made_in_loops = self.made_in_loops.max(other.made_in_loops);
         self.size += other.size;
@@ -400,17 +343,35 @@ impl Group {
         }
         let mut parts = self.reads.clone();
         let mut made_again = None;
+        let mut made_closure = None;
         if self.leaves > 0 {
-            // One new object where it leaves the function has to be less than one in each round of a loop.
-            let is_less = self.leaves == 1 && self.leaves_in_loops < self.made_in_loops;
-            let shape = self
-                .only_shape()
-                .filter(|_| is_less && !self.has(Mark::IsClosure))?;
-            let fields = (0..).zip(&shape.classes);
-            parts.extend(fields.map(|(field, class)| Part {
-                field,
-                class: *class,
-            }));
+            // One new object where it leaves the function has to be less than one in each round of a loop. A closure
+            // has several places that make one, of which one can leave in a loop, and it is still made less often.
+            let nested = self.leaves_in_loops < self.made_in_loops;
+            let several = self.has(Mark::IsClosure)
+                && self.leaves_in_loops == self.made_in_loops
+                && self.made > self.leaves;
+            let is_less = self.leaves == 1 && (nested || several);
+            let shape = self.only_shape().filter(|_| is_less)?;
+            if self.has(Mark::IsClosure) {
+                let mut functions = self.functions.iter();
+                let function = *functions.next()?;
+                if functions.next().is_some() {
+                    return None;
+                }
+                let fields = (1..).zip(shape.classes.iter().skip(1));
+                parts.extend(fields.map(|(field, class)| Part {
+                    field,
+                    class: *class,
+                }));
+                made_closure = Some(function);
+            } else {
+                let fields = (0..).zip(&shape.classes);
+                parts.extend(fields.map(|(field, class)| Part {
+                    field,
+                    class: *class,
+                }));
+            }
             made_again = Some(shape.clone());
         }
         parts
@@ -420,22 +381,27 @@ impl Group {
                 has_tag: self.has(Mark::AsksForTag),
                 parts,
                 made_again,
+                made_closure,
             })
     }
 
-    /// Whether a part is what is made. A local without counts that reads an object relies on the object around it to
-    /// keep it, and gets nothing from the parts. Two variants can have different classes at one position, but then
-    /// one of them has the class that is read.
+    /// Whether a part is what is made. Two variants can have different classes at one position, and a field that is
+    /// read on a way that no value of this group takes, as a match arm for a variant that it never makes, gets a
+    /// placeholder. A word of type bits that does not say the class yet may be either at run time, so it stays.
     fn is_made(&self, part: Part) -> bool {
-        if let Some(shape) = self.only_shape() {
-            return shape.class_of(part.field) == Some(part.class);
-        }
-        let mut found = self
+        let classes: Vec<Class> = self
             .shapes
             .iter()
-            .filter_map(|shape| shape.class_of(part.field));
-        let is_there = found.any(|class| class == part.class);
-        self.has_one_shape_each() && (is_there || self.is_never_made(part.field))
+            .filter_map(|shape| shape.class_of(part.field))
+            .collect();
+        if classes
+            .iter()
+            .any(|class| matches!(class, Class::Unknown { .. }))
+            || matches!(part.class, Class::Unknown { .. })
+        {
+            return classes.iter().all(|class| *class == part.class);
+        }
+        self.shapes.len() == 1 || self.has_one_shape_each()
     }
 
     /// Whether each variant always has the same classes. The handlers that a function got are in a local without
@@ -443,11 +409,5 @@ impl Group {
     fn has_one_shape_each(&self) -> bool {
         let tags: BTreeSet<u16> = self.shapes.iter().map(|shape| shape.tag).collect();
         tags.len() == self.shapes.len()
-    }
-
-    fn is_never_made(&self, field: u32) -> bool {
-        self.shapes
-            .iter()
-            .all(|shape| shape.class_of(field).is_none())
     }
 }
