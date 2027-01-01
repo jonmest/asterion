@@ -35,7 +35,13 @@ pub(pkg) fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] 
 /// Puts `value` into `channel`, and first waits while the channel is full. Raises `Closed` if the
 /// channel is closed.
 pub fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed]) {
-  if !async_send(channel, value) { Fail.raise(Closed) }
+  if !send_waiting(channel, value) { Fail.raise(Closed) }
+}
+
+/// Puts `value` into `channel`, and first waits while the channel is full. Gives `false` if it is
+/// closed. The library uses it for a stream of work whose sender stops when its scope ends.
+pub(pkg) fn send_waiting[T](channel: Channel[T], value: T) -> Bool does Async {
+  async_send(channel, value)
 }
 
 /// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
