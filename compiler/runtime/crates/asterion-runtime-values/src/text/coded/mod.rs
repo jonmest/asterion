@@ -10,8 +10,8 @@ use crate::text::{base, make};
 use crate::{arrays, bytes, numbers};
 
 /// Where the decoded bytes of an array of `u8` go.
-struct Words<'a> {
-    words: &'a mut [u64],
+struct Words<'words> {
+    words: &'words mut [u64],
 }
 
 impl codes::BytesOut for Words<'_> {
@@ -27,7 +27,7 @@ impl codes::BytesOut for Words<'_> {
 /// An `Option` with an array of `length` bytes that `decode` fills, or `None`.
 fn decoded_bytes<F>(length: usize, decode: F) -> u64
 where
-    F: for<'a> FnOnce(&mut Words<'a>) -> bool,
+    F: for<'words> FnOnce(&mut Words<'words>) -> bool,
 {
     let mut array = Own::new(u64::try_from(length).unwrap_or(u64::MAX), Kind::Numbers);
     let is_right = {
