@@ -146,6 +146,22 @@ impl Encoder {
             Encoder::Ended(rest) => rest,
         })
     }
+
+    /// Gives back a buffer that `take` gave, so that the next output uses its room again.
+    pub(crate) fn give_back(&mut self, mut buffer: Vec<u8>) {
+        buffer.clear();
+        let target = match self {
+            Encoder::Gzip(encoder) => encoder.get_mut(),
+            Encoder::Zlib(encoder) => encoder.get_mut(),
+            Encoder::Deflate(encoder) => encoder.get_mut(),
+            Encoder::Brotli(encoder) => encoder.get_mut(),
+            Encoder::Zstd(encoder) => &mut encoder.written,
+            Encoder::Ended(rest) => rest,
+        };
+        if buffer.capacity() > target.capacity() {
+            *target = buffer;
+        }
+    }
 }
 
 #[cfg(test)]
