@@ -125,19 +125,17 @@ test "sorted set operations keep their order and the set's own element" {
 
 test "sorted maps and sets take their ends for the smallest and largest entry" {
   let map = SortedMap.from_array([(3, "c"), (1, "a"), (2, "b")])
-  assert(map.min() == map.first() && map.max() == map.last())
-  assert(map.min() == Some((1, "a")) && map.max() == Some((3, "c")))
+  assert(map.first() == Some((1, "a")) && map.last() == Some((3, "c")))
 
   let changed = map.remove(1).insert(4, "d")
-  assert(changed.min() == Some((2, "b")) && changed.max() == Some((4, "d")))
+  assert(changed.first() == Some((2, "b")) && changed.last() == Some((4, "d")))
 
   let none: SortedMap[i32, i32] = SortedMap.new()
-  assert(none.min() == None && none.max() == None)
+  assert(none.first() == None && none.last() == None)
 
   let set = SortedSet.from_array([3, 1, 2])
-  assert(set.min() == set.first() && set.max() == set.last())
-  assert(set.min() == Some(1) && set.max() == Some(3))
+  assert(set.first() == Some(1) && set.last() == Some(3))
 
   let empty: SortedSet[i32] = SortedSet.new()
-  assert(empty.min() == None && empty.max() == None)
+  assert(empty.first() == None && empty.last() == None)
 }

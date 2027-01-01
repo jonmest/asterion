@@ -448,3 +448,4 @@ ast_compress_add -
 ast_compress_take -
 ast_compress_problem -
 ast_compress_crc32 -
+ast_compress_pack_cached -
