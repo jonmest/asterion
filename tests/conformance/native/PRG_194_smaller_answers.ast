@@ -10,6 +10,10 @@ fn long() -> String { "a line of text\n".repeat(200) }
 fn answers() -> Array[Route[HttpStream]] {
   let routes: Array[Route[HttpStream]] = [
     Route.get("/text", fn(_) http.text(long()).with_header("etag", "\"1\"")),
+    Route.get(
+      "/other",
+      fn(_) http.text(long().replace("line", "road")).with_header("etag", "\"1\""),
+    ),
     Route.get("/json", fn(_) http.json([long()])),
     Route.get("/short", fn(_) http.text("short")),
     Route.get("/photo", fn(_) http.bytes(long().to_bytes(), "image/png")),
@@ -112,4 +116,9 @@ test "an answer with a strong etag comes out the same when it is packed again" {
   assert(first.headers == second.headers)
   assert(first.body == second.body)
   assert(compress.unpack(Brotli, second.body)? == long().to_bytes())
+
+  // The same tag and length in another answer do not share its packed bytes.
+  let other = ask("/other", [("accept-encoding", "br")])
+  assert(other.status == 200 && other.body != second.body)
+  assert(compress.unpack(Brotli, other.body)? == long().replace("line", "road").to_bytes())
 }

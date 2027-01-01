@@ -1,5 +1,7 @@
 /// Answers in fewer bytes.
 
+import std/crypto (digest)
+import std/encoding/base64
 import std/encoding/compress (Format)
 import std/net/http/arrival (Arrival, HttpStream)
 import std/net/http/headers (Header, is_name_of, kind_of, length_of)
@@ -168,7 +170,9 @@ fn cache_key(answer: Response, format: Format) -> Option[String] {
     Deflate => "deflate"
   }
 
-  Some("${form}\n${tag.byte_len()}:${tag}\n${answer.body.len()}\n${vary}")
+  let short = digest(Sha256, answer.body).take(16)
+  let hash = base64.encode(short).replace("=", "")
+  Some("${form}\n${hash}\n${answer.body.len()}\n${vary}")
 }
 
 /// The answer in this form.
