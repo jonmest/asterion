@@ -10,6 +10,7 @@
 //! The signals are blocked on every thread, and one thread of its own waits for them.
 
 use std::env;
+use std::ffi::OsStr;
 use std::mem;
 use std::ptr;
 use std::thread;
@@ -77,17 +78,22 @@ pub(crate) fn install(interrupts: Interrupts) {
     }
     let started = thread::Builder::new()
         .name("asterion-signals".to_owned())
-        .spawn(move || wait_for_signals(interrupts));
+        .spawn(move || wait_for_signals(set));
     drop(started);
 }
 
 /// Ends this program with the `asterion` that started it, if that one says that it waits: it gives
 /// its process in `ASTERION_PARENT`. However `asterion` ends, no program is left behind.
 pub(crate) fn end_with_asterion() {
-    let parent = env::var("ASTERION_PARENT").ok();
-    if let Some(parent) = parent.and_then(|parent| parent.parse().ok()) {
+    let parent = env::var_os("ASTERION_PARENT");
+    if let Some(parent) = parent.as_deref().and_then(parent_of) {
         end_with(parent, libc::SIGTERM);
     }
+}
+
+/// The process that `asterion` named in `ASTERION_PARENT`, if the text is a number.
+fn parent_of(text: &OsStr) -> Option<libc::pid_t> {
+    text.to_str()?.parse().ok()
 }
 
 /// Asks the system to send `signal` to this process when the thread of `parent` that started it
@@ -104,8 +110,7 @@ pub(crate) fn end_with(parent: libc::pid_t, signal: i32) {
 
 /// Waits for the signals: the first request to stop stops `main`, and the second one ends the
 /// program.
-fn wait_for_signals(interrupts: Interrupts) {
-    let set = signals(interrupts);
+fn wait_for_signals(set: libc::sigset_t) {
     let mut is_asked = false;
     loop {
         let mut signal = 0;
@@ -201,5 +206,20 @@ fn end(request: Request) -> ! {
             // be written.
             unsafe { libc::_exit(failure::FAILED) }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+
+    use super::parent_of;
+
+    // [PRG-05]
+    #[test]
+    fn the_parent_is_a_process_number() {
+        assert_eq!(parent_of(OsStr::new("123")), Some(123));
+        assert_eq!(parent_of(OsStr::new("")), None);
+        assert_eq!(parent_of(OsStr::new("none")), None);
     }
 }
