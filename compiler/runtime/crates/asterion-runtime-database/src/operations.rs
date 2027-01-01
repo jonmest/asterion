@@ -12,8 +12,8 @@ use asterion_runtime_io::results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
+use asterion_runtime_values;
 use asterion_runtime_values::text;
-use asterion_runtime_values::values as runtime;
 
 use crate::migrations::{Migration, Runs};
 use crate::opened;
@@ -160,7 +160,7 @@ fn open_transaction(record: u64) -> Option<Shared> {
 
 /// The transaction in an `Option[Transaction]`, or `Err` if it has ended.
 fn within(option: u64) -> Result<Option<Shared>, Ended> {
-    let Some(transaction) = runtime::object_in(option) else {
+    let Some(transaction) = asterion_runtime_values::values::object_in(option) else {
         return Ok(None);
     };
     let found = open_transaction(transaction);
@@ -286,8 +286,8 @@ pub fn next_rows(rows: u64) -> Pair {
     let waited = waited(rows.wait(), rows.next());
     results::answer(waited, |part| {
         result(part, |part| match part {
-            Some(answer) => runtime::some_object(answer.object()),
-            None => runtime::none_object(),
+            Some(answer) => asterion_runtime_values::values::some_object(answer.object()),
+            None => asterion_runtime_values::values::none_object(),
         })
     })
 }

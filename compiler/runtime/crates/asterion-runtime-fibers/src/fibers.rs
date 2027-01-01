@@ -403,14 +403,12 @@ pub fn free(fiber: u64) {
     // SAFETY: `fiber` came from `Box::into_raw` in `new`, and nothing uses it after this.
     drop(unsafe { Box::from_raw(memory::pointer::<Fiber>(fiber)) });
 }
-
 /// Whether the code of a fiber ended.
 fn is_done(fiber: u64) -> bool {
     // SAFETY: `fiber` came from `new` and is alive, and its code does not run now.
     let code = unsafe { &(*memory::pointer::<Fiber>(fiber)).code };
     code.as_ref().is_none_or(Coroutine::done)
 }
-
 /// Stops the code of a fiber whose clause gave `result` without resuming. The operation that
 /// waits gets the fiber as its stop signal. Deferred code on the way can still call clauses of the
 /// `handle`; their `resume` gives back the result so far, and the last clause gives the result of
@@ -445,7 +443,6 @@ fn stop(fiber: u64, result: Pair) -> Pair {
     }
     result
 }
-
 /// Calls the clause of an operation. The clause borrows the arguments from the request, which
 /// lives on after `resume` lets the operation that made it end.
 fn call_request(request: u64) -> Pair {
@@ -455,26 +452,22 @@ fn call_request(request: u64) -> Pair {
     objects::release(request);
     result
 }
-
 /// How many fibers of `handle` run now.
 #[inline(never)]
 pub fn depth() -> usize {
     RUNNING.with_borrow(Vec::len)
 }
-
 /// Forgets the fibers that run above `depth`, whose code `catch_panic` left.
 #[inline(never)]
 pub fn truncate(depth: usize) {
     RUNNING.with_borrow_mut(|running| running.truncate(depth));
 }
-
 /// The fiber that runs now, or 0 outside of fibers.
 #[must_use]
 #[inline(never)]
 pub fn current() -> u64 {
     RUNNING.with_borrow(|running| running.last().copied().unwrap_or(0))
 }
-
 /// What a panic of the code that runs now ends, as far as its tasks know.
 #[must_use]
 #[inline(never)]
@@ -484,7 +477,6 @@ pub fn caught() -> Caught {
     // A `catch_panic` goes before a request.
     RUNNING.with_borrow(|running| running.iter().map(of).max().unwrap_or(Caught::No))
 }
-
 /// Sets what a panic ends of the task whose code runs on `fiber`, and gives back what it was.
 #[must_use]
 pub fn set_caught(fiber: u64, caught: Caught) -> Caught {
@@ -492,7 +484,6 @@ pub fn set_caught(fiber: u64, caught: Caught) -> Caught {
     let place = unsafe { &mut (*memory::pointer::<Fiber>(fiber)).caught };
     mem::replace(place, caught)
 }
-
 /// Whether `fiber` is the innermost fiber whose code runs on this thread: for a task, whether its
 /// code runs inside no `handle` whose clauses go on after `resume`.
 #[must_use]
@@ -500,7 +491,6 @@ pub fn set_caught(fiber: u64, caught: Caught) -> Caught {
 pub fn is_innermost(fiber: u64) -> bool {
     innermost() == Some(fiber)
 }
-
 /// Whether the fiber runs now, or waits under one that runs now. A fiber that is put aside does
 /// not.
 #[must_use]

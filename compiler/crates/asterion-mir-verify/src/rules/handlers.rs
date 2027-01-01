@@ -493,7 +493,6 @@ impl<'program> Handlers<'_, 'program> {
         }
     }
 }
-
 /// Whether two keys are of the same effect, with whatever type arguments.
 fn is_version(key: &str, open: &str) -> bool {
     let name = |key: &str| key.split('[').next().map(str::to_owned);

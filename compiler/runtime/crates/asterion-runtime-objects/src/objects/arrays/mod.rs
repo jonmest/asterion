@@ -494,7 +494,6 @@ pub(crate) fn holds_nothing(array: u64) -> bool {
     }
     kind_of(shape) == Kind::Numbers || length(array) == 0
 }
-
 /// How many bytes an object is, if it is an array without free room.
 pub(crate) fn bytes_of(array: u64) -> u64 {
     array_bytes(length(array))

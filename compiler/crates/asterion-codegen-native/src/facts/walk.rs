@@ -498,7 +498,6 @@ fn only_leaves(Block(then): &Block) -> bool {
     then.iter()
         .all(|statement| matches!(statement, Statement::Drop(_) | Statement::Unwind { .. }))
 }
-
 #[cfg(test)]
 mod tests {
     use super::super::key::Facts;

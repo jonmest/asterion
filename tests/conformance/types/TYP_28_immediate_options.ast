@@ -7,11 +7,13 @@ import std/encoding/json
 
 type Name = { text: String } deriving (Eq, Ord, Debug)
 type Named = { name: Option[String], n: i64 } deriving (Eq, Ord, Debug)
+
 type Person = {
   name: Option[String],
   age: Option[i64],
   tags: Option[Array[String]],
 } deriving (Eq, Debug, Codec)
+
 type Box[T] = { value: T } deriving (Eq, Debug)
 
 trait Named2 {
@@ -34,6 +36,7 @@ fn has_name[T: Named2](x: T) -> Bool {
 }
 
 fn wrap[T](x: T) -> Option[T] { Some(x) }
+
 fn pass[T](o: Option[T]) -> Option[T] {
   match o {
     Some(v) => Some(v)
@@ -60,6 +63,7 @@ test "objects are their Option pointers and scalars stay objects" {
   let text: Option[String] = Some("tea")
   assert(text == Some("tea") && text != None)
   assert(text.debug() == "Some(\"tea\")")
+
   let empty: Option[String] = None
   assert(empty == None && empty.debug() == "None")
   assert(text.unwrap_or("none") == "tea")
@@ -68,11 +72,13 @@ test "objects are their Option pointers and scalars stay objects" {
   let name: Option[Name] = Some(Name { text: "Ada" })
   assert(name == Some(Name { text: "Ada" }))
   assert(name.debug() == "Some(Name { text: \"Ada\" })")
+
   let no_name: Option[Name] = None
   assert(no_name == None)
 
   let array: Option[Array[String]] = Some(["a", "b"])
   assert(array == Some(["a", "b"]))
+
   let nothing: Option[Array[String]] = None
   assert(nothing == None)
 
@@ -81,6 +87,7 @@ test "objects are their Option pointers and scalars stay objects" {
 
   let zero: Option[i64] = Some(0)
   assert(zero != None && zero == Some(0))
+
   let absent: Option[i64] = None
   assert(absent != Some(0) && absent == None)
   assert(Some(7).debug() == "Some(7)")
@@ -91,10 +98,13 @@ test "options in generics, traits, and nested options" {
   let b: Option[i64] = wrap(7)
   assert(a == Some("a") && b == Some(7))
   assert(pass(a) == Some("a") && pass(b) == Some(7))
+
   let no_text: Option[String] = None
   assert(pass(no_text) == None)
+
   let wrapped_none: Option[Option[String]] = wrap(no_text)
   assert(wrapped_none == Some(None))
+
   let wrapped_some: Option[Option[String]] = wrap(Some("nested"))
   assert(wrapped_some == Some(Some("nested")))
   assert(pass(wrapped_none) == Some(None))
@@ -102,10 +112,13 @@ test "options in generics, traits, and nested options" {
 
   let nested_text: Option[Option[String]] = Some(None)
   assert(nested_text == Some(None) && nested_text != None)
+
   let present_text: Option[Option[String]] = Some(Some("x"))
   assert(present_text == Some(Some("x")))
+
   let nested_number: Option[Option[i64]] = Some(Some(0))
   assert(nested_number == Some(Some(0)) && nested_number != Some(None))
+
   let nested_absent: Option[Option[i64]] = Some(None)
   assert(nested_absent == Some(None) && nested_absent != None)
 
@@ -117,6 +130,7 @@ test "options in generics, traits, and nested options" {
 
   let boxed = Box { value: Some("v") }
   assert(boxed.value == Some("v"))
+
   let empty_boxed: Box[Option[String]] = Box { value: None }
   assert(empty_boxed.value == None)
 }
@@ -128,6 +142,7 @@ test "options escape as fields, array elements, and map values" {
 
   let holder = Person { name: Some("Ada"), age: None, tags: Some(["x"]) }
   assert(holder == Person { name: Some("Ada"), age: None, tags: Some(["x"]) })
+
   let gone = Person { name: None, age: Some(0), tags: None }
   assert(gone.name == None && gone.age == Some(0) && gone.tags == None)
 
@@ -136,9 +151,15 @@ test "options escape as fields, array elements, and map values" {
   assert(values.get("b") == Some(None))
   assert(values.get("missing") == None)
 
-  let items = [Named { name: Some("b"), n: 1 }, Named { name: None, n: 2 }, Named { name: Some("a"), n: 3 }]
+  let items = [
+    Named { name: Some("b"), n: 1 },
+    Named { name: None, n: 2 },
+    Named { name: Some("a"), n: 3 },
+  ]
+
   let sorted = items.sort_with(fn(x, y) x.compare(y))
   assert(sorted.map(fn(x) x.n) == [2, 3, 1])
+
   let mut index: Map[Named, i64] = Map.new()
   for item in items { index = index.insert(item, item.n) }
   assert(index.get(Named { name: Some("a"), n: 3 }).unwrap_or(0) == 3)
@@ -150,22 +171,27 @@ test "options are decoded and encoded at every boundary" {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
+
   let none_age: Option[i64] = match json.decode("null") {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
+
   let name: Option[String] = match json.decode("\"Ada\"") {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
+
   let tags: Option[Array[String]] = match json.decode("[\"x\",\"y\"]") {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
+
   let pair: Option[(String, i64)] = match json.decode("[\"k\",2]") {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
+
   assert(age == Some(7) && none_age == None && name == Some("Ada"))
   assert(tags == Some(["x", "y"]) && pair == Some(("k", 2)))
   assert(base64.decode("YWJj") == Some([97, 98, 99]))
@@ -176,16 +202,19 @@ test "options are decoded and encoded at every boundary" {
     Err(error) => panic("${error}")
   }
   assert(person == Person { name: Some("Ada"), age: Some(7), tags: Some(["x"]) })
+
   let empty: Person = match json.decode("{}") {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
   assert(empty == Person { name: None, age: None, tags: None })
+
   let text = json.encode(person)
   let again: Person = match json.decode(text) {
     Ok(value) => value
     Err(error) => panic("${error}")
   }
+
   assert(again == person)
 }
 
@@ -194,12 +223,15 @@ test "options cross tasks and closing objects" {
     with tasks = async.scope
     let words: Channel[Option[String]] = tasks.channel(1)
     tasks.spawn { let _ = words.send_now(Some("in")) }
+
     let inner: Option[Option[String]] = words.receive()
     let texts: Channel[Array[String]] = tasks.channel(1)
     tasks.spawn { let _ = texts.send_now(["a"]) }
+
     let bytes: Option[Array[String]] = texts.receive()
     let numbers: Channel[i64] = tasks.channel(1)
     tasks.spawn { let _ = numbers.send_now(7) }
+
     let number: Option[i64] = numbers.receive()
     (inner, bytes, number)
   })
@@ -208,18 +240,22 @@ test "options cross tasks and closing objects" {
   let run = async.simulated(fn() {
     let lock = Lock.new()
     let present: Option[Lock] = Some(lock)
+
     let found: Option[String] = match present {
       Some(held) => held.run_now { "ran" }
       None => None
     }
     assert(found == Some("ran"))
+
     let absent: Option[Lock] = None
     let missing: Option[String] = match absent {
       Some(held) => held.run_now { "ran" }
       None => None
     }
+
     assert(missing == None)
     true
   })
+
   assert(run)
 }
