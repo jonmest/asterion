@@ -79,7 +79,11 @@ impl Address {
     #[must_use]
     pub fn origin(&self) -> String {
         let identity = self.0.identity.as_ref().map_or(0, Identity::number);
-        format!("{}#{identity}", self.url(""))
+        let scheme = match self.0.scheme {
+            Scheme::Plain => "http",
+            Scheme::Tls => "https",
+        };
+        format!("{scheme}://{}#{identity}", self.0.authority)
     }
 
     /// The URL of a path at the server.
@@ -212,7 +216,7 @@ impl ServerKeys {
 /// Headers as an array of `Header`.
 #[must_use]
 pub fn headers(map: &HeaderMap) -> u64 {
-    shapes::headers(&shapes::from_map(map))
+    shapes::headers_of_map(map, None)
 }
 
 /// Each of the headers in an array of `Header`, or `None` for one whose name or value is not allowed.

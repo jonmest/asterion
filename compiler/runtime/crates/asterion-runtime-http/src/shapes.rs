@@ -316,7 +316,11 @@ fn header(name: &str, value: &[u8]) -> u64 {
 
 /// The array of `Header` of a map of hyper, in its order, after `first` if there is one.
 pub(super) fn headers_of_map(map: &HeaderMap, first: Option<(&str, &str)>) -> u64 {
-    let mut made = Vec::with_capacity(map.len() + 1);
+    if first.is_none() && map.is_empty() {
+        return shared().nothing;
+    }
+    let extra = usize::from(first.is_some());
+    let mut made = Vec::with_capacity(map.len() + extra);
     if let Some((name, value)) = first {
         made.push(header(name, value.as_bytes()));
     }
