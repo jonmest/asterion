@@ -56,6 +56,31 @@ pub fn print_error(text: &[u8]) {
     ERRORS.write(text);
 }
 
+/// Writes a line to the standard error, or not, as [`console::print_error`]. Short lines need no
+/// memory of their own.
+pub fn print_error_line(text: &[u8]) {
+    /// How long a line may be to keep its text and line break on the stack.
+    const STACK: usize = 512;
+    let length = text.len().saturating_add(1);
+    if length <= STACK {
+        let mut line = [0_u8; STACK];
+        if let Some(place) = line.get_mut(..text.len()) {
+            place.copy_from_slice(text);
+            if let Some(last) = line.get_mut(text.len()) {
+                *last = b'\n';
+                if let Some(whole) = line.get(..length) {
+                    print_error(whole);
+                    return;
+                }
+            }
+        }
+    }
+    let mut line = Vec::with_capacity(length);
+    line.extend_from_slice(text);
+    line.push(b'\n');
+    print_error(&line);
+}
+
 impl<T: Send + 'static> Output<T> {
     fn waits(&self) -> MutexGuard<'_, bool> {
         self.waits.lock().unwrap_or_else(PoisonError::into_inner)

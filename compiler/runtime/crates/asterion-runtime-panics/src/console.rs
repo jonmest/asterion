@@ -146,7 +146,23 @@ fn reason(error: &io::Error) -> String {
 /// of several tasks and programs do not mix (PRG-33). A program goes on without its standard error if
 /// that is closed or full, or if nobody reads it (PRG-172).
 pub fn print_error_line(text: &[u8]) {
-    let mut line = Vec::with_capacity(text.len().saturating_add(1));
+    /// How long a line may be to keep its text and line break on the stack.
+    const STACK: usize = 512;
+    let length = text.len().saturating_add(1);
+    if length <= STACK {
+        let mut line = [0_u8; STACK];
+        if let Some(place) = line.get_mut(..text.len()) {
+            place.copy_from_slice(text);
+            if let Some(last) = line.get_mut(text.len()) {
+                *last = b'\n';
+                if let Some(whole) = line.get(..length) {
+                    print_error(whole);
+                    return;
+                }
+            }
+        }
+    }
+    let mut line = Vec::with_capacity(length);
     line.extend_from_slice(text);
     line.push(b'\n');
     print_error(&line);
