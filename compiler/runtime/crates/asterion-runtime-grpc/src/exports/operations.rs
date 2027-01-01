@@ -12,13 +12,13 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Work;
-use asterion_runtime_values::{bytes, text};
+use asterion_runtime_values::text;
 use http::HeaderMap;
 use tokio::net::TcpListener;
 
 use crate::calls::coming::Came;
 use crate::calls::sending::Part;
-use crate::calls::{Call, Message};
+use crate::calls::{Call, framed_array};
 use crate::client::{self, Asked};
 use crate::headers;
 use crate::server::{self, Server};
@@ -147,11 +147,7 @@ pub fn receive(link: u64) -> Pair {
 /// `grpc_send(link, bytes, is_small)`: sends a message, and says whether the other side takes more.
 #[must_use]
 pub fn send(link: u64, message: u64, is_small: u64) -> Pair {
-    let message = Message {
-        bytes: bytes::to_vec(message).into(),
-        is_small: is_small != 0,
-    };
-    part(link, Part::Message(message.framed()))
+    part(link, Part::Message(framed_array(message, is_small != 0)))
 }
 
 /// Sends a part of a call.

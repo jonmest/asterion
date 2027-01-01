@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::reactor;
+use bytes::Bytes;
 use h2::client::ResponseFuture;
 use h2::{FlowControl, RecvStream};
 use http::{HeaderMap, Response, StatusCode};
@@ -175,7 +176,7 @@ impl Inbox {
         self.news.notify_one();
         while let Some(part) = body.data().await {
             let part = part.map_err(|error| Status::of_h2(&error))?;
-            self.held().add(&part);
+            self.held().add(part);
             self.news.notify_one();
         }
         let trailers = body.trailers().await;
@@ -190,9 +191,10 @@ impl Inbox {
 }
 
 impl Held {
-    fn add(&mut self, part: &[u8]) {
+    fn add(&mut self, part: Bytes) {
+        let len = part.len();
         self.waiting.add(part);
-        self.kept += part.len();
+        self.kept += len;
     }
 
     /// Takes the next message, or the end. `None` if neither is here.
@@ -244,6 +246,8 @@ pub(crate) fn is_grpc(headers: &HeaderMap) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use bytes::Bytes;
+
     use super::{Came, Held};
     use crate::status::Status;
 
@@ -251,9 +255,11 @@ mod tests {
     #[test]
     fn a_call_ends_after_the_messages_that_came_before_its_end() {
         let mut held = Held::default();
-        held.add(&[0, 0, 0, 0, 1, 7, 0, 0]);
+        held.add(Bytes::from_static(&[0, 0, 0, 0, 1, 7, 0, 0]));
         held.end = Some(Status::default());
-        assert!(matches!(held.take(9), Some(Came::Message(message)) if message.bytes[..] == [7]));
+        assert!(
+            matches!(held.take(9), Some(Came::Message(message)) if message.bytes.parts().concat() == [7])
+        );
         // Two bytes of another message are left, which is no end in order.
         assert!(matches!(held.take(9), Some(Came::End(status)) if status.code == 13));
     }
@@ -262,12 +268,14 @@ mod tests {
     #[test]
     fn room_is_given_back_for_what_was_taken_and_for_the_rest_of_a_message() {
         let mut held = Held::default();
-        held.add(&[0, 0, 0, 0, 1, 7, 0, 0, 0, 0, 1, 8, 0, 0]);
+        held.add(Bytes::from_static(&[
+            0, 0, 0, 0, 1, 7, 0, 0, 0, 0, 1, 8, 0, 0,
+        ]));
         for kept in [8, 2, 0] {
             held.take(9);
             assert_eq!(held.kept, kept);
         }
-        held.add(&[0, 0, 9]);
+        held.add(Bytes::from_static(&[0, 0, 9]));
         assert!(held.take(9).is_none());
         assert_eq!(held.kept, 0);
     }

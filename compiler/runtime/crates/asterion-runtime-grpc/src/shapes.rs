@@ -8,7 +8,9 @@ use asterion_runtime_http::shared::{self, Problem, ServerKeys};
 use asterion_runtime_io::handles::{self, Opened};
 use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::objects;
-use asterion_runtime_values::{bytes, text, values};
+use asterion_runtime_values::bytes as value_bytes;
+use asterion_runtime_values::{text, values};
+use bytes::Bytes as Chunk;
 use http::{HeaderMap, Uri};
 
 use crate::calls::Call;
@@ -55,7 +57,7 @@ fn common() -> &'static Common {
             none: make(text::none()),
             no_text: make(text::new("")),
             no_objects: make(values::object_array(&[])),
-            no_bytes: make(bytes::array(&[])),
+            no_bytes: make(value_bytes::array(&[])),
         }
     })
 }
@@ -69,12 +71,14 @@ fn text_of(value: &str) -> u64 {
     }
 }
 
-/// Bytes of a message: empty ones are shared.
-fn bytes_of(value: &[u8]) -> u64 {
-    if value.is_empty() {
-        common().no_bytes
-    } else {
-        bytes::array(value)
+/// Bytes of a message: empty ones are shared, and several chunks are copied once.
+fn bytes_of(parts: &[Chunk]) -> u64 {
+    match parts {
+        [] => common().no_bytes,
+        [part] if part.is_empty() => common().no_bytes,
+        [part] => value_bytes::array(part),
+        parts if parts.iter().all(Chunk::is_empty) => common().no_bytes,
+        parts => value_bytes::joined(parts),
     }
 }
 
@@ -197,7 +201,7 @@ pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
 pub(crate) fn came(came: Came) -> u64 {
     match came {
         Came::Message(message) => {
-            let made = [bytes_of(&message.bytes), u64::from(message.is_small)];
+            let made = [bytes_of(message.bytes.parts()), u64::from(message.is_small)];
             values::fields(0, &made, 0b01)
         }
         Came::End(status) => {

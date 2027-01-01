@@ -30,18 +30,27 @@ pub fn secret(bytes: &[u8]) -> u64 {
 /// The bytes of an array of `u8`.
 #[must_use]
 pub fn to_vec(array: u64) -> Vec<u8> {
-    let bytes = arrays::words(array).iter().map(|word| {
+    to_vec_prefixed(array, &[])
+}
+
+/// The bytes of an array of `u8`, with `prefix` before them, in one new buffer.
+#[must_use]
+pub fn to_vec_prefixed(array: u64, prefix: &[u8]) -> Vec<u8> {
+    let words = arrays::words(array);
+    let mut bytes = Vec::with_capacity(prefix.len().saturating_add(words.len()));
+    bytes.extend_from_slice(prefix);
+    for word in words {
         let [low, ..] = word.to_le_bytes();
-        low
-    });
-    bytes.collect()
+        bytes.push(low);
+    }
+    bytes
 }
 
 #[cfg(test)]
 mod tests {
     use asterion_runtime_objects::objects;
 
-    use super::{array, joined, to_vec};
+    use super::{array, joined, to_vec, to_vec_prefixed};
 
     #[test]
     fn bytes_go_into_an_array_and_come_back() {
@@ -50,6 +59,7 @@ mod tests {
         objects::release(made);
         let made = joined(&[&[1, 2][..], &[], &[3]]);
         assert_eq!(to_vec(made), vec![1, 2, 3]);
+        assert_eq!(to_vec_prefixed(made, &[9, 8]), vec![9, 8, 1, 2, 3]);
         objects::release(made);
     }
 }
