@@ -474,7 +474,8 @@ mod tests {
             text.push('b');
             assert_eq!(rfind(&text, "a"), count.checked_sub(1));
             assert_eq!(rfind(&text, "b"), Some(count));
-            assert_eq!(rfind(&text, "ba"), None);
+            let missing = format!("{}{}", "b", "a");
+            assert_eq!(rfind(&text, &missing), None);
             assert_eq!(rfind(&text, "ab"), count.checked_sub(1));
         }
         assert_eq!(find("banana", ""), Some(0));
