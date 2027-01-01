@@ -11023,7 +11023,7 @@ fn pair(#0 pieces: Array[String]) match #0 {
 }
 fn lines(#0 text: String) text_lines(#0)
 fn words(#0 text: String) text_words(#0)
-fn trim(#0 text: String) trim_end(trim_start(#0))
+fn trim(#0 text: String) text_trim(#0)
 fn trim_start(#0 text: String) text_trim_start(#0)
 fn trim_end(#0 text: String) text_trim_end(#0)
 fn take(#0 text: String, #1 count: usize) text_take(#0, #1)
@@ -19651,6 +19651,10 @@ fn impl Decode for Unit.decode(#0 value: Value) does Fail[DecodeError] match #0 
   Null{} => ()
   _ => expected("null", #0)
 }
+fn impl Shaped for Never.shape() Shape.AnyValue { }
+fn impl Encode for Never.encode(#0 self: Never) match #0 {
+}
+fn impl Decode for Never.decode(#0 value: Value) does Fail[DecodeError] expected("nothing", #0)
 fn impl Shaped for Value.shape() Shape.Nullable { _0: fn() Shape.AnyValue { } }
 fn impl Encode for Value.encode(#0 self: Value) #0
 fn impl Decode for Value.decode(#0 value: Value) does Fail[DecodeError] #0
@@ -32605,40 +32609,38 @@ fn read_path(#0 text: String) {
   }
 }
 fn is_plain(#0 text: String) {
-  let mut #1 before: u8 = 0u8
-  {
-    let #2 items: Array[u8] = to_bytes(#0)
-    let mut #3 state: usize = impl Iter for Array[T].start[u8](#2)
-    loop0 match impl Iter for Array[T].next[u8](#2, #3) {
-      Some{_0: (#5 byte: u8, #4 next: usize)} => {
-        #3 = #4
-        {
-          let #6 is_strange: Bool = match match u8.equal(#5, 37u8) {
-            true => true
-            false => u8.equal(#5, 92u8)
-          } {
-            true => true
-            false => u8.greater_or_equal(#5, 128u8)
-          }
-          match match #6 {
-            true => true
-            false => match u8.equal(#1, 47u8) {
-              true => match u8.equal(#5, 47u8) {
-                true => true
-                false => u8.equal(#5, 46u8)
-              }
-              false => false
-            }
-          } {
-            true => return false
-            false => ()
-          }
-          #1 = #5
-          ()
-        }
+  let #1 source: Source = new(#0)
+  let #2 length: usize = units(#1)
+  let mut #3 at: usize = 0usize
+  let mut #4 before: u32 = 0u32
+  loop0 match usize.less(#3, #2) {
+    true => {
+      let #5 code: u32 = unit(#1, #3)
+      let #6 is_strange: Bool = match match u32.equal(#5, 37u32) {
+        true => true
+        false => u32.equal(#5, 92u32)
+      } {
+        true => true
+        false => u32.greater_or_equal(#5, 128u32)
       }
-      _ => break loop0
+      match match #6 {
+        true => true
+        false => match u32.equal(#4, 47u32) {
+          true => match u32.equal(#5, 47u32) {
+            true => true
+            false => u32.equal(#5, 46u32)
+          }
+          false => false
+        }
+      } {
+        true => return false
+        false => ()
+      }
+      #4 = #5
+      #3 = usize.add(#3, 1usize)
+      ()
     }
+    false => break loop0
   }
   true
 }
@@ -35193,72 +35195,276 @@ fn worded(#0 error: DecodeError, #1 word: fn(Array[String]) -> Array[String]) De
   }
   _ => #2
 }) }
-fn forbidden() to_bytes(" #%/:<>?@[\\]^|")
-fn host(#0 text: String) {
-  match strip_prefix(#0, "[") {
-    Some{_0: #1 rest: String} => {
-      let #2 groups: Option[Array[u16]] = and_then[String, Array[u16], ()](strip_suffix(#1, "]"), groups)
-      return map[Array[u16], String, ()](#2, fn(#3 groups: Array[u16]) join("[", shown(#3), "]"))
+fn is_forbidden(#0 code: u32) match match match match match match match match match match match match match u32.equal(#0, 32u32) {
+  true => true
+  false => u32.equal(#0, 35u32)
+} {
+  true => true
+  false => u32.equal(#0, 37u32)
+} {
+  true => true
+  false => u32.equal(#0, 47u32)
+} {
+  true => true
+  false => u32.equal(#0, 58u32)
+} {
+  true => true
+  false => u32.equal(#0, 60u32)
+} {
+  true => true
+  false => u32.equal(#0, 62u32)
+} {
+  true => true
+  false => u32.equal(#0, 63u32)
+} {
+  true => true
+  false => u32.equal(#0, 64u32)
+} {
+  true => true
+  false => u32.equal(#0, 91u32)
+} {
+  true => true
+  false => u32.equal(#0, 92u32)
+} {
+  true => true
+  false => u32.equal(#0, 93u32)
+} {
+  true => true
+  false => u32.equal(#0, 94u32)
+} {
+  true => true
+  false => u32.equal(#0, 124u32)
+}
+fn is_digit(#0 code: u32, #1 base: u32) {
+  let #2 value: u32 = match match u32.greater_or_equal(#0, 48u32) {
+    true => u32.less_or_equal(#0, 57u32)
+    false => false
+  } {
+    true => u32.subtract(#0, 48u32)
+    false => match match u32.greater_or_equal(#0, 97u32) {
+      true => u32.less_or_equal(#0, 102u32)
+      false => false
+    } {
+      true => u32.subtract(#0, 87u32)
+      false => match match u32.greater_or_equal(#0, 65u32) {
+        true => u32.less_or_equal(#0, 70u32)
+        false => false
+      } {
+        true => u32.subtract(#0, 55u32)
+        false => return false
+      }
     }
-    _ => ()
   }
-  let #4 name: String = decoded(#0, 43u8)
-  let #5 forbidden: Array[u8] = forbidden()
-  let #7 is_right: fn(u8) -> Bool = fn(#6 byte: u8) match match u8.greater(#6, 32u8) {
-    true => u8.less(#6, 127u8)
+  u32.less(#2, #1)
+}
+fn is_number_name(#0 name: String) {
+  let #1 source: Source = new(#0)
+  let #2 length: usize = units(#1)
+  match usize.equal(#2, 0usize) {
+    true => return false
+    false => ()
+  }
+  let #3 end: usize = match u32.equal(unit(#1, usize.subtract(#2, 1usize)), 46u32) {
+    true => usize.subtract(#2, 1usize)
+    false => #2
+  }
+  let mut #4 start: usize = #3
+  loop0 match match usize.greater(#4, 0usize) {
+    true => u32.not_equal(unit(#1, usize.subtract(#4, 1usize)), 46u32)
     false => false
   } {
-    true => not(contains(#5, #6))
-    false => false
+    true => {
+      #4 = usize.subtract(#4, 1usize)
+      ()
+    }
+    false => break loop0
   }
-  match match is_empty(#4) {
-    true => true
-    false => not(impl Iter for Array[T].all[u8, ()](to_bytes(#4), #7))
+  match usize.equal(#4, #3) {
+    true => return false
+    false => ()
+  }
+  let (#5 digits: usize, #6 base: u32) = match match match usize.greater_or_equal(usize.subtract(#3, #4), 2usize) {
+    true => u32.equal(unit(#1, #4), 48u32)
+    false => false
   } {
+    true => u32.equal(unit(#1, usize.add(#4, 1usize)), 120u32)
+    false => false
+  } {
+    true => (usize.add(#4, 2usize), 16u32)
+    false => (#4, 10u32)
+  }
+  let mut #7 at: usize = #5
+  loop1 match usize.less(#7, #3) {
+    true => {
+      match not(is_digit(unit(#1, #7), #6)) {
+        true => return false
+        false => ()
+      }
+      #7 = usize.add(#7, 1usize)
+      ()
+    }
+    false => break loop1
+  }
+  true
+}
+fn checked_host(#0 text: Source) {
+  let #1 length: usize = units(#0)
+  let mut #2 at: usize = 0usize
+  let mut #3 state: u32 = 1u32
+  loop0 match usize.less(#2, #1) {
+    true => {
+      let #4 code: u32 = unit(#0, #2)
+      match match match u32.less_or_equal(#4, 32u32) {
+        true => true
+        false => u32.greater_or_equal(#4, 127u32)
+      } {
+        true => true
+        false => is_forbidden(#4)
+      } {
+        true => return 0u32
+        false => ()
+      }
+      match match u32.greater_or_equal(#4, 65u32) {
+        true => u32.less_or_equal(#4, 90u32)
+        false => false
+      } {
+        true => {
+          #3 = 3u32
+          ()
+        }
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn host(#0 text: String) {
+  let #1 source: Source = new(#0)
+  let #2 length: usize = units(#1)
+  match usize.equal(#2, 0usize) {
     true => return Option[String].None { }
     false => ()
   }
-  let #8 name: String = to_lower(#4)
-  let #9 parts: Array[String] = split(#8, ".")
-  let #10 parts: Array[String] = match match usize.greater(len[String](#9), 1usize) {
-    true => impl Eq for Option[T].eq[String] by {impl Eq for String}(last[String](#9), Option[String].Some { _0: "" })
-    false => false
-  } {
-    true => take[String](#9, usize.subtract(len[String](#9), 1usize))
-    false => #9
+  match u32.equal(unit(#1, 0usize), 91u32) {
+    true => {
+      let #3 rest: String = skip(#0, 1usize)
+      let #4 groups: Option[Array[u16]] = and_then[String, Array[u16], ()](strip_suffix(#3, "]"), groups)
+      return map[Array[u16], String, ()](#4, fn(#5 groups: Array[u16]) join("[", shown(#5), "]"))
+    }
+    false => ()
   }
-  let #11 last: String = unwrap_or[String](last[String](#10), "")
-  let (#13 digits: String, #14 base: u8) = match strip_prefix(#11, "0x") {
-    Some{_0: #12 digits: String} => (#12, 16u8)
-    None{} => (#11, 10u8)
+  let mut #6 at: usize = 0usize
+  let mut #7 state: u32 = 1u32
+  let mut #8 has_code: Bool = false
+  loop0 match usize.less(#6, #2) {
+    true => {
+      let #9 code: u32 = unit(#1, #6)
+      match u32.equal(#9, 37u32) {
+        true => {
+          #8 = true
+          break loop0
+        }
+        false => ()
+      }
+      match match match u32.less_or_equal(#9, 32u32) {
+        true => true
+        false => u32.greater_or_equal(#9, 127u32)
+      } {
+        true => true
+        false => is_forbidden(#9)
+      } {
+        true => return Option[String].None { }
+        false => ()
+      }
+      match match u32.greater_or_equal(#9, 65u32) {
+        true => u32.less_or_equal(#9, 90u32)
+        false => false
+      } {
+        true => {
+          #7 = 3u32
+          ()
+        }
+        false => ()
+      }
+      #6 = usize.add(#6, 1usize)
+      ()
+    }
+    false => break loop0
   }
-  let #16 is_number: Bool = match not(is_empty(#11)) {
-    true => impl Iter for Array[T].all[u8, ()](to_bytes(#13), fn(#15 byte: u8) is_some[u8](digit(#15, #14)))
-    false => false
+  let mut #10 name: String = #0
+  match #8 {
+    true => {
+      #10 = decoded(#0, 43u8)
+      #7 = checked_host(new(#10))
+      ()
+    }
+    false => ()
   }
-  match #16 {
-    true => old_address(#10)
-    false => Option[String].Some { _0: #8 }
+  match u32.equal(#7, 0u32) {
+    true => return Option[String].None { }
+    false => ()
+  }
+  let #11 name: String = match u32.equal(#7, 3u32) {
+    true => to_lower(#10)
+    false => #10
+  }
+  match is_number_name(#11) {
+    true => {
+      let #12 parts: Array[String] = split(#11, ".")
+      let #13 parts: Array[String] = match ends_with(#11, ".") {
+        true => skip_last[String](#12, 1usize)
+        false => #12
+      }
+      old_address(#13)
+    }
+    false => Option[String].Some { _0: #11 }
   }
 }
 fn other_host(#0 text: String) {
-  match starts_with(#0, "[") {
-    true => return host(#0)
-    false => ()
-  }
-  let #1 forbidden: Array[u8] = forbidden()
-  let #3 is_wrong: fn(u8) -> Bool = fn(#2 byte: u8) match u8.not_equal(#2, 37u8) {
-    true => contains(#1, #2)
-    false => false
-  }
-  match match is_empty(#0) {
-    true => true
-    false => impl Iter for Array[T].any[u8, ()](to_bytes(#0), #3)
-  } {
+  let #1 source: Source = new(#0)
+  let #2 length: usize = units(#1)
+  match usize.equal(#2, 0usize) {
     true => return Option[String].None { }
     false => ()
   }
-  Option[String].Some { _0: encoded(#0, all_signs) }
+  match u32.equal(unit(#1, 0usize), 91u32) {
+    true => return host(#0)
+    false => ()
+  }
+  let mut #3 at: usize = 0usize
+  let mut #4 needs_code: Bool = false
+  loop0 match usize.less(#3, #2) {
+    true => {
+      let #5 code: u32 = unit(#1, #3)
+      match match u32.not_equal(#5, 37u32) {
+        true => is_forbidden(#5)
+        false => false
+      } {
+        true => return Option[String].None { }
+        false => ()
+      }
+      match match u32.less_or_equal(#5, 32u32) {
+        true => true
+        false => u32.greater_or_equal(#5, 127u32)
+      } {
+        true => {
+          #4 = true
+          ()
+        }
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match #4 {
+    true => Option[String].Some { _0: encoded(#0, all_signs) }
+    false => Option[String].Some { _0: #0 }
+  }
 }
 fn old_address(#0 parts: Array[String]) {
   match usize.greater(len[String](#0), 4usize) {
@@ -35342,6 +35548,194 @@ fn number(#0 text: String) {
     }
   }
   Option[u64].Some { _0: #5 }
+}
+fn leads_up(#0 path: String) impl Iter for Array[T].any[String, ()](split(as_browsers_read(#0), "/"), fn(#1 step: String) {
+  let #2 step: String = decoded(#1, 43u8)
+  match String.equal(#2, ".") {
+    true => true
+    false => String.equal(#2, "..")
+  }
+})
+fn names_server(#0 link: String) starts_with(as_browsers_read(#0), "//")
+fn as_browsers_read(#0 link: String) {
+  let #1 path: String = replace(array_element(split(array_element(split(#0, "?"), 0usize), "#"), 0usize), "\\", "/")
+  {
+    let #4 self: Array[String] = Array[String].of("\n", "\r", "\t")
+    {
+      let mut #5 path: String = #1
+      {
+        let #6 items: Array[String] = #4
+        let mut #7 state: usize = impl Iter for Array[T].start[String](#6)
+        loop0 match impl Iter for Array[T].next[String](#6, #7) {
+          Some{_0: (#8 item: String, #9 next: usize)} => {
+            #7 = #9
+            {
+              {
+                let #3 end: String = #8
+                #5 = replace(#5, #3, "")
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #5
+    }
+  }
+}
+fn scheme_end(#0 text: Source) {
+  match not(is_letter(unit(#0, 0usize))) {
+    true => return Option[usize].None { }
+    false => ()
+  }
+  let mut #1 at: usize = 1usize
+  let mut #2 code: u32 = unit(#0, #1)
+  loop0 match match u32.not_equal(#2, end) {
+    true => u32.not_equal(#2, 58u32)
+    false => false
+  } {
+    true => {
+      match not(is_scheme(#2)) {
+        true => return Option[usize].None { }
+        false => ()
+      }
+      #1 = usize.add(#1, 1usize)
+      #2 = unit(#0, #1)
+      ()
+    }
+    false => break loop0
+  }
+  match u32.equal(#2, 58u32) {
+    true => Option[usize].Some { _0: #1 }
+    false => Option[usize].None { }
+  }
+}
+fn is_letter(#0 code: u32) match match u32.greater_or_equal(#0, 65u32) {
+  true => u32.less_or_equal(#0, 90u32)
+  false => false
+} {
+  true => true
+  false => match u32.greater_or_equal(#0, 97u32) {
+    true => u32.less_or_equal(#0, 122u32)
+    false => false
+  }
+}
+fn is_scheme(#0 code: u32) match match match match is_letter(#0) {
+  true => true
+  false => match u32.greater_or_equal(#0, 48u32) {
+    true => u32.less_or_equal(#0, 57u32)
+    false => false
+  }
+} {
+  true => true
+  false => u32.equal(#0, 43u32)
+} {
+  true => true
+  false => u32.equal(#0, 45u32)
+} {
+  true => true
+  false => u32.equal(#0, 46u32)
+}
+fn lower_scheme(#0 text: Source, #1 to: usize) {
+  let mut #2 at: usize = 0usize
+  let mut #3 needs: Bool = false
+  loop0 match usize.less(#2, #1) {
+    true => {
+      let #4 code: u32 = unit(#0, #2)
+      match match u32.greater_or_equal(#4, 65u32) {
+        true => u32.less_or_equal(#4, 90u32)
+        false => false
+      } {
+        true => {
+          #3 = true
+          break loop0
+        }
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  let #5 scheme: String = part(#0, 0usize, #1)
+  match #3 {
+    true => to_lower(#5)
+    false => #5
+  }
+}
+fn has_space_in(#0 text: Source, #1 from: usize, #2 to: usize) {
+  let mut #3 at: usize = #1
+  loop0 match usize.less(#3, #2) {
+    true => {
+      let #4 code: u32 = unit(#0, #3)
+      match match u32.less_or_equal(#4, 32u32) {
+        true => true
+        false => u32.equal(#4, 127u32)
+      } {
+        true => return true
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  false
+}
+fn has_space(#0 text: String) {
+  let #1 source: Source = new(#0)
+  has_space_in(#1, 0usize, units(#1))
+}
+fn find_slash(#0 text: Source, #1 from: usize, #2 to: usize, #3 backslash: Bool) {
+  let mut #4 at: usize = #1
+  loop0 match match match usize.less(#4, #2) {
+    true => u32.not_equal(unit(#0, #4), 47u32)
+    false => false
+  } {
+    true => not(match #3 {
+      true => u32.equal(unit(#0, #4), 92u32)
+      false => false
+    })
+    false => false
+  } {
+    true => {
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #4
+}
+fn path_of(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) {
+  let mut #4 at: usize = #1
+  let mut #5 has_backslash: Bool = false
+  match #3 {
+    true => loop0 match usize.less(#4, #2) {
+      true => {
+        match u32.equal(unit(#0, #4), 92u32) {
+          true => {
+            #5 = true
+            break loop0
+          }
+          false => ()
+        }
+        #4 = usize.add(#4, 1usize)
+        ()
+      }
+      false => break loop0
+    }
+    false => ()
+  }
+  let #6 path: String = part(#0, #1, #2)
+  match #5 {
+    true => replace(#6, "\\", "/")
+    false => #6
+  }
+}
+fn cut(#0 text: String, #1 sign: String) match split_once(#0, #1) {
+  Some{_0: (#2 before: String, #3 after: String)} => (#2, Option[String].Some { _0: #3 })
+  None{} => (#0, Option[String].None { })
 }
 fn impl Eq for TcpError.eq(#0 self: TcpError, #1 other: TcpError) match String.equal(#0.address, #1.address) {
   true => impl Eq for TcpProblem.eq(#0.problem, #1.problem)
@@ -35432,6 +35826,35 @@ fn impl Display for TcpError.display(#0 self: TcpError) {
     TooLong{} => join("`", #1, "` sent a line that is too long")
     NotText{} => join("`", #1, "` sent a line that is not text in UTF-8")
     Other{_0: #2 message: String} => join("`", #1, "`: ", #2)
+  }
+}
+fn without_password(#0 text: String) {
+  let #2 is_shown: fn(Char) -> Bool = fn(#1 one: Char) match u32.greater_or_equal(code(#1), 32u32) {
+    true => u32.not_equal(code(#1), 127u32)
+    false => false
+  }
+  let #4 text: String = from_chars(impl Iter for Array[T].map[Char, Char, ()](chars(#0), fn(#3 one: Char) match #2(#3) {
+    true => #3
+    false => ' '
+  }))
+  let (#7 scheme: String, #8 rest: String) = match split_once(#4, "://") {
+    Some{_0: (#5 scheme: String, #6 rest: String)} => (join(#5, "://"), #6)
+    None{} => ("", #4)
+  }
+  let #10 end: usize = len[Char](take_while[Char, ()](chars(#8), fn(#9 one: Char) not(contains[Char] by {impl Eq for Char}(Array[Char].of('/', '?', '#', '\\'), #9))))
+  let (#11 server: String, #12 after: String) = (take(#8, #10), skip(#8, #10))
+  match split_last(#11, "@") {
+    Some{_0: (_, #13 server: String)} => return join(#7, "***@", #13, #12)
+    _ => ()
+  }
+  let #15 port: String = unwrap_or[String](map[(String, String), String, ()](split_once(#11, ":"), fn(#14 parts: (String, String)) #14.1), "")
+  let #17 is_password: Bool = match not(starts_with(#11, "[")) {
+    true => not(impl Iter for Array[T].all[Char, ()](chars(#15), fn(#16 one: Char) is_digit(#16)))
+    false => false
+  }
+  match split_last(#12, "@") {
+    Some{_0: (_, #18 server: String)} if #17 => join(#7, "***@", #18)
+    _ => #4
   }
 }
 fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 group: String, #1 topics: Array[String], #2 most: usize, #3 wait: Duration, #4 start: KafkaStart, #5 within: Duration, #6 retry_for: Duration, #7 set_aside: Option[String], #8 each: fn(Array[Received]) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E)) does (Kafka, Fail[KafkaError], Async, Fail[X], Fail[Y], Fail[Z], E) {
@@ -38255,35 +38678,119 @@ fn impl Debug for Url.debug(#0 self: Url) join(impl Display for Url.display(#0))
 fn impl Encode for Url.encode(#0 self: Url) Value.Text { _0: join(impl Display for Url.display(#0)) }
 fn impl Decode for Url.decode(#0 value: Value) does Fail[DecodeError] checked[String, Url, UrlError] by {impl Display for UrlError}(impl Decode for String.decode(#0), fn(#1 text: String) does Fail[UrlError] parse(#1))
 fn impl Shaped for Url.shape() Shape.FormedText { }
-fn parse(#0 text: String) does Fail[UrlError] match with_scheme(#0) {
-  Some{_0: (#1 scheme: String, #2 rest: String)} => {
-    let #3 is_web: Bool = is_web(#1)
-    let #6 rest: String = match strip_prefix(#2, "//") {
-      Some{_0: #4 rest: String} if #3 => without_slashes(#4)
-      Some{_0: #5 rest: String} => #5
-      None{} => return perform Fail[UrlError].raise(problem_without(#0))
+fn parse(#0 text: String) does Fail[UrlError] {
+  let #1 source: Source = new(#0)
+  match scheme_end(#1) {
+    Some{_0: #2 colon: usize} => {
+      let #3 scheme: String = lower_scheme(#1, #2)
+      let #4 is_web: Bool = is_web(#3)
+      let mut #5 start: usize = usize.add(#2, 1usize)
+      match match u32.not_equal(unit(#1, #5), 47u32) {
+        true => true
+        false => u32.not_equal(unit(#1, usize.add(#5, 1usize)), 47u32)
+      } {
+        true => return perform Fail[UrlError].raise(problem_without(#0))
+        false => ()
+      }
+      #5 = usize.add(#5, 2usize)
+      match #4 {
+        true => loop0 match match u32.equal(unit(#1, #5), 47u32) {
+          true => true
+          false => u32.equal(unit(#1, #5), 92u32)
+        } {
+          true => {
+            #5 = usize.add(#5, 1usize)
+            ()
+          }
+          false => break loop0
+        }
+        false => ()
+      }
+      let #6 total: usize = units(#1)
+      let mut #7 hash: usize = #5
+      let mut #8 question: usize = #5
+      let mut #9 found_question: Bool = false
+      loop1 match usize.less(#7, #6) {
+        true => {
+          let #10 code: u32 = unit(#1, #7)
+          match u32.equal(#10, 35u32) {
+            true => break loop1
+            false => ()
+          }
+          match match u32.equal(#10, 63u32) {
+            true => not(#9)
+            false => false
+          } {
+            true => {
+              #8 = #7
+              #9 = true
+              ()
+            }
+            false => ()
+          }
+          #7 = usize.add(#7, 1usize)
+          ()
+        }
+        false => break loop1
+      }
+      match not(#9) {
+        true => {
+          #8 = #7
+          ()
+        }
+        false => ()
+      }
+      let #11 slash: usize = find_slash(#1, #5, #8, #4)
+      let #12 path: String = match usize.equal(#11, #8) {
+        true => "/"
+        false => path_of(#1, #11, #8, #4)
+      }
+      match match usize.equal(byte_len(#3), 4usize) {
+        true => String.equal(#3, "file")
+        false => false
+      } {
+        true => perform Fail[UrlError].raise(UrlError.NoHost { })
+        false => ()
+      }
+      let (#13 host: String, #14 port: Option[u16]) = place(#1, #5, #11, #4)
+      let #16 port: Option[u16] = filter[u16, ()](#14, fn(#15 port: u16) not(impl Eq for Option[T].eq(usual_port(#3), Option[u16].Some { _0: #15 })))
+      match has_space(#12) {
+        true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
+        false => ()
+      }
+      match match usize.less(#8, #7) {
+        true => has_space_in(#1, usize.add(#8, 1usize), #7)
+        false => false
+      } {
+        true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
+        false => ()
+      }
+      match match usize.less(#7, #6) {
+        true => has_space_in(#1, usize.add(#7, 1usize), #6)
+        false => false
+      } {
+        true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
+        false => ()
+      }
+      let #17 of_query: String = match #4 {
+        true => signs_of_web_query
+        false => signs_of_query
+      }
+      let #18 query: Option[String] = match usize.less(#8, #7) {
+        true => Option[String].Some { _0: encoded(part(#1, usize.add(#8, 1usize), #7), #17) }
+        false => Option[String].None { }
+      }
+      let #19 fragment: Option[String] = match usize.less(#7, #6) {
+        true => Option[String].Some { _0: encoded(part(#1, usize.add(#7, 1usize), #6), signs_of_fragment) }
+        false => Option[String].None { }
+      }
+      Url { scheme: #3, host: #13, port: #16, path: encoded(followed(#12), signs_of_path), query: #18, fragment: #19 }
     }
-    let (#7 rest: String, #8 fragment: Option[String]) = cut(#6, "#")
-    let (#9 rest: String, #10 query: Option[String]) = cut(#7, "?")
-    let #11 rest: String = match #3 {
-      true => replace(#9, "\\", "/")
-      false => #9
-    }
-    let (#14 server: String, #15 path: String) = match split_once(#11, "/") {
-      Some{_0: (#12 server: String, #13 path: String)} => (#12, join("/", #13))
-      None{} => (#11, "/")
-    }
-    match String.equal(#1, "file") {
-      true => perform Fail[UrlError].raise(UrlError.NoHost { })
-      false => ()
-    }
-    let (#16 host: String, #17 port: Option[u16]) = place(#14, #3)
-    made(Url { scheme: #1, host: #16, port: filter[u16, ()](#17, fn(#18 port: u16) not(impl Eq for Option[T].eq(usual_port(#1), Option[u16].Some { _0: #18 }))), path: #15, query: #10, fragment: #8 })
+    _ => return perform Fail[UrlError].raise(problem_without(#0))
   }
-  _ => return perform Fail[UrlError].raise(problem_without(#0))
 }
 fn join(#0 url: Url, #1 to: String) does Fail[UrlError] {
-  match is_some[(String, String)](with_scheme(#1)) {
+  match is_some[usize](scheme_end(new(#1))) {
     true => return parse(#1)
     false => ()
   }
@@ -38318,7 +38825,12 @@ fn join(#0 url: Url, #1 to: String) does Fail[UrlError] {
       false => join(folder(#0.path), #6)
     }
   }
-  made(Url { path: #10, query: #9, fragment: #3, scheme: #0.scheme, host: #0.host, port: #0.port })
+  checked_parts(#10, #9, #3)
+  let #11 of_query: String = match is_web(#0.scheme) {
+    true => signs_of_web_query
+    false => signs_of_query
+  }
+  Url { scheme: #0.scheme, host: #0.host, port: #0.port, path: encoded(followed(#10), signs_of_path), query: map[String, String, ()](#9, fn(#12 text: String) encoded(#12, #11)), fragment: map[String, String, ()](#3, fn(#13 text: String) encoded(#13, signs_of_fragment)) }
 }
 fn scheme(#0 url: Url) #0.scheme
 fn host(#0 url: Url) #0.host
@@ -38361,41 +38873,8 @@ fn decode_query(#0 text: String) impl Iter for Array[T].map[String, (String, Str
   (decoded(#3, 32u8), decoded(#4, 32u8))
 })
 fn pairs[T: Encode](#0 value: T) write[T] by {#0}(#0)
-fn leads_up(#0 path: String) impl Iter for Array[T].any[String, ()](split(as_browsers_read(#0), "/"), fn(#1 step: String) {
-  let #2 step: String = decode(#1)
-  match String.equal(#2, ".") {
-    true => true
-    false => String.equal(#2, "..")
-  }
-})
-fn names_server(#0 link: String) starts_with(as_browsers_read(#0), "//")
-fn as_browsers_read(#0 link: String) {
-  let #1 path: String = replace(array_element(split(array_element(split(#0, "?"), 0usize), "#"), 0usize), "\\", "/")
-  {
-    let #4 self: Array[String] = Array[String].of("\n", "\r", "\t")
-    {
-      let mut #5 path: String = #1
-      {
-        let #6 items: Array[String] = #4
-        let mut #7 state: usize = impl Iter for Array[T].start[String](#6)
-        loop0 match impl Iter for Array[T].next[String](#6, #7) {
-          Some{_0: (#8 item: String, #9 next: usize)} => {
-            #7 = #9
-            {
-              {
-                let #3 end: String = #8
-                #5 = replace(#5, #3, "")
-              }
-              ()
-            }
-          }
-          _ => break loop0
-        }
-      }
-      #5
-    }
-  }
-}
+fn leads_up(#0 path: String) leads_up(#0)
+fn names_server(#0 link: String) names_server(#0)
 fn is_start(#0 text: String) match try #1 handler: Fail[UrlError] parse(#0) with #1 {
   Ok{_0: #2 url: Url} => match match contains[String] by {impl Eq for String}(Array[String].of("http", "https"), scheme(#2)) {
     true => not(contains(#0, "?"))
@@ -38406,184 +38885,233 @@ fn is_start(#0 text: String) match try #1 handler: Fail[UrlError] parse(#0) with
   }
   Err{_0: _} => false
 }
-fn without_password(#0 text: String) {
-  let #2 is_shown: fn(Char) -> Bool = fn(#1 one: Char) match u32.greater_or_equal(code(#1), 32u32) {
-    true => u32.not_equal(code(#1), 127u32)
-    false => false
+fn without_password(#0 text: String) without_password(#0)
+fn usual_port(#0 scheme: String) match byte_len(#0) {
+  2usize => match String.equal(#0, "ws") {
+    true => Option[u16].Some { _0: 80u16 }
+    false => Option[u16].None { }
   }
-  let #4 text: String = from_chars(impl Iter for Array[T].map[Char, Char, ()](chars(#0), fn(#3 one: Char) match #2(#3) {
-    true => #3
-    false => ' '
-  }))
-  let (#7 scheme: String, #8 rest: String) = match split_once(#4, "://") {
-    Some{_0: (#5 scheme: String, #6 rest: String)} => (join(#5, "://"), #6)
-    None{} => ("", #4)
+  3usize => match String.equal(#0, "wss") {
+    true => Option[u16].Some { _0: 443u16 }
+    false => match String.equal(#0, "ftp") {
+      true => Option[u16].Some { _0: 21u16 }
+      false => Option[u16].None { }
+    }
   }
-  let #10 end: usize = len[Char](take_while[Char, ()](chars(#8), fn(#9 one: Char) not(contains[Char] by {impl Eq for Char}(Array[Char].of('/', '?', '#', '\\'), #9))))
-  let (#11 server: String, #12 after: String) = (take(#8, #10), skip(#8, #10))
-  match split_last(#11, "@") {
-    Some{_0: (_, #13 server: String)} => return join(#7, "***@", #13, #12)
-    _ => ()
+  4usize => match String.equal(#0, "http") {
+    true => Option[u16].Some { _0: 80u16 }
+    false => Option[u16].None { }
   }
-  let #15 port: String = unwrap_or[String](map[(String, String), String, ()](split_once(#11, ":"), fn(#14 parts: (String, String)) #14.1), "")
-  let #17 is_password: Bool = match not(starts_with(#11, "[")) {
-    true => not(impl Iter for Array[T].all[Char, ()](chars(#15), fn(#16 one: Char) is_digit(#16)))
-    false => false
+  5usize => match String.equal(#0, "https") {
+    true => Option[u16].Some { _0: 443u16 }
+    false => Option[u16].None { }
   }
-  match split_last(#12, "@") {
-    Some{_0: (_, #18 server: String)} if #17 => join(#7, "***@", #18)
-    _ => #4
-  }
-}
-fn usual_port(#0 scheme: String) match #0 {
-  ("http" | "ws") => Option[u16].Some { _0: 80u16 }
-  ("https" | "wss") => Option[u16].Some { _0: 443u16 }
-  "ftp" => Option[u16].Some { _0: 21u16 }
   _ => Option[u16].None { }
 }
 fn is_web(#0 scheme: String) is_some[u16](usual_port(#0))
-fn with_scheme(#0 text: String) match split_once(#0, ":") {
-  Some{_0: (#1 scheme: String, #2 rest: String)} => match first[Char](chars(#1)) {
-    Some{_0: #3 first: Char} => {
-      let #5 is_right: Bool = match is_ascii_letter(#3) {
-        true => impl Iter for Array[T].all[u8, ()](to_bytes(#1), fn(#4 byte: u8) match match match is_plain(#4) {
-          true => true
-          false => u8.equal(#4, 43u8)
-        } {
-          true => true
-          false => u8.equal(#4, 45u8)
-        } {
-          true => true
-          false => u8.equal(#4, 46u8)
-        })
-        false => false
-      }
-      match #5 {
-        true => Option[(String, String)].Some { _0: (to_lower(#1), #2) }
-        false => Option[(String, String)].None { }
-      }
-    }
-    _ => return Option[(String, String)].None { }
-  }
-  _ => return Option[(String, String)].None { }
-}
 fn problem_without(#0 text: String) match has_space(#0) {
   true => UrlError.BadCharacter { }
   false => UrlError.NoScheme { }
 }
-fn has_space(#0 text: String) impl Iter for Array[T].any[u8, ()](to_bytes(#0), fn(#1 byte: u8) match u8.less_or_equal(#1, 32u8) {
-  true => true
-  false => u8.equal(#1, 127u8)
-})
-fn cut(#0 text: String, #1 sign: String) match split_once(#0, #1) {
-  Some{_0: (#2 before: String, #3 after: String)} => (#2, Option[String].Some { _0: #3 })
-  None{} => (#0, Option[String].None { })
-}
-fn without_slashes(#0 text: String) {
-  let #2 count: usize = len[u8](take_while[u8, ()](to_bytes(#0), fn(#1 byte: u8) match u8.equal(#1, 47u8) {
-    true => true
-    false => u8.equal(#1, 92u8)
-  }))
-  skip(#0, #2)
-}
-fn place(#0 server: String, #1 is_web: Bool) does Fail[UrlError] {
-  match has_space(#0) {
+fn place(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) does Fail[UrlError] {
+  let mut #4 at: usize = #1
+  let mut #5 space: Bool = false
+  let mut #6 password: Bool = false
+  let mut #7 closing: usize = #2
+  let mut #8 colon: usize = #2
+  loop0 match usize.less(#4, #2) {
+    true => {
+      let #9 code: u32 = unit(#0, #4)
+      match match u32.less_or_equal(#9, 32u32) {
+        true => true
+        false => u32.equal(#9, 127u32)
+      } {
+        true => {
+          #5 = true
+          ()
+        }
+        false => match u32.equal(#9, 64u32) {
+          true => {
+            #6 = true
+            ()
+          }
+          false => ()
+        }
+      }
+      match match u32.equal(#9, 93u32) {
+        true => usize.equal(#7, #2)
+        false => false
+      } {
+        true => {
+          #7 = #4
+          ()
+        }
+        false => ()
+      }
+      match match u32.equal(#9, 58u32) {
+        true => usize.equal(#8, #2)
+        false => false
+      } {
+        true => {
+          #8 = #4
+          ()
+        }
+        false => ()
+      }
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match #5 {
     true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
     false => ()
   }
-  match contains(#0, "@") {
+  match #6 {
     true => perform Fail[UrlError].raise(UrlError.HasPassword { })
     false => ()
   }
-  let (#6 name: String, #7 port: String) = match split_once(#0, "]") {
-    Some{_0: (#2 address: String, "")} => (join(#2, "]"), "")
-    Some{_0: (#3 address: String, #4 after: String)} => match strip_prefix(#4, ":") {
-      Some{_0: #5 port: String} => (join(#3, "]"), #5)
-      None{} => return perform Fail[UrlError].raise(UrlError.BadHost { })
+  let (#10 name_end: usize, #11 port_from: usize) = match usize.less(#7, #2) {
+    true => match usize.equal(usize.add(#7, 1usize), #2) {
+      true => (#2, #2)
+      false => match u32.equal(unit(#0, usize.add(#7, 1usize)), 58u32) {
+        true => (usize.add(#7, 1usize), usize.add(#7, 2usize))
+        false => return perform Fail[UrlError].raise(UrlError.BadHost { })
+      }
     }
-    None{} => unwrap_or[(String, String)](split_once(#0, ":"), (#0, ""))
+    false => match usize.less(#8, #2) {
+      true => (#8, usize.add(#8, 1usize))
+      false => (#2, #2)
+    }
   }
-  match is_empty(#6) {
+  match usize.equal(#10, #1) {
     true => perform Fail[UrlError].raise(UrlError.NoHost { })
     false => ()
   }
-  let #8 host: Option[String] = match #1 {
-    true => host(#6)
-    false => other_host(#6)
+  let #12 name: String = part(#0, #1, #10)
+  let #13 host: Option[String] = match #3 {
+    true => host(#12)
+    false => other_host(#12)
   }
-  let #10 host: String = match #8 {
-    Some{_0: #9 value: String} => #9
+  let #15 host: String = match #13 {
+    Some{_0: #14 value: String} => #14
     None{} => perform Fail[UrlError].raise(UrlError.BadHost { })
   }
-  match is_empty(#7) {
-    true => return (#10, Option[u16].None { })
+  match usize.equal(#11, #2) {
+    true => return (#15, Option[u16].None { })
     false => ()
   }
-  let #12 is_number: Bool = impl Iter for Array[T].all[u8, ()](to_bytes(#7), fn(#11 byte: u8) match u8.greater_or_equal(#11, 48u8) {
-    true => u8.less_or_equal(#11, 57u8)
-    false => false
-  })
-  match try #13 handler: Fail[NumberError] impl Integer for u16.parse(#7) with #13 {
-    Ok{_0: #14 port: u16} if #12 => (#10, Option[u16].Some { _0: #14 })
-    _ => perform Fail[UrlError].raise(UrlError.BadPort { })
+  let mut #16 at: usize = #11
+  loop1 match usize.less(#16, #2) {
+    true => {
+      let #17 code: u32 = unit(#0, #16)
+      match match u32.less(#17, 48u32) {
+        true => true
+        false => u32.greater(#17, 57u32)
+      } {
+        true => perform Fail[UrlError].raise(UrlError.BadPort { })
+        false => ()
+      }
+      #16 = usize.add(#16, 1usize)
+      ()
+    }
+    false => break loop1
+  }
+  match try #18 handler: Fail[NumberError] impl Integer for u16.parse(part(#0, #11, #2)) with #18 {
+    Ok{_0: #19 port: u16} => (#15, Option[u16].Some { _0: #19 })
+    Err{_0: _} => perform Fail[UrlError].raise(UrlError.BadPort { })
   }
 }
 fn signs_of_path() "!#$%&'()*+,-./:;=?@[\\]_|~"
 fn signs_of_query() "!#$%&'()*+,-./:;=?@[\\]^_`{|}~"
 fn signs_of_web_query() "!#$%&()*+,-./:;=?@[\\]^_`{|}~"
 fn signs_of_fragment() "!#$%&'()*+,-./:;=?@[\\]^_{|}~"
-fn made(#0 url: Url) does Fail[UrlError] {
-  let #1 texts: Array[String] = Array[String].of(#0.path, unwrap_or[String](#0.query, ""), unwrap_or[String](#0.fragment, ""))
-  match impl Iter for Array[T].any[String, ()](#1, has_space) {
+fn checked_parts(#0 path: String, #1 query: Option[String], #2 fragment: Option[String]) does Fail[UrlError] {
+  match has_space(#0) {
     true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
     false => ()
   }
-  let #2 of_query: String = match is_web(#0.scheme) {
-    true => signs_of_web_query
-    false => signs_of_query
+  match #1 {
+    Some{_0: #3 text: String} => match has_space(#3) {
+      true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
+      false => ()
+    }
+    _ => ()
   }
-  Url { path: encoded(followed(#0.path), signs_of_path), query: map[String, String, ()](#0.query, fn(#3 text: String) encoded(#3, #2)), fragment: map[String, String, ()](#0.fragment, fn(#4 text: String) encoded(#4, signs_of_fragment)), scheme: #0.scheme, host: #0.host, port: #0.port }
+  match #2 {
+    Some{_0: #4 text: String} => match has_space(#4) {
+      true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
+      false => ()
+    }
+    _ => ()
+  }
 }
 fn followed(#0 path: String) {
-  let #1 steps: Array[String] = split(skip(#0, 1usize), "/")
-  let mut #2 taken: List[String] = List[String].of()
+  let #1 source: Source = new(#0)
+  let #2 count: usize = units(#1)
+  let mut #3 at: usize = 0usize
+  let mut #4 special: Bool = false
+  loop0 match usize.less(#3, #2) {
+    true => {
+      let #5 code: u32 = unit(#1, #3)
+      match match u32.equal(#5, 46u32) {
+        true => true
+        false => u32.equal(#5, 37u32)
+      } {
+        true => {
+          #4 = true
+          break loop0
+        }
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match not(#4) {
+    true => return #0
+    false => ()
+  }
+  let #6 steps: Array[String] = split(skip(#0, 1usize), "/")
+  let mut #7 taken: List[String] = List[String].of()
   {
-    let #3 items: Array[(usize, String)] = enumerate[String](#1)
-    let mut #4 state: usize = impl Iter for Array[T].start[(usize, String)](#3)
-    loop0 match impl Iter for Array[T].next[(usize, String)](#3, #4) {
-      Some{_0: ((#6 at: usize, #7 step: String), #5 next: usize)} => {
-        #4 = #5
+    let #8 items: Array[(usize, String)] = enumerate[String](#6)
+    let mut #9 state: usize = impl Iter for Array[T].start[(usize, String)](#8)
+    loop1 match impl Iter for Array[T].next[(usize, String)](#8, #9) {
+      Some{_0: ((#11 at: usize, #12 step: String), #10 next: usize)} => {
+        #9 = #10
         {
-          let #8 is_last: Bool = usize.equal(usize.add(#6, 1usize), len[String](#1))
-          match replace(to_lower(#7), "%2e", ".") {
+          let #13 is_last: Bool = usize.equal(usize.add(#11, 1usize), len[String](#6))
+          match replace(to_lower(#12), "%2e", ".") {
             ".." => {
-              #2 = match #2 {
-                Link{_0: _, _1: #9 before: List[String]} => #9
+              #7 = match #7 {
+                Link{_0: _, _1: #14 before: List[String]} => #14
                 Empty{} => List[String].of()
               }
-              match #8 {
+              match #13 {
                 true => {
-                  #2 = List[String].of("").before(#2)
+                  #7 = List[String].of("").before(#7)
                   ()
                 }
                 false => ()
               }
             }
-            "." => match #8 {
+            "." => match #13 {
               true => {
-                #2 = List[String].of("").before(#2)
+                #7 = List[String].of("").before(#7)
                 ()
               }
               false => ()
             }
-            _ => #2 = List[String].of(#7).before(#2)
+            _ => #7 = List[String].of(#12).before(#7)
           }
         }
       }
-      _ => break loop0
+      _ => break loop1
     }
   }
-  join("/", join(impl Iter for List[T].to_array[String](reverse[String](#2)), "/"))
+  join("/", join(impl Iter for List[T].to_array[String](reverse[String](#7)), "/"))
 }
 fn folder(#0 path: String) {
   let #1 steps: Array[String] = split(#0, "/")
@@ -49981,31 +50509,35 @@ fn scheme(#0 address: String) match split_once(#0, ":") {
 fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) String.equal(written(#0), written(#1))
 fn impl Debug for Html.debug(#0 self: Html) join("Html { text: ", impl Debug for String.debug(written(#0)), " }")
 fn impl Display for Html.display(#0 self: Html) written(#0)
-fn written(#0 html: Html) match #0.parts {
-  Empty{} => ""
-  Link{_0: #1 text: String, _1: Empty{}} => #1
-  #2 parts: List[String] => join(impl Iter for List[T].to_array[String](reverse[String](#2)), "")
+fn written(#0 html: Html) {
+  let wrapped(#1 parts: List[String]) = #0
+  match #1 {
+    Empty{} => ""
+    Link{_0: #2 text: String, _1: Empty{}} => #2
+    #3 parts: List[String] => join(impl Iter for List[T].to_array[String](reverse[String](#3)), "")
+  }
 }
 fn followed(#0 html: Html, #1 text: String) {
   match is_empty(#1) {
     true => return #0
     false => ()
   }
-  let mut #2 last: String = #1
-  let mut #3 parts: List[String] = #0.parts
-  loop0 match #3 {
-    Link{_0: #4 part: String, _1: #5 others: List[String]} => {
-      match usize.greater(byte_len(#4), byte_len(#2)) {
+  let wrapped(#2 initial: List[String]) = #0
+  let mut #3 last: String = #1
+  let mut #4 parts: List[String] = #2
+  loop0 match #4 {
+    Link{_0: #5 part: String, _1: #6 others: List[String]} => {
+      match usize.greater(byte_len(#5), byte_len(#3)) {
         true => break loop0
         false => ()
       }
-      #2 = join(#4, #2)
-      #3 = #5
+      #3 = join(#5, #3)
+      #4 = #6
       ()
     }
     _ => break loop0
   }
-  Html { parts: List[String].of(#2).before(#3) }
+  Html(List[String].of(#3).before(#4))
 }
 fn impl ToHtml for Html.to_html(#0 self: Html) HtmlPart.Piece { _0: #0 }
 fn impl ToHtml for String.to_html(#0 self: String) HtmlPart.Text { _0: escaped(#0) }
@@ -50039,56 +50571,109 @@ fn text_of(#0 part: HtmlPart) match #0 {
 }
 fn escaped(#0 text: String) text_to_html(#0)
 fn join(#0 pieces: Array[Html]) trusted(join(impl Iter for Array[T].map[Html, String, ()](#0, written), ""))
-fn trusted(#0 text: String) followed(Html { parts: List[String].of() }, #0)
+fn trusted(#0 text: String) match is_empty(#0) {
+  true => Html(List[String].of())
+  false => Html(List[String].of(#0))
+}
 fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
-  let mut #2 before: Html = Html { parts: List[String].of() }
-  let mut #3 texts: Array[String] = Array[String].of()
-  let mut #4 at: At = start()
+  let mut #2 before: List[String] = List[String].of()
+  let mut #3 has_before: Bool = false
+  let mut #4 joined: String = ""
+  let mut #5 has_text: Bool = false
+  let mut #6 at: At = start()
   {
-    let #5 items: Array[(usize, String)] = enumerate[String](#0)
-    let mut #6 state: usize = impl Iter for Array[T].start[(usize, String)](#5)
-    loop0 match impl Iter for Array[T].next[(usize, String)](#5, #6) {
-      Some{_0: ((#8 index: usize, #9 fragment: String), #7 next: usize)} => {
-        #6 = #7
+    let #7 items: Array[(usize, String)] = enumerate[String](#0)
+    let mut #8 state: usize = impl Iter for Array[T].start[(usize, String)](#7)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#7, #8) {
+      Some{_0: ((#10 index: usize, #11 fragment: String), #9 next: usize)} => {
+        #8 = #9
         {
-          #4 = after(#4, #9)
-          let #14 item: String = #9
-          #3 = array_push_owned(#3, #14)
-          match (#8, #9, first[HtmlPart](#1)) {
-            (0usize, "", Some{_0: Piece{_0: #10 page: Html}}) => {
-              #2 = #10
-              continue loop0
+          match not(is_empty(#11)) {
+            true => {
+              #6 = after(#6, #11)
+              ()
             }
-            _ => ()
+            false => ()
           }
-          match get[HtmlPart](#1, #8) {
-            Some{_0: #11 value: HtmlPart} => {
-              let #12 text: String = placed(#4, #11)
-              let #15 item: String = #12
-              #3 = array_push_owned(#3, #15)
-              match not(impl Eq for Place.eq(#4.place, Place.Content { })) {
-                true => {
-                  #4 = {
-                    let #13 record: At = #4
-                    At { so_far: text_append_owned(#4.so_far, #12), place: #13.place, tag: #13.tag, attribute: #13.attribute, own: #13.own }
+          match match match usize.equal(#10, 0usize) {
+            true => is_empty(#11)
+            false => false
+          } {
+            true => not(is_empty[HtmlPart](#1))
+            false => false
+          } {
+            true => match array_element(#1, 0usize) {
+              Piece{_0: #12 page: Html} => {
+                let wrapped(#13 parts: List[String]) = #12
+                #2 = #13
+                #3 = true
+                continue loop0
+              }
+              _ => ()
+            }
+            false => ()
+          }
+          match not(is_empty(#11)) {
+            true => match #5 {
+              true => {
+                #4 = text_append_owned(#4, #11)
+                ()
+              }
+              false => {
+                #4 = #11
+                #5 = true
+                ()
+              }
+            }
+            false => ()
+          }
+          match usize.less(#10, len[HtmlPart](#1)) {
+            true => {
+              let #14 value: HtmlPart = array_element(#1, #10)
+              let #17 text: String = match impl Eq for Place.eq(#6.place, Place.Content { }) {
+                true => text_of(#14)
+                false => {
+                  let #15 text: String = placed(#6, #14)
+                  #6 = {
+                    let #16 record: At = #6
+                    At { so_far: text_append_owned(#6.so_far, #15), place: #16.place, tag: #16.tag, attribute: #16.attribute, own: #16.own }
                   }
-                  ()
+                  #15
+                }
+              }
+              match not(is_empty(#17)) {
+                true => match #5 {
+                  true => {
+                    #4 = text_append_owned(#4, #17)
+                    ()
+                  }
+                  false => {
+                    #4 = #17
+                    #5 = true
+                    ()
+                  }
                 }
                 false => ()
               }
             }
-            _ => ()
+            false => ()
           }
         }
       }
       _ => break loop0
     }
   }
-  match not(impl Eq for Place.eq(#4.place, Place.Content { })) {
-    true => panic(join("the text of `html\"...\"` ends inside ", name_of(#4), ", which has to be closed"))
+  match not(impl Eq for Place.eq(#6.place, Place.Content { })) {
+    true => panic(join("the text of `html\"...\"` ends inside ", name_of(#6), ", which has to be closed"))
     false => ()
   }
-  followed(#2, join(array_share(#3), ""))
+  match #3 {
+    true => followed(Html(#2), #4)
+    false => match #5 {
+      true => Html(List[String].of(#4))
+      false => Html(List[String].of())
+    }
+  }
 }
 fn placed(#0 at: At, #1 value: HtmlPart) match #0.place {
   Quoted{_0: #2 quote: u8} => {
@@ -50183,235 +50768,383 @@ fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
     _ => false
   }
 }
-fn start() At { place: Place.Content { }, tag: "", attribute: "", so_far: "", own: "" }
+fn content_at() At { place: Place.Content { }, tag: "", attribute: "", so_far: "", own: "" }
+fn start() content_at
+fn is_code_tag(#0 tag: String) match u32.equal(unit(new(#0), 0usize), 115u32) {
+  true => match String.equal(#0, "script") {
+    true => true
+    false => String.equal(#0, "style")
+  }
+  false => false
+}
+fn is_code_range(#0 text: Source, #1 from: usize, #2 to: usize) match usize.equal(usize.subtract(#2, #1), 6usize) {
+  true => match match match match match u32.equal(unit(#0, #1), 115u32) {
+    true => u32.equal(unit(#0, usize.add(#1, 1usize)), 99u32)
+    false => false
+  } {
+    true => u32.equal(unit(#0, usize.add(#1, 2usize)), 114u32)
+    false => false
+  } {
+    true => u32.equal(unit(#0, usize.add(#1, 3usize)), 105u32)
+    false => false
+  } {
+    true => u32.equal(unit(#0, usize.add(#1, 4usize)), 112u32)
+    false => false
+  } {
+    true => u32.equal(unit(#0, usize.add(#1, 5usize)), 116u32)
+    false => false
+  }
+  false => match usize.equal(usize.subtract(#2, #1), 5usize) {
+    true => match match match match u32.equal(unit(#0, #1), 115u32) {
+      true => u32.equal(unit(#0, usize.add(#1, 1usize)), 116u32)
+      false => false
+    } {
+      true => u32.equal(unit(#0, usize.add(#1, 2usize)), 121u32)
+      false => false
+    } {
+      true => u32.equal(unit(#0, usize.add(#1, 3usize)), 108u32)
+      false => false
+    } {
+      true => u32.equal(unit(#0, usize.add(#1, 4usize)), 101u32)
+      false => false
+    }
+    false => false
+  }
+}
 fn after(#0 at: At, #1 text: String) {
-  match match impl Eq for Place.eq(#0.place, Place.Content { }) {
+  let #2 raw: Source = new(#1)
+  match match match impl Eq for Place.eq(#0.place, Place.Content { }) {
+    true => u32.not_equal(unit(#2, 0usize), 60u32)
+    false => false
+  } {
     true => not(contains(#1, "<"))
     false => false
   } {
     true => return #0
     false => ()
   }
-  let #2 bytes: Array[u8] = to_bytes(to_lower(#1))
-  let mut #3 at: At = #0
-  let mut #4 index: usize = 0usize
-  loop0 match usize.less(#4, len[u8](#2)) {
+  let #3 count: usize = units(#2)
+  let mut #4 needs_lower: Bool = false
+  let mut #5 checked: usize = 0usize
+  loop0 match usize.less(#5, #3) {
     true => {
-      let #5 from: usize = #4
-      let #6 byte: u8 = array_element(#2, #4)
-      #4 = usize.add(#4, 1usize)
-      match #3.place {
+      let #6 code: u32 = unit(#2, #5)
+      match match u32.greater_or_equal(#6, 128u32) {
+        true => true
+        false => match u32.greater_or_equal(#6, 65u32) {
+          true => u32.less_or_equal(#6, 90u32)
+          false => false
+        }
+      } {
+        true => {
+          #4 = true
+          break loop0
+        }
+        false => ()
+      }
+      #5 = usize.add(#5, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  let #7 source: Source = match #4 {
+    true => new(to_lower(#1))
+    false => #2
+  }
+  let {place: #8 place: Place, tag: #9 tag: String, attribute: #10 attribute: String, so_far: #11 so_far: String, own: #12 own: String} = #0
+  let mut #13 place: Place = #8
+  let mut #14 tag: String = #9
+  let mut #15 tag_from: usize = 0usize
+  let mut #16 tag_to: usize = 0usize
+  let mut #17 tag_pending: Bool = false
+  let mut #18 attribute: String = #10
+  let mut #19 so_far: String = #11
+  let mut #20 own: String = #12
+  let mut #21 index: usize = 0usize
+  let #22 units: usize = units(#7)
+  loop1 match usize.less(#21, #22) {
+    true => {
+      let #23 from: usize = #21
+      let #24 byte: u32 = unit(#7, #21)
+      #21 = usize.add(#21, 1usize)
+      match #13 {
         Content{} => {
-          #4 = usize.add(until(#2, #5, fn(#7 byte: u8) u8.equal(#7, 60u8)), 1usize)
-          match follows(#2, #4, "!--") {
+          #21 = usize.add(until_unit(#7, #23, 60u32), 1usize)
+          match match u32.equal(unit(#7, #21), 33u32) {
+            true => stands_at(#7, #21, "!--")
+            false => false
+          } {
             true => {
-              let #8 is_over: Bool = match follows(#2, #4, "!-->") {
+              let #25 is_over: Bool = match stands_at(#7, #21, "!-->") {
                 true => true
-                false => follows(#2, #4, "!--->")
+                false => stands_at(#7, #21, "!--->")
               }
-              #4 = usize.add(#4, match #8 {
+              #21 = usize.add(#21, match #25 {
                 true => 1usize
                 false => 3usize
               })
-              #3 = {
-                let #9 record: At = #3
-                At { place: Place.Comment { }, tag: #9.tag, attribute: #9.attribute, so_far: #9.so_far, own: #9.own }
-              }
+              #13 = Place.Comment { }
               ()
             }
-            false => match usize.less_or_equal(#4, len[u8](#2)) {
+            false => match usize.less_or_equal(#21, #22) {
               true => {
-                #3 = {
-                  let #10 record: At = #3
-                  At { place: begun(get[u8](#2, #4), get[u8](#2, usize.add(#4, 1usize))), tag: "", attribute: #10.attribute, so_far: #10.so_far, own: #10.own }
-                }
+                #13 = begun(unit(#7, #21), unit(#7, usize.add(#21, 1usize)))
+                #14 = ""
+                #17 = false
                 ()
               }
               false => ()
             }
           }
         }
-        Comment{} if match u8.equal(#6, 45u8) {
-          true => follows(#2, #4, "->")
+        Comment{} if match u32.equal(#24, 45u32) {
+          true => stands_at(#7, #21, "->")
           false => false
         } => {
-          #4 = usize.add(#4, 2usize)
-          #3 = {
-            let #11 record: At = #3
-            At { place: Place.Content { }, tag: #11.tag, attribute: #11.attribute, so_far: #11.so_far, own: #11.own }
-          }
+          #21 = usize.add(#21, 2usize)
+          #13 = Place.Content { }
           ()
         }
-        Comment{} if match u8.equal(#6, 45u8) {
-          true => follows(#2, #4, "-!>")
+        Comment{} if match u32.equal(#24, 45u32) {
+          true => stands_at(#7, #21, "-!>")
           false => false
         } => {
-          #4 = usize.add(#4, 3usize)
-          #3 = {
-            let #12 record: At = #3
-            At { place: Place.Content { }, tag: #12.tag, attribute: #12.attribute, so_far: #12.so_far, own: #12.own }
-          }
+          #21 = usize.add(#21, 3usize)
+          #13 = Place.Content { }
           ()
         }
-        Code{} if match u8.equal(#6, 60u8) {
-          true => ends_element(#2, #4, #3.tag)
+        Code{} if match u32.equal(#24, 60u32) {
+          true => ends_element(#7, #21, #14)
           false => false
         } => {
-          #4 = usize.add(#4, usize.add(byte_len(#3.tag), 1usize))
-          #3 = {
-            let #13 record: At = #3
-            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", so_far: #13.so_far, own: #13.own }
-          }
+          #21 = usize.add(#21, usize.add(length(#14), 1usize))
+          #13 = Place.Tag { }
+          #14 = join("/", #14)
+          #17 = false
+          #18 = ""
           ()
         }
         (Comment{} | Code{}) => ()
-        Quoted{_0: #14 quote: u8} if u8.equal(#6, #14) => #3 = {
-          let #15 record: At = #3
-          At { place: Place.Tag { }, attribute: "", tag: #15.tag, so_far: #15.so_far, own: #15.own }
-        }
-        Quoted{_0: #16 quote: u8} => {
-          #4 = until(#2, #4, fn(#17 byte: u8) u8.equal(#17, #16))
-          let #18 more: String = part(#2, #5, #4)
-          #3 = {
-            let #19 record: At = #3
-            At { so_far: text_append_owned(#3.so_far, #18), own: text_append_owned(#3.own, #18), place: #19.place, tag: #19.tag, attribute: #19.attribute }
-          }
+        Quoted{_0: #26 quote: u8} if u32.equal(#24, convert_u8_to_u32(#26)) => {
+          #13 = Place.Tag { }
+          #18 = ""
           ()
         }
-        _ if u8.equal(#6, 62u8) => #3 = opened(#3)
-        Remark{} => #4 = until(#2, #4, fn(#20 byte: u8) u8.equal(#20, 62u8))
-        Name{} if match is_space(#6) {
+        Quoted{_0: #27 quote: u8} => {
+          #21 = until_unit(#7, #21, convert_u8_to_u32(#27))
+          let #28 more: String = part(#7, #23, #21)
+          #19 = together(#19, #28)
+          #20 = together(#20, #28)
+          ()
+        }
+        _ if u32.equal(#24, 62u32) => {
+          let #29 has_code: Bool = match #17 {
+            true => is_code_range(#7, #15, #16)
+            false => is_code_tag(#14)
+          }
+          match #29 {
+            true => {
+              #14 = match match #17 {
+                true => usize.equal(usize.subtract(#16, #15), 6usize)
+                false => false
+              } {
+                true => "script"
+                false => "style"
+              }
+              #17 = false
+              #13 = Place.Code { }
+              ()
+            }
+            false => {
+              #13 = Place.Content { }
+              ()
+            }
+          }
+        }
+        Remark{} => #21 = until_unit(#7, #21, 62u32)
+        Name{} if match is_space(#24) {
           true => true
-          false => match u8.equal(#6, 47u8) {
-            true => String.not_equal(#3.tag, "")
+          false => match u32.equal(#24, 47u32) {
+            true => match #17 {
+              true => true
+              false => not(is_empty(#14))
+            }
             false => false
           }
         } => {
-          #3 = {
-            let #21 record: At = #3
-            At { place: Place.Tag { }, attribute: "", tag: #21.tag, so_far: #21.so_far, own: #21.own }
-          }
+          #13 = Place.Tag { }
+          #18 = ""
           ()
         }
         Name{} => {
-          #4 = until(#2, #4, ends_name)
-          #3 = {
-            let #22 record: At = #3
-            At { tag: text_append_owned(#3.tag, part(#2, #5, #4)), place: #22.place, attribute: #22.attribute, so_far: #22.so_far, own: #22.own }
-          }
-          ()
-        }
-        Tag{} if match u8.equal(#6, 61u8) {
-          true => String.not_equal(#3.attribute, "")
-          false => false
-        } => #3 = {
-          let #23 record: At = #3
-          At { place: Place.Before { }, tag: #23.tag, attribute: #23.attribute, so_far: #23.so_far, own: #23.own }
-        }
-        Tag{} if u8.equal(#6, 47u8) => #3 = At { attribute: "", place: #3.place, tag: #3.tag, so_far: #3.so_far, own: #3.own }
-        Tag{} if is_space(#6) => ()
-        Tag{} => {
-          #4 = until(#2, #4, ends_name)
-          #3 = {
-            let #24 record: At = #3
-            At { attribute: part(#2, #5, #4), place: #24.place, tag: #24.tag, so_far: #24.so_far, own: #24.own }
-          }
-          ()
-        }
-        Before{} if match u8.equal(#6, 34u8) {
-          true => true
-          false => u8.equal(#6, 39u8)
-        } => {
-          #3 = {
-            let #25 record: At = #3
-            At { place: Place.Quoted { _0: #6 }, so_far: "", own: "", tag: #25.tag, attribute: #25.attribute }
-          }
-          ()
-        }
-        Before{} => match not(is_space(#6)) {
-          true => {
-            #3 = {
-              let #26 record: At = #3
-              At { place: Place.Bare { }, tag: #26.tag, attribute: #26.attribute, so_far: #26.so_far, own: #26.own }
+          #21 = until_ends_name(#7, #21)
+          match not(is_empty(#14)) {
+            true => {
+              #14 = together(#14, part(#7, #23, #21))
+              ()
             }
+            false => match not(#17) {
+              true => {
+                #17 = true
+                #15 = #23
+                #16 = #21
+                ()
+              }
+              false => match usize.equal(#16, #23) {
+                true => {
+                  #16 = #21
+                  ()
+                }
+                false => {
+                  #14 = together(part(#7, #15, #16), part(#7, #23, #21))
+                  #17 = false
+                  ()
+                }
+              }
+            }
+          }
+        }
+        Tag{} if match u32.equal(#24, 61u32) {
+          true => String.not_equal(#18, "")
+          false => false
+        } => #13 = Place.Before { }
+        Tag{} if u32.equal(#24, 47u32) => #18 = ""
+        Tag{} if is_space(#24) => ()
+        Tag{} => {
+          #21 = until_ends_name(#7, #21)
+          #18 = part(#7, #23, #21)
+          ()
+        }
+        Before{} if match u32.equal(#24, 34u32) {
+          true => true
+          false => u32.equal(#24, 39u32)
+        } => {
+          #13 = Place.Quoted { _0: impl Numeric for u32.to_u8(#24) }
+          #19 = ""
+          #20 = ""
+          ()
+        }
+        Before{} => match not(is_space(#24)) {
+          true => {
+            #13 = Place.Bare { }
             ()
           }
           false => ()
         }
-        Bare{} => match is_space(#6) {
+        Bare{} => match is_space(#24) {
           true => {
-            #3 = {
-              let #27 record: At = #3
-              At { place: Place.Tag { }, attribute: "", tag: #27.tag, so_far: #27.so_far, own: #27.own }
-            }
+            #13 = Place.Tag { }
+            #18 = ""
             ()
           }
           false => ()
         }
       }
     }
-    false => break loop0
+    false => break loop1
   }
-  #3
+  match impl Eq for Place.eq(#13, Place.Content { }) {
+    true => content_at
+    false => {
+      match #17 {
+        true => {
+          #14 = part(#7, #15, #16)
+          ()
+        }
+        false => ()
+      }
+      At { place: #13, tag: #14, attribute: #18, so_far: #19, own: #20 }
+    }
+  }
 }
-fn begun(#0 next: Option[u8], #1 after: Option[u8]) match #0 {
-  None{} => Place.Name { }
-  Some{_0: (33u8 | 63u8)} => Place.Remark { }
-  Some{_0: 47u8} => match unwrap_or[Bool](map[u8, Bool, ()](#1, is_letter), true) {
-    true => Place.Name { }
-    false => Place.Remark { }
-  }
-  Some{_0: #2 byte: u8} => match is_letter(#2) {
-    true => Place.Name { }
-    false => Place.Content { }
+fn begun(#0 next: u32, #1 after: u32) match u32.equal(#0, end) {
+  true => Place.Name { }
+  false => match match u32.equal(#0, 33u32) {
+    true => true
+    false => u32.equal(#0, 63u32)
+  } {
+    true => Place.Remark { }
+    false => match u32.equal(#0, 47u32) {
+      true => match match u32.equal(#1, end) {
+        true => true
+        false => is_letter_code(#1)
+      } {
+        true => Place.Name { }
+        false => Place.Remark { }
+      }
+      false => match is_letter_code(#0) {
+        true => Place.Name { }
+        false => Place.Content { }
+      }
+    }
   }
 }
-fn until(#0 bytes: Array[u8], #1 from: usize, #2 ends: fn(u8) -> Bool) {
+fn until_unit(#0 text: Source, #1 from: usize, #2 wanted: u32) {
   let mut #3 index: usize = #1
-  loop0 match match usize.less(#3, len[u8](#0)) {
-    true => not(#2(array_element(#0, #3)))
+  let mut #4 code: u32 = unit(#0, #3)
+  loop0 match match u32.not_equal(#4, #2) {
+    true => u32.not_equal(#4, end)
     false => false
   } {
     true => {
       #3 = usize.add(#3, 1usize)
+      #4 = unit(#0, #3)
       ()
     }
     false => break loop0
   }
   #3
 }
-fn ends_name(#0 byte: u8) match match match is_space(#0) {
-  true => true
-  false => u8.equal(#0, 47u8)
-} {
-  true => true
-  false => u8.equal(#0, 61u8)
-} {
-  true => true
-  false => u8.equal(#0, 62u8)
-}
-fn part(#0 bytes: Array[u8], #1 from: usize, #2 to: usize) unwrap_or[String](from_bytes(slice[u8](#0, #1, #2)), "")
-fn opened(#0 at: At) {
-  let #1 has_code: Bool = match String.equal(#0.tag, "script") {
-    true => true
-    false => String.equal(#0.tag, "style")
-  }
-  At { place: match #1 {
-    true => Place.Code { }
-    false => Place.Content { }
-  }, tag: #0.tag, attribute: #0.attribute, so_far: #0.so_far, own: #0.own }
-}
-fn ends_element(#0 bytes: Array[u8], #1 index: usize, #2 tag: String) {
-  let #3 after: usize = usize.add(usize.add(#1, byte_len(#2)), 1usize)
-  match follows(#0, #1, join("/", #2)) {
-    true => unwrap_or[Bool](map[u8, Bool, ()](get[u8](#0, #3), ends_name), false)
+fn until_ends_name(#0 text: Source, #1 from: usize) {
+  let mut #2 index: usize = #1
+  let mut #3 code: u32 = unit(#0, #2)
+  loop0 match match u32.not_equal(#3, end) {
+    true => not(ends_name(#3))
     false => false
+  } {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      #3 = unit(#0, #2)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn ends_name(#0 code: u32) match match match is_space(#0) {
+  true => true
+  false => u32.equal(#0, 47u32)
+} {
+  true => true
+  false => u32.equal(#0, 61u32)
+} {
+  true => true
+  false => u32.equal(#0, 62u32)
+}
+fn together(#0 first: String, #1 more: String) match is_empty(#0) {
+  true => #1
+  false => match is_empty(#1) {
+    true => #0
+    false => join(#0, #1)
   }
 }
-fn follows(#0 bytes: Array[u8], #1 index: usize, #2 text: String) {
-  let #3 wanted: Array[u8] = to_bytes(#2)
-  match usize.less_or_equal(usize.add(#1, len[u8](#3)), len[u8](#0)) {
-    true => impl Iter for Range[usize].all[()](range[usize] by {impl Step for usize}(0usize, len[u8](#3)), fn(#4 at: usize) u8.equal(array_element(#0, usize.add(#1, #4)), array_element(#3, #4)))
+fn ends_element(#0 text: Source, #1 index: usize, #2 tag: String) {
+  match match u32.not_equal(unit(#0, #1), 47u32) {
+    true => true
+    false => not(stands_at(#0, usize.add(#1, 1usize), #2))
+  } {
+    true => return false
+    false => ()
+  }
+  ends_name(unit(#0, usize.add(usize.add(#1, 1usize), length(#2))))
+}
+fn is_letter_code(#0 code: u32) match match u32.greater_or_equal(#0, 65u32) {
+  true => u32.less_or_equal(#0, 90u32)
+  false => false
+} {
+  true => true
+  false => match u32.greater_or_equal(#0, 97u32) {
+    true => u32.less_or_equal(#0, 122u32)
     false => false
   }
 }
@@ -50425,18 +51158,18 @@ fn is_letter(#0 byte: u8) match match u8.greater_or_equal(#0, 65u8) {
     false => false
   }
 }
-fn is_space(#0 byte: u8) match match match match u8.equal(#0, 32u8) {
+fn is_space(#0 code: u32) match match match match u32.equal(#0, 32u32) {
   true => true
-  false => u8.equal(#0, 9u8)
+  false => u32.equal(#0, 9u32)
 } {
   true => true
-  false => u8.equal(#0, 10u8)
+  false => u32.equal(#0, 10u32)
 } {
   true => true
-  false => u8.equal(#0, 12u8)
+  false => u32.equal(#0, 12u32)
 } {
   true => true
-  false => u8.equal(#0, 13u8)
+  false => u32.equal(#0, 13u32)
 }
 fn name_of(#0 at: At) match #0.place {
   Content{} => "the text of an element"
@@ -54526,6 +55259,15 @@ fn copy(#0 content: String) does (Acting, Reading, Http, Async, Clock, Random) p
 fn download(#0 name: String, #1 bytes: Array[u8]) does (Acting, Reading, Http, Async, Clock, Random) perform Acting.hand_over(#0, #1)
 fn start(#0 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)) does (Acting, Reading, Http, Async, Clock, Random) perform Acting.begin(#0)
 fn on_appear(#0 at: String, #1 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)) does (Drawing, Reading) perform Drawing.tell(wish(Wanted.Appear { place: perform Drawing.place(#0), run: #1 }))
+fn on_change[T: Encode](#0 value: T, #1 at: String, #2 run: fn(T) -> Unit does (Acting, Reading, Http, Async, Clock, Random)) does (Drawing, Reading) {
+  let #3 key: String = join(perform Drawing.place(#1), ":", encode[T] by {#0}(#0, 0usize))
+  perform Drawing.tell(wish(Wanted.Appear { place: #3, run: fn() does (Acting, Reading, Http, Async, Clock, Random) #2(#0) }))
+}
+fn on_disappear(#0 at: String, #1 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)) does (Drawing, Reading) perform Drawing.tell(wish(Wanted.Disappear { place: perform Drawing.place(#0), run: #1 }))
+fn warn_before_leave(#0 when: Bool) does (Drawing, Reading) match #0 {
+  true => perform Drawing.tell(wish(Wanted.WarnLeave { }))
+  false => ()
+}
 fn page_file(#0 file: ChosenFile) PageFile(#0)
 fn name(#0 file: PageFile) {
   let wrapped(#1 file: ChosenFile) = #0
@@ -54548,7 +55290,7 @@ fn run(#0 app: Array[PageRoute]) does (Browser, Http, Clock, Random, Async) {
   let #3 start: Session = start(#0, #1, #2)
   let #5 now: Session = settled[Browser](#3, fn(#4 request: Request) does Browser perform Browser.answer(#4))
   perform Browser.show(screen(#5))
-  let #6 now: Session = drawn(Session { stored: from_array[String, String] by {impl Ord for String}(perform Browser.stored()), app: #5.app, address: #5.address, cells: #5.cells, stamps: #5.stamps, loads: #5.loads, streams: #5.streams, running: #5.running, failures: #5.failures, drawn: #5.drawn, left: #5.left, entry: #5.entry, orders: #5.orders, is_changed: #5.is_changed, is_draw_due: #5.is_draw_due })
+  let #6 now: Session = drawn(Session { stored: from_array[String, String] by {impl Ord for String}(perform Browser.stored()), is_online: perform Browser.is_online(), is_visible: perform Browser.is_visible(), app: #5.app, address: #5.address, cells: #5.cells, stamps: #5.stamps, loads: #5.loads, streams: #5.streams, running: #5.running, failures: #5.failures, drawn: #5.drawn, left: #5.left, entry: #5.entry, orders: #5.orders, is_changed: #5.is_changed, is_draw_due: #5.is_draw_due })
   perform Browser.show(screen(#6))
   run(without_orders(#6))
 }
@@ -54910,7 +55652,7 @@ fn notice(#0 message: String) does (Drawing, Reading) p[()]("notice", "", fn() d
   attribute("role", "status")
   text(#0)
 })
-fn impl Eq for Load[T].eq[T: Eq](#0 self: Load[T], #1 other: Load[T]) match #0 {
+fn impl Eq for Load[T,X].eq[T: Eq, X: Eq](#0 self: Load[T, X], #1 other: Load[T, X]) match #0 {
   Loading{before: #2 left_before: Option[T]} => match #1 {
     Loading{before: #3 right_before: Option[T]} => impl Eq for Option[T].eq[T] by {#0}(#2, #3)
     _ => false
@@ -54919,90 +55661,100 @@ fn impl Eq for Load[T].eq[T: Eq](#0 self: Load[T], #1 other: Load[T]) match #0 {
     Loaded{_0: #5 right_0: T} => eq[T] by {#0}(#4, #5)
     _ => false
   }
-  Failed{problem: #6 left_problem: CallProblem, before: #7 left_before: Option[T]} => match #1 {
-    Failed{problem: #8 right_problem: CallProblem, before: #9 right_before: Option[T]} => match impl Eq for CallProblem.eq(#6, #8) {
+  Failed{problem: #6 left_problem: Problem[X], before: #7 left_before: Option[T]} => match #1 {
+    Failed{problem: #8 right_problem: Problem[X], before: #9 right_before: Option[T]} => match impl Eq for Problem[X].eq[X] by {#1}(#6, #8) {
       true => impl Eq for Option[T].eq[T] by {#0}(#7, #9)
       false => false
     }
     _ => false
   }
 }
-fn impl Debug for Load[T].debug[T: Debug](#0 self: Load[T]) match #0 {
+fn impl Debug for Load[T,X].debug[T: Debug, X: Debug](#0 self: Load[T, X]) match #0 {
   Loading{before: #1 part_before: Option[T]} => join("Loading { before: ", impl Debug for Option[T].debug[T] by {#0}(#1), " }")
   Loaded{_0: #2 part_0: T} => join("Loaded(", debug[T] by {#0}(#2), ")")
-  Failed{problem: #3 part_problem: CallProblem, before: #4 part_before: Option[T]} => join("Failed { problem: ", impl Debug for CallProblem.debug(#3), ", before: ", impl Debug for Option[T].debug[T] by {#0}(#4), " }")
+  Failed{problem: #3 part_problem: Problem[X], before: #4 part_before: Option[T]} => join("Failed { problem: ", impl Debug for Problem[X].debug[X] by {#1}(#3), ", before: ", impl Debug for Option[T].debug[T] by {#0}(#4), " }")
 }
-fn impl Debug for Load[T].debug_parts[T: Debug](#0 self: Load[T]) match #0 {
+fn impl Debug for Load[T,X].debug_parts[T: Debug, X: Debug](#0 self: Load[T, X]) match #0 {
   Loading{before: #1 part_before: Option[T]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("Loading", DebugParts.Object { _0: Array[(String, DebugParts)].of(("before", impl Debug for Option[T].debug_parts[T] by {#0}(#1))) })) }
   Loaded{_0: #2 part_0: T} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("Loaded", debug_parts[T] by {#0}(#2))) }
-  Failed{problem: #3 part_problem: CallProblem, before: #4 part_before: Option[T]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("Failed", DebugParts.Object { _0: Array[(String, DebugParts)].of(("problem", impl Debug for CallProblem.debug_parts(#3)), ("before", impl Debug for Option[T].debug_parts[T] by {#0}(#4))) })) }
+  Failed{problem: #3 part_problem: Problem[X], before: #4 part_before: Option[T]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("Failed", DebugParts.Object { _0: Array[(String, DebugParts)].of(("problem", impl Debug for Problem[X].debug_parts[X] by {#1}(#3)), ("before", impl Debug for Option[T].debug_parts[T] by {#0}(#4))) })) }
 }
-fn changes[C](#0 call: fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem])) Changes[C] { request: request_of[Feed[Versioned[C]]](#0), call: #0 }
-fn load[T: Encode + Decode](#0 at: String, #1 call: fn() -> T does (Http, Fail[CallProblem])) does (Drawing, Reading) wanted[T](#0, request_of[T](#1), fn(#2 answer: Result[Response, HttpError]) map[T, Got, CallProblem, ()](result_of[T](#1, #2), fn(#3 value: T) Got { value: encode[T] by {#0}(#3), version: Option[u64].None { } }))
-fn load_from[T: Encode + Decode](#0 request: Request, #1 at: String) does (Drawing, Reading) wanted[T](#1, #0, fn(#2 result: Result[Response, HttpError]) match #2 {
-  Err{_0: #3 error: HttpError} => Result[Got, CallProblem].Err { _0: CallProblem.Unreachable { address: #3.url, reason: reason(#3), repeatable: impl CanRetry for HttpError.can_retry(#3) } }
-  Ok{_0: #4 response: Response} if u16.greater_or_equal(#4.status, 400u16) => Result[Got, CallProblem].Err { _0: CallProblem.Refused { status: #4.status, message: unwrap_or[String, HttpError](try #5 handler: Fail[HttpError] read_text(#4) with #5, "") } }
+fn load[T: Encode + Decode, X: Encode + Decode + Display](#0 at: String, #1 call: fn() -> T does (Http, Fail[CallProblem], Fail[X])) does (Drawing, Reading) wanted[T, X](#0, request_of[T, X] by {#4}(#1), fn(#2 answer: Result[Response, HttpError]) match result_of[T, X](#1, #2) {
+  Ok{_0: #3 value: T} => Result[Got, StoredProblem].Ok { _0: Got { value: encode[T] by {#0}(#3), version: Option[u64].None { } } }
+  Err{_0: #4 problem: Problem[X]} => Result[Got, StoredProblem].Err { _0: stored[X] by {#2}(#4) }
+})
+fn load_from[T: Encode + Decode](#0 request: Request, #1 at: String) does (Drawing, Reading) wanted[T, Never](#1, #0, fn(#2 result: Result[Response, HttpError]) match #2 {
+  Err{_0: #3 error: HttpError} => Result[Got, StoredProblem].Err { _0: StoredProblem.OnTheWay { _0: CallProblem.Unreachable { address: #3.url, reason: reason(#3), repeatable: impl CanRetry for HttpError.can_retry(#3) } } }
+  Ok{_0: #4 response: Response} if u16.greater_or_equal(#4.status, 400u16) => Result[Got, StoredProblem].Err { _0: StoredProblem.OnTheWay { _0: CallProblem.Refused { status: #4.status, message: unwrap_or[String, HttpError](try #5 handler: Fail[HttpError] read_text(#4) with #5, "") } } }
   Ok{_0: #6 response: Response} => {
     let #8 value: Result[T, DecodeError] = try #7 handler: Fail[DecodeError] decode_bytes[T] by {#1}(#6.body) with #7
     match #8 {
-      Ok{_0: #9 value: T} => Result[Got, CallProblem].Ok { _0: Got { value: encode[T] by {#0}(#9), version: Option[u64].None { } } }
-      Err{_0: #10 error: DecodeError} => Result[Got, CallProblem].Err { _0: CallProblem.Unreadable { _0: join(impl Display for DecodeError.display(#10)) } }
+      Ok{_0: #9 value: T} => Result[Got, StoredProblem].Ok { _0: Got { value: encode[T] by {#0}(#9), version: Option[u64].None { } } }
+      Err{_0: #10 error: DecodeError} => Result[Got, StoredProblem].Err { _0: StoredProblem.OnTheWay { _0: CallProblem.Unreadable { _0: join(impl Display for DecodeError.display(#10)) } } }
     }
   }
 })
-fn wanted[T](#0 at: String, #1 request: Request, #2 read: fn(Result[Response, HttpError]) -> Result[Got, CallProblem]) does (Drawing, Reading) {
+fn wanted[T, X](#0 at: String, #1 request: Request, #2 read: fn(Result[Response, HttpError]) -> Result[Got, StoredProblem]) does (Drawing, Reading) {
   let #3 place: String = perform Drawing.place(#0)
   perform Drawing.tell(wish(Wanted.Asks { _0: Question { place: #3, request: #1, read: #2, follows: Option[Follow].None { } } }))
-  Data[T] { place: #3, request: key_of(#1), stream: Option[String].None { } }
+  Data[T, X] { place: #3, request: key_of(#1), stream: Option[String].None { } }
 }
-fn live[T: Encode + Decode, C: Encode + Decode](#0 changes: Changes[C], #1 apply: fn(T, C) -> Option[T], #2 at: String, #3 call: fn() -> Versioned[T] does (Http, Fail[CallProblem])) does (Drawing, Reading) {
-  let #4 request: Request = request_of[Versioned[T]](#3)
+fn live[T: Encode + Decode, C: Encode + Decode, X: Encode + Decode + Display](#0 changes: Changes[C], #1 apply: fn(T, C) -> Option[T], #2 at: String, #3 call: fn() -> Versioned[T] does (Http, Fail[CallProblem], Fail[X])) does (Drawing, Reading) {
+  let #4 request: Request = request_of[Versioned[T], X] by {#6}(#3)
   let #5 place: String = perform Drawing.place(#2)
   let #11 applied: fn(Value, Value) -> Option[Value] = fn(#6 value: Value, #7 change: Value) {
     let #8 current: T = decoded[T] by {#1}(#6, #5)
     let #9 change: C = decoded[C] by {#3}(#7, #5)
     map[T, Value, ()](#1(#8, #9), fn(#10 next: T) encode[T] by {#0}(#10))
   }
-  let #14 read: fn(Result[Response, HttpError]) -> Result[Got, CallProblem] = fn(#12 answer: Result[Response, HttpError]) map[Versioned[T], Got, CallProblem, ()](result_of[Versioned[T]](#3, #12), fn(#13 loaded: Versioned[T]) Got { value: encode[T] by {#0}(#13.value), version: Option[u64].Some { _0: #13.version } })
-  let #15 follows: Option[Follow] = Option[Follow].Some { _0: Follow { stream: listened[C] by {#2}(#0), apply: #11 } }
-  perform Drawing.tell(wish(Wanted.Asks { _0: Question { place: #5, request: #4, read: #14, follows: #15 } }))
-  let #16 stream: Option[String] = Option[String].Some { _0: key_of(#0.request) }
-  Data[T] { place: #5, request: key_of(#4), stream: #16 }
+  let #15 read: fn(Result[Response, HttpError]) -> Result[Got, StoredProblem] = fn(#12 answer: Result[Response, HttpError]) match result_of[Versioned[T], X](#3, #12) {
+    Ok{_0: #13 loaded: Versioned[T]} => Result[Got, StoredProblem].Ok { _0: Got { value: encode[T] by {#0}(#13.value), version: Option[u64].Some { _0: #13.version } } }
+    Err{_0: #14 problem: Problem[X]} => Result[Got, StoredProblem].Err { _0: stored[X] by {#4}(#14) }
+  }
+  let #16 follows: Option[Follow] = Option[Follow].Some { _0: Follow { stream: listened[C] by {#2}(#0), apply: #11 } }
+  perform Drawing.tell(wish(Wanted.Asks { _0: Question { place: #5, request: #4, read: #15, follows: #16 } }))
+  let #17 stream: Option[String] = Option[String].Some { _0: key_of(#0.request) }
+  Data[T, X] { place: #5, request: key_of(#4), stream: #17 }
 }
 fn listened[C: Encode](#0 changes: Changes[C]) {
-  let {request: #1 request: Request, call: #2 call: fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem])} = #0
+  let {request: #1 request: Request, call: #2 call: fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem], Fail[Never])} = #0
   let #4 open: fn() -> Stream[Versioned[Value], (Http, Fail[CallProblem], Async)] does (Http, Fail[CallProblem]) = fn() does (Http, Fail[CallProblem]) map[Versioned[C], Versioned[Value], (Http, Fail[CallProblem], Async)](values[Versioned[C], ()](#2()), fn(#3 change: Versioned[C]) does (Http, Fail[CallProblem], Async) Versioned[Value] { version: #3.version, value: encode[C] by {#0}(#3.value) })
   Listened { request: #1, open: #4 }
 }
-fn get[T: Decode](#0 data: Data[T]) does Reading match perform Reading.slot(#0.place) {
+fn get[T: Decode, X: Decode](#0 data: Data[T, X]) does Reading match perform Reading.slot(#0.place) {
   Some{_0: #1 slot: Slot} => {
     let #2 slot: LoadState = load_of(#1)
     let #4 before: Option[T] = map[Value, T, ()](#2.value, fn(#3 json: Value) decoded[T] by {#0}(#3, #0.place))
-    let #5 is_failed: Bool = match is_some[CallProblem](#2.problem) {
+    let #7 problem: Option[Problem[X]] = match #2.problem {
+      Some{_0: OnTheWay{_0: #5 problem: CallProblem}} => Option[Problem[X]].Some { _0: Problem[X].OnTheWay { _0: #5 } }
+      Some{_0: Failed{_0: #6 error: Value}} => Option[Problem[X]].Some { _0: Problem[X].Failed { _0: decoded[X] by {#1}(#6, #0.place) } }
+      None{} => Option[Problem[X]].None { }
+    }
+    let #8 is_failed: Bool = match is_some[Problem[X]](#7) {
       true => is_of(#2.asked, #0.request)
       false => false
     }
-    match (#2.problem, #4) {
-      (Some{_0: #6 problem: CallProblem}, #7 before: Option[T]) if #5 => Load[T].Failed { problem: #6, before: #7 }
-      (_, Some{_0: #8 value: T}) if String.equal(#2.value_of, #0.request) => Load[T].Loaded { _0: #8 }
-      (_, #9 before: Option[T]) => Load[T].Loading { before: #9 }
+    match (#7, #4) {
+      (Some{_0: #9 problem: Problem[X]}, #10 before: Option[T]) if #8 => Load[T, X].Failed { problem: #9, before: #10 }
+      (_, Some{_0: #11 value: T}) if String.equal(#2.value_of, #0.request) => Load[T, X].Loaded { _0: #11 }
+      (_, #12 before: Option[T]) => Load[T, X].Loading { before: #12 }
     }
   }
-  _ => return Load[T].Loading { before: Option[T].None { } }
+  _ => return Load[T, X].Loading { before: Option[T].None { } }
 }
 fn is_of(#0 asked: String, #1 request: String) starts_with(#0, join(#1, " #"))
-fn reload[T](#0 data: Data[T]) does Acting perform Acting.load_again(#0.place)
-fn updates[T](#0 data: Data[T]) does Reading match #0.stream {
+fn reload[T, X](#0 data: Data[T, X]) does Acting perform Acting.load_again(#0.place)
+fn updates[T, X](#0 data: Data[T, X]) does Reading match #0.stream {
   Some{_0: #1 stream: String} => perform Reading.hears(#1)
   None{} => Updates.Listening { }
 }
-fn show[T: Decode](#0 data: Data[T], #1 keeps: Bool, #2 at: String, #3 body: fn(T) -> Unit does (Reading, Drawing)) does (Reading, Drawing) {
-  match updates[T](#0) {
+fn show[T: Decode, X: Decode + Display](#0 data: Data[T, X], #1 keeps: Bool, #2 at: String, #3 body: fn(T) -> Unit does (Reading, Drawing)) does (Reading, Drawing) {
+  match updates[T, X](#0) {
     Listening{} => ()
     Paused{_0: _} => notice("Live updates start again in a moment.")
     Stopped{_0: #4 problem: CallProblem} => problem(join(impl Display for CallProblem.display(#4)))
   }
-  let #12 shown: Option[T] = match get[T] by {#0}(#0) {
+  let #12 shown: Option[T] = match get[T, X] by {#0, #1}(#0) {
     Loaded{_0: #5 value: T} => Option[T].Some { _0: #5 }
     Loading{before: #6 before: Option[T]} => {
       let #8 shown: Option[T] = filter[T, ()](#6, fn(#7 value: T) #1)
@@ -55015,12 +55767,12 @@ fn show[T: Decode](#0 data: Data[T], #1 keeps: Bool, #2 at: String, #3 body: fn(
       }
       #8
     }
-    Failed{problem: #9 problem: CallProblem, before: #10 before: Option[T]} => {
-      problem(join(impl Display for CallProblem.display(#9)))
-      button[Never, Never] by {impl Display for Never, impl Display for Never}("Try again", ButtonKind.Plain { }, false, #2, fn() does (Reading, Acting, Http, Async, Clock, Random, Fail[Never]) reload[T](#0))
+    Failed{problem: #9 problem: Problem[X], before: #10 before: Option[T]} => {
+      problem(join(impl Display for Problem[X].display[X] by {#2}(#9)))
+      button[Never, Never] by {impl Display for Never, impl Display for Never}("Try again", ButtonKind.Plain { }, false, #2, fn() does (Reading, Acting, Http, Async, Clock, Random, Fail[Never]) reload[T, X](#0))
       filter[T, Reading](#10, fn(#11 value: T) does Reading match #1 {
         true => true
-        false => is_answer[T](#0)
+        false => is_answer[T, X](#0)
       })
     }
   }
@@ -55029,9 +55781,13 @@ fn show[T: Decode](#0 data: Data[T], #1 keeps: Bool, #2 at: String, #3 body: fn(
     _ => ()
   }
 }
-fn is_answer[T](#0 data: Data[T]) does Reading match perform Reading.slot(#0.place) {
+fn is_answer[T, X](#0 data: Data[T, X]) does Reading match perform Reading.slot(#0.place) {
   Some{_0: #1 slot: Slot} => String.equal(load_of(#1).value_of, #0.request)
   None{} => false
+}
+fn stored[X: Encode](#0 problem: Problem[X]) match #0 {
+  Failed{_0: #1 error: X} => StoredProblem.Failed { _0: encode[X] by {#0}(#1) }
+  OnTheWay{_0: #2 problem: CallProblem} => StoredProblem.OnTheWay { _0: #2 }
 }
 fn impl Encode for Entered.encode(#0 self: Entered) Value.Object { _0: Array[(String, Value)].of(("texts", impl Encode for Array[T].encode[(String, String)] by {impl Encode for (A,B)[String, String] by {impl Encode for String, impl Encode for String}}(#0.texts)), ("values", impl Encode for Array[T].encode[(String, Value)] by {impl Encode for (A,B)[String, Value] by {impl Encode for String, impl Encode for Value}}(#0.values)), ("reasons", impl Encode for Array[T].encode[(String, String)] by {impl Encode for (A,B)[String, String] by {impl Encode for String, impl Encode for String}}(#0.reasons)), ("other", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.other))) }
 fn impl Shaped for Entered.shape() Shape.Fields { fields: fn() Array[(String, Shape)].of(("texts", shape_of[Array[(String, String)]] by {impl Shaped for Array[T][(String, String)] by {impl Shaped for (A,B)[String, String] by {impl Shaped for String, impl Shaped for String}}}(fn(#0 value: Array[(String, String)]) ())), ("values", shape_of[Array[(String, Value)]] by {impl Shaped for Array[T][(String, Value)] by {impl Shaped for (A,B)[String, Value] by {impl Shaped for String, impl Shaped for Value}}}(fn(#1 value: Array[(String, Value)]) ())), ("reasons", shape_of[Array[(String, String)]] by {impl Shaped for Array[T][(String, String)] by {impl Shaped for (A,B)[String, String] by {impl Shaped for String, impl Shaped for String}}}(fn(#2 value: Array[(String, String)]) ())), ("other", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#3 value: Option[String]) ()))), in_code: fn() Array[String].of("texts", "values", "reasons", "other"), ignores_unknown: false }
@@ -55291,6 +56047,10 @@ fn problem[T](#0 draft: Draft[T]) does (Drawing, Reading) {
   }
 }
 fn element[E](#0 name: String, #1 class: String, #2 id: String, #3 body: fn() -> Unit does (Drawing, Reading, E)) does (Drawing, Reading, E) drawn[E](element_name(#0), #1, #2, #3)
+fn foreign_element[E](#0 name: String, #1 class: String, #2 id: String, #3 body: fn() -> Unit does (Drawing, Reading, E)) does (Drawing, Reading, E) drawn[E](element_name(#0), #1, #2, fn() does (Drawing, Reading, E) {
+  add(Attribute.KeepInside { })
+  #3()
+})
 fn drawn[E](#0 name: String, #1 class: String, #2 id: String, #3 body: fn() -> Unit does (Drawing, E, Reading)) does (Drawing, E, Reading) {
   perform Drawing.open(#0, #1, #2)
   #3()
@@ -55359,6 +56119,13 @@ fn on_key(#0 key: String, #1 at: String, #2 run: fn() -> Unit does (Reading, Act
   add(Attribute.OnKey { key: #0, event: Event.Act { key: perform Drawing.code(#1).0, overlap: Overlap.Once { }, run: #2 } })
 }
 fn on_leave(#0 at: String, #1 run: fn() -> Unit does (Reading, Acting, Http, Async, Clock, Random)) does (Reading, Drawing) add(Attribute.OnLeave { _0: Event.Act { key: #0, overlap: Overlap.Beside { }, run: #1 } })
+fn on_event(#0 name: String, #1 at: String, #2 run: fn(String) -> Unit does (Reading, Acting, Http, Async, Clock, Random)) does (Reading, Drawing) {
+  match is_empty(#0) {
+    true => panic("an event needs a name")
+    false => ()
+  }
+  add(Attribute.OnEvent { name: #0, run: heard[String](#1, #2) })
+}
 fn impl Eq for AnswerHeader.eq(#0 self: AnswerHeader, #1 other: AnswerHeader) match String.equal(#0.name, #1.name) {
   true => String.equal(#0.value, #1.value)
   false => false
@@ -55472,27 +56239,42 @@ fn read(#0 text: String) {
 }
 fn get(#0 url: String) with_header(new(Method.Get { }, #0), "api-version", "2")
 fn ok(#0 text: String) text(#0, 200u16)
-fn request_of[T](#0 call: fn() -> T does (Fail[CallProblem], Http)) handle try #5 handler: Fail[CallProblem] answered[T, Never, (Fail[CallProblem], Stopped)](fn(#6 request: Request) does (Fail[HttpError], Fail[Never], HttpStream, Fail[CallProblem], Stopped) perform Stopped.at(#6), #0) with #5, #2 {
+fn request_of[T, X: Display](#0 call: fn() -> T does (Fail[CallProblem], Fail[X], Http)) handle {
+  let #10 outcome: Result[Result[T, X], CallProblem] = try #6 handler: Fail[CallProblem] {
+    let #9 inner: Result[T, X] = try #7 handler: Fail[X] answered[T, Never, (Fail[CallProblem], Stopped, Fail[X])](fn(#8 request: Request) does (Fail[CallProblem], Stopped, Fail[HttpError], Fail[Never], HttpStream, Fail[X]) perform Stopped.at(#8), #0) with #6, #2, #7
+    #9
+  }
+  #10
+} {
   #2 handler: Stopped
     at(#1 request: Request) => #1
-  return #3 ended: Result[T, CallProblem] => match #3 {
-    Ok{_0: _} => panic("the block of this `load` or `changes` sends no request: call the service in it")
-    Err{_0: #4 problem: CallProblem} => panic(join("this request cannot be sent: ", cause(#4)))
+  return #3 ended: Result[Result[T, X], CallProblem] => match #3 {
+    Ok{_0: Ok{_0: _}} => panic("the block of this `load` or `changes` sends no request: call the service in it")
+    Ok{_0: Err{_0: #4 problem: X}} => panic(join("this request cannot be sent: ", display[X] by {#0}(#4)))
+    Err{_0: #5 problem: CallProblem} => panic(join("this request cannot be sent: ", cause(#5)))
   }
 }
-fn result_of[T](#0 call: fn() -> T does (Fail[CallProblem], Http), #1 answer: Result[Response, HttpError]) {
+fn result_of[T, X](#0 call: fn() -> T does (Fail[CallProblem], Fail[X], Http), #1 answer: Result[Response, HttpError]) {
   let mut #2 count: i32 = 0i32
-  try #3 handler: Fail[CallProblem] answered[T, Never, Fail[CallProblem]](fn(#4 value: Request) does (Fail[HttpError], Fail[Never], HttpStream, Fail[CallProblem]) {
-    #2 = i32.add(#2, 1i32)
-    match i32.greater(#2, 1i32) {
-      true => panic("the block of this `load` sends two requests: write a second `load` for the second one")
-      false => ()
-    }
-    match #1 {
-      Ok{_0: #5 value: Response} => #5
-      Err{_0: #6 error: HttpError} => perform Fail[HttpError].raise(#6)
-    }
-  }, #0) with #3
+  let #9 outcome: Result[Result[T, X], CallProblem] = try #3 handler: Fail[CallProblem] {
+    let #8 inner: Result[T, X] = try #4 handler: Fail[X] answered[T, Never, (Fail[CallProblem], Fail[X])](fn(#5 value: Request) does (Fail[CallProblem], Fail[HttpError], Fail[Never], HttpStream, Fail[X]) {
+      #2 = i32.add(#2, 1i32)
+      match i32.greater(#2, 1i32) {
+        true => panic("the block of this `load` sends two requests: write a second `load` for the second one")
+        false => ()
+      }
+      match #1 {
+        Ok{_0: #6 value: Response} => #6
+        Err{_0: #7 error: HttpError} => perform Fail[HttpError].raise(#7)
+      }
+    }, #0) with #3, #4
+    #8
+  }
+  match #9 {
+    Ok{_0: Ok{_0: #10 value: T}} => Result[T, Problem[X]].Ok { _0: #10 }
+    Ok{_0: Err{_0: #11 error: X}} => Result[T, Problem[X]].Err { _0: Problem[X].Failed { _0: #11 } }
+    Err{_0: #12 problem: CallProblem} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: #12 } }
+  }
 }
 fn nowhere() Attention { now: Option[Focused].None { }, behind: Array[Option[Focused]].of(), wanted: Option[String].None { } }
 fn on(#0 attention: Attention, #1 all: Array[Spot], #2 to: Option[Spot]) Attention { now: map[Spot, Focused, ()](#2, fn(#3 spot: Spot) focused(#1, #3)), behind: #0.behind, wanted: #0.wanted }
@@ -55586,12 +56368,15 @@ fn closed(#0 open: Open) {
 fn is_same(#0 one: Attribute, #1 other: Attribute) match (#0, #1) {
   (Property{name: #2 name: String}, Property{name: #3 second: String}) => String.equal(#2, #3)
   (OnKey{key: #4 key: String}, OnKey{key: #5 second: String}) => String.equal(#4, #5)
+  (OnEvent{name: #6 name: String}, OnEvent{name: #7 second: String}) => String.equal(#6, #7)
+  (KeepInside{}, KeepInside{}) => true
   ((OnClick{_0: _}, OnClick{_0: _}) | (OnInput{_0: _}, OnInput{_0: _}) | (OnCheck{_0: _}, OnCheck{_0: _}) | (OnFiles{_0: _}, OnFiles{_0: _}) | (OnSubmit{_0: _}, OnSubmit{_0: _}) | (OnLeave{_0: _}, OnLeave{_0: _}) | (OnClose{_0: _}, OnClose{_0: _})) => true
   _ => false
 }
 fn named(#0 attribute: Attribute) match #0 {
   Property{name: #1 name: String} => join("the attribute `", #1, "`")
   OnKey{key: #2 key: String} => join("`on_key(\"", #2, "\")`")
+  OnEvent{name: #3 name: String} => join("`on_event(\"", #3, "\")`")
   OnClick{_0: _} => "`on_click`"
   OnInput{_0: _} => "`on_input`"
   OnCheck{_0: _} => "`on_check`"
@@ -55625,33 +56410,35 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
   let mut #11 title: Option[String] = Option[String].None { }
   let mut #12 loads: Array[Question] = Array[Question].of()
   let mut #13 appears: Array[Appears] = Array[Appears].of()
-  let mut #14 first: Map[String, Array[String]] = new[String, Array[String]]()
-  let #78 is_missing: Bool = handle {
-    #1() with #22
+  let mut #14 disappears: Array[Appears] = Array[Appears].of()
+  let mut #15 warn_before_leave: Bool = false
+  let mut #16 first: Map[String, Array[String]] = new[String, Array[String]]()
+  let #82 is_missing: Bool = handle {
+    #1() with #24
     false
   } {
-    #22 handler: Drawing
-      open(#15 name: String, #16 class: String, #17 id: String) => {
-        let #18 is_item: Bool = match is_some[String](#5.key) {
+    #24 handler: Drawing
+      open(#17 name: String, #18 class: String, #19 id: String) => {
+        let #20 is_item: Bool = match is_some[String](#5.key) {
           true => usize.equal(#5.depth, len[Open](#2))
           false => false
         }
-        let #79 item: Open = #3
-        #2 = array_push_owned(#2, #79)
-        #3 = opened(#15, #16, #17)
-        match #18 {
+        let #83 item: Open = #3
+        #2 = array_push_owned(#2, #83)
+        #3 = opened(#17, #18, #19)
+        match #20 {
           true => {
-            let #19 key: String = match i32.equal(#5.count, 0i32) {
+            let #21 key: String = match i32.equal(#5.count, 0i32) {
               true => #5.place
               false => join(#5.place, "#", i32.text(#5.count))
             }
             #3 = {
-              let #20 record: Open = #3
-              Open { key: Option[String].Some { _0: #19 }, row: #5.key, name: #20.name, attributes: #20.attributes, children: #20.children }
+              let #22 record: Open = #3
+              Open { key: Option[String].Some { _0: #21 }, row: #5.key, name: #22.name, attributes: #22.attributes, children: #22.children }
             }
             #5 = {
-              let #21 record: Part = #5
-              Part { count: i32.add(#5.count, 1i32), place: #21.place, key: #21.key, depth: #21.depth, drawn: #21.drawn }
+              let #23 record: Part = #5
+              Part { count: i32.add(#5.count, 1i32), place: #23.place, key: #23.key, depth: #23.depth, drawn: #23.drawn }
             }
             ()
           }
@@ -55660,7 +56447,7 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
         resume(())
       }
       close() => {
-        let #23 done: Html = closed(#3)
+        let #25 done: Html = closed(#3)
         match match is_void(#3.name) {
           true => not(is_empty[Html](#3.children))
           false => false
@@ -55668,146 +56455,151 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
           true => panic(join("the element `", #3.name, "` cannot contain anything"))
           false => ()
         }
-        let #24 last: usize = usize.subtract(len[Open](#2), 1usize)
-        #3 = array_element(#2, #24)
-        let #80 count: usize = #24
-        #2 = array_take_owned(#2, #80)
+        let #26 last: usize = usize.subtract(len[Open](#2), 1usize)
+        #3 = array_element(#2, #26)
+        let #84 count: usize = #26
+        #2 = array_take_owned(#2, #84)
         #3 = {
-          let #25 record: Open = #3
-          Open { children: List[Html].of(#23).before(#3.children), name: #25.name, key: #25.key, row: #25.row, attributes: #25.attributes }
+          let #27 record: Open = #3
+          Open { children: List[Html].of(#25).before(#3.children), name: #27.name, key: #27.key, row: #27.row, attributes: #27.attributes }
         }
         resume(())
       }
-      write(#26 content: String) => {
-        match not(is_empty(#26)) {
+      write(#28 content: String) => {
+        match not(is_empty(#28)) {
           true => {
-            let #30 children: List[Html] = match #3.children {
-              Link{_0: Text{_0: #27 before: String}, _1: #28 others: List[Html]} => List[Html].of(Html.Text { _0: join(#27, #26) }).before(#28)
-              #29 others: List[Html] => List[Html].of(Html.Text { _0: #26 }).before(#29)
+            let #32 children: List[Html] = match #3.children {
+              Link{_0: Text{_0: #29 before: String}, _1: #30 others: List[Html]} => List[Html].of(Html.Text { _0: join(#29, #28) }).before(#30)
+              #31 others: List[Html] => List[Html].of(Html.Text { _0: #28 }).before(#31)
             }
-            #3 = Open { children: #30, name: #3.name, key: #3.key, row: #3.row, attributes: #3.attributes }
+            #3 = Open { children: #32, name: #3.name, key: #3.key, row: #3.row, attributes: #3.attributes }
             ()
           }
           false => ()
         }
         resume(())
       }
-      add(#31 detail: Detail) => {
+      add(#33 detail: Detail) => {
         match is_empty[Open](#2) {
-          true => panic(join(named(attribute_of(#31)), " is not inside of an element"))
+          true => panic(join(named(attribute_of(#33)), " is not inside of an element"))
           false => ()
         }
-        let #32 attribute: Attribute = attribute_of(#31)
+        let #34 attribute: Attribute = attribute_of(#33)
         #3 = {
-          let #33 record: Open = #3
-          Open { attributes: with_attribute(#3.name, #3.attributes, #32), name: #33.name, key: #33.key, row: #33.row, children: #33.children }
+          let #35 record: Open = #3
+          Open { attributes: with_attribute(#3.name, #3.attributes, #34), name: #35.name, key: #35.key, row: #35.row, children: #35.children }
         }
         resume(())
       }
-      list(#34 at: String, #35 keys: Array[String]) => {
-        match match usize.greater(len[String](#35), 1usize) {
-          true => usize.less(len[String](from_array[String] by {impl Ord for String}(#35)), len[String](#35))
+      list(#36 at: String, #37 keys: Array[String]) => {
+        match match usize.greater(len[String](#37), 1usize) {
+          true => usize.less(len[String](from_array[String] by {impl Ord for String}(#37)), len[String](#37))
           false => false
         } {
           true => {
-            let #37 twice: Option[(usize, String)] = impl Iter for Array[T].find[(usize, String), ()](enumerate[String](#35), fn(#36 entry: (usize, String)) contains[String] by {impl Eq for String}(take[String](#35, #36.0), #36.1))
-            panic(join("two items of the list at ", #34, " have the key `", unwrap_or[String](map[(usize, String), String, ()](#37, fn(#38 entry: (usize, String)) #38.1), ""), "`: each item needs one of its own"))
+            let #39 twice: Option[(usize, String)] = impl Iter for Array[T].find[(usize, String), ()](enumerate[String](#37), fn(#38 entry: (usize, String)) contains[String] by {impl Eq for String}(take[String](#37, #38.0), #38.1))
+            panic(join("two items of the list at ", #36, " have the key `", unwrap_or[String](map[(usize, String), String, ()](#39, fn(#40 entry: (usize, String)) #40.1), ""), "`: each item needs one of its own"))
           }
           false => ()
         }
-        let (#39 count: i32, #40 after: Part) = again(#5, #34)
-        #5 = #40
-        resume(match i32.equal(#39, 0i32) {
-          true => join(#5.place, "@", #34)
-          false => join(#5.place, "@", #34, "#", i32.text(#39))
+        let (#41 count: i32, #42 after: Part) = again(#5, #36)
+        #5 = #42
+        resume(match i32.equal(#41, 0i32) {
+          true => join(#5.place, "@", #36)
+          false => join(#5.place, "@", #36, "#", i32.text(#41))
         })
       }
-      enter(#41 place: String, #42 key: String) => {
-        let #81 item: Part = #5
-        #4 = array_push_owned(#4, #81)
-        #5 = Part { place: join(#41, "/", usize.text(byte_len(#42)), ":", #42), key: Option[String].Some { _0: #42 }, depth: len[Open](#2), count: 0i32, drawn: Array[(String, i32)].of() }
+      enter(#43 place: String, #44 key: String) => {
+        let #85 item: Part = #5
+        #4 = array_push_owned(#4, #85)
+        #5 = Part { place: join(#43, "/", usize.text(byte_len(#44)), ":", #44), key: Option[String].Some { _0: #44 }, depth: len[Open](#2), count: 0i32, drawn: Array[(String, i32)].of() }
         resume(())
       }
       leave() => {
-        let #43 last: usize = usize.subtract(len[Part](#4), 1usize)
-        #5 = array_element(#4, #43)
-        let #82 count: usize = #43
-        #4 = array_take_owned(#4, #82)
+        let #45 last: usize = usize.subtract(len[Part](#4), 1usize)
+        #5 = array_element(#4, #45)
+        let #86 count: usize = #45
+        #4 = array_take_owned(#4, #86)
         resume(())
       }
-      place(#44 at: String) => {
-        let (#45 count: i32, #46 after: Part) = again(#5, #44)
-        match i32.greater(#45, 0i32) {
-          true => panic(join("the code at ", #44, " ran twice and made the same state or load again: draw the items of a list with `each`, and put other code that runs twice into `keyed`"))
+      place(#46 at: String) => {
+        let (#47 count: i32, #48 after: Part) = again(#5, #46)
+        match i32.greater(#47, 0i32) {
+          true => panic(join("the code at ", #46, " ran twice and made the same state or load again: draw the items of a list with `each`, and put other code that runs twice into `keyed`"))
           false => ()
         }
-        #5 = #46
-        let #47 place: String = join(#5.place, "@", #44)
-        let #83 item: String = #47
-        let #84 place: usize = map_find(#6, #83, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
-        #6 = map_put_owned(#6, #84, #83, (), the order of keys[String] by {impl Ord for String})
-        resume(#47)
+        #5 = #48
+        let #49 place: String = join(#5.place, "@", #46)
+        let #87 item: String = #49
+        let #88 place: usize = map_find(#6, #87, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
+        #6 = map_put_owned(#6, #88, #87, (), the order of keys[String] by {impl Ord for String})
+        resume(#49)
       }
-      code(#48 at: String) => {
-        let (#49 count: i32, #50 after: Part) = again(#5, #48)
-        #5 = #50
-        let #51 place: String = join(#5.place, "@", #48)
-        let #52 key: String = match i32.equal(#49, 0i32) {
-          true => #51
-          false => join(#51, "#", i32.text(#49))
+      code(#50 at: String) => {
+        let (#51 count: i32, #52 after: Part) = again(#5, #50)
+        #5 = #52
+        let #53 place: String = join(#5.place, "@", #50)
+        let #54 key: String = match i32.equal(#51, 0i32) {
+          true => #53
+          false => join(#53, "#", i32.text(#51))
         }
-        let #53 problem: Option[String] = get[String, String] by {impl Ord for String}(#0.failures, #52)
-        match is_some[String](#53) {
+        let #55 problem: Option[String] = get[String, String] by {impl Ord for String}(#0.failures, #54)
+        match is_some[String](#55) {
           true => {
-            let #85 item: String = #52
-            #10 = array_push_owned(#10, #85)
+            let #89 item: String = #54
+            #10 = array_push_owned(#10, #89)
             ()
           }
           false => ()
         }
-        resume((#52, contains[String] by {impl Eq for String}(#0.running, #52), #53))
+        resume((#54, contains[String] by {impl Eq for String}(#0.running, #54), #55))
       }
       name_element() => {
         #9 = i32.add(#9, 1i32)
         resume(join("a", i32.text(#9)))
       }
-      part_of_address(#54 name: String) => resume(map[(String, String), String, ()](impl Iter for Array[T].find[(String, String), ()](#0.parts, fn(#55 part: (String, String)) String.equal(#55.0, #54)), fn(#56 part: (String, String)) #56.1))
-      target(#57 address: String) => resume(#0.target(#57))
-      tell(#58 wish: Wish) => {
-        match wanted_of(#58) {
-          Asks{_0: #59 question: Question} => {
-            let #86 item: Question = #59
-            #12 = array_push_owned(#12, #86)
+      part_of_address(#56 name: String) => resume(map[(String, String), String, ()](impl Iter for Array[T].find[(String, String), ()](#0.parts, fn(#57 part: (String, String)) String.equal(#57.0, #56)), fn(#58 part: (String, String)) #58.1))
+      target(#59 address: String) => resume(#0.target(#59))
+      tell(#60 wish: Wish) => {
+        match wanted_of(#60) {
+          Asks{_0: #61 question: Question} => {
+            let #90 item: Question = #61
+            #12 = array_push_owned(#12, #90)
           }
-          Appear{place: #60 place: String, run: #61 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)} => {
-            let #87 item: Appears = Appears { place: #60, run: #61 }
-            #13 = array_push_owned(#13, #87)
+          Appear{place: #62 place: String, run: #63 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)} => {
+            let #91 item: Appears = Appears { place: #62, run: #63 }
+            #13 = array_push_owned(#13, #91)
           }
-          Title{_0: #62 content: String} => #11 = Option[String].Some { _0: #62 }
-          Named{place: #63 place: String, first: #64 texts: Array[String]} => {
-            match not(impl Eq for Array[T].eq[String] by {impl Eq for String}(unwrap_or[Array[String]](get[String, Array[String]] by {impl Ord for String}(#14, #63), #64), #64)) {
-              true => panic(join("the state `", #63, "` is made twice on this page, with different first values: use the same value, or another name"))
+          Disappear{place: #64 place: String, run: #65 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)} => {
+            let #92 item: Appears = Appears { place: #64, run: #65 }
+            #14 = array_push_owned(#14, #92)
+          }
+          WarnLeave{} => #15 = true
+          Title{_0: #66 content: String} => #11 = Option[String].Some { _0: #66 }
+          Named{place: #67 place: String, first: #68 texts: Array[String]} => {
+            match not(impl Eq for Array[T].eq[String] by {impl Eq for String}(unwrap_or[Array[String]](get[String, Array[String]] by {impl Ord for String}(#16, #67), #68), #68)) {
+              true => panic(join("the state `", #67, "` is made twice on this page, with different first values: use the same value, or another name"))
               false => ()
             }
-            let #88 key: String = #63
-            let #89 value: Array[String] = #64
-            let #90 place: usize = map_find(#14, #88, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
-            #14 = map_put_owned(#14, #90, #88, #89, the order of keys[String] by {impl Ord for String})
+            let #93 key: String = #67
+            let #94 value: Array[String] = #68
+            let #95 place: usize = map_find(#16, #93, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
+            #16 = map_put_owned(#16, #95, #93, #94, the order of keys[String] by {impl Ord for String})
             ()
           }
-          Drafted{place: #65 place: String, reasons: #66 reasons: Array[(String, String)], other: #67 other: Option[String]} => {
-            let #91 item: DraftSeen = DraftSeen { place: #65, reasons: #66, other: #67, is_told: false }
-            #7 = array_push_owned(#7, #91)
+          Drafted{place: #69 place: String, reasons: #70 reasons: Array[(String, String)], other: #71 other: Option[String]} => {
+            let #96 item: DraftSeen = DraftSeen { place: #69, reasons: #70, other: #71, is_told: false }
+            #7 = array_push_owned(#7, #96)
             ()
           }
-          DraftField{place: #68 place: String, name: #69 name: String} => {
-            let #92 item: (String, String) = (#68, #69)
-            #8 = array_push_owned(#8, #92)
+          DraftField{place: #72 place: String, name: #73 name: String} => {
+            let #97 item: (String, String) = (#72, #73)
+            #8 = array_push_owned(#8, #97)
           }
-          DraftProblem{_0: #70 place: String} => {
-            #7 = impl Iter for Array[T].map[DraftSeen, DraftSeen, ()](#7, fn(#71 draft: DraftSeen) match String.equal(#71.place, #70) {
-              true => DraftSeen { is_told: true, place: #71.place, reasons: #71.reasons, other: #71.other }
-              false => #71
+          DraftProblem{_0: #74 place: String} => {
+            #7 = impl Iter for Array[T].map[DraftSeen, DraftSeen, ()](#7, fn(#75 draft: DraftSeen) match String.equal(#75.place, #74) {
+              true => DraftSeen { is_told: true, place: #75.place, reasons: #75.reasons, other: #75.other }
+              false => #75
             })
             ()
           }
@@ -55815,14 +56607,14 @@ fn drawn[E](#0 around: Around, #1 body: fn() -> Unit does (E, Drawing)) does E {
         resume(())
       }
       count_draft_fields() => resume(len[(String, String)](#8))
-      unsaid(#72 from: usize) => {
-        let #73 drawn: Array[(String, String)] = skip[(String, String)](array_share(#8), #72)
-        let #76 here: Array[DraftSeen] = impl Iter for Array[T].filter[DraftSeen, ()](#7, fn(#74 draft: DraftSeen) impl Iter for Array[T].any[(String, String), ()](#73, fn(#75 field: (String, String)) String.equal(#75.0, #74.place)))
-        resume(impl Iter for Array[T].flat_map[DraftSeen, String, ()](#76, fn(#77 draft: DraftSeen) unsaid(#77, #8)))
+      unsaid(#76 from: usize) => {
+        let #77 drawn: Array[(String, String)] = skip[(String, String)](array_share(#8), #76)
+        let #80 here: Array[DraftSeen] = impl Iter for Array[T].filter[DraftSeen, ()](#7, fn(#78 draft: DraftSeen) impl Iter for Array[T].any[(String, String), ()](#77, fn(#79 field: (String, String)) String.equal(#79.0, #78.place)))
+        resume(impl Iter for Array[T].flat_map[DraftSeen, String, ()](#80, fn(#81 draft: DraftSeen) unsaid(#81, #8)))
       }
       no_page() => true
   }
-  Drawn { nodes: impl Iter for List[T].to_array[Html](reverse[Html](#3.children)), title: #11, is_missing: #78, loads: array_share(#12), appears: array_share(#13), places: array_share(#6), named: array_share(#14), failed: array_share(#10) }
+  Drawn { nodes: impl Iter for List[T].to_array[Html](reverse[Html](#3.children)), title: #11, is_missing: #82, loads: array_share(#12), appears: array_share(#13), disappears: array_share(#14), warn_before_leave: #15, places: array_share(#6), named: array_share(#16), failed: array_share(#10) }
 }
 fn unsaid(#0 draft: DraftSeen, #1 fields: Array[(String, String)]) {
   let #3 hidden: Array[(String, String)] = impl Iter for Array[T].filter[(String, String), ()](#0.reasons, fn(#2 reason: (String, String)) not(contains[(String, String)] by {impl Eq for (A,B)[String, String] by {impl Eq for String, impl Eq for String}}(#1, (#0.place, #2.0))))
@@ -55893,6 +56685,28 @@ fn impl Debug for Overlap.debug(#0 self: Overlap) match #0 {
 fn impl Debug for Overlap.debug_parts(#0 self: Overlap) match #0 {
   Beside{} => DebugParts.Text { _0: "Beside" }
   Once{} => DebugParts.Text { _0: "Once" }
+}
+fn impl Eq for Problem[X].eq[X: Eq](#0 self: Problem[X], #1 other: Problem[X]) match #0 {
+  Failed{_0: #2 left_0: X} => match #1 {
+    Failed{_0: #3 right_0: X} => eq[X] by {#0}(#2, #3)
+    _ => false
+  }
+  OnTheWay{_0: #4 left_0: CallProblem} => match #1 {
+    OnTheWay{_0: #5 right_0: CallProblem} => impl Eq for CallProblem.eq(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for Problem[X].debug[X: Debug](#0 self: Problem[X]) match #0 {
+  Failed{_0: #1 part_0: X} => join("Failed(", debug[X] by {#0}(#1), ")")
+  OnTheWay{_0: #2 part_0: CallProblem} => join("OnTheWay(", impl Debug for CallProblem.debug(#2), ")")
+}
+fn impl Debug for Problem[X].debug_parts[X: Debug](#0 self: Problem[X]) match #0 {
+  Failed{_0: #1 part_0: X} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("Failed", debug_parts[X] by {#0}(#1))) }
+  OnTheWay{_0: #2 part_0: CallProblem} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("OnTheWay", impl Debug for CallProblem.debug_parts(#2))) }
+}
+fn impl Display for Problem[X].display[X: Display](#0 self: Problem[X]) match #0 {
+  Failed{_0: #1 error: X} => join(display[X] by {#0}(#1))
+  OnTheWay{_0: #2 problem: CallProblem} => join(impl Display for CallProblem.display(#2))
 }
 fn impl Eq for Heard[T].eq[T: Eq](#0 self: Heard[T], #1 other: Heard[T]) match #0 {
   Opened{} => match #1 {
@@ -56243,6 +57057,64 @@ fn sent_by_enter(#0 spot: Spot) {
     _ => return Array[Event].of()
   }
 }
+fn custom_event(#0 nodes: Array[Html], #1 target: String, #2 event_name: String, #3 detail: String) match custom_events(#0, #1, #2) {
+  [#4 run: fn(String) -> Event] => #4(#3)
+  [] => panic(join("no element `", #1, "` hears the event `", #2, "`"))
+  _ => panic(join("several elements `", #1, "` hear the event `", #2, "`"))
+}
+fn custom_events(#0 nodes: Array[Html], #1 target: String, #2 event_name: String) {
+  let mut #3 found: Array[fn(String) -> Event] = Array[fn(String) -> Event].of()
+  {
+    let #4 items: Array[Html] = #0
+    let mut #5 state: usize = impl Iter for Array[T].start[Html](#4)
+    loop0 match impl Iter for Array[T].next[Html](#4, #5) {
+      Some{_0: (#7 node: Html, #6 next: usize)} => {
+        #5 = #6
+        match #7 {
+          Text{_0: _} => ()
+          Element{name: #8 name: String, attributes: #9 attributes: Array[Attribute], children: #10 children: Array[Html]} => {
+            let #14 id: Option[String] = impl Iter for Array[T].find_map[Attribute, String, ()](#9, fn(#11 attr: Attribute) match #11 {
+              Property{name: #12 attr_name: String, value: #13 value: String} if String.equal(#12, "id") => Option[String].Some { _0: #13 }
+              _ => Option[String].None { }
+            })
+            match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#14, Option[String].Some { _0: #1 }) {
+              true => true
+              false => String.equal(#8, #1)
+            } {
+              true => {
+                let #15 items: Array[Attribute] = #9
+                let mut #16 state: usize = impl Iter for Array[T].start[Attribute](#15)
+                loop1 match impl Iter for Array[T].next[Attribute](#15, #16) {
+                  Some{_0: (#18 attr: Attribute, #17 next: usize)} => {
+                    #16 = #17
+                    match #18 {
+                      OnEvent{name: #19 heard_name: String, run: #20 run: fn(String) -> Event} => match String.equal(#19, #2) {
+                        true => {
+                          let #21 item: fn(String) -> Event = #20
+                          #3 = array_push_owned(#3, #21)
+                          ()
+                        }
+                        false => ()
+                      }
+                      _ => ()
+                    }
+                  }
+                  _ => break loop1
+                }
+              }
+              false => ()
+            }
+            let #22 others: Array[fn(String) -> Event] = custom_events(#10, #1, #2)
+            #3 = array_concat_owned(#3, #22)
+            ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  array_share(#3)
+}
 fn most_loads() 32usize
 fn settled[E](#0 start: Session, #1 answer: fn(Request) -> Option[Response] does E) does E {
   let mut #2 now: Session = drawn(#0)
@@ -56293,7 +57165,7 @@ fn of_event(#0 key: String, #1 overlap: Overlap, #2 run: fn() -> Unit does (Acti
 }
 fn of_code(#0 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)) fn() does (Http, Async, Clock, Random, Now, Flow) acted(#0)
 fn of_load(#0 pending: Pending) fn() does (Flow, Now, Http, Async, Clock, Random) {
-  let #1 got: Result[Got, CallProblem] = #0.load.read(perform Flow.call(#0.load.request))
+  let #1 got: Result[Got, StoredProblem] = #0.load.read(perform Flow.call(#0.load.request))
   perform Flow.keep(answered(perform Now.session(), #0, #1))
 }
 fn acted(#0 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)) does (Http, Async, Clock, Random, Now, Flow) handle #0() with #8, #2 {
@@ -56302,6 +57174,8 @@ fn acted(#0 run: fn() -> Unit does (Acting, Reading, Http, Async, Clock, Random)
     outside(#3 place: String) => resume(outside(perform Now.session(), #3))
     slot(#4 place: String) => resume(map[LoadState, Slot, ()](get[String, LoadState] by {impl Ord for String}(perform Now.session().loads, #4), slot))
     hears(#5 stream: String) => resume(updates(perform Now.session(), #5))
+    is_online() => resume(perform Now.session().is_online)
+    is_visible() => resume(perform Now.session().is_visible)
   #8 handler: Acting
     change(#6 place: String, #7 next: fn(Option[Remembered]) -> Option[Value]) => resume(perform Flow.keep(with_cell(perform Now.session(), #6, #7)))
     change_outside(#9 place: String, #10 next: fn(Array[String]) -> Array[String]) => resume(perform Flow.keep(with_outside(perform Now.session(), #9, #10)))
@@ -56598,14 +57472,14 @@ fn heard(#0 live: Live[String], #1 changes: Array[Versioned[String]]) {
   }
   (#2, array_share(#3))
 }
-fn no_load() LoadState { asked: "", round: 0i32, value: Option[Value].None { }, value_of: "", problem: Option[CallProblem].None { }, versions: nothing[Value]() }
-fn after_answer(#0 load: LoadState, #1 wanted: Question, #2 got: Result[Got, CallProblem]) {
+fn no_load() LoadState { asked: "", round: 0i32, value: Option[Value].None { }, value_of: "", problem: Option[StoredProblem].None { }, versions: nothing[Value]() }
+fn after_answer(#0 load: LoadState, #1 wanted: Question, #2 got: Result[Got, StoredProblem]) {
   let #5 got: Got = match #2 {
     Ok{_0: #3 got: Got} => #3
-    Err{_0: #4 problem: CallProblem} => return LoadState { problem: Option[CallProblem].Some { _0: #4 }, asked: #0.asked, round: #0.round, value: #0.value, value_of: #0.value_of, versions: #0.versions }
+    Err{_0: #4 problem: StoredProblem} => return LoadState { problem: Option[StoredProblem].Some { _0: #4 }, asked: #0.asked, round: #0.round, value: #0.value, value_of: #0.value_of, versions: #0.versions }
   }
   let #6 request: String = key_of(#1.request)
-  let #7 fresh: LoadState = LoadState { value: Option[Value].Some { _0: #5.value }, value_of: #6, problem: Option[CallProblem].None { }, asked: #0.asked, round: #0.round, versions: #0.versions }
+  let #7 fresh: LoadState = LoadState { value: Option[Value].Some { _0: #5.value }, value_of: #6, problem: Option[StoredProblem].None { }, asked: #0.asked, round: #0.round, versions: #0.versions }
   match (#5.version, #1.follows) {
     (Some{_0: #8 version: u64}, Some{_0: #9 follow: Follow}) => match loaded[Value](#0.versions, #8) {
       (#10 versions: Live[Value], Fresh{_0: #11 later: Array[Value]}) => match after_all(#5.value, #11, #9.apply) {
@@ -56615,7 +57489,7 @@ fn after_answer(#0 load: LoadState, #1 wanted: Question, #2 got: Result[Got, Cal
       (_, Stale{}) if match String.equal(#0.value_of, #6) {
         true => is_some[u64](shown[Value](#0.versions))
         false => false
-      } => LoadState { problem: Option[CallProblem].None { }, asked: #0.asked, round: #0.round, value: #0.value, value_of: #0.value_of, versions: #0.versions }
+      } => LoadState { problem: Option[StoredProblem].None { }, asked: #0.asked, round: #0.round, value: #0.value, value_of: #0.value_of, versions: #0.versions }
       (_, Stale{}) => LoadState { versions: nothing[Value](), round: i32.add(#0.round, 1i32), asked: #7.asked, value: #7.value, value_of: #7.value_of, problem: #7.problem }
     }
     _ => return #7
@@ -56697,7 +57571,7 @@ fn impl Eq for What.eq(#0 self: What, #1 other: What) match #0 {
 }
 fn run(#0 start: Session) does (Browser, Http, Clock, Random, Async) scope[Unit, (Browser, Http, Clock, Random)](fn(#1 scope: Scope[(Browser, Http, Clock, Random)]) does (Browser, Http, Clock, Random, Async) {
   let #2 shared: Shared = new(#0)
-  let mut #3 loop: Loop = after_draw(#1, Loop { shared: #2, running: Array[(What, Task[Unit])].of(), breaks: new[String, i32](), waiting: Array[String].of() }, #0)
+  let mut #3 loop: Loop = after_draw(#1, Loop { shared: #2, running: Array[(What, Task[Unit])].of(), disappears: Array[Appears].of(), breaks: new[String, i32](), waiting: Array[String].of() }, #0)
   loop0 match true {
     true => {
       let #4 items: Array[Happening] = perform Browser.next()
@@ -56722,7 +57596,7 @@ fn keep(#0 shared: Shared, #1 next: Session) does Browser match match #1.is_chan
 } {
   true => {
     perform Browser.post_soon(happening(Event.Quiet { }))
-    keep(#0, Session { is_draw_due: true, app: #1.app, address: #1.address, stored: #1.stored, cells: #1.cells, stamps: #1.stamps, loads: #1.loads, streams: #1.streams, running: #1.running, failures: #1.failures, drawn: #1.drawn, left: #1.left, entry: #1.entry, orders: #1.orders, is_changed: #1.is_changed })
+    keep(#0, Session { is_draw_due: true, app: #1.app, address: #1.address, stored: #1.stored, is_online: #1.is_online, is_visible: #1.is_visible, cells: #1.cells, stamps: #1.stamps, loads: #1.loads, streams: #1.streams, running: #1.running, failures: #1.failures, drawn: #1.drawn, left: #1.left, entry: #1.entry, orders: #1.orders, is_changed: #1.is_changed })
   }
   false => keep(#0, #1)
 }
@@ -56734,7 +57608,7 @@ fn heard(#0 scope: Scope[(Browser, Http, Clock, Random)], #1 loop: Loop, #2 even
       perform Browser.show(screen(#4))
       let #6 next: Session = {
         let #5 record: Session = without_orders(#4)
-        Session { is_draw_due: false, app: #5.app, address: #5.address, stored: #5.stored, cells: #5.cells, stamps: #5.stamps, loads: #5.loads, streams: #5.streams, running: #5.running, failures: #5.failures, drawn: #5.drawn, left: #5.left, entry: #5.entry, orders: #5.orders, is_changed: #5.is_changed }
+        Session { is_draw_due: false, app: #5.app, address: #5.address, stored: #5.stored, is_online: #5.is_online, is_visible: #5.is_visible, cells: #5.cells, stamps: #5.stamps, loads: #5.loads, streams: #5.streams, running: #5.running, failures: #5.failures, drawn: #5.drawn, left: #5.left, entry: #5.entry, orders: #5.orders, is_changed: #5.is_changed }
       }
       keep(#1.shared, #6)
       return after_draw(#0, #1, #6)
@@ -56749,16 +57623,18 @@ fn heard(#0 scope: Scope[(Browser, Http, Clock, Random)], #1 loop: Loop, #2 even
     Go{_0: #11 address: String} => keep(#1.shared, went(#3, #11))
     Back{address: #12 address: String, entry: #13 entry: String} => keep(#1.shared, returned(#3, #12, #13))
     Kept{name: #14 name: String, content: #15 content: Option[String]} => keep(#1.shared, kept(#3, #14, #15))
-    Streamed{stream: #16 stream: String, heard: #17 heard: Heard[Versioned[Value]]} => {
-      keep(#1.shared, heard(#3, #16, fn(#18 value: LoadState) #17))
-      match impl Eq for Heard[T].eq[Versioned[Value]] by {impl Eq for Versioned[T][Value] by {impl Eq for Value}}(#17, Heard[Versioned[Value]].Opened { }) {
-        true => return Loop { breaks: remove[String, i32] by {impl Ord for String}(#1.breaks, #16), shared: #1.shared, running: #1.running, waiting: #1.waiting }
+    Online{_0: #16 is_online: Bool} => keep(#1.shared, online_changed(#3, #16))
+    Visible{_0: #17 is_visible: Bool} => keep(#1.shared, visibility_changed(#3, #17))
+    Streamed{stream: #18 stream: String, heard: #19 heard: Heard[Versioned[Value]]} => {
+      keep(#1.shared, heard(#3, #18, fn(#20 value: LoadState) #19))
+      match impl Eq for Heard[T].eq[Versioned[Value]] by {impl Eq for Versioned[T][Value] by {impl Eq for Value}}(#19, Heard[Versioned[Value]].Opened { }) {
+        true => return Loop { breaks: remove[String, i32] by {impl Ord for String}(#1.breaks, #18), shared: #1.shared, running: #1.running, disappears: #1.disappears, waiting: #1.waiting }
         false => ()
       }
     }
-    ListenAgain{_0: #19 stream: String} => {
-      keep(#1.shared, listening_again(#3, #19))
-      return Loop { waiting: impl Iter for Array[T].filter[String, ()](#1.waiting, fn(#20 other: String) String.not_equal(#20, #19)), shared: #1.shared, running: #1.running, breaks: #1.breaks }
+    ListenAgain{_0: #21 stream: String} => {
+      keep(#1.shared, listening_again(#3, #21))
+      return Loop { waiting: impl Iter for Array[T].filter[String, ()](#1.waiting, fn(#22 other: String) String.not_equal(#22, #21)), shared: #1.shared, running: #1.running, disappears: #1.disappears, breaks: #1.breaks }
     }
   }
   #1
@@ -56775,7 +57651,7 @@ fn told(#0 shared: Shared, #1 story: fn() -> Unit does (Http, Now, Flow, Async, 
   }
   keep(#0, {
     let #9 record: Session = now(#0)
-    Session { is_changed: true, app: #9.app, address: #9.address, stored: #9.stored, cells: #9.cells, stamps: #9.stamps, loads: #9.loads, streams: #9.streams, running: #9.running, failures: #9.failures, drawn: #9.drawn, left: #9.left, entry: #9.entry, orders: #9.orders, is_draw_due: #9.is_draw_due }
+    Session { is_changed: true, app: #9.app, address: #9.address, stored: #9.stored, is_online: #9.is_online, is_visible: #9.is_visible, cells: #9.cells, stamps: #9.stamps, loads: #9.loads, streams: #9.streams, running: #9.running, failures: #9.failures, drawn: #9.drawn, left: #9.left, entry: #9.entry, orders: #9.orders, is_draw_due: #9.is_draw_due }
   })
 }
 fn hear(#0 key: String, #1 stream: Listened) does (Http, Browser, Async, Clock, Random) {
@@ -56854,8 +57730,8 @@ fn after_draw(#0 scope: Scope[(Http, Clock, Random, Browser)], #1 loop: Loop, #2
         #21 = #22
         match not(impl Iter for Array[T].any[(What, Task[Unit]), ()](#19, fn(#25 running: (What, Task[Unit])) impl Eq for What.eq(#25.0, #23))) {
           true => {
-            let #26 item: (What, Task[Unit]) = (#23, spawn[Unit, (Http, Clock, Random, Browser)](#0, #24))
-            #19 = array_push_owned(#19, #26)
+            let #31 item: (What, Task[Unit]) = (#23, spawn[Unit, (Http, Clock, Random, Browser)](#0, #24))
+            #19 = array_push_owned(#19, #31)
             ()
           }
           false => ()
@@ -56864,7 +57740,24 @@ fn after_draw(#0 scope: Scope[(Http, Clock, Random, Browser)], #1 loop: Loop, #2
       _ => break loop1
     }
   }
-  heard_again(#0, Loop { running: array_share(#19), shared: #1.shared, breaks: #1.breaks, waiting: #1.waiting }, #2)
+  {
+    let #26 items: Array[Appears] = #1.disappears
+    let mut #27 state: usize = impl Iter for Array[T].start[Appears](#26)
+    loop2 match impl Iter for Array[T].next[Appears](#26, #27) {
+      Some{_0: (#29 gone: Appears, #28 next: usize)} => {
+        #27 = #28
+        match not(impl Iter for Array[T].any[Appears, ()](#2.drawn.disappears, fn(#30 part: Appears) String.equal(#30.place, #29.place))) {
+          true => {
+            spawn[Unit, (Http, Clock, Random, Browser)](#0, fn() does (Http, Clock, Random, Async, Browser) told(#1.shared, of_code(#29.run)))
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop2
+    }
+  }
+  heard_again(#0, Loop { running: array_share(#19), disappears: #2.drawn.disappears, shared: #1.shared, breaks: #1.breaks, waiting: #1.waiting }, #2)
 }
 fn heard_again(#0 scope: Scope[(Random, Browser, Http, Clock)], #1 loop: Loop, #2 now: Session) does (Random, Browser, Http, Clock, Async) {
   let mut #3 next: Loop = #1
@@ -56890,7 +57783,7 @@ fn heard_again(#0 scope: Scope[(Random, Browser, Http, Clock)], #1 loop: Loop, #
             let #13 place: usize = map_find(#3.breaks, #11, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})
             #3 = {
               let #10 record: Loop = #3
-              Loop { waiting: array_push_owned(#3.waiting, #7), breaks: map_put_owned(#3.breaks, #13, #11, #12, the order of keys[String] by {impl Ord for String}), shared: #10.shared, running: #10.running }
+              Loop { waiting: array_push_owned(#3.waiting, #7), breaks: map_put_owned(#3.breaks, #13, #11, #12, the order of keys[String] by {impl Ord for String}), shared: #10.shared, running: #10.running, disappears: #10.disappears }
             }
             ()
           }
@@ -57270,6 +58163,35 @@ fn went_on[E](#0 page: Pretended, #1 beside: Beside, #2 end: Option[Time], #3 an
     #4
   }, #39)
 }
+fn without_calls[T, E](#0 body: fn() -> T does (E, Http)) does E handle #0() with #2 {
+  #2 handler: Http
+    ask(#1 call: HttpCall) => panic(join("the page asked for `", url_of(#1), "`"))
+    begin_call(#3 call: HttpCall) => panic(join("the page asked for `", url_of(#3), "`"))
+    upload(#4 value: HttpOpen, #5 value: Array[u8]) => panic("the page opened nothing")
+    reply(#6 value: HttpOpen) => panic("the page opened nothing")
+    drop_call(#7 value: HttpOpen) => panic("the page opened nothing")
+    download(#8 value: HttpOpen, #9 value: usize) => panic("the page opened nothing")
+    drop_answer(#10 value: HttpOpen) => panic("the page opened nothing")
+}
+fn initial(#0 now: Session) Pretended { now: #0, time: from_unix_millis(1767268800000i64), seed: 1u64, beside: Array[Beside].of(), files: Array[Array[u8]].of() }
+fn sync_parts(#0 page: Pretended, #1 appeared: Array[String], #2 disappears: Array[Appears]) {
+  let #3 now_appears: Array[Appears] = #0.now.drawn.appears
+  let #6 is_there: fn(String) -> Bool = fn(#4 place: String) impl Iter for Array[T].any[Appears, ()](#3, fn(#5 part: Appears) String.equal(#5.place, #4))
+  let #8 beside: Array[Beside] = impl Iter for Array[T].filter[Beside, ()](#0.beside, fn(#7 b: Beside) unwrap_or[Bool](map[String, Bool, ()](#7.part, #6), true))
+  let #10 fresh: Array[Appears] = impl Iter for Array[T].filter[Appears, ()](#3, fn(#9 part: Appears) not(contains[String] by {impl Eq for String}(#1, #9.place)))
+  let #14 started: Array[Beside] = impl Iter for Array[T].map[(usize, Appears), Beside, ()](enumerate[Appears](#10), fn(#11 entry: (usize, Appears)) {
+    let (#12 at: usize, #13 part: Appears) = #11
+    begun(of_code(#13.run), Option[String].Some { _0: #13.place }, #0.time, u64.add(#0.seed, convert_usize_to_u64(#12)))
+  })
+  let #15 now_disappears: Array[Appears] = #0.now.drawn.disappears
+  let #18 gone: Array[Appears] = impl Iter for Array[T].filter[Appears, ()](#2, fn(#16 part: Appears) not(impl Iter for Array[T].any[Appears, ()](#15, fn(#17 other: Appears) String.equal(#17.place, #16.place))))
+  let #23 departing: Array[Beside] = impl Iter for Array[T].map[(usize, Appears), Beside, ()](enumerate[Appears](#18), fn(#19 entry: (usize, Appears)) {
+    let (#20 at: usize, #21 part: Appears) = #19
+    let #22 seed: u64 = u64.add(u64.add(#0.seed, convert_usize_to_u64(len[Beside](#14))), convert_usize_to_u64(#20))
+    begun(of_code(#21.run), Option[String].None { }, #0.time, #22)
+  })
+  (Pretended { beside: array_concat(#8, array_concat(#14, #23)), now: #0.now, time: #0.time, seed: #0.seed, files: #0.files }, impl Iter for Array[T].map[Appears, String, ()](#3, fn(#24 part: Appears) #24.place), #15)
+}
 fn identified[T, E](#0 body: fn() -> T does (E, Http)) does (E, Http, Random) handle #0() with #5 {
   #5 handler: Http
     ask(#1 call: HttpCall) => resume(match not(is_of_page(url_of(#1))) {
@@ -57364,7 +58286,7 @@ fn impl Debug for Order.debug_parts(#0 self: Order) match #0 {
   Download{name: #11 part_name: String, bytes: #12 part_bytes: Array[u8]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("Download", DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#11)), ("bytes", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#12))) })) }
 }
 fn most_left() 30usize
-fn start(#0 app: Array[PageRoute], #1 address: String, #2 entry: String) Session { app: #0, address: without_place(#1), stored: new[String, String](), cells: new[String, Remembered](), stamps: new[Stamp](Stamp { number: 0u64 }), loads: new[String, LoadState](), streams: new[String, Updates](), running: Array[String].of(), failures: new[String, String](), drawn: Drawn { nodes: Array[Html].of(), title: Option[String].None { }, is_missing: false, loads: Array[Question].of(), appears: Array[Appears].of(), places: new[String](), named: new[String, Array[String]](), failed: Array[String].of() }, left: new[String, Left](), entry: #2, orders: Array[Order].of(), is_changed: true, is_draw_due: false }
+fn start(#0 app: Array[PageRoute], #1 address: String, #2 entry: String) Session { app: #0, address: without_place(#1), stored: new[String, String](), is_online: true, is_visible: true, cells: new[String, Remembered](), stamps: new[Stamp](Stamp { number: 0u64 }), loads: new[String, LoadState](), streams: new[String, Updates](), running: Array[String].of(), failures: new[String, String](), drawn: Drawn { nodes: Array[Html].of(), title: Option[String].None { }, is_missing: false, loads: Array[Question].of(), appears: Array[Appears].of(), disappears: Array[Appears].of(), warn_before_leave: false, places: new[String](), named: new[String, Array[String]](), failed: Array[String].of() }, left: new[String, Left](), entry: #2, orders: Array[Order].of(), is_changed: true, is_draw_due: false }
 fn drawn(#0 session: Session) {
   let #1 path: String = path_of(#0.address)
   let #4 around: fn(Array[(String, String)]) -> Around = fn(#2 parts: Array[(String, String)]) Around { path: #1, parts: #2, target: fn(#3 address: String) target(#0, #3), running: #0.running, failures: #0.failures }
@@ -57380,17 +58302,17 @@ fn drawn(#0 session: Session) {
     true => #7
     false => {
       let #9 missing: Drawn = with_session[Drawn](#0, fn() does Reading drawn[Reading](#4(Array[(String, String)].of()), missing(#0.app, #1)))
-      Drawn { is_missing: true, nodes: #9.nodes, title: #9.title, loads: #9.loads, appears: #9.appears, places: #9.places, named: #9.named, failed: #9.failed }
+      Drawn { is_missing: true, nodes: #9.nodes, title: #9.title, loads: #9.loads, appears: #9.appears, disappears: #9.disappears, warn_before_leave: #9.warn_before_leave, places: #9.places, named: #9.named, failed: #9.failed }
     }
   }
   let #13 failures: Map[String, String] = filter[String, String, ()](#0.failures, fn(#11 value: (String, String)) {
     let (#12 key: String, _) = #11
     contains[String] by {impl Eq for String}(#10.failed, #12)
   })
-  let #14 session: Session = Session { failures: #13, app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }
+  let #14 session: Session = Session { failures: #13, app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }
   let #16 gone: Array[String] = impl Iter for Array[T].filter[String, ()](to_array[String](#14.drawn.places), fn(#15 place: String) not(contains[String] by {impl Ord for String}(#10.places, #15)))
   match is_empty[String](#16) {
-    true => return Session { drawn: #10, is_changed: false, app: #14.app, address: #14.address, stored: #14.stored, cells: #14.cells, stamps: #14.stamps, loads: #14.loads, streams: #14.streams, running: #14.running, failures: #14.failures, left: #14.left, entry: #14.entry, orders: #14.orders, is_draw_due: #14.is_draw_due }
+    true => return Session { drawn: #10, is_changed: false, app: #14.app, address: #14.address, stored: #14.stored, is_online: #14.is_online, is_visible: #14.is_visible, cells: #14.cells, stamps: #14.stamps, loads: #14.loads, streams: #14.streams, running: #14.running, failures: #14.failures, left: #14.left, entry: #14.entry, orders: #14.orders, is_draw_due: #14.is_draw_due }
     false => ()
   }
   let mut #17 cells: Map[String, Remembered] = #14.cells
@@ -57414,7 +58336,7 @@ fn drawn(#0 session: Session) {
       _ => break loop0
     }
   }
-  Session { drawn: #10, cells: array_share(#17), loads: array_share(#18), is_changed: false, app: #14.app, address: #14.address, stored: #14.stored, stamps: #14.stamps, streams: #14.streams, running: #14.running, failures: #14.failures, left: #14.left, entry: #14.entry, orders: #14.orders, is_draw_due: #14.is_draw_due }
+  Session { drawn: #10, cells: array_share(#17), loads: array_share(#18), is_changed: false, app: #14.app, address: #14.address, stored: #14.stored, is_online: #14.is_online, is_visible: #14.is_visible, stamps: #14.stamps, streams: #14.streams, running: #14.running, failures: #14.failures, left: #14.left, entry: #14.entry, orders: #14.orders, is_draw_due: #14.is_draw_due }
 }
 fn with_session[T](#0 session: Session, #1 body: fn() -> T does Reading) handle #1() with #3 {
   #3 handler: Reading
@@ -57422,6 +58344,16 @@ fn with_session[T](#0 session: Session, #1 body: fn() -> T does Reading) handle 
     outside(#4 place: String) => resume(outside(#0, #4))
     slot(#5 place: String) => resume(map[LoadState, Slot, ()](get[String, LoadState] by {impl Ord for String}(#0.loads, #5), slot))
     hears(#6 stream: String) => resume(updates(#0, #6))
+    is_online() => resume(#0.is_online)
+    is_visible() => resume(#0.is_visible)
+}
+fn online_changed(#0 session: Session, #1 is_online: Bool) match Bool.equal(#0.is_online, #1) {
+  true => #0
+  false => Session { is_online: #1, is_changed: true, app: #0.app, address: #0.address, stored: #0.stored, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_draw_due: #0.is_draw_due }
+}
+fn visibility_changed(#0 session: Session, #1 is_visible: Bool) match Bool.equal(#0.is_visible, #1) {
+  true => #0
+  false => Session { is_visible: #1, is_changed: true, app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_draw_due: #0.is_draw_due }
 }
 fn updates(#0 session: Session, #1 stream: String) unwrap_or[Updates](get[String, Updates] by {impl Ord for String}(#0.streams, #1), Updates.Listening { })
 fn target(#0 session: Session, #1 address: String) {
@@ -57441,10 +58373,10 @@ fn target(#0 session: Session, #1 address: String) {
     }
   }
 }
-fn changed(#0 session: Session) Session { is_changed: true, app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_draw_due: #0.is_draw_due }
-fn with_order(#0 session: Session, #1 order: Order) Session { orders: push[Order](#0.orders, #1), app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }
+fn changed(#0 session: Session) Session { is_changed: true, app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_draw_due: #0.is_draw_due }
+fn with_order(#0 session: Session, #1 order: Order) Session { orders: push[Order](#0.orders, #1), app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }
 fn ordered(#0 session: Session, #1 order: Order) changed(with_order(#0, #1))
-fn without_orders(#0 session: Session) Session { orders: Array[Order].of(), app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }
+fn without_orders(#0 session: Session) Session { orders: Array[Order].of(), app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }
 fn with_cell(#0 session: Session, #1 place: String, #2 next: fn(Option[Remembered]) -> Option[Value]) {
   match not(contains[String] by {impl Ord for String}(#0.drawn.places, #1)) {
     true => return #0
@@ -57458,7 +58390,7 @@ fn with_cell(#0 session: Session, #1 place: String, #2 next: fn(Option[Remembere
     }
     None{} => remove[String, Remembered] by {impl Ord for String}(#0.cells, #1)
   }
-  changed(Session { cells: #5, app: #0.app, address: #0.address, stored: #0.stored, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
+  changed(Session { cells: #5, app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 }
 fn outside(#0 session: Session, #1 place: String) match strip_prefix(#1, in_address("")) {
   Some{_0: #2 name: String} => impl Iter for Array[T].map[(String, String), String, ()](impl Iter for Array[T].filter[(String, String), ()](query_of(#0.address), fn(#3 pair: (String, String)) String.equal(#3.0, #2)), fn(#4 pair: (String, String)) #4.1)
@@ -57482,7 +58414,7 @@ fn with_outside(#0 session: Session, #1 place: String, #2 next: fn(Array[String]
           true => return changed(#0)
           false => ()
         }
-        ordered(Session { address: #7, app: #0.app, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }, Order.Rename { _0: #7 })
+        ordered(Session { address: #7, app: #0.app, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }, Order.Rename { _0: #7 })
       }
       None{} => {
         let #8 name: String = name_in_storage(#1)
@@ -57497,7 +58429,7 @@ fn kept(#0 session: Session, #1 name: String, #2 content: Option[String]) {
     Some{_0: #3 content: String} => insert[String, String] by {impl Ord for String}(#0.stored, #1, #3)
     None{} => remove[String, String] by {impl Ord for String}(#0.stored, #1)
   }
-  changed(Session { stored: #4, app: #0.app, address: #0.address, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
+  changed(Session { stored: #4, app: #0.app, address: #0.address, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 }
 fn went(#0 session: Session, #1 address: String) {
   match String.not_equal(safe_value("href", #1), #1) {
@@ -57523,7 +58455,7 @@ fn returned(#0 session: Session, #1 address: String, #2 entry: String) {
   let #8 next: Session = match get[String, Left] by {impl Ord for String}(#4.left, #2) {
     Some{_0: #5 left: Left} if not(#3) => {
       let #7 loads: Map[String, LoadState] = map_values[String, LoadState, LoadState, ()](#5.loads, fn(#6 load: LoadState) LoadState { round: i32.add(#6.round, 1i32), asked: #6.asked, value: #6.value, value_of: #6.value_of, problem: #6.problem, versions: #6.versions })
-      Session { cells: #5.cells, loads: #7, app: #4.app, address: #4.address, stored: #4.stored, stamps: #4.stamps, streams: #4.streams, running: #4.running, failures: #4.failures, drawn: #4.drawn, left: #4.left, entry: #4.entry, orders: #4.orders, is_changed: #4.is_changed, is_draw_due: #4.is_draw_due }
+      Session { cells: #5.cells, loads: #7, app: #4.app, address: #4.address, stored: #4.stored, is_online: #4.is_online, is_visible: #4.is_visible, stamps: #4.stamps, streams: #4.streams, running: #4.running, failures: #4.failures, drawn: #4.drawn, left: #4.left, entry: #4.entry, orders: #4.orders, is_changed: #4.is_changed, is_draw_due: #4.is_draw_due }
     }
     _ => #4
   }
@@ -57544,19 +58476,19 @@ fn moved(#0 session: Session, #1 address: String, #2 entry: String) {
     }
     false => ()
   }
-  Session { left: array_share(#4), entry: #2, address: without_place(#1), app: #0.app, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }
+  Session { left: array_share(#4), entry: #2, address: without_place(#1), app: #0.app, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due }
 }
-fn began(#0 session: Session, #1 key: String) changed(Session { running: push[String](#0.running, #1), app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
+fn began(#0 session: Session, #1 key: String) changed(Session { running: push[String](#0.running, #1), app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 fn told(#0 session: Session, #1 key: String, #2 problem: Option[String]) {
   let #4 failures: Map[String, String] = match #2 {
     Some{_0: #3 problem: String} => insert[String, String] by {impl Ord for String}(#0.failures, #1, #3)
     None{} => remove[String, String] by {impl Ord for String}(#0.failures, #1)
   }
-  changed(Session { failures: #4, app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
+  changed(Session { failures: #4, app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, running: #0.running, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 }
-fn ended(#0 session: Session, #1 key: String) changed(Session { running: impl Iter for Array[T].filter[String, ()](#0.running, fn(#2 other: String) String.not_equal(#2, #1)), app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
+fn ended(#0 session: Session, #1 key: String) changed(Session { running: impl Iter for Array[T].filter[String, ()](#0.running, fn(#2 other: String) String.not_equal(#2, #1)), app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, streams: #0.streams, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 fn load_at(#0 session: Session, #1 place: String) unwrap_or[LoadState](get[String, LoadState] by {impl Ord for String}(#0.loads, #1), no_load())
-fn with_load(#0 session: Session, #1 place: String, #2 load: LoadState) changed(Session { loads: insert[String, LoadState] by {impl Ord for String}(#0.loads, #1, #2), app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
+fn with_load(#0 session: Session, #1 place: String, #2 load: LoadState) changed(Session { loads: insert[String, LoadState] by {impl Ord for String}(#0.loads, #1, #2), app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, streams: #0.streams, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 fn asked(#0 session: Session, #1 load: Question) join(key_of(#1.request), " #", i32.text(load_at(#0, #1.place).round))
 fn pending(#0 session: Session) {
   let #2 all: Array[Pending] = impl Iter for Array[T].map[Question, Pending, ()](#0.drawn.loads, fn(#1 load: Question) Pending { load: #1, asked: asked(#0, #1) })
@@ -57568,9 +58500,9 @@ fn again(#0 session: Session, #1 place: String) {
     false => ()
   }
   let #2 load: LoadState = load_at(#0, #1)
-  with_load(#0, #1, LoadState { round: i32.add(#2.round, 1i32), problem: Option[CallProblem].None { }, asked: #2.asked, value: #2.value, value_of: #2.value_of, versions: #2.versions })
+  with_load(#0, #1, LoadState { round: i32.add(#2.round, 1i32), problem: Option[StoredProblem].None { }, asked: #2.asked, value: #2.value, value_of: #2.value_of, versions: #2.versions })
 }
-fn answered(#0 session: Session, #1 pending: Pending, #2 got: Result[Got, CallProblem]) {
+fn answered(#0 session: Session, #1 pending: Pending, #2 got: Result[Got, StoredProblem]) {
   let #3 place: String = #1.load.place
   match impl Iter for Array[T].find[Question, ()](#0.drawn.loads, fn(#4 load: Question) String.equal(#4.place, #3)) {
     Some{_0: #5 wanted: Question} => {
@@ -57617,9 +58549,9 @@ fn heard(#0 session: Session, #1 stream: String, #2 heard: fn(LoadState) -> Hear
       _ => break loop0
     }
   }
-  changed(Session { streams: #4, loads: array_share(#5), app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
+  changed(Session { streams: #4, loads: array_share(#5), app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 }
-fn listening_again(#0 session: Session, #1 stream: String) changed(Session { streams: remove[String, Updates] by {impl Ord for String}(#0.streams, #1), app: #0.app, address: #0.address, stored: #0.stored, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
+fn listening_again(#0 session: Session, #1 stream: String) changed(Session { streams: remove[String, Updates] by {impl Ord for String}(#0.streams, #1), app: #0.app, address: #0.address, stored: #0.stored, is_online: #0.is_online, is_visible: #0.is_visible, cells: #0.cells, stamps: #0.stamps, loads: #0.loads, running: #0.running, failures: #0.failures, drawn: #0.drawn, left: #0.left, entry: #0.entry, orders: #0.orders, is_changed: #0.is_changed, is_draw_due: #0.is_draw_due })
 fn streams(#0 session: Session) {
   let mut #1 all: Array[Open] = Array[Open].of()
   {
@@ -57897,8 +58829,8 @@ fn field(#0 all: Array[Spot], #1 row: String, #2 label: String) {
   #3
 }
 fn screen(#0 session: Session) {
-  let {nodes: #1 nodes: Array[Html], title: #2 title: Option[String]} = #0.drawn
-  Screen(Shown { nodes: #1, title: #2, orders: #0.orders })
+  let {nodes: #1 nodes: Array[Html], title: #2 title: Option[String], warn_before_leave: #3 warn_before_leave: Bool} = #0.drawn
+  Screen(Shown { nodes: #1, title: #2, orders: #0.orders, warn_before_leave: #3 })
 }
 fn happening(#0 event: Event) Happening(#0)
 fn event(#0 happening: Happening) {
@@ -58214,25 +59146,17 @@ fn decoded[T: Decode](#0 json: Value, #1 place: String) match try #2 handler: Fa
 }
 fn in_address(#0 name: String) join("?", #0)
 fn in_storage(#0 name: String) join("stored:", #0)
+fn is_online() does Reading perform Reading.is_online()
+fn is_visible() does Reading perform Reading.is_visible()
 fn most_loads() 64usize
-fn without_calls[T, E](#0 body: fn() -> T does (E, Http)) does E handle #0() with #2 {
-  #2 handler: Http
-    ask(#1 call: HttpCall) => panic(join("the page asked for `", url_of(#1), "`"))
-    begin_call(#3 call: HttpCall) => panic(join("the page asked for `", url_of(#3), "`"))
-    upload(#4 value: HttpOpen, #5 value: Array[u8]) => panic("the page opened nothing")
-    reply(#6 value: HttpOpen) => panic("the page opened nothing")
-    drop_call(#7 value: HttpOpen) => panic("the page opened nothing")
-    download(#8 value: HttpOpen, #9 value: usize) => panic("the page opened nothing")
-    drop_answer(#10 value: HttpOpen) => panic("the page opened nothing")
-}
 fn open(#0 app: Array[PageRoute], #1 address: String, #2 stored: Array[(String, String)]) does Http {
   let #3 entry: String = pad_start("0", 8usize, '0')
   let #4 address: String = as_browser("/", #1)
   let #6 start: Session = {
     let #5 record: Session = start(#0, #4, #3)
-    Session { stored: from_array[String, String] by {impl Ord for String}(#2), app: #5.app, address: #5.address, cells: #5.cells, stamps: #5.stamps, loads: #5.loads, streams: #5.streams, running: #5.running, failures: #5.failures, drawn: #5.drawn, left: #5.left, entry: #5.entry, orders: #5.orders, is_changed: #5.is_changed, is_draw_due: #5.is_draw_due }
+    Session { stored: from_array[String, String] by {impl Ord for String}(#2), app: #5.app, address: #5.address, is_online: #5.is_online, is_visible: #5.is_visible, cells: #5.cells, stamps: #5.stamps, loads: #5.loads, streams: #5.streams, running: #5.running, failures: #5.failures, drawn: #5.drawn, left: #5.left, entry: #5.entry, orders: #5.orders, is_changed: #5.is_changed, is_draw_due: #5.is_draw_due }
   }
-  settled(Visit { page: Pretended { now: #6, time: from_unix_millis(1767268800000i64), seed: 1u64, beside: Array[Beside].of(), files: Array[Array[u8]].of() }, attention: nowhere(), history: Array[(String, String)].of((#3, #4)), at: 0usize, appeared: Array[String].of(), copied: Option[String].None { }, downloads: Array[(String, Array[u8])].of(), left_for: Option[String].None { } })
+  settled(Visit { page: initial(#6), attention: nowhere(), history: Array[(String, String)].of((#3, #4)), at: 0usize, appeared: Array[String].of(), disappears: Array[Appears].of(), copied: Option[String].None { }, downloads: Array[(String, Array[u8])].of(), left_for: Option[String].None { } })
 }
 fn settled(#0 visit: Visit) does Http {
   let mut #2 page: Pretended = {
@@ -58257,7 +59181,7 @@ fn settled(#0 visit: Visit) does Http {
   let #8 after: Visit = with_parts(Visit { page: {
     let #7 record: Pretended = #2
     Pretended { now: without_orders(#2.now), time: #7.time, seed: #7.seed, beside: #7.beside, files: #7.files }
-  }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for })
+  }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for })
   let #9 after: Visit = impl Iter for Array[T].fold[Order, Visit, Http](#6, #8, done)
   match #9.attention.wanted {
     Some{_0: #10 label: String} if is_none[String](#9.left_for) => with_focus(#9, #10)
@@ -58271,43 +59195,33 @@ fn with_focus(#0 visit: Visit, #1 label: String) does Http {
     None{} => Visit { attention: {
       let #3 record: Attention = #0.attention
       Attention { wanted: Option[String].Some { _0: #1 }, now: #3.now, behind: #3.behind }
-    }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+    }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
     #4 to: Option[Spot] => moved(Visit { attention: {
       let #5 record: Attention = #0.attention
       Attention { wanted: Option[String].None { }, now: #5.now, behind: #5.behind }
-    }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #4)
+    }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #4)
   }
 }
 fn with_parts(#0 visit: Visit) {
-  let #1 appears: Array[Appears] = #0.page.now.drawn.appears
-  let #4 is_there: fn(String) -> Bool = fn(#2 place: String) impl Iter for Array[T].any[Appears, ()](#1, fn(#3 part: Appears) String.equal(#3.place, #2))
-  let #6 beside: Array[Beside] = impl Iter for Array[T].filter[Beside, ()](#0.page.beside, fn(#5 beside: Beside) unwrap_or[Bool](map[String, Bool, ()](#5.part, #4), true))
-  let #8 fresh: Array[Appears] = impl Iter for Array[T].filter[Appears, ()](#1, fn(#7 part: Appears) not(contains[String] by {impl Eq for String}(#0.appeared, #7.place)))
-  let #13 started: Array[Beside] = impl Iter for Array[T].map[(usize, Appears), Beside, ()](enumerate[Appears](#8), fn(#9 entry: (usize, Appears)) {
-    let (#10 at: usize, #11 part: Appears) = #9
-    let #12 seed: u64 = u64.add(#0.page.seed, convert_usize_to_u64(#10))
-    begun(of_code(#11.run), Option[String].Some { _0: #11.place }, #0.page.time, #12)
-  })
-  Visit { appeared: impl Iter for Array[T].map[Appears, String, ()](#1, fn(#14 part: Appears) #14.place), attention: after_draw(#0.attention, #0.page.now.drawn.nodes), page: {
-    let #15 record: Pretended = #0.page
-    Pretended { beside: concat[Beside](#6, #13), now: #15.now, time: #15.time, seed: #15.seed, files: #15.files }
-  }, history: #0.history, at: #0.at, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  let (#1 page: Pretended, #2 appeared: Array[String], #3 disappears: Array[Appears]) = sync_parts(#0.page, #0.appeared, #0.disappears)
+  let #4 attention: Attention = after_draw(#0.attention, #0.page.now.drawn.nodes)
+  Visit { appeared: #2, disappears: #3, attention: #4, page: #1, history: #0.history, at: #0.at, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
 }
 fn done(#0 visit: Visit, #1 order: Order) does Http match #1 {
   Rename{_0: #2 address: String} => {
     let (#3 entry: String, _) = array_element(#0.history, #0.at)
-    Visit { history: set[(String, String)](#0.history, #0.at, (#3, #2)), page: #0.page, attention: #0.attention, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+    Visit { history: set[(String, String)](#0.history, #0.at, (#3, #2)), page: #0.page, attention: #0.attention, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   }
   Arrive{address: #4 address: String, entry: #5 entry: String} => arrived(#0, #5, #4)
   Return{} => Visit { attention: {
     let #6 record: Attention = #0.attention
     Attention { now: Option[Focused].None { }, behind: #6.behind, wanted: #6.wanted }
-  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   Leave{_0: #7 address: String} if starts_with(#7, "#") => {
     let (#8 entry: String, #9 shown: String) = array_element(#0.history, #0.at)
     arrived(#0, #8, join(without_place(#9), #7))
   }
-  Leave{_0: #10 address: String} => Visit { left_for: Option[String].Some { _0: #10 }, page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads }
+  Leave{_0: #10 address: String} => Visit { left_for: Option[String].Some { _0: #10 }, page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads }
   Focus{_0: #11 label: String} => with_focus(#0, #11)
   FocusField{_0: #12 place: String} => {
     let #14 field: Option[Spot] = impl Iter for Array[T].find[Spot, ()](spots(#0), fn(#13 spot: Spot) impl Eq for Option[T].eq[String] by {impl Eq for String}(place_of(#13.node), Option[String].Some { _0: #12 }))
@@ -58316,8 +59230,8 @@ fn done(#0 visit: Visit, #1 order: Order) does Http match #1 {
       false => #0
     }
   }
-  Copy{_0: #15 content: String} => Visit { copied: Option[String].Some { _0: #15 }, page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, downloads: #0.downloads, left_for: #0.left_for }
-  Download{name: #16 name: String, bytes: #17 bytes: Array[u8]} => Visit { downloads: push[(String, Array[u8])](#0.downloads, (#16, #17)), page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, left_for: #0.left_for }
+  Copy{_0: #15 content: String} => Visit { copied: Option[String].Some { _0: #15 }, page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, downloads: #0.downloads, left_for: #0.left_for }
+  Download{name: #16 name: String, bytes: #17 bytes: Array[u8]} => Visit { downloads: push[(String, Array[u8])](#0.downloads, (#16, #17)), page: #0.page, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, left_for: #0.left_for }
   Store{} => #0
 }
 fn arrived(#0 visit: Visit, #1 entry: String, #2 address: String) {
@@ -58329,7 +59243,7 @@ fn arrived(#0 visit: Visit, #1 entry: String, #2 address: String) {
   Visit { history: push[(String, String)](take[(String, String)](#0.history, #4), (#1, #2)), at: #4, attention: {
     let #5 record: Attention = #0.attention
     Attention { now: Option[Focused].None { }, behind: #5.behind, wanted: #5.wanted }
-  }, page: #0.page, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  }, page: #0.page, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
 }
 fn spots(#0 visit: Visit) {
   match #0.left_for {
@@ -58341,15 +59255,15 @@ fn spots(#0 visit: Visit) {
 fn with_session(#0 visit: Visit, #1 now: Session) Visit { page: {
   let #2 record: Pretended = #0.page
   Pretended { now: #1, time: #2.time, seed: #2.seed, beside: #2.beside, files: #2.files }
-}, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+}, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
 fn happened(#0 visit: Visit, #1 event: Event) does Http match #1 {
-  Act{key: #2 key: String, overlap: #3 overlap: Overlap, run: #4 run: fn() -> Unit does (Http, Async, Clock, Random, Acting, Reading)} => settled(Visit { page: ran(#0.page, of_event(#2, #3, #4)), attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for })
+  Act{key: #2 key: String, overlap: #3 overlap: Overlap, run: #4 run: fn() -> Unit does (Http, Async, Clock, Random, Acting, Reading)} => settled(Visit { page: ran(#0.page, of_event(#2, #3, #4)), attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for })
   Go{_0: #5 address: String} => settled(with_session(#0, went(#0.page.now, #5)))
   _ => #0
 }
 fn moved(#0 visit: Visit, #1 to: Option[Spot]) does Http {
   let #2 all: Array[Spot] = spots(#0)
-  let #3 after: Visit = Visit { attention: on(#0.attention, #2, #1), page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  let #3 after: Visit = Visit { attention: on(#0.attention, #2, #1), page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   match spot(#0.attention, #2) {
     Some{_0: #4 from: Spot} => {
       match impl Eq for Option[T].eq[Array[usize]] by {impl Eq for Array[T][usize] by {impl Eq for usize}}(map[Spot, Array[usize], ()](#1, fn(#5 to: Spot) #5.path), Option[Array[usize]].Some { _0: #4.path }) {
@@ -58371,7 +59285,7 @@ fn used(#0 visit: Visit, #1 target: fn(Visit) -> Spot, #2 events: fn(Spot) -> Ar
   let #4 visit: Visit = Visit { attention: {
     let #3 record: Attention = #0.attention
     Attention { wanted: Option[String].None { }, now: #3.now, behind: #3.behind }
-  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   let #5 here: Visit = moved(#4, focusable_around(spots(#4), #1(#4)))
   impl Iter for Array[T].fold[Event, Visit, Http](#2(#1(#5)), #5, happened)
 }
@@ -58405,7 +59319,7 @@ fn choose_files(#0 page: Visit, #1 label: String, #2 files: Array[(String, Array
   let #8 with_files: Visit = Visit { page: {
     let #7 record: Pretended = #0.page
     Pretended { files: #6, now: #7.now, time: #7.time, seed: #7.seed, beside: #7.beside }
-  }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   let #11 target: fn(Visit) -> Spot = fn(#9 page: Visit) {
     let #10 spot: Spot = only(spots(#9), #3, Array[Use].of(Use.Filled { }), #1, "field for files")
     match match usize.greater(len[(String, Array[u8])](#2), 1usize) {
@@ -58427,7 +59341,7 @@ fn press(#0 page: Visit, #1 key: String) does Http {
   let #4 page: Visit = Visit { attention: {
     let #3 record: Attention = #0.attention
     Attention { wanted: Option[String].None { }, now: #3.now, behind: #3.behind }
-  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+  }, page: #0.page, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
   let #5 all: Array[Spot] = spots(#4)
   let #6 from: Option[Spot] = spot(#4.attention, #5)
   let #8 around: Array[Html] = match #6 {
@@ -58468,11 +59382,11 @@ fn forward(#0 page: Visit) does Http {
 fn went_to(#0 page: Visit, #1 at: usize) does Http {
   let (#2 entry: String, #3 address: String) = array_element(#0.history, #1)
   match String.equal(#2, #0.page.now.entry) {
-    true => return Visit { at: #1, page: #0.page, attention: #0.attention, history: #0.history, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
+    true => return Visit { at: #1, page: #0.page, attention: #0.attention, history: #0.history, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }
     false => ()
   }
   let #4 now: Session = returned(#0.page.now, #3, #2)
-  settled(with_session(Visit { at: #1, page: #0.page, attention: #0.attention, history: #0.history, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #4))
+  settled(with_session(Visit { at: #1, page: #0.page, attention: #0.attention, history: #0.history, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #4))
 }
 fn wait(#0 page: Visit, #1 time: Duration) does Http {
   let #2 after: Pretended = waited(#0.page, #1)
@@ -58501,7 +59415,7 @@ fn wait(#0 page: Visit, #1 time: Duration) does Http {
       #9
     }
   }
-  settled(with_session(Visit { page: #2, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #6))
+  settled(with_session(Visit { page: #2, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #6))
 }
 fn hears[C: Encode](#0 page: Visit, #1 changes: Changes[C], #2 change: C, #3 skipped: u64) does Http {
   let #4 stream: String = key_of(listened[C] by {#0}(#1).request)
@@ -58528,7 +59442,7 @@ fn click_until_call(#0 page: Visit, #1 label: String, #2 answers: Array[Result[R
       let #7 story: fn() -> Unit does (Http, Async, Clock, Random, Now, Flow) = of_event(#4, #5, #6)
       let (#8 after: Pretended, #9 waiting: Option[Request]) = ran_until_call(#0.page, #7, #2)
       let #10 now: Session = drawn(#8.now)
-      (with_parts(Visit { page: Pretended { now: #10, time: #8.time, seed: #8.seed, beside: #8.beside, files: #8.files }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }), #9)
+      (with_parts(Visit { page: Pretended { now: #10, time: #8.time, seed: #8.seed, beside: #8.beside, files: #8.files }, attention: #0.attention, history: #0.history, at: #0.at, appeared: #0.appeared, disappears: #0.disappears, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }), #9)
     }
     _ => return panic(join("the button `", #1, "` does not run code of its own"))
   }
@@ -58538,6 +59452,10 @@ fn shows(#0 page: Visit, #1 text: String) contains(text(#0), #1)
 fn text(#0 page: Visit) read_text(#0.page.now.drawn.nodes)
 fn html(#0 page: Visit) written(#0.page.now.drawn.nodes)
 fn address(#0 page: Visit) unwrap_or[String](#0.left_for, #0.page.now.address)
+fn set_online(#0 page: Visit, #1 is_online: Bool) does Http settled(with_session(#0, online_changed(#0.page.now, #1)))
+fn set_visible(#0 page: Visit, #1 is_visible: Bool) does Http settled(with_session(#0, visibility_changed(#0.page.now, #1)))
+fn is_warning_before_leave(#0 page: Visit) #0.page.now.drawn.warn_before_leave
+fn send_event(#0 page: Visit, #1 target: String, #2 name: String, #3 detail: String) does Http happened(#0, custom_event(#0.page.now.drawn.nodes, #1, #2, #3))
 fn title(#0 page: Visit) unwrap_or[String](#0.page.now.drawn.title, "")
 fn is_missing(#0 page: Visit) #0.page.now.drawn.is_missing
 fn focused(#0 page: Visit) {
@@ -62446,6 +63364,7 @@ let most_of_records
 let holes
 let most_zeros
 let others
+let content_at
 let special
 let all
 let months
@@ -65770,6 +66689,20 @@ impl Decode for Unit {
   decode_many = Decode.decode_many[Unit] by {own}
   Shaped = impl Shaped for Unit
 }
+impl Shaped for Never {
+  shape = impl Shaped for Never.shape
+  shape_of_many = Shaped.shape_of_many[Never] by {own}
+}
+impl Encode for Never {
+  encode = impl Encode for Never.encode
+  encode_many = Encode.encode_many[Never] by {own}
+  Shaped = impl Shaped for Never
+}
+impl Decode for Never {
+  decode = impl Decode for Never.decode
+  decode_many = Decode.decode_many[Never] by {own}
+  Shaped = impl Shaped for Never
+}
 impl Shaped for Value {
   shape = impl Shaped for Value.shape
   shape_of_many = Shaped.shape_of_many[Value] by {own}
@@ -68300,12 +69233,12 @@ impl Debug for FieldKind {
   debug = impl Debug for FieldKind.debug
   debug_parts = impl Debug for FieldKind.debug_parts
 }
-impl Eq for Load[T][T: Eq] {
-  eq = impl Eq for Load[T].eq[T] by {#0}
+impl Eq for Load[T,X][T: Eq, X: Eq] {
+  eq = impl Eq for Load[T,X].eq[T, X] by {#0, #1}
 }
-impl Debug for Load[T][T: Debug] {
-  debug = impl Debug for Load[T].debug[T] by {#0}
-  debug_parts = impl Debug for Load[T].debug_parts[T] by {#0}
+impl Debug for Load[T,X][T: Debug, X: Debug] {
+  debug = impl Debug for Load[T,X].debug[T, X] by {#0, #1}
+  debug_parts = impl Debug for Load[T,X].debug_parts[T, X] by {#0, #1}
 }
 impl Encode for Entered {
   encode = impl Encode for Entered.encode
@@ -68376,6 +69309,16 @@ impl Eq for Overlap {
 impl Debug for Overlap {
   debug = impl Debug for Overlap.debug
   debug_parts = impl Debug for Overlap.debug_parts
+}
+impl Eq for Problem[X][X: Eq] {
+  eq = impl Eq for Problem[X].eq[X] by {#0}
+}
+impl Debug for Problem[X][X: Debug] {
+  debug = impl Debug for Problem[X].debug[X] by {#0}
+  debug_parts = impl Debug for Problem[X].debug_parts[X] by {#0}
+}
+impl Display for Problem[X][X: Display] {
+  display = impl Display for Problem[X].display[X] by {#0}
 }
 impl Eq for Heard[T][T: Eq] {
   eq = impl Eq for Heard[T].eq[T] by {#0}
