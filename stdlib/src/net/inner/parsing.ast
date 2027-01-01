@@ -83,3 +83,28 @@ pub(pkg) fn cut(text: String, sign: String) -> (String, Option[String]) {
     None => (text, None)
   }
 }
+
+/// No usual port: no port of a URL has this number.
+let no_port: u32 = 65536
+
+/// The usual port of a scheme, or `no_port`.
+pub(pkg) fn usual_port(scheme: String) -> u32 {
+  match scheme.byte_len() {
+    2 => if scheme == "ws" { 80 } else { no_port }
+
+    3 => if scheme == "wss" {
+      443
+    } else if scheme == "ftp" {
+      21
+    } else {
+      no_port
+    }
+
+    4 => if scheme == "http" { 80 } else { no_port }
+    5 => if scheme == "https" { 443 } else { no_port }
+    _ => no_port
+  }
+}
+
+/// The schemes for which browsers read a `\` as a `/`.
+pub(pkg) fn is_web(scheme: String) -> Bool { usual_port(scheme) != no_port }

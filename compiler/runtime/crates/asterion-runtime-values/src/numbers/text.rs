@@ -5,7 +5,7 @@ use std::str;
 use asterion_abi::NumberType;
 
 use super::words;
-use crate::text::from_ascii;
+use crate::text;
 
 /// The digits of a whole number, with its sign, written on the stack, so that making its text
 /// needs no other memory than the text.
@@ -174,7 +174,7 @@ pub fn point_text(digits: i64, places: u64) -> u64 {
         && places <= 36
         && let Some(digits) = point_bytes(magnitude, count, places, negative)
     {
-        return from_ascii(digits.as_bytes());
+        return text::from_ascii(digits.as_bytes());
     }
     point_text_slow(magnitude, places, negative)
 }

@@ -105,8 +105,8 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
   let source = Source.new(text)
   let Some(colon) = parsing.scheme_end(source) else { return Fail.raise(problem_without(text)) }
   let scheme = parsing.lower_scheme(source, colon)
-  let usual = usual_port(scheme)
-  let is_web = usual != no_port
+  let usual = parsing.usual_port(scheme)
+  let is_web = parsing.is_web(scheme)
 
   let mut start = colon + 1
   if source.unit(start) != 47 || source.unit(start + 1) != 47 {
@@ -214,10 +214,10 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
 
   let (rest, fragment) = parsing.cut(to, "#")
   let (rest, query) = parsing.cut(rest, "?")
-  let rest = if is_web(url.scheme) { rest.replace("\\", "/") } else { rest }
+  let rest = if parsing.is_web(url.scheme) { rest.replace("\\", "/") } else { rest }
 
   if rest.starts_with("//") {
-    let to = if is_web(url.scheme) { to.replace("\\", "/") } else { to }
+    let to = if parsing.is_web(url.scheme) { to.replace("\\", "/") } else { to }
     return parse("${url.scheme}:${to}")?
   }
 
@@ -234,7 +234,7 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
 
   checked_parts(path, query, fragment)?
 
-  let of_query = if is_web(url.scheme) { signs_of_web_query } else { signs_of_query }
+  let of_query = if parsing.is_web(url.scheme) { signs_of_web_query } else { signs_of_query }
   Url {
     scheme: url.scheme,
     host: url.host,
@@ -364,30 +364,6 @@ pub(pkg) fn is_start(text: String) -> Bool {
 pub fn without_password(text: String) -> String {
   userinfo.without_password(text)
 }
-
-/// No usual port: no port of a URL has this number.
-let no_port: u32 = 65536
-
-/// The schemes for which browsers read a `\` as a `/`, with their usual ports, or `no_port`.
-fn usual_port(scheme: String) -> u32 {
-  match scheme.byte_len() {
-    2 => if scheme == "ws" { 80 } else { no_port }
-
-    3 => if scheme == "wss" {
-      443
-    } else if scheme == "ftp" {
-      21
-    } else {
-      no_port
-    }
-
-    4 => if scheme == "http" { 80 } else { no_port }
-    5 => if scheme == "https" { 443 } else { no_port }
-    _ => no_port
-  }
-}
-
-fn is_web(scheme: String) -> Bool { usual_port(scheme) != no_port }
 
 /// Why a text has no `://` in the right place.
 fn problem_without(text: String) -> UrlError {
