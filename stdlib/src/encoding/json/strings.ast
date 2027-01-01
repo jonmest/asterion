@@ -1,0 +1,115 @@
+/// Strings of JSON, with the escapes that they can have.
+
+import std/core/units (Source, digit, end)
+import std/encoding/inner/document (Wrong, fail)
+import std/encoding/inner/escapes (Escaped, escape)
+
+/// A string that was read, and the position after it.
+pub(pkg) type Characters = { text: String, end: usize }
+
+/// Reads the string whose first character after the `"` is at `at`. Most have no escapes, and are
+/// taken whole.
+pub(pkg) fn string(text: local Source, at: usize) -> Characters does Fail[Wrong] {
+  let mut stop = text.until(at, "\"\\")
+  if text.unit(stop) == 34 {
+    return Characters { text: text.part(at, stop), end: stop + 1 }
+  }
+
+  let mut parts = [text.part(at, stop)]
+  while text.unit(stop) != 34 {
+    let from = match text.unit(stop) {
+      92 => {
+        let found = escape(text, stop, "\"\\/bfnrt")?
+        parts = parts.push(found.text)
+        found.end
+      }
+      code if code == end => fail(stop, "the text ends inside of a string")
+      _ => fail(
+        stop,
+        "a string cannot contain this character: write it as `\\u00XX`",
+      )
+    }
+
+    stop = text.until(from, "\"\\")
+    parts = parts.push(text.part(from, stop))
+  }
+
+  Characters { text: parts.join(""), end: stop + 1 }
+}
+
+/// A string with its escapes, or an end of zero when the text does not have the form of one.
+pub(pkg) fn fast_string(text: local Source, at: usize) -> Characters {
+  let mut stop = text.until(at, "\"\\")
+  if text.unit(stop) == 34 {
+    return Characters { text: text.part(at, stop), end: stop + 1 }
+  }
+
+  let mut parts = [text.part(at, stop)]
+  while text.unit(stop) != 34 {
+    let from = match text.unit(stop) {
+      92 => match fast_escape(text, stop) {
+        Some(found) => {
+          parts = parts.push(found.text)
+          found.end
+        }
+        None => return Characters { text: "", end: 0 }
+      }
+      _ => return Characters { text: "", end: 0 }
+    }
+
+    stop = text.until(from, "\"\\")
+    parts = parts.push(text.part(from, stop))
+  }
+
+  Characters { text: parts.join(""), end: stop + 1 }
+}
+
+fn fast_escape(text: local Source, at: usize) -> Option[Escaped] {
+  let letter = Char.from_code(text.unit(at + 1)).unwrap_or(' ')
+  if letter == 'u' {
+    let Some(first) = fast_hex(text, at + 2, 4) else { return None }
+    let is_half = first >= 0xD800 && first < 0xDC00
+    if !is_half || text.unit(at + 6) != 92 || text.unit(at + 7) != 117 {
+      return fast_coded(first, at + 6)
+    }
+    let Some(second) = fast_hex(text, at + 8, 4) else { return None }
+    if second < 0xDC00 || second > 0xDFFF {
+      return fast_coded(first, at + 6)
+    }
+    return fast_coded(0x10000 + (first - 0xD800) * 0x400 + (second - 0xDC00), at + 12)
+  }
+
+  let text = match letter {
+    '"' => "\""
+    '\\' => "\\"
+    '/' => "/"
+    'b' => "\u{8}"
+    'f' => "\u{c}"
+    'n' => "\n"
+    'r' => "\r"
+    't' => "\t"
+    _ => return None
+  }
+
+  Some(Escaped { text, end: at + 2 })
+}
+
+fn fast_coded(code: u32, end: usize) -> Option[Escaped] {
+  match Char.from_code(code) {
+    Some(character) => Some(Escaped { text: "${character}", end })
+    None => None
+  }
+}
+
+fn fast_hex(text: local Source, at: usize, count: usize) -> Option[u32] {
+  let mut number: u32 = 0
+  for position in at..at + count {
+    let digit = match digit(text.unit(position)) {
+      Some(digit) => digit
+      None => return None
+    }
+    if number >= 0x1000000 { return None }
+    number = number * 16 + digit
+  }
+  Some(number)
+}

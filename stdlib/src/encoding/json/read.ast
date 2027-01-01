@@ -1,13 +1,14 @@
 /// Reads JSON, going through the text once.
 
+import std/core/cell (Cell)
 import std/core/units (Source, end)
 import std/encoding/error (DecodeError)
 import std/encoding/inner/document (Wrong, all_of, deepest, fail, fitting, reading, utf_8)
-import std/encoding/inner/escapes (escape)
 import std/encoding/inner/names (no_names)
 import std/encoding/inner/places (Inside, Place, single) as spots
-import std/encoding/number (scan)
-import std/encoding/value (Decode, Value)
+import std/encoding/json/strings (Characters, fast_string, string)
+import std/encoding/number (Number, scan)
+import std/encoding/value (Decode, Value, ValueReader)
 
 /// The value of a text, for JSON whose form is not known.
 /// also: loads
@@ -20,6 +21,13 @@ pub(pkg) fn parse(text: local String) -> Value does Fail[DecodeError] {
 /// also: deserialize, unmarshal, from_text, from_json
 pub(pkg) fn decode[T: Decode](text: local String) -> T does Fail[DecodeError] {
   let window = all_of(text)
+  let reader = new_reader(window.text)
+
+  match T.read(reader) {
+    Some(found) if reader.at_end() => return found
+    _ => ()
+  }
+
   let value = reading(window, whole)?
   fitting(window, value, fn() places(window.text, 0)?)?
 }
@@ -28,6 +36,229 @@ pub(pkg) fn decode[T: Decode](text: local String) -> T does Fail[DecodeError] {
 /// also: from_bytes
 pub(pkg) fn decode_bytes[T: Decode](bytes: Array[u8]) -> T does Fail[DecodeError] {
   decode(utf_8(bytes)?)?
+}
+
+/// Where a text is read into a type without a `Value` in between. The place, the depth, and whether
+/// reading gave up are three numbers in one array, because a cell holds objects.
+pub(pkg) type JsonReader = { source: Source, state: Cell[Array[usize]] }
+
+/// An array for a cell that holds nothing, which is never changed.
+let no_state: Array[usize] = []
+
+fn new_reader(source: Source) -> JsonReader {
+  JsonReader { source, state: Cell { value: [0, 0, 0] } }
+}
+
+fn at_of(reader: local JsonReader) -> usize {
+  let state = reader.state.now()
+  state[0]
+}
+
+fn depth_of(reader: local JsonReader) -> usize {
+  let state = reader.state.now()
+  state[1]
+}
+
+fn write_state(reader: local JsonReader, at: usize, depth: usize) -> Unit {
+  let mut state = reader.state.swap(no_state)
+  state = state.set(0, at)
+  state = state.set(1, depth)
+  let _ = reader.state.swap(state)
+}
+
+fn mark_failed(reader: local JsonReader) -> Unit {
+  let mut state = reader.state.swap(no_state)
+  state = state.set(2, 1)
+  let _ = reader.state.swap(state)
+}
+
+fn moved_to(reader: local JsonReader, at: usize) -> Unit {
+  if at != at_of(reader) { write_state(reader, at, depth_of(reader)) }
+}
+
+fn skip_blanks(reader: local JsonReader) -> usize {
+  let was = at_of(reader)
+  let at = space(reader.source, was)
+  if at != was { write_state(reader, at, depth_of(reader)) }
+  at
+}
+
+fn skip_blanks_from(reader: local JsonReader, at: usize) -> usize {
+  let next = space(reader.source, at)
+  if next != at_of(reader) {
+    write_state(reader, next, depth_of(reader))
+  }
+  next
+}
+
+fn left_list_or_object(reader: local JsonReader, at: usize) -> Unit {
+  let depth = depth_of(reader)
+  write_state(reader, at + 1, if depth > 0 { depth - 1 } else { 0 })
+}
+
+fn field_at(reader: local JsonReader, at: usize) -> Characters {
+  if reader.source.unit(at) != 34 {
+    return Characters { text: "", end: 0 }
+  }
+
+  let parsed = fast_string(reader.source, at + 1)
+  if parsed.end == 0 { return parsed }
+
+  let colon = space(reader.source, parsed.end)
+  if reader.source.unit(colon) != 58 {
+    return Characters { text: "", end: 0 }
+  }
+
+  let next = space(reader.source, colon + 1)
+  moved_to(reader, next)
+  Characters { text: parsed.text, end: next }
+}
+
+impl ValueReader for JsonReader {
+  fn read_value(self) -> Option[Value] {
+    let at = skip_blanks(self)
+    let depth = depth_of(self)
+    let result = attempt { read_value(self.source, at, depth)? }
+    let found = match result {
+      Ok(found) => found
+      Err(_) => return None
+    }
+    moved_to(self, found.end)
+    Some(found.value)
+  }
+
+  fn take_null(self) -> Bool {
+    let at = skip_blanks(self)
+    if self.source.stands_at(at, "null") {
+      moved_to(self, at + 4)
+      true
+    } else {
+      false
+    }
+  }
+
+  fn take_boolean(self) -> Option[Bool] {
+    let at = skip_blanks(self)
+    if self.source.stands_at(at, "true") {
+      moved_to(self, at + 4)
+      Some(true)
+    } else if self.source.stands_at(at, "false") {
+      moved_to(self, at + 5)
+      Some(false)
+    } else {
+      None
+    }
+  }
+
+  fn take_number(self) -> Option[Number] {
+    let at = skip_blanks(self)
+    let code = self.source.unit(at)
+    if code != 45 && (code < 48 || code > 57) { return None }
+    match scan(self.source, at) {
+      Found { number, end } => {
+        moved_to(self, end)
+        Some(number)
+      }
+      Malformed { .. } => None
+    }
+  }
+
+  fn take_text(self) -> Option[String] {
+    let at = skip_blanks(self)
+    if self.source.unit(at) != 34 { return None }
+    let found = fast_string(self.source, at + 1)
+    if found.end == 0 { return None }
+    moved_to(self, found.end)
+    Some(found.text)
+  }
+
+  fn open_list(self) -> Bool {
+    let at = skip_blanks(self)
+    if self.source.unit(at) != 91 { return false }
+    let depth = depth_of(self)
+    if depth >= deepest { return false }
+    write_state(self, at + 1, depth + 1)
+    true
+  }
+
+  fn next_item(self, first: Bool) -> i32 {
+    let at = skip_blanks(self)
+    let code = self.source.unit(at)
+
+    if code == 93 {
+      left_list_or_object(self, at)
+      0
+    } else if first {
+      1
+    } else if code == 44 {
+      let next = skip_blanks_from(self, at + 1)
+      if self.source.unit(next) == 93 {
+        mark_failed(self)
+        -1
+      } else {
+        1
+      }
+    } else {
+      mark_failed(self)
+      -1
+    }
+  }
+
+  fn open_object(self) -> Bool {
+    let at = skip_blanks(self)
+    if self.source.unit(at) != 123 { return false }
+    let depth = depth_of(self)
+    if depth >= deepest { return false }
+    write_state(self, at + 1, depth + 1)
+    true
+  }
+
+  fn next_field(self, first: Bool) -> Option[String] {
+    let at = skip_blanks(self)
+    let code = self.source.unit(at)
+
+    if code == 125 {
+      left_list_or_object(self, at)
+      return None
+    }
+
+    if first {
+      let named = field_at(self, at)
+      if named.end == 0 {
+        mark_failed(self)
+        return None
+      }
+      return Some(named.text)
+    }
+
+    if code == 44 {
+      let next = skip_blanks_from(self, at + 1)
+      if self.source.unit(next) == 125 {
+        mark_failed(self)
+        return None
+      }
+
+      let named = field_at(self, next)
+      if named.end == 0 {
+        mark_failed(self)
+        return None
+      }
+
+      return Some(named.text)
+    }
+
+    mark_failed(self)
+    None
+  }
+
+  fn failed(self) -> Bool {
+    let state = self.state.now()
+    state[2] != 0
+  }
+
+  fn at_end(self) -> Bool {
+    skip_blanks(self) >= self.source.units()
+  }
 }
 
 /// The one value of a text, with space around it.
@@ -93,39 +324,6 @@ fn word(text: local Source, at: usize, word: local String, value: Value) -> Read
     fail(at, "this is not a value. Did you mean `${word}`?")
   }
   Read { value, end: at + word.byte_len() }
-}
-
-/// A string that was read, and the position after it.
-type Characters = { text: String, end: usize }
-
-/// Reads the string whose first character after the `"` is at `at`. Most have no escapes, and are
-/// taken whole.
-fn string(text: local Source, at: usize) -> Characters does Fail[Wrong] {
-  let mut stop = text.until(at, "\"\\")
-  if text.unit(stop) == 34 {
-    return Characters { text: text.part(at, stop), end: stop + 1 }
-  }
-
-  let mut parts = [text.part(at, stop)]
-  while text.unit(stop) != 34 {
-    let from = match text.unit(stop) {
-      92 => {
-        let found = escape(text, stop, "\"\\/bfnrt")?
-        parts = parts.push(found.text)
-        found.end
-      }
-      code if code == end => fail(stop, "the text ends inside of a string")
-      _ => fail(
-        stop,
-        "a string cannot contain this character: write it as `\\u00XX`",
-      )
-    }
-
-    stop = text.until(from, "\"\\")
-    parts = parts.push(text.part(from, stop))
-  }
-
-  Characters { text: parts.join(""), end: stop + 1 }
 }
 
 fn check_depth(at: usize, depth: usize) -> Unit does Fail[Wrong] {

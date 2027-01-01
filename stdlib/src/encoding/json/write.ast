@@ -1,10 +1,108 @@
 /// Writes JSON.
 
-import std/encoding/value (Encode, Value)
+import std/core/cell (Cell)
+import std/encoding/base64
+import std/encoding/number (Number)
+import std/encoding/value (Encode, Value, ValueWriter)
 
 extern "intrinsic" {
   fn text_json_escaped(text: local String) -> String does ()
   fn json_text(value: local Value) -> String does ()
+}
+
+/// Where JSON is written without a `Value` in between. The text stays in a cell, so that each part
+/// of a value can add to it.
+pub(pkg) type JsonWriter = { out: Cell[String] }
+
+/// A text that is shared, and never changed.
+let no_text: String = ""
+
+pub(pkg) fn new_writer() -> JsonWriter {
+  JsonWriter { out: Cell { value: no_text } }
+}
+
+pub(pkg) fn finish(writer: local JsonWriter) -> String {
+  writer.out.swap(no_text)
+}
+
+fn append(writer: local JsonWriter, part: String) -> Unit {
+  let mut text = writer.out.swap(no_text)
+  text = "${text}${part}"
+  let _ = writer.out.swap(text)
+}
+
+fn append_quoted(writer: local JsonWriter, text: String) -> Unit {
+  let mut out = writer.out.swap(no_text)
+  out = "${out}\""
+  out = "${out}${text}"
+  out = "${out}\""
+  let _ = writer.out.swap(out)
+}
+
+fn append_field(writer: local JsonWriter, first: Bool, name: String) -> Unit {
+  let escaped = text_json_escaped(name)
+  let mut out = writer.out.swap(no_text)
+  if !first { out = "${out}," }
+  out = "${out}\""
+  out = "${out}${escaped}"
+  out = "${out}\":"
+  let _ = writer.out.swap(out)
+}
+
+impl ValueWriter for JsonWriter {
+  fn write_value(self, value: local Value) -> Unit {
+    append(self, json_text(value))
+  }
+
+  fn write_null(self) -> Unit { append(self, "null") }
+
+  fn write_boolean(self, value: Bool) -> Unit {
+    append(self, if value { "true" } else { "false" })
+  }
+
+  fn write_number(self, value: Number) -> Unit {
+    let text = "${value}"
+    if value.has_digits() {
+      append(self, text)
+    } else {
+      append_quoted(self, text)
+    }
+  }
+
+  fn write_i64(self, value: i64) -> Unit { append(self, "${value}") }
+
+  fn write_u64(self, value: u64) -> Unit { append(self, "${value}") }
+
+  fn write_f64(self, value: f64) -> Unit {
+    let text = "${value}"
+    if value.is_finite() {
+      append(self, text)
+    } else {
+      append_quoted(self, text)
+    }
+  }
+
+  fn write_text(self, value: String) -> Unit {
+    append_quoted(self, text_json_escaped(value))
+  }
+
+  fn write_bytes(self, value: Array[u8]) -> Unit {
+    append_quoted(self, base64.encode(value))
+  }
+
+  fn begin_list(self) -> Unit { append(self, "[") }
+
+  fn end_list(self) -> Unit { append(self, "]") }
+
+  fn begin_object(self) -> Unit { append(self, "{") }
+
+  fn end_object(self) -> Unit { append(self, "}") }
+
+  fn write_field(self, first: Bool, name: String) -> Unit {
+    append_field(self, first, name)
+  }
+
+  fn write_comma(self) -> Unit { append(self, ",") }
 }
 
 /// The text of a value: on one line and without spaces, or for people with an `indent`, where each
@@ -17,10 +115,12 @@ extern "intrinsic" {
 /// ```
 /// also: stringify, dumps, serialize, marshal, to_json, to_string
 pub(pkg) fn encode[T: Encode](value: T, indent: usize = 0) -> String {
-  let value = value.encode()
   if indent == 0 {
-    json_text(value)
+    let writer = new_writer()
+    value.write(writer)
+    finish(writer)
   } else {
+    let value = value.encode()
     let mut parts: Array[String] = []
     indented(fn(part) parts = parts.push(part), value, " ".repeat(indent), "\n")
     parts.join("")

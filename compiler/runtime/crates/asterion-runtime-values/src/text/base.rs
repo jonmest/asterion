@@ -116,10 +116,25 @@ pub(crate) fn character(code: u64) -> char {
         .unwrap_or(char::REPLACEMENT_CHARACTER)
 }
 
-/// Texts after each other, as new text.
+/// Texts after each other, as new text. When all but one are empty, the one is shared: no copy.
 #[must_use]
 pub fn join_all<const COUNT: usize>(texts: [u64; COUNT]) -> u64 {
-    from_parts(&texts.map(bytes))
+    let mut only = None;
+    for text in texts {
+        if !bytes(text).is_empty() {
+            if only.is_some() {
+                return from_parts(&texts.map(bytes));
+            }
+            only = Some(text);
+        }
+    }
+    if let Some(text) = only {
+        return shared(text);
+    }
+    match texts.first() {
+        Some(text) => shared(*text),
+        None => from_bytes(&[]),
+    }
 }
 
 /// [`join_all`] of two texts, which takes the reference to the first one, and changes the text itself if that was the only one
@@ -280,8 +295,24 @@ mod tests {
     use asterion_runtime_objects::objects;
 
     use super::{
-        append_owned, as_str, bytes, character, find, quote, quote_character, replace, string,
+        append_owned, as_str, bytes, character, find, join_all, quote, quote_character, replace,
+        string,
     };
+
+    #[test]
+    fn joining_texts_that_are_empty_shares_the_one_that_is_not() {
+        let (text, empty) = (super::new("ab"), super::new(""));
+        let same = join_all([text, empty]);
+        assert_eq!(same, text);
+        assert_eq!(as_str(same), "ab");
+        assert_eq!(objects::count(text), 2);
+        let both = join_all([empty, empty]);
+        assert_eq!(both, empty);
+        assert_eq!(objects::count(empty), 2);
+        for object in [same, text, both, empty] {
+            objects::release(object);
+        }
+    }
 
     #[test]
     fn text_is_quoted_as_it_is_written_in_code() {

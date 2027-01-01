@@ -1271,7 +1271,7 @@ const $ = (() => {
   const floatText = (value) => {
     if (!Number.isFinite(value)) return String(value);
     const text = Object.is(value, -0) ? "-0" : String(value).replace("e+", "e");
-    return /[.e]/.test(text) ? text : `${text}.0`;
+    return text.includes(".") || text.includes("e") ? text : `${text}.0`;
   };
 
   // JavaScript would write all digits of the `f64` with the same value.
@@ -1569,8 +1569,30 @@ const $ = (() => {
     text_unit: (text, at) => (at < text.length ? text.charCodeAt(at) : 0xffffffff),
     text_part: (text, from, to) => (from < to ? text.slice(from, to) : ""),
     text_until: (text, at, marks) => {
-      while (at < text.length && text.charCodeAt(at) >= 32 && !marks.includes(text[at])) at += 1;
-      return Math.min(at, text.length);
+      const length = text.length;
+      if (marks.length === 1) {
+        const mark = marks.charCodeAt(0);
+        while (at < length) {
+          const code = text.charCodeAt(at);
+          if (code < 32 || code === mark) break;
+          at += 1;
+        }
+      } else if (marks.length === 2) {
+        const first = marks.charCodeAt(0);
+        const second = marks.charCodeAt(1);
+        while (at < length) {
+          const code = text.charCodeAt(at);
+          if (code < 32 || code === first || code === second) break;
+          at += 1;
+        }
+      } else {
+        while (at < length) {
+          const code = text.charCodeAt(at);
+          if (code < 32 || marks.includes(text[at])) break;
+          at += 1;
+        }
+      }
+      return Math.min(at, length);
     },
     text_stands_at: (text, at, other) => text.startsWith(other, at),
     text_without_start: (text, start) => text.slice(start.length),
@@ -1666,11 +1688,25 @@ const $ = (() => {
 
   // part: json needs: core, decimals
   // The escapes of a string of JSON, as `std/encoding/json` writes it.
-  const jsonEscaped = (text) =>
-    text.replace(/["\\\u0000-\u001f]/g, (character) => {
-      const named = { '"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" }[character];
-      return named ?? `\\u00${character.charCodeAt(0).toString(16).padStart(2, "0")}`;
-    });
+  const jsonHex = "0123456789abcdef";
+  const jsonEscaped = (text) => {
+    let out = "";
+    let start = 0;
+    for (let at = 0; at < text.length; at += 1) {
+      const code = text.charCodeAt(at);
+      let escape;
+      if (code === 34) escape = '\\"';
+      else if (code === 92) escape = "\\\\";
+      else if (code === 10) escape = "\\n";
+      else if (code === 13) escape = "\\r";
+      else if (code === 9) escape = "\\t";
+      else if (code < 32) escape = `\\u00${jsonHex[code >> 4]}${jsonHex[code & 15]}`;
+      else continue;
+      out += text.slice(start, at) + escape;
+      start = at + 1;
+    }
+    return start === 0 ? text : out + text.slice(start);
+  };
 
   // A `Value` of `std/encoding` as text without spaces.
   const jsonText = (json) => {
@@ -1702,22 +1738,27 @@ const $ = (() => {
         case "Moment":
           parts.push(`"${jsonEscaped(value._0)}"`);
           break;
-        case "List":
+        case "List": {
           parts.push("[");
-          value._0.forEach((item, position) => {
-            if (position > 0) parts.push(",");
-            write(item);
-          });
+          const items = value._0;
+          for (let at = 0; at < items.length; at += 1) {
+            if (at > 0) parts.push(",");
+            write(items[at]);
+          }
           parts.push("]");
           break;
-        default:
+        }
+        default: {
           parts.push("{");
-          value._0.forEach(([name, item], position) => {
-            if (position > 0) parts.push(",");
-            parts.push(`"${jsonEscaped(name)}":`);
-            write(item);
-          });
+          const fields = value._0;
+          for (let at = 0; at < fields.length; at += 1) {
+            if (at > 0) parts.push(",");
+            const field = fields[at];
+            parts.push(`"${jsonEscaped(field[0])}":`);
+            write(field[1]);
+          }
           parts.push("}");
+        }
       }
     };
     write(json);
