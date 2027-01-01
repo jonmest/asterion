@@ -60,7 +60,9 @@ pub(pkg) opaque type Changes[C] = { request: Request, call: Call[Feed[Versioned[
 ///
 /// Each tab keeps a connection for it. Over plain `http`, a browser has six for all tabs of a server together, so with six
 /// tabs open nothing gets an answer any more. Over `https`, which is HTTP/2, there is no such end.
-pub(pkg) fn changes[C](call: Call[Feed[Versioned[C]], Never]) -> Changes[C] {
+pub(pkg) fn changes[C](
+  call: kept fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem], Fail[Never]),
+) -> Changes[C] {
   Changes { request: request_of(call), call }
 }
 
