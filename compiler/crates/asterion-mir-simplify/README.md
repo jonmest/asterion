@@ -13,7 +13,10 @@ the other, in one group. For each function, two steps go round until nothing cha
 
 1. **`src/inline/`** puts the code of small functions in the place of their calls. The place of the code goes along
    (`sites.rs`), so that a panic lists the same calls. A new place gets a number of its group at first, and its last
-   one at the end, so that no number depends on which processor was faster.
+   one at the end, so that no number depends on which processor was faster. A check after a call that only passes
+   a stop on gets no way to it: what stops in the code of the call leaves the function by itself (`checks.rs`). In
+   a program that answers requests, a panic goes on to the check of the call, and a panic that only a `handle` could
+   catch passes the check without a question (`ends.rs`).
 2. The small passes in `src/passes/`, each of which gives the others something to do:
 
 | File | What it does |
@@ -88,7 +91,7 @@ share.
 ## Tests
 
 `tests/it/` has small functions written by hand, with what is left of them, and the check of MIR after each.
-`cores.rs` there compares one processor with many. What whole
+`requests.rs` there checks what happens to a panic in a program that answers requests. `cores.rs` there compares one processor with many. What whole
 programs make is counted in `asterion-cli/tests/it/counts/waste.rs`, together with programs where these steps must not happen, and
 `chains.rs` beside it compares joined loops with the same program for a debugger. Random programs with such loops are
 made by `cargo xtask random-programs --kind chains`.

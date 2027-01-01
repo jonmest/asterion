@@ -44,6 +44,8 @@ patterns, the repository checks, and the specification checker.
   With `--kind results`, functions give back records, tuples, and variants, which their callers open, keep, or give on.
   With `--kind chains`, loops hand their elements on in arrays, and many of them panic.
   With `--kind keys`, they sort values of random types with a derived order, and use them as keys of maps.
+  With `--in-request`, each program runs in a request of a web server that it starts itself, and has small functions
+  around it that panic for some numbers (PRG-100).
 
 ## Main parts
 

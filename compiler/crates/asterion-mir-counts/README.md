@@ -11,9 +11,11 @@ one by one, it finds four things out about all of them:
 
 1. **The ways out of a panic** (`src/panics.rs`). Inside `catch_panic` a panic does not end the program:
    the function of the runtime library gives back the message, and each function on the way leaves
-   with the stop signal `PANICKED`, letting go of what it owns and running no deferred code. This
-   adds a `Stopped` check after every value that gives a signal and has none. A program that
-   never calls `catch_panic` gets nothing from it (`asterion_mir::ends::panics`).
+   with the stop signal `PANICKED`, letting go of what it owns and running no deferred code. A
+   program that answers requests (PRG-100) has the same checks, and its deferred code runs on the
+   way out. This adds a `Stopped` check after every value that gives a signal and has none. A
+   program that neither calls `catch_panic` nor answers requests gets nothing from it
+   (`asterion_mir::ends::panics`).
 2. **What a debugger shows** (`src/kept.rs`): such a variable is read at the end of its block, so it
    keeps its value until then.
 3. **The classes of arguments** (`src/classes.rs`) of functions that stand for others as values, whose locals

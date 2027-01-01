@@ -26,7 +26,8 @@ the result.
 
 - **Translate functions (`function/`, `values.rs`).** Each MIR local becomes a Cranelift
   variable, each statement and value becomes Cranelift IR, and each function returns a value and
-  a stop signal as two words. Calls, closures, fields, arrays, globals, and runtime calls follow
+  a stop signal as two words. A value that only panics goes on to the statements before its check,
+  so that they let go of what they hold. Calls, closures, fields, arrays, globals, and runtime calls follow
   the layout in `asterion-abi`.
 - **Numbers (`numbers.rs`, `conversions.rs`).** Arithmetic checks overflow and division by zero
   and panics through the runtime. A check is left out when local facts (`facts/`) from constants,
