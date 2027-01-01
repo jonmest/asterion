@@ -191,7 +191,6 @@ impl Names<'_, '_> {
             }
             Value::Copy(_)
             | Value::Number(_)
-            | Value::Absent
             | Value::Compare { .. }
             | Value::Not(_)
             | Value::Convert { .. }

@@ -255,7 +255,6 @@ impl Context<'_> {
                     | Layout::Object { .. }
                     | Layout::Array { .. }
                     | Layout::Function { .. }
-                    | Layout::NullableObject { .. }
                     | Layout::Dynamic(_) => None,
                 })
             }

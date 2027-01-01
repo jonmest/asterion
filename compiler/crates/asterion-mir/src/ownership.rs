@@ -22,7 +22,6 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
         }
         Value::Copy(_)
         | Value::Number(_)
-        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Arithmetic { .. }
@@ -134,7 +133,6 @@ pub fn is_pure(value: &Value) -> bool {
     match value {
         Value::Copy(_)
         | Value::Number(_)
-        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Compare { .. }
@@ -183,7 +181,6 @@ pub fn gives_signal(value: &Value) -> bool {
         },
         Value::Copy(_)
         | Value::Number(_)
-        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Compare { .. }
@@ -289,7 +286,6 @@ pub fn is_borrowed(value: &Value) -> bool {
         // A handler is a part of the object of handlers that it is found in, and a value in a map is a part of the map.
         Value::Runtime(function, _) => function.lends(),
         Value::Number(_)
-        | Value::Absent
         | Value::Static(_)
         | Value::Arithmetic { .. }
         | Value::Negate { .. }
@@ -326,7 +322,6 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
         }
         Value::Copy(_)
         | Value::Number(_)
-        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Arithmetic { .. }
@@ -424,7 +419,6 @@ pub fn runs_code(value: &Value) -> bool {
         Value::Runtime(function, _) => function.runs() == Runs::Program,
         Value::Copy(_)
         | Value::Number(_)
-        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Arithmetic { .. }

@@ -460,10 +460,7 @@ pub(crate) fn each_held(array: u64, mut each: impl FnMut(u64)) {
         each(memory::read(array, WHOLE));
     } else if shape & 0xff == Kind::Objects.code() {
         for position in 0..used(array) {
-            let element = memory::read(own_elements(array) + position * 8, 0);
-            if element != 0 {
-                each(element);
-            }
+            each(memory::read(own_elements(array) + position * 8, 0));
         }
     }
 }

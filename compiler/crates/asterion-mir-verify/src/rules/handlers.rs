@@ -234,7 +234,6 @@ impl<'program> Handlers<'_, 'program> {
                 self.no_handler(local, place);
             }
             Value::Number(_)
-            | Value::Absent
             | Value::Global(_)
             | Value::Arithmetic { .. }
             | Value::Negate { .. }

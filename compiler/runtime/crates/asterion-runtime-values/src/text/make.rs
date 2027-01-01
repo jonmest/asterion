@@ -1,21 +1,40 @@
-//! Options with an object, and arrays of objects, that runtime functions make.
+//! Options, arrays of objects, and other objects that runtime functions make.
 
-use asterion_abi::Kind;
-use asterion_runtime_objects::objects::Own;
+use asterion_abi::{Kind, Shape};
+use asterion_runtime_objects::memory;
+use asterion_runtime_objects::objects::{self, Own};
 
 #[cfg(test)]
 use crate::arrays;
 
-/// `Some(value)` for a value that is an object: the object itself.
-#[must_use]
-pub fn some_object(value: u64) -> u64 {
-    value
+/// An object with fields, its shape, and the mask of fields that hold objects.
+fn object(tag: u16, values: &[u64], mask: u64) -> u64 {
+    let fields = u32::try_from(values.len()).unwrap_or(0);
+    let object = objects::allocate(asterion_abi::allocation_bytes(fields));
+    let shape = Shape {
+        kind: Kind::Fields,
+        tag,
+        fields,
+    };
+    objects::write_header(object, shape, mask);
+    for (position, value) in values.iter().enumerate() {
+        if let Ok(position) = u32::try_from(position) {
+            memory::write(object, objects::field_offset(position), *value);
+        }
+    }
+    object
 }
 
-/// `None`: zero, which is no object.
+/// `Some(value)` for a value that is an object.
+#[must_use]
+pub fn some_object(value: u64) -> u64 {
+    object(0, &[value], 1)
+}
+
+/// `None`.
 #[must_use]
 pub fn none() -> u64 {
-    0
+    object(1, &[], 0)
 }
 
 /// A new array whose elements are these objects, which it takes over.
@@ -31,18 +50,26 @@ pub(crate) fn object_array_length(length: u64) -> Own {
 
 #[cfg(test)]
 mod tests {
-    use asterion_runtime_objects::objects;
+    use asterion_abi::LENGTH;
+    use asterion_runtime_objects::{memory, objects};
 
     use super::{none, object_array, some_object};
     use crate::text::base;
 
     // [TYP-30]
     #[test]
-    fn an_option_of_an_object_is_the_object_or_zero() {
+    fn runtime_objects_have_the_shape_that_release_expects() {
         let text = base::new("a");
-        assert_eq!(some_object(text), text);
-        assert_eq!(none(), 0);
-        let array = object_array(&[text]);
+        let some = some_object(text);
+        let shape = objects::shape_of(some);
+        assert_eq!(shape.map(|shape| (shape.tag, shape.fields)), Some((0, 1)));
+        assert_eq!(memory::read(some, objects::field_offset(0)), text);
+        let none = none();
+        let shape = objects::shape_of(none);
+        assert_eq!(shape.map(|shape| shape.tag), Some(1));
+        objects::release(none);
+        let array = object_array(&[some]);
+        assert_eq!(memory::read(array, LENGTH), 1);
         objects::release(array);
     }
 }

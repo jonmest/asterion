@@ -109,7 +109,7 @@ fn micros(seconds: i64, nanos: i64) -> i64 {
 pub(super) fn object(facts: &Facts) -> u64 {
     let created = match facts.created {
         Some(time) => values::fields(0, &[time.cast_unsigned()], 0),
-        None => values::fields(1, &[], 0),
+        None => text::none(),
     };
     let id = text::new(&format!("{}:{}", facts.disk, facts.number));
     let fields = [

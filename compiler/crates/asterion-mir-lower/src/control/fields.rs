@@ -21,44 +21,6 @@ impl Lowering<'_, '_> {
     ) -> Lowered<()> {
         let body = self.body;
         let layout = self.context.fields_of(&value.ty, variant)?;
-        if let Some(option) = self.immediate_option(&value.ty)? {
-            if variant.is_none() {
-                return Err(Problem::Broken("an option pattern without a name"));
-            }
-            let local = value.local()?;
-            if let Some(fail) = fail {
-                let zero = self.number(Ty::Integer(asterion_core::Integer::U16), 0)?;
-                let operator = if layout.tag == option.none_tag {
-                    asterion_mir::Comparison::Equal
-                } else if layout.tag == option.some_tag {
-                    asterion_mir::Comparison::NotEqual
-                } else {
-                    return Err(Problem::Broken("an option variant that does not exist"));
-                };
-                let comparison = Value::Compare {
-                    operator,
-                    compared: asterion_mir::Compared::Word,
-                    left: local,
-                    right: zero.local()?,
-                };
-                let fits = self.assign("fits", Ty::Bool, comparison)?;
-                self.leave_unless(fits.local()?, fail);
-            }
-            if layout.tag == option.some_tag {
-                for field in fields {
-                    if matches!(body.patterns[field.pattern], Pattern::Any) {
-                        continue;
-                    }
-                    let (_, ty) = layout.field(&field.name)?;
-                    let part = Valued {
-                        words: value.words.clone(),
-                        ty,
-                    };
-                    self.test_pattern(field.pattern, &part, fail)?;
-                }
-            }
-            return Ok(());
-        }
         if self.flat_words(&value.ty)?.is_some() {
             for field in fields {
                 if matches!(body.patterns[field.pattern], Pattern::Any) {

@@ -124,7 +124,6 @@ impl Needed {
                 Value::Closure(_, captures) => self.inside_captures(captures, &path),
                 Value::New { fields, .. } => self.inside_fields(fields, &path),
                 Value::Number(_)
-                | Value::Absent
                 | Value::Static(_)
                 | Value::Global(_)
                 | Value::Arithmetic { .. }

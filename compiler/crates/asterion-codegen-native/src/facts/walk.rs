@@ -355,8 +355,7 @@ impl Analysis {
                 right,
             } => self.bits(local, *operator, *number, *right),
             Value::Runtime(..) => self.runtime_value(local, value),
-            Value::Absent
-            | Value::Wrapping { .. }
+            Value::Wrapping { .. }
             | Value::Float { .. }
             | Value::Count { .. }
             | Value::Static(_)

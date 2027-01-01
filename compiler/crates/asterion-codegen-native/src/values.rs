@@ -25,7 +25,6 @@ impl Translator<'_, '_> {
         match value {
             MirValue::Copy(from) => self.held(*from),
             MirValue::Number(bits) => Ok(self.number(local, *bits)),
-            MirValue::Absent => Ok(self.number(local, 0)),
             MirValue::Static(id) => Ok(self.address(Symbol::Static(*id))),
             MirValue::Global(global) => self.global(local, global.0),
             MirValue::Arithmetic {

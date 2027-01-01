@@ -29,7 +29,6 @@ use crate::evidence::members;
 use crate::evidence::parameters;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::statics;
-use crate::type_words::layout::Layout;
 use crate::types::TypeScope;
 use asterion_mir::Value;
 use asterion_mir::{Class, LocalId, StaticId};
@@ -80,15 +79,9 @@ pub(crate) fn make<'core>(
             evidence,
         } => {
             let implementation = builder.context().implementation(*id)?;
-            let shape =
-                builder
-                    .context()
-                    .implementation_shape(implementation, types, given.types)?;
             let mut fields = Vec::new();
             for (position, of) in implementation.functions.iter().enumerate() {
-                let closure = builder
-                    .context()
-                    .member_closure(*id, position, shape.clone())?;
+                let closure = builder.context().member_closure(*id, position)?;
                 fields.push(members::closure_of(builder, closure, of.wanted)?);
             }
             for required in &implementation.required {
@@ -190,14 +183,12 @@ pub(crate) struct Made {
 }
 
 /// The closure of a function of an implementation.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Entry {
     /// The implementation.
     pub(crate) implementation: ItemId,
     /// The position of the function in it.
     pub(crate) position: usize,
-    /// The layouts of the type parameters of the implementation, if they are known now.
-    pub(crate) shape: Option<Box<[Layout]>>,
 }
 
 /// The error for a program with more of something than fits.

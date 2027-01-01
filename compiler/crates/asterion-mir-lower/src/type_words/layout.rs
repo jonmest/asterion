@@ -36,11 +36,6 @@ pub(crate) enum Layout {
         /// Whether something in it can be closed.
         closes: bool,
     },
-    /// An optional object: a pointer to the object, or zero when there is none.
-    NullableObject {
-        /// Whether the object can be closed when nobody has it any more.
-        closes: bool,
-    },
     /// A class that is known only at run time.
     Dynamic(TypeBit),
 }
@@ -54,7 +49,6 @@ impl Layout {
             | Layout::Object { .. }
             | Layout::Array { .. }
             | Layout::Function { .. }
-            | Layout::NullableObject { .. }
             | Layout::Dynamic(_) => 1,
         }
     }
@@ -64,10 +58,7 @@ impl Layout {
         match self {
             Layout::Scalar(_) | Layout::Flat(_) => Class::Number,
             Layout::Dynamic(bit) => bit_class(*bit),
-            Layout::Object { .. }
-            | Layout::Array { .. }
-            | Layout::Function { .. }
-            | Layout::NullableObject { .. } => Class::Object,
+            Layout::Object { .. } | Layout::Array { .. } | Layout::Function { .. } => Class::Object,
         }
     }
 
@@ -78,8 +69,7 @@ impl Layout {
             Layout::Dynamic(bit) => *bit,
             Layout::Object { closes }
             | Layout::Array { closes, .. }
-            | Layout::Function { closes }
-            | Layout::NullableObject { closes } => {
+            | Layout::Function { closes } => {
                 if *closes {
                     TypeBit::Closing
                 } else {
@@ -97,8 +87,7 @@ impl Layout {
             Layout::Scalar(_)
             | Layout::Flat(_)
             | Layout::Object { .. }
-            | Layout::Function { .. }
-            | Layout::NullableObject { .. } => false,
+            | Layout::Function { .. } => false,
         }
     }
 }
@@ -131,7 +120,6 @@ impl Context<'_> {
             | Layout::Object { .. }
             | Layout::Array { .. }
             | Layout::Function { .. }
-            | Layout::NullableObject { .. }
             | Layout::Dynamic(_) => None,
         })
     }
@@ -176,7 +164,7 @@ impl Context<'_> {
     }
 
     /// The layout of a type, with the types around it that lead to it.
-    pub(crate) fn layout_of_inside(
+    fn layout_of_inside(
         &self,
         ty: &Ty,
         scope: &TypeScope,
@@ -189,11 +177,6 @@ impl Context<'_> {
             && let Ty::Named { id, arguments, .. } = ty
         {
             self.disable_generic_tuples(*id, arguments)?;
-        }
-        if self.immediate_option(ty, scope, around)?.is_some() {
-            return Ok(Layout::NullableObject {
-                closes: self.closes(ty),
-            });
         }
         if self.naming.is_none()
             && !matches!(ty, Ty::Named { id, .. } if self.boxed_records.contains(id))
@@ -242,9 +225,7 @@ impl Context<'_> {
         around.push(ty.clone());
         let layout = self.layout_of_inside(&field_ty, scope, around)?;
         around.pop();
-        let one = layout.words() == 1
-            && !matches!(layout, Layout::Flat(_) | Layout::NullableObject { .. });
-        Ok(one.then_some(layout))
+        Ok((layout.words() == 1 && !matches!(layout, Layout::Flat(_))).then_some(layout))
     }
 
     /// Whether a value of a type is flat now.

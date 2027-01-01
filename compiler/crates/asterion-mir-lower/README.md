@@ -58,9 +58,6 @@ stays an object too, because the trait's evidence passes its self type with one 
 implementations. A record of two scalar fields that implements any trait stays an object, because
 the evidence closure of the trait takes one word for its self type.
 
-An `Option` whose payload is one object that is never zero is that pointer or zero for `None`, in
-locals, fields, arrays, arguments, and results. A nested `Option`, whose inner value can itself be
-zero, and an `Option` of numbers stay objects. Their tests match and compare as the language says.
 A record with no type parameters and exactly two scalar fields, or a tuple of two scalars (also
 through opaque wrappers around numbers), is also flat: its value is two words, in locals, in
 arguments and results of functions, in arrays of

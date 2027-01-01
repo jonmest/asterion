@@ -225,7 +225,6 @@ impl Display for Printed<'_, Value> {
         let text = match self.0 {
             Value::Copy(from) => format!("copy {}", local(*from)),
             Value::Number(bits) => format!("number {bits}"),
-            Value::Absent => "absent".to_owned(),
             Value::Static(id) => format!("static s{}", id.0),
             Value::Global(id) => format!("global g{}", id.0),
             Value::Arithmetic { .. }

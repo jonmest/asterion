@@ -380,7 +380,6 @@ types/TYP_01_integers.ast
 types/TYP_02_floating_point_types.ast
 types/TYP_03_characters.ast
 types/TYP_04_special_types.ast
-types/TYP_07_flat_options.ast
 types/TYP_07_flat_records.ast
 types/TYP_07_flat_two_words.ast
 types/TYP_07_flat_identity.ast
