@@ -175,6 +175,24 @@ fn a_clause_that_calls_a_function_behind_a_trait_has_a_turn() {
     same_in_every_run("turns_in_traits");
 }
 
+/// The task of a clause waits, or a scope or a simulation runs on its fiber. JavaScript has no files, so this knows what
+/// comes out.
+// [EFF-33]
+#[test]
+fn a_turn_goes_with_its_task_wherever_that_is_put_aside() {
+    let executable = build("turns_put_aside");
+    let notes = [0, 8000, 0, 0, 0, 0].into_iter().enumerate();
+    let expected: Vec<String> = notes
+        .map(|(way, notes)| format!("{way}: 10000 {notes}"))
+        .collect();
+    for _ in 0..RUNS {
+        let mut run = Command::new(&executable);
+        let output = run.env("ASTERION_CHECK_OBJECTS", "2").output().unwrap();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(seen(&output), (expected.clone(), Some(0)), "{errors}");
+    }
+}
+
 // [EFF-33]
 #[test]
 fn clauses_that_wait_at_the_same_time_take_as_long_as_one() {

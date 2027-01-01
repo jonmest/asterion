@@ -80,34 +80,47 @@ fn request(path: &str) -> (String, &str) {
     (format!("GET {path} HTTP/1.1\r\nhost: a\r\n\r\n"), path)
 }
 
-/// Sends requests for `path` on one connection, one after the other, and then the one that ends the server.
-fn ask(address: &str, path: &str, times: u32) {
-    let connect = || TcpStream::connect(address).ok();
+/// A connection to a server, which prints its address a moment before it listens.
+fn connected(address: &str) -> TcpStream {
     let mut tries = 0;
-    let mut connection = loop {
-        if let Some(connection) = connect() {
-            break connection;
+    loop {
+        if let Ok(connection) = TcpStream::connect(address) {
+            return connection;
         }
         tries += 1;
         assert!(tries < 1000, "nobody listens at {address}");
         thread::sleep(Duration::from_millis(5));
-    };
+    }
+}
+
+/// Sends requests for `path`, one after the other, and then the one that ends the server: all on one connection, or
+/// each on one of its own. False if the server closed the connection.
+fn ask(address: &str, path: &str, times: u32, connects: Connects) -> bool {
+    let mut connection = connected(address);
     let paths = (0..times).map(|_| path).chain(["/end"]);
     for path in paths {
+        if connects == Connects::ForEach {
+            connection = connected(address);
+        }
         let (request, end) = request(path);
         connection.write_all(request.as_bytes()).unwrap();
         let mut answer = Vec::new();
         while !answer.ends_with(end.as_bytes()) {
             let mut part = [0; 1024];
-            let count = connection.read(&mut part).unwrap();
-            assert!(count > 0, "the server closed the connection");
+            let count = connection.read(&mut part).unwrap_or(0);
+            if count == 0 {
+                // The server ends as soon as the last request is there, sometimes before its answer is on the way.
+                return path == "/end";
+            }
             answer.extend_from_slice(part.get(..count).unwrap());
         }
     }
+    true
 }
 
 /// The same with HTTP/2 and TLS: the program itself is the client, in a process of its own that nobody counts.
 fn ask_encrypted(program: &Path, address: &str, times: u32) {
+    drop(connected(address));
     let port = address.rsplit(':').next().unwrap();
     let asked = Command::new(program)
         .args(["ask", &times.to_string()])
@@ -128,20 +141,30 @@ fn run(mut command: Command, program: &Path, operation: Operation<'_>, times: u3
         .stderr(Stdio::piped());
     let mut child = started.spawn().unwrap();
     let mut printed = BufReader::new(child.stdout.take().unwrap());
+    let mut is_answered = true;
     if let Some(path) = operation.path {
         let mut address = String::new();
         printed.read_line(&mut address).unwrap();
         if operation.name == "encrypted" {
             ask_encrypted(program, address.trim(), times);
         } else {
-            ask(address.trim(), path, times);
+            is_answered = ask(address.trim(), path, times, operation.connects);
         }
+    }
+    if !is_answered {
+        // It may wait for more requests, and what it says is wanted.
+        child.kill().ok();
     }
     let mut rest = String::new();
     printed.read_to_string(&mut rest).unwrap();
     let output = child.wait_with_output().unwrap();
     let errors = String::from_utf8(output.stderr).unwrap();
-    assert!(output.status.success(), "{rest}{errors}");
+    let status = output.status;
+    assert!(
+        is_answered,
+        "the server closed the connection: {status}, {rest}{errors}"
+    );
+    assert!(status.success(), "{status}, {rest}{errors}");
     errors
 }
 
@@ -174,12 +197,20 @@ fn memory(program: &Path, operation: Operation<'_>, times: u32) -> [u32; 3] {
     [objects, blocks, of_objects + of_blocks]
 }
 
+/// How many connections the requests have.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Connects {
+    Once,
+    ForEach,
+}
+
 /// What an operation is, and where.
 #[derive(Clone, Copy)]
 struct Operation<'operation> {
     name: &'operation str,
     /// The path that is asked for, if a server does it.
     path: Option<&'operation str>,
+    connects: Connects,
     /// The third argument of the program.
     place: &'operation str,
     times: [u32; 2],
@@ -190,6 +221,7 @@ impl<'operation> Operation<'operation> {
         Operation {
             name,
             path: None,
+            connects: Connects::Once,
             place: "",
             times: TIMES,
         }
@@ -221,16 +253,21 @@ struct Most {
 /// Checks that `operation` needs at most `most` each time.
 fn needs_at_most(operation: Operation<'_>, most: &Most) {
     let Operation { name, times, .. } = operation;
-    let program = built(&operation.path.map_or(name.to_owned(), |path| {
-        format!("{name}_{}", path.trim_start_matches('/'))
-    }));
+    let mut folder = name.to_owned();
+    if let Some(path) = operation.path {
+        folder.push_str(&path.replace('/', "_"));
+    }
+    if operation.connects == Connects::ForEach {
+        folder.push_str("_each");
+    }
+    let program = built(&folder);
     let [few, many] = times;
     let each = |of_few: u32, of_many: u32| {
         (f64::from(of_many) - f64::from(of_few)) / f64::from(many - few)
     };
     let [with_few, with_many] = times.map(|times| memory(&program, operation, times));
     let [objects, blocks, bytes] = [0, 1, 2].map(|at| each(with_few[at], with_many[at]));
-    let needed = format!("each `{name}`: {objects} objects, {blocks} blocks, {bytes} bytes");
+    let needed = format!("each `{folder}`: {objects} objects, {blocks} blocks, {bytes} bytes");
     assert!(
         objects <= most.objects && blocks <= most.blocks && bytes <= most.bytes,
         "{needed}, and not {}, {}, {}",
@@ -282,9 +319,28 @@ fn a_request_on_an_open_connection_makes_three_calls() {
         Operation::new("requests").asking("/short").at(&place),
         &Most {
             calls: 3.5,
-            objects: 95.0,
-            blocks: 26.0,
-            bytes: 8_000.0,
+            objects: 86.0,
+            blocks: 24.0,
+            bytes: 7_200.0,
+        },
+    );
+}
+
+// The memory of a connection is there for as long as it is open, also while nobody asks anything on it.
+// [PRG-18]
+#[test]
+fn a_connection_takes_little_memory() {
+    let place = new_file("connections");
+    needs_at_most(
+        Operation {
+            connects: Connects::ForEach,
+            ..Operation::new("requests").asking("/short").at(&place)
+        },
+        &Most {
+            calls: 20.0,
+            objects: 86.0,
+            blocks: 51.0,
+            bytes: 28_500.0,
         },
     );
 }
@@ -297,9 +353,9 @@ fn a_request_with_a_body_makes_no_call_more() {
         Operation::new("requests").asking("/body").at(&place),
         &Most {
             calls: 4.0,
-            objects: 117.0,
-            blocks: 38.0,
-            bytes: 19_000.0,
+            objects: 107.0,
+            blocks: 36.0,
+            bytes: 18_500.0,
         },
     );
 }
@@ -315,9 +371,9 @@ fn a_request_that_waits_for_a_query_needs_what_both_need() {
         },
         &Most {
             calls: 16.0,
-            objects: 137.0,
-            blocks: 68.0,
-            bytes: 13_500.0,
+            objects: 125.0,
+            blocks: 58.0,
+            bytes: 12_500.0,
         },
     );
 }
@@ -335,9 +391,9 @@ fn a_request_with_encryption_and_http_2_makes_three_calls() {
         },
         &Most {
             calls: 3.5,
-            objects: 103.0,
-            blocks: 33.0,
-            bytes: 10_500.0,
+            objects: 95.0,
+            blocks: 32.0,
+            bytes: 9_500.0,
         },
     );
 }
@@ -350,8 +406,8 @@ fn values_go_back_and_forth_through_channels_without_a_call() {
         &Most {
             calls: 0.1,
             objects: 2.1,
-            blocks: 2.2,
-            bytes: 210.0,
+            blocks: 0.1,
+            bytes: 75.0,
         },
     );
 }
@@ -378,8 +434,8 @@ fn a_task_starts_and_is_waited_for_without_a_call() {
         &Most {
             calls: 0.1,
             objects: 2.1,
-            blocks: 6.5,
-            bytes: 780.0,
+            blocks: 4.5,
+            bytes: 720.0,
         },
     );
 }
@@ -398,8 +454,8 @@ fn a_part_of_a_file_is_read_with_one_call() {
         &Most {
             calls: 1.5,
             objects: 2.1,
-            blocks: 0.4,
-            bytes: 8_400.0,
+            blocks: 0.1,
+            bytes: 8_350.0,
         },
     );
 }
@@ -416,8 +472,8 @@ fn a_part_of_a_file_at_a_place_is_read_with_one_call() {
         &Most {
             calls: 1.5,
             objects: 2.1,
-            blocks: 1.5,
-            bytes: 9_500.0,
+            blocks: 1.1,
+            bytes: 9_400.0,
         },
     );
 }
@@ -437,7 +493,8 @@ fn a_line_of_a_file_is_read_without_a_call() {
     );
 }
 
-// Another thread writes, and wakes the one of the task.
+// Another thread writes, and wakes the one of the task. Two of the blocks have 256 bytes: the work for the other thread,
+// and a call for a free thread to run the task, which on a machine with four cores nearly every write needs.
 // [PRG-13]
 #[test]
 fn a_part_of_a_file_is_written_by_a_thread_that_may_wait() {
@@ -451,7 +508,7 @@ fn a_part_of_a_file_is_written_by_a_thread_that_may_wait() {
             calls: 10.0,
             objects: 1.1,
             blocks: 6.5,
-            bytes: 1_150.0,
+            bytes: 1_360.0,
         },
     );
 }
@@ -468,8 +525,8 @@ fn bytes_go_to_a_server_and_back_with_six_calls() {
         &Most {
             calls: 6.5,
             objects: 10.5,
-            blocks: 18.0,
-            bytes: 3_500.0,
+            blocks: 17.5,
+            bytes: 2_400.0,
         },
     );
 }
@@ -485,8 +542,8 @@ fn a_query_of_sqlite_goes_to_another_thread_and_back() {
         },
         &Most {
             calls: 12.0,
-            objects: 38.0,
-            blocks: 37.0,
+            objects: 35.0,
+            blocks: 34.0,
             bytes: 4_900.0,
         },
     );
@@ -504,9 +561,9 @@ fn a_query_of_postgres_is_one_message_and_its_answer() {
             },
             &Most {
                 calls: 8.0,
-                objects: 44.0,
-                blocks: 43.0,
-                bytes: 7_800.0,
+                objects: 41.0,
+                blocks: 40.0,
+                bytes: 7_500.0,
             },
         );
     });

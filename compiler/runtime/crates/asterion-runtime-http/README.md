@@ -48,6 +48,9 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
     does; over plain TCP it speaks HTTP/1.1. It asks for `gzip` and `deflate` encodings and
     decodes `gzip`, `deflate`, `br`, and `zstd`, also when they are stacked, as the parts of a
     body arrive (`decoding.rs`).
+  - The body of an answer that points elsewhere is read in the background so that its connection
+    can be used again, for at most the time of the request or one second, whichever is shorter. A
+    body that does not end in that time closes its connection.
   - Connections are kept for each scheme, host, and port, for at most 50 seconds, or for as long as the server
     said (`pool.rs`): at most 32, and those of HTTP/2 are shared by requests, which wait for one that is just made
     (`connections/making.rs`). `connections/together.rs` counts the
