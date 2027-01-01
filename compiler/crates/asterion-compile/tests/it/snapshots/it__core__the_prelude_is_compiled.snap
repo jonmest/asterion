@@ -36632,7 +36632,9 @@ fn cache_key(#0 answer: Response, #1 format: Format) {
         Zlib{} => "zlib"
         Deflate{} => "deflate"
       }
-      Option[String].Some { _0: join(#9, "\n", usize.text(byte_len(#2)), ":", #2, "\n", usize.text(len[u8](#0.body)), "\n", #4) }
+      let #10 short: Array[u8] = take[u8](digest(Hash.Sha256 { }, #0.body), 16usize)
+      let #11 hash: String = replace(encode(#10), "=", "")
+      Option[String].Some { _0: join(#9, "\n", #11, "\n", usize.text(len[u8](#0.body)), "\n", #4) }
     }
     _ => return Option[String].None { }
   }
