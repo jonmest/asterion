@@ -7,35 +7,12 @@ use asterion_runtime_objects::objects::{self, Own};
 
 use crate::codes::{self, Alphabet};
 use crate::text::{base, make};
-use crate::{arrays, bytes, numbers};
-
-/// Where the decoded bytes of an array of `u8` go.
-struct Words<'words> {
-    words: &'words mut [u64],
-}
-
-impl codes::BytesOut for Words<'_> {
-    fn push(&mut self, byte: u8) {
-        let words = std::mem::replace(&mut self.words, &mut []);
-        if let Some((place, rest)) = words.split_first_mut() {
-            *place = u64::from(byte);
-            self.words = rest;
-        }
-    }
-}
+use crate::{arrays, numbers};
 
 /// An `Option` with an array of `length` bytes that `decode` fills, or `None`.
-fn decoded_bytes<F>(length: usize, decode: F) -> u64
-where
-    F: for<'words> FnOnce(&mut Words<'words>) -> bool,
-{
+fn decoded_bytes(length: usize, decode: impl FnOnce(&mut [u64]) -> bool) -> u64 {
     let mut array = Own::new(u64::try_from(length).unwrap_or(u64::MAX), Kind::Numbers);
-    let is_right = {
-        let mut sink = Words {
-            words: array.words(),
-        };
-        decode(&mut sink)
-    };
+    let is_right = decode(array.words());
     if is_right {
         make::some_object(array.done())
     } else {
@@ -50,7 +27,7 @@ pub fn to_base64(array: u64, alphabet: Alphabet) -> u64 {
     let words = arrays::words(array);
     let length = codes::base64_length(words.len(), alphabet);
     base::with_bytes(length, |out| {
-        let _ = codes::base64_into(bytes::of_words(words), words.len(), alphabet, out);
+        let _ = codes::base64_encode_words(words, alphabet, out);
     })
 }
 
@@ -61,7 +38,7 @@ pub fn from_base64(text: u64) -> u64 {
     let Some(length) = codes::base64_decoded_length(source) else {
         return make::none();
     };
-    decoded_bytes(length, |out| codes::base64_decode(source, out))
+    decoded_bytes(length, |out| codes::base64_decode_words(source, out))
 }
 
 /// An array of `u8` as digits of base 16.
@@ -70,7 +47,7 @@ pub fn to_hex(array: u64) -> u64 {
     let words = arrays::words(array);
     let length = codes::hex_length(words.len());
     base::with_bytes(length, |out| {
-        let _ = codes::hex_into(bytes::of_words(words), words.len(), out);
+        let _ = codes::hex_encode_words(words, out);
     })
 }
 
@@ -81,7 +58,7 @@ pub fn from_hex(text: u64) -> u64 {
     let Some(length) = codes::hex_decoded_length(source) else {
         return make::none();
     };
-    decoded_bytes(length, |out| codes::hex_decode(source, out))
+    decoded_bytes(length, |out| codes::hex_decode_words(source, out))
 }
 
 /// The text with `%` codes for everything but letters of English, digits, and the signs of another text.

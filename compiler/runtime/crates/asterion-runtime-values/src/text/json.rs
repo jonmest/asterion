@@ -9,7 +9,6 @@ use asterion_runtime_objects::objects;
 use super::base;
 use super::written::Written;
 use crate::arrays;
-use crate::bytes;
 use crate::codes::{self, Alphabet};
 use crate::numbers;
 
@@ -313,7 +312,7 @@ fn base64_into(out: &mut Written, array: u64) {
     let length = codes::base64_length(words.len(), Alphabet::Usual);
     out.add(b"\"");
     out.add_with(length, |place| {
-        let _ = codes::base64_into(bytes::of_words(words), words.len(), Alphabet::Usual, place);
+        let _ = codes::base64_encode_words(words, Alphabet::Usual, place);
     });
     out.add(b"\"");
 }

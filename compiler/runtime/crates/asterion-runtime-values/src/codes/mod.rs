@@ -1,6 +1,12 @@
 //! Bytes written as text, and read again: base64, digits of base 16, the `%` codes of addresses, and the
 //! escapes of HTML. Each is a loop over a slice of bytes, whatever the bytes of a program lie in.
 
+mod kernels;
+
+pub(crate) use kernels::{
+    base64_decode_words, base64_encode_words, hex_decode_words, hex_encode_words,
+};
+
 /// The letters of base64 for each six bits (RFC 4648), and those for addresses and names of files.
 const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const LETTERS_OF_URL: &[u8; 64] =
