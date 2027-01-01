@@ -207,7 +207,7 @@ async fn more_than(parts: u64) -> Read {
 /// Has a thread read the next part.
 fn begin_reading() -> watch::Receiver<Option<Read>> {
     let (sender, reading) = watch::channel(None);
-    drop(reactor::tokio().spawn_blocking(move || {
+    drop(reactor::spawn_blocking(move || {
         let read = read_part();
         let mut input = lock();
         input.reading = None;

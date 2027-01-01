@@ -44,7 +44,7 @@ pub use natives::freed;
 pub use outside::{Asker, Parked, Work, asker, cancel_task, park};
 pub use running::{in_task, running_task};
 pub use scheduler::{
-    Begun, Stop, Stopped, Threads, begin, begin_for, begin_here, threads_of_tokio,
+    Begun, Stop, Stopped, Threads, begin, begin_for, begin_here, threads_of_main, threads_of_tokio,
 };
 pub use scopes::{
     Asked, Limit, ast_defer_enter, ast_defer_leave, ast_stop_replaced, defers_now, end_limit,
