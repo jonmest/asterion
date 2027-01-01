@@ -104,16 +104,43 @@ enum ZoneName {
 /// `Clock.zone()` as a `Result[Zone, TimeError]`. A `Zone` is its name.
 #[must_use]
 pub fn zone() -> u64 {
-    let local_time = fs::canonicalize(LOCAL_TIME).ok();
-    let said = Said {
-        variable: env::var_os("TZ").map(|name| name.to_string_lossy().into_owned()),
-        local_time: local_time.map(|path| path.to_string_lossy().into_owned()),
-        name: fs::read_to_string("/etc/timezone").ok(),
+    let variable = env::var_os("TZ").map(|name| name.to_string_lossy().into_owned());
+    let said = if variable.is_some() {
+        Said {
+            variable,
+            local_time: None,
+            name: None,
+        }
+    } else {
+        let local_time = fs::canonicalize(LOCAL_TIME)
+            .ok()
+            .map(|path| path.to_string_lossy().into_owned());
+        let name = needs_name(local_time.as_deref())
+            .then(|| fs::read_to_string("/etc/timezone").ok())
+            .flatten();
+        Said {
+            variable: None,
+            local_time,
+            name,
+        }
     };
     match zone_of(&said) {
         ZoneName::Known(name) => values::fields(0, &[text::new(&name)], 0b1),
         ZoneName::Unknown(name) => values::fields(1, &[not_read(&name)], 0b1),
     }
+}
+
+/// Whether the file with the names of zones is needed, which is only when `/etc/localtime`
+/// neither leads into the database of zones nor is missing.
+fn needs_name(local_time: Option<&str>) -> bool {
+    local_time.is_some_and(|path| in_folder(path).is_none())
+}
+
+/// The name of a zone that a path into the database of zones has.
+fn in_folder(path: &str) -> Option<String> {
+    let (_, name) = path.split_once("/zoneinfo/")?;
+    let name = name.strip_prefix("posix/").unwrap_or(name);
+    Some(name.to_owned()).filter(|name| zones::has(name))
 }
 
 /// A `TimeError` with the text, what was asked for as `Zone.parse` says it, and the problem `NotRead`.
@@ -131,11 +158,6 @@ fn zone_of(said: &Said) -> ZoneName {
         } else {
             ZoneName::Unknown(name.to_owned())
         }
-    };
-    let in_folder = |path: &str| {
-        let (_, name) = path.split_once("/zoneinfo/")?;
-        let name = name.strip_prefix("posix/").unwrap_or(name);
-        Some(name.to_owned()).filter(|name| zones::has(name))
     };
     if let Some(variable) = &said.variable {
         let variable = variable.strip_prefix(':').unwrap_or(variable);
@@ -161,7 +183,7 @@ fn zone_of(said: &Said) -> ZoneName {
 mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
-    use super::{Said, ZoneName, elapsed, micros, zone_of};
+    use super::{Said, ZoneName, elapsed, in_folder, micros, needs_name, zone_of};
 
     // [PRG-14]
     #[test]
@@ -215,5 +237,15 @@ mod tests {
         assert_eq!(zone_of(&empty), known("UTC"));
         let copied = zone("", "/etc/localtime", "");
         assert_eq!(copied, unknown("/etc/localtime"));
+    }
+
+    // [PRG-135]
+    #[test]
+    fn the_time_zone_file_is_only_read_when_the_link_does_not_name_a_zone() {
+        assert!(in_folder("/usr/share/zoneinfo/posix/Asia/Tokyo").is_some());
+        assert!(in_folder("/etc/localtime").is_none());
+        assert!(!needs_name(Some("/usr/share/zoneinfo/Europe/Stockholm")));
+        assert!(needs_name(Some("/etc/localtime")));
+        assert!(!needs_name(None));
     }
 }
