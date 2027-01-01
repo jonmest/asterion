@@ -96,8 +96,8 @@ pub(crate) fn picked(map: u64, from: u64, kinds: u64) -> u64 {
     order::with_leaves(hashed, |leaves| {
         for (number, word) in leaves.iter().enumerate() {
             let old = order::Known(*word).leaf();
-            for (at, entry) in (0..).zip(old.entries()) {
-                copy.fill(number, at, pick(entry.value));
+            for at in 0..old.count {
+                copy.fill(number, at, pick(old.value(at)));
             }
         }
     });

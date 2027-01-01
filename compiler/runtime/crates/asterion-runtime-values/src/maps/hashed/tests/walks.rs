@@ -268,6 +268,49 @@ fn an_unsorted_walk_of_a_set_has_no_values_array() {
     }
 }
 
+// [TYP-91]
+#[test]
+fn picked_maps_take_their_values_from_the_array_and_keep_object_counts() {
+    let own = [keys::good, keys::none, keys::some].map(Keys::with);
+    let orders = own.iter().map(|own| own.evidence);
+    for order in orders.chain([u64::from(Order::Unsigned.tag())]) {
+        for count in [0u64, 1, 17, 57, 500] {
+            let map = looks::numbers(count, order);
+            let texts: Vec<u64> = (0..count)
+                .map(|at| text::new(&format!("value {at}")))
+                .collect();
+            let given = arrays::new(&texts, Kind::Objects);
+            let picked = hashed::picked(map, given, 0b10);
+            let wanted: Vec<(u64, u64)> = looks::in_order(map, 0)
+                .into_iter()
+                .map(|(key, position)| {
+                    let value = usize::try_from(position)
+                        .ok()
+                        .and_then(|at| texts.get(at))
+                        .copied()
+                        .unwrap_or(0);
+                    (key, value)
+                })
+                .collect();
+            assert_eq!(looks::in_order(picked, 0b10), wanted);
+            for text in &texts {
+                assert_eq!(objects::count(*text), 3);
+            }
+            objects::release(picked);
+            objects::release(map);
+            objects::release(given);
+            for text in texts {
+                assert_eq!(objects::count(text), 1);
+                objects::release(text);
+            }
+        }
+    }
+    for own in own {
+        assert_eq!(objects::count(own.evidence), 1);
+        objects::release(own.evidence);
+    }
+}
+
 /// An object with one field that holds nothing yet.
 fn waiting() -> u64 {
     let object = objects::allocate(asterion_abi::allocation_bytes(1));
