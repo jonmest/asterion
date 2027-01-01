@@ -4,6 +4,7 @@ use std::mem;
 
 use asterion_abi::PANICKED;
 use asterion_mir::{Block as MirBlock, LabelId, LocalId, Statement};
+use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Block, InstBuilder, Value};
 use cranelift_frontend::Switch;
@@ -124,6 +125,21 @@ impl Translator<'_, '_> {
     pub(super) fn switch(&mut self, value: LocalId, cases: &[MirBlock]) -> Made<()> {
         let value = self.get(value)?;
         let after = self.new_block();
+        if let [first, last] = cases {
+            let (first_start, last_start) = (self.new_block(), self.new_block());
+            let is_zero = self.builder.ins().icmp_imm(IntCC::Equal, value, 0);
+            self.builder
+                .ins()
+                .brif(is_zero, first_start, &[], last_start, &[]);
+            for (start, code) in [(first_start, first), (last_start, last)] {
+                self.arm(start, code)?;
+                if !self.is_ended() {
+                    self.builder.ins().jump(after, &[]);
+                }
+            }
+            self.enter(after);
+            return Ok(());
+        }
         let starts: Vec<Block> = cases.iter().map(|_| self.new_block()).collect();
         let Some((last, others)) = starts.split_last() else {
             return Err(Problem::Broken("a switch without cases"));
@@ -229,4 +245,63 @@ pub(super) enum Jump {
     Continue,
     /// To the code after it.
     Break,
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_mir::{
+        Block, Class, Convention, Function, Holds, Local, LocalId, Program, Statement, Taken, Value,
+    };
+
+    use crate::Machine;
+
+    fn local(name: &str) -> Local {
+        Local {
+            name: name.to_owned(),
+            class: Class::Number,
+            site: None,
+            holds: Holds::Value,
+        }
+    }
+
+    // [EXP-12]
+    #[test]
+    fn a_switch_with_two_cases_is_a_branch() {
+        let body = Block(vec![
+            Statement::Declare(LocalId(1)),
+            Statement::Let(LocalId(2), Value::Number(10)),
+            Statement::Let(LocalId(3), Value::Number(20)),
+            Statement::Switch {
+                value: LocalId(0),
+                cases: vec![
+                    Block(vec![Statement::Set(LocalId(1), LocalId(2))]),
+                    Block(vec![Statement::Set(LocalId(1), LocalId(3))]),
+                ],
+            },
+            Statement::Return(LocalId(1)),
+        ]);
+        let function = Function {
+            name: "switch".to_owned(),
+            convention: Convention::Code,
+            parameters: vec![LocalId(0)],
+            taken: Taken::NOTHING,
+            further: Vec::new(),
+            locals: vec![
+                local("value"),
+                local("result"),
+                local("ten"),
+                local("twenty"),
+            ],
+            body,
+        };
+        let program = Program {
+            functions: vec![function],
+            ..Program::default()
+        };
+        let text = crate::clif(&program, Machine::X64).unwrap();
+        assert!(!text.contains("br_table"), "{text}");
+        assert!(text.contains("brif"), "{text}");
+        assert!(text.contains("iconst.i64 10"), "{text}");
+        assert!(text.contains("iconst.i64 20"), "{text}");
+    }
 }
