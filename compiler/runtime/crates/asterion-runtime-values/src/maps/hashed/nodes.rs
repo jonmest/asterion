@@ -1,6 +1,6 @@
 //! The nodes of the tree and the record of a map, and how they are read and written.
 
-use asterion_abi::{Kind, LAST_ORDER_TAG, MAP_FIELDS, Shape, allocation_bytes};
+use asterion_abi::{Kind, LAST_ORDER_TAG, MAP_FIELDS, Shape};
 use asterion_runtime_objects::{memory, objects, once};
 
 use crate::maps::hashed::place::Class;
@@ -91,7 +91,7 @@ pub(super) fn free_shell(node: u64) {
 
 /// An object with these fields that hold nothing yet.
 pub(super) fn with_fields(tag: u32, fields: u32) -> u64 {
-    let object = objects::allocate(allocation_bytes(fields));
+    let object = objects::allocate(asterion_abi::allocation_bytes(fields));
     let shape = Shape {
         kind: Kind::Fields,
         tag: u16::try_from(tag).unwrap_or(0),
@@ -133,7 +133,7 @@ fn own_shared(node: u64) -> u64 {
         return node;
     };
     let fields = shape.fields;
-    let copy = objects::allocate(allocation_bytes(fields));
+    let copy = objects::allocate(asterion_abi::allocation_bytes(fields));
     objects::write_header(copy, shape, objects::mask(node));
     for field in (0..fields).map(objects::field_offset) {
         memory::write(copy, field, memory::read(node, field));

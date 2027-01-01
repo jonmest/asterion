@@ -19,10 +19,13 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
 use super::kept::{self, Keeping};
-use super::scheduler::{self, Place};
+use super::scheduler::Place;
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
 use super::waiting::deliver::Outside;
-use super::{Clock, Id, World, answer, cancelled, with};
+use super::{Clock, Id, answer, cancelled};
+
+mod schedule;
+pub(crate) use schedule::{schedule, schedule_in};
 
 /// A task.
 pub(super) struct Cell {
@@ -453,50 +456,6 @@ fn prepare(hot: &mut Hot, answer: Pair, results: Results) {
     hot.state = State::Ready;
     hot.answer = answer;
     hot.answer_results = results;
-}
-
-/// Gives tasks that were woken to their schedulers, when the table is not locked.
-pub(super) fn schedule(woken: impl IntoIterator<Item = Woken>) {
-    let mut first = None;
-    let mut others = Vec::new();
-    for task in woken {
-        match task.cell.clock {
-            Clock::Real => run_real(task),
-            Clock::Simulated => {
-                if first.is_none() {
-                    first = Some(task);
-                } else {
-                    others.push(task);
-                }
-            }
-        }
-    }
-    if let Some(first) = first {
-        if others.is_empty() {
-            with(|world| schedule_in(world, Some(first)));
-        } else {
-            with(|world| schedule_in(world, Some(first).into_iter().chain(others)));
-        }
-    }
-}
-
-/// Gives tasks that were woken to their schedulers, while the table is locked.
-pub(super) fn schedule_in(world: &mut World, woken: impl IntoIterator<Item = Woken>) {
-    for task in woken {
-        match task.cell.clock {
-            Clock::Real => run_real(task),
-            Clock::Simulated => {
-                let cell = &task.cell;
-                scheduler::line_up(world, cell.scheduler, cell.id, task.place);
-            }
-        }
-    }
-}
-
-/// Hands a task of `main` that was queued to a thread.
-fn run_real(task: Woken) {
-    task.cell.counts().busy.fetch_add(1, Ordering::AcqRel);
-    scheduler::hand_on(task.cell, task.place);
 }
 
 #[cfg(test)]

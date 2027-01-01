@@ -2,9 +2,7 @@
 
 use std::mem::MaybeUninit;
 
-use asterion_abi::{
-    HEADER, HEADER_MASKED, Kind, MASKED, Shape, header_fields, header_mask, mask_offset, mask_words,
-};
+use asterion_abi::{HEADER, HEADER_MASKED, Kind, MASKED, Shape};
 
 use crate::left;
 use crate::memory;
@@ -117,11 +115,11 @@ fn let_go_wide(object: u64, head_mask: u32, stack: &mut Stack) {
             }
             if shape.fields > HEADER_MASKED {
                 let rest = shape.fields - HEADER_MASKED;
-                let groups = mask_words(shape.fields);
+                let groups = asterion_abi::mask_words(shape.fields);
                 for group in 0..groups {
                     let start = HEADER_MASKED + group * MASKED;
                     let remaining = rest.saturating_sub(group * MASKED);
-                    let Some(offset) = mask_offset(shape.fields, start) else {
+                    let Some(offset) = asterion_abi::mask_offset(shape.fields, start) else {
                         continue;
                     };
                     let mut mask = memory::read(object, offset) & first_mask(remaining);
@@ -184,17 +182,17 @@ fn let_go_array_slow(object: u64, code: u64, shape: u64, stack: &mut Stack) {
 #[inline(never)]
 fn let_go_many_fields(object: u64, header: u64, fields: u32, stack: &mut Stack) {
     let head_fields = fields.min(HEADER_MASKED);
-    let mut mask = u64::from(header_mask(header)) & ((1_u64 << head_fields) - 1);
+    let mut mask = u64::from(asterion_abi::header_mask(header)) & ((1_u64 << head_fields) - 1);
     while mask != 0 {
         let position = mask.trailing_zeros();
         mask &= mask - 1;
         stack.let_go(field(object, position));
     }
     let rest = fields - HEADER_MASKED;
-    for group in 0..mask_words(fields) {
+    for group in 0..asterion_abi::mask_words(fields) {
         let start = HEADER_MASKED + group * MASKED;
         let remaining = rest.saturating_sub(group * MASKED);
-        let Some(offset) = mask_offset(fields, start) else {
+        let Some(offset) = asterion_abi::mask_offset(fields, start) else {
             continue;
         };
         let mut mask = memory::read(object, offset) & first_mask(remaining);
@@ -211,9 +209,10 @@ fn let_go_of_object(object: u64, header: u64, stack: &mut Stack, free: &impl Fn(
     let code = header & 7;
     match code {
         1 | 2 => {
-            let fields = header_fields(header);
+            let fields = asterion_abi::header_fields(header);
             if fields <= HEADER_MASKED {
-                let mut mask = u64::from(header_mask(header)) & ((1_u64 << fields) - 1);
+                let mut mask =
+                    u64::from(asterion_abi::header_mask(header)) & ((1_u64 << fields) - 1);
                 while mask != 0 {
                     let position = mask.trailing_zeros();
                     mask &= mask - 1;
