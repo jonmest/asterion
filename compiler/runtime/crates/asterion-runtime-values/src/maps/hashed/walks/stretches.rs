@@ -5,7 +5,7 @@
 //! references to them, and compiled code knows that they are from this object. Its mask does not have them. The
 //! same object gets the entries after them, unless something else has a reference to it.
 
-use asterion_abi::{ELEMENTS, Kind, MASK, WALK_COUNT, WALK_LEFT, WALK_START};
+use asterion_abi::{ELEMENTS, Kind, WALK_COUNT, WALK_LEFT, WALK_START};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 
@@ -79,7 +79,7 @@ fn over_all(map: u64, first: u64) -> u64 {
     objects::set_field(walk, MAP, map);
     objects::set_field(walk, WALK_COUNT, objects::field(map, ENTRIES));
     memory::write(walk, ELEMENTS, first);
-    memory::write(walk, MASK, 1 << MAP);
+    objects::set_mask(walk, 1 << MAP);
     walk
 }
 
@@ -99,7 +99,7 @@ fn started(map: u64, leaves: &[u64]) -> Pair {
         mask |= 1 << LEAVES;
     }
     fill(walk, leaves);
-    memory::write(walk, MASK, mask);
+    objects::set_mask(walk, mask);
     Pair {
         value: walk,
         status: 0,
@@ -132,7 +132,7 @@ fn copied(walk: u64) -> u64 {
     for field in WALK_COUNT..WALK_START {
         objects::set_field(copy, field, objects::field(walk, field));
     }
-    memory::write(copy, MASK, memory::read(walk, MASK));
+    objects::set_mask(copy, objects::mask(walk));
     nodes::retain_marked(copy);
     objects::release(walk);
     copy

@@ -7,9 +7,8 @@ use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use asterion_abi::{SHAPE, Shape};
+use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{text, values};
 
 use super::file::{AtOnce, Mode, OpenFile, Waiting};
@@ -63,7 +62,7 @@ fn opened(path: String, mode: Mode, access: Access) -> Pair {
 fn mode_of(mut value: u64) -> (Mode, Access) {
     let mut access = Access::Usual;
     let tag = loop {
-        match Shape::from_word(memory::read(value, SHAPE)).map(|shape| shape.tag) {
+        match objects::shape_of(value).map(|shape| shape.tag) {
             Some(PRIVATE_MODE) => {
                 access = Access::Private;
                 value = objects::field(value, 0);

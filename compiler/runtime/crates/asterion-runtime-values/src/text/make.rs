@@ -31,9 +31,6 @@ pub(crate) fn object_array_length(length: u64) -> Own {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{LENGTH, SHAPE, Shape};
-    use asterion_runtime_objects::{memory, objects};
-
     use asterion_runtime_objects::objects;
 
     use super::{none, object_array, some_object};

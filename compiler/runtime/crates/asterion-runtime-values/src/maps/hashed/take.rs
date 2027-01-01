@@ -1,7 +1,6 @@
 //! Taking a value out of its place, to put another one there.
 
-use asterion_abi::MASK;
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 
 use crate::maps::hashed::branches::Branch;
 use crate::maps::hashed::find;
@@ -24,8 +23,8 @@ pub(crate) fn take(map: u64, place: u64) -> u64 {
             // `put_owned` comes next, and lets the map forget what it keeps of its entries.
             let taken = objects::field(leaf.node, field);
             objects::set_field(leaf.node, field, 0);
-            let mask = memory::read(leaf.node, MASK);
-            memory::write(leaf.node, MASK, mask & !(1 << field));
+            let mask = leaf.mask();
+            leaf.set_mask(mask & !(1 << field));
             return taken;
         }
     }

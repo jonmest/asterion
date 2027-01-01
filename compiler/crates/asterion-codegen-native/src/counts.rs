@@ -3,10 +3,10 @@
 //! (`0027-the-native-target.md`, the scheme of Lean 4). A value stored into a shared object becomes
 //! shared as well.
 
-use asterion_abi::{COUNT, RuntimeFunction};
+use asterion_abi::{COUNT, MOST_REFERENCES, RuntimeFunction};
 use asterion_mir::{Class, LocalId};
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::types::I64;
+use cranelift_codegen::ir::types::{I32, I64};
 use cranelift_codegen::ir::{Block, InstBuilder, Value};
 
 use crate::function::{self, Translator};
@@ -29,7 +29,7 @@ impl Translator<'_, '_> {
         let count = self
             .builder
             .ins()
-            .load(I64, function::trusted(), object, COUNT);
+            .load(I32, function::trusted(), object, COUNT);
         let (plain, other, shared) = (
             self.builder.create_block(),
             self.builder.create_block(),
@@ -42,9 +42,15 @@ impl Translator<'_, '_> {
         self.builder.ins().brif(positive, plain, &[], other, &[]);
         self.enter(plain);
         let more = self.builder.ins().iadd_imm(count, 1);
+        let most = i64::from(i32::try_from(MOST_REFERENCES).unwrap_or(i32::MAX));
+        let at_most = self
+            .builder
+            .ins()
+            .icmp_imm(IntCC::SignedGreaterThanOrEqual, count, most);
+        let word = self.builder.ins().select(at_most, count, more);
         self.builder
             .ins()
-            .store(function::trusted(), more, object, COUNT);
+            .store(function::trusted(), word, object, COUNT);
         self.builder.ins().jump(after, &[]);
         self.enter(other);
         let negative = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
@@ -94,7 +100,7 @@ impl Translator<'_, '_> {
         let count = self
             .builder
             .ins()
-            .load(I64, function::trusted(), turn, COUNT);
+            .load(I32, function::trusted(), turn, COUNT);
         let (shared, after) = (self.builder.create_block(), self.builder.create_block());
         let is_shared = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
         self.builder.ins().brif(is_shared, shared, &[], after, &[]);
@@ -115,7 +121,7 @@ impl Translator<'_, '_> {
         let count = self
             .builder
             .ins()
-            .load(I64, function::trusted(), object, COUNT);
+            .load(I32, function::trusted(), object, COUNT);
         let share = self.builder.create_block();
         let shared = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
         self.builder.ins().brif(shared, share, &[], after, &[]);
@@ -135,7 +141,7 @@ impl Translator<'_, '_> {
         let count = self
             .builder
             .ins()
-            .load(I64, function::trusted(), object, COUNT);
+            .load(I32, function::trusted(), object, COUNT);
         let (plain, other, release) = (
             self.builder.create_block(),
             self.builder.create_block(),
@@ -144,16 +150,25 @@ impl Translator<'_, '_> {
         let many = self
             .builder
             .ins()
-            .icmp_imm(IntCC::SignedGreaterThan, count, 1);
+            .icmp_imm(IntCC::SignedGreaterThanOrEqual, count, 2);
         self.builder.ins().brif(many, plain, &[], other, &[]);
         self.enter(plain);
         let fewer = self.builder.ins().iadd_imm(count, -1);
+        let most = i64::from(i32::try_from(MOST_REFERENCES).unwrap_or(i32::MAX));
+        let at_most = self
+            .builder
+            .ins()
+            .icmp_imm(IntCC::SignedGreaterThanOrEqual, count, most);
+        let word = self.builder.ins().select(at_most, count, fewer);
         self.builder
             .ins()
-            .store(function::trusted(), fewer, object, COUNT);
+            .store(function::trusted(), word, object, COUNT);
         self.builder.ins().jump(after, &[]);
         self.enter(other);
-        self.builder.ins().brif(count, release, &[], after, &[]);
+        let not_static = self.builder.ins().icmp_imm(IntCC::NotEqual, count, 0);
+        self.builder
+            .ins()
+            .brif(not_static, release, &[], after, &[]);
         self.builder.set_cold_block(release);
         self.enter(release);
         self.runtime(RuntimeFunction::Release, &[object])?;

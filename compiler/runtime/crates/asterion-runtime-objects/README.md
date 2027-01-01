@@ -8,13 +8,19 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
 - **`memory.rs`** turns the addresses that compiled code hands over into pointers, and is the only
   place that does: reading and writing words, the count and other words as atomic numbers, the
   bytes of text, and the word with which an object keeps a value of Rust behind an `Arc`.
-- **`objects/base.rs`** makes objects in the layout of `asterion-abi` (`layout.rs`: the count, the
-  shape, the mask or length, then the fields; an array has the address of its first element before
-  them), and counts their references. A count above zero
-  belongs to one task and changes with plain writes; a count of `-n` means `n` references of
-  objects that tasks share, which change atomically; `STATIC` (0) is never freed. Freeing an
-  object lets go of the objects in its fields. Those that nobody else has are a list through their
-  counts until they are freed (`Gone`), so this takes no memory, also for a long chain.
+- **`objects/base.rs`** makes objects in the layout of `asterion-abi` (`layout.rs`: one header word
+  with the count and the kind, variant, number of fields, and mask of the first four fields, then
+  the fields; an object with more than 511 fields has a word with its full shape before the header;
+  text and arrays keep their shape word, length, and, for arrays, the address of their first
+  element), and holds their reference counts. A count above zero belongs to one task and changes
+  with plain writes; a count of `-n` means `n` references of objects that tasks share, which change
+  atomically; `STATIC` (0) is never freed. A count at its largest value stays there for ever.
+- **`objects/release.rs`** lets go of an object and frees what nobody else has, in the order of the
+  check: the object first, then those that it holds from the last to the first. An object's fields
+  or arrays of leaves are freed without a stack; other objects use a stack of 16 on the stack and
+  the rest on the heap.
+- **`objects/header.rs`** reads and writes the header word, the masks, and the word before a wide
+  object, so that both compiled code and the runtime library agree on its layout.
 - **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
   `Own::of` is the one place that says whether an array may change (decision 0121).
 - **`objects/parts.rs`** has the arrays that are a part of another one, which has the elements. `Behind::of` gives

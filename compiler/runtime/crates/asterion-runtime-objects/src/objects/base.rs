@@ -14,13 +14,15 @@ use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASKED, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{FIELDS, HEADER, Kind, MOST_REFERENCES, WIDE_ALLOC, WORD};
 
 use crate::checks::{self, Checking};
-use crate::left::{self, Gone, Left, share};
-use crate::objects::{arrays, parts};
+use crate::left::{self, Left, share};
+use crate::objects::header;
 use crate::reuse::Freed;
 use crate::{entries, memory, reuse, samples, upward};
+
+use super::release::{change_shared, release, step_count};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -38,27 +40,41 @@ const POISON: u8 = 0xdb;
 /// The freed objects that are kept.
 static FREED: Mutex<Freed> = Mutex::new(Freed::new());
 
-/// Reserves memory for an object of `bytes` bytes, or gives `None` when there is none.
+/// The bytes of an object and the word before its header, from the bytes that compiled code asks
+/// for.
+#[inline]
+fn split_allocation(bytes: u64) -> (u64, u64) {
+    if bytes & WIDE_ALLOC != 0 {
+        (bytes & !WIDE_ALLOC, 8)
+    } else {
+        (bytes, 0)
+    }
+}
+
+/// Reserves memory for an object of `bytes` bytes, or gives `None` when there is none. The high bit
+/// asks for a wide object, with a word before its header.
 #[must_use]
 pub fn try_allocate(bytes: u64) -> Option<u64> {
-    // The usual case of a small object on a thread that keeps blocks and checks nothing.
-    if checks::is_off() {
+    if bytes & WIDE_ALLOC == 0 && checks::is_off() {
         let size = usize::try_from(bytes.max(8)).ok()?;
         let block = reuse::take(size);
         if !block.is_null() {
             return Some(memory::address(block));
         }
     }
+    let (bytes, prefix) = split_allocation(bytes);
     let checking = checks::checking();
     let marks = if checking == Checking::Marked {
         MARKS
     } else {
         0
     };
-    let needed = bytes.max(8).checked_add(marks)?;
+    let payload = bytes.max(8);
+    let counted = payload.checked_add(prefix)?;
+    let needed = counted.checked_add(marks)?;
     let size = usize::try_from(needed).ok()?;
     if checking == Checking::Sampled && samples::is_next(size) {
-        let object = samples::take(size);
+        let object = samples::take(size, prefix);
         return (object != 0).then_some(object);
     }
     let pointer = reuse::allocate(size);
@@ -67,16 +83,16 @@ pub fn try_allocate(bytes: u64) -> Option<u64> {
     }
     let start = memory::address(pointer);
     if matches!(checking, Checking::No | Checking::Sampled) {
-        return Some(start);
+        return Some(start.wrapping_add(prefix));
     }
     checks::count_alive(1);
-    checks::count_bytes(bytes);
+    checks::count_bytes(counted);
     if marks == 0 {
-        return Some(start);
+        return Some(start.wrapping_add(prefix));
     }
     memory::write(start, 0, ALIVE_MARK);
-    memory::write(start, 8, bytes.max(8));
-    Some(start.wrapping_add(MARKS))
+    memory::write(start, 8, payload);
+    Some(start.wrapping_add(MARKS + prefix))
 }
 
 /// Reserves memory for an object of `bytes` bytes.
@@ -91,11 +107,25 @@ pub fn allocate(bytes: u64) -> u64 {
 #[must_use]
 #[inline]
 pub fn allocate_here(bytes: u64) -> u64 {
+    if bytes & WIDE_ALLOC != 0 {
+        return allocate_wide(bytes);
+    }
     let block = reuse::take(usize::try_from(bytes).unwrap_or(usize::MAX));
+    if block.is_null() {
+        return allocate_another(bytes);
+    }
+    memory::address(block)
+}
+
+/// `allocate_here` for a wide object, with a word before its header.
+#[inline(never)]
+fn allocate_wide(bytes: u64) -> u64 {
+    let payload = (bytes & !WIDE_ALLOC).max(8);
+    let block = reuse::take(usize::try_from(payload.saturating_add(8)).unwrap_or(usize::MAX));
     if block.is_null() {
         allocate_another(bytes)
     } else {
-        memory::address(block)
+        memory::address(block).wrapping_add(8)
     }
 }
 
@@ -108,13 +138,23 @@ fn allocate_another(bytes: u64) -> u64 {
     }
 }
 
+/// The word before an object of a wide object, or zero.
+fn prefix_of(object: u64) -> i32 {
+    if asterion_abi::header_kind(memory::read(object, HEADER)) == 7 {
+        8
+    } else {
+        0
+    }
+}
+
 /// Stops the program if objects are marked and `object` does not have the mark of one that is
 /// alive. Static objects have no mark.
 pub(crate) fn check(object: u64) {
-    if object == 0 || !checks::marked() || count(object) == STATIC {
+    if object == 0 || !checks::marked() || count(object) == 0 {
         return;
     }
-    match memory::read(object, -16) {
+    let prefix = prefix_of(object);
+    match memory::read(object, -16 - prefix) {
         ALIVE_MARK => {}
         FREED_MARK => upward::panic(
             "the compiler made a mistake: the reference count of an object changed after it was \
@@ -137,8 +177,10 @@ pub(super) fn check_closes_nothing(object: u64) {
     left.push(object);
     let mut looks = 0..MOST_LOOKS;
     while let (Some(object), Some(_)) = (left.pop(), looks.next()) {
-        let shape = memory::read(object, SHAPE);
-        if shape & 0xff == Kind::Native.code() {
+        let Some(shape) = header::shape(object) else {
+            continue;
+        };
+        if shape.kind == Kind::Native {
             upward::panic(
                 "the compiler made a mistake: an array shares its room for something that is closed when nobody has \
                  it any more",
@@ -152,183 +194,18 @@ pub(super) fn check_closes_nothing(object: u64) {
 /// How many objects one check looks at.
 const MOST_LOOKS: u32 = 1000;
 
-/// Lets go of a reference whose count is not above one.
-#[inline(never)]
-pub fn release(object: u64) {
-    if object != 0 {
-        release_here(object);
-    }
-}
-
-/// `release` as a part of its caller, as `allocate_here`.
-#[inline]
-pub fn release_here(object: u64) {
-    if count(object) != 1 {
-        release_any(object);
-        return;
-    }
-    if left::holds_nothing(object) {
-        if reuse::put(memory::pointer(object)) {
-            return;
-        }
-        release_any(object);
-    } else {
-        release_after(object);
-    }
-}
-
-/// Lets go of an object that is no text or record with nothing inside: a plain array, or any other
-/// object.
-#[inline(never)]
-fn release_after(object: u64) {
-    if release_plain_array(object) {
-        return;
-    }
-    release_any(object);
-}
-
-/// Lets go of a plain array and its elements when the caller has the last reference to it, and
-/// says whether it did. A plain array has no room behind it and is no secret, and its elements
-/// can be let go of without a list.
-fn release_plain_array(object: u64) -> bool {
-    if checks::checking() != Checking::No {
-        return false;
-    }
-    let shape = memory::read(object, SHAPE);
-    if shape & 0xfffb_0000 != 0 {
-        return false;
-    }
-    match Kind::from_code(shape & 0xff) {
-        Some(Kind::Numbers) => {
-            reuse::free(memory::pointer(object));
-            true
-        }
-        Some(Kind::Objects) => {
-            let Ok(length) = usize::try_from(arrays::length(object)) else {
-                return false;
-            };
-            let words = memory::words(arrays::elements(object), length);
-            for &element in words {
-                let count = count(element);
-                if count == 0 || count > 1 {
-                    continue;
-                }
-                if count == 1 && left::holds_nothing(element) {
-                    continue;
-                }
-                return false;
-            }
-            for &element in words {
-                let count = count(element);
-                if count > 1 {
-                    memory::write(element, COUNT, (count - 1).cast_unsigned());
-                } else if count == 1 {
-                    release_here(element);
-                }
-            }
-            reuse::free(memory::pointer(object));
-            true
-        }
-        _ => false,
-    }
-}
-
-/// `release` for all objects, also while they are checked.
-#[inline(never)]
-fn release_any(object: u64) {
-    match checks::checking() {
-        Checking::No => return release_unchecked(object, reuse::free),
-        Checking::Sampled => return release_unchecked(object, reuse::free_sampled),
-        Checking::Counted | Checking::Marked => {}
-    }
-    let mut left = Left::new();
-    let mut next = Some(object);
-    while let Some(object) = next {
-        check(object);
-        if is_last(object) {
-            if let Some(Kind::Text) = Kind::from_code(memory::read(object, SHAPE) & 0xff) {
-                checks::count_text(memory::read(object, LENGTH));
-            }
-            let_go_of_held(object, |inner| left.push(inner));
-            free(object);
-        }
-        next = left.pop();
-    }
-}
-
-/// `release` while objects are not checked: the same objects are freed, in the same order, but
-/// what is checked or counted for the check is left out, and only the fields that hold objects are
-/// visited.
-fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
-    let mut gone = Gone::new();
-    gone.let_go(object);
-    while let Some(object) = gone.next() {
-        let_go_of_held(object, |inner| gone.let_go(inner));
-        free(memory::pointer(object));
-    }
-}
-
-/// What happens to an object before its memory is freed. `let_go` gets each object that it has a reference to.
-#[inline]
-fn let_go_of_held(object: u64, mut let_go: impl FnMut(u64)) {
-    let shape = memory::read(object, SHAPE);
-    let kind = Kind::from_code(shape & 0xff);
-    if let Some(Kind::Numbers | Kind::Objects) = kind {
-        // While the part still has its reference to the array with the elements.
-        parts::part_is_gone(object, &mut let_go);
-    }
-    left::visit_objects(object, shape, let_go);
-    match kind {
-        Some(Kind::Native) => native_freed(object),
-        Some(Kind::Numbers) => arrays::wipe_secret(object),
-        Some(Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects) | None => {}
-    }
-}
-
-/// Lets go of one reference to any object, as compiled code does inline: a count above one goes
-/// down by one, a count of one or a shared object goes through `release`, and a static object
-/// stays. Compiled code calls this on the paths that are rarely taken, where the inline code
-/// would only make the program longer.
-pub fn drop_reference(object: u64) {
-    if object == 0 {
-        return;
-    }
-    check(object);
-    let count = count(object);
-    if count > 1 {
-        memory::write(object, COUNT, (count - 1).cast_unsigned());
-    } else if count != STATIC {
-        release(object);
-    }
-}
-
-/// Lowers the count of `object`, and says whether that was its last reference.
-pub(crate) fn is_last(object: u64) -> bool {
-    let count = count(object);
-    if count < 0 {
-        return memory::atomic_count(object).fetch_add(1, Ordering::AcqRel) == -1;
-    }
-    if count > 1 {
-        memory::write(object, COUNT, (count - 1).cast_unsigned());
-    }
-    count == 1
-}
-
-/// Tells the tasks that nobody has the object of one of their values any more, which takes their locks.
-fn native_freed(object: u64) {
-    entries::ask_for_room(entries::TO_LET_GO);
-    upward::native_freed(object);
-}
-
 /// Adds a reference to any object.
 pub fn retain(object: u64) {
     if object == 0 {
         return;
     }
     check(object);
-    let count = count(object);
+    let word = memory::atomic_header(object).load(Ordering::Relaxed);
+    let count = asterion_abi::header_count(word);
     if count > 0 {
-        memory::write(object, COUNT, (count + 1).cast_unsigned());
+        if count != MOST_REFERENCES {
+            memory::write(object, HEADER, step_count(word, 1));
+        }
     } else if count < 0 {
         retain_shared(object);
     }
@@ -345,13 +222,6 @@ pub fn field(object: u64, field: u32) -> u64 {
 #[inline]
 pub fn set_field(object: u64, field: u32, word: u64) {
     memory::write(object.wrapping_add(u64::from(field) * 8), FIELDS, word);
-}
-
-/// Whether the masks of an object with `fields` fields say that field `field` holds an object.
-#[must_use]
-pub(crate) fn is_marked(object: u64, fields: u32, field: u32) -> bool {
-    asterion_abi::mask_offset(fields, field)
-        .is_some_and(|mask| memory::read(object, mask) & (1 << (field % MASKED)) != 0)
 }
 
 /// Takes the object out of the one field of a cell that tasks share, and gives back the field to put it
@@ -431,7 +301,7 @@ pub fn replace_cell(cell: u64, before: u64, after: u64) -> bool {
 /// The number of fields of an object with fields.
 #[must_use]
 pub fn field_count(object: u64) -> u32 {
-    Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.fields)
+    header::fields(object)
 }
 
 /// Adds a reference to an object that tasks share.
@@ -440,7 +310,7 @@ pub fn retain_shared(object: u64) {
         return;
     }
     check(object);
-    memory::atomic_count(object).fetch_sub(1, Ordering::Relaxed);
+    let _ = change_shared(object, -1);
 }
 
 /// Says that a new object is not one of the program yet, only of Rust code that holds it. So whoever ends the program
@@ -463,9 +333,9 @@ pub fn take_up(object: u64) {
 #[must_use]
 pub fn count(object: u64) -> i64 {
     if object == 0 {
-        return STATIC;
+        return 0;
     }
-    memory::atomic_count(object).load(Ordering::Relaxed)
+    memory::read_count(object)
 }
 
 /// Whether an object has one reference, which the caller knows of, so that it may change. A task
@@ -490,18 +360,22 @@ pub fn field_offset(field: u32) -> i32 {
     FIELDS + field * WORD
 }
 
-fn free(object: u64) {
+pub(super) fn free(object: u64) {
     checks::count_alive(-1);
+    let block = header::block_start(object);
     if !checks::marked() {
-        reuse::free(memory::pointer(object));
+        reuse::free(memory::pointer(block));
         return;
     }
-    let size = memory::read(object, -8);
-    memory::write(object, -16, FREED_MARK);
+    let prefix = object.wrapping_sub(block);
+    let prefix = i32::try_from(prefix).unwrap_or(8);
+    let size = memory::read(object, -8 - prefix);
+    memory::write(object, -16 - prefix, FREED_MARK);
     memory::fill(object, usize::try_from(size).unwrap_or(0), POISON);
     entries::ask_for_room(entries::TO_LET_GO);
     let mut freed = FREED.lock().unwrap_or_else(PoisonError::into_inner);
-    freed.keep(object - MARKS, size);
+    let counted = size.saturating_add(u64::try_from(prefix).unwrap_or(0));
+    freed.keep(block - MARKS, counted);
     while let Some(oldest) = freed.next_to_reuse() {
         reuse::free(memory::pointer(oldest));
     }
@@ -511,27 +385,26 @@ fn free(object: u64) {
 mod tests {
     use std::thread;
 
-    use asterion_abi::{COUNT, FIELDS, Kind, MASK, OWN_ELEMENTS, SHAPE, Shape, WORD};
+    use asterion_abi::{FIELDS, Kind, OWN_ELEMENTS, Shape, WORD, allocation_bytes};
 
     use super::{read_cell, replace_cell, retain, swap_cell};
     use crate::checks::{self, Checking};
     use crate::memory;
     use crate::objects::{MOST_ELEMENTS, Own, array_bytes, element, field, field_offset, is_only};
     use crate::objects::{
-        alive, allocate, count, drop_reference, hidden, make_static, new_array, release, share,
+        alive, allocate, count, drop_reference, hidden, kind_of, make_static, new_array, release,
+        set_mark, shape_of, share, write_header,
     };
 
     /// A new object of three fields, with these values, of which those in `mask` are objects.
     fn three(values: [u64; 3], mask: u64) -> u64 {
-        let object = allocate(THREE);
-        memory::write(object, COUNT, 1);
+        let object = allocate(allocation_bytes(3));
         let shape = Shape {
             kind: Kind::Fields,
             tag: 0,
             fields: 3,
         };
-        memory::write(object, SHAPE, shape.word());
-        memory::write(object, MASK, mask);
+        write_header(object, shape, mask);
         for (field, value) in (0..3).zip(values) {
             memory::write(object, field_offset(field), value);
         }
@@ -574,7 +447,7 @@ mod tests {
     }
 
     /// The bytes of an object of three fields.
-    const THREE: u64 = 48;
+    const THREE: u64 = 32;
 
     /// The number in the object in a cell of the test below.
     fn number(object: u64) -> u64 {
@@ -706,6 +579,28 @@ mod tests {
 
     // [ARC-18]
     #[test]
+    fn a_small_array_of_leaves_frees_them_after_it_in_reverse() {
+        if cfg!(miri) || checks::checking() != Checking::No {
+            return;
+        }
+        let first = three([1, 2, 3], 0);
+        let held = three([4, 5, 6], 0);
+        let last = three([7, 8, 9], 0);
+        retain(held);
+        let mut own = Own::new(3, Kind::Objects);
+        own.set(0, first);
+        own.set(1, held);
+        own.set(2, last);
+        let array = own.done();
+        release(array);
+        assert_eq!(count(held), 1);
+        assert_eq!(allocate(THREE), first);
+        assert_eq!(allocate(THREE), last);
+        release(held);
+    }
+
+    // [ARC-18]
+    #[test]
     fn a_long_chain_is_freed_on_a_small_stack() {
         const LENGTH: u64 = if cfg!(miri) { 200 } else { 300_000 };
         let end = three([1, 2, 3], 0);
@@ -747,36 +642,72 @@ mod tests {
     #[test]
     fn an_object_with_many_fields_lets_go_of_those_that_its_later_masks_mark() {
         let fields = 130;
-        let bytes = u64::from(asterion_abi::words_of(fields)) * 8 + 24;
-        let object = allocate(bytes);
+        let object = allocate(allocation_bytes(fields));
         let shape = Shape {
             kind: Kind::Fields,
             tag: 0,
             fields,
         };
-        memory::write(object, COUNT, 1);
-        memory::write(object, SHAPE, shape.word());
+        write_header(object, shape, 0);
         for field in 0..fields {
             memory::write(object, field_offset(field), 7);
         }
-        let held = [64, 129].map(|field| {
+        let held = [4, 64, 129].map(|field| {
             let inner = three([1, 2, 3], 0);
             retain(inner);
             memory::write(object, field_offset(field), inner);
+            set_mark(object, fields, field);
             inner
         });
-        // The first mask marks nothing, and each of the others its first or second field.
-        for (field, mask) in [(0, 0), (64, 1), (128, 2)] {
-            let place = asterion_abi::mask_offset(fields, field).unwrap();
-            memory::write(object, place, mask);
-        }
         share(object);
-        assert_eq!(held.map(count), [-2, -2]);
+        assert_eq!(held.map(count), [-2, -2, -2]);
         release(object);
-        assert_eq!(held.map(count), [-1, -1]);
+        assert_eq!(held.map(count), [-1, -1, -1]);
         for inner in held {
             release(inner);
         }
+    }
+
+    // [ARC-18]
+    #[test]
+    fn an_object_with_more_fields_than_the_header_has_room_for_keeps_its_shape_before_it() {
+        let fields = asterion_abi::MAX_FIELDS + 1;
+        let object = allocate(allocation_bytes(fields));
+        let shape = Shape {
+            kind: Kind::Fields,
+            tag: 7,
+            fields,
+        };
+        write_header(object, shape, 0);
+        assert_eq!(shape_of(object), Some(shape));
+        assert_eq!(kind_of(object), Some(Kind::Fields));
+        let first = three([1, 2, 3], 0);
+        let last = three([4, 5, 6], 0);
+        retain(first);
+        retain(last);
+        memory::write(object, field_offset(0), first);
+        memory::write(object, field_offset(fields - 1), last);
+        set_mark(object, fields, 0);
+        set_mark(object, fields, fields - 1);
+        share(object);
+        assert_eq!([first, last].map(count), [-2, -2]);
+        release(object);
+        assert_eq!([first, last].map(count), [-1, -1]);
+        release(first);
+        release(last);
+    }
+
+    // [ARC-19]
+    #[test]
+    fn a_count_at_the_largest_number_stays_for_ever() {
+        let object = three([0, 0, 0], 0);
+        memory::write_count(object, asterion_abi::MOST_REFERENCES);
+        retain(object);
+        assert_eq!(count(object), asterion_abi::MOST_REFERENCES);
+        drop_reference(object);
+        assert_eq!(count(object), asterion_abi::MOST_REFERENCES);
+        memory::write_count(object, 1);
+        release(object);
     }
 
     // [ARC-19]

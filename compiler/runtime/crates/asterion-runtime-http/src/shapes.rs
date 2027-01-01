@@ -4,10 +4,10 @@
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use asterion_abi::{Kind, SHAPE, Shape};
+use asterion_abi::Kind;
 use asterion_runtime_io::handles::Opened;
 use asterion_runtime_io::notices::{self, Notices};
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
@@ -151,7 +151,7 @@ pub(super) fn tls_keys(keys: u64) -> TlsKeys {
 
 /// The variant of an object.
 fn tag(object: u64) -> u16 {
-    Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
+    objects::tag_of(object)
 }
 
 /// The tag of the `Method` with this name, if `Method` has it.

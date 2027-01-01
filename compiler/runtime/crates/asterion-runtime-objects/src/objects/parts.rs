@@ -6,10 +6,10 @@
 
 use std::sync::atomic::Ordering;
 
-use asterion_abi::{COUNT, ELEMENTS, Kind, LENGTH, SHAPE, STATIC};
+use asterion_abi::{ELEMENTS, Kind, LENGTH, SHAPE, STATIC};
 
 use crate::objects::arrays::{self, EMPTYING, GROWN, ONE_PART, PART, SECRET, TAKEN, WHOLE, WIDE};
-use crate::objects::base;
+use crate::objects::{base, header};
 use crate::{memory, objects};
 
 /// The bit that says of elements that something in them is closed as soon as nobody has it any more, such as a file. It
@@ -188,7 +188,8 @@ impl Behind {
         }
         objects::retain(self.whole);
         let part = objects::allocate(PART_BYTES);
-        memory::write(part, COUNT, 1);
+        let kind = arrays::kind(self.whole);
+        header::write_plain_header(part, kind, 1);
         memory::write(
             part,
             SHAPE,
@@ -211,7 +212,8 @@ pub fn can_close(holds: u64) -> bool {
 /// A new part, which takes the reference to the whole.
 fn part(whole: u64, first: u64, length: u64) -> u64 {
     let part = objects::allocate(PART_BYTES);
-    memory::write(part, COUNT, 1);
+    let kind = arrays::kind(whole);
+    header::write_plain_header(part, kind, 1);
     memory::write(part, SHAPE, arrays::shape(whole) & (0xff | WIDE) | PART);
     memory::write(part, LENGTH, length);
     memory::write(part, ELEMENTS, first);
@@ -320,7 +322,7 @@ fn empty(whole: u64, taken: u64, mut each: impl FnMut(u64)) {
 mod tests {
     use std::thread;
 
-    use asterion_abi::{COUNT, Kind};
+    use asterion_abi::Kind;
 
     use super::{Behind, CLOSES, less_of, one_more, part_is_gone, some_of};
     use crate::memory;
@@ -612,7 +614,7 @@ mod tests {
         make_static(old);
         assert!(Behind::of(old, 1, Kind::Numbers, 0).is_none());
         // Nobody else frees it.
-        memory::write(old, COUNT, 1);
+        memory::write_count(old, 1);
         release(old);
     }
 

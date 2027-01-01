@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
-use asterion_runtime_values::{bytes, text, values};
+use asterion_runtime_values::{bytes, text};
 use tokio::sync::watch;
 
 use super::{filling, terminal};

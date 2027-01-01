@@ -1,8 +1,8 @@
 //! Lists, which are objects of the variants of `List` in the prelude: a link with an element and
 //! the rest of the list, or the empty list.
 
-use asterion_abi::{Kind, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::Kind;
+use asterion_runtime_objects::objects;
 
 use crate::arrays;
 
@@ -11,7 +11,7 @@ use crate::arrays;
 pub fn to_array(list: u64, link: u64, objects: u64) -> u64 {
     let mut elements = Vec::new();
     let mut rest = list;
-    while Shape::tag_of(memory::read(rest, SHAPE)) == link {
+    while u64::from(objects::tag_of(rest)) == link {
         elements.push(objects::field(rest, 0));
         rest = objects::field(rest, 1);
     }
@@ -29,7 +29,7 @@ pub fn to_array(list: u64, link: u64, objects: u64) -> u64 {
 pub fn to_array_wide(list: u64, link: u64) -> u64 {
     let mut pairs = Vec::new();
     let mut rest = list;
-    while Shape::tag_of(memory::read(rest, SHAPE)) == link {
+    while u64::from(objects::tag_of(rest)) == link {
         pairs.push([objects::field(rest, 0), objects::field(rest, 1)]);
         rest = objects::field(rest, 2);
     }
@@ -38,25 +38,24 @@ pub fn to_array_wide(list: u64, link: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{COUNT, FIELDS, Kind, MASK, SHAPE, Shape};
-    use asterion_runtime_objects::{memory, objects};
+    use asterion_abi::allocation_bytes;
+    use asterion_abi::{Kind, Shape};
+    use asterion_runtime_objects::objects;
 
     use super::to_array;
     use crate::arrays;
 
     fn variant(tag: u16, fields: &[u64]) -> u64 {
         let count = u32::try_from(fields.len()).unwrap_or_default();
-        let object = objects::allocate(u64::from(objects::field_offset(count).unsigned_abs()));
+        let object = objects::allocate(allocation_bytes(count));
         let shape = Shape {
             kind: Kind::Fields,
             tag,
             fields: count,
         };
-        memory::write(object, COUNT, 1);
-        memory::write(object, SHAPE, shape.word());
-        memory::write(object, MASK, if fields.len() == 2 { 2 } else { 0 });
+        objects::write_header(object, shape, if fields.len() == 2 { 2 } else { 0 });
         for (position, field) in (0..).zip(fields) {
-            memory::write(object, FIELDS + position * 8, *field);
+            objects::set_field(object, position, *field);
         }
         object
     }

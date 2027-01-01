@@ -1,6 +1,6 @@
 //! A text that is written part by part, in the object where it stays.
 
-use asterion_abi::{FIELDS, LENGTH, SHAPE};
+use asterion_abi::{LENGTH, SHAPE, TEXT_BYTES};
 use asterion_runtime_objects::{memory, objects, upward};
 
 use crate::text::base::{self, TOO_LONG};
@@ -62,7 +62,7 @@ impl Written {
     }
 
     fn bytes(&self) -> &[u8] {
-        memory::bytes(self.text, FIELDS, self.length)
+        memory::bytes(self.text, TEXT_BYTES, self.length)
     }
 
     /// The text. It keeps the room that is left for what is added to it later, unless that is more than all the rest.
@@ -83,7 +83,7 @@ impl Written {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::FIELDS;
+    use asterion_abi::TEXT_BYTES;
     use asterion_runtime_objects::objects;
 
     use super::{HEAD, Written};
@@ -129,7 +129,7 @@ mod tests {
         let other = append_owned(same, more);
         assert_ne!(other, same);
         assert_eq!(as_str(other), format!("{}bcdebcde", "a".repeat(100)));
-        assert_eq!(usize::try_from(FIELDS), Ok(HEAD));
+        assert_eq!(usize::try_from(TEXT_BYTES), Ok(HEAD));
         for object in [other, more] {
             objects::release(object);
         }

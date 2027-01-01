@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use asterion_abi::{Kind, Native, SHAPE, Shape};
+use asterion_abi::{Kind, Native};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::failure;
 
@@ -271,7 +271,7 @@ pub fn held<T: HasHandle + ?Sized>(number: u64, open: Arc<T>) -> u64 {
 fn look<T: HasHandle + ?Sized, R>(record: u64, look: impl FnOnce(&Place<T>) -> R) -> Option<R> {
     let held =
         (objects::field_count(record) > T::FIELD).then(|| objects::field(record, T::FIELD))?;
-    let kind = Shape::from_word(memory::read(held, SHAPE))?.kind;
+    let kind = objects::kind_of(held)?;
     let is_one = kind == Kind::Native && objects::field(held, CODE) == T::HANDLE.code();
     // Only `held` makes an object of this kind with this code, and it has a place of this type.
     is_one.then(|| look(memory::arc_value(objects::field(held, PLACE))))

@@ -68,14 +68,14 @@ fn answer(key: &str, value: Option<&OsStr>) -> u64 {
 mod tests {
     use std::ffi::OsStr;
 
-    use asterion_abi::{SHAPE, Shape};
-    use asterion_runtime_objects::{memory, objects};
+    use asterion_abi::Shape;
+    use asterion_runtime_objects::objects;
     use asterion_runtime_values::text;
 
     use super::answer;
 
     fn read_shape(object: u64) -> Shape {
-        Shape::from_word(memory::read(object, SHAPE)).unwrap()
+        objects::shape_of(object).unwrap()
     }
 
     #[test]

@@ -1,6 +1,5 @@
 //! The nodes of the tree, and how one is taken apart and put together again.
 
-use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::memory;
 use asterion_runtime_objects::objects::{self, Own};
 
@@ -24,7 +23,7 @@ pub(super) const REST: u32 = 1;
 /// The variant of a node, as its shape says.
 #[inline]
 pub(super) fn tag_of(object: u64) -> u16 {
-    u16::try_from(Shape::tag_of(memory::read(object, SHAPE))).unwrap_or(0)
+    objects::tag_of(object)
 }
 
 /// Whether something can be changed in place.

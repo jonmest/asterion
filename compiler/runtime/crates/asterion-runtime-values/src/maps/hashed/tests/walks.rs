@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 use std::thread;
 
-use asterion_abi::{COUNT, Kind, MASK, Order, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects, once};
+use asterion_abi::{Kind, Order, Shape};
+use asterion_runtime_objects::{objects, once};
 
 use crate::maps::hashed;
 use crate::maps::hashed::nodes::PLACES;
@@ -209,15 +209,13 @@ fn leaves_with_room_for_values_and_without_are_in_one_map() {
 
 /// An object with one field that holds nothing yet.
 fn waiting() -> u64 {
-    let object = objects::allocate(32);
+    let object = objects::allocate(asterion_abi::allocation_bytes(1));
     let shape = Shape {
         kind: Kind::Fields,
         tag: 0,
         fields: 1,
     };
-    memory::write(object, COUNT, 1);
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, 0);
+    objects::write_header(object, shape, 0);
     objects::set_field(object, 0, 0);
     object
 }

@@ -9,11 +9,16 @@ crate contains constants, small data types, and one macro; it does not compile o
 ## Parts of the contract
 
 - **Values in memory (`layout.rs`).** Every value is one 8-byte word: a number, or the address of
-  an object. An object starts with its reference count, a shape word, and an object mask or
-  length. Records, variants, tuples, and closures keep field values after that. Text is UTF-8
-  bytes, and arrays hold elements of numbers or objects. `Kind` and `Shape` say what an object
-  is. A word about types has two bits for each: whether its values are objects, and whether something in
-  them is closed when nobody has it any more (`CLOSES`). `MAX_FIELDS` is 64 because one 64-bit mask records which fields are objects.
+  an object. An object begins with one header word: its reference count in the high 32 bits, and
+  in the low 32 bits the kind (3 bits), variant (16 bits), number of fields (9 bits, up to
+  `MAX_FIELDS` = 511), and a mask for its first four fields. Further mask words follow the fields.
+  An object with more than 511 fields keeps its full shape in a word before the header, and its
+  allocation asks for it with `WIDE_ALLOC`. Records, variants, tuples, closures, and objects of
+  the runtime library keep their field values right after the header. Text is UTF-8 bytes after
+  its shape word and length; arrays hold the address of their first element and their elements of
+  numbers or objects. `Kind` and `Shape` say what an object is. A word about types has two bits for
+  each: whether its values are objects, and whether something in them is closed when nobody has it
+  any more (`CLOSES`).
 - **Runtime functions (`functions.rs`, and their type in `table.rs`).** `with_runtime_functions!` lists every function that
   compiled code may call, with its parameter count and return form (`Nothing`, `Word`, `Lent`,
   `Pair`, or `Panic`). A function borrows its arguments unless its description says it takes ownership;

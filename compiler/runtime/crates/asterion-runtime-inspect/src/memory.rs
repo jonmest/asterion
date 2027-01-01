@@ -30,7 +30,7 @@ fn name(sample: &Sample) -> Option<&'static str> {
     let is_named = places
         .first()
         .is_some_and(|place| place.function.starts_with("new "));
-    let kind = Shape::from_word(sample.shape).map(|shape| shape.kind);
+    let kind = Shape::from_legacy(sample.shape).map(|shape| shape.kind);
     match kind {
         Some(ObjectKind::Text) => Some("new String"),
         Some(ObjectKind::Native) => Some("new value of the runtime library"),

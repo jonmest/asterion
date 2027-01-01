@@ -425,26 +425,21 @@ pub struct Allocator;
 /// The alignment of every block of `allocate`.
 const ALIGN: usize = 8;
 
-// SAFETY: every block comes from `allocate` or `aligned_alloc` with at least the size and the
+/// The least alignment that the global allocator gives. The unwinding of the system uses aligned
+/// stores on its exception, and the allocator of the system gives that alignment to every block.
+const LEAST_ALIGN: usize = 16;
+
+// SAFETY: every block comes from `allocate_in` or `aligned_alloc` with at least the size and the
 // alignment of its layout, and goes back to `free`, which tells the two apart by their address.
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         checks::count_block(layout.size());
-        if layout.align() <= ALIGN {
-            return allocate(layout.size());
-        }
-        // Tokio aligns its tasks to 128 bytes, and makes one for each task that it runs.
-        if let Some(class) = slabs::aligned_class(layout.size(), layout.align()) {
+        let align = layout.align().max(LEAST_ALIGN);
+        if let Some(class) = slabs::aligned_class(layout.size(), align) {
             return allocate_in(class);
         }
         // SAFETY: the alignment is a power of two, as `Layout` makes sure.
-        unsafe {
-            libc::aligned_alloc(
-                layout.align(),
-                layout.size().next_multiple_of(layout.align()),
-            )
-        }
-        .cast()
+        unsafe { libc::aligned_alloc(align, layout.size().next_multiple_of(align)) }.cast()
     }
 
     unsafe fn dealloc(&self, block: *mut u8, _: Layout) {

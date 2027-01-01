@@ -298,9 +298,8 @@ mod tests {
 
     fn message_of(result: Pair) -> Option<String> {
         assert_eq!(result.status, 0);
-        let shape = memory::read(result.value, asterion_abi::SHAPE);
-        let tag = asterion_abi::Shape::from_word(shape).map(|shape| shape.tag);
-        (tag == Some(0)).then(|| text::string(memory::read(result.value, objects::field_offset(0))))
+        (objects::tag_of(result.value) == 0)
+            .then(|| text::string(memory::read(result.value, objects::field_offset(0))))
     }
 
     // [MOD-30]

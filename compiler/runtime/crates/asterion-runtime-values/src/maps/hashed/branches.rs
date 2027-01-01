@@ -1,7 +1,6 @@
 //! The branches, which have a child for some of the next bits of a hash.
 
-use asterion_abi::{MASK, SHAPE};
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 
 use crate::maps::hashed::nodes::{self, WIDTH};
 use crate::maps::hashed::place::Class;
@@ -53,12 +52,13 @@ impl Branch {
 
     /// The parts that have a child.
     pub(super) fn parts(self) -> impl Iterator<Item = u32> + Clone {
-        let mask = memory::read(self.node, MASK);
+        let mask = objects::mask(self.node);
         (0..WIDTH).filter(move |part| mask >> part & 1 != 0)
     }
 
     fn set_count(self, count: u32) {
-        memory::write(self.node, SHAPE, nodes::shape(1 << 12 | count, WIDTH));
+        let tag = u16::try_from(1 << 12 | count).unwrap_or(0);
+        objects::set_compact_tag(self.node, tag);
     }
 
     /// This branch with one more child, whose reference it takes.
@@ -86,8 +86,8 @@ impl Branch {
             return;
         }
         objects::set_field(self.node, part, 0);
-        let mask = memory::read(self.node, MASK);
-        memory::write(self.node, MASK, mask & !(1 << part));
+        let mask = objects::mask(self.node);
+        objects::set_mask(self.node, mask & !(1 << part));
         self.set_count(self.count().saturating_sub(1));
     }
 }
