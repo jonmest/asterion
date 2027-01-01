@@ -1,7 +1,7 @@
 /// Cookies: what a browser keeps for a server and sends with each request.
 
-import std/net/http/headers (Header, all, is_name)
-import std/net/inner/codes (is_plain)
+import std/core/units (Source)
+import std/net/http/headers (Header, all, is_name, is_name_of)
 import std/net/urls
 import std/time (Duration)
 
@@ -55,11 +55,6 @@ pub fn new(
     panic("no cookie can have the name ${name.debug()}")
   }
 
-  let is_wrong =
-    fn(text: String) text.to_bytes().any(fn(byte) byte == 59 || byte < 32 || byte > 126)
-  let is_no_host =
-    fn(text: String) text.to_bytes().any(fn(byte) !is_plain(byte) && ![45, 46, 95].contains(byte))
-
   if is_wrong(path) || domain.map(is_no_host).unwrap_or(false) {
     panic("the path or the domain of the cookie `${name}` has a character that it cannot have")
   }
@@ -68,7 +63,7 @@ pub fn new(
     panic("the path of the cookie `${name}` has to begin with `/`, or browsers use the path of the page instead")
   }
 
-  let is_of_host = name.to_lower().starts_with("__host-")
+  let is_of_host = starts_with_plain(name, "__host-")
 
   if is_only_for_https(name) && !https_only && same_site != Anywhere {
     panic("a cookie with the name `${name}` needs `https_only: true`, or browsers ignore it")
@@ -98,10 +93,56 @@ pub fn new(
 /// How many bytes the name and the value of a cookie have together at most, as they are sent (RFC 6265bis, 5.6).
 let most_bytes: usize = 4096
 
+/// Whether `text` begins with the ASCII `prefix`, in any case.
+fn starts_with_plain(text: String, prefix: String) -> Bool {
+  let source = Source.new(text)
+  let wanted = Source.new(prefix)
+  let length = wanted.units()
+  if source.units() < length { return false }
+
+  let mut at = 0
+  while at < length {
+    let one = source.unit(at)
+    let other = wanted.unit(at)
+    let one_small = if one >= 65 && one <= 90 { one + 32 } else { one }
+    let other_small = if other >= 65 && other <= 90 { other + 32 } else { other }
+    if one_small != other_small { return false }
+    at += 1
+  }
+
+  true
+}
+
+/// Whether a cookie path or domain has a character that a cookie cannot have.
+fn is_wrong(text: String) -> Bool {
+  let source = Source.new(text)
+  let length = source.units()
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    if code == 59 || code < 32 || code > 126 { return true }
+    at += 1
+  }
+  false
+}
+
+/// Whether a domain has anything besides plain ASCII host characters and `-._`.
+fn is_no_host(text: String) -> Bool {
+  let source = Source.new(text)
+  let length = source.units()
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    let is_plain = code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122
+    if !is_plain && code != 45 && code != 46 && code != 95 { return true }
+    at += 1
+  }
+  false
+}
+
 /// Whether browsers take a cookie with this name only with `Secure`.
-pub(pkg) fn is_only_for_https(name: local String) -> Bool {
-  let start = name.to_lower()
-  start.starts_with("__host-") || start.starts_with("__secure-")
+pub(pkg) fn is_only_for_https(name: String) -> Bool {
+  starts_with_plain(name, "__host-") || starts_with_plain(name, "__secure-")
 }
 
 /// The value of the header `set-cookie`.
@@ -142,12 +183,58 @@ pub(pkg) fn all_sent(headers: Array[Header]) -> Array[(String, String)] {
 
 /// The value of the cookie `name` that a browser sent.
 pub(pkg) fn sent(headers: Array[Header], name: String) -> Option[String] {
-  for cookies in all(headers, "cookie") {
-    for pair in cookies.split(";") {
-      let pair = pair.trim()
-      let Some((key, value)) = pair.split_once("=") else { continue }
-      if key == name { return Some(urls.decode(value)) }
+  for header in headers {
+    if !is_name_of(header.name, "cookie") { continue }
+
+    let source = Source.new(header.value)
+    let length = source.units()
+    let mut start = 0
+
+    while true {
+      let mut end = start
+      while end < length && source.unit(end) != 59 { end += 1 }
+      let pair = source.part(start, end).trim()
+      if let Some((key, value)) = pair.split_once("=") {
+        if key == name { return Some(urls.decode(value)) }
+      }
+      if end >= length { break }
+      start = end + 1
     }
   }
+
   None
+}
+
+/// The values of the cookies `first` and `second` that a browser sent, reading the headers once.
+pub(pkg) fn sent_two(
+  headers: Array[Header],
+  first: String,
+  second: String,
+) -> (Option[String], Option[String]) {
+  let mut one: Option[String] = None
+  let mut two: Option[String] = None
+
+  for header in headers {
+    if !is_name_of(header.name, "cookie") || one.is_some() && two.is_some() {
+      continue
+    }
+
+    let source = Source.new(header.value)
+    let length = source.units()
+    let mut start = 0
+
+    while true {
+      let mut end = start
+      while end < length && source.unit(end) != 59 { end += 1 }
+      let pair = source.part(start, end).trim()
+      if let Some((key, value)) = pair.split_once("=") {
+        if one.is_none() && key == first { one = Some(urls.decode(value)) }
+        if two.is_none() && key == second { two = Some(urls.decode(value)) }
+      }
+      if end >= length { break }
+      start = end + 1
+    }
+  }
+
+  (one, two)
 }
