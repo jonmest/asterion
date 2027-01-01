@@ -618,3 +618,52 @@ test "of two equal elements, the one of the set that the function is called on s
     assert(own.is_disjoint(marked("theirs", 0)) && !own.is_disjoint(other))
   }
 }
+
+test "merging with a function combines equal keys in ascending key order" {
+  let left = SortedMap.from_array((0..40).map(fn(key) (key, key)).to_array())
+  let right = SortedMap.from_array((20..60).map(fn(key) (key, key)).to_array())
+  let mut seen: Array[i32] = []
+  let mut step = 0
+  let combined = handle left.merge_with(right, fn(mine, theirs) {
+    let _ = Order.next()
+    seen = seen.push(mine)
+    mine + theirs
+  }) {
+    Order.next() => {
+      step = step + 1
+      step
+    }
+  }
+  assert(seen == (20..40).to_array())
+  assert(combined.len() == 60 && combined.get(25) == Some(50))
+
+  let mut small: SortedMap[i32, i32] = SortedMap.new()
+  small = small.insert(5, 5).insert(1, 1)
+  let mut large: SortedMap[i32, i32] = SortedMap.new()
+  for key in 0..100 { large = large.insert(key, key) }
+  let mut left_seen: Array[i32] = []
+  let mut right_seen: Array[i32] = []
+  let mut other_step = 0
+  let left_combined = handle small.merge_with(large, fn(mine, theirs) {
+    let _ = Order.next()
+    left_seen = left_seen.push(mine)
+    mine + theirs
+  }) {
+    Order.next() => {
+      other_step = other_step + 1
+      other_step
+    }
+  }
+  assert(left_seen == [1, 5] && left_combined.len() == 100 && left_combined.get(5) == Some(10))
+  let right_combined = handle large.merge_with(small, fn(mine, theirs) {
+    let _ = Order.next()
+    right_seen = right_seen.push(theirs)
+    mine + theirs
+  }) {
+    Order.next() => {
+      other_step = other_step + 1
+      other_step
+    }
+  }
+  assert(right_seen == [1, 5] && right_combined.len() == 100 && right_combined.get(5) == Some(10))
+}
