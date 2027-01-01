@@ -38,8 +38,8 @@ impl HasHandle for Listener {
 #[must_use]
 pub fn listen(address: u64, notices: u64) -> Pair {
     let address = text::string(address);
-    let notices = if values::tag(notices) == 0 {
-        notices::of(objects::field(notices, 0))
+    let notices = if notices != 0 {
+        notices::of(notices)
     } else {
         Arc::default()
     };

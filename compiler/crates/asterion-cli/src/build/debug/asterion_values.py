@@ -60,6 +60,35 @@ def object_at(address):
     return kind, tag, fields
 
 
+def flat_option(kind):
+    """The payload type of an `Option` of an object, and its `Some` variant, or None if it is not one."""
+    if kind.form != "variants" or not kind.name.startswith("Option["):
+        return None
+    some = none = None
+    for name, fields in kind.variants():
+        if name == "Some" and len(fields) == 1:
+            some = fields[0]
+        elif name == "None" and not fields:
+            none = True
+    if some is None or not none:
+        return None
+    payload = some[1]
+    if is_object_pointer(host.kind(payload)):
+        return payload, some[0]
+    return None
+
+
+def is_object_pointer(kind):
+    """Whether a kind is always an address of an object, and neither a number nor an absent option."""
+    while kind.form == "wrapper":
+        kind = host.kind(kind.inner)
+    if kind.form in ("text", "array", "record", "function"):
+        return True
+    if kind.form == "variants":
+        return flat_option(kind) is None
+    return False
+
+
 def show(ty, word, depth=0):
     """The text of a value, as Asterion writes it."""
     kind = host.kind(ty)
@@ -77,6 +106,11 @@ def show(ty, word, depth=0):
             if kind.name.startswith(f"{of_set}[") and inner.startswith(f"{of_map} {{"):
                 return of_set + inner[len(of_map):].replace(": ()", "")
         return f"{plain_name(kind.name)}({inner})"
+    option = flat_option(kind)
+    if option is not None:
+        if word == 0:
+            return "None"
+        return f"Some({show(option[0], word, depth + 1)})"
     if word == 0:
         return "no value yet"
     try:
@@ -229,6 +263,11 @@ def place_in_order(ty, word, depth):
         return host.read(word + FIELDS, min(word_at(word + LENGTH), MOST_BYTES))
     if kind.form == "array":
         return [place_in_order(kind.element, item, depth + 1) for item in elements_at(word)[0]]
+    option = flat_option(kind)
+    if option is not None:
+        if word == 0:
+            return (1, [])
+        return (0, [place_in_order(option[0], word, depth + 1)])
     if kind.form not in ("record", "variants"):
         return word
     tag = object_at(word)[1]
@@ -305,6 +344,9 @@ def parts(ty, word):
     kind = host.kind(ty)
     while kind.form == "wrapper":
         kind = host.kind(kind.inner)
+    option = flat_option(kind)
+    if option is not None:
+        return [(option[1], option[0], word)] if word else []
     try:
         if not word or kind.form not in ("array", "record", "variants"):
             return []

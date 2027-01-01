@@ -92,11 +92,8 @@ impl Input {
 #[must_use]
 pub fn read_line() -> Pair {
     results::answer(taken(take_line), |line| match line {
-        Line::Text(line) => {
-            let string = decode(&line);
-            values::fields(0, &[string], 1)
-        }
-        Line::End => values::fields(1, &[], 0),
+        Line::Text(line) => decode(&line),
+        Line::End => 0,
     })
 }
 

@@ -119,7 +119,7 @@ pub(super) fn settings(settings: u64) -> Settings {
 
 /// What an `Option` of an object has in it.
 fn some(option: u64) -> Option<u64> {
-    (tag(option) == 0).then(|| objects::field(option, 0))
+    (option != 0).then_some(option)
 }
 
 /// The keys of a server of gRPC, with what it asks of its clients, as Rust values.

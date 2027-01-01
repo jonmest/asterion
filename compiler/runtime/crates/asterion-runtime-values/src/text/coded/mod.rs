@@ -208,7 +208,6 @@ mod tests {
 
     use super::{from_percent, from_percent_exactly, html_plain};
     use crate::text::base;
-    use crate::values;
 
     // [PRG-21]
     #[test]
@@ -224,9 +223,8 @@ mod tests {
             let made = from_percent(text, u64::from(b'+'));
             assert_eq!(base::string(made), replaced);
             let found = from_percent_exactly(text);
-            // The first variant of `Option` is `Some`.
-            assert_eq!(values::tag(found) == 0, exact.is_some());
-            let inside = exact.map(|_| base::string(objects::field(found, 0)));
+            assert_eq!(found != 0, exact.is_some());
+            let inside = exact.map(|_| base::string(found));
             assert_eq!(inside.as_deref(), exact);
             for object in [text, made, found] {
                 objects::release(object);
