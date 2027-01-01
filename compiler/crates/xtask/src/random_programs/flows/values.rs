@@ -1,6 +1,6 @@
 //! Expressions. Numbers stay below 1009 and collections short, so that only a few programs panic.
 
-use super::parts::{Scope, Signature, Type, Writer};
+use super::parts::{Scope, Signature, Tasks, Type, Writer};
 
 impl Writer {
     /// An expression of the type.
@@ -92,7 +92,7 @@ impl Writer {
                 )
             }
             4 | 5 => return self.earlier(scope, ty),
-            6 => self.handled(scope, ty, less),
+            6 if self.tasks == Tasks::Never || ty != Type::Own => self.handled(scope, ty, less),
             7 => {
                 let maybe = self.value(scope, Type::Maybe, less);
                 let name = self.fresh();
@@ -269,7 +269,7 @@ impl Writer {
                 "({}).char_len().to_i32()",
                 self.value(scope, Type::Text, less)
             ),
-            12 if self.is_generic => {
+            12 if self.own_allowed() => {
                 format!("({}).twice()", self.value(scope, Type::Own, less))
             }
             12 if self.once_in(4) => {
