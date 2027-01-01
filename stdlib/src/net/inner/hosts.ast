@@ -105,19 +105,16 @@ pub(pkg) fn host(text: String) -> String {
   }
 
   // A host is ASCII. Its forbidden signs and controls end the scan.
-  if text.byte_len() != text.char_len() { return "" }
-
   let code_at = source.until(0, " #%/:<>?@[\\]^|\u{7f}")
   let has_code = code_at < length && source.unit(code_at) == 37
   if code_at < length && !has_code { return "" }
 
   let mut name = text
-  if has_code {
-    name = decoded(text, 43)
-    if checked_host(Source.new(name)) == 0 { return "" }
-  }
+  if has_code { name = decoded(text, 43) }
 
-  let name = name.to_lower()
+  let state = checked_host(Source.new(name))
+  if state == 0 { return "" }
+  let name = if state == 3 { name.to_lower() } else { name }
   if is_number_name(name) {
     let parts = name.split(".")
     let parts = if name.ends_with(".") { parts.skip_last(1) } else { parts }
