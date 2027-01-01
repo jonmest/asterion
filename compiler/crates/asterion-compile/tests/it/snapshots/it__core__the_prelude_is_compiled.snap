@@ -147,29 +147,36 @@ fn new[K: Ord, V, X](#0 most: usize, #1 lives: Duration) does Async {
   Cache[K, V, X] { most: #0, lives: #1, state: Cell[State[K, V, X]] { value: #2 } }
 }
 fn get[K: Ord, V, X, E](#0 cache: Cache[K, V, X], #1 key: K, #2 make: fn() -> V does (E, Async, Fail[X])) does (E, Async, Fail[X], Clock) get_if[K, V, X, E] by {#0}(#0, #1, fn(#3 value: V) true, fn(#4 value: Option[V]) does (E, Async, Fail[X]) #2())
-fn get_if[K: Ord, V, X, E](#0 cache: Cache[K, V, X], #1 key: K, #2 is_good: fn(V) -> Bool, #3 make: fn(Option[V]) -> V does (Async, Fail[X], E)) does (Clock, Async, Fail[X], E) {
+fn get_if[K: Ord, V, X, E](#0 cache: Cache[K, V, X], #1 key: K, #2 is_good: fn(V) -> Bool, #3 make: fn(Option[V]) -> V does (Async, E, Fail[X])) does (Clock, Async, E, Fail[X]) {
   match kept[K, V, X] by {#0}(#0, #1, #2) {
     Some{_0: #4 value: V} => return #4
     _ => ()
   }
   let #5 now: Duration = perform Clock.elapsed()
-  let #6 lock: Lock = new(1usize)
-  let #8 found: Found[V, X] = change[State[K, V, X], Found[V, X]](#0.state, fn(#7 state: State[K, V, X]) joined[K, V, X] by {#0}(#0, #7, #1, #5, #2, #6))
-  let (#12 making: Making[V, X], #13 before: Option[V]) = match #8 {
-    There{_0: #9 value: V} => return #9
-    Joined{making: #10 making: Making[V, X], before: #11 before: Option[V]} => (#10, #11)
+  let #7 found: Found[V, X] = change[State[K, V, X], Found[V, X]](#0.state, fn(#6 state: State[K, V, X]) joined[K, V, X] by {#0}(#0, #6, #1, #5, #2, Option[Lock].None { }))
+  let #11 found: Found[V, X] = match #7 {
+    NeedsLock{} => {
+      let #8 lock: Lock = new(1usize)
+      change[State[K, V, X], Found[V, X]](#0.state, fn(#9 state: State[K, V, X]) joined[K, V, X] by {#0}(#0, #9, #1, #5, #2, Option[Lock].Some { _0: #8 }))
+    }
+    #10 other: Found[V, X] => #10
   }
-  let #17 shared: Option[V] = {
-    defer change[State[K, V, X], Unit](#0.state, fn(#14 state: State[K, V, X]) (left[K, V, X] by {#0}(#14, #1, #12), ()))
-    run[Option[V], (Clock, Fail[X], E)](#12.lock, fn() does (Clock, Async, Fail[X], E) match now[Outcome[V, X]](#12.outcome) {
-      Made{_0: #15 value: V} => filter[V, ()](Option[V].Some { _0: #15 }, #2)
-      Failed{_0: #16 problem: X} => perform Fail[X].raise(#16)
-      Nothing{} if is_wanted[K, V, X] by {#0}(now[State[K, V, X]](#0.state), #1, #12) => Option[V].Some { _0: fill[K, V, X, E] by {#0}(#0, #1, #12, #13, #3) }
+  let (#15 making: Making[V, X], #16 before: Option[V]) = match #11 {
+    There{_0: #12 value: V} => return #12
+    Joined{making: #13 making: Making[V, X], before: #14 before: Option[V]} => (#13, #14)
+    NeedsLock{} => return get_if[K, V, X, E] by {#0}(#0, #1, #2, #3)
+  }
+  let #20 shared: Option[V] = {
+    defer change[State[K, V, X], Unit](#0.state, fn(#17 state: State[K, V, X]) (left[K, V, X] by {#0}(#17, #1, #15), ()))
+    run[Option[V], (Clock, E, Fail[X])](#15.lock, fn() does (Clock, Async, E, Fail[X]) match now[Outcome[V, X]](#15.outcome) {
+      Made{_0: #18 value: V} => filter[V, ()](Option[V].Some { _0: #18 }, #2)
+      Failed{_0: #19 problem: X} => perform Fail[X].raise(#19)
+      Nothing{} if is_wanted[K, V, X] by {#0}(now[State[K, V, X]](#0.state), #1, #15) => Option[V].Some { _0: fill[K, V, X, E] by {#0}(#0, #1, #15, #16, #3) }
       Nothing{} => Option[V].None { }
     })
   }
-  match #17 {
-    Some{_0: #18 value: V} => #18
+  match #20 {
+    Some{_0: #21 value: V} => #21
     None{} => get_if[K, V, X, E] by {#0}(#0, #1, #2, #3)
   }
 }
@@ -192,17 +199,28 @@ fn remove[K: Ord, V, X](#0 cache: Cache[K, V, X], #1 key: K) does Async change[S
 })
 fn clear[K, V, X](#0 cache: Cache[K, V, X]) does Async change[State[K, V, X], Unit](#0.state, fn(#1 state: State[K, V, X]) (State[K, V, X] { kept: new[K, Value[V]](), made: new[K, Making[V, X]](), next: #1.next }, ()))
 fn fresh[K: Ord, V, X](#0 cache: Cache[K, V, X], #1 state: State[K, V, X], #2 key: K, #3 now: Duration) filter[Kept[Value[V]], ()](get[K, Value[V]] by {#0}(#1.kept, #2), fn(#4 kept: Kept[Value[V]]) i64.less(since(#4.value.made, #3), #0.lives))
-fn joined[K: Ord, V, X](#0 cache: Cache[K, V, X], #1 state: State[K, V, X], #2 key: K, #3 now: Duration, #4 is_good: fn(V) -> Bool, #5 lock: Lock) {
+fn joined[K: Ord, V, X](#0 cache: Cache[K, V, X], #1 state: State[K, V, X], #2 key: K, #3 now: Duration, #4 is_good: fn(V) -> Bool, #5 lock: Option[Lock]) {
   let #7 before: Option[V] = map[Kept[Value[V]], V, ()](fresh[K, V, X] by {#0}(#0, #1, #2, #3), fn(#6 kept: Kept[Value[V]]) #6.value.value)
   match filter[V, ()](#7, #4) {
     Some{_0: #8 value: V} => return (#1, Found[V, X].There { _0: #8 })
     _ => ()
   }
   let #9 number: u64 = #1.next
-  let #10 making: Making[V, X] = unwrap_or_else[Making[V, X], ()](get[K, Making[V, X]] by {#0}(#1.made, #2), fn() Making[V, X] { number: #9, tasks: 0usize, lock: #5, outcome: Cell[Outcome[V, X]] { value: Outcome[V, X].Nothing { } } })
-  let #11 making: Making[V, X] = Making[V, X] { tasks: usize.add(#10.tasks, 1usize), number: #10.number, lock: #10.lock, outcome: #10.outcome }
-  let #12 after: State[K, V, X] = State[K, V, X] { made: insert[K, Making[V, X]] by {#0}(#1.made, #2, #11), next: u64.add(#9, 1u64), kept: #1.kept }
-  (#12, Found[V, X].Joined { making: #11, before: #7 })
+  match get[K, Making[V, X]] by {#0}(#1.made, #2) {
+    Some{_0: #10 existing: Making[V, X]} => {
+      let #11 making: Making[V, X] = Making[V, X] { tasks: usize.add(#10.tasks, 1usize), number: #10.number, lock: #10.lock, outcome: #10.outcome }
+      let #12 after: State[K, V, X] = State[K, V, X] { made: insert[K, Making[V, X]] by {#0}(#1.made, #2, #11), next: u64.add(#9, 1u64), kept: #1.kept }
+      (#12, Found[V, X].Joined { making: #11, before: #7 })
+    }
+    None{} => match #5 {
+      Some{_0: #13 lock: Lock} => {
+        let #14 making: Making[V, X] = Making[V, X] { number: #9, tasks: 1usize, lock: #13, outcome: Cell[Outcome[V, X]] { value: Outcome[V, X].Nothing { } } }
+        let #15 after: State[K, V, X] = State[K, V, X] { made: insert[K, Making[V, X]] by {#0}(#1.made, #2, #14), next: u64.add(#9, 1u64), kept: #1.kept }
+        (#15, Found[V, X].Joined { making: #14, before: #7 })
+      }
+      None{} => (#1, Found[V, X].NeedsLock { before: #7 })
+    }
+  }
 }
 fn fill[K: Ord, V, X, E](#0 cache: Cache[K, V, X], #1 key: K, #2 making: Making[V, X], #3 before: Option[V], #4 make: fn(Option[V]) -> V does (E, Async, Fail[X])) does (E, Async, Fail[X], Clock) match try #5 handler: Fail[X] #4(#3) with #5 {
   Ok{_0: #6 value: V} => {
@@ -316,11 +334,17 @@ fn take(#0 rate: Rate, #1 key: String) does (Fail[TooMany], Clock, Async) match 
   _ => ()
 }
 fn wait(#0 rate: Rate, #1 key: String) does (Async, Clock) {
-  let #2 lock: Lock = new(1usize)
-  let #4 line: Lock = change[State, Lock](#0.state, fn(#3 state: State) joined(#3, #1, #2))
-  defer change[State, Unit](#0.state, fn(#5 state: State) (left(#5, #1), ()))
-  run[Unit, Clock](#4, fn() does (Async, Clock) loop0 match counted_now(#0, #1) {
-    Some{_0: #6 wait: Duration} => perform Async.sleep(#6)
+  let #3 existing: Option[Lock] = change[State, Option[Lock]](#0.state, fn(#2 state: State) joined_existing(#2, #1))
+  let #7 line: Lock = match #3 {
+    Some{_0: #4 lock: Lock} => #4
+    None{} => {
+      let #5 lock: Lock = new(1usize)
+      change[State, Lock](#0.state, fn(#6 state: State) joined(#6, #1, #5))
+    }
+  }
+  defer change[State, Unit](#0.state, fn(#8 state: State) (left(#8, #1), ()))
+  run[Unit, Clock](#7, fn() does (Async, Clock) loop0 match counted_now(#0, #1) {
+    Some{_0: #9 wait: Duration} => perform Async.sleep(#9)
     _ => break loop0
   })
 }
@@ -366,6 +390,13 @@ fn put(#0 times: Times, #1 place: usize, #2 time: Duration) {
     false => push[Array[Duration]](#0.rows, #4)
   }
   Times { rows: #5, count: #0.count, oldest: #0.oldest }
+}
+fn joined_existing(#0 state: State, #1 key: String) match get[String, Line] by {impl Ord for String}(#0.lines, #1) {
+  Some{_0: #2 line: Line} => {
+    let #3 line: Line = Line { tasks: usize.add(#2.tasks, 1usize), lock: #2.lock }
+    (State { lines: insert[String, Line] by {impl Ord for String}(#0.lines, #1, #3), taken: #0.taken }, Option[Lock].Some { _0: #3.lock })
+  }
+  None{} => (#0, Option[Lock].None { })
 }
 fn joined(#0 state: State, #1 key: String, #2 lock: Lock) {
   let #3 line: Line = unwrap_or[Line](get[String, Line] by {impl Ord for String}(#0.lines, #1), Line { lock: #2, tasks: 0usize })
