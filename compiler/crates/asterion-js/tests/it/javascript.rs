@@ -1,8 +1,9 @@
 //! How the JavaScript looks.
 
 use asterion_core::{
-    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Function, Holds, Integer, Literal,
-    Number, Pattern, Places, Program, Step, Test, Ty, Used, Variable, VariableId,
+    Arithmetic, Arm, Body, BuiltIn, Comparison, Effects, Expr, ExprId, Float, Function, Holds,
+    Integer, Literal, Number, Pattern, Places, Program, Step, Test, TextOperation, Ty, Used,
+    Variable, VariableId,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 use insta::assert_snapshot;
@@ -84,6 +85,11 @@ fn function_id() -> ItemId {
         name: SymbolTable::default().intern("sum"),
         earlier_duplicates: 0,
     }
+}
+
+/// The code after the runtime.
+fn code_of(text: &str) -> &str {
+    text.split_once("\n})();\n").map_or(text, |(_, code)| code)
 }
 
 /// `if new == 0 { total } else { sum(new - 1, total + new) }`
@@ -180,4 +186,179 @@ fn functions_and_tests() {
     // What comes before is the same for every program.
     let (_, code) = text.split_once("\n})();\n").unwrap();
     assert_snapshot!(code);
+}
+
+#[test]
+fn fieldless_values_share_one_constant() {
+    let mut code = Writer::default();
+    let none = code.add(Expr::Create {
+        ty: Ty::Unit,
+        variant: Some("None".to_owned()),
+        fields: Box::default(),
+    });
+    let again = code.add(Expr::Create {
+        ty: Ty::Unit,
+        variant: Some("None".to_owned()),
+        fields: Box::default(),
+    });
+    let less = code.add(Expr::Create {
+        ty: Ty::Unit,
+        variant: Some("Less".to_owned()),
+        fields: Box::default(),
+    });
+    let value = code.add(Expr::Tuple(vec![none, again, less].into()));
+    let test = Test {
+        module: "main".to_owned(),
+        name: "values".to_owned(),
+        body: code.finish(Vec::new(), value),
+        failures: Vec::new(),
+    };
+    let program = Program {
+        tests: vec![test],
+        ..Program::default()
+    };
+    let text = asterion_js::tests(&program, &["./".to_owned()]);
+    let code = code_of(&text);
+    assert!(
+        code.contains("const $const0 = { tag: \"None\" };"),
+        "{code}"
+    );
+    assert!(
+        code.contains("const $const1 = { tag: \"Less\" };"),
+        "{code}"
+    );
+    assert!(code.contains("[$const0, $const0, $const1]"), "{code}");
+}
+
+#[test]
+fn empty_lists_share_one_constant() {
+    let mut code = Writer::default();
+    let empty = code.add(Expr::List {
+        ty: Ty::Unit,
+        elements: Box::default(),
+        rest: None,
+    });
+    let value = code.add(Expr::Tuple(vec![empty, empty].into()));
+    let test = Test {
+        module: "main".to_owned(),
+        name: "lists".to_owned(),
+        body: code.finish(Vec::new(), value),
+        failures: Vec::new(),
+    };
+    let program = Program {
+        tests: vec![test],
+        ..Program::default()
+    };
+    let text = asterion_js::tests(&program, &["./".to_owned()]);
+    let code = code_of(&text);
+    assert!(
+        code.contains("const $const0 = { tag: \"Empty\" };"),
+        "{code}"
+    );
+    assert!(code.contains("[$const0, $const0]"), "{code}");
+    assert!(!code.contains("$.list([])"), "{code}");
+}
+
+#[test]
+fn a_value_looked_at_once_stays_in_the_expression() {
+    let mut code = Writer::default();
+    let subject = code.add(Expr::Literal(Literal::String("v".to_owned())));
+    let yes = code.add(Expr::Literal(Literal::Bool(true)));
+    let no = code.add(Expr::Literal(Literal::Bool(false)));
+    let less = code.patterns.alloc(Pattern::Fields {
+        variant: Some("Less".to_owned()),
+        fields: Box::default(),
+    });
+    let any = code.patterns.alloc(Pattern::Any);
+    let matched = code.add(Expr::Match {
+        value: subject,
+        arms: vec![
+            Arm {
+                pattern: less,
+                condition: None,
+                value: yes,
+            },
+            Arm {
+                pattern: any,
+                condition: None,
+                value: no,
+            },
+        ]
+        .into(),
+    });
+    let value = code.add(Expr::Tuple(vec![matched].into()));
+    let test = Test {
+        module: "main".to_owned(),
+        name: "matches".to_owned(),
+        body: code.finish(Vec::new(), value),
+        failures: Vec::new(),
+    };
+    let program = Program {
+        tests: vec![test],
+        ..Program::default()
+    };
+    let text = asterion_js::tests(&program, &["./".to_owned()]);
+    let code = code_of(&text);
+    assert!(
+        code.contains("\"v\".tag === \"Less\" ? true : false"),
+        "{code}"
+    );
+    assert!(!code.contains("(() =>"), "{code}");
+    assert!(!code.contains("const value"), "{code}");
+}
+
+#[test]
+fn simple_builtins_stay_in_the_expression() {
+    let mut code = Writer::default();
+    let x = code.variable("x", I64);
+    let text = code.variable("text", Ty::String);
+    let items = code.variable("items", Ty::Array(Box::new(I64)));
+    let items_read = code.read(items);
+    let text_read = code.read(text);
+    let x_for_convert = code.read(x);
+    let x_for_narrow = code.read(x);
+    let part = code.add(Expr::Literal(Literal::String("a".to_owned())));
+    let length = code.add(Expr::BuiltIn {
+        function: BuiltIn::ArrayLength,
+        arguments: vec![items_read].into(),
+        effects: Effects::none(),
+    });
+    let contains = code.add(Expr::BuiltIn {
+        function: BuiltIn::Text(TextOperation::Contains),
+        arguments: vec![text_read, part].into(),
+        effects: Effects::none(),
+    });
+    let converted = code.add(Expr::BuiltIn {
+        function: BuiltIn::Convert(Number::Integer(Integer::I32), Number::Integer(Integer::I64)),
+        arguments: vec![x_for_convert].into(),
+        effects: Effects::none(),
+    });
+    let narrowed = code.add(Expr::BuiltIn {
+        function: BuiltIn::Narrow(Number::Float(Float::F64), Integer::I64),
+        arguments: vec![x_for_narrow].into(),
+        effects: Effects::none(),
+    });
+    let value = code.add(Expr::Tuple(
+        vec![length, contains, converted, narrowed].into(),
+    ));
+    let test = Test {
+        module: "main".to_owned(),
+        name: "builtins".to_owned(),
+        body: code.finish(Vec::new(), value),
+        failures: Vec::new(),
+    };
+    let program = Program {
+        tests: vec![test],
+        ..Program::default()
+    };
+    let text = asterion_js::tests(&program, &["./".to_owned()]);
+    let code = code_of(&text);
+    assert!(code.contains("items.length"), "{code}");
+    assert!(code.contains("text.includes(\"a\")"), "{code}");
+    assert!(code.contains("BigInt(x)"), "{code}");
+    assert!(code.contains("BigInt(Math.trunc(x))"), "{code}");
+    assert!(!code.contains("$.array_length"), "{code}");
+    assert!(!code.contains("$.text_contains"), "{code}");
+    assert!(!code.contains("$.convert_i32_to_i64"), "{code}");
+    assert!(!code.contains("$.narrow_f64_to_i64"), "{code}");
 }

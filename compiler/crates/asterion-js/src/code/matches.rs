@@ -40,13 +40,24 @@ fn is_used_once(body: &Body, arms: &[Arm]) -> bool {
     let [first, last] = arms else {
         return false;
     };
-    let is_literal = |arm: &Arm| {
-        let pattern = &body.patterns[arm.pattern];
-        matches!(pattern, Pattern::Literal(literal) if *literal != Literal::Unit)
-    };
     let has_condition = first.condition.is_some() || last.condition.is_some();
-    let is_any = body.patterns[last.pattern] == Pattern::Any;
-    !has_condition && is_literal(first) && (is_literal(last) || is_any)
+    !has_condition && simple_uses(body, first.pattern) <= 1 && simple_uses(body, last.pattern) <= 1
+}
+
+/// How often the conditions and variables of a simple pattern read the value they look at. A
+/// pattern with fields, parts, or alternatives is counted as more than once.
+fn simple_uses(body: &Body, pattern: PatternId) -> usize {
+    match &body.patterns[pattern] {
+        Pattern::Any | Pattern::Literal(Literal::Unit) => 0,
+        Pattern::Literal(_) => 1,
+        Pattern::Fields { variant, fields } if fields.is_empty() => usize::from(variant.is_some()),
+        Pattern::Wrapped(inner) => simple_uses(body, *inner),
+        Pattern::Variable(..)
+        | Pattern::Tuple(_)
+        | Pattern::Array { .. }
+        | Pattern::Fields { .. }
+        | Pattern::Or(_) => 2,
+    }
 }
 
 /// Whether a pattern is `_` or a single variable.

@@ -29,7 +29,7 @@ impl Code<'_> {
                 .iter()
                 .all(|element| matches!(self.body.expressions[*element], Expr::Literal(_)));
             if is_constant {
-                return self.shared.constants.borrow_mut().intern(code);
+                return self.shared.constants.borrow_mut().array(code);
             }
             return code;
         }
@@ -97,6 +97,16 @@ impl Code<'_> {
 
     /// The runtime puts the elements together, because a long list would be deeply nested here.
     fn linked_list(&self, elements: &[ExprId], rest: Option<ExprId>, depth: usize) -> String {
+        if elements.is_empty() {
+            return match rest {
+                Some(rest) => self.operand(rest, depth),
+                None => self
+                    .shared
+                    .constants
+                    .borrow_mut()
+                    .value("{ tag: \"Empty\" }".to_owned()),
+            };
+        }
         let elements = self.list(elements, depth);
         match rest {
             Some(rest) => format!("$.list([{elements}], {})", self.expr(rest, depth)),
@@ -107,6 +117,7 @@ impl Code<'_> {
     /// An object. What kind of variant it is stands in `tag`.
     fn create(&self, variant: Option<&str>, fields: &[Field], depth: usize) -> String {
         let tag = variant.map(|variant| format!("tag: {}", values::string(variant)));
+        let fields_empty = fields.is_empty();
         let fields = fields.iter().map(|Field { name, value }| {
             let value = self.expr(*value, depth);
             // Without brackets, this name would set something else.
@@ -116,10 +127,15 @@ impl Code<'_> {
             format!("{}: {value}", values::field(variant, name))
         });
         let parts: Vec<_> = tag.into_iter().chain(fields).collect();
-        if parts.is_empty() {
-            return "{}".to_owned();
+        let code = if parts.is_empty() {
+            "{}".to_owned()
+        } else {
+            format!("{{ {} }}", parts.join(", "))
+        };
+        if fields_empty {
+            return self.shared.constants.borrow_mut().value(code);
         }
-        format!("{{ {} }}", parts.join(", "))
+        code
     }
 
     /// Text with values in it. JavaScript writes whole numbers, `Char`, and `Bool` as Asterion does.
