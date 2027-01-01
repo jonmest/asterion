@@ -11,7 +11,4 @@ fn main() {
         // address and has none (decision 0031).
         println!("cargo::rustc-link-arg-bins=-Wl,-z,pack-relative-relocs");
     }
-    // A panic aborts and its calls come from the frame pointers, so nothing looks up the
-    // `.eh_frame_hdr` table at the start of a program.
-    println!("cargo::rustc-link-arg-bins=-Wl,--no-eh-frame-hdr");
 }
