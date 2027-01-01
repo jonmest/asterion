@@ -529,12 +529,13 @@ mod tests {
     // [ARC-14]
     #[test]
     fn a_slice_takes_one_reference_to_the_array() {
+        type Slice = fn(u64, u64, u64, u64) -> u64;
+        let take: Slice = |array, _, to, holds| take_owned(array, to, holds);
+        let ways: [Slice; 2] = [slice_owned, take];
         for (from, to) in [(0, 8), (1, 8), (0, 7), (7, 8), (0, 1), (3, 3)] {
             let item = numbers(&[1]);
             let array = new(&[item; 8], Kind::Objects);
-            for made in [slice_owned, |array, _, to, holds| {
-                take_owned(array, to, holds)
-            }] {
+            for made in ways {
                 objects::retain(array);
                 let part = made(array, from, to, 1);
                 objects::release(part);
