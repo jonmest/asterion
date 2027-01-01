@@ -382,7 +382,7 @@ impl Trying {
 /// Connects to the first address of a host that answers.
 async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
     let found = names::look_up(host, port).await;
-    let mut addresses = found.map_err(problems::of_name)?.into_iter();
+    let mut addresses = found.map_err(problems::of_name)?.into_iter().peekable();
     let mut last = Err(problems::of_name(Unknown::NoSuchName));
     let mut trying = Trying::default();
     let mut has_more = true;
@@ -391,6 +391,7 @@ async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
             match addresses.next() {
                 Some(address) => {
                     trying.0.push(Box::pin(TcpStream::connect(address)));
+                    has_more = addresses.peek().is_some();
                 }
                 None => has_more = false,
             }

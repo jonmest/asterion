@@ -245,6 +245,12 @@ pub fn read(stream: u64, count: u64) -> Pair {
         });
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
+    if let Some(part) = buffered(&found, count) {
+        return Pair {
+            value: answered(Ok(part)),
+            status: 0,
+        };
+    }
     let waited = reactor::wait(Work::BodyRead, async move {
         let mut reading = found.reading.lock().await;
         let read = match &found.of {
@@ -271,12 +277,50 @@ pub fn read(stream: u64, count: u64) -> Pair {
         };
         read.map_err(|problem| (problem, found.about.clone()))
     });
-    results::answer(waited, |read| match read {
+    results::answer(waited, answered)
+}
+
+/// The result of a read as a value of the program.
+fn answered(read: Result<Part, (HttpProblem, About)>) -> u64 {
+    match read {
         Ok(Part::One(part)) if part.is_empty() => results::ok_object(shapes::empty_bytes()),
         Ok(Part::One(part)) => results::ok_object(bytes::array(&part)),
         Ok(Part::Many(parts)) if parts.is_empty() => results::ok_object(shapes::empty_bytes()),
         Ok(Part::Many(parts)) => results::ok_object(bytes::joined(&parts)),
         Err((problem, about)) => problem.failure(&about),
+    }
+}
+
+/// Takes from what already came, without waiting or a task. `None` if it has to wait.
+fn buffered(found: &Open, count: usize) -> Option<Part> {
+    let mut reading = found.reading.try_lock().ok()?;
+    if reading.buffered.is_empty() {
+        return None;
+    }
+    if matches!(found.of, Of::Request(Some(_)))
+        && count > PART
+        && reading.end == End::NotYet
+        && reading.buffered.len() < count
+    {
+        return None;
+    }
+    let take = count.min(reading.buffered.len());
+    let part = reading.buffered.split_to(take);
+    let is_over = reading.end != End::NotYet;
+    Some(match &found.of {
+        Of::Request(None) => Part::One(part),
+        Of::Request(Some(of)) => {
+            if is_over {
+                of.unread.is_read();
+            }
+            Part::Many(vec![part])
+        }
+        Of::Client(OfClient { leaving, .. }) => {
+            if is_over && let Some(leaving) = leaving {
+                leaving.is_read();
+            }
+            Part::One(part)
+        }
     })
 }
 
