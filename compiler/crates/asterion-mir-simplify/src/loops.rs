@@ -2,6 +2,7 @@
 //! one with it (decision 0124).
 
 mod counted;
+pub(crate) mod held;
 pub(crate) mod join;
 pub(crate) mod room;
 pub(crate) mod wanted;

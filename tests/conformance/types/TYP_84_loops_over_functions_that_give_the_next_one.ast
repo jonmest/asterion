@@ -1,0 +1,234 @@
+import std/core/stream (Stream)
+import std/testing (assert_panics)
+
+// A loop over functions that give the next one can keep what they captured in locals. Nobody may notice.
+
+effect Log { fn write(text: String) -> Unit }
+
+fn logged[T](run: fn() -> T does Log) -> (T, Array[String]) {
+  let mut lines: Array[String] = []
+  let value = handle run() {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+  (value, lines)
+}
+
+/// What reads a text sign by sign: each step gives the next one.
+opaque type Reader = fn(i64) -> Found
+
+type Found =
+  | More(Reader)
+  | Done(i64)
+
+fn read(reader: Reader, digit: i64) -> Found {
+  let Reader(run) = reader
+  run(digit)
+}
+
+/// Adds digits to a number, up to one that is negative.
+fn digits(number: i64) -> Reader {
+  Reader(fn(digit) if digit < 0 {
+    Done(number)
+  } else {
+    More(digits(number * 10 + digit))
+  })
+}
+
+/// Skips zeros, and goes on with another function then.
+fn zeros(count: i64) -> Reader {
+  Reader(fn(digit) if digit == 0 {
+    More(zeros(count + 1))
+  } else {
+    read(digits(count * 1000), digit)
+  })
+}
+
+fn number_of(start: Reader, signs: Array[i64]) -> i64 {
+  let mut reader = start
+  for sign in signs {
+    match read(reader, sign) {
+      More(next) => { reader = next }
+      Done(number) => { return number }
+    }
+  }
+  0 - 1
+}
+
+fn one_form(signs: Array[i64]) -> i64 {
+  let mut reader = digits(0)
+  for sign in signs {
+    match read(reader, sign) {
+      More(next) => { reader = next }
+      Done(number) => { return number }
+    }
+  }
+  0 - 1
+}
+
+/// One way through the round gives another form.
+fn two_forms(signs: Array[i64]) -> i64 {
+  let mut reader = zeros(0)
+  for sign in signs {
+    match read(reader, sign) {
+      More(next) => { reader = next }
+      Done(number) => { return number }
+    }
+  }
+  0 - 1
+}
+
+/// Only an early end of a round gives another form.
+fn another_after_continue(signs: Array[i64]) -> i64 {
+  let mut reader = digits(0)
+  for sign in signs {
+    if sign == 7 {
+      reader = zeros(5)
+      continue
+    }
+    match read(reader, sign) {
+      More(next) => { reader = next }
+      Done(number) => { return number }
+    }
+  }
+
+  0 - 2
+}
+
+/// Somebody keeps the steps, so they are real functions.
+fn kept(signs: Array[i64]) -> Array[i64] {
+  let mut reader = digits(0)
+  let mut all: Array[Reader] = []
+  for sign in signs {
+    all = all.push(reader)
+    if let More(next) = read(reader, sign) { reader = next }
+  }
+  all.map(fn(reader) match read(reader, 0 - 1) {
+    Done(number) => number
+    More(_) => 0 - 1
+  })
+}
+
+let signs: Array[i64] = [0, 0, 4, 2, 7, 1, 0 - 1, 3]
+
+test "a reader whose steps all come from one place" {
+  assert(one_form(signs) == 4271)
+  assert(number_of(digits(0), signs) == 4271)
+  assert(one_form([]) == 0 - 1)
+}
+
+test "a step can come from another place, in one way through the round or after an early end of it" {
+  assert(two_forms(signs) == 20004271)
+  assert(another_after_continue(signs) == 50001)
+}
+
+test "whoever keeps a step has a function that stays as it was" {
+  assert(kept(signs) == [0, 0, 0, 4, 42, 427, 4271, 4271])
+}
+
+test "a panic in a step has its message" {
+  let large = [9223372036854775807, 1]
+  let message = assert_panics(fn() { let _ = one_form(large) })
+  assert(message.starts_with("the result is too large or too small for `i64`"))
+}
+
+test "steps of a stream" {
+  let stream = Stream.from_items([3, 1, 4, 1, 5, 9, 2, 6])
+    .map(fn(n) n * 3)
+    .filter(fn(n) n % 2 == 1)
+    .take(4)
+
+  let mut sum = 0i64
+  for n in stream { sum = sum * 2 + n }
+  assert(sum == 105)
+
+  // A stream is a value: another loop begins at its start, and so does each rest.
+  assert(stream.map(fn(n) n + 1).to_array() == Some([10, 4, 4, 16]))
+
+  let Some((first, rest)) = stream.next() else { panic("there are none") }
+  assert(first == 9)
+  assert([rest.to_array(), rest.to_array()] == [Some([3, 3, 15]), Some([3, 3, 15])])
+}
+
+test "a stream that is calculated remembers what it says, and is closed once" {
+  let (sum, lines) = logged {
+    let powers = Stream.unfold(
+      1,
+      fn(n) if n > 20 { None } else { Some((n, n * 2)) },
+      fn(n) Log.write("closed at ${n}"),
+    )
+
+    let mut sum = 0i64
+    for n in powers.map(fn(n) n + 1) {
+      if n == 9 { break }
+      Log.write("${n}")
+      sum += n
+    }
+
+    for n in powers { sum += n }
+    sum
+  }
+
+  assert(sum == 41)
+  assert(lines == ["2", "3", "5", "closed at 16", "closed at 32"])
+}
+
+/// Something outside of the program that gives three numbers after it is opened.
+effect Source {
+  fn open() -> i64
+  fn next(source: i64) -> Option[i64]
+  fn close(source: i64) -> Unit
+}
+
+test "a stream that opens something opens and closes it once for each loop" {
+  let mut lines: Array[String] = []
+  let mut at = 0i64
+  let mut opened = 0i64
+
+  let sums = handle {
+    let numbers = Stream.new(
+      fn() Source.open(),
+      fn(source) Source.next(source),
+      fn(source) Source.close(source),
+    )
+
+    let mut sums: Array[i64] = []
+    for _ in 0..2 {
+      let mut sum = 0i64
+      for n in numbers.map(fn(n) n * 10) { sum += n }
+      sums = sums.push(sum)
+    }
+
+    for n in numbers.map(fn(n) n + 1) { if n == 3 { break } }
+    sums
+  } {
+    Source.open() => {
+      opened += 1
+      at = 0
+      lines = lines.push("open ${opened}")
+      resume(opened)
+    }
+
+    Source.next(_) => {
+      at += 1
+      resume(if at > 3 { None } else { Some(at) })
+    }
+
+    Source.close(source) => {
+      lines = lines.push("close ${source} at ${at}")
+      resume(())
+    }
+  }
+  assert(sums == [60, 60])
+
+  assert(lines == [
+    "open 1",
+    "close 1 at 4",
+    "open 2",
+    "close 2 at 4",
+    "open 3",
+    "close 3 at 2",
+  ])
+}
