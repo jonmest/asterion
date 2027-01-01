@@ -2,41 +2,86 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use asterion_runtime_objects::objects;
+use asterion_abi::Kind;
+use asterion_runtime_objects::objects::{self, Own};
 
 use crate::codes::{self, Alphabet};
 use crate::text::{base, make};
-use crate::{bytes, numbers};
+use crate::{arrays, bytes, numbers};
+
+/// Where the decoded bytes of an array of `u8` go.
+struct Words<'a> {
+    words: &'a mut [u64],
+}
+
+impl codes::BytesOut for Words<'_> {
+    fn push(&mut self, byte: u8) {
+        let words = std::mem::replace(&mut self.words, &mut []);
+        if let Some((place, rest)) = words.split_first_mut() {
+            *place = u64::from(byte);
+            self.words = rest;
+        }
+    }
+}
+
+/// An `Option` with an array of `length` bytes that `decode` fills, or `None`.
+fn decoded_bytes<F>(length: usize, decode: F) -> u64
+where
+    F: for<'a> FnOnce(&mut Words<'a>) -> bool,
+{
+    let mut array = Own::new(u64::try_from(length).unwrap_or(u64::MAX), Kind::Numbers);
+    let is_right = {
+        let mut sink = Words {
+            words: array.words(),
+        };
+        decode(&mut sink)
+    };
+    if is_right {
+        make::some_object(array.done())
+    } else {
+        objects::release(array.done());
+        make::none()
+    }
+}
 
 /// An array of `u8` in base64.
 #[must_use]
 pub fn to_base64(array: u64, alphabet: Alphabet) -> u64 {
-    base::from_bytes(&codes::to_base64(&bytes::to_vec(array), alphabet))
+    let words = arrays::words(array);
+    let length = codes::base64_length(words.len(), alphabet);
+    base::with_bytes(length, |out| {
+        let _ = codes::base64_into(bytes::of_words(words), words.len(), alphabet, out);
+    })
 }
 
 /// The bytes of a text in base64, as an `Option`.
 #[must_use]
 pub fn from_base64(text: u64) -> u64 {
-    option_of(codes::from_base64(base::bytes(text)))
+    let source = base::bytes(text);
+    let Some(length) = codes::base64_decoded_length(source) else {
+        return make::none();
+    };
+    decoded_bytes(length, |out| codes::base64_decode(source, out))
 }
 
 /// An array of `u8` as digits of base 16.
 #[must_use]
 pub fn to_hex(array: u64) -> u64 {
-    base::from_bytes(&codes::to_hex(&bytes::to_vec(array)))
+    let words = arrays::words(array);
+    let length = codes::hex_length(words.len());
+    base::with_bytes(length, |out| {
+        let _ = codes::hex_into(bytes::of_words(words), words.len(), out);
+    })
 }
 
 /// The bytes that such digits stand for, as an `Option`.
 #[must_use]
 pub fn from_hex(text: u64) -> u64 {
-    option_of(codes::from_hex(base::bytes(text)))
-}
-
-fn option_of(bytes: Option<Vec<u8>>) -> u64 {
-    match bytes {
-        Some(bytes) => make::some_object(bytes::array(&bytes)),
-        None => make::none(),
-    }
+    let source = base::bytes(text);
+    let Some(length) = codes::hex_decoded_length(source) else {
+        return make::none();
+    };
+    decoded_bytes(length, |out| codes::hex_decode(source, out))
 }
 
 /// The text with `%` codes for everything but letters of English, digits, and the signs of another text.

@@ -50,6 +50,19 @@ impl Written {
         self.length += bytes.len();
     }
 
+    /// Adds `length` bytes, which `write` fills, without a temporary slice in between.
+    pub(crate) fn add_with(&mut self, length: usize, write: impl FnOnce(&mut [u8])) {
+        if length > self.room.saturating_sub(self.length) {
+            self.grow(length);
+        }
+        let end = self.length.saturating_add(length);
+        let bytes = memory::bytes_mut(self.text, TEXT_BYTES, self.room);
+        if let Some(place) = bytes.get_mut(self.length..end) {
+            write(place);
+        }
+        self.length = end;
+    }
+
     /// Moves to a larger object, with room for `more` bytes after those that are there.
     #[cold]
     fn grow(&mut self, more: usize) {

@@ -277,8 +277,12 @@ fn number_into(out: &mut Written, number: u64) {
 
 /// Adds an array of `u8` as a text in base64.
 fn base64_into(out: &mut Written, array: u64) {
+    let words = arrays::words(array);
+    let length = codes::base64_length(words.len(), Alphabet::Usual);
     out.add(b"\"");
-    out.add(&codes::to_base64(&bytes::to_vec(array), Alphabet::Usual));
+    out.add_with(length, |place| {
+        let _ = codes::base64_into(bytes::of_words(words), words.len(), Alphabet::Usual, place);
+    });
     out.add(b"\"");
 }
 

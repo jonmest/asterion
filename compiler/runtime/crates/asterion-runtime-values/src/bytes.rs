@@ -27,14 +27,18 @@ pub fn secret(bytes: &[u8]) -> u64 {
     secret
 }
 
+/// The low byte of each word of an array of `u8`.
+pub(crate) fn of_words(words: &[u64]) -> impl Iterator<Item = u8> + '_ {
+    words.iter().map(|word| {
+        let [low, ..] = word.to_le_bytes();
+        low
+    })
+}
+
 /// The bytes of an array of `u8`.
 #[must_use]
 pub fn to_vec(array: u64) -> Vec<u8> {
-    let bytes = arrays::words(array).iter().map(|word| {
-        let [low, ..] = word.to_le_bytes();
-        low
-    });
-    bytes.collect()
+    of_words(arrays::words(array)).collect()
 }
 
 #[cfg(test)]
