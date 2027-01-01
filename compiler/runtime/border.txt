@@ -107,7 +107,7 @@ ast_map_find 236
 ast_map_put_owned 343
 ast_map_without_owned 472
 ast_map_walk 18784
-ast_map_walk_on 902
+ast_map_walk_on 986
 ast_hash_text 35
 
 ## whole maps
