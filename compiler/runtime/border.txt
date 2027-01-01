@@ -14,9 +14,9 @@ ast_make_static 155
 ## makes an object
 # Stay calls (0127). The compiler knows the size.
 ast_alloc 21
-ast_array_new 64
+ast_array_new 60
 ast_array_new_wide -
-ast_array_with_room 46
+ast_array_with_room 42
 ast_array_repeat -
 ast_array_repeat_wide -
 
@@ -54,7 +54,7 @@ ast_map_take 195
 
 ## moves many elements
 # Most of the work is the loop over the elements.
-ast_array_concat_owned 336
+ast_array_concat_owned 316
 ast_array_insert_owned 155
 ast_array_remove_owned 89
 ast_array_reverse 121
@@ -165,9 +165,9 @@ ast_text_json_escaped 218
 ast_quote 1822
 ast_quote_character 854
 ast_text_chars 204
-ast_text_from_chars 327
+ast_text_from_chars 308
 ast_text_bytes 113
-ast_text_from_bytes 291
+ast_text_from_bytes 265
 ast_char_text 73
 ast_json_text -
 ast_failed_in_test -
@@ -180,11 +180,11 @@ ast_parse_base 114
 ast_number_with_point 227
 ast_read_float 268
 ast_fits 97
-ast_bytes_to_base64 466
-ast_bytes_from_base64 330
-ast_bytes_to_hex 362
-ast_bytes_from_hex 293
-ast_text_to_percent 315
+ast_bytes_to_base64 426
+ast_bytes_from_base64 304
+ast_bytes_to_hex 322
+ast_bytes_from_hex 267
+ast_text_to_percent 293
 ast_text_from_percent 382
 ast_text_from_percent_exactly 381
 ast_text_to_html 163
