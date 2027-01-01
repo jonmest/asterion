@@ -22,7 +22,9 @@ pub use crypto::CryptoOperation;
 pub use functions::{BuiltIn, TestOperation};
 pub use grpc::GrpcOperation;
 pub use http::{HttpOperation, NoticeOperation};
-pub use numbers::{CountOperation, NumberOperation};
+pub use numbers::{
+    CheckedOperation, CountOperation, NumberOperation, SaturatingOperation, WholeOperation,
+};
 pub use operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, RunOperation, TextOperation,
     WrappingOperation,

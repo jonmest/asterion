@@ -7,6 +7,8 @@ mod floats;
 #[cfg(test)]
 mod loops;
 #[cfg(test)]
+mod numbers;
+#[cfg(test)]
 mod placement;
 #[cfg(test)]
 mod refused;

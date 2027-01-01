@@ -61,8 +61,11 @@ impl Lowering<'_, '_> {
             self.keep_problem(raised);
             return;
         }
-        let can_panic =
-            matches!(&statement, Statement::Let(_, value) if ownership::gives_signal(value));
+        let can_panic = matches!(
+            &statement,
+            Statement::Let(_, value) if ownership::gives_signal(value)
+                && !ownership::stops_quietly(value)
+        );
         self.push(statement);
         if can_panic {
             self.unchecked = Some(self.exits.clone());
