@@ -217,7 +217,7 @@ fn main() {
   http.serve("127.0.0.1:8080", answer)?
 }
 ----
-import std/net/http (Path, Refusal, Request, Response, path)
+import std/net/http (Path, Refusal, Response, path)
 import std/observe/log
 
 fn shares(path: Path) -> Response does Fail[Refusal] {

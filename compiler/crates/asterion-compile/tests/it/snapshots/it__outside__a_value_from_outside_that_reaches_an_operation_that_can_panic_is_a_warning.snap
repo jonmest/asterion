@@ -295,7 +295,7 @@ fn main() {
   note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
-import std/net/http (Path, Refusal, Request, Response, path)
+import std/net/http (Path, Refusal, Response, path)
 import std/observe/log
 
 fn shares(path: Path) -> Response does Fail[Refusal] {
@@ -312,7 +312,6 @@ fn main() {
     _ => http.not_found()
   })?
 }
-=> 1 `Request` warning[ARC-21] `Request` is imported but not used
 => 6 `100i32 / http.part(count)?` warning[TYP-65] a request can cause a panic here
   6 `http.part(count)?`: this number can be 0
   note: it comes from the request through the call of `shares` in `main`

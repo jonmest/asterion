@@ -5,7 +5,7 @@ import std/async (Async, Channel, Closed, Lock)
 import std/database (Database, DatabaseError, sql)
 import std/database/postgres
 import std/database/sqlite
-import std/net/http (HttpServer, Request, Response, Route)
+import std/net/http (HttpServer, Refusal, Request, Response, path)
 import std/net/tcp
 import std/observe/log
 import std/system/env (Env)
@@ -134,19 +134,22 @@ fn requests(
   with scope = async.scope
   let ends: Channel[Unit] = scope.channel(1)
 
-  let end = fn(_request: Request) -> Response {
-    let _ = ends.send_now(())
-    http.text("/end")
+  let answer = fn(request: Request) -> Response does Fail[Refusal], Async, Database {
+    match (request.method, request.path()?) {
+      (Get, path"/short") => http.text("/short")
+      (Post, path"/body") => http.text(request.read_text().expect("a text"))
+      (Get, path"/query") => http.text(
+        if query(7).expect("a row") == 7 { "/query" } else { "" },
+      )
+      (Get, path"/end") => {
+        let _ = ends.send_now(())
+        http.text("/end")
+      }
+      _ => http.not_found()
+    }
   }
 
-  let routes = [
-    Route.get("/short", fn(_) http.text("/short")),
-    Route.post("/body", fn(request: Request) http.text(request.read_text().expect("a text"))),
-    Route.get("/query", fn(_) http.text(if query(7).expect("a row") == 7 { "/query" } else { "" })),
-    Route.get("/end", end),
-  ]
-
-  let server = scope.spawn { http.serve(address, http.routed(routes), tls: tls).expect("the server listens") }
+  let server = scope.spawn { http.serve(address, answer, tls: tls).expect("the server listens") }
   let _ = ends.receive()
   server.cancel()
 }
