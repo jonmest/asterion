@@ -160,14 +160,55 @@ pub(crate) fn link(call: Call) -> u64 {
     values::fields(0, &[number, held], 0b10)
 }
 
+/// The other side of a connection of a server, whose texts every call on it shares.
+pub(crate) struct Peer {
+    from_text: u64,
+    /// The `Option` of the text of the name in the certificate of the client.
+    certificate: Option<u64>,
+}
+
+impl Peer {
+    /// The other side at `from`, with the name in its certificate if it presented one.
+    pub(crate) fn new(from: &str, client: Option<&str>) -> Peer {
+        let from_text = text::new(from);
+        let certificate = client.map(|name| text::some_object(text::new(name)));
+        Peer {
+            from_text,
+            certificate,
+        }
+    }
+
+    fn from_for_call(&self) -> u64 {
+        objects::retain(self.from_text);
+        self.from_text
+    }
+
+    fn client_for_call(&self) -> u64 {
+        match self.certificate {
+            Some(certificate) => {
+                objects::retain(certificate);
+                certificate
+            }
+            None => common().none,
+        }
+    }
+}
+
+impl Drop for Peer {
+    fn drop(&mut self) {
+        objects::release(self.from_text);
+        if let Some(certificate) = self.certificate {
+            objects::release(certificate);
+        }
+    }
+}
+
 /// What a server knows of a call that came.
 pub(crate) struct Arrived {
     pub(crate) path: Uri,
     pub(crate) headers: HeaderMap,
     pub(crate) limit: Option<Duration>,
-    pub(crate) from: Arc<str>,
-    /// The name in the certificate of the client.
-    pub(crate) client: Option<Arc<str>>,
+    pub(crate) peer: Arc<Peer>,
     /// Whether the messages of the answer are made smaller.
     pub(crate) is_small: bool,
 }
@@ -181,17 +222,13 @@ pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
         }
         None => common().none,
     };
-    let client = match &arrived.client {
-        Some(name) => text::some_object(text_of(name.as_ref())),
-        None => common().none,
-    };
     let made = [
         link(call),
         text_of(arrived.path.path()),
         headers_of(&arrived.headers),
         limit,
-        text_of(arrived.from.as_ref()),
-        client,
+        arrived.peer.from_for_call(),
+        arrived.peer.client_for_call(),
         u64::from(arrived.is_small),
     ];
     values::fields(0, &made, 0b011_1111)
@@ -270,6 +307,26 @@ mod tests {
         assert_eq!(objects::field(failed, 4), 0);
         assert_eq!(values::tag(objects::field(failed, 5)), 1);
         objects::release(failed);
+    }
+
+    // [PRG-75]
+    #[test]
+    fn calls_of_one_connection_share_the_texts_of_its_address_and_certificate() {
+        use asterion_runtime_objects::objects;
+
+        use super::Peer;
+        let peer = Peer::new("127.0.0.1:4", Some("Ada"));
+        let (first, second) = (peer.from_for_call(), peer.from_for_call());
+        assert_eq!(first, second);
+        let (first_client, second_client) = (peer.client_for_call(), peer.client_for_call());
+        assert_eq!(first_client, second_client);
+        objects::release(first);
+        objects::release(second);
+        objects::release(first_client);
+        objects::release(second_client);
+        drop(peer);
+        let anonymous = Peer::new("127.0.0.1:4", None);
+        assert_eq!(anonymous.client_for_call(), super::common().none);
     }
 
     // [PRG-75]

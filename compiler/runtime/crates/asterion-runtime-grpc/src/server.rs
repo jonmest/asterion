@@ -26,7 +26,7 @@ use crate::calls::sending::{self, Answer, Body, Part};
 use crate::calls::untaken::Untaken;
 use crate::calls::{Around, Call, Counted};
 use crate::ending::{self, Ending};
-use crate::shapes::{Arrived, Settings};
+use crate::shapes::{Arrived, Peer, Settings};
 use crate::status::{self, Status};
 use crate::times;
 
@@ -203,10 +203,8 @@ impl Taking {
                 }
                 None => (plain(stream), None),
             };
-            let from: Arc<str> = Arc::from(from);
-            let client: Option<Arc<str>> = client.map(Arc::from);
-            let peer = (&from, client.as_ref());
-            serve(stream, began, peer, &shared, (&ending, &seat)).await;
+            let peer = Arc::new(Peer::new(&from, client.as_deref()));
+            serve(stream, began, &peer, &shared, (&ending, &seat)).await;
         };
         let stopped = self.server.stopped.stopped();
         reactor::begin(async move {
@@ -225,7 +223,7 @@ fn plain(stream: TcpStream) -> Connection {
 async fn serve(
     stream: Connection,
     began: Beginning,
-    peer: (&Arc<str>, Option<&Arc<str>>),
+    peer: &Arc<Peer>,
     shared: &Shared,
     around: (&Ending, &Arc<Seat>),
 ) {
@@ -282,7 +280,7 @@ async fn serve(
 async fn calls_of(
     connection: &mut server::Connection<Connection, Bytes>,
     seat: &Arc<Seat>,
-    peer: (&Arc<str>, Option<&Arc<str>>),
+    peer: &Arc<Peer>,
     shared: &Shared,
 ) {
     while let Some(Ok((request, answer))) = connection.accept().await {
@@ -294,7 +292,7 @@ async fn calls_of(
 fn arrived(
     request: Request<RecvStream>,
     mut answer: SendResponse<Bytes>,
-    peer: (&Arc<str>, Option<&Arc<str>>),
+    peer: &Arc<Peer>,
     around: (Busy, &Shared),
 ) {
     let (busy, shared) = around;
@@ -348,8 +346,7 @@ fn arrived(
             path: parts.uri,
             headers: parts.headers,
             limit,
-            from: Arc::clone(peer.0),
-            client: peer.1.map(Arc::clone),
+            peer: Arc::clone(peer),
             is_small,
         },
         call: Call::new(Reader::of_request(body, shared.most_bytes), sender, around),
