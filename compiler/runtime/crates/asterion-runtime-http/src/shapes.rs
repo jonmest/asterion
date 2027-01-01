@@ -21,18 +21,28 @@ const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OP
 /// The kind of an answer that says why there is no other one (RFC 9457).
 pub(super) const PROBLEM: &str = "application/problem+json";
 
-/// A header.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Header {
-    pub(super) name: String,
-    pub(super) value: String,
+/// A header of an `HttpCall` in the form in which hyper takes it, with what is wrong if it cannot be sent.
+pub(super) struct CallHeader {
+    pub(super) name: Option<HeaderName>,
+    pub(super) value: Option<HeaderValue>,
+    /// Whether the value without spaces around it is `identity`, which says that the answer must not be encoded.
+    pub(super) is_identity: bool,
+}
+
+impl CallHeader {
+    /// Whether the name of this header is `wanted`, without regard to case.
+    pub(super) fn is_named(&self, wanted: &str) -> bool {
+        self.name
+            .as_ref()
+            .is_some_and(|name| name.as_str().eq_ignore_ascii_case(wanted))
+    }
 }
 
 /// An `HttpCall` as Rust values.
 pub(super) struct Call {
     pub(super) method: &'static str,
     pub(super) url: String,
-    pub(super) headers: Vec<Header>,
+    pub(super) headers: Vec<CallHeader>,
     pub(super) body: Vec<u8>,
     /// How long the answer may take, from now on.
     pub(super) limit: Limit,
@@ -168,59 +178,62 @@ pub(super) fn method(method: u64) -> &'static str {
         .unwrap_or_default()
 }
 
-/// The headers in an array of `Header`.
-pub(super) fn header_list(array: u64) -> Vec<Header> {
+/// The headers of an `HttpCall` as hyper values, with a mark for each that cannot be sent.
+fn call_headers(array: u64) -> Vec<CallHeader> {
     let length = arrays::length(array);
     (0..length)
         .map(|position| {
             let header = arrays::element(array, position);
-            Header {
-                name: text::string(objects::field(header, 0)),
-                value: text::string(objects::field(header, 1)),
-            }
-        })
-        .collect()
-}
-
-/// An array of `Header`.
-pub(super) fn headers(list: &[Header]) -> u64 {
-    let made: Vec<u64> = list
-        .iter()
-        .map(|header| {
-            let made = [text::new(&header.name), text::new(&header.value)];
-            values::fields(0, &made, 0b11)
-        })
-        .collect();
-    values::object_array(&made)
-}
-
-/// The headers of hyper as a list, in their order.
-pub(super) fn from_map(map: &HeaderMap) -> Vec<Header> {
-    map.iter()
-        .map(|(name, value)| {
-            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
-            Header {
-                name: name.as_str().to_owned(),
+            let name = HeaderName::from_bytes(text::bytes(objects::field(header, 0))).ok();
+            let value = value_of(text::bytes(objects::field(header, 1)));
+            let raw = text::as_str(objects::field(header, 1));
+            CallHeader {
+                name,
                 value,
+                is_identity: raw.trim().eq_ignore_ascii_case("identity"),
             }
         })
         .collect()
 }
 
-/// Adds headers to a map of hyper, with their values in UTF-8. Gives back `None` if a name or a value is
-/// not allowed.
-pub(super) fn into_map(list: &[Header], map: &mut HeaderMap) -> Option<()> {
+/// Each header in an array of `Header` as a name and value of hyper, in order, or `None` where one is not allowed.
+#[cfg_attr(
+    not(feature = "tls"),
+    expect(dead_code, reason = "only TLS, and gRPC with it, reads header pairs")
+)]
+pub(super) fn header_pairs_of(array: u64) -> Vec<Option<(HeaderName, HeaderValue)>> {
+    let length = arrays::length(array);
+    (0..length)
+        .map(|position| {
+            let header = arrays::element(array, position);
+            let name = HeaderName::from_bytes(text::bytes(objects::field(header, 0))).ok()?;
+            Some((name, value_of(text::bytes(objects::field(header, 1)))?))
+        })
+        .collect()
+}
+
+/// Whether an array of `Header` has a header `content-type` that says that the answer is a stream of events.
+pub(super) fn has_event_stream(array: u64) -> bool {
+    let length = arrays::length(array);
+    (0..length).any(|position| {
+        let header = arrays::element(array, position);
+        let name = text::bytes(objects::field(header, 0));
+        name.eq_ignore_ascii_case(b"content-type")
+            && text::as_str(objects::field(header, 1))
+                .trim_start()
+                .starts_with("text/event-stream")
+    })
+}
+
+/// Adds the headers of an `HttpCall` to a map of hyper. Gives back `None` if ones that cannot be sent.
+pub(super) fn into_call_map(list: &[CallHeader], map: &mut HeaderMap) -> Option<()> {
     for header in list {
-        let (name, value) = pair_of(header)?;
-        map.append(name, value);
+        let (Some(name), Some(value)) = (&header.name, &header.value) else {
+            return None;
+        };
+        map.append(name.clone(), value.clone());
     }
     Some(())
-}
-
-/// A header as hyper has it, or `None` if its name or its value is not allowed.
-pub(super) fn pair_of(header: &Header) -> Option<(HeaderName, HeaderValue)> {
-    let name = HeaderName::from_bytes(header.name.as_bytes()).ok()?;
-    Some((name, value_of(header.value.as_bytes())?))
 }
 
 /// The value of a header without spaces around it. HTTP/1.1 leaves them out when it reads one, and for HTTP/2 a value with
@@ -271,6 +284,8 @@ struct Shared {
     no_text: u64,
     /// The text of each of `COMMON_NAMES`.
     names: [u64; COMMON_NAMES.len()],
+    /// A `Header` array that waits for added headers, before anything is added.
+    empty_added: u64,
 }
 
 /// The values that requests share, made once.
@@ -285,13 +300,16 @@ fn shared() -> &'static Shared {
         for (tag, method) in (0_u16..).zip(methods.iter_mut()) {
             *method = made(values::fields(tag, &[], 0));
         }
+        let empty = made(bytes::array(&[]));
+        let nothing = made(objects::new_array(0, Kind::Objects));
         Shared {
             methods,
-            empty: made(bytes::array(&[])),
-            nothing: made(objects::new_array(0, Kind::Objects)),
+            empty,
+            nothing,
             none: made(text::none()),
             no_text: made(text::new("")),
             names: COMMON_NAMES.map(|name| made(text::new(name))),
+            empty_added: made(values::fields(0, &[nothing], 0b1)),
         }
     })
 }
@@ -309,9 +327,14 @@ fn name_text(name: &str) -> u64 {
 }
 
 /// A `Header`.
-fn header(name: &str, value: &[u8]) -> u64 {
+pub(super) fn header(name: &str, value: &[u8]) -> u64 {
     let value = text::new(&String::from_utf8_lossy(value));
     values::fields(0, &[name_text(name), value], 0b11)
+}
+
+/// The empty bytes array that every empty body shares.
+pub(super) fn empty_bytes() -> u64 {
+    shared().empty
 }
 
 /// The array of `Header` of a map of hyper, in its order, after `first` if there is one.
@@ -345,16 +368,20 @@ pub(super) fn arrived_request(opened: Opened, came: &Came, peer: &Peer) -> u64 {
         None => values::fields(came.method, &[], 0),
     };
     let certificate = match &peer.client {
-        Some(name) => text::some_object(text::new(name)),
+        Some(_) => {
+            objects::retain(peer.certificate);
+            peer.certificate
+        }
         None => shared.none,
     };
-    let added = values::fields(0, &[shared.nothing], 0b1);
+    objects::retain(peer.from_text);
+    let added = values::fields(0, &[shared.empty_added], 0b1);
     let arrival = [
         opened.number,
-        text::new(&peer.from),
+        peer.from_text,
         certificate,
         shared.none,
-        values::fields(0, &[added], 0b1),
+        added,
         opened.held,
         // What the program read of the body before its function began.
         shared.none,
@@ -401,7 +428,7 @@ pub(super) fn call(call: u64) -> Call {
     Call {
         method: method(objects::field(call, 0)),
         url: text::string(objects::field(call, 1)),
-        headers: header_list(objects::field(call, 2)),
+        headers: call_headers(objects::field(call, 2)),
         body: bytes::to_vec(objects::field(call, 3)),
         limit,
         follows_redirects: objects::field(call, 6) != 0,
@@ -442,9 +469,9 @@ pub(super) fn server(opened: Opened, address: &str) -> u64 {
     open(opened, 0, shared().nothing, text::new(address))
 }
 
-/// An `HttpOpen` of an answer that is read.
-pub(super) fn incoming(opened: Opened, status: u16, list: &[Header]) -> u64 {
-    open(opened, status, headers(list), shared().no_text)
+/// An `HttpOpen` of an answer that is read, with the array of `Header` that it has.
+pub(super) fn incoming(opened: Opened, status: u16, headers: u64) -> u64 {
+    open(opened, status, headers, shared().no_text)
 }
 
 /// An `HttpOpen` of a body that is written.
@@ -458,24 +485,50 @@ mod tests {
     use std::sync::Arc;
 
     use asterion_runtime_objects::objects;
-    use asterion_runtime_values::{text, values};
-    use hyper::header::{HeaderMap, HeaderValue};
+    use asterion_runtime_values::{arrays, text, values};
+    use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
     use super::{
-        Came, Header, Opened, arrived_request, header_list, headers, headers_of_map, into_map_of,
-        method, method_tag, number_of, value_of,
+        Came, Opened, arrived_request, empty_bytes, has_event_stream, header_pairs_of,
+        headers_of_map, into_map_of, method, method_tag, number_of, value_of,
     };
-    use crate::io::upgraded::Running;
     use crate::server::arrived::Peer;
-    use crate::server::limits::unread::Unread;
+
+    /// A header.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Header {
+        name: String,
+        value: String,
+    }
+
+    /// The headers in an array of `Header`.
+    fn header_list(array: u64) -> Vec<Header> {
+        let length = arrays::length(array);
+        (0..length)
+            .map(|position| {
+                let header = arrays::element(array, position);
+                Header {
+                    name: text::string(objects::field(header, 0)),
+                    value: text::string(objects::field(header, 1)),
+                }
+            })
+            .collect()
+    }
+
+    /// An array of `Header`.
+    fn headers(list: &[Header]) -> u64 {
+        let made: Vec<u64> = list
+            .iter()
+            .map(|header| {
+                let made = [text::new(&header.name), text::new(&header.value)];
+                values::fields(0, &made, 0b11)
+            })
+            .collect();
+        values::object_array(&made)
+    }
 
     fn arrived(number: u64, url: &str, headers: u64) -> u64 {
-        let peer = Peer {
-            from: Arc::from("127.0.0.1:4"),
-            client: None,
-            running: Running::default(),
-            unread: Unread::default(),
-        };
+        let peer = Peer::new(Arc::from("127.0.0.1:4"), None);
         let came = Came {
             method: 4,
             url: text::new(url),
@@ -535,5 +588,119 @@ mod tests {
         assert_eq!(into_map_of(wrong, &mut HeaderMap::new()), None);
         objects::release(list);
         objects::release(wrong);
+    }
+
+    // [PRG-16]
+    #[test]
+    fn headers_of_an_array_go_into_hyper_without_making_strings() {
+        let list = headers(&[
+            Header {
+                name: "x-a".to_owned(),
+                value: " 1\t".to_owned(),
+            },
+            Header {
+                name: "x-b".to_owned(),
+                value: "2".to_owned(),
+            },
+        ]);
+        let pairs = header_pairs_of(list);
+        let names: Vec<&str> = pairs
+            .iter()
+            .filter_map(|pair| pair.as_ref().map(|(name, _)| name.as_str()))
+            .collect();
+        assert_eq!(names, ["x-a", "x-b"]);
+        let values: Vec<&[u8]> = pairs
+            .iter()
+            .filter_map(|pair| pair.as_ref().map(|(_, value)| value.as_bytes()))
+            .collect();
+        assert_eq!(values, [&b"1"[..], &b"2"[..]]);
+        let wrong = headers(&[Header {
+            name: "a b".to_owned(),
+            value: "1".to_owned(),
+        }]);
+        assert!(header_pairs_of(wrong).first().is_some_and(Option::is_none));
+        objects::release(list);
+        objects::release(wrong);
+    }
+
+    // [PRG-18]
+    #[test]
+    fn event_streams_are_found_in_an_array_without_making_strings() {
+        let reply = |name: &str, value: &str| {
+            headers_of_map(
+                &{
+                    let mut map = HeaderMap::new();
+                    map.append(
+                        HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                        HeaderValue::from_str(value).unwrap(),
+                    );
+                    map
+                },
+                None,
+            )
+        };
+        assert!(has_event_stream(reply(
+            "Content-Type",
+            " text/event-stream; charset=utf-8"
+        )));
+        assert!(!has_event_stream(reply("content-type", "text/plain")));
+        let empty = headers_of_map(&HeaderMap::new(), None);
+        assert!(!has_event_stream(empty));
+        for array in [
+            reply("Content-Type", "text/event-stream"),
+            reply("content-type", "text/plain"),
+            empty,
+        ] {
+            objects::release(array);
+        }
+    }
+
+    // [PRG-18]
+    #[test]
+    fn empty_bodies_share_their_empty_array() {
+        let first = empty_bytes();
+        assert_eq!(first, empty_bytes());
+        assert_eq!(objects::count(first), asterion_abi::STATIC);
+    }
+
+    // [PRG-18]
+    #[test]
+    fn requests_of_one_connection_share_the_texts_of_its_address_and_certificate() {
+        let peer = Peer::new(Arc::from("127.0.0.1:4"), Some("ada".to_owned()));
+        let make = |number: u64| {
+            let came = Came {
+                method: 0,
+                url: text::new("/"),
+                headers: headers_of_map(&HeaderMap::new(), None),
+            };
+            let held = values::fields(0, &[number], 0);
+            arrived_request(Opened { number, held }, &came, &peer)
+        };
+        let first = make(1);
+        let second = make(2);
+        let field = |request: u64, position: u32| {
+            let arrival = super::arrival_of(request).unwrap();
+            objects::field(arrival, position)
+        };
+        assert_eq!(field(first, 1), field(second, 1));
+        assert_eq!(field(first, 2), field(second, 2));
+        objects::release(first);
+        objects::release(second);
+    }
+
+    // [PRG-18]
+    #[test]
+    fn requests_of_a_server_share_the_record_of_added_headers() {
+        let first = arrived(1, "/a", headers_of_map(&HeaderMap::new(), None));
+        let second = arrived(2, "/b", headers_of_map(&HeaderMap::new(), None));
+        let added = |request: u64| {
+            let arrival = super::arrival_of(request).unwrap();
+            let cell = objects::field(arrival, 4);
+            objects::field(cell, 0)
+        };
+        assert_eq!(added(first), added(second));
+        assert_eq!(objects::count(added(first)), asterion_abi::STATIC);
+        objects::release(first);
+        objects::release(second);
     }
 }

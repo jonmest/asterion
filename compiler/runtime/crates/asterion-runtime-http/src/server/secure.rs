@@ -22,9 +22,7 @@ use super::certificates::keys::{self, KeyFiles};
 use super::certificates::names;
 use super::certificates::refused;
 use super::limits::idle;
-use super::limits::unread::Unread;
 use super::servers::{self, Around};
-use crate::io::upgraded::Running;
 use crate::problems::HttpProblem;
 use crate::shapes::{Clients, Tls, TlsKeys};
 
@@ -223,12 +221,7 @@ pub(crate) fn serve(
         let Some(secure) = accepted.flatten() else {
             return;
         };
-        let peer = Arc::new(Peer {
-            from,
-            client: client_name(&secure),
-            running: Running::default(),
-            unread: Unread::default(),
-        });
+        let peer = Arc::new(Peer::new(from, client_name(&secure)));
         let http2 = secure.get_ref().1.alpn_protocol() == Some(b"h2");
         if !http2 {
             servers::serve_http1(secure, peer, arrival, around).await;

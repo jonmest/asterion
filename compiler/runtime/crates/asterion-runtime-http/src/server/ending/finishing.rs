@@ -17,7 +17,7 @@ use tokio::time;
 use super::super::answers::GOES_ON;
 use super::super::servers;
 use super::gone::Gone;
-use crate::shapes::{Header, Settings};
+use crate::shapes::{self, Settings};
 
 /// How long nothing is said about a wait for them.
 const QUIET: Duration = Duration::from_millis(500);
@@ -100,13 +100,9 @@ impl Drop for Open {
     }
 }
 
-/// Whether an answer with this status and these headers has no end of its own.
-pub(crate) fn is_endless(status: u64, headers: &[Header]) -> bool {
-    let is_events = |header: &Header| {
-        header.name.eq_ignore_ascii_case("content-type")
-            && header.value.trim_start().starts_with("text/event-stream")
-    };
-    status == GOES_ON || headers.iter().any(is_events)
+/// Whether an answer with this status and this array of `Header` has no end of its own.
+pub(crate) fn is_endless(status: u64, headers: u64) -> bool {
+    status == GOES_ON || shapes::has_event_stream(headers)
 }
 
 /// Notes a request whose answer has no end of its own. If the servers end, it does as well.
@@ -169,21 +165,30 @@ fn closed_within(servers: &[Arc<Finishing>], limit: Duration) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use asterion_runtime_objects::objects;
+    use hyper::HeaderMap;
+    use hyper::header::HeaderValue;
+
     use super::is_endless;
-    use crate::shapes::Header;
+    use crate::shapes::headers_of_map;
 
     // [PRG-18]
     #[test]
     fn web_sockets_and_events_have_no_end_of_their_own() {
-        let kind = |value: &str| {
-            vec![Header {
-                name: "Content-Type".to_owned(),
-                value: value.to_owned(),
-            }]
+        let kind = |value: &'static str| {
+            let mut map = HeaderMap::new();
+            map.insert("content-type", HeaderValue::from_static(value));
+            headers_of_map(&map, None)
         };
-        assert!(is_endless(101, &[]));
-        assert!(is_endless(200, &kind("text/event-stream; charset=utf-8")));
-        assert!(!is_endless(200, &kind("text/plain")));
-        assert!(!is_endless(200, &[]));
+        let empty = headers_of_map(&HeaderMap::new(), None);
+        assert!(is_endless(101, empty));
+        let events = kind("text/event-stream; charset=utf-8");
+        let plain = kind("text/plain");
+        assert!(is_endless(200, events));
+        assert!(!is_endless(200, plain));
+        assert!(!is_endless(200, empty));
+        objects::release(empty);
+        objects::release(events);
+        objects::release(plain);
     }
 }

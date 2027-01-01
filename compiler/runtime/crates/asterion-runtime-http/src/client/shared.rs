@@ -212,12 +212,11 @@ impl ServerKeys {
 /// Headers as an array of `Header`.
 #[must_use]
 pub fn headers(map: &HeaderMap) -> u64 {
-    shapes::headers(&shapes::from_map(map))
+    shapes::headers_of_map(map, None)
 }
 
 /// Each of the headers in an array of `Header`, or `None` for one whose name or value is not allowed.
 #[must_use]
 pub fn header_pairs(array: u64) -> Vec<Option<(HeaderName, HeaderValue)>> {
-    let headers = shapes::header_list(array);
-    headers.iter().map(shapes::pair_of).collect()
+    shapes::header_pairs_of(array)
 }

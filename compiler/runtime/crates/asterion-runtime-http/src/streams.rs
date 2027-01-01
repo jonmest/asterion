@@ -23,6 +23,7 @@ use crate::server::answers::Asked;
 use crate::server::arrived::SILENCE;
 use crate::server::ending::gone::Gone;
 use crate::server::limits::unread::Unread;
+use crate::shapes;
 
 /// Where the bytes of a body come from.
 enum Body {
@@ -232,21 +233,25 @@ pub fn read(stream: u64, count: u64) -> Pair {
         Readable::Open(found) => found,
         Readable::Nothing => {
             return Pair {
-                value: results::ok_object(bytes::array(&[])),
+                value: results::ok_object(shapes::empty_bytes()),
                 status: 0,
             };
         }
         Readable::Closed => return failure::raised(CLOSED),
     };
     if count == 0 {
-        return results::answer(Waited::Done(()), |()| results::ok_object(bytes::array(&[])));
+        return results::answer(Waited::Done(()), |()| {
+            results::ok_object(shapes::empty_bytes())
+        });
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let waited = reactor::wait(Work::BodyRead, async move {
         let mut reading = found.reading.lock().await;
         let read = match &found.of {
-            Of::Request(None) => next(&mut reading, count).await.map(|part| vec![part]),
-            Of::Request(Some(of)) => of_request(&mut reading, count, of, asked.as_deref()).await,
+            Of::Request(None) => next(&mut reading, count).await.map(Part::One),
+            Of::Request(Some(of)) => of_request(&mut reading, count, of, asked.as_deref())
+                .await
+                .map(Part::Many),
             Of::Client(OfClient { leaving, limit }) => {
                 let read = limit.of(next(&mut reading, count)).await;
                 if let (Err(HttpProblem::TimedOut), Some(leaving)) = (&read, leaving) {
@@ -261,15 +266,24 @@ pub fn read(stream: u64, count: u64) -> Pair {
                         leaving.leave();
                     }
                 }
-                read.map(|part| vec![part])
+                read.map(Part::One)
             }
         };
         read.map_err(|problem| (problem, found.about.clone()))
     });
     results::answer(waited, |read| match read {
-        Ok(parts) => results::ok_object(bytes::joined(&parts)),
+        Ok(Part::One(part)) if part.is_empty() => results::ok_object(shapes::empty_bytes()),
+        Ok(Part::One(part)) => results::ok_object(bytes::array(&part)),
+        Ok(Part::Many(parts)) if parts.is_empty() => results::ok_object(shapes::empty_bytes()),
+        Ok(Part::Many(parts)) => results::ok_object(bytes::joined(&parts)),
         Err((problem, about)) => problem.failure(&about),
     })
+}
+
+/// What a read of a body gave: one part, or several parts of a request that wanted many at once.
+enum Part {
+    One(Bytes),
+    Many(Vec<Bytes>),
 }
 
 /// How many bytes of the body of a request a program reads at once in parts. If it wants more, it wants the whole body.
@@ -291,6 +305,9 @@ impl Parts {
     const LARGE: usize = 16 * 1024;
 
     fn add(&mut self, part: Bytes) {
+        if part.is_empty() {
+            return;
+        }
         let is_first = self.length == 0;
         self.length += part.len();
         if is_first || part.len() >= Parts::LARGE {
@@ -413,6 +430,9 @@ mod tests {
     // [PRG-184]
     #[test]
     fn small_parts_of_a_body_do_not_keep_the_memory_that_they_came_in() {
+        let mut empty = Parts::default();
+        empty.add(Bytes::new());
+        assert!(empty.all().is_empty());
         let read = Bytes::from(vec![7; 40_000]);
         let mut parts = Parts::default();
         for (from, to) in [(0, 5), (5, 6), (6, 9), (9, 30_000), (30_000, 30_001)] {
