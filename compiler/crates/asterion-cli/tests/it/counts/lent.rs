@@ -69,6 +69,13 @@ fn the_handlers_of_a_clause_stay_while_a_handle_in_it_goes_on() {
     );
 }
 
+/// A map lends what it gives, and each value here is needed for longer than it is in the map.
+// [ARC-14], [TYP-91]
+#[test]
+fn a_value_stays_when_its_map_changes_or_goes() {
+    assert_eq!(written("given.ast"), include_str!("lent/given.txt"));
+}
+
 /// The scope is the only one that has the handlers, and its tasks and what they call only borrow them.
 // [ARC-14], [EFF-21], [EFF-36]
 #[test]

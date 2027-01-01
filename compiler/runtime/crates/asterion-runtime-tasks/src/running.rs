@@ -1,8 +1,9 @@
 //! The tasks that run on this thread. The thread of a task can change while it waits, so the
 //! functions that read the value of the thread are never inlined, and none runs across a wait.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use asterion_abi::SYSTEM_ASYNC;
 use asterion_runtime_fibers::fibers::Results;
@@ -54,6 +55,22 @@ pub(super) enum Target {
 thread_local! {
     /// The tasks whose code runs on this thread, the innermost last.
     static RUNNING: RefCell<Vec<Running>> = const { RefCell::new(Vec::new()) };
+    /// The number of the innermost one if it is a task of `main`, and 0 otherwise. Taking a turn asks for it each time.
+    static HERE: Cell<Id> = const { Cell::new(0) };
+    /// The turn that the innermost one took last (`turns.rs`). It is in the cell of a task only while that task is not
+    /// the innermost one.
+    static LAST_TURN: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Another task is the innermost one of this thread from now on.
+fn change(from: Option<&Running>, to: Option<&Running>) {
+    if let Some(from) = from {
+        from.cell.turns.store(LAST_TURN.get(), Ordering::Relaxed);
+    }
+    let real = to.filter(|to| to.clock == Clock::Real);
+    HERE.set(real.map_or(0, |to| to.task));
+    LAST_TURN.set(to.map_or(0, |to| to.cell.turns.swap(0, Ordering::Relaxed)));
+    threads::runs(to.map_or(0, |to| to.task));
 }
 
 // The thread of a task can change while it waits, so no function that reads a value of the thread
@@ -62,8 +79,10 @@ thread_local! {
 /// Notes that a task runs on this thread.
 #[inline(never)]
 pub(super) fn enter(running: Running) {
-    threads::runs(running.task);
-    RUNNING.with_borrow_mut(|tasks| tasks.push(running));
+    RUNNING.with_borrow_mut(|tasks| {
+        change(tasks.last(), Some(&running));
+        tasks.push(running);
+    });
 }
 
 /// Notes that the innermost task on this thread stopped running, and gives it back: the task whose
@@ -71,23 +90,40 @@ pub(super) fn enter(running: Running) {
 /// scope ran on the fiber of the task that opened it.
 #[inline(never)]
 pub(super) fn leave() -> Option<Running> {
-    let (left, outer) = RUNNING.with_borrow_mut(|tasks| {
+    RUNNING.with_borrow_mut(|tasks| {
         let left = tasks.pop();
-        (left, tasks.last().map_or(0, |outer| outer.task))
-    });
-    threads::runs(outer);
-    left
+        change(left.as_ref(), tasks.last());
+        left
+    })
 }
 
 /// Puts `running` in the place of the innermost task on this thread, whose fiber now runs its code.
 #[inline(never)]
 pub(super) fn hand_fiber_to(running: Running) {
-    threads::runs(running.task);
     RUNNING.with_borrow_mut(|tasks| {
         if let Some(last) = tasks.last_mut() {
+            change(Some(last), Some(&running));
             *last = running;
         }
     });
+}
+
+/// The number of the innermost task on this thread, or 0 if none is there or if it is one of a simulation.
+#[inline]
+pub(super) fn here() -> Id {
+    HERE.get()
+}
+
+/// The turn that the innermost task on this thread took last, or 0.
+#[inline]
+pub(super) fn last_turn() -> u64 {
+    LAST_TURN.get()
+}
+
+/// Notes another one as the last.
+#[inline]
+pub(super) fn set_last_turn(turn: u64) {
+    LAST_TURN.set(turn);
 }
 
 /// Whether the task is the innermost one on this thread.

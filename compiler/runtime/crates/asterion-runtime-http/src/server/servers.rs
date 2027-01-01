@@ -3,7 +3,6 @@
 
 use std::future::{self, Future};
 use std::net::SocketAddr;
-use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_io::addresses;
@@ -278,8 +277,9 @@ where
         .max_headers(MOST_HEADERS)
         .serve_connection(Io(Patient::new(stream, Some(of_reading), unread)), service)
         .with_upgrades();
+    // In a place of its own: what waits for it would hold it twice, as it got it and as it runs it.
+    let mut connection = Box::pin(connection);
     async move {
-        let mut connection = pin!(connection);
         let asked = finishing
             .end()
             .asked_on(|| (!seat.is_busy()).then(|| seat.idle()));
