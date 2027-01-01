@@ -1510,6 +1510,8 @@ const $ = (() => {
     text_contains: (text, part) => text.includes(part),
     text_starts_with: (text, start) => text.startsWith(start),
     text_ends_with: (text, end) => text.endsWith(end),
+    text_find: (text, part) => text.indexOf(part),
+    text_rfind: (text, part) => text.lastIndexOf(part),
     text_split: (text, separator) => text.split(separator),
     text_split_first: (text, separator) => {
       const at = text.indexOf(separator);

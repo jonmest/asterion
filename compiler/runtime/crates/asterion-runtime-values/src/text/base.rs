@@ -14,20 +14,20 @@ pub fn new(text: &str) -> u64 {
 
 /// New text with these bytes, which are UTF-8.
 pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
-    let Some(object) = try_from_bytes(bytes) else {
+    let Ok(length) = u64::try_from(bytes.len()) else {
         upward::panic(TOO_LONG)
     };
-    object
-}
-
-/// The same, or `None` if the text cannot be made.
-fn try_from_bytes(bytes: &[u8]) -> Option<u64> {
-    let length = u64::try_from(bytes.len()).ok()?;
-    let object = try_text(length)?;
+    let Some(size) = length.checked_add(u64::try_from(FIELDS).unwrap_or_default()) else {
+        upward::panic(TOO_LONG)
+    };
+    let object = objects::allocate_here(size);
+    memory::write(object, COUNT, 1);
+    memory::write(object, SHAPE, text_shape(0));
+    memory::write(object, LENGTH, length);
     if !bytes.is_empty() {
         put(object, 0, bytes);
     }
-    Some(object)
+    object
 }
 
 /// New text with the bytes of these parts after each other, or `None` if there is no memory.
@@ -54,6 +54,16 @@ pub(crate) fn from_parts(parts: &[&[u8]]) -> u64 {
         Some(text) => text,
         None => upward::panic(TOO_LONG),
     }
+}
+
+/// A new text with `length` bytes, which `write` fills with UTF-8.
+pub(crate) fn with_bytes(length: usize, write: impl FnOnce(&mut [u8])) -> u64 {
+    let Some(object) = try_text(u64::try_from(length).unwrap_or(u64::MAX)) else {
+        upward::panic(TOO_LONG)
+    };
+    let bytes = memory::bytes_mut(object, FIELDS, length);
+    write(bytes);
+    object
 }
 
 /// A new text object with room for `length` bytes, or `None` if it cannot be made.
@@ -199,38 +209,131 @@ pub(crate) fn text_shape(room: u32) -> u64 {
 /// start.
 #[must_use]
 pub fn find(text: &str, part: &str) -> Option<usize> {
-    if let [byte] = part.as_bytes() {
-        return find_byte(text.as_bytes(), *byte);
+    let haystack = text.as_bytes();
+    let needle = part.as_bytes();
+    if needle.len() > haystack.len() {
+        return None;
     }
-    text.find(part)
+    match needle {
+        [] => Some(0),
+        [byte] => find_byte(haystack, *byte),
+        _ if haystack.len() <= SHORT_FIND => find_short(haystack, needle),
+        _ => text.find(part),
+    }
+}
+
+/// Where `part` last appears in `text`. An empty part appears at the end.
+#[must_use]
+pub fn rfind(text: &str, part: &str) -> Option<usize> {
+    let haystack = text.as_bytes();
+    let needle = part.as_bytes();
+    if needle.len() > haystack.len() {
+        return None;
+    }
+    match needle {
+        [] => Some(haystack.len()),
+        [byte] => rfind_byte(haystack, *byte),
+        _ if haystack.len() <= SHORT_FIND => rfind_short(haystack, needle),
+        _ => text.rfind(part),
+    }
+}
+
+/// How long a text may be for a search to walk its bytes instead of preparing a longer one.
+pub(crate) const SHORT_FIND: usize = 128;
+
+/// Where a part of more than one byte first appears in a short text.
+fn find_short(text: &[u8], part: &[u8]) -> Option<usize> {
+    let [first, ..] = part else {
+        return Some(0);
+    };
+    let last = text.len().checked_sub(part.len())?;
+    let mut at = 0usize;
+    while let Some(candidates) = text.get(at..=last) {
+        let offset = find_byte(candidates, *first)?;
+        let found = at.checked_add(offset)?;
+        if text.get(found..)?.starts_with(part) {
+            return Some(found);
+        }
+        at = found.checked_add(1)?;
+    }
+    None
+}
+
+/// Where a part of more than one byte last appears in a short text.
+fn rfind_short(text: &[u8], part: &[u8]) -> Option<usize> {
+    let [first, ..] = part else {
+        return Some(text.len());
+    };
+    let mut last = text.len().checked_sub(part.len())?;
+    loop {
+        let candidates = text.get(..=last)?;
+        let found = rfind_byte(candidates, *first)?;
+        if text.get(found..)?.starts_with(part) {
+            return Some(found);
+        }
+        last = found.checked_sub(1)?;
+    }
 }
 
 /// The first place of one byte, eight bytes at a time. The subtraction puts the highest bit of a byte
 /// up when its bits were zero in `wanted ^ bytes`.
-fn find_byte(text: &[u8], wanted: u8) -> Option<usize> {
-    let mut chunks = text.chunks_exact(8);
+#[must_use]
+pub(crate) fn find_byte(text: &[u8], wanted: u8) -> Option<usize> {
+    let (chunks, rest) = text.as_chunks::<8>();
     let pattern = u64::from_ne_bytes([wanted; 8]);
-    let mut at = 0usize;
-    for chunk in &mut chunks {
-        let Ok(bytes) = <[u8; 8]>::try_from(chunk) else {
-            continue;
-        };
-        let difference = u64::from_ne_bytes(bytes) ^ pattern;
+    for (position, chunk) in chunks.iter().enumerate() {
+        let difference = u64::from_ne_bytes(*chunk) ^ pattern;
         let has_zero =
             difference.wrapping_sub(0x0101_0101_0101_0101) & !difference & 0x8080_8080_8080_8080;
         if has_zero != 0
             && let Some(within) = chunk.iter().position(|byte| *byte == wanted)
-            && let Some(place) = at.checked_add(within)
         {
-            return Some(place);
+            return position.checked_mul(8)?.checked_add(within);
         }
-        at = at.saturating_add(chunk.len());
     }
-    chunks
-        .remainder()
-        .iter()
+    let start = chunks.len().checked_mul(8)?;
+    rest.iter()
         .position(|byte| *byte == wanted)
-        .and_then(|within| at.checked_add(within))
+        .and_then(|within| start.checked_add(within))
+}
+
+/// The last place of one byte, eight bytes at a time.
+fn rfind_byte(text: &[u8], wanted: u8) -> Option<usize> {
+    let (chunks, rest) = text.as_chunks::<8>();
+    let start = chunks.len().checked_mul(8)?;
+    if let Some(within) = rest.iter().rposition(|byte| *byte == wanted) {
+        return start.checked_add(within);
+    }
+    let pattern = u64::from_ne_bytes([wanted; 8]);
+    for (position, chunk) in chunks.iter().enumerate().rev() {
+        let difference = u64::from_ne_bytes(*chunk) ^ pattern;
+        let has_zero =
+            difference.wrapping_sub(0x0101_0101_0101_0101) & !difference & 0x8080_8080_8080_8080;
+        if has_zero != 0
+            && let Some(within) = chunk.iter().rposition(|byte| *byte == wanted)
+        {
+            return position.checked_mul(8)?.checked_add(within);
+        }
+    }
+    None
+}
+
+/// How many times one byte appears in a text, eight bytes at a time. Adding 127 to the
+/// seven low bits of each byte sets its high bit if one of them is nonzero, without a carry into
+/// the next byte.
+pub(crate) fn count_byte(text: &[u8], wanted: u8) -> u64 {
+    let pattern = u64::from_ne_bytes([wanted; 8]);
+    let (chunks, rest) = text.as_chunks::<8>();
+    let mut count = 0u64;
+    for chunk in chunks {
+        let difference = u64::from_ne_bytes(*chunk) ^ pattern;
+        let low = difference & 0x7f7f_7f7f_7f7f_7f7f;
+        let high = low.wrapping_add(0x7f7f_7f7f_7f7f_7f7f) | difference;
+        let zeros = !high & 0x8080_8080_8080_8080;
+        count = count.saturating_add(u64::from(zeros.count_ones()));
+    }
+    let rest = rest.iter().filter(|byte| **byte == wanted).count();
+    count.saturating_add(u64::try_from(rest).unwrap_or(0))
 }
 
 /// The text with every part, which is not empty, changed to `by`, from the left.
@@ -310,8 +413,8 @@ mod tests {
     use asterion_runtime_objects::objects;
 
     use super::{
-        append_owned, as_str, bytes, character, find, join_all, quote, quote_character, replace,
-        string,
+        append_owned, as_str, bytes, character, count_byte, find, join_all, quote, quote_character,
+        replace, rfind, string,
     };
 
     #[test]
@@ -357,6 +460,19 @@ mod tests {
             assert_eq!(find(&text, "b"), Some(count));
             assert_eq!(find(&text, "c"), None);
         }
+        for count in 0..300 {
+            let mut text = "a".repeat(count);
+            assert_eq!(rfind(&text, "a"), (count > 0).then_some(count - 1));
+            assert_eq!(rfind(&text, "aa"), count.checked_sub(2));
+            assert_eq!(rfind(&text, "ab"), None);
+            text.push('b');
+            assert_eq!(rfind(&text, "a"), (count > 0).then_some(count - 1));
+            assert_eq!(rfind(&text, "b"), Some(count));
+            assert_eq!(rfind(&text, "ba"), None);
+            assert_eq!(rfind(&text, "ab"), count.checked_sub(1));
+        }
+        assert_eq!(find("banana", ""), Some(0));
+        assert_eq!(rfind("banana", ""), Some(6));
         let (text, part, by) = (super::new("aaa"), super::new("aa"), super::new("o"));
         let replaced = replace(text, part, by);
         assert_eq!(string(replaced), "oa");
@@ -364,6 +480,26 @@ mod tests {
         for object in [text, part, by, replaced] {
             objects::release(object);
         }
+    }
+
+    #[test]
+    fn a_byte_is_counted_in_pieces_of_eight() {
+        for count in 0..40 {
+            let mixed = format!("{}x{}", "a".repeat(count), "b".repeat(count));
+            assert_eq!(
+                count_byte(mixed.as_bytes(), b'a'),
+                u64::try_from(count).unwrap_or(0)
+            );
+            assert_eq!(count_byte(mixed.as_bytes(), b'x'), 1);
+            assert_eq!(count_byte(mixed.as_bytes(), b'c'), 0);
+            let zeros = format!("{}{}", "\0".repeat(count), "\u{1}".repeat(count));
+            assert_eq!(
+                count_byte(zeros.as_bytes(), 0),
+                u64::try_from(count).unwrap_or(0)
+            );
+        }
+        assert_eq!(count_byte(b"aaaaaaaa", b'a'), 8);
+        assert_eq!(count_byte(b"aaaaaaaaa", b'a'), 9);
     }
 
     // [TYP-92]

@@ -31,6 +31,10 @@ extern "intrinsic" {
   fn text_contains(text: local String, part: local String) -> Bool does ()
   fn text_starts_with(text: local String, start: local String) -> Bool does ()
   fn text_ends_with(text: local String, end: local String) -> Bool does ()
+  fn text_find(text: local String, part: local String) -> i64 does ()
+  fn text_rfind(text: local String, part: local String) -> i64 does ()
+  fn text_units(text: local String) -> usize does ()
+  fn text_part(text: local String, from: usize, to: usize) -> String does ()
   fn text_split(text: local String, separator: local String) -> Array[String] does ()
   fn text_split_first(text: local String, separator: local String) -> Array[String] does ()
   fn text_split_last(text: local String, separator: local String) -> Array[String] does ()
@@ -215,7 +219,11 @@ fn split_once_at(
   if separator.is_empty() {
     panic_at(place, "text cannot be split at an empty separator")
   }
-  pair(text_split_first(text, separator))
+  let at = text_find(text, separator)
+  if at < 0 { return None }
+  let start = at.to_usize()
+  let end = start + text_units(separator)
+  Some((text_part(text, 0, start), text_part(text, end, text_units(text))))
 }
 
 /// What is before the last separator and what is after it, or `None` if there is none. Panics if the
@@ -238,15 +246,11 @@ fn split_last_at(
   if separator.is_empty() {
     panic_at(place, "text cannot be split at an empty separator")
   }
-  pair(text_split_last(text, separator))
-}
-
-/// The two pieces around a separator, if there was one.
-fn pair(pieces: Array[String]) -> Option[(String, String)] {
-  match pieces {
-    [before, after] => Some((before, after))
-    _ => None
-  }
+  let at = text_rfind(text, separator)
+  if at < 0 { return None }
+  let start = at.to_usize()
+  let end = start + text_units(separator)
+  Some((text_part(text, 0, start), text_part(text, end, text_units(text))))
 }
 
 /// The lines, without the `\n` or `\r\n` at their ends.

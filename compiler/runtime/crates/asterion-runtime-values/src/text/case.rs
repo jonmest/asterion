@@ -2,18 +2,52 @@
 
 use crate::text::base;
 
+/// Whether the bytes are all ASCII, and one of them is a lowercase letter.
+#[inline]
+fn ascii_lower_present(bytes: &[u8]) -> Option<bool> {
+    let mut changes = false;
+    for &byte in bytes {
+        if !byte.is_ascii() {
+            return None;
+        }
+        if byte.is_ascii_lowercase() {
+            changes = true;
+        }
+    }
+    Some(changes)
+}
+
+/// Whether the bytes are all ASCII, and one of them is an uppercase letter.
+#[inline]
+fn ascii_upper_present(bytes: &[u8]) -> Option<bool> {
+    let mut changes = false;
+    for &byte in bytes {
+        if !byte.is_ascii() {
+            return None;
+        }
+        if byte.is_ascii_uppercase() {
+            changes = true;
+        }
+    }
+    Some(changes)
+}
+
 /// The text in capital letters, by the rules of Unicode that do not depend on a language. A text that
 /// is in capital letters already is shared, and not copied.
 #[must_use]
 pub fn to_upper(text: u64) -> u64 {
-    let source = base::as_str(text);
-    if source.is_ascii() {
-        if !source.bytes().any(|byte| byte.is_ascii_lowercase()) {
+    let bytes = base::bytes(text);
+    if let Some(changes) = ascii_lower_present(bytes) {
+        if !changes {
             return base::shared(text);
         }
-        let upper = source.to_ascii_uppercase();
-        return base::new(&upper);
+        return base::with_bytes(bytes.len(), |out| {
+            for (target, source) in out.iter_mut().zip(bytes) {
+                *target = source.to_ascii_uppercase();
+            }
+        });
     }
+    let source = base::as_str(text);
     let upper = source.to_uppercase();
     if upper == source {
         base::shared(text)
@@ -26,14 +60,18 @@ pub fn to_upper(text: u64) -> u64 {
 /// is in small letters already is shared, and not copied.
 #[must_use]
 pub fn to_lower(text: u64) -> u64 {
-    let source = base::as_str(text);
-    if source.is_ascii() {
-        if !source.bytes().any(|byte| byte.is_ascii_uppercase()) {
+    let bytes = base::bytes(text);
+    if let Some(changes) = ascii_upper_present(bytes) {
+        if !changes {
             return base::shared(text);
         }
-        let lower = source.to_ascii_lowercase();
-        return base::new(&lower);
+        return base::with_bytes(bytes.len(), |out| {
+            for (target, source) in out.iter_mut().zip(bytes) {
+                *target = source.to_ascii_lowercase();
+            }
+        });
     }
+    let source = base::as_str(text);
     let lower = source.to_lowercase();
     if lower == source {
         base::shared(text)

@@ -159,6 +159,8 @@ const GIVE_NUMBERS: &[F] = &[
     F::TextContains,
     F::TextStartsWith,
     F::TextEndsWith,
+    F::TextFind,
+    F::TextRFind,
     F::TextUnit,
     F::TextUntil,
     F::TextStandsAt,

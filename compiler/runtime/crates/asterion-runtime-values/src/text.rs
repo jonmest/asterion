@@ -16,7 +16,7 @@ mod written;
 
 pub use base::{
     TOO_LONG, append_owned, as_str, bytes, find, join_all, new, quote, quote_character, replace,
-    string,
+    rfind, string,
 };
 pub use case::{to_lower, to_upper};
 pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};

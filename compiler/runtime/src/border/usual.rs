@@ -236,7 +236,9 @@ usual! {
     TextJoinParts => vec![text::new(", "), texts(3)];
     TextRepeat | TextTake | TextSkip => vec![line(), 3];
     TextEqual | TextCompare => vec![text::new("order_17"), text::new("order_18")];
-    TextContains | TextEndsWith | TextWithoutEnd => vec![line(), text::new("text")];
+    TextContains | TextEndsWith | TextFind | TextRFind | TextWithoutEnd => {
+        vec![line(), text::new("text")]
+    };
     TextStartsWith | TextWithoutStart => vec![line(), text::new("a line")];
     TextStandsAt => vec![line(), 2, text::new("line")];
     TextReplace => vec![line(), text::new("line"), text::new("part")];

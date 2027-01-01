@@ -273,6 +273,8 @@ impl Lowering<'_, '_> {
             TextOperation::Contains => (RuntimeFunction::TextContains, Ty::Bool),
             TextOperation::StartsWith => (RuntimeFunction::TextStartsWith, Ty::Bool),
             TextOperation::EndsWith => (RuntimeFunction::TextEndsWith, Ty::Bool),
+            TextOperation::Find => (RuntimeFunction::TextFind, Ty::Integer(Integer::I64)),
+            TextOperation::RFind => (RuntimeFunction::TextRFind, Ty::Integer(Integer::I64)),
             TextOperation::Split => (RuntimeFunction::TextSplit, elements()),
             TextOperation::SplitFirst => (RuntimeFunction::TextSplitFirst, elements()),
             TextOperation::SplitLast => (RuntimeFunction::TextSplitLast, elements()),

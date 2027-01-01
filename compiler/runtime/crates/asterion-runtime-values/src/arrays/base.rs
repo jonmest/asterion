@@ -30,6 +30,7 @@ pub(crate) fn taking(elements: &[u64], kind: Kind) -> u64 {
 }
 
 /// A new array of these numbers.
+#[inline]
 pub(crate) fn of_numbers(numbers: impl ExactSizeIterator<Item = u64>) -> u64 {
     let length = u64::try_from(numbers.len()).unwrap_or(u64::MAX);
     let mut array = Own::new(length, Kind::Numbers);

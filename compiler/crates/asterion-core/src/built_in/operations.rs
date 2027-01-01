@@ -181,6 +181,10 @@ pub enum TextOperation {
     StartsWith,
     /// Whether the text ends with a part.
     EndsWith,
+    /// Where a part first appears in the text, or -1. Only the library uses it (TYP-49).
+    Find,
+    /// Where a part last appears in the text, or -1. Only the library uses it (TYP-49).
+    RFind,
     /// The pieces between a separator that is not empty, from the left, as an array.
     Split,
     /// An array with the two pieces around the first separator, which is not empty, or with only
@@ -247,10 +251,12 @@ pub enum TextOperation {
 
 impl TextOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 29] = [
+    pub(super) const ALL: [Self; 31] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
+        Self::Find,
+        Self::RFind,
         Self::Split,
         Self::SplitFirst,
         Self::SplitLast,
@@ -285,6 +291,8 @@ impl TextOperation {
             Self::Contains => "text_contains",
             Self::StartsWith => "text_starts_with",
             Self::EndsWith => "text_ends_with",
+            Self::Find => "text_find",
+            Self::RFind => "text_rfind",
             Self::Split => "text_split",
             Self::SplitFirst => "text_split_first",
             Self::SplitLast => "text_split_last",
