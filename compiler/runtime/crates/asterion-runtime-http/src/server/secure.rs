@@ -278,6 +278,8 @@ mod tests {
     use rustls::{ClientConfig, ClientConnection, HandshakeKind, RootCertStore, ServerConnection};
 
     use super::{Files, config};
+    use asterion_runtime_io::tls;
+
     use crate::server::certificates::keys::KeyFiles;
     use crate::shapes::{Clients, Tls, TlsKeys};
 
@@ -309,7 +311,7 @@ mod tests {
     fn client_config() -> Arc<ClientConfig> {
         let mut roots = RootCertStore::empty();
         roots.add_parsable_certificates(CertificateDer::from_pem_slice(file!("root.pem")));
-        let builder = ClientConfig::builder_with_provider(asterion_runtime_io::tls::provider())
+        let builder = ClientConfig::builder_with_provider(tls::provider())
             .with_protocol_versions(&[&TLS13])
             .unwrap();
         Arc::new(builder.with_root_certificates(roots).with_no_client_auth())

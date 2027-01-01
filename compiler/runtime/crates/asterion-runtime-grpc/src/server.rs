@@ -17,7 +17,7 @@ use h2::server::{self, SendResponse};
 use h2::{Reason, RecvStream};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex as Lock, Semaphore, mpsc};
+use tokio::sync::{Mutex as Lock, OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::{self, Instant};
 
 use crate::alive::{self, Over};
@@ -297,16 +297,7 @@ fn arrived(
 ) {
     let (busy, shared) = around;
     let (parts, body) = request.into_parts();
-    if parts.method != Method::POST || !coming::is_grpc(&parts.headers) {
-        let mut response = Response::new(());
-        *response.status_mut() = StatusCode::UNSUPPORTED_MEDIA_TYPE;
-        drop(answer.send_response(response, true));
-        return;
-    }
-    let Ok(place) = Arc::clone(&shared.calls).try_acquire_owned() else {
-        // This says that nothing of the call was done, so a client can make it again by itself.
-        answer.send_reset(Reason::REFUSED_STREAM);
-        shared.untaken.make_room();
+    let Some(place) = take_place(&parts.method, &parts.headers, &mut answer, shared) else {
         return;
     };
     let (sender, receiver) = mpsc::channel(1);
@@ -352,6 +343,30 @@ fn arrived(
         call: Call::new(Reader::of_request(body, shared.most_bytes), sender, around),
     };
     drop(shared.queue.send(came));
+}
+
+/// Takes a place for a gRPC call, or answers the request when it is not one or there is no place.
+fn take_place(
+    method: &Method,
+    headers: &HeaderMap,
+    answer: &mut SendResponse<Bytes>,
+    shared: &Shared,
+) -> Option<OwnedSemaphorePermit> {
+    if method != &Method::POST || !coming::is_grpc(headers) {
+        let mut response = Response::new(());
+        *response.status_mut() = StatusCode::UNSUPPORTED_MEDIA_TYPE;
+        drop(answer.send_response(response, true));
+        return None;
+    }
+    match Arc::clone(&shared.calls).try_acquire_owned() {
+        Ok(place) => Some(place),
+        Err(_) => {
+            // This says that nothing of the call was done, so a client can make it again by itself.
+            answer.send_reset(Reason::REFUSED_STREAM);
+            shared.untaken.make_room();
+            None
+        }
+    }
 }
 
 /// How long the client waits for a call, or the refusal of one with headers that cannot be read.

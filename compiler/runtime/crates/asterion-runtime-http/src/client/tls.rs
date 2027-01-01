@@ -4,6 +4,8 @@
 //! HTTP/1.1, and the server chooses.
 
 use std::collections::BTreeMap;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::{fs, io};
@@ -99,7 +101,7 @@ struct Read {
 static READ: Mutex<BTreeMap<Trust, Read>> = Mutex::new(BTreeMap::new());
 
 #[cfg(test)]
-static FILE_READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static FILE_READS: AtomicUsize = AtomicUsize::new(0);
 
 /// Reads the files of `trust`.
 fn files(trust: &Trust) -> Files {
@@ -233,7 +235,7 @@ mod tests {
 
     use rustls::CertificateError;
 
-    use super::{FILE_READS, identity, of_handshake};
+    use super::{FILE_READS, Ordering, identity, of_handshake};
     use crate::problems::HttpProblem;
     use crate::shapes::Trust;
 
@@ -274,11 +276,11 @@ mod tests {
         let first = identity(&trust)
             .expect("an identity")
             .expect("some identity");
-        let reads = FILE_READS.load(std::sync::atomic::Ordering::Relaxed);
+        let reads = FILE_READS.load(Ordering::Relaxed);
         let second = identity(&trust)
             .expect("an identity")
             .expect("some identity");
         assert_eq!(first.number(), second.number());
-        assert_eq!(FILE_READS.load(std::sync::atomic::Ordering::Relaxed), reads);
+        assert_eq!(FILE_READS.load(Ordering::Relaxed), reads);
     }
 }

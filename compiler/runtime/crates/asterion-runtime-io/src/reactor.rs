@@ -224,15 +224,14 @@ fn change_boxed<T: Send + 'static>(work: Work, code: Change<T>) -> Waited<T> {
 
 #[cfg(test)]
 mod tests {
+    use std::future::ready;
+
     use super::{Waited, Work, wait, wait_blocking, wait_unpin};
 
     #[test]
     fn outside_of_tasks_the_thread_waits() {
         assert!(matches!(wait(Work::File, async { 7 }), Waited::Done(7)));
         assert!(matches!(wait_blocking(Work::File, || 8), Waited::Done(8)));
-        assert!(matches!(
-            wait_unpin(Work::File, std::future::ready(9)),
-            Waited::Done(9)
-        ));
+        assert!(matches!(wait_unpin(Work::File, ready(9)), Waited::Done(9)));
     }
 }

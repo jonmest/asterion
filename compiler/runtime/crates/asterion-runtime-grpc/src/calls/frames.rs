@@ -2,6 +2,8 @@
 //! smaller, and its length.
 
 use std::collections::VecDeque;
+use std::mem;
+use std::slice;
 
 use asterion_runtime_values::arrays;
 use asterion_runtime_values::bytes as value_bytes;
@@ -28,7 +30,7 @@ impl MessageBytes {
     pub(crate) fn parts(&self) -> &[Bytes] {
         match self {
             MessageBytes::Empty => &[],
-            MessageBytes::One(bytes) => std::slice::from_ref(bytes),
+            MessageBytes::One(bytes) => slice::from_ref(bytes),
             MessageBytes::Many(parts) => parts,
         }
     }
@@ -119,7 +121,7 @@ impl Waiting {
                 parts.push(part);
             } else if let Some(front) = self.parts.front_mut() {
                 let rest = front.split_off(take);
-                let part = std::mem::replace(front, rest);
+                let part = mem::replace(front, rest);
                 parts.push(part);
             }
             count -= take;
