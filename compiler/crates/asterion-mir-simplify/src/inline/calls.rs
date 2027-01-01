@@ -155,10 +155,11 @@ impl Caller<'_, '_> {
         let is_step = self.inliner.steps.contains(&function);
         let is_known = self.gets_something_known(function, arguments);
         let is_loop_with = body.loops > 0 && is_known;
+        let blocked = (body.is_large && !is_step && !is_loop_with)
+            || (body.loops > 0 && !is_step && !is_known);
         if self.size > LARGE
-            || body.is_large && !is_step && !is_loop_with
+            || blocked && cause.is_none()
             || body.parameters.len() != arguments.len()
-            || body.loops > 0 && !is_step && cause.is_none() && !is_known
         {
             return None;
         }

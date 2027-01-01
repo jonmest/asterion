@@ -37,8 +37,8 @@ without this, because they may know more about its arrays.
 | File | What it does |
 |---|---|
 | `held.rs`, `held/trial.rs`, `held/sources.rs`, `held/steady.rs` | Knows which function a variable of a loop holds, as a stream does, and takes apart what it calls. A function with a loop comes to its call if it gets a known function or object, and a closure whose step already holds one function comes to its call as well |
-| `join/pass.rs`, `join/region.rs` | Joins loops of which one only adds to an array and the next one only reads it. The array goes away |
-| `join/scan.rs` | Says what a loop does, and so whether another one may run between its rounds |
+| `join/pass.rs`, `join/region.rs` | Joins loops of which one only adds to an array and the next one only reads it. The array goes away, or stays when code after the loop needs it, and the statements that read it move after the joined loop |
+| `join/scan.rs` | Says what a loop does, and so whether another one may run between its rounds. Making an array from a part of another, as `chunks` and `windows` do, counts as calculation |
 | `join/again.rs`, `join/quiet.rs`, `join/limits.rs` | Lets a joined loop that would panic jump out, so that the loops run again as they were and panic as before |
 | `join/lengths.rs` | Makes a number that counts of an array of which only the length is read |
 | `wanted.rs` | Brings a function with a loop to its call if an array goes away for it: `sum` goes through one, `zip` fills one |

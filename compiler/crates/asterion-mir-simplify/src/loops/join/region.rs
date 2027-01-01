@@ -28,6 +28,10 @@ pub(super) struct Region {
     /// Where the joined loop is.
     pub(super) end: usize,
     pub(super) arrays: BTreeSet<LocalId>,
+    /// The arrays that went away, whose starts the code that runs again needs.
+    pub(super) removed: BTreeSet<LocalId>,
+    /// Statements that read an array which stays, after the joined loop that fills it.
+    pub(super) setup: Vec<Statement>,
     pub(super) marks: BTreeSet<Mark>,
     /// Whether a panic has to run the loops again as they were.
     pub(super) runs_again: bool,
@@ -42,16 +46,19 @@ impl Joiner<'_> {
     pub(super) fn first_region(&mut self, code: &[Statement]) -> Option<Joined> {
         let starts = 0..code.len();
         starts.into_iter().find_map(|start| {
-            let array = counted::empty_array(code, start)?;
+            let array = self.fixed.empty_array(code, start)?;
             if self.chains.rare.contains(&array) {
                 return None;
             }
-            let stage = stage::find(code, start, self.fixed)?;
+            let stage = stage::find(code, start, self.fixed)
+                .or_else(|| stage::find_kept(code, start, self.fixed))?;
             let first = Region {
                 work: code.to_vec(),
                 start,
                 end: stage.filling,
                 arrays: BTreeSet::new(),
+                removed: BTreeSet::new(),
+                setup: Vec::new(),
                 marks: self.marks_of_first(code.get(stage.filling)?),
                 runs_again: false,
                 again: self.into.label(),
@@ -61,13 +68,16 @@ impl Joiner<'_> {
             while let Some(longer) = self.longer(&region) {
                 region = longer;
             }
-            let arrays = region.arrays.clone();
+            let arrays = region.removed.clone();
+            let all = region.arrays.clone();
             // What is known is that of the start of the block again, for the statements before the loops.
             let given = self.given.clone();
             let joined = self.finished(region, code);
             self.given = given;
             let joined = joined?;
             self.chains.gone.extend(arrays);
+            self.chains.merged.extend(all);
+            self.chains.merges += 1;
             Some(joined)
         })
     }
@@ -75,7 +85,8 @@ impl Joiner<'_> {
     /// The region with one more loop, which reads what the joined one gives.
     fn longer(&mut self, region: &Region) -> Option<Region> {
         (0..region.end).find_map(|start| {
-            let stage = stage::find(&region.work, start, self.fixed)?;
+            let stage = stage::find(&region.work, start, self.fixed)
+                .or_else(|| stage::find_kept(&region.work, start, self.fixed))?;
             (stage.filling == region.end)
                 .then(|| self.with(region, &stage))
                 .flatten()
@@ -101,17 +112,30 @@ impl Joiner<'_> {
         let (filling, reading) = (work.get(stage.filling)?, work.get(stage.reading)?);
         let between = between(work, stage);
         let marks = Self::together(region, filling, &between, reading)?;
+        if stage.kept && marks.leaves {
+            return None;
+        }
         let mut next = Region {
             work: Vec::new(),
             start: region.start.min(stage.start),
             end: 0,
             arrays: region.arrays.clone(),
+            removed: region.removed.clone(),
+            setup: region.setup.clone(),
             marks: marks.all,
             runs_again: region.runs_again || marks.needs.contains(&Need::RunAgain),
             again: region.again,
             asks: region.asks.clone(),
         };
         next.arrays.insert(stage.array);
+        if !stage.kept {
+            next.removed.insert(stage.array);
+        } else {
+            let gone = work.iter().enumerate();
+            let gone = gone.filter(|(at, _)| stage.gone.contains(at));
+            next.setup
+                .extend(gone.map(|(_, statement)| statement.clone()));
+        }
         let added = &stage.added.items;
         let is_same = |(local, word): (&LocalId, &usize)| {
             added
@@ -137,16 +161,7 @@ impl Joiner<'_> {
             round.finish_first(&rest.pop()?, &mut self.into)?;
         }
         round.first(counting.each);
-        let start = stage.start;
-        next.work.extend_from_slice(work.get(..start)?);
-        let prepared = work.get(start + START..stage.filling)?;
-        next.work.extend_from_slice(prepared);
-        next.work.extend(counting.start);
-        next.work.extend(between);
-        next.end = next.work.len();
-        next.work.push(round.put_into(filling.clone(), stage.array));
-        next.work.extend_from_slice(work.get(stage.reading + 1..)?);
-        Some(next)
+        assemble(work, stage, counting.start, round, next)
     }
 
     /// Whether two loops may take turns, and what they do together.
@@ -185,7 +200,7 @@ impl Joiner<'_> {
         if may_not_end && leaves {
             needs.insert(Need::FinishFirst);
         }
-        Some(Together { all, needs })
+        Some(Together { all, needs, leaves })
     }
 
     pub(super) fn number(&mut self, name: &str) -> Option<LocalId> {
@@ -198,10 +213,37 @@ impl Joiner<'_> {
     }
 }
 
+/// The work of a region with the loop that now does both loops' work in it.
+fn assemble(
+    work: &[Statement],
+    stage: &Stage,
+    counting_start: Vec<Statement>,
+    round: merge::Round,
+    mut next: Region,
+) -> Option<Region> {
+    if stage.kept {
+        next.work.extend_from_slice(work.get(..stage.filling)?);
+    } else {
+        let start = stage.start;
+        next.work.extend_from_slice(work.get(..start)?);
+        let prepared = work.get(start + START..stage.filling)?;
+        next.work.extend_from_slice(prepared);
+    }
+    next.work.extend(counting_start);
+    next.work.extend(between(work, stage));
+    next.end = next.work.len();
+    let filling = work.get(stage.filling)?.clone();
+    next.work
+        .push(round.put_into(filling, stage.array, stage.kept));
+    next.work.extend_from_slice(work.get(stage.reading + 1..)?);
+    Some(next)
+}
+
 /// What two loops do together.
 struct Together {
     all: BTreeSet<Mark>,
     needs: BTreeSet<Need>,
+    leaves: bool,
 }
 
 /// What a joined loop needs so that nobody notices it.

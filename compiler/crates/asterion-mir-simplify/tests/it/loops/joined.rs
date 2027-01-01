@@ -1,9 +1,9 @@
 //! Which loops that hand on an array become one, and what is left of them (decision 0124).
 
-use asterion_abi::NumberType;
+use asterion_abi::{Kind, NumberType};
 use asterion_mir::{
-    Block, Class, Function, FunctionId, LabelId, Local, LocalId, Operator, Statement, Taken, Unfit,
-    Value,
+    Block, Class, Function, FunctionId, GlobalId, LabelId, Local, LocalId, Operator, Statement,
+    Static, StaticId, Taken, Unfit, Value,
 };
 
 use crate::loops::room;
@@ -71,6 +71,10 @@ fn counting(
 
 impl Loops {
     fn function(self) -> Function {
+        self.function_with_empty(Value::Array(Vec::new()))
+    }
+
+    fn function_with_empty(self, empty: Value) -> Function {
         let element = |local, array, at| {
             passes::define(local, Value::Element(passes::l(array), passes::l(at)))
         };
@@ -86,7 +90,7 @@ impl Loops {
         let mut body = vec![
             passes::define(5, Value::Number(0)),
             passes::define(9, Value::Number(1)),
-            passes::define(2, Value::Array(vec![])),
+            passes::define(2, empty),
             passes::define(3, Value::Copy(passes::l(2))),
             passes::define(4, Value::Length(passes::l(0))),
             passes::define(6, Value::Copy(passes::l(5))),
@@ -209,7 +213,10 @@ fn an_array_that_somebody_reads_again_stays() {
         Statement::Return(passes::l(22)),
     ];
     let text = Loops { after, ..plain() }.simplified();
-    assert_eq!(loops_in(&text), 2, "{text}");
+    // The fast loop reads the array as it fills it, and the array stays for the length after it. The
+    // two loops that can panic stay as well, for when the fast loop stops.
+    assert_eq!(loops_in(&text), 3, "{text}");
+    assert!(text.contains("push") && text.contains("quietly"), "{text}");
 }
 
 // [ARC-11], [MODE-20]
@@ -250,4 +257,69 @@ fn the_first_loop_runs_to_its_end_before_the_second_one_leaves() {
     assert_eq!(loops_in(&text), 2, "{text}");
     assert!(!text.contains("push"), "{text}");
     assert_eq!(text.matches("multiply").count(), 2, "{text}");
+}
+
+/// The empty array of a loop result can be a static array of the program.
+// [ARC-11], [TYP-84]
+#[test]
+fn loops_that_fill_an_array_from_a_static_empty_array_become_one() {
+    let empty = Static::Array {
+        kind: Kind::Numbers,
+        elements: Vec::new(),
+    };
+    let same = vec![passes::define(11, Value::Copy(passes::l(8)))];
+    let loops = Loops {
+        first: same,
+        second: adds_up(),
+        after: gives_the_sum(),
+    };
+    let function = loops.function_with_empty(Value::Static(StaticId(0)));
+    let program = passes::simplified_with(vec![function], vec![empty]);
+    let text = program.functions.first().unwrap().to_string();
+    assert_eq!(loops_in(&text), 1, "{text}");
+    assert!(!text.contains("push"), "{text}");
+}
+
+/// A loop that reads an array which somebody needs later runs beside the loop that fills it.
+// [ARC-11], [TYP-84]
+#[test]
+fn a_loop_that_reads_an_array_that_stays_runs_beside_the_one_that_fills_it() {
+    let after = vec![
+        Statement::SetGlobal(GlobalId(0), passes::l(3)),
+        Statement::Return(passes::l(20)),
+    ];
+    let same = vec![passes::define(11, Value::Copy(passes::l(8)))];
+    let loops = Loops {
+        first: same,
+        second: adds_up(),
+        after,
+    };
+    let text = loops.simplified();
+    assert_eq!(loops_in(&text), 1, "{text}");
+    assert!(text.contains("push") && text.contains("add"), "{text}");
+}
+
+/// A loop that can leave early does not run beside the one that fills an array that stays.
+// [ARC-11], [TYP-84]
+#[test]
+fn an_early_end_does_not_join_when_the_array_stays() {
+    let after = vec![
+        Statement::SetGlobal(GlobalId(0), passes::l(3)),
+        Statement::Return(passes::l(20)),
+    ];
+    let mut second = vec![passes::when(
+        18,
+        vec![Statement::Return(passes::l(18))],
+        vec![],
+    )];
+    second.extend(adds_up());
+    let same = vec![passes::define(11, Value::Copy(passes::l(8)))];
+    let loops = Loops {
+        first: same,
+        second,
+        after,
+    };
+    let text = loops.simplified();
+    assert_eq!(loops_in(&text), 2, "{text}");
+    assert!(text.contains("push"), "{text}");
 }

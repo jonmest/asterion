@@ -1,10 +1,11 @@
 //! Which functions with a loop come to the place of their calls for an array of this function: `sum` goes through one,
-//! `zip` fills one, and a closure can be called for each element. They come only if the array goes away then.
+//! `zip` fills one, and a closure can be called for each element. They come only if their loop becomes one with another,
+//! or the array goes away then.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_mir::blocks;
-use asterion_mir::{Block, Function, LocalId, Statement, Value};
+use asterion_mir::{Block, Function, LocalId, Statement, Static, Value};
 
 use crate::fresh;
 use crate::inline::Inliner;
@@ -33,8 +34,8 @@ pub(crate) struct HandedOn {
 
 impl Wanted {
     /// Looks at a function again after it changed.
-    pub(crate) fn look_at(&mut self, function: &Function) {
-        self.filled = filled(function);
+    pub(crate) fn look_at(&mut self, function: &Function, statics: &[Static]) {
+        self.filled = filled(function, statics);
         self.called = called(function, &self.filled);
     }
 
@@ -123,20 +124,20 @@ impl Inliner<'_> {
 }
 
 /// The variable with an array that a function fills in a loop and gives back.
-pub(crate) fn given_back(function: &Function) -> Option<LocalId> {
+pub(crate) fn given_back(function: &Function, statics: &[Static]) -> Option<LocalId> {
     let Some(Statement::Return(result)) = function.body.0.last() else {
         return None;
     };
-    filled(function).get(result).copied()
+    filled(function, statics).get(result).copied()
 }
 
 /// The locals that have an array which this function fills in a loop, each with the variable of the array.
-fn filled(function: &Function) -> BTreeMap<LocalId, LocalId> {
+fn filled(function: &Function, statics: &[Static]) -> BTreeMap<LocalId, LocalId> {
     let mut arrays = BTreeMap::new();
     let mut left = vec![&function.body];
     while let Some(Block(statements)) = left.pop() {
         for (at, statement) in statements.iter().enumerate() {
-            if let Some(array) = counted::empty_array(statements, at) {
+            if let Some(array) = counted::empty_array(statements, at, statics) {
                 arrays.insert(array, array);
             }
             left.extend(blocks::inner_blocks(statement));

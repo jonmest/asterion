@@ -70,13 +70,19 @@ pub(crate) fn function(
 
 /// The program with these functions, of which the first one is `main`, after the simplifier.
 pub(crate) fn simplified(functions: Vec<Function>) -> Program {
+    simplified_with(functions, Vec::new())
+}
+
+/// The same, with these static objects before the one that the simplifier adds.
+pub(crate) fn simplified_with(functions: Vec<Function>, mut statics: Vec<Static>) -> Program {
+    statics.push(Static::Object {
+        kind: Kind::Fields,
+        tag: 1,
+        fields: Vec::new(),
+    });
     let program = Program {
         functions,
-        statics: vec![Static::Object {
-            kind: Kind::Fields,
-            tag: 1,
-            fields: Vec::new(),
-        }],
+        statics,
         globals: 1,
         start: None,
         main: Some(FunctionId(0)),

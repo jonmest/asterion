@@ -34,6 +34,8 @@ pub(super) struct Stage {
     pub(super) reader: Reader,
     /// The statements between both that only the array needs.
     pub(super) gone: BTreeSet<usize>,
+    /// Whether the array is used again after the reading loop, so it stays.
+    pub(super) kept: bool,
 }
 
 /// The one place where a loop adds an element.
@@ -59,12 +61,17 @@ pub(super) struct Reader {
 
 /// The first array of a block whose statements begin at `start`, if it need not be there.
 pub(super) fn find(code: &[Statement], start: usize, fixed: &Fixed<'_>) -> Option<Stage> {
-    let array = counted::empty_array(code, start)?;
-    let is_only_first =
-        matches!(code.get(start), Some(Statement::Let(empty, _)) if mentions(code, *empty) == 2);
-    if !is_only_first {
-        return None;
-    }
+    find_stage(code, start, fixed, false)
+}
+
+/// An array that is used again after the loop that reads it, so that loop runs beside the one that fills it.
+pub(super) fn find_kept(code: &[Statement], start: usize, fixed: &Fixed<'_>) -> Option<Stage> {
+    find_stage(code, start, fixed, true)
+}
+
+fn find_stage(code: &[Statement], start: usize, fixed: &Fixed<'_>, kept: bool) -> Option<Stage> {
+    let array = fixed.empty_array(code, start)?;
+    only_first(code, start).then_some(())?;
     let filling = (start + START..code.len()).find(|at| {
         let statement = code.get(*at);
         statement.is_some_and(|statement| mentions(slice::from_ref(statement), array) > 0)
@@ -101,8 +108,14 @@ pub(super) fn find(code: &[Statement], start: usize, fixed: &Fixed<'_>) -> Optio
             // The start and the two statements that add name the variable three times.
             let known = 3 + 2 * (same.len() - 1) + lengths.len() + reader.items.len();
             let all: usize = same.iter().map(|local| mentions(code, *local)).sum();
-            let is_only_read = all == known && mentions(code, end) == 2;
-            return (is_length && is_only_read).then_some(Stage {
+            let (later, end_later) = if kept {
+                after_mentions(code, at, &same, end)?
+            } else {
+                (0, 0)
+            };
+            let is_only_read = all == known + later && mentions(code, end) == 2 + end_later;
+            let keeps_read = !kept || later > 0 || end_later > 0;
+            return (is_length && is_only_read && keeps_read).then_some(Stage {
                 array,
                 start,
                 filling,
@@ -110,6 +123,7 @@ pub(super) fn find(code: &[Statement], start: usize, fixed: &Fixed<'_>) -> Optio
                 reading: at,
                 reader,
                 gone,
+                kept,
             });
         }
     }
@@ -227,6 +241,24 @@ impl ReadState<'_> {
         self.items.insert(*local, word);
         Some(usize::from(is_direct))
     }
+}
+
+/// Whether the empty array's local is only named where it is made and where it is copied.
+fn only_first(code: &[Statement], start: usize) -> bool {
+    matches!(code.get(start), Some(Statement::Let(empty, _)) if mentions(code, *empty) == 2)
+}
+
+/// How often the array and the end of its reading loop are named after that loop. `None` if there is no
+/// loop or no code after it.
+fn after_mentions(
+    code: &[Statement],
+    reading: usize,
+    same: &BTreeSet<LocalId>,
+    end: LocalId,
+) -> Option<(usize, usize)> {
+    let after = code.get(reading + 1..)?;
+    let same = same.iter().map(|local| mentions(after, *local)).sum();
+    Some((same, mentions(after, end)))
 }
 
 /// How often some code names a local.

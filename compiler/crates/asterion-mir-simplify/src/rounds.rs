@@ -203,14 +203,14 @@ impl Whole<'_> {
         };
         for Numbered { id, function } in &mut functions {
             self.simpler_function(function, &mut inliner);
-            if let Some(body) = inline::body_of(function, *id, circle) {
+            if let Some(body) = inline::body_of(function, *id, circle, self.statics) {
                 inliner.bodies.own.insert(*id, body);
             }
             // The callers got the code before this, because they may know more about its arrays.
             if inliner.has_loops(function) {
                 self.know_held(function, &mut inliner);
                 self.join_loops(function, &mut inliner);
-                room::give(function);
+                room::give(function, self.statics);
             }
         }
         Done {
@@ -278,12 +278,12 @@ impl Whole<'_> {
     /// Joins the loops of a function that hand on an array.
     fn join_loops(&self, function: &mut Function, inliner: &mut Inliner<'_>) {
         let mut has_changed = self.inline_handing_on(function, inliner);
-        if lengths::count(function) {
+        if lengths::count(function, self.statics) {
             run::until_nothing_changes(function, self.statics, self.blank);
             has_changed = true;
         }
         let mut chains = Chains::default();
-        while join::join(function, &mut chains) {
+        while join::join(function, &mut chains, self.statics) {
             run::until_nothing_changes(function, self.statics, self.blank);
             has_changed = true;
         }
@@ -298,7 +298,7 @@ impl Whole<'_> {
     fn inline_handing_on(&self, function: &mut Function, inliner: &mut Inliner<'_>) -> bool {
         let mut has_changed = false;
         let mut wanted = Wanted::default();
-        wanted.look_at(function);
+        wanted.look_at(function, self.statics);
         if !inliner.hands_on(function, &wanted) {
             return has_changed;
         }
@@ -307,7 +307,7 @@ impl Whole<'_> {
             let mut handed_on = Vec::new();
             // A function that goes through an array can come only after the one that fills it.
             for _ in 0..2 {
-                wanted.look_at(&longer);
+                wanted.look_at(&longer, self.statics);
                 let more = inliner.inline_handing_on(&mut longer, &wanted);
                 if more.is_empty() {
                     break;
@@ -319,10 +319,10 @@ impl Whole<'_> {
                 break;
             }
             let mut tried = Chains::default();
-            join::join(&mut longer.clone(), &mut tried);
+            join::join(&mut longer.clone(), &mut tried, self.statics);
             let left = handed_on
                 .iter()
-                .filter(|one| !tried.gone.contains(&one.array));
+                .filter(|one| !tried.merged.contains(&one.array));
             let left: Vec<LocalId> = left.map(|one| one.cause).collect();
             if left.is_empty() {
                 *function = longer;

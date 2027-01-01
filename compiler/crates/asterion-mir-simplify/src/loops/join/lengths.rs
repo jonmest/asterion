@@ -9,7 +9,9 @@ use std::mem;
 use std::slice;
 
 use asterion_abi::NumberType;
-use asterion_mir::{Block, Class, Function, Holds, Local, LocalId, Operator, Statement, Value};
+use asterion_mir::{
+    Block, Class, Function, Holds, Local, LocalId, Operator, Statement, Static, Value,
+};
 use asterion_mir::{blocks, change};
 
 use crate::fresh::Into;
@@ -17,18 +19,15 @@ use crate::loops::counted::{self, Fixed, Rounds, START};
 use crate::loops::join::{merge, stage};
 
 /// Changes a function, and says whether it did.
-pub(crate) fn count(function: &mut Function) -> bool {
+pub(crate) fn count(function: &mut Function, statics: &[Static]) -> bool {
     let mut given = blocks::values_given(&function.body).into_iter();
-    let is_empty = |value: &Value| {
-        matches!(value, Value::Array(elements) if elements.is_empty())
-            || matches!(value, Value::ArrayWide { elements, .. } if elements.is_empty())
-    };
+    let is_empty = |value: &Value| counted::is_empty_array(value, statics);
     if !given.any(|(_, value)| is_empty(value)) {
         return false;
     }
     let Block(mut code) = function.body.clone();
     let mut locals = function.locals.clone();
-    let fixed = Fixed::of(function);
+    let fixed = Fixed::of(function, statics);
     // No code gets a label here.
     let mut next_label = 0;
     let mut counter = Counter {
@@ -57,7 +56,7 @@ struct Counter<'function> {
 impl Counter<'_> {
     fn block(&mut self, code: &mut Vec<Statement>) {
         for start in 0..code.len() {
-            if let Some(array) = counted::empty_array(code, start)
+            if let Some(array) = counted::empty_array(code, start, self.fixed.statics)
                 && let Some(same) = self.only_measured(code, start, array)
             {
                 self.has_changed |= self.counts(code, start, &same).is_some();
