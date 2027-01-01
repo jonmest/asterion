@@ -16,13 +16,19 @@ extern "intrinsic" {
 
 /// The bytes with `+` and `/`, and with `=` at the end, so that the text is a multiple of four long.
 /// also: to_base64, b64encode, btoa
-pub fn encode(bytes: local Array[u8]) -> String { bytes_to_base64(bytes, false) }
+pub fn encode(bytes: local Array[u8]) -> String {
+  bytes_to_base64(bytes, false)
+}
 
 /// The bytes for addresses, names of files, and tokens: with `-` and `_`, and without `=`.
 /// also: urlsafe_b64encode, base64url
-pub fn encode_url(bytes: local Array[u8]) -> String { bytes_to_base64(bytes, true) }
+pub fn encode_url(bytes: local Array[u8]) -> String {
+  bytes_to_base64(bytes, true)
+}
 
 /// The bytes of a text in either alphabet, with or without `=` at its end. `None` for every other
 /// text: one with a space, with letters of both alphabets, or with bits at its end that no byte has.
 /// also: from_base64, b64decode, atob
-pub fn decode(text: local String) -> Option[Array[u8]] { bytes_from_base64(text) }
+pub fn decode(text: local String) -> Option[Array[u8]] {
+  bytes_from_base64(text)
+}

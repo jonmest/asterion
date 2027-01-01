@@ -15,8 +15,12 @@ extern "intrinsic" {
 
 /// The bytes in small letters.
 /// also: to_hex, hexlify
-pub fn encode(bytes: local Array[u8]) -> String { bytes_to_hex(bytes) }
+pub fn encode(bytes: local Array[u8]) -> String {
+  bytes_to_hex(bytes)
+}
 
 /// The bytes that the digits stand for, in small or capital letters. `None` for every other text.
 /// also: from_hex, unhexlify
-pub fn decode(text: local String) -> Option[Array[u8]] { bytes_from_hex(text) }
+pub fn decode(text: local String) -> Option[Array[u8]] {
+  bytes_from_hex(text)
+}

@@ -17,10 +17,14 @@ pub(pkg) let all_signs: String = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 
 /// `text` with its `%` codes read, and with `plus` for each `+`. A `%` without two digits after it stays
 /// as it is, and bytes that are no UTF-8 become `U+FFFD`, both as in a browser.
-pub(pkg) fn decoded(text: local String, plus: u8) -> String { text_from_percent(text, plus) }
+pub(pkg) fn decoded(text: local String, plus: u8) -> String {
+  text_from_percent(text, plus)
+}
 
 /// `text` with its `%` codes read, and each `+` as it is, or `None` if their bytes are no UTF-8.
-pub(pkg) fn decoded_exactly(text: local String) -> Option[String] { text_from_percent_exactly(text) }
+pub(pkg) fn decoded_exactly(text: local String) -> Option[String] {
+  text_from_percent_exactly(text)
+}
 
 /// The value of a digit of a number that is written with `base` digits, at most 16.
 pub(pkg) fn digit(byte: u8, base: u8) -> Option[u8] {
