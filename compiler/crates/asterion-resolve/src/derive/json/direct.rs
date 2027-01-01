@@ -351,7 +351,14 @@ impl Writer<'_> {
                 of: self.ty,
                 name: parts.variant,
             };
-            let choice = self.add(Expr::Constructor(constructor), self.node);
+            let choice = match &parts.labels {
+                Some(_) => Expr::Record {
+                    constructor,
+                    fields: Box::default(),
+                },
+                None => Expr::Constructor(constructor),
+            };
+            let choice = self.add(choice, self.node);
             let value = self.some_value(json, choice);
             arms.push((pattern, value));
         }
