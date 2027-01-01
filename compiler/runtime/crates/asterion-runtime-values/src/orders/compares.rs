@@ -210,7 +210,7 @@ impl Compares for Double {
     }
 
     fn sort(&mut self, words: &mut [u64], direction: Direction) {
-        bytes::sort_values_with_key(words, &sorting::double_key, direction);
+        bytes::stable(words, &sorting::double_key, direction);
     }
 
     fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
@@ -228,7 +228,7 @@ impl Compares for Single {
     }
 
     fn sort(&mut self, words: &mut [u64], direction: Direction) {
-        bytes::sort_values_with_key(
+        bytes::stable(
             words,
             &|word| sorting::double_key(as_double(word)),
             direction,
@@ -289,6 +289,77 @@ impl Compares for Texts {
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         text::bytes(left).cmp(text::bytes(right))
     }
+
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        if words.len() < PREFIX_FEW {
+            return sorting::sort_default(self, words, direction);
+        }
+        let places = sorted_text_places(words, direction);
+        let mut sorted = Vec::with_capacity(places.len());
+        for place in places {
+            let word = usize::try_from(place)
+                .ok()
+                .and_then(|at| words.get(at))
+                .copied()
+                .unwrap_or(0);
+            sorted.push(word);
+        }
+        words.copy_from_slice(&sorted);
+    }
+
+    fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
+        if places.len() < PREFIX_FEW || keys.len() != places.len() {
+            return sorting::places_default(self, keys, places, direction);
+        }
+        for (slot, place) in places.iter_mut().zip(sorted_text_places(keys, direction)) {
+            *slot = place;
+        }
+    }
+}
+
+/// Fewer texts than this are sorted as they are, without a prefix key for each.
+const PREFIX_FEW: usize = 32;
+
+/// The places of texts in the order of their bytes, and with equal texts the order of their places.
+fn sorted_text_places(words: &[u64], direction: Direction) -> Vec<u64> {
+    let common = common_start(words);
+    let mut all: Vec<(u64, u64)> = words
+        .iter()
+        .enumerate()
+        .map(|(at, word)| {
+            let rest = text::bytes(*word).get(common..).unwrap_or_default();
+            (beginning(rest), u64::try_from(at).unwrap_or(0))
+        })
+        .collect();
+    all.sort_unstable_by(|(one_prefix, one_place), (other_prefix, other_place)| {
+        let one = text_at(words, *one_place);
+        let other = text_at(words, *other_place);
+        let order = match direction {
+            Direction::Ascending => one_prefix.cmp(other_prefix).then_with(|| one.cmp(other)),
+            Direction::Descending => other_prefix.cmp(one_prefix).then_with(|| other.cmp(one)),
+        };
+        order.then_with(|| one_place.cmp(other_place))
+    });
+    all.iter().map(|(_, place)| *place).collect()
+}
+
+/// How many bytes all these texts begin with.
+fn common_start(words: &[u64]) -> usize {
+    let Some(first) = words.first().map(|word| text::bytes(*word)) else {
+        return 0;
+    };
+    words.iter().fold(first.len(), |common, word| {
+        let pairs = first.iter().zip(text::bytes(*word)).take(common);
+        pairs.take_while(|(one, other)| one == other).count()
+    })
+}
+
+/// The bytes of the text at a place, or none if the place is not one.
+fn text_at(words: &[u64], place: u64) -> &[u8] {
+    usize::try_from(place)
+        .ok()
+        .and_then(|at| words.get(at))
+        .map_or(&[], |word| text::bytes(*word))
 }
 
 impl Compares for Called {
@@ -452,6 +523,78 @@ mod tests {
     use std::cmp::Ordering;
 
     use super::{Compares, Double, Signed};
+
+    // [TYP-49], [TYP-60]
+    #[test]
+    fn text_sorts_and_places_use_prefixes_and_keep_equal_texts_in_order() {
+        let ids = text_samples();
+        for count in [0usize, 1, 2, 5, 31, 32, 33, ids.len()] {
+            text_sorts_and_places(&ids[..count]);
+        }
+        for id in ids {
+            asterion_runtime_objects::objects::release(id);
+        }
+    }
+
+    /// Texts that share long starts, short ones, NUL bytes, multibyte letters, and repeats.
+    fn text_samples() -> Vec<u64> {
+        use crate::text;
+        let mut samples: Vec<String> = vec![
+            String::new(),
+            "a".into(),
+            "a\0".into(),
+            "a\0b".into(),
+            "a longer prefix one".into(),
+            "a longer prefix two".into(),
+            "1234567".into(),
+            "12345678".into(),
+            "123456789".into(),
+            "é".into(),
+            "\u{10ffff}".into(),
+        ];
+        samples.extend((0..70).map(|at| format!("user:{at:03}")));
+        samples.extend((0..8).map(|at| format!("user:{at:03}")));
+        samples.iter().map(|text| text::new(text)).collect()
+    }
+
+    fn text_sorts_and_places(original: &[u64]) {
+        use crate::orders::Direction;
+        use crate::orders::compares::Texts;
+        use crate::text;
+        let bytes: Vec<Vec<u8>> = original
+            .iter()
+            .map(|word| text::bytes(*word).to_vec())
+            .collect();
+        for direction in [Direction::Ascending, Direction::Descending] {
+            let descending = direction == Direction::Descending;
+            let mut expected: Vec<usize> = (0..original.len()).collect();
+            expected.sort_by(|left, right| {
+                let one = bytes.get(*left).map(Vec::as_slice).unwrap_or(&[]);
+                let other = bytes.get(*right).map(Vec::as_slice).unwrap_or(&[]);
+                let order = if descending {
+                    other.cmp(one)
+                } else {
+                    one.cmp(other)
+                };
+                order.then_with(|| left.cmp(right))
+            });
+            let mut words = original.to_vec();
+            let mut order = Texts;
+            order.sort(&mut words, direction);
+            let expected_words: Vec<u64> = expected
+                .iter()
+                .filter_map(|at| original.get(*at).copied())
+                .collect();
+            assert_eq!(words, expected_words);
+            let mut places = vec![0u64; original.len()];
+            order.places(original, &mut places, direction);
+            let expected_places: Vec<u64> = expected
+                .iter()
+                .map(|at| u64::try_from(*at).unwrap_or(0))
+                .collect();
+            assert_eq!(places, expected_places);
+        }
+    }
 
     // [TYP-47]
     #[test]

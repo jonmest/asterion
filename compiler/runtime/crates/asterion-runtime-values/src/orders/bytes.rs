@@ -110,10 +110,114 @@ pub(super) fn sort_places(
     key: &impl Fn(u64) -> u64,
     direction: Direction,
 ) {
+    if places.len() >= RADIX_FEW
+        && keys.len() == places.len()
+        && sort_places_near(keys, places, key, direction)
+    {
+        return;
+    }
     for (at, slot) in places.iter_mut().enumerate() {
         *slot = u64::try_from(at).unwrap_or(0);
     }
     sort_places_ready(keys, places, key, direction);
+}
+
+/// Sorts the places in place by packing each key next to its place when both fit into one word.
+/// Gives back whether it could, and leaves `places` alone if not.
+fn sort_places_near(
+    keys: &[u64],
+    places: &mut [u64],
+    key: &impl Fn(u64) -> u64,
+    direction: Direction,
+) -> bool {
+    let Some((of_first, of_second, least, most)) = place_range(keys, key) else {
+        return false;
+    };
+    if of_first == 0 {
+        for (at, slot) in places.iter_mut().enumerate() {
+            *slot = u64::try_from(at).unwrap_or(0);
+        }
+        return true;
+    }
+    if of_first + of_second > u64::BITS {
+        return false;
+    }
+    let descending = direction == Direction::Descending;
+    for at in 0..places.len() {
+        let Some(word) = keys.get(at) else {
+            return false;
+        };
+        let number = key(*word);
+        let offset = if descending {
+            most - number
+        } else {
+            number - least
+        };
+        let place = u64::try_from(at).unwrap_or(0);
+        if let Some(slot) = places.get_mut(at) {
+            *slot = offset << of_second | place;
+        }
+    }
+    if places.len() < FEW {
+        places.sort_unstable();
+    } else {
+        sorted_words(places, of_second, of_first + of_second);
+    }
+    let mask = (1_u64 << of_second) - 1;
+    for slot in places.iter_mut() {
+        *slot &= mask;
+    }
+    true
+}
+
+/// How many bits the keys span and the places need, and the smallest and largest key.
+fn place_range(keys: &[u64], key: &impl Fn(u64) -> u64) -> Option<(u32, u32, u64, u64)> {
+    let last_place = keys
+        .len()
+        .checked_sub(1)
+        .and_then(|last| u64::try_from(last).ok())?;
+    let of_second = u64::BITS - last_place.leading_zeros();
+    if of_second == 0 || of_second >= u64::BITS {
+        return None;
+    }
+    let (mut least, mut most) = (u64::MAX, 0);
+    for word in keys {
+        let number = key(*word);
+        least = least.min(number);
+        most = most.max(number);
+    }
+    let of_first = u64::BITS - (most - least).leading_zeros();
+    Some((of_first, of_second, least, most))
+}
+
+/// Sorts words in place by their bits from `first` up to `end`, keeping equal ones in their order.
+fn sorted_words(words: &mut [u64], first: u32, end: u32) {
+    if first >= end {
+        return;
+    }
+    let mut to = vec![0; words.len()];
+    let mut in_words = true;
+    let wide = words.len() >= MORE;
+    let step = if wide { 10 } else { 8 };
+    for shift in (first..end).step_by(step) {
+        if wide {
+            if in_words {
+                pass_wide(words, &mut to, shift);
+            } else {
+                pass_wide(&to, words, shift);
+            }
+        } else if in_words {
+            let byte = |word: &u64| usize::try_from(word >> shift & 0xff).unwrap_or(0);
+            pass(words, &mut to, byte);
+        } else {
+            let byte = |word: &u64| usize::try_from(word >> shift & 0xff).unwrap_or(0);
+            pass(&to, words, byte);
+        }
+        in_words = !in_words;
+    }
+    if !in_words {
+        words.copy_from_slice(&to);
+    }
 }
 
 /// As [`sort_places`], with the places already filled in.
@@ -130,26 +234,6 @@ fn sort_places_ready(
             .map_or(0, |word| key(*word))
     };
     stable(places, &key_of, direction);
-}
-
-/// Sorts values in place by a key that `key` makes of each, keeping their original words, including
-/// two zeros and different `NaN` bits.
-pub(super) fn sort_values_with_key(
-    words: &mut [u64],
-    key: &impl Fn(u64) -> u64,
-    direction: Direction,
-) {
-    let length = words.len();
-    if length < 2 {
-        return;
-    }
-    if length < RADIX_FEW {
-        insertion(words, key, direction);
-        return;
-    }
-    let mut places: Vec<u64> = (0..u64::try_from(length).unwrap_or(0)).collect();
-    sort_places_ready(words, &mut places, key, direction);
-    permute(words, &mut places);
 }
 
 /// Puts each item at the place that `places` gives it, where `new[at]` is `old[places[at]]`. It
@@ -370,7 +454,7 @@ fn pass<T: Copy>(from: &[T], to: &mut [T], byte: impl Fn(&T) -> usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{permute, sort, sort_near, sort_places, sort_values_with_key, stable};
+    use super::{permute, sort, sort_near, sort_places, stable};
     use crate::orders::sorting;
     use crate::orders::{Direction, Keyed};
 
@@ -458,7 +542,7 @@ mod tests {
         let neg = (-0.0f64).to_bits();
         let nan = f64::NAN.to_bits();
         let mut words = [lo, 2.0f64.to_bits(), neg, 1.0f64.to_bits(), nan, lo];
-        sort_values_with_key(&mut words, &sorting::double_key, Direction::Ascending);
+        stable(&mut words, &sorting::double_key, Direction::Ascending);
         assert_eq!(words.first().copied(), Some(lo));
         assert_eq!(words.get(1).copied(), Some(neg));
         assert_eq!(words.get(2).copied(), Some(lo));
@@ -494,8 +578,64 @@ mod tests {
                 .iter()
                 .filter_map(|at| original.get(*at).copied())
                 .collect();
-            sort_values_with_key(&mut words, &sorting::double_key, direction);
+            stable(&mut words, &sorting::double_key, direction);
             assert_eq!(words, wanted);
+        }
+    }
+
+    // [TYP-90]
+    #[test]
+    fn many_places_use_packed_keys_and_keep_ties_in_both_directions() {
+        for count in [63usize, 64, 65, 199, 200, 2_047, 2_048, 2_500] {
+            for direction in [Direction::Ascending, Direction::Descending] {
+                let keys: Vec<u64> = (0..count)
+                    .map(|at| u64::try_from((at * 37 + 11) % 101).unwrap_or(0))
+                    .collect();
+                let mut places: Vec<u64> = (0..u64::try_from(count).unwrap_or(0)).collect();
+                sort_places(&keys, &mut places, &|word| word, direction);
+                let descending = direction == Direction::Descending;
+                let mut right: Vec<usize> = (0..count).collect();
+                right.sort_by_key(|at| {
+                    let key = keys.get(*at).copied().unwrap_or(0);
+                    (if descending { !key } else { key }, *at)
+                });
+                let wanted: Vec<u64> = right
+                    .iter()
+                    .map(|at| u64::try_from(*at).unwrap_or(0))
+                    .collect();
+                assert_eq!(places, wanted);
+            }
+        }
+    }
+
+    // [TYP-90]
+    #[test]
+    fn places_with_wide_keys_fall_back_without_losing_ties_or_bits() {
+        let keys = [
+            0u64,
+            u64::MAX,
+            0,
+            u64::MAX,
+            1 << 63,
+            (1 << 63) - 1,
+            1 << 63,
+            42,
+            42,
+        ];
+        for direction in [Direction::Ascending, Direction::Descending] {
+            let mut places: Vec<u64> = vec![99; keys.len()];
+            sort_places(&keys, &mut places, &|word| word ^ (1 << 63), direction);
+            let descending = direction == Direction::Descending;
+            let mut right: Vec<usize> = (0..keys.len()).collect();
+            right.sort_by_key(|at| {
+                let key = keys.get(*at).copied().unwrap_or(0) ^ (1 << 63);
+                (if descending { !key } else { key }, *at)
+            });
+            let wanted: Vec<u64> = right
+                .iter()
+                .map(|at| u64::try_from(*at).unwrap_or(0))
+                .collect();
+            assert_eq!(places, wanted);
         }
     }
 }
