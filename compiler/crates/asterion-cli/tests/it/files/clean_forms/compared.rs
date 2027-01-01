@@ -1,10 +1,11 @@
 //! Compares the numbers of today with `costs.txt`. `ASTERION_COSTS_WRITE=1` writes them.
 
 use std::env;
+use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
-use super::costs::{self, Cost, Kept, Reason, TooMuch};
+use super::costs::{self, Build, Cost, Kept, Reason, TooMuch};
 use super::measured;
 use super::program::{self, Kind};
 
@@ -13,7 +14,11 @@ fn compare(kind: Kind) {
     let file = program::folder().join("costs.txt");
     let kept = costs::parsed(&fs::read_to_string(&file).unwrap());
     let now = measured::costs(&program::pairs(), kind);
-    let is_optimized = measured::is_optimized();
+    let build = if measured::is_optimized() {
+        Build::Optimized
+    } else {
+        Build::Quick
+    };
     let (at, name, report) = match kind {
         Kind::Plain => (0, "without", "cheaper.txt"),
         Kind::Server => (1, "with", "cheaper-with-a-server.txt"),
@@ -27,9 +32,13 @@ fn compare(kind: Kind) {
         };
         let Kept { cost: before, .. } = kept[at];
         if costs::is_cheaper(*cost, &kept[at]) {
-            cheaper += &format!("{title}, {name} a server:\n  now  {cost:?}\n  kept {before:?}\n");
+            writeln!(
+                cheaper,
+                "{title}, {name} a server:\n  now  {cost:?}\n  kept {before:?}"
+            )
+            .unwrap();
         }
-        if let Some(problem) = costs::problem(*cost, &kept[at], is_optimized) {
+        if let Some(problem) = costs::problem(*cost, &kept[at], build) {
             problems.push(format!(
                 "{title}: {problem}\n  now  {cost:?}\n  kept {before:?}"
             ));
@@ -109,17 +118,38 @@ fn a_debt_may_shrink_and_not_grow() {
             text: "a reason".to_owned(),
         }),
     };
-    let [free, debt, objects] = [None, Some(TooMuch::Debt), Some(TooMuch::Objects)].map(line);
-    let is_wrong =
-        |clean, objects, kept| costs::problem(cost(clean, objects), kept, true).is_some();
+    let [free, debt] = [None, Some(TooMuch::Debt)].map(line);
+    let is_wrong = |clean, objects, kept| {
+        costs::problem(cost(clean, objects), kept, Build::Optimized).is_some()
+    };
     assert!(!is_wrong(21.0, 0.0, &free));
     assert!(is_wrong(30.0, 0.0, &free));
     assert!(is_wrong(20.0, 1.0, &free));
     assert!(!is_wrong(90.0, 1.0, &debt));
     assert!(is_wrong(90.0, 2.0, &debt));
     assert!(is_wrong(200.0, 1.0, &debt));
-    assert_eq!(costs::problem(cost(200.0, 1.0), &debt, false), None);
-    assert!(costs::problem(cost(200.0, 2.0), &debt, false).is_some());
+    assert_eq!(costs::problem(cost(200.0, 1.0), &debt, Build::Quick), None);
+    assert!(costs::problem(cost(200.0, 2.0), &debt, Build::Quick).is_some());
+}
+
+// [TYP-84]
+#[test]
+fn a_paid_debt_is_good_news_and_objects_still_count() {
+    let cost = |clean: f64, objects: f64| Cost {
+        instructions: [clean, 20.0],
+        objects: [objects, 0.0],
+    };
+    let line = |too_much: Option<TooMuch>| Kept {
+        cost: cost(100.0, 1.0),
+        reason: too_much.map(|too_much| Reason {
+            too_much,
+            text: "a reason".to_owned(),
+        }),
+    };
+    let [debt, objects] = [Some(TooMuch::Debt), Some(TooMuch::Objects)].map(line);
+    let is_wrong = |clean, objects, kept| {
+        costs::problem(cost(clean, objects), kept, Build::Optimized).is_some()
+    };
     // A debt that is paid is good news, and turns nothing red.
     assert!(!is_wrong(21.0, 0.0, &debt));
     assert!(costs::is_cheaper(cost(21.0, 0.0), &debt));

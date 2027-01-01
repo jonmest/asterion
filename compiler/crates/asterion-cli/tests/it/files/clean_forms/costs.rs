@@ -138,11 +138,20 @@ fn too_much(cost: Cost) -> Option<TooMuch> {
     }
 }
 
+/// How the runtime library was built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Build {
+    /// With all optimizations, as programs people get are built.
+    Optimized,
+    /// Sooner, without the optimization over all crates, which makes more instructions.
+    Quick,
+}
+
 /// Whether the clean form takes more than its line says. A runtime library that was built sooner, without all
 /// optimizations, takes more instructions: then only the objects count.
-fn has_grown(now: Cost, kept: Cost, is_optimized: bool) -> bool {
+fn has_grown(now: Cost, kept: Cost, build: Build) -> bool {
     let is_longer = now.instructions[0] > kept.instructions[0] * 1.05 + 1.0;
-    is_optimized && is_longer || now.objects[0] > kept.objects[0] + 0.1
+    (build == Build::Optimized && is_longer) || now.objects[0] > kept.objects[0] + 0.1
 }
 
 /// Whether a pair got cheaper, so that its line should say so.
@@ -152,7 +161,7 @@ pub(super) fn is_cheaper(now: Cost, kept: &Kept) -> bool {
 }
 
 /// What is wrong with a pair, if something is.
-pub(super) fn problem(now: Cost, kept: &Kept, is_optimized: bool) -> Option<&'static str> {
+pub(super) fn problem(now: Cost, kept: &Kept, build: Build) -> Option<&'static str> {
     let reason = kept.reason.as_ref().map(|reason| reason.too_much);
     match (reason, too_much(now)) {
         (_, None) => None,
@@ -162,6 +171,6 @@ pub(super) fn problem(now: Cost, kept: &Kept, is_optimized: bool) -> Option<&'st
         }),
         (Some(TooMuch::Objects), _) => (now.objects[0] > kept.cost.objects[0] + 0.1)
             .then_some("the clean form makes more objects than before"),
-        _ => has_grown(now, kept.cost, is_optimized).then_some("the debt has grown"),
+        _ => has_grown(now, kept.cost, build).then_some("the debt has grown"),
     }
 }
