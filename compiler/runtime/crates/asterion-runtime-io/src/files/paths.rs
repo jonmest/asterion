@@ -233,6 +233,7 @@ fn is_short(path: &Path) -> bool {
 }
 
 /// Whether a path is the root, and not a link to it.
+#[cfg(test)]
 fn is_root(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|found| is_root_found(path, &found))
 }

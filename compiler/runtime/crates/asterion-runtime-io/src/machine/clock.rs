@@ -274,4 +274,4 @@ mod tests {
     fn the_zone_of_the_machine_is_read_once() {
         assert!(std::ptr::eq(zone_name(), zone_name()));
     }
-    }
+}

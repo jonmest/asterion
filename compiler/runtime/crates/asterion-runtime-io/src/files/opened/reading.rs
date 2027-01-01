@@ -98,7 +98,6 @@ impl OpenFile {
 
     /// Reads up to `count` bytes at `position` into `bytes` on this thread. `false` says that it would have to wait, and
     /// that nothing was read.
-    #[cfg(test)]
     fn read_now(&mut self, bytes: &mut Vec<u8>, count: usize, position: u64) -> bool {
         // A task that finds everything in memory still lets the others have their turn.
         if self.at_once == AtOnce::Never || !reactor::has_turn() {
@@ -114,7 +113,6 @@ impl OpenFile {
 
     /// The same without a look at the others. The system gives fewer bytes than there are if the rest of them is not in
     /// memory. A program would take that for the end of the file, so then all of them come from a read that may wait.
-    #[cfg(test)]
     fn read_whole(&mut self, bytes: &mut Vec<u8>, room: usize, position: u64) -> bool {
         let mut read = 0;
         while read < room {
