@@ -45,8 +45,9 @@ macro_rules! with_collection_functions {
             /// is the order of its keys: the tag of an `Order`, or the evidence for `Ord`. Then bit 0 of `how` says
             /// whether keys are objects, bit 1 whether values are, and bit 2 whether all values are `Unit`.
             fn ast_map_find(map, key, order, how) -> Pair = MapFind;
-            /// The value at a place where a key is. `objects` is 1 if values are objects.
-            fn ast_map_value(map, place, objects) -> Word = MapValue;
+            /// The value at a place where a key is, which belongs to the map. `objects` is as for
+            /// `ast_map_take`, which stands in its place where the value is changed.
+            fn ast_map_value(map, place, objects) -> Lent = MapValue;
             /// The same map, whose reference it takes. Compiled code does this without a call. Whoever needs the map
             /// afterwards has to have a reference of its own, so `ast_map_take` can tell.
             fn ast_map_hold(map) -> Word = MapHold;
@@ -79,9 +80,9 @@ macro_rules! with_collection_functions {
             fn ast_map_picked(map, from, kinds) -> Word = MapPicked;
             /// The same in an order that means nothing.
             fn ast_map_unsorted(map, kinds) -> Pair = MapUnsorted;
-            /// The key of a `Map` at a place where one is, which can look different from the one that was
-            /// looked for.
-            fn ast_map_key(map, place) -> Word = MapKey;
+            /// The key of a `Map` at a place where one is, which belongs to the map. It can look different from the
+            /// one that was looked for.
+            fn ast_map_key(map, place) -> Lent = MapKey;
             /// A `Map` with keys that another one has and the values at the same positions of an array.
             /// `kinds` is as for `ast_map_find`, for the new map.
             fn ast_map_like(map, keys, values, kinds) -> Pair = MapLike;

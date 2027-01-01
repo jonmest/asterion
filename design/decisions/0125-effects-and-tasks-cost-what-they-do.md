@@ -54,6 +54,8 @@ Clauses that change a variable take turns when tasks share their handler (`[EFF-
 | `parsing` | 8 to 13 | 0.6 |
 | `lock` | 4.7 | 2.5 |
 
+Taking a turn that is free and giving it back are one atomic step each, as with a lock in Go. But both went to the list of the tasks that run on the thread, looked for the innermost one, and noted the turn in its cell, which was three quarters of the time. Two plain words for each thread say all of that now: the number of the innermost task if it belongs to `main`, and the turn that it took last. When another task becomes the innermost one, the second word goes into the cell of the task before, and that of the new one comes from there. An operation on a handler that 100 tasks share takes 24 ns in place of 38, and Go 15.
+
 ## An object is made where it is used
 `check(Triple { a, b, c }, sum)` makes a record, and the function ends early for nearly all of them. Its code comes to the call, but the record was still made first: 225 of 272 instructions for each triple.
 
@@ -106,3 +108,26 @@ Each such local is marked (`Holds::Kept`), and the check of MIR proves for every
 `board` takes 1.7 times as long as in Go in place of 3.3 to 4.8, together with the step before, and `generator`, which walks through a tree, 1.2 in place of 1.85.
 
 **What we saw besides:** `parsing` swings between 262 and 764 microseconds with nothing but the place of its loop in memory, before and after this. The processor that we measure on, a Core i9-9900K, is one of those on which a jump across a line of 32 bytes is slow. A small difference in such a loop says nothing there.
+
+## What a loop reads and seldom keeps gets its count where it is kept
+A server counted 133 times for each request, also for one that does nothing, and 54 of these were for its routes. `for route in routes` looks at each of them and keeps one. A value that is read got its count at the read as soon as some branch kept it, so every route was counted up and down in each round, on words that all threads want.
+
+That is right outside of a loop: the array can go right after the read, and then the value has one owner and can change in its place. In a loop, the array is needed for the next round anyway. So the value is borrowed there, and gets its count where it is kept (`about.rs` of `asterion-mir-counts`).
+
+One case stays as it was. If a call takes the value over and nobody needs the array after it, as in `for item in items { if wanted(item) { return changed(item) } }`, the count comes at the read. Otherwise the array and the function would both have the item, and it would be copied to change it.
+
+## Handlers from further out need no count
+16 of the 133 counts of a request were for one object: the handlers around the server, which all requests on all threads have. There were two reasons.
+
+**A function that makes an object of handlers for another one.** If a function calls one that needs a further handler, it puts the handlers that it got itself into a new object, with the new one. That object counted them. But they live longer than all code that has them, as decision 0117 says for handlers that are arguments. So they are borrowed there too, if the new object goes only to calls and into other such objects. If it goes anywhere else, everything in it has its counts as before.
+
+The check of MIR has a rule for it: what is borrowed comes from a parameter that the function does not take over, and an object that has it is never given back, kept, or changed.
+
+**A task.** Each task had a reference to the handlers of its scope. The scope has them until its last task has ended, and lets go of them after that. So a task borrows them. Nothing can start a task in a scope that has ended: a scope is `local`, so no task outside can have it, not even through a channel.
+
+Together with the loops, a request of a server with five routes changes shared counts 81 times and not 133. On objects that all threads want, it was 70 times and is 38, of which the handlers have none.
+
+## A map lends what it gives
+`map.get(key)` gave a new reference to the value, and the code that had it let go of it afterwards. For data that all threads read, these were two changes of a shared count for each read, a third of its time. An element of an array never had them, because it is a part of the array for as long as the array is there.
+
+The same is true of a value and of a key in a map. So the runtime library gives them without a reference, as it does with handlers, and the counts add one where the value outlives its place: if the map goes, if the map changes, or if somebody keeps the value. Taking a value out of its place for `map.update` is such a change, also if the map itself stays.

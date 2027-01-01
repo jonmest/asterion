@@ -17,7 +17,7 @@
 /// ```
 
 import std/core/steps (Steps, put_together) as writing
-import std/net/inner/codes (decoded_bytes)
+import std/net/inner/codes (decoded_exactly)
 import std/net/urls
 
 /// The path of an address, such as `/orders/7`, as its steps. `path"/orders/${id}"` makes one, and takes one apart in a
@@ -121,8 +121,7 @@ fn read_step(step: String) -> String does Fail[String] {
   if step.is_empty() { Fail.raise("its path has `//` in it") }
 
   let step = if step.contains("%") {
-    let bytes = decoded_bytes(step.to_bytes(), 43)
-    String.from_bytes(bytes).ok_or("its path has a `%` code that is not UTF-8")?
+    decoded_exactly(step).ok_or("its path has a `%` code that is not UTF-8")?
   } else {
     step
   }

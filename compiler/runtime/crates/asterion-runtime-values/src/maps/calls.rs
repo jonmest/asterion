@@ -16,14 +16,14 @@ pub fn find(map: u64, key: u64, compare: u64, how: u64) -> Pair {
     ordered::find(map, key, compare, how)
 }
 
-/// The value at a place where a key is. `objects` is 1 if values are objects.
+/// The value at a place where a key is. The caller gets no reference: the map has it.
 #[must_use]
 #[inline]
-pub fn value(map: u64, place: u64, objects: u64) -> u64 {
+pub fn value(map: u64, place: u64) -> u64 {
     if hashed::is_hashed(map) {
         return hashed::value(map, place);
     }
-    ordered::value(map, place, objects)
+    ordered::value(map, place)
 }
 
 /// The value at a place where a key is, for somebody who puts another one there next. It leaves the map if nothing else
@@ -33,7 +33,7 @@ pub fn value(map: u64, place: u64, objects: u64) -> u64 {
 pub fn take(map: u64, place: u64, objects: u64) -> u64 {
     if objects == 0 {
         // A number is copied, so nothing is gained if it leaves the map.
-        return value(map, place, objects);
+        return value(map, place);
     }
     if hashed::is_hashed(map) {
         return hashed::take(map, place);
@@ -100,7 +100,7 @@ pub fn unsorted(map: u64, kinds: u64) -> Pair {
     hashed::unsorted(map, kinds)
 }
 
-/// The key of a `Map` at a place where one is.
+/// The key of a `Map` at a place where one is. The caller gets no reference: the map has it.
 #[must_use]
 pub fn key(map: u64, place: u64) -> u64 {
     hashed::key(map, place)

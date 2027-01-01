@@ -4,6 +4,7 @@
 
 pub mod arrays;
 pub mod bytes;
+pub mod codes;
 pub mod handlers;
 pub mod lists;
 pub mod maps;
