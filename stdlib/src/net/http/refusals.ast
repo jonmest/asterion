@@ -151,13 +151,13 @@ pub(pkg) fn always_answered[
   ),
 ) -> Response does E {
   handle body()? {
-    Fail[Refusal].raise(refusal) => answer_of(refusal)
-    Fail[X1].raise(failure) => answer_to(failure)
-    Fail[X2].raise(failure) => answer_to(failure)
-    Fail[X3].raise(failure) => answer_to(failure)
-    Fail[X4].raise(failure) => answer_to(failure)
-    Fail[X5].raise(failure) => answer_to(failure)
-    Fail[X6].raise(failure) => answer_to(failure)
+    Fail[Refusal].raise(refusal) => stop answer_of(refusal)
+    Fail[X1].raise(failure) => stop answer_to(failure)
+    Fail[X2].raise(failure) => stop answer_to(failure)
+    Fail[X3].raise(failure) => stop answer_to(failure)
+    Fail[X4].raise(failure) => stop answer_to(failure)
+    Fail[X5].raise(failure) => stop answer_to(failure)
+    Fail[X6].raise(failure) => stop answer_to(failure)
   }
 }
 
