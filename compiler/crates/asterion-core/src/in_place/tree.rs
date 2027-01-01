@@ -164,7 +164,10 @@ fn variables_in(body: &Body, mut left: Vec<PatternId>) -> Vec<VariableId> {
                 left.extend(inner);
             }
             Pattern::Tuple(parts) | Pattern::Or(parts) => left.extend(parts.iter()),
-            Pattern::Array { elements, .. } => left.extend(elements.iter()),
+            Pattern::Array { elements, rest, .. } => {
+                left.extend(elements.iter());
+                left.extend(rest);
+            }
             Pattern::Fields { fields, .. } => left.extend(fields.iter().map(|field| field.pattern)),
             Pattern::Wrapped(inner) => left.push(*inner),
         }

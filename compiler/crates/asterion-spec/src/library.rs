@@ -99,6 +99,7 @@ pub mod paths {
         GRPC_STUBS = "std/net/grpc/stubs";
         HTML = "std/text/html";
         HTTP = "std/net/http";
+        HTTP_ADDRESSES = "std/net/http/addresses";
         HTTP_CLIENT = "std/net/http/client";
         HTTP_REQUEST = "std/net/http/request";
         HTTP_RESPONSE = "std/net/http/response";
@@ -113,6 +114,7 @@ pub mod paths {
         LOG = "std/observe/log";
         MAP = "std/core/map";
         METRICS = "std/observe/metrics";
+        NET_PATH = "std/net/http/path";
         NUMBER_ERROR = "std/core/number_error";
         NUMERIC = "std/core/numeric";
         OAUTH = "std/web/oauth";
@@ -142,6 +144,7 @@ pub mod paths {
         SORTED_MAP = "std/core/sorted_map";
         SORTED_SET = "std/core/sorted_set";
         SQLITE = "std/database/sqlite";
+        STEPS = "std/core/steps";
         STORAGE = "std/cloud/storage";
         STREAM = "std/core/stream";
         STRING = "std/core/string";
@@ -242,6 +245,7 @@ pub mod names {
         SORTED_SET = SORTED_SET "SortedSet";
         SPAWN = ASYNC_SCOPE "spawn";
         SQLITE = SQLITE "Sqlite";
+        STEPS = STEPS "Steps";
         STORAGE = STORAGE "Storage";
         STORAGE_IN_MEMORY = STORAGE "in_memory";
         STREAM = STREAM "Stream";

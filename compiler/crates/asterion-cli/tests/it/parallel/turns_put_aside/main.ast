@@ -1,0 +1,94 @@
+/// A clause has the turn of its handler, and its task is put aside or is not the innermost one of its thread any more: a
+/// scope, a simulation, or something outside. No change of `stock` and `notes` may be lost.
+
+import std/async (Async)
+import std/system/files (Files)
+import std/time (Duration)
+
+effect Stock {
+  fn add(number: i64) -> i64
+}
+
+effect Log {
+  fn note(number: i64) -> Unit
+}
+
+/// Both handlers are shared by all tasks, and a clause of the first one uses the second.
+fn shared[T](
+  way: i64,
+  body: fn() -> T does (Stock, Log, Async),
+) -> (T, i64, i64) does (Async, Files) {
+  let mut stock: i64 = 0
+  let mut notes: i64 = 0
+
+  let result = handle {
+    handle body() {
+      Stock.add(number) => {
+        let more = match way {
+          0 => number
+
+          // It opens a scope, whose body runs on the same fiber and uses the other handler.
+          1 => {
+            async.scope(fn(s) {
+              let inner = s.spawn {
+                Log.note(1)
+                number
+              }
+              Log.note(1)
+              inner.wait()
+            })
+          }
+
+          // A simulation runs on the fiber of the task, and waits.
+          2 => async.simulated {
+            Async.sleep(Duration.hours(1))
+            number
+          }
+
+          // The task waits for something outside, on its own and while a simulation is what runs on its fiber.
+          3 => {
+            let _ = attempt { files.exists("/")? }
+            number
+          }
+
+          4 => async.simulated {
+            let _ = attempt { files.exists("/")? }
+            number
+          }
+
+          _ => {
+            Async.sleep(Duration.micros(10))
+            number
+          }
+        }
+
+        stock += more
+        resume(stock)
+      }
+    }
+  } {
+    Log.note(number) => {
+      notes += number
+      resume(())
+    }
+  }
+
+  (result, stock, notes)
+}
+
+fn run(way: i64, tasks: i64, times: i64) -> String does (Async, Files) {
+  let (_, stock, notes) = shared(way, fn() {
+    async.scope(fn(s) {
+      for task in 0..tasks {
+        s.spawn {
+          for number in 0..times { let _ = Stock.add(number % 5 + task % 2) }
+        }
+      }
+    })
+  })
+  "${way}: ${stock} ${notes}"
+}
+
+fn main() {
+  for way in 0..6 { print_line(run(way, 20, 200)) }
+}

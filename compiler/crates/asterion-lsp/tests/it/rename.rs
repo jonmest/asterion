@@ -515,3 +515,33 @@ fn renaming_a_type_changes_it_in_a_for() {
         assert!(hover.as_str().unwrap().contains(shown), "{hover}");
     }
 }
+
+// [PKG-24], [EXP-68]
+#[test]
+fn a_name_and_a_tag_in_a_text_of_a_pattern_are_renamed() {
+    let main = "import std/core/steps (Steps)\n\npub opaque type Key = Array[String]\n\nimpl Steps for Key {}\n\n\
+                fn key(text: Array[String], values: Array[String] from Display) -> Key {\n  \
+                Key(steps.put_together(text, values))\n}\n\n\
+                pub fn owner(of: Key) -> String {\n  match of {\n    key\"/a/${name}\" => name\n    \
+                _ => \"\"\n  }\n}\n\npub fn made(name: String) -> Key { key\"/a/${name}\" }\n";
+    let files = [("src/main.ast", main)];
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", main),
+        rename_request(1, "src/main.ast", 12, 14, "person"),
+        rename_request(2, "src/main.ast", 12, 5, "photo"),
+        memory::at(3, "textDocument/hover", "src/main.ast", 12, 14),
+    ];
+    let answers = memory::session(&mut Memory::new(&files), &messages).0;
+    let name = changed(&files, memory::answer(&answers, 1));
+    let renamed = main.replace("${name}\" => name", "${person}\" => person");
+    assert_eq!(name, [("src/main.ast".to_owned(), renamed)]);
+    let tag = changed(&files, memory::answer(&answers, 2));
+    let renamed = main
+        .replace("key\"", "photo\"")
+        .replace("fn key(", "fn photo(");
+    assert_eq!(tag, [("src/main.ast".to_owned(), renamed)]);
+    compiles_clean(&files, &name);
+    let hover = &memory::answer(&answers, 3)["result"]["contents"]["value"];
+    assert!(hover.as_str().unwrap().contains("name: String"), "{hover}");
+}

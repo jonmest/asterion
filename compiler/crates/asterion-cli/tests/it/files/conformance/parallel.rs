@@ -78,6 +78,16 @@ fn a_task_that_runs_out_of_stack_on_another_thread_panics() {
     same_in_every_run("deep");
 }
 
+/// The calls that a panic about a full stack lists, however its message explains it.
+fn calls_of_full_stack(errors: &str) -> &str {
+    let (message, calls) = errors.split_once('\n').unwrap_or_default();
+    assert!(
+        message.starts_with("panic: the program ran out of stack"),
+        "{errors}"
+    );
+    calls
+}
+
 /// JavaScript finds keys by their order, which needs no stack, so this is only about the native target.
 // [EXP-48], [TYP-91]
 #[test]
@@ -89,9 +99,9 @@ fn a_key_that_is_too_deep_for_the_stack_of_its_task_panics() {
     let printed = vec!["compared: true".to_owned()];
     assert_eq!(seen(&output), (printed, Some(101)));
     let errors = String::from_utf8_lossy(&output.stderr);
-    let calls = "panic: the program ran out of stack\n  main.ast:4 in Chain._hash\n  ... the same call many \
-                 more times\n  main.ast:6 in Named._hash\n  main.ast:21 in a function in main\n";
-    assert!(errors.starts_with(calls), "{errors}");
+    let calls = "  main.ast:4 in Chain._hash\n  ... the same call many more times\n  main.ast:6 in \
+                 Named._hash\n  main.ast:21 in a function in main\n";
+    assert!(calls_of_full_stack(&errors).starts_with(calls), "{errors}");
 }
 
 /// The lock of the output must be free then. JavaScript has another number of calls until its stack is full.
@@ -109,8 +119,8 @@ fn other_tasks_print_after_one_ran_out_of_stack_while_it_printed() {
         let cleaned: Vec<_> = (0..10).map(|n| format!("cleaned {n}")).collect();
         let errors = String::from_utf8_lossy(&output.stderr);
         assert_eq!((lines, code), (cleaned, Some(101)), "{errors}");
-        let panic = "panic: the program ran out of stack\n  main.ast:7 in deeper\n";
-        assert!(errors.starts_with(panic), "{errors}");
+        let calls = calls_of_full_stack(&errors);
+        assert!(calls.starts_with("  main.ast:7 in deeper\n"), "{errors}");
     }
 }
 
@@ -163,6 +173,24 @@ fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {
 #[test]
 fn a_clause_that_calls_a_function_behind_a_trait_has_a_turn() {
     same_in_every_run("turns_in_traits");
+}
+
+/// The task of a clause waits, or a scope or a simulation runs on its fiber. JavaScript has no files, so this knows what
+/// comes out.
+// [EFF-33]
+#[test]
+fn a_turn_goes_with_its_task_wherever_that_is_put_aside() {
+    let executable = build("turns_put_aside");
+    let notes = [0, 8000, 0, 0, 0, 0].into_iter().enumerate();
+    let expected: Vec<String> = notes
+        .map(|(way, notes)| format!("{way}: 10000 {notes}"))
+        .collect();
+    for _ in 0..RUNS {
+        let mut run = Command::new(&executable);
+        let output = run.env("ASTERION_CHECK_OBJECTS", "2").output().unwrap();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(seen(&output), (expected.clone(), Some(0)), "{errors}");
+    }
 }
 
 // [EFF-33]

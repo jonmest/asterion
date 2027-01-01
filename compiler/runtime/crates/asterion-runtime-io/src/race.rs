@@ -1,27 +1,44 @@
 //! A future that ends with the first of two.
 
-use std::future::{Future, poll_fn};
-use std::pin::pin;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::Poll;
+use std::task::{Context, Poll};
 
 use tokio::sync::Notify;
 
-/// Runs `work` until it ends, or until `stop` ends first: then `None`.
-pub async fn unless<T>(work: impl Future<Output = T>, stop: impl Future<Output = ()>) -> Option<T> {
-    let mut work = pin!(work);
-    let mut stop = pin!(stop);
-    poll_fn(|context| {
-        if let Poll::Ready(value) = work.as_mut().poll(context) {
+/// Runs `work` until it ends, or until `stop` ends first: then `None`. An `async` function here would hold both futures
+/// twice, as it got them and as it waits for them, and those of a connection have thousands of bytes.
+pub fn unless<Work: Future, Stop: Future<Output = ()>>(
+    work: Work,
+    stop: Stop,
+) -> Unless<Work, Stop> {
+    Unless { work, stop }
+}
+
+/// What [`unless`] gives.
+#[must_use]
+pub struct Unless<Work, Stop> {
+    work: Work,
+    stop: Stop,
+}
+
+impl<Work: Future, Stop: Future<Output = ()>> Future for Unless<Work, Stop> {
+    type Output = Option<Work::Output>;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+        // SAFETY: nothing here moves one of the futures, and `Unless` has no `Drop` that could.
+        let this = unsafe { self.get_unchecked_mut() };
+        // SAFETY: `work` is pinned as long as `self` is, which is only `Unpin` if both futures are.
+        let work = unsafe { Pin::new_unchecked(&mut this.work) };
+        // SAFETY: as for `work`.
+        let stop = unsafe { Pin::new_unchecked(&mut this.stop) };
+        if let Poll::Ready(value) = work.poll(context) {
             return Poll::Ready(Some(value));
         }
-        if stop.as_mut().poll(context).is_ready() {
-            return Poll::Ready(None);
-        }
-        Poll::Pending
-    })
-    .await
+        stop.poll(context).map(|()| None)
+    }
 }
 
 /// Ends with the first of two.
@@ -93,6 +110,20 @@ mod tests {
 
     use super::{Stopper, unless};
     use crate::reactor;
+
+    // [PRG-17]
+    #[test]
+    fn a_race_holds_what_runs_in_it_once() {
+        let large = [7_u8; 4000];
+        let work = async move {
+            future::ready(()).await;
+            large.iter().map(|byte| u32::from(*byte)).sum::<u32>()
+        };
+        let alone = size_of_val(&work);
+        let race = unless(unless(work, future::pending()), future::pending());
+        assert!(size_of_val(&race) <= alone + 32);
+        assert_eq!(reactor::block_on(race), Some(Some(28_000)));
+    }
 
     // [PRG-17]
     #[test]

@@ -363,6 +363,15 @@ impl<'program> Context<'program> {
         found.is_some_and(|item| item.is_open_to(from.file))
     }
 
+    /// Whether patterns in the file of `from` can look into a type. A text with its tag looks into an opaque type
+    /// everywhere (EXP-68).
+    pub(crate) fn has_patterns(&self, item: ItemId, from: ItemId) -> bool {
+        let declared = self.declared(item);
+        let is_wrapper = declared
+            .is_some_and(|declared| matches!(declared.definition, TypeDefinition::Wrapper(_)));
+        is_wrapper || self.is_open(item, from)
+    }
+
     pub(crate) fn is_sum(&self, item: ItemId) -> bool {
         let found = self.names.program.item(item).map(|item| &item.kind);
         matches!(found, Some(ItemKind::Type(TypeShape::Sum(_), _)))

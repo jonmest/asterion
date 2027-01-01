@@ -7,7 +7,9 @@ mod parts;
 
 #[cfg(test)]
 pub(crate) use arrays::array_bytes;
-pub use arrays::{MOST_ELEMENTS, Own, element, elements, hidden, kind, length, new_array};
+pub use arrays::{
+    MOST_ELEMENTS, Own, element, elements, hidden, is_secret, kind, length, new_array,
+};
 pub(crate) use arrays::{bytes_of, each_held};
 pub use base::{
     allocate, allocate_here, count, drop_reference, field, field_count, field_offset, is_only,
@@ -17,7 +19,7 @@ pub use base::{
 pub(crate) use base::{check, is_last, is_marked};
 
 pub use natives::native;
-pub use parts::{Behind, can_close};
+pub use parts::{Behind, MAY_CLOSE, can_close, less_of, some_of};
 
 pub use crate::checks::{alive, blocks_made, bytes_made, sample, texts};
 pub use crate::left::{make_static, share};

@@ -93,7 +93,7 @@ pub fn routes[E](
 ///   request: Request,
 ///   links: FolderLinks,
 /// ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
-///   match request.path() {
+///   match request.raw_path() {
 ///     "/files" => links.answer(request)?
 ///     _ => http.not_found()
 ///   }

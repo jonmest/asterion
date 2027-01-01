@@ -36,9 +36,14 @@ impl Type {
 
     /// One of all types.
     pub(super) fn any(writer: &mut Writer) -> Self {
-        if writer.is_generic && writer.once_in(4) {
+        if writer.own_allowed() && writer.once_in(4) {
             return Self::Own;
         }
+        Self::concrete(writer)
+    }
+
+    /// One of the types that are not the type parameter.
+    pub(super) fn concrete(writer: &mut Writer) -> Self {
         let at = writer.below(Self::ALL.len());
         Self::ALL.get(at).copied().unwrap_or(Self::Int)
     }
@@ -240,13 +245,23 @@ pub(super) enum Tasks {
     Elsewhere,
 }
 
+/// Whether the function has a type parameter, and whether the code may use it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TypeParameter {
+    /// The function has none.
+    Absent,
+    /// It has one, and the code may use it.
+    Allowed,
+    /// It has one, but clauses of a handle that tasks share may not use it (EFF-33).
+    Hidden,
+}
+
 /// The state of the generator.
 pub(super) struct Writer {
     rng: Random,
     names: usize,
     pub(super) tasks: Tasks,
-    /// Whether the function has a type parameter.
-    pub(super) is_generic: bool,
+    pub(super) type_parameter: TypeParameter,
     /// How many statements the function can still have.
     pub(super) budget: u32,
     pub(super) functions: Vec<Signature>,
@@ -259,10 +274,40 @@ impl Writer {
             rng,
             names: 0,
             tasks: Tasks::Never,
-            is_generic: false,
+            type_parameter: TypeParameter::Absent,
             budget: 0,
             functions: Vec::new(),
         }
+    }
+
+    /// Chooses whether the function has a type parameter.
+    pub(super) fn pick_type_parameter(&mut self) {
+        self.type_parameter = if self.below(3) == 0 {
+            TypeParameter::Allowed
+        } else {
+            TypeParameter::Absent
+        };
+    }
+
+    /// Whether the function has a type parameter.
+    pub(super) fn is_generic(&self) -> bool {
+        self.type_parameter != TypeParameter::Absent
+    }
+
+    /// Whether a value of the type parameter may be used here.
+    pub(super) fn own_allowed(&self) -> bool {
+        self.type_parameter == TypeParameter::Allowed
+    }
+
+    /// Runs `make` where the type parameter is not used.
+    pub(super) fn without_own<T>(&mut self, make: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.type_parameter;
+        if before == TypeParameter::Allowed {
+            self.type_parameter = TypeParameter::Hidden;
+        }
+        let result = make(self);
+        self.type_parameter = before;
+        result
     }
 
     /// A number from 0 to `bound - 1`, and 0 if there is none.

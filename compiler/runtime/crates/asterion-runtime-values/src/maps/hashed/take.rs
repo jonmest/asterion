@@ -29,7 +29,9 @@ pub(crate) fn take(map: u64, place: u64) -> u64 {
             return taken;
         }
     }
-    find::value(map, place)
+    let value = find::value(map, place);
+    at.kinds().values().retain(value);
+    value
 }
 
 /// The leaf of a place, if nothing else reaches the map, the leaf, and all between them.

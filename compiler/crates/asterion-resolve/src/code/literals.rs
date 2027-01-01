@@ -11,6 +11,15 @@ use crate::code::body::BodyLowering;
 use crate::code::tree::{Argument, Expr, Literal, Located, TextPart};
 use crate::modules::names::Primitive;
 
+/// A piece of a text.
+#[derive(Debug, Clone)]
+pub(super) enum Piece<T> {
+    /// Fixed text, with its escapes read.
+    Fixed(String),
+    /// What is in a `${ }`.
+    Value(T),
+}
+
 impl BodyLowering<'_> {
     /// Reports `-5.0.max(0.0)`, which is the negative of `5.0.max(0.0)`, and looks like a call on `-5.0`.
     // [GRM-17]
@@ -136,6 +145,24 @@ impl BodyLowering<'_> {
     }
 
     fn text_parts(&mut self, text: &ast::StringLit, others: OtherEscapes) -> Box<[TextPart]> {
+        let pieces = self.pieces(text, others, |this, interpolation| {
+            let node = this.node(interpolation);
+            this.optional_expr(interpolation.value().as_ref(), node)
+        });
+        let parts = pieces.into_iter().map(|piece| match piece {
+            Piece::Fixed(text) => TextPart::Fixed(self.base.text_symbol(&text)),
+            Piece::Value(value) => TextPart::Value(value),
+        });
+        parts.collect()
+    }
+
+    /// The pieces of a text, where `read` says what is in each `${ }`.
+    pub(super) fn pieces<T>(
+        &mut self,
+        text: &ast::StringLit,
+        others: OtherEscapes,
+        mut read: impl FnMut(&mut Self, &ast::Interpolation) -> T,
+    ) -> Vec<Piece<T>> {
         let elements: Vec<_> = text.syntax().children_with_tokens().collect();
         let is_raw = elements
             .first()
@@ -156,19 +183,15 @@ impl BodyLowering<'_> {
                 } else {
                     unescaped(&text, others)
                 };
-                parts.push(TextPart::Fixed(
-                    self.base.names.program.symbols.intern(&text),
-                ));
+                parts.push(Piece::Fixed(text));
             } else if let Some(interpolation) = element
                 .as_node()
                 .and_then(|node| ast::Interpolation::cast(node.clone()))
             {
-                let node = self.node(&interpolation);
-                let value = self.optional_expr(interpolation.value().as_ref(), node);
-                parts.push(TextPart::Value(value));
+                parts.push(Piece::Value(read(self, &interpolation)));
             }
         }
-        parts.into()
+        parts
     }
 }
 
@@ -254,7 +277,7 @@ fn character(text: &str) -> Option<Literal> {
 
 /// What a `\` in a string becomes if it begins no escape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OtherEscapes {
+pub(super) enum OtherEscapes {
     /// Anything: the lexer has reported it (LEX-16).
     Wrong,
     /// Itself, before the character after it, as in `regex"\w+"` (EXP-29).

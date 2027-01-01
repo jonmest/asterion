@@ -276,7 +276,7 @@ fn say_what_failed(
 fn asked(request: Request) -> Array[Field] {
   [
     Field.new("method", "${request.method}"),
-    Field.new("path", request.path()),
+    Field.new("path", request.raw_path()),
   ]
 }
 

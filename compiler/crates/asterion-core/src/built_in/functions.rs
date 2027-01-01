@@ -1,6 +1,7 @@
 //! The functions that every target has itself.
 
 use crate::built_in::cell::CellOperation;
+use crate::built_in::coding::CodingOperation;
 use crate::built_in::collections::CollectionOperation;
 use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
@@ -65,6 +66,8 @@ pub enum BuiltIn {
     FromBytes,
     /// Searching, splitting, and changing text.
     Text(TextOperation),
+    /// Bytes as text and back, and the escapes of formats.
+    Coding(CodingOperation),
     /// Whether text consists of an optional `-` and at least one of the digits `0` to `9` (TYP-53).
     IsWholeNumber,
     /// Whether text is a number with an optional `-`, digits, and optionally a `.` with more
@@ -227,6 +230,7 @@ impl BuiltIn {
         .chain(ZoneOperation::ALL.into_iter().map(Self::Zone))
         .chain(TestOperation::ALL.into_iter().map(Self::Test))
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
+        .chain(CodingOperation::ALL.into_iter().map(Self::Coding))
         .chain(
             CollectionOperation::IN_LIBRARY
                 .into_iter()
@@ -276,6 +280,7 @@ impl BuiltIn {
             Self::Bytes => "text_bytes".to_owned(),
             Self::FromBytes => "text_from_bytes".to_owned(),
             Self::Text(operation) => operation.name().to_owned(),
+            Self::Coding(operation) => operation.name().to_owned(),
             Self::IsWholeNumber => "is_whole_number".to_owned(),
             Self::IsDecimalNumber => "is_decimal_number".to_owned(),
             Self::ArrayLength => "array_length".to_owned(),

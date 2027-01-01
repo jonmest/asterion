@@ -180,6 +180,10 @@ const STEPS: &[&str] = &[
     "@A = @B.concat(@A).take(@B.len()).push(@V)",
     "if true { let mut rest = @A; while rest.len() > 1 { rest = rest.skip(1); kept = kept.push(rest) } }",
     "if kept.len() > 3 { let part = kept.skip(1); kept = part.push(@A); kept = kept.push(part[0].push(@V)) }",
+    // What a pattern leaves is a part as well.
+    "match @A { [first, ..rest] => { kept = kept.push(rest.push(first)).push(rest) }, _ => { @A = @A.push(@V) } }",
+    "match roomy(@A, 9) { [_, second, ..rest] => { @A = rest.push(second); kept = kept.push(rest.push(@V)) }, all => { kept = kept.push(all.push(@V)) } }",
+    "if true { let mut left = @A; while let [first, ..rest] = left { kept = kept.push(rest); left = if first > 5 { rest } else { rest.skip(1) } } }",
     // Parts in maps and records.
     "@G = @G.insert(n, @A.skip(1))",
     "@G = @G.update(1, fn(now) now.unwrap_or([]).skip(1).push(n))",

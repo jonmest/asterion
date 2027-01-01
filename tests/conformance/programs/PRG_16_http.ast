@@ -5,7 +5,7 @@ import std/net/http (Header, HttpError, HttpProblem, Request, Response)
 
 /// Sends back what came, and has a few answers that are of no use.
 fn service(request: Request) -> Response {
-  match request.path() {
+  match request.raw_path() {
     "/missing" => http.text("not here", status: 404)
     "/broken" => http.bytes([255, 254], "text/plain")
     "/empty" => http.empty()

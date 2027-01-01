@@ -21,7 +21,7 @@ Each of these is cheap alone. Together they were most of what a small operation 
 
 **A wait begins with a look.** `reactor::wait` asks first whether the task was cancelled, then whether the result is there, and only then puts the task aside. A result that is there costs no lock and no object. A task that was cancelled before stops before it takes anything, and one that is cancelled after bytes came leaves them for the next reader, as before. The task looks itself for the first time, on its own thread, and only the next look comes from outside.
 
-**The system is asked whether it has a part of a file in memory.** `preadv2` with `RWF_NOWAIT` gives the bytes if they are there and says so if not, and never waits for a disk. Only then does a thread read that may wait. If a file system does not know the question, as `tmpfs` of older kernels, it is asked once for each file and not at each part. A task that always finds its data would hold up the others on its thread for ever, so it takes turns with them as with any other work: a task beside an endless reader slept for 1 ms and was back after at most 2.3.
+**The system is asked whether it has a part of a file in memory.** `preadv2` with `RWF_NOWAIT` gives the bytes if they are there and says so if not, and never waits for a disk. Only then does a thread read that may wait. If a file system does not know the question, as `tmpfs` of older kernels, it is asked once for each file and not at each part. A task that always finds its data would hold up the others on its thread for ever, so it takes turns with them as with any other work, and waits for its next turn on its own thread: a task beside an endless reader slept for 1 ms and was back after at most 2.3.
 
 **What is open is in the object that stands for it.** Files, connections, listeners, folders that are watched, databases, processes, requests, and calls of gRPC had a table for each kind with one lock. Channels and locks of `std/async` never did that, and now nothing else does where an object of the program stands for it. What is closed is taken out of the object. So use after `close` says the same as before, also in another task, and work that has begun goes on with what it has. What has to be found without an object stays in a list: servers, for the end of the program, and databases, for whoever asks how much of them is used.
 
@@ -32,6 +32,8 @@ Each of these is cheap alone. Together they were most of what a small operation 
 **A text for an error is made when there is an error,** from what the object of the program says anyway. What a library in C only reads is lent to it.
 
 **An end that has not come costs one look.** `Stopper` is a mark and a list of those who wait. Nobody joins the list who does not have to wait.
+
+**What a connection waits with is there once.** An `async` function or block that takes a piece of work and waits for it holds it twice: as it got it, and as it runs it. A connection had several of these around each other, so it took 37 KB for what needs 10, for as long as it was open. The work gets one place in memory now, and what stands around it holds only its address.
 
 **A thread keeps four stacks of tasks for itself,** and only the rest goes to the list of all threads.
 
@@ -74,19 +76,20 @@ A test counts what each of these operations needs and fails if one needs more (`
 
 | Operation | Calls | Objects | Blocks | Bytes of both |
 |---|---|---|---|---|
-| A request | 3.5 | 95 | 26 | 8,000 |
-| A request with a body | 4 | 117 | 38 | 19,000 |
-| A request that waits for a query of SQLite | 16 | 137 | 68 | 13,500 |
-| A request with HTTP/2 and encryption | 3.5 | 103 | 33 | 10,500 |
-| 1 KiB of a file | 1.5 | 2 | 0.4 | 8,400 |
-| 1 KiB of a file at a place | 1.5 | 2 | 1.5 | 9,500 |
+| A request | 3.5 | 86 | 24 | 7,200 |
+| A request on a connection of its own | 20 | 86 | 51 | 28,500 |
+| A request with a body | 4 | 107 | 36 | 18,500 |
+| A request that waits for a query of SQLite | 16 | 125 | 58 | 12,500 |
+| A request with HTTP/2 and encryption | 3.5 | 95 | 32 | 9,500 |
+| 1 KiB of a file | 1.5 | 2 | 0.1 | 8,350 |
+| 1 KiB of a file at a place | 1.5 | 2 | 1.1 | 9,400 |
 | A line of a file | 0.05 | 3 | 0.1 | 140 |
-| A write into a file | 10 | 1 | 6.5 | 1,150 |
-| TCP, two writes and two reads | 6.5 | 10 | 18 | 3,500 |
-| A query of SQLite | 12 | 38 | 37 | 4,900 |
-| A query of Postgres | 8 | 44 | 43 | 7,800 |
-| A value through a channel and back | 0.1 | 2 | 2 | 210 |
+| A write into a file | 10 | 1 | 6.5 | 1,360 |
+| TCP, two writes and two reads | 6.5 | 10 | 17.5 | 2,400 |
+| A query of SQLite | 12 | 35 | 34 | 4,900 |
+| A query of Postgres | 8 | 41 | 40 | 7,500 |
+| A value through a channel and back | 0.1 | 2 | 0.1 | 75 |
 | A lock that nobody has | 0.05 | 3 | 0.1 | 185 |
-| A task that is started and waited for | 0.1 | 2 | 6.5 | 780 |
+| A task that is started and waited for | 0.1 | 2 | 4.5 | 720 |
 
 An array of bytes takes 8 bytes for each byte today, which is nearly all of what a part of a file takes. The budget goes down with that.
