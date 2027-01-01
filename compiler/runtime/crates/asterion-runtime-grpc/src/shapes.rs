@@ -32,13 +32,8 @@ pub(crate) struct Settings {
     pub(crate) notices: Arc<Notices>,
 }
 
-/// What an `Option` of an object holds.
-fn inside_object(option: u64) -> Option<u64> {
-    (option != 0).then_some(option)
-}
-
-/// What an `Option` of a number holds.
-fn inside_number(option: u64) -> Option<u64> {
+/// What an `Option` of the program holds.
+fn inside(option: u64) -> Option<u64> {
     (values::tag(option) == 0).then(|| objects::field(option, 0))
 }
 
@@ -48,7 +43,7 @@ fn size(word: u64) -> usize {
 
 /// The `Settings` of a server, or why its keys cannot be used.
 pub(crate) fn settings(settings: u64) -> Result<Settings, Problem> {
-    let tls = inside_object(objects::field(settings, 3));
+    let tls = inside(objects::field(settings, 3));
     let clients = objects::field(settings, 4);
     let notices = notices::of(objects::field(settings, 6));
     let keys = tls.map(|tls| ServerKeys::read(tls, clients, &notices));
@@ -77,7 +72,7 @@ pub(crate) struct Outgoing {
 
 /// The time in an `Option[i64]` of milliseconds.
 fn time(option: u64) -> Option<Duration> {
-    let millis = inside_number(option)?.cast_signed();
+    let millis = inside(option)?.cast_signed();
     Some(Duration::from_millis(u64::try_from(millis).unwrap_or(0)))
 }
 
@@ -85,12 +80,12 @@ fn time(option: u64) -> Option<Duration> {
 pub(crate) fn outgoing(outgoing: u64) -> Outgoing {
     Outgoing {
         url: text::string(objects::field(outgoing, 0)),
-        keys: inside_object(objects::field(outgoing, 1)),
+        keys: inside(objects::field(outgoing, 1)),
         path: text::string(objects::field(outgoing, 2)),
         headers: headers::of_call(objects::field(outgoing, 3)),
         limit: time(objects::field(outgoing, 4)),
         most: size(objects::field(outgoing, 5)),
-        roots: inside_object(objects::field(outgoing, 6)).map(text::string),
+        roots: inside(objects::field(outgoing, 6)).map(text::string),
     }
 }
 

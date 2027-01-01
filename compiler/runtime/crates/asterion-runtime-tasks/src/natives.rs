@@ -192,11 +192,9 @@ pub fn freed(object: u64) {
 
 /// An `Option`: `Some` with the value, or `None`.
 pub(super) fn option(value: Option<u64>, results: Results) -> u64 {
-    match (value, results) {
-        (Some(value), Results::Objects) => value,
-        (Some(value), Results::Numbers) => values::fields(0, &[value], 0),
-        (None, Results::Objects) => 0,
-        (None, Results::Numbers) => values::fields(1, &[], 0),
+    match value {
+        Some(value) => values::fields(0, &[value], u64::from(results == Results::Objects)),
+        None => values::fields(1, &[], 0),
     }
 }
 

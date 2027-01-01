@@ -109,12 +109,16 @@ pub fn from_bytes_array(array: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{Kind, LENGTH};
+    use asterion_abi::{Kind, LENGTH, SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
 
     use super::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
     use crate::arrays;
     use crate::text::base;
+
+    fn tag(object: u64) -> u16 {
+        Shape::from_word(memory::read(object, SHAPE)).map_or(0xffff, |shape| shape.tag)
+    }
 
     // [TYP-49]
     #[test]
@@ -164,13 +168,15 @@ mod tests {
         assert_eq!(arrays::element(array, 0), 195);
         assert_eq!(arrays::element(array, 5), 128);
         let back = from_bytes_array(array);
-        assert_eq!(base::string(back), "é😀");
+        assert_eq!(tag(back), 0);
+        let field = memory::read(back, objects::field_offset(0));
+        assert_eq!(base::string(field), "é😀");
         for object in [text, array, back] {
             objects::release(object);
         }
         let invalid = arrays::new(&[255], Kind::Numbers);
         let none = from_bytes_array(invalid);
-        assert_eq!(none, 0);
+        assert_eq!(tag(none), 1);
         for object in [invalid, none] {
             objects::release(object);
         }
