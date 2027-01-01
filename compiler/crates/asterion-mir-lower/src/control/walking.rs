@@ -14,8 +14,8 @@ use crate::code::function::{Lowering, Valued};
 use crate::effects::Exit;
 use crate::problem::{Lowered, Problem};
 use crate::types;
-use asterion_mir::{LabelId, LocalId, Statement};
 use asterion_mir::{Compared, Comparison, Operator, Value};
+use asterion_mir::{LabelId, LocalId, Statement};
 
 /// The locals of a loop over a queue.
 #[derive(Debug, Clone)]
@@ -140,15 +140,18 @@ impl Lowering<'_, '_> {
         let element = self.element_of(&front_ty)?;
         let usize = Ty::Integer(Integer::Usize);
         let items_local = items.local()?;
-        let front = self.assign("front", front_ty.clone(), Value::Field(items_local, front_pos))?;
+        let front = self.assign(
+            "front",
+            front_ty.clone(),
+            Value::Field(items_local, front_pos),
+        )?;
         let back = self.assign("back", front_ty, Value::Field(items_local, back_pos))?;
         let front_at = self.assign(
             "front_at",
             usize.clone(),
             Value::Field(items_local, front_at_pos),
         )?;
-        let count =
-            self.assign("count", usize.clone(), Value::Field(items_local, count_pos))?;
+        let count = self.assign("count", usize.clone(), Value::Field(items_local, count_pos))?;
         let length = self.assign("length", usize.clone(), Value::Length(front.local()?))?;
         let remaining = self.wrapping(Operator::Subtract, length.local()?, front_at.local()?)?;
         let zero = self.number(usize.clone(), 0)?;
@@ -184,12 +187,7 @@ impl Lowering<'_, '_> {
     }
 
     /// One round of a queue loop: reads from the front or the back, moves on, and runs the body.
-    fn queue_round(
-        &mut self,
-        found: &ForLoop,
-        queue: &QueueLoop,
-        label: LabelId,
-    ) -> Lowered<()> {
+    fn queue_round(&mut self, found: &ForLoop, queue: &QueueLoop, label: LabelId) -> Lowered<()> {
         let inside = self.less(queue.position, queue.count)?;
         self.leave_unless(inside, label);
         let in_front = self.less(queue.position, queue.remaining)?;
@@ -253,12 +251,7 @@ impl Lowering<'_, '_> {
     }
 
     /// A wrapping calculation of two positions.
-    fn wrapping(
-        &mut self,
-        operator: Operator,
-        left: LocalId,
-        right: LocalId,
-    ) -> Lowered<LocalId> {
+    fn wrapping(&mut self, operator: Operator, left: LocalId, right: LocalId) -> Lowered<LocalId> {
         let value = Value::Wrapping {
             operator,
             number: types::integer_type(Integer::Usize),

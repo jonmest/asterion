@@ -85,11 +85,7 @@ pub(crate) extern "C" fn ast_array_from_list_reversed_wide(list: u64, link: u64)
     lists::to_array_reversed_wide(list, link)
 }
 
-pub(crate) extern "C" fn ast_array_from_list_reversed(
-    list: u64,
-    link: u64,
-    objects: u64,
-) -> u64 {
+pub(crate) extern "C" fn ast_array_from_list_reversed(list: u64, link: u64, objects: u64) -> u64 {
     lists::to_array_reversed(list, link, objects)
 }
 
