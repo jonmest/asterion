@@ -66,13 +66,10 @@ impl Desk<'_> {
             self.clean()?;
         }
         asking::check(text, statement)?;
-        if access == Access::Reads {
-            let prepared = self.connection.prepare_cached(text);
-            if !prepared.map_err(|error| self.failed(&error))?.readonly() {
-                return Ok(None);
-            }
-        }
-        let answer = self.ask(text, statement);
+        let answer = match access {
+            Access::Reads => self.ask_read(text, statement),
+            Access::Writes => self.ask(text, statement).map(Some),
+        };
         if !self.connection.is_autocommit() {
             let ended = self.connection.execute_batch("rollback");
             ended.map_err(|error| self.failed(&error))?;
@@ -80,7 +77,23 @@ impl Desk<'_> {
                 "write `database.transaction` to begin a transaction, and not a statement",
             ));
         }
-        answer.map(Some)
+        answer
+    }
+
+    /// Runs a statement on a connection that only reads. Gives `None` if it would change
+    /// something, without preparing it a second time to find out.
+    fn ask_read(&self, text: &str, statement: &Statement) -> Result<Option<Answer>, Problem> {
+        if statement.adds_nothing {
+            let prepared = self
+                .connection
+                .prepare_cached(text)
+                .map_err(|error| self.failed(&error))?;
+            if !prepared.readonly() {
+                return Ok(None);
+            }
+            return Ok(Some(Answer::default()));
+        }
+        asking::asked_read(self.connection, text, statement, self.settings)
     }
 
     /// Runs a statement and reads its answer.

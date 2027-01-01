@@ -73,12 +73,12 @@ fn bind(
 }
 
 /// Rows that were read, and about how many bytes they take.
-#[derive(Default)]
 struct Found {
     rows: Vec<Vec<Value>>,
     bytes: usize,
     /// There are no more after them.
     are_all: bool,
+    kinds: values::Kinds,
 }
 
 /// Reads rows until there are no more, or until `is_enough` with their number and their bytes.
@@ -87,7 +87,12 @@ fn read(
     width: usize,
     is_enough: impl Fn(usize, usize) -> bool,
 ) -> rusqlite::Result<Found> {
-    let mut read = Found::default();
+    let mut read = Found {
+        rows: Vec::new(),
+        bytes: 0,
+        are_all: false,
+        kinds: values::Kinds::new(width),
+    };
     while !is_enough(read.rows.len(), read.bytes) {
         let Some(row) = found.next()? else {
             read.are_all = true;
@@ -95,17 +100,19 @@ fn read(
         };
         let values = (0..width).map(|position| row.get_ref(position).map(values::read));
         let values: Vec<Value> = values.collect::<rusqlite::Result<_>>()?;
-        read.bytes += values.iter().map(Value::size).sum::<usize>();
+        for (position, value) in values.iter().enumerate() {
+            read.bytes += value.size();
+            read.kinds.note(position, value);
+        }
         read.rows.push(values);
     }
     Ok(read)
 }
 
-fn answer(names: &[Arc<str>], rows: Vec<Vec<Value>>) -> Answer {
-    let kinds = names.iter().enumerate();
-    let columns = kinds.map(|(position, name)| Column {
+fn answer(names: &[Arc<str>], rows: Vec<Vec<Value>>, kinds: values::Kinds) -> Answer {
+    let columns = names.iter().enumerate().map(|(position, name)| Column {
         name: Arc::clone(name),
-        kind: values::kind(&rows, position).into(),
+        kind: kinds.kind(position).into(),
     });
     Answer {
         count: u64::try_from(rows.len()).unwrap_or(u64::MAX),
@@ -122,10 +129,35 @@ pub(crate) fn asked(
     statement: &Statement,
     settings: &Settings,
 ) -> Result<Answer, Problem> {
+    asked_maybe(connection, text, statement, settings, false)
+        .map(|answer| answer.unwrap_or_default())
+}
+
+/// Runs a statement that reads on a connection that only reads. Gives `None` if it would change
+/// something, after looking at the one prepared statement.
+pub(crate) fn asked_read(
+    connection: &Connection,
+    text: &str,
+    statement: &Statement,
+    settings: &Settings,
+) -> Result<Option<Answer>, Problem> {
+    asked_maybe(connection, text, statement, settings, true)
+}
+
+fn asked_maybe(
+    connection: &Connection,
+    text: &str,
+    statement: &Statement,
+    settings: &Settings,
+    must_read: bool,
+) -> Result<Option<Answer>, Problem> {
     let failed = |error: &Error| failures::explained(connection, error, settings);
     let mut prepared = connection
         .prepare_cached(text)
         .map_err(|error| failed(&error))?;
+    if must_read && !prepared.readonly() {
+        return Ok(None);
+    }
     bind(&mut prepared, &statement.values, failed)?;
     let names: Vec<Arc<str>> = prepared.column_names().map(Arc::from).collect();
     if names.is_empty() {
@@ -133,25 +165,27 @@ pub(crate) fn asked(
         let count = prepared.raw_execute().map_err(|error| failed(&error))?;
         // A statement that changes no rows leaves the number of the one before it.
         let has_changed = connection.total_changes() != before;
-        return Ok(Answer {
+        return Ok(Some(Answer {
             count: if has_changed {
                 u64::try_from(count).unwrap_or(u64::MAX)
             } else {
                 0
             },
             ..Answer::default()
-        });
+        }));
     }
     let mut found = prepared.raw_query();
     let read = read(&mut found, names.len(), |_, bytes| bytes > MOST_BYTES);
-    let Found { rows, bytes, .. } = read.map_err(|error| failed(&error))?;
+    let Found {
+        rows, bytes, kinds, ..
+    } = read.map_err(|error| failed(&error))?;
     if bytes > MOST_BYTES {
         return Err(Problem::TooLarge {
             most_bytes: MOST_BYTES,
             message: "the answer is too large".to_owned(),
         });
     }
-    Ok(answer(&names, rows))
+    Ok(Some(answer(&names, rows, kinds)))
 }
 
 /// A statement whose rows come in parts.
@@ -223,7 +257,7 @@ impl<'link> Reading<'link> {
         if read.rows.is_empty() && !is_first {
             return Ok(None);
         }
-        Ok(Some(answer(&self.names, read.rows)))
+        Ok(Some(answer(&self.names, read.rows, read.kinds)))
     }
 }
 
