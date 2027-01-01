@@ -146,7 +146,7 @@ fn requests(
     Route.get("/end", end),
   ]
 
-  let server = scope.spawn { http.serve(address, routes, tls: tls).expect("the server listens") }
+  let server = scope.spawn { http.serve(address, http.routed(routes), tls: tls).expect("the server listens") }
   let _ = ends.receive()
   server.cancel()
 }

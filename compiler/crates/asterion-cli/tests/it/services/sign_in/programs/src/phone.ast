@@ -62,7 +62,7 @@ test "a token of the app counts once, and one of another app never" {
   with sessions.in_memory
   with browser.opened
 
-  let serve = fn(request: Request) http.answer(service(app), request).expect("no failure")
+  let serve = fn(request: Request) http.answer(http.routed(service(app)), request)
   let token = fn(audience: String, nonce: String) {
     let claims = Claims.new("7", audience, duration"5m")
     jwt.sign(

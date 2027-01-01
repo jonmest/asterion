@@ -27,7 +27,7 @@ fn books[E]() -> Array[Route[E]] {
 }
 
 fn asking[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  with http.answered(fn(request) http.answer(books(), request)?)
+  with http.answered(fn(request) http.answer(http.routed(books()), request))
   body()
 }
 

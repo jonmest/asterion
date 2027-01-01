@@ -87,7 +87,7 @@ test "the spans of a request are parts of its own" {
       next()?
     })
 
-    http.answer(routes, Request.new(Get, "/")).expect("an answer")
+    http.answer(http.routed(routes), Request.new(Get, "/"))
   }
   assert(spans.map(fn(span) span.name) == ["storage put", "storage get", "storage info", "GET /"])
 

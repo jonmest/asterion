@@ -37,7 +37,7 @@ fn settings(idle: Duration, longest: Duration) -> SessionSettings {
 type Serve = { answer: fn(SessionSettings, Request) -> Response does World }
 
 fn both() -> Array[Serve] {
-  let routed = fn(request: Request) http.answer(routes(), request).expect("no failure")
+  let routed = fn(request: Request) http.answer(http.routed(routes()), request)
   [
     Serve {
       answer: fn(settings, request) sessions.in_cookie(settings, request) { routed(request) },

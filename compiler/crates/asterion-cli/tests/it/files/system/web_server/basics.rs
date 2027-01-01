@@ -314,7 +314,7 @@ impl Client {
     }
 }
 
-const SIMPLE_SERVER: &str = r#"import std/net/http (Request, Response, Route)
+const SIMPLE_SERVER: &str = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -330,7 +330,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
 
@@ -360,7 +360,7 @@ fn a_post_of_one_megabyte_is_echoed_back_and_compared() {
     let body: Vec<u8> = (0..SIZE)
         .map(|index| u8::try_from((index * 31 + 7) % 256).unwrap())
         .collect();
-    let source = r#"import std/net/http (Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -372,7 +372,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_post", source);
@@ -393,7 +393,7 @@ fn main() {
 // [PRG-18]
 #[test]
 fn headers_go_both_ways() {
-    let source = r#"import std/net/http (Header, Request, Response, Route)
+    let source = r#"import std/net/http (Header, Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -409,14 +409,14 @@ fn handler(request: Request) -> Response {
       Header { name: "Content-Type", value: "text/plain" },
     ],
     body: "headers".to_bytes(),
-    url: "", cause: None }
+    url: "", cause: None, named: None }
 }
 
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_headers", source);
@@ -437,7 +437,7 @@ fn twenty_slow_requests_run_at_once_and_end_together() {
     let source = r#"import std/async (Async)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/tcp
 
 fn handler(request: Request) -> Response does Async {
@@ -450,7 +450,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_parallel", source);
@@ -480,7 +480,7 @@ fn main() {
 // [PRG-18]
 #[test]
 fn two_requests_share_one_connection_that_stays_open() {
-    let source = r#"import std/net/http (Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -492,7 +492,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_keep_alive", source);

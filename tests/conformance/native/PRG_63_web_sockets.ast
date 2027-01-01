@@ -40,18 +40,18 @@ fn asking(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
   socket.accept(request, body: echo)?
 }
 
-fn status(request: Request) -> Option[u16] {
+fn status(request: Request) -> u16 {
   let routes = [Route.get("/", asking)]
   let answered = async.simulated {
     with http.without_server
-    http.answer(routes, request)
+    http.answer(http.routed(routes), request)
   }
-  answered.map(fn(answer) answer.status).ok()
+  answered.status
 }
 
 test "a request that is not for a socket, or comes from another site, is refused" {
   let plain = Request.new(Get, "/")
-  assert(status(plain) == Some(426))
+  assert(status(plain) == 426)
 
   let asks = [
     ("upgrade", "websocket"),
@@ -60,8 +60,8 @@ test "a request that is not for a socket, or comes from another site, is refused
     ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ=="),
     ("host", "shop.example"),
   ].fold(plain, fn(request, header) request.with_header(header.0, header.1))
-  assert(status(asks.with_header("origin", "https://evil.example")) == Some(403))
+  assert(status(asks.with_header("origin", "https://evil.example")) == 403)
 
   // Without a server, there is no connection to go on with.
-  assert(status(asks.with_header("origin", "https://shop.example")) == Some(501))
+  assert(status(asks.with_header("origin", "https://shop.example")) == 501)
 }

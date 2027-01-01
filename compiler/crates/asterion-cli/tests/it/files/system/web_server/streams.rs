@@ -5,7 +5,7 @@ use super::basics;
 
 const PROGRAM: &str = r#"import std/encoding (Codec)
 import std/async (Async, Publisher)
-import std/net/http (Http, HttpStream, Request, Response, Route)
+import std/net/http (Http, HttpStream, Request, Response)
 import std/net/remote (Api, CallProblem, Feed)
 import std/observe/log
 import std/time (Duration)
@@ -73,7 +73,7 @@ fn main() {
   let news: Publisher[Change] = scope.publisher()
   with url = http.served(fn() {
     with serving(news)
-    http.serve("127.0.0.1:0", [Route.all(answer)])?
+    http.serve("127.0.0.1:0", answer)?
   })?
   print_line(read(url).debug())
   print_line("subscribers left: ${left(news)}")

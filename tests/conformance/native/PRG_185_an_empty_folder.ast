@@ -2,7 +2,7 @@
 //! of the whole machine.
 
 import std/encoding (Decode)
-import std/net/http (HttpError, HttpStream, Method, Refusal, Request, Response, Route)
+import std/net/http (HttpStream, Method, Refusal, Request, Route)
 import std/net/http/static
 import std/net/http/upload (SavedForm)
 import std/system/files (FileError, Files)
@@ -42,14 +42,13 @@ test "no other folder leads to the root of the machine" {
   for folder in [".", "web", "./web", "nowhere"] {
     let answer = machine {
       let routes: Array[Route[(Files, HttpStream)]] = [static.files("/", folder)]
-      http.answer(routes, Request.new(Get, "/etc/secret"))
+      http.answer(http.routed(routes), Request.new(Get, "/etc/secret"))
     }
-    assert(answer.map(fn(answer) answer.status) == Ok(404))
+    assert(answer.status == 404)
 
     // The log says why everything is 404.
-    let cause = answer.ok().and_then(fn(answer) answer.cause)
     assert(
-      cause
+      answer.cause
         == if folder == "nowhere" {
           Some("the folder `nowhere` does not exist")
         } else {
@@ -87,9 +86,9 @@ test "nobody looks for the folder of a file that is there" {
       Ok(())
     })
     let routes: Array[Route[(Files, HttpStream)]] = [static.files("/", "web")]
-    http.answer(routes, Request.new(Get, "/index.html")).map(fn(answer) answer.status)
+    http.answer(http.routed(routes), Request.new(Get, "/index.html")).status
   }
-  assert(status == Ok(200) && looks.contains("web/index.html") && !looks.contains("web"))
+  assert(status == 200 && looks.contains("web/index.html") && !looks.contains("web"))
 }
 
 // [PRG-185]
@@ -98,12 +97,12 @@ test "one file is sent by its steps, and no step leads out of the folder" {
     with files.in_memory(contents: [("web/a/b.txt", "b"), ("web/a/index.html", "a"), ("key", "k")])
     with http.without_server
     let service = fn(request: Request) static.file(request, "web", steps)?
-    http.answer([Route.all(service)], Request.new(method, url)).map(fn(answer) answer.status)
+    http.answer(service, Request.new(method, url)).status
   }
 
-  assert(ask(Get, "/x", ["a", "b.txt"]) == Ok(200) && ask(Head, "/x", ["a", "b.txt"]) == Ok(200))
-  assert(ask(Get, "/a/", ["a"]) == Ok(200) && ask(Get, "/a", ["a"]) == Ok(404))
-  assert(ask(Get, "/", []) == Ok(404) && ask(Post, "/x", ["a", "b.txt"]) == Ok(405))
+  assert(ask(Get, "/x", ["a", "b.txt"]) == 200 && ask(Head, "/x", ["a", "b.txt"]) == 200)
+  assert(ask(Get, "/a/", ["a"]) == 200 && ask(Get, "/a", ["a"]) == 404)
+  assert(ask(Get, "/", []) == 404 && ask(Post, "/x", ["a", "b.txt"]) == 405)
 
   for steps in [
     ["..", "key"],
@@ -112,15 +111,12 @@ test "one file is sent by its steps, and no step leads out of the folder" {
     ["", "a", "b.txt"],
     ["a\\b.txt"],
   ] {
-    assert(ask(Get, "/x", steps) == Ok(404))
+    assert(ask(Get, "/x", steps) == 404)
   }
 
   let why = assert_panics {
-    let _: Result[Response, HttpError] = machine {
-      http.answer(
-        [Route.all(fn(request) static.file(request, "", [])?)],
-        Request.new(Get, "/"),
-      )
+    let _ = machine {
+      http.answer(fn(request) static.file(request, "", [])?, Request.new(Get, "/"))
     }
   }
 

@@ -19,7 +19,7 @@ fn main() {
   let keys = Tls { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(fn(request) http.text(request.url))], tls: Some(keys))?
+  http.serve(address, fn(request) http.text(request.url), tls: Some(keys))?
 }
 "#;
 
@@ -133,7 +133,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let routes = [Route.all(fn(request) http.text(request.url))]
-  http.serve(address, routes, tls: Some(keys), clients: Optional("KEYS/roots.pem"))?
+  http.serve(address, http.routed(routes), tls: Some(keys), clients: Optional("KEYS/roots.pem"))?
 }
 "#;
 

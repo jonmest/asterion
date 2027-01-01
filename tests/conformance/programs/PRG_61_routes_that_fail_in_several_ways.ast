@@ -35,10 +35,14 @@ fn routes() -> Array[Route[Rows]] {
 }
 
 fn asked(key: String) -> Result[u16, String] {
-  let answer = handle http.answer(routes(), Request.new(Put, "/photos/${key}")) {
+  let answer = handle http.answer(http.routed(routes()), Request.new(Put, "/photos/${key}")) {
     Rows.add(key) => resume(if key == "twice" { Err(23505) } else { Ok(()) })
   }
-  answer.map(fn(response) response.status).map_err(fn(error) "${error}")
+  if answer.status < 500 {
+    Ok(answer.status)
+  } else {
+    Err(answer.cause.unwrap_or(""))
+  }
 }
 
 test "a refusal is the answer, and each other failure is one of the server" {

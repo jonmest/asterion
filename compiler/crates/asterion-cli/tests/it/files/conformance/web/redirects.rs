@@ -31,7 +31,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   with tasks = async.scope
-  let serving = tasks.spawn { http.serve(address, routes(address))? }
+  let serving = tasks.spawn { http.serve(address, http.routed(routes(address)))? }
   Async.sleep(Duration.millis(300))
   ask("http://${address}/302")?
   ask("http://${address}/307")?
@@ -113,7 +113,7 @@ fn answer(request: Request) -> Response {
 fn main() {
   with log.to_standard_error(least: Warning)
   let nobody = tcp.served(fn(_) (), fn(address) address)?
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(answer)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", answer)?)?
   print_line(url.replace("http://", ""))
   print_line(nobody)
   Async.sleep(Duration.days(9))
@@ -198,13 +198,13 @@ import std/net/http (Request, Route)
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(fn(request: Request) {
+  with url = http.served(fn() http.serve("127.0.0.1:0", fn(request: Request) {
     let answer = http.text("${request.method} ${request.url}", status: 200)
     match request.query("to") {
       Some(to) => { ..answer, status: 307 }.with_header("location", to)
       None => answer
     }
-  })])?)?
+  })?)?
   print_line(url)
   Async.sleep(Duration.days(9))
 }

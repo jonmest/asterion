@@ -117,7 +117,7 @@ const cases = {
   expect_get: [get("/hello", "expect: 100-continue\r\n")],
   expect_odd: [post(five + "expect: tea\r\n", "hello")],
   expect_old: ["POST /count HTTP/1.0\r\ncontent-length: 5\r\nexpect: 100-continue\r\n\r\n", 200, "hello"],
-  expect_early: [post(five + "expect: 100-continue\r\n", "", "/early")],
+  expect_early: [post("content-length: 3000000\r\nexpect: 100-continue\r\n", "", "/early")],
   expect_large: [post("content-length: 5000000\r\nexpect: 100-continue\r\n", "", "/echo")],
   early: [post(five, "hello", "/early") + get()],
   early_later: [post(five, "", "/early"), 200, "hello" + get()],

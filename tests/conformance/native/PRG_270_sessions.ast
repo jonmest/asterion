@@ -119,7 +119,9 @@ fn go[E](
 
 fn answer(request: Request) -> Response does (Session[Theme], Fail[String]) {
   with http.without_server
-  http.answer(pages(), request).map_err(fn(error) "${error}")?
+  let answer = http.answer(http.routed(pages()), request)
+  if answer.status >= 500 { Fail.raise(answer.cause.unwrap_or("")) }
+  answer
 }
 
 /// The answer with the session in a cookie, unless the route fails.

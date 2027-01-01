@@ -1,7 +1,7 @@
 //! What the library has for web sockets, for the harness of the suites: a server at the address of the first
 //! argument that sends back each message of at most 100000 bytes.
 
-import std/net/http (Route)
+import std/net/http
 import std/net/http/socket
 import std/observe/log
 import std/system/env (Env)
@@ -9,9 +9,8 @@ import std/system/env (Env)
 fn main() {
   with log.to_standard_error
   let address = Env.arguments().first().expect("the address to listen at is missing")
-  let echo = Route.get("/", fn(request) {
+  http.serve(address, fn(request) {
     with connection = socket.accept(request, most_bytes: 100000)?
     for message in connection.messages()? { connection.send(message)? }
-  })
-  http.serve(address, [echo])?
+  })?
 }

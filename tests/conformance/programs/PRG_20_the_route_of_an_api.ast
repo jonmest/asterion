@@ -33,10 +33,14 @@ test "a route has all operations of the API" {
     Route.get("/", fn(_) http.text("the page")),
   ]
   assert(Route.list(routes) == ["any /api/stock/*call", "GET /"])
-  let status =
-    fn(method: Method, path: String) http.answer(routes, Request.new(method, path))?.status
-  assert(status(Get, "/api/stock/left?item=%22tea%22")? == 200)
-  assert(status(Post, "/api/stock/gone")? == 404 && status(Put, "/api/stock/left")? == 405)
+
+  let status = fn(method: Method, path: String) http.answer(
+    http.routed(routes),
+    Request.new(method, path),
+  ).status
+
+  assert(status(Get, "/api/stock/left?item=%22tea%22") == 200)
+  assert(status(Post, "/api/stock/gone") == 404 && status(Put, "/api/stock/left") == 405)
 }
 
 fn answered_by_length(request: Request) -> Response {
@@ -67,7 +71,7 @@ fn failing(request: Request) -> Response does Fail[Away], Fail[String] {
 }
 
 test "code that fails ends only its call, and the caller learns whether it goes away" {
-  with http.answered(fn(request) http.answer([Route.all(failing)], request)?)
+  with http.answered(fn(request) http.answer(failing, request))
   with at("http://stock")
   assert(Stock.left("bread") == Ok(3))
 

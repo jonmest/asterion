@@ -1,6 +1,6 @@
 // The path of an address is written and read with the same text, and each value is one step.
 
-import std/net/http (HttpError, Method, Path, Refusal, Request, Response, Route, path)
+import std/net/http (HttpError, Method, Path, Refusal, Request, Response, path)
 
 fn order(id: String) -> Path { path"/orders/${id}/items" }
 
@@ -111,7 +111,7 @@ fn answer(request: Request) -> Response does Fail[Refusal] {
 }
 
 fn asked(method: Method, url: String) -> (u16, String) does Fail[HttpError] {
-  let answer = http.answer([Route.all(answer)], Request.new(method, url))?
+  let answer = http.answer(answer, Request.new(method, url))
   (answer.status, String.from_bytes(answer.body).unwrap_or("?"))
 }
 
@@ -158,26 +158,26 @@ fn several(request: Request) -> Response does Fail[Refusal] {
 
 test "small services in a large one, three levels deep" {
   let ask = fn(method: Method, url: String) {
-    let answer = http.answer([Route.all(several)], Request.new(method, url))?
+    let answer = http.answer(several, Request.new(method, url))
     (answer.status, String.from_bytes(answer.body).unwrap_or("?"))
   }
 
   assert(
-    ask(Get, "/items")? == (200, "all at /items") && ask(Get, "/items/")? == (200, "all at /items"),
+    ask(Get, "/items") == (200, "all at /items") && ask(Get, "/items/") == (200, "all at /items"),
   )
 
-  assert(ask(Get, "/shop")? == (200, "shop"))
-  assert(ask(Get, "/shop/items")? == (200, "all at /shop/items"))
-  assert(ask(Get, "/shop/items/a%2Fb")? == (200, "a/b at /shop/items/a%2Fb"))
+  assert(ask(Get, "/shop") == (200, "shop"))
+  assert(ask(Get, "/shop/items") == (200, "all at /shop/items"))
+  assert(ask(Get, "/shop/items/a%2Fb") == (200, "a/b at /shop/items/a%2Fb"))
 
   assert(
-    ask(Get, "/shop/news/2026/x%20y")? == (200, "news: /2026/x%20y")
-      && ask(Get, "/shop/a")?.1 == "a: /",
+    ask(Get, "/shop/news/2026/x%20y") == (200, "news: /2026/x%20y")
+      && ask(Get, "/shop/a").1 == "a: /",
   )
 
   // What a small one refuses is the answer, and no other arm is tried.
-  assert(ask(Get, "/items/1/2")?.0 == 404 && ask(Post, "/shop/items/1")?.0 == 405)
-  assert(ask(Get, "/")? == (200, "elsewhere"))
+  assert(ask(Get, "/items/1/2").0 == 404 && ask(Post, "/shop/items/1").0 == 405)
+  assert(ask(Get, "/") == (200, "elsewhere"))
 }
 
 test "a small service is asked without a server and without the large one" {

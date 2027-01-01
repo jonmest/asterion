@@ -2,7 +2,7 @@
 // [PRG-21]. A request that is refused never reaches the code of the service.
 
 import std/encoding (Codec, Decode, Encode, Mistake)
-import std/net/http (Http, Method, Request, Response, Route)
+import std/net/http (Http, Method, Request, Response)
 import std/net/remote (Api, CallProblem)
 
 opaque type Count = i32 deriving (Eq, Debug, Display, Encode, Decode(count))
@@ -197,10 +197,7 @@ test "what the caller learns" {
 test "what is around the API refuses in its own way" {
   let refuse = fn(status: u16) {
     with http.answered(
-      fn(_) http.answer(
-        [Route.all(fn(_) http.refuse(status, "not now"))],
-        Request.new(Get, "/"),
-      )?,
+      fn(_) http.answer(fn(_) http.refuse(status, "not now"), Request.new(Get, "/")),
     )
     with at(api)
     Shop.buy("tea", Count(1))

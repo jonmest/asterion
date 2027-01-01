@@ -60,9 +60,9 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   with scope = async.scope
   let seen: Channel[String] = scope.channel(9)
-  scope.spawn { http.serve(address, routes(seen))? }
+  scope.spawn { http.serve(address, http.routed(routes(seen)))? }
   Async.sleep(Duration.millis(300))
-  with url = http.served(fn() http.serve("127.0.0.1:0", routes(seen), tls: Some(keys))?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes(seen)), tls: Some(keys))?)?
   let secure = url.replace("https://127.0.0.1", "wss://localhost")
   let asleep = fn(_) Async.sleep(Duration.millis(500))
   let quiet = socket.connect("ws://${address}/quiet", body: asleep)

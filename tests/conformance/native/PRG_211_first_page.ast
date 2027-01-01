@@ -1,7 +1,7 @@
 /// The first page of an app, written by a service: its elements, its title, its data, and its status.
 
 import std/encoding/json
-import std/net/http (Http, HttpError, Request, Response, Route)
+import std/net/http (Http, HttpError, Request, Response)
 import std/net/remote (Api, CallProblem)
 import std/system/files
 import std/web/page (
@@ -122,7 +122,7 @@ fn first(app: Array[PageRoute], request: Request) -> Response {
   with files.in_memory(contents: [("web/index.html", index()), ("web/main.js", "run()")])
   with http.without_server
 
-  http.answer(server.pages(app, "web", serve), request).expect("an answer")
+  http.answer(http.routed(server.pages(app, "web", serve)), request)
 }
 
 fn get(url: String) -> Request { Request.new(Get, url) }
@@ -193,7 +193,7 @@ test "a cookie that an answer sets is not in the page, where every script could 
   with http.without_server
 
   let routes = server.pages([page.route("/", view)], "web", serve)
-  let html = text_of(http.answer(routes, get("/")).expect("an answer"))
+  let html = text_of(http.answer(http.routed(routes), get("/")))
   assert(html.contains("for Ada") && html.contains("x-mine") && !html.contains("secret"))
 }
 
@@ -221,12 +221,10 @@ test "a page whose service is away is a failure of the page, and the server goes
   }
 
   let pages = server.pages(app(), "web", away)
-  let found: Result[Response, HttpError] = http.answer(pages, get("/"))
-  let Err({ problem: Away { reason, .. }, .. }) = found else { panic("it did not fail") }
-  assert(reason.contains("did not answer in time"))
-
-  let missing: Result[Response, HttpError] = http.answer(pages, get("/nothing.js"))
-  assert(missing.map(fn(answer) answer.status) == Ok(404))
+  let found = http.answer(http.routed(pages), get("/"))
+  assert(found.status == 503)
+  assert(found.cause.unwrap_or("").contains("did not answer in time"))
+  assert(http.answer(http.routed(pages), get("/nothing.js")).status == 404)
 }
 
 test "a service that is one function answers with the same pages and files" {
@@ -245,9 +243,9 @@ test "a service that is one function answers with the same pages and files" {
       Notes.forget() => panic("a page that is loaded changes nothing")
     }
 
-    let old = http.answer(server.pages(app(), "web", serve), request).expect("an answer")
+    let old = http.answer(http.routed(server.pages(app(), "web", serve)), request)
     let service = fn(request: Request) server.page(app(), "web", request, serve)?
-    let new = http.answer([Route.all(service)], request).expect("an answer")
+    let new = http.answer(service, request)
     assert((new.status, new.headers, new.body) == (old.status, old.headers, old.body))
     new.status
   }

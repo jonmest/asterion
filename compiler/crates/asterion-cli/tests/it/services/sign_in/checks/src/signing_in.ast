@@ -16,7 +16,7 @@ fn came(plan: SignIn, request: Request) -> Came does Work {
     Notes.note(found)
     http.empty()
   })
-  let answer = http.answer(routes, request).expect("no failure")
+  let answer = http.answer(http.routed(routes), request)
   Came { found: Notes.last(), answer }
 }
 

@@ -1,7 +1,7 @@
 //! The requests of a service, and those that a program sends, in logs, numbers, and traces.
 
 import std/async (Async)
-import std/net/http (Header, Http, HttpError, Refusal, Request, Response, Route)
+import std/net/http (Header, Http, HttpError, Path, Refusal, Request, Response, Route, path)
 import std/net/http/observed
 import std/observe/log (Field, Log, LogEntry)
 import std/observe/metrics (Metrics)
@@ -86,7 +86,7 @@ test "the entry says why the service could not answer, once, and the answer does
     with metrics.in_memory
     with log.collected
     with observed.logged(Request.new(Get, "/"))
-    observed.measured(Request.new(Get, "/"), away)?
+    observed.measured(Request.new(Get, "/"), away)
   }
 
   assert(entries.len() == 1 && entries[0].fields.last() == Some(reason))
@@ -118,8 +118,7 @@ test "a refusal of the body is an answer" {
 
   let text = timed {
     with metrics.in_memory
-    let answer: Result[Response, String] = observed.measured(request, refused)
-    assert(answer.is_ok())
+    assert(observed.measured(request, refused).status == 403)
     Metrics.text()
   }
 
@@ -161,8 +160,8 @@ test "a request that is stopped has an entry too" {
 /// The answer of `body` to a request that is measured.
 fn answered[E](
   body: fn() -> Response does (Metrics, Fail[String], E),
-) -> Response does Metrics, Clock, Fail[String], E {
-  observed.measured(Request.new(Get, "/orders"), body)?
+) -> Response does Metrics, Clock, E {
+  observed.measured(Request.new(Get, "/orders"), body)
 }
 
 test "requests are measured by method and status, and those that run are counted" {
@@ -173,8 +172,9 @@ test "requests are measured by method and status, and those that run are counted
       during = Metrics.text()
       http.text("")
     }
-    assert(first.is_ok())
-    assert((answered { Fail.raise("no disk") }) == Err("no disk"))
+    assert(first.status == 200)
+    let failed = answered { Fail.raise("no disk") }
+    assert(failed.status == 500 && failed.cause == Some("no disk"))
     Metrics.text()
   }
 
@@ -195,7 +195,7 @@ test "a request has the name of its route, and one that no route answers has non
     Route.group("/shop", [Route.get("/orders/:id", fn(_) http.text(""))])
     |> Route.around_all(_, fn(request, next) {
       with observed.traced(request)
-      with observed.measured(request)?
+      with observed.measured(request)
       next()?
     })
 
@@ -204,7 +204,7 @@ test "a request has the name of its route, and one that no route answers has non
       with metrics.in_memory
       trace.collected {
         for path in ["/shop/orders/7", "/shop/orders/8", "/shop/orders/8/9"] {
-          assert(http.answer(routes, Request.new(Get, path)).is_ok())
+          assert(http.answer(http.routed(routes), Request.new(Get, path)).status < 500)
         }
         Metrics.text()
       }
@@ -223,7 +223,7 @@ test "a request that is stopped runs no more and is not measured" {
   let text = timed {
     with async.simulated
     with metrics.in_memory
-    let answered: Option[Result[Response, String]] = async.timeout(Duration.seconds(1)) {
+    let answered = async.timeout(Duration.seconds(1)) {
       observed.measured(Request.new(Get, "/slow")) {
         Async.sleep(Duration.seconds(9))
         http.text("")
@@ -430,4 +430,73 @@ test "calls are measured by server and status" {
   ] {
     assert(text.contains("${start}${labels}} 1\n"))
   }
+}
+
+/// A small service, which does not know where it is.
+fn orders(request: Request, path: Path) -> Response does Fail[Refusal], Fail[String] {
+  match (request.method, path) {
+    (Get, path"/") => observed.named("/") { http.text("all") }
+    (Get, path"/${id}") => observed.named("/:id") {
+      let id: i32 = http.part(id)?
+      if id == 7 { Fail.raise("the disk is full") }
+      http.text("${id}")
+    }
+    _ => http.not_found()
+  }
+}
+
+test "an answer has the name that the service gives it, also if it is a failure" {
+  let answer = fn(request: Request) -> Response does Metrics, Trace, Log, Clock, Fail[Refusal] {
+    with observed.traced(request)
+    with observed.measured(request)
+    match request.path()? {
+      path"/shop/orders/${..rest}" => observed.named("/shop/orders") { orders(request, rest)? }
+      path"/" => http.text("home")
+      _ => http.not_found()
+    }
+  }
+
+  let ((text, spans), _) = timed {
+    log.collected {
+      with metrics.in_memory
+      trace.collected {
+        for (path, status) in [
+          ("/shop/orders/1", 200),
+          ("/shop/orders/2", 200),
+          ("/shop/orders/7", 500),
+          ("/shop/orders/tea", 404),
+          ("/shop/orders", 200),
+          ("/shop/orders/1/2", 404),
+          ("/", 200),
+          ("/other", 404),
+        ] {
+          assert(http.answer(answer, Request.new(Get, path)).status == status)
+        }
+
+        Metrics.text()
+      }
+    }
+  }
+
+  assert(spans.map(fn(span) span.name) == [
+    "GET /shop/orders/:id",
+    "GET /shop/orders/:id",
+    "GET /shop/orders/:id",
+    "GET /shop/orders/:id",
+    "GET /shop/orders",
+    "GET /shop/orders",
+    "GET",
+    "GET",
+  ])
+
+  assert(spans[2].fields.contains(Field.new("http.route", "/shop/orders/:id")))
+
+  let count = "http_server_request_duration_seconds_count{http_request_method=\"GET\",http_route="
+  let ended = fn(route: String, status: String, times: i32) {
+    text.contains("\n${count}\"${route}\",http_response_status_code=\"${status}\"} ${times}\n")
+  }
+
+  assert(ended("/shop/orders/:id", "200", 2) && ended("/shop/orders/:id", "500", 1))
+  assert(ended("/shop/orders/:id", "404", 1) && ended("/shop/orders", "200", 1))
+  assert(ended("", "200", 1) && ended("", "404", 1))
 }

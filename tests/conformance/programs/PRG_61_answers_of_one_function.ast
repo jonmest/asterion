@@ -1,6 +1,6 @@
 // A function that answers every request says itself what is not there, and which methods an address has.
 
-import std/net/http (HttpError, Method, Refusal, Request, Response, Route)
+import std/net/http (HttpError, Method, Refusal, Request, Response)
 import std/testing (assert_panics)
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
@@ -14,7 +14,7 @@ fn answer(request: Request) -> Response does Fail[Refusal] {
 }
 
 fn asked(method: Method, path: String) -> Response does Fail[HttpError] {
-  http.answer([Route.all(answer)], Request.new(method, path))?
+  http.answer(answer, Request.new(method, path))
 }
 
 test "an address that is not there is 404" {

@@ -78,7 +78,7 @@ fn ask(guard: Guard, request: Request) -> Response does OAuth, Clock {
     with bearer.required(guard, request)?
     next()?
   })
-  http.answer(routes, request).expect("no failure")
+  http.answer(http.routed(routes), request)
 }
 
 fn asked_with(guard: Guard, token: String) -> Response does OAuth, Clock {

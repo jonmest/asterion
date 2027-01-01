@@ -13,7 +13,7 @@ use super::super::deadline::TARGETS;
 use crate::files::folder;
 use crate::files::packages::helpers;
 
-const SERVER: &str = r#"import std/net/http (Request, Response, Route)
+const SERVER: &str = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -27,7 +27,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
 

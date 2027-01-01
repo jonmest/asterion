@@ -95,7 +95,7 @@ fn world[T](body: fn() -> T does (All, Http, OAuth, Fail[OAuthError])) -> T {
 
   let run: Result[T, OAuthError] = async.simulated {
     handle (attempt {
-      with http.answered(fn(request) http.answer(routes(), request)?)
+      with http.answered(fn(request) http.answer(http.routed(routes()), request))
       with oauth.client
       body()?
     }) {

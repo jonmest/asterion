@@ -1,17 +1,7 @@
 //! The client against servers of this machine: kept connections, a proxy, certificates, and trying again.
 
 import std/async (Async, Channel)
-import std/net/http (
-  Client,
-  Http,
-  HttpError,
-  HttpServer,
-  HttpStream,
-  Request,
-  Response,
-  Route,
-  Tls,
-)
+import std/net/http (Client, Http, HttpError, HttpServer, HttpStream, Request, Response, Route, Tls)
 import std/net/remote (Api, CallProblem)
 import std/net/tcp (Connection, Tcp, TcpError)
 import std/observe/log (Log)
@@ -103,7 +93,7 @@ fn no_request_gets_what_is_left_of_another_answer() -> Unit
     }),
   ]
 
-  with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes))?)?
   let client = Client.new(url)
 
   let ask = fn(task: i32) for step in 0..50 {
@@ -130,7 +120,7 @@ fn answer_is_asked_for_again_when_it_helps() -> Unit
     Route.get("/missing", fn(_) http.text("missing", status: 404)),
   ]
 
-  with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes))?)?
   let count = fn(path: String) {
     asked = 0
     let answer = async.retry(tries: 3, first: Duration.millis(1)) {
@@ -212,7 +202,7 @@ fn secure() -> Unit does HttpServer, Async, Log, Fail[HttpError] {
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   http.serve(
     "127.0.0.1:0",
-    [
+    http.routed([
       Route.get("/hello", fn(_) http.text("hello")),
       Route.get("/slow", fn(_) {
         Async.sleep(Duration.millis(300))
@@ -221,7 +211,7 @@ fn secure() -> Unit does HttpServer, Async, Log, Fail[HttpError] {
       Route.get("/long", fn(_) http.text("long").with_header("x-long", "x".repeat(15000))),
       Route.get("/longer", fn(_) http.text("longer").with_header("x-long", "x".repeat(17000))),
       Route.get("/longest", fn(_) http.text("longest").with_header("x-long", "x".repeat(300000))),
-    ],
+    ]),
     tls: Some(keys),
   )?
 }
@@ -291,8 +281,9 @@ fn five_calls_at_once_take_as_long_as_one() -> Unit
 {
   with url = http.served(fn() {
     with ticking
-    http.serve("127.0.0.1:0", [Route.all(answer)])?
+    http.serve("127.0.0.1:0", answer)?
   })?
+
   with at(url)
   let start = Clock.elapsed()
 

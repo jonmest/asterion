@@ -58,13 +58,13 @@ fn settings() -> SessionSettings {
 
 fn in_cookie(request: Request) -> Response does Clock, Random {
   sessions.in_cookie(settings(), request) {
-    http.answer(routes(), request).expect("no failure")
+    http.answer(http.routed(routes()), request)
   }
 }
 
 fn in_store(request: Request) -> Response does SessionStore, Clock, Random {
   sessions.in_store(settings(), request) {
-    http.answer(routes(), request).expect("no failure")
+    http.answer(http.routed(routes()), request)
   }
 }
 

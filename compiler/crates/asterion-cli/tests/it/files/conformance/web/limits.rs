@@ -23,7 +23,7 @@ fn main() {
     if request.url.contains("slow") { Async.sleep(Duration.millis(1500)) }
     http.text(request.url)
   })
-  http.serve(address, [route], most: 2)?
+  http.serve(address, http.routed([route]), most: 2)?
 }
 "#;
 
@@ -159,7 +159,7 @@ fn main() {
   let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(answer)], tls: Some(tls), idle: Duration.seconds(5))?
+  http.serve(address, answer, tls: Some(tls), idle: Duration.seconds(5))?
 }
 "#;
 

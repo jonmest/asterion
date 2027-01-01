@@ -70,8 +70,8 @@ fn signed_in(app: App, subject: String, path: String) -> String {
     attempt {
       with pretend.oauth([there(app)])
       let routes = routes(plan(app))
-      let started = http.answer(routes, Request.new(Get, path))?
-      http.answer(routes, pretend.agree(started, subject))?
+      let started = http.answer(http.routed(routes), Request.new(Get, path))
+      http.answer(http.routed(routes), pretend.agree(started, subject))
     }
   }
 
@@ -144,9 +144,9 @@ test "a provider that is away is a failure that the program sees" {
       with http.answered(fn(_) http.empty(status: 503))
       with oauth.client
       http.answer(
-        routes(plan(app_of(Provider.google(), "s"))),
+        http.routed(routes(plan(app_of(Provider.google(), "s")))),
         Request.new(Get, "/in"),
-      )?
+      )
     }
   }
 
@@ -181,13 +181,13 @@ test "a service that is one function signs in with the two halves" {
     let answers: Result[(String, u16, u16), HttpError] = still {
       attempt {
         with pretend.oauth([there(app)])
-        let ask = fn(request: Request) http.answer([Route.all(service)], request)?
-        let started = ask(Request.new(Get, "/in?to=%2Forders"))?
-        let back = ask(pretend.agree(started, "7"))?
+        let ask = fn(request: Request) http.answer(service, request)
+        let started = ask(Request.new(Get, "/in?to=%2Forders"))
+        let back = ask(pretend.agree(started, "7"))
         (
           String.from_bytes(back.body).unwrap_or(""),
-          ask(Request.new(wrong, "/in/back"))?.status,
-          ask(Request.new(Post, "/in"))?.status,
+          ask(Request.new(wrong, "/in/back")).status,
+          ask(Request.new(Post, "/in")).status,
         )
       }
     }

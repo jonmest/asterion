@@ -65,11 +65,11 @@ fn only_a_program_that_sends_requests_or_serves_over_tls_gets_the_start_program_
                  let _ = client.send_stream(Request.new(Post, \"/\"), \
                  fn(out) out.write_text(\"a\")?)?\n}\n";
     assert!(program("start_program_parts", parts).starts_with(&full));
-    let tls = "import std/net/http (Route, Tls)\nimport std/observe/log\n\n\
+    let tls = "import std/net/http (Request, Tls)\nimport std/observe/log\n\n\
                fn main() {\n  \
                with log.to_standard_error(least: Warning)\n  \
                let keys = Tls { certificate: \"a.pem\", key: \"b.pem\" }\n  \
-               let routes = [Route.all(fn(request) http.text(request.url))]\n  \
-               http.serve(\"127.0.0.1:0\", routes, tls: Some(keys))?\n}\n";
+               let answer = fn(request: Request) http.text(request.url)\n  \
+               http.serve(\"127.0.0.1:0\", answer, tls: Some(keys))?\n}\n";
     assert!(program("start_program_tls_server", tls).starts_with(&full));
 }

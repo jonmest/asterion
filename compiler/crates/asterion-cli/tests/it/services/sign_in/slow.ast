@@ -85,7 +85,7 @@ fn main() {
   in_a_slow_store()
 
   with counted
-  with url = http.served(fn() http.serve("127.0.0.1:0", server())?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(server()))?)?
 
   let provider = Provider.new("slow", start: "${url}/start", tokens: "${url}/tokens")
   let app = App.new(provider, "shop", secret: Some(Secret.new("s")))

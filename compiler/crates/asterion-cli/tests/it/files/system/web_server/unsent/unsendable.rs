@@ -49,7 +49,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, routes())?
+  http.serve(address, http.routed(routes()))?
 }
 "#;
 
@@ -162,7 +162,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, routes())?
+  http.serve(address, http.routed(routes()))?
 }
 "#;
 

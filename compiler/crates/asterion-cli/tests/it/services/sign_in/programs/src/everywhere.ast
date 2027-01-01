@@ -69,7 +69,7 @@ test "a new password signs somebody out on all other machines" {
 
   with sessions.in_database
   let settings = SessionSettings.new(browser.key())
-  let serve = fn(request: Request) http.answer(service(settings), request).expect("no failure")
+  let serve = fn(request: Request) http.answer(http.routed(service(settings)), request)
 
   let sign_in = fn(password: String) {
     let form = SignInForm { name: "ada", password }

@@ -145,7 +145,7 @@ fn routes() -> Array[Route[(Kafka, Metrics)]] {
 
 /// The status and the text of an answer.
 fn ask(request: Request) -> (u16, String) does Kafka, Metrics {
-  let answered: Result[Response, HttpError] = http.answer(routes(), request)
+  let answered: Result[Response, HttpError] = http.answer(http.routed(routes()), request)
   match answered {
     Ok(response) => (response.status, String.from_bytes(response.body).unwrap_or("?"))
     Err(problem) => (500, "${problem}")

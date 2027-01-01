@@ -110,7 +110,7 @@ fn answered(plan: SignIn, request: Request) -> Response does All {
     World.note(found)
     http.empty()
   })
-  http.answer(routes, request).expect("no failure")
+  http.answer(http.routed(routes), request)
 }
 
 fn started_for(plan: SignIn, to: String) -> Response does All {

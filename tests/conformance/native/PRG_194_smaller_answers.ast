@@ -42,7 +42,7 @@ fn asked(method: Method, path: String, headers: Array[(String, String)]) -> Resp
     request = request.with_header(name, value)
   }
   with http.without_server
-  http.answer(answers(), request).unwrap_or(http.empty(status: 500))
+  http.answer(http.routed(answers()), request)
 }
 
 /// The form of the answer at `path` for this `accept-encoding`.

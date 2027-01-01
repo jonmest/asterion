@@ -39,24 +39,22 @@ test "routes answer without a server" {
   with with_stock
   with http.without_server
 
-  let ask = fn(url: String) http.answer(routes(), Request.new(Get, url))
-  assert(ask("/stock/tea")?.read_text()? == "3")
-  assert(ask("/stock/pie")?.status == 404)
-  assert(ask("/all")?.read_text()? == "tea,3\ncake,0\n")
+  let ask = fn(url: String) http.answer(http.routed(routes()), Request.new(Get, url))
+  assert(ask("/stock/tea").read_text()? == "3")
+  assert(ask("/stock/pie").status == 404)
+  assert(ask("/all").read_text()? == "tea,3\ncake,0\n")
 
-  // What goes wrong is not hidden behind a status here.
-  assert(
-    ask("/broken")
-      == Err(HttpError { url: "", problem: Failed("the disk is full"), repeatable: false }),
-  )
+  // What goes wrong is the answer that a server gives, whose reason is only for the test and the log.
+  let broken = ask("/broken")
+  assert(broken.status == 500 && broken.cause == Some("the disk is full"))
 
   let counted = Request.new(Post, "/count").with_body([1, 2, 3], "a/b")
-  assert(http.answer(routes(), counted)?.read_text()? == "3")
+  assert(http.answer(http.routed(routes()), counted).read_text()? == "3")
 }
 
 test "a client is tested against the routes of the service" {
   with with_stock
-  with http.answered(fn(request) http.answer(routes(), request)?)
+  with http.answered(fn(request) http.answer(http.routed(routes()), request))
   let shop = Client.new("https://shop.example.com")
   let left: i32 = shop.get("/stock/tea")?.read_json()?
   assert(left == 3)
@@ -67,7 +65,7 @@ test "a client is tested against the routes of the service" {
 
 test "a body that was never read, and two calls at once" {
   with with_stock
-  with http.answered(fn(request) http.answer(routes(), request)?)
+  with http.answered(fn(request) http.answer(http.routed(routes()), request))
   let shop = Client.new("https://shop.example.com")
   let first = shop.open(Request.new(Get, "/all"))?
   let second = shop.open(Request.new(Get, "/stock/tea"))?

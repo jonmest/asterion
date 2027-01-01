@@ -3,7 +3,7 @@
 // that is away costs one call and not the server: [PRG-20].
 
 import std/async (Async, Publisher)
-import std/net/http (Http, HttpStream, Request, Response, Route)
+import std/net/http (Http, HttpStream, Request, Response)
 import std/net/remote (Api, CallProblem, Feed)
 import std/observe/log
 import std/time (Duration)
@@ -69,7 +69,7 @@ fn main() {
 
   with address = http.served(fn() {
     with news(publisher)
-    http.serve("127.0.0.1:0", [Route.all(answer)])?
+    http.serve("127.0.0.1:0", answer)?
   })?
 
   {
@@ -82,7 +82,7 @@ fn main() {
   // A second server that passes on what the first one gives, and what it does not get from one that is away.
   with second = http.served(fn() {
     with at(address)
-    http.serve("127.0.0.1:0", [Route.all(answer)])?
+    http.serve("127.0.0.1:0", answer)?
   })?
 
   {
@@ -92,7 +92,7 @@ fn main() {
 
   with third = http.served(fn() {
     with at("http://127.0.0.1:1")
-    http.serve("127.0.0.1:0", [Route.all(answer)])?
+    http.serve("127.0.0.1:0", answer)?
   })?
 
   with at(third)

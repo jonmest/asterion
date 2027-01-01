@@ -14,9 +14,9 @@ fn main() {
   let small = compress.pack(Gzip, "tea".to_bytes())
   let packed = fn(_) {
     let headers = [Header { name: "content-encoding", value: "gzip" }]
-    Response { status: 200, headers, body: small, url: "", cause: None }
+    Response { status: 200, headers, body: small, url: "", cause: None, named: None }
   }
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.get("/", packed)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed([Route.get("/", packed)]))?)?
   let request = Request.new(Get, url)
   print_line(http.send(request)?.read_text()?)
   let plain = http.send(request.with_header("Accept-Encoding", "identity"))?
@@ -53,7 +53,7 @@ fn serve() -> Unit does HttpServer, HttpStream, Async, Log, Fail[HttpError] {
   let numbers: Route[HttpStream] = Route.get("/", fn(_) {
     http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}") })
   })
-  http.serve("127.0.0.1:0", [numbers])?
+  http.serve("127.0.0.1:0", http.routed([numbers]))?
 }
 
 fn answer(serve: kept fn() -> Unit does (HttpServer, HttpStream, Async, Clock, Log, Random, Fail[HttpError])) -> String
@@ -106,7 +106,7 @@ fn main() {
     Async.sleep(Duration.millis(300))
     http.empty()
   }
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.get("/", slow)], most: 1)?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed([Route.get("/", slow)]), most: 1)?)?
   let answers = async.map([1, 2], parallel: 2, change: fn(_) http.get(url)?.status)?
   print_line(answers.debug())
 }
@@ -147,7 +147,7 @@ fn main() {
       http.empty()
     }),
   ]
-  with url = http.served(fn() http.serve("127.0.0.1:0", routes, most: 1)?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes), most: 1)?)?
   let _ = http.get("${url}/panic")
   let _ = async.map([1, 2], parallel: 2, change: fn(_) http.get("${url}/slow").is_ok())
   panic("over\n\"and\" out")
@@ -200,7 +200,7 @@ import std/time (Duration)
 
 fn main() {
   let (_, entries) = log.collected {
-    with url = http.served(fn() http.serve("0.0.0.0:1", [Route.get("/", fn(_) http.empty())])?)?
+    with url = http.served(fn() http.serve("0.0.0.0:1", http.routed([Route.get("/", fn(_) http.empty())]))?)?
     let _ = http.get(url)
     let _ = async.timeout(Duration.millis(100)) {
       grpc.serve("127.0.0.1:0", health.with_health([]))?
@@ -242,13 +242,13 @@ fn main() {
     Async.sleep(Duration.seconds(3))
     http.empty()
   }
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.get("/", slow)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed([Route.get("/", slow)]))?)?
   for within in [Duration.zero(), Duration.micros(1)] {
     print_line(Client.new(url, within:).get("/").err().map(fn(error) error.problem).debug())
   }
 
   let secret: Result[Unit, HttpError] =
-    http.serve("127.0.0.1:0", [], clients: Required("roots.pem"))
+    http.serve("127.0.0.1:0", http.routed([]), clients: Required("roots.pem"))
   print_line(secret.err().map(fn(error) error.problem).debug())
   let calls: Result[Unit, Status] = grpc.serve("127.0.0.1:0", [], clients: Optional("roots.pem"))
   print_line(calls.err().map(fn(status) (status.code, status.message)).debug())

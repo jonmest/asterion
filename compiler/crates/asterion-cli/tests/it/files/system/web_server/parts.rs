@@ -69,7 +69,7 @@ fn routes() -> Array[Route[(Async, Console, Files, HttpStream)]] {
     })),
     Route.post("/upload", count).streamed(),
     Route.post("/twice", count_twice).streamed(),
-    Route.post("/limited", count).streamed().at_most(1000000),
+    Route.post("/limited", count).streamed(),
     Route.get("/events", fn(_) http.stream_answer("text/event-stream", fn(out) {
       for number in 1..4 {
         out.write_text("data: ${number}\n\n")
@@ -83,7 +83,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, routes())?
+  http.serve(address, http.routed(routes()), most_bytes: 104857600)?
 }
 "#;
 
@@ -300,7 +300,7 @@ fn an_upload_of_50_megabytes_is_read_in_parts_and_counted() {
 #[test]
 fn a_body_that_is_read_a_second_time_is_not_empty_without_a_word() {
     let server = start("system_parts_twice");
-    let (head, _) = upload(server.address, "/twice", 1000);
+    let (head, _) = upload(server.address, "/twice", 3_000_000);
     assert_eq!(head[0], "HTTP/1.1 500 Internal Server Error");
     let errors = server.stop();
     assert!(errors.contains("it can be read only once"), "{errors}");
@@ -321,12 +321,13 @@ fn a_body_over_the_limit_of_the_program_gets_413_before_it_is_read() {
     let mut body = String::new();
     reader.read_to_string(&mut body).unwrap();
     assert!(
-        body.contains("the body has more than 1000000 bytes"),
+        body.contains("the body has more than 104857600 bytes"),
         "{body}"
     );
     let (_, small) = upload(server.address, "/limited", 1000);
     assert_eq!(small, "1000 bytes");
-    assert_eq!(server.stop(), "");
+    let told = server.stop();
+    assert!(told.contains("body too large"), "{told}");
 }
 
 // [PRG-19]

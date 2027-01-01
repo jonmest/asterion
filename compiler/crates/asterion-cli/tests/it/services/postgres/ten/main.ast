@@ -26,7 +26,7 @@ fn notes(_request: Request) -> Response does Database, Fail[Refusal], Fail[Datab
 fn service() -> Unit does Database, Console, Fail[DatabaseError] {
   database.execute(sql"create table ten.notes (id int8 generated always as identity primary key, text text not null)")?
   database.execute(sql"insert into ten.notes (text) values ('tea'), ('cups')")?
-  let answered = http.answer([Route.get("/notes", notes)], Request.new(Get, "/notes"))
+  let answered = http.answer(http.routed([Route.get("/notes", notes)]), Request.new(Get, "/notes"))
   let body =
     answered.map(fn(response) String.from_bytes(response.body).unwrap_or("")).unwrap_or("no")
   print_line(body)

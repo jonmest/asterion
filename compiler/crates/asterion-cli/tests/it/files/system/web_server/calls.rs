@@ -38,7 +38,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
 "#;
 
 const CALLER: &str = r#"import std/encoding (Codec)
-import std/net/http (Http, Request, Response, Route)
+import std/net/http (Http, Request, Response)
 import std/net/remote (Api, CallProblem)
 import std/observe/log
 
@@ -58,7 +58,7 @@ fn calls(api: Api, address: String) -> String does Http {
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = in_memory {
-    with address = http.served(fn() http.serve("127.0.0.1:0", [Route.all(answer)])?)?
+    with address = http.served(fn() http.serve("127.0.0.1:0", answer)?)?
     print_line(calls(api, address))
     print_line(calls(remote.api("/api/notes", version: "0"), address))
     address
@@ -68,7 +68,7 @@ fn main() {
 "#;
 
 const SERVICE: &str = r"import std/encoding (Codec)
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/remote (Api, CallProblem)
 import std/net/tcp
 import std/observe/log
@@ -77,7 +77,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  in_memory { http.serve(address, [Route.all(answer)])? }?
+  in_memory { http.serve(address, answer)? }?
 }
 ";
 

@@ -200,7 +200,7 @@ test "the answer names the mistakes for a program" {
     http.json(order.lines.len(), status: 201)
   })]
 
-  let answer = http.answer(routes, json("{\"lines\":[]}"))?
+  let answer = http.answer(http.routed(routes), json("{\"lines\":[]}"))
   assert(answer.status == 422)
   assert(answer.header("content-type") == Some("application/problem+json"))
 

@@ -1,0 +1,37 @@
+// A test gets the answer that a server would give, also for a failure.
+
+import std/async (CanRetry)
+import std/net/http (Method, Refusal, Request, Response, path)
+
+type Broken = { is_away: Bool } deriving (Eq, Debug)
+
+impl Display for Broken {
+  fn display(self) -> String { "it broke" }
+}
+
+impl CanRetry for Broken {
+  fn is_temporary(self) -> Bool { self.is_away }
+}
+
+test "without a server, the answer is the one that a server gives" {
+  let fails = fn(request: Request) -> Response does Fail[Refusal], Fail[Broken] {
+    match request.path()? {
+      path"/away" => Fail.raise(Broken { is_away: true })
+      path"/broken" => Fail.raise(Broken { is_away: false })
+      _ => http.not_found()
+    }
+  }
+
+  let ask = fn(method: Method, url: String) http.answer(fails, Request.new(method, url))
+  assert(ask(Get, "/away").status == 503 && ask(Get, "/away").cause == Some("it broke"))
+  assert(ask(Get, "/broken").status == 500 && ask(Get, "/").status == 404)
+  assert(ask(Options, "*").status == 204)
+
+  let greets = fn(request: Request) http.text("only the head: ${request.only_head}")
+  let head = http.answer(greets, Request.new(Head, "/"))
+  assert(head.body == [] && head.header("content-length") == Some("19"))
+
+  let long = { ..Request.new(Post, "/"), body: Array.repeat(0u8, 11) }
+  assert(http.answer(greets, long, most_bytes: 10).status == 413)
+  assert(http.answer(greets, long, most_bytes: 11).status == 200)
+}

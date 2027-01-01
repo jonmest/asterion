@@ -62,7 +62,7 @@ fn routes() -> Array[Route[(Async, Clock, Console, Http, Log, Metrics, Random, T
   Route.around_all(all, fn(request, next) {
     with observed.traced(request)
     with observed.logged(request)
-    with observed.measured(request)?
+    with observed.measured(request)
     with observed.calls_traced
     with observed.calls_measured
     next()?
@@ -86,7 +86,7 @@ fn main() {
   with log.to_standard_error(style: JsonLines)
   let ((), spans) = trace.collected {
     with metrics.in_memory
-    http.served(fn() http.serve("127.0.0.1:0", routes())?, fn(url) ask_all(url)?)?
+    http.served(fn() http.serve("127.0.0.1:0", http.routed(routes()))?, fn(url) ask_all(url)?)?
     print_line(Metrics.text())
 
     for url in addresses("postgres") {

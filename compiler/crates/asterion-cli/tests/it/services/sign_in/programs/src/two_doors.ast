@@ -86,7 +86,7 @@ test "somebody joins two accounts, and nobody else gets in with the same address
   database.execute(sql"create table doors (key text primary key, account integer not null) strict")?
 
   let serve = fn(request: Request) {
-    http.answer(service(browser.key()), request).expect("no failure")
+    http.answer(http.routed(service(browser.key())), request)
   }
 
   let me = fn() browser.text(browser.get(serve, "/me"))

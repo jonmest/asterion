@@ -90,8 +90,8 @@ test "a provider can have an address with a query" {
     Err(error) => http.text("${error}")
   })
 
-  let started = http.answer(routes, Request.new(Get, "/in")).expect("a start")
-  let ended = http.answer(routes, pretend.agree(started, "7")).expect("an end")
+  let started = http.answer(http.routed(routes), Request.new(Get, "/in"))
+  let ended = http.answer(http.routed(routes), pretend.agree(started, "7"))
   assert(ended.read_text() == Ok("7@own"))
 }
 

@@ -1,7 +1,7 @@
 // The function that answers the calls of an API has the request, so it looks at who calls, and refuses as every other
 // route does. The caller learns that nobody is signed in apart from a call that it may not make. [PRG-22].
 
-import std/net/http (Http, Refusal, Request, Response, Route)
+import std/net/http (Http, Refusal, Request, Response)
 import std/net/remote (Api, CallProblem)
 
 effect Notes {
@@ -57,7 +57,7 @@ fn asked(cookies: String) -> (Response, Result[String, CallProblem]) {
       } else {
         request.with_header("cookie", cookies)
       }
-      told = http.answer([Route.all(service)], request)?
+      told = http.answer(service, request)
       told
     })
 
@@ -82,7 +82,7 @@ test "a caller that may not make the call learns the reason" {
 }
 
 test "an operation that needs nobody is done for everybody" {
-  with http.answered(fn(request) http.answer([Route.all(service)], request)?)
+  with http.answered(fn(request) http.answer(service, request))
   with at("")
   assert(Notes.count()? == 1)
 }

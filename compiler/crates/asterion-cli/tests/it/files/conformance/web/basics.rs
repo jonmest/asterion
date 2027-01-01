@@ -40,7 +40,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with base = http.served(fn() http.serve("127.0.0.1:0", routes())?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes()))?)?
   let client = Client.new(base)
   print_line(shown(client.get("/missing")))
   let asked = Request.new(Post, "/x").with_body("hello".to_bytes(), "text/plain").with_header("x-test", "yes")
@@ -94,7 +94,7 @@ fn slow(request: Request) -> Response does Async, Console {
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(slow)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", slow)?)?
   let _ = http.get("${url}/ready")?
   let answer = async.timeout(Duration.millis(300), fn() http.get("${url}/left"))
   print_line("the client left: ${answer.is_none()}")

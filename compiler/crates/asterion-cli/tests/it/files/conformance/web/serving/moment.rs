@@ -27,7 +27,7 @@ fn main() {
       http.text("whole")
     }),
   ]
-  http.serve(address, routesSETTINGS)?
+  http.serve(address, http.routed(routes)SETTINGS)?
 }
 "#;
 

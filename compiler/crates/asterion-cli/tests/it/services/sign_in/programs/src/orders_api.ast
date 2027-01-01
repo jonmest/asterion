@@ -73,7 +73,7 @@ test "everybody has their own orders" {
   let ask = fn(request: Request, who: String, scopes: Array[String]) -> Response {
     let token = pretend.token_for(there, who, name, scopes)
     let request = request.with_header("authorization", "Bearer ${token}")
-    http.answer(service(guard), request).expect("no failure")
+    http.answer(http.routed(service(guard)), request)
   }
 
   let all = Request.new(Get, "/orders")

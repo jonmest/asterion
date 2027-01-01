@@ -119,7 +119,7 @@ fn served(request: Request) -> Response does SessionStore, Clock, Random {
   let settings = SessionSettings.new(
     Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes"),
   )
-  sessions.in_store(settings, request) { http.answer(routes(), request).expect("no failure") }
+  sessions.in_store(settings, request) { http.answer(http.routed(routes()), request) }
 }
 
 /// A store of which these operations do not answer.

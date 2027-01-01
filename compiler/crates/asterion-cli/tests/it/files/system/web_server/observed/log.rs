@@ -39,7 +39,7 @@ fn main() {
   let routes = [Route.get("/", fn(_) Fail.raise("the disk is full"))]
   handle {
     let start = Clock.elapsed()
-    with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
+    with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes))?)?
     let numbers = Array.repeat(1, 20)
     let answers = async.map(numbers, parallel: 20, change: fn(_) http.get(url).is_err())
     assert(answers.all(fn(is_refused) is_refused))
@@ -89,9 +89,9 @@ fn main() {
   })]
 
   let (_, around) = log.collected {
-    with collector = http.served(fn() http.serve("127.0.0.1:0", collecting)?)?
+    with collector = http.served(fn() http.serve("127.0.0.1:0", http.routed(collecting))?)?
     with sent("${collector}/")
-    with url = http.served(fn() http.serve("127.0.0.1:0", failing)?)?
+    with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(failing))?)?
     let _ = http.get(url)
   }?
   for entry in around { print_line("around: ${entry.message}") }
@@ -123,7 +123,7 @@ fn logged[T, E](body: fn() -> T does (Log, E)) -> T does Fail[String], E {
 
 fn main() {
   with logged?
-  http.serve("127.0.0.1:0", [Route.get("/", fn(_) http.empty())])?
+  http.serve("127.0.0.1:0", http.routed([Route.get("/", fn(_) http.empty())]))?
 }
 "#;
 
@@ -166,13 +166,13 @@ fn main() {
   with log.to_standard_error(style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [
+  http.serve(address, http.routed([
     Route.get("/alone/:how", failing),
     Route.get("/logged/:how", fn(request) {
       with observed.logged(request)
       failing(request)?
     }),
-  ])?
+  ]))?
 }
 "#;
 

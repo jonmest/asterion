@@ -1,7 +1,7 @@
 // What a caller hears of a service that refuses with 409, and whether a call that was late can be made again: [PRG-21],
 // [PRG-22].
 
-import std/net/http (Http, HttpError, Refusal, Request, Response, Route)
+import std/net/http (Http, HttpError, Refusal, Request, Response)
 import std/net/remote (Api, CallProblem)
 
 effect Seats {
@@ -39,7 +39,7 @@ fn full(request: Request) -> Response does Fail[Refusal] {
 }
 
 test "a service that refuses with 409 has the same version, and the caller hears why" {
-  with http.answered(fn(request) http.answer([Route.all(full)], request)?)
+  with http.answered(fn(request) http.answer(full, request))
   with at("")
   assert(Seats.take(7) == Err(Refused { status: 409, message: "somebody has this seat" }))
   assert(Seats.find("a") == Ok(0))

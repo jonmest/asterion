@@ -62,7 +62,7 @@ fn answered(plan: SignIn, request: Request) -> Response does World {
       http.text("${refusal.status}: ${error}", status: refusal.status)
     }
   })
-  http.answer(routes, request).expect("no failure")
+  http.answer(http.routed(routes), request)
 }
 
 fn text(answer: Response) -> String {
@@ -199,7 +199,7 @@ test "an answer of the provider is not shown to the person, and the log gets no 
     )
   })
 
-  let answer = http.answer(routes, returned).expect("no failure")
+  let answer = http.answer(http.routed(routes), returned)
   let words = "${text(answer)} ${plan.debug()} ${returned.debug()}"
   assert(answer.status == 502 && words.contains("https://id.test/pretend/tokens"))
   assert(!words.contains("a-token") && !words.contains("code_verifier"))

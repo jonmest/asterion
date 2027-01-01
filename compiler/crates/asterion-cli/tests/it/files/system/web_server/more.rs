@@ -9,7 +9,7 @@ use crate::program;
 // [PRG-18]
 #[test]
 fn a_failing_function_gives_500_writes_an_error_and_the_server_answers_again() {
-    let source = r#"import std/net/http (Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -22,7 +22,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_failure", source);
@@ -49,7 +49,7 @@ fn main() {
 #[test]
 fn main_does_not_name_the_failure_of_the_request_function() {
     let source = r#"import std/async (CanRetry)
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -70,7 +70,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_failure_inside", source);
@@ -88,7 +88,7 @@ fn main() {
 #[test]
 fn a_body_over_two_megabytes_gives_413_without_reaching_the_program() {
     const LIMIT: usize = 2 * 1024 * 1024;
-    let source = r#"import std/net/http (Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -101,7 +101,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_too_large", source);
@@ -124,7 +124,10 @@ fn main() {
     assert_eq!(String::from_utf8(fine.body).unwrap(), "seen");
     drop(next);
     drop(client);
-    assert_eq!(server.stop(), "");
+    let told = server.stop();
+    let line = "WARNING body too large method=POST path=/big most_bytes=2097152";
+    assert_eq!(told.lines().count(), 2, "{told}");
+    assert!(told.lines().all(|told| told.ends_with(line)), "{told}");
 }
 
 // [PRG-18]
@@ -137,7 +140,7 @@ import std/observe/log
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   with address = tcp.served(fn(_) ())?
-  let twice = match http.serve(address, []) {
+  let twice = match http.serve(address, http.routed([])) {
     Ok(_) => "ok"
     Err(error) => match error.problem {
       HttpProblem.InUse => "InUse"
@@ -159,7 +162,7 @@ fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
     let source = r#"import std/async
 import std/observe/log
 import std/time (Duration)
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -171,7 +174,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  let result = async.timeout(Duration.millis(100), fn() http.serve(address, [Route.all(handler)])?)?
+  let result = async.timeout(Duration.millis(100), fn() http.serve(address, handler)?)?
   print_line("${result == None}")
 }
 "#;
@@ -194,7 +197,7 @@ fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
     let source = r#"import std/async (Async)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (Http, HttpError, Request, Response, Route)
+import std/net/http (Http, HttpError, Request, Response)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -219,7 +222,7 @@ fn main() {
   print_line(address)
   let answer = async.scope(fn(scope) {
     scope.spawn(fn() {
-      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, [Route.all(handler)])?)?
+      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, handler)?)?
     })
     get_when_ready("http://${address}/self?x=1", 1000)?
   })?
@@ -239,7 +242,7 @@ fn main() {
 // [PRG-18]
 #[test]
 fn an_unknown_method_gives_501_without_reaching_the_program() {
-    let source = r#"import std/net/http (Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -252,7 +255,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_unknown_method", source);
@@ -277,7 +280,7 @@ import std/observe/log
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  let result = http.serve("not an address", [])
+  let result = http.serve("not an address", http.routed([]))
   let problem = match result {
     Ok(_) => "ok"
     Err(error) => match error.problem {
