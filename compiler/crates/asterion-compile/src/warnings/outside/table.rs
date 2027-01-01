@@ -144,6 +144,8 @@ const ROWS: &[Row] = &[
         Does::Gives(Source::Request),
     ),
     row(HTTP, "serve", Does::Calls(1, Source::Request)),
+    row(HTTP, "answer", Does::Calls(0, Source::Request)),
+    row(HTTP, "answered", Does::Calls(0, Source::Request)),
     row(ROUTE, "get", Does::Calls(1, Source::Request)),
     row(ROUTE, "post", Does::Calls(1, Source::Request)),
     row(ROUTE, "put", Does::Calls(1, Source::Request)),

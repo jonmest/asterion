@@ -7,9 +7,10 @@ import std/net/http/headers (Header, is_name, is_value, length_of, with_missing)
 import std/net/http/inner/forwarded (Proxies, from_person, proxies_of)
 import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/open (HttpOpen)
-import std/net/http/refusals (Refusal, always_answered, answer_of, failed_answer, refusal)
+import std/net/http/refusals (Refusal, answer_of, failed_answer, refusal)
 import std/net/http/request (Request, most_read_before, sent_method)
 import std/net/http/response (HttpError, Response)
+import std/net/http/route (always_answered_fn)
 import std/net/http/sending (Tls)
 import std/observe/inner/notices (say, told)
 import std/observe/log (Field, Log, Notices)
@@ -162,7 +163,7 @@ pub(pkg) fn serve[
   }
 
   let service = Service {
-    answer: fn(request) always_answered(fn() answer(request)?),
+    answer: always_answered_fn(answer),
     most_bytes,
     proxies,
     notices,
@@ -436,7 +437,7 @@ pub(pkg) fn answer[
   most_bytes: usize = 2097152,
 ) -> Response does E {
   if request.body.len() > most_bytes { return too_large(most_bytes) }
-  answered_by(fn(request) always_answered(fn() answer(request)?), request)
+  answered_by(always_answered_fn(answer), request)
 }
 
 /// How many bytes of a body that nobody wants are read before the answer: 16 MiB.

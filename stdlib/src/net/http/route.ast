@@ -1,16 +1,19 @@
 /// The routes of a server: which function answers which requests.
+///
+/// A service is usually a function that matches the path with `path"..."`, as in `[PRG-61]`. `http.routed`
+/// makes a service function from an array of routes, for code that still has them.
 
 import std/async (CanRetry)
 import std/net/http/addresses (allow_text, told_methods)
 import std/net/http/arrival (is_partly_read, with_most_bytes)
 import std/net/http/headers (Method)
 import std/net/http/inner/matching (Steps, reader_of, steps_of, text_of)
-import std/net/http/refusals (Refusal, answer_of, refusal)
+import std/net/http/refusals (Refusal, answer_of, answer_to, refusal)
 import std/net/http/request (Request, most_read_before)
 import std/net/http/response (HttpError, HttpProblem, Response)
 
-/// One kind of request that a server answers, and the function that answers it. An array of them is all
-/// that a server is.
+/// One kind of request that a server answers, and the function that answers it. An array of them is a
+/// service function, which `http.routed` makes.
 ///
 /// A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.param("id")` is
 /// the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that
@@ -197,6 +200,41 @@ pub(pkg) fn routed[E](
         answer({ ..request, arrival })?
       }
       _ => answer(request)?
+    }
+  }
+}
+
+/// Runs `answer`, and makes its refusals and other failures the answers that a server gives. It is made once for all
+/// the requests of a server.
+pub(pkg) fn always_answered_fn[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
+  answer: kept fn(Request) -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
+) -> fn(Request) -> Response does E {
+  fn(request) {
+    handle answer(request)? {
+      Fail[Refusal].raise(refusal) => answer_of(refusal)
+      Fail[X1].raise(failure) => answer_to(failure)
+      Fail[X2].raise(failure) => answer_to(failure)
+      Fail[X3].raise(failure) => answer_to(failure)
+      Fail[X4].raise(failure) => answer_to(failure)
+      Fail[X5].raise(failure) => answer_to(failure)
+      Fail[X6].raise(failure) => answer_to(failure)
     }
   }
 }

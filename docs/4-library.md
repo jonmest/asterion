@@ -9448,7 +9448,7 @@ fn stream_answer[E](
 
 ### Servers
 
-- `Route[E]`, an opaque type. One kind of request that a server answers, and the function that answers it. An array of them is all that a server is. A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.param("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`. `E` are the effects of its function, and those of one array are the same. An app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`. Also known as `Router`, `Handler`, `Endpoint`.
+- `Route[E]`, an opaque type. One kind of request that a server answers, and the function that answers it. An array of them is a service function, which `http.routed` makes. A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.param("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`. `E` are the effects of its function, and those of one array are the same. An app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`. Also known as `Router`, `Handler`, `Endpoint`.
 - `HttpSettings`, an opaque type. For a handler of `HttpServer`: how a server listens. Lengths of time are in milliseconds.
 
 ```ml
@@ -9716,8 +9716,8 @@ fn send(request: Request) -> Response does Http, Fail[HttpError]
 /// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
 /// network: a client in a test against a service, as in
 /// `with http.answered(fn(request) http.answer(service, request))`. If `answer` fails with an `HttpError`, the
-/// request fails with it, as if the network did. The failure of a route is the answer that a server gives, with
-/// status 503 or 500, and any other failure one with 500. An answer that points elsewhere is not followed, and
+/// request fails with it, as if the network did. A failure of `answer` that is not an `HttpError` gets the answer that
+/// a server gives, with status 503 or 500. An answer that points elsewhere is not followed, and
 /// nobody waits for a limit of time: `Fail.raise(HttpError { url: "", problem: TimedOut, repeatable: false })`
 /// plays a service that is too slow.
 ///
@@ -10598,15 +10598,12 @@ Web sockets (RFC 6455): a connection on which both sides send messages whenever 
 import std/async (Async)
 import std/net/http (HttpStream, Refusal, Request, Response, path)
 import std/net/http/socket
-
-fn echo(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
-  with chat = socket.accept(request)?
-  for message in chat.messages()? { chat.send(message)? }
-}
-
 fn answer(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
   match (request.method, request.path()?) {
-    (Get, path"/echo") => echo(request)?
+    (Get, path"/echo") => {
+      with chat = socket.accept(request)?
+      for message in chat.messages()? { chat.send(message)? }
+    }
     _ => http.not_found()
   }
 }
