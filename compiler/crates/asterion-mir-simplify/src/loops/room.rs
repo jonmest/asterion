@@ -81,6 +81,12 @@ impl Giver<'_> {
     /// The first array from a position on that a loop in the same block fills.
     fn next_filled(&self, statements: &[Statement], from: usize) -> Option<Filled> {
         (from..statements.len()).find_map(|start| {
+            if !matches!(
+                statements.get(start),
+                Some(Statement::Let(_, Value::Array(_)))
+            ) {
+                return None;
+            }
             let array = counted::empty_array(statements, start)?;
             let is_only_first = statements.get(start).is_some_and(|statement| {
                 matches!(statement, Statement::Let(empty, _) if self.fixed.uses.of_local(*empty).reads == 1)
