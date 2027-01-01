@@ -10,7 +10,7 @@ use asterion_core::{
 
 use crate::built_in::tasks;
 use crate::code::function::{Lowering, Valued};
-use crate::problem::{Feature, Lowered, Problem};
+use crate::problem::{Feature, FlatKey, Lowered, Problem};
 use crate::types;
 use asterion_mir::{Block, Class, LocalId, Statement, Value};
 
@@ -89,6 +89,12 @@ impl Lowering<'_, '_> {
 
     /// A function of `std/core/cell`, whose cells hold objects (PRG-121).
     fn cell_built_in(&mut self, operation: CellOperation, values: &[Valued]) -> Lowered<Valued> {
+        if let Some(cell) = values.first()
+            && self.context.is_flat(&cell.ty, &self.scope)?
+            && let Ty::Named { id, .. } = &cell.ty
+        {
+            return Err(Problem::DisabledFlat(Box::new(FlatKey::Named(*id))));
+        }
         match (operation, values) {
             (CellOperation::Swap, [cell, value]) => {
                 let arguments = vec![cell.local()?, value.local()?];

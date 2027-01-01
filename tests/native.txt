@@ -379,6 +379,7 @@ types/TYP_03_characters.ast
 types/TYP_04_special_types.ast
 types/TYP_07_flat_records.ast
 types/TYP_07_flat_two_words.ast
+types/TYP_07_flat_identity.ast
 types/TYP_07_record_updates.ast
 types/TYP_09_tuples.ast
 types/TYP_10_sum_types.ast

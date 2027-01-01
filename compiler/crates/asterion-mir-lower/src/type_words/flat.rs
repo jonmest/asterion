@@ -97,7 +97,9 @@ impl Context<'_> {
         {
             let first = self.declared(first_part, names, arguments)?;
             let second = self.declared(second_part, names, arguments)?;
-            if let (Some(one), Some(two)) = (flat_scalar(&first), flat_scalar(&second)) {
+            let one = self.flat_scalar_named(&first, None, &mut Vec::new())?;
+            let two = self.flat_scalar_named(&second, None, &mut Vec::new())?;
+            if let (Some(one), Some(two)) = (one, two) {
                 keys.push(FlatKey::Tuple {
                     first: shape_code(one),
                     second: shape_code(two),
@@ -168,7 +170,7 @@ impl Context<'_> {
                                 arguments,
                             )?);
                         }
-                        flat_two(&types, FlatKey::Named(*id), scope)
+                        self.flat_two(&types, FlatKey::Named(*id), scope)
                     }
                     Definition::Record(_) | Definition::Sum(_) => Ok(None),
                 }
@@ -177,10 +179,10 @@ impl Context<'_> {
                 let [first_part, second_part] = &parts[..] else {
                     return Ok(None);
                 };
-                let Some(first) = flat_scalar_shape(first_part, scope)? else {
+                let Some(first) = self.flat_scalar_shape(first_part, scope)? else {
                     return Ok(None);
                 };
-                let Some(second) = flat_scalar_shape(second_part, scope)? else {
+                let Some(second) = self.flat_scalar_shape(second_part, scope)? else {
                     return Ok(None);
                 };
                 Ok(Some(flat_two_known(
@@ -210,48 +212,79 @@ impl Context<'_> {
     }
 }
 
-/// A flat layout of two scalar fields when both are numbers.
-fn flat_two(types: &[Ty], key: FlatKey, scope: &TypeScope) -> Lowered<Option<Layout>> {
-    let [first, second] = types else {
-        return Ok(None);
-    };
-    let Some(one) = flat_scalar_shape(first, scope)? else {
-        return Ok(None);
-    };
-    let Some(two) = flat_scalar_shape(second, scope)? else {
-        return Ok(None);
-    };
-    Ok(Some(flat_two_known(one, two, key)))
-}
-
-/// A flat layout of a type with a scalar shape when its type parameter has that shape fixed.
-fn flat_scalar_shape(ty: &Ty, scope: &TypeScope) -> Lowered<Option<NumberShape>> {
-    if let Some(shape) = flat_scalar(ty) {
-        return Ok(Some(shape));
+impl Context<'_> {
+    /// A flat layout of two scalar fields when both are numbers.
+    fn flat_two(&self, types: &[Ty], key: FlatKey, scope: &TypeScope) -> Lowered<Option<Layout>> {
+        let [first, second] = types else {
+            return Ok(None);
+        };
+        let Some(one) = self.flat_scalar_shape(first, scope)? else {
+            return Ok(None);
+        };
+        let Some(two) = self.flat_scalar_shape(second, scope)? else {
+            return Ok(None);
+        };
+        Ok(Some(flat_two_known(one, two, key)))
     }
-    match ty {
-        Ty::Parameter(_) | Ty::Associated(_) => Ok(match position_layout(ty, scope)? {
-            Layout::Scalar(shape) if flat_shape(shape) => Some(shape),
-            Layout::Scalar(_)
-            | Layout::Flat(_)
-            | Layout::Object { .. }
-            | Layout::Array { .. }
-            | Layout::Function { .. }
-            | Layout::Dynamic(_) => None,
-        }),
-        Ty::Integer(_)
-        | Ty::Float(_)
-        | Ty::Char
-        | Ty::Bool
-        | Ty::String
-        | Ty::Unit
-        | Ty::Never
-        | Ty::Named { .. }
-        | Ty::Array(_)
-        | Ty::Tuple(_)
-        | Ty::Function { .. }
-        | Ty::Row(_)
-        | Ty::Effect { .. } => Ok(None),
+
+    /// A flat layout of a type with a scalar shape when its type parameter has that shape fixed.
+    fn flat_scalar_shape(&self, ty: &Ty, scope: &TypeScope) -> Lowered<Option<NumberShape>> {
+        self.flat_scalar_named(ty, Some(scope), &mut Vec::new())
+    }
+
+    /// The scalar shape of a number, also through opaque wrappers, and of a type parameter when
+    /// its fixed layout is scalar.
+    fn flat_scalar_named(
+        &self,
+        ty: &Ty,
+        scope: Option<&TypeScope>,
+        seen: &mut Vec<ItemId>,
+    ) -> Lowered<Option<NumberShape>> {
+        if let Some(shape) = flat_scalar(ty) {
+            return Ok(Some(shape));
+        }
+        match ty {
+            Ty::Parameter(_) | Ty::Associated(_) => {
+                let Some(scope) = scope else {
+                    return Ok(None);
+                };
+                Ok(match position_layout(ty, scope)? {
+                    Layout::Scalar(shape) if flat_shape(shape) => Some(shape),
+                    Layout::Scalar(_)
+                    | Layout::Flat(_)
+                    | Layout::Object { .. }
+                    | Layout::Array { .. }
+                    | Layout::Function { .. }
+                    | Layout::Dynamic(_) => None,
+                })
+            }
+            Ty::Named { id, arguments, .. } => {
+                if seen.contains(id) {
+                    return Ok(None);
+                }
+                let declaration = self.declaration(*id)?;
+                let Definition::Wrapper(inner) = &declaration.definition else {
+                    return Ok(None);
+                };
+                let inner = self.declared(inner, &declaration.type_parameters, arguments)?;
+                seen.push(*id);
+                let shape = self.flat_scalar_named(&inner, scope, seen)?;
+                seen.pop();
+                Ok(shape)
+            }
+            Ty::Integer(_)
+            | Ty::Float(_)
+            | Ty::Char
+            | Ty::Bool
+            | Ty::String
+            | Ty::Unit
+            | Ty::Never
+            | Ty::Array(_)
+            | Ty::Tuple(_)
+            | Ty::Function { .. }
+            | Ty::Row(_)
+            | Ty::Effect { .. } => Ok(None),
+        }
     }
 }
 
