@@ -691,6 +691,15 @@ test "sorted maps and sets keep old values and change in place" {
   assert(set.remove(99).to_array() == set.to_array())
   assert(set.insert(2).to_array() == set.to_array())
 
+  let keyed_set = SortedSet.from_array([
+    MapKey { number: 2, tag: "b" },
+    MapKey { number: 1, tag: "a" },
+    MapKey { number: 2, tag: "c" },
+  ])
+
+  assert(keyed_set.to_array().map(fn(key) key.tag) == ["a", "b"])
+  assert(SortedSet.from_array([1, 2, 3, 4]).filter(fn(number) number % 2 == 0).to_array() == [2, 4])
+
   let keyed = SortedMap.from_array([
     (MapKey { number: 2, tag: "b" }, 2),
     (MapKey { number: 1, tag: "a" }, 1),
