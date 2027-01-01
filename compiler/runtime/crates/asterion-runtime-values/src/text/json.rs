@@ -290,18 +290,10 @@ fn number_into(out: &mut Written, number: u64) {
         write!(text, "{value:.0}").ok();
         out.add(text.as_bytes());
     } else if value.is_finite() {
-        out.add(
-            numbers::float_text(content, NumberType::F64.code())
-                .as_str()
-                .as_bytes(),
-        );
+        out.add(numbers::float_text(content, NumberType::F64.code()).as_bytes());
     } else {
         out.add(b"\"");
-        out.add(
-            numbers::float_text(content, NumberType::F64.code())
-                .as_str()
-                .as_bytes(),
-        );
+        out.add(numbers::float_text(content, NumberType::F64.code()).as_bytes());
         out.add(b"\"");
     }
 }
