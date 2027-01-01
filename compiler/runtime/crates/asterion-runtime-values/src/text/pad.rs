@@ -20,6 +20,9 @@ pub fn repeat(text: u64, count: u64) -> Option<u64> {
     if bytes.is_empty() || count == 0 {
         return base::try_text(0);
     }
+    if count == 1 {
+        return Some(base::shared(text));
+    }
     let object = base::try_text(total)?;
     let total = usize::try_from(total).ok()?;
     base::repeat_into(object, 0, bytes, total);
@@ -42,7 +45,12 @@ pub fn pad_end(text: u64, count: u64, fill: u64) -> Option<u64> {
 
 fn pad(text: u64, count: u64, fill: u64, side: Side) -> Option<u64> {
     let bytes = base::bytes(text);
-    let length = u64::try_from(base::as_str(text).chars().count()).ok()?;
+    let length = if bytes.is_ascii() {
+        u64::try_from(bytes.len()).ok()?
+    } else {
+        let count = bytes.iter().filter(|byte| (**byte & 0xc0) != 0x80).count();
+        u64::try_from(count).ok()?
+    };
     if length >= count {
         return Some(base::shared(text));
     }

@@ -14,18 +14,37 @@ pub fn split(text: u64, separator: u64) -> u64 {
         return split_characters(text);
     }
     if let [byte] = separator_bytes {
-        return split_byte(base::bytes(text), *byte);
+        return split_byte(text, base::bytes(text), *byte);
     }
     split_text(text, base::as_str(separator))
+}
+
+/// An array of only the text itself.
+fn one_piece(text: u64, bytes: &[u8]) -> u64 {
+    let piece = if bytes.is_empty() {
+        base::from_bytes(bytes)
+    } else {
+        base::shared(text)
+    };
+    let mut array = make::object_array_length(1);
+    put_piece(&mut array, 0, piece);
+    array.done()
 }
 
 /// The pieces of text between the copies of a part of more than one byte.
 fn split_text(text: u64, separator: &str) -> u64 {
     let source = base::as_str(text);
     if source.len() > base::SHORT_FIND {
+        let mut parts = source.split(separator);
+        let first = parts.next().unwrap_or_default();
+        let Some(second) = parts.next() else {
+            return one_piece(text, source.as_bytes());
+        };
         let mut array = Own::with_room(16, 0, Kind::Objects);
-        let mut count = 0u64;
-        for piece in source.split(separator) {
+        array = add_piece(array, 0, base::from_bytes(first.as_bytes()));
+        array = add_piece(array, 1, base::from_bytes(second.as_bytes()));
+        let mut count = 2u64;
+        for piece in parts {
             array = add_piece(array, count, base::from_bytes(piece.as_bytes()));
             count = count.saturating_add(1);
         }
@@ -37,6 +56,9 @@ fn split_text(text: u64, separator: &str) -> u64 {
     while let Some(found) = base::find(source.get(from..).unwrap_or_default(), separator) {
         count = count.saturating_add(1);
         from = from.saturating_add(found).saturating_add(separator.len());
+    }
+    if count == 0 {
+        return one_piece(text, source.as_bytes());
     }
     let mut array = make::object_array_length(count.saturating_add(1));
     let mut start = 0usize;
@@ -60,18 +82,23 @@ fn split_text(text: u64, separator: &str) -> u64 {
 }
 
 /// The pieces of text between the copies of one byte.
-fn split_byte(text: &[u8], separator: u8) -> u64 {
+fn split_byte(whole: u64, text: &[u8], separator: u8) -> u64 {
     if text.len() <= base::SHORT_FIND {
+        let Some(first) = base::find_byte(text, separator) else {
+            return one_piece(whole, text);
+        };
         let room = u64::try_from(text.len().min(16)).unwrap_or(16);
         let mut array = Own::with_room(room, 0, Kind::Objects);
         let mut count = 0u64;
         let mut start = 0usize;
-        while let Some(offset) = base::find_byte(text.get(start..).unwrap_or_default(), separator) {
-            let at = start.saturating_add(offset);
+        let mut offset = Some(first);
+        while let Some(found) = offset {
+            let at = start.saturating_add(found);
             let piece = base::from_bytes(text.get(start..at).unwrap_or_default());
             array = add_piece(array, count, piece);
             count = count.saturating_add(1);
             start = at.saturating_add(1);
+            offset = base::find_byte(text.get(start..).unwrap_or_default(), separator);
         }
         let piece = base::from_bytes(text.get(start..).unwrap_or_default());
         array = add_piece(array, count, piece);
@@ -80,6 +107,9 @@ fn split_byte(text: &[u8], separator: u8) -> u64 {
         return array.done();
     }
     let count = base::count_byte(text, separator);
+    if count == 0 {
+        return one_piece(whole, text);
+    }
     let mut array = make::object_array_length(count.saturating_add(1));
     let mut start = 0usize;
     let mut position = 0u32;
@@ -149,7 +179,17 @@ fn around(text: u64, found: Option<usize>, length: usize) -> u64 {
 #[must_use]
 pub fn lines(text: u64) -> u64 {
     let bytes = base::bytes(text);
-    let count = line_count(bytes);
+    let Some(first) = base::find_byte(bytes, b'\n') else {
+        if bytes.is_empty() {
+            return make::object_array_length(0).done();
+        }
+        return one_piece(text, bytes);
+    };
+    let rest = bytes.get(first.saturating_add(1)..).unwrap_or_default();
+    let mut count = 1u64.saturating_add(base::count_byte(rest, b'\n'));
+    if bytes.last() != Some(&b'\n') {
+        count = count.saturating_add(1);
+    }
     let mut array = make::object_array_length(count);
     let mut start = 0usize;
     let mut position = 0u32;
@@ -229,15 +269,6 @@ fn add_piece(array: Own, length: u64, piece: u64) -> Own {
 /// Whether an ASCII byte is white space, as Unicode calls it.
 fn word_space(byte: u8) -> bool {
     byte == b' ' || (b'\t'..=b'\r').contains(&byte)
-}
-
-/// How many lines the text has.
-fn line_count(bytes: &[u8]) -> u64 {
-    let mut count = base::count_byte(bytes, b'\n');
-    if !bytes.is_empty() && bytes.last() != Some(&b'\n') {
-        count = count.saturating_add(1);
-    }
-    count
 }
 
 /// The texts of an array with a separator between them, or `None` if the text cannot be that long.
@@ -349,6 +380,16 @@ mod tests {
         for object in [text, empty, pieces] {
             objects::release(object);
         }
+        for separator in [",", "::"] {
+            let text = base::new("abc");
+            let sep = base::new(separator);
+            let pieces = split(text, sep);
+            assert_eq!(strings(pieces), ["abc"]);
+            assert_eq!(arrays::element(pieces, 0), text);
+            for object in [text, sep, pieces] {
+                objects::release(object);
+            }
+        }
     }
 
     // [TYP-62]
@@ -401,6 +442,12 @@ mod tests {
             for object in [text, array] {
                 objects::release(object);
             }
+        }
+        let text = base::new("one line");
+        let array = lines(text);
+        assert_eq!(arrays::element(array, 0), text);
+        for object in [text, array] {
+            objects::release(object);
         }
     }
 

@@ -70,7 +70,8 @@ pub fn chars(text: u64) -> u64 {
     if bytes.is_ascii() {
         return bytes::array(bytes);
     }
-    let count = char_count(text);
+    let count = bytes.iter().filter(|byte| (**byte & 0xc0) != 0x80).count();
+    let count = u64::try_from(count).unwrap_or(u64::MAX);
     let mut array = Own::new(count, Kind::Numbers);
     for (word, character) in array.words().iter_mut().zip(base::as_str(text).chars()) {
         *word = u64::from(u32::from(character));
