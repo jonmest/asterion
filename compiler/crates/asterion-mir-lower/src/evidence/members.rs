@@ -427,7 +427,10 @@ impl Lowering<'_, '_> {
             for ty in &used.types {
                 bits.push(self.context.type_bit(ty, &self.scope)?);
             }
-            hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
+            hidden.push(
+                self.assign("types", Ty::Unit, Value::Types(bits))?
+                    .local()?,
+            );
         }
         for position in self.context.type_texts.of(wanted.id).to_vec() {
             let called = (wanted.id, wanted.type_parameters.as_slice());

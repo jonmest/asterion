@@ -61,7 +61,7 @@ impl Lowering<'_, '_> {
         let added = self.local_value("added", Class::Number, Value::Static(added))?;
         let handlers = self.handlers_or_zero(effects)?;
         let result = (**result).clone();
-        let arguments = vec![body.local, handlers, added];
+        let arguments = vec![body.local()?, handlers, added];
         self.waits(RuntimeFunction::WithSystem, arguments, result)
     }
 }

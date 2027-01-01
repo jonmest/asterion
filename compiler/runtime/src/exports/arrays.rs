@@ -19,6 +19,56 @@ pub(crate) extern "C" fn ast_array_with_room(count: u64) -> u64 {
     arrays::empty(count)
 }
 
+pub(crate) extern "C" fn ast_array_new_wide(length: u64) -> u64 {
+    objects::new_array_wide(length)
+}
+
+pub(crate) extern "C" fn ast_array_push_owned_wide(array: u64, first: u64, second: u64) -> u64 {
+    arrays::push_owned_wide(array, first, second)
+}
+
+pub(crate) extern "C" fn ast_array_concat_owned_wide(array: u64, others: u64) -> u64 {
+    arrays::concat_owned_wide(array, others)
+}
+
+pub(crate) extern "C" fn ast_array_with_owned_wide(
+    array: u64,
+    position: u64,
+    first: u64,
+    second: u64,
+) -> u64 {
+    arrays::with_owned_wide(array, position, first, second)
+}
+
+pub(crate) extern "C" fn ast_array_reverse_wide(array: u64) -> u64 {
+    arrays::reverse_wide(array)
+}
+
+pub(crate) extern "C" fn ast_array_slice_owned_wide(array: u64, from: u64, to: u64) -> u64 {
+    arrays::slice_owned_wide(array, from, to)
+}
+
+pub(crate) extern "C" fn ast_array_take_owned_wide(array: u64, count: u64) -> u64 {
+    arrays::take_owned_wide(array, count)
+}
+
+pub(crate) extern "C" fn ast_array_insert_owned_wide(
+    array: u64,
+    position: u64,
+    first: u64,
+    second: u64,
+) -> u64 {
+    arrays::insert_owned_wide(array, position, first, second)
+}
+
+pub(crate) extern "C" fn ast_array_remove_owned_wide(array: u64, position: u64) -> u64 {
+    arrays::remove_owned_wide(array, position)
+}
+
+pub(crate) extern "C" fn ast_array_from_list_wide(list: u64, link: u64) -> u64 {
+    lists::to_array_wide(list, link)
+}
+
 pub(crate) extern "C" fn ast_array_from_list(list: u64, link: u64, objects: u64) -> u64 {
     lists::to_array(list, link, objects)
 }

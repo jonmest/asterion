@@ -40,6 +40,8 @@ pub fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
+        | Value::ArrayWide { .. }
+        | Value::ElementWide { .. }
         | Value::Types(_)
         | Value::Token(_) => Vec::new(),
     }
@@ -142,10 +144,12 @@ pub fn is_pure(value: &Value) -> bool {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::ArrayWide { .. }
         | Value::Field(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
+        | Value::ElementWide { .. }
         | Value::Types(_)
         | Value::Token(_) => true,
         Value::Bits { .. } => !gives_signal(value),
@@ -188,11 +192,13 @@ pub fn gives_signal(value: &Value) -> bool {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::ArrayWide { .. }
         | Value::Field(..)
         | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
+        | Value::ElementWide { .. }
         | Value::Types(_)
         | Value::Token(_) => false,
     }
@@ -257,6 +263,9 @@ pub fn read_from(value: &Value) -> Option<LocalId> {
     if let Value::Field(base, _) | Value::Element(base, _) | Value::Copy(base) = value {
         return Some(*base);
     }
+    if let Value::ElementWide { array, .. } = value {
+        return Some(*array);
+    }
     if let Value::Runtime(function, arguments) = value
         && function.lends()
     {
@@ -269,7 +278,11 @@ pub fn read_from(value: &Value) -> Option<LocalId> {
 #[must_use]
 pub fn is_borrowed(value: &Value) -> bool {
     match value {
-        Value::Copy(_) | Value::Global(_) | Value::Field(..) | Value::Element(..) => true,
+        Value::Copy(_)
+        | Value::Global(_)
+        | Value::Field(..)
+        | Value::Element(..)
+        | Value::ElementWide { .. } => true,
         // A handler is a part of the object of handlers that it is found in, and a value in a map is a part of the map.
         Value::Runtime(function, _) => function.lends(),
         Value::Number(_)
@@ -288,6 +301,7 @@ pub fn is_borrowed(value: &Value) -> bool {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::ArrayWide { .. }
         | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
@@ -325,11 +339,13 @@ pub fn changes_argument(value: &Value) -> Option<LocalId> {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::ArrayWide { .. }
         | Value::Field(..)
         | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
+        | Value::ElementWide { .. }
         | Value::Types(_)
         | Value::Token(_) => None,
     }
@@ -417,11 +433,13 @@ pub fn runs_code(value: &Value) -> bool {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::ArrayWide { .. }
         | Value::Field(..)
         | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
+        | Value::ElementWide { .. }
         | Value::Types(_)
         | Value::Token(_) => false,
     }

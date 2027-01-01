@@ -17,6 +17,7 @@ use crate::effects::{Direct, Handled, KeyNames, Texts};
 use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
+use crate::type_words::layout::FlatKey;
 use asterion_mir::ends::Panics;
 use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticField, StaticId};
 use asterion_spec::library::HELD;
@@ -90,6 +91,8 @@ pub(crate) struct Context<'core> {
     panics: Panics,
     /// What a debugger shows, in a program that is built for one.
     pub(crate) naming: Option<Naming>,
+    /// The flat two-word types that are lowered as objects, because a place cannot hold them.
+    pub(crate) disabled_flats: UnorderedSet<FlatKey>,
 }
 
 impl<'core> Context<'core> {
@@ -97,6 +100,15 @@ impl<'core> Context<'core> {
     pub(crate) fn new(
         core: &'core CoreProgram,
         standard: &'core UnorderedSet<FileId>,
+    ) -> Lowered<Self> {
+        Self::with_disabled(core, standard, UnorderedSet::default())
+    }
+
+    /// The context with some flat two-word types lowered as objects.
+    pub(crate) fn with_disabled(
+        core: &'core CoreProgram,
+        standard: &'core UnorderedSet<FileId>,
+        disabled_flats: UnorderedSet<FlatKey>,
     ) -> Lowered<Self> {
         let mut context = Context {
             core,
@@ -132,6 +144,7 @@ impl<'core> Context<'core> {
             handled: Handled::default(),
             panics: panics(core),
             naming: None,
+            disabled_flats,
         };
         for function in &core.functions {
             let id = context.reserve()?;

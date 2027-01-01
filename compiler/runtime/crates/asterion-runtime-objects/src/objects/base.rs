@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(element(copy, 3), 7);
         release(copy);
         // A thread takes back the block that it freed last, whose first word links free blocks.
-        let again = allocate(array_bytes(4));
+        let again = allocate(array_bytes(4, 1));
         assert_eq!(again, copy);
         for field in 0..4 {
             assert_eq!(memory::read(again, OWN_ELEMENTS + field * WORD), 0);

@@ -65,7 +65,7 @@ impl Lowering<'_, '_> {
         }
         let handler = self.handler_of(effects, effect)?;
         let clause = self.local_value("clause", Class::Object, Value::Field(handler, position))?;
-        let mut all = vec![self.number(Ty::Unit, 0)?.local];
+        let mut all = vec![self.number(Ty::Unit, 0)?.local()?];
         let Ty::Effect { id, .. } = effect else {
             return Err(Problem::Broken(
                 "an operation of something that is not an effect",
@@ -78,7 +78,7 @@ impl Lowering<'_, '_> {
             .to_vec();
         all.extend(self.operation_hidden(own_types, &texts, evidence)?);
         for argument in arguments {
-            all.push(self.expression(*argument)?.local);
+            all.push(self.expression(*argument)?.local()?);
         }
         let answer = self.assign("answer", ty, Value::CallClosure(clause, all))?;
         self.check_operation_stop(clause)?;
@@ -101,7 +101,10 @@ impl Lowering<'_, '_> {
             for ty in own {
                 bits.push(self.context.type_bit(ty, &self.scope)?);
             }
-            hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
+            hidden.push(
+                self.assign("types", Ty::Unit, Value::Types(bits))?
+                    .local()?,
+            );
         }
         for position in texts {
             let ty = own.get(*position);
@@ -150,7 +153,7 @@ impl Lowering<'_, '_> {
             let value = this.expression(value)?;
             this.exits.pop();
             let ok = this.context.result_variant("Ok")?;
-            let fields = vec![value.local];
+            let fields = vec![value.local()?];
             let ok = this.local_value("ok", Class::Object, Value::New { tag: ok, fields })?;
             this.emit(Statement::Set(result, ok));
             Ok(value.ty)
@@ -158,7 +161,7 @@ impl Lowering<'_, '_> {
         let (code, ty) = lowered?;
         self.emit(Statement::Labeled(label, code));
         let ty = self.context.result_type(ty, error)?;
-        Ok(Valued { local: result, ty })
+        self.valued_one(result, ty)
     }
 }
 

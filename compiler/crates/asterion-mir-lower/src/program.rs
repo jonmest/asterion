@@ -39,7 +39,18 @@ pub fn lower_with_standard(
     core: &CoreProgram,
     standard: &UnorderedSet<FileId>,
 ) -> Result<Program, Problem> {
-    lower_in(Context::new(core, standard)?, |_| None)
+    let mut disabled = UnorderedSet::default();
+    loop {
+        let context = Context::with_disabled(core, standard, disabled.clone())?;
+        match lower_in(context, |_| None) {
+            Err(Problem::DisabledFlat(key)) => {
+                if !disabled.insert(*key) {
+                    return Err(Problem::Broken("a flat type was turned off twice"));
+                }
+            }
+            other => return other,
+        }
+    }
 }
 
 /// Lowers a program for a debugger: it knows its variables and their types, each variable keeps its
@@ -52,9 +63,19 @@ pub fn lower_for_debugger(
     standard: &UnorderedSet<FileId>,
     paths: Paths<'_>,
 ) -> Result<Program, Problem> {
-    let mut context = Context::new(core, standard)?;
-    context.naming = Some(Naming::new(paths.folder));
-    lower_in(context, paths.of)
+    let mut disabled = UnorderedSet::default();
+    loop {
+        let mut context = Context::with_disabled(core, standard, disabled.clone())?;
+        context.naming = Some(Naming::new(paths.folder));
+        match lower_in(context, paths.of) {
+            Err(Problem::DisabledFlat(key)) => {
+                if !disabled.insert(*key) {
+                    return Err(Problem::Broken("a flat type was turned off twice"));
+                }
+            }
+            other => return other,
+        }
+    }
 }
 
 fn lower_in(
@@ -140,10 +161,12 @@ fn lower_function<'core>(
 ) -> Lowered<()> {
     limits::check_types(&function.name, function.type_parameters.len())?;
     let allowed = !context.is_trait_member(function.id);
+    let result = context.signature(function.id)?.result.clone();
     let mut lowering = Lowering::new(context, &function.body);
     lowering.direct_row_allowed = allowed;
     lowering.start = function.body.places.start();
     lowering.shape = shape;
+    lowering.gives = Some(result);
     let parameters = rounds::lower_code(&mut lowering, function)?;
     lowering.finish(id, function.name.clone(), parameters)
 }

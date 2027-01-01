@@ -129,6 +129,32 @@ impl Translator<'_, '_> {
         Ok(object)
     }
 
+    /// A new array whose elements are two words each, with their words one after the other.
+    pub(crate) fn new_array_wide(
+        &mut self,
+        _array: LocalId,
+        words: u8,
+        elements: &[LocalId],
+    ) -> Made<Value> {
+        if words != 2 || !elements.len().is_multiple_of(usize::from(words)) {
+            return Err(Problem::Broken("a wide array with another shape"));
+        }
+        let length =
+            i64::try_from(elements.len() / usize::from(words)).map_err(|_| Problem::TooLarge)?;
+        let length = self.builder.ins().iconst(I64, length);
+        let array = self.runtime(RuntimeFunction::ArrayNewWide, &[length])?;
+        for (position, element) in elements.iter().enumerate() {
+            let value = self.get_stored(*element)?;
+            let position = i32::try_from(position).map_err(|_| Problem::TooLarge)?;
+            let offset = position.checked_mul(WORD).ok_or(Problem::TooLarge)?;
+            let offset = offset.checked_add(OWN_ELEMENTS).ok_or(Problem::TooLarge)?;
+            self.builder
+                .ins()
+                .store(function::trusted(), value, array, offset);
+        }
+        Ok(array)
+    }
+
     /// A new array with these elements.
     pub(crate) fn new_array(&mut self, _array: LocalId, elements: &[LocalId]) -> Made<Value> {
         let length = i64::try_from(elements.len()).map_err(|_| Problem::TooLarge)?;

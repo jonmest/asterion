@@ -17,7 +17,7 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 |---|---|
 | `context.rs`, `types.rs`, `statics.rs` | The state of the whole program, the types of Core as MIR needs them, and static objects |
 | `type_words/closing.rs` | Which types can hold something that is closed when nobody has it any more, such as a file (decision 0121) |
-| `type_words/layout.rs` | How the values of a type lie in memory: a number with its width, an object, an array with its element layout, or a flat record of numbers up to four words |
+| `type_words/layout.rs` | How the values of a type lie in memory: a number with its width, an object, an array with its element layout, a one-word flat record, or a flat record or tuple of two scalar fields |
 | `type_words/limits.rs` | How many type parameters the same code can see. It looks at every word about types in the finished code |
 | `type_words/shapes.rs` | The layouts of type parameters that a copy of a generic function is made for |
 | `code/` | Expressions, calls, closures, and arrays inside a function, and the places of arrays that change in place (`code/places.rs`); `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
@@ -49,8 +49,18 @@ trait calls that one.
 A record with one field whose value takes one word (a number, a text, an array, another object, or
 another such record) is flat: its value is that one word, so it needs no object in locals, in
 arrays, in other records, or as a map key. Its order description has the tag `ORDER_OF_FLAT` and
-compares and hashes the word as the field itself. Other records and tuples of numbers already have
-their flat layout in `Layout`, but take several words and are not flat yet. A debugger keeps the
+compares and hashes the word as the field itself.
+
+A record with no type parameters and exactly two scalar fields, or a tuple of two scalars, is
+also flat: its value is two words, in locals, in arguments and results of functions, in arrays of
+elements that take two words each, and inline inside other records and variants. Its order
+description has the tag `ORDER_OF_FLAT2`, whose first field is the start of the hash and whose
+other two fields are the orders of the two scalar parts. A wide array has the `WIDE` bit in its
+shape and every access uses the element width. A place that cannot hold a two-word value, such as
+an indirect call or a trait function through evidence, turns that flat type off for the whole
+program and lowers it again as an object (`Problem::DisabledFlat`). A tuple of a generic
+declaration whose type parameter takes a scalar shape is also lowered as an object, because the
+generic code sees that parameter as a word about types and not as two words. A debugger keeps the
 objects, because it reads each value as one word.
 
 A `for` over a range written with two ends counts directly with its number: without the upper

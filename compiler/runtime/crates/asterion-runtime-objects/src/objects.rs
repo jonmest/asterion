@@ -9,6 +9,7 @@ mod parts;
 pub(crate) use arrays::array_bytes;
 pub use arrays::{
     MOST_ELEMENTS, Own, element, elements, hidden, is_secret, kind, length, new_array,
+    new_array_wide, width,
 };
 pub(crate) use arrays::{bytes_of, each_held};
 pub use base::{
