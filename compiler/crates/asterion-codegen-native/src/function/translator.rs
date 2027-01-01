@@ -3,7 +3,6 @@
 
 use asterion_abi::{PANICKED, RuntimeFunction};
 use asterion_mir::names::NamedFunction;
-use asterion_mir::ownership;
 use asterion_mir::{Block as MirBlock, Convention, Function, LabelId, LocalId, Program, Statement};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{
@@ -84,6 +83,8 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(crate) last_call: Option<LastCall>,
     /// The further words that calls gave back, by the local of the first one.
     pub(crate) further: BTreeMap<LocalId, Vec<Value>>,
+    /// The conditions whose words have not been made yet, by their local.
+    pub(super) conditions: BTreeMap<LocalId, super::condition::Pending>,
     /// What a `Further` hands to the `Return` after it.
     pub(super) given_back: Vec<Value>,
     /// While a value is translated: the block that its panics go to, with the message.
@@ -176,6 +177,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             labels: Vec::new(),
             last_call: None,
             further: BTreeMap::new(),
+            conditions: BTreeMap::new(),
             given_back: Vec::new(),
             panic_block: None,
             after_panic: AfterPanic::Leaves,
@@ -228,7 +230,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     }
 
     /// Says where the code that comes next is.
-    fn locate(&mut self, location: SourceLoc) {
+    pub(super) fn locate(&mut self, location: SourceLoc) {
         self.location = location;
         let number = match &mut self.watch {
             Some(watch) => watch.mark(location),
@@ -357,33 +359,6 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             Statement::Dup(local) => self.dup(*local),
             Statement::Drop(local) => self.drop_local(*local),
         }
-    }
-
-    fn let_statement(&mut self, local: LocalId, value: &asterion_mir::Value) -> Made<()> {
-        self.panic_block = None;
-        if ownership::gives_signal(value) {
-            self.last_call = None;
-        }
-        self.current = Some(local);
-        let location = self.location(local);
-        self.locate(location);
-        if let Some(slot) = (self.watch.as_mut()).and_then(|watch| watch.starts_line(location)) {
-            let zero = self.builder.ins().iconst(I64, 0);
-            self.builder.ins().stack_store(zero, slot, 0);
-        }
-        let result = self.value(local, value);
-        self.current = None;
-        // Its place in the frame is a part of the value: `let a = 1` may have no other code.
-        let value = result?;
-        self.set(local, value)?;
-        self.locate(locations::after(location));
-        if let Some(block) = self.panic_block.take() {
-            self.last_call = Some(LastCall {
-                local,
-                given: Given::Panicked(block),
-            });
-        }
-        Ok(())
     }
 
     fn leave(&mut self, local: LocalId) -> Made<()> {
