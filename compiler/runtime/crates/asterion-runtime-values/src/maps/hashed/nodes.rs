@@ -1,6 +1,6 @@
 //! The nodes of the tree and the record of a map, and how they are read and written.
 
-use asterion_abi::{LAST_ORDER_TAG, MAP_FIELDS, Kind, Shape, allocation_bytes};
+use asterion_abi::{Kind, LAST_ORDER_TAG, MAP_FIELDS, Shape, allocation_bytes};
 use asterion_runtime_objects::{memory, objects, once};
 
 use crate::maps::hashed::place::Class;

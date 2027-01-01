@@ -222,8 +222,8 @@ impl Translator<'_, '_> {
         self.builder
             .ins()
             .store(function::trusted(), header, array, HEADER);
-        let shape = Kind::Numbers.code().cast_signed()
-            | length.checked_shl(32).ok_or(Problem::TooLarge)?;
+        let shape =
+            Kind::Numbers.code().cast_signed() | length.checked_shl(32).ok_or(Problem::TooLarge)?;
         let shape = self.builder.ins().bor_imm(objects, shape);
         self.builder
             .ins()
