@@ -154,11 +154,24 @@ pub fn fill(object: u64, length: usize, byte: u8) {
 /// again.
 pub fn wipe(object: u64, offset: i32, words: u64) {
     let start = pointer::<u64>(shifted(object, offset));
-    for word in 0..usize::try_from(words).unwrap_or(0) {
-        let place = start.wrapping_add(word);
+    let mut left = usize::try_from(words).unwrap_or(0);
+    let mut at = start;
+    while left >= 4 {
+        for step in 0..4 {
+            let place = at.wrapping_add(step);
+            // SAFETY: the caller owns the object, whose `words` words start at `offset`, and
+            // nothing else uses it.
+            unsafe { place.write_volatile(0) };
+        }
+        at = at.wrapping_add(4);
+        left -= 4;
+    }
+    while left != 0 {
         // SAFETY: the caller owns the object, whose `words` words start at `offset`, and nothing
         // else uses it.
-        unsafe { place.write_volatile(0) }
+        unsafe { at.write_volatile(0) };
+        at = at.wrapping_add(1);
+        left -= 1;
     }
 }
 
@@ -209,7 +222,7 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::thread;
 
-    use super::{arc_clone, arc_take, arc_value, arc_word};
+    use super::{address, arc_clone, arc_take, arc_value, arc_word, wipe};
 
     // [ARC-11]
     #[test]
@@ -232,5 +245,19 @@ mod tests {
         }
         assert_eq!(value.load(Ordering::Relaxed), 6);
         assert_eq!(Arc::strong_count(&value), 1);
+    }
+
+    // [PRG-36]
+    #[test]
+    fn writing_zeros_in_batches_clears_every_word() {
+        for count in 0..12 {
+            let mut words = vec![u64::MAX; count];
+            wipe(
+                address(words.as_mut_ptr()),
+                0,
+                u64::try_from(count).unwrap(),
+            );
+            assert!(words.iter().all(|word| *word == 0), "{count}");
+        }
     }
 }
