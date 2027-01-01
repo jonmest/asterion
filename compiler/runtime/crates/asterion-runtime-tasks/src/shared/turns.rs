@@ -22,8 +22,9 @@
 //! A clause has its turn only while it runs, so whoever finds it taken looks again for a moment before
 //! it waits.
 //!
-//! The turns that a task has are a list, the last one first, which begins in its cell and goes on in
-//! the objects of the turns. Only the task itself reads and writes it, and what goes with a turn.
+//! The turns that a task has are a list, the last one first, which goes on in the objects of the turns. It begins
+//! with the thread while the task is the innermost one there (`last_turn`), and in the cell of the task otherwise.
+//! Only the task itself reads and writes it, and what goes with a turn.
 
 use std::collections::VecDeque;
 use std::hint;
@@ -38,7 +39,7 @@ use super::super::cells::Cell;
 use super::super::scheduler::Place;
 use super::super::scopes::{self, Reason};
 use super::super::{
-    Clock, Id, Native, Running, World, answer, id_of, innermost, put_aside, registry, running, with,
+    Id, Native, Running, World, answer, id_of, innermost, put_aside, registry, running, with,
 };
 
 /// The bit of the state that says that tasks wait for the turn.
@@ -103,48 +104,50 @@ pub extern "C" fn ast_turn_new() -> u64 {
 
 /// A clause takes the turn of its `handle`, and waits for it if another clause has it.
 pub extern "C" fn ast_turn_take(turn: u64) {
-    let is_done = running::look(|running| {
-        running
-            .filter(|running| running.clock == Clock::Real)
-            .is_none_or(|running| take_at_once(&running.cell, turn))
-    });
-    if is_done {
+    let task = running::here();
+    if task == 0 {
+        // Nothing else runs at the same time.
         return;
     }
+    if take_free(word(turn, STATE), task) {
+        note_here(turn);
+    } else {
+        take_later(turn);
+    }
+}
+
+/// The same if the turn is not free: a clause around this one has it, or another task.
+#[cold]
+#[inline(never)]
+fn take_later(turn: u64) {
     let Some(running) = innermost(&|_| true) else {
         return;
     };
-    take(&running, turn, running.task);
-    note(&running.cell, turn);
-}
-
-/// Takes the turn for a clause of the task if it is free, or if a clause around this one has it.
-fn take_at_once(cell: &Cell, turn: u64) -> bool {
-    if take_free(word(turn, STATE), cell.id) {
-        note(cell, turn);
-        return true;
-    }
-    let is_inner = has(cell, turn);
-    if is_inner {
+    if has(&running.cell, turn) {
         let inner = word(turn, INNER);
         let before = inner.load(Ordering::Relaxed);
         inner.store(before.saturating_add(1), Ordering::Relaxed);
+    } else {
+        take(&running, turn, running.task);
+        note(&running.cell, turn);
     }
-    is_inner
 }
 
 /// A clause gives the turn of its `handle` back, if it has it.
 pub extern "C" fn ast_turn_give(turn: u64) {
-    let holder = running::look(|running| {
-        let running = running.filter(|running| running.clock == Clock::Real)?;
-        is_over(&running.cell, turn).then_some(running.task)
-    });
-    if let Some(holder) = holder {
-        give(turn, holder);
+    let task = running::here();
+    if task != 0 {
+        if running::last_turn() == turn && word(turn, INNER).load(Ordering::Relaxed) == 0 {
+            running::set_last_turn(word(turn, NEXT).load(Ordering::Relaxed));
+            give(turn, task);
+        } else if running::look(|running| running.is_some_and(|one| is_over(&one.cell, turn))) {
+            give(turn, task);
+        }
     }
 }
 
 /// Whether the task has the turn and its outermost clause with it ends now, which is noted.
+#[cold]
 fn is_over(cell: &Cell, turn: u64) -> bool {
     if !has(cell, turn) {
         return false;
@@ -155,33 +158,57 @@ fn is_over(cell: &Cell, turn: u64) -> bool {
         inner.store(more.saturating_sub(1), Ordering::Relaxed);
         return false;
     }
-    forget(cell, turn);
+    forget(turn);
     true
 }
 
-/// Puts a turn that the task took at the front of its list.
-fn note(cell: &Cell, turn: u64) {
-    word(turn, NEXT).store(cell.turns.load(Ordering::Relaxed), Ordering::Relaxed);
-    cell.turns.store(turn, Ordering::Relaxed);
+/// Puts a turn that the innermost task on this thread took at the front of its list.
+#[inline]
+fn note_here(turn: u64) {
+    word(turn, NEXT).store(running::last_turn(), Ordering::Relaxed);
+    running::set_last_turn(turn);
 }
 
-/// Takes a turn out of the list of the task. It is the first one, because clauses end from the inside out.
-fn forget(cell: &Cell, turn: u64) {
+/// The same for a task that waited, maybe on another thread, so nothing of the thread may be known from before. It
+/// need not be the innermost one: a simulation or the body of a scope can run on its fiber.
+#[inline(never)]
+fn note(cell: &Cell, turn: u64) {
+    if running::here() == cell.id {
+        note_here(turn);
+    } else {
+        word(turn, NEXT).store(cell.turns.load(Ordering::Relaxed), Ordering::Relaxed);
+        cell.turns.store(turn, Ordering::Relaxed);
+    }
+}
+
+/// Takes a turn that is not the first one out of the list of the innermost task. Clauses end from the inside out, so
+/// that is rare.
+fn forget(turn: u64) {
     let next = word(turn, NEXT).load(Ordering::Relaxed);
-    let mut place = &cell.turns;
-    while place.load(Ordering::Relaxed) != turn {
-        match place.load(Ordering::Relaxed) {
-            0 => return,
-            other => place = word(other, NEXT),
+    let mut last = running::last_turn();
+    if last == turn {
+        running::set_last_turn(next);
+        return;
+    }
+    while last != 0 {
+        let place = word(last, NEXT);
+        last = place.load(Ordering::Relaxed);
+        if last == turn {
+            place.store(next, Ordering::Relaxed);
+            return;
         }
     }
-    place.store(next, Ordering::Relaxed);
 }
 
 /// Gives back the turns of the clauses whose code runs on the fiber of a task that is about to be put
 /// aside, for others to have meanwhile.
 pub(crate) fn give_all(cell: &Cell) -> Vec<Given> {
     let mut given = Vec::new();
+    // The list of the innermost task is with the thread, and those of the others are in their cells.
+    if running::here() == cell.id {
+        cell.turns.store(running::last_turn(), Ordering::Relaxed);
+        running::set_last_turn(0);
+    }
     for cell in on_one_fiber(cell) {
         let mut turn = cell.turns.swap(0, Ordering::Relaxed);
         while turn != 0 {
@@ -294,6 +321,7 @@ fn waits(world: &mut World, turn: u64, waiter: Waiter, place: Place) -> bool {
 }
 
 /// Gives a turn of the task `holder` back.
+#[inline]
 fn give(turn: u64, holder: Id) {
     let state = word(turn, STATE);
     let mut seen = holder;
@@ -309,8 +337,15 @@ fn give(turn: u64, holder: Id) {
             Err(now) => seen = now,
         }
     }
+    pass_to_next(turn);
+}
+
+/// Gives a turn that a task has to one that waits for it.
+#[cold]
+#[inline(never)]
+fn pass_to_next(turn: u64) {
     let id = id_of(turn, Native::Turn);
-    with(|world| pass_on(world, id, state));
+    with(|world| pass_on(world, id, word(turn, STATE)));
 }
 
 /// Whether a clause whose code runs on the fiber of the task has the turn.
@@ -401,9 +436,10 @@ mod tests {
     use super::super::super::cells::{Cell, Counts, NewTask, Origin};
     use super::super::super::scheduler::Place;
     use super::super::super::scopes::{Code, State};
-    use super::super::super::{Clock, Id, registry, with};
+    use super::super::super::{Clock, Id, Running, registry, running, with};
     use super::{
-        ASKS_AGAIN, HOLDER, PATIENCE, STATE, Waiter, ast_turn_new, give, take_free, waits, word,
+        ASKS_AGAIN, HOLDER, PATIENCE, STATE, Waiter, ast_turn_give, ast_turn_new, ast_turn_take,
+        give, give_all, take_back, take_free, waits, word,
     };
 
     /// A task that nobody runs: what happens to it is only noted.
@@ -495,5 +531,47 @@ mod tests {
         if before.elapsed() < PATIENCE / 2 {
             assert_eq!((holder(turn), is_woken(third)), (0, true));
         }
+    }
+
+    fn runs(cell: &Arc<Cell>, clock: Clock) -> Running {
+        Running {
+            scheduler: 0,
+            task: cell.id,
+            clock,
+            cell: Arc::clone(cell),
+        }
+    }
+
+    /// The list of a task is with the thread or in its cell, whatever else runs on the thread meanwhile.
+    // [EFF-33]
+    #[test]
+    fn a_task_that_waits_while_a_simulation_runs_on_its_fiber_gives_its_turns_back() {
+        let _alone = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        let [task, simulated] = [task(), task()];
+        let [first, second] = [ast_turn_new(), ast_turn_new()];
+        running::enter(runs(&task, Clock::Real));
+        ast_turn_take(first);
+        ast_turn_take(second);
+        running::enter(runs(&simulated, Clock::Simulated));
+        // Nothing else runs at the same time as a simulation.
+        let other = ast_turn_new();
+        ast_turn_take(other);
+        assert_eq!([first, second, other].map(holder), [task.id, task.id, 0]);
+
+        let given = give_all(&task);
+        assert_eq!(
+            given.iter().map(|given| given.turn).collect::<Vec<_>>(),
+            [second, first]
+        );
+        assert_eq!([first, second].map(holder), [0, 0]);
+
+        take_back(&runs(&task, Clock::Real), &given);
+        running::leave();
+        assert_eq!([first, second].map(holder), [task.id, task.id]);
+        ast_turn_give(second);
+        ast_turn_give(first);
+        assert_eq!([first, second].map(holder), [0, 0]);
+        assert_eq!(running::last_turn(), 0);
+        running::leave();
     }
 }

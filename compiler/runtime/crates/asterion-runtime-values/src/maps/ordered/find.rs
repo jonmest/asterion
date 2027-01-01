@@ -100,19 +100,14 @@ pub(super) fn leaf_at(root: u64, place: Place) -> u64 {
     node
 }
 
-/// The value at a place where a key is. `objects` is 1 if values are objects.
+/// The value at a place where a key is. The caller gets no reference: the map has it.
 #[must_use]
-pub(crate) fn value(map: u64, place: u64, objects: u64) -> u64 {
-    value_in(objects::field(map, ROOT), Place::new(place), objects)
+pub(crate) fn value(map: u64, place: u64) -> u64 {
+    value_in(objects::field(map, ROOT), Place::new(place))
 }
 
-pub(super) fn value_in(root: u64, place: Place, objects: u64) -> u64 {
-    let values = objects::field(leaf_at(root, place), REST);
-    let value = arrays::element(values, place.position());
-    if objects != 0 {
-        objects::retain(value);
-    }
-    value
+pub(super) fn value_in(root: u64, place: Place) -> u64 {
+    arrays::element(objects::field(leaf_at(root, place), REST), place.position())
 }
 
 /// The key at a place where one is. The caller gets no reference.

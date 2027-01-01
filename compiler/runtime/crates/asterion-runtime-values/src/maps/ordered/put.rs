@@ -1,6 +1,7 @@
 //! Putting an entry into a map.
 
 use asterion_abi::Kind;
+use asterion_runtime_objects::objects::MAY_CLOSE;
 use asterion_runtime_objects::{memory, objects};
 
 use crate::maps::ordered::nodes::{self, BRANCH, ENTRIES, LEAF, Node, ROOT, Reach, WIDTH};
@@ -173,8 +174,8 @@ fn cut(node: &mut Node, added: u64, edge: Edge, key_objects: u64) -> Half {
     let at = if is_end { WIDTH } else { WIDTH / 2 };
     let keys = arrays::copy(node.keys, at, u64::MAX).done();
     let rest = arrays::copy(node.rest, at, u64::MAX).done();
-    node.change_keys(|keys| arrays::take_owned(keys, at));
-    node.change_rest(|rest| arrays::take_owned(rest, at));
+    node.change_keys(|keys| arrays::take_owned(keys, at, MAY_CLOSE));
+    node.change_rest(|rest| arrays::take_owned(rest, at, MAY_CLOSE));
     let key = arrays::element(keys, 0);
     if key_objects != 0 {
         objects::retain(key);

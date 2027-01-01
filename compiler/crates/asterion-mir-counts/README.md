@@ -58,6 +58,7 @@ the check to judge them:
 - `tests/it/counts.rs`: expected `Dup` and `Drop` on hand-written functions.
 - `tests/it/borrowed/takes.rs`: which parameters a function takes over.
 - `tests/it/borrowed/loops.rs`: when a value that a loop reads and may keep gets its count.
+- `tests/it/borrowed/maps.rs`: when a value of a map needs a count.
 - `tests/it/borrowed/rows.rs`: which handlers go into an object of handlers without a count.
 - `tests/it/borrowed/walks.rs`: which variables walk through a parameter without counts, and which cannot.
 - `tests/it/cells.rs`: variables that other code can change while a function reads their value.

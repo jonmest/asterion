@@ -245,6 +245,7 @@ impl RuntimeFunction {
             Self::ArrayPushOwned
                 | Self::ArrayConcatOwned
                 | Self::ArrayWithOwned
+                | Self::ArraySliceOwned
                 | Self::ArrayTakeOwned
                 | Self::ArrayInsertOwned
                 | Self::ArrayRemoveOwned
@@ -256,10 +257,19 @@ impl RuntimeFunction {
         )
     }
 
+    /// Whether it gives something that its first argument is or keeps, without a reference to it. It does nothing else.
+    #[must_use]
+    pub const fn lends(self) -> bool {
+        matches!(self.returns(), Returns::Lent)
+    }
+
     /// Whether it only looks a handler up in an object of handlers. It gives the same each time.
     #[must_use]
     pub const fn is_lookup(self) -> bool {
-        matches!(self.returns(), Returns::Lent)
+        matches!(
+            self,
+            Self::Handler | Self::RowHandlers | Self::CalleeHandlers
+        )
     }
 
     /// Whether it asks for room on the stack before it begins. A stack that ends inside of a function leaves its locks
@@ -289,9 +299,7 @@ impl RuntimeFunction {
     pub const fn runs(self) -> Runs {
         match self.first() {
             First::Changed | First::Taken => Runs::Nothing,
-            First::Borrowed if self.is_lookup() || matches!(self, Self::ArrayWithRoom) => {
-                Runs::Nothing
-            }
+            First::Borrowed if self.lends() || matches!(self, Self::ArrayWithRoom) => Runs::Nothing,
             First::Borrowed | First::Stop => Runs::Program,
         }
     }
