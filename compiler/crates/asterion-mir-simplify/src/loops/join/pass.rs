@@ -3,11 +3,11 @@
 use std::collections::BTreeSet;
 use std::mem;
 
-use asterion_mir::{Block, Class, Function, Local, LocalId, Statement};
+use asterion_mir::{Block, Class, Function, Local, LocalId, Statement, Static};
 use asterion_mir::{blocks, change};
 
 use crate::fresh::{self, Into};
-use crate::loops::counted::{self, Fixed, START};
+use crate::loops::counted::{self, Fixed};
 use crate::loops::join::given::Given;
 use crate::loops::join::sink;
 
@@ -18,18 +18,22 @@ pub(crate) struct Chains {
     pub(super) rare: BTreeSet<LocalId>,
     /// The arrays that went away.
     pub(crate) gone: BTreeSet<LocalId>,
+    /// The arrays whose loops became one, also if the array stays.
+    pub(crate) merged: BTreeSet<LocalId>,
+    /// How many loops became one.
+    pub(crate) merges: usize,
 }
 
 /// Changes a function, and says whether it did.
-pub(crate) fn join(function: &mut Function, chains: &mut Chains) -> bool {
-    if !has_array_between_loops(&function.body) {
+pub(crate) fn join(function: &mut Function, chains: &mut Chains, statics: &[Static]) -> bool {
+    if !has_array_between_loops(&function.body, statics) {
         return false;
     }
     let mut next_label = fresh::next_label(function);
     let mut locals = function.locals.clone();
-    let before = chains.gone.len();
+    let before = chains.merges;
     let Block(code) = function.body.clone();
-    let fixed = Fixed::of(function);
+    let fixed = Fixed::of(function, statics);
     let mut joiner = Joiner {
         fixed: &fixed,
         into: Into {
@@ -40,7 +44,7 @@ pub(crate) fn join(function: &mut Function, chains: &mut Chains) -> bool {
         given: Given::at_start(function),
     };
     let code = joiner.block(code);
-    if chains.gone.len() == before {
+    if chains.merges == before {
         return false;
     }
     function.locals = locals;
@@ -49,10 +53,9 @@ pub(crate) fn join(function: &mut Function, chains: &mut Chains) -> bool {
 }
 
 /// Whether a block has an array that begins empty, and at least two loops after that. Most functions have none.
-fn has_array_between_loops(Block(statements): &Block) -> bool {
-    let first = statements
-        .windows(START)
-        .position(|statements| counted::empty_array(statements, 0).is_some());
+fn has_array_between_loops(Block(statements): &Block, statics: &[Static]) -> bool {
+    let first = (0..statements.len())
+        .position(|start| counted::empty_array(statements, start, statics).is_some());
     let loops = |statement: &&Statement| {
         matches!(
             statement,
@@ -62,7 +65,7 @@ fn has_array_between_loops(Block(statements): &Block) -> bool {
     first.is_some_and(|first| statements.iter().skip(first).filter(loops).count() > 1)
         || statements.iter().any(|statement| {
             let mut inner = blocks::inner_blocks(statement).into_iter();
-            inner.any(has_array_between_loops)
+            inner.any(|inner| has_array_between_loops(&inner, statics))
         })
 }
 
@@ -78,7 +81,7 @@ pub(super) struct Joiner<'pass> {
 impl Joiner<'_> {
     fn block(&mut self, mut code: Vec<Statement>) -> Vec<Statement> {
         let mut output = Vec::new();
-        sink::sink(&mut code);
+        sink::sink(&mut code, self.fixed.statics);
         while let Some(joined) = self.first_region(&code) {
             for statement in joined.before {
                 output.push(self.inside(statement));

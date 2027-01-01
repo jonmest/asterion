@@ -13,20 +13,20 @@ use std::mem;
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_mir::Unfit;
 use asterion_mir::{
-    Block, Class, Function, Holds, LabelId, Local, LocalId, Operator, Statement, Value,
+    Block, Class, Function, Holds, LabelId, Local, LocalId, Operator, Statement, Static, Value,
 };
 use asterion_mir::{blocks, change};
 
 use crate::loops::counted::{self, Counted, Fixed, Rounds, START};
 
 /// Changes a function.
-pub(crate) fn give(function: &mut Function) {
-    if !has_empty_array(&function.body) {
+pub(crate) fn give(function: &mut Function, statics: &[Static]) {
+    if !has_empty_array(&function.body, statics) {
         return;
     }
     let mut body = mem::take(&mut function.body);
     function.body = body.clone();
-    let fixed = Fixed::of(function);
+    let fixed = Fixed::of(function, statics);
     let mut giver = Giver {
         fixed: &fixed,
         added: Vec::new(),
@@ -38,13 +38,9 @@ pub(crate) fn give(function: &mut Function) {
     function.body = body;
 }
 
-fn has_empty_array(body: &Block) -> bool {
+fn has_empty_array(body: &Block, statics: &[Static]) -> bool {
     let mut given = blocks::values_given(body).into_iter();
-    given.any(|(_, value)| is_empty_array(value))
-}
-
-fn is_empty_array(value: &Value) -> bool {
-    matches!(value, Value::Array(elements) if elements.is_empty())
+    given.any(|(_, value)| counted::is_empty_array(value, statics))
 }
 
 struct Giver<'function> {
@@ -81,13 +77,7 @@ impl Giver<'_> {
     /// The first array from a position on that a loop in the same block fills.
     fn next_filled(&self, statements: &[Statement], from: usize) -> Option<Filled> {
         (from..statements.len()).find_map(|start| {
-            if !matches!(
-                statements.get(start),
-                Some(Statement::Let(_, Value::Array(_)))
-            ) {
-                return None;
-            }
-            let array = counted::empty_array(statements, start)?;
+            let array = counted::empty_array(statements, start, self.fixed.statics)?;
             let is_only_first = statements.get(start).is_some_and(|statement| {
                 matches!(statement, Statement::Let(empty, _) if self.fixed.uses.of_local(*empty).reads == 1)
             });

@@ -191,7 +191,11 @@ fn ends(value: &Value) -> Ends {
     if matches!(value, Value::Token(_)) {
         return Ends::Unknown;
     }
-    if ownership::is_pure(value) || ownership::stops_quietly(value) || is_push(value) {
+    if ownership::is_pure(value)
+        || ownership::stops_quietly(value)
+        || is_push(value)
+        || makes_array_only(value)
+    {
         return Ends::Calmly;
     }
     if matches!(value, Value::Arithmetic { .. } | Value::Negate { .. }) {
@@ -216,6 +220,29 @@ fn is_push(value: &Value) -> bool {
             RuntimeFunction::ArrayPushOwned | RuntimeFunction::ArrayPushOwnedWide,
             _
         )
+    )
+}
+
+/// Whether a value only reads its arguments and makes an array, without a call, a panic, or a change
+/// that another task can see.
+fn makes_array_only(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Runtime(function, _)
+            if matches!(
+                function,
+                RuntimeFunction::ArrayNew
+                    | RuntimeFunction::ArrayNewWide
+                    | RuntimeFunction::ArrayWithRoom
+                    | RuntimeFunction::ArraySliceOwned
+                    | RuntimeFunction::ArraySliceOwnedWide
+                    | RuntimeFunction::ArrayTakeOwned
+                    | RuntimeFunction::ArrayTakeOwnedWide
+                    | RuntimeFunction::ArrayReverse
+                    | RuntimeFunction::ArrayReverseWide
+                    | RuntimeFunction::ArrayConcatOwned
+                    | RuntimeFunction::ArrayConcatOwnedWide
+            )
     )
 }
 

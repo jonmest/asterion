@@ -117,9 +117,13 @@ impl Round {
     }
 
     /// The first loop, with the code of the second one in it. `array` is what it fills.
-    pub(super) fn put_into(self, filling: Statement, array: LocalId) -> Statement {
+    pub(super) fn put_into(self, filling: Statement, array: LocalId, kept: bool) -> Statement {
         let mut merged = vec![filling];
-        replace_push(&mut merged, array, &self.code);
+        if kept {
+            insert_after_push(&mut merged, array, &self.code);
+        } else {
+            replace_push(&mut merged, array, &self.code);
+        }
         if !self.leaves && self.end.is_empty() {
             return merged
                 .pop()
@@ -176,9 +180,7 @@ fn before_leaving(
 
 /// Puts code in the place of the two statements that add an element to an array.
 pub(super) fn replace_push(statements: &mut Vec<Statement>, array: LocalId, code: &[Statement]) {
-    let place = (0..statements.len())
-        .find(|at| stage::pushed(statements.get(*at..*at + 2), array).is_some());
-    if let Some(place) = place {
+    if let Some(place) = push_at(statements, array) {
         statements.splice(place..place + 2, code.iter().cloned());
         return;
     }
@@ -187,4 +189,22 @@ pub(super) fn replace_push(statements: &mut Vec<Statement>, array: LocalId, code
             replace_push(inner, array, code);
         }
     }
+}
+
+/// Puts code after the two statements that add an element to an array.
+fn insert_after_push(statements: &mut Vec<Statement>, array: LocalId, code: &[Statement]) {
+    if let Some(place) = push_at(statements, array) {
+        statements.splice(place + 2..place + 2, code.iter().cloned());
+        return;
+    }
+    for statement in statements {
+        for Block(inner) in change::inner_blocks(statement) {
+            insert_after_push(inner, array, code);
+        }
+    }
+}
+
+/// Where in a block, or in a block inside of it, two statements add an element to an array.
+fn push_at(statements: &[Statement], array: LocalId) -> Option<usize> {
+    (0..statements.len()).find(|at| stage::pushed(statements.get(*at..*at + 2), array).is_some())
 }

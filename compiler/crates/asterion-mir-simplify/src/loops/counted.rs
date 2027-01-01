@@ -17,7 +17,8 @@ use std::collections::BTreeMap;
 
 use asterion_mir::blocks;
 use asterion_mir::{
-    Block, Compared, Comparison, Function, LabelId, LocalId, Operator, Statement, Value,
+    Block, Compared, Comparison, Function, LabelId, LocalId, Operator, Statement, Static, StaticId,
+    Value,
 };
 
 use crate::fresh;
@@ -27,16 +28,22 @@ use crate::uses::Uses;
 pub(crate) struct Fixed<'function> {
     values: BTreeMap<LocalId, &'function Value>,
     pub(crate) uses: Uses,
+    pub(crate) statics: &'function [Static],
 }
 
 impl<'function> Fixed<'function> {
-    pub(crate) fn of(function: &'function Function) -> Self {
+    pub(crate) fn of(function: &'function Function, statics: &'function [Static]) -> Self {
         let uses = Uses::of(function);
         let values = blocks::values_given(&function.body).into_iter();
         Self {
             values: values.filter(|(local, _)| uses.is_fixed(*local)).collect(),
             uses,
+            statics,
         }
+    }
+
+    pub(crate) fn empty_array(&self, statements: &[Statement], start: usize) -> Option<LocalId> {
+        empty_array(statements, start, self.statics)
     }
 
     pub(crate) fn value(&self, local: LocalId) -> Option<&'function Value> {
@@ -58,7 +65,11 @@ impl<'function> Fixed<'function> {
 pub(crate) const START: usize = 2;
 
 /// The variable that the statements at a position of a block give an empty array.
-pub(crate) fn empty_array(statements: &[Statement], start: usize) -> Option<LocalId> {
+pub(crate) fn empty_array(
+    statements: &[Statement],
+    start: usize,
+    statics: &[Static],
+) -> Option<LocalId> {
     let [
         Statement::Let(empty, value),
         Statement::Let(array, Value::Copy(first)),
@@ -66,9 +77,21 @@ pub(crate) fn empty_array(statements: &[Statement], start: usize) -> Option<Loca
     else {
         return None;
     };
-    let is_empty = matches!(value, Value::Array(elements) if elements.is_empty())
-        || matches!(value, Value::ArrayWide { elements, .. } if elements.is_empty());
-    (is_empty && first == empty).then_some(*array)
+    (is_empty_array(value, statics) && first == empty).then_some(*array)
+}
+
+/// Whether a value is an array without elements, also if it is in the program.
+pub(crate) fn is_empty_array(value: &Value, statics: &[Static]) -> bool {
+    match value {
+        Value::Array(elements) => elements.is_empty(),
+        Value::ArrayWide { elements, .. } => elements.is_empty(),
+        Value::Static(StaticId(id)) => statics
+            .get(usize::try_from(*id).unwrap_or(usize::MAX))
+            .is_some_and(
+                |object| matches!(object, Static::Array { elements, .. } if elements.is_empty()),
+            ),
+        _ => false,
+    }
 }
 
 /// How often a loop runs.

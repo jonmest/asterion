@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use asterion_abi::RuntimeFunction;
 use asterion_mir::blocks;
-use asterion_mir::{Block, Convention, Function, FunctionId, Local, LocalId, Statement, Value};
+use asterion_mir::{
+    Block, Convention, Function, FunctionId, Local, LocalId, Statement, Static, Value,
+};
 
 use crate::fresh;
 use crate::loops::wanted;
@@ -53,7 +55,12 @@ impl Bodies<'_> {
 
 /// What a function is for its callers, if its code can come to them. A step of a loop makes the next one, so it is in a
 /// circle with others or with itself.
-pub(crate) fn body_of(function: &Function, id: FunctionId, circle: Circle) -> Option<Body> {
+pub(crate) fn body_of(
+    function: &Function,
+    id: FunctionId,
+    circle: Circle,
+    statics: &[Static],
+) -> Option<Body> {
     let Block(statements) = &function.body;
     // A function that gives back two words has a call that takes the second word right after it.
     // Putting its code at the call leaves that word unread.
@@ -91,7 +98,7 @@ pub(crate) fn body_of(function: &Function, id: FunctionId, circle: Circle) -> Op
         is_large: size > SMALL,
         loops,
         fills: if loops > 0 {
-            wanted::given_back(function)
+            wanted::given_back(function, statics)
         } else {
             None
         },

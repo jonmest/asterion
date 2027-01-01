@@ -23,12 +23,16 @@ What an element of `numbers.map(fn(n) n * 3)` costs, on a busy machine:
 ## Loops become one
 **The rule, without names.** An array begins empty, one loop only adds to it, and after that one loop only reads it, from its first element to its last. Then the code of the second loop goes to where the first one adds, and the array goes away. It is a pass of the simplifier of MIR (`loops/join/` of `asterion-mir-simplify`), so `map`, `filter`, `zip`, `sum`, and a loop that a person writes are the same to it. JavaScript and a program for a debugger do not go through it.
 
-- **A function with a loop comes to its call for this**, although decision 0109 keeps such functions out: `sum` goes through an array, `zip` fills one, and a closure can have a loop of its own. It comes only if the array really goes away then.
+- **A function with a loop comes to its call for this**, although decision 0109 keeps such functions out: `sum` goes through an array, `zip` fills one, and a closure can have a loop of its own. It comes only if its loop becomes one with another, or the array goes away then.
 - **An array of numbers of which only the length is read** becomes a number that counts, as in `items.filter(f).len()`.
 
 **What a program does stays the same.** Before, all of the first loop ran, and then all of the second. Now they take turns. So only loops are joined that nobody can watch: they calculate, read values, and change variables that the other one does not touch. A loop that calls something unknown, performs an operation, or reads what the other one changes stays as it is.
 
 **Panics stay exact.** `n * 2` can panic, so in nearly every chain two loops can. Joined, another panic could come first. So a joined loop never says that it panics. It jumps out, the variables get their old values back, and the loops run again from the start as they were. They panic with the right message, at the right place, and with the right calls. This works because values never change and nothing else happened. The price is a second copy of the loops, which runs only before a panic.
+
+**An array can stay.** If code after the reading loop still needs the array, the array is still filled. The reading loop runs beside the filling loop, and a loop that can leave early does not run beside it. The statements that make a copy or a length of the array, which the loop no longer needs, run after the joined loop when later code uses them.
+
+**An empty array is empty also as part of the program.** A literal `[]` with one-word elements is a static array. The rules for loops and arrays read that as an array that begins empty, as one that is made in the function.
 
 **An early end stays exact.** If `find` has its element, the step before it could still panic for a later one. So the rest of the first loop runs before the second one leaves, but without the array.
 

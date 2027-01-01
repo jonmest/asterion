@@ -17,7 +17,7 @@
 
 use std::slice;
 
-use asterion_mir::{Block, LocalId, Statement, Value};
+use asterion_mir::{Block, LocalId, Statement, Static, Value};
 
 use crate::loops::counted::{self, START};
 use crate::loops::join::region;
@@ -25,10 +25,10 @@ use crate::loops::join::scan::Scan;
 use crate::loops::join::stage;
 
 /// Changes a block, for each of its arrays that only a block after it reads.
-pub(super) fn sink(code: &mut Vec<Statement>) {
+pub(super) fn sink(code: &mut Vec<Statement>, statics: &[Static]) {
     let mut start = 0;
     while start < code.len() {
-        if let Some(array) = counted::empty_array(code, start)
+        if let Some(array) = counted::empty_array(code, start, statics)
             && let Some(sunk) = sunk(code, start, array)
         {
             *code = sunk;
