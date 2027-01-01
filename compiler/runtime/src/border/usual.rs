@@ -243,4 +243,14 @@ usual! {
     TextTrimStart | TextTrimEnd => vec![text::new("  text  ")];
     Quote | TextLines | TextWords | TextJsonEscaped | TextToUpper | TextToLower | TextCharCount
         | TextChars | TextBytes => vec![line()];
+
+    BytesToBase64 => vec![numbers(&[97, 98]), 0];
+    BytesFromBase64 => vec![text::new("YWI=")];
+    BytesToHex => vec![numbers(&[97, 98])];
+    BytesFromHex => vec![text::new("6162")];
+    TextToPercent => vec![text::new("a b"), text::new("")];
+    TextFromPercent => vec![text::new("a%20b"), u64::from(b'+')];
+    TextFromPercentExactly => vec![text::new("a%20b")];
+    TextToHtml => vec![line()];
+    DigitsInBase => vec![1234, 16];
 }

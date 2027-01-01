@@ -103,20 +103,20 @@ ast_float_atan2 145
 ast_float_hypot 91
 
 ## finds or changes in a map
-ast_map_find 213
+ast_map_find 236
 ast_map_put_owned 343
-ast_map_without_owned 414
-ast_map_walk 12005
+ast_map_without_owned 472
+ast_map_walk 18784
 ast_map_walk_on 902
 ast_hash_text 35
 
 ## whole maps
-ast_map_entries 17568
+ast_map_entries 24994
 ast_map_revalued -
 ast_map_picked -
-ast_map_unsorted 7953
+ast_map_unsorted 8759
 ast_map_like -
-ast_map_collect 16104
+ast_map_collect 19430
 
 ## makes a text
 # The work is a new object and copying.
@@ -154,11 +154,20 @@ ast_json_text -
 ast_failed_in_test -
 
 ## converts
-ast_integer_text 307
+ast_integer_text 327
 ast_float_text 1230
 ast_read_integer 100
 ast_read_float 268
 ast_fits 101
+ast_bytes_to_base64 514
+ast_bytes_from_base64 312
+ast_bytes_to_hex 408
+ast_bytes_from_hex 275
+ast_text_to_percent 399
+ast_text_from_percent 456
+ast_text_from_percent_exactly 455
+ast_text_to_html 216
+ast_digits_in_base 312
 
 ## panics
 # Not counted: a panic ends what the program does.
