@@ -5,8 +5,7 @@ use std::io::{self, IsTerminal};
 use std::mem;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use asterion_abi::{SHAPE, Shape};
-use asterion_runtime_objects::memory;
+use asterion_runtime_objects::objects;
 use asterion_runtime_panics::{console, failure};
 use asterion_runtime_values::values;
 
@@ -16,7 +15,7 @@ const COLUMNS: u64 = 80;
 /// `Console.terminal(part)`: `Some` of the columns and whether there are colors, or `None`.
 #[must_use]
 pub fn about(part: u64) -> u64 {
-    let tag = Shape::from_word(memory::read(part, SHAPE)).map_or(0, |shape| shape.tag);
+    let tag = objects::tag_of(part);
     let (is_terminal, file) = match tag {
         0 => (io::stdin().is_terminal(), libc::STDIN_FILENO),
         1 => (io::stdout().is_terminal(), libc::STDOUT_FILENO),

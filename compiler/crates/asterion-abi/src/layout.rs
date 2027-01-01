@@ -1,38 +1,60 @@
 //! How values look in memory.
 //!
 //! Every value is one word of 8 bytes: a number, or the address of an object. An object starts
-//! with three words: its reference count, its shape, and which of its fields hold objects. Text and
-//! arrays use the third word for their length instead.
+//! with one word that holds its reference count in the high 32 bits and its shape in the low 32
+//! bits: the kind, the variant, the number of fields, and the mask for its first four fields.
+//! Objects with more than [`MAX_FIELDS`] fields keep a word with their full shape before the
+//! header. Text and arrays keep a shape word and a length after the header.
 
 /// The size of a value, in bytes.
 pub const WORD: i32 = 8;
 
-/// Where the reference count of an object is. It is positive while one task owns the object, and
-/// changes without atomic operations then. It is negative after the object was handed to another
-/// task: `-n` means `n` references, which change with atomic operations. It is [`STATIC`] for
-/// objects that are never freed, such as text written in the program.
-pub const COUNT: i32 = 0;
+/// Where the word with the count and the shape of an object is.
+pub const HEADER: i32 = 0;
+
+/// Where the reference count of an object is within its header. It is positive while one task
+/// owns the object, and changes without atomic operations then. It is negative after the object was
+/// handed to another task: `-n` means `n` references, which change with atomic operations. It is
+/// [`STATIC`] for objects that are never freed, such as text written in the program.
+pub const COUNT: i32 = 4;
 
 /// The reference count of objects that are never freed.
 pub const STATIC: i64 = 0;
 
-/// Where the shape of an object is: see [`Shape`].
-pub const SHAPE: i32 = 8;
+/// The largest count of an object that one task owns. An object whose count reaches it, or whose
+/// shared count reaches the smallest 32-bit number, stays for ever.
+pub const MOST_REFERENCES: i64 = 0x7fff_ffff;
 
-/// Where the mask of a record, variant, tuple, or closure is: bit `i` is set if field `i` holds an
-/// object. It stands for the first [`MASKED`] fields. An object with more of them has a mask for
-/// each group of as many after its last field, where [`mask_offset`] says.
-pub const MASK: i32 = 16;
+/// Where the mask of an object with fields is: the low part of its header word. Bit `28 + i` is
+/// set if field `i` (up to [`HEADER_MASKED`]) holds an object. An object with more fields has a
+/// mask word after its fields for each group of [`MASKED`] fields from field
+/// [`HEADER_MASKED`] on, where [`mask_offset`] says.
+pub const HEADER_MASKED: u32 = 4;
 
-/// How many fields a mask stands for.
+/// How many fields a mask word after the header stands for.
 pub const MASKED: u32 = u64::BITS;
+
+/// How many fields an object can have without a word for its full shape before the header.
+pub const MAX_FIELDS: u32 = (1 << 9) - 1;
+
+/// Where the variant starts in a header word.
+pub const TAG_SHIFT: u32 = 3;
+
+/// The high bit of the bytes that compiled code passes to allocate a wide object: its full shape
+/// is in the word before its header.
+pub const WIDE_ALLOC: u64 = 1 << 63;
+
+/// Where the shape of text or an array is: see [`Shape`].
+pub const SHAPE: i32 = 8;
 
 /// Where the length of text, in bytes, or of an array, in elements, is.
 pub const LENGTH: i32 = 16;
 
-/// Where the first field is. Field `i` is at `FIELDS + i * WORD`. The bytes of text start here as
-/// well.
-pub const FIELDS: i32 = 24;
+/// Where the first field is. Field `i` is at `FIELDS + i * WORD`.
+pub const FIELDS: i32 = 8;
+
+/// Where the bytes of text start.
+pub const TEXT_BYTES: i32 = 24;
 
 /// Where an array has the address of its first element (decision 0121). It never changes while a
 /// program has the array.
@@ -46,22 +68,120 @@ pub const CLOSES: u32 = 32;
 /// Where the elements of a new array start, which are behind the address in the same object.
 pub const OWN_ELEMENTS: i32 = 32;
 
-/// How many words an object with this many fields has after its first three: its fields, and the
-/// masks after them.
+/// How many mask words an object with this many fields has after its fields.
 #[must_use]
-pub const fn words_of(fields: u32) -> u32 {
-    fields.saturating_add(fields.saturating_sub(1) / MASKED)
+pub const fn mask_words(fields: u32) -> u32 {
+    if fields <= HEADER_MASKED {
+        0
+    } else {
+        (fields - HEADER_MASKED).div_ceil(MASKED)
+    }
 }
 
-/// Where the mask is that has the bit of field `field`, in an object with `fields` fields. `None` if
-/// that is further than an object can reach.
+/// How many words an object with this many fields has: its header, its fields, and the masks after
+/// them. A wide object has one more word before the header, which [`WIDE_ALLOC`] reserves.
+#[must_use]
+pub const fn words_of(fields: u32) -> u32 {
+    fields.saturating_add(1).saturating_add(mask_words(fields))
+}
+
+/// The bytes of an object with this many fields, without the word before the header of a wide
+/// object.
+#[must_use]
+pub const fn bytes_of(fields: u32) -> u32 {
+    words_of(fields).saturating_mul(8)
+}
+
+/// The bytes to ask for an object with this many fields, with [`WIDE_ALLOC`] set when the object
+/// needs a word before its header.
+#[must_use]
+pub fn allocation_bytes(fields: u32) -> u64 {
+    let bytes = u64::from(bytes_of(fields));
+    if fields > MAX_FIELDS {
+        bytes | WIDE_ALLOC
+    } else {
+        bytes
+    }
+}
+
+/// Where the mask word that has the bit of field `field` is, in an object with `fields` fields.
+/// `None` if that is further than an object can reach. For the first [`HEADER_MASKED`] fields the
+/// word is the header at offset zero; use [`mask_bit`] for the bit.
 #[must_use]
 pub fn mask_offset(fields: u32, field: u32) -> Option<i32> {
-    let Some(after) = (field / MASKED).checked_sub(1) else {
-        return Some(MASK);
-    };
-    let word = i32::try_from(fields.checked_add(after)?).ok()?;
-    word.checked_mul(WORD)?.checked_add(FIELDS)
+    if field < HEADER_MASKED {
+        return Some(HEADER);
+    }
+    let group = (field - HEADER_MASKED) / MASKED;
+    let word = 1_u32.checked_add(fields)?.checked_add(group)?;
+    i32::try_from(word).ok()?.checked_mul(WORD)
+}
+
+/// The position of the bit of field `field` within its mask word.
+#[must_use]
+pub const fn mask_bit(field: u32) -> u32 {
+    if field < HEADER_MASKED {
+        28 + field
+    } else {
+        (field - HEADER_MASKED) % MASKED
+    }
+}
+
+/// The low word of the header of an object with this shape and mask. The high word is the count.
+#[must_use]
+pub fn header_word(shape: Shape, mask: u32) -> u64 {
+    shape.kind.code()
+        | (u64::from(shape.tag) << 3)
+        | (u64::from(shape.fields) << 19)
+        | (u64::from(mask & 0xf) << 28)
+}
+
+/// The low word of the header of a wide object, whose kind is seven and whose full shape is
+/// before its header.
+#[must_use]
+pub fn wide_header_word(shape: Shape, mask: u32) -> u64 {
+    7 | (u64::from(shape.tag) << 3) | (u64::from(mask & 0xf) << 28)
+}
+
+/// The kind code in the low bits of a header word. Seven means a wide object of fields, closure,
+/// or runtime library kind, whose full shape is before the header.
+#[must_use]
+pub const fn header_kind(word: u64) -> u64 {
+    word & 0x7
+}
+
+/// The position of the variant in a header word.
+#[must_use]
+pub fn header_tag(word: u64) -> u16 {
+    u16::try_from((word >> 3) & 0xffff).unwrap_or(0)
+}
+
+/// The number of fields in a compact header word.
+#[must_use]
+pub fn header_fields(word: u64) -> u32 {
+    u32::try_from((word >> 19) & 0x1ff).unwrap_or(0)
+}
+
+/// The mask of the first [`HEADER_MASKED`] fields in a header word.
+#[must_use]
+pub fn header_mask(word: u64) -> u32 {
+    u32::try_from((word >> 28) & 0xf).unwrap_or(0)
+}
+
+/// The reference count in a header word.
+#[must_use]
+pub fn header_count(word: u64) -> i64 {
+    let high = u32::try_from(word >> 32).unwrap_or(0);
+    i64::from(i32::from_ne_bytes(high.to_ne_bytes()))
+}
+
+/// The header word with this reference count.
+#[must_use]
+pub fn with_count(word: u64, count: i64) -> u64 {
+    let low = word & 0xffff_ffff;
+    let count = i32::try_from(count).unwrap_or(if count < 0 { i32::MIN } else { i32::MAX });
+    let high = u64::from(count.cast_unsigned()) << 32;
+    low | high
 }
 
 /// The tag of the object of a handler of `Async` that the runtime library answers itself: that of
@@ -137,25 +257,19 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// The shape as one word.
+    /// The shape of text or an array as one word.
     #[must_use]
-    pub fn word(self) -> u64 {
+    pub fn legacy_word(self) -> u64 {
         self.kind.code() | (u64::from(self.tag) << 16) | (u64::from(self.fields) << 32)
     }
 
-    /// The shape in a word, if its kind is known.
+    /// The shape of text or an array in a word, if its kind is known.
     #[must_use]
-    pub fn from_word(word: u64) -> Option<Shape> {
+    pub fn from_legacy(word: u64) -> Option<Shape> {
         let kind = Kind::from_code(word & 0xff)?;
         let tag = u16::try_from((word >> 16) & 0xffff).ok()?;
         let fields = u32::try_from(word >> 32).ok()?;
         Some(Shape { kind, tag, fields })
-    }
-
-    /// The position of the variant in a shape word.
-    #[must_use]
-    pub fn tag_of(word: u64) -> u64 {
-        (word >> 16) & 0xffff
     }
 }
 
@@ -235,11 +349,11 @@ pub const MAP_FIELDS: u32 = 5;
 
 /// The field of a loop over a `Map` that says how many entries it has at the moment (decision 0115). The field before
 /// it is the address of the first key, as that of the first element of an array, so entries are read as elements are.
-pub const WALK_COUNT: u32 = 1;
+pub const WALK_COUNT: u32 = 0;
 /// The field that says how many entries come after those that the loop has.
-pub const WALK_LEFT: u32 = 2;
+pub const WALK_LEFT: u32 = 1;
 /// The field of the first key, if the loop has its entries itself and not from an array of the map. The value is in the next
-/// field, and then comes the second key.
+/// field, and then comes the second key. The word at [`ELEMENTS`] has the address of the first entry.
 pub const WALK_START: u32 = 6;
 
 /// Where the evidence for `Ord` has its function `compare`, and the one for the hash. The compiler checks that
@@ -353,7 +467,9 @@ impl NumberType {
 #[cfg(test)]
 mod tests {
     use super::{
-        FIELDS, Kind, LAST_ORDER_TAG, MASK, NumberType, Order, Shape, mask_offset, words_of,
+        FIELDS, HEADER, Kind, LAST_ORDER_TAG, NumberType, Order, Shape, bytes_of, header_fields,
+        header_kind, header_mask, header_tag, header_word, mask_bit, mask_offset, wide_header_word,
+        words_of,
     };
 
     #[test]
@@ -373,27 +489,47 @@ mod tests {
     }
 
     #[test]
-    fn a_shape_survives_its_word() {
+    fn a_legacy_shape_survives_its_word() {
+        let shape = Shape {
+            kind: Kind::Text,
+            tag: 7,
+            fields: 3,
+        };
+        assert_eq!(Shape::from_legacy(shape.legacy_word()), Some(shape));
+    }
+
+    #[test]
+    fn a_header_survives_its_word_and_marks_a_wide_object() {
         let shape = Shape {
             kind: Kind::Closure,
             tag: 7,
             fields: 3,
         };
-        assert_eq!(Shape::from_word(shape.word()), Some(shape));
-        assert_eq!(Shape::tag_of(shape.word()), 7);
+        let word = header_word(shape, 0b1010);
+        assert_eq!(header_kind(word), Kind::Closure.code());
+        assert_eq!(header_tag(word), 7);
+        assert_eq!(header_fields(word), 3);
+        assert_eq!(header_mask(word), 0b1010);
+        let wide = wide_header_word(shape, 0b0011);
+        assert_eq!(header_kind(wide), 7);
+        assert_eq!(header_tag(wide), 7);
+        assert_eq!(header_mask(wide), 0b0011);
     }
 
     // [ARC-18]
     #[test]
-    fn the_masks_of_many_fields_are_after_the_last_one() {
+    fn the_masks_of_many_fields_are_after_the_fields() {
         assert_eq!(
-            [0, 1, 64, 65, 128, 129].map(words_of),
-            [0, 1, 64, 66, 129, 131]
+            [0, 1, 4, 5, 68, 69, 511].map(words_of),
+            [1, 2, 5, 7, 70, 72, 520]
         );
-        assert_eq!(mask_offset(65, 63), Some(MASK));
-        assert_eq!(mask_offset(65, 64), Some(FIELDS + 65 * 8));
-        assert_eq!(mask_offset(129, 127), Some(FIELDS + 129 * 8));
+        assert_eq!([0, 1, 4, 68].map(bytes_of), [8, 16, 40, 560]);
+        assert_eq!(mask_offset(5, 0), Some(HEADER));
+        assert_eq!(mask_offset(5, 3), Some(HEADER));
+        assert_eq!(mask_offset(5, 4), Some(FIELDS + 5 * 8));
+        assert_eq!(mask_offset(68, 67), Some(FIELDS + 68 * 8));
         assert_eq!(mask_offset(129, 128), Some(FIELDS + 130 * 8));
-        assert_eq!(mask_offset(u32::MAX, 64), None);
+        assert_eq!(mask_offset(u32::MAX, 4), None);
+        assert_eq!([0, 3, 4, 67, 68].map(mask_bit), [28, 31, 0, 63, 0]);
     }
 }

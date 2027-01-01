@@ -5,8 +5,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Duration;
 
-use asterion_abi::{SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 use asterion_runtime_values::text::{self, HeldText};
 use asterion_runtime_values::{arrays, bytes, values};
 
@@ -93,7 +92,7 @@ pub struct Added {
 /// The variant of an object.
 #[must_use]
 pub fn tag(object: u64) -> u16 {
-    Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
+    objects::tag_of(object)
 }
 
 /// The elements of an array of objects.

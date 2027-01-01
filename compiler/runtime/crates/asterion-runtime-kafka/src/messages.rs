@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use asterion_abi::{SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::{arrays, bytes, text, values};
 use rdkafka::message::{self, BorrowedMessage, Message as _, OwnedHeaders};
@@ -46,7 +45,7 @@ pub(crate) struct Place {
 
 /// The variant of an object.
 pub(crate) fn tag(object: u64) -> u16 {
-    Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
+    objects::tag_of(object)
 }
 
 /// The elements of an array of objects.

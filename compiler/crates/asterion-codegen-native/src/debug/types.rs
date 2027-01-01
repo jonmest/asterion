@@ -10,7 +10,7 @@
 //! - A function is a structure with the field `code`.
 //! - A value whose type only the caller knows is a structure of one word, `word`.
 
-use asterion_abi::{FIELDS, LENGTH, NumberType, WORD};
+use asterion_abi::{FIELDS, LENGTH, NumberType, TEXT_BYTES, WORD};
 use asterion_mir::names::{Form, NamedField, NamedType, TypeId};
 
 use super::info::{Info, Place};
@@ -119,7 +119,7 @@ impl Info {
         let elements = elements(self)?;
         let start = self.open(Entry::Structure, name, size(0)?)?;
         self.member("length", basic.length, offset(LENGTH)?)?;
-        self.member(content, elements, offset(FIELDS)?)?;
+        self.member(content, elements, offset(TEXT_BYTES)?)?;
         self.close();
         self.object(name, start)
     }

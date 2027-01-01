@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use asterion_abi::{Kind, MASK, MASKED, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::{Kind, Shape};
+use asterion_runtime_objects::objects;
 use asterion_runtime_values::{arrays, text, values};
 
 use crate::exports;
@@ -22,7 +22,7 @@ fn looks(object: u64) -> String {
 }
 
 fn write_looks(object: u64, said: &mut String) {
-    let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
+    let Some(shape) = objects::shape_of(object) else {
         write!(said, "no object").unwrap();
         return;
     };
@@ -63,13 +63,12 @@ fn words(array: u64) -> Vec<u64> {
 }
 
 fn is_object(object: u64, shape: Shape, field: u32) -> bool {
-    let mask = asterion_abi::mask_offset(shape.fields, field).unwrap_or(MASK);
-    memory::read(object, mask) & (1 << (field % MASKED)) != 0
+    objects::is_marked(object, shape.fields, field)
 }
 
 /// The objects in the fields or elements of an object.
 fn inside(object: u64) -> Vec<u64> {
-    let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
+    let Some(shape) = objects::shape_of(object) else {
         return Vec::new();
     };
     match shape.kind {

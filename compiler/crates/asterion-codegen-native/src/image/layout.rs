@@ -53,7 +53,7 @@ impl Layout {
         let mut at = statics_start;
         let mut statics = Vec::new();
         for object in &program.statics {
-            statics.push(at);
+            statics.push(at + statics::prefix(object));
             at += static_size(object)?;
         }
         let tests = at;
@@ -126,7 +126,8 @@ impl Layout {
         }
     }
 
-    fn write_static(&self, image: &mut Image, start: u64, object: &Static) -> Made<()> {
+    fn write_static(&self, image: &mut Image, place: u64, object: &Static) -> Made<()> {
+        let start = place.wrapping_sub(statics::prefix(object));
         let words = statics::words(object, |symbol| self.place(symbol))?;
         for (position, word) in words.into_iter().enumerate() {
             let at = start + 8 * count(position)?;

@@ -1,6 +1,6 @@
 //! The nodes of the tree and the record of a map, and how they are read and written.
 
-use asterion_abi::{COUNT, Kind, LAST_ORDER_TAG, MAP_FIELDS, MASK, SHAPE, Shape};
+use asterion_abi::{Kind, LAST_ORDER_TAG, MAP_FIELDS, Shape};
 use asterion_runtime_objects::{memory, objects, once};
 
 use crate::maps::hashed::place::Class;
@@ -51,12 +51,13 @@ pub(super) const SMALL: u32 = 3 << 12;
 #[must_use]
 #[inline]
 pub(crate) fn is_hashed(map: u64) -> bool {
-    memory::read(map, SHAPE) >> 32 == u64::from(MAP_FIELDS)
+    objects::shape_of(map)
+        .is_some_and(|shape| shape.kind == Kind::Fields && shape.fields == MAP_FIELDS)
 }
 
 #[inline]
 pub(super) fn tag_of(node: u64) -> u32 {
-    u32::try_from(Shape::tag_of(memory::read(node, SHAPE))).unwrap_or(0)
+    u32::from(objects::tag_of(node))
 }
 
 #[inline]
@@ -74,8 +75,7 @@ pub(super) fn kind(node: u64) -> NodeKind {
 pub(super) fn store(node: u64, field: u32, word: u64, class: Class) {
     objects::set_field(node, field, word);
     if class == Class::Object {
-        let mask = memory::read(node, MASK);
-        memory::write(node, MASK, mask | 1 << field);
+        objects::set_mark(node, objects::field_count(node), field);
         if objects::count(node) < 0 {
             objects::share(word);
         }
@@ -84,31 +84,28 @@ pub(super) fn store(node: u64, field: u32, word: u64, class: Class) {
 
 /// Lets go of a node whose fields went to others.
 pub(super) fn free_shell(node: u64) {
-    memory::write(node, MASK, 0);
+    objects::set_mask(node, 0);
     objects::release(node);
 }
 
 /// An object with these fields that hold nothing yet.
 pub(super) fn with_fields(tag: u32, fields: u32) -> u64 {
-    let object = objects::allocate(24 + u64::from(fields) * 8);
-    memory::write(object, COUNT, 1);
-    memory::write(object, SHAPE, shape(tag, fields));
-    memory::write(object, MASK, 0);
+    let object = objects::allocate(asterion_abi::allocation_bytes(fields));
+    objects::write_header(object, shape(tag, fields), 0);
     object
 }
 
-pub(super) fn shape(tag: u32, fields: u32) -> u64 {
-    let shape = Shape {
+pub(super) fn shape(tag: u32, fields: u32) -> Shape {
+    Shape {
         kind: Kind::Fields,
         tag: u16::try_from(tag).unwrap_or(0),
         fields,
-    };
-    shape.word()
+    }
 }
 
 /// Takes a reference to each object that a node with at most 64 fields holds.
 pub(super) fn retain_marked(node: u64) {
-    let mut mask = memory::read(node, MASK);
+    let mut mask = objects::mask(node);
     while mask != 0 {
         objects::retain(objects::field(node, mask.trailing_zeros()));
         mask &= mask - 1;
@@ -126,12 +123,12 @@ pub(super) fn own(node: u64) -> u64 {
     if objects::is_only(node) {
         return node;
     }
-    let shape = memory::read(node, SHAPE);
-    let fields = u32::try_from(shape >> 32).unwrap_or(0);
-    let copy = objects::allocate(24 + u64::from(fields) * 8);
-    memory::write(copy, COUNT, 1);
-    memory::write(copy, SHAPE, shape);
-    memory::write(copy, MASK, memory::read(node, MASK));
+    let Some(shape) = objects::shape_of(node) else {
+        return node;
+    };
+    let fields = shape.fields;
+    let copy = objects::allocate(asterion_abi::allocation_bytes(fields));
+    objects::write_header(copy, shape, objects::mask(node));
     for field in (0..fields).map(objects::field_offset) {
         memory::write(copy, field, memory::read(node, field));
     }
@@ -185,8 +182,8 @@ fn forget(map: u64, field: u32) {
     }
     objects::set_field(map, field, 0);
     if kept != once::NOTED {
-        let mask = memory::read(map, MASK);
-        memory::write(map, MASK, mask & !(1 << field));
+        let mask = objects::mask(map);
+        objects::set_mask(map, mask & !(1 << field));
         objects::drop_reference(kept);
     }
 }

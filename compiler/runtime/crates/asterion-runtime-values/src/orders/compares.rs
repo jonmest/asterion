@@ -3,9 +3,7 @@
 use std::cmp::Ordering;
 use std::mem;
 
-use asterion_abi::{
-    FIELDS, GREATER, LAST_ORDER_TAG, ORD_COMPARE, ORD_HASH, ORDER_ITSELF, Order, SHAPE, Shape,
-};
+use asterion_abi::{FIELDS, GREATER, LAST_ORDER_TAG, ORD_COMPARE, ORD_HASH, ORDER_ITSELF, Order};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory, objects};
 
@@ -275,7 +273,7 @@ impl Compares for Called {
             return Ordering::Equal;
         }
         let order = ended.value;
-        let tag = Shape::tag_of(memory::read(order, SHAPE));
+        let tag = u64::from(objects::tag_of(order));
         if objects::count(order) != 0 {
             objects::release(order);
         }
@@ -340,7 +338,7 @@ pub(crate) fn with_order<W: WithOrder>(compare: u64, how: u64, does: W) -> W::Re
         Some(position) => (objects::field(compare, position), compare),
         None => (compare, 0),
     };
-    match Order::from_tag(Shape::tag_of(memory::read(function, SHAPE))) {
+    match Order::from_tag(u64::from(objects::tag_of(function))) {
         Order::Signed => does.with(&mut Signed),
         Order::Unsigned => does.with(&mut Unsigned),
         Order::Double => does.with(&mut Double),

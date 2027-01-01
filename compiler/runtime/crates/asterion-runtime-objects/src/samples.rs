@@ -8,13 +8,12 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use asterion_abi::SHAPE;
+use asterion_abi::{HEADER, Shape};
 
-use crate::{memory, upward};
+use crate::{memory, objects, upward};
 
 /// How many bytes of objects a sample stands for on average.
 pub const EVERY: u32 = 512 * 1024;
@@ -31,6 +30,8 @@ pub struct Sample {
     pub shape: u64,
     /// The addresses that the calls that made it come back to, the innermost first.
     pub calls: Vec<u64>,
+    /// Where its header is, for a wide object that begins after the word before it.
+    pub(crate) object: u64,
 }
 
 /// The sampled objects that live, by their addresses. While it is locked, none of them is freed.
@@ -98,21 +99,23 @@ fn whole(number: f64) -> u32 {
 
 /// Memory for a sampled object, or 0 if there is none.
 #[cold]
-pub(crate) fn take(bytes: usize) -> u64 {
+pub(crate) fn take(bytes: usize, prefix: u64) -> u64 {
     // SAFETY: `malloc` has no requirements; the caller handles a result of 0.
-    let object = memory::address(unsafe { libc::malloc(bytes) });
-    if object == 0 {
+    let base = memory::address(unsafe { libc::malloc(bytes) });
+    if base == 0 {
         return 0;
     }
-    memory::write(object, SHAPE, 0);
+    let object = base.wrapping_add(prefix);
+    memory::write(object, HEADER, 0);
     let mut calls = [0; MOST_CALLS];
     let count = upward::calls(&mut calls);
     let sample = Sample {
         bytes: u64::try_from(bytes).unwrap_or_default(),
         shape: 0,
         calls: calls.get(..count).unwrap_or_default().to_vec(),
+        object,
     };
-    living().insert(object, sample);
+    living().insert(base, sample);
     object
 }
 
@@ -126,8 +129,8 @@ pub(crate) fn freed(object: u64) {
 #[must_use]
 pub fn all() -> Vec<Sample> {
     let living = living();
-    let samples = living.iter().map(|(object, sample)| Sample {
-        shape: memory::atomic_word(*object, SHAPE).load(Ordering::Relaxed),
+    let samples = living.values().map(|sample| Sample {
+        shape: objects::shape_of(sample.object).map_or(0, Shape::legacy_word),
         ..sample.clone()
     });
     samples.collect()

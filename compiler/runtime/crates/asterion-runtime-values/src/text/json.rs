@@ -1,8 +1,8 @@
 //! JSON as text (TYP-26): the escapes of a string of JSON, and a whole `Value` of `std/encoding`
 //! written where it stays.
 
-use asterion_abi::{NumberType, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::NumberType;
+use asterion_runtime_objects::objects;
 
 use super::base;
 use super::written::Written;
@@ -205,7 +205,7 @@ fn base64_into(out: &mut Written, array: u64) {
 
 /// The variant of an object.
 fn tag(object: u64) -> u16 {
-    Shape::from_word(memory::read(object, SHAPE)).map_or(u16::MAX, |shape| shape.tag)
+    objects::tag_of(object)
 }
 
 #[cfg(test)]

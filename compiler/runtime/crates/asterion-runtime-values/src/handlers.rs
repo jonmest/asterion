@@ -1,7 +1,7 @@
 //! Objects of handlers: pairs of a key and a handler, and a link to the parent object (EFF-30).
 
-use asterion_abi::{HANDLERS, Kind, SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_abi::{HANDLERS, Kind, Shape};
+use asterion_runtime_objects::objects;
 
 use crate::text;
 
@@ -63,7 +63,7 @@ fn is_of_program(handler: u64) -> bool {
 }
 
 fn shape(object: u64) -> Option<Shape> {
-    Shape::from_word(memory::read(object, SHAPE))
+    objects::shape_of(object)
 }
 
 #[cfg(test)]

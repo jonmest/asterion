@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 use std::ptr;
 
-use asterion_abi::{COUNT, FIELDS, Kind, MASK, Order, SHAPE, Shape};
+use asterion_abi::{Kind, Order, Shape};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
 
@@ -71,16 +71,14 @@ pub(super) extern "C" fn some(_: u64, _: u64, _: u64, key: u64) -> Pair {
 }
 
 fn closure(code: u64) -> u64 {
-    let closure = objects::allocate(32);
-    memory::write(closure, COUNT, 1);
+    let closure = objects::allocate(asterion_abi::allocation_bytes(1));
     let shape = Shape {
         kind: Kind::Closure,
         tag: Order::Called.tag(),
         fields: 1,
     };
-    memory::write(closure, SHAPE, shape.word());
-    memory::write(closure, MASK, 0);
-    memory::write(closure, FIELDS, code);
+    objects::write_header(closure, shape, 0);
+    memory::write(closure, objects::field_offset(0), code);
     closure
 }
 

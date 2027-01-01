@@ -9,8 +9,9 @@
 
 use std::sync::atomic::Ordering;
 
-use asterion_abi::{COUNT, ELEMENTS, Kind, LENGTH, OWN_ELEMENTS, SHAPE};
+use asterion_abi::{ELEMENTS, Kind, LENGTH, OWN_ELEMENTS, SHAPE};
 
+use crate::objects::header;
 use crate::{memory, objects, upward};
 
 /// The most elements of an array: the place of each one is a number of bytes that fits into an `i32`.
@@ -185,6 +186,7 @@ impl Own {
             let shape = shape(array);
             if shape & 0xff != kind.code() {
                 memory::write(array, SHAPE, shape & !0xff | kind.code());
+                header::set_kind(array, kind);
             }
         }
     }
@@ -196,7 +198,12 @@ fn whole(room: u64, bytes: u64, shape: u64) -> Own {
         upward::panic("the array is too large");
     }
     let array = objects::allocate(bytes);
-    memory::write(array, COUNT, 1);
+    let kind = if shape & 0xff == Kind::Objects.code() {
+        Kind::Objects
+    } else {
+        Kind::Numbers
+    };
+    header::write_plain_header(array, kind, 1);
     memory::write(array, SHAPE, shape | room << 32);
     memory::write(array, LENGTH, room);
     memory::write(array, ELEMENTS, own_elements(array));
@@ -330,7 +337,7 @@ pub(super) fn taken_place(whole: u64) -> u64 {
 }
 
 /// How many elements a whole has: its own, and those that others put behind them.
-fn used(whole: u64) -> u64 {
+pub(super) fn used(whole: u64) -> u64 {
     let taken = if shape(whole) & TAKEN == 0 {
         0
     } else {
@@ -349,6 +356,16 @@ pub(crate) fn each_held(array: u64, mut each: impl FnMut(u64)) {
             each(memory::read(own_elements(array) + position * 8, 0));
         }
     }
+}
+
+/// Whether an array holds no object and has nothing to wipe before it is freed.
+#[must_use]
+pub(crate) fn holds_nothing(array: u64) -> bool {
+    let shape = shape(array);
+    if shape & (SECRET | PART | TAKEN) != 0 {
+        return false;
+    }
+    kind_of(shape) == Kind::Numbers || length(array) == 0
 }
 
 /// Makes an array of numbers a secret and gives back a reference to it: the array itself if only

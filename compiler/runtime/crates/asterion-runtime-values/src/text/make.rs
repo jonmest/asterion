@@ -1,6 +1,6 @@
 //! Options, arrays of objects, and other objects that runtime functions make.
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
+use asterion_abi::{Kind, Shape};
 use asterion_runtime_objects::memory;
 use asterion_runtime_objects::objects::{self, Own};
 
@@ -10,17 +10,13 @@ use crate::arrays;
 /// An object with fields, its shape, and the mask of fields that hold objects.
 fn object(tag: u16, values: &[u64], mask: u64) -> u64 {
     let fields = u32::try_from(values.len()).unwrap_or(0);
-    let end = objects::field_offset(fields);
-    let bytes = u64::try_from(end).unwrap_or(24);
-    let object = objects::allocate(bytes);
-    memory::write(object, COUNT, 1);
+    let object = objects::allocate(asterion_abi::allocation_bytes(fields));
     let shape = Shape {
         kind: Kind::Fields,
         tag,
         fields,
     };
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, mask);
+    objects::write_header(object, shape, mask);
     for (position, value) in values.iter().enumerate() {
         if let Ok(position) = u32::try_from(position) {
             memory::write(object, objects::field_offset(position), *value);
@@ -54,7 +50,7 @@ pub(crate) fn object_array_length(length: u64) -> Own {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{LENGTH, SHAPE, Shape};
+    use asterion_abi::LENGTH;
     use asterion_runtime_objects::{memory, objects};
 
     use super::{none, object_array, some_object};
@@ -65,11 +61,11 @@ mod tests {
     fn runtime_objects_have_the_shape_that_release_expects() {
         let text = base::new("a");
         let some = some_object(text);
-        let shape = Shape::from_word(memory::read(some, SHAPE));
+        let shape = objects::shape_of(some);
         assert_eq!(shape.map(|shape| (shape.tag, shape.fields)), Some((0, 1)));
         assert_eq!(memory::read(some, objects::field_offset(0)), text);
         let none = none();
-        let shape = Shape::from_word(memory::read(none, SHAPE));
+        let shape = objects::shape_of(none);
         assert_eq!(shape.map(|shape| shape.tag), Some(1));
         objects::release(none);
         let array = object_array(&[some]);

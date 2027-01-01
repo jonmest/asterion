@@ -20,7 +20,7 @@ MOST_ELEMENTS, MOST_BYTES, MOST_DEPTH = 100, 2000, 6
 IN_CALLS = 3, 60, 2
 
 # Where the parts of an object are, and its kinds.
-SHAPE, LENGTH, FIELDS, ELEMENTS = 8, 16, 24, 24
+SHAPE, LENGTH, FIELDS, ELEMENTS, TEXT_BYTES = 8, 16, 8, 24, 24
 RECORD, CLOSURE, TEXT, NUMBERS, OBJECTS, NATIVE = range(1, 7)
 
 
@@ -53,9 +53,19 @@ def word_at(address):
 
 def object_at(address):
     """The kind, the number of the variant, and the count of the fields of an object."""
-    shape = word_at(address + SHAPE)
-    kind, tag, fields = shape & 0xFF, shape >> 16 & 0xFFFF, shape >> 32
-    if not RECORD <= kind <= NATIVE or shape & 0xFF00:
+    header = word_at(address)
+    kind = header & 7
+    if kind == 7:
+        shape = word_at(address - 8)
+        kind, tag, fields = shape & 0xFF, shape >> 16 & 0xFFFF, shape >> 32
+    elif kind in (RECORD, CLOSURE, NATIVE):
+        tag, fields = header >> 3 & 0xFFFF, header >> 19 & 0x1FF
+    elif kind in (TEXT, NUMBERS, OBJECTS):
+        shape = word_at(address + SHAPE)
+        kind, tag, fields = shape & 0xFF, shape >> 16 & 0xFFFF, shape >> 32
+    else:
+        raise Missing()
+    if not RECORD <= kind <= NATIVE:
         raise Missing()
     return kind, tag, fields
 
@@ -152,8 +162,8 @@ def is_map(kind):
 
 def is_loop(kind, address):
     """Whether the object is not the map but what a loop over a `Map` holds, which has the type of the map
-    (`stretches.rs`). The record of a map has four fields, and this has more."""
-    return plain_name(kind.name) == "Map" and object_at(address)[2] > 4
+    (`stretches.rs`). The record of a map has five fields, and this has more."""
+    return plain_name(kind.name) == "Map" and object_at(address)[2] > 5
 
 
 def entries(kind, address):
@@ -226,7 +236,7 @@ def place_in_order(ty, word, depth):
             return (number != number, 0 if number != number else number)
         return int.from_bytes(data, "little", signed=kind.encoding == "signed")
     if kind.form == "text":
-        return host.read(word + FIELDS, min(word_at(word + LENGTH), MOST_BYTES))
+        return host.read(word + TEXT_BYTES, min(word_at(word + LENGTH), MOST_BYTES))
     if kind.form == "array":
         return [place_in_order(kind.element, item, depth + 1) for item in elements_at(word)[0]]
     if kind.form not in ("record", "variants"):
@@ -247,7 +257,7 @@ def elements_at(address):
 def text_at(address):
     length = word_at(address + LENGTH)
     count = min(length, MOST_BYTES)
-    text = host.read(address + FIELDS, count).decode("utf-8", "replace")
+    text = host.read(address + TEXT_BYTES, count).decode("utf-8", "replace")
     return json.dumps(text, ensure_ascii=False) + ("..." if length > count else "")
 
 

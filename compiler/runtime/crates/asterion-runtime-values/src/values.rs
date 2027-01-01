@@ -1,6 +1,6 @@
 //! Objects of the shapes that the system effects of the program answer with.
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
+use asterion_abi::{Kind, Shape};
 use asterion_runtime_objects::{memory, objects};
 
 use crate::arrays;
@@ -10,19 +10,13 @@ use crate::arrays;
 #[must_use]
 pub fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
     let count = u32::try_from(values.len()).unwrap_or(u32::MAX);
-    let bytes = u64::try_from(values.len())
-        .unwrap_or(u64::MAX)
-        .saturating_mul(8)
-        .saturating_add(24);
-    let object = objects::allocate(bytes);
-    memory::write(object, COUNT, 1);
+    let object = objects::allocate(asterion_abi::allocation_bytes(count));
     let shape = Shape {
         kind: Kind::Fields,
         tag,
         fields: count,
     };
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, MASK, mask);
+    objects::write_header(object, shape, mask);
     for (position, value) in values.iter().enumerate() {
         if let Ok(position) = u32::try_from(position) {
             memory::write(object, objects::field_offset(position), *value);
@@ -40,7 +34,7 @@ pub fn object_array(values: &[u64]) -> u64 {
 /// The variant of an object, by its place in the declaration of its type.
 #[must_use]
 pub fn tag(object: u64) -> u16 {
-    Shape::from_word(memory::read(object, SHAPE)).map_or(0, |shape| shape.tag)
+    objects::tag_of(object)
 }
 
 #[cfg(test)]
@@ -71,7 +65,7 @@ mod tests {
         assert_eq!(objects::field_count(array), 2);
         assert_eq!(objects::element(array, 0), first);
         assert_eq!(objects::element(array, 1), second);
-        let shape = Shape::from_word(memory::read(array, SHAPE));
+        let shape = Shape::from_legacy(memory::read(array, SHAPE));
         assert_eq!(shape.map(|shape| shape.kind), Some(Kind::Objects));
         objects::release(array);
     }

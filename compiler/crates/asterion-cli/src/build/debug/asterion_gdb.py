@@ -219,7 +219,7 @@ class Tasks:
             around.switch()
             # Another thread and back is the newest frame again.
             gdb.execute(f"frame level {level}", to_string=True)
-        lines = values.host.read(text + values.FIELDS, values.word_at(text + values.LENGTH)).decode().splitlines()
+        lines = values.host.read(text + values.TEXT_BYTES, values.word_at(text + values.LENGTH)).decode().splitlines()
         self.all = [Task(*line.split("\t")) for line in lines]
 
 

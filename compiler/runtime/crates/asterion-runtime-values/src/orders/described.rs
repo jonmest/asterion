@@ -6,8 +6,7 @@
 use std::cmp::Ordering;
 
 use asterion_abi::{
-    LAST_ORDER_TAG, LENGTH, ORDER_OF_ARRAY, ORDER_OF_PARTS, ORDER_OF_VARIANTS, Order, SHAPE, Shape,
-    WITH_ORDER,
+    LAST_ORDER_TAG, LENGTH, ORDER_OF_ARRAY, ORDER_OF_PARTS, ORDER_OF_VARIANTS, Order, WITH_ORDER,
 };
 use asterion_runtime_objects::{memory, objects};
 
@@ -21,7 +20,7 @@ pub(crate) struct Described(u64);
 /// The number of the variant of a value, or what kind of description an object is.
 #[inline]
 fn tag_of(object: u64) -> u64 {
-    Shape::tag_of(memory::read(object, SHAPE))
+    u64::from(objects::tag_of(object))
 }
 
 /// The order that an object describes, if it does.

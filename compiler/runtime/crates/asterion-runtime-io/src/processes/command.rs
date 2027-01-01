@@ -3,8 +3,7 @@
 use std::io::{self, PipeReader, PipeWriter};
 use std::time::Duration;
 
-use asterion_abi::{SHAPE, Shape};
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 use asterion_runtime_values::{arrays, bytes, text};
 
 /// What to start, and with what.
@@ -130,5 +129,5 @@ fn some(option: u64) -> Option<u64> {
 
 /// Which variant a value is.
 pub(super) fn tag(variant: u64) -> u16 {
-    Shape::from_word(memory::read(variant, SHAPE)).map_or(0, |shape| shape.tag)
+    objects::tag_of(variant)
 }

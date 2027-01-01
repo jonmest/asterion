@@ -1,6 +1,9 @@
 //! New objects: records, variants, tuples, closures, and arrays.
 
-use asterion_abi::{COUNT, Kind, MASKED, OWN_ELEMENTS, RuntimeFunction, SHAPE, Shape, WORD};
+use asterion_abi::{
+    HEADER, HEADER_MASKED, Kind, MASKED, MAX_FIELDS, OWN_ELEMENTS, RuntimeFunction, Shape,
+    WIDE_ALLOC, WORD,
+};
 use asterion_mir::{Class, FunctionId, LocalId};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{InstBuilder, SourceLoc, Value};
@@ -9,6 +12,22 @@ use crate::function::{self, Translator};
 use crate::image::locations;
 use crate::problem::{Made, Problem};
 use crate::values;
+
+/// A mask word with where it is.
+struct Mask {
+    /// The word with the bits of its fields.
+    value: Value,
+    /// Where it is in the object.
+    offset: i32,
+}
+
+/// The first mask bits of a header and the masks after the fields, with where each is.
+struct Masks {
+    /// The mask bits in the header.
+    head: Value,
+    /// The mask words after the fields.
+    extras: Vec<Mask>,
+}
 
 impl Translator<'_, '_> {
     /// The class of a local: whether it holds objects.
@@ -64,28 +83,41 @@ impl Translator<'_, '_> {
         self.fill(Kind::Closure, 0, values, captured)
     }
 
-    /// The masks of an object, and where each of them is. Its fields are `first` numbers, and then
-    /// the values of `counted`, whose classes say which are objects.
-    fn masks_of(&mut self, first: usize, counted: &[LocalId]) -> Made<Vec<(Value, i32)>> {
+    /// The mask of the first fields and the further mask words of an object. Its fields are
+    /// `first` numbers, and then the values of `counted`, whose classes say which are objects.
+    fn masks_of(&mut self, first: usize, counted: &[LocalId]) -> Made<Masks> {
         let fields = u32::try_from(first + counted.len()).map_err(|_| Problem::TooLarge)?;
-        let mut masks = Vec::new();
-        let mut next = u32::try_from(first).map_err(|_| Problem::TooLarge)?;
-        let mut counted = counted.iter();
-        for group in 0..fields.div_ceil(MASKED).max(1) {
-            let mut mask = self.builder.ins().iconst(I64, 0);
-            let end = (group + 1) * MASKED;
-            while next < end
-                && let Some(local) = counted.next()
-            {
-                let bit = self.is_object(*local)?;
-                let bit = self.builder.ins().ishl_imm(bit, i64::from(next % MASKED));
-                mask = self.builder.ins().bor(mask, bit);
-                next += 1;
-            }
-            let offset = asterion_abi::mask_offset(fields, group * MASKED);
-            masks.push((mask, offset.ok_or(Problem::TooLarge)?));
+        let mut head = self.builder.ins().iconst(I64, 0);
+        let mut extras = Vec::new();
+        for group in 0..asterion_abi::mask_words(fields) {
+            let start = HEADER_MASKED + group * MASKED;
+            let offset = asterion_abi::mask_offset(fields, start).ok_or(Problem::TooLarge)?;
+            extras.push(Mask {
+                value: self.builder.ins().iconst(I64, 0),
+                offset,
+            });
         }
-        Ok(masks)
+        for position in first..first + counted.len() {
+            let field = u32::try_from(position).map_err(|_| Problem::TooLarge)?;
+            let local = counted
+                .get(position - first)
+                .copied()
+                .ok_or(Problem::TooLarge)?;
+            let bit = self.is_object(local)?;
+            if field < HEADER_MASKED {
+                let shift = i64::from(28 + field);
+                let bit = self.builder.ins().ishl_imm(bit, shift);
+                head = self.builder.ins().bor(head, bit);
+            } else {
+                let group = usize::try_from((field - HEADER_MASKED) / MASKED).unwrap_or(0);
+                let shift = i64::from((field - HEADER_MASKED) % MASKED);
+                let bit = self.builder.ins().ishl_imm(bit, shift);
+                if let Some(mask) = extras.get_mut(group) {
+                    mask.value = self.builder.ins().bor(mask.value, bit);
+                }
+            }
+        }
+        Ok(Masks { head, extras })
     }
 
     /// An object of a kind with these fields. The last of them are the values of `counted`, whose
@@ -98,26 +130,41 @@ impl Translator<'_, '_> {
         counted: &[LocalId],
     ) -> Made<Value> {
         let count = u32::try_from(values.len()).map_err(|_| Problem::TooLarge)?;
-        let bytes = i64::from(values::field_offset(asterion_abi::words_of(count))?);
-        let bytes = self.builder.ins().iconst(I64, bytes);
+        let wide = count > MAX_FIELDS;
+        let bytes = u64::from(asterion_abi::bytes_of(count)) | if wide { WIDE_ALLOC } else { 0 };
+        let bytes = self.builder.ins().iconst(I64, bytes.cast_signed());
         let object = self.runtime(RuntimeFunction::Alloc, &[bytes])?;
-        let one = self.builder.ins().iconst(I64, 1);
-        self.builder
-            .ins()
-            .store(function::trusted(), one, object, COUNT);
         let shape = Shape {
             kind,
             tag,
             fields: count,
         };
-        let shape = self.builder.ins().iconst(I64, shape.word().cast_signed());
-        self.builder
-            .ins()
-            .store(function::trusted(), shape, object, SHAPE);
-        for (mask, offset) in self.masks_of(values.len() - counted.len(), counted)? {
+        if wide {
+            let legacy = self
+                .builder
+                .ins()
+                .iconst(I64, shape.legacy_word().cast_signed());
             self.builder
                 .ins()
-                .store(function::trusted(), mask, object, offset);
+                .store(function::trusted(), legacy, object, -8);
+        }
+        let Masks { head, extras } = self.masks_of(values.len() - counted.len(), counted)?;
+        let base = if wide {
+            asterion_abi::wide_header_word(shape, 0)
+        } else {
+            asterion_abi::header_word(shape, 0)
+        };
+        let header = self.builder.ins().iconst(I64, base.cast_signed());
+        let header = self.builder.ins().bor(header, head);
+        let one = self.builder.ins().iconst(I64, 1_i64 << 32);
+        let header = self.builder.ins().bor(header, one);
+        self.builder
+            .ins()
+            .store(function::trusted(), header, object, HEADER);
+        for mask in extras {
+            self.builder
+                .ins()
+                .store(function::trusted(), mask.value, object, mask.offset);
         }
         for (position, value) in values.into_iter().enumerate() {
             let offset =

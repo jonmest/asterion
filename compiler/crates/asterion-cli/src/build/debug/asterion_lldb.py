@@ -118,7 +118,7 @@ def tasks_of(process):
     text = process.GetSelectedThread().GetFrameAtIndex(0).EvaluateExpression(
         f"((unsigned long (*)()){address})()", options).GetValueAsUnsigned()
     values.host.process = process
-    data = values.host.read(text + values.FIELDS, values.word_at(text + values.LENGTH))
+    data = values.host.read(text + values.TEXT_BYTES, values.word_at(text + values.LENGTH))
     lines = [line.split("\t") for line in data.decode().splitlines()]
     return [(int(number), int(thread), int(base), int(after), does) for number, thread, base, after, does in lines]
 

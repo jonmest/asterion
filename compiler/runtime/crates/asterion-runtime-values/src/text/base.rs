@@ -3,7 +3,7 @@
 use std::fmt::Write;
 use std::str;
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
+use asterion_abi::{Kind, LENGTH, SHAPE, Shape, TEXT_BYTES};
 use asterion_runtime_objects::{memory, objects, upward};
 
 /// New text with these bytes.
@@ -43,9 +43,9 @@ pub(crate) fn from_parts(parts: &[&[u8]]) -> u64 {
 
 /// A new text object with room for `length` bytes, or `None` if it cannot be made.
 pub(crate) fn try_text(length: u64) -> Option<u64> {
-    let header = u64::try_from(FIELDS).ok()?;
-    let object = objects::try_allocate(length.checked_add(header)?)?;
-    memory::write(object, COUNT, 1);
+    let head = u64::try_from(TEXT_BYTES).ok()?;
+    let object = objects::try_allocate(length.checked_add(head)?)?;
+    objects::write_plain_header(object, Kind::Text, 1);
     memory::write(object, SHAPE, text_shape(0));
     memory::write(object, LENGTH, length);
     Some(object)
@@ -53,7 +53,7 @@ pub(crate) fn try_text(length: u64) -> Option<u64> {
 
 /// Copies `bytes` into a new text object at a byte position after its start.
 pub(crate) fn put(object: u64, at: usize, bytes: &[u8]) {
-    let start = usize::try_from(FIELDS)
+    let start = usize::try_from(TEXT_BYTES)
         .unwrap_or_default()
         .saturating_add(at);
     memory::copy_at(object, start, bytes);
@@ -67,7 +67,7 @@ pub(crate) fn repeat_into(object: u64, at: usize, pattern: &[u8], total: usize) 
     let first = pattern.len().min(total);
     let first_bytes = pattern.get(..first).unwrap_or_default();
     put(object, at, first_bytes);
-    let start = usize::try_from(FIELDS)
+    let start = usize::try_from(TEXT_BYTES)
         .unwrap_or_default()
         .saturating_add(at);
     let mut written = first;
@@ -88,7 +88,7 @@ pub(crate) fn shared(text: u64) -> u64 {
 #[must_use]
 pub fn bytes<'text>(text: u64) -> &'text [u8] {
     let length = usize::try_from(memory::read(text, LENGTH)).unwrap_or(0);
-    memory::bytes(text, FIELDS, length)
+    memory::bytes(text, TEXT_BYTES, length)
 }
 
 /// The text as a borrowed Rust string.
@@ -136,7 +136,7 @@ pub fn append_owned(text: u64, more: u64) -> u64 {
     let Some(total) = old.checked_add(added.len()) else {
         upward::panic(TOO_LONG)
     };
-    let room = Shape::from_word(memory::read(text, SHAPE)).map_or(0, |shape| shape.fields);
+    let room = Shape::from_legacy(memory::read(text, SHAPE)).map_or(0, |shape| shape.fields);
     if usize::try_from(room).is_ok_and(|room| total <= room) {
         put(text, old, added);
         memory::write(text, LENGTH, u64::try_from(total).unwrap_or(u64::MAX));
@@ -165,7 +165,7 @@ pub(crate) fn text_shape(room: u32) -> u64 {
         tag: 0,
         fields: room,
     };
-    shape.word()
+    shape.legacy_word()
 }
 
 /// Where `part` first appears in `text`, in a time that fits both lengths. An empty part appears at the

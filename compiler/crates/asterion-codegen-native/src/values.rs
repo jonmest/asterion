@@ -1,7 +1,8 @@
 //! Translates the values that `Let` gives locals.
 
 use asterion_abi::{
-    CLOSES, ELEMENTS, FIELDS, LENGTH, PANICKED, Returns, RuntimeFunction, SHAPE, TOKEN_MARK,
+    CLOSES, ELEMENTS, FIELDS, HEADER, LENGTH, PANICKED, Returns, RuntimeFunction, TAG_SHIFT,
+    TEXT_BYTES, TOKEN_MARK,
 };
 use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::condcodes::IntCC;
@@ -66,8 +67,8 @@ impl Translator<'_, '_> {
             MirValue::Further(call, position) => self.further_word(*call, *position),
             MirValue::Field(object, field) => self.field(local, *object, *field),
             MirValue::Tag(object) => {
-                let shape = self.load(*object, SHAPE)?;
-                let tag = self.builder.ins().ushr_imm(shape, 16);
+                let header = self.load(*object, HEADER)?;
+                let tag = self.builder.ins().ushr_imm(header, i64::from(TAG_SHIFT));
                 Ok(self.builder.ins().band_imm(tag, 0xffff))
             }
             MirValue::Length(object) => self.load(*object, LENGTH),
@@ -181,7 +182,7 @@ impl Translator<'_, '_> {
         let less = IntCC::UnsignedLessThan;
         let is_inside = self.builder.ins().icmp(less, position, length);
         let place = self.builder.ins().iadd(text, position);
-        let place = self.builder.ins().iadd_imm(place, i64::from(FIELDS));
+        let place = self.builder.ins().iadd_imm(place, i64::from(TEXT_BYTES));
         let place = self.builder.ins().select(is_inside, place, text);
         let byte = self
             .builder

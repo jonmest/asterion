@@ -1,10 +1,11 @@
 //! Reading and writing the words of objects. Compiled code hands the runtime library addresses as
 //! words; this is the only place that turns them back into pointers.
 
+use asterion_abi::HEADER;
 use std::ptr;
 use std::slice;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, AtomicU64};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The pointer for an address that compiled code or this library made.
 #[must_use]
@@ -34,13 +35,26 @@ pub fn write(object: u64, offset: i32, word: u64) {
     unsafe { place.write(word) }
 }
 
-/// The reference count of `object`, as an atomic number, for objects that tasks share.
+/// The header word of `object`, with its count and the low word of its shape, as an atomic
+/// number.
 #[must_use]
-pub fn atomic_count<'object>(object: u64) -> &'object AtomicI64 {
-    let place = pointer::<i64>(object);
-    // SAFETY: the count is the first word of a live object, aligned to 8 bytes, and while the
+pub fn atomic_header<'object>(object: u64) -> &'object AtomicU64 {
+    let place = pointer::<u64>(object);
+    // SAFETY: the header is the first word of a live object, aligned to 8 bytes, and while the
     // object is shared, every task changes it only with atomic operations.
-    unsafe { AtomicI64::from_ptr(place) }
+    unsafe { AtomicU64::from_ptr(place) }
+}
+
+/// The reference count of `object`.
+#[must_use]
+pub fn read_count(object: u64) -> i64 {
+    asterion_abi::header_count(atomic_header(object).load(Ordering::Relaxed))
+}
+
+/// Writes the reference count of `object`, while only one task can reach it.
+pub fn write_count(object: u64, count: i64) {
+    let word = atomic_header(object).load(Ordering::Relaxed);
+    write(object, HEADER, asterion_abi::with_count(word, count));
 }
 
 /// The word at `offset` in `object`, as an atomic number, for a word that tasks change at the

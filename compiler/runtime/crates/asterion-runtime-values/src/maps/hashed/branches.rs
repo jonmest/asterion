@@ -1,7 +1,6 @@
 //! The branches, which have a child for some of the next bits of a hash.
 
-use asterion_abi::{MASK, SHAPE};
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 
 use crate::maps::hashed::nodes::{self, PART, PARTS, WIDTH};
 use crate::maps::hashed::place::Class;
@@ -63,7 +62,7 @@ impl Branch {
 
     fn set_count(self, count: u32) {
         let fields = objects::field_count(self.node);
-        memory::write(self.node, SHAPE, nodes::shape(1 << 12 | count, fields));
+        objects::set_shape(self.node, nodes::shape(1 << 12 | count, fields));
     }
 
     fn set_which(self, part: u32, which: u32) {
@@ -143,8 +142,8 @@ impl Branch {
         objects::set_field(self.node, gone, objects::field(self.node, last));
         let there = objects::field(self.node, THERE);
         nodes::store(self.node, THERE, there & !(1 << part), Class::Number);
-        let mask = memory::read(self.node, MASK);
-        memory::write(self.node, MASK, mask & !(1 << last));
+        let mask = objects::mask(self.node);
+        objects::set_mask(self.node, mask & !(1 << last));
         self.set_count(last - FIRST_CHILD);
     }
 }

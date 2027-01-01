@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use asterion_abi::{COUNT, MASK, STATIC};
+use asterion_abi::STATIC;
 
 use crate::{checks, memory, objects};
 
@@ -52,8 +52,7 @@ fn keep_after(object: u64, field: u32, before: u64, made: u64) -> u64 {
     let count = objects::count(object);
     if count > 0 {
         objects::set_field(object, field, made);
-        let mask = memory::read(object, MASK);
-        memory::write(object, MASK, mask | 1 << field);
+        objects::set_mark(object, objects::field_count(object), field);
         return made;
     }
     if count == STATIC {
@@ -65,7 +64,7 @@ fn keep_after(object: u64, field: u32, before: u64, made: u64) -> u64 {
     match place.compare_exchange(before, made, Ordering::AcqRel, Ordering::Acquire) {
         Ok(_) => {
             // Only what frees the object reads the mask, and that is after this task let go of it.
-            memory::atomic_word(object, MASK).fetch_or(1 << field, Ordering::Release);
+            objects::set_mark(object, objects::field_count(object), field);
             made
         }
         Err(first) => {
@@ -81,7 +80,7 @@ fn unmake(array: u64) {
         checks::count_alive(1);
         checks::uncount(0);
     }
-    memory::write(array, COUNT, 1);
+    memory::write_count(array, 1);
     checks::uncount(objects::bytes_of(array));
     objects::release(array);
 }

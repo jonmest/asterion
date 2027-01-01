@@ -95,7 +95,7 @@ pub fn from_bytes_array(array: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{Kind, LENGTH, SHAPE, Shape};
+    use asterion_abi::{Kind, LENGTH};
     use asterion_runtime_objects::{memory, objects};
 
     use super::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
@@ -103,7 +103,7 @@ mod tests {
     use crate::text::base;
 
     fn tag(object: u64) -> u16 {
-        Shape::from_word(memory::read(object, SHAPE)).map_or(0xffff, |shape| shape.tag)
+        objects::tag_of(object)
     }
 
     // [TYP-49]

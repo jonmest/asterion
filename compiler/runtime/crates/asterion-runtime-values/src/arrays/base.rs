@@ -449,7 +449,7 @@ pub(super) fn retain_range(array: u64, from: u64, to: u64) {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{COUNT, Kind};
+    use asterion_abi::Kind;
     use asterion_runtime_objects::{memory, objects};
 
     use super::{
@@ -578,10 +578,10 @@ mod tests {
         assert_ne!(first, array);
         let second = push_owned(first, 6, 0);
         assert_eq!(second, first);
-        assert_eq!(memory::read(second, COUNT), 1);
+        assert_eq!(memory::read_count(second), 1);
         assert_eq!(elements(second), [1, 2, 3, 4, 5, 6]);
         let changed = with_owned(second, 1, 9);
-        assert_eq!((changed, memory::read(changed, COUNT)), (second, 1));
+        assert_eq!((changed, memory::read_count(changed)), (second, 1));
         let taken = take_owned(changed, 2, 0);
         assert_eq!((taken, elements(taken)), (changed, vec![1, 9]));
         // Whoever puts an array after itself needs a second reference to it.

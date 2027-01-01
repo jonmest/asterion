@@ -4,7 +4,7 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 use std::sync::Arc;
 use std::time::Duration;
 
-use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
+use asterion_abi::{Kind, SYSTEM_ASYNC, Shape};
 use asterion_runtime_fibers::calls;
 use asterion_runtime_fibers::fibers::{self, Caught, Results};
 use asterion_runtime_fibers::frames::Frame;
@@ -229,15 +229,13 @@ pub extern "C" fn ast_with_system(body: u64, handlers: u64, added: u64) -> Pair 
 /// The handlers of the body of `async.simulated`: those of the call, and a handler of `Async`
 /// whose `sleep` has the number of the scheduler.
 fn simulated_handlers(code: u64, scheduler: u64, key: u64, handlers: u64) -> u64 {
-    let sleep = objects::allocate(40);
-    memory::write(sleep, COUNT, 1);
+    let sleep = objects::allocate(asterion_abi::allocation_bytes(2));
     let shape = Shape {
         kind: Kind::Closure,
         tag: 0,
         fields: 2,
     };
-    memory::write(sleep, SHAPE, shape.word());
-    memory::write(sleep, MASK, 0);
+    objects::write_header(sleep, shape, 0);
     memory::write(sleep, objects::field_offset(0), code);
     memory::write(sleep, objects::field_offset(1), scheduler);
     let handler = values::fields(SYSTEM_ASYNC, &[sleep], 1);

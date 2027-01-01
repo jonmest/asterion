@@ -1,7 +1,6 @@
 //! The leaves, which have the entries.
 
-use asterion_abi::{MASK, SHAPE};
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 
 use crate::maps::hashed::nodes::{self, WIDTH};
 use crate::maps::hashed::place::{Class, Hash, Kinds};
@@ -193,7 +192,7 @@ impl Leaf {
 
     /// Whether the mask says that a field holds an object.
     pub(super) fn holds_object(self, field: u32) -> bool {
-        memory::read(self.node, MASK) >> field & 1 != 0
+        objects::mask(self.node) >> field & 1 != 0
     }
 
     /// The bytes of the hashes, eight in each word.
@@ -219,7 +218,7 @@ impl Leaf {
         self.count = count;
         let tag = self.form | self.room << 5 | self.has.0 << 10 | count;
         let fields = BYTES + self.room * self.has.count();
-        memory::write(self.node, SHAPE, nodes::shape(tag, fields));
+        objects::set_shape(self.node, nodes::shape(tag, fields));
     }
 
     /// Puts an entry at the end, whose references it takes. There has to be room.
@@ -248,7 +247,7 @@ impl Leaf {
             of_one |= u64::from(kinds.values() == Class::Object) << 1;
         }
         let mask = (0..self.count).fold(0, |mask, at| mask | of_one << self.key_field(at));
-        memory::write(self.node, MASK, mask);
+        objects::set_mask(self.node, mask);
     }
 
     fn write_words(self, at: usize, entry: Entry) {
@@ -335,9 +334,9 @@ impl Leaf {
         for field in (start..self.key_field(self.count)).rev() {
             objects::set_field(self.node, field + each, objects::field(self.node, field));
         }
-        let mask = memory::read(self.node, MASK);
+        let mask = objects::mask(self.node);
         let before = mask & ((1 << start) - 1);
-        memory::write(self.node, MASK, before | mask >> start << (start + each));
+        objects::set_mask(self.node, before | mask >> start << (start + each));
         self.set_count(self.count + 1);
     }
 
@@ -349,9 +348,9 @@ impl Leaf {
         for field in start..self.key_field(last) {
             objects::set_field(self.node, field, objects::field(self.node, field + each));
         }
-        let mask = memory::read(self.node, MASK);
+        let mask = objects::mask(self.node);
         let before = mask & ((1 << start) - 1);
-        memory::write(self.node, MASK, before | mask >> (start + each) << start);
+        objects::set_mask(self.node, before | mask >> (start + each) << start);
         self.set_count(last);
     }
 
@@ -370,10 +369,10 @@ impl Leaf {
     fn move_field(self, from: u32, to: u32) {
         let word = objects::field(self.node, from);
         objects::set_field(self.node, to, word);
-        let mask = memory::read(self.node, MASK);
+        let mask = objects::mask(self.node);
         let moved = if from == to { 0 } else { mask >> from & 1 };
         let left = mask & !(1 << from) & !(1 << to);
-        memory::write(self.node, MASK, left | moved << to);
+        objects::set_mask(self.node, left | moved << to);
     }
 
     /// This leaf with room for `count` entries, as one that can change: itself, or a new one, which takes the
@@ -394,7 +393,7 @@ impl Leaf {
         for field in 0..self.key_field(self.count) {
             objects::set_field(to.node, field, objects::field(self.node, field));
         }
-        memory::write(to.node, MASK, memory::read(self.node, MASK));
+        objects::set_mask(to.node, objects::mask(self.node));
         to.set_count(self.count);
         if objects::is_only(self.node) {
             nodes::free_shell(self.node);

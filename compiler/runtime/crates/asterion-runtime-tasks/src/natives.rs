@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use asterion_abi::{FAILED, FIBER_MARK, PANICKED, RESTS_MARK, SHAPE, Shape, TOKEN_MARK};
+use asterion_abi::{FAILED, FIBER_MARK, PANICKED, RESTS_MARK, Shape, TOKEN_MARK};
 use asterion_runtime_fibers::fibers::{self, Results};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
@@ -54,7 +54,7 @@ impl Native {
 }
 
 pub(super) fn shape(object: u64) -> Option<Shape> {
-    Shape::from_word(memory::read(object, SHAPE))
+    objects::shape_of(object)
 }
 
 /// Whether the value of a stop with the signal is an object: the text of a failure for the
