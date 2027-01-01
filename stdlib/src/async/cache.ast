@@ -81,6 +81,13 @@ pub fn get[K: Ord, V, X, E](
   key: K,
   make: fn() -> V does (Async, Fail[X], E),
 ) -> V does Async, Clock, Fail[X], E {
+  let found = cache.fresh(cache.state.now(), key, Clock.elapsed())
+  if let Some(kept) = found {
+    if !kept.is_used {
+      cache.state.change(fn(state) ({ ..state, kept: state.kept.use(key) }, ()))
+    }
+    return kept.value.value
+  }
   cache.get_if(key, fn(_) true, fn(_) make()?)?
 }
 
@@ -113,10 +120,12 @@ pub fn get_if[K: Ord, V, X, E](
   }
 
   let shared = {
-    defer cache.state.change(fn(state) (left(state, key, making), ()))
+    defer if is_wanted(cache.state.now(), key, making) {
+      cache.state.change(fn(state) (left(state, key, making), ()))
+    }
     making.lock.run {
       match making.outcome.now() {
-        Made(value) => Some(value).filter(is_good)
+        Made(value) => if is_good(value) { Some(value) } else { None }
         Failed(problem) => Fail.raise(problem)
         Nothing if is_wanted(cache.state.now(), key, making) =>
           Some(cache.fill(key, making, before, make)?)
@@ -139,7 +148,8 @@ pub(pkg) fn kept[K: Ord, V, X](
   is_good: fn(V) -> Bool,
 ) -> Option[V] does Async, Clock {
   let found = cache.fresh(cache.state.now(), key, Clock.elapsed())
-  let Some(kept) = found.filter(fn(kept) is_good(kept.value.value)) else { return None }
+  let Some(kept) = found else { return None }
+  if !is_good(kept.value.value) { return None }
 
   if !kept.is_used {
     cache.state.change(fn(state) ({ ..state, kept: state.kept.use(key) }, ()))
@@ -170,7 +180,10 @@ fn fresh[K: Ord, V, X](
   key: K,
   now: Duration,
 ) -> Option[Kept[Value[V]]] {
-  state.kept.get(key).filter(fn(kept) since(kept.value.made, now) < cache.lives)
+  match state.kept.get(key) {
+    Some(kept) if since(kept.value.made, now) < cache.lives => Some(kept)
+    _ => None,
+  }
 }
 
 /// Joins the tasks that want a value, unless one was made since the look before. With no `lock`,
@@ -183,9 +196,12 @@ fn joined[K: Ord, V, X](
   is_good: fn(V) -> Bool,
   lock: Option[Lock],
 ) -> (State[K, V, X], Found[V, X]) {
-  let before = cache.fresh(state, key, now).map(fn(kept) kept.value.value)
-  if let Some(value) = before.filter(is_good) {
-    return (state, There(value))
+  let before = match cache.fresh(state, key, now) {
+    Some(kept) => Some(kept.value.value),
+    None => None,
+  }
+  if let Some(value) = before {
+    if is_good(value) { return (state, There(value)) }
   }
 
   let number = state.next
@@ -253,25 +269,28 @@ fn ended[K: Ord, V, X](
   making: Making[V, X],
   found: Option[Value[V]],
 ) -> State[K, V, X] {
-  if !is_wanted(state, key, making) { return state }
-
-  let kept = match found {
-    Some(found) if cache.lives > Duration.zero() => {
-      let is_over = fn(kept: Value[V]) since(kept.made, found.made) >= cache.lives
-      state.kept.keep(key, found, 1, cache.most, is_over)
+  match state.made.get(key) {
+    Some(now) if now.number == making.number => {
+      let kept = match found {
+        Some(found) if cache.lives > Duration.zero() => {
+          let is_over = fn(kept: Value[V]) since(kept.made, found.made) >= cache.lives
+          state.kept.keep(key, found, 1, cache.most, is_over)
+        }
+        _ => state.kept
+      }
+      { ..state, kept, made: state.made.remove(key) }
     }
-    _ => state.kept
+    _ => state,
   }
-  { ..state, kept, made: state.made.remove(key) }
 }
 
 /// The state after a task went away from `making`, which ends with the last one.
 fn left[K: Ord, V, X](state: State[K, V, X], key: K, making: Making[V, X]) -> State[K, V, X] {
-  if !is_wanted(state, key, making) { return state }
-
-  let made = match state.made.get(key) {
-    Some(now) if now.tasks > 1 => state.made.insert(key, { ..now, tasks: now.tasks - 1 })
-    _ => state.made.remove(key)
+  match state.made.get(key) {
+    Some(now) if now.number == making.number && now.tasks > 1 => {
+      { ..state, made: state.made.insert(key, { ..now, tasks: now.tasks - 1 }) }
+    }
+    Some(now) if now.number == making.number => { ..state, made: state.made.remove(key) }
+    _ => state,
   }
-  { ..state, made }
 }

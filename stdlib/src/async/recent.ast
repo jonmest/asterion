@@ -7,7 +7,7 @@ import std/time (Duration)
 /// How long it is from `earlier` to `now`, both as `Clock.elapsed` counts. Another task can have looked
 /// at the clock later than this one, and then it is no time.
 pub(pkg) fn since(earlier: Duration, now: Duration) -> Duration {
-  now.try_sub(earlier).unwrap_or(Duration.zero())
+  if earlier > now { Duration.zero() } else { now - earlier }
 }
 
 /// Values by key, and a line of the keys. Using a value only marks it, which is cheap. Who comes to the
@@ -52,24 +52,24 @@ pub(pkg) fn keep[K: Ord, V](
   most: usize,
   is_over: fn(V) -> Bool,
 ) -> Recent[K, V] {
-  if recent.values.contains(key) {
-    return recent.insert(key, value, room).trim(most, is_over)
-  }
-
-  // The room is made before, so that the new one is not what goes when all others were used.
-  recent.trim(most.try_sub(room).unwrap_or(0), is_over).insert(key, value, room)
-}
-
-fn insert[K: Ord, V](recent: Recent[K, V], key: K, value: V, room: usize) -> Recent[K, V] {
-  if let Some(old) = recent.values.get(key) {
-    let kept = Kept { value, room, place: old.place, is_used: true }
-    return {
-      ..recent,
-      values: recent.values.insert(key, kept),
-      room: recent.room - old.room + room,
+  match recent.values.get(key) {
+    Some(old) => {
+      let kept = Kept { value, room, place: old.place, is_used: true }
+      let replaced = {
+        ..recent,
+        values: recent.values.insert(key, kept),
+        room: recent.room - old.room + room,
+      }
+      replaced.trim(most, is_over)
+    }
+    None => {
+      // The room is made before, so that the new one is not what goes when all others were used.
+      recent.trim(most.try_sub(room).unwrap_or(0), is_over).insert_new(key, value, room)
     }
   }
+}
 
+fn insert_new[K: Ord, V](recent: Recent[K, V], key: K, value: V, room: usize) -> Recent[K, V] {
   let place = recent.next
   Recent {
     values: recent.values.insert(key, Kept { value, room, place, is_used: false }),
@@ -92,31 +92,37 @@ pub(pkg) fn remove[K: Ord, V](recent: Recent[K, V], key: K) -> Recent[K, V] {
   }
 }
 
-/// Makes room until everything takes at most `most`. It also looks at two more of the line each time,
-/// and removes those of which `is_over` says so, so that what nobody asks for does not stay for ever.
+/// Makes room until everything takes at most `most`, giving a used entry of the front one more turn.
+/// Without room to make, it only removes expired entries at the front, so an unused hot key does not
+/// move or rebuild the line on every keep.
 fn trim[K: Ord, V](recent: Recent[K, V], most: usize, is_over: fn(V) -> Bool) -> Recent[K, V] {
   let mut left = recent
-  let mut looks = 0
 
-  while left.room > most || looks < 2 {
-    looks += 1
-
+  while left.room > most {
     let Some((place, key)) = left.line.first() else { return left }
     let Some(kept) = left.values.get(key) else { return left }
 
     left = if kept.is_used && !is_over(kept.value) {
-      {
-        ..left,
-        values: left.values.insert(key, { ..kept, place: left.next, is_used: false }),
-        line: left.line.remove(place).insert(left.next, key),
-        next: left.next + 1,
-      }
-    } else if left.room > most || is_over(kept.value) {
-      left.remove(key)
+      rotate(left, place, key, kept)
     } else {
-      return left
+      left.remove(key)
     }
   }
 
+  while let Some((_, key)) = left.line.first() {
+    let Some(kept) = left.values.get(key) else { return left }
+    if !is_over(kept.value) { return left }
+    left = left.remove(key)
+  }
+
   left
+}
+
+fn rotate[K: Ord, V](recent: Recent[K, V], place: u64, key: K, kept: Kept[V]) -> Recent[K, V] {
+  {
+    ..recent,
+    values: recent.values.insert(key, { ..kept, place: recent.next, is_used: false }),
+    line: recent.line.remove(place).insert(recent.next, key),
+    next: recent.next + 1,
+  }
 }
