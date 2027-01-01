@@ -433,13 +433,21 @@ const LEAST_ALIGN: usize = 16;
 // alignment of its layout, and goes back to `free`, which tells the two apart by their address.
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        checks::count_block(layout.size());
+        let size = layout.size();
+        checks::count_block(size);
         let align = layout.align().max(LEAST_ALIGN);
-        if let Some(class) = slabs::aligned_class(layout.size(), align) {
+        if align == LEAST_ALIGN && size <= SMALL_LIMIT {
+            let class = (size.saturating_sub(1) >> 4) << 1;
             return allocate_in(class);
         }
+        if let Some(class) = slabs::aligned_class(size, align) {
+            return allocate_in(class);
+        }
+        if align == LEAST_ALIGN {
+            return large::allocate(size);
+        }
         // SAFETY: the alignment is a power of two, as `Layout` makes sure.
-        unsafe { libc::aligned_alloc(align, layout.size().next_multiple_of(align)) }.cast()
+        unsafe { libc::aligned_alloc(align, size.next_multiple_of(align)) }.cast()
     }
 
     unsafe fn dealloc(&self, block: *mut u8, _: Layout) {
@@ -478,8 +486,8 @@ mod tests {
     use std::{ptr, slice, thread};
 
     use super::{
-        Allocator, KEPT_BYTES, QUICK, allocate, allocate_in, free, make_room, most, put, put_in,
-        small_offset, take,
+        Allocator, KEPT_BYTES, LEAST_ALIGN, QUICK, allocate, allocate_in, free, make_room, most,
+        put, put_in, small_offset, take,
     };
     use crate::checks::{self, Checking};
     use crate::memory;
@@ -672,6 +680,43 @@ mod tests {
             assert_eq!(small_offset(bytes), expected, "{bytes}");
         }
         assert_eq!(small_offset(SMALL_LIMIT + 1), None);
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_small_aligned_allocation_keeps_the_class_and_alignment_of_the_shared_path() {
+        for size in 0..=SMALL_LIMIT {
+            for align in [8, LEAST_ALIGN] {
+                let layout = Layout::from_size_align(size, align).unwrap();
+                // SAFETY: the layout is valid, and zero size is allowed by this allocator.
+                let block = unsafe { Allocator.alloc(layout) };
+                assert_eq!(block.addr() % LEAST_ALIGN, 0, "{size} {align}");
+                assert_eq!(
+                    slabs::class_of(block),
+                    slabs::aligned_class(size, LEAST_ALIGN),
+                    "{size} {align}"
+                );
+                // SAFETY: the block came from `alloc` with this layout.
+                unsafe { Allocator.dealloc(block, layout) };
+            }
+        }
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_large_allocation_reuses_the_block_that_the_global_allocator_freed() {
+        let layout = Layout::from_size_align(3_000_000, 8).unwrap();
+        // SAFETY: the layout is valid and not empty.
+        let first = unsafe { Allocator.alloc(layout) };
+        assert!(!first.is_null());
+        assert_eq!(first.addr() % LEAST_ALIGN, 0);
+        // SAFETY: the block came from `alloc` with this layout.
+        unsafe { Allocator.dealloc(first, layout) };
+        // SAFETY: the layout is valid and not empty.
+        let again = unsafe { Allocator.alloc(layout) };
+        assert_eq!(again, first);
+        // SAFETY: the block came from `alloc` with this layout.
+        unsafe { Allocator.dealloc(again, layout) };
     }
 
     // [EFF-32]

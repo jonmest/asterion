@@ -5,6 +5,7 @@
 //! fills each page of the next one with zeros when it is first written. A copy of an array of 20,000
 //! elements took ten times as long as moving its bytes.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{mem, ptr};
 
@@ -35,7 +36,15 @@ struct Waiting([Block; PLACES]);
 
 static WAITING: Mutex<Waiting> = Mutex::new(Waiting([NONE; PLACES]));
 
+/// Whether a block may wait, so that an allocation can skip the lock while none does.
+static WAITING_ANY: AtomicBool = AtomicBool::new(false);
+
 impl Waiting {
+    /// Whether no block waits.
+    fn is_empty(&self) -> bool {
+        self.0.iter().all(|block| *block == NONE)
+    }
+
     /// Takes a block for `bytes` bytes. None of more than twice the size: most of it would be wasted.
     fn take(&mut self, bytes: usize) -> Option<Block> {
         let fits = |block: &&mut Block| block.size >= bytes && block.size / 2 <= bytes;
@@ -79,6 +88,7 @@ pub(super) fn give_idle() -> usize {
         }
     }
     *seen = all.0.map(|block| block.address);
+    WAITING_ANY.store(!all.is_empty(), Ordering::Relaxed);
     drop(all);
     for block in idle {
         // SAFETY: the block came from `malloc`, and does not wait any more; or it is null.
@@ -90,9 +100,16 @@ pub(super) fn give_idle() -> usize {
 /// Memory for `bytes` bytes, aligned to 16. Null if there is none.
 pub(crate) fn allocate(bytes: usize) -> *mut u8 {
     entries::ask_for_room(entries::FOR_BLOCKS);
-    let found = waiting().take(bytes);
-    if let Some(block) = found {
-        return ptr::with_exposed_provenance_mut(block.address);
+    if WAITING_ANY.load(Ordering::Relaxed) {
+        let mut all = waiting();
+        let found = all.take(bytes);
+        if found.is_some() {
+            WAITING_ANY.store(!all.is_empty(), Ordering::Relaxed);
+        }
+        drop(all);
+        if let Some(block) = found {
+            return ptr::with_exposed_provenance_mut(block.address);
+        }
     }
     // SAFETY: `malloc` has no requirements; the caller handles a null result.
     unsafe { libc::malloc(bytes) }.cast()
@@ -107,6 +124,7 @@ pub(crate) fn free(block: *mut u8) {
     let mut gone = Block { address, size };
     if size > slabs::LARGEST && size <= LARGEST {
         gone = waiting().put(gone);
+        WAITING_ANY.store(true, Ordering::Relaxed);
         idle::wake();
     }
     // SAFETY: the block came from `malloc`, is still allocated, and does not wait; or it is null.
