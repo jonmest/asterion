@@ -3,10 +3,10 @@
 //! (`0027-the-native-target.md`, the scheme of Lean 4). A value stored into a shared object becomes
 //! shared as well.
 
-use asterion_abi::{HEADER, MOST_REFERENCES, RuntimeFunction};
+use asterion_abi::{COUNT, MOST_REFERENCES, RuntimeFunction};
 use asterion_mir::{Class, LocalId};
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::types::I64;
+use cranelift_codegen::ir::types::{I32, I64};
 use cranelift_codegen::ir::{Block, InstBuilder, Value};
 
 use crate::function::{self, Translator};
@@ -26,37 +26,34 @@ impl Translator<'_, '_> {
         let Some(after) = self.counted(local)? else {
             return Ok(());
         };
-        let header = self
+        let count = self
             .builder
             .ins()
-            .load(I64, function::trusted(), object, HEADER);
+            .load(I32, function::trusted(), object, COUNT);
         let (plain, other, shared) = (
             self.builder.create_block(),
             self.builder.create_block(),
             self.builder.create_block(),
         );
-        let positive =
-            self.builder
-                .ins()
-                .icmp_imm(IntCC::SignedGreaterThanOrEqual, header, 1_i64 << 32);
-        self.builder.ins().brif(positive, plain, &[], other, &[]);
-        self.enter(plain);
-        let more = self.builder.ins().iadd_imm(header, 1_i64 << 32);
-        let at_most = self.builder.ins().icmp_imm(
-            IntCC::SignedGreaterThanOrEqual,
-            header,
-            MOST_REFERENCES << 32,
-        );
-        let word = self.builder.ins().select(at_most, header, more);
-        self.builder
-            .ins()
-            .store(function::trusted(), word, object, HEADER);
-        self.builder.ins().jump(after, &[]);
-        self.enter(other);
-        let negative = self
+        let positive = self
             .builder
             .ins()
-            .icmp_imm(IntCC::SignedLessThan, header, 0);
+            .icmp_imm(IntCC::SignedGreaterThan, count, 0);
+        self.builder.ins().brif(positive, plain, &[], other, &[]);
+        self.enter(plain);
+        let more = self.builder.ins().iadd_imm(count, 1);
+        let most = i64::from(i32::try_from(MOST_REFERENCES).unwrap_or(i32::MAX));
+        let at_most = self
+            .builder
+            .ins()
+            .icmp_imm(IntCC::SignedGreaterThanOrEqual, count, most);
+        let word = self.builder.ins().select(at_most, count, more);
+        self.builder
+            .ins()
+            .store(function::trusted(), word, object, COUNT);
+        self.builder.ins().jump(after, &[]);
+        self.enter(other);
+        let negative = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
         self.builder.ins().brif(negative, shared, &[], after, &[]);
         self.enter(shared);
         self.runtime(RuntimeFunction::RetainShared, &[object])?;
@@ -100,15 +97,12 @@ impl Translator<'_, '_> {
     /// runs as part of the code under its `handle`. So a turn that is not shared when a clause begins has no task
     /// that waits for it or could take it, also if the clause itself starts tasks.
     pub(crate) fn turn(&mut self, function: RuntimeFunction, turn: Value) -> Made<Value> {
-        let header = self
+        let count = self
             .builder
             .ins()
-            .load(I64, function::trusted(), turn, HEADER);
+            .load(I32, function::trusted(), turn, COUNT);
         let (shared, after) = (self.builder.create_block(), self.builder.create_block());
-        let is_shared = self
-            .builder
-            .ins()
-            .icmp_imm(IntCC::SignedLessThan, header, 0);
+        let is_shared = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
         self.builder.ins().brif(is_shared, shared, &[], after, &[]);
         self.enter(shared);
         self.runtime(function, &[turn])?;
@@ -124,15 +118,12 @@ impl Translator<'_, '_> {
             return Ok(());
         };
         let new = self.get(value)?;
-        let header = self
+        let count = self
             .builder
             .ins()
-            .load(I64, function::trusted(), object, HEADER);
+            .load(I32, function::trusted(), object, COUNT);
         let share = self.builder.create_block();
-        let shared = self
-            .builder
-            .ins()
-            .icmp_imm(IntCC::SignedLessThan, header, 0);
+        let shared = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
         self.builder.ins().brif(shared, share, &[], after, &[]);
         self.builder.set_cold_block(share);
         self.enter(share);
@@ -147,37 +138,34 @@ impl Translator<'_, '_> {
         let Some(after) = self.counted(like)? else {
             return Ok(());
         };
-        let header = self
+        let count = self
             .builder
             .ins()
-            .load(I64, function::trusted(), object, HEADER);
+            .load(I32, function::trusted(), object, COUNT);
         let (plain, other, release) = (
             self.builder.create_block(),
             self.builder.create_block(),
             self.builder.create_block(),
         );
-        let many =
-            self.builder
-                .ins()
-                .icmp_imm(IntCC::SignedGreaterThanOrEqual, header, 2_i64 << 32);
+        let many = self
+            .builder
+            .ins()
+            .icmp_imm(IntCC::SignedGreaterThanOrEqual, count, 2);
         self.builder.ins().brif(many, plain, &[], other, &[]);
         self.enter(plain);
-        let fewer = self.builder.ins().iadd_imm(header, -(1_i64 << 32));
-        let at_most = self.builder.ins().icmp_imm(
-            IntCC::SignedGreaterThanOrEqual,
-            header,
-            MOST_REFERENCES << 32,
-        );
-        let word = self.builder.ins().select(at_most, header, fewer);
+        let fewer = self.builder.ins().iadd_imm(count, -1);
+        let most = i64::from(i32::try_from(MOST_REFERENCES).unwrap_or(i32::MAX));
+        let at_most = self
+            .builder
+            .ins()
+            .icmp_imm(IntCC::SignedGreaterThanOrEqual, count, most);
+        let word = self.builder.ins().select(at_most, count, fewer);
         self.builder
             .ins()
-            .store(function::trusted(), word, object, HEADER);
+            .store(function::trusted(), word, object, COUNT);
         self.builder.ins().jump(after, &[]);
         self.enter(other);
-        let not_static =
-            self.builder
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, header, 1_i64 << 32);
+        let not_static = self.builder.ins().icmp_imm(IntCC::NotEqual, count, 0);
         self.builder
             .ins()
             .brif(not_static, release, &[], after, &[]);
