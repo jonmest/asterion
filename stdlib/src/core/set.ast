@@ -35,6 +35,7 @@ extern "intrinsic" {
   ) -> usize does ()
 
   fn map_entries[T](set: local Set[T]) -> map_mod.Entries[T, Unit] does ()
+  fn map_unsorted[T](set: local Set[T]) -> map_mod.Entries[T, Unit] does ()
   fn map_put[T: Ord](set: local Set[T], place: usize, item: T, value: Unit) -> Set[T] does ()
   fn map_without[T](set: local Set[T], place: usize) -> Set[T] does ()
 }
@@ -92,8 +93,7 @@ pub fn to_array[T](set: local Set[T]) -> Array[T] {
 
 /// The elements in an order that means nothing.
 fn unsorted[T](set: local Set[T]) -> Array[T] {
-  let Set(map) = set
-  map_mod.unsorted(map).keys
+  map_unsorted(set).keys
 }
 
 /// The smallest element. `Ord.min(one, other)` is the smaller one of two sets.
@@ -156,16 +156,25 @@ pub fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T] {
 /// Whether all elements are in `other` too.
 /// also: is_subset_of
 pub fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool {
-  set.len() <= other.len() && set.unsorted().all(fn(item) other.contains(item))
+  if set.len() > other.len() { return false }
+  for item in set.unsorted() {
+    if !other.contains(item) { return false }
+  }
+  true
 }
 
 /// Whether no element is in both sets.
 pub fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool {
   if set.len() <= other.len() {
-    !set.unsorted().any(fn(item) other.contains(item))
+    for item in set.unsorted() {
+      if other.contains(item) { return false }
+    }
   } else {
-    !other.unsorted().any(fn(item) set.contains(item))
+    for item in other.unsorted() {
+      if set.contains(item) { return false }
+    }
   }
+  true
 }
 
 impl[T: Eq] Eq for Set[T] {

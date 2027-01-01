@@ -113,11 +113,13 @@ pub fn new[K, V]() -> Map[K, V] { map_new([], []) }
 /// counts.
 /// also: from, from_entries, from_list, of
 pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
-  map_collect(
-    pairs.map(fn((key, _)) key),
-    pairs.map(fn((_, value)) value),
-    Ord.compare,
-  )
+  let mut keys: Array[K] = []
+  let mut values: Array[V] = []
+  for position in 0..pairs.len() {
+    keys = array_grow(keys, pairs[position].0)
+    values = array_grow(values, pairs[position].1)
+  }
+  map_collect(keys, values, Ord.compare)
 }
 
 /// The items with the same key at their positions together, each group in the order of the items.
@@ -137,17 +139,19 @@ pub(pkg) fn grouped[K: Ord, T](keys: Array[K], items: local Array[T]) -> Map[K, 
 
   // The elements, group after group. Those of one group keep their order.
   let mut together = array_slice(items, 0, items.len())
-  for (position, group) in group_of.enumerate() {
+  for position in 0..group_of.len() {
+    let group = group_of[position]
     together[next[group]] = items[position]
     next[group] = next[group] + 1
   }
 
+  let mut groups: Array[Array[T]] = []
   let mut from = 0
-  let groups = next.map(fn(end) {
-    let group = array_slice(together, from, end)
+
+  for end in next {
+    groups = array_grow(groups, array_slice(together, from, end))
     from = end
-    group
-  })
+  }
 
   map_picked(numbers, groups)
 }
@@ -296,10 +300,18 @@ pub fn values[K, V](map: local Map[K, V]) -> Array[V] {
 }
 
 /// The entry with the smallest key. `Ord.min(one, other)` is the smaller one of two maps.
-pub fn min[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)] = Iter.min(map)
+pub fn min[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)] {
+  for (key, value) in kept(map) { return Some((key, value)) }
+  None
+}
 
 /// The entry with the largest key. `Ord.max(one, other)` is the larger one of two maps.
-pub fn max[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)] = Iter.max(map)
+pub fn max[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)] {
+  let entries = map_entries(map)
+  if entries.keys.is_empty() { return None }
+  let last = entries.keys.len() - 1
+  Some((entries.keys[last], entries.values[last]))
+}
 
 /// All entries in an order that means nothing, for functions whose result does not show it.
 pub(pkg) fn unsorted[K, V](map: local Map[K, V]) -> Entries[K, V] {
@@ -365,8 +377,8 @@ pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
 
   let theirs = map_unsorted(other)
   let mut merged = map
-  for (position, key) in theirs.keys.enumerate() {
-    merged = merged.insert(key, theirs.values[position])
+  for position in 0..theirs.keys.len() {
+    merged = merged.insert(theirs.keys[position], theirs.values[position])
   }
   merged
 }
@@ -387,13 +399,16 @@ pub fn merge_with[K: Ord, V, E](
   if map.len() <= other.len() / few {
     let mut merged = other
     for (key, mine) in map {
-      let value = match other.get(key) {
-        Some(theirs) => combine(mine, theirs)
-        None => mine
+      match other.get(key) {
+        Some(theirs) => {
+          let value = combine(mine, theirs)
+          // Of two equal keys, that of this map stays.
+          merged = merged.remove(key).insert(key, value)
+        }
+        None => { merged = merged.insert(key, mine) }
       }
-      // Of two equal keys, that of this map stays.
-      merged = merged.remove(key).insert(key, value)
     }
+
     return merged
   }
 
@@ -427,7 +442,23 @@ impl[K: Eq, V: Eq] Eq for Map[K, V] {
 /// The first entries that differ decide, as for arrays.
 impl[K: Ord, V: Ord] Ord for Map[K, V] {
   fn compare(self, other: Self) -> Ordering {
-    Ord.compare(self.to_array(), other.to_array())
+    let mine = map_entries(self)
+    let theirs = map_entries(other)
+    let mut position = 0
+
+    while position < mine.keys.len() && position < theirs.keys.len() {
+      match Ord.compare(mine.keys[position], theirs.keys[position]) {
+        Equal => ()
+        result => return result
+      }
+      match Ord.compare(mine.values[position], theirs.values[position]) {
+        Equal => ()
+        result => return result
+      }
+      position += 1
+    }
+
+    Ord.compare(mine.keys.len(), theirs.keys.len())
   }
 }
 

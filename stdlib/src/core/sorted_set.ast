@@ -121,7 +121,11 @@ pub fn filter[T, E](
   set: local SortedSet[T],
   condition: fn(T) -> Bool does E,
 ) -> SortedSet[T] does E {
-  from_sorted(set.to_array().filter(condition))
+  let mut keys: Array[T] = []
+  for item in map_without(set, 0) {
+    if condition(item) { keys = array_grow(keys, item) }
+  }
+  from_sorted(keys)
 }
 
 /// The elements that are in one of the sets or in both.
@@ -135,13 +139,23 @@ pub fn union[T: Ord](set: SortedSet[T], other: SortedSet[T]) -> SortedSet[T] {
 /// The elements that are in both sets.
 /// also: intersect, bit_and
 pub fn intersection[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> SortedSet[T] {
+  let mut keys: Array[T] = []
   if set.len() <= other.len() {
-    return set.filter(fn(item) other.contains(item))
+    for item in map_without(set, 0) {
+      if other.contains(item) { keys = array_grow(keys, item) }
+    }
+    return from_sorted(keys)
   }
 
   // Of two equal elements, that of this set stays.
   let SortedSet(map) = set
-  from_sorted(other.filter_map(fn(item) map_mod.entry(map, item).map(fn((own, _)) own)))
+  for item in map_without(other, 0) {
+    if let Some((own, _)) = map_mod.entry(map, item) {
+      keys = array_grow(keys, own)
+    }
+  }
+
+  from_sorted(keys)
 }
 
 /// The elements that are not in `other`.
@@ -153,22 +167,35 @@ pub fn difference[T: Ord](set: SortedSet[T], other: local SortedSet[T]) -> Sorte
     return left
   }
 
-  set.filter(fn(item) !other.contains(item))
+  let mut keys: Array[T] = []
+  for item in map_without(set, 0) {
+    if !other.contains(item) { keys = array_grow(keys, item) }
+  }
+  from_sorted(keys)
 }
 
 /// Whether all elements are in `other` too.
 /// also: is_subset_of
 pub fn is_subset[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool {
-  set.len() <= other.len() && set.all(fn(item) other.contains(item))
+  if set.len() > other.len() { return false }
+  for item in map_without(set, 0) {
+    if !other.contains(item) { return false }
+  }
+  true
 }
 
 /// Whether no element is in both sets.
 pub fn is_disjoint[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool {
   if set.len() <= other.len() {
-    !set.any(fn(item) other.contains(item))
+    for item in map_without(set, 0) {
+      if other.contains(item) { return false }
+    }
   } else {
-    !other.any(fn(item) set.contains(item))
+    for item in map_without(other, 0) {
+      if set.contains(item) { return false }
+    }
   }
+  true
 }
 
 impl[T: Eq] Eq for SortedSet[T] {

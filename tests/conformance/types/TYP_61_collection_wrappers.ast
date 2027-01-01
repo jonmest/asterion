@@ -1,0 +1,93 @@
+/// Pairs with equal keys keep the first key and the last value in every construction and merge.
+type Tagged = { key: i32, tag: String }
+
+impl Eq for Tagged {
+  fn eq(self, other: Self) -> Bool { self.key == other.key }
+}
+
+impl Ord for Tagged {
+  fn compare(self, other: Self) -> Ordering {
+    self.key.compare(other.key)
+  }
+}
+
+test "a map built from pairs keeps the first key and the last value" {
+  let pairs = [
+    (Tagged { key: 1, tag: "first" }, 10),
+    (Tagged { key: 2, tag: "two" }, 20),
+    (Tagged { key: 1, tag: "last" }, 30),
+  ]
+
+  let map = Map.from_array(pairs)
+  assert(map.len() == 2)
+  assert(map.to_array().map(fn((key, _)) (key.tag, key.key)) == [("first", 1), ("two", 2)])
+  assert(map.get(Tagged { key: 1, tag: "any" }) == Some(30))
+  assert(map.min().map(fn((key, _)) key.tag) == Some("first"))
+  assert(map.max().map(fn((key, _)) key.tag) == Some("two"))
+}
+
+test "grouping and counting keep the order of first appearance and items" {
+  let words = ["tea", "cake", "toast", "tea", "jam", "cake"]
+  let groups = words.group_by(fn(word) word.take(1))
+  assert(groups.to_array().map(fn((key, items)) (key, items)) == [
+    ("c", ["cake", "cake"]),
+    ("j", ["jam"]),
+    ("t", ["tea", "toast", "tea"]),
+  ])
+  let counts = words.count_by(fn(word) word.byte_len())
+  assert(counts.to_array() == [(3, 3), (4, 2), (5, 1)])
+}
+
+test "merging keeps the first map's key and calls the combiner in key order" {
+  let first = Tagged { key: 1, tag: "first" }
+  let second = Tagged { key: 1, tag: "second" }
+  let left = Map.from_array([(first, 10), (Tagged { key: 2, tag: "two" }, 20)])
+  let right = Map.from_array([(second, 3), (Tagged { key: 3, tag: "three" }, 30)])
+  let merged = left.merge_with(right, fn(mine, theirs) mine + theirs)
+  assert(merged.to_array().map(fn((key, _)) key.tag) == ["first", "two", "three"])
+  assert(merged.get(second) == Some(13))
+
+  let mut seen: Array[i32] = []
+  let _ = left.merge_with(right, fn(mine, theirs) {
+    seen = seen.push(mine)
+    mine + theirs
+  })
+  assert(seen == [10])
+
+  let plain = left.merge(right)
+  assert(plain.get(second) == Some(3))
+  assert(plain.to_array().map(fn((key, _)) key.tag) == ["first", "two", "three"])
+}
+
+test "set answers do not depend on hash order" {
+  let one = Set.from_array([3, 1, 2, 5, 4])
+  let two = Set.from_array([4, 2, 6])
+  assert(one.intersection(two).to_array() == [2, 4])
+  assert(one.difference(two).to_array() == [1, 3, 5])
+  assert(one.union(two).to_array() == [1, 2, 3, 4, 5, 6])
+  assert(one.is_subset(one) && !one.is_subset(two))
+  assert(!one.is_disjoint(two) && one.is_disjoint(Set.from_array([8, 9])))
+  assert(one.min() == Some(1) && one.max() == Some(5))
+}
+
+test "filter and map_values visit map entries in key order" {
+  let map = Map.from_array([(3, 30), (1, 10), (2, 20)])
+  let mut seen: Array[i32] = []
+
+  let filtered = map.filter(fn((key, value)) {
+    seen = seen.push(key + value)
+    value >= 20
+  })
+
+  assert(seen == [11, 22, 33])
+  assert(filtered.to_array() == [(2, 20), (3, 30)])
+
+  let mut order: Array[i32] = []
+  let mapped = map.map_values(fn(value) {
+    order = order.push(value)
+    value + 1
+  })
+
+  assert(order == [10, 20, 30])
+  assert(mapped.to_array() == [(1, 11), (2, 21), (3, 31)])
+}

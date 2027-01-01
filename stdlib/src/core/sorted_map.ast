@@ -119,6 +119,9 @@ pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> SortedMap[K, V] {
 /// The map with these keys, each larger than the one before it, and the values at the same positions.
 pub(pkg) fn from_sorted[K, V](keys: Array[K], values: Array[V]) -> SortedMap[K, V] {
   if keys.is_empty() { return new() }
+  if keys.len() <= width {
+    return SortedMap { root: Leaf(keys, values), count: keys.len() }
+  }
 
   let mut nodes: Array[Node[K, V]] = []
   let mut firsts: Array[K] = []
@@ -187,11 +190,10 @@ pub fn contains[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Bool {
 /// The key of the map that is equal to `key`, which can look different, and its value.
 pub(pkg) fn entry[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Option[(K, V)] {
   let place = map_find(map, key, Ord.compare)
-  if is_there(place) {
-    Iter.next(map, place).map(fn((entry, _)) entry)
-  } else {
-    None
-  }
+  if !is_there(place) { return None }
+  let Leaf(keys, values) = map_leaf(map, place) else { return None }
+  let at = place / 2 % 64
+  Some((keys[at], values[at]))
 }
 
 /// The map with `value` for `key`, in place of the one that it had.
@@ -302,32 +304,18 @@ pub fn last[K, V](map: local SortedMap[K, V]) -> Option[(K, V)] {
   None
 }
 
-/// All leaves, in their order.
-fn leaves[K, V](map: local SortedMap[K, V]) -> Array[Node[K, V]] {
-  let mut nodes = [map.root]
-  while let Some(Branch(_, _)) = nodes.first() {
-    nodes = nodes.flat_map(fn(node) match node {
-      Branch(_, children) => children
-      Leaf(_, _) => []
-    })
-  }
-  nodes
-}
-
 /// The keys, in their order.
 pub fn keys[K, V](map: local SortedMap[K, V]) -> Array[K] {
   let mut keys: Array[K] = []
-  for node in map.leaves() {
-    if let Leaf(some, _) = node { keys = keys.concat(some) }
-  }
+  for (key, _) in map_without(map, 0) { keys = array_grow(keys, key) }
   keys
 }
 
 /// The values, in the order of their keys.
 pub fn values[K, V](map: local SortedMap[K, V]) -> Array[V] {
   let mut values: Array[V] = []
-  for node in map.leaves() {
-    if let Leaf(_, some) = node { values = values.concat(some) }
+  for (_, value) in map_without(map, 0) {
+    values = array_grow(values, value)
   }
   values
 }
@@ -339,18 +327,12 @@ pub fn filter[K, V, E](
 ) -> SortedMap[K, V] does E {
   let mut keys: Array[K] = []
   let mut values: Array[V] = []
-
-  for node in map.leaves() {
-    let Leaf(some, more) = node else { continue }
-    for position in 0..some.len() {
-      let entry = (some[position], more[position])
-      if condition(entry) {
-        keys = array_grow(keys, entry.0)
-        values = array_grow(values, entry.1)
-      }
+  for entry in map_without(map, 0) {
+    if condition(entry) {
+      keys = array_grow(keys, entry.0)
+      values = array_grow(values, entry.1)
     }
   }
-
   from_sorted(keys, values)
 }
 
@@ -455,7 +437,25 @@ impl[K: Eq, V: Eq] Eq for SortedMap[K, V] {
 /// The first entries that differ decide, as for arrays.
 impl[K: Ord, V: Ord] Ord for SortedMap[K, V] {
   fn compare(self, other: Self) -> Ordering {
-    Ord.compare(self.to_array(), other.to_array())
+    let mine_keys = self.keys()
+    let mine_values = self.values()
+    let their_keys = other.keys()
+    let their_values = other.values()
+    let mut position = 0
+
+    while position < mine_keys.len() && position < their_keys.len() {
+      match Ord.compare(mine_keys[position], their_keys[position]) {
+        Equal => ()
+        result => return result
+      }
+      match Ord.compare(mine_values[position], their_values[position]) {
+        Equal => ()
+        result => return result
+      }
+      position += 1
+    }
+
+    Ord.compare(mine_keys.len(), their_keys.len())
   }
 }
 

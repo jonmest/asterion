@@ -1,0 +1,66 @@
+import std/core/list (List)
+import std/core/queue (Queue)
+
+test "list length, equality, order, and endpoints work on long lists" {
+  let items = (0..20000).to_array()
+  let list = List.from_array(items)
+  assert(list.len() == 20000 && list.reverse().first() == Some(19999))
+
+  let same = List.from_array(items)
+  assert(list == same && list.compare(same) == Equal)
+
+  let more = List.from_array(items.push(20000))
+  assert(list < more && more > list && list != more)
+
+  let shorter = List.from_array(items.take(19999))
+  assert(shorter < list && list.compare(shorter) == Greater)
+  assert(list.min() == Some(0) && list.max() == Some(19999))
+
+  let none: List[i32] = []
+  assert(none.min() == None && none.max() == None && none == [])
+}
+
+test "list equality and order keep the first difference" {
+  let left = List.from_array([1, 2, 3])
+  assert(left == List.from_array([1, 2, 3]))
+  assert(left != List.from_array([1, 2, 4]) && left != List.from_array([1, 2]))
+  assert(left < List.from_array([1, 2, 4]) && left > List.from_array([1, 2]))
+}
+
+test "a queue copies its input and keeps one sequence across its two arrays" {
+  let mut items = [1, 2, 3]
+  let queue = Queue.from_array(items)
+  items[0] = 99
+  assert(queue.to_array() == [1, 2, 3] && queue == Queue.from_array([1, 2, 3]))
+  let _ = queue.push(4)
+  assert(queue.to_array() == [1, 2, 3])
+}
+
+test "queue adapters see front and back in arrival order" {
+  let mut queue = Queue.new().push(1).push(2).push(3)
+  let Some((_, rest)) = queue.pop() else { panic("empty") }
+  queue = rest.push(4).push(5)
+  assert(queue.to_array() == [2, 3, 4, 5])
+  assert(queue.map(fn(item) item * 10) == [20, 30, 40, 50])
+  assert(queue.filter(fn(item) item % 2 == 0) == [2, 4])
+  assert(queue.filter_map(fn(item) if item > 2 { Some(item * 2) } else { None }) == [6, 8, 10])
+  assert(queue.flat_map(fn(item) [item, -item]) == [2, -2, 3, -3, 4, -4, 5, -5])
+  assert(queue.fold(0, fn(total, item) total + item) == 14)
+  assert(queue.find(fn(item) item > 3) == Some(4))
+  assert(queue.find_map(fn(item) if item == 4 { Some("four") } else { None }) == Some("four"))
+  assert(queue.any(fn(item) item == 5) && !queue.any(fn(item) item == 1))
+  assert(queue.all(fn(item) item > 1) && !queue.all(fn(item) item < 5))
+  assert(queue.count(fn(item) item % 2 == 1) == 2)
+  assert(queue.sum() == 14 && queue.product() == 120)
+  assert(queue.min() == Some(2) && queue.max() == Some(5))
+  assert(queue == Queue.from_array([2, 3, 4, 5]))
+  assert(queue != Queue.from_array([4, 5, 2, 3]))
+}
+
+test "a queue with a back that matches another's front is equal" {
+  let mut one = Queue.new().push(1).push(2)
+  let Some((_, rest)) = one.pop() else { panic("empty") }
+  one = rest.push(3)
+  let two = Queue.from_array([2, 3])
+  assert(one == two && two == one)
+}

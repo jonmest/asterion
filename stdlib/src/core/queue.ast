@@ -23,6 +23,11 @@
 
 import std/debug
 
+extern "intrinsic" {
+  fn array_slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] does ()
+  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+}
+
 /// Elements in the order in which they came. A queue has also what `Iter` gives.
 /// also: Deque, FIFO, VecDeque
 pub opaque type Queue[T] = {
@@ -42,7 +47,7 @@ pub fn new[T]() -> Queue[T] {
 
 /// A queue of these elements, of which the first one is taken first.
 pub fn from_array[T](items: local Array[T]) -> Queue[T] {
-  let front = items.map(fn(item) item)
+  let front = array_slice(items, 0, items.len())
   let count = front.len()
   Queue { front, front_at: 0, back: [], count }
 }
@@ -102,7 +107,30 @@ pub fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])] {
 
 impl[T: Eq] Eq for Queue[T] {
   fn eq(self, other: Self) -> Bool {
-    self.count == other.count && self.to_array() == other.to_array()
+    if self.count != other.count { return false }
+
+    let mine_front = self.front.len() - self.front_at
+    let their_front = other.front.len() - other.front_at
+    let mut at = 0
+
+    while at < self.count {
+      let mine = if at < mine_front {
+        self.front[self.front_at + at]
+      } else {
+        self.back[at - mine_front]
+      }
+
+      let theirs = if at < their_front {
+        other.front[other.front_at + at]
+      } else {
+        other.back[at - their_front]
+      }
+
+      if mine != theirs { return false }
+      at += 1
+    }
+
+    true
   }
 }
 
@@ -150,5 +178,212 @@ impl[T] Iter for Queue[T] {
     }
 
     Some((first, rest))
+  }
+
+  fn to_array(self) -> Array[T] {
+    let mut result: Array[T] = []
+    for position in self.front_at..self.front.len() {
+      result = array_grow(result, self.front[position])
+    }
+    for position in 0..self.back.len() {
+      result = array_grow(result, self.back[position])
+    }
+    result
+  }
+
+  fn map[B, E](self, change: fn(T) -> B does E) -> Array[B] does E {
+    let mut result: Array[B] = []
+    for position in self.front_at..self.front.len() {
+      result = array_grow(result, change(self.front[position]))
+    }
+    for position in 0..self.back.len() {
+      result = array_grow(result, change(self.back[position]))
+    }
+    result
+  }
+
+  fn filter[E](self, condition: fn(T) -> Bool does E) -> Array[T] does E {
+    let mut result: Array[T] = []
+    for position in self.front_at..self.front.len() {
+      let item = self.front[position]
+      if condition(item) { result = array_grow(result, item) }
+    }
+    for position in 0..self.back.len() {
+      let item = self.back[position]
+      if condition(item) { result = array_grow(result, item) }
+    }
+    result
+  }
+
+  fn filter_map[B, E](self, change: fn(T) -> Option[B] does E) -> Array[B] does E {
+    let mut result: Array[B] = []
+    for position in self.front_at..self.front.len() {
+      if let Some(value) = change(self.front[position]) {
+        result = array_grow(result, value)
+      }
+    }
+
+    for position in 0..self.back.len() {
+      if let Some(value) = change(self.back[position]) {
+        result = array_grow(result, value)
+      }
+    }
+
+    result
+  }
+
+  fn flat_map[B, E](self, change: fn(T) -> Array[B] does E) -> Array[B] does E {
+    let mut result: Array[B] = []
+    for position in self.front_at..self.front.len() {
+      for value in change(self.front[position]) {
+        result = array_grow(result, value)
+      }
+    }
+
+    for position in 0..self.back.len() {
+      for value in change(self.back[position]) {
+        result = array_grow(result, value)
+      }
+    }
+
+    result
+  }
+
+  fn fold[R, E](self, start: R, combine: fn(R, T) -> R does E) -> R does E {
+    let mut result = start
+    for position in self.front_at..self.front.len() {
+      result = combine(result, self.front[position])
+    }
+    for position in 0..self.back.len() {
+      result = combine(result, self.back[position])
+    }
+    result
+  }
+
+  fn find[E](self, condition: fn(T) -> Bool does E) -> Option[T] does E {
+    for position in self.front_at..self.front.len() {
+      let item = self.front[position]
+      if condition(item) { return Some(item) }
+    }
+    for position in 0..self.back.len() {
+      let item = self.back[position]
+      if condition(item) { return Some(item) }
+    }
+    None
+  }
+
+  fn find_map[B, E](self, change: fn(T) -> Option[B] does E) -> Option[B] does E {
+    for position in self.front_at..self.front.len() {
+      if let Some(value) = change(self.front[position]) {
+        return Some(value)
+      }
+    }
+
+    for position in 0..self.back.len() {
+      if let Some(value) = change(self.back[position]) {
+        return Some(value)
+      }
+    }
+
+    None
+  }
+
+  fn any[E](self, condition: fn(T) -> Bool does E) -> Bool does E {
+    for position in self.front_at..self.front.len() {
+      if condition(self.front[position]) { return true }
+    }
+    for position in 0..self.back.len() {
+      if condition(self.back[position]) { return true }
+    }
+    false
+  }
+
+  fn all[E](self, condition: fn(T) -> Bool does E) -> Bool does E {
+    for position in self.front_at..self.front.len() {
+      if !condition(self.front[position]) { return false }
+    }
+    for position in 0..self.back.len() {
+      if !condition(self.back[position]) { return false }
+    }
+    true
+  }
+
+  fn count[E](self, condition: fn(T) -> Bool does E) -> usize does E {
+    let mut total = 0
+    for position in self.front_at..self.front.len() {
+      if condition(self.front[position]) { total += 1 }
+    }
+    for position in 0..self.back.len() {
+      if condition(self.back[position]) { total += 1 }
+    }
+    total
+  }
+
+  fn sum[Self.Item: Zero](self) -> Self.Item {
+    let mut sum: Self.Item = Zero.zero()
+    for position in self.front_at..self.front.len() {
+      sum = sum + self.front[position]
+    }
+    for position in 0..self.back.len() {
+      sum = sum + self.back[position]
+    }
+    sum
+  }
+
+  fn product[Self.Item: One](self) -> Self.Item {
+    let mut product: Self.Item = One.one()
+    for position in self.front_at..self.front.len() {
+      product = product * self.front[position]
+    }
+    for position in 0..self.back.len() {
+      product = product * self.back[position]
+    }
+    product
+  }
+
+  fn min[Self.Item: Ord](self) -> Option[Self.Item] {
+    let mut smallest = None
+    for position in self.front_at..self.front.len() {
+      let item = self.front[position]
+      let is_better = match smallest {
+        Some(found) => item < found
+        None => true
+      }
+      if is_better { smallest = Some(item) }
+    }
+
+    for position in 0..self.back.len() {
+      let item = self.back[position]
+      let is_better = match smallest {
+        Some(found) => item < found
+        None => true
+      }
+      if is_better { smallest = Some(item) }
+    }
+
+    smallest
+  }
+
+  fn max[Self.Item: Ord](self) -> Option[Self.Item] {
+    let mut largest = None
+    for position in self.front_at..self.front.len() {
+      let item = self.front[position]
+      let is_better = match largest {
+        Some(found) => item > found
+        None => true
+      }
+      if is_better { largest = Some(item) }
+    }
+
+    for position in 0..self.back.len() {
+      let item = self.back[position]
+      let is_better = match largest {
+        Some(found) => item > found
+        None => true
+      }
+      if is_better { largest = Some(item) }
+    }
+
+    largest
   }
 }
