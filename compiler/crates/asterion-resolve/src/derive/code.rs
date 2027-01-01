@@ -60,36 +60,78 @@ pub(crate) fn body(
         definition.keep_names_of_the_code();
     }
     let parameters = writer.parameters();
-    let value = match (of, &parameters[..]) {
-        (Derivable::Eq | Derivable::Ord, &[one, two]) => writer.comparison(&definition, [one, two]),
-        (Derivable::Ord, [value]) => writer.hash(&definition, *value, &lowering.names)?,
+    let plan = Written {
+        definition: &definition,
+        item,
+        of,
+        ty: derivation.ty,
+        check,
+        is_wrapper,
+    };
+    let value = written(&mut writer, &lowering, &plan, &parameters)?;
+    Some(writer.finish(lowering, parameters, value))
+}
+
+/// What a derived function is about.
+struct Written<'declared> {
+    definition: &'declared Definition,
+    item: &'declared ast::TypeDecl,
+    of: Derivable,
+    ty: ItemId,
+    check: Option<ItemId>,
+    is_wrapper: bool,
+}
+
+/// The value that the derived function gives, before it is finished.
+fn written(
+    writer: &mut Writer<'_>,
+    lowering: &Lowering<'_>,
+    plan: &Written<'_>,
+    parameters: &[LocalId],
+) -> Option<ExprId> {
+    let Written {
+        definition,
+        item,
+        of,
+        ty,
+        check,
+        is_wrapper,
+    } = *plan;
+    if of == Derivable::Decode && writer.function == DerivedFunction::Read {
+        let json = Json::find(&lowering.names)?;
+        let reader = *parameters.first()?;
+        return Some(if is_wrapper || check.is_some() {
+            writer.no_read(&json)
+        } else {
+            writer.read_direct(definition, reader, &json)
+        });
+    }
+    let value = match (of, parameters) {
+        (Derivable::Eq | Derivable::Ord, &[one, two]) => writer.comparison(definition, [one, two]),
+        (Derivable::Ord, [value]) => writer.hash(definition, *value, &lowering.names)?,
         (Derivable::Debug | Derivable::Display, [value]) => {
-            writer.text_or_parts(&definition, *value, &lowering.names)?
+            writer.text_or_parts(definition, *value, &lowering.names)?
         }
         (Derivable::Encode, [value]) => {
             let json = Json::find(&lowering.names)?;
-            writer.encoded(&definition, *value, &json.tree)
+            writer.encoded(definition, *value, &json.tree)
         }
         (Derivable::Decode, [value]) => {
             let json = Json::find(&lowering.names)?;
-            let definition = (!is_wrapper).then_some(&definition);
+            let definition = (!is_wrapper).then_some(definition);
             writer.checked(definition, *value, check, &json)
         }
         (of, [value]) if of.is_in_a_table() => {
-            let definition = (!is_wrapper).then_some(&definition);
+            let definition = (!is_wrapper).then_some(definition);
             writer.of_rows(definition, *value, check, &lowering.names)?
         }
-        (Derivable::Arguments, []) => writer.reader(
-            &definition,
-            item,
-            &Args::find(&lowering.names, derivation.ty)?,
-        ),
-        (Derivable::Arbitrary, []) => {
-            writer.made_up(&definition, &Property::find(&lowering.names)?)
+        (Derivable::Arguments, []) => {
+            writer.reader(definition, item, &Args::find(&lowering.names, ty)?)
         }
+        (Derivable::Arbitrary, []) => writer.made_up(definition, &Property::find(&lowering.names)?),
         _ => return None,
     };
-    Some(writer.finish(lowering, parameters, value))
+    Some(value)
 }
 
 /// What a type with `deriving` consists of.
@@ -293,7 +335,13 @@ impl<'symbols> Writer<'symbols> {
 impl Writer<'_> {
     /// The variables for the parameters of the function.
     fn parameters(&mut self) -> Vec<LocalId> {
-        let mut names = signature::parameters(self.of, self.symbols);
+        let mut names = match self.function {
+            DerivedFunction::Read => vec![self.symbols.intern("reader")],
+            DerivedFunction::Main
+            | DerivedFunction::Shape
+            | DerivedFunction::Parts
+            | DerivedFunction::Hash => signature::parameters(self.of, self.symbols),
+        };
         if self.function == DerivedFunction::Hash {
             // It is about one value, and `compare` about two.
             names.truncate(1);

@@ -164,6 +164,47 @@ pub(pkg) trait Encode: Shaped {
   }
 }
 
+/// A reader of one format, which a `Decode` uses to fill a value while it reads the text, without a
+/// `Value` in between. `None` means that the text does not fit, and then the format reads a `Value`
+/// to give the mistakes with their places.
+pub(pkg) trait ValueReader {
+  /// Reads one value at the place where reading is.
+  fn read_value(self) -> Option[Value]
+
+  /// Takes `null` if it is there, and leaves the place where it is otherwise.
+  fn take_null(self) -> Bool
+
+  /// Takes `true` or `false` if one is there.
+  fn take_boolean(self) -> Option[Bool]
+
+  /// Takes a number if one is there.
+  fn take_number(self) -> Option[Number]
+
+  /// Takes a text if one is there.
+  fn take_text(self) -> Option[String]
+
+  /// Takes the start of a list. False if a list does not begin here.
+  fn open_list(self) -> Bool
+
+  /// At a list after its `[`, with `first` true before its first element: `1` if an element follows,
+  /// with the separator before it taken, `0` at the `]`, and `-1` if the text does not fit.
+  fn next_item(self, first: Bool) -> i32
+
+  /// Takes the start of an object. False if an object does not begin here.
+  fn open_object(self) -> Bool
+
+  /// At an object after its `{`, with `first` true before its first field: `Some(name)` if a field
+  /// follows, with its name and the `:` taken, and `None` at the `}`. `failed` says whether the text
+  /// did not fit instead.
+  fn next_field(self, first: Bool) -> Option[String]
+
+  /// Whether a method gave up because the text does not fit.
+  fn failed(self) -> Bool
+
+  /// Whether only space is left after the value.
+  fn at_end(self) -> Bool
+}
+
 /// Types whose values can be read from every format, in the one form that the table of `Encode` has. A text is no
 /// number and a number is no text, and what does not fit fails with every mistake and its place.
 ///
@@ -188,6 +229,52 @@ pub(pkg) trait Decode: Shaped {
   fn decode_many(value: Value) -> Array[Self] does Fail[DecodeError] {
     each(value, fn(item) Self.decode(item)?)?
   }
+
+  /// Reads one value from a reader without a `Value` in between. `None` if the text does not fit.
+  fn read[R: ValueReader](reader: R) -> Option[Self] {
+    match reader.read_value() {
+      Some(value) => read_checked(value)
+      None => None
+    }
+  }
+
+  /// An array of values of this type from a reader. Only bytes have a form of their own.
+  fn read_many[R: ValueReader](reader: R) -> Option[Array[Self]] {
+    read_list(reader)
+  }
+}
+
+/// Reads a value and gives `None` if it does not fit.
+pub(pkg) fn read_checked[T: Decode](value: Value) -> Option[T] {
+  let result = attempt { T.decode(value)? }
+  match result {
+    Ok(found) => Some(found)
+    Err(_) => None
+  }
+}
+
+/// Reads a list of values from a reader.
+pub(pkg) fn read_list[T: Decode, R: ValueReader](reader: R) -> Option[Array[T]] {
+  if !reader.open_list() { return None }
+
+  let mut items: Array[T] = []
+  let mut first = true
+
+  while true {
+    let more = reader.next_item(first)
+    if more == 0 { break }
+    if more < 0 { return None }
+
+    let item = match T.read(reader) {
+      Some(item) => item
+      None => return None
+    }
+
+    items = items.push(item)
+    first = false
+  }
+
+  Some(items)
 }
 
 /// Types that can be written and read.

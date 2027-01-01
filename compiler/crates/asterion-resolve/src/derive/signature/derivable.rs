@@ -47,6 +47,8 @@ pub(crate) enum DerivedFunction {
     Parts,
     /// `_hash` of `Ord`: the hash by which a map finds the value (TYP-91). No program can write or call it.
     Hash,
+    /// `read` of `Decode`: reads a value from a reader without a `Value` in between.
+    Read,
 }
 
 impl DerivedFunction {
@@ -55,6 +57,7 @@ impl DerivedFunction {
             Self::Main | Self::Shape => of.function(),
             Self::Parts => "debug_parts",
             Self::Hash => "_hash",
+            Self::Read => "read",
         }
     }
 }
@@ -128,10 +131,10 @@ impl Derivable {
             Self::Debug => &[DerivedFunction::Main, DerivedFunction::Parts],
             Self::Shaped => &[DerivedFunction::Shape],
             Self::Ord => &[DerivedFunction::Main, DerivedFunction::Hash],
+            Self::Decode => &[DerivedFunction::Main, DerivedFunction::Read],
             Self::Eq
             | Self::Display
             | Self::Encode
-            | Self::Decode
             | Self::FromRow
             | Self::FromColumn
             | Self::ToRow

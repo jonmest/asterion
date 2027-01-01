@@ -83,15 +83,22 @@ pub(crate) fn signature(
     let parameters = parameters.map(|parameter| lowering.add_type(parameter, node));
     let target = TypeRef::Named(derivation.ty, parameters.collect());
     let target = lowering.add_type(target, node);
+    let outer = generics.len();
     let kind = if let (Some(written), Some(_)) = (derivation.of, derivation.implementation) {
         let place = Place { target, node, of };
-        SignatureKind::Function(match derivation.function {
+        let signature = match derivation.function {
             DerivedFunction::Main | DerivedFunction::Shape => {
                 lowering.derived_function(written, place)
             }
             DerivedFunction::Parts => lowering.parts_function(place),
             DerivedFunction::Hash => lowering.hash_function(place),
-        })
+            DerivedFunction::Read => {
+                let (signature, generic) = lowering.reading_function(place, outer);
+                generics.push(generic);
+                signature
+            }
+        };
+        SignatureKind::Function(signature)
     } else {
         SignatureKind::Impl(Implementation {
             of,
@@ -106,7 +113,6 @@ pub(crate) fn signature(
             members: declaration.members.clone(),
         })
     };
-    let outer = generics.len();
     let enclosing = derivation.implementation.map(|item| Enclosing {
         item,
         generics: outer,

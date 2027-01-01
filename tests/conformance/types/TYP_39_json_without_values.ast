@@ -1,0 +1,73 @@
+//! Reading derived types directly from JSON gives the same values and places as reading a `Value` first.
+
+import std/encoding (Codec, Decode, DecodeError)
+import std/encoding/json
+
+type Pair = { first: i32, second: String } deriving (Eq, Debug, Codec)
+
+type Loose = { name: String } deriving (Eq, Debug, Decode(unknown: Ignored))
+
+type Choice = Red | Green | Other(String) as _ deriving (Eq, Debug, Codec)
+
+type Wide = {
+  count: i64,
+  ratio: f64,
+  note: Option[String],
+  bytes: Array[u8],
+} deriving (Eq, Debug, Codec)
+
+fn shown[T](read: Result[T, DecodeError]) -> String {
+  match read {
+    Ok(_) => "no problem"
+    Err(error) => "${error}"
+  }
+}
+
+test "a record is read in its own order, and in other orders too" {
+  let pair = Pair { first: 1, second: "x" }
+  assert(json.decode("{\"first\":1,\"second\":\"x\"}")? == pair)
+  assert(json.decode(" { \"second\" : \"x\" , \"first\" : 1 } ")? == pair)
+}
+
+test "a name that is not a field is a mistake, unless the type takes no notice of it" {
+  assert(json.decode("{\"name\":\"a\"}")? == Loose { name: "a" })
+  assert(json.decode("{\"name\":\"a\",\"extra\":1}")? == Loose { name: "a" })
+  let pair: Result[Pair, DecodeError] = json.decode("{\"first\":1,\"second\":\"x\",\"first\":2}")
+  assert(shown(pair) == "line 1, column 25: the field `first` is there twice")
+}
+
+test "a mistake in the form of the text keeps its place" {
+  let missing: Result[Pair, DecodeError] = json.decode("{\"first\":1}")
+  assert(shown(missing) == "line 1, column 1: second: the field is missing")
+  let wrong: Result[Pair, DecodeError] = json.decode("{\"first\":\"1\",\"second\":\"x\"}")
+  assert(shown(wrong) == "line 1, column 10: first: expected a whole number, found a string")
+  let comma: Result[Array[i32], DecodeError] = json.decode("[1,]")
+  assert(shown(comma) == "line 1, column 4: this is not a value")
+  let escape: Result[String, DecodeError] = json.decode("\"\\q\"")
+  assert(shown(escape) == "line 1, column 2: this is not an escape")
+}
+
+test "choices and numbers of every size are read" {
+  assert(json.decode("\"Red\"")? == Choice.Red)
+  assert(json.decode("\"Green\"")? == Choice.Green)
+  assert(json.decode("\"Blue\"")? == Choice.Other("Blue"))
+
+  let wide = Wide {
+    count: 9007199254740993,
+    ratio: 0.25,
+    note: None,
+    bytes: [0, 255, 16],
+  }
+  assert(json.decode(json.encode(wide))? == wide)
+
+  let text = "{\"count\":9007199254740993,\"ratio\":\"NaN\",\"note\":null,\"bytes\":\"AP8Q\"}"
+  let nan: Wide = json.decode(text)?
+  assert(nan.count == 9007199254740993 && nan.ratio.is_nan())
+  assert(nan.note == None && nan.bytes == [0, 255, 16])
+
+  let too_big: Result[Wide, DecodeError] =
+    json.decode("{\"count\":1,\"ratio\":1e400,\"note\":null,\"bytes\":\"\"}")
+  assert(
+    shown(too_big) == "line 1, column 20: ratio: the number is too large or too small for `f64`",
+  )
+}

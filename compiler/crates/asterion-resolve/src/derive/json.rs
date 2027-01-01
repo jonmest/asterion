@@ -2,6 +2,7 @@
 //! same way.
 
 mod choices;
+mod direct;
 mod reading;
 mod shapes;
 mod values;

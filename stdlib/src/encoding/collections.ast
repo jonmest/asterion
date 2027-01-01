@@ -8,7 +8,7 @@ import std/encoding/error (DecodeError, Mistake, inside_of, most_mistakes, probl
 import std/encoding/inner/derived (elements, mistakes_with, no_mistakes, try_element, without)
 import std/encoding/inner/one_text (from_text)
 import std/encoding/shape (Shape)
-import std/encoding/value (Decode, Encode, Shaped, Value, each, expected)
+import std/encoding/value (Decode, Encode, Shaped, Value, ValueReader, each, expected, read_list)
 
 impl[T: Shaped] Shaped for Option[T] { fn shape() -> Shape { Nullable(fn() T.shape()) } }
 
@@ -37,6 +37,17 @@ impl[T: Decode] Decode for Option[T] {
       _ => Some(T.decode(value)?)
     }
   }
+
+  fn read[R: ValueReader](reader: R) -> Option[Self] {
+    if reader.take_null() {
+      if T.shape().takes_null() { None } else { Some(None) }
+    } else {
+      match T.read(reader) {
+        Some(value) => Some(Some(value))
+        None => None
+      }
+    }
+  }
 }
 
 impl[T: Shaped] Shaped for Array[T] { fn shape() -> Shape { T.shape_of_many() } }
@@ -46,6 +57,10 @@ impl[T: Encode] Encode for Array[T] { fn encode(self) -> Value { T.encode_many(s
 impl[T: Decode] Decode for Array[T] {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
     T.decode_many(value)?
+  }
+
+  fn read[R: ValueReader](reader: R) -> Option[Self] {
+    T.read_many(reader)
   }
 }
 
@@ -62,6 +77,13 @@ impl[T: Encode] Encode for List[T] {
 impl[T: Decode] Decode for List[T] {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
     List.from_array(each(value, fn(item) T.decode(item)?)?)
+  }
+
+  fn read[R: ValueReader](reader: R) -> Option[Self] {
+    match read_list(reader) {
+      Some(items) => Some(List.from_array(items))
+      None => None
+    }
   }
 }
 
@@ -80,6 +102,13 @@ impl[T: Decode + Ord] Decode for Set[T] {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
     Set.from_array(each(value, fn(item) T.decode(item)?)?)
   }
+
+  fn read[R: ValueReader](reader: R) -> Option[Self] {
+    match read_list(reader) {
+      Some(items) => Some(Set.from_array(items))
+      None => None
+    }
+  }
 }
 
 impl[T: Shaped] Shaped for SortedSet[T] {
@@ -95,6 +124,13 @@ impl[T: Encode] Encode for SortedSet[T] {
 impl[T: Decode + Ord] Decode for SortedSet[T] {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
     SortedSet.from_array(each(value, fn(item) T.decode(item)?)?)
+  }
+
+  fn read[R: ValueReader](reader: R) -> Option[Self] {
+    match read_list(reader) {
+      Some(items) => Some(SortedSet.from_array(items))
+      None => None
+    }
   }
 }
 

@@ -32,7 +32,16 @@ pub type Value = | Null
 pub type DecodeError = { place: String }
 pub trait Shaped { fn shape() -> Shape }
 pub trait Encode { fn encode(self) -> Value }
-pub trait Decode { fn decode(value: Value) -> Self does Fail[DecodeError] }
+pub trait ValueReader {
+  fn take_text(self) -> Option[String]
+  fn open_object(self) -> Bool
+  fn next_field(self, first: Bool) -> Option[String]
+  fn failed(self) -> Bool
+}
+pub trait Decode {
+  fn decode(value: Value) -> Self does Fail[DecodeError]
+  fn read[R: ValueReader](reader: R) -> Option[Self] { None }
+}
 pub trait Codec = Encode + Decode
 pub type Shape =
   | Fields(fn() -> Array[(String, Shape)])
@@ -42,9 +51,10 @@ pub type Shape =
 
 /// The functions that derived code calls.
 const DERIVED: &str = "
-import std/encoding (DecodeError, Shape, Value)
+import std/encoding (Decode, DecodeError, Shape, Value, ValueReader)
 
 pub fn shape_of[T](_type: fn(T) -> Unit) -> Shape { AnyValue }
+pub fn read_one[T: Decode, R: ValueReader](reader: R) -> Option[T] { None }
 pub fn decode_field[T](value: Value, name: String, position: usize) -> T does Fail[DecodeError] { stop() }
 pub fn decode_variant(value: Value) -> String does Fail[DecodeError] { stop() }
 pub fn decode_value[T](value: Value, position: usize, count: usize) -> T does Fail[DecodeError] {

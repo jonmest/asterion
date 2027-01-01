@@ -7013,6 +7013,12 @@ pub trait Decode: Shaped {
 
   /// An array of values of this type. Only bytes have a form of their own.
   fn decode_many(value: Value) -> Array[Self] does Fail[DecodeError]
+
+  /// Reads one value from a reader without a `Value` in between. `None` if the text does not fit.
+  fn read[R: ValueReader](reader: R) -> Option[Self]
+
+  /// An array of values of this type from a reader. Only bytes have a form of their own.
+  fn read_many[R: ValueReader](reader: R) -> Option[Array[Self]]
 }
 
 /// Types that say what their values look like outside of the program, which `deriving` writes with
@@ -7023,6 +7029,47 @@ pub trait Shaped {
 
   /// The shape of an array of values of this type. Only bytes have one of their own.
   fn shape_of_many() -> Shape
+}
+
+/// A reader of one format, which a `Decode` uses to fill a value while it reads the text, without a
+/// `Value` in between. `None` means that the text does not fit, and then the format reads a `Value`
+/// to give the mistakes with their places.
+pub trait ValueReader {
+  /// Reads one value at the place where reading is.
+  fn read_value(self) -> Option[Value]
+
+  /// Takes `null` if it is there, and leaves the place where it is otherwise.
+  fn take_null(self) -> Bool
+
+  /// Takes `true` or `false` if one is there.
+  fn take_boolean(self) -> Option[Bool]
+
+  /// Takes a number if one is there.
+  fn take_number(self) -> Option[Number]
+
+  /// Takes a text if one is there.
+  fn take_text(self) -> Option[String]
+
+  /// Takes the start of a list. False if a list does not begin here.
+  fn open_list(self) -> Bool
+
+  /// At a list after its `[`, with `first` true before its first element: `1` if an element follows,
+  /// with the separator before it taken, `0` at the `]`, and `-1` if the text does not fit.
+  fn next_item(self, first: Bool) -> i32
+
+  /// Takes the start of an object. False if an object does not begin here.
+  fn open_object(self) -> Bool
+
+  /// At an object after its `{`, with `first` true before its first field: `Some(name)` if a field
+  /// follows, with its name and the `:` taken, and `None` at the `}`. `failed` says whether the text
+  /// did not fit instead.
+  fn next_field(self, first: Bool) -> Option[String]
+
+  /// Whether a method gave up because the text does not fit.
+  fn failed(self) -> Bool
+
+  /// Whether only space is left after the value.
+  fn at_end(self) -> Bool
 }
 
 /// A number that stands in quotes outside of the program: `"9007199254740993"`. Programs in JavaScript

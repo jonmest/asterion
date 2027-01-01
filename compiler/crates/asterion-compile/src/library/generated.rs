@@ -216,6 +216,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/encoding/json/lib", include_str!("../../../../../stdlib/src/encoding/json/lib.ast")),
     ("std/encoding/json/read", include_str!("../../../../../stdlib/src/encoding/json/read.ast")),
     ("std/encoding/json/stream", include_str!("../../../../../stdlib/src/encoding/json/stream.ast")),
+    ("std/encoding/json/strings", include_str!("../../../../../stdlib/src/encoding/json/strings.ast")),
     ("std/encoding/json/write", include_str!("../../../../../stdlib/src/encoding/json/write.ast")),
     ("std/encoding/lib", include_str!("../../../../../stdlib/src/encoding/lib.ast")),
     ("std/encoding/number", include_str!("../../../../../stdlib/src/encoding/number.ast")),
