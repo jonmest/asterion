@@ -58,3 +58,4 @@ Counted are instructions for one step, with the loop around it.
 The hash of a number stays a call. The runtime library makes nearly all hashes itself, so compiled code seldom needs one.
 
 - **The line for every function,** with numbers for 101 of them. The others have none, for the reason under their heading.
+- **Pure functions ask for no room on the stack.** A function that only calculates and reads leaves nothing begun if the stack ends inside of it, so its entry no longer touches four pages below the stack (EXP-48). Text comparisons and searches, number checks, hashing, map places, and `ast_rested` each take four instructions less on x86-64, and the questions that remain share one base register on arm64: five instructions instead of eight. Every entry still notes its call for signal traces.

@@ -20,7 +20,8 @@
 //! may need before it takes anything. If the stack ends there, nothing was begun.
 //!
 //! What runs under a lock can ask as well, and must not end there. So the outer one always asks for more: an entry for 16
-//! KiB, letting go of an object for `TO_LET_GO`, and the memory of blocks, which calls nobody, for `FOR_BLOCKS`.
+//! KiB, letting go of an object for `TO_LET_GO`, and the memory of blocks, which calls nobody, for `FOR_BLOCKS`. A pure
+//! function leaves nothing begun if the stack ends inside of it, so its entry asks for no room.
 
 use std::arch::{asm, global_asm};
 
@@ -91,14 +92,11 @@ macro_rules! entry_code {
             "stp x29, x30, [x16]",
             // See `Room on the stack` above.
             ".if {needs_room}",
-            "sub x16, sp, #4096",
-            "ldrb wzr, [x16]",
-            "sub x16, sp, #8192",
-            "ldrb wzr, [x16]",
-            "sub x16, sp, #12288",
-            "ldrb wzr, [x16]",
             "sub x16, sp, #16384",
-            "ldrb wzr, [x16]",
+            "ldr wzr, [x16]",
+            "ldr wzr, [x16, #4096]",
+            "ldr wzr, [x16, #8192]",
+            "ldr wzr, [x16, #12288]",
             ".endif",
             "b {inner}",
             needs_room = const if $needs_room { 1 } else { 0 },
