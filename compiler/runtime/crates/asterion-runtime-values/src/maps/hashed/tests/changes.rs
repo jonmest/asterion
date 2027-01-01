@@ -273,3 +273,82 @@ fn a_map_of_all_keys_at_once_is_that_of_one_after_another() {
         objects::release(own.evidence);
     }
 }
+
+// [TYP-91]
+#[test]
+fn changing_a_value_of_a_shared_map_leaves_the_old_one() {
+    let order = u64::from(Order::Unsigned.tag());
+    let kinds = 0b10;
+    for count in [1_u64, 20, 500] {
+        let old = text::new("old");
+        let mut map = looks::new();
+        for key in 0..count {
+            let place = looks::place_of(map, key, order, kinds);
+            map = hashed::put_owned(map, place, key, old, order);
+        }
+        assert_eq!(objects::count(old), 1 + i64::try_from(count).unwrap_or(0));
+        let target = count / 2;
+        let place = looks::place_of(map, target, order, kinds);
+        let new = text::new("new");
+        objects::retain(map);
+        let changed = hashed::put_owned(map, place, target, new, order);
+        assert_ne!(changed, map);
+        let changed_place = looks::place_of(changed, target, order, kinds);
+        assert_eq!(hashed::value(changed, changed_place), new);
+        assert_eq!(hashed::value(map, place), old);
+        assert_eq!(
+            looks::walked(map).len(),
+            usize::try_from(count).unwrap_or(0)
+        );
+        objects::release(changed);
+        objects::release(map);
+        assert_eq!(objects::count(old), 1);
+        assert_eq!(objects::count(new), 1);
+        objects::release(old);
+        objects::release(new);
+    }
+}
+
+// [TYP-91]
+#[test]
+fn removing_keys_from_a_shared_map_leaves_the_old_one() {
+    let order = u64::from(Order::Unsigned.tag());
+    for count in [1_u64, 17, 100, 3_000] {
+        let map = looks::numbers(count, order);
+        let model: BTreeMap<u64, u64> = looks::walked(map).into_iter().collect();
+        objects::retain(map);
+        let mut changed = map;
+        for key in model.keys().copied() {
+            let place = looks::place_of(changed, key, order, 0);
+            changed = hashed::without_owned(changed, place);
+        }
+        assert_eq!(objects::field(changed, ENTRIES), 0);
+        assert_eq!(looks::walked(map), looks::pairs(&model));
+        objects::release(changed);
+        objects::release(map);
+    }
+}
+
+// [TYP-91]
+#[test]
+fn a_number_value_changes_in_place_and_in_a_shared_map() {
+    let order = u64::from(Order::Unsigned.tag());
+    for count in [1_u64, 20, 500] {
+        let map = looks::numbers(count, order);
+        let target = count / 2;
+        let place = looks::place_of(map, target, order, 0);
+        let changed = hashed::put_owned(map, place, target, 777, order);
+        assert_eq!(changed, map);
+        let place = looks::place_of(map, target, order, 0);
+        assert_eq!(hashed::value(map, place), 777);
+
+        objects::retain(map);
+        let other = hashed::put_owned(map, place, target, 888, order);
+        assert_ne!(other, map);
+        let other_place = looks::place_of(other, target, order, 0);
+        assert_eq!(hashed::value(other, other_place), 888);
+        assert_eq!(hashed::value(map, place), 777);
+        objects::release(other);
+        objects::release(map);
+    }
+}

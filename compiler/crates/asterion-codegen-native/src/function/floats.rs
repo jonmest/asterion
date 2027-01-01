@@ -61,8 +61,18 @@ impl Translator<'_, '_> {
         operator: Comparison,
         operands: Operands<Value>,
     ) -> Value {
+        let result = self.compare_floats_flag(operator, operands);
+        self.builder.ins().uextend(I64, result)
+    }
+
+    /// The comparison of two numbers with a point as an `I8` that a branch can test directly.
+    pub(crate) fn compare_floats_flag(
+        &mut self,
+        operator: Comparison,
+        operands: Operands<Value>,
+    ) -> Value {
         let Operands { left, right } = operands;
-        let result = match operator {
+        match operator {
             Comparison::Equal => self.equal_floats(left, right),
             Comparison::NotEqual => {
                 let equal = self.equal_floats(left, right);
@@ -78,8 +88,7 @@ impl Translator<'_, '_> {
                 let greater = self.less_float(right, left);
                 self.builder.ins().bxor_imm(greater, 1)
             }
-        };
-        self.builder.ins().uextend(I64, result)
+        }
     }
 
     fn less_float(&mut self, left: Value, right: Value) -> Value {

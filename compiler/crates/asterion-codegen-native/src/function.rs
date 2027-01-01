@@ -1,9 +1,11 @@
 //! Translates one MIR function to Cranelift.
 
+mod condition;
 mod control;
 mod exits;
 mod floats;
 mod kinds;
+mod lets;
 mod locals;
 mod once;
 mod sharing;

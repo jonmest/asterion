@@ -10340,7 +10340,35 @@ fn impl Iter for SortedMap[K,V].next[K, V](#0 self: SortedMap[K, V], #1 state: u
   }
 }
 fn new[T]() SortedSet[T](new[T, Unit]())
-fn from_array[T: Ord](#0 items: Array[T]) SortedSet[T](from_array[T, Unit] by {#0}(impl Iter for Array[T].map[T, (T, Unit), ()](#0, fn(#1 item: T) (#1, ()))))
+fn from_array[T: Ord](#0 items: Array[T]) {
+  let #2 all: Array[T] = impl Iter for Array[T].map[T, T, ()](#0, fn(#1 item: T) #1)
+  let mut #3 sorted: Array[T] = Array[T].of()
+  {
+    let #4 items: Array[usize] = array_places(#2, compare[T] by {#0}, false)
+    let mut #5 state: usize = impl Iter for Array[T].start[usize](#4)
+    loop0 match impl Iter for Array[T].next[usize](#4, #5) {
+      Some{_0: (#7 place: usize, #6 next: usize)} => {
+        #5 = #6
+        {
+          let #8 item: T = array_element(#2, #7)
+          let #9 keep: Bool = match is_empty[T](#3) {
+            true => true
+            false => not(impl Eq for Ordering.eq(compare[T] by {#0}(array_element(#3, usize.subtract(len[T](#3), 1usize)), #8), Ordering.Equal { }))
+          }
+          match #9 {
+            true => {
+              #3 = array_grow(#3, #8)
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_sorted[T](#3)
+}
 fn from_sorted[T](#0 items: Array[T]) SortedSet[T](from_sorted[T, Unit](#0, repeat[Unit]((), len[T](#0))))
 fn len[T](#0 set: SortedSet[T]) {
   let wrapped(#1 map: SortedMap[T, Unit]) = #0

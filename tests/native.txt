@@ -133,6 +133,7 @@ expressions/EXP_10_pipelines.ast
 expressions/EXP_11_gaps.ast
 expressions/EXP_12_match.ast
 expressions/EXP_12_match_on_a_field.ast
+expressions/EXP_12_match_switches.ast
 expressions/EXP_13_patterns.ast
 expressions/EXP_14_guards.ast
 expressions/EXP_17_blocks_as_conditions.ast

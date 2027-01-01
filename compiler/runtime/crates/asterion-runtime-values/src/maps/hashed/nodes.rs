@@ -61,7 +61,12 @@ pub(super) fn tag_of(node: u64) -> u32 {
 
 #[inline]
 pub(super) fn kind(node: u64) -> NodeKind {
-    match tag_of(node) >> 12 {
+    kind_of(tag_of(node))
+}
+
+#[inline]
+pub(super) fn kind_of(tag: u32) -> NodeKind {
+    match tag >> 12 {
         0 => NodeKind::Leaf,
         1 => NodeKind::Branch,
         2 => NodeKind::Both,
@@ -122,10 +127,18 @@ pub(super) fn both(hashed: u64, in_order: u64) -> u64 {
 
 /// An object with fields as one that can change: itself, or a copy, which takes the reference to it. A copy
 /// has a reference to each child, so none of them is alone then, and they are copied when they change.
+#[inline]
 pub(super) fn own(node: u64) -> u64 {
     if objects::is_only(node) {
-        return node;
+        node
+    } else {
+        own_shared(node)
     }
+}
+
+/// The copy of a node that somebody else reaches as well.
+#[cold]
+fn own_shared(node: u64) -> u64 {
     let shape = memory::read(node, SHAPE);
     let fields = u32::try_from(shape >> 32).unwrap_or(0);
     let copy = objects::allocate(24 + u64::from(fields) * 8);
@@ -143,11 +156,19 @@ pub(super) fn own(node: u64) -> u64 {
 /// The record of a map as one that can change: itself, or a copy, which takes the reference to it. Another task
 /// can find out the order of the entries at the same time, so that field is read once. What the map keeps of its entries
 /// is gone: something about them is another one soon.
+#[inline]
 pub(super) fn own_map(map: u64) -> u64 {
     if objects::is_only(map) {
         forget(map, LINED);
-        return map;
+        map
+    } else {
+        own_map_shared(map)
     }
+}
+
+/// The copy of a map that somebody else reaches as well.
+#[cold]
+fn own_map_shared(map: u64) -> u64 {
     let [root, count, order] = [ROOT, ENTRIES, ORDER].map(|field| objects::field(map, field));
     let places = once::known(map, PLACES);
     objects::retain(root);

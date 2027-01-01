@@ -54,7 +54,7 @@ fn length_of(node: u64) -> u64 {
 /// The root without the entry. A branch with one child is not needed at the top.
 pub(super) fn remove_from_root(root: u64, around: Reach, place: Place) -> u64 {
     let mut root = remove_from(root, around, place.path(), place.position());
-    while values::tag(root) == BRANCH && length_of(root) <= 1 {
+    while nodes::tag_of(root) == BRANCH && length_of(root) <= 1 {
         let children = objects::field(root, REST);
         let below = if arrays::length(children) == 0 {
             let empty = || arrays::new(&[], Kind::Numbers);
@@ -98,7 +98,7 @@ fn join(branch: &mut Node, position: u64) {
     let after = position.saturating_add(1);
     let first = arrays::element(branch.rest, position);
     let second = arrays::element(branch.rest, after);
-    let tag = values::tag(first);
+    let tag = nodes::tag_of(first);
 
     // The first key of a branch can be any smaller one, but between others it has to be the right one.
     let second_keys = objects::field(second, KEYS);

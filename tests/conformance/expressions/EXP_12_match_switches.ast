@@ -1,0 +1,310 @@
+// Matching text, whole numbers, characters, booleans, and variants by their top-level keys.
+
+type Token =
+  | Id(i64)
+  | Number(i64)
+  | Symbol(Char)
+  | End
+
+fn route(method: String) -> i64 {
+  match method {
+    "GET" => 1
+    "POST" => 2
+    "HEAD" => 3
+    "DELETE" => 4
+    _ => 0
+  }
+}
+
+fn route_or(method: String) -> i64 {
+  match method {
+    "GET" | "HEAD" => 1
+    "PUT" | "PATCH" => 2
+    _ => 0
+  }
+}
+
+fn route_guard(method: String, allowed: Bool) -> i64 {
+  match method {
+    "GET" if allowed => 1
+    "POST" => 2
+    "HEAD" if allowed => 3
+    _ => 4
+  }
+}
+
+fn route_twice(method: String, allowed: Bool) -> i64 {
+  match method {
+    "GET" if allowed => 1
+    "GET" => 2
+    "POST" if allowed => 3
+    "POST" => 4
+    _ => 5
+  }
+}
+
+fn route_default_word(method: String) -> String {
+  match method {
+    "GET" => "get"
+    "POST" => "post"
+    other => other
+  }
+}
+
+fn route_text_tail(word: String) -> i64 {
+  match word {
+    "a" => 1
+    "ab" => 2
+    "abc" => 3
+    "abd" => 4
+    "b" => 5
+    _ => 0
+  }
+}
+
+fn unicode(word: String) -> i64 {
+  match word {
+    "é" => 1
+    "e" => 2
+    "😀" => 3
+    "éé" => 4
+    "a" => 5
+    "éa" => 6
+    _ => 0
+  }
+}
+
+fn whole(n: i64) -> i64 {
+  match n {
+    -2 => 10
+    0 => 20
+    5 => 30
+    9223372036854775807 => 40
+    _ => 50
+  }
+}
+
+fn narrow(n: i8) -> i64 {
+  match n {
+    -1 => 1
+    2 => 2
+    127 => 3
+    _ => 0
+  }
+}
+
+fn unsigned(n: u8) -> i64 {
+  match n {
+    0 => 1
+    200 => 2
+    255 => 3
+    _ => 0
+  }
+}
+
+fn flag(value: Bool) -> i64 {
+  match value {
+    true => 10
+    false => 2
+  }
+}
+
+fn letter(character: Char) -> i64 {
+  match character {
+    'a' => 1
+    'é' => 2
+    '😀' => 3
+    _ => 0
+  }
+}
+
+fn token(value: Token) -> i64 {
+  match value {
+    Id(number) => number
+    Number(number) => number * 10
+    Symbol(_) => -1
+    End => 0
+  }
+}
+
+fn nested(option: Option[i64]) -> i64 {
+  match option {
+    Some(1) => 100
+    Some(value) => value * 2
+    None => -1
+  }
+}
+
+fn either(result: Result[i64, i64]) -> i64 {
+  match result {
+    Ok(value) | Err(value) => value
+  }
+}
+
+fn length(option: Option[String]) -> usize {
+  match option {
+    Some(text) => text.byte_len()
+    None => 0
+  }
+}
+
+fn explode() -> i64 { panic("not this arm") }
+
+fn pick(word: String) -> i64 {
+  match word {
+    "a" => explode()
+    "b" => 2
+    _ => 3
+  }
+}
+
+fn boom_guard() -> Bool { panic("guard ran") }
+
+fn guard_order(word: String) -> i64 {
+  match word {
+    "GET" if boom_guard() => 1
+    "POST" => 2
+    "HEAD" => 3
+    _ => 4
+  }
+}
+
+fn subject_panic() -> String { panic("subject") }
+
+test "routes pick the first matching arm" {
+  assert(route("GET") == 1)
+  assert(route("POST") == 2)
+  assert(route("HEAD") == 3)
+  assert(route("DELETE") == 4)
+  assert(route("") == 0)
+  assert(route("GETTING") == 0)
+  assert(route("GE") == 0)
+  assert(route("get") == 0)
+}
+
+test "or patterns share an arm" {
+  assert(route_or("GET") == 1)
+  assert(route_or("HEAD") == 1)
+  assert(route_or("PUT") == 2)
+  assert(route_or("PATCH") == 2)
+  assert(route_or("POST") == 0)
+}
+
+test "a guard that does not hold leaves the match to the later arms" {
+  assert(route_guard("GET", true) == 1)
+  assert(route_guard("GET", false) == 4)
+  assert(route_guard("POST", false) == 2)
+  assert(route_guard("HEAD", true) == 3)
+  assert(route_guard("HEAD", false) == 4)
+  assert(route_guard("PUT", true) == 4)
+}
+
+test "a repeated literal tries the later arm when a guard does not hold" {
+  assert(route_twice("GET", true) == 1)
+  assert(route_twice("GET", false) == 2)
+  assert(route_twice("POST", true) == 3)
+  assert(route_twice("POST", false) == 4)
+  assert(route_twice("PUT", true) == 5)
+}
+
+test "a variable default receives the subject" {
+  assert(route_default_word("GET") == "get")
+  assert(route_default_word("POST") == "post")
+  assert(route_default_word("PUT") == "PUT")
+}
+
+test "texts that start alike and texts with different lengths" {
+  assert(route_text_tail("a") == 1)
+  assert(route_text_tail("ab") == 2)
+  assert(route_text_tail("abc") == 3)
+  assert(route_text_tail("abd") == 4)
+  assert(route_text_tail("b") == 5)
+  assert(route_text_tail("abe") == 0)
+  assert(route_text_tail("") == 0)
+  assert(route_text_tail("abcd") == 0)
+}
+
+test "texts are told apart by their bytes" {
+  assert(unicode("é") == 1)
+  assert(unicode("e") == 2)
+  assert(unicode("😀") == 3)
+  assert(unicode("éé") == 4)
+  assert(unicode("a") == 5)
+  assert(unicode("éa") == 6)
+  assert(unicode("ea") == 0)
+  assert(unicode("") == 0)
+}
+
+test "whole numbers match with their signs and widths" {
+  assert(whole(-2) == 10)
+  assert(whole(0) == 20)
+  assert(whole(5) == 30)
+  assert(whole(9223372036854775807) == 40)
+  assert(whole(-1) == 50)
+  assert(narrow(-1) == 1)
+  assert(narrow(2) == 2)
+  assert(narrow(127) == 3)
+  assert(narrow(-128) == 0)
+  assert(unsigned(0) == 1)
+  assert(unsigned(200) == 2)
+  assert(unsigned(255) == 3)
+  assert(unsigned(100) == 0)
+}
+
+test "booleans and characters switch" {
+  assert(flag(true) == 10)
+  assert(flag(false) == 2)
+  assert(letter('a') == 1)
+  assert(letter('é') == 2)
+  assert(letter('😀') == 3)
+  assert(letter('b') == 0)
+}
+
+test "variants switch on their tag and bind their fields" {
+  assert(token(Id(7)) == 7)
+  assert(token(Number(4)) == 40)
+  assert(token(Symbol('x')) == -1)
+  assert(token(End) == 0)
+  assert(either(Ok(3)) == 3)
+  assert(either(Err(5)) == 5)
+  assert(length(Some("héllo")) == 6)
+  assert(length(None) == 0)
+}
+
+test "nested patterns try the later arm of the same tag" {
+  assert(nested(Some(1)) == 100)
+  assert(nested(Some(3)) == 6)
+  assert(nested(None) == -1)
+}
+
+test "an arm that is not chosen does not run" {
+  assert(pick("b") == 2)
+  assert(pick("c") == 3)
+  assert(guard_order("POST") == 2)
+  assert(guard_order("HEAD") == 3)
+  assert(guard_order("PUT") == 4)
+}
+
+// panics: not this arm
+// |   expressions/EXP_12_match_switches.ast:151 in EXP_12_match_switches.explode
+// |   expressions/EXP_12_match_switches.ast:155 in EXP_12_match_switches.pick
+// |   expressions/EXP_12_match_switches.ast:292 in test "a chosen panic arm still runs"
+test "a chosen panic arm still runs" { let _ = pick("a") }
+
+// panics: guard ran
+// |   expressions/EXP_12_match_switches.ast:161 in EXP_12_match_switches.boom_guard
+// |   expressions/EXP_12_match_switches.ast:165 in EXP_12_match_switches.guard_order
+// |   expressions/EXP_12_match_switches.ast:299 in test "a guard runs when its literal matches"
+test "a guard runs when its literal matches" {
+  let _ = guard_order("GET")
+}
+
+// panics: subject
+// |   expressions/EXP_12_match_switches.ast:172 in EXP_12_match_switches.subject_panic
+// |   expressions/EXP_12_match_switches.ast:306 in test "the subject runs before the arms"
+test "the subject runs before the arms" {
+  match subject_panic() {
+    "a" => ()
+    _ => ()
+  }
+}

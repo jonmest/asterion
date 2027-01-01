@@ -8,6 +8,8 @@ use crate::orders::Keyed;
 const VALUES: usize = 256;
 /// Fewer than this are sorted faster by comparing them.
 const FEW: usize = 200;
+/// From this many on, ten bits at a time with 1,024 places is faster than eight with 256.
+const MORE: usize = 2_048;
 
 /// Sorts pairs by a number that `place` makes of the key of each, from the smallest to the largest.
 ///
@@ -83,12 +85,44 @@ pub(super) fn sort_near(pairs: &mut [Keyed], place: impl Fn(u64) -> u64, key: im
 fn sorted_from(words: Vec<u64>, first: u32, end: u32) -> Vec<u64> {
     let mut from = words;
     let mut to = vec![0; from.len()];
+    if from.len() >= MORE {
+        for shift in (first..end).step_by(10) {
+            pass_wide(&from, &mut to, shift);
+            mem::swap(&mut from, &mut to);
+        }
+        return from;
+    }
     for shift in (first..end).step_by(8) {
         let byte = |word: &u64| usize::try_from(word >> shift & 0xff).unwrap_or(0);
         pass(&from, &mut to, byte);
         mem::swap(&mut from, &mut to);
     }
     from
+}
+
+/// Puts the words into `to` in the order of ten bits of each, from `shift` on.
+fn pass_wide(from: &[u64], to: &mut [u64], shift: u32) {
+    let mut ends = [0_usize; 1_024];
+    for word in from {
+        let at = usize::try_from(word >> shift & 0x3ff).unwrap_or(0);
+        if let Some(end) = ends.get_mut(at) {
+            *end += 1;
+        }
+    }
+    let mut before = 0;
+    for end in &mut ends {
+        before += *end;
+        *end = before - *end;
+    }
+    for word in from {
+        let at = usize::try_from(word >> shift & 0x3ff).unwrap_or(0);
+        if let Some(next) = ends.get_mut(at)
+            && let Some(slot) = to.get_mut(*next)
+        {
+            *slot = *word;
+            *next += 1;
+        }
+    }
 }
 
 /// Puts the pairs into `to` in the order of one byte of each.
@@ -152,6 +186,23 @@ mod tests {
             for all in [&mut pairs, &mut right] {
                 all.sort_unstable_by_key(|pair| pair.value);
             }
+            assert_eq!(pairs, right);
+        }
+    }
+
+    // [TYP-91]
+    #[test]
+    fn thousands_of_near_numbers_are_sorted_with_what_goes_with_them() {
+        for count in [2_047, 2_048, 2_500, 4_000] {
+            let mut pairs: Vec<Keyed> = (0..count)
+                .map(|at| Keyed {
+                    key: (at as u64 * 7_919) % 1_000_003,
+                    value: at as u64,
+                })
+                .collect();
+            let mut right = pairs.clone();
+            right.sort_unstable_by_key(|pair| pair.key);
+            sort_near(&mut pairs, |word| word, |number| number);
             assert_eq!(pairs, right);
         }
     }

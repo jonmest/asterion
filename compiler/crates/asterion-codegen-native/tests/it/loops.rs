@@ -82,3 +82,17 @@ fn the_address_of_the_elements_is_read_once_before_the_loop() {
         assert_eq!((reads(before), reads(inside)), (1, 0), "{code}");
     }
 }
+
+// [ARC-11]
+#[test]
+fn a_loop_branch_tests_its_comparison_without_making_a_word() {
+    let program = Program {
+        functions: vec![total()],
+        ..Program::default()
+    };
+    for machine in [Machine::X64, Machine::Arm64] {
+        let text = asterion_codegen_native::clif(&program, machine).unwrap();
+        let (code, _) = text.split_once("; instructions").unwrap();
+        assert!(!code.contains("uextend"), "{machine:?}: {code}");
+    }
+}

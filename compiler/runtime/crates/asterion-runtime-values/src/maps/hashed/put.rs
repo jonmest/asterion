@@ -19,6 +19,9 @@ use crate::orders::{self, Compares, WithOrder};
 #[must_use]
 pub(crate) fn put_owned(map: u64, place: u64, key: u64, value: u64, order: u64) -> u64 {
     let place = Place(place);
+    if place.is_there() && place.side() == Side::Hashed {
+        return put_existing(map, place, value);
+    }
     let map = with_order(nodes::own_map(map), order);
     if !place.is_there() {
         nodes::forget_places(map);
@@ -47,18 +50,83 @@ pub(crate) fn put_owned(map: u64, place: u64, key: u64, value: u64, order: u64) 
     map
 }
 
-/// The map, which can change, with the order of its keys if it had none.
-pub(super) fn with_order(map: u64, order: u64) -> u64 {
-    if objects::field(map, ORDER) == 0 {
-        let order = orders::order_of_keys(order);
-        let class = if order > LAST_ORDER_TAG {
-            Class::Object
-        } else {
-            Class::Number
-        };
-        class.retain(order);
-        nodes::store(map, ORDER, order, class);
+/// The map with another value at a place where a key is. It takes the reference to the map, and changes the
+/// map itself if that was the only one.
+fn put_existing(map: u64, place: Place, value: u64) -> u64 {
+    let map = nodes::own_map(map);
+    place.kinds().values().retain(value);
+    let root = objects::field(map, ROOT);
+    let changed = replace_in(root, place, value, 0);
+    if changed != root {
+        nodes::store(map, ROOT, changed, Class::Object);
     }
+    map
+}
+
+/// The node with another value at the place of an existing key. It takes the reference to the node.
+fn replace_in(node: u64, place: Place, value: u64, depth: u32) -> u64 {
+    let tag = nodes::tag_of(node);
+    match nodes::kind_of(tag) {
+        NodeKind::Branch => {
+            let branch = Branch {
+                node: nodes::own(node),
+            };
+            let part = place.hash().part(depth);
+            let Some(child) = branch.child_of(part) else {
+                return branch.node;
+            };
+            let changed = replace_in(child, place, value, depth + 1);
+            if changed != child {
+                nodes::store(branch.node, part, changed, Class::Object);
+            }
+            branch.node
+        }
+        NodeKind::Both => {
+            let root = nodes::own(node);
+            let hashed = objects::field(root, HASHED);
+            let changed = replace_in(hashed, place, value, depth);
+            if changed != hashed {
+                nodes::store(root, HASHED, changed, Class::Object);
+            }
+            root
+        }
+        NodeKind::Leaf | NodeKind::Small => replace_leaf(node, tag, place, value),
+    }
+}
+
+/// The leaf with another value at a place where a key is.
+fn replace_leaf(node: u64, tag: u32, place: Place, value: u64) -> u64 {
+    let leaf = Leaf::with_tag(node, tag);
+    let class = place.kinds().values();
+    if class == Class::Number && leaf.has.has_values() && objects::is_only(node) {
+        objects::set_field(node, leaf.value_field(place.position()), value);
+        return node;
+    }
+    let leaf = leaf.own(leaf.count);
+    leaf.replace_value(place.position(), value, class);
+    leaf.node
+}
+
+/// The map, which can change, with the order of its keys if it had none.
+#[inline]
+pub(super) fn with_order(map: u64, order: u64) -> u64 {
+    if objects::field(map, ORDER) != 0 {
+        map
+    } else {
+        set_order(map, order)
+    }
+}
+
+#[cold]
+fn set_order(map: u64, order: u64) -> u64 {
+    let order = orders::order_of_keys(order);
+    let class = if order > LAST_ORDER_TAG {
+        Class::Object
+    } else {
+        Class::Number
+    };
+    class.retain(order);
+    nodes::store(map, ORDER, order, class);
     map
 }
 
@@ -148,13 +216,13 @@ impl<Order: Compares> Way<'_, Order> {
         let branch = Branch {
             node: nodes::own(node),
         };
-        let Some(field) = branch.field_of(part) else {
+        let Some(child) = branch.child_of(part) else {
             let mut leaf = Leaf::new(1, self.columns());
             leaf.push(entry, self.place.kinds());
             return branch.with(part, leaf.node).node;
         };
-        let child = self.put(objects::field(branch.node, field), entry);
-        nodes::store(branch.node, field, child, Class::Object);
+        let child = self.put(child, entry);
+        nodes::store(branch.node, part, child, Class::Object);
         branch.node
     }
 
@@ -264,7 +332,7 @@ impl<Order: Compares> Way<'_, Order> {
         let part = |entry: &Entry| Hash(entry.hash).part(depth);
         entries.sort_unstable_by_key(part);
         let groups = entries.chunk_by_mut(|one, other| part(one) == part(other));
-        let mut branch = Branch::new(4);
+        let mut branch = Branch::new();
         for group in groups {
             let of = group.first().map_or(0, part);
             branch = branch.with(of, self.built(group, depth + 1));

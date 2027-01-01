@@ -279,12 +279,48 @@ impl RuntimeFunction {
         )
     }
 
+    /// Whether it only calculates from its arguments and reads the objects that they give, without a call, a lock, a
+    /// wait, an allocation, a panic, or a change that another task can see. If the stack ends inside of it, nothing was
+    /// begun, so its entry does not ask for room.
+    #[must_use]
+    pub const fn is_pure(self) -> bool {
+        matches!(
+            self,
+            Self::Rested
+                | Self::TextEqual
+                | Self::TextCompare
+                | Self::TextContains
+                | Self::TextStartsWith
+                | Self::TextEndsWith
+                | Self::TextUnit
+                | Self::TextUntil
+                | Self::TextStandsAt
+                | Self::TextCharCount
+                | Self::CharIsLetter
+                | Self::IsWholeNumber
+                | Self::IsDecimalNumber
+                | Self::Fits
+                | Self::ReadInteger
+                | Self::HashWord
+                | Self::HashDouble
+                | Self::HashText
+                | Self::HashBoth
+                | Self::MapHold
+                | Self::MapValue
+                | Self::MapKey
+                | Self::MapNextLeaf
+        )
+    }
+
     /// Whether it asks for room on the stack before it begins. A stack that ends inside of a function leaves its locks
-    /// taken for ever, and other tasks wait for them. The functions that make, keep, and free an object, and those that
-    /// change an array or a map in place, are too short to ask each time: they take locks only in their rare ways, which
-    /// ask themselves.
+    /// taken for ever, and other tasks wait for them. A pure function leaves nothing begun and asks for none. The
+    /// functions that make, keep, and free an object, and those that change an array or a map in place, are too short to
+    /// ask each time: they take locks only in their rare ways, which ask themselves.
     #[must_use]
     pub const fn needs_room(self) -> bool {
+        if self.is_pure() {
+            return false;
+        }
         let is_short = matches!(
             self,
             Self::Alloc
@@ -530,6 +566,37 @@ mod tests {
             gone.is_empty(),
             "no function has a parameter with these names: {gone:?}"
         );
+    }
+
+    // [EXP-48]
+    #[test]
+    fn a_pure_function_needs_no_room_for_the_stack() {
+        for function in RuntimeFunction::ALL {
+            if function.is_pure() {
+                assert!(!function.needs_room(), "{}", function.name());
+                assert_ne!(function.returns(), Returns::Panic, "{}", function.name());
+            }
+        }
+        for function in [
+            RuntimeFunction::Rested,
+            RuntimeFunction::TextEqual,
+            RuntimeFunction::HashText,
+            RuntimeFunction::MapNextLeaf,
+        ] {
+            assert!(function.is_pure(), "{}", function.name());
+            assert!(!function.needs_room(), "{}", function.name());
+        }
+        for function in [
+            RuntimeFunction::TextJoin,
+            RuntimeFunction::MapFind,
+            RuntimeFunction::ArraySortBy,
+            RuntimeFunction::Print,
+            RuntimeFunction::Panic,
+        ] {
+            assert!(!function.is_pure(), "{}", function.name());
+        }
+        assert!(RuntimeFunction::TextJoin.needs_room());
+        assert!(RuntimeFunction::MapFind.needs_room());
     }
 
     #[test]

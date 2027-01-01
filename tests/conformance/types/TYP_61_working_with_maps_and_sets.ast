@@ -1,3 +1,6 @@
+import std/core/sorted_map (SortedMap)
+import std/core/sorted_set (SortedSet)
+
 effect Order { fn next() -> i32 }
 
 fn positive_value(value: i32) -> i32 does Fail[String] {
@@ -577,4 +580,134 @@ test "of two equal elements, the one of the set that the function is called on s
     assert(own.difference(other).to_array() == own.to_array().skip(both.len()))
     assert(own.is_disjoint(marked("theirs", 0)) && !own.is_disjoint(other))
   }
+}
+
+test "changing maps keeps the ones that are still held" {
+  let mut map: Map[i32, String] = Map.new()
+  for number in 0..200 { map = map.insert(number, "v${number}") }
+
+  let old = map
+  let old_entries = old.to_array()
+  let present = map
+
+  for number in 0..200 {
+    map = map.update(number, fn(value) "${value.unwrap_or("")}!")
+  }
+
+  assert(old.to_array() == old_entries && map != old)
+  assert(map.get(0) == Some("v0!") && old.get(0) == Some("v0"))
+
+  assert(map.update(999, fn(was) was.unwrap_or("new")).get(999) == Some("new"))
+  assert(map.remove(999).to_array() == map.to_array())
+  assert(map.get(999) == None && map.get_or(999, "none") == "none")
+
+  let mut left = map
+  for number in 0..200 { left = left.remove(number) }
+  assert(left.is_empty() && present.len() == 200 && old.to_array() == old_entries)
+}
+
+test "many number keys are removed and added again without touching older maps" {
+  let mut many: Map[i32, i32] = Map.new()
+  for number in 0..2000 {
+    many = many.insert((number * 7919) % 100003, number)
+  }
+
+  let old = many
+  let old_len = old.len()
+  let mut left = many
+  for number in 0..1500 { left = left.remove((number * 7919) % 100003) }
+  assert(left.len() == 500 && old.len() == old_len)
+  assert(left.get(0) == None && old.get(0) == Some(0))
+  assert(left.get((1500 * 7919) % 100003) != None)
+
+  for number in 0..1000 { left = left.insert(100003 + number, number) }
+  assert(left.len() == 1500 && left.get(100003) == Some(0))
+  assert(left.get(101002) == Some(999) && left.get(999999) == None)
+  assert(old.len() == old_len && old.get(100003) == None)
+}
+
+test "sets keep old elements and ignore what is not there" {
+  let base = Set.from_array((0..400).map(fn(number) number * 2))
+  let old = base
+  let old_array = old.to_array()
+  let mut left = base
+  for number in 0..200 { left = left.remove(number * 2) }
+  assert(left.len() == 200 && old.len() == 400 && old.to_array() == old_array)
+  assert(!left.contains(0) && old.contains(0) && left.contains(400))
+  assert(left.remove(999999).to_array() == left.to_array())
+
+  let added = left.insert(1)
+  assert(added.contains(1) && added.len() == left.len() + 1)
+  assert(left.insert(400).len() == left.len())
+}
+
+type MapKey = { number: i32, tag: String } deriving (Debug)
+
+impl Eq for MapKey { fn eq(self, other: Self) -> Bool { self.number == other.number } }
+
+impl Ord for MapKey {
+  fn compare(self, other: Self) -> Ordering {
+    self.number.compare(other.number)
+  }
+}
+
+test "custom order keeps its compare for lookup, update, and removal" {
+  let first = MapKey { number: 2, tag: "two-1" }
+  let second = MapKey { number: 2, tag: "two-2" }
+  let other = MapKey { number: 1, tag: "one" }
+  let map = Map.from_array([(first, 20), (other, 10), (second, 21)])
+  assert(map.len() == 2 && map.get(MapKey { number: 2, tag: "x" }) == Some(21))
+  assert(map.keys().last().map(fn(key) key.tag) == Some("two-1"))
+
+  let old = map
+  let changed = map.update(MapKey { number: 2, tag: "y" }, fn(value) value.unwrap_or(0) + 1)
+  assert(changed.get(MapKey { number: 2, tag: "z" }) == Some(22))
+  assert(old.get(MapKey { number: 2, tag: "z" }) == Some(21))
+  assert(changed.remove(MapKey { number: 7, tag: "none" }).to_array() == changed.to_array())
+  assert(changed.remove(MapKey { number: 1, tag: "gone" }).len() == 1)
+}
+
+test "sorted maps and sets keep old values and change in place" {
+  let mut sorted = SortedMap.from_array([(3, 30), (1, 10), (2, 20), (2, 25)])
+  assert(sorted.to_array() == [(1, 10), (2, 25), (3, 30)])
+
+  let old = sorted
+  for number in 1..4 {
+    sorted = sorted.update(number, fn(value) value.unwrap_or(0) + 1)
+  }
+
+  assert(sorted.first() == Some((1, 11)) && sorted.last() == Some((3, 31)))
+  assert(old.first() == Some((1, 10)) && old.last() == Some((3, 30)))
+  assert(sorted.remove(99).to_array() == sorted.to_array())
+
+  let added = sorted.update(99, fn(_) 99)
+  assert(added.last() == Some((99, 99)) && added.len() == 4)
+
+  let set = SortedSet.from_array([3, 1, 2, 3, 1])
+  assert(set.to_array() == [1, 2, 3] && set.first() == Some(1) && set.last() == Some(3))
+
+  let gone = set.remove(2)
+  assert(gone.to_array() == [1, 3] && set.to_array() == [1, 2, 3])
+  assert(set.remove(99).to_array() == set.to_array())
+  assert(set.insert(2).to_array() == set.to_array())
+
+  let keyed_set = SortedSet.from_array([
+    MapKey { number: 2, tag: "b" },
+    MapKey { number: 1, tag: "a" },
+    MapKey { number: 2, tag: "c" },
+  ])
+
+  assert(keyed_set.to_array().map(fn(key) key.tag) == ["a", "b"])
+  assert(SortedSet.from_array([1, 2, 3, 4]).filter(fn(number) number % 2 == 0).to_array() == [2, 4])
+
+  let keyed = SortedMap.from_array([
+    (MapKey { number: 2, tag: "b" }, 2),
+    (MapKey { number: 1, tag: "a" }, 1),
+  ])
+
+  let old = keyed
+  let changed = keyed.update(MapKey { number: 2, tag: "c" }, fn(value) value.unwrap_or(0) + 10)
+  assert(changed.get(MapKey { number: 2, tag: "d" }) == Some(12))
+  assert(old.get(MapKey { number: 2, tag: "d" }) == Some(2))
+  assert(changed.remove(MapKey { number: 3, tag: "e" }).len() == 2)
 }

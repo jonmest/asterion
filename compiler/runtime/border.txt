@@ -27,12 +27,12 @@ ast_release 46
 ## only passes words on
 # No work at all.
 ast_map_hold 9
-ast_rested 14
+ast_rested 10
 
 ## reads what a place names
-ast_text_unit 20
-ast_map_key 65
-ast_map_value 66
+ast_text_unit 16
+ast_map_key 56
+ast_map_value 58
 ast_map_leaf -
 ast_map_next_leaf -
 
@@ -46,7 +46,7 @@ ast_array_concat_owned_wide -
 ast_array_take_owned 43
 ast_empty_place 144
 ast_text_append_owned 84
-ast_map_take 99
+ast_map_take 92
 
 ## moves many elements
 # Most of the work is the loop over the elements.
@@ -65,20 +65,20 @@ ast_array_remove_owned_wide -
 
 ## compares and looks at the start
 # The first question can be asked in place: the length, and the first eight bytes.
-ast_text_equal 33
-ast_text_compare 58
-ast_text_starts_with 38
-ast_text_ends_with 35
-ast_text_stands_at 38
+ast_text_equal 29
+ast_text_compare 54
+ast_text_starts_with 34
+ast_text_ends_with 31
+ast_text_stands_at 34
 
 ## searches a text
-ast_text_contains 140
+ast_text_contains 136
 ast_text_find 142
 ast_text_rfind 107
-ast_text_until 93
-ast_text_char_count 106
-ast_is_whole_number 67
-ast_is_decimal_number 67
+ast_text_until 89
+ast_text_char_count 102
+ast_is_whole_number 63
+ast_is_decimal_number 63
 
 ## looks a handler up
 # The compiler mostly knows the handler.
@@ -96,10 +96,10 @@ ast_cell_replace 112
 # Most of these are operations of MIR and have no function here. A hash is seldom made outside of the runtime library, and
 # the letters of ASCII are asked for in place.
 ast_float_remainder 88
-ast_hash_word 20
-ast_hash_double 28
-ast_hash_both 29
-ast_char_is_letter 23
+ast_hash_word 16
+ast_hash_double 24
+ast_hash_both 25
+ast_char_is_letter 19
 
 ## mathematics
 ast_float_sin 101
@@ -117,12 +117,12 @@ ast_float_atan2 145
 ast_float_hypot 91
 
 ## finds or changes in a map
-ast_map_find 236
-ast_map_put_owned 343
+ast_map_find 191
+ast_map_put_owned 216
 ast_map_without_owned 472
 ast_map_walk 18784
-ast_map_walk_on 986
-ast_hash_text 35
+ast_map_walk_on 930
+ast_hash_text 31
 
 ## whole maps
 ast_map_entries 24994
@@ -130,7 +130,7 @@ ast_map_revalued -
 ast_map_picked -
 ast_map_unsorted 8759
 ast_map_like -
-ast_map_collect 19430
+ast_map_collect 18210
 
 ## makes a text
 # The work is a new object and copying.
@@ -171,10 +171,11 @@ ast_failed_in_test -
 ## converts
 ast_integer_text 249
 ast_float_text 1152
-ast_read_integer 100
+ast_read_integer 96
 ast_parse_base 100
+ast_number_with_point 100
 ast_read_float 268
-ast_fits 101
+ast_fits 97
 ast_bytes_to_base64 436
 ast_bytes_from_base64 312
 ast_bytes_to_hex 331
