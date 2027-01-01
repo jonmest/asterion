@@ -64,7 +64,7 @@ memoize, keep results in memory: std/async/cache, redis.cached
 http request, fetch, fetch a url, download a page, call an api, get a url, curl, http client: http.get, http.post, http.send, Client
 download a file: Client.open, http.get, files.write_bytes
 post json, send json: http.post, Client.post
-web server, http server, start a server, serve http, rest api, web service, create an api: http.serve, Route.get, std/net/http
+web server, http server, start a server, serve http, rest api, web service, create an api: http.serve, path, std/net/http
 serve files, static files, serve a folder: std/net/http/static
 websocket, web socket: std/net/http/socket
 server sent events, sse: std/net/http/events

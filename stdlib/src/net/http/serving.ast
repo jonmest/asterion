@@ -1,16 +1,15 @@
-/// Servers: listening, and answering each request with the route for it.
+/// Servers: listening, and answering each request with the function of a service.
 
-import std/async (Async, Channel)
+import std/async (Async, CanRetry, Channel)
 import std/core/cell (Cell)
-import std/net/http/arrival (Arrival, added_headers, with_most_bytes)
+import std/net/http/arrival (Arrival, added_headers, with_a_part)
 import std/net/http/headers (Header, is_name, is_value, length_of, with_missing)
 import std/net/http/inner/forwarded (Proxies, from_person, proxies_of)
 import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/open (HttpOpen)
-import std/net/http/refusals (answer_of, answer_to, failed_answer, refusal)
-import std/net/http/request (Request)
+import std/net/http/refusals (Refusal, always_answered, answer_of, failed_answer, refusal)
+import std/net/http/request (Request, most_read_before, sent_method)
 import std/net/http/response (HttpError, Response)
-import std/net/http/route (Route, answered_by, chosen, limit, list, reads_itself)
 import std/net/http/sending (Tls)
 import std/observe/inner/notices (say, told)
 import std/observe/log (Field, Log, Notices)
@@ -86,16 +85,17 @@ pub(pkg) opaque type HttpSettings = {
   notices: Notices,
 }
 
-/// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with the route for it, in a task of its
-/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The log
-/// says why, and the server goes on. Panics if two routes answer the same requests.
+/// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with `answer`, in a task of its own. A
+/// `Refusal` of `answer` is its answer. Each other failure gives that request a 500, or a 503 if it `is_temporary`, and a
+/// panic a 500. The log says why, and the server goes on. `answer` can fail with up to six kinds of them.
 ///
-/// What it has to say are entries of `Log`: that it `listens`, each failure of a route, and what is wrong with
+/// What it has to say are entries of `Log`: that it `listens`, each failure of a request, and what is wrong with
 /// connections. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up nobody.
 ///
-/// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
-/// `Head` is answered by the route for `Get`, and `Options` with `allow`.
+/// A request with `Head` comes to `answer` as one with `Get`, and only the headers of the answer go out.
 ///
+/// - `most_bytes` is how many bytes the body of a request can have. A larger one gets 413. Up to 2 MiB of it are read before
+///   `answer` begins, and `request.body_stream()` and `upload.save` read what is larger.
 /// - `tls` is for `https`, with HTTP/2, and `clients` says whether clients have to present a certificate, which needs
 ///   `tls`.
 /// - `most` is how many connections are open at once. More wait until one closes.
@@ -105,9 +105,27 @@ pub(pkg) opaque type HttpSettings = {
 /// - `proxies` are those whose header `x-forwarded-for` is believed, as addresses or as ranges such as
 ///   `10.0.0.0/8`, so that `client_address` is that of a person. Everybody else could write anything there.
 /// also: listen, run
-pub(pkg) fn serve[E](
+pub(pkg) fn serve[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
   address: String,
-  routes: Array[Route[E]],
+  answer: kept fn(Request) -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
+  most_bytes: usize = 2097152,
   tls: Option[Tls] = None,
   clients: ClientCertificates = NotAsked,
   most: usize = 10000,
@@ -124,8 +142,6 @@ pub(pkg) fn serve[E](
   let proxies = proxies_of(proxies).map_err(
     fn(text) wrong("`${text}` is not the address of a proxy, such as `10.0.0.1` or `10.0.0.0/8`"),
   )?
-
-  let _ = list(routes)
 
   with notices = told
   let server = HttpServer.listen_at(address, HttpSettings {
@@ -145,7 +161,14 @@ pub(pkg) fn serve[E](
     say(notices, Info, "listens no more", place)
   }
 
-  serve_on(server, routes, proxies, notices)?
+  let service = Service {
+    answer: fn(request) always_answered(fn() answer(request)?),
+    most_bytes,
+    proxies,
+    notices,
+  }
+
+  serve_on(server, service)?
 }
 
 fn millis(time: Duration) -> u64 {
@@ -157,13 +180,12 @@ fn millis(time: Duration) -> u64 {
 /// address `serve` names, so it can be the function that the real program calls.
 ///
 /// ```ml
-/// import std/net/http (Route)
+/// import std/net/http
 /// import std/observe/log
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
-///   with url = http.served(fn() http.serve("0.0.0.0:8080", routes)?)?
+///   with url = http.served(fn() http.serve("0.0.0.0:8080", fn(_) http.text("hello"))?)?
 ///   assert(http.get("${url}/hello")?.read_text()? == "hello")
 /// }
 /// ```
@@ -205,13 +227,20 @@ fn at_a_free_port[E](
   }
 }
 
+/// What a server answers with.
+type Service[E] = {
+  answer: fn(Request) -> Response does E,
+  most_bytes: usize,
+  proxies: Proxies,
+  notices: Notices,
+}
+
 /// Answers each request of `server` in a task of its own.
 fn serve_on[E](
   server: local HttpOpen,
-  routes: Array[Route[E]],
-  proxies: Proxies,
-  notices: Notices,
+  service: Service[E],
 ) -> Unit does HttpServer, Async, Fail[HttpError], E {
+  let notices = service.notices
   async.scope(fn(tasks) {
     while true {
       let request = HttpServer.next_request(server)?
@@ -219,8 +248,7 @@ fn serve_on[E](
         // It stays empty if the function panics.
         let answer: Cell[Option[Response]] = Cell { value: None }
         let handled = handled(request, fn(request) {
-          let response = served_by(routes, proxies, request).unwrap_or_else(answer_to)
-          let _ = answer.swap(Some(response))
+          let _ = answer.swap(Some(served_by(service, request)))
         })
 
         say_what_failed(notices, request, handled, answer.now())
@@ -275,7 +303,7 @@ fn say_what_failed(
 /// The method and the path of a request, without the query, which can have what nobody else should read.
 fn asked(request: Request) -> Array[Field] {
   [
-    Field.new("method", "${request.method}"),
+    Field.new("method", "${request.sent_method()}"),
     Field.new("path", request.raw_path()),
   ]
 }
@@ -306,31 +334,37 @@ fn send(
   let _ = HttpServer.send_answer(arrival, failed_answer())
 }
 
-/// The answer of a server to `request`, whose body is read first if the route wants it.
-fn served_by[E](
-  routes: Array[Route[E]],
-  proxies: Proxies,
-  request: Request,
-) -> Response does HttpServer, Fail[HttpError], E {
-  let Some(arrival) = request.arrival else { return answer(routes, request)? }
-  let { route, request } = chosen(routes, request)
+/// The answer of a server to `request`, after its body was read, or the first part of a large one.
+fn served_by[E](service: Service[E], request: Request) -> Response does HttpServer, E {
+  let Service { answer, most_bytes, proxies, notices } = service
+  let Some(arrival) = request.arrival else { return answered_by(answer, request) }
   let arrival = from_person(proxies, arrival, request.headers)
-  let most = limit(route)
-
-  if most.map(fn(most) told_length(request) > most).unwrap_or(false) {
-    return refused(arrival, request, too_large(most.unwrap_or(0)))
-  }
-
-  if reads_itself(route) {
-    let arrival = arrival.with_most_bytes(most)
-    let response = answered_by(route, { ..request, arrival: Some(arrival) })?
-    return refused(arrival, request, response)
-  }
-
   let request = { ..request, arrival: Some(arrival) }
-  match whole_body(arrival, request, most.unwrap_or(0)) {
-    Ok(Some(body)) => for_method(request, answered_by(route, { ..request, body })?)
-    Ok(None) => refused(arrival, request, too_large(most.unwrap_or(0)))
+
+  let too_large = fn() {
+    let fields = asked(request).push(Field.new("most_bytes", most_bytes))
+    say(notices, Warning, "body too large", fields)
+    refused(arrival, request, too_large(most_bytes))
+  }
+
+  // The function begins without the body, which it reads in parts, or refuses.
+  let in_parts = fn(begun: Array[u8]) {
+    let arrival = arrival.with_a_part(begun, most_bytes)
+    refused(
+      arrival,
+      request,
+      answered_by(answer, { ..request, arrival: Some(arrival) }),
+    )
+  }
+
+  let told = told_length(request)
+  if told > most_bytes { return too_large() }
+  if told > most_read_before { return in_parts([]) }
+
+  match begun_body(arrival, request, most_bytes.min(most_read_before)) {
+    Ok(Whole(body)) => answered_by(answer, { ..request, body })
+    Ok(Larger(_)) if most_bytes <= most_read_before => too_large()
+    Ok(Larger(begun)) => in_parts(begun)
     // The client is gone, or was too slow, so nobody gets this.
     Err(_) => answer_of(refusal(400, "the body ended before it was complete"))
   }
@@ -340,39 +374,69 @@ fn too_large(most: usize) -> Response {
   answer_of(refusal(413, "the body has more than ${most} bytes"))
 }
 
-/// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
-/// routes with `HttpStream`, `with http.without_server` comes before it. Panics if two routes answer the same
-/// requests, as a server does when it starts.
-///
-/// ```ml
-/// import std/net/http (Request, Route)
-///
-/// let routes = [Route.get("/hello/:name", fn(request) {
-///   let name: String = request.param("name")?
-///   http.text("hello ${name}")
-/// })]
-/// let answer = http.answer(routes, Request.new(Get, "/hello/ada"))?
-/// assert(answer.read_text()? == "hello ada")
-/// ```
-/// also: oneshot, inject, handle
-pub(pkg) fn answer[E](
-  routes: Array[Route[E]],
-  request: Request,
-) -> Response does Fail[HttpError], E {
-  let _ = list(routes)
-  let { route, request } = chosen(routes, request)
-  match limit(route) {
-    Some(most) if request.body.len() > most => too_large(most)
-    _ => for_method(request, answered_by(route, request)?)
+/// The answer of `answer`, which gets a request with `Head` as one with `Get`.
+fn answered_by[E](answer: fn(Request) -> Response does E, request: Request) -> Response does E {
+  // A question about the whole server.
+  if request.method == Options && request.url == "*" {
+    return Response {
+      status: 204,
+      headers: [],
+      body: [],
+      url: "",
+      cause: None,
+      named: None,
+    }
   }
+
+  if request.method != Head { return answer(request) }
+
+  let response = answer({ ..request, method: Get, only_head: true })
+  if response.body.is_empty() { return response }
+  { ..response, body: [] }.with_header("content-length", "${response.body.len()}")
 }
 
-/// The answer without its body to a request with `Head`, which says how long the body would be.
-fn for_method(request: Request, response: Response) -> Response {
-  if request.method != Head || response.body.is_empty() {
-    return response
-  }
-  { ..response, body: [] }.with_header("content-length", "${response.body.len()}")
+/// The answer of `answer` to `request` as a server gives it, but without one: what a test calls. A failure of `answer` is a
+/// 500, or a 503 if it `is_temporary`, with its reason as `cause`. For a function with `HttpStream`,
+/// `with http.without_server` comes before it.
+///
+/// ```ml
+/// import std/net/http (Request, Response, path)
+///
+/// fn hello(request: Request) -> Response does Fail[http.Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/hello/${name}") => http.text("hello ${name}")
+///     _ => http.not_found()
+///   }
+/// }
+///
+/// assert(http.answer(hello, Request.new(Get, "/hello/ada")).read_text()? == "hello ada")
+/// assert(http.answer(hello, Request.new(Get, "/")).status == 404)
+/// ```
+/// also: oneshot, inject, handle
+pub(pkg) fn answer[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
+  answer: kept fn(Request) -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
+  request: Request,
+  most_bytes: usize = 2097152,
+) -> Response does E {
+  if request.body.len() > most_bytes { return too_large(most_bytes) }
+  answered_by(fn(request) always_answered(fn() answer(request)?), request)
 }
 
 /// How many bytes of a body that nobody wants are read before the answer: 16 MiB.
@@ -395,7 +459,7 @@ fn refused(arrival: Arrival, request: Request, response: Response) -> Response d
     }
   }
 
-  for_method(request, response)
+  response
 }
 
 /// Whether a body comes with a request.
@@ -411,15 +475,21 @@ fn told_length(request: Request) -> usize {
   length_of(request.headers).unwrap_or(0)
 }
 
-/// The body of a request, or `None` if it has more than `most` bytes.
-fn whole_body(
+/// What was read of a body.
+type Read =
+  | Whole(Array[u8])
+  /// It has more than that.
+  | Larger(Array[u8])
+
+/// The body of a request, or its beginning if it has more than `most` bytes.
+fn begun_body(
   arrival: Arrival,
   request: Request,
   most: usize,
-) -> Option[Array[u8]] does HttpServer, Fail[HttpError] {
-  if !has_body(request) { return Some([]) }
+) -> Read does HttpServer, Fail[HttpError] {
+  if !has_body(request) { return Whole([]) }
 
   // All at once, because parts that wait in the program take eight times their size.
-  let body = HttpServer.read_request(arrival, most.saturating_add(1).max(65537))?
-  if body.len() > most { None } else { Some(body) }
+  let body = HttpServer.read_request(arrival, (most + 1).max(65537))?
+  if body.len() > most { Larger(body) } else { Whole(body) }
 }

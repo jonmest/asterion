@@ -99,7 +99,14 @@ fn sent(
 
     if status < 300 {
       let headers = incoming.headers()
-      let head = Response { status, headers, body: [], url: request.url, cause: None }
+      let head = Response {
+        status,
+        headers,
+        body: [],
+        url: request.url,
+        cause: None,
+        named: None,
+      }
       Answer { head, body: body_of(incoming) }
     } else {
       defer Http.drop_answer(incoming)

@@ -2,7 +2,7 @@
 ///
 /// ```ml
 /// import std/time (Clock)
-/// import std/net/http (Http, Route)
+/// import std/net/http (Http, Refusal, Request, Response, path)
 /// import std/net/http/observed
 /// import std/observe/log (Log)
 /// import std/observe/metrics (Metrics)
@@ -11,24 +11,25 @@
 ///
 /// effect App = Clock, Http, Log, Metrics, Random, Trace
 ///
-/// fn service() -> Array[Route[App]] {
-///   let orders = [Route.get("/orders", fn(_) http.text("none"))]
-///   orders |> Route.around_all(_, fn(request, next) {
-///     with observed.traced(request)
-///     with observed.logged(request)
-///     with observed.measured(request)?
-///     with observed.calls_traced
-///     next()?
-///   })
+/// fn answer(request: Request) -> Response does App, Fail[Refusal] {
+///   with observed.traced(request)
+///   with observed.logged(request)
+///   with observed.measured(request)
+///   with observed.calls_traced
+///
+///   match (request.method, request.path()?) {
+///     (Get, path"/orders") => observed.named("/orders") { http.text("none") }
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 ///
-/// `traced` stands first, so that the entries of the other two have the trace, and `calls_traced` after it
+/// `named` says which kind of request this is, and `traced` and `measured` have it. `traced` stands first, so that the entries of the other two have the trace, and `calls_traced` after it
 /// and not in `main`, where nothing says which request a call belongs to. The names of numbers and spans
 /// are those of OpenTelemetry, so tools know them.
 
 /// The requests of a service
-pub import std/net/http/observed/service (logged, measured, traced)
+pub import std/net/http/observed/service (logged, measured, named, traced)
 
 /// The requests that the program sends
 pub import std/net/http/observed/calls (calls_measured, calls_traced)

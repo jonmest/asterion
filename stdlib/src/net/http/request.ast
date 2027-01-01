@@ -3,9 +3,17 @@
 import std/core/stream (Stream)
 import std/encoding (Decode, DecodeError, Encode)
 import std/encoding/json
-import std/net/http/arrival (Arrival, HttpStream, address, certificate, most_bytes)
+import std/net/http/arrival (
+  Arrival,
+  HttpStream,
+  address,
+  certificate,
+  is_partly_read,
+  most_bytes,
+  take_begun,
+)
 import std/net/http/cookies (sent)
-import std/net/http/headers (Header, Method, added, all, found, kind_of, length_of, replaced)
+import std/net/http/headers (Header, Method, added, all, found, kind_of, replaced)
 import std/net/http/inner/multipart
 import std/net/http/inner/origins as sites
 import std/net/http/path (Path, read_path) as paths
@@ -20,6 +28,9 @@ pub(pkg) type Request = {
   /// The whole URL, or for a request that came to a server, the path with the query.
   url: String,
   headers: Array[Header],
+
+  /// The body, if it has at most 2 MiB. A larger one comes only to a server with a larger `most_bytes`: this is empty
+  /// then, and `body_stream` gives it.
   body: Array[u8],
 
   /// The parts of the path that the route of a server names, with their texts: `param` reads one.
@@ -32,7 +43,19 @@ pub(pkg) type Request = {
 
   /// What the server knows of the request that came. `None` for one that a program made.
   arrival: Option[Arrival],
+
+  /// Whether the client sent `Head`, so that only the headers of the answer go out. `method` is `Get` then. The server
+  /// leaves the body out by itself; this is for a function that can save work.
+  only_head: Bool,
 } deriving (Eq, Debug)
+
+/// How many bytes of a body are read before the function of a service begins: 2 MiB.
+pub(pkg) let most_read_before: usize = 2097152
+
+/// The method that the client sent.
+pub(pkg) fn sent_method(request: local Request) -> Method {
+  if request.only_head { Head } else { request.method }
+}
 
 /// A request without headers and a body.
 pub fn new(method: Method, url: String) -> Request {
@@ -44,6 +67,7 @@ pub fn new(method: Method, url: String) -> Request {
     params: [],
     route: None,
     arrival: None,
+    only_head: false,
   }
 }
 
@@ -211,7 +235,7 @@ pub fn read_form[T: Decode](request: Request) -> T does Fail[Refusal] {
 
 /// The request in a message about it, as `POST /orders`.
 pub(pkg) fn in_words(request: local Request) -> String {
-  "`${request.method} ${request.raw_path()}`"
+  "`${request.sent_method()} ${request.raw_path()}`"
 }
 
 /// How many fields a query or a form can have.
@@ -274,25 +298,25 @@ fn refuse_packed(request: Request) -> Unit does Fail[Refusal] {
   }
 }
 
-/// The body as text in UTF-8. Another one gives 400. Panics in a route with `streamed`, where nobody has read the body, if
-/// its length is known.
+/// The body as text in UTF-8. Another one gives 400, and one with more than 2 MiB 413.
 /// also: text
 pub fn read_text(request: Request) -> String does Fail[Refusal] {
   refuse_packed(request)?
-  // Otherwise the body of a request would be lost without a word.
-  if request.body.is_empty()
-    && request.arrival.is_some()
-    && length_of(request.headers).unwrap_or(0) > 0 {
-    panic("the route of `${request.raw_path()}` is `streamed`, so read its body with `request.body_stream()`")
+  let is_large = request.arrival.map(is_partly_read).unwrap_or(false)
+  if is_large || request.body.len() > most_read_before {
+    let refusal = refusal(413, "the body has more than ${most_read_before} bytes")
+    Fail.raise(
+      refusal.with_cause("no body with more than ${most_read_before} bytes is read at once: read it with `request.body_stream()`"),
+    )
   }
   String.from_bytes(request.body).ok_or(refusal(400, "the body is not text in UTF-8"))?
 }
 
-/// The body in parts, so that it is never all in memory. It is for a route with `streamed`, whose body can
-/// be as long as the program allows. A body that was read already comes in one part.
+/// The body in parts, so that it is never all in memory. It can have as many bytes as `most_bytes` of `http.serve` allows. One
+/// with at most 2 MiB was read already, and comes in one part.
 /// also: body_reader, chunks
 pub fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal], E)] {
-  let Some(arrival) = request.arrival.filter(fn(_) request.body.is_empty()) else {
+  let Some(arrival) = request.arrival.filter(is_partly_read) else {
     return Stream.from_items([request.body].filter(fn(part) !part.is_empty()))
   }
 
@@ -300,7 +324,14 @@ pub fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[R
   let too_large = fn(most: usize) refusal(413, "the body has more than ${most} bytes")
 
   let next = fn(before: usize) {
-    let part = HttpStream.next_part(arrival, 65536)
+    let begun = arrival.take_begun()
+    let part = if !begun.is_empty() {
+      Ok(begun)
+    } else {
+      HttpStream.next_part(arrival, 65536)
+    }
+
+    let part = part
       .map_err(fn(error) match error.problem {
         // It was read to its end already, which is no mistake of the client.
         Other(why) => panic(why)

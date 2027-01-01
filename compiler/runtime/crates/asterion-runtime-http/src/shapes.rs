@@ -356,6 +356,8 @@ pub(super) fn arrived_request(opened: Opened, came: &Came, peer: &Peer) -> u64 {
         shared.none,
         values::fields(0, &[added], 0b1),
         opened.held,
+        // What the program read of the body before its function began.
+        shared.none,
     ];
     let request = [
         method,
@@ -364,7 +366,9 @@ pub(super) fn arrived_request(opened: Opened, came: &Came, peer: &Peer) -> u64 {
         shared.empty,
         shared.nothing,
         shared.none,
-        text::some_object(values::fields(0, &arrival, 0b11_1110)),
+        text::some_object(values::fields(0, &arrival, 0b111_1110)),
+        // Whether only the head of the answer is wanted, which the program says.
+        0,
     ];
     values::fields(0, &request, 0b111_1111)
 }

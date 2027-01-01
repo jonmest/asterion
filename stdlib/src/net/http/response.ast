@@ -18,14 +18,17 @@ pub(pkg) type Response = {
   url: String,
   /// Why a service could not answer, for its own log, as `with_cause` keeps it. Nobody else gets it.
   cause: Option[String],
+  /// What kind of request this answers, such as `/orders/:id`, as `observed.named` keeps it for numbers and spans. Nobody else
+  /// gets it.
+  named: Option[String],
 } deriving (Eq)
 
 /// The password of the URL is left out, because the answer is a part of a failure.
 impl Debug for Response {
   fn debug(self) -> String {
     let url = without_password(self.url).debug()
-    let { status, headers, body, cause, .. } = self
-    "Response { status: ${status}, headers: ${headers.debug()}, body: ${body.debug()}, url: ${url}, cause: ${cause.debug()} }"
+    let { status, headers, body, cause, named, .. } = self
+    "Response { status: ${status}, headers: ${headers.debug()}, body: ${body.debug()}, url: ${url}, cause: ${cause.debug()}, named: ${named.debug()} }"
   }
 
   fn debug_parts(self) -> DebugParts {
@@ -35,6 +38,7 @@ impl Debug for Response {
       ("body", self.body.debug_parts()),
       ("url", Text(without_password(self.url))),
       ("cause", self.cause.debug_parts()),
+      ("named", self.named.debug_parts()),
     ])
   }
 }

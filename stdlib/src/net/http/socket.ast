@@ -2,14 +2,19 @@
 ///
 /// ```ml
 /// import std/async (Async)
-/// import std/net/http (HttpStream, Route)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
 /// import std/net/http/socket
 ///
-/// fn echo() -> Route[(HttpStream, Async)] {
-///   Route.get("/echo", fn(request) {
-///     with chat = socket.accept(request)?
-///     for message in chat.messages()? { chat.send(message)? }
-///   })
+/// fn echo(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
+///   with chat = socket.accept(request)?
+///   for message in chat.messages()? { chat.send(message)? }
+/// }
+///
+/// fn answer(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/echo") => echo(request)?
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 
@@ -218,6 +223,7 @@ pub fn connect[T, E](
     body: [],
     url: address,
     cause: None,
+    named: None,
   }
 
   if answer.status != 101 || answer.header("sec-websocket-accept") != Some(accepted(key)) {

@@ -65,10 +65,10 @@ fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
 #[test]
 fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
     let imported = "import std/async (Async)\nimport std/net/http (HttpServer)\nimport std/observe/log (Log)\n\n\
-                    pub fn start() -> Unit does HttpServer, Async, Log { let _ = http.serve(\"a:1\", []) }\n";
+                    pub fn start() -> Unit does HttpServer, Async, Log { let _ = http.serve(\"a:1\", fn(_) http.empty()) }\n";
     let qualified = "import std/async (Async)\nimport std/net/http\nimport std/observe/log (Log)\n\n\
                      pub fn start() -> Unit does http.HttpServer, Async, Log {\n  \
-                     let _ = http.serve(\"a:1\", [])\n}\n";
+                     let _ = http.serve(\"a:1\", fn(_) http.empty())\n}\n";
     for code in [imported, qualified] {
         assert_eq!(problems(package(&[Native], &[], &[("lib", code)])), [""; 0]);
         let found = problems(package(&[Browser], &[], &[("lib", code)]));
@@ -84,7 +84,7 @@ fn an_effect_that_a_target_does_not_have_is_an_error_wherever_it_is_named() {
 #[test]
 fn a_page_that_starts_a_server_has_an_error_at_the_call() {
     let served = "import std/net/http\nimport std/observe/log\n\n\
-                  fn main() {\n  with log.ignored\n  http.serve(\"a:1\", [])?\n}\n";
+                  fn main() {\n  with log.ignored\n  http.serve(\"a:1\", fn(_) http.empty())?\n}\n";
     assert_eq!(
         problems(package(&[Browser], &[], &[("main", served)])),
         [

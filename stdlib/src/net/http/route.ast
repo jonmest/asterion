@@ -2,10 +2,11 @@
 
 import std/async (CanRetry)
 import std/net/http/addresses (allow_text, told_methods)
+import std/net/http/arrival (is_partly_read, with_most_bytes)
 import std/net/http/headers (Method)
 import std/net/http/inner/matching (Steps, reader_of, steps_of, text_of)
 import std/net/http/refusals (Refusal, answer_of, refusal)
-import std/net/http/request (Request)
+import std/net/http/request (Request, most_read_before)
 import std/net/http/response (HttpError, HttpProblem, Response)
 
 /// One kind of request that a server answers, and the function that answers it. An array of them is all
@@ -100,9 +101,6 @@ pub fn at[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E
   made(None, Some(steps_of(path)), answer)
 }
 
-/// The most bytes of a body that a route takes, unless `at_most` says another number: 2 MiB.
-let usual_body: usize = 2097152
-
 fn made[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   method: Option[Method],
   steps: Option[Steps],
@@ -112,7 +110,7 @@ fn made[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
     method,
     steps,
     path: steps.map(fn(steps) steps.text_of(true)),
-    most_bytes: Some(usual_body),
+    most_bytes: Some(most_read_before),
     is_streamed: false,
     answer: answering(answer),
   }
@@ -179,6 +177,28 @@ pub fn around_all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + Can
 ) -> Array[Route[F]] {
   let has_one = routes.any(fn(route) route.steps.is_none())
   around(if has_one { routes } else { routes.push(for_the_rest()) }, wrap)
+}
+
+/// The routes as the function of a service, which `http.serve` takes. Panics if two of them answer the same requests.
+pub(pkg) fn routed[E](
+  routes: Array[Route[E]],
+) -> fn(Request) -> Response does (Fail[HttpError], E) {
+  let _ = list(routes)
+  fn(request) {
+    let { route, request } = chosen(routes, request)
+    let { most_bytes, is_streamed, answer, .. } = route
+    let is_large = request.arrival.map(is_partly_read).unwrap_or(false)
+
+    match most_bytes {
+      Some(most) if is_large && !is_streamed || request.body.len() > most =>
+        answer_of(refusal(413, "the body has more than ${most} bytes"))
+      _ if is_streamed && most_bytes.is_some() => {
+        let arrival = request.arrival.map(fn(arrival) arrival.with_most_bytes(most_bytes))
+        answer({ ..request, arrival })?
+      }
+      _ => answer(request)?
+    }
+  }
 }
 
 /// The route for what no other one answers.
@@ -294,23 +314,15 @@ fn on_its_own(request: Request) -> Response {
     [("allow", allow)] => told_methods(request.method, allow)
 
     // A question about the whole server.
-    _ if request.method == Options && request.url == "*" =>
-      Response { status: 204, headers: [], body: [], url: "", cause: None }
+    _ if request.method == Options && request.url == "*" => Response {
+      status: 204,
+      headers: [],
+      body: [],
+      url: "",
+      cause: None,
+      named: None,
+    }
+
     _ => answer_of(refusal(404, "there is nothing at this address"))
   }
-}
-
-/// How many bytes of a body the route takes, if it says so.
-pub(pkg) fn limit[E](route: Route[E]) -> Option[usize] {
-  route.most_bytes
-}
-
-pub(pkg) fn reads_itself[E](route: Route[E]) -> Bool {
-  route.is_streamed
-}
-
-/// Runs the function of the route.
-pub(pkg) fn answered_by[E](route: Route[E], request: Request) -> Response does Fail[HttpError], E {
-  let Route { answer, .. } = route
-  answer(request)?
 }

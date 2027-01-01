@@ -143,6 +143,7 @@ const ROWS: &[Row] = &[
         "HttpServer.next_request",
         Does::Gives(Source::Request),
     ),
+    row(HTTP, "serve", Does::Calls(1, Source::Request)),
     row(ROUTE, "get", Does::Calls(1, Source::Request)),
     row(ROUTE, "post", Does::Calls(1, Source::Request)),
     row(ROUTE, "put", Does::Calls(1, Source::Request)),

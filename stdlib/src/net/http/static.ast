@@ -1,12 +1,17 @@
 /// Answering with the files of a folder, such as the pictures and scripts of a site.
 ///
 /// ```ml
-/// import std/system/files (Files)
-/// import std/net/http (HttpStream, Route)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
 /// import std/net/http/static
+/// import std/system/files (FileError, Files)
 ///
-/// fn routes() -> Array[Route[(Files, HttpStream)]] {
-///   [static.files("/", "public"), static.files("/photos", "/srv/photos")]
+/// fn answer(
+///   request: Request,
+/// ) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+///   match request.path()? {
+///     path"/photos/${..rest}" => static.file(request, "/srv/photos", rest.steps())?
+///     path"/${..rest}" => static.file(request, "public", rest.steps())?
+///   }
 /// }
 /// ```
 
@@ -220,7 +225,7 @@ fn answer(
   }
 
   let kind = media_type(path)
-  if request.method == Head {
+  if request.method == Head || request.only_head {
     return { ..about, status }.with_header("content-type", kind)
   }
 

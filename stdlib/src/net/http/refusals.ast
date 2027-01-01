@@ -97,6 +97,7 @@ pub(pkg) fn answer_of(refusal: Refusal) -> Response {
     body: json.encode(Value.Object(told)).to_bytes(),
     url: "",
     cause: refusal.cause.or(if refusal.status >= 500 { Some(refusal.message) } else { None }),
+    named: None,
   }
 }
 
@@ -126,6 +127,38 @@ pub(pkg) fn answer_to[X: Display + CanRetry](failure: X) -> Response {
 pub(pkg) fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E {
   let answered: Result[Response, Refusal] = body()
   answered.unwrap_or_else(answer_of)
+}
+
+/// Runs `body`, and makes the answer of a refusal and of each other failure, as a server does.
+pub(pkg) fn always_answered[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
+) -> Response does E {
+  handle body()? {
+    Fail[Refusal].raise(refusal) => answer_of(refusal)
+    Fail[X1].raise(failure) => answer_to(failure)
+    Fail[X2].raise(failure) => answer_to(failure)
+    Fail[X3].raise(failure) => answer_to(failure)
+    Fail[X4].raise(failure) => answer_to(failure)
+    Fail[X5].raise(failure) => answer_to(failure)
+    Fail[X6].raise(failure) => answer_to(failure)
+  }
 }
 
 /// The words that HTTP has for a status, such as `Not Found` for 404.

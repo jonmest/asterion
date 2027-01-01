@@ -3,11 +3,17 @@
 ///
 /// ```ml
 /// import std/async (Async, Publisher)
-/// import std/net/http (HttpStream, Route)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
 /// import std/net/http/events (Event)
 ///
-/// fn routes(news: Publisher[String]) -> Array[Route[(HttpStream, Async)]] {
-///   [Route.get("/news", fn(_) events.answer(news.subscribe(8).stream().map(Event.text)))]
+/// fn answer(
+///   request: Request,
+///   news: Publisher[String],
+/// ) -> Response does HttpStream, Async, Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/news") => events.answer(news.subscribe(8).stream().map(Event.text))
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 

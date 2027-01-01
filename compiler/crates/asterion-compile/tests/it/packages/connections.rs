@@ -283,7 +283,7 @@ fn used_by(main: &str) -> String {
 // [TYP-65], [PRG-20]
 #[test]
 fn what_comes_through_the_file_of_another_package_is_from_outside() {
-    let service = "import std/net/http (Route)\nimport std/observe/log\n\nimport stock_api (Stock)\n\n\
+    let service = "import std/net/http\nimport std/observe/log\n\nimport stock_api (Stock)\n\n\
                    fn shelf[T, E](body: fn() -> T does (Stock, E)) -> T does E {\n  \
                      handle body() {\n    \
                        Stock.left(item) => resume(Ok(if item == \"\" { 0 } else { 100 }))\n    \
@@ -293,7 +293,7 @@ fn what_comes_through_the_file_of_another_package_is_from_outside() {
                    fn main() {\n  \
                      with log.to_standard_error\n  \
                      with shelf\n  \
-                     http.serve(\"127.0.0.1:8080\", [Route.all(stock_api.answer)])?\n\
+                     http.serve(\"127.0.0.1:8080\", stock_api.answer)?\n\
                    }\n";
     let caller = "import stock_api (Stock)\n\n\
                   fn main() {\n  \

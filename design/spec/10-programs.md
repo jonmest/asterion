@@ -738,17 +738,17 @@ import std/system/args (Arguments)
   - Failures are a `TcpError` with the address and one of `BadAddress`, `InUse`, `Refused`, `NotAllowed`, `TimedOut`, `Closed`, `TooLong`, `NotText`, and `Other`. Using a connection after `close` fails with `Closed`, because another task may have closed it, and closing it again does nothing. After the other side has ended its sending, it can still be written to.
   - `peer` of a client with IPv4 is its address with IPv4, also at a server that listens for both kinds.
   - The operations wait (`[EFF-20]`), and cancelling a task ends its wait. What is open when `main` ends is closed (`[PRG-05]`), and also when the last reference to it goes, as files are (`[PRG-13]`).
-- **[PRG-18]** **A web server:** `http.serve(address, routes)` listens at `address`, written as for `[PRG-17]`, and answers each request with the route for it (`[PRG-61]`), in a task of its own (`[EFF-21]`). One that calculates for long holds up no other while a processor core is free, also if it waited for something before:
+- **[PRG-18]** **A web server:** `http.serve(address, answer)` listens at `address`, written as for `[PRG-17]`, and answers each request with the function `answer` (`[PRG-61]`), in a task of its own (`[EFF-21]`). One that calculates for long holds up no other while a processor core is free, also if it waited for something before:
   ```ml
   fn main() {
     with log.to_standard_error
-    http.serve("127.0.0.1:8080", [Route.get("/hello", fn(_) http.text("hello"))])?
+    http.serve("127.0.0.1:8080", fn(_) http.text("hello"))?
   }
   ```
   - **Its log:** What a server has to say are entries of `Log` (`[PRG-299]`): `listens` with the field `address` when it takes connections, `listens no more` when it stops to, and the failures of this rule.
   - `HttpServer` is a system effect that only native programs have (`[PKG-03]`). Its operations may change. `serve` ends only by being cancelled or when it cannot listen: `InUse` if the port is taken, `NotAllowed` if the program may not listen there, `BadUrl` if the address cannot be read, and `Other` with a message for the rest.
   - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`, also if the first line had a whole address. `path` is the part before the `?` in steps (`[PRG-300]`), and `raw_path` the same as it came, with its `%` codes. `query(name)` is the first value with that name, without `%` codes.
-  - **Failures:** If the function of a route fails, the request is answered with status 500 as `application/problem+json`, or with 503 if the failure `is_temporary` (`[PRG-150]`), as when a database is away. A failure with a `retry_after` gives the header `retry-after`, in whole seconds and never less than it says. The answer says nothing about why. An entry `request failed` with the level `Error` has the fields `method`, `path` without the query, `status`, and `failure` with the text of the failure. There is one for each answer from status 500 on that has a cause (`[PRG-61]`), unless `logged` of `std/net/http/observed` had it in its own (`[PRG-174]`). A failure after an answer in parts has begun, which is broken off then, is the entry `answer broken off` without a status, unless the client went away. An answer that cannot be sent, because its status is none or below 200, or because a header has a character that no header can have, is the entry `answer not sent` with the name of the header and not its value, and the client gets a 500. The server goes on, and also after most panics (`[PRG-100]`).
+  - **Failures:** If the function fails, the request is answered with status 500 as `application/problem+json`, or with 503 if the failure `is_temporary` (`[PRG-150]`), as when a database is away. A failure with a `retry_after` gives the header `retry-after`, in whole seconds and never less than it says. The answer says nothing about why. An entry `request failed` with the level `Error` has the fields `method`, `path` without the query, `status`, and `failure` with the text of the failure. There is one for each answer from status 500 on that has a cause (`[PRG-61]`), unless `logged` of `std/net/http/observed` had it in its own (`[PRG-174]`). A failure after an answer in parts has begun, which is broken off then, is the entry `answer broken off` without a status, unless the client went away. An answer that cannot be sent, because its status is none or below 200, or because a header has a character that no header can have, is the entry `answer not sent` with the name of the header and not its value, and the client gets a 500. The server goes on, and also after most panics (`[PRG-100]`).
   - **Answers:** `http.json(value)`, `http.text(text)`, `http.html(page)` (`[PRG-101]`), and `http.bytes(content, content_type)` have the status 200, `http.empty()` 204, and `http.redirect(location)` 303, each unless `status` says another one. They set the `content-type`. In `location`, what an address cannot have becomes `%` codes. The server says itself how long a whole answer is, whatever the program has in `content-length` and `transfer-encoding`, so an answer that came from another service can be sent with another body. An answer with status 204, 205, or 304 has no body, whatever the program gives it, because programs of others fail for one. A `content-length` of the program counts only for `Head`, whose answer has no body, and for an answer in parts (`[PRG-19]`), whose connection ends if less comes.
   - **Cookies:** `Cookie.new(name, value)` is for every path of the host until the browser is closed, with `SameSite=Lax`, `Secure`, and `HttpOnly`; `path`, `domain`, `lives`, `same_site`, `https_only`, and `hidden_from_scripts` change this. `SameSite=None` is always sent with `Secure`. The value is written with `%` codes, which `request.cookie(name)` reads, so nothing in it can add an attribute; a name, a path, or a domain that could is a panic. So is what browsers leave out or throw away without a word: a path that does not begin with `/`, a domain with anything but the letters, digits, `.`, `-`, and `_` of a host, a name that begins with `__Host-` or `__Secure-` for a cookie that such a name does not allow, and a name and a value of more than 4096 bytes together, as they are sent. A part of a second in `lives` counts as a whole one, because a browser forgets a cookie that lives for 0 seconds. `response.with_cookie(cookie)` sends one, and `without_cookie(name)` lets the browser forget it, also over `http`, where a browser takes no notice of a cookie with `Secure`: only a name that needs `Secure` has it then.
   - **TLS:** `tls: Some(Tls { certificate, key })` has the paths of two PEM files: the certificate of the server, followed by the certificates that lead from it to a root, and its private key. The server speaks TLS 1.2 and 1.3, and HTTP/2 or HTTP/1.1, whichever the client chooses. A file that cannot be used is a failure of `serve` that names it, before it listens. A connection whose handshake has not ended after 10 seconds is closed, and so is one that does not speak TLS; neither reaches the program.
@@ -768,7 +768,7 @@ import std/system/args (Arguments)
     - The panic comes from a task that a scope around the server started, or from anything else that is not part of a request.
   - A request that panicked may have done a part of its work: what it changed outside of a transaction stays, such as a file that is half written, or the first of two operations of a handler. What belongs together SHOULD be one operation, or one transaction.
   - This is for the requests of `http.serve`, and for the calls of a server of gRPC (`[PRG-237]`). In a test, a panic ends the test.
-- **[PRG-19]** **Bodies in parts:** A route can read the body of its request in parts and send its answer in parts, and a client can do both as well. So a large file, a long answer, or events over time are never in memory at once:
+- **[PRG-19]** **Bodies in parts:** A service can read the body of its request in parts and send its answer in parts, and a client can do both as well. So a large file, a long answer, or events over time are never in memory at once:
   ```ml
   fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
     let mut total: usize = 0
@@ -781,27 +781,40 @@ import std/system/args (Arguments)
     for number in 1..=1000 { out.write_text("${number}\n") }
   }
 
+  fn answer(request: Request) -> Response does HttpStream, Fail[Refusal] {
+    match (request.method, request.path()?) {
+      (Post, path"/count") => count(request)?
+      (Get, path"/numbers") => numbers(request)
+      _ => http.not_found()
+    }
+  }
+
   fn main() {
     with log.to_standard_error
-    http.serve("127.0.0.1:8080", [Route.post("/count", count).streamed(), Route.get("/numbers", numbers)])?
+    http.serve("127.0.0.1:8080", answer, most_bytes: 1000000000)?
   }
   ```
-  - A route that does this has the system effect `HttpStream`, which only native programs have (`[PKG-03]`). Its operations may change.
-  - `request.body_stream()` is a `Stream` (`[PRG-120]`) of the body of a route with `streamed`, whose body has no limit but that of the program or of `at_most`. Reading slowly makes the client wait. A body that was read already comes in one part.
-  - `http.stream_answer(content_type, body)` sends the status and the headers at once, runs `body` with a `Writer` (`[PRG-123]`) in the same task, and ends the answer when `body` returns. It is what the route gives in the end. A client that reads slowly makes `body` wait, and does not fill the memory. Without a `content-length`, the body is sent in chunks. A body that is shorter than its `content-length` is broken off, after what was written of it. Nothing of a body is written for `Head`.
+  - A function that does this has the system effect `HttpStream`, which only native programs have (`[PKG-03]`). Its operations may change.
+  - `request.body_stream()` is a `Stream` (`[PRG-120]`) of the body, which can have as many bytes as `most_bytes` of the server says. A larger one refuses with 413 where that is read. Reading slowly makes the client wait. A body with at most 2 MiB was read before the function began (`[PRG-61]`), and comes in one part each time. A larger one comes only once.
+  - `http.stream_answer(content_type, body)` sends the status and the headers at once, runs `body` with a `Writer` (`[PRG-123]`) in the same task, and ends the answer when `body` returns. It is what the function gives in the end. A client that reads slowly makes `body` wait, and does not fill the memory. Without a `content-length`, the body is sent in chunks. A body that is shorter than its `content-length` is broken off, after what was written of it. Nothing of a body is written for `Head`.
   - If `body` fails or panics, or its task is cancelled, the answer is broken off, so the client sees that it is not whole. What was written before that goes out first, if the client takes it at once: a proxy that gets nothing at all can have the request sent again.
   - If the client goes away before the answer is whole, the task of the request is cancelled (`[EFF-21]`), so its `defer` expressions run. This holds for every request of `http.serve`. A client that only ended its own side of the connection after a whole request can still take the answer, and looks the same as one that went away until something is written to it. So it counts as one that went away when no byte of the answer was sent for a tenth of a second.
   - `stream_answer` works in the task of the request, or in one that it started, and panics if the request is answered already. Where there is no server, as in a test, it gives the whole answer, and panics for one of more than 16 MiB.
   - `client.send_stream(request, body)` sends a request whose body `body` writes in parts, and gives the whole answer. The time of the client begins when the body has ended. `client.open(request)` gives a `Download` as soon as the answer begins, whose `body` is a `Stream` that closes the connection if it is closed before its end; the time of the client is for the start and for each part. A page in a browser has `open`, and fails for `send_stream`, because not every browser can send a body in parts.
 
-- **[PRG-61]** **Routes:** A `Route[E]` says which requests a function answers, and `E` are the effects of the function. An array of them is a server, for `http.serve` and for a test:
+- **[PRG-61]** **Answering requests:** A service is a function `fn(Request) -> Response`, for `http.serve` and for a test. It looks at the method and the path with `match` (`[PRG-300]`):
   ```ml
-  fn routes() -> Array[Route[Orders]] {
-    [Route.get("/orders/:id", find), Route.post("/orders", place)]
+  fn answer(request: Request) -> Response does Orders, Fail[Refusal] {
+    match (request.method, request.path()?) {
+      (Get, path"/orders/${id}") => find(http.part(id)?)?
+      (Post, path"/orders") => place(request)?
+      (_, path"/orders") => http.only(request, [Post])
+      (_, path"/orders/${_}") => http.only(request, [Get])
+      _ => http.not_found()
+    }
   }
 
-  fn find(request: Request) -> Response does Orders, Fail[Refusal] {
-    let id: i64 = request.param("id")?
+  fn find(id: i64) -> Response does Orders, Fail[Refusal] {
     http.json(Orders.find(id).ok_or(http.refusal(404, "there is no order ${id}"))?)
   }
 
@@ -810,12 +823,15 @@ import std/system/args (Arguments)
     http.json(Orders.place(order), status: 201)
   }
   ```
+  - **Addresses and methods that are not there:** `http.not_found()` refuses with 404. `http.only(request, methods)` answers `Options` with 204 and everything else with 405, both with the header `allow`. In `allow`, `HEAD` is there where `GET` is, and `OPTIONS` always. No `methods` are a panic. The server answers `OPTIONS *` itself with 204.
+  - **`Head`:** A request with `Head` comes as `Get`, with `only_head` as `true`. Its answer goes out without the body and with its `content-length`. A log and measurements have the method that was sent.
+  - **Routes:** Beside this, a `Route[E]` says which requests a function answers, and `E` are the effects of the function. `http.routed(routes)` makes the function of a service from an array of them, as in `http.serve(address, http.routed([Route.get("/orders/:id", find)]))`. The next points about paths and what goes around routes are for them.
   - **Paths:** A path starts with `/`. `:name` between two `/` is a part that is not empty, and `*name` at the end is all that is left, also nothing. A path that is not written so, and two routes for the same requests, are a panic when the routes are made, the server starts, or `http.answer` asks them. If several routes fit, the one that says more at the first step where they differ answers: a text says more than a part, and a part more than all that is left. The order of the array says nothing. A `/` at the end counts. `Route.group(path, routes)` puts a path in front, whose last `/` is the one that the path of a route begins with, and in which the route `/` is the group itself, and `Route.list(routes)` gives the method and the path of each as text. `request.route` is the path of the route that answers, as it was written and with those of its groups, such as `/orders/:id`, or `None` if no route has the path and the method.
-  - **What a server answers on its own:** 404 for a path that no route has, 405 with the header `allow` for a method that the path does not have, and 204 with `allow` for `Options`. The route for `Get` also answers `Head`, without the body and with its `content-length`. `Route.all` answers all that no other route answers, instead of this. A function that answers every request by itself says the same with `http.not_found()`, which refuses with 404, and with `http.only(request, methods)`, which answers `Options` with 204 and everything else with 405, both with `allow`. In `allow`, `HEAD` is there where `GET` is, and `OPTIONS` always. No `methods` are a panic.
-  - **Refusals:** A failure with a `Refusal` is the answer that it says: its status, its headers, and the JSON `{"title", "status", "detail", "mistakes"}` of the kind `application/problem+json` (RFC 9457). Each of `mistakes`, which are left out if there are none, has the place as `at`, as in `[PRG-142]`, and the `problem`. A function can fail in up to three other ways, each with a `Display` and a `CanRetry`, which are failures of the server (`[PRG-18]`), and nobody who sent a request sees their texts. `with_cause` of a `Refusal` and of a `Response` keeps why the service could not answer, such as the failure of a database behind a 503, for the log of the service (`[PRG-174]`). Whoever asked never gets it. A refusal from status 500 on without a cause has its message as one. `http.or_refused(body)` runs `body` and makes the answer of its refusal, for a function that looks at every answer.
+  - **What routes answer on their own:** 404 for a path that no route has, 405 with the header `allow` for a method that the path does not have, and 204 with `allow` for `Options`. `Route.all` answers all that no other route answers, instead of this.
+  - **Refusals:** A failure with a `Refusal` is the answer that it says: its status, its headers, and the JSON `{"title", "status", "detail", "mistakes"}` of the kind `application/problem+json` (RFC 9457). Each of `mistakes`, which are left out if there are none, has the place as `at`, as in `[PRG-142]`, and the `problem`. A function can fail in up to six other ways, and that of a route in three, each with a `Display` and a `CanRetry`, which are failures of the server (`[PRG-18]`), and nobody who sent a request sees their texts. `with_cause` of a `Refusal` and of a `Response` keeps why the service could not answer, such as the failure of a database behind a 503, for the log of the service (`[PRG-174]`). Whoever asked never gets it. A refusal from status 500 on without a cause has its message as one. `http.or_refused(body)` runs `body` and makes the answer of its refusal, for a function that looks at every answer.
   - **Reading:** Each function reads the type that is asked for, and refuses what does not fit, with every mistake (`[TYP-39]`). `param` gives a part of the path, or 404. `read_query` gives a record or 400. `read_json` needs the header `content-type: application/json`, or one that ends in `+json`, which a form of another site cannot send, and otherwise refuses with 415; text that is no JSON is 400, and JSON that does not fit 422. `read_form` reads a form of a page, also the texts of one with files, with 415 and 422 in the same way. More than 1000 fields are 413. A body with a `content-encoding` is 415 for all three. `read_text` refuses a body that is not UTF-8 with 400, and `bearer_token` a request without `authorization: Bearer <token>` with 401. If the header `authorization` is there twice, `bearer_token`, `around.basic_auth`, and `bearer.required` (`[PRG-280]`) refuse with 400. All lines of the header `cookie` count together, as HTTP/2 sends them. If one name of a cookie is there several times, which is no mistake of a browser that got it for two paths, `cookie` gives the first one, which is the one for the longest path. A page of a subdomain can set one for all of a site, and no server can tell, unless the name begins with `__Host-`, as those of the library do. A query and a form have no place for a record, a map, or a variant with values in a field: a type with one is a panic of the functions that read and write them, which says to send it as JSON.
   - **Texts as values:** In a path, a query, and a form everything is text. The type of a field says what its text is: a number, `true` or `false`, a variant without values by its name, or a text with a form of its own. A box in a form that is ticked sends `on`, which is `true`. A name that comes several times is an array. For a field that takes one value it is a mistake that names the field, `it is there 2 times, but only once is allowed`, as in JSON (`[PRG-140]`), because a proxy or a page may have looked at the other value; `request.query(name)` alone gives the first one. A name that the type does not have is a mistake, unless the type takes no notice of others (`[TYP-103]`), as that of a page does to which other sites link with names of their own. If a field does not come, an `Option` is `None`, an array is empty, and a `Bool` is `false`, as for a box in a form that is not ticked. An empty text is `None` for a number that may be missing.
-  - **Bodies:** The body is read before the function runs, at most 2 MiB (2,097,152 bytes); a larger one gets 413 without reaching the function. `at_most` sets another limit for a route. With `streamed`, the function reads the body itself (`[PRG-19]`). `read_text`, `read_json`, and a form without files are a panic there for a body whose length the request says, because it would be lost. The rest of a body that is refused is read and left out, up to 16 MiB, so that a client that first sends all of it sees the answer. If the body is said to be larger, the answer comes at once, and what still comes is left out as `[PRG-183]` says. A request with the header `expect` is answered at once.
+  - **Bodies:** The body can have at most `most_bytes` of `http.serve`, which are 2 MiB (2,097,152 bytes) unless a program says another number. A larger one gets 413 without reaching the function, or while the function reads it if nobody said how long it is, and an entry `body too large` with the level `Warning` says so. A body with at most 2 MiB is read before the function begins. Of a larger one, the function reads all with `body_stream` (`[PRG-19]`) or `upload` (`[PRG-62]`), and `body` is empty. If the client says at once that it is larger, nothing is read before the function begins, so a function that refuses the request does not wait for the body. `read_text`, `read_json`, and a form without files refuse it with 413. For a route, `at_most` sets a lower limit, and `streamed` says that its function reads a larger body. The rest of a body that is refused is read and left out, up to 16 MiB, so that a client that first sends all of it sees the answer. If the body is said to be larger, the answer comes at once, and what still comes is left out as `[PRG-183]` says. A request with the header `expect` is answered at once.
   - **Around routes:** `Route.around(routes, wrap)` puts a function around that of each route. It gets the request and `next`, which answers it, so it can do something before and after, refuse, answer itself, or handle an effect of the routes, as one that says who is signed in. A failure of the inner function comes out of `next` as an `HttpError` with the problem `Failed`, which has its text, or `Away` if it `is_temporary`, so that a transaction around the routes is taken back in both cases. `Route.around_all` is also around the answers that the server gives on its own.
 - **[PRG-300]** **Paths:** `Path` of `std/net/http` is the path of an address in steps. `path"/orgs/${org}"` makes one, and takes one apart in a pattern (`[EXP-68]`). A program imports both, as in `import std/net/http (Request, Response, path)`:
   ```ml
@@ -897,12 +913,12 @@ import std/system/args (Arguments)
   | A body that the program did not read when its answer is sent | 30 seconds, and 5 without a byte | With HTTP/1.1, the server ends only its own side of the connection, and drops what still comes, so that the answer reaches a client that is still sending (RFC 9112, 9.6) |
   | The head of a request | 64 KiB, 100 headers | 431. A URL that is too long gets 414 if the whole head is there when the server looks at it, and else 431 as well |
   | A head that comes slowly | 10 seconds from its first byte | The connection is closed |
-  | A body | 2 MiB (`Route.at_most`) | 413 (`[PRG-61]`). Until it is here whole, it takes no more memory than its bytes, and eight times that as an `Array[u8]` for its route |
+  | A body | 2 MiB (`most_bytes`) | 413 (`[PRG-61]`). Until it is here whole, it takes no more memory than its bytes, and eight times that as an `Array[u8]` for the function |
   | A body that comes slowly | 10 seconds without a byte, or fewer than 240 bytes in a second after the first 10 | The client counts as one that went away. Time in which the program does not read does not count |
   | An answer that nobody takes | 60 seconds without a byte | The connection is closed. If other requests on a connection of HTTP/2 go on, only the request ends, as for a client that went away |
   | Requests at once on a connection of HTTP/2 | 100 | More wait |
   | A body that comes over HTTP/2 before the program reads it | 256 KiB for each request | The client waits with the rest, and not with those of its other requests |
-  - A route has no limit of time of its own: `around.timeout` sets one (`[PRG-194]`).
+  - A function has no limit of time of its own: `around.timeout` sets one (`[PRG-194]`).
   - The time that it takes to read a body, a form, a message, an event, or a URL grows with its size and not faster, however many small parts it is cut into.
 - **[PRG-184]** **Requests that two programs read in two ways:** A proxy and a server that read the same bytes as different requests let somebody pass a check of the proxy. So a request of HTTP/1.1 never reaches the program, and its connection is closed, if it has no header `host`, two of them, or one that is not the name of a server, or if its path does not start with `/` (400); or if a body comes with a `transfer-encoding` other than `chunked` (501, or 400 if its last one is not `chunked`, because nobody knows then where the body ends). If a length and chunks come together, the chunks count, the program does not see the length, and the connection is closed after the answer. A method that `Method` does not have is 501. If the first line has a whole address, the server in it is the header `host` that the program sees.
 - **[PRG-185]** **The same and parts of it:** `static.files(path, folder)` of `std/net/http/static` answers with the files of a folder, and reads them in parts. An empty `folder` is a panic when the route is made, because each path of a request would begin at the root of the machine. If the folder is not there, each 404 has that as its `cause`, for the log. `static.file(request, folder, steps)` answers one request in the same way with the file that `steps` lead to: `index.html` of the folder for none, or if the path of the request ends with `/`. Other methods than `Get` and `Head` get 405. A file that cannot be read is a failure with the `FileError`:
@@ -926,8 +942,8 @@ import std/system/args (Arguments)
   - `certificate: Some(Tls { certificate, key })` is shown to a service that asks for one. The files are read again for each request, so new ones are used at once. `roots` is a PEM file with the roots that the certificate of the service has to lead to, in place of those of the system. Nothing turns the check of certificates off.
   - `proxy` is the address of a proxy, as in `http://ada:secret@proxy.example.com:3128`. Without it, the variables `https_proxy`, `http_proxy`, `all_proxy`, and `no_proxy` count, as for `curl`; `HTTP_PROXY` does not, because a server that starts a program for each request puts a header of the client there. This machine is always asked without a proxy. A request to `http` goes to the proxy with its whole URL, and for `https` the proxy is asked for a connection to the server, so it sees only its name. gRPC goes through the same proxies. `Debug` of a `Client` does not show the proxy.
 - **[PRG-188]** **Services without a network:**
-  - `http.answer(routes, request)` gives the answer of the routes to a request. A failure of the route goes on as an `HttpError` with the problem `Failed` or `Away`. For routes with `HttpStream`, `http.without_server` goes around it. Around a real server it is a mistake, and an answer in parts panics.
-  - `http.answered(answer, body)` runs `body` with each of its requests answered by the function `answer`, as in `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the request fails with it, as if the network did. `Away` is an answer with status 503, and `Failed` and every other failure one with 500. An address or a header that a client refuses fails here too, `url` has the `%` codes with which a server gets it, a header or a status that no server can send gives the answer with status 500 that a server sends then, and an answer to `Head` or with status 204, 205, or 304 has no body. Answers in parts and uploads work as with a server. An answer that points elsewhere is not followed.
+  - `http.answer(answer, request)` gives the answer of a service to a request as a server gives it. A failure is the answer with status 500 or 503, whose `cause` has the text of the failure. It takes `most_bytes` as `http.serve` does. For a function with `HttpStream`, `http.without_server` goes around it. Around a real server it is a mistake, and an answer in parts panics.
+  - `http.answered(answer, body)` runs `body` with each of its requests answered by the function `answer`, as in `with http.answered(fn(request) http.answer(answer, request))`. If `answer` fails with an `HttpError`, the request fails with it, as if the network did. `Away` is an answer with status 503, and `Failed` and every other failure one with 500. An address or a header that a client refuses fails here too, `url` has the `%` codes with which a server gets it, a header or a status that no server can send gives the answer with status 500 that a server sends then, and an answer to `Head` or with status 204, 205, or 304 has no body. Answers in parts and uploads work as with a server. An answer that points elsewhere is not followed.
   - With a network: `http.served(serve, body)` runs `body` with the URL of the server that the function `serve` starts, at a free port of this machine, whatever address `serve` names, and stops it then. `tcp.served` and `tcp.answered` are the same for `[PRG-17]`, the second one in memory.
 - **[PRG-189]** **The address of a person behind proxies:** `request.client_address()` is the address of the other side of the connection, without its port. Behind a proxy that is the proxy, so `serve` takes `proxies`, as addresses or ranges such as `10.0.0.0/8`. The header `x-forwarded-for` counts only from them: going from the last address in it to the first one, the person is the first that is not one of the `proxies`. Everybody else can write anything there. An address of IPv4 in the form `::ffff:192.0.2.7`, as a server or a proxy for both kinds gets it, is given as `192.0.2.7`. A text that is no address of `proxies` is a failure of `serve`.
 - **[PRG-190]** **The end of a web socket:** The other side hears 1000 when `body` returns, or the code that it closed with itself, and 1001 if `body` was stopped, as when the program ends. A frame that breaks the rules is closed with 1002: one with bits that nobody agreed on, a wrong mask, a length with more bytes than it needs, parts of messages that are mixed, or a code that nobody may send. A text or a reason that is not UTF-8 is closed with 1007, and a message that is too large with 1009. The program gets `Wrong` or `TooLarge`.
@@ -1504,7 +1520,7 @@ import std/encoding (Codec)
   fn main() {
     with log.to_standard_error
     with kafka.client("one.example.com:9093")?
-    http.serve("0.0.0.0:8080", [Route.get("/lag", lag)])?
+    http.serve("0.0.0.0:8080", lag)?
   }
   ```
   - **Who says something:** `http.serve` (`[PRG-18]`, `[PRG-100]`), `grpc.serve` (`[PRG-237]`), `tcp.serve` (`[PRG-182]`), `kafka.client` (`[PRG-130]`), and `postgres.database` (`[PRG-128]`). So they have `Log` in their type, and a program that wants to hear nothing says `with log.ignored`.
@@ -1568,15 +1584,17 @@ import std/encoding (Codec)
   - A span is a part of the span around it, also in a task. It has failed if a failure or a cancelled task leaves it. `Trace.current()` gives the place in the trace, as for a message that goes to another program in a way that the library does not know.
   - A handler of `Trace` can say that a trace is not kept. Then its spans go to nobody, and `Trace.current()` still gives the place, whose `is_kept` is `false`, so that other services do not keep it either.
 - **[PRG-174]** **What is observed:** A module `observed` beside a part of the library shows what that part does, with the same three names everywhere: `logged` writes entries, `measured` counts and measures, and `traced` makes spans. Kafka has no `logged`, because `kafka.client` writes its entries (`[PRG-232]`). Each is written with `with` around the code that it is about. The names of the numbers and of the fields of a span are those of the semantic conventions of OpenTelemetry, those of the numbers in the form of Prometheus. Nothing that a stranger can choose freely is a label or the name of a span.
-  - **`std/net/http/observed`, for the requests of a service:** The three functions take the `Request` and go around the function of a route. `traced` stands first, so that the entries of the others have the trace:
+  - **`std/net/http/observed`, for the requests of a service:** The three functions take the `Request` and go around what answers it. `traced` stands first, so that the entries of the others have the trace:
 
     | Function | What it does |
     |---|---|
     | `logged` | Writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. This entry and all of the body have the field `request_id`, which is the ID of the request (`[PRG-21]`) or else 16 random hexadecimal digits. If the body fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why, and the text of the failure is in the field `failure`, so that nothing writes it a second time. The field is there for each answer that has a cause (`[PRG-61]`), as for a link that was made wrong (`[PRG-300]`). A panic of the body is such an entry too, with status 500, its message as `failure`, and its calls as `calls` (`[PRG-100]`). So one failure is one entry: the answer that `logged` gives back has no cause any more, and the server writes no other. A request whose task is cancelled gives the entry `request stopped`, without a status |
-    | `measured` | Keeps the histogram `http_server_request_duration_seconds` with the labels `http_request_method`, `http_route`, which is `request.route` (`[PRG-61]`) or empty, and `http_response_status_code`, and the gauge `http_server_active_requests` with the first one. A failure counts as the status of its answer, 500 or 503. A request whose task is cancelled is not in the histogram |
-    | `traced` | Makes a span of the kind `Server`, whose name is the method and `request.route`, as in `GET /orders/:id`, or only the method for a request without a route, because each path would be a name of its own. It has the route as `http.route`, and is a part of the one that the headers `traceparent` and `tracestate` name. Without them, or if their form is wrong, it starts a trace. Its field `url.path` has at most 1000 characters. All entries of the body have the field `trace_id`. The span has failed from status 500 on, and then has the status as `error.type` too |
+    | `measured` | Keeps the histogram `http_server_request_duration_seconds` with the labels `http_request_method`, `http_route`, which is the name of the answer or empty, and `http_response_status_code`, and the gauge `http_server_active_requests` with the first one. A request whose task is cancelled is not in the histogram |
+    | `traced` | Makes a span of the kind `Server`, whose name is the method and the name of the answer, as in `GET /orders/:id`, or only the method for an answer without a name, because each path would be a name of its own. It has that name as `http.route`, and is a part of the one that the headers `traceparent` and `tracestate` name. Without them, or if their form is wrong, it starts a trace. Its field `url.path` has at most 1000 characters. All entries of the body have the field `trace_id`. The span has failed from status 500 on, and then has the status as `error.type` too |
 
-    A `Refusal` of the body is an answer for all three (`[PRG-61]`). Any other failure is an answer after `logged`, and goes on after the other two.
+    `observed.named(name, body)` gives the answer of its body a name, such as `/orders/:id`, which says what kind of request it was. It is a text of the program, and never the path itself. A name inside of another one goes behind it: with `named("/orders")` around `named("/:id")`, the name is `/orders/:id`, and `/` inside adds nothing. So a small service in a large one says only what it knows. An answer of `http.routed` has the path of its route as the name unless it says another one.
+
+    A failure of the body is an answer for all four, as for a server: a `Refusal` is what it says, and any other one has the status 500, or 503 if it `is_temporary`.
   - **For the requests that a program sends:** `with observed.calls_traced` makes a span of the kind `Client` of each request of its body with `Http`, up to the head of the answer, and gives the request the headers `traceparent` and `tracestate`. It has failed without an answer and from status 400 on, and has the address without its query and without a password, also in the text of a failure. A request whose body is written in parts gets the headers too, but no span of its own. Its span is a part of the one around `calls_traced` and not of one inside of the body, because a handler runs where it stands. So it stands after `traced`: in `main`, each call would begin a trace of its own. `with observed.calls_measured` keeps the histogram `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`, which is empty for one below 400. What went wrong, `error.type` in a span, is the status, or without an answer the name of the variant of `HttpProblem`, such as `TimedOut`.
   - **`std/net/grpc/observed`, for the calls that a service answers:** `Service.around(services, wrap)` of `std/net/grpc` puts code around the answer to each call, as `route.around` does for requests. A call for a service that the server does not have never gets there. `logged`, `measured`, and `traced` stand in it, with `traced` first:
 
@@ -2146,21 +2164,21 @@ import std/encoding (Decode)
   - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. For a mistake of a whole record whose fields come from several sources, that is `settings`. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` (`[PRG-33]`).
 
 ## 11. Accounts
-- **[PRG-72]** **Sessions:** `std/web/sessions` says what a service remembers of a browser: who is signed in, and what belongs to the visit. Code performs the application effect `Session[T]`, where `T` is what the program keeps, and a function around the routes handles it. The rules from `[PRG-270]` to `[PRG-275]` say the rest:
+- **[PRG-72]** **Sessions:** `std/web/sessions` says what a service remembers of a browser: who is signed in, and what belongs to the visit. Code performs the application effect `Session[T]`, where `T` is what the program keeps, and a function around the answers handles it. The rules from `[PRG-270]` to `[PRG-275]` say the rest:
   ```ml
-  fn me(_request: Request) -> Response does Session[Unit] {
+  fn me() -> Response does Session[Unit] {
     match Session.current() {
       Some(found) => http.text("you are ${found.person}")
       None => http.redirect("/in")
     }
   }
 
-  fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-    let settings = SessionSettings.new(key)
-    [Route.get("/me", me)] |> Route.around(_, fn(request, next) {
-      with sessions.in_cookie(settings, request)
-      next()?
-    })
+  fn answer(request: Request, key: Key) -> Response does Clock, Random, Fail[Refusal] {
+    with sessions.in_cookie(SessionSettings.new(key), request)
+    match (request.method, request.path()?) {
+      (Get, path"/me") => me()
+      _ => http.not_found()
+    }
   }
   ```
 
@@ -2203,14 +2221,20 @@ import std/encoding (Decode)
     SignIn.new(app, "https://shop.example.com/in/back", key)
   }
 
-  fn routes(google: SignIn) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
-    sign_in.routes(google, "/in", fn(_, found) match found {
-      Ok(found) => {
+  fn answer(
+    request: Request,
+    google: SignIn,
+  ) -> Response does OAuth, Clock, Random, Session[Unit], Fail[Refusal] {
+    match request.path()? {
+      path"/in" => sign_in.start(google, request).map_err(sign_in.refusal)?
+      path"/in/back" => {
+        with found = sign_in.finish(google, request)
+        let found = found.map_err(sign_in.refusal)?
         Session.start(found.person.key())
         http.redirect(found.to)
       }
-      Err(problem) => Fail.raise(sign_in.refusal(problem))
-    })
+      _ => http.not_found()
+    }
   }
   ```
 

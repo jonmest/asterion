@@ -34,15 +34,16 @@ import std/web/oauth/provider (Addresses, Provider)
 /// also: connect
 ///
 /// ```ml
-/// import std/net/http (Route)
+/// import std/net/http (Request, Response)
 /// import std/observe/log
 /// import std/web/oauth (OAuth)
 ///
+/// fn answer(_request: Request) -> Response does OAuth { http.text("hello") }
+///
 /// fn main() {
 ///   with log.to_standard_error
-///   let routes: Array[Route[OAuth]] = []
 ///   with oauth.client
-///   http.serve("127.0.0.1:8080", routes)?
+///   http.serve("127.0.0.1:8080", answer)?
 /// }
 /// ```
 pub(pkg) fn client[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, Random, E {

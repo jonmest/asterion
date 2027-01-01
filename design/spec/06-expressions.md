@@ -109,7 +109,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     with storage.in_folder(folder)
     with routes.requests
     with scope = async.scope
-    http.serve(address(), routes())?
+    http.serve(address(), answer)?
   }
   // means
   fn main() {
@@ -117,7 +117,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
       storage.in_folder(folder) {
         routes.requests {
           async.scope(fn(scope) {
-            http.serve(address(), routes())?
+            http.serve(address(), answer)?
           })?
         }?
       }?

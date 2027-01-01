@@ -13,6 +13,7 @@ import std/encoding/base64
 import std/encoding/json
 import std/net/http (Header, HttpStream, Refusal, Request, Response, Route)
 import std/net/http/inner/conditions (is_known, wanted)
+import std/net/http/request (sent_method)
 import std/net/urls (Url, is_start)
 import std/time (Clock, Duration, Time)
 
@@ -86,15 +87,15 @@ pub fn routes[E](
 ///
 /// ```ml
 /// import std/cloud/storage (FolderLinks, Storage, StorageError)
-/// import std/net/http (HttpStream, Refusal, Request, Response)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
 /// import std/time (Clock)
 ///
 /// fn answer(
 ///   request: Request,
 ///   links: FolderLinks,
 /// ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
-///   match request.raw_path() {
-///     "/files" => links.answer(request)?
+///   match request.path()? {
+///     path"/files" => links.answer(request)?
 ///     _ => http.not_found()
 ///   }
 /// }
@@ -132,7 +133,7 @@ fn done(
 
   match purpose {
     ToRead { key, save_as } => {
-      if request.method != Get { refuse() }
+      if request.sent_method() != Get { refuse() }
       read(request, key.text(), save_as)?
     }
 

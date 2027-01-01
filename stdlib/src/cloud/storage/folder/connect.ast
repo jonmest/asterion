@@ -15,7 +15,7 @@ import std/time (Clock)
 /// so an editor can open it, and a file that somebody puts there is an object. What is said about them is in the
 /// folder `.objects` in it. One program at a time uses a folder.
 ///
-/// The program answers links itself, with `links.routes()`, and without `links` there are none.
+/// The program answers links itself, with `links.answer(request)`, and without `links` there are none.
 ///
 /// ```ml
 /// import std/cloud/storage (About, FolderLinks)
@@ -30,7 +30,7 @@ import std/time (Clock)
 ///   with storage.in_folder("photos", links: Some(links))
 ///   storage.put_file("tea.png", "tea.png", About.new("image/png"))?
 ///   print_line(storage.download_link("tea.png", duration"1h")?)
-///   http.serve("127.0.0.1:8080", links.routes())?
+///   http.serve("127.0.0.1:8080", fn(request) links.answer(request)?)?
 /// }
 /// ```
 pub(pkg) fn in_folder[T, E](

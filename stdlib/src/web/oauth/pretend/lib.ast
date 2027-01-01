@@ -5,7 +5,7 @@
 /// import std/async
 /// import std/core/secret (Secret)
 /// import std/crypto (Key)
-/// import std/net/http (Request)
+/// import std/net/http (Request, path)
 /// import std/system/random
 /// import std/web/oauth (App, Provider)
 /// import std/web/oauth/pretend (Pretend)
@@ -18,15 +18,20 @@
 ///   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("a secret")))
 ///   let back = "https://shop.test/in/back"
 ///   let google = SignIn.new(app, back, Key.new())
-///   let routes = sign_in.routes(google, "/in", fn(_, found) match found {
-///     Ok(found) => http.text("hello ${found.person.name.unwrap_or("you")}")
-///     Err(problem) => Fail.raise(sign_in.refusal(problem))
-///   })
+///   let service = fn(request: Request) match (request.method, request.path()?) {
+///     (Get, path"/in") => sign_in.start(google, request)?
+///     (Get, path"/in/back") => {
+///       with found = sign_in.finish(google, request)
+///       let person = found.map_err(sign_in.refusal)?.person
+///       http.text("hello ${person.name.unwrap_or("you")}")
+///     }
+///     _ => http.not_found()
+///   }
 ///
 ///   let ada = pretend.person("7", "Ada", "ada@shop.test")
 ///   with pretend.oauth([Pretend.new(app, [back], [ada])])
-///   let started = http.answer(routes, Request.new(Get, "/in"))?
-///   let answer = http.answer(routes, pretend.agree(started, "7"))?
+///   let started = http.answer(service, Request.new(Get, "/in"))
+///   let answer = http.answer(service, pretend.agree(started, "7"))
 ///   assert(answer.read_text()? == "hello Ada")
 /// }
 /// ```

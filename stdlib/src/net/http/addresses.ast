@@ -78,8 +78,16 @@ pub(pkg) fn allow_text(methods: Array[Method]) -> String {
 pub(pkg) fn told_methods(method: Method, allow: String) -> Response {
   let header = Header { name: "allow", value: allow }
   if method == Options {
-    return Response { status: 204, headers: [header], body: [], url: "", cause: None }
+    return Response {
+      status: 204,
+      headers: [header],
+      body: [],
+      url: "",
+      cause: None,
+      named: None,
+    }
   }
+
   answer_of(refusal(405, "`${method}` is not a method of this address"))
     .with_header("allow", allow)
 }

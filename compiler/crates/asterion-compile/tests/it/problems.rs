@@ -1478,7 +1478,7 @@ fn the_type_of_what_writes_into_the_log_says_so() {
     let imports = "import std/database/postgres\nimport std/net/grpc\n\
                    import std/net/http (HttpServer)\nimport std/net/kafka\nimport std/net/tcp\n";
     for (name, call) in [
-        ("serve", "http.serve(\"a:1\", [])?"),
+        ("serve", "http.serve(\"a:1\", fn(_) http.empty())?"),
         ("serve", "grpc.serve(\"a:1\", [])?"),
         ("serve", "tcp.serve(\"a:1\", fn(_) ())?"),
         ("client", "with kafka.client(\"a:1\")?; print_line(\"b\")"),

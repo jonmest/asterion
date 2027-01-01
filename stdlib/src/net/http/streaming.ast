@@ -52,7 +52,7 @@ pub(pkg) fn stream_answer[E](
   }
 
   let headers = with_missing(headers, added_headers(arrival))
-  let answer = Response { status, headers, body: [], url: "", cause: None }
+  let answer = Response { status, headers, body: [], url: "", cause: None, named: None }
 
   // The client can be gone before the answer begins. Then the task is cancelled when it waits next. If it is there
   // after all, it must not take the answer without its body for the whole one.
@@ -93,7 +93,7 @@ fn collected[E](
   ))
 
   let whole = parts.now().list.reverse().to_array().flatten()
-  Response { status, headers, body: whole, url: "", cause: None }
+  Response { status, headers, body: whole, url: "", cause: None, named: None }
 }
 
 /// Runs `body`, and adds `headers` to its answer, also to one in parts, whose headers go out before `body`
@@ -123,7 +123,7 @@ pub(pkg) fn go_on[E](
   let Some(Request { arrival: Some(arrival), .. }) = http_answering() else {
     return refuse(501, "the connection cannot change to another protocol here")
   }
-  let answer = Response { status: 101, headers, body: [], url: "", cause: None }
+  let answer = Response { status: 101, headers, body: [], url: "", cause: None, named: None }
   let Ok(out) = HttpStream.begin(arrival, 101, headers) else { return answer }
   defer HttpStream.leave(out)
   body(arrival, out)

@@ -45,7 +45,7 @@ fn main() -> Unit does Console {
   print_line("a,b".split(",").len().display())
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { if count == 0 { 0 } else { total / count } }
@@ -60,10 +60,10 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 fn down(total: i32, count: i32) -> i32 { if total > 100 { up(total, count) } else { total / count } }
@@ -77,10 +77,10 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 type Page = { size: usize, number: usize }
@@ -94,7 +94,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
 import std/net/http (Request)
@@ -374,7 +374,7 @@ fn main() {
   print_line("${arguments[arguments.len() - 1]} ${arguments[arguments.len() - 2]}")
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/remote (Api, CallProblem)
 import std/observe/log
 
@@ -402,7 +402,7 @@ fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
 fn main() {
   with log.to_standard_error
   with serving
-  http.serve("127.0.0.1:8080", [Route.all(answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
 import std/system/env (Env)
