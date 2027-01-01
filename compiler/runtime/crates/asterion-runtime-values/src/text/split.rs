@@ -26,7 +26,7 @@ fn split_text(text: u64, separator: &str) -> u64 {
         let mut array = Own::with_room(16, 0, Kind::Objects);
         let mut count = 0u64;
         for piece in source.split(separator) {
-            array = add_piece(array, count, base::new(piece));
+            array = add_piece(array, count, base::from_bytes(piece.as_bytes()));
             count = count.saturating_add(1);
         }
         array.set_length(count);
@@ -46,7 +46,7 @@ fn split_text(text: u64, separator: &str) -> u64 {
         put_piece(
             &mut array,
             position,
-            base::new(source.get(start..at).unwrap_or_default()),
+            base::from_bytes(source.get(start..at).unwrap_or_default().as_bytes()),
         );
         position = position.saturating_add(1);
         start = at.saturating_add(separator.len());
@@ -54,7 +54,7 @@ fn split_text(text: u64, separator: &str) -> u64 {
     put_piece(
         &mut array,
         position,
-        base::new(source.get(start..).unwrap_or_default()),
+        base::from_bytes(source.get(start..).unwrap_or_default().as_bytes()),
     );
     array.done()
 }
@@ -136,8 +136,8 @@ fn around(text: u64, found: Option<usize>, length: usize) -> u64 {
         && let Some(after) = source.get(after_at..)
     {
         let mut array = make::object_array_length(2);
-        put_piece(&mut array, 0, base::new(before));
-        put_piece(&mut array, 1, base::new(after));
+        put_piece(&mut array, 0, base::from_bytes(before.as_bytes()));
+        put_piece(&mut array, 1, base::from_bytes(after.as_bytes()));
         return array.done();
     }
     let mut array = make::object_array_length(1);

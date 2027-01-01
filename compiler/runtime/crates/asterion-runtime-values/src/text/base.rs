@@ -1,14 +1,15 @@
 //! Text objects: their count, shape, length in bytes, and then the bytes in UTF-8.
 
 use std::str;
+use std::sync::OnceLock;
 
 use asterion_abi::{Kind, LENGTH, SHAPE, Shape, TEXT_BYTES};
 use asterion_runtime_objects::{memory, objects, upward};
 
-/// New text with these bytes.
+/// New text with these characters.
 #[must_use]
 pub fn new(text: &str) -> u64 {
-    from_bytes(text.as_bytes())
+    from_allocated(text.as_bytes())
 }
 
 /// New text with these bytes, which are ASCII that the caller built.
@@ -17,8 +18,26 @@ pub fn from_ascii(bytes: &[u8]) -> u64 {
     from_bytes(bytes)
 }
 
-/// New text with these bytes, which are UTF-8.
+/// New text with these bytes, which are UTF-8. Empty text is shared with every use.
 pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
+    if bytes.is_empty() {
+        return empty();
+    }
+    from_allocated(bytes)
+}
+
+/// The empty text, shared by every use: it never changes, so it has no count.
+pub(crate) fn empty() -> u64 {
+    static EMPTY: OnceLock<u64> = OnceLock::new();
+    *EMPTY.get_or_init(|| {
+        let text = from_allocated(&[]);
+        objects::make_static(text);
+        text
+    })
+}
+
+/// New text with these bytes, which are UTF-8.
+fn from_allocated(bytes: &[u8]) -> u64 {
     let Ok(length) = u64::try_from(bytes.len()) else {
         upward::panic(TOO_LONG)
     };
@@ -73,6 +92,9 @@ pub(crate) fn with_bytes(length: usize, write: impl FnOnce(&mut [u8])) -> u64 {
 
 /// A new text object with room for `length` bytes, or `None` if it cannot be made.
 pub(crate) fn try_text(length: u64) -> Option<u64> {
+    if length == 0 {
+        return Some(empty());
+    }
     let head = u64::try_from(TEXT_BYTES).ok()?;
     let object = objects::try_allocate(length.checked_add(head)?)?;
     objects::write_plain_header(object, Kind::Text, 1);
@@ -455,6 +477,17 @@ mod tests {
         for object in [same, text, both, empty] {
             objects::release(object);
         }
+    }
+
+    // [TYP-49]
+    #[test]
+    fn empty_text_results_share_one_object() {
+        let text = super::new("   ");
+        let trimmed = crate::text::trim(text);
+        assert_eq!(as_str(trimmed), "");
+        assert_eq!(objects::count(trimmed), 0);
+        assert_eq!(super::from_bytes(&[]), trimmed);
+        objects::release(text);
     }
 
     #[test]
