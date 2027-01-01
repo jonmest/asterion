@@ -201,7 +201,7 @@ impl Scan {
     }
 
     /// Tells the kinds of the operands of a comparison of numbers.
-    fn compare_kinds(&mut self, local: LocalId, value: &Value) {
+    fn compare_kinds(&mut self, _local: LocalId, value: &Value) {
         let Value::Compare {
             compared,
             left,
@@ -212,7 +212,7 @@ impl Scan {
             return;
         };
         if let Compared::Number(number) = compared {
-            self.say_all([local, *left, *right], *number);
+            self.say_all([*left, *right], *number);
         }
     }
 
