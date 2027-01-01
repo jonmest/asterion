@@ -22074,6 +22074,58 @@ fn check_header(#0 shape: Shape, #1 header: Header) does Fail[DecodeError] match
   }
   _ => return ()
 }
+fn text_field(#0 text: String, #1 how: Written) in_quotes(match match #1.guard_formulas {
+  true => is_formula(#0)
+  false => false
+} {
+  true => join("'", #0)
+  false => #0
+}, #1)
+fn line(#0 fields: Array[String], #1 how: Written) {
+  match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0, Array[String].of("")) {
+    true => return "\"\"\r\n"
+    false => ()
+  }
+  join(join(#0, #1.separator), "\r\n")
+}
+fn field(#0 value: Value, #1 how: Written) match #0 {
+  Null{} => ""
+  Boolean{_0: #2 value: Bool} => join(Bool.text(#2))
+  Number{_0: #3 number: Number} => join(impl Display for Number.display(#3))
+  (Text{_0: #4 text: String} | Moment{_0: #4 text: String}) => in_quotes(match match #1.guard_formulas {
+    true => is_formula(#4)
+    false => false
+  } {
+    true => join("'", #4)
+    false => #4
+  }, #1)
+  Bytes{_0: #5 bytes: Array[u8]} => encode(#5)
+  (List{_0: _} | Object{_0: _}) => panic(join("a field of CSV has to be one text, and not ", kind(#0)))
+}
+fn in_quotes(#0 text: String, #1 how: Written) {
+  let #2 has_mark: Bool = match match match match contains(#0, #1.separator) {
+    true => true
+    false => contains(#0, "\"")
+  } {
+    true => true
+    false => contains(#0, "\n")
+  } {
+    true => true
+    false => contains(#0, "\r")
+  } {
+    true => true
+    false => starts_with(#0, "\u{feff}")
+  }
+  match #2 {
+    true => join("\"", replace(#0, "\"", "\"\""), "\"")
+    false => #0
+  }
+}
+fn formula_starts() Array[String].of("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
+fn is_formula(#0 text: String) match impl Iter for Array[T].any[String, ()](formula_starts, fn(#1 start: String) starts_with(#0, #1)) {
+  true => is_none[Number](written(#0))
+  false => false
+}
 fn decode[T: Decode](#0 text: String, #1 separator: Char, #2 header: Bool) does Fail[DecodeError] {
   let #3 window: Window = all_of(#0)
   let #4 how: Reading = reading(shape[T] by {#0.Shaped}(), #1, false)
@@ -22747,66 +22799,153 @@ fn field_start(#0 text: Source, #1 from: usize, #2 marks: Marks, #3 number: usiz
 }
 fn encode[T: Encode](#0 records: Array[T], #1 separator: Char, #2 header: Bool, #3 guard_formulas: Bool) {
   marks(#1)
-  check_type(shape[T] by {#0.Shaped}())
-  let #4 how: Written = Written { separator: join(Char.text(#1)), guard_formulas: #3 }
-  let #6 values: Array[Value] = impl Iter for Array[T].map[T, Value, ()](#0, fn(#5 record: T) encode[T] by {#0}(#5))
-  let #7 names: Array[String] = names_of(shape[T] by {#0.Shaped}(), #6)
-  let mut #8 lines: Array[String] = Array[String].of()
+  let #4 shape: Shape = shape[T] by {#0.Shaped}()
+  check_type(#4)
+  let #5 how: Written = Written { separator: join(Char.text(#1)), guard_formulas: #3 }
+  match direct_names(#4) {
+    Some{_0: (#6 names: Array[String], #7 by_name: Bool)} => {
+      let #8 writer: CsvWriter = new_writer(#6, #5, #7)
+      match #2 {
+        true => append_out(#8, header_row(#6, #5))
+        false => ()
+      }
+      {
+        let #9 items: Array[T] = #0
+        let mut #10 state: usize = impl Iter for Array[T].start[T](#9)
+        loop0 match impl Iter for Array[T].next[T](#9, #10) {
+          Some{_0: (#12 record: T, #11 next: usize)} => {
+            #10 = #11
+            {
+              write[T, CsvWriter] by {#0, impl ValueWriter for CsvWriter}(#12, #8)
+              match failed(#8) {
+                true => return encode_slow[T] by {#0}(#0, #5, #2)
+                false => ()
+              }
+            }
+          }
+          _ => break loop0
+        }
+      }
+      finish(#8)
+    }
+    None{} => encode_slow[T] by {#0}(#0, #5, #2)
+  }
+}
+fn encode_slow[T: Encode](#0 records: Array[T], #1 how: Written, #2 header: Bool) {
+  let #4 values: Array[Value] = impl Iter for Array[T].map[T, Value, ()](#0, fn(#3 record: T) encode[T] by {#0}(#3))
+  let #5 names: Array[String] = names_of(shape[T] by {#0.Shaped}(), #4)
+  let mut #6 lines: Array[String] = Array[String].of()
   match #2 {
     true => {
-      let #13 item: String = header_row(#7, #4)
-      #8 = array_push_owned(#8, #13)
+      let #11 item: String = header_row(#5, #1)
+      #6 = array_push_owned(#6, #11)
       ()
     }
     false => ()
   }
   {
-    let #9 items: Array[Value] = #6
-    let mut #10 state: usize = impl Iter for Array[T].start[Value](#9)
-    loop0 match impl Iter for Array[T].next[Value](#9, #10) {
-      Some{_0: (#12 value: Value, #11 next: usize)} => {
-        #10 = #11
+    let #7 items: Array[Value] = #4
+    let mut #8 state: usize = impl Iter for Array[T].start[Value](#7)
+    loop0 match impl Iter for Array[T].next[Value](#7, #8) {
+      Some{_0: (#10 value: Value, #9 next: usize)} => {
+        #8 = #9
         {
-          let #14 item: String = line_of(#12, #7, #4)
-          #8 = array_push_owned(#8, #14)
+          let #12 item: String = line_of(#10, #5, #1)
+          #6 = array_push_owned(#6, #12)
           ()
         }
       }
       _ => break loop0
     }
   }
-  join(array_share(#8), "")
+  join(array_share(#6), "")
 }
 fn encode_stream[T: Encode, E](#0 records: Stream[T, E], #1 separator: Char, #2 header: Bool, #3 guard_formulas: Bool) {
   marks(#1)
-  check_type(shape[T] by {#0.Shaped}())
-  let #4 how: Written = Written { separator: join(Char.text(#1)), guard_formulas: #3 }
-  from_source[T, Waiting, Array[u8], E](#0, Waiting { names: Option[Array[String]].None { }, line: Option[String].None { }, is_last: false }, fn(#5 waiting: Waiting) does E match #5 {
-    {line: Some{_0: #6 line: String}} => Move[Array[u8], Waiting].Give { _0: to_bytes(#6), _1: Waiting { line: Option[String].None { }, names: #5.names, is_last: #5.is_last } }
-    {is_last: true} => Move[Array[u8], Waiting].Finish { }
-    _ => Move[Array[u8], Waiting].Wait { _0: #5 }
-  }, fn(#7 waiting: Waiting, #8 record: Option[T]) does E {
-    let #10 value: Option[Value] = map[T, Value, ()](#8, fn(#9 record: T) encode[T] by {#0}(#9))
-    let #12 names: Array[String] = unwrap_or_else[Array[String], ()](#7.names, fn() names_of(shape[T] by {#0.Shaped}(), match #10 {
-      Some{_0: #11 value: Value} => Array[Value].of(#11)
-      None{} => Array[Value].of()
-    }))
-    let #13 start: String = match match #2 {
-      true => is_none[Array[String]](#7.names)
+  let #4 shape: Shape = shape[T] by {#0.Shaped}()
+  check_type(#4)
+  let #5 how: Written = Written { separator: join(Char.text(#1)), guard_formulas: #3 }
+  match direct_names(#4) {
+    Some{_0: (#6 names: Array[String], #7 by_name: Bool)} => encode_stream_direct[T, E] by {#0}(#0, #6, #7, #2, #5)
+    None{} => encode_stream_slow[T, E] by {#0}(#0, #2, #5)
+  }
+}
+fn encode_stream_slow[T: Encode, E](#0 records: Stream[T, E], #1 header: Bool, #2 how: Written) from_source[T, Waiting, Array[u8], E](#0, Waiting { names: Option[Array[String]].None { }, line: Option[String].None { }, is_last: false }, fn(#3 waiting: Waiting) does E match #3 {
+  {line: Some{_0: #4 line: String}} => Move[Array[u8], Waiting].Give { _0: to_bytes(#4), _1: Waiting { line: Option[String].None { }, names: #3.names, is_last: #3.is_last } }
+  {is_last: true} => Move[Array[u8], Waiting].Finish { }
+  _ => Move[Array[u8], Waiting].Wait { _0: #3 }
+}, fn(#5 waiting: Waiting, #6 record: Option[T]) does E {
+  let #8 value: Option[Value] = map[T, Value, ()](#6, fn(#7 record: T) encode[T] by {#0}(#7))
+  let #10 names: Array[String] = unwrap_or_else[Array[String], ()](#5.names, fn() names_of(shape[T] by {#0.Shaped}(), match #8 {
+    Some{_0: #9 value: Value} => Array[Value].of(#9)
+    None{} => Array[Value].of()
+  }))
+  let #11 start: String = match match #1 {
+    true => is_none[Array[String]](#5.names)
+    false => false
+  } {
+    true => header_row(#10, #2)
+    false => ""
+  }
+  let #13 line: Option[String] = match #8 {
+    Some{_0: #12 value: Value} => Option[String].Some { _0: join(#11, line_of(#12, #10, #2)) }
+    None{} => match is_empty(#11) {
+      true => Option[String].None { }
+      false => Option[String].Some { _0: #11 }
+    }
+  }
+  Waiting { names: Option[Array[String]].Some { _0: #10 }, line: #13, is_last: is_none[Value](#8) }
+})
+fn encode_stream_direct[T: Encode, E](#0 records: Stream[T, E], #1 names: Array[String], #2 by_name: Bool, #3 header: Bool, #4 how: Written) {
+  let #5 start: WaitingDirect[T] = WaitingDirect[T] { writer: new_writer(#1, #4, #2), header: #3, wrote: false, line: Option[String].None { }, is_last: false }
+  from_source[T, WaitingDirect[T], Array[u8], E](#0, #5, fn(#6 waiting: WaitingDirect[T]) does E match #6 {
+    {line: Some{_0: #7 line: String}} => Move[Array[u8], WaitingDirect[T]].Give { _0: to_bytes(#7), _1: WaitingDirect[T] { line: Option[String].None { }, writer: #6.writer, header: #6.header, wrote: #6.wrote, is_last: #6.is_last } }
+    {is_last: true} => Move[Array[u8], WaitingDirect[T]].Finish { }
+    _ => Move[Array[u8], WaitingDirect[T]].Wait { _0: #6 }
+  }, fn(#8 waiting: WaitingDirect[T], #9 record: Option[T]) does E {
+    let #12 written: String = match #9 {
+      Some{_0: #10 record: T} => {
+        let #11 writer: CsvWriter = #8.writer
+        reset_writer(#11)
+        write[T, CsvWriter] by {#0, impl ValueWriter for CsvWriter}(#10, #11)
+        match failed(#11) {
+          true => {
+            take_out(#11)
+            line_of(encode[T] by {#0}(#10), #8.writer.names, #4)
+          }
+          false => take_out(#11)
+        }
+      }
+      None{} => ""
+    }
+    let #13 start: String = match match #8.header {
+      true => not(#8.wrote)
       false => false
     } {
-      true => header_row(#12, #4)
+      true => header_row(#8.writer.names, #4)
       false => ""
     }
-    let #15 line: Option[String] = match #10 {
-      Some{_0: #14 value: Value} => Option[String].Some { _0: join(#13, line_of(#14, #12, #4)) }
+    let #14 line: Option[String] = match #9 {
+      Some{_0: _} => Option[String].Some { _0: join(#13, #12) }
       None{} => match is_empty(#13) {
         true => Option[String].None { }
         false => Option[String].Some { _0: #13 }
       }
     }
-    Waiting { names: Option[Array[String]].Some { _0: #12 }, line: #15, is_last: is_none[Value](#10) }
+    WaitingDirect[T] { wrote: match #8.wrote {
+      true => true
+      false => is_some[T](#9)
+    }, line: #14, is_last: is_none[T](#9), writer: #8.writer, header: #8.header }
   })
+}
+fn direct_names(#0 shape: Shape) match #0 {
+  Fields{fields: #1 fields: fn() -> Array[(String, Shape)]} => Option[(Array[String], Bool)].Some { _0: (impl Iter for Array[T].map[(String, Shape), String, ()](#1(), fn(#2 field: (String, Shape)) #2.0), false) }
+  Variants{tag: #3 tag: String, variants: #4 variants: fn() -> Array[(String, Array[(String, Shape)])]} => {
+    let #7 inside: Array[String] = impl Iter for Array[T].flat_map[(String, Array[(String, Shape)]), String, ()](#4(), fn(#5 variant: (String, Array[(String, Shape)])) impl Iter for Array[T].map[(String, Shape), String, ()](#5.1, fn(#6 field: (String, Shape)) #6.0))
+    Option[(Array[String], Bool)].Some { _0: (concat[String](Array[String].of(#3), different(#7)), true) }
+  }
+  (Elements{_0: _} | Distinct{_0: _} | Together{_0: _}) => Option[(Array[String], Bool)].Some { _0: (Array[String].of(), false) }
+  _ => Option[(Array[String], Bool)].None { }
 }
 fn names_of(#0 shape: Shape, #1 values: Array[Value]) match #0 {
   Fields{fields: #2 fields: fn() -> Array[(String, Shape)]} => impl Iter for Array[T].map[(String, Shape), String, ()](#2(), fn(#3 field: (String, Shape)) #3.0)
@@ -22868,50 +23007,443 @@ fn line_of(#0 value: Value, #1 names: Array[String], #2 how: Written) match #0 {
   List{_0: #10 items: Array[Value]} => line(impl Iter for Array[T].map[Value, String, ()](#10, fn(#11 item: Value) field(#11, #2)), #2)
   _ => panic(join("a row of CSV has to be a record or a list, and not ", kind(#0)))
 }
-fn line(#0 fields: Array[String], #1 how: Written) {
-  match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0, Array[String].of("")) {
-    true => return "\"\"\r\n"
+fn no_text() ""
+fn no_state() Array[usize].of()
+fn no_columns() Array[String].of()
+fn new_writer(#0 names: Array[String], #1 how: Written, #2 by_name: Bool) {
+  let #3 columns: Array[String] = match #2 {
+    true => repeat[String]("", len[String](#0))
+    false => no_columns
+  }
+  CsvWriter { out: Cell[String] { value: no_text }, row: Cell[String] { value: no_text }, columns: Cell[Array[String]] { value: #3 }, state: Cell[Array[usize]] { value: Array[usize].of(0usize, 0usize, 0usize, 0usize) }, names: #0, how: #1, by_name: #2 }
+}
+fn finish(#0 writer: CsvWriter) swap[String](#0.out, no_text)
+fn take_out(#0 writer: CsvWriter) swap[String](#0.out, no_text)
+fn append_out(#0 writer: CsvWriter, #1 part: String) {
+  let mut #2 out: String = swap[String](#0.out, no_text)
+  #2 = text_append_owned(#2, #1)
+  swap[String](#0.out, #2)
+  ()
+}
+fn append_row(#0 writer: CsvWriter, #1 part: String) {
+  let mut #2 row: String = swap[String](#0.row, no_text)
+  #2 = text_append_owned(#2, #1)
+  swap[String](#0.row, #2)
+  ()
+}
+fn failed(#0 writer: CsvWriter) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  usize.not_equal(array_element(#1, 1usize), 0usize)
+}
+fn mark_failed(#0 writer: CsvWriter) {
+  let mut #1 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #2 position: usize = 1usize
+  let #3 item: usize = 1usize
+  #1 = array_with_owned(#1, #2, #3)
+  swap[Array[usize]](#0.state, array_share(#1))
+  ()
+}
+fn start_row(#0 writer: CsvWriter, #1 kind: usize) {
+  let mut #2 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #8 position: usize = 0usize
+  let #9 item: usize = #1
+  #2 = array_with_owned(#2, #8, #9)
+  let #10 position: usize = 1usize
+  let #11 item: usize = 0usize
+  #2 = array_with_owned(#2, #10, #11)
+  let #12 position: usize = 2usize
+  let #13 item: usize = 0usize
+  #2 = array_with_owned(#2, #12, #13)
+  let #14 position: usize = 3usize
+  let #15 item: usize = 0usize
+  #2 = array_with_owned(#2, #14, #15)
+  swap[Array[usize]](#0.state, array_share(#2))
+  swap[String](#0.row, no_text)
+  match #0.by_name {
+    true => {
+      let mut #3 columns: Array[String] = swap[Array[String]](#0.columns, no_columns)
+      {
+        let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[String](#3))
+        let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
+        loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
+          Some{_0: (#7 position: usize, #6 next: Option[usize])} => {
+            #5 = #6
+            {
+              let #16 position: usize = #7
+              let #17 item: String = ""
+              #3 = array_with_owned(#3, #16, #17)
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      swap[Array[String]](#0.columns, array_share(#3))
+      ()
+    }
     false => ()
   }
-  join(join(#0, #1.separator), "\r\n")
 }
-fn field(#0 value: Value, #1 how: Written) match #0 {
-  Null{} => ""
-  Boolean{_0: #2 value: Bool} => join(Bool.text(#2))
-  Number{_0: #3 number: Number} => join(impl Display for Number.display(#3))
-  (Text{_0: #4 text: String} | Moment{_0: #4 text: String}) => in_quotes(match match #1.guard_formulas {
-    true => is_formula(#4)
-    false => false
-  } {
-    true => join("'", #4)
-    false => #4
-  }, #1)
-  Bytes{_0: #5 bytes: Array[u8]} => encode(#5)
-  (List{_0: _} | Object{_0: _}) => panic(join("a field of CSV has to be one text, and not ", kind(#0)))
-}
-fn in_quotes(#0 text: String, #1 how: Written) {
-  let #2 has_mark: Bool = match match match match contains(#0, #1.separator) {
-    true => true
-    false => contains(#0, "\"")
-  } {
-    true => true
-    false => contains(#0, "\n")
-  } {
-    true => true
-    false => contains(#0, "\r")
-  } {
-    true => true
-    false => starts_with(#0, "\u{feff}")
+fn reset_writer(#0 writer: CsvWriter) {
+  swap[String](#0.out, no_text)
+  swap[String](#0.row, no_text)
+  let mut #1 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #7 position: usize = 0usize
+  let #8 item: usize = 0usize
+  #1 = array_with_owned(#1, #7, #8)
+  let #9 position: usize = 1usize
+  let #10 item: usize = 0usize
+  #1 = array_with_owned(#1, #9, #10)
+  let #11 position: usize = 2usize
+  let #12 item: usize = 0usize
+  #1 = array_with_owned(#1, #11, #12)
+  let #13 position: usize = 3usize
+  let #14 item: usize = 0usize
+  #1 = array_with_owned(#1, #13, #14)
+  swap[Array[usize]](#0.state, array_share(#1))
+  match #0.by_name {
+    true => {
+      let mut #2 columns: Array[String] = swap[Array[String]](#0.columns, no_columns)
+      {
+        let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[String](#2))
+        let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+        loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+          Some{_0: (#6 position: usize, #5 next: Option[usize])} => {
+            #4 = #5
+            {
+              let #15 position: usize = #6
+              let #16 item: String = ""
+              #2 = array_with_owned(#2, #15, #16)
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      swap[Array[String]](#0.columns, array_share(#2))
+      ()
+    }
+    false => ()
   }
-  match #2 {
-    true => join("\"", replace(#0, "\"", "\"\""), "\"")
-    false => #0
+}
+fn start_value(#0 writer: CsvWriter) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  match usize.not_equal(array_element(#1, 1usize), 0usize) {
+    true => return false
+    false => ()
+  }
+  match usize.equal(array_element(#1, 0usize), 0usize) {
+    true => {
+      mark_failed(#0)
+      return false
+    }
+    false => ()
+  }
+  match usize.equal(array_element(#1, 0usize), 2usize) {
+    true => {
+      let mut #2 next: Array[usize] = swap[Array[usize]](#0.state, no_state)
+      let #3 position: usize = 2usize
+      let #4 item: usize = usize.add(array_element(#2, 2usize), 1usize)
+      #2 = array_with_owned(#2, #3, #4)
+      swap[Array[usize]](#0.state, array_share(#2))
+      ()
+    }
+    false => ()
+  }
+  true
+}
+fn put_field(#0 writer: CsvWriter, #1 text: String) match #0.by_name {
+  true => {
+    let #2 state: Array[usize] = now[Array[usize]](#0.state)
+    let #3 position: usize = array_element(#2, 3usize)
+    let mut #4 columns: Array[String] = swap[Array[String]](#0.columns, no_columns)
+    match usize.less(#3, len[String](#4)) {
+      true => {
+        let #5 position: usize = #3
+        let #6 item: String = #1
+        #4 = array_with_owned(#4, #5, #6)
+        ()
+      }
+      false => mark_failed(#0)
+    }
+    swap[Array[String]](#0.columns, array_share(#4))
+    ()
+  }
+  false => match not(is_empty(#1)) {
+    true => append_row(#0, #1)
+    false => ()
   }
 }
-fn formula_starts() Array[String].of("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
-fn is_formula(#0 text: String) match impl Iter for Array[T].any[String, ()](formula_starts, fn(#1 start: String) starts_with(#0, #1)) {
-  true => is_none[Number](written(#0))
-  false => false
+fn finish_row(#0 writer: CsvWriter) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  let #2 count: usize = array_element(#1, 2usize)
+  let #3 row: String = swap[String](#0.row, no_text)
+  match usize.equal(#2, 0usize) {
+    true => append_out(#0, "\r\n")
+    false => match match usize.equal(#2, 1usize) {
+      true => is_empty(#3)
+      false => false
+    } {
+      true => append_out(#0, "\"\"\r\n")
+      false => {
+        let mut #4 out: String = swap[String](#0.out, no_text)
+        #4 = text_append_owned(#4, #3)
+        #4 = text_append_owned(#4, "\r\n")
+        swap[String](#0.out, #4)
+        ()
+      }
+    }
+  }
+  let mut #5 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #6 position: usize = 0usize
+  let #7 item: usize = 0usize
+  #5 = array_with_owned(#5, #6, #7)
+  let #8 position: usize = 2usize
+  let #9 item: usize = 0usize
+  #5 = array_with_owned(#5, #8, #9)
+  swap[Array[usize]](#0.state, array_share(#5))
+  ()
+}
+fn impl ValueWriter for CsvWriter.write_value(#0 self: CsvWriter, #1 value: Value) {
+  let #2 state: Array[usize] = now[Array[usize]](#0.state)
+  match usize.equal(array_element(#2, 0usize), 0usize) {
+    true => {
+      mark_failed(#0)
+      return ()
+    }
+    false => ()
+  }
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  put_field(#0, field(#1, #0.how))
+}
+fn impl ValueWriter for CsvWriter.write_null(#0 self: CsvWriter) {
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  put_field(#0, "")
+}
+fn impl ValueWriter for CsvWriter.write_boolean(#0 self: CsvWriter, #1 value: Bool) {
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  put_field(#0, match #1 {
+    true => "true"
+    false => "false"
+  })
+}
+fn impl ValueWriter for CsvWriter.write_number(#0 self: CsvWriter, #1 value: Number) {
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  match #0.by_name {
+    true => put_field(#0, join(impl Display for Number.display(#1)))
+    false => {
+      let mut #2 row: String = swap[String](#0.row, no_text)
+      #2 = append_display(#1, #2)
+      swap[String](#0.row, #2)
+      ()
+    }
+  }
+}
+fn impl ValueWriter for CsvWriter.write_i64(#0 self: CsvWriter, #1 value: i64) {
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  match #0.by_name {
+    true => put_field(#0, join(i64.text(#1)))
+    false => {
+      let mut #2 row: String = swap[String](#0.row, no_text)
+      #2 = text_append_i64(#2, #1)
+      swap[String](#0.row, #2)
+      ()
+    }
+  }
+}
+fn impl ValueWriter for CsvWriter.write_u64(#0 self: CsvWriter, #1 value: u64) {
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  match #0.by_name {
+    true => put_field(#0, join(u64.text(#1)))
+    false => {
+      let mut #2 row: String = swap[String](#0.row, no_text)
+      #2 = text_append_u64(#2, #1)
+      swap[String](#0.row, #2)
+      ()
+    }
+  }
+}
+fn impl ValueWriter for CsvWriter.write_f64(#0 self: CsvWriter, #1 value: f64) {
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  match #0.by_name {
+    true => put_field(#0, join(f64.text(#1)))
+    false => {
+      let mut #2 row: String = swap[String](#0.row, no_text)
+      #2 = text_append_f64(#2, #1)
+      swap[String](#0.row, #2)
+      ()
+    }
+  }
+}
+fn impl ValueWriter for CsvWriter.write_text(#0 self: CsvWriter, #1 value: String) {
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  put_field(#0, text_field(#1, #0.how))
+}
+fn impl ValueWriter for CsvWriter.write_bytes(#0 self: CsvWriter, #1 value: Array[u8]) {
+  match not(start_value(#0)) {
+    true => return ()
+    false => ()
+  }
+  put_field(#0, encode(#1))
+}
+fn impl ValueWriter for CsvWriter.begin_list(#0 self: CsvWriter) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  match usize.not_equal(array_element(#1, 1usize), 0usize) {
+    true => return ()
+    false => ()
+  }
+  match usize.not_equal(array_element(#1, 0usize), 0usize) {
+    true => {
+      mark_failed(#0)
+      return ()
+    }
+    false => ()
+  }
+  start_row(#0, 2usize)
+}
+fn impl ValueWriter for CsvWriter.end_list(#0 self: CsvWriter) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  match match usize.not_equal(array_element(#1, 1usize), 0usize) {
+    true => true
+    false => usize.not_equal(array_element(#1, 0usize), 2usize)
+  } {
+    true => {
+      mark_failed(#0)
+      return ()
+    }
+    false => ()
+  }
+  finish_row(#0)
+}
+fn impl ValueWriter for CsvWriter.begin_object(#0 self: CsvWriter) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  match usize.not_equal(array_element(#1, 1usize), 0usize) {
+    true => return ()
+    false => ()
+  }
+  match usize.not_equal(array_element(#1, 0usize), 0usize) {
+    true => {
+      mark_failed(#0)
+      return ()
+    }
+    false => ()
+  }
+  start_row(#0, 1usize)
+}
+fn impl ValueWriter for CsvWriter.end_object(#0 self: CsvWriter) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  match match usize.not_equal(array_element(#1, 1usize), 0usize) {
+    true => true
+    false => usize.not_equal(array_element(#1, 0usize), 1usize)
+  } {
+    true => {
+      mark_failed(#0)
+      return ()
+    }
+    false => ()
+  }
+  match #0.by_name {
+    true => {
+      let #2 columns: Array[String] = now[Array[String]](#0.columns)
+      append_out(#0, line(#2, #0.how))
+      let mut #3 next: Array[usize] = swap[Array[usize]](#0.state, no_state)
+      let #4 position: usize = 0usize
+      let #5 item: usize = 0usize
+      #3 = array_with_owned(#3, #4, #5)
+      swap[Array[usize]](#0.state, array_share(#3))
+      ()
+    }
+    false => finish_row(#0)
+  }
+}
+fn impl ValueWriter for CsvWriter.write_field(#0 self: CsvWriter, #1 first: Bool, #2 name: String) {
+  let #3 state: Array[usize] = now[Array[usize]](#0.state)
+  match usize.not_equal(array_element(#3, 1usize), 0usize) {
+    true => return ()
+    false => ()
+  }
+  match usize.not_equal(array_element(#3, 0usize), 1usize) {
+    true => {
+      mark_failed(#0)
+      return ()
+    }
+    false => ()
+  }
+  match #0.by_name {
+    true => match position[String, ()](#0.names, fn(#4 other: String) String.equal(#4, #2)) {
+      Some{_0: #5 position: usize} => {
+        let mut #6 next: Array[usize] = swap[Array[usize]](#0.state, no_state)
+        let #9 position: usize = 3usize
+        let #10 item: usize = #5
+        #6 = array_with_owned(#6, #9, #10)
+        swap[Array[usize]](#0.state, array_share(#6))
+        ()
+      }
+      None{} => mark_failed(#0)
+    }
+    false => {
+      let #7 count: usize = array_element(#3, 2usize)
+      match match usize.greater_or_equal(#7, len[String](#0.names)) {
+        true => true
+        false => String.not_equal(array_element(#0.names, #7), #2)
+      } {
+        true => {
+          mark_failed(#0)
+          return ()
+        }
+        false => ()
+      }
+      match usize.greater(#7, 0usize) {
+        true => append_row(#0, #0.how.separator)
+        false => ()
+      }
+      let mut #8 next: Array[usize] = swap[Array[usize]](#0.state, no_state)
+      let #11 position: usize = 2usize
+      let #12 item: usize = usize.add(#7, 1usize)
+      #8 = array_with_owned(#8, #11, #12)
+      swap[Array[usize]](#0.state, array_share(#8))
+      ()
+    }
+  }
+}
+fn impl ValueWriter for CsvWriter.write_comma(#0 self: CsvWriter) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  match usize.not_equal(array_element(#1, 1usize), 0usize) {
+    true => return ()
+    false => ()
+  }
+  match usize.not_equal(array_element(#1, 0usize), 2usize) {
+    true => {
+      mark_failed(#0)
+      return ()
+    }
+    false => ()
+  }
+  append_row(#0, #0.how.separator)
 }
 fn impl Eq for DecodeError.eq(#0 self: DecodeError, #1 other: DecodeError) impl Eq for Array[T].eq[Mistake] by {impl Eq for Mistake}(#0.mistakes, #1.mistakes)
 fn impl Debug for DecodeError.debug(#0 self: DecodeError) join("DecodeError { mistakes: ", impl Debug for Array[T].debug[Mistake] by {impl Debug for Mistake}(#0.mistakes), " }")
@@ -24382,7 +24914,21 @@ fn fast_hex(#0 text: Source, #1 at: usize, #2 count: usize) {
   Option[u32].Some { _0: #3 }
 }
 fn no_text() ""
-fn new_writer() JsonWriter { out: Cell[String] { value: no_text } }
+fn no_state() Array[usize].of()
+fn frame_list() 1usize
+fn frame_object() 2usize
+fn frame_used() 4usize
+fn new_writer(#0 indent: usize) {
+  let #1 step: String = match usize.equal(#0, 0usize) {
+    true => no_text
+    false => repeat(" ", #0)
+  }
+  let #2 state: Array[usize] = match usize.equal(#0, 0usize) {
+    true => no_state
+    false => Array[usize].of(0usize)
+  }
+  JsonWriter { out: Cell[String] { value: no_text }, step: #1, state: Cell[Array[usize]] { value: #2 } }
+}
 fn finish(#0 writer: JsonWriter) swap[String](#0.out, no_text)
 fn append(#0 writer: JsonWriter, #1 part: String) {
   let mut #2 text: String = swap[String](#0.out, no_text)
@@ -24392,121 +24938,353 @@ fn append(#0 writer: JsonWriter, #1 part: String) {
 }
 fn append_quoted(#0 writer: JsonWriter, #1 text: String) {
   let mut #2 out: String = swap[String](#0.out, no_text)
-  #2 = text_append_owned(#2, "\"")
-  #2 = text_append_owned(#2, #1)
-  #2 = text_append_owned(#2, "\"")
+  #2 = text_append_json_escaped(#2, #1)
   swap[String](#0.out, #2)
   ()
 }
-fn append_field(#0 writer: JsonWriter, #1 first: Bool, #2 name: String) {
-  let #3 escaped: String = text_json_escaped(#2)
-  let mut #4 out: String = swap[String](#0.out, no_text)
-  match not(#1) {
+fn append_integer(#0 writer: JsonWriter, #1 value: i64) {
+  let mut #2 out: String = swap[String](#0.out, no_text)
+  #2 = text_append_i64(#2, #1)
+  swap[String](#0.out, #2)
+  ()
+}
+fn append_unsigned(#0 writer: JsonWriter, #1 value: u64) {
+  let mut #2 out: String = swap[String](#0.out, no_text)
+  #2 = text_append_u64(#2, #1)
+  swap[String](#0.out, #2)
+  ()
+}
+fn append_float(#0 writer: JsonWriter, #1 value: f64) {
+  let mut #2 out: String = swap[String](#0.out, no_text)
+  #2 = text_append_f64(#2, #1)
+  swap[String](#0.out, #2)
+  ()
+}
+fn frame_kind(#0 entry: usize) match usize.greater_or_equal(#0, frame_used) {
+  true => usize.subtract(#0, frame_used)
+  false => #0
+}
+fn push_frame(#0 writer: JsonWriter, #1 kind: usize) {
+  let mut #2 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #3 depth: usize = usize.add(array_element(#2, 0usize), 1usize)
+  let #4 position: usize = 0usize
+  let #5 item: usize = #3
+  #2 = array_with_owned(#2, #4, #5)
+  match usize.less(#3, len[usize](#2)) {
     true => {
-      #4 = text_append_owned(#4, ",")
+      let #6 position: usize = #3
+      let #7 item: usize = #1
+      #2 = array_with_owned(#2, #6, #7)
+      ()
+    }
+    false => {
+      let #8 item: usize = #1
+      #2 = array_push_owned(#2, #8)
+      ()
+    }
+  }
+  swap[Array[usize]](#0.state, array_share(#2))
+  ()
+}
+fn append_indented(#0 writer: JsonWriter, #1 depth: usize) {
+  let mut #2 out: String = swap[String](#0.out, no_text)
+  #2 = text_append_owned(#2, "\n")
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #1)
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (_, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          #2 = text_append_owned(#2, #0.step)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  swap[String](#0.out, #2)
+  ()
+}
+fn before_value(#0 writer: JsonWriter) {
+  match is_empty(#0.step) {
+    true => return ()
+    false => ()
+  }
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  match is_empty[usize](#1) {
+    true => return ()
+    false => ()
+  }
+  let #2 depth: usize = array_element(#1, 0usize)
+  match usize.equal(#2, 0usize) {
+    true => return ()
+    false => ()
+  }
+  let #3 entry: usize = array_element(#1, #2)
+  match usize.not_equal(frame_kind(#3), frame_list) {
+    true => return ()
+    false => ()
+  }
+  match usize.less(#3, frame_used) {
+    true => {
+      let mut #4 next: Array[usize] = swap[Array[usize]](#0.state, no_state)
+      let #5 position: usize = #2
+      let #6 item: usize = usize.add(#3, frame_used)
+      #4 = array_with_owned(#4, #5, #6)
+      swap[Array[usize]](#0.state, array_share(#4))
       ()
     }
     false => ()
   }
-  #4 = text_append_owned(#4, "\"")
-  #4 = text_append_owned(#4, #3)
-  #4 = text_append_owned(#4, "\":")
-  swap[String](#0.out, #4)
-  ()
+  append_indented(#0, #2)
 }
-fn impl ValueWriter for JsonWriter.write_value(#0 self: JsonWriter, #1 value: Value) append(#0, json_text(#1))
-fn impl ValueWriter for JsonWriter.write_null(#0 self: JsonWriter) append(#0, "null")
-fn impl ValueWriter for JsonWriter.write_boolean(#0 self: JsonWriter, #1 value: Bool) append(#0, match #1 {
-  true => "true"
-  false => "false"
-})
-fn impl ValueWriter for JsonWriter.write_number(#0 self: JsonWriter, #1 value: Number) {
-  let #2 text: String = join(impl Display for Number.display(#1))
-  match has_digits(#1) {
-    true => append(#0, #2)
-    false => append_quoted(#0, #2)
+fn end_container(#0 writer: JsonWriter, #1 close: String) {
+  match is_empty(#0.step) {
+    true => {
+      append(#0, #1)
+      return ()
+    }
+    false => ()
   }
-}
-fn impl ValueWriter for JsonWriter.write_i64(#0 self: JsonWriter, #1 value: i64) append(#0, join(i64.text(#1)))
-fn impl ValueWriter for JsonWriter.write_u64(#0 self: JsonWriter, #1 value: u64) append(#0, join(u64.text(#1)))
-fn impl ValueWriter for JsonWriter.write_f64(#0 self: JsonWriter, #1 value: f64) {
-  let #2 text: String = join(f64.text(#1))
-  match is_finite_f64(#1) {
-    true => append(#0, #2)
-    false => append_quoted(#0, #2)
+  let mut #2 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #3 depth: usize = array_element(#2, 0usize)
+  match usize.equal(#3, 0usize) {
+    true => {
+      swap[Array[usize]](#0.state, array_share(#2))
+      append(#0, #1)
+      return ()
+    }
+    false => ()
   }
-}
-fn impl ValueWriter for JsonWriter.write_text(#0 self: JsonWriter, #1 value: String) append_quoted(#0, text_json_escaped(#1))
-fn impl ValueWriter for JsonWriter.write_bytes(#0 self: JsonWriter, #1 value: Array[u8]) append_quoted(#0, encode(#1))
-fn impl ValueWriter for JsonWriter.begin_list(#0 self: JsonWriter) append(#0, "[")
-fn impl ValueWriter for JsonWriter.end_list(#0 self: JsonWriter) append(#0, "]")
-fn impl ValueWriter for JsonWriter.begin_object(#0 self: JsonWriter) append(#0, "{")
-fn impl ValueWriter for JsonWriter.end_object(#0 self: JsonWriter) append(#0, "}")
-fn impl ValueWriter for JsonWriter.write_field(#0 self: JsonWriter, #1 first: Bool, #2 name: String) append_field(#0, #1, #2)
-fn impl ValueWriter for JsonWriter.write_comma(#0 self: JsonWriter) append(#0, ",")
-fn encode[T: Encode](#0 value: T, #1 indent: usize) match usize.equal(#1, 0usize) {
-  true => {
-    let #2 writer: JsonWriter = new_writer()
-    write[T, JsonWriter] by {#0, impl ValueWriter for JsonWriter}(#0, #2)
-    finish(#2)
-  }
-  false => {
-    let #3 value: Value = encode[T] by {#0}(#0)
-    let mut #4 parts: Array[String] = Array[String].of()
-    indented[()](fn(#5 part: String) {
-      let #6 item: String = #5
-      #4 = array_push_owned(#4, #6)
-    }, #3, repeat(" ", #1), "\n")
-    join(array_share(#4), "")
-  }
-}
-fn indented[E](#0 add: fn(String) -> Unit does E, #1 value: Value, #2 step: String, #3 line: String) does E {
-  let #4 inside: String = join(#3, #2)
-  match #1 {
-    List{_0: #5 items: Array[Value]} if not(is_empty[Value](#5)) => {
+  let #4 entry: usize = array_element(#2, #3)
+  let #9 position: usize = 0usize
+  let #10 item: usize = usize.subtract(#3, 1usize)
+  #2 = array_with_owned(#2, #9, #10)
+  swap[Array[usize]](#0.state, array_share(#2))
+  match usize.greater_or_equal(#4, frame_used) {
+    true => {
+      let mut #5 out: String = swap[String](#0.out, no_text)
+      #5 = text_append_owned(#5, "\n")
       {
-        let #6 items: Array[(usize, Value)] = enumerate[Value](#5)
-        let mut #7 state: usize = impl Iter for Array[T].start[(usize, Value)](#6)
-        loop0 match impl Iter for Array[T].next[(usize, Value)](#6, #7) {
-          Some{_0: ((#9 position: usize, #10 item: Value), #8 next: usize)} => {
+        let #6 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, usize.subtract(#3, 1usize))
+        let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
+        loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
+          Some{_0: (_, #8 next: Option[usize])} => {
             #7 = #8
             {
-              #0(match usize.equal(#9, 0usize) {
-                true => join("[", #4)
-                false => join(",", #4)
-              })
-              indented[E](#0, #10, #2, #4)
+              #5 = text_append_owned(#5, #0.step)
+              ()
             }
           }
           _ => break loop0
         }
       }
-      #0(join(#3, "]"))
+      #5 = text_append_owned(#5, #1)
+      swap[String](#0.out, #5)
+      ()
     }
-    Object{_0: #11 fields: Array[(String, Value)]} if not(is_empty[(String, Value)](#11)) => {
+    false => append(#0, #1)
+  }
+}
+fn append_field(#0 writer: JsonWriter, #1 first: Bool, #2 name: String) {
+  match is_empty(#0.step) {
+    true => {
+      let mut #3 out: String = swap[String](#0.out, no_text)
+      match not(#1) {
+        true => {
+          #3 = text_append_owned(#3, ",")
+          ()
+        }
+        false => ()
+      }
+      #3 = text_append_json_escaped(#3, #2)
+      #3 = text_append_owned(#3, ":")
+      swap[String](#0.out, #3)
+      return ()
+    }
+    false => ()
+  }
+  let mut #4 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #5 depth: usize = array_element(#4, 0usize)
+  let #6 entry: usize = array_element(#4, #5)
+  match usize.less(#6, frame_used) {
+    true => {
+      let #11 position: usize = #5
+      let #12 item: usize = usize.add(#6, frame_used)
+      #4 = array_with_owned(#4, #11, #12)
+      ()
+    }
+    false => ()
+  }
+  swap[Array[usize]](#0.state, array_share(#4))
+  let mut #7 out: String = swap[String](#0.out, no_text)
+  match not(#1) {
+    true => {
+      #7 = text_append_owned(#7, ",")
+      ()
+    }
+    false => ()
+  }
+  #7 = text_append_owned(#7, "\n")
+  {
+    let #8 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, #5)
+    let mut #9 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#8)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#8, #9) {
+      Some{_0: (_, #10 next: Option[usize])} => {
+        #9 = #10
+        {
+          #7 = text_append_owned(#7, #0.step)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #7 = text_append_json_escaped(#7, #2)
+  #7 = text_append_owned(#7, ": ")
+  swap[String](#0.out, #7)
+  ()
+}
+fn impl ValueWriter for JsonWriter.write_value(#0 self: JsonWriter, #1 value: Value) {
+  match is_empty(#0.step) {
+    true => {
+      append(#0, json_text(#1))
+      return ()
+    }
+    false => ()
+  }
+  match #1 {
+    Null{} => impl ValueWriter for JsonWriter.write_null(#0)
+    Boolean{_0: #2 value: Bool} => impl ValueWriter for JsonWriter.write_boolean(#0, #2)
+    Number{_0: #3 value: Number} => impl ValueWriter for JsonWriter.write_number(#0, #3)
+    (Text{_0: #4 value: String} | Moment{_0: #4 value: String}) => impl ValueWriter for JsonWriter.write_text(#0, #4)
+    Bytes{_0: #5 value: Array[u8]} => impl ValueWriter for JsonWriter.write_bytes(#0, #5)
+    List{_0: #6 items: Array[Value]} => {
+      impl ValueWriter for JsonWriter.begin_list(#0)
+      let mut #7 first: Bool = true
       {
-        let #12 items: Array[(usize, (String, Value))] = enumerate[(String, Value)](#11)
-        let mut #13 state: usize = impl Iter for Array[T].start[(usize, (String, Value))](#12)
-        loop1 match impl Iter for Array[T].next[(usize, (String, Value))](#12, #13) {
-          Some{_0: ((#15 position: usize, (#16 name: String, #17 item: Value)), #14 next: usize)} => {
-            #13 = #14
+        let #8 items: Array[Value] = #6
+        let mut #9 state: usize = impl Iter for Array[T].start[Value](#8)
+        loop0 match impl Iter for Array[T].next[Value](#8, #9) {
+          Some{_0: (#11 item: Value, #10 next: usize)} => {
+            #9 = #10
             {
-              #0(join(match usize.equal(#15, 0usize) {
-                true => "{"
-                false => ","
-              }, #4, quoted(#16), ": "))
-              indented[E](#0, #17, #2, #4)
+              match not(#7) {
+                true => impl ValueWriter for JsonWriter.write_comma(#0)
+                false => ()
+              }
+              impl ValueWriter for JsonWriter.write_value(#0, #11)
+              #7 = false
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      impl ValueWriter for JsonWriter.end_list(#0)
+    }
+    Object{_0: #12 fields: Array[(String, Value)]} => {
+      impl ValueWriter for JsonWriter.begin_object(#0)
+      let mut #13 first: Bool = true
+      {
+        let #14 items: Array[(String, Value)] = #12
+        let mut #15 state: usize = impl Iter for Array[T].start[(String, Value)](#14)
+        loop1 match impl Iter for Array[T].next[(String, Value)](#14, #15) {
+          Some{_0: ((#17 name: String, #18 item: Value), #16 next: usize)} => {
+            #15 = #16
+            {
+              impl ValueWriter for JsonWriter.write_field(#0, #13, #17)
+              impl ValueWriter for JsonWriter.write_value(#0, #18)
+              #13 = false
+              ()
             }
           }
           _ => break loop1
         }
       }
-      #0(join(#3, "}"))
+      impl ValueWriter for JsonWriter.end_object(#0)
     }
-    _ => #0(json_text(#1))
   }
 }
-fn quoted(#0 text: String) join("\"", text_json_escaped(#0), "\"")
+fn impl ValueWriter for JsonWriter.write_null(#0 self: JsonWriter) {
+  before_value(#0)
+  append(#0, "null")
+}
+fn impl ValueWriter for JsonWriter.write_boolean(#0 self: JsonWriter, #1 value: Bool) {
+  before_value(#0)
+  append(#0, match #1 {
+    true => "true"
+    false => "false"
+  })
+}
+fn impl ValueWriter for JsonWriter.write_number(#0 self: JsonWriter, #1 value: Number) {
+  before_value(#0)
+  let mut #2 out: String = swap[String](#0.out, no_text)
+  #2 = append_json(#1, #2)
+  swap[String](#0.out, #2)
+  ()
+}
+fn impl ValueWriter for JsonWriter.write_i64(#0 self: JsonWriter, #1 value: i64) {
+  before_value(#0)
+  append_integer(#0, #1)
+}
+fn impl ValueWriter for JsonWriter.write_u64(#0 self: JsonWriter, #1 value: u64) {
+  before_value(#0)
+  append_unsigned(#0, #1)
+}
+fn impl ValueWriter for JsonWriter.write_f64(#0 self: JsonWriter, #1 value: f64) {
+  before_value(#0)
+  match is_finite_f64(#1) {
+    true => append_float(#0, #1)
+    false => match is_nan_f64(#1) {
+      true => append(#0, "\"NaN\"")
+      false => match f64.less(#1, 0.0f64) {
+        true => append(#0, "\"-Infinity\"")
+        false => append(#0, "\"Infinity\"")
+      }
+    }
+  }
+}
+fn impl ValueWriter for JsonWriter.write_text(#0 self: JsonWriter, #1 value: String) {
+  before_value(#0)
+  append_quoted(#0, #1)
+}
+fn impl ValueWriter for JsonWriter.write_bytes(#0 self: JsonWriter, #1 value: Array[u8]) {
+  before_value(#0)
+  append_quoted(#0, encode(#1))
+}
+fn impl ValueWriter for JsonWriter.begin_list(#0 self: JsonWriter) {
+  match not(is_empty(#0.step)) {
+    true => before_value(#0)
+    false => ()
+  }
+  append(#0, "[")
+  match not(is_empty(#0.step)) {
+    true => push_frame(#0, frame_list)
+    false => ()
+  }
+}
+fn impl ValueWriter for JsonWriter.end_list(#0 self: JsonWriter) end_container(#0, "]")
+fn impl ValueWriter for JsonWriter.begin_object(#0 self: JsonWriter) {
+  match not(is_empty(#0.step)) {
+    true => before_value(#0)
+    false => ()
+  }
+  append(#0, "{")
+  match not(is_empty(#0.step)) {
+    true => push_frame(#0, frame_object)
+    false => ()
+  }
+}
+fn impl ValueWriter for JsonWriter.end_object(#0 self: JsonWriter) end_container(#0, "}")
+fn impl ValueWriter for JsonWriter.write_field(#0 self: JsonWriter, #1 first: Bool, #2 name: String) append_field(#0, #1, #2)
+fn impl ValueWriter for JsonWriter.write_comma(#0 self: JsonWriter) append(#0, ",")
+fn encode[T: Encode](#0 value: T, #1 indent: usize) {
+  let #2 writer: JsonWriter = new_writer(#1)
+  write[T, JsonWriter] by {#0, impl ValueWriter for JsonWriter}(#0, #2)
+  finish(#2)
+}
 fn impl Eq for Number.eq(#0 self: Number, #1 other: Number) match (#0, #1) {
   (Whole{_0: #2 left: f64}, Whole{_0: #3 right: f64}) => f64.equal(#2, #3)
   _ => String.equal(join(impl Display for Number.display(#0)), join(impl Display for Number.display(#1)))
@@ -24520,6 +25298,45 @@ fn impl Debug for Number.debug(#0 self: Number) join(impl Display for Number.dis
 fn impl Debug for Number.debug_parts(#0 self: Number) match #0 {
   Binary{_0: #1 number: f64} if not(is_finite_f64(#1)) => DebugParts.Text { _0: join(impl Display for Number.display(#0)) }
   _ => DebugParts.Number { _0: join(impl Display for Number.display(#0)) }
+}
+fn append_display(#0 number: Number, #1 text: String) match #0 {
+  Whole{_0: #2 value: f64} => text_append_i64(#1, impl Numeric for f64.to_i64(#2))
+  Binary{_0: #3 value: f64} => text_append_f64(#1, #3)
+  Written{_0: #4 digits: String} => {
+    let mut #5 out: String = #1
+    #5 = text_append_owned(#5, #4)
+    #5
+  }
+}
+fn append_json(#0 number: Number, #1 text: String) match #0 {
+  Whole{_0: #2 value: f64} => text_append_i64(#1, impl Numeric for f64.to_i64(#2))
+  Binary{_0: #3 value: f64} => match is_finite_f64(#3) {
+    true => text_append_f64(#1, #3)
+    false => match is_nan_f64(#3) {
+      true => {
+        let mut #4 out: String = #1
+        #4 = text_append_owned(#4, "\"NaN\"")
+        #4
+      }
+      false => match f64.less(#3, 0.0f64) {
+        true => {
+          let mut #5 out: String = #1
+          #5 = text_append_owned(#5, "\"-Infinity\"")
+          #5
+        }
+        false => {
+          let mut #6 out: String = #1
+          #6 = text_append_owned(#6, "\"Infinity\"")
+          #6
+        }
+      }
+    }
+  }
+  Written{_0: #7 digits: String} => {
+    let mut #8 out: String = #1
+    #8 = text_append_owned(#8, #7)
+    #8
+  }
 }
 fn largest_whole() 9007199254740991.0f64
 fn new(#0 value: i64) {
@@ -45040,15 +45857,11 @@ fn walking[E](#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[u
 }
 fn find(#0 pattern: String, #1 leave_out: Array[String]) does (Files, Fail[FileError]) {
   let {folder: #2 folder: String, depth: #3 depth: Option[usize], leave_out: #4 hidden: Array[String]} = search(#0)
-  match match not(exists(#2)) {
-    true => true
-    false => not(impl Eq for FileKind.eq(match perform Files.info(#2) {
-      Ok{_0: #5 value: FileInfo} => #5
-      Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
-    }.kind, FileKind.Folder { }))
-  } {
-    true => return Array[String].of()
-    false => ()
+  match perform Files.info(#2) {
+    Ok{_0: #5 info: FileInfo} if impl Eq for FileKind.eq(#5.kind, FileKind.Folder { }) => ()
+    Ok{_0: _} => return Array[String].of()
+    Err{_0: {problem: NotFound{}}} => return Array[String].of()
+    Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
   }
   let mut #7 found: Array[String] = Array[String].of()
   {
@@ -47263,6 +48076,20 @@ fn fits_name(#0 name: String, #1 pattern: String) {
     true => return false
     false => ()
   }
+  match match match not(contains(#1, "*")) {
+    true => not(contains(#1, "?"))
+    false => false
+  } {
+    true => not(contains(#1, "["))
+    false => false
+  } {
+    true => return String.equal(#0, #1)
+    false => ()
+  }
+  match String.equal(#1, "*") {
+    true => return true
+    false => ()
+  }
   let #2 name: Array[Char] = chars(#0)
   let #3 pattern: Array[Char] = chars(#1)
   let mut #4 at: usize = 0usize
@@ -47844,29 +48671,46 @@ fn join(#0 folder: String, #1 path: String) {
 }
 fn parent(#0 path: String) {
   let #1 path: String = without_end(#0)
-  let #2 names: Array[String] = split(#1, "/")
-  let #3 above: Array[String] = take[String](#2, usize.subtract(len[String](#2), 1usize))
-  match match String.equal(#1, "/") {
-    true => true
-    false => is_empty[String](#3)
-  } {
-    true => Option[String].None { }
-    false => match impl Iter for Array[T].all[String, ()](#3, fn(#4 name: String) is_empty(#4)) {
-      true => Option[String].Some { _0: "/" }
-      false => Option[String].Some { _0: without_end(join(#3, "/")) }
+  match String.equal(#1, "/") {
+    true => return Option[String].None { }
+    false => ()
+  }
+  match split_last(#1, "/") {
+    Some{_0: (#2 above: String, _)} => {
+      let #3 folder: String = without_end(#2)
+      match match is_empty(#3) {
+        true => true
+        false => String.equal(#3, "/")
+      } {
+        true => Option[String].Some { _0: "/" }
+        false => Option[String].Some { _0: #3 }
+      }
     }
+    _ => return Option[String].None { }
   }
 }
-fn name(#0 path: String) unwrap_or[String](last[String](split(without_end(#0), "/")), "")
-fn extension(#0 path: String) match split(name(#0), ".") {
-  ([_] | ["", _]) => Option[String].None { }
-  #1 parts: Array[String] => filter[String, ()](last[String](#1), fn(#2 last: String) not(is_empty(#2)))
+fn name(#0 path: String) {
+  let #1 path: String = without_end(#0)
+  match split_last(#1, "/") {
+    Some{_0: (_, #2 name: String)} => #2
+    None{} => #1
+  }
+}
+fn extension(#0 path: String) match split_last(name(#0), ".") {
+  Some{_0: (#1 before: String, #2 after: String)} if match not(is_empty(#1)) {
+    true => not(is_empty(#2))
+    false => false
+  } => Option[String].Some { _0: #2 }
+  _ => Option[String].None { }
 }
 fn stem(#0 path: String) {
   let #1 name: String = name(#0)
-  match extension(#0) {
-    Some{_0: #2 ending: String} => unwrap_or[String](strip_suffix(#1, join(".", #2)), #1)
-    None{} => #1
+  match split_last(#1, ".") {
+    Some{_0: (#2 before: String, #3 after: String)} if match not(is_empty(#2)) {
+      true => not(is_empty(#3))
+      false => false
+    } => #2
+    _ => #1
   }
 }
 fn with_name(#0 path: String, #1 name: String) match parent(#0) {
@@ -47991,15 +48835,44 @@ fn relative(#0 path: String, #1 folder: String) {
     }
     false => break loop0
   }
-  let #5 up: Array[String] = skip[String](#3, #4)
-  match contains[String] by {impl Eq for String}(#5, "..") {
-    true => return Option[String].None { }
-    false => ()
+  let mut #5 way: Array[String] = Array[String].of()
+  {
+    let #6 items: Range[usize] = range[usize] by {impl Step for usize}(#4, len[String](#3))
+    let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
+    loop1 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
+      Some{_0: (#9 at: usize, #8 next: Option[usize])} => {
+        #7 = #8
+        {
+          match String.equal(array_element(#3, #9), "..") {
+            true => return Option[String].None { }
+            false => ()
+          }
+          let #14 item: String = ".."
+          #5 = array_push_owned(#5, #14)
+          ()
+        }
+      }
+      _ => break loop1
+    }
   }
-  let #7 way: Array[String] = concat[String](impl Iter for Array[T].map[String, String, ()](#5, fn(#6 value: String) ".."), skip[String](#2, #4))
-  match is_empty[String](#7) {
+  {
+    let #10 items: Range[usize] = range[usize] by {impl Step for usize}(#4, len[String](#2))
+    let mut #11 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#10)
+    loop2 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#10, #11) {
+      Some{_0: (#13 at: usize, #12 next: Option[usize])} => {
+        #11 = #12
+        {
+          let #15 item: String = array_element(#2, #13)
+          #5 = array_push_owned(#5, #15)
+          ()
+        }
+      }
+      _ => break loop2
+    }
+  }
+  match is_empty[String](#5) {
     true => Option[String].Some { _0: "." }
-    false => Option[String].Some { _0: join(#7, "/") }
+    false => Option[String].Some { _0: join(array_share(#5), "/") }
   }
 }
 fn names_of(#0 path: String) {
@@ -66981,10 +67854,13 @@ let silent
 let most_tries
 let most_aside
 let two_nulls
+let formula_starts
 let no_state
 let no_texts
 let no_columns
-let formula_starts
+let no_text
+let no_state
+let no_columns
 let most_mistakes
 let deepest
 let far
@@ -66992,6 +67868,10 @@ let no_names
 let few
 let no_state
 let no_text
+let no_state
+let frame_list
+let frame_object
+let frame_used
 let largest_whole
 let most_zeros
 let kept_digits
@@ -70858,6 +71738,23 @@ impl Eq for Names {
 impl Debug for Names {
   debug = impl Debug for Names.debug
   debug_parts = impl Debug for Names.debug_parts
+}
+impl ValueWriter for CsvWriter {
+  write_value = impl ValueWriter for CsvWriter.write_value
+  write_null = impl ValueWriter for CsvWriter.write_null
+  write_boolean = impl ValueWriter for CsvWriter.write_boolean
+  write_number = impl ValueWriter for CsvWriter.write_number
+  write_i64 = impl ValueWriter for CsvWriter.write_i64
+  write_u64 = impl ValueWriter for CsvWriter.write_u64
+  write_f64 = impl ValueWriter for CsvWriter.write_f64
+  write_text = impl ValueWriter for CsvWriter.write_text
+  write_bytes = impl ValueWriter for CsvWriter.write_bytes
+  begin_list = impl ValueWriter for CsvWriter.begin_list
+  end_list = impl ValueWriter for CsvWriter.end_list
+  begin_object = impl ValueWriter for CsvWriter.begin_object
+  end_object = impl ValueWriter for CsvWriter.end_object
+  write_field = impl ValueWriter for CsvWriter.write_field
+  write_comma = impl ValueWriter for CsvWriter.write_comma
 }
 impl Eq for DecodeError {
   eq = impl Eq for DecodeError.eq

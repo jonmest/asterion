@@ -47,9 +47,9 @@ ast_array_take_owned 43
 ast_empty_place 117
 ast_text_append_owned 92
 ast_text_append_json_escaped 184
-ast_text_append_i64 281
-ast_text_append_u64 276
-ast_text_append_f64 1204
+ast_text_append_i64 309
+ast_text_append_u64 309
+ast_text_append_f64 454
 ast_map_take 195
 
 ## moves many elements
