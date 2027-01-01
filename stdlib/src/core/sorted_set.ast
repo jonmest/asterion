@@ -49,10 +49,9 @@ pub fn new[T]() -> SortedSet[T] { SortedSet(SortedMap.new()) }
 /// The set of these elements. Of several equal ones, the first one stays.
 /// also: from, from_list, of
 pub fn from_array[T: Ord](items: local Array[T]) -> SortedSet[T] {
-  let all = items.map(fn(item) item)
   let mut sorted: Array[T] = []
-  for place in array_places(all, Ord.compare, false) {
-    let item = all[place]
+  for place in array_places(items, Ord.compare, false) {
+    let item = items[place]
     let keep = sorted.is_empty() || Ord.compare(sorted[sorted.len() - 1], item) != Ordering.Equal
     if keep { sorted = array_grow(sorted, item) }
   }

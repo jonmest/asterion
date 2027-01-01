@@ -6351,40 +6351,70 @@ fn partition[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does 
   (#2, #3)
 }
 fn join(#0 items: Array[String], #1 separator: String) text_join(#1, #0)
-fn sort[T: Ord](#0 items: Array[T], #1 descending: Bool) match #1 {
-  true => impl Iter for Array[T].map[usize, T, ()](array_places(#0, compare[T] by {#0}, true), fn(#2 place: usize) array_element(#0, #2))
-  false => array_sort_by(#0, compare[T] by {#0})
-}
-fn sort_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, K, E](#0, #1), compare[K] by {#0}, #2), fn(#3 place: usize) array_element(#0, #3))
-fn sort_with[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) array_sort_by(#0, #1)
+fn sort[T: Ord](#0 items: Array[T], #1 descending: Bool) array_sort_by(#0, compare[T] by {#0}, #1)
+fn sort_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E, #2 descending: Bool) does E array_sort_by_keys(#0, impl Iter for Array[T].map[T, K, E](#0, #1), compare[K] by {#0}, #2)
+fn sort_with[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) array_sort_by(#0, #1, false)
 fn min[T: Ord](#0 items: Array[T]) impl Iter for Array[T].min[T, T] by {#0}(#0)
 fn max[T: Ord](#0 items: Array[T]) impl Iter for Array[T].max[T, T] by {#0}(#0)
-fn min_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E best[T, K] by {#0}(#0, impl Iter for Array[T].map[T, K, E](#0, #1), fn(#2 order: Ordering) impl Eq for Ordering.eq(#2, Ordering.Less { }))
-fn max_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E best[T, K] by {#0}(#0, impl Iter for Array[T].map[T, K, E](#0, #1), fn(#2 order: Ordering) impl Eq for Ordering.eq(#2, Ordering.Greater { }))
-fn best[T, K: Ord](#0 items: Array[T], #1 keys: Array[K], #2 is_better: fn(Ordering) -> Bool) {
-  match is_empty[K](#1) {
+fn min_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E {
+  let mut #2 best: (usize, K) = match is_empty[T](#0) {
     true => return Option[T].None { }
-    false => ()
+    false => (0usize, #1(array_element(#0, 0usize)))
   }
-  let mut #3 place: usize = 0usize
   {
-    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[K](#1))
-    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
-      Some{_0: (#7 other: usize, #6 next: Option[usize])} => {
-        #5 = #6
-        match #2(compare[K] by {#0}(array_element(#1, #7), array_element(#1, #3))) {
-          true => {
-            #3 = #7
-            ()
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[T](#0))
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 other: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          let #7 own: K = #1(array_element(#0, #6))
+          match match compare[K] by {#0}(#7, #2.1) {
+            Less{} => true
+            _ => false
+          } {
+            true => {
+              #2 = (#6, #7)
+              ()
+            }
+            false => ()
           }
-          false => ()
         }
       }
       _ => break loop0
     }
   }
-  get[T](#0, #3)
+  get[T](#0, #2.0)
+}
+fn max_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E {
+  let mut #2 best: (usize, K) = match is_empty[T](#0) {
+    true => return Option[T].None { }
+    false => (0usize, #1(array_element(#0, 0usize)))
+  }
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[T](#0))
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 other: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          let #7 own: K = #1(array_element(#0, #6))
+          match match compare[K] by {#0}(#7, #2.1) {
+            Greater{} => true
+            _ => false
+          } {
+            true => {
+              #2 = (#6, #7)
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  get[T](#0, #2.0)
 }
 fn group_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E grouped[K, T] by {#0}(impl Iter for Array[T].map[T, K, E](#0, #1), #0)
 fn count_by[T, K: Ord, E](#0 items: Array[T], #1 key: fn(T) -> K does E) does E counted[K] by {#0}(impl Iter for Array[T].map[T, K, E](#0, #1))
@@ -10356,23 +10386,22 @@ fn impl Iter for SortedMap[K,V].next[K, V](#0 self: SortedMap[K, V], #1 state: u
 }
 fn new[T]() SortedSet[T](new[T, Unit]())
 fn from_array[T: Ord](#0 items: Array[T]) {
-  let #2 all: Array[T] = impl Iter for Array[T].map[T, T, ()](#0, fn(#1 item: T) #1)
-  let mut #3 sorted: Array[T] = Array[T].of()
+  let mut #1 sorted: Array[T] = Array[T].of()
   {
-    let #4 items: Array[usize] = array_places(#2, compare[T] by {#0}, false)
-    let mut #5 state: usize = impl Iter for Array[T].start[usize](#4)
-    loop0 match impl Iter for Array[T].next[usize](#4, #5) {
-      Some{_0: (#7 place: usize, #6 next: usize)} => {
-        #5 = #6
+    let #2 items: Array[usize] = array_places(#0, compare[T] by {#0}, false)
+    let mut #3 state: usize = impl Iter for Array[T].start[usize](#2)
+    loop0 match impl Iter for Array[T].next[usize](#2, #3) {
+      Some{_0: (#5 place: usize, #4 next: usize)} => {
+        #3 = #4
         {
-          let #8 item: T = array_element(#2, #7)
-          let #9 keep: Bool = match is_empty[T](#3) {
+          let #6 item: T = array_element(#0, #5)
+          let #7 keep: Bool = match is_empty[T](#1) {
             true => true
-            false => not(impl Eq for Ordering.eq(compare[T] by {#0}(array_element(#3, usize.subtract(len[T](#3), 1usize)), #8), Ordering.Equal { }))
+            false => not(impl Eq for Ordering.eq(compare[T] by {#0}(array_element(#1, usize.subtract(len[T](#1), 1usize)), #6), Ordering.Equal { }))
           }
-          match #9 {
+          match #7 {
             true => {
-              #3 = array_grow(#3, #8)
+              #1 = array_grow(#1, #6)
               ()
             }
             false => ()
@@ -10382,7 +10411,7 @@ fn from_array[T: Ord](#0 items: Array[T]) {
       _ => break loop0
     }
   }
-  from_sorted[T](#3)
+  from_sorted[T](#1)
 }
 fn from_sorted[T](#0 items: Array[T]) SortedSet[T](from_sorted[T, Unit](#0, repeat[Unit]((), len[T](#0))))
 fn len[T](#0 set: SortedSet[T]) {
@@ -54436,7 +54465,7 @@ fn moments_of(#0 zone: Zone, #1 shown: i64) {
       _ => break loop0
     }
   }
-  sort(array_share(#2), false)
+  sort(#2, false)
 }
 fn moment_of(#0 zone: Zone, #1 shown: i64, #2 at_change: AtChange) {
   let #3 moments: Array[i64] = moments_of(#0, #1)
@@ -63068,7 +63097,7 @@ fn impl Iter for Array[T].flat_map[T, B, E](#0 self: Array[T], #1 change: fn(T) 
   }
   #2
 }
-fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> usize does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, usize, E](#0, #1), impl Ord for usize.compare, #2), fn(#3 place: usize) array_element(#0, #3))
+fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> usize does E, #2 descending: Bool) does E array_sort_by_keys(#0, impl Iter for Array[T].map[T, usize, E](#0, #1), impl Ord for usize.compare, #2)
 fn insert[V](#0 map: Map[usize, V], #1 key: usize, #2 value: V) {
   let #3 place: usize = map_find(#0, #1, impl Ord for usize.compare)
   map_put(#0, #3, #1, #2)
@@ -63379,10 +63408,7 @@ fn impl Integer for usize.parse(#0 text: String) does Fail[NumberError] {
   }
   #1
 }
-fn sort(#0 items: Array[usize], #1 descending: Bool) match #1 {
-  true => impl Iter for Array[T].map[usize, usize, ()](array_places(#0, impl Ord for usize.compare, true), fn(#2 place: usize) array_element(#0, #2))
-  false => array_sort_by(#0, impl Ord for usize.compare)
-}
+fn sort(#0 items: Array[usize], #1 descending: Bool) array_sort_by(#0, impl Ord for usize.compare, #1)
 fn impl Debug for Time.debug_parts(#0 self: Time) DebugParts.Text { _0: impl Debug for Time.debug(#0) }
 fn impl Eq for Array[T].eq(#0 self: Array[u8], #1 other: Array[u8]) {
   match usize.not_equal(len[u8](#0), len[u8](#1)) {
@@ -64268,7 +64294,7 @@ fn new(#0 number: i64) {
   }
 }
 fn impl Integer for i64.try_add(#0 self: i64, #1 other: i64) try_add_i64(#0, #1)
-fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> i64 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, i64, E](#0, #1), impl Ord for i64.compare, #2), fn(#3 place: usize) array_element(#0, #3))
+fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> i64 does E, #2 descending: Bool) does E array_sort_by_keys(#0, impl Iter for Array[T].map[T, i64, E](#0, #1), impl Ord for i64.compare, #2)
 fn impl Numeric for i8.to_i64(#0 self: i8) convert_i8_to_i64(#0)
 fn impl Numeric for i16.to_i64(#0 self: i16) convert_i16_to_i64(#0)
 fn impl Numeric for i32.to_i64(#0 self: i32) convert_i32_to_i64(#0)
@@ -64525,7 +64551,33 @@ fn impl Eq for Option[T].eq(#0 self: Option[usize], #1 other: Option[usize]) mat
     _ => false
   }
 }
-fn min_by[T, E](#0 items: Array[T], #1 key: fn(T) -> usize does E) does E best[T](#0, impl Iter for Array[T].map[T, usize, E](#0, #1), fn(#2 order: Ordering) impl Eq for Ordering.eq(#2, Ordering.Less { }))
+fn min_by[T, E](#0 items: Array[T], #1 key: fn(T) -> usize does E) does E {
+  let mut #2 best: (usize, usize) = match is_empty[T](#0) {
+    true => return Option[T].None { }
+    false => (0usize, #1(array_element(#0, 0usize)))
+  }
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[T](#0))
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 other: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        {
+          let #7 own: usize = #1(array_element(#0, #6))
+          match usize.less(#7, #2.1) {
+            true => {
+              #2 = (#6, #7)
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  get[T](#0, #2.0)
+}
 fn impl Numeric for f64.to_i64(#0 self: f64) impl Numeric for f64._to_i64_at("", #0)
 fn impl Float for f64.abs(#0 self: f64) abs_f64(#0)
 fn impl Float for f64.trunc(#0 self: f64) trunc_f64(#0)
@@ -64589,7 +64641,7 @@ fn impl Integer for u64.parse_base(#0 text: String, #1 base: u32) does Fail[Numb
   }
   u64.subtract(u64.subtract(0u64, u64.subtract(#4, 1u64)), 1u64)
 }
-fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> u32 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, u32, E](#0, #1), impl Ord for u32.compare, #2), fn(#3 place: usize) array_element(#0, #3))
+fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> u32 does E, #2 descending: Bool) does E array_sort_by_keys(#0, impl Iter for Array[T].map[T, u32, E](#0, #1), impl Ord for u32.compare, #2)
 fn impl Numeric for u64.to_u32(#0 self: u64) impl Numeric for u64._to_u32_at("", #0)
 fn impl Numeric for i64.to_i32(#0 self: i64) impl Numeric for i64._to_i32_at("", #0)
 fn impl Integer for u64.shift_left(#0 self: u64, #1 count: usize) shift_left_u64(#0, #1)
@@ -64672,10 +64724,7 @@ fn contains(#0 items: Array[u64], #1 item: u64) {
   }
   false
 }
-fn sort(#0 items: Array[u64], #1 descending: Bool) match #1 {
-  true => impl Iter for Array[T].map[usize, u64, ()](array_places(#0, impl Ord for u64.compare, true), fn(#2 place: usize) array_element(#0, #2))
-  false => array_sort_by(#0, impl Ord for u64.compare)
-}
+fn sort(#0 items: Array[u64], #1 descending: Bool) array_sort_by(#0, impl Ord for u64.compare, #1)
 fn impl Float for f32.is_finite(#0 self: f32) is_finite_f32(#0)
 fn impl Eq for Array[T].eq(#0 self: Array[u64], #1 other: Array[u64]) {
   match usize.not_equal(len[u64](#0), len[u64](#1)) {
@@ -64940,7 +64989,7 @@ fn contains(#0 items: Array[usize], #1 item: usize) {
   }
   false
 }
-fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> u64 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, u64, E](#0, #1), impl Ord for u64.compare, #2), fn(#3 place: usize) array_element(#0, #3))
+fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> u64 does E, #2 descending: Bool) does E array_sort_by_keys(#0, impl Iter for Array[T].map[T, u64, E](#0, #1), impl Ord for u64.compare, #2)
 fn impl Numeric for i64.to_i8(#0 self: i64) impl Numeric for i64._to_i8_at("", #0)
 fn impl Numeric for i64.to_i16(#0 self: i64) impl Numeric for i64._to_i16_at("", #0)
 fn impl Numeric for u64.to_u16(#0 self: u64) impl Numeric for u64._to_u16_at("", #0)
@@ -64990,10 +65039,7 @@ fn contains(#0 items: Array[i64], #1 item: i64) {
   }
   false
 }
-fn sort(#0 items: Array[i64], #1 descending: Bool) match #1 {
-  true => impl Iter for Array[T].map[usize, i64, ()](array_places(#0, impl Ord for i64.compare, true), fn(#2 place: usize) array_element(#0, #2))
-  false => array_sort_by(#0, impl Ord for i64.compare)
-}
+fn sort(#0 items: Array[i64], #1 descending: Bool) array_sort_by(#0, impl Ord for i64.compare, #1)
 fn impl Integer for i64.saturating_add(#0 self: i64, #1 other: i64) saturating_add_i64(#0, #1)
 fn impl Debug for TokenKey.debug_parts(#0 self: TokenKey) DebugParts.Text { _0: impl Debug for TokenKey.debug(#0) }
 fn impl Debug for Key.debug_parts(#0 self: Key) DebugParts.Text { _0: impl Debug for Key.debug(#0) }
@@ -65570,31 +65616,6 @@ fn step_by_at(#0 place: String, #1 range: Range[usize], #2 count: usize) {
   }
   let #5 step: u64 = u64.multiply(#1.step, #3)
   Range[usize] { last: moved(#1, #1.first, u64.multiply(#4, #5)), step: #5, first: #1.first, is_empty: #1.is_empty }
-}
-fn best[T](#0 items: Array[T], #1 keys: Array[usize], #2 is_better: fn(Ordering) -> Bool) {
-  match is_empty[usize](#1) {
-    true => return Option[T].None { }
-    false => ()
-  }
-  let mut #3 place: usize = 0usize
-  {
-    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[usize](#1))
-    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
-      Some{_0: (#7 other: usize, #6 next: Option[usize])} => {
-        #5 = #6
-        match #2(impl Ord for usize.compare(array_element(#1, #7), array_element(#1, #3))) {
-          true => {
-            #3 = #7
-            ()
-          }
-          false => ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  get[T](#0, #3)
 }
 fn numbers(#0 form: u32, #1 zero: i32, #2 is_usual: fn(i32) -> Bool, #3 write: fn(i32) -> Wire, #4 read: fn(Wire) -> Option[i32]) Kind[i32] { form: #0, usual: fn() #1, is_usual: #2, is_message: false, write: #3, read: fn(#5 found: Wire, #6 value: u32) does Fail[DecodeError] match #4(#5) {
   Some{_0: #7 value: i32} => #7

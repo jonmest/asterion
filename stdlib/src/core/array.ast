@@ -29,7 +29,14 @@ extern "intrinsic" {
   fn array_reverse[T](items: local Array[T]) -> Array[T] does ()
   fn array_slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] does ()
   fn array_take[T](items: local Array[T], count: usize) -> Array[T] does ()
-  fn array_sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T] does ()
+  fn array_sort_by[T](xs: local Array[T], f: fn(T, T) -> Ordering, down: Bool) -> Array[T] does ()
+
+  fn array_sort_by_keys[T, K](
+    items: local Array[T],
+    keys: local Array[K],
+    compare: fn(K, K) -> Ordering,
+    descending: Bool,
+  ) -> Array[T] does ()
 
   fn array_places[T](
     items: local Array[T],
@@ -316,11 +323,7 @@ pub fn join(items: local Array[String], separator: local String) -> String {
 /// assert([3, 1, 2].sort(descending: true) == [3, 2, 1])
 /// ```
 pub fn sort[T: Ord](items: local Array[T], descending: Bool = false) -> Array[T] {
-  if descending {
-    array_places(items, Ord.compare, true).map(fn(place) items[place])
-  } else {
-    array_sort_by(items, Ord.compare)
-  }
+  array_sort_by(items, Ord.compare, descending)
 }
 
 /// The elements in the order of what `key` gives for them, or the other way round with
@@ -335,7 +338,7 @@ pub fn sort_by[T, K: Ord, E](
   key: fn(T) -> K does E,
   descending: Bool = false,
 ) -> Array[T] does E {
-  array_places(items.map(key), Ord.compare, descending).map(fn(place) items[place])
+  array_sort_by_keys(items, items.map(key), Ord.compare, descending)
 }
 
 /// The elements in the order that `compare` says, for an order that has no key. Equal ones keep their
@@ -348,7 +351,7 @@ pub fn sort_by[T, K: Ord, E](
 /// assert(best.map(fn((name, _)) name) == ["bo", "cy", "ada"])
 /// ```
 pub fn sort_with[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T] {
-  array_sort_by(items, compare)
+  array_sort_by(items, compare, false)
 }
 
 /// The smallest element, as `Iter` finds it. `Ord.min(one, other)` is the smaller one of two arrays.
@@ -359,26 +362,22 @@ pub fn max[T: Ord](items: local Array[T]) -> Option[T] = Iter.max(items)
 
 /// The element for which `key` gives the least, the first one of several, or `None` if there is none.
 pub fn min_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E {
-  best(items, items.map(key), fn(order) order == Ordering.Less)
+  let mut best = if items.is_empty() { return None } else { (0, key(items[0])) }
+  for other in 1..items.len() {
+    let own = key(items[other])
+    if own < best.1 { best = (other, own) }
+  }
+  items.get(best.0)
 }
 
 /// The element for which `key` gives the most, the first one of several, or `None` if there is none.
 pub fn max_by[T, K: Ord, E](items: local Array[T], key: fn(T) -> K does E) -> Option[T] does E {
-  best(items, items.map(key), fn(order) order == Ordering.Greater)
-}
-
-/// The element whose key is better than those before it and not worse than those after it.
-fn best[T, K: Ord](
-  items: local Array[T],
-  keys: local Array[K],
-  is_better: fn(Ordering) -> Bool,
-) -> Option[T] {
-  if keys.is_empty() { return None }
-  let mut place = 0
-  for other in 1..keys.len() {
-    if is_better(Ord.compare(keys[other], keys[place])) { place = other }
+  let mut best = if items.is_empty() { return None } else { (0, key(items[0])) }
+  for other in 1..items.len() {
+    let own = key(items[other])
+    if own > best.1 { best = (other, own) }
   }
-  items.get(place)
+  items.get(best.0)
 }
 
 /// The elements in groups with the same key, each in the order of the array.

@@ -64,8 +64,8 @@ macro_rules! with_collection_functions {
             /// `ast_array_push_owned`.
             fn ast_array_remove_owned(array, position) -> Word = ArrayRemoveOwned;
             /// The positions of the elements in the order of a closure, or the other way round if
-            /// `descending` is 1. `compare` and `how` are as for `ast_array_sort_by`.
-            fn ast_array_places(array, compare, descending, how) -> Pair = ArrayPlaces;
+            /// `descending` is 1. `order` and `how` are as for `ast_array_sort_by`.
+            fn ast_array_places(array, order, descending, how) -> Pair = ArrayPlaces;
             /// The place of a key in a map, or the one where it would be (TYP-91, decision 0079).
             /// `order` and `how` are as `compare` and `how` for `ast_array_sort_by`. For a `Map` (decision 0115), `order`
             /// is the order of its keys: the tag of an `Order`, or the evidence for `Ord`. Then bit 0 of `how` says
@@ -129,12 +129,26 @@ macro_rules! with_collection_functions {
             fn ast_map_next_leaf(map, place) -> Word = MapNextLeaf;
             /// Takes an array out of its place in `object`, right before it changes (`places.rs`).
             fn ast_empty_place(object, path, position) -> Nothing = EmptyPlace;
-            /// A copy of an array, ordered by `compare`, which gives an `Ordering`. Equal elements keep
-            /// their order. Bits 0 to 15 of `how` are the position of the variant `Greater`. If the bits
-            /// above are 0, `compare` is a closure, and otherwise the evidence for `Ord` that has the
-            /// closure at this position, counted from 1. If it panics inside `catch_panic` or a request,
-            /// the panic goes on.
-            fn ast_array_sort_by(array, compare, how) -> Pair = ArraySortBy;
+            /// A copy of an array, ordered by `order`, which gives an `Ordering`. Equal elements keep
+            /// their order, and with `descending` 1 the largest comes first. Bits 0 to 15 of `how` are
+            /// the position of the variant `Greater`. If the bits above are 0, `order` is a closure,
+            /// and otherwise the evidence for `Ord` that has the closure at this position, counted
+            /// from 1. `order` is also the tag or the description of the order. If it panics inside
+            /// `catch_panic` or a request, the panic goes on.
+            fn ast_array_sort_by(array, order, descending, how) -> Pair = ArraySortBy;
+            /// The same as `ast_array_sort_by`, taking the reference to the array. It changes the
+            /// array itself if nothing else has it. It only gets orders that run no code of the
+            /// program, so it cannot stop.
+            fn ast_array_sort_by_owned(array, order, descending, how) -> Word = ArraySortByOwned;
+            /// A copy of an array ordered by the keys at the same positions, with `order` for the
+            /// keys as for `ast_array_sort_by`. Equal keys keep their order.
+            fn ast_array_sort_by_keys(array, keys, order, descending, how) -> Pair =
+                ArraySortByKeys;
+            /// The same as `ast_array_sort_by_keys`, taking the reference to the array. It changes
+            /// the array itself if nothing else has it, and only gets orders that run no code of the
+            /// program.
+            fn ast_array_sort_by_keys_owned(array, keys, order, descending, how) -> Word =
+                ArraySortByKeysOwned;
         }
     };
 }

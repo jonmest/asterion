@@ -128,8 +128,42 @@ pub(crate) extern "C" fn ast_empty_place(object: u64, path: u64, position: u64) 
     places::empty(object, path, position);
 }
 
-pub(crate) extern "C" fn ast_array_sort_by(array: u64, compare: u64, how: u64) -> Pair {
-    arrays::sort_by(array, compare, how)
+pub(crate) extern "C" fn ast_array_sort_by(
+    array: u64,
+    order: u64,
+    descending: u64,
+    how: u64,
+) -> Pair {
+    arrays::sort_by(array, order, descending, how)
+}
+
+pub(crate) extern "C" fn ast_array_sort_by_owned(
+    array: u64,
+    order: u64,
+    descending: u64,
+    how: u64,
+) -> u64 {
+    arrays::sort_by_owned(array, order, descending, how)
+}
+
+pub(crate) extern "C" fn ast_array_sort_by_keys(
+    array: u64,
+    keys: u64,
+    order: u64,
+    descending: u64,
+    how: u64,
+) -> Pair {
+    arrays::sort_by_keys(array, keys, order, descending, how)
+}
+
+pub(crate) extern "C" fn ast_array_sort_by_keys_owned(
+    array: u64,
+    keys: u64,
+    order: u64,
+    descending: u64,
+    how: u64,
+) -> u64 {
+    arrays::sort_by_keys_owned(array, keys, order, descending, how)
 }
 
 pub(crate) extern "C" fn ast_map_find(map: u64, key: u64, compare: u64, how: u64) -> Pair {

@@ -14,4 +14,4 @@ pub use base::{
 };
 pub(crate) use base::{copy, kind, of_bytes, of_numbers, share_added, taking, wide_words, words};
 pub use shift::{insert, insert_owned, remove, remove_owned};
-pub use sort::{places, sort_by};
+pub use sort::{places, sort_by, sort_by_keys, sort_by_keys_owned, sort_by_owned};

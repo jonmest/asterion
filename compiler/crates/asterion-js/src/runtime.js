@@ -2222,7 +2222,42 @@ const $ = (() => {
       if (held.get(array)) held.set(array, undefined);
       return array;
     },
-    array_sort_by: (array, compare) => array.slice().sort(signBy(compare)),
+    array_sort_by: (array, compare, descending) => {
+      const sign = signBy(compare);
+      return array
+        .slice()
+        .sort((left, right) => (descending ? sign(right, left) : sign(left, right)));
+    },
+    array_sort_by_owned: (array, compare, descending) => {
+      const sign = signBy(compare);
+      const sorter = (left, right) => (descending ? sign(right, left) : sign(left, right));
+      if (owned.get(array) && compare.sign) {
+        array.sort(sorter);
+        return array;
+      }
+      return owning(array.slice().sort(sorter));
+    },
+    array_sort_by_keys: (array, keys, compare, descending) => {
+      const sign = signBy(compare);
+      const places = Array.from(array.keys());
+      places.sort((left, right) =>
+        descending ? sign(keys[right], keys[left]) : sign(keys[left], keys[right]),
+      );
+      return places.map((place) => array[place]);
+    },
+    array_sort_by_keys_owned: (array, keys, compare, descending) => {
+      const sign = signBy(compare);
+      const places = Array.from(array.keys());
+      places.sort((left, right) =>
+        descending ? sign(keys[right], keys[left]) : sign(keys[left], keys[right]),
+      );
+      if (owned.get(array) && compare.sign) {
+        const sorted = places.map((place) => array[place]);
+        for (let at = 0; at < array.length; at += 1) array[at] = sorted[at];
+        return array;
+      }
+      return owning(places.map((place) => array[place]));
+    },
     array_from_list: (list) => {
       const array = [];
       for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);

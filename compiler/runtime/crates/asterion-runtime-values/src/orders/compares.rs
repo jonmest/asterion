@@ -10,7 +10,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory, objects};
 
 use crate::maps::hashes;
-use crate::orders::sorting::{double_key, places_default, sort_default};
+use crate::orders::sorting;
 use crate::orders::{bytes, described, merge};
 use crate::text;
 
@@ -63,13 +63,13 @@ pub(crate) trait Compares {
     /// Sorts words from the smallest to the largest, or the other way round, if `direction` says
     /// so. Equal ones keep their order.
     fn sort(&mut self, words: &mut [u64], direction: Direction) {
-        sort_default(self, words, direction);
+        sorting::sort_default(self, words, direction);
     }
 
     /// Sorts the places of `keys` into `places`, which is filled in from 0 on. Equal keys keep the
     /// order of their places.
     fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
-        places_default(self, keys, places, direction);
+        sorting::places_default(self, keys, places, direction);
     }
 
     /// The stop signal of the function if it panicked inside `catch_panic` or a request. The orders after
@@ -162,20 +162,11 @@ impl Compares for Signed {
     }
 
     fn sort(&mut self, words: &mut [u64], direction: Direction) {
-        bytes::stable(
-            words,
-            &|word| word ^ SIGN,
-            direction == Direction::Descending,
-        );
+        bytes::stable(words, &|word| word ^ SIGN, direction);
     }
 
     fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
-        bytes::sort_places(
-            keys,
-            places,
-            &|word| word ^ SIGN,
-            direction == Direction::Descending,
-        );
+        bytes::sort_places(keys, places, &|word| word ^ SIGN, direction);
     }
 }
 
@@ -197,16 +188,11 @@ impl Compares for Unsigned {
     }
 
     fn sort(&mut self, words: &mut [u64], direction: Direction) {
-        bytes::stable(words, &|word| word, direction == Direction::Descending);
+        bytes::stable(words, &|word| word, direction);
     }
 
     fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
-        bytes::sort_places(
-            keys,
-            places,
-            &|word| word,
-            direction == Direction::Descending,
-        );
+        bytes::sort_places(keys, places, &|word| word, direction);
     }
 }
 
@@ -222,20 +208,15 @@ impl Compares for Double {
     }
 
     fn sort_keys(&mut self, keys: &mut [Keyed]) {
-        bytes::sort(keys, double_key);
+        bytes::sort(keys, sorting::double_key);
     }
 
     fn sort(&mut self, words: &mut [u64], direction: Direction) {
-        bytes::sort_values_with_key(words, &double_key, direction == Direction::Descending);
+        bytes::sort_values_with_key(words, &sorting::double_key, direction);
     }
 
     fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
-        bytes::sort_places(
-            keys,
-            places,
-            &double_key,
-            direction == Direction::Descending,
-        );
+        bytes::sort_places(keys, places, &sorting::double_key, direction);
     }
 }
 
@@ -251,8 +232,8 @@ impl Compares for Single {
     fn sort(&mut self, words: &mut [u64], direction: Direction) {
         bytes::sort_values_with_key(
             words,
-            &|word| double_key(as_double(word)),
-            direction == Direction::Descending,
+            &|word| sorting::double_key(as_double(word)),
+            direction,
         );
     }
 
@@ -260,8 +241,8 @@ impl Compares for Single {
         bytes::sort_places(
             keys,
             places,
-            &|word| double_key(as_double(word)),
-            direction == Direction::Descending,
+            &|word| sorting::double_key(as_double(word)),
+            direction,
         );
     }
 }

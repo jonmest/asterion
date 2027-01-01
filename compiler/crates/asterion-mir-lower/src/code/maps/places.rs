@@ -68,6 +68,11 @@ impl Lowering<'_, '_> {
                 return self.value_at(Runtime::MapValue, arguments);
             }
             Operation::MapTake => return self.value_at(Runtime::MapTake, arguments),
+            Operation::ArraySortByKeys
+            | Operation::ArraySortByOwned
+            | Operation::ArraySortByKeysOwned => {
+                return Err(Problem::Broken("a sort is not a change of a collection"));
+            }
         };
         let change = Change {
             runtime,

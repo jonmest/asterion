@@ -169,9 +169,7 @@ crate::with_runtime_functions!(declare);
 
 /// The names in the list of parameters that always get an object. The test below has all other names: a parameter with one
 /// of those can be a number, or nobody has made sure that it is not.
-const OBJECTS: [&str; 8] = [
-    "array", "body", "cell", "closure", "compare", "map", "object", "text",
-];
+const OBJECTS: [&str; 7] = ["array", "body", "cell", "closure", "map", "object", "text"];
 
 impl RuntimeFunction {
     /// Whether the parameter at a position always gets an object. If not, that says nothing: `value` can be both.
@@ -249,6 +247,8 @@ impl RuntimeFunction {
                 | Self::ArrayTakeOwned
                 | Self::ArrayInsertOwned
                 | Self::ArrayRemoveOwned
+                | Self::ArraySortByOwned
+                | Self::ArraySortByKeysOwned
                 | Self::ArrayPushOwnedWide
                 | Self::ArrayConcatOwnedWide
                 | Self::ArrayWithOwnedWide

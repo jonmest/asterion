@@ -14,9 +14,7 @@ use asterion_runtime_objects::{memory, objects};
 use crate::arrays;
 use crate::maps::hashes;
 use crate::orders::compares::{Compares, Double, Signed, Single, Texts, Unsigned};
-use crate::orders::sorting::{
-    places_default, places_with_order, sort_default, sort_keys_with_order, sort_with_order,
-};
+use crate::orders::sorting;
 use crate::orders::{Direction, Keyed};
 
 /// The order that an object describes.
@@ -63,7 +61,7 @@ impl Compares for Described {
 
     fn sort_keys(&mut self, keys: &mut [Keyed]) {
         if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
-            sort_keys_with_order(objects::field(self.0, 1), keys);
+            sorting::sort_keys_with_order(objects::field(self.0, 1), keys);
         } else {
             keys.sort_unstable_by(|left, right| self.order(left.key, right.key));
         }
@@ -71,17 +69,17 @@ impl Compares for Described {
 
     fn sort(&mut self, words: &mut [u64], direction: Direction) {
         if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
-            sort_with_order(objects::field(self.0, 1), words, direction);
+            sorting::sort_with_order(objects::field(self.0, 1), words, direction);
         } else {
-            sort_default(self, words, direction);
+            sorting::sort_default(self, words, direction);
         }
     }
 
     fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
         if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
-            places_with_order(objects::field(self.0, 1), keys, places, direction);
+            sorting::places_with_order(objects::field(self.0, 1), keys, places, direction);
         } else {
-            places_default(self, keys, places, direction);
+            sorting::places_default(self, keys, places, direction);
         }
     }
 }
@@ -391,7 +389,9 @@ fn hash(order: u64, value: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{Kind, ORDER_OF_ARRAY, ORDER_OF_PARTS, ORDER_OF_VARIANTS, Order};
+    use asterion_abi::{
+        Kind, ORDER_ITSELF, ORDER_OF_ARRAY, ORDER_OF_FLAT, ORDER_OF_PARTS, ORDER_OF_VARIANTS, Order,
+    };
     use asterion_runtime_objects::objects;
 
     use super::{Described, described, order_in};
@@ -437,7 +437,7 @@ mod tests {
     #[test]
     fn a_flat_record_is_compared_and_hashed_as_its_word() {
         let number = tag(Order::Signed);
-        let flat = description(asterion_abi::ORDER_OF_FLAT, &[1, number]);
+        let flat = description(ORDER_OF_FLAT, &[1, number]);
         let all = [(-2_i64).cast_unsigned(), 0, 1, 5];
         check(&mut described(flat).unwrap(), &all);
         let word = |value: i64| hashes::word(value.cast_unsigned());
@@ -605,7 +605,24 @@ mod tests {
         assert_eq!(described(order).unwrap().hash(array), elements);
     }
 
-    // [TYP-91]
+    // [TYP-25]
+    #[test]
+    fn a_flat_order_sorts_and_places_with_the_order_of_its_part() {
+        let number = tag(Order::Signed);
+        let flat = description(ORDER_OF_FLAT, &[1, number]);
+        let words = [3_i64, -2, 1, 0, 3].map(i64::cast_unsigned);
+        let array = arrays::new(&words, Kind::Numbers);
+        let sorted = arrays::sort_by(array, flat, 0, ORDER_ITSELF << 16);
+        assert_eq!(sorted.status, 0);
+        let back = [-2_i64, 0, 1, 3, 3].map(i64::cast_unsigned);
+        let wanted: Vec<u64> = back.to_vec();
+        assert_eq!(arrays::words(sorted.value), wanted.as_slice());
+        assert_eq!(arrays::words(array), words);
+        objects::release(sorted.value);
+        objects::release(array);
+    }
+
+    // [TYP-60]
     #[test]
     fn evidence_without_an_order_has_none() {
         let evidence = values::fields(0, &[1, 2, 3], 0);

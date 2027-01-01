@@ -132,6 +132,8 @@ const GIVE_OBJECTS: &[F] = &[
     F::ArrayConcatOwned,
     F::ArrayWithOwned,
     F::ArrayReverse,
+    F::ArraySortByOwned,
+    F::ArraySortByKeysOwned,
     F::ArraySliceOwned,
     F::ArrayTakeOwned,
     F::ArrayInsertOwned,

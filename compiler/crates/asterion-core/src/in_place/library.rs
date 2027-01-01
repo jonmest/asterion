@@ -234,6 +234,14 @@ fn owned(function: BuiltIn) -> Option<BuiltIn> {
         [BuiltIn::ArrayConcat, BuiltIn::ArrayConcatOwned],
         [BuiltIn::ArrayTake, BuiltIn::ArrayTakeOwned],
         [
+            BuiltIn::ArraySortBy,
+            BuiltIn::Collection(CollectionOperation::ArraySortByOwned),
+        ],
+        [
+            BuiltIn::Collection(CollectionOperation::ArraySortByKeys),
+            BuiltIn::Collection(CollectionOperation::ArraySortByKeysOwned),
+        ],
+        [
             BuiltIn::Collection(CollectionOperation::TextAppend),
             BuiltIn::Collection(CollectionOperation::TextAppendOwned),
         ],
@@ -277,8 +285,12 @@ fn only_reads(function: BuiltIn) -> bool {
         function,
         BuiltIn::ArrayElement
             | BuiltIn::ArrayLength
+            | BuiltIn::ArraySortBy
             | BuiltIn::Collection(
-                CollectionOperation::MapFind
+                CollectionOperation::ArraySortByKeys
+                    | CollectionOperation::ArraySortByOwned
+                    | CollectionOperation::ArraySortByKeysOwned
+                    | CollectionOperation::MapFind
                     | CollectionOperation::MapValue
                     | CollectionOperation::MapTake
                     | CollectionOperation::MapKey

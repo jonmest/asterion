@@ -210,6 +210,9 @@ ast_catch_panic -
 ast_http_call_handler -
 ast_array_places -
 ast_array_sort_by -
+ast_array_sort_by_owned -
+ast_array_sort_by_keys -
+ast_array_sort_by_keys_owned -
 ast_grpc_call_handler -
 
 ## waits, or takes a lock

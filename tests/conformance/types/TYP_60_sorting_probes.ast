@@ -1,0 +1,191 @@
+import std/testing (assert_panics)
+import std/core/sorted_map (SortedMap)
+import std/core/sorted_set (SortedSet)
+
+type Age = { years: i64 } deriving (Eq, Ord, Debug)
+
+type Wide = { first: i64, second: i64 } deriving (Eq, Ord, Debug)
+
+type Record = { key: i64, label: String, size: i64 } deriving (Eq, Ord, Debug)
+
+type Bad = { number: i64, breaks: Bool }
+
+impl Eq for Bad {
+  fn eq(self, other: Self) -> Bool { self.number == other.number && self.breaks == other.breaks }
+}
+
+impl Ord for Bad {
+  fn compare(self, other: Self) -> Ordering {
+    if self.breaks || other.breaks { panic("bad comparison") }
+    self.number.compare(other.number)
+  }
+}
+
+fn records(count: i64) -> Array[Record] {
+  (0..count).map(fn(at) Record { key: at * 37 % 5, label: "item ${at % 7}", size: at })
+}
+
+fn ordered(items: Array[Record], descending: Bool) -> Bool {
+  let mut at = 1
+  while at < items.len() {
+    let before = items[at - 1]
+    let after = items[at]
+    if descending {
+      if before.key < after.key { return false }
+    } else if before.key > after.key {
+      return false
+    }
+    if before.key == after.key && before.size >= after.size { return false }
+    at += 1
+  }
+  true
+}
+
+test "sort and sort_with keep duplicate keys and objects in order" {
+  let items = records(300)
+  let sorted = items.sort_by(fn(record) record.key)
+  assert(ordered(sorted, false))
+  assert(items.map(fn(record) record.size) == (0..300).to_array())
+
+  let down = items.sort_by(fn(record) record.key, descending: true)
+  assert(ordered(down, true))
+  assert(items == records(300))
+
+  let by_with = items.sort_with(fn(a, b) a.key.compare(b.key))
+  assert(ordered(by_with, false))
+  let with_down = items.sort_with(fn(a, b) b.key.compare(a.key))
+  assert(ordered(with_down, true))
+
+  let strings = ["bb", "a", "cc", "a", "b"]
+  assert(strings.sort() == ["a", "a", "b", "bb", "cc"])
+  assert(strings.sort(descending: true) == ["cc", "bb", "b", "a", "a"])
+  assert(strings == ["bb", "a", "cc", "a", "b"])
+}
+
+test "mutable arrays sort in place but older values stay" {
+  let mut items = records(120)
+  let before = items
+  items = items.sort_by(fn(record) record.key)
+  assert(ordered(items, false))
+  assert(before == records(120) && items != before)
+
+  let mut numbers = [5, 1, 4, 1, 3, 9, 2, 6]
+  let old = numbers
+  numbers = numbers.sort()
+  assert(numbers == [1, 1, 2, 3, 4, 5, 6, 9])
+  assert(old == [5, 1, 4, 1, 3, 9, 2, 6])
+  numbers = numbers.sort(descending: true)
+  assert(numbers == [9, 6, 5, 4, 3, 2, 1, 1])
+
+  let mut words = ["bb", "a", "cc", "a", "b"]
+  let old_words = words
+  words = words.sort()
+  assert(words == ["a", "a", "b", "bb", "cc"])
+  assert(old_words == ["bb", "a", "cc", "a", "b"])
+}
+
+test "flat and wide records and keys sort" {
+  let ages = [Age { years: 3 }, Age { years: 1 }, Age { years: 2 }, Age { years: 1 }]
+  assert(ages.sort() == [Age { years: 1 }, Age { years: 1 }, Age { years: 2 }, Age { years: 3 }])
+  assert(
+    ages.sort(descending: true)
+      == [Age { years: 3 }, Age { years: 2 }, Age { years: 1 }, Age { years: 1 }],
+  )
+  let mut mutable = ages
+  mutable = mutable.sort()
+  assert(mutable == [Age { years: 1 }, Age { years: 1 }, Age { years: 2 }, Age { years: 3 }])
+  assert(ages == [Age { years: 3 }, Age { years: 1 }, Age { years: 2 }, Age { years: 1 }])
+
+  let wides = [
+    Wide { first: 2, second: 1 },
+    Wide { first: 1, second: 5 },
+    Wide { first: 1, second: 2 },
+  ]
+  let expected = [
+    Wide { first: 1, second: 2 },
+    Wide { first: 1, second: 5 },
+    Wide { first: 2, second: 1 },
+  ]
+  assert(wides.sort() == expected)
+  assert(wides.sort(descending: true) == expected.reverse())
+  assert(wides.sort_by(fn(wide) (wide.first, wide.second)) == expected)
+  assert(wides.min_by(fn(wide) (wide.first, wide.second)) == Some(expected[0]))
+  assert(wides.max_by(fn(wide) (wide.first, wide.second)) == Some(expected[2]))
+}
+
+test "min_by and max_by keep the first greatest key" {
+  let items = [(2, "a"), (1, "b"), (2, "c"), (1, "d")]
+  assert(items.min_by(fn((key, _)) key) == Some((1, "b")))
+  assert(items.max_by(fn((key, _)) key) == Some((2, "a")))
+}
+
+test "floats sort with NaN last and equal zeros in order" {
+  let nan = 0.0 / 0.0
+  let values = [2.0, nan, -0.0, 1.0, 0.0, -1.0, nan]
+  let sorted = values.sort()
+  assert(sorted[0] == -1.0 && sorted[1] == 0.0 && sorted[2] == 0.0)
+  assert(sorted[3] == 1.0 && sorted[4] == 2.0 && sorted[5].is_nan() && sorted[6].is_nan())
+
+  let down = values.sort(descending: true)
+  assert(down[0].is_nan() && down[1].is_nan() && down[2] == 2.0 && down[3] == 1.0)
+  assert(down[4] == 0.0 && down[5] == 0.0 && down[6] == -1.0)
+
+  let marked = [
+    (nan, 5),
+    (0.0, 2),
+    (-1.0, 4),
+    (-0.0, 1),
+    (nan, 6),
+  ]
+  let by_key = marked.sort_by(fn(pair) pair.0)
+  assert(by_key.map(fn(pair) pair.1) == [4, 2, 1, 5, 6])
+  let by_key_down = marked.sort_by(fn(pair) pair.0, descending: true)
+  assert(by_key_down.map(fn(pair) pair.1) == [5, 6, 2, 1, 4])
+}
+
+test "a custom comparison orders, panics, and keeps an owned array" {
+  let items = [(3, "c"), (1, "a"), (2, "b"), (1, "d")]
+  assert(
+    items.sort_with(fn(a, b) a.0.compare(b.0))
+      == [(1, "a"), (1, "d"), (2, "b"), (3, "c")],
+  )
+  let mut owned: Array[i64] = [3, 2, 1, 5, 4]
+  let before = owned
+  let _ = assert_panics {
+    owned = owned.sort_with(fn(a, b) {
+      if a == 3 || b == 3 { panic("stop") }
+      a.compare(b)
+    })
+  }
+  assert(owned == before)
+
+  let mut keyed: Array[i64] = [3, 2, 1, 5, 4]
+  let _ = assert_panics {
+    keyed = keyed.sort_by(fn(item) Bad { number: item, breaks: item == 4 })
+  }
+  assert(keyed == before)
+
+  let mut numbers = [3, 2, 1]
+  let failed: Result[Unit, String] = attempt {
+    let next = numbers.sort_by(fn(item) {
+      if item == 2 { Fail.raise("no key") }
+      item
+    })?
+    numbers = next
+    ()
+  }
+  assert(failed == Err("no key") && numbers == [3, 2, 1])
+}
+
+test "sorted maps and sets from arrays leave the array as it was" {
+  let pairs = [(3, "c"), (1, "a"), (2, "b"), (1, "d")]
+  let map = SortedMap.from_array(pairs)
+  assert(map.to_array() == [(1, "d"), (2, "b"), (3, "c")])
+  assert(pairs == [(3, "c"), (1, "a"), (2, "b"), (1, "d")])
+
+  let numbers = (0..200).map(fn(at) at * 37 % 53).to_array()
+  let set = SortedSet.from_array(numbers)
+  assert(set.len() == 53)
+  assert(set.to_array() == numbers.sort().distinct())
+  assert(numbers == (0..200).map(fn(at) at * 37 % 53).to_array())
+}

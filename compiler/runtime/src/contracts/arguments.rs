@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use asterion_abi::RuntimeFunction as F;
-use asterion_abi::{Kind, Order, PlaceStep};
+use asterion_abi::{Kind, ORDER_ITSELF, Order, PlaceStep};
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::{arrays, text, values};
 
@@ -179,6 +179,8 @@ impl Arguments {
             "order" => Some(of_texts()),
             "kinds" => Some(OBJECTS),
             "fill" => Some(97),
+            "descending" => Some(0),
+            "how" => Some(ORDER_ITSELF << 16),
             "path" => PlaceStep::path(&[PlaceStep::Field(0)]),
             _ => None,
         };

@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use crate::orders::compares::{Compares, with_keys};
+use crate::orders::compares::{self, Compares};
 use crate::orders::{Direction, Keyed, WithOrder, merge};
 
 /// The bit that says that a number is negative.
@@ -80,7 +80,7 @@ pub(super) fn sort_with_order(order: u64, words: &mut [u64], direction: Directio
         }
     }
 
-    with_keys(order, Sorting { words, direction });
+    compares::with_keys(order, Sorting { words, direction });
 }
 
 /// Sorts places by the order that `order` names, which is a tag or a description.
@@ -104,7 +104,7 @@ pub(super) fn places_with_order(
         }
     }
 
-    with_keys(
+    compares::with_keys(
         order,
         Placing {
             keys,
@@ -126,5 +126,5 @@ pub(super) fn sort_keys_with_order(order: u64, keys: &mut [Keyed]) {
         }
     }
 
-    with_keys(order, Sorting(keys));
+    compares::with_keys(order, Sorting(keys));
 }

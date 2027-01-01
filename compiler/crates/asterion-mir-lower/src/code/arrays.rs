@@ -8,7 +8,7 @@
 //! ones do, with the array that they are given.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_core::{BuiltIn, ExprId, Integer, Length, PatternId, Ty};
+use asterion_core::{BuiltIn, CollectionOperation, ExprId, Integer, Length, PatternId, Ty};
 
 use crate::code::function::{Lowering, Valued};
 
@@ -177,6 +177,15 @@ impl Lowering<'_, '_> {
             (BuiltIn::ArrayReverse, _) => (Runtime::ArrayReverse, Shared, Nothing),
             (BuiltIn::ArraySlice, _) => (Runtime::ArraySliceOwned, Shared, Objects),
             (BuiltIn::ArraySortBy, _) => return Some(self.sorted(arguments)),
+            (BuiltIn::Collection(CollectionOperation::ArraySortByOwned), _) => {
+                return Some(self.sorted_owned(arguments));
+            }
+            (BuiltIn::Collection(CollectionOperation::ArraySortByKeys), _) => {
+                return Some(self.sorted_by_keys(arguments));
+            }
+            (BuiltIn::Collection(CollectionOperation::ArraySortByKeysOwned), _) => {
+                return Some(self.sorted_by_keys_owned(arguments));
+            }
             (BuiltIn::ArrayFromList, [list]) => return Some(self.array_of_list(*list)),
             (BuiltIn::ArrayElement, _) => return Some(self.element_at(arguments)),
             // They give back the array itself.

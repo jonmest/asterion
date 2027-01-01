@@ -142,9 +142,7 @@ mod tests {
             for pair in words.windows(2) {
                 if let [left, right] = pair {
                     assert!(left.0 <= right.0);
-                    if left.0 == right.0 {
-                        assert!(left.1 < right.1);
-                    }
+                    assert!(left.0 != right.0 || left.1 < right.1);
                 }
             }
         }
