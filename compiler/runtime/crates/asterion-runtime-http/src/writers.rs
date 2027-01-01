@@ -14,6 +14,7 @@ use asterion_runtime_panics::failure;
 use asterion_runtime_values::bytes;
 use hyper::Response;
 use hyper::body::{Bytes, Incoming};
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time;
 
@@ -226,8 +227,14 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
     if bytes.is_empty() {
         return done(results::ok_number(0));
     }
+    let data = Bytes::from(bytes);
+    let data = match parts.try_send(data) {
+        Ok(()) => return done(results::ok_number(0)),
+        Err(TrySendError::Closed(_)) => return done(refused()),
+        Err(TrySendError::Full(data)) => data,
+    };
     let waited = reactor::wait(Work::BodyWritten, async move {
-        let sending = parts.send(Bytes::from(bytes));
+        let sending = parts.send(data);
         match patience {
             Some(patience) => time::timeout(patience, sending).await.ok(),
             None => Some(sending.await),

@@ -249,9 +249,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
         let mut reading = found.reading.lock().await;
         let read = match &found.of {
             Of::Request(None) => next(&mut reading, count).await.map(Part::One),
-            Of::Request(Some(of)) => of_request(&mut reading, count, of, asked.as_deref())
-                .await
-                .map(Part::Many),
+            Of::Request(Some(of)) => of_request(&mut reading, count, of, asked.as_deref()).await,
             Of::Client(OfClient { leaving, limit }) => {
                 let read = limit.of(next(&mut reading, count)).await;
                 if let (Err(HttpProblem::TimedOut), Some(leaving)) = (&read, leaving) {
@@ -292,7 +290,9 @@ const PART: usize = 64 * 1024;
 /// Parts of a body that wait for the rest of it. They are put together once, in the array of the program.
 #[derive(Default)]
 struct Parts {
-    /// Parts as they came. Each of them keeps the memory that the connection read it into.
+    /// The first part, which is mostly all. It is kept aside, so that a body that comes in one part needs no vector.
+    first: Option<Bytes>,
+    /// Later parts as they came. Each of them keeps the memory that the connection read it into.
     whole: Vec<Bytes>,
     /// Bytes of small parts that came after those.
     small: Vec<u8>,
@@ -308,9 +308,13 @@ impl Parts {
         if part.is_empty() {
             return;
         }
-        let is_first = self.length == 0;
+        if self.first.is_none() {
+            self.length = part.len();
+            self.first = Some(part);
+            return;
+        }
         self.length += part.len();
-        if is_first || part.len() >= Parts::LARGE {
+        if part.len() >= Parts::LARGE {
             self.end_small();
             self.whole.push(part);
         } else {
@@ -326,7 +330,27 @@ impl Parts {
 
     fn all(mut self) -> Vec<Bytes> {
         self.end_small();
-        self.whole
+        let mut all = Vec::with_capacity(self.whole.len() + usize::from(self.first.is_some()));
+        if let Some(first) = self.first {
+            all.push(first);
+        }
+        all.extend(self.whole);
+        all
+    }
+
+    /// The parts, as one part when there is only one, without a vector for it.
+    fn into_part(mut self) -> Part {
+        self.end_small();
+        let first = self.first.take();
+        if self.whole.is_empty() {
+            return Part::One(first.unwrap_or_default());
+        }
+        let mut all = Vec::with_capacity(self.whole.len() + usize::from(first.is_some()));
+        if let Some(first) = first {
+            all.push(first);
+        }
+        all.extend(self.whole);
+        Part::Many(all)
     }
 }
 
@@ -337,35 +361,50 @@ async fn of_request(
     count: usize,
     of: &OfRequest,
     asked: Option<&Asked>,
-) -> Result<Vec<Bytes>, HttpProblem> {
+) -> Result<Part, HttpProblem> {
     if reading.end == End::Told && reading.came > 0 {
         return Err(HttpProblem::Other(READ.to_owned()));
     }
     let mut parts = Parts::default();
     loop {
-        let begun = Instant::now();
-        let patience = reading.patience();
-        let read = time::timeout(patience, next(reading, count - parts.length)).await;
-        reading.waited += begun.elapsed();
-        if reading.end != End::NotYet {
-            of.unread.is_read();
-        }
-        let part = read.unwrap_or_else(|_| {
-            if let Some(asked) = asked {
-                asked.cut_off();
-            }
-            of.gone.left();
-            Err(HttpProblem::client_gone())
-        })?;
-        if part.is_empty() {
+        let part = next_with_patience(reading, count - parts.length, of, asked).await?;
+        let is_end = part.is_empty();
+        if is_end {
             reading.end = End::Told;
         }
-        let is_end = part.is_empty();
         parts.add(part);
         if is_end || count <= PART || parts.length >= count {
-            return Ok(parts.all());
+            return Ok(parts.into_part());
         }
     }
+}
+
+/// The next bytes that the server waits for with its patience, unless they are already here or the body ended.
+async fn next_with_patience(
+    reading: &mut Reading,
+    count: usize,
+    of: &OfRequest,
+    asked: Option<&Asked>,
+) -> Result<Bytes, HttpProblem> {
+    let begun = Instant::now();
+    let waits = reading.buffered.is_empty() && reading.end == End::NotYet;
+    let read = if waits {
+        let patience = reading.patience();
+        time::timeout(patience, next(reading, count)).await
+    } else {
+        Ok(next(reading, count).await)
+    };
+    reading.waited += begun.elapsed();
+    if reading.end != End::NotYet {
+        of.unread.is_read();
+    }
+    read.unwrap_or_else(|_| {
+        if let Some(asked) = asked {
+            asked.cut_off();
+        }
+        of.gone.left();
+        Err(HttpProblem::client_gone())
+    })
 }
 
 /// The next bytes of a body, at most `count`.
@@ -425,7 +464,7 @@ pub(crate) fn unused(held: u64) {
 mod tests {
     use hyper::body::Bytes;
 
-    use super::Parts;
+    use super::{Part, Parts};
 
     // [PRG-184]
     #[test]
@@ -449,5 +488,23 @@ mod tests {
             all.get(1).map(|part| part.as_ptr()),
             Some(read.slice(5..6).as_ptr())
         );
+    }
+
+    // [PRG-18]
+    #[test]
+    fn one_part_of_a_body_stays_one_part_without_a_vector() {
+        let read = Bytes::from(vec![7; 10]);
+        let mut parts = Parts::default();
+        parts.add(read.clone());
+        match parts.into_part() {
+            Part::One(part) => assert_eq!(part.as_ptr(), read.as_ptr()),
+            Part::Many(_) => panic!("one part became several"),
+        }
+        let mut empty = Parts::default();
+        empty.add(Bytes::new());
+        let Part::One(part) = empty.into_part() else {
+            panic!("no part became several");
+        };
+        assert!(part.is_empty());
     }
 }

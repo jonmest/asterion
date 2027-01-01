@@ -189,7 +189,7 @@ impl Taking {
 
     /// Answers the requests of a connection in a task of Tokio.
     fn begin(&self, stream: TcpStream, peer: SocketAddr, place: (Place, Open)) {
-        let from: Arc<str> = Arc::from(addresses::text(peer));
+        let from: Arc<str> = addresses::text_arc(peer);
         let arrival = Arc::clone(&self.arrival);
         let stopped = self.server.stopped.stopped();
         let around = Around {

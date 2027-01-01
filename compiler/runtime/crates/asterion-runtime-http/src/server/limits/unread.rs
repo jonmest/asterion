@@ -4,6 +4,7 @@
 //! while (RFC 9112, 9.6).
 
 use std::future::Future;
+use std::mem::MaybeUninit;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,9 +69,9 @@ impl Rest {
         stream: &mut S,
         context: &mut Context<'_>,
     ) -> Poll<()> {
-        let mut part = [0; PART];
+        let mut part = [MaybeUninit::<u8>::uninit(); PART];
         loop {
-            let mut buffer = ReadBuf::new(&mut part);
+            let mut buffer = ReadBuf::uninit(&mut part);
             match Pin::new(&mut *stream).poll_read(context, &mut buffer) {
                 Poll::Ready(Ok(())) if !buffer.filled().is_empty() => self.last = Instant::now(),
                 Poll::Ready(_) => return Poll::Ready(()),
