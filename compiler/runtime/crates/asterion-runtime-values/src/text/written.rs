@@ -193,21 +193,44 @@ fn turns_text(character: char) -> bool {
     matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
+fn escaped(character: char, next: Option<char>) -> bool {
+    match character {
+        '\n' | '\r' | '\t' | '"' | '\\' => true,
+        '$' => next == Some('{'),
+        other => other.is_control() || turns_text(other),
+    }
+}
+
 fn escaped_into(quoted: &mut String, text: &str) {
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
+    let mut start = 0usize;
+    let mut characters = text.char_indices().peekable();
+    while let Some((at, character)) = characters.next() {
+        let next = characters.peek().map(|(_, next)| *next);
+        if !escaped(character, next) {
+            continue;
+        }
+        if at > start
+            && let Some(run) = text.get(start..at)
+        {
+            quoted.push_str(run);
+        }
         match character {
             '\n' => quoted.push_str("\\n"),
             '\r' => quoted.push_str("\\r"),
             '\t' => quoted.push_str("\\t"),
             '"' => quoted.push_str("\\\""),
             '\\' => quoted.push_str("\\\\"),
-            '$' if characters.peek() == Some(&'{') => quoted.push_str("\\$"),
-            control if control.is_control() || turns_text(control) => {
+            '$' if next == Some('{') => quoted.push_str("\\$"),
+            control => {
                 fmt::Write::write_fmt(quoted, format_args!("\\u{{{:x}}}", u32::from(control))).ok();
             }
-            other => quoted.push(other),
         }
+        start = at.saturating_add(character.len_utf8());
+    }
+    if start < text.len()
+        && let Some(run) = text.get(start..)
+    {
+        quoted.push_str(run);
     }
 }
 
@@ -217,25 +240,37 @@ fn escape_text_into(out: &mut Written, text: u64) {
 }
 
 fn escaped_into_written(out: &mut Written, text: &str) {
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
+    let mut start = 0usize;
+    let mut characters = text.char_indices().peekable();
+    while let Some((at, character)) = characters.next() {
+        let next = characters.peek().map(|(_, next)| *next);
+        if !escaped(character, next) {
+            continue;
+        }
+        if at > start
+            && let Some(run) = text.get(start..at)
+        {
+            out.add(run.as_bytes());
+        }
         match character {
             '\n' => out.add(b"\\n"),
             '\r' => out.add(b"\\r"),
             '\t' => out.add(b"\\t"),
             '"' => out.add(b"\\\""),
             '\\' => out.add(b"\\\\"),
-            '$' if characters.peek() == Some(&'{') => out.add(b"\\$"),
-            control if control.is_control() || turns_text(control) => {
+            '$' if next == Some('{') => out.add(b"\\$"),
+            control => {
                 out.add(b"\\u{");
                 add_hex(out, u32::from(control));
                 out.add(b"}");
             }
-            other => {
-                let mut buffer = [0u8; 4];
-                out.add(other.encode_utf8(&mut buffer).as_bytes());
-            }
         }
+        start = at.saturating_add(character.len_utf8());
+    }
+    if start < text.len()
+        && let Some(run) = text.get(start..)
+    {
+        out.add(run.as_bytes());
     }
 }
 
@@ -326,6 +361,18 @@ mod tests {
             for object in [text, made, one] {
                 objects::release(object);
             }
+        }
+        for input in [
+            "plain text with é and 😀",
+            "start \" middle \\ end\n\u{1}tail",
+            "$x ${y} $ {z}",
+            "\u{202a}abc\u{2069}",
+        ] {
+            let text = new(input);
+            let made = quote_text(text);
+            assert_eq!(as_str(made), quote(input));
+            objects::release(text);
+            objects::release(made);
         }
     }
 
