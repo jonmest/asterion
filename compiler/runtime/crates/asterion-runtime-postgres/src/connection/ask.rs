@@ -101,8 +101,7 @@ impl Ask<'_> {
             reading.describe(self.memory);
             reading.catch_up(connection)?;
         }
-        let needs = self.memory.types(&reading.needs);
-        if !reading.is_binary() || needs.as_ref() != Some(&known.places) {
+        if !reading.is_binary() || !self.memory.matches(&reading.needs, &known.places) {
             self.memory.forget(self.text);
         }
         Ok(())
@@ -136,8 +135,13 @@ impl Ask<'_> {
         let forms: Vec<i16> = reading.texts.iter().map(|&text| i16::from(!text)).collect();
         leaves(connection, manners);
         let mut statement = connection.statement();
-        let written = statement
-            .bind(portal.name, &given, &forms)
+        let parsed = if reading.reparse {
+            statement.parse(self.text)
+        } else {
+            Ok(())
+        };
+        let written = parsed
+            .and_then(|()| statement.bind(portal.name, &given, &forms))
             .and_then(|()| statement.execute(portal.name, portal.rows));
         if let Err(Unwritable) = written {
             connection.out().clear();
@@ -158,7 +162,8 @@ impl Ask<'_> {
 
     /// The types of the values and columns, all of which are known then.
     pub(super) async fn described(&self, connection: &mut Connection) -> Result<Reading, Trouble> {
-        // A type that is not known is asked for, and then the statement begins again.
+        // A type that is not known is asked for, and then the statement goes on without being
+        // described again: the server already said what its columns are.
         loop {
             let mut statement = connection.statement();
             let written = statement
@@ -170,42 +175,62 @@ impl Ask<'_> {
             }
             connection.statement().flush();
             connection.send().await?;
-            let mut reading = Reading::default();
-            loop {
-                match connection.next().await? {
-                    Incoming::Places(numbers) => reading.needs = numbers,
-                    Incoming::Columns(fields) => {
-                        reading.fields = fields;
-                        break;
-                    }
-                    Incoming::NoColumns => break,
-                    Incoming::Failed(error) => {
-                        finish(connection, self.memory).await?;
-                        return Err(Trouble::Refused(error));
-                    }
-                    Incoming::Nothing
-                    | Incoming::Asks(_)
-                    | Incoming::Key { .. }
-                    | Incoming::Setting { .. }
-                    | Incoming::Row(_)
-                    | Incoming::Paused
-                    | Incoming::Completed(_)
-                    | Incoming::Notified(_)
-                    | Incoming::Ready(_)
-                    | Incoming::WantsRows => return Err(connection.foreign()),
-                }
-            }
+            let mut reading = self.described_reading(connection).await?;
             let mut numbers = reading.needs.clone();
             numbers.extend(reading.fields.iter().map(|field| field.kind));
-            if let Some(types) = self.memory.types(&numbers) {
-                let columns = types.iter().skip(reading.needs.len());
-                reading.texts = columns.map(|ty| !ty.is_read()).collect();
-                reading.describe(self.memory);
+            if self.describe_with(&mut reading, &numbers) {
                 return Ok(reading);
             }
             finish(connection, self.memory).await?;
             kinds::learn(connection, self.memory, &numbers).await?;
+            if self.describe_with(&mut reading, &numbers) {
+                // `kinds::learn` used the statement without a name, so the next step parses this
+                // one again, and the connection waits for it already.
+                reading.reparse = true;
+                return Ok(reading);
+            }
         }
+    }
+
+    /// Reads what the server says about the columns of a statement.
+    async fn described_reading(&self, connection: &mut Connection) -> Result<Reading, Trouble> {
+        let mut reading = Reading::default();
+        loop {
+            match connection.next().await? {
+                Incoming::Places(numbers) => reading.needs = numbers,
+                Incoming::Columns(fields) => {
+                    reading.fields = fields;
+                    break;
+                }
+                Incoming::NoColumns => break,
+                Incoming::Failed(error) => {
+                    finish(connection, self.memory).await?;
+                    return Err(Trouble::Refused(error));
+                }
+                Incoming::Nothing
+                | Incoming::Asks(_)
+                | Incoming::Key { .. }
+                | Incoming::Setting { .. }
+                | Incoming::Row(_)
+                | Incoming::Paused
+                | Incoming::Completed(_)
+                | Incoming::Notified(_)
+                | Incoming::Ready(_)
+                | Incoming::WantsRows => return Err(connection.foreign()),
+            }
+        }
+        Ok(reading)
+    }
+
+    /// Fills in the columns and their forms when all their types are known.
+    fn describe_with(&self, reading: &mut Reading, numbers: &[u32]) -> bool {
+        let Some(types) = self.memory.types(numbers) else {
+            return false;
+        };
+        let columns = types.iter().skip(reading.needs.len());
+        reading.texts = columns.map(|ty| !ty.is_read()).collect();
+        reading.describe(self.memory);
+        true
     }
 }
 

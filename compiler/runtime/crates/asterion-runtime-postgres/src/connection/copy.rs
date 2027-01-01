@@ -104,7 +104,9 @@ impl<'work> Copy<'work> {
             memory: self.memory,
         };
         let described = insert.described(connection).await?;
-        ask::finish(connection, self.memory).await?;
+        if !described.reparse {
+            ask::finish(connection, self.memory).await?;
+        }
         let known = Known {
             places: self.memory.types(&described.needs).unwrap_or_default(),
             route: if is_slow.rows.first().and_then(|row| row.first()) == Some(&Value::Flag(true)) {
