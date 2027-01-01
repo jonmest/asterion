@@ -23,7 +23,7 @@ makes static objects and values outside functions (`statics.rs`), and builds the
 | `code/` | Expressions, calls, closures, and arrays inside a function, and the places of arrays that change in place (`code/places.rs`); `code/function.rs` has `Lowering`, the state of one function, and `code/rounds.rs` lowers its parameters and makes a loop of a function that ends by calling itself (EXP-30) |
 | `code/maps.rs` | Changes of arrays, maps, and texts that go through the runtime library, and what a map has at a place |
 | `code/names.rs` | For a debugger: the names of functions and variables, the descriptions of their types, and a local for each variable |
-| `control/` | `match`, and the loops that `for` makes (counting, walking arrays and lists, asking an iterator) |
+| `control/` | `match`, and the loops that `for` makes (counting, walking arrays and lists, asking an iterator). Its dispatch files choose the arm of a match by the tag of a variant, a whole number, a character, or the length and bytes of a text, rather than by testing the arms one after another |
 | `effects/` | Handlers, `handle` (`effects/handle/`), `try`, the stop signal that leaves code, and the text of types and rows as keys of handlers (`effects/keys/`, where two with the same name in different modules differ) |
 | `effects/direct.rs`, `effects/own.rs`, `effects/marks.rs` | Which functions get handlers as arguments of their own, the handlers that a function has in locals, and what the check of MIR knows of them (decision 0117) |
 | `evidence/` | The objects that say how a type implements a trait, which generic code gets as arguments |

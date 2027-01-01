@@ -233,7 +233,7 @@ impl Lowering<'_, '_> {
 }
 
 /// The type of a literal that is no text, and the word that stands for it.
-pub(super) fn literal_bits(literal: &Literal) -> Lowered<(Ty, u64)> {
+pub(crate) fn literal_bits(literal: &Literal) -> Lowered<(Ty, u64)> {
     Ok(match literal {
         Literal::Integer(value, integer) => (Ty::Integer(*integer), integer_bits(*value)?),
         Literal::Float(text, float) => (Ty::Float(*float), float_bits(text, *float)?),
