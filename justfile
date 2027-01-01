@@ -434,6 +434,7 @@ install:
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/"
     ln -sf asterion "${CARGO_HOME:-$HOME/.cargo}/bin/ast"
+    @installed="${CARGO_HOME:-$HOME/.cargo}/bin/asterion"; active="$(command -v asterion || true)"; if [ -n "$active" ] && [ "$active" != "$installed" ]; then echo "warning: $active shadows $installed on PATH (remove the older install or adjust PATH)" >&2; fi
 
 # The website, in `website/dist` (decision 0111). Needs Node, and the `asterion` of `just install`.
 website:

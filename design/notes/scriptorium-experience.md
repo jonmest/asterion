@@ -45,6 +45,12 @@ For prose reliability on a hosted app, a client-side **dirty-draft outbox** in `
 2. **Static assets in `[app]` workspaces:** **Already supported** via `assets = [...]` under `[app]` in `asterion.toml`.
 3. **Startup / appear hook in `std/web/page`:** **Already supported** via `on_appear { ... }`.
 4. **Browser connectivity (`is_online`):** **Implemented** (`[PRG-202]`, `[PRG-213]`). Readable in both `View` and `Action`, listens to browser `online`/`offline` events, and testable via `visit.set_online`.
+5. **Lifecycle hooks (`on_change`, `on_disappear`, `is_visible`, `warn_before_leave`):** **Implemented** (`[PRG-202]`, `[PRG-204]`, `[PRG-208]`, `[PRG-213]`), all testable in `visit`.
+6. **Typed `Fail[X]` in `std/web/page` `load`:** Currently `load(Api.exchange) { ... }` requires `Fail[Never]`, forcing read operations that can fail with a domain error to wrap results in a bespoke `Outcome[T]` ADT while write operations use `does Fail[Error]`. Letting `load` accept `Fail[X]` (`X: Codec + Display`) would remove this asymmetry.
+7. **Opinionated craft & architecture checks:**
+   - Warn on `Fail[String]` everywhere (since Asterion intentionally has no global warning suppression per `[ARC-21]`, this nudges directly toward typed error ADTs).
+   - Effect-constrained `[layers]` in `asterion.toml` (e.g. `domain = { modules = ["domain"], effects = [] }`) so pure cores are compiler-enforced.
+   - Typed project lints (`[TOL-01]`–`[TOL-03]`), structural budgets (`max_file_lines`, `max_fn_lines`), and nudges against stringly-typed dispatch / unnecessary `let mut`.
 
 ## Summary
 
