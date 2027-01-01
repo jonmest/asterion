@@ -1,5 +1,7 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
+use std::collections::VecDeque;
+
 use asterion_abi::Order;
 use asterion_core::{
     BuiltIn, Choice, Declarations, Definition, EffectDeclaration, Expr, FunctionType,
@@ -7,6 +9,8 @@ use asterion_core::{
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
+
+use crate::type_words::shapes;
 
 use crate::code::names::Naming;
 use crate::effects::{Direct, Handled, KeyNames, Texts};
@@ -25,8 +29,14 @@ pub(crate) struct Context<'core> {
     standard: &'core UnorderedSet<FileId>,
     /// The MIR function of each Core function.
     functions: UnorderedMap<ItemId, FunctionId>,
+    /// The copies of generic functions for known shapes of their type parameters.
+    pub(crate) specialized: UnorderedMap<shapes::Specialization, FunctionId>,
+    /// The copies of generic functions that are still to be lowered.
+    pub(crate) waiting: VecDeque<shapes::Waiting>,
+    /// Whether a function can be copied for the shape of a call.
+    pub(crate) specializable: UnorderedMap<ItemId, bool>,
     /// The Core functions, by their IDs.
-    code: UnorderedMap<ItemId, &'core CoreFunction>,
+    pub(crate) code: UnorderedMap<ItemId, &'core CoreFunction>,
     /// The declared types of functions.
     signatures: UnorderedMap<ItemId, &'core FunctionType>,
     /// The declared types.
@@ -92,6 +102,9 @@ impl<'core> Context<'core> {
             core,
             standard,
             functions: UnorderedMap::default(),
+            specialized: UnorderedMap::default(),
+            waiting: VecDeque::new(),
+            specializable: UnorderedMap::default(),
             code: UnorderedMap::default(),
             signatures: UnorderedMap::default(),
             types: UnorderedMap::default(),
