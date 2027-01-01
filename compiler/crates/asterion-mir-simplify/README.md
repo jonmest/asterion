@@ -22,6 +22,7 @@ the other, in one group. For each function, two steps go round until nothing cha
 | File | What it does |
 |---|---|
 | `known.rs`, `simpler.rs` | Replaces what is known: a copy, a field or the variant of an object that the function made, a call of a closure that it made, a handler that it made, an `if` whose condition is known |
+| `masks.rs` | Writes the remainder of a number without a sign by a power of two as its lowest bits, which cannot panic |
 | `tidy.rs` | Takes labels and `Break`s away that are not needed, and moves code after a block into the only branch that goes on |
 | `place.rs` | Lets a local begin where it gets its value |
 | `thread.rs` | Moves a `match` into the branches that say which variant they give |
