@@ -2,12 +2,20 @@
 
 import std/core/stream (Stream)
 import std/core/stream/moves (from_source)
-import std/encoding/base64
 import std/encoding/csv/columns (check_type)
+import std/encoding/csv/fields (Written, field, line)
 import std/encoding/csv/scan (marks)
-import std/encoding/number (written)
+import std/encoding/csv/writer (
+  CsvWriter,
+  append_out,
+  failed,
+  finish,
+  new_writer,
+  reset_writer,
+  take_out,
+)
 import std/encoding/shape (Shape)
-import std/encoding/value (Encode, Value, kind)
+import std/encoding/value (Encode, Value)
 
 /// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
 /// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for
@@ -21,8 +29,29 @@ pub(pkg) fn encode[T: Encode](
   guard_formulas: Bool = false,
 ) -> String {
   let _ = marks(separator)
-  check_type(T.shape())
+  let shape = T.shape()
+  check_type(shape)
+
   let how = Written { separator: "${separator}", guard_formulas }
+  match direct_names(shape) {
+    Some((names, by_name)) => {
+      let writer = new_writer(names, how, by_name)
+      if header { append_out(writer, header_row(names, how)) }
+      for record in records {
+        record.write(writer)
+        if failed(writer) {
+          return encode_slow(records, how, header)
+        }
+      }
+      finish(writer)
+    }
+
+    None => encode_slow(records, how, header)
+  }
+}
+
+/// Writes the rows through their `Value`, when a shape or a write is not direct.
+fn encode_slow[T: Encode](records: Array[T], how: Written, header: Bool) -> String {
   let values = records.map(fn(record) record.encode())
   let names = names_of(T.shape(), values)
   let mut lines: Array[String] = []
@@ -42,10 +71,21 @@ pub(pkg) fn encode_stream[T: Encode, E](
   guard_formulas: Bool = false,
 ) -> Stream[Array[u8], E] {
   let _ = marks(separator)
-  check_type(T.shape())
+  let shape = T.shape()
+  check_type(shape)
 
   let how = Written { separator: "${separator}", guard_formulas }
+  match direct_names(shape) {
+    Some((names, by_name)) => encode_stream_direct(records, names, by_name, header, how)
+    None => encode_stream_slow(records, header, how)
+  }
+}
 
+fn encode_stream_slow[T: Encode, E](
+  records: Stream[T, E],
+  header: Bool,
+  how: Written,
+) -> Stream[Array[u8], E] {
   from_source(
     records,
     Waiting { names: None, line: None, is_last: false },
@@ -80,11 +120,92 @@ pub(pkg) fn encode_stream[T: Encode, E](
   )
 }
 
+/// What is known before a row of a direct stream.
+type WaitingDirect[T] = {
+  writer: CsvWriter,
+  header: Bool,
+  wrote: Bool,
+  line: Option[String],
+  is_last: Bool,
+}
+
+fn encode_stream_direct[T: Encode, E](
+  records: Stream[T, E],
+  names: Array[String],
+  by_name: Bool,
+  header: Bool,
+  how: Written,
+) -> Stream[Array[u8], E] {
+  let start: WaitingDirect[T] = WaitingDirect {
+    writer: new_writer(names, how, by_name),
+    header,
+    wrote: false,
+    line: None,
+    is_last: false,
+  }
+
+  from_source(
+    records,
+    start,
+    fn(waiting) match waiting {
+      { line: Some(line), .. } => Give(line.to_bytes(), { ..waiting, line: None })
+      { is_last: true, .. } => Finish
+      _ => Wait(waiting)
+    },
+    fn(waiting, record) {
+      let written = match record {
+        Some(record) => {
+          let writer = waiting.writer
+          reset_writer(writer)
+          record.write(writer)
+          if failed(writer) {
+            let _ = take_out(writer)
+            line_of(record.encode(), waiting.writer.names, how)
+          } else {
+            take_out(writer)
+          }
+        }
+
+        None => ""
+      }
+
+      let start = if waiting.header && !waiting.wrote {
+        header_row(waiting.writer.names, how)
+      } else {
+        ""
+      }
+
+      let line = match record {
+        Some(_) => Some("${start}${written}")
+        None => if start.is_empty() { None } else { Some(start) }
+      }
+
+      {
+        ..waiting,
+        wrote: waiting.wrote || record.is_some(),
+        line,
+        is_last: record.is_none(),
+      }
+    },
+  )
+}
+
 /// The names of the columns, once they are known, and the line that was not given yet.
 type Waiting = { names: Option[Array[String]], line: Option[String], is_last: Bool }
 
-/// How lines are written.
-type Written = { separator: String, guard_formulas: Bool }
+/// The names of the columns of a type whose rows are written directly, and whether the fields are
+/// put in their places by their names. `None` for a shape whose rows go through a `Value`.
+fn direct_names(shape: local Shape) -> Option[(Array[String], Bool)] {
+  match shape {
+    Fields { fields, .. } => Some((fields().map(fn(field) field.0), false))
+    Variants { tag, variants, .. } => {
+      let inside = variants().flat_map(fn(variant) variant.1.map(fn(field) field.0))
+      Some(([tag].concat(different(inside)), true))
+    }
+    Elements(_) | Distinct(_) | Together(_) => Some(([], false))
+    _ => None
+  }
+}
 
 /// The names of the columns of a type. Without a type that has names, they are all those of the
 /// values, in the order in which they come first.
@@ -147,48 +268,4 @@ fn line_of(value: Value, names: Array[String], how: Written) -> String {
     List(items) => line(items.map(fn(item) field(item, how)), how)
     _ => panic("a row of CSV has to be a record or a list, and not ${value.kind()}")
   }
-}
-
-fn line(fields: Array[String], how: Written) -> String {
-  // An empty line would be no row for a reader.
-  if fields == [""] { return "\"\"\r\n" }
-  "${fields.join(how.separator)}\r\n"
-}
-
-/// One field, in quotes if it needs them.
-fn field(value: Value, how: Written) -> String {
-  match value {
-    Null => ""
-    Boolean(value) => "${value}"
-    Number(number) => "${number}"
-
-    Text(text) | Moment(text) => {
-      in_quotes(
-        if how.guard_formulas && is_formula(text) { "'${text}" } else { text },
-        how,
-      )
-    }
-
-    Bytes(bytes) => base64.encode(bytes)
-    List(_) | Object(_) => panic("a field of CSV has to be one text, and not ${value.kind()}")
-  }
-}
-
-fn in_quotes(text: String, how: Written) -> String {
-  let has_mark = text.contains(how.separator) ||
-    text.contains("\"") ||
-    text.contains("\n") ||
-    text.contains("\r") ||
-    // At the start of a text, a reader takes it for a mark that belongs to no field.
-    text.starts_with("\u{feff}")
-  if has_mark { "\"${text.replace("\"", "\"\"")}\"" } else { text }
-}
-
-/// How a formula begins, also after space that a spreadsheet takes away, and in the wide form of East Asia,
-/// which some take for the usual one.
-let formula_starts: Array[String] = ["=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠"]
-
-/// Whether a spreadsheet could read the text as a formula. A number is none, also a negative one.
-fn is_formula(text: String) -> Bool {
-  formula_starts.any(fn(start) text.starts_with(start)) && written(text).is_none()
 }

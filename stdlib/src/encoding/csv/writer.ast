@@ -1,0 +1,302 @@
+/// A direct writer of CSV rows, without a `Value` in between.
+
+import std/core/cell (Cell)
+import std/encoding/base64
+import std/encoding/csv/fields (Written, field, line, text_field)
+import std/encoding/number (Number)
+import std/encoding/value (Value, ValueWriter)
+
+/// A text that is shared, and never changed.
+let no_text: String = ""
+let no_state: Array[usize] = []
+let no_columns: Array[String] = []
+
+/// A direct writer of CSV rows. The fields are built in `row` for rows in the order of their
+/// columns, and in `columns` for sum types whose fields come by their names.
+pub(pkg) type CsvWriter = {
+  out: Cell[String],
+  row: Cell[String],
+  columns: Cell[Array[String]],
+  state: Cell[Array[usize]],
+  names: Array[String],
+  how: Written,
+  by_name: Bool,
+}
+
+pub(pkg) fn new_writer(names: Array[String], how: Written, by_name: Bool) -> CsvWriter {
+  let columns = if by_name { Array.repeat("", names.len()) } else { no_columns }
+  CsvWriter {
+    out: Cell { value: no_text },
+    row: Cell { value: no_text },
+    columns: Cell { value: columns },
+    state: Cell { value: [0, 0, 0, 0] },
+    names,
+    how,
+    by_name,
+  }
+}
+
+pub(pkg) fn finish(writer: local CsvWriter) -> String {
+  writer.out.swap(no_text)
+}
+
+pub(pkg) fn take_out(writer: local CsvWriter) -> String {
+  writer.out.swap(no_text)
+}
+
+pub(pkg) fn append_out(writer: local CsvWriter, part: String) -> Unit {
+  let mut out = writer.out.swap(no_text)
+  out = "${out}${part}"
+  let _ = writer.out.swap(out)
+}
+
+fn append_row(writer: local CsvWriter, part: String) -> Unit {
+  let mut row = writer.row.swap(no_text)
+  row = "${row}${part}"
+  let _ = writer.row.swap(row)
+}
+
+pub(pkg) fn failed(writer: local CsvWriter) -> Bool {
+  let state = writer.state.now()
+  state[1] != 0
+}
+
+fn mark_failed(writer: local CsvWriter) -> Unit {
+  let mut state = writer.state.swap(no_state)
+  state = state.set(1, 1)
+  let _ = writer.state.swap(state)
+}
+
+fn start_row(writer: local CsvWriter, kind: usize) -> Unit {
+  let mut state = writer.state.swap(no_state)
+  state = state.set(0, kind)
+  state = state.set(1, 0)
+  state = state.set(2, 0)
+  state = state.set(3, 0)
+
+  let _ = writer.state.swap(state)
+  let _ = writer.row.swap(no_text)
+
+  if writer.by_name {
+    let mut columns = writer.columns.swap(no_columns)
+    for position in 0..columns.len() {
+      columns = columns.set(position, "")
+    }
+    let _ = writer.columns.swap(columns)
+  }
+}
+
+pub(pkg) fn reset_writer(writer: local CsvWriter) -> Unit {
+  let _ = writer.out.swap(no_text)
+  let _ = writer.row.swap(no_text)
+  let mut state = writer.state.swap(no_state)
+  state = state.set(0, 0)
+  state = state.set(1, 0)
+  state = state.set(2, 0)
+  state = state.set(3, 0)
+
+  let _ = writer.state.swap(state)
+  if writer.by_name {
+    let mut columns = writer.columns.swap(no_columns)
+    for position in 0..columns.len() {
+      columns = columns.set(position, "")
+    }
+    let _ = writer.columns.swap(columns)
+  }
+}
+
+/// Starts one field value, and gives false when the row is already wrong.
+fn start_value(writer: local CsvWriter) -> Bool {
+  let state = writer.state.now()
+  if state[1] != 0 { return false }
+
+  if state[0] == 0 {
+    mark_failed(writer)
+    return false
+  }
+
+  if state[0] == 2 {
+    let mut next = writer.state.swap(no_state)
+    next = next.set(2, next[2] + 1)
+    let _ = writer.state.swap(next)
+  }
+
+  true
+}
+
+fn put_field(writer: local CsvWriter, text: String) -> Unit {
+  if writer.by_name {
+    let state = writer.state.now()
+    let position = state[3]
+    let mut columns = writer.columns.swap(no_columns)
+    if position < columns.len() {
+      columns = columns.set(position, text)
+    } else {
+      mark_failed(writer)
+    }
+    let _ = writer.columns.swap(columns)
+  } else if !text.is_empty() {
+    append_row(writer, text)
+  }
+}
+
+/// Ends a row that was built in its own order.
+fn finish_row(writer: local CsvWriter) -> Unit {
+  let state = writer.state.now()
+  let count = state[2]
+  let row = writer.row.swap(no_text)
+
+  if count == 0 {
+    append_out(writer, "\r\n")
+  } else if count == 1 && row.is_empty() {
+    append_out(writer, "\"\"\r\n")
+  } else {
+    append_out(writer, "${row}\r\n")
+  }
+
+  let mut state = writer.state.swap(no_state)
+  state = state.set(0, 0)
+  state = state.set(2, 0)
+
+  let _ = writer.state.swap(state)
+}
+
+impl ValueWriter for CsvWriter {
+  fn write_value(self, value: local Value) -> Unit {
+    let state = self.state.now()
+    if state[0] == 0 {
+      mark_failed(self)
+      return
+    }
+    if !start_value(self) { return }
+    put_field(self, field(value, self.how))
+  }
+
+  fn write_null(self) -> Unit {
+    if !start_value(self) { return }
+    put_field(self, "")
+  }
+
+  fn write_boolean(self, value: Bool) -> Unit {
+    if !start_value(self) { return }
+    put_field(self, if value { "true" } else { "false" })
+  }
+
+  fn write_number(self, value: Number) -> Unit {
+    if !start_value(self) { return }
+    put_field(self, "${value}")
+  }
+
+  fn write_i64(self, value: i64) -> Unit {
+    if !start_value(self) { return }
+    put_field(self, "${value}")
+  }
+
+  fn write_u64(self, value: u64) -> Unit {
+    if !start_value(self) { return }
+    put_field(self, "${value}")
+  }
+
+  fn write_f64(self, value: f64) -> Unit {
+    if !start_value(self) { return }
+    put_field(self, "${value}")
+  }
+
+  fn write_text(self, value: String) -> Unit {
+    if !start_value(self) { return }
+    put_field(self, text_field(value, self.how))
+  }
+
+  fn write_bytes(self, value: Array[u8]) -> Unit {
+    if !start_value(self) { return }
+    put_field(self, base64.encode(value))
+  }
+
+  fn begin_list(self) -> Unit {
+    let state = self.state.now()
+    if state[1] != 0 { return }
+    if state[0] != 0 {
+      mark_failed(self)
+      return
+    }
+    start_row(self, 2)
+  }
+
+  fn end_list(self) -> Unit {
+    let state = self.state.now()
+    if state[1] != 0 || state[0] != 2 {
+      mark_failed(self)
+      return
+    }
+    finish_row(self)
+  }
+
+  fn begin_object(self) -> Unit {
+    let state = self.state.now()
+    if state[1] != 0 { return }
+    if state[0] != 0 {
+      mark_failed(self)
+      return
+    }
+    start_row(self, 1)
+  }
+
+  fn end_object(self) -> Unit {
+    let state = self.state.now()
+    if state[1] != 0 || state[0] != 1 {
+      mark_failed(self)
+      return
+    }
+
+    if self.by_name {
+      let columns = self.columns.now()
+      append_out(self, line(columns, self.how))
+      let mut next = self.state.swap(no_state)
+      next = next.set(0, 0)
+      let _ = self.state.swap(next)
+    } else {
+      finish_row(self)
+    }
+  }
+
+  fn write_field(self, first: Bool, name: String) -> Unit {
+    let state = self.state.now()
+    if state[1] != 0 { return }
+
+    if state[0] != 1 {
+      mark_failed(self)
+      return
+    }
+
+    if self.by_name {
+      match self.names.position(fn(other) other == name) {
+        Some(position) => {
+          let mut next = self.state.swap(no_state)
+          next = next.set(3, position)
+          let _ = self.state.swap(next)
+        }
+        None => mark_failed(self)
+      }
+    } else {
+      let count = state[2]
+      if count >= self.names.len() || self.names[count] != name {
+        mark_failed(self)
+        return
+      }
+      if count > 0 { append_row(self, self.how.separator) }
+      let mut next = self.state.swap(no_state)
+      next = next.set(2, count + 1)
+      let _ = self.state.swap(next)
+    }
+  }
+
+  fn write_comma(self) -> Unit {
+    let state = self.state.now()
+    if state[1] != 0 { return }
+    if state[0] != 2 {
+      mark_failed(self)
+      return
+    }
+    append_row(self, self.how.separator)
+  }
+}

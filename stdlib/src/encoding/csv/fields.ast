@@ -1,0 +1,59 @@
+/// How fields and lines of CSV are written.
+
+import std/encoding/base64
+import std/encoding/number (written)
+import std/encoding/value (Value, kind)
+
+/// How lines are written.
+pub(pkg) type Written = { separator: String, guard_formulas: Bool }
+
+pub(pkg) fn text_field(text: String, how: Written) -> String {
+  in_quotes(
+    if how.guard_formulas && is_formula(text) { "'${text}" } else { text },
+    how,
+  )
+}
+
+pub(pkg) fn line(fields: Array[String], how: Written) -> String {
+  // An empty line would be no row for a reader.
+  if fields == [""] { return "\"\"\r\n" }
+  "${fields.join(how.separator)}\r\n"
+}
+
+/// One field, in quotes if it needs them.
+pub(pkg) fn field(value: local Value, how: Written) -> String {
+  match value {
+    Null => ""
+    Boolean(value) => "${value}"
+    Number(number) => "${number}"
+
+    Text(text) | Moment(text) => {
+      in_quotes(
+        if how.guard_formulas && is_formula(text) { "'${text}" } else { text },
+        how,
+      )
+    }
+
+    Bytes(bytes) => base64.encode(bytes)
+    List(_) | Object(_) => panic("a field of CSV has to be one text, and not ${value.kind()}")
+  }
+}
+
+fn in_quotes(text: String, how: Written) -> String {
+  let has_mark = text.contains(how.separator) ||
+    text.contains("\"") ||
+    text.contains("\n") ||
+    text.contains("\r") ||
+    // At the start of a text, a reader takes it for a mark that belongs to no field.
+    text.starts_with("\u{feff}")
+  if has_mark { "\"${text.replace("\"", "\"\"")}\"" } else { text }
+}
+
+/// How a formula begins, also after space that a spreadsheet takes away, and in the wide form of East Asia,
+/// which some take for the usual one.
+let formula_starts: Array[String] = ["=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠"]
+
+/// Whether a spreadsheet could read the text as a formula. A number is none, also a negative one.
+fn is_formula(text: String) -> Bool {
+  formula_starts.any(fn(start) text.starts_with(start)) && written(text).is_none()
+}
