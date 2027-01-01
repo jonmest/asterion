@@ -96,16 +96,22 @@ impl Drop for Leaving {
 /// Does something with what this thread keeps of a class in the lists that count now. None after the
 /// thread let go of them, as its last destructors run.
 fn with_kept<R>(class: usize, work: impl FnOnce(&mut Kept) -> R) -> Option<R> {
-    LEAVING.try_with(|_| ()).ok()?;
-    let lists = if checks::is_off() {
-        QUICK.with(UnsafeCell::get)
-    } else {
-        ASIDE.with(UnsafeCell::get)
-    };
-    // SAFETY: only this thread reaches its lists, and only in calls that do not call each other or
-    // allocate: no other reference to them exists while this one does.
-    let lists = unsafe { &mut *lists };
-    lists.get_mut(class).map(work)
+    LEAVING
+        .try_with(|_| {
+            let lists = if checks::is_off() {
+                QUICK.with(UnsafeCell::get)
+            } else {
+                ASIDE.with(UnsafeCell::get)
+            };
+            // SAFETY: only this thread reaches its lists, and only in calls that do not call each other or
+            // allocate: no other reference to them exists while this one does.
+            let lists = unsafe { &mut *lists };
+            // SAFETY: `class` is below `CLASSES`, the number of places of `lists`.
+            let place = unsafe { lists.as_mut_ptr().add(class) };
+            // SAFETY: `place` points to one `Kept` of `lists`, which only this thread reaches.
+            work(unsafe { &mut *place })
+        })
+        .ok()
 }
 
 /// Gives all that this thread keeps to the others.
@@ -177,9 +183,10 @@ fn take_from(class: usize) -> *mut u8 {
     QUICK.with(|lists| {
         // SAFETY: as in `with_kept`.
         let lists = unsafe { &mut *lists.get() };
-        let Some(kept) = lists.get_mut(class) else {
-            return ptr::null_mut();
-        };
+        // SAFETY: `class` is below `CLASSES`, the number of places of `lists`.
+        let place = unsafe { lists.as_mut_ptr().add(class) };
+        // SAFETY: `place` points to one `Kept` of `lists`, which only this thread reaches.
+        let kept = unsafe { &mut *place };
         let block = kept.first;
         if !block.is_null() {
             kept.first = next_of(block);
@@ -197,11 +204,10 @@ fn take_from_offset(offset: usize) -> *mut u8 {
     QUICK.with(|lists| {
         // SAFETY: as in `with_kept`.
         let lists = unsafe { &mut *lists.get() };
-        let class = offset / KEPT_BYTES;
-        // SAFETY: `offset` is one of `SMALL_OFFSETS`, so `class` is a valid class of `lists`.
-        let kept_place = unsafe { lists.as_mut_ptr().add(class) };
-        // SAFETY: `kept_place` points to one `Kept` of `lists`, which only this thread reaches.
-        let kept = unsafe { &mut *kept_place };
+        // SAFETY: `offset` is one of `SMALL_OFFSETS`, so it is a place inside of `lists`.
+        let place = unsafe { lists.as_mut_ptr().cast::<u8>().add(offset).cast::<Kept>() };
+        // SAFETY: `place` points to one `Kept` of `lists`, which only this thread reaches.
+        let kept = unsafe { &mut *place };
         let block = kept.first;
         if !block.is_null() {
             kept.first = next_of(block);
@@ -219,13 +225,14 @@ fn put_in(class: usize, block: *mut u8) -> bool {
     QUICK.with(|lists| {
         // SAFETY: as in `with_kept`.
         let lists = unsafe { &mut *lists.get() };
-        let Some(kept) = lists.get_mut(class) else {
+        // SAFETY: `class` is below `CLASSES`, the number of places of `lists`.
+        let place = unsafe { lists.as_mut_ptr().add(class) };
+        // SAFETY: `place` points to one `Kept` of `lists`, which only this thread reaches.
+        let kept = unsafe { &mut *place };
+        if kept.room == 0 {
             return false;
-        };
-        let Some(room) = kept.room.checked_sub(1) else {
-            return false;
-        };
-        kept.room = room;
+        }
+        kept.room -= 1;
         set_next(block, kept.first);
         kept.first = block;
         true
@@ -254,7 +261,10 @@ pub(crate) fn put(block: *mut u8) -> bool {
     if cfg!(miri) {
         return false;
     }
-    slabs::class_of(block).is_some_and(|class| put_in(class, block))
+    let Some(class) = slabs::class_of(block) else {
+        return false;
+    };
+    put_in(class, block)
 }
 
 /// Memory for at least `bytes` bytes, aligned to 8. Null if there is none.
@@ -433,16 +443,29 @@ const LEAST_ALIGN: usize = 16;
 // alignment of its layout, and goes back to `free`, which tells the two apart by their address.
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        checks::count_block(layout.size());
+        let size = layout.size();
+        checks::count_block(size);
         let align = layout.align().max(LEAST_ALIGN);
-        if let Some(class) = slabs::aligned_class(layout.size(), align) {
+        if align == LEAST_ALIGN && size <= SMALL_LIMIT {
+            let class = (size.saturating_sub(1) >> 4) << 1;
             return allocate_in(class);
         }
+        if let Some(class) = slabs::aligned_class(size, align) {
+            return allocate_in(class);
+        }
+        if align == LEAST_ALIGN {
+            return large::allocate(size);
+        }
         // SAFETY: the alignment is a power of two, as `Layout` makes sure.
-        unsafe { libc::aligned_alloc(align, layout.size().next_multiple_of(align)) }.cast()
+        unsafe { libc::aligned_alloc(align, size.next_multiple_of(align)) }.cast()
     }
 
-    unsafe fn dealloc(&self, block: *mut u8, _: Layout) {
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        if layout.align() > LEAST_ALIGN && slabs::class_of(block).is_none() {
+            // SAFETY: the block came from `aligned_alloc` with this alignment.
+            unsafe { libc::free(block.cast()) };
+            return;
+        }
         free(block);
     }
 
@@ -464,7 +487,12 @@ unsafe impl GlobalAlloc for Allocator {
         if !new.is_null() {
             // SAFETY: both blocks have room for the smaller size, and they do not overlap.
             unsafe { ptr::copy_nonoverlapping(block, new, layout.size().min(size)) };
-            free(block);
+            if layout.align() > LEAST_ALIGN && class.is_none() {
+                // SAFETY: the block came from `aligned_alloc` with this alignment.
+                unsafe { libc::free(block.cast()) };
+            } else {
+                free(block);
+            }
         }
         new
     }
@@ -478,8 +506,8 @@ mod tests {
     use std::{ptr, slice, thread};
 
     use super::{
-        Allocator, KEPT_BYTES, QUICK, allocate, allocate_in, free, make_room, most, put, put_in,
-        small_offset, take,
+        Allocator, KEPT_BYTES, LEAST_ALIGN, QUICK, allocate, allocate_in, free, make_room, most,
+        put, put_in, small_offset, take,
     };
     use crate::checks::{self, Checking};
     use crate::memory;
@@ -676,6 +704,43 @@ mod tests {
 
     // [EFF-32]
     #[test]
+    fn a_small_aligned_allocation_keeps_the_class_and_alignment_of_the_shared_path() {
+        for size in 0..=SMALL_LIMIT {
+            for align in [8, LEAST_ALIGN] {
+                let layout = Layout::from_size_align(size, align).unwrap();
+                // SAFETY: the layout is valid, and zero size is allowed by this allocator.
+                let block = unsafe { Allocator.alloc(layout) };
+                assert_eq!(block.addr() % LEAST_ALIGN, 0, "{size} {align}");
+                assert_eq!(
+                    slabs::class_of(block),
+                    slabs::aligned_class(size, LEAST_ALIGN),
+                    "{size} {align}"
+                );
+                // SAFETY: the block came from `alloc` with this layout.
+                unsafe { Allocator.dealloc(block, layout) };
+            }
+        }
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_large_allocation_reuses_the_block_that_the_global_allocator_freed() {
+        let layout = Layout::from_size_align(3_000_000, 8).unwrap();
+        // SAFETY: the layout is valid and not empty.
+        let first = unsafe { Allocator.alloc(layout) };
+        assert!(!first.is_null());
+        assert_eq!(first.addr() % LEAST_ALIGN, 0);
+        // SAFETY: the block came from `alloc` with this layout.
+        unsafe { Allocator.dealloc(first, layout) };
+        // SAFETY: the layout is valid and not empty.
+        let again = unsafe { Allocator.alloc(layout) };
+        assert_eq!(again, first);
+        // SAFETY: the block came from `alloc` with this layout.
+        unsafe { Allocator.dealloc(again, layout) };
+    }
+
+    // [EFF-32]
+    #[test]
     fn the_allocator_keeps_the_bytes_of_a_block_that_grows_and_aligns_as_asked() {
         let small = Layout::from_size_align(24, 8).unwrap();
         let aligned = Layout::from_size_align(100, 64).unwrap();
@@ -699,5 +764,11 @@ mod tests {
         assert_eq!(block.addr() % 64, 0);
         // SAFETY: the block came from the allocator with `aligned`.
         unsafe { Allocator.dealloc(block, aligned) };
+        let large_aligned = Layout::from_size_align(40_000, 64).unwrap();
+        // SAFETY: the layout is valid and not empty.
+        let block = unsafe { Allocator.alloc(large_aligned) };
+        assert_eq!(block.addr() % 64, 0);
+        // SAFETY: the block came from the allocator with `large_aligned`.
+        unsafe { Allocator.dealloc(block, large_aligned) };
     }
 }

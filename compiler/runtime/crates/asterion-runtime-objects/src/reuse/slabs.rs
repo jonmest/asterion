@@ -81,8 +81,9 @@ pub(crate) fn class_for(bytes: usize) -> Option<usize> {
     }
     let power = (bytes - 1).ilog2();
     let base = 1_usize << power;
-    let step = base / PER_DOUBLING;
-    let within = (bytes - base).div_ceil(step);
+    let shift = power.checked_sub(2)?;
+    let step = 1_usize << shift;
+    let within = (bytes - base + step - 1) >> shift;
     let doubling = usize::try_from(power.checked_sub(SMALL_POWER)?).ok()?;
     Some(SMALL + doubling * PER_DOUBLING + within - 1)
 }
@@ -100,7 +101,8 @@ pub(crate) fn small_class_for(bytes: usize) -> Option<usize> {
 /// `align` are aligned to it.
 pub(crate) fn aligned_class(bytes: usize, align: usize) -> Option<usize> {
     let first = class_for(bytes.max(align))?;
-    (first..CLASSES).find(|class| size(*class).is_multiple_of(align))
+    let mask = align.wrapping_sub(1);
+    (first..CLASSES).find(|class| size(*class) & mask == 0)
 }
 
 /// The bytes of the blocks of a class.
@@ -198,7 +200,8 @@ fn reserve() -> usize {
 pub(crate) fn class_of(block: *mut u8) -> Option<usize> {
     let offset = block.addr().wrapping_sub(BASE.load(Ordering::Relaxed));
     let noted = CLASS_OF.get(offset / SLAB)?.load(Ordering::Relaxed);
-    usize::from(noted).checked_sub(1)
+    let class = usize::from(noted).checked_sub(1)?;
+    (class < CLASSES).then_some(class)
 }
 
 /// A new slab for a class: its first byte and the byte after it. None when the region is used up
