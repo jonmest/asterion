@@ -193,7 +193,13 @@ fn changed(text: u64, bytes: Option<Vec<u8>>) -> u64 {
 /// The digits of a number in a base from 2 to 36.
 #[must_use]
 pub fn in_base(number: u64, base: u64) -> u64 {
-    base::new(numbers::digits_in_base(number, base).as_str())
+    base::from_ascii(numbers::digits_in_base(number, base).as_bytes())
+}
+
+/// The digits of a number in a base from 2 to 36, with a `-` before them if it is negative.
+#[must_use]
+pub fn in_base_signed(number: u64, base: u64, negative: bool) -> u64 {
+    base::from_ascii(numbers::digits_in_base_signed(number, base, negative).as_bytes())
 }
 
 #[cfg(test)]

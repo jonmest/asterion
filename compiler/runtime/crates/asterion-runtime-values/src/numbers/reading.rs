@@ -73,6 +73,37 @@ pub fn read_integer(object: u64, number: u64) -> u64 {
     }
 }
 
+/// The magnitude of a whole number in a base from 2 to 36, or zero if it is no number, does not
+/// fit `u64`, or is zero.
+#[must_use]
+pub fn parse_base(object: u64, base: u64) -> u64 {
+    if !(2..=36).contains(&base) {
+        return 0;
+    }
+    let text = bytes_of(object);
+    let digits = text.strip_prefix(b"-").unwrap_or(text);
+    if digits.is_empty() {
+        return 0;
+    }
+    let mut value = 0u64;
+    for &byte in digits {
+        let digit = match byte {
+            b'0'..=b'9' => u64::from(byte - b'0'),
+            b'a'..=b'z' => u64::from(byte - b'a') + 10,
+            b'A'..=b'Z' => u64::from(byte - b'A') + 10,
+            _ => return 0,
+        };
+        if digit >= base {
+            return 0;
+        }
+        let Some(next) = value.checked_mul(base).and_then(|v| v.checked_add(digit)) else {
+            return 0;
+        };
+        value = next;
+    }
+    value
+}
+
 /// Rust reads five digits of an exponent, or six, and takes no notice of the others. Then the number is 0
 /// or infinite, unless the text has so many digits itself that they make up for the exponent.
 const LONG: usize = 60_000;

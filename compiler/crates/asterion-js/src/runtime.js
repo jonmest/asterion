@@ -1382,6 +1382,24 @@ const $ = (() => {
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
     read_f64: (text) => Number(text),
+    number_parse_base: (text, base) => {
+      let start = text.startsWith("-") ? 1 : 0;
+      if (start === text.length) return 0n;
+      let value = 0n;
+      const radix = BigInt(base);
+      for (let at = start; at < text.length; at += 1) {
+        const code = text.charCodeAt(at);
+        let digit;
+        if (code >= 48 && code <= 57) digit = code - 48;
+        else if (code >= 97 && code <= 122) digit = code - 87;
+        else if (code >= 65 && code <= 90) digit = code - 55;
+        else return 0n;
+        if (digit >= base) return 0n;
+        value = value * radix + BigInt(digit);
+        if (value > 0xffffffffffffffffn) return 0n;
+      }
+      return value;
+    },
     read_f32: readF32,
     compareFloats,
     f32_text: shortText,
@@ -1724,6 +1742,19 @@ const $ = (() => {
       return true;
     },
     digits_in_base: (number, base) => number.toString(base),
+    digits_in_base_signed: (number, base, negative) =>
+      (negative ? "-" : "") + number.toString(base),
+    number_with_point: (digits, places) => {
+      const big = typeof digits === "bigint";
+      const negative = digits < (big ? 0n : 0);
+      const size = negative ? -digits : digits;
+      const text = size.toString();
+      const count = Number(places);
+      if (count === 0) return (negative ? "-" : "") + text;
+      const padded = text.padStart(count + 1, "0");
+      const point = padded.length - count;
+      return (negative ? "-" : "") + padded.slice(0, point) + "." + padded.slice(point);
+    },
   });
 
   // part: json needs: core, decimals

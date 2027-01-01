@@ -59,6 +59,16 @@ pub fn float_text(bits: u64, number: u64) -> FloatText {
         return text;
     }
     let size = value.abs();
+    if single.is_none() {
+        if let Some(whole) = exact_whole(size) {
+            write_whole(whole, &mut text);
+            return text;
+        }
+        if let Some((digits, places)) = exact_decimal(size) {
+            write_exact_decimal(digits, places, &mut text);
+            return text;
+        }
+    }
     let number = match single {
         _ if size == 0.0 => Decimal::new(),
         Some(single) => shortest_single(single.abs()),
@@ -66,6 +76,127 @@ pub fn float_text(bits: u64, number: u64) -> FloatText {
     };
     write(&number, &mut text);
     text
+}
+
+/// A finite number that is a whole number below 2^53, which every decimal digit of fits.
+fn exact_whole(value: f64) -> Option<u64> {
+    if !value.is_finite() || value < 0.0 || value.fract() != 0.0 || value >= 9_007_199_254_740_992.0
+    {
+        return None;
+    }
+    let bits = value.to_bits();
+    let exponent = (bits >> 52) & 0x7ff;
+    if exponent == 0 {
+        return (bits == 0).then_some(0);
+    }
+    let mantissa = (bits & ((1u64 << 52) - 1)) | (1u64 << 52);
+    let shift = i64::try_from(exponent).ok()? - 1075;
+    if shift >= 0 {
+        let shift = u32::try_from(shift).ok()?;
+        let whole = mantissa.checked_shl(shift)?;
+        (whole >> shift == mantissa).then_some(whole)
+    } else {
+        let shift = u32::try_from(-shift).ok()?;
+        if shift >= 64 {
+            return Some(0);
+        }
+        let whole = mantissa >> shift;
+        ((whole << shift) == mantissa).then_some(whole)
+    }
+}
+
+/// The powers of five for the places of a short decimal.
+const POWERS_OF_FIVE: [u128; 19] = {
+    let mut powers = [1u128; 19];
+    let mut at = 1;
+    while at < 19 {
+        powers[at] = powers[at - 1] * 5;
+        at += 1;
+    }
+    powers
+};
+
+/// A finite number that is exactly a decimal with at most 18 places and fewer than 2^53 digits
+/// when scaled by them, which makes that decimal the shortest text that gives the number back.
+fn exact_decimal(value: f64) -> Option<(u64, u32)> {
+    let bits = value.to_bits();
+    let exponent = (bits >> 52) & 0x7ff;
+    if exponent == 0 || exponent == 0x7ff {
+        return None;
+    }
+    let mut mantissa = (bits & ((1u64 << 52) - 1)) | (1u64 << 52);
+    let mut exponent2 = i64::try_from(exponent).ok()? - 1075;
+    if exponent2 >= 0 {
+        return None;
+    }
+    let max_strip = u32::try_from(-exponent2).ok()?;
+    let trailing = mantissa.trailing_zeros().min(max_strip);
+    mantissa >>= trailing;
+    exponent2 += i64::from(trailing);
+    if exponent2 >= 0 {
+        return None;
+    }
+    let places = u32::try_from(-exponent2).ok()?;
+    if places > 18 {
+        return None;
+    }
+    let power = *POWERS_OF_FIVE.get(usize::try_from(places).ok()?)?;
+    let digits = u128::from(mantissa) * power;
+    if digits >= (1u128 << 53) {
+        return None;
+    }
+    Some((u64::try_from(digits).ok()?, places))
+}
+
+/// Writes a whole number and `.0`.
+fn write_whole(mut whole: u64, text: &mut FloatText) {
+    let mut buffer = [b'0'; 20];
+    let mut at = buffer.len();
+    loop {
+        at -= 1;
+        if let Some(place) = buffer.get_mut(at) {
+            *place = b'0' + u8::try_from(whole % 10).unwrap_or(0);
+        }
+        whole /= 10;
+        if whole == 0 {
+            break;
+        }
+    }
+    text.put(buffer.get(at..).unwrap_or_default());
+    text.put(b".0");
+}
+
+/// Writes a decimal with this many digits, the last `places` of them after the point.
+fn write_exact_decimal(mut digits: u64, places: u32, text: &mut FloatText) {
+    let mut buffer = [b'0'; 20];
+    let mut at = buffer.len();
+    let mut count = 0usize;
+    if digits == 0 {
+        at -= 1;
+        count = 1;
+    } else {
+        while digits > 0 {
+            at -= 1;
+            if let Some(place) = buffer.get_mut(at) {
+                *place = b'0' + u8::try_from(digits % 10).unwrap_or(0);
+            }
+            digits /= 10;
+            count += 1;
+        }
+    }
+    let written = buffer.get(at..).unwrap_or_default();
+    let places = usize::try_from(places).unwrap_or(0);
+    if count <= places {
+        text.put(b"0.");
+        text.put(zeros(places - count));
+        text.put(written);
+    } else {
+        let point = count - places;
+        let (whole, fraction) = written.split_at_checked(point).unwrap_or((written, &[]));
+        text.put(whole);
+        text.put(b".");
+        text.put(fraction);
+    }
 }
 
 /// The most significant digits that an `f64` needs to be told apart from the others.

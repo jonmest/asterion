@@ -310,6 +310,11 @@ macro_rules! with_runtime_functions {
             fn ast_text_html_plain(text) -> Word = TextHtmlPlain;
             /// The digits of a `u64` in a base from 2 to 36, with small letters.
             fn ast_digits_in_base(number, base) -> Word = DigitsInBase;
+            /// The digits of a `u64` in a base from 2 to 36, with a `-` before them if `negative`.
+            fn ast_digits_in_base_signed(number, base, negative) -> Word = DigitsInBaseSigned;
+            /// A whole number with a point before its last `places` digits, which are at most 18:
+            /// `-5` with two places is `-0.05`.
+            fn ast_number_with_point(digits, places) -> Word = WithPoint;
             /// Whether a character is a letter in Unicode.
             fn ast_char_is_letter(code) -> Word = CharIsLetter;
             /// Whether text is an optional `-` and at least one of the digits `0` to `9`.
@@ -429,6 +434,9 @@ macro_rules! with_runtime_functions {
             fn ast_fits(text, number) -> Word = Fits;
             /// The whole number of the type `number` in the text (TYP-53).
             fn ast_read_integer(text, number) -> Word = ReadInteger;
+            /// The magnitude of a whole number in a base from 2 to 36, or zero if the text is no
+            /// number, does not fit `u64`, or is zero.
+            fn ast_parse_base(text, base) -> Word = ParseBase;
             /// The floating-point number of the type `number` nearest to the text (TYP-53).
             fn ast_read_float(text, number) -> Word = ReadFloat;
             /// A number raised to a power (TYP-47).

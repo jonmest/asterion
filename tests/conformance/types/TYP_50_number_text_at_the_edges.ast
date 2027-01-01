@@ -1,0 +1,55 @@
+/// Number text at the edges of whole numbers, floats, and exact decimals (TYP-50, TYP-53, TYP-54).
+
+import std/core/decimal (Decimal)
+
+test "whole numbers and bases at the edges" {
+  assert(i64.smallest().to_base(16) == "-8000000000000000")
+  assert(i64.largest().to_base(16) == "7fffffffffffffff")
+  assert(u64.largest().to_base(2).byte_len() == 64)
+  assert((-255).to_base(10) == "-255" && 0.to_base(36) == "0")
+  assert((-0).to_base(16) == "0" && (-1).to_base(2) == "-1")
+  assert(i64.parse_base("-8000000000000000", 16) == Ok(i64.smallest()))
+  assert(i64.parse_base("7fffffffffffffff", 16) == Ok(i64.largest()))
+  assert(u64.parse_base("ffffffffffffffff", 16) == Ok(u64.largest()))
+  assert(u64.parse_base("18446744073709551615", 10) == Ok(u64.largest()))
+  assert(u64.parse_base("18446744073709551616", 10) == Err(OutOfRange))
+  assert(i64.parse_base("-9223372036854775808", 10) == Ok(i64.smallest()))
+  assert(i64.parse_base("9223372036854775808", 10) == Err(OutOfRange))
+  assert(i32.parse_base("-", 16) == Err(NotANumber))
+  assert(i32.parse_base("12g", 16) == Err(NotANumber))
+  assert(i32.parse_base("z", 36) == Ok(35) && i32.parse_base("Z", 36) == Ok(35))
+  assert(i32.parse_base("0", 2) == Ok(0) && i32.parse_base("-0", 2) == Ok(0))
+  assert(i32.parse_base("0007", 8) == Ok(7))
+  assert(i32.parse_base("-1", 10) == Ok(-1))
+  assert(u32.parse_base("-0", 10) == Ok(0))
+  assert(u32.parse_base("-1", 10) == Err(OutOfRange))
+  assert(i32.parse_base("é", 16) == Err(NotANumber))
+}
+
+test "float text and from_f64 at the edges" {
+  assert("${0.0}" == "0.0" && "${-0.0}" == "-0.0")
+  assert("${1.0}" == "1.0" && "${-1.0}" == "-1.0")
+  assert("${0.1}" == "0.1" && "${-0.1}" == "-0.1")
+  assert("${0.125}" == "0.125" && "${123.5}" == "123.5")
+  assert("${123456.0}" == "123456.0")
+  assert("${1e-7}" == "1e-7" && "${1e21}" == "1e21")
+  assert("${1e20}" == "100000000000000000000.0")
+  assert("${f64.nan()}" == "NaN" && "${f64.infinity()}" == "Infinity")
+  assert(Decimal.from_f64(1e-7) == Some(decimal"0.0000001"))
+  assert(Decimal.from_f64(-0.125) == Some(decimal"-0.125"))
+  assert(Decimal.from_f64(0.1) == Some(decimal"0.1"))
+  assert(Decimal.from_f64(f64.infinity()) == None && Decimal.from_f64(f64.nan()) == None)
+}
+
+test "fixed text and exact decimals at the edges" {
+  assert(2.5.to_fixed(2) == "2.50" && (-2.5).to_fixed(2) == "-2.50")
+  assert(0.05.to_fixed(2) == "0.05" && 1.005.to_fixed(2) == "1.01")
+  assert(decimal"2.345".to_fixed(2) == "2.35" && decimal"-2.345".to_fixed(2) == "-2.35")
+  assert(decimal"0".to_fixed(2) == "0.00" && decimal"1.50".to_fixed(3) == "1.500")
+  assert(decimal"12.34".to_fixed(0) == "12" && decimal"0.001".to_fixed(2) == "0.00")
+  assert(Decimal.parse("0.10") == Ok(decimal"0.1"))
+  assert(Decimal.parse("12.") == Err(NotANumber) && Decimal.parse(".5") == Err(NotANumber))
+  assert(Decimal.parse("") == Err(NotANumber) && Decimal.parse("1 2") == Err(NotANumber))
+  assert(decimal"1".divide(decimal"3", 4) == Some(decimal"0.3333"))
+  assert(decimal"1".divide(decimal"3", 0) == Some(decimal"0"))
+}

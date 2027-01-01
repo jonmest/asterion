@@ -249,6 +249,10 @@ pub(crate) extern "C" fn ast_digits_in_base(number: u64, base: u64) -> u64 {
     text::in_base(number, base)
 }
 
+pub(crate) extern "C" fn ast_digits_in_base_signed(number: u64, base: u64, negative: u64) -> u64 {
+    text::in_base_signed(number, base, negative != 0)
+}
+
 pub(crate) extern "C" fn ast_char_is_letter(code: u64) -> u64 {
     text::char_is_letter(code)
 }

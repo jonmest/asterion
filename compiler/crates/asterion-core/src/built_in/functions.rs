@@ -72,11 +72,16 @@ pub enum BuiltIn {
     /// Whether text is a number with an optional `-`, digits, and optionally a `.` with more
     /// digits and an exponent (TYP-53).
     IsDecimalNumber,
+    /// A whole number with a point before its last `places` digits (TYP-50).
+    WithPoint,
     /// Whether the number in such a text fits a type.
     Fits(Integer),
     /// Reads a number in a text, whose form the code has checked. For a whole number, that it fits
     /// as well; one with a fraction is the nearest of its type, or infinite.
     Read(Number),
+    /// Reads the magnitude of a whole number in a base from 2 to 36, or zero if it is no number,
+    /// does not fit `u64`, or is zero.
+    ParseBase,
     /// Converts a number to another type. If no number of that type is equal, the result is the
     /// nearest one, rounded only once. Not for types that the number may not fit.
     Convert(Number, Number),
@@ -211,6 +216,8 @@ impl BuiltIn {
             Self::FromBytes,
             Self::IsWholeNumber,
             Self::IsDecimalNumber,
+            Self::WithPoint,
+            Self::ParseBase,
             Self::Read(Number::Float(Float::F32)),
             Self::Read(Number::Float(Float::F64)),
             Self::ArrayLength,
@@ -282,6 +289,8 @@ impl BuiltIn {
             Self::Coding(operation) => operation.name().to_owned(),
             Self::IsWholeNumber => "is_whole_number".to_owned(),
             Self::IsDecimalNumber => "is_decimal_number".to_owned(),
+            Self::WithPoint => "number_with_point".to_owned(),
+            Self::ParseBase => "number_parse_base".to_owned(),
             Self::ArrayLength => "array_length".to_owned(),
             Self::ArrayElement => "array_element".to_owned(),
             Self::ArrayWith => "array_with".to_owned(),

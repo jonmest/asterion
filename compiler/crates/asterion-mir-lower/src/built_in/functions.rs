@@ -43,6 +43,16 @@ impl Lowering<'_, '_> {
                 self.assign("quoted", Ty::String, quoted)
             }
             (BuiltIn::Cell(operation), _) => self.cell_built_in(operation, &values),
+            (BuiltIn::WithPoint, [digits, places]) => {
+                let arguments = vec![digits.local()?, places.local()?];
+                let written = Value::Runtime(RuntimeFunction::WithPoint, arguments);
+                self.assign("pointed", Ty::String, written)
+            }
+            (BuiltIn::ParseBase, [text, base]) => {
+                let arguments = vec![text.local()?, base.local()?];
+                let read = Value::Runtime(RuntimeFunction::ParseBase, arguments);
+                self.assign("parsed", Ty::Integer(Integer::U64), read)
+            }
             (BuiltIn::JsonText, [json]) => {
                 let written = Value::Runtime(RuntimeFunction::JsonText, vec![json.local()?]);
                 self.assign("written", Ty::String, written)
