@@ -14659,13 +14659,12 @@ fn query_one[T: FromRow](#0 query: Query) does (Database, Fail[DatabaseError]) m
   Some{_0: #1 value: T} => #1
   None{} => perform Fail[DatabaseError].raise(DatabaseError.NoRow { })
 }
-fn query_optional[T: FromRow](#0 query: Query) does (Database, Fail[DatabaseError]) match each(match perform Database.run_query(Option[Transaction].None { }, #0) {
+fn query_optional[T: FromRow](#0 query: Query) does (Fail[DatabaseError], Database) match optional(match perform Database.run_query(Option[Transaction].None { }, #0) {
   Ok{_0: #1 value: Rows} => #1
   Err{_0: #2 error: DatabaseError} => perform Fail[DatabaseError].raise(#2)
 }) {
-  [] => Option[T].None { }
-  [#3 row: Row] => Option[T].Some { _0: from_row[T] by {#0}(#3) }
-  _ => perform Fail[DatabaseError].raise(DatabaseError.ManyRows { })
+  Some{_0: #3 row: Row} => Option[T].Some { _0: from_row[T] by {#0}(#3) }
+  None{} => Option[T].None { }
 }
 fn query_stream[T: FromRow, E](#0 query: Query) steps[Reading, T, (E, Database, Fail[DatabaseError])](Reading.NotBegun { }, fn(#1 reading: Reading) does (E, Database, Fail[DatabaseError]) {
   let mut #4 reading: Reading = match #1 {
@@ -14885,7 +14884,22 @@ fn value(#0 cell: ColumnCell) #0.value
 fn kind(#0 cell: ColumnCell) #0.column.kind
 fn column(#0 cell: ColumnCell) #0.column
 fn wrong(#0 cell: ColumnCell, #1 problem: String) does Fail[DatabaseError] perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: #0.column.name, problem: #1 })
-fn is_loose(#0 cell: ColumnCell) contains[String] by {impl Eq for String}(Array[String].of("INTEGER", "REAL", "TEXT", "BLOB", "ANY"), #0.column.kind)
+fn is_loose(#0 cell: ColumnCell) {
+  let #1 kind: String = #0.column.kind
+  match match match match String.equal(#1, "INTEGER") {
+    true => true
+    false => String.equal(#1, "REAL")
+  } {
+    true => true
+    false => String.equal(#1, "TEXT")
+  } {
+    true => true
+    false => String.equal(#1, "BLOB")
+  } {
+    true => true
+    false => String.equal(#1, "ANY")
+  }
+}
 fn FromColumn.array_from_column[Self: FromColumn](#0 cell: ColumnCell) does Fail[DatabaseError] {
   let #1 kind: String = unwrap_or[String](strip_suffix(kind(#0), "[]"), "ANY")
   let #3 column: Column = {
@@ -20904,44 +20918,66 @@ fn each(#0 rows: Rows) {
   let #1 columns: Columns = columns_of(columns(#0))
   impl Iter for Array[T].map[Array[ColumnValue], Row, ()](values(#0), fn(#2 values: Array[ColumnValue]) Row { columns: #1, values: #2 })
 }
+fn optional(#0 rows: Rows) does Fail[DatabaseError] {
+  let #1 values: Array[Array[ColumnValue]] = values(#0)
+  match len[Array[ColumnValue]](#1) {
+    0usize => Option[Row].None { }
+    1usize => {
+      let #2 values: Array[ColumnValue] = unwrap_or[Array[ColumnValue]](get[Array[ColumnValue]](#1, 0usize), Array[ColumnValue].of())
+      Option[Row].Some { _0: Row { columns: columns_of(columns(#0)), values: #2 } }
+    }
+    _ => perform Fail[DatabaseError].raise(DatabaseError.ManyRows { })
+  }
+}
 fn columns_of(#0 all: Array[Column]) {
-  let #2 names: Array[String] = sort[String] by {impl Ord for String}(impl Iter for Array[T].map[Column, String, ()](#0, fn(#1 column: Column) #1.name), false)
-  let #4 have_doubles: Bool = impl Iter for Array[T].any[Array[String], ()](windows[String](#2, 2usize), fn(#3 pair: Array[String]) String.equal(array_element(#3, 0usize), array_element(#3, 1usize)))
-  Columns { all: #0, have_doubles: #4 }
+  let #5 places: Array[(String, usize)] = sort_by[(String, usize), String, ()] by {impl Ord for String}(impl Iter for Array[T].map[(usize, Column), (String, usize), ()](enumerate[Column](#0), fn(#1 entry: (usize, Column)) {
+    let (#2 position: usize, #3 column: Column) = #1
+    (#3.name, #2)
+  }), fn(#4 entry: (String, usize)) #4.0, false)
+  let #7 have_doubles: Bool = impl Iter for Array[T].any[Array[(String, usize)], ()](windows[(String, usize)](#5, 2usize), fn(#6 pair: Array[(String, usize)]) String.equal(array_element(#6, 0usize).0, array_element(#6, 1usize).0))
+  Columns { all: #0, places: #5, have_doubles: #7 }
 }
 fn column[T: FromColumn](#0 row: Row, #1 name: String) does Fail[DatabaseError] {
   let #2 columns: Array[Column] = #0.columns.all
-  let mut #3 found: usize = len[Column](#2)
-  {
-    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[Column](#2))
-    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
-      Some{_0: (#7 position: usize, #6 next: Option[usize])} => {
-        #5 = #6
-        {
-          match String.not_equal(array_element(#2, #7).name, #1) {
-            true => continue loop0
-            false => ()
+  let #3 places: Array[(String, usize)] = #0.columns.places
+  let mut #4 low: usize = 0usize
+  let mut #5 high: usize = len[(String, usize)](#3)
+  loop0 match usize.less(#4, #5) {
+    true => {
+      let #6 middle: usize = usize.add(#4, usize.divide(usize.subtract(#5, #4), 2usize))
+      match get[(String, usize)](#3, #6) {
+        Some{_0: (#7 found: String, _)} => match String.less(#7, #1) {
+          true => {
+            #4 = usize.add(#6, 1usize)
+            ()
           }
-          match usize.less(#3, len[Column](#2)) {
-            true => fail(#1, "the answer has more than one column with this name; give them different names with `as`")
-            false => ()
-          }
-          #3 = #7
-          match not(#0.columns.have_doubles) {
-            true => break loop0
-            false => ()
+          false => {
+            #5 = #6
+            ()
           }
         }
+        _ => break loop0
       }
-      _ => break loop0
     }
+    false => break loop0
   }
-  match usize.equal(#3, len[Column](#2)) {
-    true => fail(#1, "the answer has no such column")
-    false => ()
+  match get[(String, usize)](#3, #4) {
+    Some{_0: (#8 found: String, #9 position: usize)} => {
+      match String.not_equal(#8, #1) {
+        true => fail(#1, "the answer has no such column")
+        false => ()
+      }
+      match get[(String, usize)](#3, usize.add(#4, 1usize)) {
+        Some{_0: (#10 next: String, _)} => match String.equal(#10, #8) {
+          true => fail(#1, "the answer has more than one column with this name; give them different names with `as`")
+          false => ()
+        }
+        _ => ()
+      }
+      from_column[T] by {#0}(cell(array_element(#2, #9), array_element(#0.values, #9)))
+    }
+    _ => fail(#1, "the answer has no such column")
   }
-  from_column[T] by {#0}(cell(array_element(#2, #3), array_element(#0.values, #3)))
 }
 fn fail(#0 column: String, #1 problem: String) does Fail[DatabaseError] perform Fail[DatabaseError].raise(DatabaseError.BadColumn { column: #0, problem: #1 })
 fn check_count(#0 row: Row, #1 wanted: usize) does Fail[DatabaseError] {
