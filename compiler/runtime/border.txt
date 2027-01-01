@@ -15,6 +15,7 @@ ast_make_static 126
 # Stay calls (0127). The compiler knows the size.
 ast_alloc 21
 ast_array_new 57
+ast_array_new_wide -
 ast_array_with_room 42
 
 ## lets go of an object
@@ -37,6 +38,9 @@ ast_map_next_leaf -
 # To be written in place: the work is five to eighteen instructions.
 ast_array_push_owned 30
 ast_array_with_owned 23
+ast_array_push_owned_wide -
+ast_array_with_owned_wide -
+ast_array_concat_owned_wide -
 ast_array_take_owned 43
 ast_empty_place 191
 ast_text_append_owned 84
@@ -50,6 +54,12 @@ ast_array_remove_owned 89
 ast_array_reverse 121
 ast_array_slice_owned 201
 ast_array_from_list -
+ast_array_from_list_wide -
+ast_array_reverse_wide -
+ast_array_slice_owned_wide -
+ast_array_take_owned_wide -
+ast_array_insert_owned_wide -
+ast_array_remove_owned_wide -
 
 ## compares and looks at the start
 # The first question can be asked in place: the length, and the first eight bytes.

@@ -212,7 +212,7 @@ fn compare(order: u64, left: u64, right: u64) -> Ordering {
 
 /// The first elements that differ decide. An array comes before all longer ones that start with it.
 fn compare_arrays(element: u64, left: u64, right: u64) -> Ordering {
-    let (left, right) = (arrays::words(left), arrays::words(right));
+    let (left, right) = (arrays::wide_words(left), arrays::wide_words(right));
     let width = usize::try_from(part_width(element)).unwrap_or(1);
     let left_elements = left.chunks(width);
     let right_elements = right.chunks(width);
@@ -253,7 +253,7 @@ fn is_same(order: u64, left: u64, right: u64) -> bool {
     }
     if kind == u64::from(ORDER_OF_ARRAY) {
         let element = objects::field(order, 0);
-        let (left, right) = (arrays::words(left), arrays::words(right));
+        let (left, right) = (arrays::wide_words(left), arrays::wide_words(right));
         let width = usize::try_from(part_width(element)).unwrap_or(1);
         let mut pairs = left.chunks(width).zip(right.chunks(width));
         let same = |left: &[u64], right: &[u64]| {
@@ -322,7 +322,7 @@ fn hash(order: u64, value: u64) -> u64 {
         let element = objects::field(order, 0);
         let length = hashes::word(memory::read(value, LENGTH));
         let width = usize::try_from(part_width(element)).unwrap_or(1);
-        let parts = arrays::words(value).chunks(width);
+        let parts = arrays::wide_words(value).chunks(width);
         return parts.fold(length, |all, part| {
             let one = if width == 2 {
                 hash_flat2(

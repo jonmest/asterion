@@ -31,10 +31,10 @@ impl Lowering<'_, '_> {
         };
         match operation {
             WholeOperation::Checked(operation) => {
-                self.checked_arithmetic(operation, integer, left.local, right.local)
+                self.checked_arithmetic(operation, integer, left.local()?, right.local()?)
             }
             WholeOperation::Saturating(operation) => {
-                self.saturating_arithmetic(operation, integer, left.local, right.local)
+                self.saturating_arithmetic(operation, integer, left.local()?, right.local()?)
             }
             WholeOperation::Wrapping(_) | WholeOperation::Pow | WholeOperation::TryPow => {
                 Err(Problem::Broken("a function that is not checked arithmetic"))
@@ -72,7 +72,7 @@ impl Lowering<'_, '_> {
             let signal = this.local("signal", Class::Number)?;
             let (then, ()) = this.block(|inner| {
                 let none = inner.assign("none", option.clone(), Value::Static(none))?;
-                inner.emit(Statement::Set(result, none.local));
+                inner.emit(Statement::Set(result, none.local()?));
                 inner.emit(Statement::Break(label));
                 Ok(())
             })?;
@@ -86,14 +86,11 @@ impl Lowering<'_, '_> {
                 fields: vec![value],
             };
             let some = this.assign("some", option.clone(), made)?;
-            this.emit(Statement::Set(result, some.local));
+            this.emit(Statement::Set(result, some.local()?));
             Ok(())
         })?;
         self.emit(Statement::Labeled(label, body));
-        Ok(Valued {
-            local: result,
-            ty: option,
-        })
+        Ok(Valued::one(result, option))
     }
 
     /// `a op b`, or the end of the type that the result is beyond.
@@ -138,10 +135,7 @@ impl Lowering<'_, '_> {
             Ok(())
         })?;
         self.emit(Statement::Labeled(label, body));
-        Ok(Valued {
-            local: result,
-            ty: element,
-        })
+        Ok(Valued::one(result, element))
     }
 
     /// Sets the result to the end of the type that the overflow went beyond, and leaves the block.
@@ -199,7 +193,7 @@ impl Lowering<'_, '_> {
             left: left_negative,
             right: right_negative,
         };
-        Ok(self.assign("same_sign", Ty::Bool, equal)?.local)
+        self.assign("same_sign", Ty::Bool, equal)?.local()
     }
 
     /// `value operator 0` for a signed number type.
@@ -212,21 +206,21 @@ impl Lowering<'_, '_> {
         let number = types::number_type(Number::Integer(integer));
         let zero = self
             .assign("zero", Ty::Integer(integer), Value::Number(0))?
-            .local;
+            .local()?;
         let compared = Value::Compare {
             operator,
             compared: Compared::Number(number),
             left: value,
             right: zero,
         };
-        Ok(self.assign("compared", Ty::Bool, compared)?.local)
+        self.assign("compared", Ty::Bool, compared)?.local()
     }
 
     /// Gives the result the end of its type.
     fn set_clamped(&mut self, result: LocalId, bits: u64, integer: Integer) -> Lowered<()> {
         let ty = Ty::Integer(integer);
         let value = self.assign("clamped", ty, Value::Number(bits))?;
-        self.emit(Statement::Set(result, value.local));
+        self.emit(Statement::Set(result, value.local()?));
         Ok(())
     }
 }

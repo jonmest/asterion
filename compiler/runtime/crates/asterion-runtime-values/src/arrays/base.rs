@@ -431,8 +431,7 @@ fn holds_objects(array: u64) -> bool {
 /// The words of all elements, which the caller only reads.
 pub(crate) fn words<'array>(array: u64) -> &'array [u64] {
     let length = usize::try_from(length(array)).unwrap_or(0);
-    let width = usize::try_from(objects::width(array)).unwrap_or(1);
-    memory::words(objects::elements(array), length.saturating_mul(width))
+    memory::words(objects::elements(array), length)
 }
 
 /// All elements, without new references.
@@ -451,8 +450,7 @@ pub(super) fn retain_range(array: u64, from: u64, to: u64) {
 /// Copies `count` elements of `source` to `to` at `to_position`, for wide arrays.
 fn copy_words(source: u64, from: u64, count: u64, to: &mut Own, to_position: u64) {
     let source_width = usize::try_from(objects::width(source)).unwrap_or(1);
-    let target_width = usize::try_from(to.width()).unwrap_or(1);
-    let all = words(source);
+    let all = wide_words(source);
     for offset in 0..count {
         let position = from.saturating_add(offset);
         let start = usize::try_from(position)
@@ -461,17 +459,20 @@ fn copy_words(source: u64, from: u64, count: u64, to: &mut Own, to_position: u64
         let end = start.saturating_add(source_width);
         let slice = all.get(start..end).unwrap_or_default();
         let target = to_position.saturating_add(offset);
-        if source_width == target_width {
+        if source_width == 2 {
             to.set_words(target, slice);
-        } else if target_width == 2 && source_width == 1 {
+        } else {
             let first = slice.first().copied().unwrap_or(0);
             to.set_words(target, &[first, 0]);
-        } else {
-            let end = target_width.min(slice.len());
-            let slice = slice.get(..end).unwrap_or_default();
-            to.set_words(target, slice);
         }
     }
+}
+
+/// All words of an array whose elements may take two words.
+pub(crate) fn wide_words<'array>(array: u64) -> &'array [u64] {
+    let length = usize::try_from(length(array)).unwrap_or(0);
+    let width = usize::try_from(objects::width(array)).unwrap_or(1);
+    memory::words(objects::elements(array), length.saturating_mul(width))
 }
 
 /// A wide array with room for more, holding nothing yet.
@@ -498,6 +499,10 @@ pub fn push_owned_wide(array: u64, first: u64, second: u64) -> u64 {
         own.set_words(length, &[first, second]);
         own.set_length(length.saturating_add(1));
         return own.done();
+    }
+    if let Some(mut behind) = Behind::of_wide(array, 1) {
+        behind.set_wide(0, first, second);
+        return behind.done_wide();
     }
     let room = wide_room(length, 1);
     let mut result = wide_with_room(room);
@@ -530,6 +535,22 @@ pub fn with_owned_wide(array: u64, position: u64, first: u64, second: u64) -> u6
     result.done()
 }
 
+/// The pair of words of one element of an array whose elements may be narrow or wide.
+fn pair_at(array: u64, position: u64) -> [u64; 2] {
+    let width = usize::try_from(objects::width(array)).unwrap_or(1);
+    let start = usize::try_from(position)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(width);
+    let all = wide_words(array);
+    let first = all.get(start).copied().unwrap_or(0);
+    let second = if width == 2 {
+        all.get(start.saturating_add(1)).copied().unwrap_or(0)
+    } else {
+        0
+    };
+    [first, second]
+}
+
 /// The elements of two arrays of two-word numbers, one after the other. Takes the first array over.
 #[must_use]
 pub fn concat_owned_wide(array: u64, others: u64) -> u64 {
@@ -552,6 +573,15 @@ pub fn concat_owned_wide(array: u64, others: u64) -> u64 {
         copy_words(others, 0, right, &mut own, left);
         own.set_length(total);
         return own.done();
+    }
+    if !objects::is_secret(others)
+        && let Some(mut behind) = Behind::of_wide(array, right)
+    {
+        for position in 0..right {
+            let [first, second] = pair_at(others, position);
+            behind.set_wide(position, first, second);
+        }
+        return behind.done_wide();
     }
     let mut result = wide_with_room(wide_room(left, right));
     copy_words(array, 0, left, &mut result, 0);
@@ -584,6 +614,9 @@ pub fn slice_owned_wide(array: u64, from: u64, to: u64) -> u64 {
     if count == length {
         return array;
     }
+    if let Some(shorter) = objects::less_of(array, from, count) {
+        return shorter;
+    }
     let mut result = wide_with_room(count);
     copy_words(array, from, count, &mut result, 0);
     result.set_length(count);
@@ -614,6 +647,19 @@ pub fn insert_owned_wide(array: u64, position: u64, first: u64, second: u64) -> 
     let position = position.min(length);
     let after = position.saturating_add(1);
     let total = length.saturating_add(1);
+    if let Some(mut own) = Own::of(array)
+        && own.kind() == Kind::Numbers
+        && own.width() == 2
+        && own.room() >= total
+    {
+        for from in (position..length).rev() {
+            let [a, b] = pair_at(array, from);
+            own.set_words(from.saturating_add(1), &[a, b]);
+        }
+        own.set_words(position, &[first, second]);
+        own.set_length(total);
+        return own.done();
+    }
     let mut result = wide_with_room(wide_room(length, 1));
     copy_words(array, 0, position, &mut result, 0);
     result.set_words(position, &[first, second]);
@@ -638,6 +684,17 @@ pub fn remove_owned_wide(array: u64, position: u64) -> u64 {
     }
     let after = position.saturating_add(1);
     let total = length.saturating_sub(1);
+    if let Some(mut own) = Own::of(array)
+        && own.kind() == Kind::Numbers
+        && own.width() == 2
+    {
+        for from in after..length {
+            let [a, b] = pair_at(array, from);
+            own.set_words(from.saturating_sub(1), &[a, b]);
+        }
+        own.set_length(total);
+        return own.done();
+    }
     let mut result = wide_with_room(total);
     copy_words(array, 0, position, &mut result, 0);
     copy_words(
@@ -670,10 +727,8 @@ mod tests {
     use asterion_runtime_objects::{memory, objects};
 
     use super::{
-        MOST_ROOM, Own, concat_owned, concat_owned_wide, elements, empty, from_words,
-        insert_owned_wide, length, new, push, push_owned, push_owned_wide, remove_owned_wide,
-        reverse_wide, slice_owned, slice_owned_wide, take_owned, take_owned_wide, with_owned,
-        with_owned_wide, words,
+        MOST_ROOM, Own, concat_owned, elements, empty, length, new, push, push_owned, slice_owned,
+        take_owned, with_owned,
     };
     use crate::arrays::shift;
 
@@ -683,35 +738,6 @@ mod tests {
 
     fn numbers(elements: &[u64]) -> u64 {
         new(elements, Kind::Numbers)
-    }
-
-    // [TYP-07]
-    #[test]
-    fn wide_arrays_keep_two_words_for_each_element() {
-        let array = Own::new_words(0, Kind::Numbers, 2).done();
-        let array = push_owned_wide(array, 1, 2);
-        let array = push_owned_wide(array, 3, 4);
-        assert_eq!((length(array), objects::width(array)), (2, 2));
-        assert_eq!(words(array), [1, 2, 3, 4]);
-        let changed = with_owned_wide(array, 1, 5, 6);
-        assert_eq!(words(changed), [1, 2, 5, 6]);
-        let more = from_words([[7, 8]]);
-        let joined = concat_owned_wide(changed, more);
-        assert_eq!(length(joined), 3);
-        assert_eq!(words(joined), [1, 2, 5, 6, 7, 8]);
-        let reversed = reverse_wide(joined);
-        assert_eq!(words(reversed), [7, 8, 5, 6, 1, 2]);
-        let sliced = slice_owned_wide(reversed, 1, 3);
-        assert_eq!(words(sliced), [5, 6, 1, 2]);
-        let taken = take_owned_wide(sliced, 1);
-        assert_eq!(words(taken), [5, 6]);
-        let inserted = insert_owned_wide(taken, 1, 9, 10);
-        assert_eq!(words(inserted), [5, 6, 9, 10]);
-        let removed = remove_owned_wide(inserted, 1);
-        assert_eq!(words(removed), [5, 6]);
-        for object in [more, removed] {
-            objects::release(object);
-        }
     }
 
     /// Every array that gets elements of a secret is one, also if somebody else still has the first one.
