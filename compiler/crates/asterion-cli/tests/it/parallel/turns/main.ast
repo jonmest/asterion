@@ -31,13 +31,11 @@ fn tallied(tasks: i32, rounds: i32) -> (i32, usize) does Async {
   } {
     Tally.add(amount) => {
       count = count + amount
-      resume(())
     }
     Tally.note(text) => {
       let before = notes.len()
       Async.sleep(Duration.millis(1))
       notes = notes.push("${text} after ${before}")
-      resume(())
     }
     return () => count
   }

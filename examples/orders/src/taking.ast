@@ -22,9 +22,9 @@ pub fn book_in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
       let number = orders.len().to_i32() + 1
       let order = Order { number, item, count }
       orders = orders.push(order)
-      resume(order)
+      order
     }
-    Book.all() => resume(orders)
+    Book.all() => orders
   }
 }
 
@@ -51,7 +51,7 @@ fn place(
 /// Runs `body` with `Orders` done by taking the items from `Stock` and keeping the orders in `Book`.
 pub fn orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
   handle body() {
-    Orders.place(item, count) => resume(place(item, count))
-    Orders.placed() => resume(Ok(Book.all()))
+    Orders.place(item, count) => place(item, count)?
+    Orders.placed() => Book.all()
   }
 }

@@ -18,25 +18,25 @@ pub(pkg) fn identified[T, E](body: fn() -> T does (Http, E)) -> T does Http, Ran
   handle body() {
     Http.ask(call) => {
       if !is_of_page(call.url_of()) {
-        resume(Http.ask(call).map_err(noted))
+        Http.ask(call).map_err(noted)?
       } else {
         let id = random.text(16, "0123456789abcdef")
         let answer = Http.ask(call.with_call_header("request-id", id))
-        resume(answer.map_err(
+        answer.map_err(
           fn(error) noted(match error.problem {
             TimedOut => { ..error, problem: Other("no answer within 30s, request ${id}") }
             _ => error
           }),
-        ))
+        )?
       }
     }
 
-    Http.begin_call(call) => resume(Http.begin_call(call).map_err(noted))
-    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes).map_err(noted))
-    Http.reply(upload) => resume(Http.reply(upload).map_err(noted))
-    Http.drop_call(upload) => resume(Http.drop_call(upload))
-    Http.download(incoming, count) => resume(Http.download(incoming, count).map_err(noted))
-    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+    Http.begin_call(call) => Http.begin_call(call).map_err(noted)?
+    Http.upload(upload, bytes) => Http.upload(upload, bytes).map_err(noted)?
+    Http.reply(upload) => Http.reply(upload).map_err(noted)?
+    Http.drop_call(upload) => Http.drop_call(upload)
+    Http.download(incoming, count) => Http.download(incoming, count).map_err(noted)?
+    Http.drop_answer(incoming) => Http.drop_answer(incoming)
   }
 }
 

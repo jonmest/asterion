@@ -94,7 +94,7 @@ fn asked() -> String {
   } {
     Ask.next(n) => {
       state.groups = state.groups.update(1, fn(now) now.unwrap_or([]).push(n + 50))
-      if n < 2 { resume(n + 10) }
+      if n < 2 { n + 10 } else { stop }
     }
   }
 

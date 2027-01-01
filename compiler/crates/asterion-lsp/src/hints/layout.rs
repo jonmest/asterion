@@ -2,7 +2,7 @@
 //! missing; how that is written into this file is found out here.
 
 use asterion_compile::asterion_syntax::ast::{self, AstNode};
-use asterion_compile::asterion_syntax::{self, SyntaxKind, SyntaxNode, SyntaxToken};
+use asterion_compile::asterion_syntax::{self, Answers, SyntaxKind, SyntaxNode, SyntaxToken};
 use asterion_diag::{Edge, Edit};
 use asterion_span::{TextRange, TextSize};
 
@@ -26,6 +26,14 @@ impl<'source> Layout<'source> {
             },
             Edit::Insert { side, text, .. } => insert(range, *side, text),
             Edit::Follow { text, .. } => return self.follow(range, text),
+            Edit::Answer { can_fail, .. } => {
+                let answers = if *can_fail {
+                    Answers::Results
+                } else {
+                    Answers::Values
+                };
+                return self.answer(range, answers);
+            }
             Edit::Rename { from, to, .. } => {
                 self.rename(range, from, to, &format!("{from}: {to}"))?
             }
@@ -67,6 +75,17 @@ impl<'source> Layout<'source> {
         let end = if is_one { "" } else { ")" };
         changes.push(insert(range, Edge::After, &format!("{end}{text}")));
         Some(changes)
+    }
+
+    /// Writes the call of `resume` at `range` as the answer alone.
+    fn answer(self, range: TextRange, answers: Answers) -> Option<Vec<Change>> {
+        let call = ast::CallExpr::cast(self.exactly(range)?)?;
+        let changes = asterion_syntax::without_resume(&call, answers)?;
+        let changes = changes.into_iter().map(|new| Change {
+            range: new.range,
+            text: new.text,
+        });
+        Some(changes.collect())
     }
 
     /// Adds a trait to the `deriving` of the type whose name is at `range`.

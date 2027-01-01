@@ -16,7 +16,7 @@ use crate::types::unify::Comparison;
 
 /// What a failure needs to go on from here.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum WayOut {
+pub(crate) enum WayOut {
     /// Nothing: the code around can fail with it.
     Open,
     /// The function has to say that it can fail, with this effect.
@@ -37,10 +37,6 @@ impl Checker<'_, '_> {
                 message: "write a closure with a `?`, as in `fn(value) f(value, 1)?`".to_owned(),
                 edits: Vec::new(),
             });
-        }
-        if let Some(message) = self.advice_for_failure(error) {
-            let edits = Vec::new();
-            return Some(Hint { message, edits });
         }
         let way = self.way_out(error);
         let text = match &way {
@@ -83,9 +79,24 @@ impl Checker<'_, '_> {
         })
     }
 
-    fn way_out(&mut self, error: TyId) -> WayOut {
+    pub(crate) fn way_out(&mut self, error: TyId) -> WayOut {
         for index in (0..self.scopes.len()).rev() {
             let (row, limit) = match self.scopes.get(index) {
+                Some(Scope::Handler {
+                    handled,
+                    is_clause: true,
+                    ..
+                }) => {
+                    let own = handled.first().and_then(|handled| handled.version);
+                    let Some(own) = own.and_then(|own| self.error_of(own)) else {
+                        return WayOut::Nowhere;
+                    };
+                    return if self.unifier.compare(error, own) == Comparison::Different {
+                        WayOut::Other(self.change_of_error(error, own))
+                    } else {
+                        WayOut::Open
+                    };
+                }
                 Some(Scope::Handler {
                     handled,
                     is_deferred: false,
@@ -236,7 +247,7 @@ impl Checker<'_, '_> {
     }
 
     /// Reports the `?` after the call `id` where its `Result` is needed, as in
-    /// `resume(save(order)?)` for an operation that can fail.
+    /// `kept(save(order)?)` for a function that takes the `Result`.
     pub(crate) fn report_question_too_much(&mut self, id: ExprId) -> TyId {
         let called = self.called_text(id);
         if let Some(several) = self.found.several.get(&id).copied() {

@@ -20,16 +20,16 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.add(title) => resume(service.call("add").argument("title", title).send())
-    Notes.changes() => resume(service.call("changes").send_feed())
+    Notes.add(title) => service.call("add").argument("title", title).send()?
+    Notes.changes() => service.call("changes").send_feed()?
   }
 }
 
 /// The service: each caller of `changes` gets a subscription of its own.
 fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
   handle body() {
-    Notes.add(title) => resume(Ok(news.publish(Change { title })))
-    Notes.changes() => resume(Ok(Feed.new(news.subscribe(8).stream())))
+    Notes.add(title) => news.publish(Change { title })
+    Notes.changes() => Feed.new(news.subscribe(8).stream())
   }
 }
 
@@ -97,18 +97,18 @@ fn breaking[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
 
   with http.answered(fn(_) http.bytes(text.to_bytes(), "text/event-stream"))
   handle body() {
-    Http.ask(call) => resume(Http.ask(call))
-    Http.begin_call(call) => resume(Http.begin_call(call))
-    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
-    Http.reply(upload) => resume(Http.reply(upload))
-    Http.drop_call(upload) => resume(Http.drop_call(upload))
-    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+    Http.ask(call) => Http.ask(call)?
+    Http.begin_call(call) => Http.begin_call(call)?
+    Http.upload(upload, bytes) => Http.upload(upload, bytes)?
+    Http.reply(upload) => Http.reply(upload)?
+    Http.drop_call(upload) => Http.drop_call(upload)
+    Http.drop_answer(incoming) => Http.drop_answer(incoming)
 
     // Where the body would end, the connection is gone.
-    Http.download(incoming, count) => resume(match Http.download(incoming, count) {
-      Ok(part) if part.is_empty() => Err(lost)
-      part => part
-    })
+    Http.download(incoming, count) => match Http.download(incoming, count) {
+      Ok(part) if part.is_empty() => Fail.raise(lost)
+      part => part?
+    }
   }
 }
 

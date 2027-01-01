@@ -288,6 +288,7 @@ impl BodyLowering<'_> {
             | Expr::While { .. }
             | Expr::WhileLet { .. }
             | Expr::Return(_)
+            | Expr::Stop(_)
             | Expr::Break
             | Expr::Continue
             | Expr::Binary { .. }

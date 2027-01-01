@@ -184,6 +184,9 @@ const words = [
   ["let handle = handle f() {", "variable.other.asterion", "keyword.control.asterion"],
   ["if handle { handle { f() } {", "variable.other.asterion", "keyword.control.asterion"],
   ["resume(a.resume(1))", "keyword.control.asterion", "entity.name.function.call.asterion"],
+  ["    Fail.raise(_) => stop stopped.stop", "keyword.control.asterion", "variable.other.asterion"],
+  ["    Log.end() => stop", "keyword.control.asterion"],
+  ["let stop = f(stop)", "variable.other.asterion", "variable.other.asterion"],
   ["  as: u8, id as \"ID\": u8", "variable.other.asterion", "keyword.declaration.asterion"],
   ["  | Other(String) as _ deriving (Decode)", "keyword.declaration.asterion"],
   ["  | Other as _", "keyword.declaration.asterion"],
@@ -191,7 +194,7 @@ const words = [
   ['test "a" { let test = 1', "keyword.declaration.asterion", "variable.other.asterion"],
 ];
 for (const [line, ...scopes] of words) {
-  const word = line.match(/type|local|handle|resume|test|\bas\b/)[0];
+  const word = line.match(/type|local|handle|resume|\bstop\b|test|\bas\b/)[0];
   const found = tokenize(line).lines[0].filter((token) => token.text === word);
   assert.deepEqual(found.map((token) => token.scopes.at(-1)), scopes, line);
 }

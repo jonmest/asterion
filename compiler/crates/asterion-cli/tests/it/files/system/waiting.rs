@@ -20,28 +20,28 @@ fn with_db[T, E](body: fn() -> T does (Db, E)) -> T does (Async, E) {
   handle body() {
     Db.load(id) => {
       Async.sleep(Duration.millis(2))
-      resume("row ${id}")
+      "row ${id}"
     }
   }
 }
 
 fn with_sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
-  handle body() { Db.load(id) => resume("mem ${id}") }
+  handle body() { Db.load(id) => "mem ${id}" }
 }
 
 fn with_cache[T, E](body: fn() -> T does (Cache, E)) -> T does E {
-  handle body() { Cache.get(id) => resume("cache ${id}") }
+  handle body() { Cache.get(id) => "cache ${id}" }
 }
 
 fn with_net_db[T, E](body: fn() -> T does (Db, E)) -> T does (Net2, E) {
-  handle body() { Db.load(id) => resume(Net2.fetch(id)) }
+  handle body() { Db.load(id) => Net2.fetch(id) }
 }
 
 fn with_net[T, E](body: fn() -> T does (Net2, E)) -> T does (Async, E) {
   handle body() {
     Net2.fetch(id) => {
       Async.sleep(Duration.millis(2))
-      resume("net ${id}")
+      "net ${id}"
     }
   }
 }
@@ -103,7 +103,7 @@ fn main() -> Unit does Async, Console {
   let stopped = handle find(8) {
     Db.load(_) => {
       Async.sleep(Duration.millis(2))
-      "stopped"
+      stop "stopped"
     }
   }
   let two_level = with_net(fn() with_net_db(fn() find(9)))
@@ -118,7 +118,7 @@ fn main() -> Unit does Async, Console {
     Db.load(id) => {
       calls = calls + 1
       if id == 50000 { Async.sleep(Duration.millis(2)) }
-      resume("")
+      ""
     }
   }
   print_line("${plain}|${direct}|${mapped.join(",")}|${rec}|${trait_live}|${trait_fixed}")
@@ -179,7 +179,7 @@ fn plain_handler_for_application_effect_stays_ordinary_javascript() {
 fn find(id: i32) -> String does Db { Db.load(id) }
 
 fn with_sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
-  handle body() { Db.load(id) => resume("mem ${id}") }
+  handle body() { Db.load(id) => "mem ${id}" }
 }
 
 fn main() -> Unit does Console {
@@ -248,7 +248,7 @@ impl Store for Disk {
     handle find(1) {
       Db.load(id) => {
         Async.sleep(Duration.millis(1))
-        resume("slow ${id}")
+        "slow ${id}"
       }
     }
   }
@@ -257,7 +257,7 @@ impl Store for Disk {
 fn label[T: Store](store: T) -> String { store.name() }
 
 fn main() -> Unit does Async, Console {
-  let found = handle [1, 2].map(find) { Db.load(id) => resume("p${id}") }
+  let found = handle [1, 2].map(find) { Db.load(id) => "p${id}" }
   print_line("${label(Disk {})} ${found.join(",")}")
 }
 "#;
@@ -299,11 +299,11 @@ fn read_with_int[T: Reader](r: T) -> (i32, T.Item) does (BoxCell[i32], BoxCell[T
 
 fn main() -> Unit does Async, Console {
   let (a, b) = handle {
-    handle read_with_int(StrReader {}) { BoxCell[String].read() => resume("plain") }
+    handle read_with_int(StrReader {}) { BoxCell[String].read() => "plain" }
   } {
     BoxCell[i32].read() => {
       Async.sleep(Duration.millis(1))
-      resume(42)
+      42
     }
   }
   print_line("${a}:${b}")

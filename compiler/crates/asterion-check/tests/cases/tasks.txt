@@ -6,7 +6,7 @@ fn counted() -> i32 does Async {
     s.spawn(fn() { Counter.inc() })
     count
   }) {
-    Counter.inc() => { count = count + 1; resume(()) }
+    Counter.inc() => { count = count + 1 }
   }
 }
 ----
@@ -19,7 +19,7 @@ fn through_a_closure() -> i32 does Async {
     s.spawn(fn() { Counter.inc() })
     peek()
   }) {
-    Counter.inc() => { count = count + 1; resume(()) }
+    Counter.inc() => { count = count + 1 }
   }
 }
 ----
@@ -32,7 +32,7 @@ fn changed_through_a_closure() -> Unit does Async {
     s.spawn(fn() { Counter.inc() })
     count = 5
   }) {
-    Counter.inc() => { bump(); resume(()) }
+    Counter.inc() => { bump() }
   }
 }
 ----
@@ -40,7 +40,7 @@ effect Counter { fn inc() -> Unit }
 fn generic[E](work: fn() -> Unit does (Counter, E)) -> i32 does E {
   let mut count = 0
   handle { work(); count } {
-    Counter.inc() => { count = count + 1; resume(()) }
+    Counter.inc() => { count = count + 1 }
   }
 }
 ----
@@ -55,7 +55,7 @@ fn through_a_parameter() -> i32 does Async {
   let mut count = 0
   apply(fn(given) {
     handle given() {
-      Counter.inc() => { count = count + 1; resume(()) }
+      Counter.inc() => { count = count + 1 }
     }
   })
 }
@@ -68,7 +68,7 @@ fn array_changed_in_place() -> usize does Async {
     s.spawn(fn() { Collect.item(1) })
     items.len()
   }) {
-    Collect.item(value) => { items = items.push(value); resume(()) }
+    Collect.item(value) => { items = items.push(value) }
   }
 }
 ----

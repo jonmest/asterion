@@ -11,7 +11,7 @@ fn greeting() -> String does Console { print_line(Console.shown()) }
 
 test "the own function and the own effect are used" {
   let text = handle greeting() {
-    Console.shown() => resume("hello")
+    Console.shown() => "hello"
   }
   assert(text == "hello!")
 }

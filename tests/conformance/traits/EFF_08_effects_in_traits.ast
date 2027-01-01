@@ -43,7 +43,7 @@ fn twice[S: Source](source: S) -> i32 does Ask {
 }
 
 fn with_seven[S: Source](source: S) -> i32 {
-  handle twice(source) { Ask.ask() => resume(7) }
+  handle twice(source) { Ask.ask() => 7 }
 }
 
 fn next_or[S: Source](source: S, other: i32) -> i32 does Ask {
@@ -70,11 +70,10 @@ test "implementations can have fewer effects" {
 }
 
 test "functions of traits have effects of their own" {
-  let next =
-    fn(factor: i32) handle next_or(Some(Asking { factor }), 50) { Ask.ask() => resume(100) }
+  let next = fn(factor: i32) handle next_or(Some(Asking { factor }), 50) { Ask.ask() => 100 }
   assert(next(1) == 101)
   assert(next(-1) == 50)
-  let fixed = handle next_or(Fixed { number: 3 }, 50) { Ask.ask() => resume(100) }
+  let fixed = handle next_or(Fixed { number: 3 }, 50) { Ask.ask() => 100 }
   assert(fixed == 103)
 }
 

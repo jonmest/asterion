@@ -11,18 +11,16 @@ fn work(id: i32) -> i32 does Store {
 
 test "each handler decides what the operations mean" {
   let ten = handle work(1) {
-    Store.load(id) => resume(id * 10)
+    Store.load(id) => id * 10
     Store.save(value) => {
       assert(value == 11)
-      resume(())
     }
   }
 
   let hundred = handle work(1) {
-    Store.load(id) => resume(id * 100)
+    Store.load(id) => id * 100
     Store.save(value) => {
       assert(value == 101)
-      resume(())
     }
   }
 

@@ -48,15 +48,15 @@ fn answering[E](
 
   with scope = async.scope
   handle body() {
-    Health.check(request) => resume(if names.contains(request.service) {
-      Ok(state(request.service))
+    Health.check(request) => if names.contains(request.service) {
+      state(request.service)
     } else {
-      Err(Status.new(NotFound, "the server has no service `${request.service}`"))
-    })
+      Fail.raise(Status.new(NotFound, "the server has no service `${request.service}`"))
+    }
 
     Health.list(_) => {
       let statuses = Map.from_array(names.map(fn(name) (name, state(name))))
-      resume(Ok({ ..HealthListResponse.empty(), statuses: statuses }))
+      { ..HealthListResponse.empty(), statuses: statuses }
     }
 
     Health.watch(request) => {
@@ -68,7 +68,7 @@ fn answering[E](
         }
         Some((now, Some(now)))
       }
-      resume(streams.messages(scope, Stream.unfold(None, next, fn(_) ())))
+      streams.messages(scope, Stream.unfold(None, next, fn(_) ()))
     }
   }
 }

@@ -10,7 +10,6 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
   (value, events)
@@ -178,9 +177,9 @@ test "a Result inside a task keeps its failure from the other tasks" {
 }
 
 // panics: task boom
-// |   effects/EFF_35_task_failure.ast:194 in a function in test "panic in a task runs sibling defer and then propagates"
-// |   effects/EFF_35_task_failure.ast:186 in a function in test "panic in a task runs sibling defer and then propagates"
-// |   effects/EFF_35_task_failure.ast:186 in test "panic in a task runs sibling defer and then propagates"
+// |   effects/EFF_35_task_failure.ast:193 in a function in test "panic in a task runs sibling defer and then propagates"
+// |   effects/EFF_35_task_failure.ast:185 in a function in test "panic in a task runs sibling defer and then propagates"
+// |   effects/EFF_35_task_failure.ast:185 in test "panic in a task runs sibling defer and then propagates"
 test "panic in a task runs sibling defer and then propagates" {
   let mut events: Array[String] = []
   handle async.simulated(fn() {
@@ -197,7 +196,6 @@ test "panic in a task runs sibling defer and then propagates" {
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 }

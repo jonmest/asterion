@@ -83,7 +83,7 @@ test "a handler around the block, and one inside of it" {
   handle every_case(body: fn() { let _ = can_sell(one_of(0..3)) }) {
     Stock.left() => {
       asked += 1
-      resume(1)
+      1
     }
   }
 
@@ -92,7 +92,7 @@ test "a handler around the block, and one inside of it" {
   every_case {
     let left = one_of(0..3)
     let count = one_of(0..3)
-    let is_sold = handle can_sell(count) { Stock.left() => resume(left) }
+    let is_sold = handle can_sell(count) { Stock.left() => left }
     assert(is_sold == (count <= left))
   }
 }
@@ -159,10 +159,10 @@ fn ends_only[E](body: fn() -> Unit does (Choices, E)) -> Unit does Test, E {
 
     let panicked = panic_of(fn() {
       handle body() {
-        Choices.choose(most) => resume(if is_last { most } else { 0 })
-        Choices.begin(_) => resume(())
-        Choices.made(_) => resume(())
-        Choices.give_up() => ()
+        Choices.choose(most) => if is_last { most } else { 0 }
+        Choices.begin(_) => ()
+        Choices.made(_) => ()
+        Choices.give_up() => stop
       }
     })
 

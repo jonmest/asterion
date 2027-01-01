@@ -301,6 +301,11 @@
           "match": "(?<!\\.)\\bresume\\b(?=\\s*\\()"
         },
         {
+          "comment": "`stop value`, or `stop` alone at the end of a clause or of a line",
+          "name": "keyword.control.asterion",
+          "match": "(?<!\\.)\\bstop\\b(?=\\s+[A-Za-z_0-9(\\[\"'])|(?<==>\\s)stop\\b(?!\\.)|(?<=\\{\\s)stop\\b(?=\\s*\\})|^\\s*stop\\s*$"
+        },
+        {
           "name": "keyword.declaration.asterion",
           "match": "\\b(fn|let|deriving)\\b"
         },

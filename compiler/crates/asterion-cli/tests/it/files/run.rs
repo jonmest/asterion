@@ -113,7 +113,7 @@ fn passing[T, E](body: fn() -> T does E) -> T does E = body()
 fn main() -> ExitCode {
   defer print_line(\"done\")
   with passing
-  let number = handle Store.load() + random.between(1, 6) { Store.load() => resume(1) }
+  let number = handle Store.load() + random.between(1, 6) { Store.load() => 1 }
   if number > CONDITION { Fail.raise(Closed) }
   exit_code(3)
 }
@@ -232,13 +232,13 @@ fn own_handlers_come_first() {
 
 fn main() -> Unit does Console {
   handle work() {
-    Console.write(text) => { Console.write(\"before\\n\"); Console.write(text); resume(()) }
-    Console.write_bytes(_) => resume(())
-    Console.write_error(_) => resume(())
-    Console.read_line() => resume(None)
-    Console.read_bytes(_) => resume([])
-    Console.read_secret() => resume(None)
-    Console.terminal(_) => resume(None)
+    Console.write(text) => { Console.write(\"before\\n\"); Console.write(text) }
+    Console.write_bytes(_) => ()
+    Console.write_error(_) => ()
+    Console.read_line() => None
+    Console.read_bytes(_) => []
+    Console.read_secret() => None
+    Console.terminal(_) => None
   }
 }
 ",
@@ -577,7 +577,6 @@ fn main() -> Unit does Clock, Console {
   handle { for i in 0..count { Emit.item(i) } } {
     Emit.item(i) => {
       state = { ..state, items: state.items.push(i), count: state.count + 1 }
-      resume(())
     }
   }
   let took = Clock.now().to_unix_millis() - start
@@ -628,19 +627,16 @@ fn main() -> Unit does Clock, Console {
   handle page(count) {
     Page.open(name) => {
       stack = stack.push(Open { name, children: [] })
-      resume(())
     }
     Page.text(n) => {
       let last = stack.len() - 1
       stack[last] = { ..stack[last], children: stack[last].children.push(n) }
-      resume(())
     }
     Page.close() => {
       let done = stack[stack.len() - 1]
       stack = stack.take(stack.len() - 1)
       let last = stack.len() - 1
       stack[last] = { ..stack[last], children: stack[last].children.push(done.children.len()) }
-      resume(())
     }
   }
   let took = Clock.now().to_unix_millis() - start

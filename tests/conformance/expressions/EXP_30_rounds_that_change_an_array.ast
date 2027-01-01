@@ -13,7 +13,7 @@ fn logged[T](run: fn() -> T does Log) -> (T, Array[i32]) {
   let value = handle run() {
     Log.write(step) => {
       steps = steps.push(step)
-      resume(step)
+      step
     }
   }
   (value, steps)
@@ -155,7 +155,7 @@ fn with_defer(left: i32, all: Array[i32]) -> Array[i32] does Log {
 fn with_handler(left: i32, all: Array[i32]) -> Array[i32] does Log {
   if left == 0 { return all.push(Log.write(0)) }
   let more = handle with_handler(left - 1, all.push(left)) {
-    Log.write(step) => resume(Log.write(step + 1))
+    Log.write(step) => Log.write(step + 1)
   }
   // The old array is still there, so the copy is one that the function needs.
   if more.is_empty() { all } else { more }

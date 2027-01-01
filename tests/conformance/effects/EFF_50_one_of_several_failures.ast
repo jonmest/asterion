@@ -78,7 +78,6 @@ test "the call before the ? ends with the failure" {
   let found = handle [2, 0, -1].map(fn(count) attempt { after_a_block(count)? }) {
     Journal.write(line) => {
       lines = lines.push(line)
-      resume(())
     }
   }
   assert(lines == ["begin", "keep", "begin", "undo", "begin", "undo"])
@@ -122,13 +121,19 @@ fn sign_up(name: String) -> Unit does Fail[OrderError], Fail[StoreError] {
 fn signed_up(name: String) -> Result[Unit, OrderError] does Fail[StoreError] {
   handle Accounts.sign_up(name) {
     Accounts.sign_up(name) => {
-      let made: Result[Unit, OrderError] = sign_up(name)?
-      resume(made)
+      let made = attempt {
+        let made: Result[Unit, OrderError] = sign_up(name)?
+        made
+      }
+      match made {
+        Ok(made) => made?
+        Err(error) => stop Fail.raise(error)
+      }
     }
   }
 }
 
-test "resume needs the Result of the operation" {
+test "one failure is the answer, and the other one ends the handle" {
   assert(signed_up("Ada") == Ok(Ok(())))
   assert(signed_up("") == Ok(Err(NotEnough)))
   assert(signed_up("!") == Err(StoreError { text: "!" }))
@@ -178,7 +183,6 @@ test "a function that handles its failures gets all of them first" {
   } {
     Journal.write(_) => {
       count += 1
-      resume(())
     }
   }
 }

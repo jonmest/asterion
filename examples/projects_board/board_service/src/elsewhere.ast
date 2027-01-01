@@ -44,7 +44,7 @@ pub fn entrance(key: Key) -> Option[Entrance] does Env, Fail[String] {
 /// Runs `body` with the name of the provider.
 pub fn named[T, E](name: Option[String], body: fn() -> T does (Elsewhere, E)) -> T does E {
   handle body() {
-    Elsewhere.name() => resume(name)
+    Elsewhere.name() => name
   }
 }
 

@@ -133,7 +133,7 @@ test "what a handler sees, one after the other" {
   } {
     Log.write(step) => {
       steps = steps.push(step)
-      resume(step + 1)
+      step + 1
     }
   }
   assert(all == [1, 1, 2, 11, 3, 21] && steps == [0, 0, 1, 10, 2, 20])
@@ -141,7 +141,7 @@ test "what a handler sees, one after the other" {
   let stopped = handle {
     (0..3).fold([], fn(all: Array[i32], item) all.push(Log.write(item)))
   } {
-    Log.write(step) => if step == 2 { [step] } else { resume(step) }
+    Log.write(step) => if step == 2 { stop [step] } else { step }
   }
 
   assert(stopped == [2])
@@ -193,7 +193,7 @@ fn logged[T](run: fn() -> T does Log) -> (T, Array[i32]) {
   let value = handle run() {
     Log.write(step) => {
       steps = steps.push(step)
-      resume(step)
+      step
     }
   }
   (value, steps)

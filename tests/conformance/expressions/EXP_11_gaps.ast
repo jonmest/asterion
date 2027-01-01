@@ -18,7 +18,7 @@ fn noted[T](body: fn() -> T does Steps) -> (T, Array[String]) {
   let value = handle body() {
     Steps.note(step) => {
       steps = steps.push(step)
-      resume(steps.len().to_i32())
+      steps.len().to_i32()
     }
   }
   (value, steps)

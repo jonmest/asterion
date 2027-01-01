@@ -63,13 +63,12 @@ fn shared[T](
         }
 
         stock += more
-        resume(stock)
+        stock
       }
     }
   } {
     Log.note(number) => {
       notes += number
-      resume(())
     }
   }
 

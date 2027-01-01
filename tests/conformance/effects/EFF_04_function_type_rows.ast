@@ -11,8 +11,8 @@ fn use_lift(lift: Lift, x: i32) -> i32 does Ask { lift(x) }
 
 test "function types carry their effect rows" {
   let runner = Runner { run: make(1) }
-  let first = handle apply(runner, 5) { Ask.ask() => resume(3) }
-  let second = handle make(2)(5) { Ask.ask() => resume(4) }
-  let third = handle use_lift(fn(x) x * 2, 5) { Ask.ask() => resume(0) }
+  let first = handle apply(runner, 5) { Ask.ask() => 3 }
+  let second = handle make(2)(5) { Ask.ask() => 4 }
+  let third = handle use_lift(fn(x) x * 2, 5) { Ask.ask() => 0 }
   assert(first == 9 && second == 11 && third == 10)
 }

@@ -135,20 +135,14 @@ fn said_of(method: String, code: Code) -> Array[Field] {
 fn with_caller[T, E](arrived: Arrived, body: fn() -> T does (GrpcCaller, E)) -> T does Async, E {
   let link = arrived.link
   handle body() {
-    GrpcCaller.method() => resume(arrived.method)
-    GrpcCaller.headers() => resume(arrived.headers)
-    GrpcCaller.address() => resume(arrived.address)
-    GrpcCaller.name() => resume(arrived.name)
-    GrpcCaller.panicked() => resume(open.panic_of(link).map(fn(panic) (panic.message, panic.calls)))
+    GrpcCaller.method() => arrived.method
+    GrpcCaller.headers() => arrived.headers
+    GrpcCaller.address() => arrived.address
+    GrpcCaller.name() => arrived.name
+    GrpcCaller.panicked() => open.panic_of(link).map(fn(panic) (panic.message, panic.calls))
 
-    GrpcCaller.send_headers(headers) => {
-      open.start(link, headers)
-      resume(())
-    }
+    GrpcCaller.send_headers(headers) => open.start(link, headers)
 
-    GrpcCaller.add_trailers(trailers) => {
-      open.trail(link, trailers)
-      resume(())
-    }
+    GrpcCaller.add_trailers(trailers) => open.trail(link, trailers)
   }
 }

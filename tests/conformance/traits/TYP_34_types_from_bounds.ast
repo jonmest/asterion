@@ -156,7 +156,7 @@ test "what a bound fixes decides which implementation fits" {
 
 test "a fixed type can have effects" {
   let found = handle run(Asker { more: 1 }) {
-    Ask.ask() => resume(41)
+    Ask.ask() => 41
   }
   assert(found == 42)
 }
@@ -186,7 +186,6 @@ test "a number gets its type before the effects of a fixed type are found" {
   let found = handle logged() {
     Log.write(text) => {
       written = text
-      resume(())
     }
   }
   assert(found == 7 && written == "called")

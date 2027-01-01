@@ -27,7 +27,7 @@ fn slowly(request: Request) -> Response does Async {
   handle answer(request) {
     Stock.left(item) => {
       Async.sleep(Duration.millis(1))
-      resume(Ok(item.char_len().try_to_i32().unwrap_or(0)))
+      item.char_len().try_to_i32().unwrap_or(0)
     }
   }
 }

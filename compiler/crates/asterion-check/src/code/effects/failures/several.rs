@@ -177,7 +177,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Reports `resume(sign_up(name)?)`, where the `Result` with one of the failures is needed, and the line
+    /// Reports `answered(sign_up(name)?)`, where the `Result` with one of the failures is needed, and the line
     /// does not say so.
     // [EFF-50]
     fn report_kept_without_name(&mut self, id: ExprId, given: TyId, effect: TyId) -> TyId {

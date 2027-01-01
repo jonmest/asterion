@@ -65,7 +65,7 @@ fn stored() -> i32 does Storage {
 
 test "a clause of `handle` can use a `local` argument" {
   let found = handle stored() {
-    Storage.with_tx(tx) => resume(tx.load(1).id)
+    Storage.with_tx(tx) => tx.load(1).id
   }
   assert(found == 22)
 }

@@ -1,0 +1,104 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/clauses.txt\"))"
+---
+type Wrong = { text: String }
+effect Stock { fn left(item: String) -> i32; fn take(item: String) -> i32 does Fail[String]; fn note() -> Unit; fn close() -> Never }
+fn read() -> i32 does Fail[Wrong] { 1 }
+fn save() -> i32 does Fail[String] { 1 }
+fn cannot_fail() -> i32 { handle Stock.left("a") { Stock.left(_) => read()?, Stock.take(_) => 1, Stock.note() => (), Stock.close() => stop 1 } }
+fn cannot_raise() -> i32 { handle Stock.left("a") { Stock.left(_) => Fail.raise(1), Stock.take(_) => 1, Stock.note() => (), Stock.close() => stop 1 } }
+fn around_can() -> i32 does Fail[Wrong] {
+  handle Stock.left("a") { Stock.left(_) => read()?, Stock.take(_) => read()?, Stock.note() => (), Stock.close() => { let _ = read()?; stop 1 } }
+}
+fn raises() -> i32 does Fail[Wrong] {
+  handle Stock.left("a") {
+    Stock.left(_) => Fail.raise(Wrong { text: "a" })
+    Stock.take(_) => stop Fail.raise(Wrong { text: "a" })
+    Stock.note() => { save()?; () }
+    Stock.close() => stop read()?
+  }
+}
+fn never() -> i32 {
+  handle Stock.left("a") { Stock.left(_) => 1, Stock.take(_) => save()?, Stock.note() => (), Stock.close() => 7 }
+}
+fn forgotten() -> i32 {
+  handle Stock.left("a") { Stock.left(_) => 1, Stock.take(_) => { let n = save(); n + 1 }, Stock.note() => (), Stock.close() => stop 1 }
+}
+fn types() -> i32 {
+  handle Stock.left("a") { Stock.left(_) => "a", Stock.take(_) => stop "b", Stock.note() => { return 1 }, Stock.close() => stop }
+}
+=> main:5 error[EFF-12] `read()`: `Stock.left` cannot fail, so `?` cannot pass on the `Wrong` (look at the `Result` here, for example with `match`, or write `stop ...` to end the `handle`)
+=> main:6 error[EFF-12] `Fail.raise(1)`: `Stock.left` cannot fail, so `Fail.raise` cannot pass on the `i32` (write `stop ...` to end the `handle`)
+=> main:8 error[EFF-12] `read()`: `Stock.left` cannot fail, so `?` cannot pass on the `Wrong` (look at the `Result` here, for example with `match`, or end the `handle` with it: `Err(error) => stop Fail.raise(error)`)
+=> main:8 error[EFF-12] `read()`: `Stock.take` can only fail with `String`, so `?` cannot pass on a `Wrong` (turn it into a `String` with `map_err`, or end the `handle` with it: `Err(error) => stop Fail.raise(error)`)
+=> main:12 error[EFF-12] `Fail.raise(Wrong { text: "a" })`: `Stock.left` cannot fail, so `Fail.raise` cannot pass on the `Wrong` (end the `handle` with it: `stop Fail.raise(...)`)
+=> main:14 error[EFF-12] `save()`: `Stock.note` cannot fail, so `?` cannot pass on the `String` (look at the `Result` here, for example with `match`, or write `stop ...` to end the `handle`)
+=> main:14 error[EXP-45] `save()?`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
+=> main:19 error[EFF-13] `7`: `Stock.close` never returns, so it cannot be answered (hint: write `stop` before it to end the `handle` with this value)
+=> main:22 error[EFF-19] `save()`: `save` can fail, so this is a `Result`, but the code needs the `i32` in it (or look at the `Result`, which is `Ok` with the value or `Err` with the `String`) (hint: write `?` after it to pass the failure on) [line 22: this should be `i32`]
+=> main:25 error[EFF-12] `"a"`: the answer of `left` should be `i32`, but is `String`
+=> main:25 error[TYP-15] `"b"`: this should be `i32`, but is `String` [line 25: `stop` ends this `handle`, and this is its value]
+=> main:25 error[EFF-12] `1`: the answer of `note` should be `Unit`, but is `i32`
+=> main:25 error[TYP-15] `stop`: this should be `i32`, but is `Unit` [line 25: `stop` ends this `handle`, and this is its value]
+
+effect Ask { fn ask(x: i32) -> i32; fn number() -> i32 does Fail[String]; fn done() -> Unit }
+fn work() -> i32 does Ask { Ask.done(); Ask.ask(Ask.number().unwrap_or(1)) }
+fn last() -> i32 {
+  handle work() {
+    Ask.ask(x) => resume(x + 1)
+    Ask.number() => if true { resume(Ok(1)) } else { resume(Err("no")) }
+    Ask.done() => { let _ = 1; resume(()) }
+  }
+}
+fn on_some_paths(way: i32) -> i32 {
+  handle work() {
+    Ask.ask(x) => if x == 1 { resume(x) + 1 } else { 7 }
+    Ask.number() => match way { 0 => resume(Ok(1)) + 1, 1 => 5, 2 => stop 6, _ => panic("no") }
+    Ask.done() => { if way == 1 { let _ = resume(()) }; 1 }
+  }
+}
+fn right(way: i32) -> i32 {
+  handle work() {
+    Ask.ask(x) => { let rest = resume(x); if rest == 1 { stop 2 } else { rest } }
+    Ask.number() => if way == 1 { stop 4 } else { resume(Err("no")) + 1 }
+    Ask.done() => way
+  }
+}
+fn fails() -> i32 does Fail[String] {
+  handle work() {
+    Ask.ask(x) => { let rest = resume(x); if rest == 1 { Fail.raise("one") }; rest }
+    Ask.number() => { let n = save()?; resume(Ok(n)) + 1 }
+    Ask.done() => { if true { stop 1 }; resume(()) + 1 }
+  }
+}
+fn save() -> i32 does Fail[String] { 1 }
+fn later() -> i32 { handle work() { Ask.ask(x) => { defer { save_later() }; resume(x) }, Ask.number() => 1, Ask.done() => () } }
+fn save_later() -> Unit { }
+fn early() -> i32 { handle work() { Ask.ask(x) => x, Ask.number() => 1, Ask.done() => { if true { stop 1 }; resume(()) + 1 } } }
+=> main:5 error[EFF-14] `resume(x + 1)`: nothing comes after this `resume`, and the value of a clause is the answer (a clause without `resume` ended the `handle` in earlier versions, and answers now) (hint: write the value alone)
+=> main:6 error[EFF-14] `resume(Ok(1))`: nothing comes after this `resume`, and the value of a clause is the answer (a clause without `resume` ended the `handle` in earlier versions, and answers now) (hint: write the value alone)
+=> main:7 error[EFF-14] `resume(())`: nothing comes after this `resume`, and the value of a clause is the answer (a clause without `resume` ended the `handle` in earlier versions, and answers now) (hint: write the value alone)
+=> main:12 error[EFF-14] `7`: this branch does not answer `Ask.ask`, but another one does with `resume` (write `resume(...)` here too, or `stop ...` to end the `handle` with a value)
+=> main:13 error[EFF-14] `5`: this branch does not answer `Ask.number`, but another one does with `resume` (write `resume(...)` here too, or `stop ...` to end the `handle` with a value)
+=> main:14 error[EFF-14] `if way == 1 { let _ = resume(()) }`: this branch does not answer `Ask.done`, but another one does with `resume` (write `resume(...)` here too, or `stop ...` to end the `handle` with a value)
+=> main:21 error[EFF-12] `way`: the answer of `done` should be `Unit`, but is `i32`
+=> main:26 error[EFF-14] `Fail.raise("one")`: `Fail.raise` cannot be used in a clause with a `resume` (end the `handle` with it: `stop Fail.raise(...)`)
+=> main:27 error[EFF-14] `save()`: `?` cannot be used in a clause with a `resume` (look at the `Result` here, for example with `match`, and end the `handle` with it: `Err(error) => stop Fail.raise(error)`)
+=> main:34 error[EFF-14] `stop 1`: in a clause with a `resume`, `stop` has to be the last thing of a branch (put the code after it into the other branch, after `else`)
+
+effect Ask { fn ask(x: i32) -> i32 }
+fn inner() -> i32 {
+  handle Ask.ask(1) {
+    Ask.ask(x) => {
+      let found = handle Some(x) { Ask.ask(_) => stop None }
+      let other = handle Some(Ask.ask(x)) { Ask.ask(_) => stop 1 }
+      handle { if x == 1 { stop "a" }; x } { Ask.ask(_) => 1 }
+    }
+  }
+}
+=> main:5 warning[ARC-21] `found`: `found` is never used; if that is on purpose, call it `_found`
+=> main:5 error[EFF-30] `ask`: the code in this `handle` does not use the effect `Ask`, so this clause never runs
+=> main:6 warning[ARC-21] `other`: `other` is never used; if that is on purpose, call it `_other`
+=> main:6 error[TYP-15] `1`: this should be `Option[i32]`, but is `i32` (write `Some(...)` around it) [line 6: `stop` ends this `handle`, and this is its value]
+=> main:7 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 3: `stop` ends this `handle`, and this is its value]

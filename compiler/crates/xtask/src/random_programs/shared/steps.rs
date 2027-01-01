@@ -151,13 +151,14 @@ impl<'program> Steps<'program> {
     fn handled(&mut self, variable: Variable) -> String {
         let (name, kind) = (variable.name, variable.kind.name());
         let code = self.change(variable);
-        let clause = match self.rng.below(5) {
+        let clause = match self.rng.below(6) {
             0 => format!("let result = resume(n + 1); {code}; result"),
-            1 => format!("let now = {name}; {code}; if n > 0 {{ now }} else {{ resume(n + 2) }}"),
+            1 => format!("let now = {name}; {code}; if n > 0 {{ stop now }} else {{ n + 2 }}"),
             2 => format!(
                 "let now = {name}; {code}; let result = resume(n); grow_{kind}(result, read_{kind}(now))"
             ),
-            _ => format!("{code}; resume(n + 1)"),
+            3 => format!("if n > 1 {{ stop {name} }}; {code}; if n == 0 {{ return n + 3 }}; n + 1"),
+            _ => format!("{code}; n + 1"),
         };
         let body = if self.rng.below(3) == 0 {
             let closure = self.closure(variable);

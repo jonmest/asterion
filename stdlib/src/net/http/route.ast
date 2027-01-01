@@ -200,10 +200,10 @@ fn answering[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
 ) -> fn(Request) -> Response does (Fail[HttpError], E) {
   fn(request) {
     handle answer(request)? {
-      Fail[Refusal].raise(refusal) => answer_of(refusal)
-      Fail[X].raise(problem) => failed(problem)
-      Fail[Y].raise(problem) => failed(problem)
-      Fail[Z].raise(problem) => failed(problem)
+      Fail[Refusal].raise(refusal) => stop answer_of(refusal)
+      Fail[X].raise(problem) => stop failed(problem)
+      Fail[Y].raise(problem) => stop failed(problem)
+      Fail[Z].raise(problem) => stop failed(problem)
     }
   }
 }

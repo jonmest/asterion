@@ -20,12 +20,12 @@ test "blocks, if, match, and handle are values" {
     None => 6
   }
 
-  let handled = handle Ask.ask() { Ask.ask() => resume(7) }
+  let handled = handle Ask.ask() { Ask.ask() => 7 }
   let stopped = handle {
     let _ = Ask.ask()
     1
   } {
-    Ask.ask() => 9
+    Ask.ask() => stop 9
   }
 
   assert(add(block, choice) == 10)

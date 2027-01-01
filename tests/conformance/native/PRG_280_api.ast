@@ -37,13 +37,12 @@ fn world[T](body: fn() -> T does World) -> T {
       with pretend.oauth([there()])
       body()?
     }) {
-      Clock.now() => resume(now)
-      Clock.elapsed() => resume(now.since(Time.from_unix_seconds(0)))
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.now() => now
+      Clock.elapsed() => now.since(Time.from_unix_seconds(0))
+      Clock.zone() => Zone.utc()
 
       Later.pass(time) => {
         now = now.plus(time)
-        resume(())
       }
 
       Random.bytes(count) => {
@@ -52,7 +51,7 @@ fn world[T](body: fn() -> T does World) -> T {
           next = next.wrapping_add(1)
           bytes = bytes.push(next)
         }
-        resume(bytes)
+        bytes
       }
     }
   }

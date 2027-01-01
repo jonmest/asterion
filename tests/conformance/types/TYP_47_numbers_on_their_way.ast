@@ -43,7 +43,7 @@ test "numbers that a clause gives back" {
   let sum = handle summed(4) {
     Ask.ask(n) => {
       calls += 1.5f32
-      resume(n.to_f64() + 0.25)
+      n.to_f64() + 0.25
     }
   }
   assert(sum == 3.5 && calls == 6.0f32)
@@ -60,18 +60,18 @@ fn left(n: i32) -> (f32, String, f64) {
         if n == 0 { Leave.leave(7) }
         0.1
       } {
-        Leave.leave(k) => if n < 2 { k.to_f64() / 3.0 } else { 0.0 }
+        Leave.leave(k) => stop if n < 2 { k.to_f64() / 3.0 } else { 0.0 }
       }
       if n == 1 { Leave.leave(8) }
       "text ${wide}"
     } {
-      Leave.leave(k) => "left ${k}"
+      Leave.leave(k) => stop "left ${k}"
     }
 
     if n == 2 { Leave.leave(9) }
     0.1f32
   } {
-    Leave.leave(k) => k.to_f64().to_f32() / 7.0f32
+    Leave.leave(k) => stop k.to_f64().to_f32() / 7.0f32
   }
 
   (narrow, text, wide)
@@ -115,19 +115,19 @@ fn through(n: i32) -> (String, f32) does Leave {
         if n == 1 { Leave.leave(5) }
         narrow + 1.0f32
       } {
-        Leave.leave(k) => narrow + k.to_f32()
+        Leave.leave(k) => stop narrow + k.to_f32()
       }
     if n == 2 { Say.say("late") }
     "whole"
   } {
-    Say.say(text) => text
+    Say.say(text) => stop text
   }
 
   (said, narrow * 2.0f32)
 }
 
 test "other values that leave through an `f32`" {
-  let all = handle [through(0), through(1), through(2), through(3)] { Leave.leave(_) => [] }
+  let all = handle [through(0), through(1), through(2), through(3)] { Leave.leave(_) => stop [] }
   assert(all[0] == ("text 0", 1.0f32) && all[1] == ("whole", 5.5f32))
   assert(all[2] == ("late", 1.5f32) && all[3] == ("whole", 1.5f32))
 }

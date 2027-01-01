@@ -48,7 +48,6 @@ fn main() {
     Log.write(entry) => {
       Async.sleep(duration"50ms")
       written = written.push(entry.message)
-      resume(())
     }
   }
 
@@ -75,7 +74,6 @@ fn sent[T, E](collector: String, body: fn() -> T does (Log, E)) -> T does Http, 
     Log.write(entry) => {
       let asked = Request.new(Post, collector).with_body(entry.message.to_bytes(), "text/plain")
       let _ = http.send(asked)
-      resume(())
     }
   }
 }
@@ -117,7 +115,7 @@ import std/observe/log (Log)
 
 fn logged[T, E](body: fn() -> T does (Log, E)) -> T does Fail[String], E {
   handle body() {
-    Log.write(entry) => Fail.raise("no room for: ${entry.message}")
+    Log.write(entry) => stop Fail.raise("no room for: ${entry.message}")
   }
 }
 
@@ -132,7 +130,8 @@ fn main() {
 fn a_log_that_fails_ends_the_program_and_nothing_waits_for_it() {
     let output = ran("web_log_failing", FAILING);
     let said = String::from_utf8_lossy(&output.stderr);
-    let start = "panic: a handler of `Log` did not call `resume` for the entry `listens`\n";
+    let start = "panic: a handler of `Log` ended its `handle` with `stop` at the entry `listens`, and it has to \
+                 answer\n";
     assert!(said.starts_with(start), "{said}");
     assert_eq!(output.status.code(), Some(101), "{said}");
 }

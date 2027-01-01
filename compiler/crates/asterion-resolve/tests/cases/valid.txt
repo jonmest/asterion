@@ -86,7 +86,7 @@ fn f(x: Result[i32, i32]) -> i32 { match x { Ok(n) | Err(n) => n } }
 ----
 fn f[E](g: local fn() -> i32 does (Fail[String], E)) -> Option[i32] does E {
   handle Some(g()?) {
-    Fail.raise(_) => None
+    Fail.raise(_) => stop None
     return x => x
   }
 }

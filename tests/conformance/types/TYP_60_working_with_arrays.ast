@@ -24,7 +24,6 @@ fn collect_log[T](run: fn() -> T does Log) -> (T, Array[i32]) {
   let result = handle run() {
     Log.note(value) => {
       seen = seen.push(value)
-      resume(())
     }
   }
   (result, seen)

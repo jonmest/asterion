@@ -20,15 +20,13 @@ let api: Api = remote.api("/api/notes", version: "1", reads: ["find", "count"])
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.find(filter, limit) => resume(
-      service
-        .call("find")
-        .argument("filter", filter)
-        .argument("limit", limit)
-        .send(),
-    )
-    Notes.count() => resume(service.call("count").send())
-    Notes.add(title) => resume(service.call("add").argument("title", title).send())
+    Notes.find(filter, limit) => service
+      .call("find")
+      .argument("filter", filter)
+      .argument("limit", limit)
+      .send()?
+    Notes.count() => service.call("count").send()?
+    Notes.add(title) => service.call("add").argument("title", title).send()?
   }
 }
 
@@ -49,17 +47,17 @@ fn answered(request: Request) -> (Response, Array[String]) {
   let response = handle answer(request) {
     Notes.find(filter, limit) => {
       reached = reached.push("find")
-      resume(Ok(filter.words.concat(["${limit}"])))
+      filter.words.concat(["${limit}"])
     }
 
     Notes.count() => {
       reached = reached.push("count")
-      resume(Ok(2))
+      2
     }
 
     Notes.add(_) => {
       reached = reached.push("add")
-      resume(Ok(3))
+      3
     }
   }
 

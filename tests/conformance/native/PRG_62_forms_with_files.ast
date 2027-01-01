@@ -47,7 +47,7 @@ fn photos() -> Request does Random {
 
 /// The form with random texts that are always the same.
 fn fixed[T, E](body: fn() -> T does (Random, E)) -> T does E {
-  handle body() { Random.bytes(count) => resume("0".repeat(count).to_bytes()) }
+  handle body() { Random.bytes(count) => "0".repeat(count).to_bytes() }
 }
 
 test "every part comes with its name, its kind, and its content" {

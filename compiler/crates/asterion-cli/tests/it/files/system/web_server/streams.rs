@@ -22,8 +22,8 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.add(title) => resume(service.call("add").argument("title", title).send())
-    Notes.changes() => resume(service.call("changes").send_feed())
+    Notes.add(title) => service.call("add").argument("title", title).send()?
+    Notes.changes() => service.call("changes").send_feed()?
   }
 }
 
@@ -38,8 +38,8 @@ fn answer(request: Request) -> Response does Notes, Http, HttpStream, Async {
 
 fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
   handle body() {
-    Notes.add(title) => resume(Ok(news.publish(Change { title })))
-    Notes.changes() => resume(Ok(Feed.new(news.subscribe(8).stream())))
+    Notes.add(title) => news.publish(Change { title })
+    Notes.changes() => Feed.new(news.subscribe(8).stream())
   }
 }
 

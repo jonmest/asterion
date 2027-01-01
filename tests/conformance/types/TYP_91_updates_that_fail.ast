@@ -64,14 +64,14 @@ test "a handler that stops leaves the map" {
     map = map.update(7, stopping)
     true
   } {
-    Stop.stop() => false
+    Stop.stop() => stop false
   }
   assert(!stopped && is_whole(map))
 
-  let gone = handle many().update(7, stopping).len() { Stop.stop() => 0 }
+  let gone = handle many().update(7, stopping).len() { Stop.stop() => stop 0 }
   assert(gone == 0)
 
-  let went_on = handle many().update(7, stopping) { Stop.stop() => resume(8) }
+  let went_on = handle many().update(7, stopping) { Stop.stop() => 8 }
   assert(went_on.get(7) == Some([7, 8]))
 }
 

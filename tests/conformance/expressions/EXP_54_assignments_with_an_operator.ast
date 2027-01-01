@@ -75,7 +75,7 @@ test "a position is worked out once, before the value" {
   } {
     Log.write(step) => {
       steps = [step, ..steps]
-      resume(1)
+      1
     }
   }
 
@@ -126,7 +126,6 @@ test "in loops, closures, arms, and handlers" {
   } {
     Counter.add(count) => {
       total += count
-      resume(())
     }
   }
 

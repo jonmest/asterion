@@ -9,14 +9,12 @@ import stock (Stock)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
   let service = remote.service(stock.api, address)
   handle body() {
-    Stock.left(item) => resume(service.call("left").argument("item", item).send())
-    Stock.reserve(item, count) => resume(
-      service
-        .call("reserve")
-        .argument("item", item)
-        .argument("count", count)
-        .send_result(),
-    )
+    Stock.left(item) => service.call("left").argument("item", item).send()?
+    Stock.reserve(item, count) => service
+      .call("reserve")
+      .argument("item", item)
+      .argument("count", count)
+      .send_result()?
   }
 }
 

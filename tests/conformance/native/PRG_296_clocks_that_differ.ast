@@ -41,11 +41,10 @@ fn at[T, E](
   } {
     Machine.set(time) => {
       now = time
-      resume(())
     }
-    Clock.now() => resume(now)
-    Clock.elapsed() => resume(Duration.zero())
-    Clock.zone() => resume(Ok(time.Zone.utc()))
+    Clock.now() => now
+    Clock.elapsed() => Duration.zero()
+    Clock.zone() => time.Zone.utc()
   }
 
   (result, count)

@@ -1,0 +1,124 @@
+// `stop` ends the `handle` from any branch of a clause. Its value is that of the `handle`, so what fails in it fails there,
+// also where the operation can fail with the same type.
+
+effect Shelf {
+  fn left(item: String) -> i32
+  fn take(item: String, count: i32) -> i32 does Fail[String]
+}
+
+effect Log { fn write(line: String) -> Unit }
+
+fn body() -> i32 does Shelf, Fail[String] {
+  let left = Shelf.left("tea")
+  left * 100 + Shelf.take("tea", 2)?
+}
+
+fn early(way: i32) -> Result[i32, String] {
+  handle (attempt { body()? }) {
+    Shelf.left(_) => {
+      if way == 5 { stop Ok(-5) }
+      7
+    }
+
+    Shelf.take(_, count) => {
+      if way == 1 { return count + 1 }
+      if way == 2 { stop Err("stopped") }
+      if way == 3 { return Fail.raise("early") }
+      if way == 4 { Fail.raise("no") }
+      count
+    }
+  }
+}
+
+test "beside answers and failures" {
+  assert(early(0) == Ok(702) && early(1) == Ok(703) && early(2) == Err("stopped"))
+  assert(early(3) == Err("early") && early(4) == Err("no") && early(5) == Ok(-5))
+}
+
+fn failing(way: i32) -> i32 does Fail[String] {
+  handle body().unwrap_or(-1) {
+    Shelf.left(_) => 7
+    Shelf.take(_, count) => {
+      if way == 1 { stop Fail.raise("outside") }
+      if way == 2 { stop 3 }
+      if way == 3 { Fail.raise("inside") }
+      count
+    }
+  }
+}
+
+fn failing_at_the_end(way: i32) -> i32 does Fail[String] {
+  handle body().unwrap_or(-1) {
+    Shelf.left(_) => if way == 4 { stop failing(1)? } else { 7 }
+    Shelf.take(_, count) => match way {
+      1 => stop Fail.raise("outside")
+      2 => stop 3
+      3 => Fail.raise("inside")
+      _ => count
+    }
+  }
+}
+
+test "a failure in the value of a stop leaves the handle" {
+  for code in [failing, failing_at_the_end] {
+    assert(code(0) == Ok(702) && code(1) == Err("outside"))
+    assert(code(2) == Ok(3) && code(3) == Ok(-1))
+  }
+  assert(failing_at_the_end(4) == Err("outside"))
+}
+
+test "a stop runs deferred code, first that of the clause" {
+  let mut lines: Array[String] = []
+  let result = handle {
+    handle {
+      defer Log.write("body")
+      Shelf.left("tea")
+    } {
+      Shelf.left(_) => {
+        defer Log.write("clause")
+        for number in 1..4 {
+          if number == 3 { stop number * 10 }
+          Log.write("${number}")
+        }
+        1
+      }
+      Shelf.take(_, _) => 0
+    }
+  } {
+    Log.write(line) => lines = lines.push(line)
+  }
+
+  assert(result == 30 && lines == ["1", "2", "clause", "body"])
+}
+
+test "an operation that never returns can only be stopped" {
+  let sign = fn(error: i32) -> i32 {
+    handle Fail.raise(error) {
+      Fail.raise(error) => {
+        if error < 0 { stop -1 }
+        stop 1
+      }
+    }
+  }
+  assert(sign(-7) == -1 && sign(7) == 1)
+}
+
+test "every way out of a clause can be a word" {
+  let ask = fn(way: i32) -> i32 {
+    handle Shelf.left("tea") * 2 {
+      Shelf.left(_) => {
+        if way == 0 { return 21 }
+        stop 7
+      }
+      Shelf.take(_, _) => 0
+    }
+  }
+  assert(ask(0) == 42 && ask(1) == 7)
+}
+
+test "a failure in the clause of a failure is another one" {
+  let result: Result[i32, String] = attempt {
+    handle Fail.raise(7) { Fail[i32].raise(error) => Fail.raise("it was ${error}") }
+  }
+  assert(result == Err("it was 7"))
+}

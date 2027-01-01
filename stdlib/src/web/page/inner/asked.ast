@@ -13,7 +13,7 @@ effect Stopped { fn at(request: Request) -> Never }
 /// The request that `call` sends, which does not leave the page.
 pub(pkg) fn request_of[T](call: Call[T]) -> Request {
   handle http.answered(fn(request) Stopped.at(request), call) {
-    Stopped.at(request) => request
+    Stopped.at(request) => stop request
     return ended => match ended {
       Ok(_) =>
         panic("the block of this `load` or `changes` sends no request: call the service in it")

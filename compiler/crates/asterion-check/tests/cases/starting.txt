@@ -38,7 +38,7 @@ fn main() {
   print_line("fine")
   with passing
   let _ = work()?
-  handle print_line(work()?) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
+  handle print_line(work()?) { Store.load() => 1, Fail[Odd].raise(_) => stop, Fail[String].raise(_) => stop }
 }
 ----
 fn other() -> Unit does Console { main() }

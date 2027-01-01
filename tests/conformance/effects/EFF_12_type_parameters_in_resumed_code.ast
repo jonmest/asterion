@@ -19,7 +19,7 @@ fn smaller[T: Ord + Debug](first: T, second: T) -> String {
       asked = asked.push(n)
       "${rest}!"
     }
-    Ask.keep(value) => resume(value)
+    Ask.keep(value) => value
   }
 
   "${text} ${asked.debug()}"
@@ -29,15 +29,15 @@ fn kept() -> Array[String] {
   let mut texts = []
 
   let sum = handle Ask.keep(5) + Ask.keep("four").char_len().to_i32() {
-    Ask.ask(n) => resume(n)
+    Ask.ask(n) => n
 
     Ask.keep(value) => {
       let text = handle {
         let inner = handle Ask.keep([value]).debug() {
-          Ask.ask(n) => resume(n)
+          Ask.ask(n) => n
           Ask.keep(other) => {
             texts = texts.push("${other.debug()} in ${value.debug()}")
-            resume(other)
+            other
           }
         }
         "${inner} ${Ask.ask(3)} ${Some(value).debug()}"
@@ -46,11 +46,11 @@ fn kept() -> Array[String] {
           let rest = resume(n * 2)
           "${rest} after ${value.debug()}"
         }
-        Ask.keep(other) => resume(other)
+        Ask.keep(other) => other
       }
 
       texts = texts.push(text)
-      resume(value)
+      value
     }
   }
 

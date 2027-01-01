@@ -33,10 +33,10 @@ export const chapters = [
     title: "Effects and handlers",
     text: `
       <p><span data-find="effect Catalogue|fn shelf">An effect declares operations by signature alone</span>. Because <code>directions</code> calls <code>Catalogue.shelf</code>, its type must list <span data-find="does Catalogue"><code>does Catalogue</code></span>; performing an undeclared effect fails to compile. Effects propagate from callee to caller until a handler installed with <code>handle</code> or <code>with</code> implements them.</p>
-      <p>Here, <span data-find="Catalogue.shelf(title) =>">the handler intercepts each call</span>, looks up the title in an in-memory map, and calls <code>resume</code> to continue the suspended computation with the result. Replacing that handler with one backed by a database requires no change to <code>directions</code>.</p>`,
+      <p>Here, <span data-find="Catalogue.shelf(title) =>">the handler intercepts each call</span>, looks up the title in an in-memory map, and the value of the clause is the answer. Replacing that handler with one backed by a database requires no change to <code>directions</code>.</p>`,
     tries: [
       { label: "Call print_line inside directions", from: "does Catalogue {\n", to: 'does Catalogue {\n  print_line("They want ${title}.")\n', gives: "EFF-06" },
-      { label: "Return shelf 1 for every lookup", from: "resume(books.get(title))", to: "resume(Some(1))", gives: "Margites is on shelf 1." },
+      { label: "Return shelf 1 for every lookup", from: "=> books.get(title)", to: "=> Some(1)", gives: "Margites is on shelf 1." },
     ],
   },
   {

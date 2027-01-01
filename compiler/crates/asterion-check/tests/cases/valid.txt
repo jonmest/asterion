@@ -278,42 +278,42 @@ fn discount(id: i32) -> Unit does Store {
 }
 fn a() -> Unit {
   handle discount(1) {
-    Store.load(id) => resume(Order { id, total: 20 })
-    Store.save(_) => resume(())
+    Store.load(id) => Order { id, total: 20 }
+    Store.save(_) => ()
   }
 }
 fn count() -> i32 does State[i32] { State.put(State.get() + 1); State.get() }
 fn b() -> (i32, Bool) {
   handle count() {
     State.get() => { let (value, _) = resume(1); (value, true) }
-    State.put(_) => resume(())
+    State.put(_) => ()
     return value => (value, false)
   }
 }
 fn c[T, E](code: fn() -> T does (State[i32], E)) -> Option[T] does E {
   handle Some(code()) {
-    State.get() => if true { resume(1) } else { None }
-    State.put(state) => match state { 0 => None, _ => resume(()) }
+    State.get() => if true { 1 } else { stop None }
+    State.put(state) => match state { 0 => stop None, _ => () }
   }
 }
 fn d() -> i32 does Fail[String] {
-  handle Db.query("a")? { Db.query(_) => if true { resume(Ok(1)) } else { resume(Err("no")) } }
+  handle Db.query("a")? { Db.query(_) => if true { 1 } else { Fail.raise("no") } }
 }
 fn both() -> i32 does State[i32], State[Bool] { if State.get() { State.get() } else { State.put(false); 1 } }
 fn e() -> i32 {
   handle both() {
-    State[i32].get() => resume(1)
-    State[i32].put(_) => resume(())
-    State[Bool].get() => resume(true)
-    State[Bool].put(_) => resume(())
+    State[i32].get() => 1
+    State[i32].put(_) => ()
+    State[Bool].get() => true
+    State[Bool].put(_) => ()
   }
 }
-fn f() -> i32 { handle Fail.raise(1) { Fail.raise(error) => error + 1 } }
-fn g() -> i32 { let x = handle Fail.raise(true) { Fail.raise(_) => 1 }; x }
+fn f() -> i32 { handle Fail.raise(1) { Fail.raise(error) => stop error + 1 } }
+fn g() -> i32 { let x = handle Fail.raise(true) { Fail.raise(_) => stop 1 }; x }
 test "h" { discount_all() }
 fn discount_all() -> Unit { handle { discount(1); discount(2) } {
-  Store.load(id) => resume(Order { id, total: get_total() })
-  Store.save(_) => resume(())
+  Store.load(id) => Order { id, total: get_total() }
+  Store.save(_) => ()
 } }
 fn get_total() -> i32 { 1 }
 fn i(load: fn(i32) -> Order does Store) -> Unit {}
@@ -323,7 +323,7 @@ effect Exit { fn quit() -> Never; fn log(text: String) -> Unit }
 fn check(x: i32) -> Unit does Fail[String] { if x > 1 { Fail.raise("a") } }
 fn a() -> Unit does Exit { defer Exit.log("a"); defer { let _ = check(1) } }
 fn b() -> Unit { defer panic("a") }
-fn c() -> Unit does Exit { defer handle Exit.quit() { Exit.quit() => (), Exit.log(_) => resume(()) } }
+fn c() -> Unit does Exit { defer handle Exit.quit() { Exit.quit() => stop, Exit.log(_) => () } }
 fn d() -> Unit does Exit {
   defer { let later = fn(x) check(x); let _ = later(1) }
 }
@@ -395,7 +395,7 @@ type Problem = | Closed
 impl Display for Problem { fn display(self) -> String { "closed" } }
 effect Store { fn load() -> i32 }
 fn main() -> ExitCode {
-  let number = handle Store.load() + random.between(1, 6) { Store.load() => resume(1) }
+  let number = handle Store.load() + random.between(1, 6) { Store.load() => 1 }
   if number > 3 { Fail.raise(Closed) }
   let later = fn(text: String) { print_line(text) }
   later("${number}")

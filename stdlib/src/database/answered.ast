@@ -19,39 +19,36 @@ pub(pkg) fn answered[T, E](
   let mut last: i64 = 0
 
   handle body() {
-    Database.run_query(_, query) => resume(checked(query, answer))
+    Database.run_query(_, query) => checked(query, answer)?
 
     Database.open_rows(_, query) => match checked(query, answer) {
       Ok(rows) => {
         last += 1
         open = open.insert(last, rows)
-        resume(Ok(open_rows_of(last)))
+        open_rows_of(last)
       }
-      Err(error) => resume(Err(error))
+      Err(error) => Fail.raise(error)
     }
 
     Database.next_rows(rows) => {
       let part = open.get(rows.number_of())
       open = open.remove(rows.number_of())
-      resume(Ok(part))
+      part
     }
 
-    Database.close_rows(rows) => {
-      open = open.remove(rows.number_of())
-      resume(())
-    }
+    Database.close_rows(rows) => open = open.remove(rows.number_of())
 
     Database.copy_rows(_, table, columns, rows) =>
-      resume(checked(queries.insert(table, columns, rows), answer).map(fn(_) ()))
-    Database.apply(_, _) => resume(Ok(()))
+      checked(queries.insert(table, columns, rows), answer).map(fn(_) ())?
+    Database.apply(_, _) => ()
 
     Database.begin(_, _, _) => {
       last += 1
-      resume(Ok(transaction_of(last)))
+      transaction_of(last)
     }
 
-    Database.commit(_) => resume(Ok(()))
-    Database.finish(_) => resume(())
+    Database.commit(_) => ()
+    Database.finish(_) => ()
   }
 }
 

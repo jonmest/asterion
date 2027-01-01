@@ -165,9 +165,9 @@ fn all(lines: Array[Line], rounds: i64) -> Unit does Writing {
 }";
     let main = "  let mut sum: i64 = 0
   handle all([Line { count: 1, price: 2 }, Line { count: 3, price: 4 }], ROUNDS) {
-    Writing.starts() => { sum += 1; resume(()) }
-    Writing.number(n) => { sum += n; resume(()) }
-    Writing.ends() => { sum += 1; resume(()) }
+    Writing.starts() => sum += 1
+    Writing.number(n) => sum += n
+    Writing.ends() => sum += 1
   }
   print_line(\"${sum}\")";
     assert_makes_nothing("blocks", declarations, main);
@@ -322,10 +322,11 @@ fn work(n: i32) -> i32 does Log {
   defer Log.write(\"end ${n}\")
   match half(n) { Some(m) => { Log.write(\"some\"); m }, None => { Log.write(\"none\"); 0 } }
 }";
-    let main = "  let sum = handle { work(4) + work(3) } { Log.write(text) => { print_line(text); resume(()) } }
+    let main =
+        "  let sum = handle { work(4) + work(3) } { Log.write(text) => { print_line(text) } }
   print_line(\"${sum}\")
   let stopped = handle { let first = work(6); first + work(8) } {
-    Log.write(text) => if text == \"end 6\" { -1 } else { print_line(text); resume(()) }
+    Log.write(text) => if text == \"end 6\" { stop -1 } else { print_line(text) }
   }
   print_line(\"${stopped}\")";
     let file = written("order", declarations, main);
@@ -455,10 +456,10 @@ fn check(three: Three, sum: i64) -> Unit does Skip, Found {
     let main = "  let mut found: i64 = 0
   handle {
     for n in 0..ROUNDS {
-      handle check(Three { a: n, b: 1, c: 2 }, 7) { Skip.this() => () }
+      handle check(Three { a: n, b: 1, c: 2 }, 7) { Skip.this() => stop }
     }
   } {
-    Found.three(three) => { found += three.a; resume(()) }
+    Found.three(three) => found += three.a
   }
   print_line(\"${found}\")";
     assert_makes_nothing("branch", declarations, main);
@@ -475,7 +476,7 @@ fn check(n: i64, limit: i64) -> i64 does Skip {
 fn sum(limit: i64) -> i64 {
   let mut sum: i64 = 0
   for n in 0..10 {
-    sum += handle check(n, limit) { Skip.this() => 0 }
+    sum += handle check(n, limit) { Skip.this() => stop 0 }
   }
   sum
 }";

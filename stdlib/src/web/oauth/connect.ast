@@ -63,7 +63,7 @@ pub(pkg) fn client[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async,
   defer renewing.cancel()
 
   handle body() {
-    OAuth.ask_provider(question) => resume(answer_to(desk, question.content()).map(answered))
+    OAuth.ask_provider(question) => answer_to(desk, question.content()).map(answered)?
   }
 }
 

@@ -237,10 +237,9 @@ fn look() -> Unit does Async, Clock, Console, Inspect, Looks, Random {
 fn main() -> Unit does Async, Clock, Console, Inspect, Random {
   let mut over = false
   handle look() {
-    Looks.are_over() => resume(over)
+    Looks.are_over() => over
     Looks.end() => {
       over = true
-      resume(())
     }
   }
 }

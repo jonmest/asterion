@@ -14,7 +14,7 @@ fn second() -> Key {
 
 /// `Random` whose bytes are all 7.
 fn fixed[T, E](body: fn() -> T does (Random, E)) -> T does E {
-  handle body() { Random.bytes(count) => resume(Array.repeat(7, count)) }
+  handle body() { Random.bytes(count) => Array.repeat(7, count) }
 }
 
 test "the first key of a text seals, and each of them opens" {

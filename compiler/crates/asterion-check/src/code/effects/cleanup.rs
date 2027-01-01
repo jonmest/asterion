@@ -24,6 +24,7 @@ impl Checker<'_, '_> {
             performed: Vec::new(),
             handled: Vec::new(),
             is_deferred: true,
+            is_clause: false,
         });
         self.without_resume(Impossible::Deferred, |checker| {
             checker.expr(value, Some(unit))

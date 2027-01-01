@@ -93,10 +93,10 @@ fn ended[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E]
   }
 
   handle body()? {
-    Fail[Status].raise(status) => failed(status)
-    Fail[X].raise(failure) => failed(Status.from_failure(failure))
-    Fail[Y].raise(failure) => failed(Status.from_failure(failure))
-    Fail[Z].raise(failure) => failed(Status.from_failure(failure))
+    Fail[Status].raise(status) => stop failed(status)
+    Fail[X].raise(failure) => stop failed(Status.from_failure(failure))
+    Fail[Y].raise(failure) => stop failed(Status.from_failure(failure))
+    Fail[Z].raise(failure) => stop failed(Status.from_failure(failure))
   }
 }
 

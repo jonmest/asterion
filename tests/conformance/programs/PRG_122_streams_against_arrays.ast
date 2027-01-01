@@ -101,7 +101,6 @@ test "a stream is closed as often as it was opened, whoever ends it" {
     } {
       Seen.note(what) => {
         if what == "open" { open += 1 } else { closed += 1 }
-        resume(())
       }
     }
 

@@ -45,13 +45,18 @@ fn seen(
     with log.ignored
     handle kafka.collected(given: given, body: fn() {
       handle body()? {
-        Fail[KafkaError].raise(problem) => ended = "${problem}"
-        Fail[OrderError].raise(problem) => ended = "${problem}"
+        Fail[KafkaError].raise(problem) => {
+          ended = "${problem}"
+          stop
+        }
+        Fail[OrderError].raise(problem) => {
+          ended = "${problem}"
+          stop
+        }
       }
     }) {
       Seen.add(text) => {
         seen = seen.push(text)
-        resume(())
       }
     }
   }

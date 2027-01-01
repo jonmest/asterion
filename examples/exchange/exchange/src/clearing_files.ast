@@ -1,7 +1,7 @@
 /// The clearing house with its ledger in a file.
 ///
 /// Every change is saved with `files.write_text`, which writes a new file and renames it over the
-/// old one, before the answer is resumed. A crash leaves the old ledger or the new one, never
+/// old one, before the answer is given. A crash leaves the old ledger or the new one, never
 /// half of one. One lock keeps two requests from reading the same old ledger while both save.
 
 import std/async (Async, Lock)
@@ -45,7 +45,7 @@ pub fn in_folder[T, E](
         }
       })
 
-      resume(Ok(outcome))
+      outcome
     }
 
     Clearing.settle(trade) => {
@@ -67,7 +67,7 @@ pub fn in_folder[T, E](
         }
       })
 
-      resume(Ok(outcome))
+      outcome
     }
 
     Clearing.release(order) => {
@@ -82,10 +82,10 @@ pub fn in_folder[T, E](
         }
       })
 
-      resume(Ok(outcome))
+      outcome
     }
 
-    Clearing.account(trader) => resume(Ok(Ok(current.account_view(trader))))
-    Clearing.ledger() => resume(Ok(Ok(current.views())))
+    Clearing.account(trader) => Ok(current.account_view(trader))
+    Clearing.ledger() => Ok(current.views())
   }
 }

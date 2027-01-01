@@ -18,7 +18,7 @@ fn noted[T](name: String, body: fn() -> T does (Note, Async)) -> (T, i64) does A
   let result = handle body() {
     Note.note(text) => {
       notes = notes.push("${name} ${text}")
-      resume(notes.len().to_i64())
+      notes.len().to_i64()
     }
   }
   (result, notes.map(fn(note) note.byte_len().to_i64()).sum())
@@ -30,7 +30,7 @@ fn asked[T](add: i64, body: fn() -> T does (Ask, Note, Async)) -> T does (Note, 
   handle body() {
     Ask.ask(number) => {
       let _ = Note.note(texts[(number % 3).to_usize()])
-      resume(number + add)
+      number + add
     }
   }
 }

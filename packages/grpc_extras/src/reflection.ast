@@ -67,7 +67,7 @@ pub(pkg) fn answering[T, E](
           message_response: Some(answer(names, files, request)),
         }
       })
-      resume(answers)
+      answers
     }
   }
 }

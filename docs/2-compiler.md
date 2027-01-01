@@ -158,7 +158,7 @@ function $check(number, $handlers) {
 }
 ```
 
-A `handle` creates handlers, and so does a call whose failure becomes a `Result`. With `?` directly after it, a call creates none: the failure goes to the handler that is there already. This is `handle code() { Ask.ask(x) => resume(x * 10) }`:
+A `handle` creates handlers, and so does a call whose failure becomes a `Result`. With `?` directly after it, a call creates none: the failure goes to the handler that is there already. This is `handle code() { Ask.ask(x) => x * 10 }`:
 
 ```js
 $.handle(
@@ -173,7 +173,7 @@ $.handle(
 )
 ```
 
-What a clause returns is the answer. A clause without `resume` calls `$stop` instead, which leaves the code in the `handle`. A clause that does something after `resume` is written with `$pause`. It becomes a **generator**, and continues when the code in the `handle` is done.
+What a clause returns is the answer. `stop` in a clause becomes a call of `$stop`, which leaves the code in the `handle`. A clause that does something after `resume` is written with `$pause`. It becomes a **generator**, and continues when the code in the `handle` is done.
 
 The handlers for the effects of `main` are part of `runtime.js`. The last line of a program passes them on, so `print_line("hello")` ends up in `console.log`:
 

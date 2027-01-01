@@ -40,22 +40,22 @@ fn post(path: String, body: String) -> (Response, Array[String]) {
   let response = handle answer(request) {
     Shop.whole(n) => {
       reached = reached.push("whole")
-      resume(Ok(n))
+      n
     }
 
     Shop.title(text) => {
       reached = reached.push("title")
-      resume(Ok(text))
+      text
     }
 
     Shop.item(item) => {
       reached = reached.push("item")
-      resume(Ok(item))
+      item
     }
 
     Shop.optional(note) => {
       reached = reached.push("optional")
-      resume(Ok(note))
+      note
     }
   }
 

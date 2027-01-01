@@ -78,5 +78,5 @@ pub(pkg) fn answered[T, E](
   answer: kept fn(Request) -> Answer does (Fail[DynamoError], E),
   body: fn() -> T does (Dynamo, E),
 ) -> T does E {
-  handle body() { Dynamo.run(request) => resume(answer(request)) }
+  handle body() { Dynamo.run(request) => answer(request)? }
 }

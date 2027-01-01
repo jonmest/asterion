@@ -81,7 +81,7 @@
     let pool = Pool.open(url)?    // can fail: no database, no program
     defer pool.close()
     handle body() {
-      Db.query(query) => resume(pool.run(query))
+      Db.query(query) => pool.run(query)?
     }
   }
 
@@ -978,14 +978,12 @@ import std/system/args (Arguments)
   pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
     let service = remote.service(stock.api, address)
     handle body() {
-      Stock.left(item) => resume(service.call("left").argument("item", item).send())
-      Stock.take(item, count) => resume(
-        service
+      Stock.left(item) => service.call("left").argument("item", item).send()?
+      Stock.take(item, count) => service
           .call("take")
           .argument("item", item)
           .argument("count", count)
-          .send_result(),
-      )
+          .send_result()?
     }
   }
 
@@ -1004,7 +1002,7 @@ import std/system/args (Arguments)
   - The address is that of the service, such as `https://stock.example.com`, with or without a `/` at its end. `remote.here` is the one that a page came from. With another one that does not begin with `http://` or `https://`, each call fails, and says so. `at` itself cannot fail.
   - Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent.
   - `CallProblem` is the same type for every API: `Unreachable { address, reason, repeatable }`, of which `Display` shows only the reason, because a person reads it, and `problem.cause()` the address as well, for the log of a service, and whose `repeatable` says whether the call can be made again without being done twice, `OtherVersion { caller, service }`, `SignedOut` when the call is only for people who are signed in, `Denied(reason)`, `Invalid(mistakes)` when the functions that check opaque types (`[MOD-21]`) refused values of the arguments, `Refused { status, message }` when the service did not accept the call for another reason or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. Each of the `mistakes` is a `Mistake` of `std/encoding`: its `path` is the place of the value as `[TYP-56]` gives it, starting with the name of the parameter, as `["input", "title"]`, and its `problem` is the text of the error of the function, so that a page can show it beside the field that holds the value, also when the page did not check the value itself, or checked it with an older function than the service. It implements `Display`.
-  - **A service that calls another service** has `at` around its server. A handler whose own call failed gives the problem to its caller, as in `resume(Err(problem))` or with `?` in the function that it resumes with. `reply` answers such a call with status 503 and the text of the problem, whatever it is: whoever asked cannot help it if this service is not signed in at another one. Only the log gets the address.
+  - **A service that calls another service** has `at` around its server. A handler whose own call failed gives the problem to its caller, with `?` or `Fail.raise(problem)` in its clause. `reply` answers such a call with status 503 and the text of the problem, whatever it is: whoever asked cannot help it if this service is not signed in at another one. Only the log gets the address.
   - **Nothing of this needs a right that a package does not have.** `std/net/remote` uses only what the library has for everybody, so another package can take its place, for another form of calls. *A test runs an API with a copy of it as an ordinary package.*
 
   | Function | Type |
@@ -1090,8 +1088,8 @@ import std/system/args (Arguments)
   // The service: each caller gets a channel of its own.
   fn notes[T, E](changes: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
     handle body() {
-      Notes.list(query) => resume(Ok(listed(query)))
-      Notes.changes() => resume(Ok(Feed.new(changes.subscribe(16).stream())))
+      Notes.list(query) => listed(query)
+      Notes.changes() => Feed.new(changes.subscribe(16).stream())
     }
   }
 
@@ -1510,7 +1508,7 @@ import std/encoding (Codec)
   - **Who says something:** `http.serve` (`[PRG-18]`, `[PRG-100]`), `grpc.serve` (`[PRG-237]`), `tcp.serve` (`[PRG-182]`), `kafka.client` (`[PRG-130]`), and `postgres.database` (`[PRG-128]`). So they have `Log` in their type, and a program that wants to hear nothing says `with log.ignored`.
   - **Nobody waits for the log:** Requests, connections, and messages go on while a handler of `Log` is slow, because a task of its own writes what a server or Kafka has to say, one entry after the other. Up to 1,000 entries with 4 MB together wait for it. What comes then is left out, and a warning `entries were left out` says how many. `logged` of a module `observed` is different: it is a part of the request, and waits with it.
   - **The end:** What was said before the function ends is written before it ends, also if it fails or is cancelled. So the last entry of a server is `listens no more`, and that of Kafka can be about messages that were not kept (`[PRG-134]`). The program waits for the handler, as for a `defer` expression (`[PRG-05]`).
-  - **A handler that does not go on:** Entries are also written while a server ends, so a handler cannot stop it (`[EXP-36]`). One that does not call `resume`, such as one that fails, ends the program with a panic that names the entry. A handler that cannot write handles that itself, as by writing to the standard error.
+  - **A handler that does not go on:** Entries are also written while a server ends, so a handler cannot stop it (`[EXP-36]`). One that ends the `handle` with `stop` ends the program with a panic that names the entry. A handler that cannot write handles that itself, as by writing to the standard error.
   - **A handler that uses the network:** A clause runs outside of its `handle`. So what it says itself, as a handler that sends each entry with Kafka does, goes to the log around it, and never back to itself.
   - **What else is on the standard error** comes from the program, or is why it ended: what it writes with `Console`, `echo`, and `to_standard_error`; a panic that ends it, or a failure of `main` (`[PRG-05]`); that its output cannot be written (`[PRG-11]`), or that texts were lost because nobody read them (`[PRG-172]`); and what a person asks for with `SIGQUIT` (`[PRG-55]`).
 - **[PRG-297]** **Work again and again:** `std/observe/jobs` runs a block for as long as its task is not cancelled:

@@ -97,7 +97,7 @@ class Maker:
   let result = handle %s() {
     %s.ask(number) => {
       seen = seen.push(texts[(number %% 3).to_usize()])
-      resume(number + %d)
+      number + %d
     }
   }
   result + seen.len().to_i64()%s""" % (add, inside, effect, add, outside)

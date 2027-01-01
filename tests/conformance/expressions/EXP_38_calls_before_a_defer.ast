@@ -13,7 +13,6 @@ test "a call before the first `defer`" {
   let value = handle last(50_000, "end".repeat(2)) {
     Log.write(text) => {
       lines = "${lines}${text};"
-      resume(())
     }
   }
   assert(value == 1)

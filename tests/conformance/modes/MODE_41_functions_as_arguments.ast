@@ -57,7 +57,7 @@ test "trait functions and operations do not keep a function either" {
   let mut seen = 0
   button("a", fn() 3).each(fn(x) { seen = seen + x })
   let result = handle doubled(fn() seen) {
-    Run.run(code) => resume(code() * 2)
+    Run.run(code) => code() * 2
   }
   assert(seen == 3 && result == 14)
 }

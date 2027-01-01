@@ -120,6 +120,7 @@ impl Checker<'_, '_> {
             Use::Task => "it cannot run as a task".to_owned(),
             Use::Ordinary => "it cannot be used here, where it could be kept".to_owned(),
             Use::Resumed => "it cannot be given to `resume`".to_owned(),
+            Use::Answered => "it cannot be the answer of an operation".to_owned(),
             Use::Assigned(variable) => {
                 let variable = self.variable_name(variable);
                 format!("it cannot be put into `{variable}`, whose values may be kept")

@@ -10,20 +10,18 @@ import notes (Notes)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(notes.api, address)
   handle body() {
-    Notes.list(query) => resume(service.call("list").argument("query", query).send())
-    Notes.add(input) => resume(service.call("add").argument("input", input).send_result())
+    Notes.list(query) => service.call("list").argument("query", query).send()?
+    Notes.add(input) => service.call("add").argument("input", input).send_result()?
 
-    Notes.change(id, input) => resume(
-      service
-        .call("change")
-        .argument("id", id)
-        .argument("input", input)
-        .send_result(),
-    )
+    Notes.change(id, input) => service
+      .call("change")
+      .argument("id", id)
+      .argument("input", input)
+      .send_result()?
 
-    Notes.remove(id) => resume(service.call("remove").argument("id", id).send_result())
-    Notes.stats() => resume(service.call("stats").send())
-    Notes.changes() => resume(service.call("changes").send_feed())
+    Notes.remove(id) => service.call("remove").argument("id", id).send_result()?
+    Notes.stats() => service.call("stats").send()?
+    Notes.changes() => service.call("changes").send_feed()?
   }
 }
 

@@ -187,8 +187,8 @@ A test asks the routes without a server:
 test "an order is found, or there is none" {
   let ask = fn(path) {
     handle http.answer(routes(), Request.new(Get, path))? {
-      Orders.find(id) => resume(if id == 7 { Some(Order { id, item: "tea" }) } else { None })
-      Orders.place(new) => resume(Order { id: 8, item: new.item })
+      Orders.find(id) => if id == 7 { Some(Order { id, item: "tea" }) } else { None }
+      Orders.place(new) => Order { id: 8, item: new.item }
     }
   }
   assert(ask("/orders/7")?.read_text()? == "{\"id\":7,\"item\":\"tea\"}")
@@ -244,7 +244,7 @@ fn mine() -> Array[Route[Caller]] {
 fn service() -> Array[Route[()]] {
   let signed_in = mine() |> Route.around(_, fn(request, next) {
     let name = request.cookie("session").ok_or(http.refusal(401, "sign in first"))?
-    handle next()? { Caller.name() => resume(name) }
+    handle next()? { Caller.name() => name }
   })
   signed_in |> Route.around_all(_, fn(request, next) {
     with around.secure_headers
@@ -357,7 +357,7 @@ fn main() {
   handle http.serve("127.0.0.1:8080", routes())? {
     Visits.next() => {
       visits += 1
-      resume(visits)
+      visits
     }
   }
 }
@@ -366,7 +366,7 @@ fn main() {
 The type of `http.serve` has the effect `Log`, because a server has something to say: that it listens, and why a request failed. `with log.to_standard_error` in `main` says once where all of that goes, also for the rest of the program. A server that nobody wants to hear has `with log.ignored` in this place.
 
 ### When Saving Fails
-A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `http.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 503, or 500 if saving again would not help:
+A clause can fail, for example because the disk is full. Declare the failure in the effect: then `?` in the clause gives it to the code that called the operation, and only the request that wanted to save gets status 503, or 500 if saving again would not help:
 
 ```ml
 import std/net/http (Request, Response, Route)
@@ -383,9 +383,8 @@ fn notes_in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does 
   handle body() {
     Notes.add(note) => {
       let changed = "${notes}${note}\n"
-      let saved = files.write_text(path, changed)
-      if saved.is_ok() { notes = changed }
-      resume(saved)
+      files.write_text(path, changed)?
+      notes = changed
     }
   }
 }
@@ -408,7 +407,7 @@ test "a failed save is a failure of the one who saves" {
 }
 ```
 
-`resume(save(...))` is the short form when there is nothing to do between. [`examples/projects_board`](../examples/projects_board) keeps accounts and projects in one file this way. For more than a small file, take [SQLite](#sql-databases).
+The line after the `?` runs only if the file was written, so nobody sees a note that is not saved. [`examples/projects_board`](../examples/projects_board) keeps accounts and projects in one file this way. For more than a small file, take [SQLite](#sql-databases).
 
 ## Running a Service
 `asterion build shop` writes one executable, `shop/dist/shop`. Copy it to a server; nothing else has to be installed. In a container or for others, it has to listen at `0.0.0.0:8080`, because `127.0.0.1` is only the machine itself.
@@ -949,7 +948,7 @@ fn alarms[T, E](body: fn() -> T does (Log, E)) -> T does Kafka, Log, E {
       if entry.level >= Warning {
         let _ = kafka.send(kafka.text("alarms", entry.message))
       }
-      resume(Log.write(entry))
+      Log.write(entry)
     }
   }
 }
@@ -1090,10 +1089,7 @@ test "an order that comes twice is one bill" {
     with log.ignored
     with kafka.collected(given: [kafka.json("orders", Order { id: 7 })], twice: true)
     handle bill_all()? {
-      Bills.add(order) => {
-        bills = bills.insert(order.id, order)
-        resume(())
-      }
+      Bills.add(order) => bills = bills.insert(order.id, order)
     }
   }?
   assert(bills.len() == 1 && sent.is_empty())
@@ -1152,19 +1148,17 @@ fn step(kind: StepKind) -> Step does Clock, Async {
 pub fn parcels[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
   with scope = async.scope
   handle body() {
-    Parcels.send(parcel) => resume(
-      attempt {
-        let price = price(parcel)?
-        { ..Receipt.empty(), id: Book.add(parcel), price: price }
-      },
-    )
+    Parcels.send(parcel) => {
+      let price = price(parcel)?
+      { ..Receipt.empty(), id: Book.add(parcel), price: price }
+    }
 
-    Parcels.track(request) => resume(if Book.has(request.id) {
+    Parcels.track(request) => if Book.has(request.id) {
       let kinds = Stream.from_items([StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered])
       grpc.messages(scope, kinds.map(step))
     } else {
       grpc.failed(Status.new(NotFound, "no parcel ${request.id}"))
-    })
+    }
   }
 }
 ```

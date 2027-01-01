@@ -75,7 +75,7 @@ fn moved_by_clause() -> String {
   } {
     Ask.next(n) => {
       i = i + 1
-      resume(n + 10)
+      n + 10
     }
   }
   "${i} ${all(rows)}"
@@ -162,7 +162,7 @@ fn stopped() -> String {
       state = { ..state, items: state.items.push(n), count: Ask.next(n) }
       rows[n - n] = { ..rows[n - n], items: rows[n - n].items.push(n), count: Ask.next(n + 1) }
     } {
-      Ask.next(asked) => if asked < 2 { resume(asked) }
+      Ask.next(asked) => if asked < 2 { asked } else { stop }
     }
   }
   "${show(state)} ${all(rows)}"
@@ -237,7 +237,7 @@ fn changed_between() -> String {
   handle { grid[1] = grid[1].push(Ask.next(4)) } {
     Ask.next(n) => {
       grid[1] = grid[1].push(n)
-      resume(n + 1)
+      n + 1
     }
   }
   grid_of(grid)

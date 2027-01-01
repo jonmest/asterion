@@ -65,30 +65,26 @@ pub(pkg) fn of_load(pending: Pending) -> Story {
 /// Runs the code of an event with the session.
 fn acted(run: fn() -> Unit does Action) -> Unit does Now, Flow, Http, Async, Clock, Random {
   handle run() {
-    Reading.cell(place) => resume(Now.session().cells.get(place))
-    Reading.outside(place) => resume(session.outside(Now.session(), place))
-    Reading.slot(place) => resume(Now.session().loads.get(place).map(slot))
-    Reading.hears(stream) => resume(session.updates(Now.session(), stream))
+    Reading.cell(place) => Now.session().cells.get(place)
+    Reading.outside(place) => session.outside(Now.session(), place)
+    Reading.slot(place) => Now.session().loads.get(place).map(slot)
+    Reading.hears(stream) => session.updates(Now.session(), stream)
 
-    Acting.change(place, next) => {
-      resume(Flow.keep(session.with_cell(Now.session(), place, next)))
-    }
+    Acting.change(place, next) => Flow.keep(session.with_cell(Now.session(), place, next))
 
     Acting.change_outside(place, next) => {
-      resume(Flow.keep(session.with_outside(Now.session(), place, next)))
+      Flow.keep(session.with_outside(Now.session(), place, next))
     }
 
-    Acting.end_code(key, problem) => {
-      resume(Flow.keep(session.told(Now.session(), key, problem)))
-    }
+    Acting.end_code(key, problem) => Flow.keep(session.told(Now.session(), key, problem))
 
-    Acting.load_again(place) => resume(Flow.keep(session.again(Now.session(), place)))
-    Acting.visit(address) => resume(Flow.keep(session.went(Now.session(), address)))
-    Acting.move_focus(label) => resume(order(Focus(label)))
-    Acting.move_focus_to(place) => resume(order(FocusField(place)))
-    Acting.put_in_clipboard(content) => resume(order(Copy(content)))
-    Acting.hand_over(name, bytes) => resume(order(Download { name, bytes }))
-    Acting.bytes_of(file) => resume(Flow.bytes_of(file))
-    Acting.begin(run) => resume(Flow.begin(run))
+    Acting.load_again(place) => Flow.keep(session.again(Now.session(), place))
+    Acting.visit(address) => Flow.keep(session.went(Now.session(), address))
+    Acting.move_focus(label) => order(Focus(label))
+    Acting.move_focus_to(place) => order(FocusField(place))
+    Acting.put_in_clipboard(content) => order(Copy(content))
+    Acting.hand_over(name, bytes) => order(Download { name, bytes })
+    Acting.bytes_of(file) => Flow.bytes_of(file)
+    Acting.begin(run) => Flow.begin(run)
   }
 }

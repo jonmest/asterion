@@ -65,7 +65,6 @@ fn steps[T, E](code: fn() -> T does (Steps, E)) -> (T, i64) does E {
   let value = handle code() {
     Steps.step(by) => {
       total = total + by
-      resume(())
     }
   }
   (value, total)

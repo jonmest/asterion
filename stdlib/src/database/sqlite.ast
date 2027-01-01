@@ -153,17 +153,17 @@ pub fn database[T, E](
   defer Sqlite.close(pool)
 
   handle body() {
-    Database.run_query(transaction, query) => resume(Sqlite.run_query(pool, transaction, query))
-    Database.open_rows(transaction, query) => resume(Sqlite.open_rows(pool, transaction, query))
-    Database.next_rows(rows) => resume(Sqlite.next_rows(rows))
-    Database.close_rows(rows) => resume(Sqlite.close_rows(rows))
+    Database.run_query(transaction, query) => Sqlite.run_query(pool, transaction, query)?
+    Database.open_rows(transaction, query) => Sqlite.open_rows(pool, transaction, query)?
+    Database.next_rows(rows) => Sqlite.next_rows(rows)?
+    Database.close_rows(rows) => Sqlite.close_rows(rows)
     Database.copy_rows(transaction, table, columns, rows) =>
-      resume(Sqlite.copy_rows(pool, transaction, table, columns, rows))
-    Database.apply(migrations, within) => resume(Sqlite.apply(pool, migrations, within))
+      Sqlite.copy_rows(pool, transaction, table, columns, rows)?
+    Database.apply(migrations, within) => Sqlite.apply(pool, migrations, within)?
     Database.begin(transaction, isolation, read_only) =>
-      resume(Sqlite.begin(pool, transaction, isolation, read_only))
-    Database.commit(transaction) => resume(Sqlite.commit(transaction))
-    Database.finish(transaction) => resume(Sqlite.finish(transaction))
+      Sqlite.begin(pool, transaction, isolation, read_only)?
+    Database.commit(transaction) => Sqlite.commit(transaction)?
+    Database.finish(transaction) => Sqlite.finish(transaction)
   }
 }
 
@@ -173,18 +173,16 @@ pub fn database[T, E](
 pub fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E {
   let pool = sqlite_memory()
   handle body() {
-    Database.run_query(transaction, query) =>
-      resume(sqlite_memory_run_query(pool, transaction, query))
-    Database.open_rows(transaction, query) =>
-      resume(sqlite_memory_open_rows(pool, transaction, query))
-    Database.next_rows(rows) => resume(sqlite_memory_next_rows(rows))
-    Database.close_rows(rows) => resume(sqlite_memory_close_rows(rows))
+    Database.run_query(transaction, query) => sqlite_memory_run_query(pool, transaction, query)?
+    Database.open_rows(transaction, query) => sqlite_memory_open_rows(pool, transaction, query)?
+    Database.next_rows(rows) => sqlite_memory_next_rows(rows)?
+    Database.close_rows(rows) => sqlite_memory_close_rows(rows)
     Database.copy_rows(transaction, table, columns, rows) =>
-      resume(sqlite_memory_copy_rows(pool, transaction, table, columns, rows))
-    Database.apply(migrations, within) => resume(sqlite_memory_apply(pool, migrations, within))
+      sqlite_memory_copy_rows(pool, transaction, table, columns, rows)?
+    Database.apply(migrations, within) => sqlite_memory_apply(pool, migrations, within)?
     Database.begin(transaction, isolation, read_only) =>
-      resume(sqlite_memory_begin(pool, transaction, isolation, read_only))
-    Database.commit(transaction) => resume(sqlite_memory_commit(transaction))
-    Database.finish(transaction) => resume(sqlite_memory_finish(transaction))
+      sqlite_memory_begin(pool, transaction, isolation, read_only)?
+    Database.commit(transaction) => sqlite_memory_commit(transaction)?
+    Database.finish(transaction) => sqlite_memory_finish(transaction)
   }
 }

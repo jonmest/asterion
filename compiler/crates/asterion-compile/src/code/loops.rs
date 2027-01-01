@@ -224,6 +224,9 @@ impl Lowering<'_, '_> {
         if let asterion_resolve::Expr::Return(value) = *content {
             return self.return_(value).map(Some);
         }
+        if let asterion_resolve::Expr::Stop(value) = *content {
+            return self.stop(value).map(Some);
+        }
         let is_break = matches!(content, asterion_resolve::Expr::Break);
         if is_break || matches!(content, asterion_resolve::Expr::Continue) {
             let around = self.loops.last().copied();

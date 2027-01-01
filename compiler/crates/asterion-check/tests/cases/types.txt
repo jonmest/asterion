@@ -49,10 +49,10 @@ fn g() -> Unit { let _ = todo() }
 fn h() -> i32 { 1 + todo() }
 effect Ask { fn ask() -> i32 }
 fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { todo() }
-fn handled() -> i32 { handle todo() { Ask.ask() => resume(1) } }
+fn handled() -> i32 { handle todo() { Ask.ask() => 1 } }
 effect Log { fn write(x: i32) -> Unit }
-fn twice() -> i32 does Ask, Log { handle todo() { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
-fn open() -> i32 { let run = fn() handle todo() { Ask.ask() => resume(1) }; run() }
+fn twice() -> i32 does Ask, Log { handle todo() { Log.write(_) => 0, Ask.ask() => 1 } }
+fn open() -> i32 { let run = fn() handle todo() { Ask.ask() => 1 }; run() }
 fn deferred() -> Unit does Fail[String] { defer todo(); () }
 fn tried() -> Result[i32, String] { attempt { todo() } }
 fn in_closure() -> fn() -> i32 does Ask { fn() todo() }

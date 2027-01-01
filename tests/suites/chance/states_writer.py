@@ -149,6 +149,12 @@ class Writer:
     def perform_(self, node):
         return "Tick.tick(%s)" % self.of(node)
 
+    def end_(self, node):
+        return "stop %s" % self.of(node)
+
+    def answer_(self, node):
+        return "return %s" % self.of(node)
+
     def resume_(self, node):
         return "resume(%s)" % self.of(node)
 

@@ -11,7 +11,7 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
 ## 2. `local`: May Not Be Kept
 - **[MODE-04]** A `local` value SHALL NOT be used after the block it belongs to has ended. For a parameter, that is the body of the function.
 - **[MODE-05]** A `local` value MAY be used, put into a variable of the same block or one inside it, and passed to a parameter that is `local`. It SHALL NOT be:
-  - returned, raised as an error, or given to `resume`
+  - returned, raised as an error, given to `resume` or `stop`, or the answer of an operation
   - put into a record, variant, tuple, list, or any other value
   - used where an ordinary value is expected, such as for a parameter of type `T`
 

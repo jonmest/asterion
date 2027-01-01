@@ -82,7 +82,7 @@ test "the same in a record, a tuple, an array, and an operation" {
       all = all.take(2)
     }
   } {
-    Two.both(rows, _) => resume(rows)
+    Two.both(rows, _) => rows
   }
 
   assert(records[0].left == [[0], [0]] && tuples[0].0 == [[7], [0], [50], [0, 1]])

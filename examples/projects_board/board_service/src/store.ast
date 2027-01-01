@@ -99,42 +99,40 @@ pub fn session_store[T, E](body: fn() -> T does (SessionStore, E)) -> T does Sto
   handle body() {
     SessionStore.find(id) => {
       let found = Store.now().value.sessions.find(fn(one) one.id == id)
-      resume(Ok(found.map(fn(one) one.session)))
+      found.map(fn(one) one.session)
     }
 
     SessionStore.add(id, session) => {
       let now = Clock.now()
-      resume(changed(fn(all) {
+      changed(fn(all) {
         all.filter(fn(one) one.session.ends > now).push(Entry { id, session })
-      }))
+      })?
     }
 
     SessionStore.change(id, before, after) => {
       let is_it = fn(one: Entry) one.id == id && one.session.value == before
-      resume(
-        Store.change(fn(stored) {
-          let sessions = stored.sessions.map(fn(one) if is_it(one) {
-            { ..one, session: { ..one.session, value: after } }
-          } else {
-            one
-          })
-          ({ ..stored, sessions }, stored.sessions.any(is_it))
-        }).map_err(NoStore),
-      )
+      Store.change(fn(stored) {
+        let sessions = stored.sessions.map(fn(one) if is_it(one) {
+          { ..one, session: { ..one.session, value: after } }
+        } else {
+          one
+        })
+        ({ ..stored, sessions }, stored.sessions.any(is_it))
+      }).map_err(NoStore)?
     }
 
-    SessionStore.renew(id, used, ends) => resume(changed(fn(all) {
+    SessionStore.renew(id, used, ends) => changed(fn(all) {
       all.map(fn(one) if one.id == id {
         { ..one, session: { ..one.session, used, ends } }
       } else {
         one
       })
-    }))
+    })?
 
-    SessionStore.remove(id) => resume(changed(fn(all) all.filter(fn(one) one.id != id)))
+    SessionStore.remove(id) => changed(fn(all) all.filter(fn(one) one.id != id))?
 
     SessionStore.remove_all(person) => {
-      resume(changed(fn(all) all.filter(fn(one) one.session.person != Some(person))))
+      changed(fn(all) all.filter(fn(one) one.session.person != Some(person)))?
     }
   }
 }
@@ -230,9 +228,7 @@ fn waiting_changes() -> usize { 64 }
 /// A `Store` in memory that begins with `start`. `save` is called with each new value before it
 /// counts. Changes are made one at a time.
 ///
-/// The clause of `change` resumes with the `Result` of the save, so the code that asked for the
-/// change gets its failure. With a `?`, the failure would go to where this handler stands, around the
-/// server, and end the service.
+/// A save that fails is a failure of `change`, so it ends one request and not the service.
 pub fn in_memory[T, E](
   start: Stored,
   save: fn(Stored) -> Unit does (Fail[String], E),
@@ -245,41 +241,39 @@ pub fn in_memory[T, E](
   let mut watching: Array[(String, Channel[Versioned[Change]])] = []
 
   handle body() {
-    Store.now() => resume(Versioned { version, value: stored })
+    Store.now() => Versioned { version, value: stored }
 
-    Store.change(next) => resume(
-      changing.run {
-        let (changed, learned) = next(stored)
-        if changed != stored { save(changed)? }
+    Store.change(next) => changing.run {
+      let (changed, learned) = next(stored)
+      if changed != stored { save(changed)? }
 
-        let all = changes_between(stored.projects, changed.projects)
-        let still = changed.sessions.map(fn(session) session.id)
-        let mut active: Array[(String, Channel[Versioned[Change]])] = []
+      let all = changes_between(stored.projects, changed.projects)
+      let still = changed.sessions.map(fn(session) session.id)
+      let mut active: Array[(String, Channel[Versioned[Change]])] = []
 
-        for (id, channel) in watching {
-          if still.contains(id) {
-            active = active.push((id, channel))
-          } else {
-            channel.close()
-          }
+      for (id, channel) in watching {
+        if still.contains(id) {
+          active = active.push((id, channel))
+        } else {
+          channel.close()
         }
+      }
 
-        watching = active
-        stored = changed
+      watching = active
+      stored = changed
 
-        for change in all {
-          version += 1
-          changes.publish(Versioned { version, value: change })
-        }
+      for change in all {
+        version += 1
+        changes.publish(Versioned { version, value: change })
+      }
 
-        learned
-      },
-    )
+      learned
+    }?
 
     Store.subscribe(id) => {
       let channel = changes.subscribe(waiting_changes())
       watching = watching.push((id, channel))
-      resume(channel)
+      channel
     }
   }
 }

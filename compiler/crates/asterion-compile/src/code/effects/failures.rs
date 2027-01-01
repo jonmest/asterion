@@ -130,7 +130,7 @@ impl Lowering<'_, '_> {
 
     /// Whether the failure of a call goes on, because the call names a `Fail` among its effects and
     /// does not keep it.
-    fn passes_on(&self, call: ExprId) -> bool {
+    pub(crate) fn passes_on(&self, call: ExprId) -> bool {
         let checked = self.code.checked;
         let Some(row) = checked.effects.get(&call) else {
             return false;

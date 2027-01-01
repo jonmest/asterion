@@ -29,7 +29,7 @@
 /// fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
 ///   let service = remote.service(api(), address)
 ///   handle body() {
-///     Notes.add(text) => resume(service.call("add").argument("text", text).send())
+///     Notes.add(text) => service.call("add").argument("text", text).send()?
 ///   }
 /// }
 ///

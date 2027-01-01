@@ -316,8 +316,8 @@ fn a_name_for_several_effects_stands_for_them() {
          fn twice() -> i32 does App, Log { both() }\n\
          fn run(code: fn() -> i32 does App) -> i32 does App { code() }\n\
          fn closure() -> i32 does App { run(fn() -> i32 does App { both() }) }\n\
-         fn handled() -> i32 { handle both() { Log.write(_) => resume(()), Tick.now() => resume(1) } }\n\
-         fn part() -> i32 does Tick { handle both() { Log.write(_) => resume(()) } }\n";
+         fn handled() -> i32 { handle both() { Log.write(_) => (), Tick.now() => 1 } }\n\
+         fn part() -> i32 does Tick { handle both() { Log.write(_) => () } }\n";
     assert_eq!(Project::new(code).problems(), Vec::<String>::new());
 }
 
@@ -362,6 +362,12 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
+// [EFF-12], [EFF-13], [EFF-14], [EFF-61]
+#[test]
+fn answers_and_stops_in_clauses() {
+    assert_snapshot!(report(include_str!("../cases/clauses.txt")));
+}
+
 // [EFF-18], [EFF-19], [EFF-54], [EXP-45], [EXP-51]
 #[test]
 fn failures() {
@@ -378,7 +384,7 @@ fn resume_twice_through_a_nested_handle_is_refused() {
              Store.load(x) => handle {\n\
                let a = resume(x)\n\
                resume(a + 1)\n\
-             } { Fail.raise(_) => 0 }\n\
+             } { Fail.raise(_) => stop 0 }\n\
            }\n\
          }\n";
     let problems = Project::new(code).problems();
@@ -399,7 +405,7 @@ fn resume_twice_through_a_nested_handle_is_refused() {
                Log.note(\"a\")\n\
                let a = resume(x)\n\
                resume(a + 1)\n\
-             } { Log.note(_) => resume(()) }\n\
+             } { Log.note(_) => () }\n\
            }\n\
          }\n";
     let problems = Project::new(code).problems();

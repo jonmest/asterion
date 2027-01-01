@@ -3,8 +3,8 @@ fn sized(text: String) -> Option[i32] { if text == "" { None } else { Some(1) } 
 fn a(code: fn() -> i32 does Ask) -> i32 does Fail[String] {
   handle code() {
     Ask.ask(text) => {
-      let Some(size) = sized(text) else { Fail.raise("empty") }
-      resume(size)
+      let Some(size) = sized(text) else { stop Fail.raise("empty") }
+      size
     }
   }
 }

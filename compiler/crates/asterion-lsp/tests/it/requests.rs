@@ -348,11 +348,11 @@ effect Ask { fn ask() -> i32 }
 effect Keep[T] { fn keep(value: T) -> Unit }
 
 fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does E {
-  handle body() { Ask.ask() => resume(1) }
+  handle body() { Ask.ask() => 1 }
 }
 
 fn keeping[T, V, E](first: V, body: fn(V) -> T does (Keep[V], E)) -> T does E {
-  handle body(first) { Keep.keep(_) => resume(()) }
+  handle body(first) { Keep.keep(_) => () }
 }
 
 /// It needs the effect that it gives to its block.

@@ -9,24 +9,20 @@ import clearing (Clearing)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Clearing, E)) -> T does Http, E {
   let service = remote.service(clearing.api, address)
   handle body() {
-    Clearing.hold(order, trader, side, symbol, price, quantity) => resume(
-      service
-        .call("hold")
-        .argument("order", order)
-        .argument("trader", trader)
-        .argument("side", side)
-        .argument("symbol", symbol)
-        .argument("price", price)
-        .argument("quantity", quantity)
-        .send_result(),
-    )
+    Clearing.hold(order, trader, side, symbol, price, quantity) => service
+      .call("hold")
+      .argument("order", order)
+      .argument("trader", trader)
+      .argument("side", side)
+      .argument("symbol", symbol)
+      .argument("price", price)
+      .argument("quantity", quantity)
+      .send_result()?
 
-    Clearing.settle(trade) => resume(service.call("settle").argument("trade", trade).send_result())
-    Clearing.release(order) =>
-      resume(service.call("release").argument("order", order).send_result())
-    Clearing.account(trader) =>
-      resume(service.call("account").argument("trader", trader).send_result())
-    Clearing.ledger() => resume(service.call("ledger").send_result())
+    Clearing.settle(trade) => service.call("settle").argument("trade", trade).send_result()?
+    Clearing.release(order) => service.call("release").argument("order", order).send_result()?
+    Clearing.account(trader) => service.call("account").argument("trader", trader).send_result()?
+    Clearing.ledger() => service.call("ledger").send_result()?
   }
 }
 

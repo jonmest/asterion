@@ -42,7 +42,7 @@ test "positions come first, once each, and from left to right" {
   } {
     Log.write(step) => {
       steps = [step, ..steps]
-      resume(1)
+      1
     }
   }
 

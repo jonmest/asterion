@@ -10,7 +10,6 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
   (value, events)
@@ -413,9 +412,9 @@ test "a channel works the same in every run" {
 }
 
 // panics: the capacity of a channel has to be at least 1
-// |   effects/EFF_23_channels.ast:422 in a function in test "a capacity of 0 is a panic"
-// |   effects/EFF_23_channels.ast:420 in a function in test "a capacity of 0 is a panic"
-// |   effects/EFF_23_channels.ast:419 in test "a capacity of 0 is a panic"
+// |   effects/EFF_23_channels.ast:421 in a function in test "a capacity of 0 is a panic"
+// |   effects/EFF_23_channels.ast:419 in a function in test "a capacity of 0 is a panic"
+// |   effects/EFF_23_channels.ast:418 in test "a capacity of 0 is a panic"
 test "a capacity of 0 is a panic" {
   async.simulated(fn() {
     async.scope(fn(s) {

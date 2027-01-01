@@ -25,11 +25,9 @@ fn written(body: fn() -> Unit does Writing) -> String {
   handle body() {
     Writing.text(text) => {
       out = "${out}${text}"
-      resume(())
     }
     Writing.number(number) => {
       out = "${out}${number}"
-      resume(())
     }
   }
 

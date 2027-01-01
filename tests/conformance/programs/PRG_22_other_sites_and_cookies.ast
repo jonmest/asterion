@@ -23,8 +23,8 @@ fn answer(request: Request) -> Response does Sites {
 /// The function of the route has the request, so it gives the handler what it needs of it.
 fn route(request: Request) -> Response {
   handle answer(request) {
-    Sites.read() => resume(Ok(request.cookie("session").unwrap_or("none")))
-    Sites.change() => resume(Ok("changed"))
+    Sites.read() => request.cookie("session").unwrap_or("none")
+    Sites.change() => "changed"
   }
 }
 

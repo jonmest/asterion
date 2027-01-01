@@ -431,7 +431,6 @@ fn main() -> Unit does Clock, Console {
   handle { for n in 0..count { Emit.item(n) } } {
     Emit.item(n) => {
       others = others.push(n)
-      resume(())
     }
   }
   assert(items.len() == count && items[count - 1] == count && others.len() == count)

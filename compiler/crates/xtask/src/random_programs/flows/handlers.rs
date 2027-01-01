@@ -7,8 +7,16 @@ use super::parts::{Scope, Tasks, Type, Writer};
 enum Clauses {
     /// Something after `resume`, too.
     GoOn,
-    /// `resume` is the last step.
+    /// The value of the clause is the answer.
     End,
+}
+
+/// The answer to an operation, as code.
+struct Answer {
+    /// As the value of the clause.
+    value: String,
+    /// As the argument of `resume`, which is a `Result` if the operation can fail.
+    resumed: String,
 }
 
 /// What all clauses of a `handle` have in common.
@@ -19,6 +27,8 @@ struct Clause<'names> {
     /// The name of the number that an operation gets.
     number: &'names str,
     clauses: Clauses,
+    /// Whether the code around the `handle` can fail, as the value of a `stop` can then.
+    can_fail: bool,
 }
 
 impl Writer {
@@ -50,6 +60,7 @@ impl Writer {
             ty,
             number: &number,
             clauses,
+            can_fail: false,
         };
         // A clause and the handled code must not both name a value that may be a function, because
         // a task can run a clause while the handled code runs.
@@ -68,62 +79,120 @@ impl Writer {
         )
     }
 
-    /// What `resume` gets for an operation: text is what `Ask.find` finds.
-    fn answer(&mut self, scope: &Scope, answer: Type) -> String {
+    /// What an operation is answered with: text is what `Ask.find` finds, which can fail.
+    fn answer(&mut self, scope: &Scope, answer: Type) -> Answer {
         if answer != Type::Text {
-            return self.value(scope, answer, 1);
+            let value = self.value(scope, answer, 1);
+            return Answer {
+                resumed: value.clone(),
+                value,
+            };
         }
         match self.below(3) {
-            0 => format!("Ask.find({})", self.value(scope, Type::Int, 0)),
-            1 => format!("Err({})", self.value(scope, Type::Text, 0)),
-            _ => format!("Ok({})", self.value(scope, Type::Text, 1)),
+            0 => {
+                let found = format!("Ask.find({})", self.value(scope, Type::Int, 0));
+                Answer {
+                    value: format!("{found}?"),
+                    resumed: found,
+                }
+            }
+            1 => {
+                let word = self.value(scope, Type::Text, 0);
+                Answer {
+                    value: format!("Fail.raise({word})"),
+                    resumed: format!("Err({word})"),
+                }
+            }
+            _ => {
+                let value = self.value(scope, Type::Text, 1);
+                Answer {
+                    resumed: format!("Ok({value})"),
+                    value,
+                }
+            }
         }
     }
 
     fn clause(&mut self, scope: &Scope, clause: Clause<'_>, answer: Type) -> String {
+        let clause = Clause {
+            can_fail: scope.fails,
+            ..clause
+        };
         let mut scope = scope.closed();
+        // A failure in a clause is an answer, and not each operation can have each one.
+        scope.fails = false;
         scope.add(clause.number, Type::Int);
         let before = self.statements(&mut scope, 1);
+        let early = self.answer(&scope, answer);
         let answer = self.answer(&scope, answer);
-        self.around(scope, clause, &before, &answer)
+        self.around(scope, clause, &before, &[answer, early])
     }
 
     fn keep_clause(&mut self, scope: &Scope, clause: Clause<'_>, kept: &str) -> String {
+        let clause = Clause {
+            can_fail: scope.fails,
+            ..clause
+        };
         let mut scope = scope.closed();
+        // A failure in a clause is an answer, and not each operation can have each one.
+        scope.fails = false;
         scope.add(clause.number, Type::Int);
         let before = format!("Tell.tell(\"kept ${{{kept}.debug()}}\")\n");
-        self.around(scope, clause, &before, kept)
+        let answer = || Answer {
+            value: kept.to_owned(),
+            resumed: kept.to_owned(),
+        };
+        self.around(scope, clause, &before, &[answer(), answer()])
     }
 
-    /// Goes on at once, goes on and does more after it, or sometimes does not go on.
+    /// Answers with the value, at the end or before it, stops the code in some branch, or does more after the answer.
     fn around(
         &mut self,
         mut scope: Scope,
         clause: Clause<'_>,
         before: &str,
-        answer: &str,
+        [answer, early]: &[Answer; 2],
     ) -> String {
         let ty = clause.ty;
         let ways = if clause.clauses == Clauses::GoOn {
-            6
+            9
         } else {
-            4
+            6
         };
-        match self.below(ways) {
-            0 | 1 => format!("{before}resume({answer})"),
-            2 | 3 => {
-                let condition = self.condition(&scope, 1);
-                let stopped = self.value(&scope, ty, 1);
-                format!("{before}if ({condition}) {{ {stopped} }} else {{ resume({answer}) }}")
-            }
-            _ => {
-                let out = self.fresh();
-                scope.add(&out, ty);
-                let after = self.statements(&mut scope, 2);
-                let last = self.value(&scope, ty, 1);
-                format!("{before}let {out} = resume({answer})\nlet _ = {out}\n{after}{last}")
-            }
+        let way = self.below(ways);
+        if way < 2 {
+            return format!("{before}{}", answer.value);
         }
+        if way < 6 {
+            let condition = self.condition(&scope, 1);
+            let stopped = match self.below(6) {
+                0 if clause.can_fail => format!("Fail.raise({})", self.below(9)),
+                1 if clause.can_fail => {
+                    format!("Fail.raise({})", self.value(&scope, Type::Text, 1))
+                }
+                _ => self.value(&scope, ty, 1),
+            };
+            let Answer { value, .. } = answer;
+            let early = &early.value;
+            return match way {
+                2 => format!("{before}if ({condition}) {{ stop {stopped} }} else {{ {value} }}"),
+                3 => format!("{before}if ({condition}) {{ stop {stopped} }}\n{value}"),
+                4 => format!("{before}if ({condition}) {{ return {early} }}\n{value}"),
+                _ => {
+                    let other = self.condition(&scope, 1);
+                    format!(
+                        "{before}for turn in 0..3 {{\nif turn == 1 && ({condition}) {{ return {early} }}\n\
+                         if ({other}) {{ stop {stopped} }}\n}}\n{value}"
+                    )
+                }
+            };
+        }
+        let out = self.fresh();
+        scope.add(&out, ty);
+        let after = self.statements(&mut scope, 2);
+        let last = self.value(&scope, ty, 1);
+        let resumed = &answer.resumed;
+        format!("{before}let {out} = resume({resumed})\nlet _ = {out}\n{after}{last}")
     }
 
     /// Code whose failure with a text is looked at here.
