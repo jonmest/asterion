@@ -6,7 +6,7 @@ use asterion_runtime_objects::pair::Pair;
 use crate::maps::hashed::branches::Branch;
 use crate::maps::hashed::leaves::Leaf;
 use crate::maps::hashed::nodes::{self, ENTRIES, NodeKind, ORDER, ROOT, WAYS, WIDTH, kind};
-use crate::maps::hashed::place::{Class, Hash, Kinds, Place, Side};
+use crate::maps::hashed::place::{Hash, Kinds, Place, Side};
 use crate::maps::hashed::small;
 use crate::maps::ordered;
 use crate::orders::{self, Compares, WithOrder};
@@ -197,35 +197,28 @@ pub(super) fn position(leaf: Leaf, hash: Hash, key: u64, order: &mut impl Compar
     None
 }
 
-/// The value at a place where a key is. The caller gets a reference to it.
+/// The value at a place where a key is. The caller gets no reference: the map has it.
 #[must_use]
 pub(crate) fn value(map: u64, place: u64) -> u64 {
     let place = Place(place);
     let (root, ordered) = nodes::sides(objects::field(map, ROOT));
-    let class = place.kinds().values();
     if let Side::InOrder(place) = place.side() {
-        return ordered.map_or(0, |root| {
-            ordered::value_in(root, place, u64::from(class == Class::Object))
-        });
+        return ordered.map_or(0, |root| ordered::value_in(root, place));
     }
     let leaf = end_of_way(root, place.hash()).leaf;
-    let value = leaf.map_or(0, |leaf| leaf.value(place.position()));
-    class.retain(value);
-    value
+    leaf.map_or(0, |leaf| leaf.value(place.position()))
 }
 
-/// The key at a place where one is. The caller gets a reference to it.
+/// The key at a place where one is. The caller gets no reference: the map has it.
 #[must_use]
 pub(crate) fn key(map: u64, place: u64) -> u64 {
     let place = Place(place);
     let (root, ordered) = nodes::sides(objects::field(map, ROOT));
-    let key = match place.side() {
+    match place.side() {
         Side::InOrder(place) => ordered.map_or(0, |root| ordered::key_in(root, place)),
         Side::Hashed => {
             let leaf = end_of_way(root, place.hash()).leaf;
             leaf.map_or(0, |leaf| leaf.key(place.position()))
         }
-    };
-    place.kinds().keys().retain(key);
-    key
+    }
 }

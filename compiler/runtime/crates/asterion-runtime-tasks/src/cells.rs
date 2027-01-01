@@ -47,7 +47,8 @@ pub(super) struct Cell {
     pub(super) kept_by: Option<Arc<Cell>>,
     /// Whether it keeps something for the tasks below it (`kept`). Only the task itself says so and asks for it.
     pub(super) keeps: AtomicBool,
-    /// The turn that its code took last, or 0 (EFF-33). Only the task itself uses it.
+    /// The turn that its code took last, or 0 (EFF-33), while another task is the innermost one of the thread or none is.
+    /// Only the task itself uses it.
     pub(super) turns: AtomicU64,
     hot: Mutex<Hot>,
 }

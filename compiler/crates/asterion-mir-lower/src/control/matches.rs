@@ -3,6 +3,7 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Arm, Body, Definition, ExprId, Literal, Pattern, PatternId, Ty, VariableId};
 
+use crate::code::arrays;
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
@@ -146,9 +147,10 @@ impl Lowering<'_, '_> {
         let count = Ty::Integer(asterion_core::Integer::Usize);
         let from = self.number(count.clone(), from)?;
         let to = self.assign("length", count, Value::Length(value.local))?;
+        let objects = self.holds_objects(&arrays::element_type(&value.ty)?)?;
         let slice = Value::Runtime(
-            RuntimeFunction::ArraySlice,
-            vec![value.local, from.local, to.local],
+            RuntimeFunction::ArraySliceOwned,
+            vec![value.local, from.local, to.local, objects],
         );
         let rest_value = self.assign("rest", ty, slice)?;
         self.bind_pattern(rest, &rest_value)

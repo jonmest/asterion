@@ -529,7 +529,10 @@ fn a_borrowed_local_is_not_used_after_an_array_function_changes_its_base() {
             mir::define(3, Value::Element(mir::l(2), mir::l(1))),
             mir::define(
                 4,
-                Value::Runtime(RuntimeFunction::ArrayTakeOwned, vec![mir::l(2), mir::l(1)]),
+                Value::Runtime(
+                    RuntimeFunction::ArrayTakeOwned,
+                    vec![mir::l(2), mir::l(1), mir::l(1)],
+                ),
             ),
             mir::define(5, Value::Length(mir::l(3))),
             mir::release(4),
