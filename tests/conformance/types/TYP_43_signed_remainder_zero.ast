@@ -1,0 +1,33 @@
+// Whether the remainder of a signed number by a power of two is zero, at both ends of its type.
+// Its value itself still has the sign of the number, so `-3 % 2` is -1 and not 1.
+
+fn even64(value: i64) -> Bool { value % 2 == 0 }
+fn odd64(value: i64) -> Bool { value % 2 != 0 }
+fn multiple8(value: i64) -> Bool { value % 8 == 0 }
+fn multiple8_32(value: i32) -> Bool { value % 8 == 0 }
+fn even_by_one(value: i64) -> Bool { value % 1 == 0 }
+fn one64(value: i64) -> Bool { value % 2 == 1 }
+fn three64(value: i64) -> Bool { value % 3 == 0 }
+fn remainder64(value: i64) -> i64 { value % 2 }
+fn remainder32(value: i32) -> i32 { value % 8 }
+
+test "powers of two at the edges" {
+  assert(even64(-3) == false && odd64(-3) == true)
+  assert(even64(-4) == true && odd64(-4) == false)
+  assert(even64(0) == true && even64(9223372036854775807) == false)
+  assert(even64(-9223372036854775808) == true)
+  assert(multiple8(-9223372036854775808))
+  assert(multiple8(9223372036854775807) == false)
+  assert(multiple8(-8) && multiple8(8) && !multiple8(-4))
+  assert(multiple8_32(-2147483648) && multiple8_32(2147483647) == false)
+  assert(even_by_one(0) && even_by_one(123456789) && even_by_one(-7))
+}
+
+test "other remainders keep the sign" {
+  assert(one64(-3) == false && one64(3) == true)
+  assert(three64(-9) && three64(9) && !three64(-8))
+  assert(remainder64(-3) == -1 && remainder64(3) == 1)
+  assert(remainder64(-4) == 0 && remainder64(4) == 0)
+  assert(remainder32(-2147483647) == -7)
+  assert(remainder32(-2147483648) == 0)
+}

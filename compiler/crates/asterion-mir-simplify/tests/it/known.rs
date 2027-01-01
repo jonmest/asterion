@@ -309,6 +309,69 @@ fn a_remainder_with_a_sign_or_by_another_number_stays() {
     }
 }
 
+/// `return first % divisor == tested`
+fn zero_test(number: NumberType, divisor: u64, operator: Comparison, tested: u64) -> String {
+    let value = Value::Arithmetic {
+        operator: Operator::Remainder,
+        number,
+        left: passes::l(0),
+        right: passes::l(1),
+        unfit: Unfit::Panics(None),
+    };
+    let comparison = Value::Compare {
+        operator,
+        compared: Compared::Number(number),
+        left: passes::l(2),
+        right: passes::l(3),
+    };
+    let body = vec![
+        passes::define(1, Value::Number(divisor)),
+        passes::define(2, value),
+        passes::define(3, Value::Number(tested)),
+        passes::define(4, comparison),
+        Statement::Return(passes::l(4)),
+    ];
+    let main = passes::function("main", 1, "first divisor rest zero answer", body);
+    let program = passes::simplified(vec![main]);
+    program.functions.first().unwrap().to_string()
+}
+
+// [TYP-43], [ARC-11]
+#[test]
+fn a_signed_remainder_compared_with_zero_is_the_lowest_bits() {
+    for (divisor, mask) in [(1u64, 0), (2, 1), (8, 7), (1 << 30, (1 << 30) - 1)] {
+        for number in [NumberType::I32, NumberType::I64] {
+            for operator in [Comparison::Equal, Comparison::NotEqual] {
+                let text = zero_test(number, divisor, operator, 0);
+                assert!(!text.contains("remainder"), "{text}");
+                assert!(
+                    text.contains("and i32") || text.contains("and i64"),
+                    "{text}"
+                );
+                assert!(text.contains(&format!("= number {mask}\n")), "{text}");
+            }
+        }
+    }
+}
+
+// [TYP-43]
+#[test]
+fn a_signed_remainder_compared_with_anything_else_or_used_more_stays() {
+    for (number, divisor, tested) in [
+        (NumberType::I64, 2, 1),
+        (NumberType::I32, 8, 1),
+        (NumberType::I64, 3, 0),
+        (NumberType::I32, 0, 0),
+    ] {
+        let text = zero_test(number, divisor, Comparison::Equal, tested);
+        assert!(text.contains("remainder"), "{text}");
+    }
+    for operator in [Comparison::Less, Comparison::GreaterOrEqual] {
+        let text = zero_test(NumberType::I64, 2, operator, 0);
+        assert!(text.contains("remainder"), "{text}");
+    }
+}
+
 // [ARC-11]
 #[test]
 fn a_comparison_of_a_variable_that_changes_is_asked_again() {
