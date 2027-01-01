@@ -136,7 +136,7 @@ pub fn create_folder(path: u64) -> Pair {
 #[must_use]
 pub fn create_temporary_folder() -> Pair {
     let mut bytes = [0; 16];
-    random::fill(&mut bytes);
+    random::fill_small(&mut bytes);
     let name = format!("asterion-{:032x}", u128::from_be_bytes(bytes));
     let work = move || {
         let path = names::within(&places::temporary(), &name);

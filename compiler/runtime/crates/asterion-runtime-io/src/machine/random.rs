@@ -54,8 +54,8 @@ thread_local! {
 }
 
 /// Fills a few bytes. The system is asked for many at once, because a call for each number would take
-/// most of the time.
-fn fill_small(bytes: &mut [u8]) {
+/// most of the time. This is for names that nobody can guess, and not for secrets that outlive the call.
+pub(crate) fn fill_small(bytes: &mut [u8]) {
     for part in bytes.chunks_mut(8) {
         for (byte, new) in part.iter_mut().zip(number().to_ne_bytes()) {
             *byte = new;
@@ -80,6 +80,8 @@ fn number() -> u64 {
 
 /// Fills `bytes` from the secure source of the system.
 pub(crate) fn fill(bytes: &mut [u8]) {
+    #[cfg(test)]
+    SYSTEM_FILLS.with(|fills| fills.set(fills.get().saturating_add(1)));
     let mut filled = 0usize;
     while let Some(rest) = bytes.get_mut(filled..) {
         if rest.is_empty() {
@@ -105,10 +107,15 @@ pub(crate) fn fill(bytes: &mut [u8]) {
 }
 
 #[cfg(test)]
+thread_local! {
+    static SYSTEM_FILLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
 mod tests {
     use asterion_runtime_objects::objects;
 
-    use super::bytes;
+    use super::{SYSTEM_FILLS, bytes, fill_small};
 
     #[test]
     fn random_bytes_have_the_length_that_was_asked_for() {
@@ -121,5 +128,16 @@ mod tests {
         let all_are_bytes = positions.all(|position| objects::element(some, position) <= 255);
         assert!(all_are_bytes);
         objects::release(some);
+    }
+
+    // [PRG-15]
+    #[test]
+    fn many_small_names_ask_the_system_at_most_once() {
+        SYSTEM_FILLS.with(|fills| fills.set(0));
+        let mut name = [0u8; 8];
+        for _ in 0..100 {
+            fill_small(&mut name);
+        }
+        assert_eq!(SYSTEM_FILLS.with(std::cell::Cell::get), 1);
     }
 }

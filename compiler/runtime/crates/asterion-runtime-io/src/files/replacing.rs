@@ -121,7 +121,7 @@ fn new_path(path: &Path) -> io::Result<PathBuf> {
 /// looks at the folder meanwhile can leave it out, and is short enough for every disk.
 pub(super) fn beside(path: &Path) -> PathBuf {
     let mut bytes = [0; 8];
-    random::fill(&mut bytes);
+    random::fill_small(&mut bytes);
     path.with_file_name(format!(".asterion-{:016x}", u64::from_be_bytes(bytes)))
 }
 
