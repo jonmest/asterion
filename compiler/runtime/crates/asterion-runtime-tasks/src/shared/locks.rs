@@ -116,7 +116,7 @@ impl Lock {
                 continue;
             };
             let mut gets = false;
-            woken.extend(task.wake_if(|hot| {
+            let (_, woke) = task.wake_if_owned(|hot| {
                 if !matches!(hot.state, State::Waiting(Reason::Lock(lock)) if lock == self.id) {
                     return None;
                 }
@@ -125,7 +125,10 @@ impl Lock {
                 }
                 gets = true;
                 Some((answer(0), Results::Numbers))
-            }));
+            });
+            if let Some(found) = woke {
+                woken.push(found);
+            }
             if gets {
                 inner.holders.push(waiter);
                 break;
@@ -147,21 +150,35 @@ impl Lock {
 /// Whether the task has a place already. The body of `async.scope` and `async.timeout` belongs to the
 /// task that called it, and would wait for that one forever.
 fn has_place(holders: &[Id], running: Option<&Running>, holder: Id) -> bool {
-    let mut holder = holder;
-    let mut cell = running.map(|running| Arc::clone(&running.cell));
-    while !holders.contains(&holder) {
+    if holders.contains(&holder) {
+        return true;
+    }
+    let Some(running) = running else {
+        return false;
+    };
+    let Some(scope) = &running.cell.scope else {
+        // The first task of `main` belongs to the code of `main` outside of any task.
+        return holders.contains(&0);
+    };
+    if scope.body != running.cell.id {
+        return false;
+    }
+    let mut holder = scope.parent;
+    let mut cell = registry::task(holder);
+    loop {
+        if holders.contains(&holder) {
+            return true;
+        }
         let Some(body) = cell else {
             return false;
         };
         holder = match &body.scope {
             Some(scope) if scope.body == body.id => scope.parent,
             Some(_) => return false,
-            // The first task of `main` belongs to the code of `main` outside of any task.
             None => 0,
         };
         cell = registry::task(holder);
     }
-    true
 }
 
 /// Frees the places of a task that panicked, whose code never gives them back.

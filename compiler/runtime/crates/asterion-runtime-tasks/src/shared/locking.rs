@@ -5,7 +5,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
 use super::super::cells;
-use super::super::{answer, current, lock_from, stopping, suspend, target_of};
+use super::super::{answer, current, lock_in, stopping, suspend, target_of};
 use super::locks::{Acquired, Without};
 
 /// The code that runs under a lock, with the handlers of the call and the key of `Async`.
@@ -18,7 +18,7 @@ pub(crate) struct Guarded {
 
 /// Runs code with a place of a lock. Gives back nothing if there is none and nobody waits.
 pub(crate) fn locked(lock: u64, guarded: Guarded, without: Without) -> Option<Pair> {
-    let lock = lock_from(lock);
+    let lock = lock_in(lock);
     let running = current(target_of(guarded.handlers, guarded.key));
     if running.is_none()
         && let Some(stop) = stopping::stop_main_here()
@@ -35,12 +35,18 @@ pub(crate) fn locked(lock: u64, guarded: Guarded, without: Without) -> Option<Pa
             let reply = running.as_ref().map_or(answer(0), suspend);
             if reply.status != 0 {
                 // It can have got a place and be cancelled before it went on.
-                cells::schedule(lock.release(holder));
+                let woken = lock.release(holder);
+                if !woken.is_empty() {
+                    cells::schedule(woken);
+                }
                 return Some(reply);
             }
         }
     }
     let ended = calls::call(guarded.body, guarded.handlers, &[]);
-    cells::schedule(lock.release(holder));
+    let woken = lock.release(holder);
+    if !woken.is_empty() {
+        cells::schedule(woken);
+    }
     Some(ended)
 }

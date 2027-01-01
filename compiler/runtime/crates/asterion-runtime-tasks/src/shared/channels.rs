@@ -18,7 +18,6 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
 use super::super::cells::{self, Cell, Woken};
-use super::super::scheduler::Place;
 use super::super::scopes::{Reason, State};
 use super::super::{Clock, Id, World, answer, registry};
 
@@ -114,12 +113,17 @@ pub(crate) struct Then {
 impl Then {
     /// Does it, when the table is not locked.
     pub(crate) fn finish(self) {
+        if self.woken.is_none() && self.others.is_empty() && self.released.is_empty() {
+            return;
+        }
         let Then {
             woken,
             others,
             released,
         } = self;
-        cells::schedule(woken.into_iter().chain(others));
+        if woken.is_some() || !others.is_empty() {
+            cells::schedule(woken.into_iter().chain(others));
+        }
         for value in released {
             objects::release(value);
         }
@@ -127,12 +131,16 @@ impl Then {
 
     /// Does it, while the table is locked.
     pub(crate) fn finish_in(self, world: &mut World) {
-        cells::schedule_in(world, self.woken.into_iter().chain(self.others));
-        world.released.extend(self.released);
+        if self.woken.is_some() || !self.others.is_empty() {
+            cells::schedule_in(world, self.woken.into_iter().chain(self.others));
+        }
+        if !self.released.is_empty() {
+            world.released.extend(self.released);
+        }
     }
 
-    fn wake(&mut self, cell: &Arc<Cell>, value: u64) {
-        self.schedule(cell.wake(answer(value)));
+    fn wake(&mut self, cell: Arc<Cell>, value: u64) {
+        self.schedule(cell.wake_owned(answer(value)));
     }
 
     fn schedule(&mut self, woken: Option<Woken>) {
@@ -239,19 +247,22 @@ impl Channel {
         then: &mut Then,
     ) -> bool {
         while let Some(receiver) = inner.receivers.pop_front() {
-            let mut hot = receiver.hot();
-            if !matches!(hot.state, State::Waiting(Reason::Receive(_))) {
-                continue;
+            let results = inner.results;
+            let id = self.id;
+            let (woke, woken) = receiver.wake_if_owned(|hot| {
+                if !matches!(hot.state, State::Waiting(Reason::Receive(_))) {
+                    return None;
+                }
+                if reference == Reference::Add {
+                    retain(value, results);
+                }
+                hot.handed = id;
+                Some((answer(value), results))
+            });
+            if woke {
+                then.schedule(woken);
+                return true;
             }
-            if reference == Reference::Add {
-                retain(value, inner.results);
-            }
-            hot.state = State::Ready;
-            hot.answer = answer(value);
-            hot.answer_results = inner.results;
-            hot.handed = Some(self.id);
-            then.schedule(receiver.queue(&mut hot, Place::Back));
-            return true;
         }
         false
     }
@@ -264,7 +275,7 @@ impl Channel {
         if let Some(value) = inner.values.pop_front() {
             if let Some(sender) = inner.senders.pop_front() {
                 inner.values.push_back(sender.value);
-                then.wake(&sender.cell, 1);
+                then.wake(sender.cell, 1);
             }
             return (Done::Now(inner.received(Some(value))), then);
         }
@@ -292,11 +303,11 @@ impl Channel {
         inner.phase = Phase::Closed;
         let results = inner.results;
         for receiver in inner.receivers.drain(..) {
-            then.wake(&receiver, 0);
+            then.wake(receiver, 0);
         }
         for sender in inner.senders.drain(..) {
             then.let_go(sender.value, results);
-            then.wake(&sender.cell, 0);
+            then.wake(sender.cell, 0);
         }
         (true, then)
     }
@@ -463,5 +474,133 @@ pub(crate) fn let_go(world: &mut World, channel: Id) {
     let scope = world.channels.remove(&channel).map(|found| found.scope);
     if let Some(scope) = scope.and_then(registry::scope) {
         scope.details().channels.remove(&channel);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Mutex};
+
+    use asterion_runtime_fibers::fibers::{Caught, Results};
+    use asterion_runtime_fibers::frames::Frame;
+
+    use super::super::super::cells::{Cell, Counts, NewTask, Origin};
+    use super::super::super::scopes::{Code, Reason, State};
+    use super::super::super::{Clock, registry};
+    use super::{Channel, Done, Inner, Phase};
+
+    fn channel(clock: Clock, capacity: u64) -> Arc<Channel> {
+        Arc::new(Channel {
+            id: 1,
+            scheduler: 0,
+            clock,
+            number: 1,
+            capacity,
+            scope: 0,
+            publisher: None,
+            inner: Mutex::new(Inner {
+                values: VecDeque::new(),
+                results: Results::Numbers,
+                phase: Phase::Open,
+                receivers: VecDeque::new(),
+                senders: VecDeque::new(),
+                is_left: false,
+            }),
+        })
+    }
+
+    fn waiting(clock: Clock, reason: Reason) -> Arc<Cell> {
+        let origin = Origin {
+            scheduler: 0,
+            clock,
+            counts: Arc::new(Counts::new(Frame::here())),
+        };
+        let new = NewTask {
+            scope: None,
+            number: 0,
+            code: Code::Started,
+            results: Results::Numbers,
+            caught: Caught::No,
+            held: false,
+        };
+        let task = Cell::new(registry::next(), &origin, new);
+        task.hot().state = State::Waiting(reason);
+        task
+    }
+
+    fn ready_answer(task: &Cell) -> (u64, u64, bool) {
+        let hot = task.hot();
+        (
+            hot.answer.value,
+            hot.answer.status,
+            matches!(hot.state, State::Ready),
+        )
+    }
+
+    // [EFF-23]
+    #[test]
+    fn a_send_wakes_a_waiting_receiver_and_gives_the_value_to_it() {
+        let channel = channel(Clock::Simulated, 1);
+        let receiver = waiting(Clock::Simulated, Reason::Receive(channel.id));
+        channel.inner().receivers.push_back(Arc::clone(&receiver));
+        let (sent, then) = channel.send(None, 7, Results::Numbers);
+        assert!(matches!(sent, Done::Now(true)));
+        then.finish();
+        assert!(channel.inner().receivers.is_empty());
+        assert_eq!(ready_answer(&receiver), (7, 0, true));
+        assert_eq!(receiver.hot().handed, channel.id);
+    }
+
+    // [EFF-23]
+    #[test]
+    fn a_receive_wakes_a_waiting_sender_and_keeps_its_value_in_the_line() {
+        let channel = channel(Clock::Simulated, 1);
+        let (sent, then) = channel.send(None, 7, Results::Numbers);
+        assert!(matches!(sent, Done::Now(true)));
+        then.finish();
+        let sender = waiting(Clock::Simulated, Reason::Send(channel.id));
+        let (sent, then) = channel.send(Some(&sender), 9, Results::Numbers);
+        assert!(matches!(sent, Done::Later));
+        then.finish();
+        let (received, then) = channel.receive(None);
+        then.finish();
+        let Done::Now(received) = received else {
+            panic!("a value was there to receive");
+        };
+        assert_eq!(received.value, Some(7));
+        assert_eq!(ready_answer(&sender), (1, 0, true));
+        assert_eq!(channel.inner().values.pop_front(), Some(9));
+    }
+
+    // [EFF-23]
+    #[test]
+    fn closing_wakes_the_tasks_that_wait_for_the_channel() {
+        let channel = channel(Clock::Simulated, 1);
+        let receiver = waiting(Clock::Simulated, Reason::Receive(channel.id));
+        channel.inner().receivers.push_back(Arc::clone(&receiver));
+        let (closed, then) = channel.close();
+        assert!(closed);
+        then.finish();
+        assert_eq!(ready_answer(&receiver), (0, 0, true));
+        assert!(matches!(channel.inner().phase, Phase::Closed));
+
+        let full = channel_with_value(Clock::Simulated);
+        let sender = waiting(Clock::Simulated, Reason::Send(full.id));
+        let (sent, then) = full.send(Some(&sender), 2, Results::Numbers);
+        assert!(matches!(sent, Done::Later));
+        then.finish();
+        let (closed, then) = full.close();
+        assert!(closed);
+        then.finish();
+        assert_eq!(ready_answer(&sender), (0, 0, true));
+    }
+
+    fn channel_with_value(clock: Clock) -> Arc<Channel> {
+        let channel = channel(clock, 1);
+        let (sent, then) = channel.send(None, 1, Results::Numbers);
+        assert!(matches!(sent, Done::Now(true)));
+        then.finish();
+        channel
     }
 }

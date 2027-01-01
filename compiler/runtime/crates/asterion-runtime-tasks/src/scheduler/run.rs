@@ -122,7 +122,7 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
         };
         let root = Cell::new(task, &origin, new);
         registry::add_task(&root);
-        ready(world, &root, Place::Back);
+        ready(world, root, Place::Back);
         // A request to stop that came before this scheduler was in the table did not find it.
         if clock == Clock::Real && stopping::must_stop() {
             cancel::cancel_task(world, task);
@@ -245,8 +245,8 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
 }
 
 /// Schedules a task that is new and ready.
-pub(crate) fn ready(world: &mut World, cell: &Arc<Cell>, place: Place) {
-    let woken = cell.queue(&mut cell.hot(), place);
+pub(crate) fn ready(world: &mut World, cell: Arc<Cell>, place: Place) {
+    let woken = cell.queue_owned(place);
     cells::schedule_in(world, woken);
 }
 

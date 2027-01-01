@@ -47,6 +47,9 @@ pub(crate) struct Scope {
     left: AtomicU64,
     /// Whether its tasks are cancelled: then no task starts in it any more.
     cancelling: AtomicBool,
+    /// Whether it is an `async.timeout`, which reads its time limit under `details` when a task
+    /// waits.
+    pub(crate) timed: bool,
     /// For a body on the fiber of the task that opened the scope: that task, which gets the fiber
     /// back when the body ended.
     pub(crate) on_fiber_of: Option<Arc<Cell>>,
@@ -148,6 +151,7 @@ impl Scope {
             tasks: [const { Mutex::new(Table::new()) }; 8],
             left: AtomicU64::new(0),
             cancelling: AtomicBool::new(false),
+            timed: !matches!(timeout, Timeout::None),
             on_fiber_of,
             opener: opening.opener,
             details: Mutex::new(Details {
@@ -203,9 +207,9 @@ pub(crate) fn open(world: &mut World, running: &Running, opening: &Opening) {
     {
         let mut parent = running.cell.hot();
         parent.state = State::Waiting(Reason::Scope);
-        parent.child = Some(scope.id);
+        parent.child = scope.id;
     }
-    scheduler::ready(world, &task, Place::Front);
+    scheduler::ready(world, task, Place::Front);
 }
 
 /// Opens a scope for a task of `main` and runs its body at once on `fiber`, the fiber of the task,
@@ -250,7 +254,7 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
         clock: running.clock,
         cell: Arc::clone(&body),
     });
-    let ended = closure.call();
+    let ended = closure.call(scope.handlers);
     // The body may have waited, and the fiber may run on another thread now.
     hand_fiber_to(running.clone());
     let reply = match end_alone(running, &scope, &body, ended) {
@@ -282,7 +286,7 @@ fn wait_for(parent: &Cell, scope: &Scope) -> Option<Pair> {
     let stopped = parent.stop();
     if stopped.is_none() {
         parent.state = State::Waiting(Reason::Scope);
-        parent.child = Some(scope.id);
+        parent.child = scope.id;
         parent.thread = Thread::Off;
     }
     stopped
@@ -296,13 +300,14 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
     if ended.status != 0 {
         return Err(ended);
     }
-    {
+    let timeout = {
         let details = scope.details();
         let timer = matches!(details.timeout, Timeout::Running(_) | Timeout::Up);
         if timer || !details.channels.is_empty() || details.failure.is_some() {
             return Err(ended);
         }
-    }
+        details.timeout
+    };
     // Only the body itself could start another task in the scope, and it has ended.
     if scope.left.load(Ordering::SeqCst) != 1 {
         return Err(ended);
@@ -310,7 +315,7 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
     forget(scope, body);
     let (cancel, signal) = {
         let mut hot = running.cell.hot();
-        hot.child = None;
+        hot.child = 0;
         hot.state = State::Running;
         hot.thread = Thread::On;
         (hot.cancel == Cancel::Asked && hot.defers == 0, hot.fiber)
@@ -321,7 +326,7 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
         }
         return Ok(cancelled(signal));
     }
-    if matches!(scope.details().timeout, Timeout::Waiting(_)) {
+    if matches!(timeout, Timeout::Waiting(_)) {
         return Ok(answer(option(Some(ended.value), scope.results)));
     }
     Ok(answer(ended.value))
@@ -347,7 +352,7 @@ pub(crate) fn set_waiting_timers(task: &Cell) {
     while let Some(scope) = &task.scope
         && let Some(parent) = task.on_fiber_of()
     {
-        if matches!(scope.details().timeout, Timeout::Waiting(_)) {
+        if scope.timed && matches!(scope.details().timeout, Timeout::Waiting(_)) {
             with(|world| {
                 let mut details = scope.details();
                 if let Timeout::Waiting(due) = details.timeout {
@@ -385,13 +390,13 @@ fn closure(running: &Running, opening: &Opening, scope: Id, fiber: Fiber) -> Clo
     if fiber == Fiber::Own || opening.limit.is_none() {
         hand_over(running.clock, opening.handlers, Results::Objects);
     }
-    let argument = opening
-        .limit
-        .is_none()
-        .then(|| native(Native::Scope, scope));
+    let argument = if opening.limit.is_none() {
+        native(Native::Scope, scope)
+    } else {
+        0
+    };
     Closure {
         function: opening.body,
-        handlers: opening.handlers,
         argument,
     }
 }
@@ -460,7 +465,7 @@ pub(super) fn finish_scope(world: &mut World, ended: &Scope) -> Option<Arc<Cell>
     }
     let (cancel, signal) = {
         let mut hot = parent.hot();
-        hot.child = None;
+        hot.child = 0;
         let cancel = hot.cancel == Cancel::Asked && hot.defers == 0 && !panicked;
         (cancel, hot.fiber)
     };
@@ -473,6 +478,6 @@ pub(super) fn finish_scope(world: &mut World, ended: &Scope) -> Option<Arc<Cell>
         timeout,
     };
     let (reply, results) = reply(world, ended, ending);
-    wake_cell(world, &parent, reply, results, place);
+    wake_cell(world, parent, reply, results, place);
     None
 }

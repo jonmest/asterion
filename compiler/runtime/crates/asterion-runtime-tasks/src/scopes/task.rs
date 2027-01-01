@@ -34,28 +34,29 @@ pub(crate) enum Code {
     Ended,
 }
 
-/// A closure that a task calls, with what it calls it with. The task holds the closure and the argument.
+/// A closure that a task calls, with what it calls it with. The task holds the closure and the
+/// argument, which is 0 if there is none.
 pub(crate) struct Closure {
     pub(crate) function: u64,
-    /// The handlers of its scope, which has them until its last task ended. So the task has no reference to them: all
-    /// tasks of a scope would change the same count.
-    pub(crate) handlers: u64,
-    pub(crate) argument: Option<u64>,
+    pub(crate) argument: u64,
 }
 
 impl Closure {
-    /// Calls the closure, and then lets go of it.
-    pub(crate) fn call(self) -> Pair {
-        let arguments: Vec<u64> = self.argument.into_iter().collect();
-        let ended = calls::call(self.function, self.handlers, &arguments);
+    /// Calls the closure with the handlers of its scope, and then lets go of it.
+    pub(crate) fn call(self, handlers: u64) -> Pair {
+        let ended = if self.argument == 0 {
+            calls::call(self.function, handlers, &[])
+        } else {
+            calls::call(self.function, handlers, &[self.argument])
+        };
         self.release();
         ended
     }
 
     pub(super) fn release(self) {
         objects::release(self.function);
-        if let Some(argument) = self.argument {
-            objects::release(argument);
+        if self.argument != 0 {
+            objects::release(self.argument);
         }
     }
 }
@@ -130,8 +131,7 @@ fn begin(scope: &Arc<Scope>, closure: u64, results: Results) -> Arc<Cell> {
     hand_over(origin.clock, closure, Results::Objects);
     new.code = Code::Closure(Closure {
         function: closure,
-        handlers: scope.handlers,
-        argument: None,
+        argument: 0,
     });
     new.number = origin.counts.spawned.fetch_add(1, Ordering::Relaxed) + 1;
     let created = Cell::new(task, origin, new);
@@ -193,15 +193,17 @@ fn end_alone(task: &Cell, value: u64) -> bool {
         let mut hot = task.hot();
         hot.state = State::Done;
         hot.code = Code::Ended;
-        hot.child = None;
+        hot.child = 0;
         if hot.held {
             hot.outcome = Some(Outcome::Value(value));
         }
         (hot.held, mem::take(&mut hot.waiters))
     };
     let left = scope.leave(task.id);
-    let wake = |waiter: Arc<Cell>| wake_waiter(&waiter, task, Outcome::Value(value));
-    cells::schedule(waiters.into_iter().filter_map(wake));
+    let wake = |waiter: Arc<Cell>| wake_waiter(waiter, task, Outcome::Value(value));
+    if !waiters.is_empty() {
+        cells::schedule(waiters.into_iter().filter_map(wake));
+    }
     if !kept {
         registry::remove_task(task.id);
         if task.results == Results::Objects {
@@ -229,7 +231,7 @@ pub(super) fn finish_one(world: &mut World, task: &Cell, outcome: Outcome) -> Op
         let mut hot = task.hot();
         hot.state = State::Done;
         hot.code = Code::Ended;
-        hot.child = None;
+        hot.child = 0;
         // A task that comes to wait for it now looks without the table.
         if !matches!(outcome, Outcome::Value(_)) {
             hot.outcome = Some(outcome);
@@ -244,8 +246,10 @@ pub(super) fn finish_one(world: &mut World, task: &Cell, outcome: Outcome) -> Op
     if let (Some(scope), Outcome::Failed(_)) = (&task.scope, outcome) {
         cancel_scope(world, scope);
     }
-    let wake = |waiter: Arc<Cell>| wake_waiter(&waiter, task, outcome);
-    cells::schedule_in(world, waiters.into_iter().filter_map(wake));
+    let wake = |waiter: Arc<Cell>| wake_waiter(waiter, task, outcome);
+    if !waiters.is_empty() {
+        cells::schedule_in(world, waiters.into_iter().filter_map(wake));
+    }
     keep(world, task, kept);
     match &task.scope {
         Some(scope) if left == Some(0) => finish_scope(world, scope),

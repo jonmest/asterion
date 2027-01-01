@@ -94,7 +94,12 @@ fn visit(world: &World, root: Id, lines: &mut Vec<Line>) {
             let hot = found.hot();
             (hot.state, hot.child, hot.fiber)
         };
-        if let Some(scope) = child.and_then(registry::scope) {
+        let scope = if child != 0 {
+            registry::scope(child)
+        } else {
+            None
+        };
+        if let Some(scope) = scope {
             for inner in scope.tasks().into_iter().rev() {
                 let inner_number = if inner == scope.body {
                     number

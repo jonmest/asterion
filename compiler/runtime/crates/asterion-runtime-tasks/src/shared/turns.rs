@@ -29,6 +29,7 @@
 use std::collections::VecDeque;
 use std::hint;
 use std::iter;
+use std::mem;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -204,27 +205,50 @@ fn forget(turn: u64) {
 /// aside, for others to have meanwhile.
 pub(crate) fn give_all(cell: &Cell) -> Vec<Given> {
     let mut given = Vec::new();
+    if cell.on_fiber_of().is_none() {
+        let turn = if running::here() == cell.id {
+            let last = running::last_turn();
+            if last != 0 {
+                running::set_last_turn(0);
+            }
+            last
+        } else {
+            let turn = cell.turns.load(Ordering::Relaxed);
+            if turn != 0 {
+                cell.turns.store(0, Ordering::Relaxed);
+            }
+            turn
+        };
+        if turn != 0 {
+            give_chain(turn, cell.id, &mut given);
+        }
+        return given;
+    }
     // The list of the innermost task is with the thread, and those of the others are in their cells.
     if running::here() == cell.id {
         cell.turns.store(running::last_turn(), Ordering::Relaxed);
         running::set_last_turn(0);
     }
     for cell in on_one_fiber(cell) {
-        let mut turn = cell.turns.swap(0, Ordering::Relaxed);
-        while turn != 0 {
-            let next = word(turn, NEXT).load(Ordering::Relaxed);
-            let inner = word(turn, INNER).swap(0, Ordering::Relaxed);
-            let holder = cell.id;
-            given.push(Given {
-                turn,
-                holder,
-                inner,
-            });
-            give(turn, holder);
-            turn = next;
-        }
+        let turn = cell.turns.swap(0, Ordering::Relaxed);
+        give_chain(turn, cell.id, &mut given);
     }
     given
+}
+
+/// Gives back the turns of the list that begins with `turn`.
+fn give_chain(mut turn: u64, holder: Id, given: &mut Vec<Given>) {
+    while turn != 0 {
+        let next = word(turn, NEXT).load(Ordering::Relaxed);
+        let inner = word(turn, INNER).swap(0, Ordering::Relaxed);
+        given.push(Given {
+            turn,
+            holder,
+            inner,
+        });
+        give(turn, holder);
+        turn = next;
+    }
 }
 
 /// Takes the turns again that `give_all` gave back, in the order in which the clauses took them.
@@ -275,7 +299,7 @@ fn take(running: &Running, turn: u64, holder: Id) {
     }
     // A value that a channel handed to the task is not for one that waits for a turn: a cancel would
     // give it back to the channel.
-    let handed = running.cell.hot().handed.take();
+    let handed = mem::replace(&mut running.cell.hot().handed, 0);
     let waiter = Waiter {
         holder,
         task: running.task,

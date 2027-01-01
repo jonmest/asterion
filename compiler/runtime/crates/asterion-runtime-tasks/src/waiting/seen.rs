@@ -57,7 +57,7 @@ fn all_of(clock: Clock) -> Vec<Seen> {
         // While the task is locked, no thread goes on with it, so its calls stay as they are.
         let hot = task.hot();
         let state = hot.state;
-        if hot.child.is_some() || matches!(state, State::Done) {
+        if hot.child != 0 || matches!(state, State::Done) {
             continue;
         }
         let asleep = asleep::waiting(hot.fiber);
@@ -111,7 +111,7 @@ fn all_of(clock: Clock) -> Vec<Seen> {
 pub fn count() -> usize {
     let is_one = |task: &Cell| {
         let hot = task.hot();
-        hot.child.is_none() && !matches!(hot.state, State::Done)
+        hot.child == 0 && !matches!(hot.state, State::Done)
     };
     tasks(Clock::Real).filter(|task| is_one(task)).count()
 }

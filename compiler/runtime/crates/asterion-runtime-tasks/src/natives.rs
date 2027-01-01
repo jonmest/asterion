@@ -129,11 +129,11 @@ pub(super) fn task_in<'object>(object: u64) -> &'object Cell {
     memory::arc_value(objects::field(object, 2))
 }
 
-/// The lock of a value for one, with a reference of its own.
-pub(super) fn lock_from(object: u64) -> Arc<locks::Lock> {
+/// The lock of a value for one, for as long as the caller has the value.
+pub(super) fn lock_in<'object>(object: u64) -> &'object locks::Lock {
     id_of(object, Native::Lock);
     // The value holds a reference to the lock from `lock_object` until it is freed.
-    memory::arc_clone(objects::field(object, 2))
+    memory::arc_value(objects::field(object, 2))
 }
 
 /// Takes back the reference that a value for a lock holds, when the value is freed.
