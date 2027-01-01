@@ -56,8 +56,9 @@ pub const FIELDS: i32 = 8;
 /// Where the bytes of text start.
 pub const TEXT_BYTES: i32 = 24;
 
-/// Where an array has the address of its first element (decision 0121). It never changes while a
-/// program has the array.
+/// Where an array has the address of its first element (decision 0121). It does not change while a
+/// program has the array, except when a part that only its caller has becomes shorter in place
+/// (`parts::less_of`). Compiled code reads the word again after a call that can change an array.
 pub const ELEMENTS: i32 = 24;
 
 /// In a word that says of several types whether their values are objects, bit `i` is that of type `i`, and the bit this
@@ -124,10 +125,14 @@ pub fn allocation_bytes(fields: u32) -> u64 {
 }
 
 /// Where the mask word that has the bit of field `field` is, in an object with `fields` fields.
-/// `None` if that is further than an object can reach. For the first [`HEADER_MASKED`] fields the
-/// word is the header at offset zero; use [`mask_bit`] for the bit.
+/// `None` if `field` is not a field of the object, or if that is further than an object can reach.
+/// For the first [`HEADER_MASKED`] fields the word is the header at offset zero; use [`mask_bit`]
+/// for the bit.
 #[must_use]
 pub fn mask_offset(fields: u32, field: u32) -> Option<i32> {
+    if field >= fields {
+        return None;
+    }
     if field < HEADER_MASKED {
         return Some(HEADER);
     }
@@ -557,6 +562,9 @@ mod tests {
         assert_eq!(mask_offset(5, 4), Some(FIELDS + 5 * 8));
         assert_eq!(mask_offset(68, 67), Some(FIELDS + 68 * 8));
         assert_eq!(mask_offset(129, 128), Some(FIELDS + 130 * 8));
+        assert_eq!(mask_offset(4, 4), None);
+        assert_eq!(mask_offset(5, 5), None);
+        assert_eq!(mask_offset(0, 0), None);
         assert_eq!(mask_offset(u32::MAX, 4), None);
         assert_eq!([0, 3, 4, 67, 68].map(mask_bit), [28, 31, 0, 63, 0]);
     }

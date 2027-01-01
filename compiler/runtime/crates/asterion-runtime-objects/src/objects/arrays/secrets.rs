@@ -4,7 +4,7 @@ use asterion_abi::{Kind, SHAPE};
 
 use crate::{memory, objects};
 
-use super::{Own, PART, SECRET, WHOLE, length, own_elements, shape};
+use super::{Own, PART, SECRET, WHOLE, WIDE, length, own_elements, shape};
 
 /// Makes an array of numbers a secret and gives back a reference to it: the array itself if only
 /// the caller can reach it, or else a copy.
@@ -15,8 +15,17 @@ pub fn hidden(array: u64) -> u64 {
         own
     } else {
         let length = length(array);
-        let mut copy = Own::new(length, Kind::Numbers);
-        copy.copy_from(0, array, 0, length);
+        let wide = shape(array) & WIDE != 0;
+        let mut copy = if wide {
+            Own::new_words(length, Kind::Numbers, 2)
+        } else {
+            Own::new(length, Kind::Numbers)
+        };
+        if wide {
+            copy.copy_from_wide(0, array, 0, length);
+        } else {
+            copy.copy_from(0, array, 0, length);
+        }
         copy
     };
     memory::write(secret.whole, SHAPE, shape(secret.whole) | SECRET);
@@ -39,6 +48,8 @@ pub fn is_secret(array: u64) -> bool {
 pub(crate) fn wipe_secret(array: u64) {
     let shape = shape(array);
     if shape & SECRET != 0 {
-        memory::wipe(own_elements(array), 0, shape >> 32);
+        let stride = if shape & WIDE == 0 { 1 } else { 2 };
+        let words = (shape >> 32).saturating_mul(stride);
+        memory::wipe(own_elements(array), 0, words);
     }
 }

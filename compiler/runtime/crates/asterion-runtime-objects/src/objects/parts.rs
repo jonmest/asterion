@@ -254,6 +254,10 @@ pub fn some_of(array: u64, from: u64, count: u64, holds: u64) -> Option<u64> {
 
 /// Makes a part that only the caller has begin later and end earlier. It is `None` as for [`some_of`], or for an array
 /// that is no such part. It takes the reference to the array only if there is a result.
+///
+/// This changes `ELEMENTS` of an array that only the caller has (decision 0121). Compiled code
+/// therefore reads `ELEMENTS` again after a call that can change an array, and only marks it
+/// read-only for static arrays.
 #[must_use]
 pub fn less_of(array: u64, from: u64, count: u64) -> Option<u64> {
     if arrays::shape(array) & PART == 0 || !objects::is_only(array) {

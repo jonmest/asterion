@@ -17,13 +17,15 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   atomically; `STATIC` (0) is never freed. A count at its largest value stays there for ever. An
   operation on a cell whose count is above zero reads or writes its one field plainly; a shared or
   static cell empties the field with an atomic exchange while it works, so other tasks wait and
-  never see half of it.
+  never see half of it. A cell whose field is a number uses `objects/cells.rs`, which does not
+  reserve a value as that sentinel and does not retain or release the number.
 - **`objects/release.rs`** lets go of an object and frees what nobody else has, in the order of the
   check: the object first, then those that it holds from the last to the first. An object's fields
   or arrays of leaves are freed without a stack; other objects use a stack of 16 on the stack and
   the rest on the heap.
 - **`objects/header.rs`** reads and writes the header word, the masks, and the word before a wide
-  object, so that both compiled code and the runtime library agree on its layout.
+  object, so that both compiled code and the runtime library agree on its layout. Reads of words
+  that tasks change at the same time use atomic loads, also when they only look.
 - **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
   `Own::of` is the one place that says whether an array may change (decision 0121), and `Own::at_once`
   asks the common case with the bits of `SHAPE` from `asterion-abi` that compiled code asks too.

@@ -14,7 +14,9 @@ use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
 
-use asterion_abi::{FIELDS, HEADER, Kind, MOST_REFERENCES, WIDE_ALLOC, WORD};
+use asterion_abi::{
+    FIELDS, HEADER, Kind, LENGTH, MOST_REFERENCES, SHAPE, Shape, TEXT_BYTES, WIDE_ALLOC, WORD,
+};
 
 use crate::checks::{self, Checking};
 use crate::left::{self, Left, share};
@@ -140,7 +142,7 @@ fn allocate_another(bytes: u64) -> u64 {
 
 /// The word before an object of a wide object, or zero.
 fn prefix_of(object: u64) -> i32 {
-    if asterion_abi::header_kind(memory::read(object, HEADER)) == 7 {
+    if asterion_abi::header_kind(memory::read_header(object)) == 7 {
         8
     } else {
         0
@@ -173,10 +175,21 @@ pub(super) fn check_closes_nothing(object: u64) {
     if !checks::marked() {
         return;
     }
+    check_closes_nothing_in(object);
+}
+
+/// Does the work of [`check_closes_nothing`] while objects are marked, also when `object` is zero.
+fn check_closes_nothing_in(object: u64) {
+    if object == 0 {
+        return;
+    }
     let mut left = Left::new();
     left.push(object);
     let mut looks = 0..MOST_LOOKS;
     while let (Some(object), Some(_)) = (left.pop(), looks.next()) {
+        if object == 0 {
+            continue;
+        }
         let Some(shape) = header::shape(object) else {
             continue;
         };
@@ -278,9 +291,11 @@ pub fn set_field(object: u64, field: u32, word: u64) {
     memory::write(object.wrapping_add(u64::from(field) * 8), FIELDS, word);
 }
 
-/// What the field of a shared cell holds while a task takes its value. It is not the address of an
-/// object, and 0 is a value that a cell can hold: an absent immediate option.
-const TAKING: u64 = 1;
+/// What the field of a shared cell holds while a task takes its value. It has a bit set that no
+/// address of an object has on the native targets, and 0 is a value that a cell can hold: an
+/// absent immediate option. Cells whose values are numbers use the word operations instead, which
+/// never reserve a value.
+const TAKING: u64 = 1 << 63;
 
 /// Takes the object out of the one field of a cell that tasks share, and gives back the field to put it
 /// or another one in. The field is [`TAKING`] meanwhile, for a few steps of the processor and never
@@ -374,18 +389,35 @@ pub fn retain_shared(object: u64) {
     let _ = change_shared(object, -1);
 }
 
+/// The bytes that an object held for Rust code takes, which while set aside is not counted.
+fn held_bytes(object: u64) -> u64 {
+    let Some(shape) = Shape::from_legacy(memory::read_atomic(object, SHAPE)) else {
+        return 0;
+    };
+    if shape.kind != Kind::Text {
+        return 0;
+    }
+    let length = memory::read(object, LENGTH);
+    let room = u64::from(shape.fields);
+    let head = u64::from(TEXT_BYTES.unsigned_abs());
+    length.max(room).saturating_add(head)
+}
+
 /// Says that a new object is not one of the program yet, only of Rust code that holds it. So whoever ends the program
 /// meanwhile did not forget it, while objects are checked.
 pub fn set_aside(object: u64) {
     check(object);
-    checks::uncount(0);
+    let bytes = held_bytes(object);
+    checks::uncount(bytes);
     checks::count_alive(-1);
 }
 
 /// Says that an object from [`set_aside`] is one of the program now, or that it is let go of.
 pub fn take_up(object: u64) {
     check(object);
+    let bytes = held_bytes(object);
     checks::count_alive(1);
+    checks::count_bytes(bytes);
 }
 
 /// The reference count of an object: negative while tasks share it. Read as an atomic number,
@@ -431,7 +463,10 @@ pub(super) fn free(object: u64) {
     let prefix = object.wrapping_sub(block);
     let prefix = i32::try_from(prefix).unwrap_or(8);
     let size = memory::read(object, -8 - prefix);
-    memory::write(object, -16 - prefix, FREED_MARK);
+    memory::write(object, -16, FREED_MARK);
+    if prefix != 0 {
+        memory::write(object, -16 - prefix, FREED_MARK);
+    }
     memory::fill(object, usize::try_from(size).unwrap_or(0), POISON);
     entries::ask_for_room(entries::TO_LET_GO);
     let mut freed = FREED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -448,13 +483,14 @@ mod tests {
 
     use asterion_abi::{FIELDS, Kind, OWN_ELEMENTS, Shape, WORD, allocation_bytes};
 
-    use super::{read_cell, replace_cell, retain, retain_many, swap_cell};
+    use super::{check_closes_nothing_in, read_cell, replace_cell, retain, retain_many, swap_cell};
     use crate::checks::{self, Checking};
     use crate::memory;
     use crate::objects::{MOST_ELEMENTS, Own, array_bytes, element, field, field_offset, is_only};
     use crate::objects::{
-        alive, allocate, count, drop_reference, hidden, kind_of, make_static, new_array, release,
-        set_mark, shape_of, share, write_header,
+        alive, allocate, count, drop_reference, field_count, hidden, kind_of, make_static, mask,
+        new_array, read_cell_word, release, replace_cell_word, set_mark, set_mark_compact,
+        shape_of, share, swap_cell_word, tag_of, write_header,
     };
 
     /// A new object of three fields, with these values, of which those in `mask` are objects.
@@ -502,6 +538,41 @@ mod tests {
         assert_eq!(again, copy);
         for field in 0..4 {
             assert_eq!(memory::read(again, OWN_ELEMENTS + field * WORD), 0);
+        }
+        drop_reference(shown);
+        drop_reference(array);
+    }
+
+    // [PRG-36]
+    #[test]
+    fn the_memory_of_a_secret_wide_array_is_overwritten_when_it_is_freed() {
+        if checks::checking() != Checking::No {
+            // The check overwrites every freed object itself.
+            return;
+        }
+        let mut own = Own::new_words(4, Kind::Numbers, 2);
+        for position in 0_u64..4 {
+            own.set_words(position, &[position + 1, position + 101]);
+        }
+        let array = own.done();
+        let shown = hidden(array);
+        assert_eq!(shown, array);
+        let copy = hidden(array);
+        assert_ne!(copy, array);
+        for position in 0_u64..4 {
+            let offset = i32::try_from(position).unwrap_or(0) * 16;
+            assert_eq!(memory::read(copy, OWN_ELEMENTS + offset), position + 1);
+            assert_eq!(
+                memory::read(copy, OWN_ELEMENTS + offset + 8),
+                position + 101
+            );
+        }
+        release(copy);
+        let bytes = u64::from(OWN_ELEMENTS.unsigned_abs()) + 4 * 2 * u64::from(WORD.unsigned_abs());
+        let again = allocate(bytes);
+        assert_eq!(again, copy);
+        for word in 0..8 {
+            assert_eq!(memory::read(again, OWN_ELEMENTS + word * WORD), 0);
         }
         drop_reference(shown);
         drop_reference(array);
@@ -914,5 +985,70 @@ mod tests {
         drop_reference(fixed);
         retain(fixed);
         assert_eq!(count(fixed), 0);
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_cell_of_numbers_keeps_every_immediate_value_across_tasks() {
+        let plain = three([0, 0, 0], 0);
+        assert_eq!(swap_cell_word(plain, 1), 0);
+        assert_eq!(read_cell_word(plain), 1);
+        assert!(replace_cell_word(plain, 1, u64::MAX));
+        assert_eq!(swap_cell_word(plain, 0), u64::MAX);
+        release(plain);
+
+        let cell = three([0, 0, 0], 0);
+        share(cell);
+        assert_eq!(read_cell_word(cell), 0);
+        assert_eq!(swap_cell_word(cell, 1), 0);
+        assert_eq!(read_cell_word(cell), 1);
+        assert_eq!(swap_cell_word(cell, u64::MAX), 1);
+        assert_eq!(read_cell_word(cell), u64::MAX);
+        assert!(replace_cell_word(cell, u64::MAX, 7));
+        assert!(!replace_cell_word(cell, u64::MAX, 9));
+        assert!(replace_cell_word(cell, 7, 7));
+        assert_eq!(read_cell_word(cell), 7);
+        assert_eq!(swap_cell_word(cell, 0), 7);
+        release(cell);
+    }
+
+    // [ARC-14]
+    #[test]
+    fn checking_what_an_array_holds_skips_an_absent_zero() {
+        check_closes_nothing_in(0);
+    }
+
+    // [ARC-19], [EFF-32]
+    #[test]
+    fn a_shared_object_can_be_read_while_another_task_marks_and_counts_it() {
+        const ROUNDS: usize = if cfg!(miri) { 4 } else { 200 };
+        for _ in 0..ROUNDS {
+            let inner = three([1, 2, 3], 0);
+            let object = three([inner, 0, 0], 0b001);
+            share(object);
+            thread::scope(|scope| {
+                let reader = scope.spawn(|| {
+                    for _ in 0..8 {
+                        let _ = (
+                            shape_of(object),
+                            kind_of(object),
+                            tag_of(object),
+                            mask(object),
+                            field_count(object),
+                        );
+                    }
+                });
+                let changer = scope.spawn(|| {
+                    for _ in 0..4 {
+                        set_mark_compact(object, 1);
+                        retain(object);
+                        release(object);
+                    }
+                });
+                reader.join().unwrap();
+                changer.join().unwrap();
+            });
+            release(object);
+        }
     }
 }

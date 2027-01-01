@@ -110,7 +110,7 @@ fn release_array_of_leaves(object: u64) -> bool {
         if child == 0 {
             continue;
         }
-        let child_header = memory::read(child, HEADER);
+        let child_header = memory::read_header(child);
         let child_count = asterion_abi::header_count(child_header);
         if child_count == 0 {
             continue;
@@ -198,14 +198,15 @@ pub fn drop_reference(object: u64) {
 }
 
 /// Changes the count of an object that tasks share by `change`, keeping it between
-/// [`LEAST_SHARED`] and [`MOST_REFERENCES`], and gives back the count before.
-pub(super) fn change_shared(object: u64, change: i32) -> i64 {
+/// [`LEAST_SHARED`] and [`MOST_REFERENCES`], and gives back the count before and the header word
+/// that the change was made from.
+pub(super) fn change_shared(object: u64, change: i32) -> (i64, u64) {
     let header = memory::atomic_header(object);
     let mut word = header.load(Ordering::Relaxed);
     loop {
         let old = asterion_abi::header_count(word);
         if old == LEAST_SHARED || old == MOST_REFERENCES {
-            return old;
+            return (old, word);
         }
         match header.compare_exchange_weak(
             word,
@@ -213,7 +214,7 @@ pub(super) fn change_shared(object: u64, change: i32) -> i64 {
             Ordering::AcqRel,
             Ordering::Acquire,
         ) {
-            Ok(_) => return old,
+            Ok(_) => return (old, word),
             Err(other) => word = other,
         }
     }
@@ -231,11 +232,8 @@ pub(super) fn take_last(object: u64) -> u64 {
     let word = memory::atomic_header(object).load(Ordering::Relaxed);
     let half = 1_u64 << 32;
     if word >= 1_u64 << 63 {
-        return if change_shared(object, 1) == -1 {
-            word
-        } else {
-            0
-        };
+        let (old, changed) = change_shared(object, 1);
+        return if old == -1 { changed } else { 0 };
     }
     if word < half {
         return 0;
