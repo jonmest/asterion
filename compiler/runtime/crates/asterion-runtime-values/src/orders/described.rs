@@ -6,8 +6,8 @@
 use std::cmp::Ordering;
 
 use asterion_abi::{
-    LAST_ORDER_TAG, LENGTH, ORDER_OF_ARRAY, ORDER_OF_PARTS, ORDER_OF_VARIANTS, Order, SHAPE, Shape,
-    WITH_ORDER,
+    LAST_ORDER_TAG, LENGTH, ORDER_OF_ARRAY, ORDER_OF_FLAT, ORDER_OF_FLAT2, ORDER_OF_PARTS,
+    ORDER_OF_VARIANTS, Order, SHAPE, Shape, WITH_ORDER,
 };
 use asterion_runtime_objects::{memory, objects};
 
@@ -27,8 +27,11 @@ fn tag_of(object: u64) -> u64 {
 /// The order that an object describes, if it does.
 #[inline]
 pub(super) fn described(order: u64) -> Option<Described> {
-    let tags = u64::from(ORDER_OF_PARTS)..=u64::from(ORDER_OF_ARRAY);
-    tags.contains(&tag_of(order)).then_some(Described(order))
+    let tag = tag_of(order);
+    let known = tag == u64::from(ORDER_OF_FLAT)
+        || tag == u64::from(ORDER_OF_FLAT2)
+        || (u64::from(ORDER_OF_PARTS)..=u64::from(ORDER_OF_ARRAY)).contains(&tag);
+    known.then_some(Described(order))
 }
 
 /// The order that evidence for `Ord` has as its last field, if the runtime library can follow it.
@@ -105,6 +108,43 @@ fn hash_part(order: u64, value: u64) -> u64 {
     by_order!(order, known => known.hash(value), hash(order, value))
 }
 
+/// How many words the value that an order describes takes.
+#[inline]
+fn part_width(order: u64) -> u32 {
+    if order > LAST_ORDER_TAG && tag_of(order) == u64::from(ORDER_OF_FLAT2) {
+        2
+    } else {
+        1
+    }
+}
+
+#[inline]
+fn compare_flat2(order: u64, left: (u64, u64), right: (u64, u64)) -> Ordering {
+    let first = compare_part(objects::field(order, 1), left.0, right.0);
+    if first != Ordering::Equal {
+        return first;
+    }
+    compare_part(objects::field(order, 2), left.1, right.1)
+}
+
+#[inline]
+fn is_same_flat2(order: u64, left: (u64, u64), right: (u64, u64)) -> bool {
+    is_same_part(objects::field(order, 1), left.0, right.0)
+        && is_same_part(objects::field(order, 2), left.1, right.1)
+}
+
+#[inline]
+fn hash_flat2(order: u64, value: (u64, u64)) -> u64 {
+    let start = objects::field(order, 0);
+    let first = hash_part(objects::field(order, 1), value.0);
+    let second = hash_part(objects::field(order, 2), value.1);
+    if start == 0 {
+        hashes::both(first, second)
+    } else {
+        hashes::both(hashes::both(start, first), second)
+    }
+}
+
 /// The description of the parts of a value: for a type with variants, that of its variant.
 #[inline]
 fn parts_of(order: u64, value: u64) -> u64 {
@@ -115,15 +155,29 @@ fn parts_of(order: u64, value: u64) -> u64 {
     order
 }
 
-/// The orders of the parts that a description has, each with the position of its part.
+/// The orders of the parts that a description has, each with the word where its part is and how many words it has.
 #[inline]
-fn parts(order: u64) -> impl Iterator<Item = (u32, u64)> {
+fn parts(order: u64) -> Vec<(u32, u32, u64)> {
     let count = objects::field_count(order).saturating_sub(1);
-    (0..count).map(move |at| (at, objects::field(order, at + 1)))
+    let mut found = Vec::new();
+    let mut offset = 0u32;
+    for at in 0..count {
+        let part = objects::field(order, at + 1);
+        let width = part_width(part);
+        found.push((offset, width, part));
+        offset = offset.saturating_add(width);
+    }
+    found
 }
 
 fn compare(order: u64, left: u64, right: u64) -> Ordering {
     let kind = tag_of(order);
+    if kind == u64::from(ORDER_OF_FLAT) {
+        return compare_part(objects::field(order, 1), left, right);
+    }
+    if kind == u64::from(ORDER_OF_FLAT2) {
+        return compare_flat2(order, (left, 0), (right, 0));
+    }
     if kind == u64::from(ORDER_OF_ARRAY) {
         return compare_arrays(objects::field(order, 0), left, right);
     }
@@ -133,8 +187,22 @@ fn compare(order: u64, left: u64, right: u64) -> Ordering {
             return variants;
         }
     }
-    for (at, part) in parts(parts_of(order, left)) {
-        let found = compare_part(part, objects::field(left, at), objects::field(right, at));
+    for (at, width, part) in parts(parts_of(order, left)) {
+        let found = if width == 2 {
+            compare_flat2(
+                part,
+                (
+                    objects::field(left, at),
+                    objects::field(left, at.saturating_add(1)),
+                ),
+                (
+                    objects::field(right, at),
+                    objects::field(right, at.saturating_add(1)),
+                ),
+            )
+        } else {
+            compare_part(part, objects::field(left, at), objects::field(right, at))
+        };
         if found != Ordering::Equal {
             return found;
         }
@@ -144,52 +212,151 @@ fn compare(order: u64, left: u64, right: u64) -> Ordering {
 
 /// The first elements that differ decide. An array comes before all longer ones that start with it.
 fn compare_arrays(element: u64, left: u64, right: u64) -> Ordering {
-    let (left, right) = (arrays::words(left), arrays::words(right));
-    for (left, right) in left.iter().zip(right) {
-        let found = compare_part(element, *left, *right);
+    let (left, right) = (arrays::wide_words(left), arrays::wide_words(right));
+    let width = usize::try_from(part_width(element)).unwrap_or(1);
+    let left_elements = left.chunks(width);
+    let right_elements = right.chunks(width);
+    for (left, right) in left_elements.zip(right_elements) {
+        let found = if width == 2 {
+            compare_flat2(
+                element,
+                (
+                    left.first().copied().unwrap_or(0),
+                    left.get(1).copied().unwrap_or(0),
+                ),
+                (
+                    right.first().copied().unwrap_or(0),
+                    right.get(1).copied().unwrap_or(0),
+                ),
+            )
+        } else {
+            compare_part(
+                element,
+                left.first().copied().unwrap_or(0),
+                right.first().copied().unwrap_or(0),
+            )
+        };
         if found != Ordering::Equal {
             return found;
         }
     }
-    left.len().cmp(&right.len())
+    (left.len() / width).cmp(&(right.len() / width))
 }
 
 fn is_same(order: u64, left: u64, right: u64) -> bool {
     let kind = tag_of(order);
+    if kind == u64::from(ORDER_OF_FLAT) {
+        return is_same_part(objects::field(order, 1), left, right);
+    }
+    if kind == u64::from(ORDER_OF_FLAT2) {
+        return is_same_flat2(order, (left, 0), (right, 0));
+    }
     if kind == u64::from(ORDER_OF_ARRAY) {
         let element = objects::field(order, 0);
-        let (left, right) = (arrays::words(left), arrays::words(right));
-        let mut pairs = left.iter().zip(right);
-        return left.len() == right.len()
-            && pairs.all(|(left, right)| is_same_part(element, *left, *right));
+        let (left, right) = (arrays::wide_words(left), arrays::wide_words(right));
+        let width = usize::try_from(part_width(element)).unwrap_or(1);
+        let mut pairs = left.chunks(width).zip(right.chunks(width));
+        let same = |left: &[u64], right: &[u64]| {
+            if width == 2 {
+                is_same_flat2(
+                    element,
+                    (
+                        left.first().copied().unwrap_or(0),
+                        left.get(1).copied().unwrap_or(0),
+                    ),
+                    (
+                        right.first().copied().unwrap_or(0),
+                        right.get(1).copied().unwrap_or(0),
+                    ),
+                )
+            } else {
+                is_same_part(
+                    element,
+                    left.first().copied().unwrap_or(0),
+                    right.first().copied().unwrap_or(0),
+                )
+            }
+        };
+        return left.len() == right.len() && pairs.all(|(left, right)| same(left, right));
     }
     if kind == u64::from(ORDER_OF_VARIANTS) && tag_of(left) != tag_of(right) {
         return false;
     }
     parts(parts_of(order, left))
-        .all(|(at, part)| is_same_part(part, objects::field(left, at), objects::field(right, at)))
+        .into_iter()
+        .all(|(at, width, part)| {
+            if width == 2 {
+                is_same_flat2(
+                    part,
+                    (
+                        objects::field(left, at),
+                        objects::field(left, at.saturating_add(1)),
+                    ),
+                    (
+                        objects::field(right, at),
+                        objects::field(right, at.saturating_add(1)),
+                    ),
+                )
+            } else {
+                is_same_part(part, objects::field(left, at), objects::field(right, at))
+            }
+        })
 }
 
 /// The hash that `deriving (Ord)` and the library write for the type. Code of the program can have hashed a key of
 /// the same map before.
 fn hash(order: u64, value: u64) -> u64 {
+    if tag_of(order) == u64::from(ORDER_OF_FLAT) {
+        let start = objects::field(order, 0);
+        let part = hash_part(objects::field(order, 1), value);
+        return if start == 0 {
+            part
+        } else {
+            hashes::both(start, part)
+        };
+    }
+    if tag_of(order) == u64::from(ORDER_OF_FLAT2) {
+        return hash_flat2(order, (value, 0));
+    }
     if tag_of(order) == u64::from(ORDER_OF_ARRAY) {
         let element = objects::field(order, 0);
         let length = hashes::word(memory::read(value, LENGTH));
-        let parts = arrays::words(value).iter();
+        let width = usize::try_from(part_width(element)).unwrap_or(1);
+        let parts = arrays::wide_words(value).chunks(width);
         return parts.fold(length, |all, part| {
-            hashes::both(all, hash_part(element, *part))
+            let one = if width == 2 {
+                hash_flat2(
+                    element,
+                    (
+                        part.first().copied().unwrap_or(0),
+                        part.get(1).copied().unwrap_or(0),
+                    ),
+                )
+            } else {
+                hash_part(element, part.first().copied().unwrap_or(0))
+            };
+            hashes::both(all, one)
         });
     }
     let order = parts_of(order, value);
     let start = objects::field(order, 0);
     let mut all = None;
-    for (at, part) in parts(order) {
-        let part = hash_part(part, objects::field(value, at));
+    for (at, width, part) in parts(order) {
+        let one = if width == 2 {
+            hash_flat2(
+                part,
+                (
+                    objects::field(value, at),
+                    objects::field(value, at.saturating_add(1)),
+                ),
+            )
+        } else {
+            hash_part(part, objects::field(value, at))
+        };
         all = Some(match all {
-            Some(before) => hashes::both(before, part),
-            None if start == 0 => part,
-            None => hashes::both(start, part),
+            Some(before) => hashes::both(before, one),
+            None if start == 0 => one,
+            None => hashes::both(start, one),
         });
     }
     all.unwrap_or_else(|| hashes::both(start, start))
@@ -236,6 +403,81 @@ mod tests {
                 let is_one = order.hash(*left) == order.hash(*right);
                 assert_eq!(is_one, at == other, "{at}, {other}");
             }
+        }
+    }
+
+    // [TYP-25]
+    #[test]
+    fn a_flat_record_is_compared_and_hashed_as_its_word() {
+        let number = tag(Order::Signed);
+        let flat = description(asterion_abi::ORDER_OF_FLAT, &[1, number]);
+        let all = [(-2_i64).cast_unsigned(), 0, 1, 5];
+        check(&mut described(flat).unwrap(), &all);
+        let word = |value: i64| hashes::word(value.cast_unsigned());
+        assert_eq!(
+            described(flat).unwrap().hash(all[3]),
+            hashes::both(1, word(5))
+        );
+    }
+
+    // [TYP-25]
+    #[test]
+    fn a_flat_record_of_two_words_is_part_of_an_object_and_of_an_array() {
+        let (signed, unsigned) = (tag(Order::Signed), tag(Order::Unsigned));
+        let packet = description(asterion_abi::ORDER_OF_FLAT2, &[1, signed, unsigned]);
+        let outer = description(ORDER_OF_PARTS, &[1, packet, signed]);
+        let line = |work: i64, value: u64, weight: i64| {
+            values::fields(0, &[work.cast_unsigned(), value, weight.cast_unsigned()], 0)
+        };
+        let all = [
+            line(-1, 0, 0),
+            line(0, 0, 0),
+            line(0, 1, 0),
+            line(1, 0, 0),
+            line(1, 2, 0),
+            line(1, 2, 1),
+        ];
+        let mut described_outer = described(outer).unwrap();
+        for (at, left) in all.iter().enumerate() {
+            for (other, right) in all.iter().enumerate() {
+                assert_eq!(described_outer.order(*left, *right), at.cmp(&other));
+                assert!(described_outer.is_same(*left, *right) == (at == other));
+                assert_eq!(
+                    described_outer.hash(*left) == described_outer.hash(*right),
+                    at == other
+                );
+            }
+        }
+        let packet_hash = |work: i64, value: u64| {
+            hashes::both(
+                hashes::both(1, hashes::word(work.cast_unsigned())),
+                hashes::word(value),
+            )
+        };
+        let expected = hashes::both(hashes::both(1, packet_hash(1, 2)), hashes::word(1));
+        assert_eq!(described_outer.hash(all[5]), expected);
+
+        let elements = description(ORDER_OF_ARRAY, &[packet]);
+        let arrays = [
+            arrays::from_words([]),
+            arrays::from_words([[0, 0]]),
+            arrays::from_words([[0, 1]]),
+            arrays::from_words([[1, 0]]),
+            arrays::from_words([[1, 0], [0, 0]]),
+        ];
+        let mut described_arrays = described(elements).unwrap();
+        for (at, left) in arrays.iter().enumerate() {
+            for (other, right) in arrays.iter().enumerate() {
+                assert_eq!(described_arrays.order(*left, *right), at.cmp(&other));
+                assert!(described_arrays.is_same(*left, *right) == (at == other));
+                assert_eq!(
+                    described_arrays.hash(*left) == described_arrays.hash(*right),
+                    at == other
+                );
+            }
+        }
+        for array in arrays {
+            objects::release(array);
         }
     }
 

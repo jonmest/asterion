@@ -140,9 +140,11 @@ impl Needed {
                 | Value::CallClosure(..)
                 | Value::Runtime(..)
                 | Value::Array(_)
+                | Value::ArrayWide { .. }
                 | Value::Tag(_)
                 | Value::Length(_)
                 | Value::Element(..)
+                | Value::ElementWide { .. }
                 | Value::Types(_)
                 | Value::Token(_) => false,
             };

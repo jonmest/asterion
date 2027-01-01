@@ -83,14 +83,14 @@ pub fn remove[T: Ord](set: local SortedSet[T], item: local T) -> SortedSet[T] {
 /// also: min
 pub fn first[T](set: local SortedSet[T]) -> Option[T] {
   let SortedSet(map) = set
-  map.first().map(fn((item, _)) item)
+  map_mod.first_key(map)
 }
 
 /// The largest element, or `None` if there is none.
 /// also: max
 pub fn last[T](set: local SortedSet[T]) -> Option[T] {
   let SortedSet(map) = set
-  map.last().map(fn((item, _)) item)
+  map_mod.last_key(map)
 }
 
 /// The elements, in their order.

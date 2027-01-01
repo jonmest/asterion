@@ -208,7 +208,7 @@ pub(crate) fn put(block: *mut u8) -> bool {
     slabs::class_of(block).is_some_and(|class| put_in(class, block))
 }
 
-/// Memory for at least `bytes` bytes, aligned to 16. Null if there is none.
+/// Memory for at least `bytes` bytes, aligned to 8. Null if there is none.
 #[must_use]
 pub fn allocate(bytes: usize) -> *mut u8 {
     if cfg!(miri) {
@@ -374,7 +374,7 @@ fn spill(class: usize, kept: &mut Kept) {
 pub struct Allocator;
 
 /// The alignment of every block of `allocate`.
-const ALIGN: usize = 16;
+const ALIGN: usize = 8;
 
 // SAFETY: every block comes from `allocate` or `aligned_alloc` with at least the size and the
 // alignment of its layout, and goes back to `free`, which tells the two apart by their address.

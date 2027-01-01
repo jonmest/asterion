@@ -1,0 +1,34 @@
+/// A generic function works the same for values that are numbers and for values that are objects,
+/// with a copy for each shape of its type parameters.
+
+type Item = { number: i64, name: String } deriving (Eq)
+
+fn keep[T](value: T) -> T { value }
+
+fn at[T](items: Array[T], position: usize) -> Option[T] {
+  if position < items.len() {
+    Some(items[position])
+  } else {
+    None
+  }
+}
+
+fn both[T](one: T, other: T) -> Array[T] { [one, other] }
+
+test "a generic function for numbers and objects" {
+  assert(keep(5) == 5)
+  assert(keep("butter") == "butter")
+
+  let item = Item { number: 7, name: "seven" }
+  assert(keep(item) == item)
+
+  let numbers = [10, 20, 30]
+  let words = ["ten", "twenty"]
+  assert(at(numbers, 1) == Some(20))
+  assert(at(numbers, 3) == None)
+  assert(at(words, 0) == Some("ten"))
+  assert(at(words, 2) == None)
+  assert(both(1, 2) == [1, 2])
+  assert(both("a", "b") == ["a", "b"])
+  assert(both(item, item) == [item, item])
+}

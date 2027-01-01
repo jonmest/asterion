@@ -1,54 +1,155 @@
 /// The server that a URL names, read as the URL Standard says, so that a program that compares names
 /// sees the one that a browser goes to: `http://0x7f.1` is `127.0.0.1`.
 
+import std/core/units (Source)
 import std/net/inner/addresses
 import std/net/inner/codes (all_signs, decoded, digit, encoded)
 
 /// What no name of a server has.
-fn forbidden() -> Array[u8] { " #%/:<>?@[\\]^|".to_bytes() }
+fn is_forbidden(code: u32) -> Bool {
+  code == 32 ||
+    code == 35 ||
+    code == 37 ||
+    code == 47 ||
+    code == 58 ||
+    code == 60 ||
+    code == 62 ||
+    code == 63 ||
+    code == 64 ||
+    code == 91 ||
+    code == 92 ||
+    code == 93 ||
+    code == 94 ||
+    code == 124
+}
+
+/// Whether a unit is a digit in this base.
+fn is_digit(code: u32, base: u32) -> Bool {
+  let value = if code >= 48 && code <= 57 {
+    code - 48
+  } else if code >= 97 && code <= 102 {
+    code - 87
+  } else if code >= 65 && code <= 70 {
+    code - 55
+  } else {
+    return false
+  }
+  value < base
+}
+
+/// Whether the last number of a name is one, such as the last part of `10.0.0.1`.
+fn is_number_name(name: String) -> Bool {
+  let source = Source.new(name)
+  let length = source.units()
+  if length == 0 { return false }
+
+  let end = if source.unit(length - 1) == 46 { length - 1 } else { length }
+  let mut start = end
+  while start > 0 && source.unit(start - 1) != 46 { start -= 1 }
+  if start == end { return false }
+
+  let (digits, base): (usize, u32) = if end - start >= 2
+    && source.unit(start) == 48
+    && source.unit(start + 1) == 120 {
+    (start + 2, 16)
+  } else {
+    (start, 10)
+  }
+
+  let mut at = digits
+  while at < end {
+    if !is_digit(source.unit(at), base) { return false }
+    at += 1
+  }
+
+  true
+}
+
+/// A host that is not a code for an address: 0 if it has a unit that no name has, 1 if all units
+/// are small letters or other allowed signs, and 3 if there is a capital letter too.
+fn checked_host(text: local Source) -> u32 {
+  let length = text.units()
+  let mut at = 0
+  let mut state: u32 = 1
+  while at < length {
+    let code = text.unit(at)
+    if code <= 32 || code >= 127 || is_forbidden(code) { return 0 }
+    if code >= 65 && code <= 90 { state = 3 }
+    at += 1
+  }
+  state
+}
 
 /// The name in small letters, or the address in its one form. `None` if it is neither. A name with
 /// letters outside of English is not taken: which ones are the same is in tables that are larger than
 /// most programs, so it has to come as it is looked up, such as `xn--bcher-kva.de` for `bücher.de`.
 pub(pkg) fn host(text: String) -> Option[String] {
-  if let Some(rest) = text.strip_prefix("[") {
+  let source = Source.new(text)
+  let length = source.units()
+  if length == 0 { return None }
+
+  if source.unit(0) == 91 {
+    let rest = text.skip(1)
     let groups = rest.strip_suffix("]").and_then(addresses.groups)
     return groups.map(fn(groups) "[${addresses.shown(groups)}]")
   }
 
-  let name = decoded(text, 43)
-  let forbidden = forbidden()
-  let is_right = fn(byte: u8) byte > 32 && byte < 127 && !forbidden.contains(byte)
-  if name.is_empty() || !name.to_bytes().all(is_right) { return None }
+  let mut at = 0
+  let mut state: u32 = 1
+  let mut has_code = false
 
-  let name = name.to_lower()
-  let parts = name.split(".")
+  while at < length {
+    let code = source.unit(at)
+    if code == 37 {
+      has_code = true
+      break
+    }
+    if code <= 32 || code >= 127 || is_forbidden(code) { return None }
+    if code >= 65 && code <= 90 { state = 3 }
+    at += 1
+  }
 
-  let parts = if parts.len() > 1 && parts.last() == Some("") {
-    parts.take(parts.len() - 1)
+  let mut name = text
+  if has_code {
+    name = decoded(text, 43)
+    state = checked_host(Source.new(name))
+  }
+
+  if state == 0 { return None }
+
+  let name = if state == 3 { name.to_lower() } else { name }
+  if is_number_name(name) {
+    let parts = name.split(".")
+    let parts = if name.ends_with(".") { parts.skip_last(1) } else { parts }
+    old_address(parts)
   } else {
-    parts
+    Some(name)
   }
-
-  let last = parts.last().unwrap_or("")
-  let (digits, base): (String, u8) = match last.strip_prefix("0x") {
-    Some(digits) => (digits, 16)
-    None => (last, 10)
-  }
-
-  let is_number = !last.is_empty() && digits.to_bytes().all(fn(byte) digit(byte, base).is_some())
-  if is_number { old_address(parts) } else { Some(name) }
 }
 
 /// The host of a URL whose scheme browsers do not know, such as `redis://`. It stays as it is written, and letters
 /// outside of English become `%` codes.
 pub(pkg) fn other_host(text: String) -> Option[String] {
-  if text.starts_with("[") { return host(text) }
+  let source = Source.new(text)
+  let length = source.units()
+  if length == 0 { return None }
+  if source.unit(0) == 91 { return host(text) }
 
-  let forbidden = forbidden()
-  let is_wrong = fn(byte: u8) byte != 37 && forbidden.contains(byte)
-  if text.is_empty() || text.to_bytes().any(is_wrong) { return None }
-  Some(encoded(text, all_signs))
+  let mut at = 0
+  let mut needs_code = false
+
+  while at < length {
+    let code = source.unit(at)
+    if code != 37 && is_forbidden(code) { return None }
+    if code <= 32 || code >= 127 { needs_code = true }
+    at += 1
+  }
+
+  if needs_code {
+    Some(encoded(text, all_signs))
+  } else {
+    Some(text)
+  }
 }
 
 /// The address that one to four numbers stand for, of which the last one fills what is left.

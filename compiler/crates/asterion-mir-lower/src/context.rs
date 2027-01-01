@@ -1,5 +1,7 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
+use std::collections::VecDeque;
+
 use asterion_abi::Order;
 use asterion_core::{
     BuiltIn, Choice, Declarations, Definition, EffectDeclaration, Expr, FunctionType,
@@ -8,11 +10,14 @@ use asterion_core::{
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
 
+use crate::type_words::shapes;
+
 use crate::code::names::Naming;
 use crate::effects::{Direct, Handled, KeyNames, Texts};
 use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
+use crate::type_words::layout::FlatKey;
 use asterion_mir::ends::Panics;
 use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticField, StaticId};
 use asterion_spec::library::HELD;
@@ -25,8 +30,14 @@ pub(crate) struct Context<'core> {
     standard: &'core UnorderedSet<FileId>,
     /// The MIR function of each Core function.
     functions: UnorderedMap<ItemId, FunctionId>,
+    /// The copies of generic functions for known shapes of their type parameters.
+    pub(crate) specialized: UnorderedMap<shapes::Specialization, FunctionId>,
+    /// The copies of generic functions that are still to be lowered.
+    pub(crate) waiting: VecDeque<shapes::Waiting>,
+    /// Whether a function can be copied for the shape of a call.
+    pub(crate) specializable: UnorderedMap<ItemId, bool>,
     /// The Core functions, by their IDs.
-    code: UnorderedMap<ItemId, &'core CoreFunction>,
+    pub(crate) code: UnorderedMap<ItemId, &'core CoreFunction>,
     /// The declared types of functions.
     signatures: UnorderedMap<ItemId, &'core FunctionType>,
     /// The declared types.
@@ -80,6 +91,8 @@ pub(crate) struct Context<'core> {
     panics: Panics,
     /// What a debugger shows, in a program that is built for one.
     pub(crate) naming: Option<Naming>,
+    /// The flat two-word types that are lowered as objects, because a place cannot hold them.
+    pub(crate) disabled_flats: UnorderedSet<FlatKey>,
 }
 
 impl<'core> Context<'core> {
@@ -88,10 +101,22 @@ impl<'core> Context<'core> {
         core: &'core CoreProgram,
         standard: &'core UnorderedSet<FileId>,
     ) -> Lowered<Self> {
+        Self::with_disabled(core, standard, UnorderedSet::default())
+    }
+
+    /// The context with some flat two-word types lowered as objects.
+    pub(crate) fn with_disabled(
+        core: &'core CoreProgram,
+        standard: &'core UnorderedSet<FileId>,
+        disabled_flats: UnorderedSet<FlatKey>,
+    ) -> Lowered<Self> {
         let mut context = Context {
             core,
             standard,
             functions: UnorderedMap::default(),
+            specialized: UnorderedMap::default(),
+            waiting: VecDeque::new(),
+            specializable: UnorderedMap::default(),
             code: UnorderedMap::default(),
             signatures: UnorderedMap::default(),
             types: UnorderedMap::default(),
@@ -119,6 +144,7 @@ impl<'core> Context<'core> {
             handled: Handled::default(),
             panics: panics(core),
             naming: None,
+            disabled_flats,
         };
         for function in &core.functions {
             let id = context.reserve()?;

@@ -61,8 +61,11 @@ impl Lowering<'_, '_> {
             self.keep_problem(raised);
             return;
         }
-        let can_panic =
-            matches!(&statement, Statement::Let(_, value) if ownership::gives_signal(value));
+        let can_panic = matches!(
+            &statement,
+            Statement::Let(_, value) if ownership::gives_signal(value)
+                && !ownership::stops_quietly(value)
+        );
         self.push(statement);
         if can_panic {
             self.unchecked = Some(self.exits.clone());
@@ -131,7 +134,7 @@ impl Lowering<'_, '_> {
         self.emit(Statement::Declare(result));
         let (inner, ty) = self.block(|this| {
             let value = this.steps_from(rest, value, End::RunsDeferred)?;
-            this.emit(Statement::Set(result, value.local));
+            this.emit(Statement::Set(result, value.local()?));
             this.emit(Statement::Break(done));
             Ok(value.ty)
         })?;
@@ -145,7 +148,7 @@ impl Lowering<'_, '_> {
             this.land(landing, before, code, stopped)
         })?;
         self.push(Statement::Labeled(done, outer));
-        Ok(Valued { local: result, ty })
+        self.valued_one(result, ty)
     }
 
     /// Runs deferred code after a panic, and goes on to that of `before`, which was put off earlier.

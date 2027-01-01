@@ -42,9 +42,10 @@ impl Lowering<'_, '_> {
             let Some(mut place) = self.place(*value)? else {
                 return Ok(None);
             };
-            let layout = self.context.fields_of(&place.ty, None)?;
-            let (position, ty) = layout.field(name)?;
-            place.steps.push(PlaceStep::Field(position));
+            let (offset, _, ty) = self
+                .context
+                .field_words(&place.ty, None, name, &self.scope)?;
+            place.steps.push(PlaceStep::Field(offset));
             place.ty = ty;
             return Ok(Some(place));
         }
@@ -85,7 +86,7 @@ impl Lowering<'_, '_> {
             ));
         };
         place.ty = *element;
-        place.position = Some(self.expression(position)?.local);
+        place.position = Some(self.expression(position)?.local()?);
         place.steps.push(PlaceStep::Element);
         Ok(Some(place))
     }
@@ -115,7 +116,7 @@ impl Lowering<'_, '_> {
         let place = self.place(from)?;
         let place = place.ok_or(Problem::Broken("a place that is not one"))?;
         let name = self.body.variables[variable].name.clone();
-        let mut value = self.read(place.variable)?.local;
+        let mut value = self.read(place.variable)?.local()?;
         for step in place.steps {
             let read = match step {
                 PlaceStep::Field(field) => Value::Field(value, field),
@@ -127,12 +128,9 @@ impl Lowering<'_, '_> {
                 PlaceStep::Cell => return Err(Problem::Broken("a cell inside of a value")),
             };
             // A place and what is around it are records and arrays, so they are all objects.
-            value = self.assign(&name, place.ty.clone(), read)?.local;
+            value = self.assign(&name, place.ty.clone(), read)?.local()?;
         }
-        Ok(Some(Valued {
-            local: value,
-            ty: place.ty,
-        }))
+        Ok(Some(self.valued_one(value, place.ty)?))
     }
 
     /// Whether an expression reads a whole `mut` variable.
@@ -149,11 +147,8 @@ impl Lowering<'_, '_> {
         if self.is_cell(place.variable) {
             return self.read(place.variable);
         }
-        let local = self.variable(place.variable)?;
-        Ok(Valued {
-            local,
-            ty: place.ty,
-        })
+        let words = self.variable_words(place.variable)?;
+        self.valued_from_words(place.ty, &words.locals())
     }
 
     /// Takes the array that an expression read out of its place, right before the change.
@@ -169,10 +164,10 @@ impl Lowering<'_, '_> {
             return Ok(());
         };
         let object = self.variable(place.variable)?;
-        let path = self.number(Ty::Unit, path)?.local;
+        let path = self.number(Ty::Unit, path)?.local()?;
         let position = match place.position {
             Some(position) => position,
-            None => self.number(Ty::Unit, 0)?.local,
+            None => self.number(Ty::Unit, 0)?.local()?,
         };
         let arguments = vec![object, path, position];
         let emptied = Value::Runtime(RuntimeFunction::EmptyPlace, arguments);

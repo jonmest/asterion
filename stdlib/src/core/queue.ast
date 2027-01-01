@@ -21,28 +21,30 @@
 /// Adding at the end and taking from the front cost the same for a long queue as for a short one. An
 /// array would move all other elements for each one that is taken from the front.
 
-import std/core/list (List)
 import std/debug
 
 /// Elements in the order in which they came. A queue has also what `Iter` gives.
 /// also: Deque, FIFO, VecDeque
 pub opaque type Queue[T] = {
-  /// The first elements.
-  front: List[T],
-  /// The elements after them, the last one first.
-  back: List[T],
+  /// The oldest elements that have not been taken, and the place of the first of them.
+  front: Array[T],
+  front_at: usize,
+  /// The newer elements, after those in `front`.
+  back: Array[T],
   count: usize,
 }
 
 /// A queue without elements.
 /// also: empty
 pub fn new[T]() -> Queue[T] {
-  Queue { front: [], back: [], count: 0 }
+  Queue { front: [], front_at: 0, back: [], count: 0 }
 }
 
 /// A queue of these elements, of which the first one is taken first.
 pub fn from_array[T](items: local Array[T]) -> Queue[T] {
-  Queue { front: List.from_array(items), back: [], count: items.len() }
+  let front = items.map(fn(item) item)
+  let count = front.len()
+  Queue { front, front_at: 0, back: [], count }
 }
 
 /// How many elements there are.
@@ -57,7 +59,8 @@ pub fn is_empty[T](items: local Queue[T]) -> Bool { items.count == 0 }
 pub fn push[T](items: Queue[T], item: T) -> Queue[T] {
   Queue {
     front: items.front,
-    back: [item, ..items.back],
+    front_at: items.front_at,
+    back: items.back.push(item),
     count: items.count + 1,
   }
 }
@@ -67,16 +70,34 @@ pub fn push[T](items: Queue[T], item: T) -> Queue[T] {
 /// that `pop` gives.
 /// also: dequeue, shift, pop_front, poll, first, peek
 pub fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])] {
-  // Each element is turned around once, so this costs the same for each of them in the long run.
-  let (front, back) = if items.front.is_empty() {
-    (items.back.reverse(), List.from_array([]))
+  if items.front_at < items.front.len() {
+    let first = items.front[items.front_at]
+    let next = items.front_at + 1
+
+    let rest = if next < items.front.len() {
+      Queue {
+        front: items.front,
+        front_at: next,
+        back: items.back,
+        count: items.count - 1,
+      }
+    } else {
+      Queue { front: items.back, front_at: 0, back: [], count: items.count - 1 }
+    }
+
+    return Some((first, rest))
+  }
+
+  if items.back.is_empty() { return None }
+
+  let first = items.back[0]
+  let rest = if items.back.len() > 1 {
+    Queue { front: items.back, front_at: 1, back: [], count: items.count - 1 }
   } else {
-    (items.front, items.back)
+    Queue { front: [], front_at: 0, back: [], count: items.count - 1 }
   }
-  match front {
-    [] => None
-    [first, ..rest] => Some((first, Queue { front: rest, back, count: items.count - 1 }))
-  }
+
+  Some((first, rest))
 }
 
 impl[T: Eq] Eq for Queue[T] {
@@ -95,22 +116,39 @@ impl[T: Debug] Debug for Queue[T] {
   }
 }
 
-/// The state is what is left of the front and of the back, which is turned around when the front ends.
+/// The state is the front elements and where the next one is, and the back elements.
 impl[T] Iter for Queue[T] {
   type Item = T
-  type State = (List[T], List[T])
+  type State = (Array[T], usize, Array[T])
 
-  fn start(self) -> (List[T], List[T]) {
-    (Iter.start(self.front), Iter.start(self.back))
+  fn start(self) -> (Array[T], usize, Array[T]) {
+    (self.front, self.front_at, self.back)
   }
 
-  fn next(self, state: (List[T], List[T])) -> Option[(T, (List[T], List[T]))] {
-    match state {
-      ([first, ..rest], back) => Some((first, (rest, back)))
-      ([], back) => match back.reverse() {
-        [] => None
-        [first, ..rest] => Some((first, (rest, [])))
+  fn next(self, state: (Array[T], usize, Array[T])) -> Option[(T, (Array[T], usize, Array[T]))] {
+    let (front, front_at, back) = state
+    let empty: Array[T] = []
+
+    if front_at < front.len() {
+      let first = front[front_at]
+      let next = front_at + 1
+      let rest = if next < front.len() {
+        (front, next, back)
+      } else {
+        (back, 0, empty)
       }
+      return Some((first, rest))
     }
+
+    if back.is_empty() { return None }
+
+    let first = back[0]
+    let rest = if back.len() > 1 {
+      (back, 1, empty)
+    } else {
+      (empty, 0, empty)
+    }
+
+    Some((first, rest))
   }
 }

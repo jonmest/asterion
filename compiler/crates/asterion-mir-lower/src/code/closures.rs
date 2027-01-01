@@ -7,7 +7,7 @@ use asterion_core::{Expr, ExprId, Ty, Used, VariableId};
 use asterion_span::ItemId;
 
 use crate::code::children;
-use crate::code::function::{Lowering, Valued};
+use crate::code::function::{Lowering, ValueWords, Valued};
 use crate::effects;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{self, TypeScope, TypeText};
@@ -53,6 +53,17 @@ impl Lowering<'_, '_> {
             result: Box::new(self.result_type(used)?),
             effects: Box::new(Ty::Row(Box::new([]))),
         };
+        let Ty::Function {
+            parameters, result, ..
+        } = &ty
+        else {
+            return Err(Problem::Broken("a function value without a type"));
+        };
+        for parameter in parameters.iter().chain([result.as_ref()]) {
+            if let Some(key) = self.flat_words(parameter)? {
+                return Err(Problem::DisabledFlat(Box::new(key)));
+            }
+        }
         if used.member.is_some() {
             return self.member_value(used, ty);
         }
@@ -188,7 +199,7 @@ impl Lowering<'_, '_> {
         let called = Value::Call(code, arguments, Taken::NOTHING);
         let result = inner.assign("result", result.clone(), called)?;
         inner.check_stop()?;
-        inner.emit(Statement::Return(result.local));
+        inner.emit(Statement::Return(result.local()?));
         inner.finish(id, "closure".to_owned(), all)?;
         Ok(id)
     }
@@ -238,13 +249,17 @@ impl Lowering<'_, '_> {
         }
         for parameter in parameters {
             let declared = &self.body.variables[*parameter];
-            let local = self.local_of(&declared.name, &declared.ty.clone())?;
+            let ty = declared.ty.clone();
+            if let Some(key) = self.flat_words(&ty)? {
+                return Err(Problem::DisabledFlat(Box::new(key)));
+            }
+            let local = self.local_of(&declared.name, &ty)?;
             all.push(local);
-            self.bind_parameter(*parameter, local)?;
+            self.bind_parameter(*parameter, ValueWords::one(local))?;
         }
         self.setup_handlers_done();
         let result = self.expression(value)?;
-        self.emit(Statement::Return(result.local));
+        self.emit(Statement::Return(result.local()?));
         self.gives = Some(result.ty.clone());
         Ok((all, result.ty))
     }
@@ -285,6 +300,7 @@ impl Lowering<'_, '_> {
         Ok(TypeScope {
             names: scope.names.clone(),
             bits,
+            fixed: scope.fixed.clone(),
             sources: Vec::new(),
             texts,
             rows,

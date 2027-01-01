@@ -2,3 +2,5 @@
 
 #[cfg(test)]
 mod loops;
+#[cfg(test)]
+mod shapes;

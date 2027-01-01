@@ -15,11 +15,17 @@ use std::sync::{Mutex, Once, PoisonError};
 use crate::reuse::{idle, pages, watched};
 use crate::{checks, dumps, upward};
 
-/// The step between small size classes, which is also the alignment of every block.
-const STEP: usize = 16;
+/// The step between small size classes. Blocks are aligned to this many bytes.
+const STEP: usize = 8;
 
-/// How many small size classes there are: blocks of up to `STEP * SMALL` bytes.
-const SMALL: usize = 16;
+/// The smallest block, which has room for the two words that a batch uses to link blocks.
+const SMALLEST: usize = 16;
+
+/// How many small size classes there are: blocks of `SMALLEST` to `SMALL_LIMIT` bytes.
+const SMALL: usize = 31;
+
+/// The largest block that a small class serves.
+const SMALL_LIMIT: usize = SMALLEST + (SMALL - 1) * STEP;
 
 /// How many classes each doubling of the size has above the small ones.
 const PER_DOUBLING: usize = 4;
@@ -31,10 +37,10 @@ const DOUBLINGS: usize = 7;
 pub(crate) const CLASSES: usize = SMALL + PER_DOUBLING * DOUBLINGS;
 
 /// The largest block that a class serves.
-pub(crate) const LARGEST: usize = (STEP * SMALL) << DOUBLINGS;
+pub(crate) const LARGEST: usize = SMALL_LIMIT << DOUBLINGS;
 
 /// The size of the largest small class, as a power of two.
-const SMALL_POWER: u32 = (STEP * SMALL).ilog2();
+const SMALL_POWER: u32 = SMALL_LIMIT.ilog2();
 
 /// The bytes of a slab, which is aligned to them. Miri takes long for memory, so it has small ones, in which the
 /// largest classes have no place.
@@ -67,8 +73,8 @@ static BACK: AtomicUsize = AtomicUsize::new(0);
 
 /// The class that serves a request of `bytes` bytes, if one does.
 pub(crate) fn class_for(bytes: usize) -> Option<usize> {
-    if bytes <= STEP * SMALL {
-        return Some(bytes.max(1).div_ceil(STEP) - 1);
+    if bytes <= SMALL_LIMIT {
+        return Some(bytes.max(1).div_ceil(STEP).saturating_sub(2));
     }
     if bytes > LARGEST {
         return None;
@@ -85,7 +91,7 @@ pub(crate) fn class_for(bytes: usize) -> Option<usize> {
 #[inline]
 pub(crate) fn small_class_for(bytes: usize) -> Option<usize> {
     let last = bytes.wrapping_sub(1);
-    (last < STEP * SMALL).then_some(last / STEP)
+    (last < SMALL_LIMIT).then_some((last / STEP).saturating_sub(1))
 }
 
 /// The class that serves a request of `bytes` bytes aligned to `align`, a power of two, if one does:
@@ -99,9 +105,9 @@ pub(crate) fn aligned_class(bytes: usize, align: usize) -> Option<usize> {
 /// The bytes of the blocks of a class.
 pub(crate) const fn size(class: usize) -> usize {
     match class.checked_sub(SMALL) {
-        None => (class + 1) * STEP,
+        None => SMALLEST + class * STEP,
         Some(above) => {
-            let base = (STEP * SMALL) << (above / PER_DOUBLING);
+            let base = SMALL_LIMIT << (above / PER_DOUBLING);
             base + (above % PER_DOUBLING + 1) * (base / PER_DOUBLING)
         }
     }
@@ -492,22 +498,28 @@ mod tests {
     };
     use std::ptr;
 
-    // [EFF-32]
-    #[test]
-    fn a_class_has_room_for_every_request_that_it_serves_and_no_smaller_class_does() {
+    /// Every request fits in the class that serves it, and not in the class before.
+    fn every_request_fits_its_smallest_class() {
         for bytes in 1..=LARGEST {
             let class = class_for(bytes).unwrap();
             assert!(size(class) >= bytes, "{bytes}");
             assert!(class == 0 || size(class - 1) < bytes, "{bytes}");
-            assert_eq!(size(class) % 16, 0);
+            assert_eq!(size(class) % 8, 0);
             assert_eq!(small_class_for(bytes), (bytes <= 256).then_some(class));
         }
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_class_has_room_for_every_request_that_it_serves_and_no_smaller_class_does() {
+        every_request_fits_its_smallest_class();
         assert_eq!(small_class_for(0), None);
         assert_eq!(class_for(LARGEST + 1), None);
         assert_eq!(class_for(LARGEST), Some(CLASSES - 1));
+        assert_eq!((size(0), size(1), size(30), size(31)), (16, 24, 256, 320));
         assert_eq!(
-            (size(15), size(16), size(19), size(20)),
-            (256, 320, 512, 640)
+            [17, 24, 25, 40].map(|bytes| size(class_for(bytes).unwrap())),
+            [24, 24, 32, 40]
         );
         assert!((0..CLASSES).all(|class| (2..=64).contains(&batch(class))));
         for align in [32, 64, 128, 256, 4096] {

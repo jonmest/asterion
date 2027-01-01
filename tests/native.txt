@@ -377,11 +377,14 @@ types/TYP_01_integers.ast
 types/TYP_02_floating_point_types.ast
 types/TYP_03_characters.ast
 types/TYP_04_special_types.ast
+types/TYP_07_flat_records.ast
+types/TYP_07_flat_two_words.ast
 types/TYP_07_record_updates.ast
 types/TYP_09_tuples.ast
 types/TYP_10_sum_types.ast
 types/TYP_11_variants.ast
 types/TYP_13_variants_of_aliases.ast
+types/TYP_14_generic_functions_for_numbers_and_objects.ast
 types/TYP_14_generics.ast
 types/TYP_16_literals_without_a_type.ast
 types/TYP_26_json_of_times_and_large_numbers.ast
@@ -395,6 +398,7 @@ types/TYP_30_collection_balance.ast
 types/TYP_30_maps.ast
 types/TYP_39_derived_json.ast
 types/TYP_39_every_mistake.ast
+types/TYP_39_json_without_values.ast
 types/TYP_39_names_after_deriving.ast
 types/TYP_40_variants_that_effects_place.ast
 types/TYP_40_variants_that_other_arguments_place.ast
@@ -405,10 +409,12 @@ types/TYP_41_types_from_later_code.ast
 types/TYP_42_large_json.ast
 types/TYP_42_limits_of_json.ast
 types/TYP_43_arithmetic_at_the_edges.ast
+types/TYP_43_checked_and_saturating_at_the_edges.ast
 types/TYP_43_checked_division.ast
 types/TYP_43_overflow.ast
 types/TYP_43_overflow_functions.ast
 types/TYP_44_division.ast
+types/TYP_44_division_by_known_numbers.ast
 types/TYP_45_usize.ast
 types/TYP_46_conversions.ast
 types/TYP_47_float_functions.ast
@@ -455,6 +461,7 @@ types/TYP_64_zero_divisors.ast
 types/TYP_66_ranges.ast
 types/messages.ast
 programs/PRG_50_csv.ast
+programs/PRG_50_csv_without_values.ast
 programs/PRG_50_types_of_fields.ast
 programs/PRG_50_no_row_is_lost.ast
 programs/PRG_61_answers.ast

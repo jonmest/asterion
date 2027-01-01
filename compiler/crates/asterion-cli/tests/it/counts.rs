@@ -6,6 +6,7 @@ mod addresses;
 #[cfg(target_os = "linux")]
 mod calls;
 mod chains;
+mod closures;
 mod copies;
 mod lent;
 mod looked_at;

@@ -678,7 +678,9 @@ fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T, Never] 
 ///
 /// Each tab keeps a connection for it. Over plain `http`, a browser has six for all tabs of a server together, so with six
 /// tabs open nothing gets an answer any more. Over `https`, which is HTTP/2, there is no such end.
-fn changes[C](call: Call[Feed[Versioned[C]], Never]) -> Changes[C]
+fn changes[C](
+  call: kept fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem]),
+) -> Changes[C]
 ```
 
 ### What the code of an event does

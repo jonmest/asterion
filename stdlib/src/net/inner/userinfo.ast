@@ -1,0 +1,32 @@
+/// A URL as a message or a log shows it, without a user and a password before the server.
+
+/// The text with the signs that a terminal cannot show as spaces, and with `***` in place of a user
+/// and a password.
+pub(pkg) fn without_password(text: String) -> String {
+  let is_shown = fn(one: Char) one.code() >= 32 && one.code() != 127
+  let text = String.from_chars(text.chars().map(fn(one) if is_shown(one) { one } else { ' ' }))
+
+  let (scheme, rest) = match text.split_once("://") {
+    Some((scheme, rest)) => ("${scheme}://", rest)
+    None => ("", text)
+  }
+
+  let end = rest
+    .chars()
+    .take_while(fn(one) !['/', '?', '#', '\\'].contains(one))
+    .len()
+
+  let (server, after) = (rest.take(end), rest.skip(end))
+  if let Some((_, server)) = server.split_last("@") {
+    return "${scheme}***@${server}${after}"
+  }
+
+  // What stands after the `:` of a server is a number, so this is a password that ended too early.
+  let port = server.split_once(":").map(fn(parts) parts.1).unwrap_or("")
+  let is_password = !server.starts_with("[") && !port.chars().all(fn(one) one.is_digit())
+
+  match after.split_last("@") {
+    Some((_, server)) if is_password => "${scheme}***@${server}"
+    _ => text
+  }
+}

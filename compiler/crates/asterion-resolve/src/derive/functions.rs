@@ -10,8 +10,8 @@ use asterion_spec::library::paths::{
 use super::signature::{self, Derivable};
 use crate::lowering::Lowering;
 use crate::modules::names::{Definition, Primitive};
-use crate::signature::{FunctionSignature, Parameter};
-use crate::types::{EffectRef, Row, TypeId, TypeRef};
+use crate::signature::{Bound, FunctionSignature, Generic, Parameter};
+use crate::types::{EffectRef, ParamId, Row, TypeId, TypeRef};
 
 /// The type with `deriving`, and the place of the trait.
 #[derive(Clone, Copy)]
@@ -114,6 +114,104 @@ impl Lowering<'_> {
             result: self.add_type(TypeRef::Primitive(Primitive::U64), place.node),
             effects: Row::default(),
             finds_effects: false,
+        }
+    }
+
+    /// The signature of `read` of `Decode`, and its reader type parameter at `index`.
+    pub(super) fn reading_function(
+        &mut self,
+        place: Place,
+        index: usize,
+    ) -> (FunctionSignature, Generic) {
+        let node = place.node;
+        let symbol = self.names.program.symbols;
+        let parameter = ParamId::new(index);
+        let reader = self.add_type(TypeRef::Param(parameter), node);
+        let name = symbol.intern("reader");
+        let result = self.option_type(place, node);
+        let bound = self.library_bound(ENCODING, "ValueReader", place);
+        let generic = Generic {
+            name: symbol.intern("R"),
+            is_once: false,
+            stands_for: None,
+            bounds: vec![bound],
+            node,
+        };
+        let signature = FunctionSignature {
+            parameters: vec![Parameter {
+                name,
+                ty: reader,
+                default: None,
+                values_from: None,
+            }],
+            result,
+            effects: Row::default(),
+            finds_effects: false,
+        };
+        (signature, generic)
+    }
+
+    /// The signature of `write` of `Encode`, and its writer type parameter at `index`.
+    pub(super) fn writing_function(
+        &mut self,
+        place: Place,
+        index: usize,
+    ) -> (FunctionSignature, Generic) {
+        let node = place.node;
+        let symbol = self.names.program.symbols;
+        let parameter = ParamId::new(index);
+        let writer = self.add_type(TypeRef::Param(parameter), node);
+        let unit = self.add_type(TypeRef::Primitive(Primitive::Unit), node);
+        let bound = self.library_bound(ENCODING, "ValueWriter", place);
+        let generic = Generic {
+            name: symbol.intern("R"),
+            is_once: false,
+            stands_for: None,
+            bounds: vec![bound],
+            node,
+        };
+        let signature = FunctionSignature {
+            parameters: vec![
+                Parameter {
+                    name: symbol.intern("self"),
+                    ty: place.target,
+                    default: None,
+                    values_from: None,
+                },
+                Parameter {
+                    name: symbol.intern("writer"),
+                    ty: writer,
+                    default: None,
+                    values_from: None,
+                },
+            ],
+            result: unit,
+            effects: Row::default(),
+            finds_effects: false,
+        };
+        (signature, generic)
+    }
+
+    /// `Option[Self]`, for a function that may not fit.
+    fn option_type(&mut self, place: Place, node: NodeId) -> TypeId {
+        let found = signature::in_prelude(&self.names, "Option");
+        let option = match found {
+            Some(item) => TypeRef::Named(item, Box::new([place.target])),
+            None => TypeRef::Error(place.of.err().unwrap_or_else(|| self.missing(node))),
+        };
+        self.add_type(option, node)
+    }
+
+    /// A bound on a trait of a module of the library.
+    fn library_bound(&mut self, module: &str, name: &str, place: Place) -> Bound {
+        let of = match signature::in_library(&self.names, module, name) {
+            Some(item) => Ok(item),
+            None => Err(place.of.err().unwrap_or_else(|| self.missing(place.node))),
+        };
+        Bound {
+            of,
+            bindings: Vec::new(),
+            node: place.node,
         }
     }
 

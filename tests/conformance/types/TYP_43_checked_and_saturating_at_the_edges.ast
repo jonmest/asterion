@@ -1,0 +1,75 @@
+/// Checked, saturating, and power functions at the edges of every whole-number type (TYP-43).
+
+test "checked arithmetic at both ends of every narrow type" {
+  assert((-128i8).try_add(-1) == None && 127i8.try_add(1) == None)
+  assert((-128i8).try_sub(1) == None && 127i8.try_sub(-1) == None)
+
+  assert(
+    (-128i8).try_mul(-1) == None && 127i8.try_mul(2) == None && (-128i8).try_mul(1) == Some(-128),
+  )
+
+  assert(255u8.try_add(1) == None && 0u8.try_sub(1) == None && 255u8.try_mul(2) == None)
+
+  assert(
+    (-32768i16).try_add(-1) == None && 32767i16.try_sub(-1) == None && 32767i16.try_mul(2) == None,
+  )
+
+  assert(65535u16.try_add(1) == None && 0u16.try_sub(1) == None && 65535u16.try_mul(2) == None)
+
+  assert((-2147483648i32).try_add(-1) == None && 2147483647i32.try_sub(-1) == None)
+  assert(2147483647i32.try_mul(2) == None && 4294967295u32.try_add(1) == None)
+
+  assert(i64.smallest().try_add(-1) == None && i64.largest().try_sub(-1) == None)
+  assert(i64.smallest().try_mul(-1) == None && i64.largest().try_mul(2) == None)
+
+  assert(
+    u64.largest().try_add(1) == None && 0u64.try_sub(1) == None && u64.largest().try_mul(2) == None,
+  )
+
+  assert(usize.largest().try_add(1) == None && 0usize.try_sub(1) == None)
+}
+
+test "checked division and remainder at both ends" {
+  assert(i8.smallest().try_div(-1) == None && i8.smallest().try_rem(-1) == Some(0))
+  assert(i16.smallest().try_div(-1) == None && i16.smallest().try_rem(-1) == Some(0))
+  assert(i32.smallest().try_div(-1) == None && i32.smallest().try_rem(-1) == Some(0))
+  assert(i64.smallest().try_div(-1) == None && i64.smallest().try_rem(-1) == Some(0))
+  assert(1i32.try_div(0) == None && (-1i32).try_rem(0) == None)
+  assert(1u64.try_div(0) == None && 1u64.try_rem(0) == None)
+  assert(i64.smallest().try_div(2) == Some(-4611686018427387904))
+  assert((-7i64).try_div(2) == Some(-3) && (-7i64).try_rem(2) == Some(-1))
+  assert(7i64.try_div(-2) == Some(-3) && 7i64.try_rem(-2) == Some(1))
+}
+
+test "saturating arithmetic goes to the correct end" {
+  assert((-128i8).saturating_add(-1) == -128 && 127i8.saturating_add(1) == 127)
+  assert((-128i8).saturating_sub(1) == -128 && 127i8.saturating_sub(-1) == 127)
+  assert(127i8.saturating_mul(2) == 127 && (-128i8).saturating_mul(2) == -128)
+  assert((-128i8).saturating_mul(-1) == 127)
+
+  assert(
+    255u8.saturating_add(1) == 255 && 0u8.saturating_sub(1) == 0 && 255u8.saturating_mul(2) == 255,
+  )
+
+  assert(65535u16.saturating_add(1) == 65535 && 0u16.saturating_sub(1) == 0)
+  assert(4294967295u32.saturating_add(1) == 4294967295 && 0u32.saturating_sub(1) == 0)
+  assert(i64.smallest().saturating_add(-1) == i64.smallest())
+  assert(i64.largest().saturating_sub(-1) == i64.largest())
+  assert(i64.smallest().saturating_mul(-1) == i64.largest())
+  assert(i64.largest().saturating_mul(-1) == -i64.largest())
+  assert(u64.largest().saturating_add(1) == u64.largest())
+  assert(u64.largest().saturating_mul(u64.largest()) == u64.largest())
+  assert(usize.largest().saturating_add(1) == usize.largest())
+  assert(usize.largest().saturating_mul(2) == usize.largest())
+}
+
+test "powers stop at the edge or give None" {
+  assert(0i32.pow(0) == 1 && 0i32.pow(3) == 0 && (-1i32).pow(0) == 1)
+  assert((-2i8).pow(7) == -128 && (-2i8).try_pow(7) == Some(-128))
+  assert((-2i8).try_pow(8) == None && (-128i8).try_pow(1) == Some(-128))
+  assert((2i8).try_pow(6) == Some(64) && (2i8).try_pow(7) == None)
+  assert((-2i64).try_pow(63) == Some(i64.smallest()) && (-2i64).try_pow(64) == None)
+  assert(2u64.try_pow(63) == Some(9223372036854775808u64))
+  assert(2u64.try_pow(64) == None && 2usize.try_pow(52) == Some(4503599627370496usize))
+  assert(2usize.try_pow(53) == None && 3i32.pow(5) == 243)
+}

@@ -13,7 +13,9 @@ pub(pkg) type Call[T, X] = kept fn() -> T does (Http, Fail[CallProblem], Fail[X]
 effect Stopped { fn at(request: Request) -> Never }
 
 /// The request that `call` sends, which does not leave the page.
-pub(pkg) fn request_of[T, X: Display](call: Call[T, X]) -> Request {
+pub(pkg) fn request_of[T, X: Display](
+  call: kept fn() -> T does (Http, Fail[CallProblem], Fail[X]),
+) -> Request {
   handle {
     let outcome: Result[Result[T, X], CallProblem] = attempt {
       let inner: Result[T, X] = http.answered(fn(request) Stopped.at(request), call)?
@@ -33,7 +35,7 @@ pub(pkg) fn request_of[T, X: Display](call: Call[T, X]) -> Request {
 
 /// What `call` gives once its request has this answer.
 pub(pkg) fn result_of[T, X](
-  call: Call[T, X],
+  call: kept fn() -> T does (Http, Fail[CallProblem], Fail[X]),
   answer: Result[Response, HttpError],
 ) -> Result[T, Problem[X]] {
   let mut count = 0

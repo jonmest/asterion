@@ -1,6 +1,8 @@
 //! JSON as text (TYP-26): the escapes of a string of JSON, and a whole `Value` of `std/encoding`
 //! written where it stays.
 
+use std::fmt::{self, Write as _};
+
 use asterion_abi::{NumberType, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
@@ -82,12 +84,10 @@ fn hex(digit: u8) -> u8 {
     }
 }
 
-/// What is left to write.
-enum Step {
-    Value(u64),
-    /// A field of an object: a tuple of its name and its value.
-    Field(u64),
-    Bytes(&'static [u8]),
+/// A list or an object that is being written, and the next element of it.
+enum Frame {
+    List { array: u64, next: u64, count: u64 },
+    Object { fields: u64, next: u64, count: u64 },
 }
 
 /// `json_text(value)`: the value as text without spaces, written into the object where it stays: the fields of an
@@ -95,17 +95,11 @@ enum Step {
 #[must_use]
 pub fn json_text(json: u64) -> u64 {
     let mut out = Written::new();
-    let mut steps = vec![Step::Value(json)];
-    while let Some(step) = steps.pop() {
-        match step {
-            Step::Bytes(bytes) => out.add(bytes),
-            Step::Field(field) => {
-                out.add(b"\"");
-                escape_into(&mut out, base::bytes(objects::field(field, 0)));
-                out.add(b"\":");
-                steps.push(Step::Value(objects::field(field, 1)));
-            }
-            Step::Value(value) => match tag(value) {
+    let mut stack: Vec<Frame> = Vec::new();
+    let mut pending = Some(json);
+    loop {
+        if let Some(value) = pending.take() {
+            match tag(value) {
                 NULL => out.add(b"null"),
                 BOOLEAN if objects::field(value, 0) != 0 => out.add(b"true"),
                 BOOLEAN => out.add(b"false"),
@@ -118,51 +112,114 @@ pub fn json_text(json: u64) -> u64 {
                 }
                 LIST => {
                     let items = objects::field(value, 0);
-                    inside(&mut out, &mut steps, items, LIST_MARKS, Step::Value);
+                    let count = arrays::length(items);
+                    out.add(b"[");
+                    if count == 0 {
+                        out.add(b"]");
+                    } else {
+                        stack.push(Frame::List {
+                            array: items,
+                            next: 1,
+                            count,
+                        });
+                        pending = Some(arrays::element(items, 0));
+                    }
                 }
                 OBJECT => {
                     let fields = objects::field(value, 0);
-                    inside(&mut out, &mut steps, fields, OBJECT_MARKS, Step::Field);
+                    let count = arrays::length(fields);
+                    out.add(b"{");
+                    if count == 0 {
+                        out.add(b"}");
+                    } else {
+                        let field = arrays::element(fields, 0);
+                        field_into(&mut out, field);
+                        stack.push(Frame::Object {
+                            fields,
+                            next: 1,
+                            count,
+                        });
+                        pending = Some(objects::field(field, 1));
+                    }
                 }
                 _ => {}
-            },
+            }
+            continue;
+        }
+
+        let Some(frame) = stack.last_mut() else {
+            break;
+        };
+        match frame {
+            Frame::List { array, next, count } => {
+                if *next < *count {
+                    out.add(b",");
+                    let position = *next;
+                    *next = next.saturating_add(1);
+                    pending = Some(arrays::element(*array, position));
+                } else {
+                    out.add(b"]");
+                    stack.pop();
+                }
+            }
+            Frame::Object {
+                fields,
+                next,
+                count,
+            } => {
+                if *next < *count {
+                    out.add(b",");
+                    let position = *next;
+                    *next = next.saturating_add(1);
+                    let field = arrays::element(*fields, position);
+                    field_into(&mut out, field);
+                    pending = Some(objects::field(field, 1));
+                } else {
+                    out.add(b"}");
+                    stack.pop();
+                }
+            }
         }
     }
     out.done()
 }
 
-/// What opens and what closes a list or an object.
-#[derive(Clone, Copy)]
-struct Marks {
-    open: &'static [u8],
-    close: &'static [u8],
+/// Adds the name of a field and the `:` after it.
+fn field_into(out: &mut Written, field: u64) {
+    out.add(b"\"");
+    escape_into(out, base::bytes(objects::field(field, 0)));
+    out.add(b"\":");
 }
 
-const LIST_MARKS: Marks = Marks {
-    open: b"[",
-    close: b"]",
-};
+/// Digits written on the stack, so that a whole number needs no memory of its own.
+struct WholeText {
+    bytes: [u8; 32],
+    length: usize,
+}
 
-const OBJECT_MARKS: Marks = Marks {
-    open: b"{",
-    close: b"}",
-};
+impl WholeText {
+    fn new() -> Self {
+        Self {
+            bytes: [0; 32],
+            length: 0,
+        }
+    }
 
-/// Opens a list or an object of the elements of `array`, and notes its elements, with `,` between
-/// them, and its end as what comes next.
-fn inside(
-    out: &mut Written,
-    steps: &mut Vec<Step>,
-    array: u64,
-    marks: Marks,
-    step: fn(u64) -> Step,
-) {
-    out.add(marks.open);
-    steps.push(Step::Bytes(marks.close));
-    for position in (0..arrays::length(array)).rev() {
-        steps.push(step(arrays::element(array, position)));
-        if position > 0 {
-            steps.push(Step::Bytes(b","));
+    fn as_bytes(&self) -> &[u8] {
+        self.bytes.get(..self.length).unwrap_or_default()
+    }
+}
+
+impl fmt::Write for WholeText {
+    fn write_str(&mut self, part: &str) -> fmt::Result {
+        let bytes = part.as_bytes();
+        let end = self.length.saturating_add(bytes.len());
+        if let Some(place) = self.bytes.get_mut(self.length..end) {
+            place.copy_from_slice(bytes);
+            self.length = end;
+            Ok(())
+        } else {
+            Err(fmt::Error)
         }
     }
 }
@@ -178,7 +235,9 @@ fn number_into(out: &mut Written, number: u64) {
     }
     let value = f64::from_bits(content);
     if tag(number) == WHOLE {
-        out.add(format!("{value:.0}").as_bytes());
+        let mut text = WholeText::new();
+        write!(text, "{value:.0}").ok();
+        out.add(text.as_bytes());
     } else if value.is_finite() {
         out.add(
             numbers::float_text(content, NumberType::F64.code())

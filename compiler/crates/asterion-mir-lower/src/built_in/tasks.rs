@@ -43,7 +43,7 @@ impl Lowering<'_, '_> {
             (AsyncOperation::Spawn, [scope, task]) => {
                 let result = result_of(&task.ty)?;
                 let objects = self.holds_objects(&result)?;
-                let arguments = vec![scope.local, task.local, objects];
+                let arguments = vec![scope.local()?, task.local()?, objects];
                 self.waits(RuntimeFunction::AsyncSpawn, arguments, opaque(result))
             }
             (AsyncOperation::Chance, []) => {
@@ -53,10 +53,10 @@ impl Lowering<'_, '_> {
             }
             (AsyncOperation::Wait, [task]) => {
                 let result = argument_of(&task.ty)?;
-                self.waits(RuntimeFunction::AsyncWait, vec![task.local], result)
+                self.waits(RuntimeFunction::AsyncWait, vec![task.local()?], result)
             }
             (AsyncOperation::Cancel, [task]) => {
-                self.runtime_nothing(RuntimeFunction::AsyncCancel, vec![task.local])
+                self.runtime_nothing(RuntimeFunction::AsyncCancel, vec![task.local()?])
             }
             _ => self.channel_operation(operation, &values),
         }
@@ -71,30 +71,34 @@ impl Lowering<'_, '_> {
         let object = || opaque(Ty::Unit);
         match (operation, values) {
             (AsyncOperation::Lock, [places]) => {
-                self.runtime_word(RuntimeFunction::AsyncLock, vec![places.local], object())
+                self.runtime_word(RuntimeFunction::AsyncLock, vec![places.local()?], object())
             }
             (AsyncOperation::Channel, [scope, capacity]) => {
-                let arguments = vec![scope.local, capacity.local];
+                let arguments = vec![scope.local()?, capacity.local()?];
                 self.runtime_word(RuntimeFunction::AsyncChannel, arguments, object())
             }
             (AsyncOperation::Answer, [inbox]) => {
-                self.runtime_word(RuntimeFunction::AsyncAnswer, vec![inbox.local], object())
+                self.runtime_word(RuntimeFunction::AsyncAnswer, vec![inbox.local()?], object())
             }
             (AsyncOperation::Send, [channel, value]) => {
                 let objects = self.holds_objects(&value.ty)?;
-                let arguments = vec![channel.local, value.local, objects];
+                let arguments = vec![channel.local()?, value.local()?, objects];
                 self.waits(RuntimeFunction::AsyncSend, arguments, Ty::Bool)
             }
             (AsyncOperation::Receive, [channel]) => {
                 let option = self.option_type(argument_of(&channel.ty)?)?;
-                self.waits(RuntimeFunction::AsyncReceive, vec![channel.local], option)
+                self.waits(
+                    RuntimeFunction::AsyncReceive,
+                    vec![channel.local()?],
+                    option,
+                )
             }
             (AsyncOperation::Close, [channel]) => {
-                self.runtime_nothing(RuntimeFunction::AsyncClose, vec![channel.local])
+                self.runtime_nothing(RuntimeFunction::AsyncClose, vec![channel.local()?])
             }
             (AsyncOperation::TrySend, [channel, value]) => {
                 let objects = self.holds_objects(&value.ty)?;
-                let arguments = vec![channel.local, value.local, objects];
+                let arguments = vec![channel.local()?, value.local()?, objects];
                 self.runtime_word(RuntimeFunction::AsyncTrySend, arguments, Ty::Bool)
             }
             _ => self.publisher_operation(operation, values),
@@ -109,16 +113,18 @@ impl Lowering<'_, '_> {
     ) -> Lowered<Valued> {
         let object = || opaque(Ty::Unit);
         match (operation, values) {
-            (AsyncOperation::Publisher, [scope]) => {
-                self.runtime_word(RuntimeFunction::AsyncPublisher, vec![scope.local], object())
-            }
+            (AsyncOperation::Publisher, [scope]) => self.runtime_word(
+                RuntimeFunction::AsyncPublisher,
+                vec![scope.local()?],
+                object(),
+            ),
             (AsyncOperation::Subscribe, [publisher, capacity]) => {
-                let arguments = vec![publisher.local, capacity.local];
+                let arguments = vec![publisher.local()?, capacity.local()?];
                 self.runtime_word(RuntimeFunction::AsyncSubscribe, arguments, object())
             }
             (AsyncOperation::Publish, [publisher, value]) => {
                 let objects = self.holds_objects(&value.ty)?;
-                let arguments = vec![publisher.local, value.local, objects];
+                let arguments = vec![publisher.local()?, value.local()?, objects];
                 self.runtime_nothing(RuntimeFunction::AsyncPublish, arguments)
             }
             (AsyncOperation::Elapsed, []) => {
@@ -129,7 +135,7 @@ impl Lowering<'_, '_> {
                 let usize = Ty::Integer(Integer::Usize);
                 self.runtime_word(
                     RuntimeFunction::AsyncSubscribers,
-                    vec![publisher.local],
+                    vec![publisher.local()?],
                     usize,
                 )
             }
@@ -150,7 +156,11 @@ impl Lowering<'_, '_> {
         let handlers = self.async_handlers(effects)?;
         let key = self.async_key(&effects.row)?;
         let objects = self.holds_objects(&result)?;
-        self.waits(function, vec![body.local, handlers, key, objects], result)
+        self.waits(
+            function,
+            vec![body.local()?, handlers, key, objects],
+            result,
+        )
     }
 
     /// `async.timeout(limit, body)`.
@@ -160,7 +170,7 @@ impl Lowering<'_, '_> {
         let key = self.async_key(&effects.row)?;
         let objects = self.holds_objects(&result)?;
         let option = self.option_type(result)?;
-        let arguments = vec![limit.local, body.local, handlers, key, objects];
+        let arguments = vec![limit.local()?, body.local()?, handlers, key, objects];
         self.waits(RuntimeFunction::AsyncTimeout, arguments, option)
     }
 
@@ -180,7 +190,7 @@ impl Lowering<'_, '_> {
         let key = self.async_key(row)?;
         let system = self.context.async_handler()?;
         let system = self.local_value("system", Class::Number, Value::Static(system))?;
-        let arguments = vec![body.local, handlers, key, system];
+        let arguments = vec![body.local()?, handlers, key, system];
         self.waits(
             RuntimeFunction::AsyncSimulate,
             arguments,
@@ -193,7 +203,7 @@ impl Lowering<'_, '_> {
         let result = result_of(&body.ty)?;
         let handlers = self.async_handlers(effects)?;
         let key = self.async_key(&effects.row)?;
-        let arguments = vec![lock.local, body.local, handlers, key];
+        let arguments = vec![lock.local()?, body.local()?, handlers, key];
         self.waits(RuntimeFunction::AsyncLocked, arguments, result)
     }
 
@@ -204,7 +214,7 @@ impl Lowering<'_, '_> {
         let key = self.async_key(&effects.row)?;
         let objects = self.holds_objects(&result)?;
         let option = self.option_type(result)?;
-        let arguments = vec![lock.local, body.local, handlers, key, objects];
+        let arguments = vec![lock.local()?, body.local()?, handlers, key, objects];
         self.waits(RuntimeFunction::AsyncLockedNow, arguments, option)
     }
 

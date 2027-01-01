@@ -108,7 +108,8 @@ impl Checker<'_, '_> {
     pub(crate) fn traits_with(&self, name: Symbol, form: CalledOn) -> Vec<ItemId> {
         let traits = self.context.implementations.with_function(name).iter();
         let usable = traits.filter(|of| {
-            let named = self.context.names.can_name_trait(**of, self.item.file);
+            let named = self.body.author == Author::Deriving
+                || self.context.names.can_name_trait(**of, self.item.file);
             let has_self = || {
                 let member = member(**of, name, &self.context);
                 member.is_some_and(|member| functions::takes_self(member.item, &self.context))

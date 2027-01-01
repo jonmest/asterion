@@ -11,12 +11,11 @@ extern "intrinsic" {
 }
 
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
-pub(pkg) opaque type Html = {
-  /// The parts of the text, the last one first, and each shorter than the one before it in the text. What
-  /// is put after them joins those that are not longer, so a loop that adds to a page does not copy all of
-  /// it each time.
-  parts: List[String],
-}
+pub(pkg) opaque type Html = List[String]
+
+// The parts of the text, the last one first, and each shorter than the one before it in the text. What
+// is put after them joins those that are not longer, so a loop that adds to a page does not copy all of
+// it each time.
 
 impl Eq for Html {
   fn eq(self, other: Self) -> Bool { written(self) == written(other) }
@@ -29,7 +28,8 @@ impl Debug for Html {
 impl Display for Html { fn display(self) -> String { written(self) } }
 
 fn written(html: local Html) -> String {
-  match html.parts {
+  let Html(parts) = html
+  match parts {
     [] => ""
     [text] => text
     parts => parts.reverse().to_array().join("")
@@ -39,14 +39,15 @@ fn written(html: local Html) -> String {
 /// `html` with a text after it, which is HTML too.
 fn followed(html: Html, text: String) -> Html {
   if text.is_empty() { return html }
+  let Html(initial) = html
   let mut last = text
-  let mut parts = html.parts
+  let mut parts = initial
   while let [part, ..others] = parts {
     if part.byte_len() > last.byte_len() { break }
     last = "${part}${last}"
     parts = others
   }
-  Html { parts: [last, ..parts] }
+  Html([last, ..parts])
 }
 
 /// What stands in a `${}` of `html"..."`.
@@ -151,7 +152,7 @@ pub fn join(pieces: Array[Html]) -> Html {
 /// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
 /// must not have anything in it that somebody else could write.
 pub(pkg) fn trusted(text: String) -> Html {
-  followed(Html { parts: [] }, text)
+  if text.is_empty() { Html([]) } else { Html([text]) }
 }
 
 /// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
@@ -167,25 +168,53 @@ pub(pkg) fn trusted(text: String) -> Html {
 ///
 /// A template ends where text can go on, so that it can stand in another one.
 pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) -> Html {
-  let mut before = Html { parts: [] }
-  let mut texts: Array[String] = []
+  let mut before: List[String] = []
+  let mut has_before = false
+  let mut joined = ""
+  let mut has_text = false
   let mut at = places.start()
 
   for (index, fragment) in fragments.enumerate() {
-    at = places.after(at, fragment)
-    texts = texts.push(fragment)
-
-    // A page that something is added to stays as it is.
-    if let (0, "", Some(Piece(page))) = (index, fragment, values.first()) {
-      before = page
-      continue
+    if !fragment.is_empty() {
+      at = places.after(at, fragment)
     }
 
-    if let Some(value) = values.get(index) {
-      let text = placed(at, value)
-      texts = texts.push(text)
-      if at.place != Content {
+    // A page that something is added to stays as it is.
+    if index == 0 && fragment.is_empty() && !values.is_empty() {
+      if let Piece(page) = values[0] {
+        let Html(parts) = page
+        before = parts
+        has_before = true
+        continue
+      }
+    }
+
+    if !fragment.is_empty() {
+      if has_text {
+        joined = "${joined}${fragment}"
+      } else {
+        joined = fragment
+        has_text = true
+      }
+    }
+
+    if index < values.len() {
+      let value = values[index]
+      let text = if at.place == Content {
+        text_of(value)
+      } else {
+        let text = placed(at, value)
         at = { ..at, so_far: "${at.so_far}${text}" }
+        text
+      }
+
+      if !text.is_empty() {
+        if has_text {
+          joined = "${joined}${text}"
+        } else {
+          joined = text
+          has_text = true
+        }
       }
     }
   }
@@ -194,7 +223,13 @@ pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) 
     panic("the text of `html\"...\"` ends inside ${name_of(at)}, which has to be closed")
   }
 
-  followed(before, texts.join(""))
+  if has_before {
+    followed(Html(before), joined)
+  } else if has_text {
+    Html([joined])
+  } else {
+    Html([])
+  }
 }
 
 /// What a value is at `at`.

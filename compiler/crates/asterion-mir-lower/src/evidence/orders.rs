@@ -4,7 +4,9 @@
 //! nobody wrote the order of a type by hand, all of it follows from the type: which fields there are, and which of
 //! them are numbers and texts. So the program has a static object that says this, and the runtime library follows it.
 
-use asterion_abi::{ORDER_OF_ARRAY, ORDER_OF_PARTS, ORDER_OF_VARIANTS};
+use asterion_abi::{
+    ORDER_OF_ARRAY, ORDER_OF_FLAT, ORDER_OF_FLAT2, ORDER_OF_PARTS, ORDER_OF_VARIANTS,
+};
 use asterion_core::{Definition, FieldType, Implementation, Member, Ty};
 use asterion_mir::{Static, StaticField};
 use asterion_span::ItemId;
@@ -13,6 +15,7 @@ use crate::context::Context;
 use crate::evidence::found;
 use crate::problem::Lowered;
 use crate::statics;
+use crate::types::TypeScope;
 
 /// The function of `Ord` that only the compiler and the library write. Where it is that of the trait, somebody
 /// wrote the order by hand.
@@ -23,6 +26,14 @@ const COMPARE: &str = "compare";
 
 /// What the hash of a tuple starts with: nothing, so that its first part does.
 const NO_START: u64 = 0;
+
+/// The numbers that a flat type's hash starts with and the types of its parts.
+struct FlatParts {
+    /// The number that the hash starts with.
+    start: u64,
+    /// The types of the parts.
+    parts: Vec<Ty>,
+}
 
 impl Context<'_> {
     /// The order of the values of a type as the runtime library gets it: the tag of an `Order`, or an object that
@@ -53,7 +64,11 @@ impl Context<'_> {
         if let Some(known) = self.known_orders.get(ty) {
             return Ok(*known);
         }
-        if statics::has_parameter(ty) || around.contains(ty) || !self.is_order_derived(ty) {
+        // Arrays and tuples never have an implementation of their own that somebody writes, and the
+        // implementations in the standard library are what `deriving` would write. Their order is
+        // known even when no function of the program calls it, so its implementation was removed.
+        let derived = matches!(ty, Ty::Array(_) | Ty::Tuple(_)) || self.is_order_derived(ty);
+        if statics::has_parameter(ty) || around.contains(ty) || !derived {
             return Ok(None);
         }
         around.push(ty.clone());
@@ -84,8 +99,45 @@ impl Context<'_> {
         own.functions.iter().find(|member| member.name == name)
     }
 
+    /// The flat type as the number that its hash starts with and its parts.
+    fn flat_parts(&mut self, ty: &Ty) -> Lowered<Option<FlatParts>> {
+        match ty {
+            Ty::Tuple(parts) => Ok(Some(FlatParts {
+                start: NO_START,
+                parts: parts.to_vec(),
+            })),
+            Ty::Named { id, arguments, .. } => {
+                let declaration = self.declaration(*id)?;
+                let names = &declaration.type_parameters;
+                let Definition::Record(fields) = &declaration.definition else {
+                    return Ok(None);
+                };
+                let parts = self.types_of(fields, names, arguments)?;
+                Ok(Some(FlatParts { start: 1, parts }))
+            }
+            Ty::Integer(_)
+            | Ty::Float(_)
+            | Ty::Char
+            | Ty::Bool
+            | Ty::String
+            | Ty::Unit
+            | Ty::Never
+            | Ty::Parameter(_)
+            | Ty::Associated(_)
+            | Ty::Array(_)
+            | Ty::Function { .. }
+            | Ty::Row(_)
+            | Ty::Effect { .. } => Ok(None),
+        }
+    }
+
     /// The order of a type with parts.
     fn described(&mut self, ty: &Ty, around: &mut Vec<Ty>) -> Lowered<Option<StaticField>> {
+        if self.flat_layout(ty, &TypeScope::default())?.is_some()
+            && let Some(flat) = self.flat_parts(ty)?
+        {
+            return self.flat_order2(flat.start, &flat.parts, around);
+        }
         match ty {
             Ty::Tuple(parts) => self.order_of_parts(NO_START, parts, around),
             Ty::Array(element) => {
@@ -100,6 +152,9 @@ impl Context<'_> {
                 match &declaration.definition {
                     Definition::Record(fields) => {
                         let parts = self.types_of(fields, names, arguments)?;
+                        if self.is_flat(ty, &TypeScope::default())? {
+                            return self.flat_order(&parts, around);
+                        }
                         self.order_of_parts(1, &parts, around)
                     }
                     Definition::Sum(variants) => {
@@ -156,6 +211,36 @@ impl Context<'_> {
             fields.push(order);
         }
         self.order_object(ORDER_OF_PARTS, fields)
+    }
+
+    /// The order of a flat record or tuple of two words, whose two words are compared as its parts.
+    fn flat_order2(
+        &mut self,
+        start: u64,
+        parts: &[Ty],
+        around: &mut Vec<Ty>,
+    ) -> Lowered<Option<StaticField>> {
+        let [first, second] = parts else {
+            return Ok(None);
+        };
+        let Some(one) = self.order_inside(first, around)? else {
+            return Ok(None);
+        };
+        let Some(two) = self.order_inside(second, around)? else {
+            return Ok(None);
+        };
+        self.order_object(ORDER_OF_FLAT2, vec![StaticField::Number(start), one, two])
+    }
+
+    /// The order of a flat record, whose single word is compared as its part.
+    fn flat_order(&mut self, parts: &[Ty], around: &mut Vec<Ty>) -> Lowered<Option<StaticField>> {
+        let [part] = parts else {
+            return Ok(None);
+        };
+        let Some(order) = self.order_inside(part, around)? else {
+            return Ok(None);
+        };
+        self.order_object(ORDER_OF_FLAT, vec![StaticField::Number(1), order])
     }
 
     /// The order of a type with variants that have these parts. The hash of each starts with another number.

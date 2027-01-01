@@ -249,6 +249,13 @@ impl RuntimeFunction {
                 | Self::ArrayTakeOwned
                 | Self::ArrayInsertOwned
                 | Self::ArrayRemoveOwned
+                | Self::ArrayPushOwnedWide
+                | Self::ArrayConcatOwnedWide
+                | Self::ArrayWithOwnedWide
+                | Self::ArraySliceOwnedWide
+                | Self::ArrayTakeOwnedWide
+                | Self::ArrayInsertOwnedWide
+                | Self::ArrayRemoveOwnedWide
                 | Self::MapHold
                 | Self::MapPutOwned
                 | Self::MapWithoutOwned

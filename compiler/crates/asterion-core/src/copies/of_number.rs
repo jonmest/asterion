@@ -1,6 +1,6 @@
 //! What a function of a trait for numbers does with `Self`, in a copy of it for one type (TYP-86).
 
-use crate::built_in::{BuiltIn, Comparison, NumberOperation};
+use crate::built_in::{BuiltIn, Comparison, NumberOperation, WholeOperation};
 use crate::copies::made::{Copies, TraitKey};
 use crate::pattern::Pattern;
 use crate::traits::{Evidence, Implementation, Used};
@@ -188,7 +188,19 @@ impl Decided<'_> {
             }
             (NumberOperation::FromText, own) => BuiltIn::Read(own),
             (NumberOperation::Wrapping(operation), Number::Integer(own)) => {
-                BuiltIn::Wrapping(operation, own)
+                BuiltIn::Whole(WholeOperation::Wrapping(operation), own)
+            }
+            (NumberOperation::Checked(operation), Number::Integer(own)) => {
+                BuiltIn::Whole(WholeOperation::Checked(operation), own)
+            }
+            (NumberOperation::Saturating(operation), Number::Integer(own)) => {
+                BuiltIn::Whole(WholeOperation::Saturating(operation), own)
+            }
+            (NumberOperation::Pow, Number::Integer(own)) => {
+                BuiltIn::Whole(WholeOperation::Pow, own)
+            }
+            (NumberOperation::TryPow, Number::Integer(own)) => {
+                BuiltIn::Whole(WholeOperation::TryPow, own)
             }
             (NumberOperation::Bits(operation), Number::Integer(own)) => {
                 BuiltIn::Bits(operation, own)

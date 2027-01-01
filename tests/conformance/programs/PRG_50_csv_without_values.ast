@@ -1,0 +1,65 @@
+//! Reading rows of CSV into derived types directly gives the same values and places as through a `Value`.
+
+import std/encoding (Codec, Decode, DecodeError, Value)
+import std/encoding/csv
+
+type State = Active | Paused deriving (Eq, Debug, Decode)
+
+type Row = {
+  name: String,
+  count: i32,
+  note: Option[String],
+  state: State,
+} deriving (Eq, Debug, Decode)
+
+type Extra = { name: String } deriving (Eq, Debug, Decode(unknown: Ignored))
+
+type Strict = { name: String } deriving (Eq, Debug, Decode)
+
+type Loose = { value: Value } deriving (Eq, Debug, Decode)
+
+fn shown[T](read: Result[T, DecodeError]) -> String {
+  match read {
+    Ok(_) => "no problem"
+    Err(error) => "${error}"
+  }
+}
+
+test "columns can come in another order, and a missing optional column is None" {
+  let row = Row {
+    name: "tea",
+    count: 7,
+    note: Some("hot, strong"),
+    state: State.Paused,
+  }
+  assert(csv.decode("state,note,count,name\nPaused,\"hot, strong\",7,tea\n")? == [row])
+
+  assert(csv.decode("state,count,name\nActive,7,tea\n")? == [Row {
+    name: "tea",
+    count: 7,
+    note: None,
+    state: State.Active,
+  }])
+}
+
+test "a column that is not in the header is ignored only where the type allows it" {
+  assert(csv.decode("name,extra\ntea,7\n")? == [Extra { name: "tea" }])
+  let strict: Result[Array[Strict], DecodeError] = csv.decode("name,extra\ntea,7\n")
+  assert(shown(strict) == "line 1: extra: there is no field with this name")
+}
+
+test "a field that does not fit falls back to the same mistake and place" {
+  let wrong: Result[Array[Row], DecodeError] = csv.decode("name,count,note,state\ntea,x,,Active\n")
+  assert(shown(wrong) == "line 2, column 5: [0].count: expected a number")
+  let missing: Result[Array[Row], DecodeError] = csv.decode("name,state\ntea,Active\n")
+  assert(shown(missing) == "line 1: count: the header does not have this name")
+}
+
+test "a field of Value keeps its empty text as null, and lists keep their rows" {
+  assert(csv.decode("value\ntea\n\"\"\n")? == [
+    Loose { value: Text("tea") },
+    Loose { value: Null },
+  ])
+  let lists: Array[Array[String]] = csv.decode("tea,2\n7\n", header: false)?
+  assert(lists == [["tea", "2"], ["7"]])
+}

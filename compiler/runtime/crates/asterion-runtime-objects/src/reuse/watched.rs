@@ -15,7 +15,7 @@ fn layout(bytes: usize) -> Option<Layout> {
     Layout::from_size_align(whole, BEFORE).ok()
 }
 
-/// Memory for at least `bytes` bytes, aligned to 16. Null if there is none.
+/// Memory for at least `bytes` bytes, aligned to 8. Null if there is none.
 pub(crate) fn allocate(bytes: usize) -> *mut u8 {
     let Some(layout) = layout(bytes) else {
         return ptr::null_mut();

@@ -64,3 +64,75 @@ test "a long queue" {
 
   assert(sum == 4999950000)
 }
+
+type Box = { waiting: Queue[i32], total: i32 }
+
+test "an old queue stays when another one grows" {
+  let mut queue: Queue[i32] = Queue.new()
+  for number in 0..40 { queue = queue.push(number) }
+
+  let kept = queue
+  for number in 40..90 { queue = queue.push(number) }
+
+  assert(kept.len() == 40 && kept.to_array() == (0..40).to_array())
+  assert(queue.len() == 90 && queue.to_array() == (0..90).to_array())
+
+  let mut rest = queue
+  let mut taken: Array[i32] = []
+
+  for _ in 0..45 {
+    let Some((item, after)) = rest.pop() else { panic("the queue is not empty") }
+    taken = taken.push(item)
+    rest = after
+  }
+
+  assert(taken == (0..45).to_array() && rest.to_array() == (45..90).to_array())
+  assert(queue.to_array() == (0..90).to_array())
+  assert(kept.to_array() == (0..40).to_array())
+}
+
+test "a queue pushed after a pop keeps the old queue" {
+  let mut queue: Queue[i32] = Queue.from_array((0..35).to_array())
+  let Some((first, after)) = queue.pop() else { panic("the queue is not empty") }
+  let mut rest = after
+  assert(first == 0 && rest.len() == 34 && queue.len() == 35)
+
+  for number in 35..70 { rest = rest.push(number) }
+  assert(rest.len() == 69 && rest.to_array() == (1..70).to_array())
+  assert(queue.to_array() == (0..35).to_array())
+
+  let mut empty: Queue[i32] = Queue.new()
+  empty = empty.push(7)
+
+  let Some((seven, none)) = empty.pop() else { panic("the queue has one element") }
+  assert(seven == 7 && none.is_empty() && empty.to_array() == [7])
+  assert(none.pop() == None && empty.pop() == Some((7, Queue.new())))
+}
+
+test "a queue in a record and in an array of records" {
+  let mut boxes = [
+    Box { waiting: Queue.from_array([1, 2]), total: 2 },
+    Box { waiting: Queue.new(), total: 0 },
+  ]
+
+  let before = boxes
+  for number in 3..50 {
+    let at = number % 2
+    let box = boxes[at]
+    boxes[at] = {
+      ..box,
+      waiting: box.waiting.push(number.to_i32()),
+      total: box.total + 1,
+    }
+  }
+
+  assert(before[0].waiting.to_array() == [1, 2] && before[1].waiting.is_empty())
+  assert(boxes[0].total == 25 && boxes[1].total == 24)
+  assert(boxes[0].waiting.len() + boxes[1].waiting.len() == 49)
+
+  let mut holder = Box { waiting: Queue.from_array([5]), total: 1 }
+  let kept = holder
+  for number in 6..20 { holder.waiting = holder.waiting.push(number) }
+  assert(kept.waiting.to_array() == [5] && kept.total == 1)
+  assert(holder.waiting.to_array() == (5..20).to_array())
+}

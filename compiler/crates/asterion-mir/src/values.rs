@@ -120,6 +120,14 @@ pub enum Value {
     Closure(FunctionId, Vec<LocalId>),
     /// A new array with these elements, which it takes over.
     Array(Vec<LocalId>),
+    /// A new array of numbers whose elements are several words each, with the words of all
+    /// elements one after the other. It takes over nothing that has a count.
+    ArrayWide {
+        /// How many words one element takes.
+        words: u8,
+        /// The words of all elements, in their order.
+        elements: Vec<LocalId>,
+    },
     /// A field of an object. Field 0 of a closure is the address of its code, and the values that
     /// it captured come after it.
     Field(LocalId, u32),
@@ -129,6 +137,17 @@ pub enum Value {
     Length(LocalId),
     /// The element of an array at a position, which was checked.
     Element(LocalId, LocalId),
+    /// One word of an element that takes several words, at a position that was checked.
+    ElementWide {
+        /// The array.
+        array: LocalId,
+        /// The position.
+        position: LocalId,
+        /// How many words one element takes.
+        words: u8,
+        /// Which word of the element this is, counted from zero.
+        word: u8,
+    },
     /// The bits that say which type parameters stand for objects, for a call.
     Types(Vec<TypeBit>),
     /// A word that no other running `handle` has: the address of a place on the stack of the
@@ -149,7 +168,7 @@ pub enum Unfit {
 }
 
 /// Whether a type parameter of a called function stands for objects, and what they hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TypeBit {
     /// Its values are numbers.
     Number,

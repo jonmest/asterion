@@ -6,6 +6,7 @@ pub(crate) mod children;
 pub(crate) mod closures;
 mod constants;
 pub(crate) mod expressions;
+pub(crate) mod flat;
 pub(crate) mod function;
 pub(crate) mod maps;
 pub(crate) mod names;

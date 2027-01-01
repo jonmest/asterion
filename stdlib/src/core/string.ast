@@ -38,6 +38,7 @@ extern "intrinsic" {
   fn text_words(text: local String) -> Array[String] does ()
   fn text_trim_start(text: local String) -> String does ()
   fn text_trim_end(text: local String) -> String does ()
+  fn text_trim(text: local String) -> String does ()
   fn text_replace(text: local String, part: local String, new: local String) -> String does ()
   fn text_repeat(text: local String, count: usize) -> String does ()
   fn text_to_upper(text: local String) -> String does ()
@@ -272,7 +273,7 @@ pub fn words(text: local String) -> Array[String] { text_words(text) }
 /// assert("  tea \n".trim() == "tea")
 /// ```
 pub fn trim(text: local String) -> String {
-  text.trim_start().trim_end()
+  text_trim(text)
 }
 
 /// The text without white space at its start.

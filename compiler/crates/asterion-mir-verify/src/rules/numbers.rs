@@ -206,6 +206,7 @@ fn makes_number(value: &Value) -> bool {
         | Value::Count { .. }
         | Value::Tag(_)
         | Value::Length(_)
+        | Value::ElementWide { .. }
         | Value::Types(_)
         | Value::Token(_) => true,
         Value::Copy(_)
@@ -218,6 +219,7 @@ fn makes_number(value: &Value) -> bool {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::ArrayWide { .. }
         | Value::Field(..)
         | Value::Element(..) => false,
     }

@@ -8,7 +8,7 @@ import std/net/http (Http, HttpError, Request, Response)
 import std/net/remote (CallProblem, Feed, Versioned)
 import std/web/page/controls
 import std/web/page/elements (attribute, p, text)
-import std/web/page/inner/asked (Call, request_of, result_of)
+import std/web/page/inner/asked (request_of, result_of)
 import std/web/page/inner/effects (
   Acting,
   Drawing,
@@ -50,7 +50,10 @@ pub(pkg) type Load[T, X] =
   deriving (Eq, Debug)
 
 /// A stream of changes that a page listens to. `changes` makes it.
-pub(pkg) opaque type Changes[C] = { request: Request, call: Call[Feed[Versioned[C]], Never] }
+pub(pkg) opaque type Changes[C] = {
+  request: Request,
+  call: fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem]),
+}
 
 /// The changes that a service tells, from the code that asks for them:
 ///
@@ -60,7 +63,9 @@ pub(pkg) opaque type Changes[C] = { request: Request, call: Call[Feed[Versioned[
 ///
 /// Each tab keeps a connection for it. Over plain `http`, a browser has six for all tabs of a server together, so with six
 /// tabs open nothing gets an answer any more. Over `https`, which is HTTP/2, there is no such end.
-pub(pkg) fn changes[C](call: Call[Feed[Versioned[C]], Never]) -> Changes[C] {
+pub(pkg) fn changes[C](
+  call: kept fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem]),
+) -> Changes[C] {
   Changes { request: request_of(call), call }
 }
 

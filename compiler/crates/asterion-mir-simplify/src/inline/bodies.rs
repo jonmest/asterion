@@ -55,6 +55,11 @@ impl Bodies<'_> {
 /// circle with others or with itself.
 pub(crate) fn body_of(function: &Function, id: FunctionId, circle: Circle) -> Option<Body> {
     let Block(statements) = &function.body;
+    // A function that gives back two words has a call that takes the second word right after it.
+    // Putting its code at the call leaves that word unread.
+    if !function.further.is_empty() {
+        return None;
+    }
     let mut loops = 0;
     let mut left: Vec<&Statement> = statements.iter().collect();
     while let Some(statement) = left.pop() {

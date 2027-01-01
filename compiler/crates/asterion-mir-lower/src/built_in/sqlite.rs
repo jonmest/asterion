@@ -29,7 +29,10 @@ impl Lowering<'_, '_> {
             SqliteOperation::Commit => (RuntimeFunction::DatabaseCommit, object),
             SqliteOperation::Finish => (RuntimeFunction::DatabaseFinish, Ty::Unit),
         };
-        let locals = values.iter().map(|value| value.local).collect();
+        let locals = values
+            .iter()
+            .map(Valued::local)
+            .collect::<Lowered<Vec<_>>>()?;
         // The runtime library keeps the thread for such a database, so no stop signal comes.
         self.assign("made", ty, Value::Runtime(runtime, locals))
     }

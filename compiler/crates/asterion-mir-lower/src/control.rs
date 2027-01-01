@@ -2,6 +2,7 @@
 
 mod adaptors;
 mod counting;
+mod fields;
 mod loops;
 pub(crate) mod matches;
 mod walking;

@@ -12,6 +12,7 @@ use crate::context::Context;
 use crate::effects::{self, Written};
 use crate::evidence::builder::{Builder, Code};
 use crate::problem::{Lowered, Problem};
+use crate::type_words::layout::Layout;
 use crate::type_words::limits;
 use crate::types::{self, TypeScope};
 use asterion_mir::Value;
@@ -38,7 +39,18 @@ pub fn lower_with_standard(
     core: &CoreProgram,
     standard: &UnorderedSet<FileId>,
 ) -> Result<Program, Problem> {
-    lower_in(Context::new(core, standard)?, |_| None)
+    let mut disabled = UnorderedSet::default();
+    loop {
+        let context = Context::with_disabled(core, standard, disabled.clone())?;
+        match lower_in(context, |_| None) {
+            Err(Problem::DisabledFlat(key)) => {
+                if !disabled.insert(*key) {
+                    return Err(Problem::Broken("a flat type was turned off twice"));
+                }
+            }
+            other => return other,
+        }
+    }
 }
 
 /// Lowers a program for a debugger: it knows its variables and their types, each variable keeps its
@@ -51,9 +63,19 @@ pub fn lower_for_debugger(
     standard: &UnorderedSet<FileId>,
     paths: Paths<'_>,
 ) -> Result<Program, Problem> {
-    let mut context = Context::new(core, standard)?;
-    context.naming = Some(Naming::new(paths.folder));
-    lower_in(context, paths.of)
+    let mut disabled = UnorderedSet::default();
+    loop {
+        let mut context = Context::with_disabled(core, standard, disabled.clone())?;
+        context.naming = Some(Naming::new(paths.folder));
+        match lower_in(context, paths.of) {
+            Err(Problem::DisabledFlat(key)) => {
+                if !disabled.insert(*key) {
+                    return Err(Problem::Broken("a flat type was turned off twice"));
+                }
+            }
+            other => return other,
+        }
+    }
 }
 
 fn lower_in(
@@ -65,7 +87,8 @@ fn lower_in(
         if let Some(naming) = &mut context.naming {
             naming.path = path_of(function.id.file).unwrap_or_default();
         }
-        lower_function(&mut context, function)?;
+        let id = context.function(function.id)?;
+        lower_function(&mut context, function, id, None)?;
     }
     let start = start(&mut context)?;
     let main = match &core.main {
@@ -96,6 +119,7 @@ fn lower_in(
     if context.naming.is_some() {
         names::add_functions(&mut context)?;
     }
+    lower_copies(&mut context)?;
     let mut functions = Vec::new();
     for function in context.output {
         functions.push(function.ok_or(Problem::Broken("a function was not lowered"))?);
@@ -116,17 +140,33 @@ fn lower_in(
     Ok(program)
 }
 
-/// Lowers a function of Core into the place that the context reserved for it.
+/// Lowers the copies of generic functions for known shapes that the calls asked for.
+fn lower_copies(context: &mut Context<'_>) -> Lowered<()> {
+    while let Some(waiting) = context.next_waiting() {
+        let function = context
+            .code(waiting.item)
+            .ok_or(Problem::Broken("a function to copy does not exist"))?;
+        lower_function(context, function, waiting.id, Some(waiting.shape))?;
+    }
+    Ok(())
+}
+
+/// Lowers a function of Core into the place that the context reserved for it, or into the place of
+/// its copy for the classes of its type parameters.
 fn lower_function<'core>(
     context: &mut Context<'core>,
     function: &'core CoreFunction,
+    id: FunctionId,
+    shape: Option<Box<[Layout]>>,
 ) -> Lowered<()> {
     limits::check_types(&function.name, function.type_parameters.len())?;
-    let id = context.function(function.id)?;
     let allowed = !context.is_trait_member(function.id);
+    let result = context.signature(function.id)?.result.clone();
     let mut lowering = Lowering::new(context, &function.body);
     lowering.direct_row_allowed = allowed;
     lowering.start = function.body.places.start();
+    lowering.shape = shape;
+    lowering.gives = Some(result);
     let parameters = rounds::lower_code(&mut lowering, function)?;
     lowering.finish(id, function.name.clone(), parameters)
 }
