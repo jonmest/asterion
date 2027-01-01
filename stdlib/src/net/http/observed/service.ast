@@ -82,14 +82,18 @@ fn write_request(
     let Some(panic) = panic_of(request) else {
       return log.info("request stopped", fields: asked.push(Field.new("millis", millis)))
     }
-    let status = [Field.new("status", 500), Field.new("millis", millis)]
-    return log.error("request", fields: asked.concat(status).concat(told_of(panic)))
+    let mut fields = asked.push(Field.new("status", 500)).push(Field.new("millis", millis))
+    for field in told_of(panic) { fields = fields.push(field) }
+    return log.error("request", fields:)
   }
 
-  let failure = cause.map(fn(text) [Field.new("failure", text)]).unwrap_or([])
-  let fields = asked
-    .concat([Field.new("status", status), Field.new("millis", millis)])
-    .concat(failure)
+  let mut fields = asked
+    .push(Field.new("status", status))
+    .push(Field.new("millis", millis))
+
+  if let Some(text) = cause {
+    fields = fields.push(Field.new("failure", text))
+  }
 
   if status >= 500 {
     log.error("request", fields:)
