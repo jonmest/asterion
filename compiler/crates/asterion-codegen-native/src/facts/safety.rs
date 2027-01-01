@@ -11,6 +11,7 @@ use super::key::Truth;
 pub(crate) struct SafetyEntry {
     bits: u8,
     known: Option<Truth>,
+    divisor: Option<i128>,
 }
 
 impl SafetyEntry {
@@ -23,6 +24,7 @@ impl SafetyEntry {
         SafetyEntry {
             bits: 0,
             known: None,
+            divisor: None,
         }
     }
 
@@ -55,6 +57,17 @@ impl SafetyEntry {
         self
     }
 
+    /// The divisor is this number, which is not zero.
+    pub(crate) fn mark_divisor_value(mut self, divisor: i128) -> Self {
+        self.divisor = Some(divisor);
+        self
+    }
+
+    /// The divisor, if the facts know its exact value.
+    pub(crate) fn divisor_value(self) -> Option<i128> {
+        self.divisor
+    }
+
     /// The overflow or division-overflow check cannot fail.
     pub(crate) fn overflow_safe(self) -> bool {
         self.bits & Self::OVERFLOW != 0
@@ -75,6 +88,10 @@ impl SafetyEntry {
         SafetyEntry {
             bits: self.bits & other.bits,
             known: match (self.known, other.known) {
+                (Some(one), Some(other)) if one == other => Some(one),
+                (Some(_) | None, Some(_) | None) => None,
+            },
+            divisor: match (self.divisor, other.divisor) {
                 (Some(one), Some(other)) if one == other => Some(one),
                 (Some(_) | None, Some(_) | None) => None,
             },
@@ -136,5 +153,10 @@ mod tests {
         safety.record(LocalId(2), holds);
         safety.record(LocalId(2), holds);
         assert_eq!(safety.of(LocalId(2)).known(), Some(Truth::Holds));
+        safety.record(LocalId(3), SafetyEntry::none().mark_divisor_value(7));
+        safety.record(LocalId(3), SafetyEntry::none().mark_divisor_value(7));
+        assert_eq!(safety.of(LocalId(3)).divisor_value(), Some(7));
+        safety.record(LocalId(3), SafetyEntry::none().mark_divisor_value(9));
+        assert_eq!(safety.of(LocalId(3)).divisor_value(), None);
     }
 }
