@@ -207,6 +207,67 @@ fn leaves_with_room_for_values_and_without_are_in_one_map() {
     }
 }
 
+// [TYP-91]
+#[test]
+fn an_unsorted_walk_keeps_the_places_unknown_and_finds_every_entry() {
+    let own = [keys::good, keys::none, keys::same, keys::deep, keys::some].map(Keys::with);
+    let orders = own.iter().map(|own| own.evidence);
+    for order in orders.chain([u64::from(Order::Unsigned.tag())]) {
+        for count in [0u64, 1, 16, 17, 57, 500] {
+            let map = looks::numbers(count, order);
+            let both = hashed::unsorted(map, 0);
+            assert_eq!(both.status, 0);
+            let keys = objects::field(both.value, 0);
+            let values = objects::field(both.value, 1);
+            let keys: Vec<u64> = (0..arrays::length(keys))
+                .filter_map(|at| Some(arrays::element(keys, at)))
+                .collect();
+            let values: Vec<u64> = (0..arrays::length(values))
+                .filter_map(|at| Some(arrays::element(values, at)))
+                .collect();
+            assert_eq!(keys.len(), values.len());
+            let mut found: Vec<(u64, u64)> = keys.into_iter().zip(values).collect();
+            found.sort_unstable();
+            assert_eq!(objects::field(map, PLACES), 0);
+            assert_eq!(objects::field(map, hashed::nodes::LINED), 0);
+            assert_eq!(found, looks::in_order(map, 0));
+            objects::release(both.value);
+            objects::release(map);
+        }
+    }
+    for own in own {
+        assert_eq!(objects::count(own.evidence), 1);
+        objects::release(own.evidence);
+    }
+}
+
+// [TYP-91]
+#[test]
+fn an_unsorted_walk_of_a_set_has_no_values_array() {
+    let order = u64::from(Order::Unsigned.tag());
+    for count in [0u64, 1, 16, 17, 57, 500] {
+        let keys: Vec<u64> = (0..count).collect();
+        let given = arrays::new(&keys, Kind::Numbers);
+        let nothing = arrays::new(&[], Kind::Numbers);
+        let map = hashed::collected(given, nothing, order, 4).value;
+        let both = hashed::unsorted(map, 4);
+        assert_eq!(both.status, 0);
+        let keys_array = objects::field(both.value, 0);
+        let values_array = objects::field(both.value, 1);
+        assert_eq!(arrays::length(keys_array), count);
+        assert_eq!(arrays::length(values_array), 0);
+        let mut found: Vec<u64> = (0..count)
+            .filter_map(|at| Some(arrays::element(keys_array, at)))
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, keys);
+        objects::release(both.value);
+        objects::release(map);
+        objects::release(given);
+        objects::release(nothing);
+    }
+}
+
 /// An object with one field that holds nothing yet.
 fn waiting() -> u64 {
     let object = objects::allocate(asterion_abi::allocation_bytes(1));
