@@ -25,7 +25,7 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
 - **`entries.rs`** makes the entry of each runtime function, through which the program calls it:
   it notes the call for the thread, so that a signal handler finds the calls of the program from
   anywhere in the runtime library (PRG-55, PRG-56). It also asks for room on the stack, so that no stack ends while a
-  lock is taken (EXP-48).
+  lock is taken (EXP-48), except for functions that only calculate and read (`RuntimeFunction::is_pure`).
 - **`left.rs`** says which objects one leads to: those in its fields, and for handlers also those around
   them. It also shares objects and makes them static, and has the lists of those that are left to visit
   meanwhile.

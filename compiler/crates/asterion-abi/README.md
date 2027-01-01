@@ -19,7 +19,8 @@ crate contains constants, small data types, and one macro; it does not compile o
   `Pair`, or `Panic`). A function borrows its arguments unless its description says it takes ownership;
   an object result is a new reference owned by the caller, but for `Lent`, which gives an object that the first
   argument is or keeps. `RuntimeFunction` is the indexed list
-  used by the code generator and the runtime's function table.
+  used by the code generator and the runtime's function table. It also says what a function does with references, whether
+  program code can run while it does, and whether it is pure, which decides whether its entry asks for room on the stack.
 - **Program image (`image.rs`).** An executable is the runtime start program, then the program
   image at a page boundary, then a trailer. The image has a header page, code, and data, with
   offsets and tables for runtime functions, globals, static objects, tests, and fixups. The
