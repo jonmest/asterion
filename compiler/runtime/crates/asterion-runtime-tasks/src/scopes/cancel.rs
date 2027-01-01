@@ -25,6 +25,7 @@ pub(crate) fn time_up(world: &mut World, scope: Id) {
         let mut details = found.details();
         details.timeout = Timeout::Up;
         details.suspended = true;
+        found.time_limit_armed();
     }
     cancel_scope(world, &found);
 }
