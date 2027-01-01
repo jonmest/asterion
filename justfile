@@ -8,6 +8,13 @@ default: check
 
 # Fast checks first, so mistakes show up early.
 check: quick lint test
+    @# What got cheaper passes in `just test`, so that nobody turns the tests red for others with something good. Before a
+    @# release, the file has to say so.
+    @if [ -s target/tmp/cheaper.txt ]; then echo "tests/abstractions/costs.txt has old numbers: run just costs-write"; exit 1; fi
+
+# Writes what each abstraction costs today into `tests/abstractions/costs.txt` (decision 0137).
+costs-write: runtime
+    ASTERION_COSTS_WRITE=1 cargo test --quiet --locked --package asterion-cli --test it an_abstraction_costs_what_it_costs_by_hand
 
 # Formatting, patterns, spelling, and the repository's own rules. Run this before every commit.
 quick:
@@ -33,7 +40,7 @@ lint:
 # The browser test passes without a browser, those of Kafka without its start programs, and those with a
 # real Postgres, Redis, or server for files without its address, so the last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/strace-tests.txt target/tmp/h2spec.txt
+    rm -f target/tmp/cheaper.txt target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/strace-tests.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -53,6 +60,7 @@ test: runtime
     @cat target/tmp/sign-in-tests.txt 2>/dev/null || echo "the tests with a real Keycloak did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
     @cat target/tmp/strace-tests.txt 2>/dev/null || echo "the tests that count calls of the system did not run: they wrote no report"
+    @if [ -s target/tmp/cheaper.txt ]; then echo "these cost less than tests/abstractions/costs.txt says:"; cat target/tmp/cheaper.txt; fi
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
 
 fmt:
@@ -73,6 +81,9 @@ runtime:
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start target/debug/
     cp runtime/target/{{musl}}/release/asterion-start target/release/
+    @# A tool for one test, which no release has (decision 0137).
+    cd runtime && cargo build --release --target {{musl}} --package asterion-steps
+    cp runtime/target/{{musl}}/release/asterion-steps target/debug/
 
 # The runtime library for the other machine, `linux-arm64` or `linux-x64`, for `asterion build
 # --target` with that name (decision 0031). It goes next to the `asterion` in each of the folders.
@@ -364,6 +375,7 @@ chance seed="1":
     python3 ../tests/suites/chance/requests.py $PWD/target/debug/asterion target/tmp/chance/requests {{seed}} 5000
     python3 ../tests/suites/chance/connections.py $PWD/target/debug/asterion target/tmp/chance/connections {{seed}} 5000
     python3 ../tests/suites/chance/races.py $PWD/target/debug/asterion target/tmp/chance/races {{seed}} 90
+    python3 ../tests/suites/chance/tasks.py $PWD/target/debug/asterion target/tmp/chance/tasks {{seed}} 300
     python3 ../tests/suites/chance/editor.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 200 ../tests/conformance/programs/PRG_1[6-8]*.ast
     python3 ../tests/suites/chance/renamed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast
     python3 ../tests/suites/chance/fixed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast

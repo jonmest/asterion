@@ -106,3 +106,22 @@ Each such local is marked (`Holds::Kept`), and the check of MIR proves for every
 `board` takes 1.7 times as long as in Go in place of 3.3 to 4.8, together with the step before, and `generator`, which walks through a tree, 1.2 in place of 1.85.
 
 **What we saw besides:** `parsing` swings between 262 and 764 microseconds with nothing but the place of its loop in memory, before and after this. The processor that we measure on, a Core i9-9900K, is one of those on which a jump across a line of 32 bytes is slow. A small difference in such a loop says nothing there.
+
+## What a loop reads and seldom keeps gets its count where it is kept
+A server counted 133 times for each request, also for one that does nothing, and 54 of these were for its routes. `for route in routes` looks at each of them and keeps one. A value that is read got its count at the read as soon as some branch kept it, so every route was counted up and down in each round, on words that all threads want.
+
+That is right outside of a loop: the array can go right after the read, and then the value has one owner and can change in its place. In a loop, the array is needed for the next round anyway. So the value is borrowed there, and gets its count where it is kept (`about.rs` of `asterion-mir-counts`).
+
+One case stays as it was. If a call takes the value over and nobody needs the array after it, as in `for item in items { if wanted(item) { return changed(item) } }`, the count comes at the read. Otherwise the array and the function would both have the item, and it would be copied to change it.
+
+## Handlers from further out need no count
+16 of the 133 counts of a request were for one object: the handlers around the server, which all requests on all threads have. There were two reasons.
+
+**A function that makes an object of handlers for another one.** If a function calls one that needs a further handler, it puts the handlers that it got itself into a new object, with the new one. That object counted them. But they live longer than all code that has them, as decision 0117 says for handlers that are arguments. So they are borrowed there too, if the new object goes only to calls and into other such objects. If it goes anywhere else, everything in it has its counts as before.
+
+The check of MIR has a rule for it: what is borrowed comes from a parameter that the function does not take over, and an object that has it is never given back, kept, or changed.
+
+**A task.** Each task had a reference to the handlers of its scope. The scope has them until its last task has ended, and lets go of them after that. So a task borrows them. Nothing can start a task in a scope that has ended: a scope is `local`, so no task outside can have it, not even through a channel.
+
+Together with the loops, a request of a server with five routes changes shared counts 81 times and not 133. On objects that all threads want, it was 70 times and is 38, of which the handlers have none.
+

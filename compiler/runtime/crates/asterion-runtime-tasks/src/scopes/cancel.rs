@@ -180,7 +180,7 @@ fn stop_ready(world: &mut World, cell: &Arc<Cell>) {
 impl Closure {
     /// What the task holds, to let go of when it never runs.
     fn parts(self) -> Vec<u64> {
-        let mut parts = vec![self.function, self.handlers];
+        let mut parts = vec![self.function];
         parts.extend(self.argument);
         parts
     }
