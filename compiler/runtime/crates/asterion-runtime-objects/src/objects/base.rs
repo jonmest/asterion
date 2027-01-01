@@ -22,7 +22,7 @@ use crate::objects::header;
 use crate::reuse::Freed;
 use crate::{entries, memory, reuse, samples, upward};
 
-use super::release::{change_shared, release, step_count};
+use super::release::{LEAST_SHARED, change_shared, release, step_count};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -211,6 +211,60 @@ pub fn retain(object: u64) {
     }
 }
 
+/// Adds `times` references to any object, with one change of its count.
+pub fn retain_many(object: u64, times: u64) {
+    if object == 0 || times == 0 {
+        return;
+    }
+    let word = memory::atomic_header(object).load(Ordering::Relaxed);
+    let count = asterion_abi::header_count(word);
+    if count == 0 {
+        return;
+    }
+    check(object);
+    if count > 0 {
+        if count != MOST_REFERENCES {
+            let raised = raise_count(count, times);
+            memory::write(object, HEADER, asterion_abi::with_count(word, raised));
+        }
+    } else if count > LEAST_SHARED {
+        retain_many_shared(object, times, word);
+    }
+}
+
+/// The positive count of an object after `times` more references, up to the largest.
+fn raise_count(count: i64, times: u64) -> i64 {
+    let added = i64::try_from(times).unwrap_or(i64::MAX);
+    count.saturating_add(added).min(MOST_REFERENCES)
+}
+
+/// The negative count of an object that tasks share after `times` more references.
+fn lower_count(count: i64, times: u64) -> i64 {
+    let added = i64::try_from(times).unwrap_or(i64::MAX);
+    count.saturating_sub(added).max(LEAST_SHARED)
+}
+
+/// Adds `times` references to an object that tasks share, with atomic changes of its count.
+fn retain_many_shared(object: u64, times: u64, mut word: u64) {
+    let header = memory::atomic_header(object);
+    loop {
+        let count = asterion_abi::header_count(word);
+        if count >= 0 || count <= LEAST_SHARED {
+            return;
+        }
+        let lowered = lower_count(count, times);
+        match header.compare_exchange_weak(
+            word,
+            asterion_abi::with_count(word, lowered),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => return,
+            Err(other) => word = other,
+        }
+    }
+}
+
 /// The field at a position of an object with fields.
 #[must_use]
 #[inline]
@@ -394,7 +448,7 @@ mod tests {
 
     use asterion_abi::{FIELDS, Kind, OWN_ELEMENTS, Shape, WORD, allocation_bytes};
 
-    use super::{read_cell, replace_cell, retain, swap_cell};
+    use super::{read_cell, replace_cell, retain, retain_many, swap_cell};
     use crate::checks::{self, Checking};
     use crate::memory;
     use crate::objects::{MOST_ELEMENTS, Own, array_bytes, element, field, field_offset, is_only};
@@ -804,6 +858,34 @@ mod tests {
         assert_eq!(count(object), asterion_abi::MOST_REFERENCES);
         memory::write_count(object, 1);
         release(object);
+    }
+
+    // [ARC-19]
+    #[test]
+    fn retaining_many_adds_all_the_references_with_one_change_of_the_count() {
+        let plain = three([0, 0, 0], 0);
+        retain_many(plain, 5);
+        assert_eq!(count(plain), 6);
+        memory::write_count(plain, asterion_abi::MOST_REFERENCES - 2);
+        retain_many(plain, 5);
+        assert_eq!(count(plain), asterion_abi::MOST_REFERENCES);
+        memory::write_count(plain, 1);
+        release(plain);
+
+        let shared = three([0, 0, 0], 0);
+        share(shared);
+        retain_many(shared, 5);
+        assert_eq!(count(shared), -6);
+        memory::write_count(shared, i64::from(i32::MIN));
+        retain_many(shared, 5);
+        assert_eq!(count(shared), i64::from(i32::MIN));
+        memory::write_count(shared, -1);
+        release(shared);
+
+        let fixed = three([0, 0, 0], 0);
+        make_static(fixed);
+        retain_many(fixed, 5);
+        assert_eq!(count(fixed), 0);
     }
 
     // [ARC-19]
