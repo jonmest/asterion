@@ -109,6 +109,20 @@ pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
 /// its own, as `with_rare`.
 #[inline(never)]
 fn push_rare(array: u64, item: u64, objects: u64) -> u64 {
+    if objects != 0
+        && let Some(mut own) = Own::at_once(array)
+    {
+        let length = length(array);
+        if length < own.room() {
+            if own.kind() != Kind::Objects {
+                own.set_kind(Kind::Objects);
+            }
+            objects::retain(item);
+            own.set(length, item);
+            own.set_length(length.saturating_add(1));
+            return own.done();
+        }
+    }
     match Own::of(array) {
         Some(own) => push_more(own, item, objects),
         None => push_shared(array, item, objects),

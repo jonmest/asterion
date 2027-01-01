@@ -41,6 +41,14 @@ static FREED: Mutex<Freed> = Mutex::new(Freed::new());
 /// Reserves memory for an object of `bytes` bytes, or gives `None` when there is none.
 #[must_use]
 pub fn try_allocate(bytes: u64) -> Option<u64> {
+    // The usual case of a small object on a thread that keeps blocks and checks nothing.
+    if checks::is_off() {
+        let size = usize::try_from(bytes.max(8)).ok()?;
+        let block = reuse::take(size);
+        if !block.is_null() {
+            return Some(memory::address(block));
+        }
+    }
     let checking = checks::checking();
     let marks = if checking == Checking::Marked {
         MARKS
@@ -153,8 +161,61 @@ pub fn release(object: u64) {
 /// `release` as a part of its caller, as `allocate_here`.
 #[inline]
 pub fn release_here(object: u64) {
-    if !(count(object) == 1 && left::holds_nothing(object) && reuse::put(memory::pointer(object))) {
-        release_any(object);
+    if count(object) == 1 {
+        if left::holds_nothing(object) {
+            if reuse::put(memory::pointer(object)) {
+                return;
+            }
+        } else if release_plain_array(object) {
+            return;
+        }
+    }
+    release_any(object);
+}
+
+/// Lets go of a plain array and its elements when the caller has the last reference to it, and
+/// says whether it did. A plain array has no room behind it and is no secret, and its elements
+/// can be let go of without a list.
+fn release_plain_array(object: u64) -> bool {
+    if checks::checking() != Checking::No {
+        return false;
+    }
+    let shape = memory::read(object, SHAPE);
+    if shape & 0xfffb_0000 != 0 {
+        return false;
+    }
+    match Kind::from_code(shape & 0xff) {
+        Some(Kind::Numbers) => {
+            reuse::free(memory::pointer(object));
+            true
+        }
+        Some(Kind::Objects) => {
+            let Ok(length) = usize::try_from(arrays::length(object)) else {
+                return false;
+            };
+            let words = memory::words(arrays::elements(object), length);
+            for &element in words {
+                let count = count(element);
+                if count == 0 || count > 1 {
+                    continue;
+                }
+                if count == 1 && left::holds_nothing(element) {
+                    continue;
+                }
+                return false;
+            }
+            for &element in words {
+                let count = count(element);
+                if count > 1 {
+                    memory::write(element, COUNT, (count - 1).cast_unsigned());
+                } else if count == 1 {
+                    release_here(element);
+                }
+            }
+            reuse::free(memory::pointer(object));
+            true
+        }
+        _ => false,
     }
 }
 

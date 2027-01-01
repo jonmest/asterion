@@ -34,12 +34,30 @@ pub fn until(text: u64, at: u64, marks: u64) -> u64 {
     let rest = bytes.get(position(at)..).unwrap_or_default();
     // The usual numbers of marks have a loop of their own, which the processor does faster.
     let found = match base::bytes(marks) {
+        [] => rest.iter().position(|byte| *byte < b' '),
+        [first] => rest.iter().position(|byte| *byte < b' ' || byte == first),
         [first, second] => rest
             .iter()
             .position(|byte| *byte < b' ' || byte == first || byte == second),
-        marks => rest
-            .iter()
-            .position(|byte| *byte < b' ' || marks.contains(byte)),
+        marks => {
+            let mut low = 0u64;
+            let mut high = 0u64;
+            for &byte in marks {
+                match byte {
+                    0..=63 => low |= 1u64 << byte,
+                    64..=127 => high |= 1u64 << (byte - 64),
+                    _ => {}
+                }
+            }
+            rest.iter().position(|byte| {
+                *byte < b' '
+                    || match *byte {
+                        0..=63 => low >> byte & 1 != 0,
+                        64..=127 => high >> (byte - 64) & 1 != 0,
+                        _ => false,
+                    }
+            })
+        }
     };
     let end = bytes.len() - rest.len() + found.unwrap_or(rest.len());
     u64::try_from(end).unwrap_or(u64::MAX)

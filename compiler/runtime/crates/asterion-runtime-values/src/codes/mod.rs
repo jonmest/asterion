@@ -210,19 +210,37 @@ pub fn from_hex(text: &[u8]) -> Option<Vec<u8>> {
     (seen & NO_DIGIT == 0).then_some(bytes)
 }
 
-/// One bit for each of the characters below 128.
-struct Signs(u128);
+/// One bit for each of the characters below 128, in two halves.
+struct Signs {
+    low: u64,
+    high: u64,
+}
 
 impl Signs {
     /// Letters of English, digits, and these.
     fn plain_and(signs: &[u8]) -> Self {
-        const PLAIN: u128 = 0x07ff_fffe_07ff_fffe_03ff_0000_0000_0000;
-        let more = signs.iter().filter(|sign| sign.is_ascii());
-        Self(more.fold(PLAIN, |all, sign| all | 1 << sign))
+        const LOW: u64 = 0x03ff_0000_0000_0000;
+        const HIGH: u64 = 0x07ff_fffe_07ff_fffe;
+        let mut stays = Self {
+            low: LOW,
+            high: HIGH,
+        };
+        for &sign in signs {
+            match sign {
+                0..=63 => stays.low |= 1 << sign,
+                64..=127 => stays.high |= 1 << (sign - 64),
+                _ => {}
+            }
+        }
+        stays
     }
 
     fn has(&self, byte: u8) -> bool {
-        byte.is_ascii() && self.0 >> byte & 1 == 1
+        match byte {
+            0..=63 => self.low >> byte & 1 == 1,
+            64..=127 => self.high >> (byte - 64) & 1 == 1,
+            _ => false,
+        }
     }
 }
 
@@ -281,27 +299,47 @@ fn html_escape(byte: u8) -> Option<&'static [u8]> {
     }
 }
 
+/// Which bytes mean something in HTML.
+struct Special([bool; 256]);
+
+impl Special {
+    /// The table, in which only `&`, `<`, `>`, `"`, and `'` are true.
+    const fn new() -> Self {
+        let mut values = [false; 256];
+        let mut rest: &mut [bool] = &mut values;
+        let mut byte: u8 = 0;
+        while let [place, after @ ..] = rest {
+            *place = matches!(byte, b'&' | b'<' | b'>' | b'"' | b'\'');
+            rest = after;
+            byte = byte.wrapping_add(1);
+        }
+        Self(values)
+    }
+
+    fn has(&self, byte: u8) -> bool {
+        self.0.get(usize::from(byte)).copied().unwrap_or(false)
+    }
+}
+
+static SPECIAL: Special = Special::new();
+
 /// The text without the characters that mean something in HTML. `None` if that changes nothing.
 #[must_use]
 pub fn html_escaped(text: &[u8]) -> Option<Vec<u8>> {
-    let mut escaped = Vec::new();
-    let mut plain = 0;
-    for (place, byte) in text.iter().enumerate() {
-        // Every byte is looked at, and nearly none of them means something: all of those are below 63.
+    let first = text.iter().position(|byte| SPECIAL.has(*byte))?;
+    let mut escaped = Vec::with_capacity(text.len() + text.len() / 4 + 16);
+    escaped.extend_from_slice(text.get(..first).unwrap_or_default());
+    let mut plain = first;
+    for (offset, byte) in text.get(first..).unwrap_or_default().iter().enumerate() {
+        let place = first.saturating_add(offset);
         if *byte > b'>' {
             continue;
         }
         if let Some(escape) = html_escape(*byte) {
-            if escaped.capacity() == 0 {
-                escaped.reserve(text.len() + text.len() / 4 + 16);
-            }
             escaped.extend_from_slice(text.get(plain..place).unwrap_or_default());
             escaped.extend_from_slice(escape);
-            plain = place + 1;
+            plain = place.saturating_add(1);
         }
-    }
-    if plain == 0 {
-        return None;
     }
     escaped.extend_from_slice(text.get(plain..).unwrap_or_default());
     Some(escaped)
@@ -422,5 +460,10 @@ mod tests {
             text(&escaped),
             "&lt;a href=&quot;x&quot;&gt;&#39;&amp;amp;&#39;&lt;/a&gt;"
         );
+        assert_eq!(
+            html_escaped(b"&<>\"'").unwrap(),
+            b"&amp;&lt;&gt;&quot;&#39;"
+        );
+        assert_eq!(html_escaped(b"plain & more").unwrap(), b"plain &amp; more");
     }
 }

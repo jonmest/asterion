@@ -14,7 +14,20 @@ pub fn new(text: &str) -> u64 {
 
 /// New text with these bytes, which are UTF-8.
 pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
-    from_parts(&[bytes])
+    let Some(object) = try_from_bytes(bytes) else {
+        upward::panic(TOO_LONG)
+    };
+    object
+}
+
+/// The same, or `None` if the text cannot be made.
+fn try_from_bytes(bytes: &[u8]) -> Option<u64> {
+    let length = u64::try_from(bytes.len()).ok()?;
+    let object = try_text(length)?;
+    if !bytes.is_empty() {
+        put(object, 0, bytes);
+    }
+    Some(object)
 }
 
 /// New text with the bytes of these parts after each other, or `None` if there is no memory.
@@ -26,8 +39,10 @@ pub(crate) fn try_from_parts(parts: &[&[u8]]) -> Option<u64> {
     let object = try_text(total)?;
     let mut at = 0usize;
     for part in parts {
-        put(object, at, part);
-        at = at.checked_add(part.len())?;
+        if !part.is_empty() {
+            put(object, at, part);
+            at = at.checked_add(part.len())?;
+        }
     }
     Some(object)
 }
@@ -53,6 +68,9 @@ pub(crate) fn try_text(length: u64) -> Option<u64> {
 
 /// Copies `bytes` into a new text object at a byte position after its start.
 pub(crate) fn put(object: u64, at: usize, bytes: &[u8]) {
+    if bytes.is_empty() {
+        return;
+    }
     let start = usize::try_from(FIELDS)
         .unwrap_or_default()
         .saturating_add(at);
