@@ -32,6 +32,19 @@ impl Lowering<'_, '_> {
         choice: &mut WordChoice<'_>,
         keys: &[(u64, usize)],
     ) -> Lowered<()> {
+        // A `Bool` is only 0 or 1, so both keys cover every value and no fallback question is needed.
+        if choice.constant == Ty::Bool
+            && let [(0, false_arm), (1, true_arm)] = keys
+        {
+            let otherwise = take_target(choice.targets, *false_arm)?;
+            let then = take_target(choice.targets, *true_arm)?;
+            self.emit(Statement::If {
+                condition: choice.subject,
+                then,
+                otherwise,
+            });
+            return Ok(());
+        }
         let Some(&(max, _)) = keys.last() else {
             return Ok(());
         };

@@ -218,6 +218,22 @@ fn variant_program() -> Program {
     program(&names, vec![declaration], writer.finish(Vec::new(), value))
 }
 
+/// `match flag { true => () false => () }`
+fn bool_program() -> Program {
+    let names = Names::new();
+    let mut writer = Writer::default();
+    let subject = writer.literal(Literal::Bool(true));
+    let arms = writer.arms(vec![
+        Pattern::Literal(Literal::Bool(true)),
+        Pattern::Literal(Literal::Bool(false)),
+    ]);
+    let value = writer.add(Expr::Match {
+        value: subject,
+        arms,
+    });
+    program(&names, Vec::new(), writer.finish(Vec::new(), value))
+}
+
 fn main_text(program: &Program) -> String {
     let lowered = asterion_mir_lower::lower(program).unwrap();
     let function = lowered
@@ -261,4 +277,13 @@ fn variants_lower_to_a_switch_on_the_tag() {
     assert!(text.contains("tag l"), "{text}");
     assert!(text.contains("switch "), "{text}");
     assert!(!text.contains("compare equal word"), "{text}");
+}
+
+// [EXP-12], [EXP-18]
+#[test]
+fn a_match_on_a_bool_lowers_to_a_branch() {
+    let text = main_text(&bool_program());
+    assert!(text.contains("if "), "{text}");
+    assert!(!text.contains("switch "), "{text}");
+    assert!(!text.contains("no arm"), "{text}");
 }

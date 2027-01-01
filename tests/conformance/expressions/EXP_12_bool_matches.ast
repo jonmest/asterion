@@ -1,0 +1,47 @@
+// Matching booleans lowers to a branch over the two values, in both orders, also when a guard can fail.
+
+fn pick(value: Bool) -> i64 {
+  match value {
+    true => 1
+    false => 0
+  }
+}
+
+fn reversed(value: Bool) -> i64 {
+  match value {
+    false => 10
+    true => 20
+  }
+}
+
+fn guarded(value: Bool, allowed: Bool) -> i64 {
+  match value {
+    true if allowed => 1
+    false => 2
+    _ => 3
+  }
+}
+
+fn nested(a: Bool, b: Bool) -> i64 {
+  match a {
+    true => match b {
+      true => 1
+      false => 2
+    }
+    false => if b { 3 } else { 4 }
+  }
+}
+
+test "both orders and guards" {
+  assert(pick(true) == 1 && pick(false) == 0)
+  assert(reversed(true) == 20 && reversed(false) == 10)
+  assert(guarded(true, true) == 1)
+  assert(guarded(true, false) == 3)
+  assert(guarded(false, true) == 2)
+  assert(guarded(false, false) == 2)
+}
+
+test "nested booleans" {
+  assert(nested(true, true) == 1 && nested(true, false) == 2)
+  assert(nested(false, true) == 3 && nested(false, false) == 4)
+}
