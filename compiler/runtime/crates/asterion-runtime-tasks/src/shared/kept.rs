@@ -130,9 +130,7 @@ pub(crate) fn spread(task: &Cell) {
                     objects::share(place.kept.value);
                     place.shared = true;
                 }
-                let _ = cell
-                    .keeps
-                    .fetch_or(STARTED_OTHERS, Ordering::Release);
+                let _ = cell.keeps.fetch_or(STARTED_OTHERS, Ordering::Release);
             }
         }
         above.clone_from(&cell.kept_by);

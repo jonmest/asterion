@@ -189,14 +189,13 @@ impl Drop for OnThread {
 
 /// Puts a ready task of a simulation into its line on this thread. Gives it back if that
 /// simulation does not run on this thread.
-pub(crate) fn line_up_here(
-    scheduler: Id,
-    cell: Arc<Cell>,
-    place: Place,
-) -> Result<(), Arc<Cell>> {
+pub(crate) fn line_up_here(scheduler: Id, cell: Arc<Cell>, place: Place) -> Result<(), Arc<Cell>> {
     READY_HERE.with(|here| {
         let mut here = here.borrow_mut();
-        let Some(active) = here.iter_mut().rev().find(|active| active.scheduler == scheduler)
+        let Some(active) = here
+            .iter_mut()
+            .rev()
+            .find(|active| active.scheduler == scheduler)
         else {
             return Err(cell);
         };
@@ -212,7 +211,10 @@ pub(crate) fn line_up_here(
 fn take_here(scheduler: Id) -> Option<Arc<Cell>> {
     READY_HERE.with(|here| {
         let mut here = here.borrow_mut();
-        let active = here.iter_mut().rev().find(|active| active.scheduler == scheduler)?;
+        let active = here
+            .iter_mut()
+            .rev()
+            .find(|active| active.scheduler == scheduler)?;
         active.ready.pop_front()
     })
 }
@@ -229,7 +231,10 @@ fn refill_here(scheduler: Id) -> bool {
     };
     READY_HERE.with(|here| {
         let mut here = here.borrow_mut();
-        let Some(active) = here.iter_mut().rev().find(|active| active.scheduler == scheduler)
+        let Some(active) = here
+            .iter_mut()
+            .rev()
+            .find(|active| active.scheduler == scheduler)
         else {
             return false;
         };
@@ -360,9 +365,9 @@ mod tests {
     use asterion_runtime_fibers::fibers::{Caught, Results};
     use asterion_runtime_fibers::frames::Frame;
 
+    use super::super::super::Clock;
     use super::super::super::cells::{Cell, Counts, NewTask, Origin};
     use super::super::super::scopes::Code;
-    use super::super::super::Clock;
     use super::{Active, Place, READY_HERE, line_up_here};
 
     fn task(id: u64, origin: &Origin) -> Arc<Cell> {

@@ -143,12 +143,7 @@ impl Lock {
     }
 
     /// Takes the one place without the lock of the lock when it is free and nothing else happens.
-    fn acquire_one(
-        &self,
-        running: Option<&Running>,
-        holder: Id,
-        without: Without,
-    ) -> Acquired {
+    fn acquire_one(&self, running: Option<&Running>, holder: Id, without: Without) -> Acquired {
         let seed = encoded(holder);
         if self.state.load(Ordering::Acquire) == 0 {
             if let Some(running) = running
@@ -236,12 +231,7 @@ impl Lock {
     }
 
     /// The same for a lock with more than one place.
-    fn acquire_many(
-        &self,
-        running: Option<&Running>,
-        holder: Id,
-        without: Without,
-    ) -> Acquired {
+    fn acquire_many(&self, running: Option<&Running>, holder: Id, without: Without) -> Acquired {
         let mut inner = self.inner();
         if !inner.holders.is_empty() && has_place(&inner.holders, running, holder) {
             return Acquired::Panics(
@@ -561,8 +551,8 @@ mod tests {
     #[test]
     fn many_threads_take_one_place_together_without_losing_it() {
         use std::hint;
-        use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Barrier;
+        use std::sync::atomic::{AtomicUsize, Ordering};
         use std::thread;
 
         use super::super::super::cells::{Cell, Counts, NewTask, Origin};
@@ -637,8 +627,8 @@ mod tests {
     #[test]
     fn many_threads_waiting_for_one_place_all_get_it_in_turn() {
         use std::hint;
-        use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Barrier;
+        use std::sync::atomic::{AtomicUsize, Ordering};
         use std::thread;
 
         use super::super::super::cells::{Cell, Counts, NewTask, Origin};
@@ -689,10 +679,8 @@ mod tests {
                     let acquired = lock.acquire(Some(&running), task, Without::Waits);
                     if matches!(acquired, Acquired::Later) {
                         loop {
-                            let ready =
-                                matches!(running.cell.hot().state, State::Ready);
-                            let has =
-                                lock.state.load(Ordering::Acquire) & HOLDER == encoded(task);
+                            let ready = matches!(running.cell.hot().state, State::Ready);
+                            let has = lock.state.load(Ordering::Acquire) & HOLDER == encoded(task);
                             if ready && has {
                                 break;
                             }
