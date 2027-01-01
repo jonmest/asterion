@@ -1,8 +1,10 @@
 //! Bytes written as text, and read again: base64, digits of base 16, the `%` codes of addresses, and the
 //! escapes of HTML. Each is a loop over a slice of bytes, whatever the bytes of a program lie in.
 
+mod into;
 mod kernels;
 
+pub(crate) use into::{html_escaped_into, percent_decoded_into, percent_encoded_into};
 pub(crate) use kernels::{
     base64_decode_words, base64_encode_words, hex_decode_words, hex_encode_words,
 };
