@@ -173,19 +173,20 @@ pub fn is_match(pattern: u64, source: u64) -> bool {
 /// The matches of a pattern, `most` of them at most, as a pair of two arrays. The first has the places
 /// where each group of each match begins and ends, in characters, or -1 twice for one that did not take
 /// part. The second has for each match the text between it and the one before it, and then that of each
-/// group, and at its end the text after the last match.
+/// group, and at its end the text after the last match. When `between` is false the texts between the
+/// matches are empty, which is all that the callers that only want the matches need.
 #[must_use]
-pub fn matches(pattern: u64, source: u64, most: u64) -> u64 {
+pub fn matches(pattern: u64, source: u64, most: u64, between: bool) -> u64 {
     let most = usize::try_from(most).unwrap_or(usize::MAX);
     let source_text = text::as_str(source);
     let pattern = text::as_str(pattern);
     if let Some(exact) = exact(pattern) {
-        return exact_matches(exact, source, source_text, most);
+        return exact_matches(exact, source, source_text, most, between);
     }
     let Ok(regex) = compiled(pattern) else {
-        return Matches::new(source, source_text).finish();
+        return Matches::new(source, source_text, between).finish();
     };
-    let mut found = Matches::new(source, source_text);
+    let mut found = Matches::new(source, source_text, between);
     // Finding the groups takes longer, so a pattern without them is not asked for them.
     if regex.captures_len() == 1 {
         for one in regex.find_iter(source_text).take(most) {
@@ -200,8 +201,14 @@ pub fn matches(pattern: u64, source: u64, most: u64) -> u64 {
 }
 
 /// The matches of a pattern that is one exact text, without an automaton.
-fn exact_matches(exact: Exact<'_>, source: u64, source_text: &str, most: usize) -> u64 {
-    let mut found = Matches::new(source, source_text);
+fn exact_matches(
+    exact: Exact<'_>,
+    source: u64,
+    source_text: &str,
+    most: usize,
+    between: bool,
+) -> u64 {
+    let mut found = Matches::new(source, source_text, between);
     if most == 0 {
         return found.finish();
     }
@@ -240,6 +247,10 @@ fn exact_matches(exact: Exact<'_>, source: u64, source_text: &str, most: usize) 
 struct Matches<'text> {
     source: &'text str,
     source_object: u64,
+    /// Whether the source is all ASCII, so that bytes and characters count alike.
+    is_ascii: bool,
+    /// Whether the texts between matches are kept.
+    with_between: bool,
     /// Where the last match ends, in bytes.
     end: usize,
     /// The same in characters.
@@ -249,10 +260,12 @@ struct Matches<'text> {
 }
 
 impl<'text> Matches<'text> {
-    fn new(source_object: u64, source: &'text str) -> Self {
+    fn new(source_object: u64, source: &'text str, with_between: bool) -> Self {
         Self {
             source,
             source_object,
+            is_ascii: source.is_ascii(),
+            with_between,
             end: 0,
             count: 0,
             places: Vec::new(),
@@ -272,7 +285,12 @@ impl<'text> Matches<'text> {
             return;
         };
         let (whole_start, whole_end) = (whole.start, whole.end);
-        self.pieces.push(self.piece(self.end..whole_start));
+        let between = if self.with_between {
+            self.piece(self.end..whole_start)
+        } else {
+            empty_text()
+        };
+        self.pieces.push(between);
         let start = self.count + self.characters(self.end..whole_start);
         let whole_characters = self.characters(whole_start..whole_end);
         self.push_group(Some(whole), start, start + whole_characters);
@@ -324,11 +342,20 @@ impl<'text> Matches<'text> {
     }
 
     fn characters(&self, range: Range<usize>) -> usize {
-        count_characters(self.part(range))
+        if self.is_ascii {
+            return range.end.saturating_sub(range.start);
+        }
+        let bytes = self.source.as_bytes().get(range).unwrap_or_default();
+        bytes.iter().filter(|byte| (**byte & 0xc0) != 0x80).count()
     }
 
     fn finish(mut self) -> u64 {
-        self.pieces.push(self.piece(self.end..self.source.len()));
+        let tail = if self.with_between {
+            self.piece(self.end..self.source.len())
+        } else {
+            empty_text()
+        };
+        self.pieces.push(tail);
         let places = if self.places.is_empty() {
             places::nothing()
         } else {
@@ -337,17 +364,6 @@ impl<'text> Matches<'text> {
         let pieces = values::object_array(&self.pieces);
         values::fields(0, &[places, pieces], 0b11)
     }
-}
-
-/// The number of characters of valid UTF-8 text, fast for ASCII.
-fn count_characters(text: &str) -> usize {
-    if text.is_ascii() {
-        return text.len();
-    }
-    text.as_bytes()
-        .iter()
-        .filter(|byte| (**byte & 0xc0) != 0x80)
-        .count()
 }
 
 /// The names of the capture groups after the whole match, in order, or empty text for one without
@@ -388,9 +404,18 @@ mod tests {
     use super::*;
 
     fn output(pattern: &str, source: &str, most: u64) -> (Vec<i64>, Vec<String>) {
+        output_with(pattern, source, most, true)
+    }
+
+    fn output_with(
+        pattern: &str,
+        source: &str,
+        most: u64,
+        between: bool,
+    ) -> (Vec<i64>, Vec<String>) {
         let pattern_object = text::new(pattern);
         let source_object = text::new(source);
-        let result = matches(pattern_object, source_object, most);
+        let result = matches(pattern_object, source_object, most, between);
         let places_object = objects::field(result, 0);
         let pieces_object = objects::field(result, 1);
         let places = arrays::words(places_object)
@@ -522,13 +547,13 @@ mod tests {
         let pattern = text::new("^abc$");
         let source = text::new("abc");
         assert_eq!(is_match(pattern, source), true);
-        let result = matches(pattern, source, 1);
+        let result = matches(pattern, source, 1, true);
         assert_eq!(objects::count(source), 2);
         assert_eq!(arrays::words(objects::field(result, 0)), &[0, 3]);
         objects::release(result);
         assert_eq!(objects::count(source), 1);
         let absent = text::new("zzz");
-        let result = matches(absent, source, 1);
+        let result = matches(absent, source, 1, true);
         assert_eq!(objects::count(source), 2);
         objects::release(result);
         assert_eq!(objects::count(source), 1);
@@ -549,7 +574,7 @@ mod tests {
         assert!(!COMPILED.read().unwrap().contains_key(pattern));
         assert!(is_match(pattern_object, source));
         assert!(!COMPILED.read().unwrap().contains_key(pattern));
-        let result = matches(pattern_object, source, 1);
+        let result = matches(pattern_object, source, 1, true);
         objects::release(result);
         assert!(!COMPILED.read().unwrap().contains_key(pattern));
         let names = group_names(pattern_object);
@@ -571,6 +596,36 @@ mod tests {
         }
         objects::release(names);
         objects::release(groups);
+    }
+
+    // [PRG-51]
+    #[test]
+    fn matches_without_between_still_give_places_and_group_texts() {
+        let pattern = "(?<yes>é)|(b)";
+        let source = "xéy😀b";
+        for most in [1u64, 2, 10] {
+            let (with_places, with_pieces) = output_with(pattern, source, most, true);
+            let (without_places, without_pieces) = output_with(pattern, source, most, false);
+            assert_eq!(with_places, without_places);
+            assert_eq!(with_pieces.len(), without_pieces.len());
+            let step = 4;
+            let groups = without_pieces
+                .len()
+                .saturating_sub(1)
+                .checked_div(step)
+                .unwrap_or(0);
+            for index in 0..groups {
+                let base = index * step;
+                assert_eq!(without_pieces.get(base).map(String::as_str), Some(""));
+                for group in 1..step {
+                    assert_eq!(
+                        without_pieces.get(base + group),
+                        with_pieces.get(base + group)
+                    );
+                }
+            }
+            assert_eq!(without_pieces.last().map(String::as_str), Some(""));
+        }
     }
 
     // [PRG-51]

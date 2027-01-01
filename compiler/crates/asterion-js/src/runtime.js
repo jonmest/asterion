@@ -2120,11 +2120,11 @@ const $ = (() => {
     const built = regexBrowser(pattern);
     return built === null ? null : new RegExp(built.source, "du").exec(text);
   };
-  const regexMatches = (pattern, text, most) => {
+  const regexMatches = (pattern, text, most, between) => {
     const found = most > 0 ? regexMatch(pattern, text) : null;
-    if (found === null) return [[], [text]];
+    if (found === null) return [[], [between ? text : ""]];
     const places = [];
-    const pieces = [text.slice(0, found.index)];
+    const pieces = [between ? text.slice(0, found.index) : ""];
     for (const span of found.indices) {
       if (span === undefined) {
         places.push(-1n, -1n);
@@ -2134,7 +2134,7 @@ const $ = (() => {
         pieces.push(text.slice(span[0], span[1]));
       }
     }
-    pieces.push(text.slice(found.index + found[0].length));
+    pieces.push(between ? text.slice(found.index + found[0].length) : "");
     return [places, pieces];
   };
   const regexGroupNames = (pattern) => {

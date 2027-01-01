@@ -408,8 +408,8 @@ macro_rules! with_runtime_functions {
             /// Whether a part of the text fits the pattern.
             fn ast_regex_is_match(pattern, text) -> Word = RegexIsMatch;
             /// The matches, `most` at most: a pair with the places of their groups in characters, and
-            /// the texts between and in them.
-            fn ast_regex_matches(pattern, text, most) -> Word = RegexMatches;
+            /// the texts between and in them. `between` says whether to keep the texts between matches.
+            fn ast_regex_matches(pattern, text, most, between) -> Word = RegexMatches;
             /// The names of the groups of a pattern in order, or empty text for none (PRG-51).
             fn ast_regex_group_names(pattern) -> Word = RegexGroupNames;
 

@@ -30,11 +30,12 @@ extern "intrinsic" {
   /// Goes through the matches, `most` of them at most. For each one, the numbers are the places in the
   /// text where each of its groups begins and ends, counted in characters, or -1 twice. The texts are
   /// what is between it and the match before it, and then each of its groups. The last text is what is
-  /// after the last match.
+  /// after the last match. When `between` is false the texts between the matches are empty.
   fn regex_matches(
     pattern: local String,
     text: local String,
     most: usize,
+    between: Bool,
   ) -> (Array[i64], Array[String]) does ()
 
   fn regex_group_names(pattern: local String) -> Array[String] does ()
@@ -195,7 +196,7 @@ type Found = {
 /// The matches from the left, which never overlap, and the text between them when `with_between` is true.
 fn found(pattern: local Regex, text: local String, most: usize, with_between: Bool) -> Found {
   let Regex(source) = pattern
-  let (places, pieces) = regex_matches(source, text, most)
+  let (places, pieces) = regex_matches(source, text, most, with_between)
   let mut matches: Array[Match] = []
   let mut between: Array[String] = []
 
@@ -293,7 +294,7 @@ pub fn replace[E](
 /// ```
 pub fn split(pattern: local Regex, text: local String) -> Array[String] {
   let Regex(source) = pattern
-  let (places, pieces) = regex_matches(source, text, all)
+  let (places, pieces) = regex_matches(source, text, all, true)
   // After what is before a match come the texts of the match and of each group.
   let groups = places.len() / 2
   let matches = pieces.len() - groups - 1

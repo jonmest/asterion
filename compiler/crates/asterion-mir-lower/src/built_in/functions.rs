@@ -144,10 +144,15 @@ impl Lowering<'_, '_> {
                 _ => Self::regex_not_yet(operation),
             },
             RegexOperation::Matches => match values {
-                [pattern, text, most] => {
+                [pattern, text, most, between] => {
                     let places = Ty::Array(Box::new(Ty::Integer(Integer::I64)));
                     let ty = Ty::Tuple([places, Ty::Array(Box::new(Ty::String))].into());
-                    let locals = vec![pattern.local()?, text.local()?, most.local()?];
+                    let locals = vec![
+                        pattern.local()?,
+                        text.local()?,
+                        most.local()?,
+                        between.local()?,
+                    ];
                     let found = Value::Runtime(RuntimeFunction::RegexMatches, locals);
                     self.assign("matches", ty, found)
                 }

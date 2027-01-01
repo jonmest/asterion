@@ -55927,7 +55927,7 @@ fn named(#0 found: Match, #1 name: String) {
 }
 fn found(#0 pattern: Regex, #1 text: String, #2 most: usize, #3 with_between: Bool) {
   let wrapped(#4 source: String) = #0
-  let (#5 places: Array[i64], #6 pieces: Array[String]) = regex_matches(#4, #1, #2)
+  let (#5 places: Array[i64], #6 pieces: Array[String]) = regex_matches(#4, #1, #2, #3)
   let mut #7 matches: Array[Match] = Array[Match].of()
   let mut #8 between: Array[String] = Array[String].of()
   match is_empty[i64](#5) {
@@ -56013,7 +56013,7 @@ fn replace[E](#0 pattern: Regex, #1 text: String, #2 change: fn(Match) -> String
 }
 fn split(#0 pattern: Regex, #1 text: String) {
   let wrapped(#2 source: String) = #0
-  let (#3 places: Array[i64], #4 pieces: Array[String]) = regex_matches(#2, #1, all)
+  let (#3 places: Array[i64], #4 pieces: Array[String]) = regex_matches(#2, #1, all, true)
   let #5 groups: usize = usize.divide(len[i64](#3), 2usize)
   let #6 matches: usize = usize.subtract(usize.subtract(len[String](#4), #5), 1usize)
   match usize.equal(#6, 0usize) {
