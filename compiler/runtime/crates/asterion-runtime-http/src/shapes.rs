@@ -9,7 +9,8 @@ use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
-use hyper::header::{HeaderMap, HeaderName, HeaderValue};
+use hyper::Uri;
+use hyper::header::{HOST, HeaderMap, HeaderName, HeaderValue};
 
 use crate::client::Limit;
 use crate::server::arrived::Peer;
@@ -281,6 +282,41 @@ pub(super) fn headers_of_map(map: &HeaderMap, first: Option<(&str, &str)>) -> u6
     })
 }
 
+/// The URL of a request as the program sees it, the path with the query, as a text.
+pub(super) fn url_of(uri: &Uri) -> &str {
+    uri.path_and_query().map_or("/", |path| path.as_str())
+}
+
+/// The head of a request that arrived, before the program takes it. Its headers and URL become
+/// values only then, so that one that never reaches a function makes no value of them.
+pub(super) struct Head {
+    pub(super) method: u16,
+    pub(super) uri: Uri,
+    pub(super) headers: HeaderMap,
+}
+
+/// Turns the head of a request into the URL and headers that its `Request` takes.
+pub(super) fn came_of(head: Head) -> Came {
+    let Head {
+        method,
+        uri,
+        mut headers,
+    } = head;
+    // A request of HTTP/2 has its host and path in the URL, and one of HTTP/1.1 to a proxy as well,
+    // whose header `host` then does not count (RFC 9112, 3.2.2).
+    let host = uri.authority().map(|authority| authority.as_str());
+    if host.is_some() {
+        headers.remove(HOST);
+    }
+    let url = url_text(url_of(&uri));
+    let headers = headers_of_map(&headers, host.map(|authority| ("host", authority)));
+    Came {
+        method,
+        url,
+        headers,
+    }
+}
+
 /// What a request that arrived has besides its body.
 pub(super) struct Came {
     pub(super) method: u16,
@@ -481,6 +517,29 @@ mod tests {
         assert_eq!(sent(" \ta b\t "), Some(b"a b".to_vec()));
         assert_eq!(sent("  "), Some(Vec::new()));
         assert_eq!(sent(" a\n "), None);
+    }
+
+    // [PRG-18]
+    #[test]
+    fn the_head_of_a_request_becomes_its_url_and_headers_only_when_taken() {
+        let mut map = HeaderMap::new();
+        map.append("host", HeaderValue::from_static("old"));
+        map.append("x-a", HeaderValue::from_static("1"));
+        let head = super::Head {
+            method: 1,
+            uri: "http://a.test/b?c".parse().ok().unwrap(),
+            headers: map,
+        };
+        let came = super::came_of(head);
+        assert_eq!(text::string(came.url), "/b?c");
+        let headers = header_list(came.headers);
+        let pairs: Vec<(&str, &str)> = headers
+            .iter()
+            .map(|header| (header.name.as_str(), header.value.as_str()))
+            .collect();
+        assert_eq!(pairs, [("host", "a.test"), ("x-a", "1")]);
+        objects::release(came.url);
+        objects::release(came.headers);
     }
 
     // [PRG-18]

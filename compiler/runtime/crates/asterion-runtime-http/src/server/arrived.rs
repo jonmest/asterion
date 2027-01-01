@@ -12,7 +12,7 @@ use asterion_runtime_values::text;
 use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::{CONNECTION, CONTENT_TYPE, HOST, HeaderValue, TRANSFER_ENCODING, UPGRADE};
 use hyper::upgrade::{self, OnUpgrade};
-use hyper::{Method, Request, Response, StatusCode, Uri, Version};
+use hyper::{Method, Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
 
 use super::ending::gone::{Gone, Watch};
@@ -79,7 +79,7 @@ impl Drop for Peer {
 
 /// A request that arrived, with the way to answer it.
 pub(crate) struct Arrived {
-    pub(crate) request: Held,
+    pub(crate) request: shapes::Head,
     /// Its body, if it came with one.
     pub(crate) in_parts: Option<InParts>,
     /// The connection itself, if the request asks to go on in another protocol.
@@ -87,32 +87,6 @@ pub(crate) struct Arrived {
     pub(crate) peer: Arc<Peer>,
     pub(crate) answer: oneshot::Sender<Response<Outgoing>>,
     pub(crate) gone: Arc<Gone>,
-}
-
-/// The URL and the headers of a request that arrived, which this holds until the program gets them.
-pub(crate) struct Held(shapes::Came);
-
-impl Held {
-    /// Takes the request.
-    pub(crate) fn take(mut self) -> shapes::Came {
-        let nothing = shapes::Came {
-            method: 0,
-            url: 0,
-            headers: 0,
-        };
-        mem::replace(&mut self.0, nothing)
-    }
-}
-
-impl Drop for Held {
-    /// A request that the program did not get, as when its server stopped, lets go of its value.
-    fn drop(&mut self) {
-        for value in [self.0.url, self.0.headers] {
-            if value != 0 {
-                objects::release(value);
-            }
-        }
-    }
 }
 
 /// What the connections of a server share.
@@ -258,11 +232,6 @@ fn is_host(host: &[u8]) -> bool {
     })
 }
 
-/// The URL of a request as the program sees it, the path with the query, as a text.
-fn path_and_query(uri: &Uri) -> &str {
-    uri.path_and_query().map_or("/", |path| path.as_str())
-}
-
 /// Whether an answer with `status` can have a body (RFC 9110, 6.4.1 and 15.3.6). That of 101 is the connection.
 pub(super) fn status_has_body(status: StatusCode) -> bool {
     !matches!(
@@ -322,30 +291,20 @@ fn hand_on(
     let asks = request.headers().contains_key(UPGRADE) && request.version() == Version::HTTP_11;
     let upgrade = asks.then(|| upgrade::on(&mut request));
     let (mut parts, body) = request.into_parts();
-    let url = path_and_query(&parts.uri);
-    // A request of HTTP/2 has its host and path in the URL, and one of HTTP/1.1 to a proxy as well,
-    // whose header `host` then does not count (RFC 9112, 3.2.2).
-    let host = match parts.uri.authority() {
-        Some(authority) => {
-            parts.headers.remove(HOST);
-            Some(("host", authority.as_str()))
-        }
-        None => None,
-    };
-    let came = shapes::Came {
-        method,
-        url: shapes::url_text(url),
-        headers: shapes::headers_of_map(&parts.headers, host),
-    };
     // Most requests have no body, and nothing is kept for it then.
     let in_parts = (!body.is_end_stream()).then(|| InParts {
         body,
-        url: Arc::from(url),
+        url: Arc::from(shapes::url_of(&parts.uri)),
     });
+    let came = shapes::Head {
+        method,
+        uri: mem::take(&mut parts.uri),
+        headers: mem::take(&mut parts.headers),
+    };
     let (answer, answered) = oneshot::channel();
     let gone = Gone::new();
     let arrived = Arrived {
-        request: Held(came),
+        request: came,
         in_parts,
         upgrade,
         peer,
