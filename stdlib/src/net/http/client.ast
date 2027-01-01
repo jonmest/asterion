@@ -92,7 +92,7 @@ pub fn get(
   query: Array[(String, String)] = [],
 ) -> Response does Http, Fail[HttpError] {
   // What stands behind a `#` is not sent.
-  let sent = path.split("#")[0]
+  let sent = until(path, "#")
   let mark = if sent.contains("?") { "&" } else { "?" }
   let path = if query.is_empty() {
     path
@@ -100,6 +100,11 @@ pub fn get(
     "${sent}${mark}${urls.encode_query(query)}"
   }
   client.send(Request.new(Get, path))?
+}
+
+/// What is before the first `sign`, or the whole text without one.
+fn until(text: String, sign: String) -> String {
+  text.split_once(sign).map(fn(pieces) pieces.0).unwrap_or(text)
 }
 
 /// Sends `value` to `path` in JSON.

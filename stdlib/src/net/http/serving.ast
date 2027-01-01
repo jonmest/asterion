@@ -3,8 +3,8 @@
 import std/async (Async, CanRetry, Channel)
 import std/core/cell (Cell)
 import std/net/http/arrival (Arrival, added_headers, with_a_part)
-import std/net/http/headers (Header, is_name, is_value, length_of, with_missing)
-import std/net/http/inner/forwarded (Proxies, from_person, proxies_of)
+import std/net/http/headers (Header, is_name, is_value, length_in, with_missing)
+import std/net/http/inner/forwarded (Proxies, proxies_of, with_person)
 import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/open (HttpOpen)
 import std/net/http/refusals (Refusal, answer_of, failed_answer, refusal)
@@ -312,7 +312,9 @@ fn asked(request: Request) -> Array[Field] {
 /// The answer with the headers that something around the route adds, which it has already unless the route failed or
 /// panicked. Without them, a page of another site could not see that it did. A failure gives nobody a cookie.
 fn with_added(answer: Response, arrival: Arrival) -> Response {
-  let added = arrival.added_headers().filter(fn(header) header.name.to_lower() != "set-cookie")
+  let added = arrival.added_headers()
+  if added.is_empty() { return answer }
+  let added = added.filter(fn(header) header.name.to_lower() != "set-cookie")
   { ..answer, headers: with_missing(answer.headers, added) }
 }
 
@@ -339,8 +341,7 @@ fn send(
 fn served_by[E](service: Service[E], request: Request) -> Response does HttpServer, E {
   let Service { answer, most_bytes, proxies, notices } = service
   let Some(arrival) = request.arrival else { return answered_by(answer, request) }
-  let arrival = from_person(proxies, arrival, request.headers)
-  let request = { ..request, arrival: Some(arrival) }
+  let (request, arrival) = with_person(proxies, request, arrival)
 
   let too_large = fn() {
     let fields = asked(request).push(Field.new("most_bytes", most_bytes))
@@ -358,11 +359,13 @@ fn served_by[E](service: Service[E], request: Request) -> Response does HttpServ
     )
   }
 
-  let told = told_length(request)
+  let length = request.header("content-length")
+  let told = length_in(length)
   if told > most_bytes { return too_large() }
   if told > most_read_before { return in_parts([]) }
 
-  match begun_body(arrival, request, most_bytes.min(most_read_before)) {
+  match begun_body(arrival, request, most_bytes.min(most_read_before), length) {
+    Ok(Whole(body)) if body.is_empty() => answered_by(answer, request)
     Ok(Whole(body)) => answered_by(answer, { ..request, body })
     Ok(Larger(_)) if most_bytes <= most_read_before => too_large()
     Ok(Larger(begun)) => in_parts(begun)
@@ -447,8 +450,8 @@ let most_left_out: usize = 16777216
 /// clients only see an answer after they have sent all of it.
 fn refused(arrival: Arrival, request: Request, response: Response) -> Response does HttpServer {
   let is_ready = response.status < 400
-    || !has_body(request)
-    || told_length(request) > most_left_out
+    || !has_body(request, request.header("content-length"))
+    || length_in(request.header("content-length")) > most_left_out
     // This client sends its body only if it is told to.
     || request.header("expect").is_some()
 
@@ -463,17 +466,10 @@ fn refused(arrival: Arrival, request: Request, response: Response) -> Response d
   response
 }
 
-/// Whether a body comes with a request.
-fn has_body(request: Request) -> Bool {
-  request.header("content-length").unwrap_or("0") != "0"
-    || request.header("transfer-encoding").is_some()
-    // A body of HTTP/2 needs neither header.
-    || request.method != Get && request.header("content-length") == None
-}
-
-/// How many bytes a request says that its body has, or 0.
-fn told_length(request: Request) -> usize {
-  length_of(request.headers).unwrap_or(0)
+/// Whether a body comes with a request, with the header `content-length` already read.
+fn has_body(request: Request, length: Option[String]) -> Bool {
+  let is_told = length.map(fn(text) text != "0").unwrap_or(request.method != Get)
+  is_told || request.header("transfer-encoding").is_some()
 }
 
 /// What was read of a body.
@@ -487,8 +483,9 @@ fn begun_body(
   arrival: Arrival,
   request: Request,
   most: usize,
+  length: Option[String],
 ) -> Read does HttpServer, Fail[HttpError] {
-  if !has_body(request) { return Whole([]) }
+  if !has_body(request, length) { return Whole([]) }
 
   // All at once, because parts that wait in the program take eight times their size.
   let body = HttpServer.read_request(arrival, (most + 1).max(65537))?

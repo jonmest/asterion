@@ -1,5 +1,6 @@
 /// Methods and headers, and what `Request`, `Response`, and `Refusal` have in common.
 
+import std/core/units (Source)
 import std/debug (DebugParts)
 
 /// What a request wants to do with what is at its address.
@@ -81,7 +82,11 @@ pub(pkg) fn found(headers: Array[Header], name: String) -> Option[String] {
 /// The values of all headers with `name`, in order.
 pub(pkg) fn all(headers: Array[Header], name: String) -> Array[String] {
   let wanted = name.to_lower()
-  headers.filter(fn(header) is_named(header, wanted)).map(fn(header) header.value)
+  headers.filter_map(fn(header) if is_named(header, wanted) {
+    Some(header.value)
+  } else {
+    None
+  })
 }
 
 /// The words of a header that has a list, such as `connection`, in small letters.
@@ -93,11 +98,22 @@ pub(pkg) fn words(headers: Array[Header], name: String) -> Array[String] {
 pub(pkg) fn replaced(headers: Array[Header], name: String, value: String) -> Array[Header] {
   let new = checked(name, value)
   let wanted = name.to_lower()
-  let is_other = fn(header: Header) !is_named(header, wanted)
-  match headers.position(fn(header) !is_other(header)) {
-    None => headers.push(new)
-    Some(at) => headers.take(at).push(new).concat(headers.skip(at).filter(is_other))
+  let mut result: Array[Header] = []
+  let mut was_put = false
+
+  for header in headers {
+    if is_named(header, wanted) {
+      if !was_put {
+        result = result.push(new)
+        was_put = true
+      }
+    } else {
+      result = result.push(header)
+    }
   }
+
+  if !was_put { result = result.push(new) }
+  result
 }
 
 pub(pkg) fn added(headers: Array[Header], name: String, value: String) -> Array[Header] {
@@ -118,37 +134,64 @@ pub(pkg) fn checked(name: String, value: String) -> Header {
 
 /// Whether `text` can be the name of a header or a cookie: letters of English, digits, and a few signs.
 pub(pkg) fn is_name(text: String) -> Bool {
-  !text.is_empty()
-    && text.to_bytes().all(fn(byte) {
-      byte >= 97 && byte <= 122 ||
-        byte == 45 ||
-        byte >= 65 && byte <= 90 ||
-        byte >= 48 && byte <= 57 ||
-        // ! # $ % & ' * + . ^ _ ` | ~
-        byte == 33 ||
-        byte >= 35 && byte <= 39 ||
-        byte == 42 ||
-        byte == 43 ||
-        byte == 46 ||
-        byte >= 94 && byte <= 96 ||
-        byte == 124 ||
-        byte == 126
-    })
+  let source = Source.new(text)
+  let length = source.units()
+  if length == 0 { return false }
+
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    let is_right = code >= 97 && code <= 122 ||
+      code == 45 ||
+      code >= 65 && code <= 90 ||
+      code >= 48 && code <= 57 ||
+      // ! # $ % & ' * + . ^ _ ` | ~
+      code == 33 ||
+      code >= 35 && code <= 39 ||
+      code == 42 ||
+      code == 43 ||
+      code == 46 ||
+      code >= 94 && code <= 96 ||
+      code == 124 ||
+      code == 126
+
+    if !is_right { return false }
+    at += 1
+  }
+
+  true
 }
 
 pub(pkg) fn is_value(text: String) -> Bool {
-  text.to_bytes().all(fn(byte) byte >= 32 && byte != 127 || byte == 9)
+  let source = Source.new(text)
+  let length = source.units()
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    if !(code >= 32 && code != 127 || code == 9) { return false }
+    at += 1
+  }
+  true
 }
 
 /// The kind of a body without what follows it, such as `application/json`, in small letters.
 pub(pkg) fn kind_of(headers: Array[Header]) -> String {
   let value = found(headers, "content-type").unwrap_or("")
-  value.split(";").first().unwrap_or("").trim().to_lower()
+  let kind = match value.split_once(";") {
+    Some((kind, _)) => kind
+    None => value
+  }
+  kind.trim().to_lower()
 }
 
 /// How many bytes the body has, if a header says so.
 pub(pkg) fn length_of(headers: Array[Header]) -> Option[usize] {
   found(headers, "content-length").and_then(fn(text) usize.parse(text).ok())
+}
+
+/// How many bytes the value of the header `content-length` says, or 0.
+pub(pkg) fn length_in(value: Option[String]) -> usize {
+  value.and_then(fn(text) usize.parse(text).ok()).unwrap_or(0)
 }
 
 /// `headers` with each of `more` that is not there, and with every `vary` and `set-cookie`.
@@ -157,10 +200,10 @@ pub(pkg) fn with_missing(headers: Array[Header], more: Array[Header]) -> Array[H
   let gets_cookie = more.any(fn(header) header.name.to_lower() == "set-cookie")
   let headers = if gets_cookie { headers.map(for_one_browser) } else { headers }
 
-  let there = headers.map(fn(header) header.name.to_lower())
   let missing = more.filter(fn(header) {
     let name = header.name.to_lower()
-    !there.contains(name) || (name == "vary" || name == "set-cookie") && !headers.contains(header)
+    let is_there = headers.any(fn(one) one.name.to_lower() == name)
+    !is_there || (name == "vary" || name == "set-cookie") && !headers.contains(header)
   })
   headers.concat(missing)
 }

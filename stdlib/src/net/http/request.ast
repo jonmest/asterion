@@ -169,7 +169,6 @@ pub fn raw_path(request: local Request) -> String {
 
 /// What is before the first `sign`, or the whole text without one.
 fn until(text: String, sign: String) -> String {
-  if !text.contains(sign) { return text }
   text.split_once(sign).map(fn(pieces) pieces.0).unwrap_or(text)
 }
 
@@ -197,7 +196,7 @@ pub fn query(request: local Request, name: String) -> Option[String] {
 }
 
 fn pairs_of_query(request: local Request) -> Array[(String, String)] {
-  let (_, query) = request.url.split("#")[0].split_once("?").unwrap_or(("", ""))
+  let (_, query) = until(request.url, "#").split_once("?").unwrap_or(("", ""))
   decode_query(query)
 }
 

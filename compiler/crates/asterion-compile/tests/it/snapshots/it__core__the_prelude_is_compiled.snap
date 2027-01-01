@@ -7011,72 +7011,67 @@ fn from_f64(#0 number: f64) match is_finite_f64(#0) {
 }
 fn parse(#0 text: String) does Fail[NumberError] {
   let #1 source: Source = new(join(#0))
-  let #2 start: usize = match u32.equal(unit(#1, 0usize), 45u32) {
+  let #2 length: usize = units(#1)
+  let #3 start: usize = match u32.equal(unit(#1, 0usize), 45u32) {
     true => 1usize
     false => 0usize
   }
-  match usize.greater(usize.subtract(units(#1), #2), most_digits) {
+  match usize.greater(usize.subtract(#2, #3), most_digits) {
     true => return parse_long(#0)
     false => ()
   }
-  let mut #3 digits: i64 = 0i64
-  let mut #4 places: usize = 0usize
-  let mut #5 has_point: Bool = false
-  {
-    let #6 items: Range[usize] = range[usize] by {impl Step for usize}(#2, units(#1))
-    let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
-      Some{_0: (#9 at: usize, #8 next: Option[usize])} => {
-        #7 = #8
-        {
-          let #10 code: u32 = unit(#1, #9)
-          match match u32.greater_or_equal(#10, 48u32) {
-            true => u32.less_or_equal(#10, 57u32)
-            false => false
-          } {
+  let mut #4 digits: i64 = 0i64
+  let mut #5 places: usize = 0usize
+  let mut #6 has_point: Bool = false
+  let mut #7 at: usize = #3
+  loop0 match usize.less(#7, #2) {
+    true => {
+      let #8 code: u32 = unit(#1, #7)
+      let #9 digit: u32 = wrapping_sub_u32(#8, 48u32)
+      match u32.less(#9, 10u32) {
+        true => {
+          #4 = wrapping_add_i64(wrapping_mul_i64(#4, 10i64), convert_u32_to_i64(#9))
+          match #6 {
             true => {
-              #3 = i64.add(i64.multiply(#3, 10i64), convert_u32_to_i64(u32.subtract(#10, 48u32)))
-              match #5 {
-                true => {
-                  #4 = usize.add(#4, 1usize)
-                  ()
-                }
-                false => ()
-              }
+              #5 = wrapping_add_usize(#5, 1usize)
+              ()
             }
-            false => match match match u32.equal(#10, 46u32) {
-              true => not(#5)
-              false => false
-            } {
-              true => usize.greater(#9, #2)
-              false => false
-            } {
-              true => {
-                #5 = true
-                ()
-              }
-              false => perform Fail[NumberError].raise(NumberError.NotANumber { })
-            }
+            false => ()
           }
         }
+        false => match match match u32.equal(#8, 46u32) {
+          true => not(#6)
+          false => false
+        } {
+          true => usize.greater(#7, #3)
+          false => false
+        } {
+          true => {
+            #6 = true
+            ()
+          }
+          false => perform Fail[NumberError].raise(NumberError.NotANumber { })
+        }
       }
-      _ => break loop0
+      #7 = wrapping_add_usize(#7, 1usize)
+      ()
     }
+    false => break loop0
   }
-  match match usize.equal(units(#1), #2) {
+  match match usize.equal(#2, #3) {
     true => true
-    false => match #5 {
-      true => usize.equal(#4, 0usize)
+    false => match #6 {
+      true => usize.equal(#5, 0usize)
       false => false
     }
   } {
     true => perform Fail[NumberError].raise(NumberError.NotANumber { })
     false => ()
   }
-  short(match usize.equal(#2, 1usize) {
-    true => i64.negate(#3)
-    false => #3
-  }, #4)
+  short(match usize.equal(#3, 1usize) {
+    true => i64.negate(#4)
+    false => #4
+  }, #5)
 }
 fn parse_long(#0 text: String) does Fail[NumberError] {
   let #1 characters: Array[Char] = chars(#0)
@@ -7161,7 +7156,22 @@ fn places(#0 value: Decimal) match #0 {
   Short{places: #1 places: usize} => #1
   Long{_0: #2 number: Digits} => #2.places
 }
-fn to_fixed(#0 value: Decimal, #1 places: usize) text(round(#0, #1), #1)
+fn to_fixed(#0 value: Decimal, #1 places: usize) {
+  match #0 {
+    Short{digits: #2 digits: i64, places: #3 own: usize} => match match match usize.less_or_equal(#3, #1) {
+      true => usize.less_or_equal(#1, most_digits)
+      false => false
+    } {
+      true => has_room(#2, usize.subtract(#1, #3))
+      false => false
+    } {
+      true => return with_point(i64.multiply(#2, power_of_ten(usize.subtract(#1, #3))), #1)
+      false => ()
+    }
+    _ => ()
+  }
+  text(round(#0, #1), #1)
+}
 fn abs(#0 value: Decimal) match #0 {
   Short{digits: #1 digits: i64, places: #2 places: usize} => Decimal.Short { digits: impl Integer for i64.abs(#1), places: #2 }
   Long{_0: #3 number: Digits} => Decimal.Long { _0: Digits { is_negative: false, parts: #3.parts, places: #3.places } }
@@ -7313,6 +7323,16 @@ fn text(#0 value: Decimal, #1 places: usize) {
         true => return join(i64.text(#2))
         false => ()
       }
+      match match match usize.equal(#1, #3) {
+        true => usize.less_or_equal(#1, most_digits)
+        false => false
+      } {
+        true => has_room(#2, 0usize)
+        false => false
+      } {
+        true => return with_point(#2, #1)
+        false => ()
+      }
       match match usize.less_or_equal(#1, most_digits) {
         true => has_room(#2, usize.subtract(#1, #3))
         false => false
@@ -7350,12 +7370,14 @@ fn short(#0 digits: i64, #1 places: usize) {
   }
   let mut #2 digits: i64 = #0
   let mut #3 places: usize = #1
-  loop0 match match usize.greater(#3, 0usize) {
-    true => i64.equal(i64.remainder(#2, 10i64), 0i64)
-    false => false
-  } {
+  loop0 match usize.greater(#3, 0usize) {
     true => {
-      #2 = i64.divide(#2, 10i64)
+      let #4 next: i64 = i64.divide(#2, 10i64)
+      match i64.not_equal(i64.multiply(#4, 10i64), #2) {
+        true => break loop0
+        false => ()
+      }
+      #2 = #4
       #3 = usize.subtract(#3, 1usize)
       ()
     }
@@ -7796,21 +7818,27 @@ fn with_one_more(#0 rest: Array[usize], #1 divisor: Array[usize], #2 start: usiz
 fn most_digits() 18usize
 fn power_of_ten(#0 exponent: usize) array_element(powers, #0)
 fn powers() Array[i64].of(1i64, 10i64, 100i64, 1000i64, 10000i64, 100000i64, 1000000i64, 10000000i64, 100000000i64, 1000000000i64, 10000000000i64, 100000000000i64, 1000000000000i64, 10000000000000i64, 100000000000000i64, 1000000000000000i64, 10000000000000000i64, 100000000000000000i64, 1000000000000000000i64)
-fn without_exponent(#0 text: String) match split_once(#0, "e") {
-  Some{_0: (#1 digits: String, #2 exponent: String)} => {
-    let (#3 sign: String, #4 digits: String) = without_sign(#1)
-    let (#5 whole: String, #6 fraction: String) = unwrap_or[(String, String)](split_once(#4, "."), (#4, ""))
-    let #7 fraction: String = match String.equal(#6, "0") {
-      true => ""
-      false => #6
-    }
-    let #8 digits: String = join(#5, #7)
-    match strip_prefix(#2, "-") {
-      Some{_0: #9 places: String} => join(#3, "0.", repeat("0", usize.subtract(count_of(#9), 1usize)), #8)
-      None{} => join(#3, pad_end(#8, usize.add(count_of(#2), 1usize), '0'))
-    }
+fn without_exponent(#0 text: String) {
+  match not(contains(#0, "e")) {
+    true => return #0
+    false => ()
   }
-  _ => return #0
+  match split_once(#0, "e") {
+    Some{_0: (#1 digits: String, #2 exponent: String)} => {
+      let (#3 sign: String, #4 digits: String) = without_sign(#1)
+      let (#5 whole: String, #6 fraction: String) = unwrap_or[(String, String)](split_once(#4, "."), (#4, ""))
+      let #7 fraction: String = match String.equal(#6, "0") {
+        true => ""
+        false => #6
+      }
+      let #8 digits: String = join(#5, #7)
+      match strip_prefix(#2, "-") {
+        Some{_0: #9 places: String} => join(#3, "0.", repeat("0", usize.subtract(count_of(#9), 1usize)), #8)
+        None{} => join(#3, pad_end(#8, usize.add(count_of(#2), 1usize), '0'))
+      }
+    }
+    _ => return #0
+  }
 }
 fn count_of(#0 digits: String) expect[usize, NumberError] by {impl Debug for NumberError}(try #1 handler: Fail[NumberError] impl Integer for usize.parse(#0) with #1, "the digits of an exponent")
 fn rounded_text(#0 text: String, #1 places: usize) {
@@ -7869,13 +7897,7 @@ fn with_point(#0 digits: i64, #1 places: usize) {
     true => return join(i64.text(#0))
     false => ()
   }
-  let (#2 size: i64, #3 by: i64) = (impl Integer for i64.abs(#0), power_of_ten(#1))
-  let #4 whole: i64 = i64.divide(#2, #3)
-  let #5 after: String = pad_start(join(i64.text(i64.subtract(#2, i64.multiply(#4, #3)))), #1, '0')
-  match i64.less(#0, 0i64) {
-    true => join("-", i64.text(#4), ".", #5)
-    false => join(i64.text(#4), ".", #5)
-  }
+  number_with_point(#0, #1)
 }
 fn Float.from_f64[Self: Float](#0 number: f64) number_from_f64(#0)
 fn Float.infinity[Self: Float]() number_infinity()
@@ -8034,14 +8056,10 @@ fn Integer.leading_zeros[Self: Integer](#0 self: Self) number_leading_zeros(#0)
 fn Integer.trailing_zeros[Self: Integer](#0 self: Self) number_trailing_zeros(#0)
 fn Integer.to_base[Self: Integer](#0 self: Self, #1 base: u32) {
   check_base(#1)
-  let #2 digits: String = digits_in_base(unsigned_abs[Self] by {#0}(#0), #1)
-  match match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
+  digits_in_base_signed(unsigned_abs[Self] by {#0}(#0), #1, match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
     Less{} => true
     _ => false
-  } {
-    true => join("-", #2)
-    false => #2
-  }
+  })
 }
 fn Integer.parse[Self: Integer](#0 text: String) does Fail[NumberError] {
   let #1 number: Self = number_from_text(#0)
@@ -8062,34 +8080,63 @@ fn Integer.parse[Self: Integer](#0 text: String) does Fail[NumberError] {
 }
 fn Integer.parse_base[Self: Integer](#0 text: String, #1 base: u32) does Fail[NumberError] {
   check_base(#1)
+  match u32.equal(#1, 10u32) {
+    true => return parse[Self] by {#0}(#0)
+    false => ()
+  }
   let #2 source: Source = new(join(#0))
   let #3 is_below_zero: Bool = u32.equal(unit(#2, 0usize), 45u32)
-  let #4 size: u64 = size_in(#2, match #3 {
-    true => 1usize
-    false => 0usize
-  }, #1)
-  let #5 largest: u64 = to_u64[Self] by {#0.Numeric}(largest[Self] by {#0.Numeric}())
-  match match not(#3) {
-    true => true
-    false => u64.equal(#4, 0u64)
-  } {
+  let #4 size: u64 = number_parse_base(#0, #1)
+  match u64.not_equal(#4, 0u64) {
     true => {
-      match u64.greater(#4, #5) {
+      let #5 largest: u64 = to_u64[Self] by {#0.Numeric}(largest[Self] by {#0.Numeric}())
+      match not(#3) {
+        true => {
+          match u64.greater(#4, #5) {
+            true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+            false => ()
+          }
+          return from_u64[Self] by {#0.Numeric}(#4)
+        }
+        false => ()
+      }
+      match match eq[Self] by {#0.Numeric.Ord.Eq}(smallest[Self] by {#0.Numeric}(), from_u64[Self] by {#0.Numeric}(0u64)) {
+        true => true
+        false => u64.greater(u64.subtract(#4, 1u64), #5)
+      } {
         true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
         false => ()
       }
-      return from_u64[Self] by {#0.Numeric}(#4)
+      return sub[Self] by {#0.Numeric.Sub}(sub[Self] by {#0.Numeric.Sub}(from_u64[Self] by {#0.Numeric}(0u64), from_u64[Self] by {#0.Numeric}(u64.subtract(#4, 1u64))), from_u64[Self] by {#0.Numeric}(1u64))
+    }
+    false => ()
+  }
+  let #6 size: u64 = size_in(#2, match #3 {
+    true => 1usize
+    false => 0usize
+  }, #1)
+  let #7 largest: u64 = to_u64[Self] by {#0.Numeric}(largest[Self] by {#0.Numeric}())
+  match match not(#3) {
+    true => true
+    false => u64.equal(#6, 0u64)
+  } {
+    true => {
+      match u64.greater(#6, #7) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+      return from_u64[Self] by {#0.Numeric}(#6)
     }
     false => ()
   }
   match match eq[Self] by {#0.Numeric.Ord.Eq}(smallest[Self] by {#0.Numeric}(), from_u64[Self] by {#0.Numeric}(0u64)) {
     true => true
-    false => u64.greater(u64.subtract(#4, 1u64), #5)
+    false => u64.greater(u64.subtract(#6, 1u64), #7)
   } {
     true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
     false => ()
   }
-  sub[Self] by {#0.Numeric.Sub}(sub[Self] by {#0.Numeric.Sub}(from_u64[Self] by {#0.Numeric}(0u64), from_u64[Self] by {#0.Numeric}(u64.subtract(#4, 1u64))), from_u64[Self] by {#0.Numeric}(1u64))
+  sub[Self] by {#0.Numeric.Sub}(sub[Self] by {#0.Numeric.Sub}(from_u64[Self] by {#0.Numeric}(0u64), from_u64[Self] by {#0.Numeric}(u64.subtract(#6, 1u64))), from_u64[Self] by {#0.Numeric}(1u64))
 }
 fn unsigned_abs[N: Integer](#0 number: N) match match compare[N] by {#0.Numeric.Ord}(#0, from_u64[N] by {#0.Numeric}(0u64)) {
   Less{} => true
@@ -31464,7 +31511,7 @@ fn with_basic(#0 client: Client, #1 name: String, #2 password: String) {
   with_header(#0, "authorization", join("Basic ", #3))
 }
 fn get(#0 client: Client, #1 path: String, #2 query: Array[(String, String)]) does (Http, Fail[HttpError]) {
-  let #3 sent: String = array_element(split(#1, "#"), 0usize)
+  let #3 sent: String = until(#1, "#")
   let #4 mark: String = match contains(#3, "?") {
     true => "&"
     false => "?"
@@ -31475,6 +31522,7 @@ fn get(#0 client: Client, #1 path: String, #2 query: Array[(String, String)]) do
   }
   send(#0, new(Method.Get { }, #5))
 }
+fn until(#0 text: String, #1 sign: String) unwrap_or[String](map[(String, String), String, ()](split_once(#0, #1), fn(#2 pieces: (String, String)) #2.0), #0)
 fn post[T: Encode](#0 client: Client, #1 path: String, #2 value: T) does (Http, Fail[HttpError]) send(#0, with_json[T] by {#0}(new(Method.Post { }, #1), #2))
 fn put[T: Encode](#0 client: Client, #1 path: String, #2 value: T) does (Http, Fail[HttpError]) send(#0, with_json[T] by {#0}(new(Method.Put { }, #1), #2))
 fn patch[T: Encode](#0 client: Client, #1 path: String, #2 value: T) does (Http, Fail[HttpError]) send(#0, with_json[T] by {#0}(new(Method.Patch { }, #1), #2))
@@ -31990,17 +32038,52 @@ fn found(#0 headers: Array[Header], #1 name: String) {
 }
 fn all(#0 headers: Array[Header], #1 name: String) {
   let #2 wanted: String = to_lower(#1)
-  impl Iter for Array[T].map[Header, String, ()](impl Iter for Array[T].filter[Header, ()](#0, fn(#3 header: Header) is_named(#3, #2)), fn(#4 header: Header) #4.value)
+  impl Iter for Array[T].filter_map[Header, String, ()](#0, fn(#3 header: Header) match is_named(#3, #2) {
+    true => Option[String].Some { _0: #3.value }
+    false => Option[String].None { }
+  })
 }
 fn words(#0 headers: Array[Header], #1 name: String) impl Iter for Array[T].map[String, String, ()](impl Iter for Array[T].flat_map[String, String, ()](all(#0, #1), fn(#2 value: String) split(#2, ",")), fn(#3 word: String) to_lower(trim(#3)))
 fn replaced(#0 headers: Array[Header], #1 name: String, #2 value: String) {
   let #3 new: Header = checked(#1, #2)
   let #4 wanted: String = to_lower(#1)
-  let #6 is_other: fn(Header) -> Bool = fn(#5 header: Header) not(is_named(#5, #4))
-  match position[Header, ()](#0, fn(#7 header: Header) not(#6(#7))) {
-    None{} => push[Header](#0, #3)
-    Some{_0: #8 at: usize} => array_concat(take[Header](#0, #8), array_concat(Array[Header].of(#3), impl Iter for Array[T].filter[Header, ()](skip[Header](#0, #8), #6)))
+  let mut #5 result: Array[Header] = Array[Header].of()
+  let mut #6 was_put: Bool = false
+  {
+    let #7 items: Array[Header] = #0
+    let mut #8 state: usize = impl Iter for Array[T].start[Header](#7)
+    loop0 match impl Iter for Array[T].next[Header](#7, #8) {
+      Some{_0: (#10 header: Header, #9 next: usize)} => {
+        #8 = #9
+        match is_named(#10, #4) {
+          true => match not(#6) {
+            true => {
+              let #11 item: Header = #3
+              #5 = array_push_owned(#5, #11)
+              #6 = true
+              ()
+            }
+            false => ()
+          }
+          false => {
+            let #12 item: Header = #10
+            #5 = array_push_owned(#5, #12)
+            ()
+          }
+        }
+      }
+      _ => break loop0
+    }
   }
+  match not(#6) {
+    true => {
+      let #13 item: Header = #3
+      #5 = array_push_owned(#5, #13)
+      ()
+    }
+    false => ()
+  }
+  array_share(#5)
 }
 fn added(#0 headers: Array[Header], #1 name: String, #2 value: String) push[Header](#0, checked(#1, #2))
 fn checked(#0 name: String, #1 value: String) {
@@ -32014,70 +32097,111 @@ fn checked(#0 name: String, #1 value: String) {
   }
   Header { name: #0, value: #1 }
 }
-fn is_name(#0 text: String) match not(is_empty(#0)) {
-  true => impl Iter for Array[T].all[u8, ()](to_bytes(#0), fn(#1 byte: u8) match match match match match match match match match match match match u8.greater_or_equal(#1, 97u8) {
-    true => u8.less_or_equal(#1, 122u8)
-    false => false
-  } {
-    true => true
-    false => u8.equal(#1, 45u8)
-  } {
-    true => true
-    false => match u8.greater_or_equal(#1, 65u8) {
-      true => u8.less_or_equal(#1, 90u8)
-      false => false
+fn is_name(#0 text: String) {
+  let #1 source: Source = new(#0)
+  let #2 length: usize = units(#1)
+  match usize.equal(#2, 0usize) {
+    true => return false
+    false => ()
+  }
+  let mut #3 at: usize = 0usize
+  loop0 match usize.less(#3, #2) {
+    true => {
+      let #4 code: u32 = unit(#1, #3)
+      let #5 is_right: Bool = match match match match match match match match match match match match u32.greater_or_equal(#4, 97u32) {
+        true => u32.less_or_equal(#4, 122u32)
+        false => false
+      } {
+        true => true
+        false => u32.equal(#4, 45u32)
+      } {
+        true => true
+        false => match u32.greater_or_equal(#4, 65u32) {
+          true => u32.less_or_equal(#4, 90u32)
+          false => false
+        }
+      } {
+        true => true
+        false => match u32.greater_or_equal(#4, 48u32) {
+          true => u32.less_or_equal(#4, 57u32)
+          false => false
+        }
+      } {
+        true => true
+        false => u32.equal(#4, 33u32)
+      } {
+        true => true
+        false => match u32.greater_or_equal(#4, 35u32) {
+          true => u32.less_or_equal(#4, 39u32)
+          false => false
+        }
+      } {
+        true => true
+        false => u32.equal(#4, 42u32)
+      } {
+        true => true
+        false => u32.equal(#4, 43u32)
+      } {
+        true => true
+        false => u32.equal(#4, 46u32)
+      } {
+        true => true
+        false => match u32.greater_or_equal(#4, 94u32) {
+          true => u32.less_or_equal(#4, 96u32)
+          false => false
+        }
+      } {
+        true => true
+        false => u32.equal(#4, 124u32)
+      } {
+        true => true
+        false => u32.equal(#4, 126u32)
+      }
+      match not(#5) {
+        true => return false
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
     }
-  } {
-    true => true
-    false => match u8.greater_or_equal(#1, 48u8) {
-      true => u8.less_or_equal(#1, 57u8)
-      false => false
-    }
-  } {
-    true => true
-    false => u8.equal(#1, 33u8)
-  } {
-    true => true
-    false => match u8.greater_or_equal(#1, 35u8) {
-      true => u8.less_or_equal(#1, 39u8)
-      false => false
-    }
-  } {
-    true => true
-    false => u8.equal(#1, 42u8)
-  } {
-    true => true
-    false => u8.equal(#1, 43u8)
-  } {
-    true => true
-    false => u8.equal(#1, 46u8)
-  } {
-    true => true
-    false => match u8.greater_or_equal(#1, 94u8) {
-      true => u8.less_or_equal(#1, 96u8)
-      false => false
-    }
-  } {
-    true => true
-    false => u8.equal(#1, 124u8)
-  } {
-    true => true
-    false => u8.equal(#1, 126u8)
-  })
-  false => false
+    false => break loop0
+  }
+  true
 }
-fn is_value(#0 text: String) impl Iter for Array[T].all[u8, ()](to_bytes(#0), fn(#1 byte: u8) match match u8.greater_or_equal(#1, 32u8) {
-  true => u8.not_equal(#1, 127u8)
-  false => false
-} {
-  true => true
-  false => u8.equal(#1, 9u8)
-})
+fn is_value(#0 text: String) {
+  let #1 source: Source = new(#0)
+  let #2 length: usize = units(#1)
+  let mut #3 at: usize = 0usize
+  loop0 match usize.less(#3, #2) {
+    true => {
+      let #4 code: u32 = unit(#1, #3)
+      match not(match match u32.greater_or_equal(#4, 32u32) {
+        true => u32.not_equal(#4, 127u32)
+        false => false
+      } {
+        true => true
+        false => u32.equal(#4, 9u32)
+      }) {
+        true => return false
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  true
+}
 fn kind_of(#0 headers: Array[Header]) {
   let #1 value: String = unwrap_or[String](found(#0, "content-type"), "")
-  to_lower(trim(unwrap_or[String](first[String](split(#1, ";")), "")))
+  let #3 kind: String = match split_once(#1, ";") {
+    Some{_0: (#2 kind: String, _)} => #2
+    None{} => #1
+  }
+  to_lower(trim(#3))
 }
 fn length_of(#0 headers: Array[Header]) and_then[String, usize, ()](found(#0, "content-length"), fn(#1 text: String) ok[usize, NumberError](try #2 handler: Fail[NumberError] impl Integer for usize.parse(#1) with #2))
+fn length_in(#0 value: Option[String]) unwrap_or[usize](and_then[String, usize, ()](#0, fn(#1 text: String) ok[usize, NumberError](try #2 handler: Fail[NumberError] impl Integer for usize.parse(#1) with #2)), 0usize)
 fn with_missing(#0 headers: Array[Header], #1 more: Array[Header]) {
   match is_empty[Header](#1) {
     true => return #0
@@ -32088,16 +32212,16 @@ fn with_missing(#0 headers: Array[Header], #1 more: Array[Header]) {
     true => impl Iter for Array[T].map[Header, Header, ()](#0, for_one_browser)
     false => #0
   }
-  let #6 there: Array[String] = impl Iter for Array[T].map[Header, String, ()](#4, fn(#5 header: Header) to_lower(#5.name))
-  let #9 missing: Array[Header] = impl Iter for Array[T].filter[Header, ()](#1, fn(#7 header: Header) {
-    let #8 name: String = to_lower(#7.name)
-    match not(contains[String] by {impl Eq for String}(#6, #8)) {
+  let #9 missing: Array[Header] = impl Iter for Array[T].filter[Header, ()](#1, fn(#5 header: Header) {
+    let #6 name: String = to_lower(#5.name)
+    let #8 is_there: Bool = impl Iter for Array[T].any[Header, ()](#4, fn(#7 one: Header) String.equal(to_lower(#7.name), #6))
+    match not(#8) {
       true => true
-      false => match match String.equal(#8, "vary") {
+      false => match match String.equal(#6, "vary") {
         true => true
-        false => String.equal(#8, "set-cookie")
+        false => String.equal(#6, "set-cookie")
       } {
-        true => not(contains[Header] by {impl Eq for Header}(#4, #7))
+        true => not(contains[Header] by {impl Eq for Header}(#4, #5))
         false => false
       }
     }
@@ -32374,13 +32498,15 @@ fn proxies_of(#0 texts: Array[String]) does Fail[String] Proxies(impl Iter for A
   Some{_0: #2 value: Range} => #2
   None{} => perform Fail[String].raise(#1)
 }))
-fn from_person(#0 proxies: Proxies, #1 arrival: Arrival, #2 headers: Array[Header]) {
+fn with_person(#0 proxies: Proxies, #1 request: Request, #2 arrival: Arrival) {
   let wrapped(#3 ranges: Array[Range]) = #0
   match is_empty[Range](#3) {
-    true => return #1
+    true => return (#1, #2)
     false => ()
   }
-  from_address(#1, person_at(#3, address(#1), all(#2, "x-forwarded-for")))
+  let #4 forwarded: Array[String] = all(#1.headers, "x-forwarded-for")
+  let #5 arrival: Arrival = from_address(#2, person_at(#3, address(#2), #4))
+  (Request { arrival: Option[Arrival].Some { _0: #5 }, method: #1.method, url: #1.url, headers: #1.headers, body: #1.body, params: #1.params, route: #1.route, only_head: #1.only_head }, #5)
 }
 fn person_at(#0 proxies: Array[Range], #1 peer: String, #2 forwarded: Array[String]) {
   let #6 is_proxy: fn(String) -> Bool = fn(#3 text: String) unwrap_or[Bool](map[Address, Bool, ()](address(#3), fn(#4 address: Address) impl Iter for Array[T].any[Range, ()](#0, fn(#5 range: Range) has(#5, #4))), false)
@@ -34315,13 +34441,7 @@ fn raw_path(#0 request: Request) {
     _ => #1
   }
 }
-fn until(#0 text: String, #1 sign: String) {
-  match not(contains(#0, #1)) {
-    true => return #0
-    false => ()
-  }
-  unwrap_or[String](map[(String, String), String, ()](split_once(#0, #1), fn(#2 pieces: (String, String)) #2.0), #0)
-}
+fn until(#0 text: String, #1 sign: String) unwrap_or[String](map[(String, String), String, ()](split_once(#0, #1), fn(#2 pieces: (String, String)) #2.0), #0)
 fn param[T: Decode](#0 request: Request, #1 name: String) does Fail[Refusal] match impl Iter for Array[T].find[(String, String), ()](#0.params, fn(#2 param: (String, String)) String.equal(#2.0, #1)) {
   Some{_0: (_, #3 text: String)} => {
     let #5 read: Result[T, DecodeError] = try #4 handler: Fail[DecodeError] read_one[T] by {#0}(#3) with #4
@@ -34334,7 +34454,7 @@ fn param[T: Decode](#0 request: Request, #1 name: String) does Fail[Refusal] mat
 }
 fn query(#0 request: Request, #1 name: String) map[(String, String), String, ()](impl Iter for Array[T].find[(String, String), ()](pairs_of_query(#0), fn(#2 pair: (String, String)) String.equal(#2.0, #1)), fn(#3 pair: (String, String)) #3.1)
 fn pairs_of_query(#0 request: Request) {
-  let (_, #1 query: String) = unwrap_or[(String, String)](split_once(array_element(split(#0.url, "#"), 0usize), "?"), ("", ""))
+  let (_, #1 query: String) = unwrap_or[(String, String)](split_once(until(#0.url, "#"), "?"), ("", ""))
   decode_query(#1)
 }
 fn cookie(#0 request: Request, #1 name: String) sent(#0.headers, #1)
@@ -35187,8 +35307,13 @@ fn say_what_failed(#0 notices: Notices, #1 request: Request, #2 handled: Handled
 }
 fn asked(#0 request: Request) Array[Field].of(new[String] by {impl Debug for String}("method", join(impl Display for Method.display(sent_method(#0)))), new[String] by {impl Debug for String}("path", raw_path(#0)))
 fn with_added(#0 answer: Response, #1 arrival: Arrival) {
-  let #3 added: Array[Header] = impl Iter for Array[T].filter[Header, ()](added_headers(#1), fn(#2 header: Header) String.not_equal(to_lower(#2.name), "set-cookie"))
-  Response { headers: with_missing(#0.headers, #3), status: #0.status, body: #0.body, url: #0.url, cause: #0.cause, named: #0.named }
+  let #2 added: Array[Header] = added_headers(#1)
+  match is_empty[Header](#2) {
+    true => return #0
+    false => ()
+  }
+  let #4 added: Array[Header] = impl Iter for Array[T].filter[Header, ()](#2, fn(#3 header: Header) String.not_equal(to_lower(#3.name), "set-cookie"))
+  Response { headers: with_missing(#0.headers, #4), status: #0.status, body: #0.body, url: #0.url, cause: #0.cause, named: #0.named }
 }
 fn send(#0 notices: Notices, #1 request: Request, #2 arrival: Arrival, #3 response: Response) does HttpServer {
   match is_ok[Unit, HttpError](perform HttpServer.send_answer(#2, #3)) {
@@ -35212,30 +35337,31 @@ fn served_by[E](#0 service: Service[E], #1 request: Request) does (E, HttpServer
   let {answer: #2 answer: fn(Request) -> Response does E, most_bytes: #3 most_bytes: usize, proxies: #4 proxies: Proxies, notices: #5 notices: Notices} = #0
   match #1.arrival {
     Some{_0: #6 arrival: Arrival} => {
-      let #7 arrival: Arrival = from_person(#4, #6, #1.headers)
-      let #8 request: Request = Request { arrival: Option[Arrival].Some { _0: #7 }, method: #1.method, url: #1.url, headers: #1.headers, body: #1.body, params: #1.params, route: #1.route, only_head: #1.only_head }
+      let (#7 request: Request, #8 arrival: Arrival) = with_person(#4, #1, #6)
       let #10 too_large: fn() -> Response does HttpServer = fn() does HttpServer {
-        let #9 fields: Array[Field] = push[Field](asked(#8), new[usize] by {impl Debug for usize}("most_bytes", #3))
+        let #9 fields: Array[Field] = push[Field](asked(#7), new[usize] by {impl Debug for usize}("most_bytes", #3))
         say(#5, LogLevel.Warning { }, "body too large", #9)
-        refused(#7, #8, too_large(#3))
+        refused(#8, #7, too_large(#3))
       }
       let #13 in_parts: fn(Array[u8]) -> Response does (E, HttpServer) = fn(#11 begun: Array[u8]) does (E, HttpServer) {
-        let #12 arrival: Arrival = with_a_part(#7, #11, #3)
-        refused(#12, #8, answered_by[E](#2, Request { arrival: Option[Arrival].Some { _0: #12 }, method: #8.method, url: #8.url, headers: #8.headers, body: #8.body, params: #8.params, route: #8.route, only_head: #8.only_head }))
+        let #12 arrival: Arrival = with_a_part(#8, #11, #3)
+        refused(#12, #7, answered_by[E](#2, Request { arrival: Option[Arrival].Some { _0: #12 }, method: #7.method, url: #7.url, headers: #7.headers, body: #7.body, params: #7.params, route: #7.route, only_head: #7.only_head }))
       }
-      let #14 told: usize = told_length(#8)
-      match usize.greater(#14, #3) {
+      let #14 length: Option[String] = header(#7, "content-length")
+      let #15 told: usize = length_in(#14)
+      match usize.greater(#15, #3) {
         true => return #10()
         false => ()
       }
-      match usize.greater(#14, most_read_before) {
+      match usize.greater(#15, most_read_before) {
         true => return #13(Array[u8].of())
         false => ()
       }
-      match try #15 handler: Fail[HttpError] begun_body(#7, #8, impl Ord for usize.min(#3, most_read_before)) with #15 {
-        Ok{_0: Whole{_0: #16 body: Array[u8]}} => answered_by[E](#2, Request { body: #16, method: #8.method, url: #8.url, headers: #8.headers, params: #8.params, route: #8.route, arrival: #8.arrival, only_head: #8.only_head })
+      match try #16 handler: Fail[HttpError] begun_body(#8, #7, impl Ord for usize.min(#3, most_read_before), #14) with #16 {
+        Ok{_0: Whole{_0: #17 body: Array[u8]}} if is_empty[u8](#17) => answered_by[E](#2, #7)
+        Ok{_0: Whole{_0: #18 body: Array[u8]}} => answered_by[E](#2, Request { body: #18, method: #7.method, url: #7.url, headers: #7.headers, params: #7.params, route: #7.route, arrival: #7.arrival, only_head: #7.only_head })
         Ok{_0: Larger{_0: _}} if usize.less_or_equal(#3, most_read_before) => #10()
-        Ok{_0: Larger{_0: #17 begun: Array[u8]}} => #13(#17)
+        Ok{_0: Larger{_0: #19 begun: Array[u8]}} => #13(#19)
         Err{_0: _} => answer_of(refusal(400u16, "the body ended before it was complete"))
       }
     }
@@ -35273,10 +35399,10 @@ fn most_left_out() 16777216usize
 fn refused(#0 arrival: Arrival, #1 request: Request, #2 response: Response) does HttpServer {
   let #3 is_ready: Bool = match match match u16.less(#2.status, 400u16) {
     true => true
-    false => not(has_body(#1))
+    false => not(has_body(#1, header(#1, "content-length")))
   } {
     true => true
-    false => usize.greater(told_length(#1), most_left_out)
+    false => usize.greater(length_in(header(#1, "content-length")), most_left_out)
   } {
     true => true
     false => is_some[String](header(#1, "expect"))
@@ -35294,29 +35420,25 @@ fn refused(#0 arrival: Arrival, #1 request: Request, #2 response: Response) does
   }
   #2
 }
-fn has_body(#0 request: Request) match match String.not_equal(unwrap_or[String](header(#0, "content-length"), "0"), "0") {
-  true => true
-  false => is_some[String](header(#0, "transfer-encoding"))
-} {
-  true => true
-  false => match not(impl Eq for Method.eq(#0.method, Method.Get { })) {
-    true => impl Eq for Option[T].eq[String] by {impl Eq for String}(header(#0, "content-length"), Option[String].None { })
-    false => false
+fn has_body(#0 request: Request, #1 length: Option[String]) {
+  let #3 is_told: Bool = unwrap_or[Bool](map[String, Bool, ()](#1, fn(#2 text: String) String.not_equal(#2, "0")), not(impl Eq for Method.eq(#0.method, Method.Get { })))
+  match #3 {
+    true => true
+    false => is_some[String](header(#0, "transfer-encoding"))
   }
 }
-fn told_length(#0 request: Request) unwrap_or[usize](length_of(#0.headers), 0usize)
-fn begun_body(#0 arrival: Arrival, #1 request: Request, #2 most: usize) does (HttpServer, Fail[HttpError]) {
-  match not(has_body(#1)) {
+fn begun_body(#0 arrival: Arrival, #1 request: Request, #2 most: usize, #3 length: Option[String]) does (HttpServer, Fail[HttpError]) {
+  match not(has_body(#1, #3)) {
     true => return Read.Whole { _0: Array[u8].of() }
     false => ()
   }
-  let #5 body: Array[u8] = match perform HttpServer.read_request(#0, impl Ord for usize.max(usize.add(#2, 1usize), 65537usize)) {
-    Ok{_0: #3 value: Array[u8]} => #3
-    Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
+  let #6 body: Array[u8] = match perform HttpServer.read_request(#0, impl Ord for usize.max(usize.add(#2, 1usize), 65537usize)) {
+    Ok{_0: #4 value: Array[u8]} => #4
+    Err{_0: #5 error: HttpError} => perform Fail[HttpError].raise(#5)
   }
-  match usize.greater(len[u8](#5), #2) {
-    true => Read.Larger { _0: #5 }
-    false => Read.Whole { _0: #5 }
+  match usize.greater(len[u8](#6), #2) {
+    true => Read.Larger { _0: #6 }
+    false => Read.Whole { _0: #6 }
   }
 }
 fn impl Eq for SocketMessage.eq(#0 self: SocketMessage, #1 other: SocketMessage) match #0 {
@@ -37204,6 +37326,34 @@ fn cut(#0 text: String, #1 sign: String) match split_once(#0, #1) {
   Some{_0: (#2 before: String, #3 after: String)} => (#2, Option[String].Some { _0: #3 })
   None{} => (#0, Option[String].None { })
 }
+fn no_port() 65536u32
+fn usual_port(#0 scheme: String) match byte_len(#0) {
+  2usize => match String.equal(#0, "ws") {
+    true => 80u32
+    false => no_port
+  }
+  3usize => match String.equal(#0, "wss") {
+    true => 443u32
+    false => match String.equal(#0, "ftp") {
+      true => 21u32
+      false => no_port
+    }
+  }
+  4usize => match String.equal(#0, "http") {
+    true => 80u32
+    false => no_port
+  }
+  5usize => match String.equal(#0, "https") {
+    true => 443u32
+    false => no_port
+  }
+  _ => no_port
+}
+fn is_web(#0 scheme: String) u32.not_equal(usual_port(#0), no_port)
+fn signs_of_path() "!#$%&'()*+,-./:;=?@[\\]_|~"
+fn signs_of_query() "!#$%&'()*+,-./:;=?@[\\]^_`{|}~"
+fn signs_of_web_query() "!#$%&()*+,-./:;=?@[\\]^_`{|}~"
+fn signs_of_fragment() "!#$%&'()*+,-./:;=?@[\\]^_{|}~"
 fn impl Eq for TcpError.eq(#0 self: TcpError, #1 other: TcpError) match String.equal(#0.address, #1.address) {
   true => impl Eq for TcpProblem.eq(#0.problem, #1.problem)
   false => false
@@ -40207,13 +40357,16 @@ fn parse(#0 text: String) does Fail[UrlError] {
     Some{_0: #2 colon: usize} => {
       let #3 scheme: String = lower_scheme(#1, #2)
       let #4 usual: u32 = usual_port(#3)
-      let #5 is_web: Bool = u32.not_equal(#4, no_port)
+      let #5 is_web: Bool = is_web(#3)
       let mut #6 start: usize = usize.add(#2, 1usize)
       match match u32.not_equal(unit(#1, #6), 47u32) {
         true => true
         false => u32.not_equal(unit(#1, usize.add(#6, 1usize)), 47u32)
       } {
-        true => return perform Fail[UrlError].raise(problem_without(#0))
+        true => return perform Fail[UrlError].raise(match has_space(#0) {
+          true => UrlError.BadCharacter { }
+          false => UrlError.NoScheme { }
+        })
         false => ()
       }
       #6 = usize.add(#6, 2usize)
@@ -40371,7 +40524,10 @@ fn parse(#0 text: String) does Fail[UrlError] {
       }
       Url { scheme: #3, host: #21, port: #24, path: encoded(followed(#20), signs_of_path), query: #26, fragment: #27 }
     }
-    _ => return perform Fail[UrlError].raise(problem_without(#0))
+    _ => return perform Fail[UrlError].raise(match has_space(#0) {
+      true => UrlError.BadCharacter { }
+      false => UrlError.NoScheme { }
+    })
   }
 }
 fn join(#0 url: Url, #1 to: String) does Fail[UrlError] {
@@ -40471,34 +40627,6 @@ fn is_start(#0 text: String) match try #1 handler: Fail[UrlError] parse(#0) with
   Err{_0: _} => false
 }
 fn without_password(#0 text: String) without_password(#0)
-fn no_port() 65536u32
-fn usual_port(#0 scheme: String) match byte_len(#0) {
-  2usize => match String.equal(#0, "ws") {
-    true => 80u32
-    false => no_port
-  }
-  3usize => match String.equal(#0, "wss") {
-    true => 443u32
-    false => match String.equal(#0, "ftp") {
-      true => 21u32
-      false => no_port
-    }
-  }
-  4usize => match String.equal(#0, "http") {
-    true => 80u32
-    false => no_port
-  }
-  5usize => match String.equal(#0, "https") {
-    true => 443u32
-    false => no_port
-  }
-  _ => no_port
-}
-fn is_web(#0 scheme: String) u32.not_equal(usual_port(#0), no_port)
-fn problem_without(#0 text: String) match has_space(#0) {
-  true => UrlError.BadCharacter { }
-  false => UrlError.NoScheme { }
-}
 fn place(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) does Fail[UrlError] {
   let mut #4 at: usize = #1
   let mut #5 password: Bool = false
@@ -40604,10 +40732,6 @@ fn place(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) does Fa
     Err{_0: _} => perform Fail[UrlError].raise(UrlError.BadPort { })
   }
 }
-fn signs_of_path() "!#$%&'()*+,-./:;=?@[\\]_|~"
-fn signs_of_query() "!#$%&'()*+,-./:;=?@[\\]^_`{|}~"
-fn signs_of_web_query() "!#$%&()*+,-./:;=?@[\\]^_`{|}~"
-fn signs_of_fragment() "!#$%&'()*+,-./:;=?@[\\]^_{|}~"
 fn checked_parts(#0 path: String, #1 query: Option[String], #2 fragment: Option[String]) does Fail[UrlError] {
   match has_space(#0) {
     true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
@@ -63328,19 +63452,11 @@ fn impl Eq for Option[T].eq(#0 self: Option[u8], #1 other: Option[u8]) match #0 
 fn impl Numeric for usize.to_u64(#0 self: usize) convert_usize_to_u64(#0)
 fn impl Integer for u64.to_base(#0 self: u64, #1 base: u32) {
   check_base(#1)
-  let #2 digits: String = digits_in_base(unsigned_abs(#0), #1)
-  match u64.less(#0, 0u64) {
-    true => join("-", #2)
-    false => #2
-  }
+  digits_in_base_signed(unsigned_abs(#0), #1, u64.less(#0, 0u64))
 }
 fn impl Integer for usize.to_base(#0 self: usize, #1 base: u32) {
   check_base(#1)
-  let #2 digits: String = digits_in_base(unsigned_abs(#0), #1)
-  match usize.less(#0, 0usize) {
-    true => join("-", #2)
-    false => #2
-  }
+  digits_in_base_signed(unsigned_abs(#0), #1, usize.less(#0, 0usize))
 }
 fn impl Iter for List[T].to_array[T](#0 self: List[T]) {
   let mut #1 result: Array[T] = Array[T].of()
@@ -63635,7 +63751,11 @@ fn impl Eq for Array[T].eq(#0 self: Array[usize], #1 other: Array[usize]) {
 }
 fn impl Numeric for i64.to_u64(#0 self: i64) impl Numeric for i64._to_u64_at("", #0)
 fn impl Numeric for u64.to_i64(#0 self: u64) impl Numeric for u64._to_i64_at("", #0)
+fn impl Integer for u32.wrapping_sub(#0 self: u32, #1 other: u32) wrapping_sub_u32(#0, #1)
+fn impl Integer for i64.wrapping_mul(#0 self: i64, #1 other: i64) wrapping_mul_i64(#0, #1)
 fn impl Numeric for u32.to_i64(#0 self: u32) convert_u32_to_i64(#0)
+fn impl Integer for i64.wrapping_add(#0 self: i64, #1 other: i64) wrapping_add_i64(#0, #1)
+fn impl Integer for usize.wrapping_add(#0 self: usize, #1 other: usize) wrapping_add_usize(#0, #1)
 fn impl Numeric for u32.to_usize(#0 self: u32) convert_u32_to_usize(#0)
 fn impl Integer for i64.abs(#0 self: i64) match i64.less(#0, 0i64) {
   true => i64.subtract(0i64, #0)
@@ -63665,12 +63785,10 @@ fn unsigned_abs(#0 number: i64) match i64.less(#0, 0i64) {
 }
 fn impl Numeric for usize.to_i64(#0 self: usize) convert_usize_to_i64(#0)
 fn impl Numeric for u32.to_u64(#0 self: u32) convert_u32_to_u64(#0)
-fn impl Integer for usize.wrapping_add(#0 self: usize, #1 other: usize) wrapping_add_usize(#0, #1)
 fn impl Integer for u64.wrapping_mul(#0 self: u64, #1 other: u64) wrapping_mul_u64(#0, #1)
 fn impl Integer for u64.wrapping_add(#0 self: u64, #1 other: u64) wrapping_add_u64(#0, #1)
 fn impl Integer for u64.try_mul(#0 self: u64, #1 other: u64) try_mul_u64(#0, #1)
 fn impl Integer for u64.try_add(#0 self: u64, #1 other: u64) try_add_u64(#0, #1)
-fn impl Integer for u32.wrapping_sub(#0 self: u32, #1 other: u32) wrapping_sub_u32(#0, #1)
 fn impl Integer for u32.bit_or(#0 self: u32, #1 other: u32) bit_or_u32(#0, #1)
 fn impl Iter for List[T].fold[T, R, E](#0 self: List[T], #1 start: R, #2 combine: fn(R, T) -> R does E) does E {
   let mut #3 result: R = #1
@@ -64610,34 +64728,63 @@ fn impl Integer for i32.abs(#0 self: i32) match i32.less(#0, 0i32) {
 fn impl Numeric for i32.to_usize(#0 self: i32) impl Numeric for i32._to_usize_at("", #0)
 fn impl Integer for u64.parse_base(#0 text: String, #1 base: u32) does Fail[NumberError] {
   check_base(#1)
+  match u32.equal(#1, 10u32) {
+    true => return impl Integer for u64.parse(#0)
+    false => ()
+  }
   let #2 source: Source = new(join(#0))
   let #3 is_below_zero: Bool = u32.equal(unit(#2, 0usize), 45u32)
-  let #4 size: u64 = size_in(#2, match #3 {
-    true => 1usize
-    false => 0usize
-  }, #1)
-  let #5 largest: u64 = impl Numeric for u64.largest()
-  match match not(#3) {
-    true => true
-    false => u64.equal(#4, 0u64)
-  } {
+  let #4 size: u64 = number_parse_base(#0, #1)
+  match u64.not_equal(#4, 0u64) {
     true => {
-      match u64.greater(#4, #5) {
+      let #5 largest: u64 = impl Numeric for u64.largest()
+      match not(#3) {
+        true => {
+          match u64.greater(#4, #5) {
+            true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+            false => ()
+          }
+          return #4
+        }
+        false => ()
+      }
+      match match u64.equal(impl Numeric for u64.smallest(), 0u64) {
+        true => true
+        false => u64.greater(u64.subtract(#4, 1u64), #5)
+      } {
         true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
         false => ()
       }
-      return #4
+      return u64.subtract(u64.subtract(0u64, u64.subtract(#4, 1u64)), 1u64)
+    }
+    false => ()
+  }
+  let #6 size: u64 = size_in(#2, match #3 {
+    true => 1usize
+    false => 0usize
+  }, #1)
+  let #7 largest: u64 = impl Numeric for u64.largest()
+  match match not(#3) {
+    true => true
+    false => u64.equal(#6, 0u64)
+  } {
+    true => {
+      match u64.greater(#6, #7) {
+        true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
+        false => ()
+      }
+      return #6
     }
     false => ()
   }
   match match u64.equal(impl Numeric for u64.smallest(), 0u64) {
     true => true
-    false => u64.greater(u64.subtract(#4, 1u64), #5)
+    false => u64.greater(u64.subtract(#6, 1u64), #7)
   } {
     true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
     false => ()
   }
-  u64.subtract(u64.subtract(0u64, u64.subtract(#4, 1u64)), 1u64)
+  u64.subtract(u64.subtract(0u64, u64.subtract(#6, 1u64)), 1u64)
 }
 fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> u32 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, u32, E](#0, #1), impl Ord for u32.compare, #2), fn(#3 place: usize) array_element(#0, #3))
 fn impl Numeric for u64.to_u32(#0 self: u64) impl Numeric for u64._to_u32_at("", #0)
@@ -64765,11 +64912,7 @@ fn impl Numeric for i64.modulo(#0 self: i64, #1 divisor: i64) {
 }
 fn impl Integer for u32.to_base(#0 self: u32, #1 base: u32) {
   check_base(#1)
-  let #2 digits: String = digits_in_base(unsigned_abs(#0), #1)
-  match u32.less(#0, 0u32) {
-    true => join("-", #2)
-    false => #2
-  }
+  digits_in_base_signed(unsigned_abs(#0), #1, u32.less(#0, 0u32))
 }
 fn insert[V](#0 map: Map[i32, V], #1 key: i32, #2 value: V) {
   let #3 place: usize = map_find(#0, #1, impl Ord for i32.compare)
@@ -65966,6 +66109,11 @@ let first_real_second
 let most_read
 let most_collected
 let all_signs
+let no_port
+let signs_of_path
+let signs_of_query
+let signs_of_web_query
+let signs_of_fragment
 let batch
 let largest
 let around_message
@@ -65988,11 +66136,6 @@ let empty
 let here
 let longest_url
 let on_the_way
-let no_port
-let signs_of_path
-let signs_of_query
-let signs_of_web_query
-let signs_of_fragment
 let shortest
 let taken
 let times
@@ -67093,7 +67236,7 @@ impl Integer for i8 {
   leading_zeros = impl Integer for i8.leading_zeros
   trailing_zeros = Integer.trailing_zeros[i8] by {own}
   to_base = Integer.to_base[i8] by {own}
-  parse = Integer.parse[i8] by {own}
+  parse = impl Integer for i8.parse
   parse_base = Integer.parse_base[i8] by {own}
   Numeric = impl Numeric for i8
   Step = impl Step for i8
@@ -67126,7 +67269,7 @@ impl Integer for i16 {
   leading_zeros = impl Integer for i16.leading_zeros
   trailing_zeros = Integer.trailing_zeros[i16] by {own}
   to_base = Integer.to_base[i16] by {own}
-  parse = Integer.parse[i16] by {own}
+  parse = impl Integer for i16.parse
   parse_base = Integer.parse_base[i16] by {own}
   Numeric = impl Numeric for i16
   Step = impl Step for i16
@@ -67159,7 +67302,7 @@ impl Integer for i32 {
   leading_zeros = impl Integer for i32.leading_zeros
   trailing_zeros = Integer.trailing_zeros[i32] by {own}
   to_base = Integer.to_base[i32] by {own}
-  parse = Integer.parse[i32] by {own}
+  parse = impl Integer for i32.parse
   parse_base = Integer.parse_base[i32] by {own}
   Numeric = impl Numeric for i32
   Step = impl Step for i32
@@ -67192,7 +67335,7 @@ impl Integer for i64 {
   leading_zeros = impl Integer for i64.leading_zeros
   trailing_zeros = Integer.trailing_zeros[i64] by {own}
   to_base = Integer.to_base[i64] by {own}
-  parse = Integer.parse[i64] by {own}
+  parse = impl Integer for i64.parse
   parse_base = Integer.parse_base[i64] by {own}
   Numeric = impl Numeric for i64
   Step = impl Step for i64
@@ -67225,7 +67368,7 @@ impl Integer for u8 {
   leading_zeros = impl Integer for u8.leading_zeros
   trailing_zeros = Integer.trailing_zeros[u8] by {own}
   to_base = Integer.to_base[u8] by {own}
-  parse = Integer.parse[u8] by {own}
+  parse = impl Integer for u8.parse
   parse_base = Integer.parse_base[u8] by {own}
   Numeric = impl Numeric for u8
   Step = impl Step for u8
@@ -67258,7 +67401,7 @@ impl Integer for u16 {
   leading_zeros = impl Integer for u16.leading_zeros
   trailing_zeros = Integer.trailing_zeros[u16] by {own}
   to_base = Integer.to_base[u16] by {own}
-  parse = Integer.parse[u16] by {own}
+  parse = impl Integer for u16.parse
   parse_base = Integer.parse_base[u16] by {own}
   Numeric = impl Numeric for u16
   Step = impl Step for u16
@@ -67291,7 +67434,7 @@ impl Integer for u32 {
   leading_zeros = impl Integer for u32.leading_zeros
   trailing_zeros = Integer.trailing_zeros[u32] by {own}
   to_base = Integer.to_base[u32] by {own}
-  parse = Integer.parse[u32] by {own}
+  parse = impl Integer for u32.parse
   parse_base = Integer.parse_base[u32] by {own}
   Numeric = impl Numeric for u32
   Step = impl Step for u32
@@ -67324,7 +67467,7 @@ impl Integer for u64 {
   leading_zeros = impl Integer for u64.leading_zeros
   trailing_zeros = Integer.trailing_zeros[u64] by {own}
   to_base = Integer.to_base[u64] by {own}
-  parse = Integer.parse[u64] by {own}
+  parse = impl Integer for u64.parse
   parse_base = Integer.parse_base[u64] by {own}
   Numeric = impl Numeric for u64
   Step = impl Step for u64
@@ -67357,7 +67500,7 @@ impl Integer for usize {
   leading_zeros = impl Integer for usize.leading_zeros
   trailing_zeros = Integer.trailing_zeros[usize] by {own}
   to_base = Integer.to_base[usize] by {own}
-  parse = Integer.parse[usize] by {own}
+  parse = impl Integer for usize.parse
   parse_base = Integer.parse_base[usize] by {own}
   Numeric = impl Numeric for usize
   Step = impl Step for usize
