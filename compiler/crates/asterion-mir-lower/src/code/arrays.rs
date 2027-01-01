@@ -64,6 +64,9 @@ impl Lowering<'_, '_> {
     /// `[a, b]`. A long one is made in parts, because the time that it takes to compile a function grows
     /// with the values that it holds at once.
     pub(super) fn array(&mut self, ty: &Ty, elements: &[ExprId]) -> Lowered<Valued> {
+        if let Some(constant) = self.constant_array(ty, elements)? {
+            return Ok(constant);
+        }
         let mut parts = elements.chunks(PART);
         let mut array = self.array_of(ty, parts.next().unwrap_or_default())?;
         for part in parts {

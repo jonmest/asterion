@@ -1,9 +1,12 @@
 //! Whole programs.
 
+use std::cell::RefCell;
+
 use asterion_core::{Body, Failure, Function, Program, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::statements::{Code, Shared};
+use crate::constants::Constants;
 use crate::effects::calls::HANDLERS;
 use crate::effects::handlers::{PAUSE, STOP};
 use crate::effects::hidden::HiddenParameters;
@@ -24,10 +27,13 @@ use crate::values;
 pub fn tests(program: &Program, folders: &[String]) -> String {
     let shared = shared(program);
     let Declarations { imports, mut code } = declarations(program, &shared, folders);
-    code.push_str("\n$.test([\n");
+    let mut entries = String::new();
     for test in &program.tests {
-        code.push_str(&entry(test, &shared));
+        entries.push_str(&entry(test, &shared));
     }
+    code.push_str(&shared.constants.borrow().declarations());
+    code.push_str("\n$.test([\n");
+    code.push_str(&entries);
     code.push_str("], ");
     code.push_str(&values(program, &shared));
     code.push_str(");\n");
@@ -73,7 +79,8 @@ pub fn start(program: &Program, folders: &[String]) -> Option<String> {
     } else {
         "start"
     };
-    let code = format!("{code}\n$.{runner}(($fail) => {name}({handlers}), {values});\n");
+    let constants = shared.constants.borrow().declarations();
+    let code = format!("{code}{constants}\n$.{runner}(($fail) => {name}({handlers}), {values});\n");
     Some(whole(&imports, &code, &shared))
 }
 
@@ -115,6 +122,7 @@ fn shared(program: &Program) -> Shared {
         waiting: WaitingPlan::new(program),
         known: program.known.clone(),
         marks: Marks::default(),
+        constants: RefCell::new(Constants::default()),
     }
 }
 

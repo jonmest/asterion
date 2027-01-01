@@ -27,13 +27,16 @@ pub(crate) fn only_reached(program: &mut Program) {
         rename.block(&mut function.body);
     }
     for object in &mut program.statics {
-        if let Static::Object { fields, .. } = object {
-            for field in fields {
-                match field {
-                    StaticField::Static(id) => rename.object(id),
-                    StaticField::Code(id) => rename.function(id),
-                    StaticField::Number(_) => {}
-                }
+        let fields = match object {
+            Static::Object { fields, .. } => fields,
+            Static::Array { elements, .. } => elements,
+            Static::Text(_) => continue,
+        };
+        for field in fields {
+            match field {
+                StaticField::Static(id) => rename.object(id),
+                StaticField::Code(id) => rename.function(id),
+                StaticField::Number(_) => {}
             }
         }
     }
@@ -103,8 +106,10 @@ impl Reached {
             }
             let found = usize::try_from(id.0).ok();
             let found = found.and_then(|id| program.statics.get(id));
-            let Some(Static::Object { fields, .. }) = found else {
-                continue;
+            let fields = match found {
+                Some(Static::Object { fields, .. }) => fields,
+                Some(Static::Array { elements, .. }) => elements,
+                Some(Static::Text(_)) | None => continue,
             };
             for field in fields {
                 match field {

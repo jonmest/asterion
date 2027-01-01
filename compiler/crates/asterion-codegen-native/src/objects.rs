@@ -1,6 +1,8 @@
 //! New objects: records, variants, tuples, closures, and arrays.
 
-use asterion_abi::{COUNT, Kind, MASKED, OWN_ELEMENTS, RuntimeFunction, SHAPE, Shape, WORD};
+use asterion_abi::{
+    COUNT, ELEMENTS, Kind, LENGTH, MASKED, OWN_ELEMENTS, RuntimeFunction, SHAPE, Shape, WORD,
+};
 use asterion_mir::{Class, FunctionId, LocalId};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{InstBuilder, SourceLoc, Value};
@@ -132,12 +134,37 @@ impl Translator<'_, '_> {
     /// A new array with these elements.
     pub(crate) fn new_array(&mut self, _array: LocalId, elements: &[LocalId]) -> Made<Value> {
         let length = i64::try_from(elements.len()).map_err(|_| Problem::TooLarge)?;
-        let length = self.builder.ins().iconst(I64, length);
         let objects = match elements.first() {
             Some(first) => self.is_object(*first)?,
             None => self.builder.ins().iconst(I64, 0),
         };
-        let array = self.runtime(RuntimeFunction::ArrayNew, &[length, objects])?;
+        // The array, and the words of its elements, which follow its header (`OWN_ELEMENTS`).
+        let bytes = length
+            .checked_add(5)
+            .ok_or(Problem::TooLarge)?
+            .checked_mul(8);
+        let bytes = bytes.ok_or(Problem::TooLarge)?;
+        let bytes = self.builder.ins().iconst(I64, bytes);
+        let array = self.runtime(RuntimeFunction::Alloc, &[bytes])?;
+        let one = self.builder.ins().iconst(I64, 1);
+        self.builder
+            .ins()
+            .store(function::trusted(), one, array, COUNT);
+        // The kind of an array whose elements are numbers is 4, and one more if they are objects.
+        let base =
+            Kind::Numbers.code().cast_signed() | length.checked_shl(32).ok_or(Problem::TooLarge)?;
+        let shape = self.builder.ins().bor_imm(objects, base);
+        self.builder
+            .ins()
+            .store(function::trusted(), shape, array, SHAPE);
+        let length_word = self.builder.ins().iconst(I64, length);
+        self.builder
+            .ins()
+            .store(function::trusted(), length_word, array, LENGTH);
+        let start = self.builder.ins().iadd_imm(array, i64::from(OWN_ELEMENTS));
+        self.builder
+            .ins()
+            .store(function::trusted(), start, array, ELEMENTS);
         for (position, element) in elements.iter().enumerate() {
             let value = self.get_stored(*element)?;
             let position = i32::try_from(position).map_err(|_| Problem::TooLarge)?;

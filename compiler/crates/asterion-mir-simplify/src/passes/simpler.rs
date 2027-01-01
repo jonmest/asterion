@@ -33,7 +33,7 @@ pub(crate) fn written_bit(word: u64, bit: u32) -> TypeBit {
 fn parts_of(object: &Static) -> Option<Vec<Part>> {
     match object {
         Static::Object { fields, .. } => Some(fields.iter().copied().map(Part::Static).collect()),
-        Static::Text(_) => None,
+        Static::Text(_) | Static::Array { .. } => None,
     }
 }
 
@@ -86,12 +86,16 @@ impl Known<'_> {
         }
         match self.static_value(object)? {
             Static::Object { tag, .. } => Some(*tag),
-            Static::Text(_) => None,
+            Static::Text(_) | Static::Array { .. } => None,
         }
     }
 
     fn length_of(&self, object: LocalId) -> Option<u64> {
         let length = if let Value::Array(elements) = self.value(object)? {
+            elements.len()
+        } else if let Value::Static(id) = self.value(object)?
+            && let Some(Static::Array { elements, .. }) = self.static_of(*id)
+        {
             elements.len()
         } else {
             self.text(object)?.len()

@@ -429,7 +429,7 @@ impl Known<'_> {
     pub(crate) fn static_text(&self, id: StaticId) -> Option<&str> {
         match self.static_of(id)? {
             Static::Text(text) => Some(text),
-            Static::Object { .. } => None,
+            Static::Object { .. } | Static::Array { .. } => None,
         }
     }
 

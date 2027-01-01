@@ -1,6 +1,7 @@
 //! Turns Core into JavaScript.
 
 mod code;
+mod constants;
 mod effects;
 mod foreign;
 mod keys;

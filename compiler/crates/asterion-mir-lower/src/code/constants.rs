@@ -32,6 +32,8 @@ impl Lowering<'_, '_> {
             parts.iter().all(|part| self.is_constant(*part))
         } else if let Expr::Wrap { value, .. } = expression {
             self.is_constant(*value)
+        } else if let Expr::Array { elements, .. } = expression {
+            elements.iter().all(|element| self.is_constant(*element))
         } else if let Expr::Closure {
             parameters, value, ..
         } = expression
@@ -85,6 +87,9 @@ impl Lowering<'_, '_> {
             let (fields, types): (_, Vec<_>) = parts.into_iter().unzip();
             let object = self.constant_with(0, fields)?;
             Ok((StaticField::Static(object), Ty::Tuple(types.into())))
+        } else if let Expr::Array { ty, elements } = expression {
+            let object = self.constant_array_id(elements)?;
+            Ok((StaticField::Static(object), ty.clone()))
         } else if let Expr::Wrap { ty, value } = expression {
             Ok((self.constant(*value)?.0, ty.clone()))
         } else if let Expr::Closure {
@@ -132,6 +137,41 @@ impl Lowering<'_, '_> {
             kind: Kind::Fields,
             tag,
             fields,
+        })
+    }
+
+    /// The static array for an array whose elements are all written in the program, or `None` for
+    /// all others.
+    pub(crate) fn constant_array(
+        &mut self,
+        ty: &Ty,
+        elements: &[ExprId],
+    ) -> Lowered<Option<Valued>> {
+        if !elements.iter().all(|element| self.is_constant(*element)) {
+            return Ok(None);
+        }
+        let object = self.constant_array_id(elements)?;
+        self.assign("constant", ty.clone(), Value::Static(object))
+            .map(Some)
+    }
+
+    /// The static array of these constant elements.
+    fn constant_array_id(&mut self, elements: &[ExprId]) -> Lowered<StaticId> {
+        let mut fields = Vec::with_capacity(elements.len());
+        for element in elements {
+            fields.push(self.constant(*element)?.0);
+        }
+        let kind = if fields
+            .iter()
+            .any(|field| matches!(field, StaticField::Static(_)))
+        {
+            Kind::Objects
+        } else {
+            Kind::Numbers
+        };
+        self.context.add_static(Static::Array {
+            kind,
+            elements: fields,
         })
     }
 }

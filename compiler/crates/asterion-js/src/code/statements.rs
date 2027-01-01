@@ -7,9 +7,9 @@ use std::cell::RefCell;
 use asterion_core::{Body, Expr, ExprId, Float, Function, Known, Literal, Number, VariableId};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
-use crate::code::loops;
-use crate::code::loops::{Around, Frame, FrameState, Written};
+use crate::code::loops::{self, Around, Frame, FrameState, Written};
 use crate::code::matches;
+use crate::constants::Constants;
 use crate::effects::calls::{HANDLERS, InnerFunction};
 use crate::effects::cleanup;
 use crate::effects::cleanup::Deferring;
@@ -73,6 +73,7 @@ pub(crate) struct Shared {
     pub(crate) known: Known,
     /// The places of calls, whose marks are in the code while it is written.
     pub(crate) marks: Marks,
+    pub(crate) constants: RefCell<Constants>,
 }
 
 /// The code of one function or test.

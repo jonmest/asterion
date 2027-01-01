@@ -221,7 +221,7 @@ impl Splitter<'_> {
         let position = usize::try_from(id).ok();
         match position.and_then(|position| self.statics.get(position)) {
             Some(Static::Object { tag, .. }) => *tag,
-            Some(Static::Text(_)) | None => 0,
+            Some(Static::Text(_) | Static::Array { .. }) | None => 0,
         }
     }
 

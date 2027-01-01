@@ -13,6 +13,8 @@ pub(crate) enum Word {
     Plain([u8; 8]),
     /// The address of this place in the image.
     Address(u64),
+    /// The address of this static object plus this offset, in bytes.
+    Here(u64),
 }
 
 /// How many fields a mask stands for (`asterion_abi::MASKED`).
@@ -63,14 +65,46 @@ pub(crate) fn words(object: &Static, place: impl Fn(Symbol) -> Made<u64>) -> Mad
                 masks.next().unwrap_or_else(|| number(0)),
             ];
             for field in fields {
-                words.push(match field {
-                    StaticField::Number(value) => number(*value),
-                    StaticField::Static(id) => Word::Address(place(Symbol::Static(*id))?),
-                    StaticField::Code(id) => Word::Address(place(Symbol::Function(*id))?),
-                });
+                words.push(field_word(field, &place)?);
             }
             words.extend(masks);
             Ok(words)
         }
+        Static::Array { kind, elements } => array_words(*kind, elements, &place),
     }
+}
+
+/// The words of a static array of this kind and these elements.
+fn array_words(
+    kind: Kind,
+    elements: &[StaticField],
+    place: &impl Fn(Symbol) -> Made<u64>,
+) -> Made<Vec<Word>> {
+    let number = |value: u64| Word::Plain(value.to_le_bytes());
+    let length = u64::try_from(elements.len()).map_err(problem::too_large)?;
+    let shape = Shape {
+        kind,
+        tag: 0,
+        fields: u32::try_from(elements.len()).map_err(problem::too_large)?,
+    };
+    let start = u64::from(asterion_abi::OWN_ELEMENTS.unsigned_abs());
+    let mut words = vec![
+        number(STATIC.cast_unsigned()),
+        number(shape.word()),
+        number(length),
+        Word::Here(start),
+    ];
+    for element in elements {
+        words.push(field_word(element, place)?);
+    }
+    Ok(words)
+}
+
+/// A field of a static object or element of a static array.
+fn field_word(field: &StaticField, place: &impl Fn(Symbol) -> Made<u64>) -> Made<Word> {
+    Ok(match field {
+        StaticField::Number(value) => Word::Plain(value.to_le_bytes()),
+        StaticField::Static(id) => Word::Address(place(Symbol::Static(*id))?),
+        StaticField::Code(id) => Word::Address(place(Symbol::Function(*id))?),
+    })
 }

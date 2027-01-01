@@ -1956,6 +1956,8 @@ const $ = (() => {
     owned.set(copy, true);
     return copy;
   };
+  // Arrays that the program shares as constants. They never change: whoever changes one copies it first.
+  const constant = new WeakSet();
 
   // The arrays in fields of records in an array with the mark, which may be changed in place
   // while that outer array keeps the mark: each is noted with a value that stands for the outer
@@ -1986,7 +1988,12 @@ const $ = (() => {
     array_with: (array, position, value, place) => array.with(checkedPosition(array, position, place), value),
     array_concat: (array, others) => array.concat(others),
     array_grow: (array, element) => {
+      if (constant.has(array)) return owning([...array, element]);
       array.push(element);
+      return array;
+    },
+    array_constant: (array) => {
+      constant.add(array);
       return array;
     },
     array_push: (array, element) => {

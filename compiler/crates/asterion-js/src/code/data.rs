@@ -20,8 +20,18 @@ impl Code<'_> {
     /// A tuple, array, record, variant, or list.
     pub(crate) fn created(&self, id: ExprId, depth: usize) -> String {
         let expr = &self.body.expressions[id];
-        if let Expr::Tuple(elements) | Expr::Array { elements, .. } = expr {
+        if let Expr::Tuple(elements) = expr {
             return format!("[{}]", self.list(elements, depth));
+        }
+        if let Expr::Array { elements, .. } = expr {
+            let code = format!("[{}]", self.list(elements, depth));
+            let is_constant = elements
+                .iter()
+                .all(|element| matches!(self.body.expressions[*element], Expr::Literal(_)));
+            if is_constant {
+                return self.shared.constants.borrow_mut().intern(code);
+            }
+            return code;
         }
         if let Expr::Create {
             variant, fields, ..

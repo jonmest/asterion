@@ -272,16 +272,14 @@ impl Display for Printed<'_, Static> {
         match self.0 {
             Static::Text(text) => write!(formatter, "text \"{}\"", escaped(text)),
             Static::Object { kind, tag, fields } => {
-                let fields: Vec<String> = fields
-                    .iter()
-                    .map(|field| match field {
-                        StaticField::Number(bits) => format!("number {bits}"),
-                        StaticField::Static(id) => format!("s{}", id.0),
-                        StaticField::Code(id) => format!("code f{}", id.0),
-                    })
-                    .collect();
+                let fields = static_fields(fields);
                 let kind = kind_name(*kind);
-                write!(formatter, "{kind} {tag} {{{}}}", fields.join(", "))
+                write!(formatter, "{kind} {tag} {{{fields}}}")
+            }
+            Static::Array { kind, elements } => {
+                let elements = static_fields(elements);
+                let kind = kind_name(*kind);
+                write!(formatter, "array {kind} [{elements}]")
             }
         }
     }
@@ -334,6 +332,18 @@ fn type_bit(bit: TypeBit) -> String {
         TypeBit::Closing => "closing object".to_owned(),
         TypeBit::From { types, bit } => format!("{} bit {bit}", local(types)),
     }
+}
+
+fn static_fields(fields: &[StaticField]) -> String {
+    fields
+        .iter()
+        .map(|field| match field {
+            StaticField::Number(bits) => format!("number {bits}"),
+            StaticField::Static(id) => format!("s{}", id.0),
+            StaticField::Code(id) => format!("code f{}", id.0),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn kind_name(kind: Kind) -> &'static str {

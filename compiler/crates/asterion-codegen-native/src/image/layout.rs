@@ -133,6 +133,7 @@ impl Layout {
             match word {
                 Word::Plain(bytes) => image.put(at, &bytes)?,
                 Word::Address(place) => image.address(at, place)?,
+                Word::Here(offset) => image.address(at, start + offset)?,
             }
         }
         Ok(())

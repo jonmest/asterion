@@ -154,6 +154,13 @@ pub enum Static {
         /// Its fields.
         fields: Vec<StaticField>,
     },
+    /// An array with elements that are known before the program runs.
+    Array {
+        /// Its kind: numbers or objects.
+        kind: Kind,
+        /// Its elements.
+        elements: Vec<StaticField>,
+    },
 }
 
 /// A field of a static object.

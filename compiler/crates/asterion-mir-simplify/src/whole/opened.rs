@@ -128,7 +128,7 @@ fn made_for(program: &Program, calls: &[Calls]) -> Vec<BTreeSet<usize>> {
     }
     let statics = program.statics.iter().filter_map(|object| match object {
         Static::Object { fields, .. } => Some(fields),
-        Static::Text(_) => None,
+        Static::Text(_) | Static::Array { .. } => None,
     });
     let statics = statics.flatten().filter_map(|field| match field {
         StaticField::Code(function) => Some(*function),
