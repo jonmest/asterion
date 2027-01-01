@@ -15,12 +15,20 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::process::ExitCode;
 
+/// Whether this was built with all optimizations. The runtime library is built by the same command, and takes more
+/// instructions if somebody left out the slow ones to test sooner.
+const IS_OPTIMIZED: bool = option_env!("CARGO_PROFILE_RELEASE_LTO").is_none();
+
 fn main() -> ExitCode {
     let mut arguments = env::args_os().skip(1);
     let Some(program) = arguments.next() else {
         eprintln!("asterion-steps <program> <arguments>");
         return ExitCode::from(2);
     };
+    if program == "--is-optimized" {
+        println!("{IS_OPTIMIZED}");
+        return ExitCode::SUCCESS;
+    }
     match counted(&program, arguments) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
