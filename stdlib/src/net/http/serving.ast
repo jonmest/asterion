@@ -317,9 +317,9 @@ fn asked(request: Request) -> Array[Field] {
 fn with_added(answer: Response, arrival: Arrival) -> Response {
   let added = arrival.added_headers()
   if added.is_empty() { return answer }
-  let has_cookie = added.any(fn(header) header.name.to_lower() == "set-cookie")
+  let has_cookie = added.any(fn(header) headers.is_name_of(header.name, "set-cookie"))
   let added = if has_cookie {
-    added.filter(fn(header) header.name.to_lower() != "set-cookie")
+    added.filter(fn(header) !headers.is_name_of(header.name, "set-cookie"))
   } else {
     added
   }

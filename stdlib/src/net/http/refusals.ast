@@ -3,7 +3,7 @@
 import std/async (CanRetry)
 import std/encoding (DecodeError, Mistake, Value)
 import std/encoding/json
-import std/net/http/headers (Header, added, replaced)
+import std/net/http/headers (Header, added, is_name_of, replaced)
 import std/net/http/response (Response)
 
 /// Why a request is refused. A route that fails with it answers with it, as JSON of the kind
@@ -89,7 +89,7 @@ pub(pkg) fn answer_of(refusal: Refusal) -> Response {
   }
 
   let kind = Header { name: "content-type", value: "application/problem+json" }
-  let others = refusal.headers.filter(fn(header) header.name.to_lower() != "content-type")
+  let others = refusal.headers.filter(fn(header) !is_name_of(header.name, "content-type"))
 
   Response {
     status: refusal.status,
