@@ -5,7 +5,7 @@ mod discarding;
 mod parts;
 pub use discarding::discard;
 
-use parts::{Part, Parts};
+use parts::{PART, Part, Parts};
 
 use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
