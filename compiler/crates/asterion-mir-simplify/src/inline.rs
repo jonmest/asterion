@@ -12,5 +12,5 @@ mod calls;
 mod ends;
 mod known;
 
-pub(crate) use bodies::{Bodies, Body, body_of};
+pub(crate) use bodies::{Bodies, Body, Circle, body_of};
 pub(crate) use calls::Inliner;

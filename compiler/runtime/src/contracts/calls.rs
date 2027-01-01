@@ -109,22 +109,27 @@ const GIVE_OBJECTS: &[F] = &[
     F::TextFromChars,
     F::TextBytes,
     F::TextFromBytes,
+    F::TextToPercent,
+    F::TextFromPercent,
+    F::TextFromPercentExactly,
+    F::TextToHtml,
+    F::DigitsInBase,
+    F::BytesFromBase64,
+    F::BytesFromHex,
     F::ArrayWithRoom,
     F::ArrayPushOwned,
     F::ArrayConcatOwned,
     F::ArrayWithOwned,
     F::ArrayReverse,
-    F::ArraySlice,
+    F::ArraySliceOwned,
     F::ArrayTakeOwned,
     F::ArrayInsertOwned,
     F::ArrayRemoveOwned,
-    F::MapValue,
     F::MapHold,
     F::MapTake,
     F::MapPutOwned,
     F::MapWithoutOwned,
     F::MapLeaf,
-    F::MapKey,
     F::MapEntries,
     F::MapUnsorted,
     F::MapRevalued,
@@ -159,7 +164,13 @@ const GIVE_NUMBERS: &[F] = &[
 const CHANGE_CELLS: &[F] = &[F::CellSwap, F::CellReplace];
 
 /// Those that give an object back without a reference.
-const LEND: &[F] = &[F::Handler, F::RowHandlers, F::CalleeHandlers];
+const LEND: &[F] = &[
+    F::Handler,
+    F::RowHandlers,
+    F::CalleeHandlers,
+    F::MapValue,
+    F::MapKey,
+];
 
 fn called() -> Vec<(F, Gives)> {
     let lent = LEND.iter().map(|function| (*function, Gives::Lent));

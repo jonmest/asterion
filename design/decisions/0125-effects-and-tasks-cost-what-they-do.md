@@ -54,6 +54,8 @@ Clauses that change a variable take turns when tasks share their handler (`[EFF-
 | `parsing` | 8 to 13 | 0.6 |
 | `lock` | 4.7 | 2.5 |
 
+Taking a turn that is free and giving it back are one atomic step each, as with a lock in Go. But both went to the list of the tasks that run on the thread, looked for the innermost one, and noted the turn in its cell, which was three quarters of the time. Two plain words for each thread say all of that now: the number of the innermost task if it belongs to `main`, and the turn that it took last. When another task becomes the innermost one, the second word goes into the cell of the task before, and that of the new one comes from there. An operation on a handler that 100 tasks share takes 24 ns in place of 38, and Go 15.
+
 ## An object is made where it is used
 `check(Triple { a, b, c }, sum)` makes a record, and the function ends early for nearly all of them. Its code comes to the call, but the record was still made first: 225 of 272 instructions for each triple.
 
@@ -125,3 +127,7 @@ The check of MIR has a rule for it: what is borrowed comes from a parameter that
 
 Together with the loops, a request of a server with five routes changes shared counts 81 times and not 133. On objects that all threads want, it was 70 times and is 38, of which the handlers have none.
 
+## A map lends what it gives
+`map.get(key)` gave a new reference to the value, and the code that had it let go of it afterwards. For data that all threads read, these were two changes of a shared count for each read, a third of its time. An element of an array never had them, because it is a part of the array for as long as the array is there.
+
+The same is true of a value and of a key in a map. So the runtime library gives them without a reference, as it does with handlers, and the counts add one where the value outlives its place: if the map goes, if the map changes, or if somebody keeps the value. Taking a value out of its place for `map.update` is such a change, also if the map itself stays.

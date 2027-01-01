@@ -22,9 +22,7 @@ impl Counter<'_> {
                 .filter_map(|lent| self.about.read_from_cell(lent));
             self.conflicts.extend(from_cells);
         }
-        if ownership::empties_place(value)
-            && let Some(object) = ownership::changes_argument(value)
-        {
+        if let Some(object) = ownership::changed_inside(value) {
             self.changes(object, live);
         }
     }

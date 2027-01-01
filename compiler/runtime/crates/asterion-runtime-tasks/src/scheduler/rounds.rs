@@ -79,9 +79,19 @@ pub(super) fn call_one() {
         until_nothing_is_ready().await;
     }));
     if RUNS.get() {
-        // Tokio keeps for this thread what it started last. This takes its place, so that another one comes.
-        drop(tokio().spawn(async {}));
+        let_another_come();
     }
+}
+
+/// Tokio keeps for this thread what it started last. This takes its place, so that another thread takes that.
+fn let_another_come() {
+    drop(tokio().spawn(async {}));
+}
+
+/// Calls another thread for what is in the line for all, because this one does nothing for a while.
+pub(super) fn call_another() {
+    call_one();
+    let_another_come();
 }
 
 /// The same, if one has nothing to do.
