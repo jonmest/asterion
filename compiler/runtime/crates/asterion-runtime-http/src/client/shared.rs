@@ -104,14 +104,14 @@ impl Address {
     pub async fn connect(&self) -> Result<Connection, Problem> {
         let stream = opening::connect(&self.0).await.map_err(Problem)?;
         if self.0.scheme == Scheme::Plain {
-            return Ok(Connection::Plain(stream));
+            return Ok(Connection(ConnectionKind::Plain(stream)));
         }
         let config = tls::config(self.0.identity.as_ref()).map_err(Problem)?;
         let secure = tls::connect(config, &self.0.host, stream)
             .await
             .map_err(Problem)?;
         if tls::is_http2(&secure) {
-            Ok(Connection::ToServer(Box::new(secure)))
+            Ok(Connection(ConnectionKind::ToServer(Box::new(secure))))
         } else {
             let text = "the server does not speak HTTP/2".to_owned();
             Err(Problem(HttpProblem::Other(text)))
@@ -120,23 +120,32 @@ impl Address {
 }
 
 /// A connection with TLS or without it.
-pub enum Connection {
+pub struct Connection(ConnectionKind);
+
+/// How a connection was made.
+enum ConnectionKind {
     /// Without TLS.
-    Plain(TcpStream),
+    Plain(proxies::Stream),
     /// One of the client.
-    ToServer(Box<client::TlsStream<TcpStream>>),
+    ToServer(Box<client::TlsStream<proxies::Stream>>),
     /// One of a server.
     ToClient(Box<server::TlsStream<TcpStream>>),
 }
 
 impl Connection {
+    /// A connection without TLS, from an accepted or connected TCP stream.
+    #[must_use]
+    pub fn from_tcp(stream: TcpStream) -> Connection {
+        Connection(ConnectionKind::Plain(proxies::Stream::plain(stream)))
+    }
+
     /// The connection of TCP below.
     #[must_use]
     pub fn tcp(&self) -> &TcpStream {
-        match self {
-            Connection::Plain(stream) => stream,
-            Connection::ToServer(stream) => stream.get_ref().0,
-            Connection::ToClient(stream) => stream.get_ref().0,
+        match &self.0 {
+            ConnectionKind::Plain(stream) => stream.tcp(),
+            ConnectionKind::ToServer(stream) => stream.get_ref().0.tcp(),
+            ConnectionKind::ToClient(stream) => stream.get_ref().0,
         }
     }
 }
@@ -147,10 +156,10 @@ impl AsyncRead for Connection {
         context: &mut Context<'_>,
         buffer: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Connection::Plain(stream) => Pin::new(stream).poll_read(context, buffer),
-            Connection::ToServer(stream) => Pin::new(stream).poll_read(context, buffer),
-            Connection::ToClient(stream) => Pin::new(stream).poll_read(context, buffer),
+        match &mut self.get_mut().0 {
+            ConnectionKind::Plain(stream) => Pin::new(stream).poll_read(context, buffer),
+            ConnectionKind::ToServer(stream) => Pin::new(stream).poll_read(context, buffer),
+            ConnectionKind::ToClient(stream) => Pin::new(stream).poll_read(context, buffer),
         }
     }
 }
@@ -161,26 +170,26 @@ impl AsyncWrite for Connection {
         context: &mut Context<'_>,
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
-        match self.get_mut() {
-            Connection::Plain(stream) => Pin::new(stream).poll_write(context, bytes),
-            Connection::ToServer(stream) => Pin::new(stream).poll_write(context, bytes),
-            Connection::ToClient(stream) => Pin::new(stream).poll_write(context, bytes),
+        match &mut self.get_mut().0 {
+            ConnectionKind::Plain(stream) => Pin::new(stream).poll_write(context, bytes),
+            ConnectionKind::ToServer(stream) => Pin::new(stream).poll_write(context, bytes),
+            ConnectionKind::ToClient(stream) => Pin::new(stream).poll_write(context, bytes),
         }
     }
 
     fn poll_flush(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Connection::Plain(stream) => Pin::new(stream).poll_flush(context),
-            Connection::ToServer(stream) => Pin::new(stream).poll_flush(context),
-            Connection::ToClient(stream) => Pin::new(stream).poll_flush(context),
+        match &mut self.get_mut().0 {
+            ConnectionKind::Plain(stream) => Pin::new(stream).poll_flush(context),
+            ConnectionKind::ToServer(stream) => Pin::new(stream).poll_flush(context),
+            ConnectionKind::ToClient(stream) => Pin::new(stream).poll_flush(context),
         }
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Connection::Plain(stream) => Pin::new(stream).poll_shutdown(context),
-            Connection::ToServer(stream) => Pin::new(stream).poll_shutdown(context),
-            Connection::ToClient(stream) => Pin::new(stream).poll_shutdown(context),
+        match &mut self.get_mut().0 {
+            ConnectionKind::Plain(stream) => Pin::new(stream).poll_shutdown(context),
+            ConnectionKind::ToServer(stream) => Pin::new(stream).poll_shutdown(context),
+            ConnectionKind::ToClient(stream) => Pin::new(stream).poll_shutdown(context),
         }
     }
 }
@@ -209,7 +218,7 @@ impl ServerKeys {
             return None;
         }
         let name = secure::client_name(&secure);
-        Some((Connection::ToClient(Box::new(secure)), name))
+        Some((Connection(ConnectionKind::ToClient(Box::new(secure))), name))
     }
 }
 

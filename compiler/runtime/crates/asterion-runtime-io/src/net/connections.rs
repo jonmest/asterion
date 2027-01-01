@@ -1,6 +1,7 @@
 //! Connections: opening, reading, writing, and closing them.
 
 use std::future::{Future, ready};
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -64,14 +65,13 @@ impl HasHandle for Connection {
     const FIELD: u32 = 2;
 }
 
-/// Keeps a stream as an open connection, and gives back its `Open`.
-pub(super) fn opened(stream: TcpStream) -> u64 {
+/// Keeps an accepted stream as an open connection, and gives back its `Open`.
+pub(super) fn opened(stream: TcpStream, peer: SocketAddr) -> u64 {
     drop(stream.set_nodelay(true));
-    let peer = peer(&stream);
-    kept(&peer, plain(stream))
+    kept(&addresses::text(peer), plain(stream))
 }
 
-/// The address of the other side.
+/// The address of the other side of a connection that was opened here.
 fn peer(stream: &TcpStream) -> String {
     stream
         .peer_addr()
@@ -202,7 +202,7 @@ pub fn read(connection: u64, count: u64) -> Pair {
             let mut reader = found.reader.lock().await;
             let Reader { stream, room } = &mut *reader;
             // None if the other side ended its sending: it can still wait for an answer.
-            filling::next(stream, room, count).await.map_err(|_| {
+            filling::next_array(stream, room, count).await.map_err(|_| {
                 found.lost.store(true, Ordering::Relaxed);
                 NetProblem::Closed
             })
@@ -212,7 +212,7 @@ pub fn read(connection: u64, count: u64) -> Pair {
             .unwrap_or(Err(NetProblem::Closed))
     });
     results::answer(waited, |read| match read {
-        Ok(bytes) => results::ok_object(bytes::array(&bytes)),
+        Ok(bytes) => results::ok_object(bytes),
         Err(problem) => fails(connection, &problem),
     })
 }

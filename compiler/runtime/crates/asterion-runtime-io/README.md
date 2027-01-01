@@ -9,12 +9,14 @@ files, the network, other programs, the reactor that they wait on, and the effec
 ## What is in it
 
 - **`reactor.rs`.** The threads of Tokio that do input and output, and the one way in which code of
-  the runtime library waits for them: `wait` for a future, and `wait_blocking` for work that
-  blocks. `wait` asks the future first, and makes nothing if it is done. Otherwise a task of `main` is put aside
+  the runtime library waits for them: `wait` for a future, `wait_unpin` for one that stays in place
+  and can be asked on the stack before it is put aside, and `wait_blocking` for work that blocks.
+  `wait` asks the future first, and makes nothing if it is done. Otherwise a task of `main` is put aside
   through the park interface of `asterion-runtime-tasks`, so other tasks run; outside of tasks, the thread waits for
   the work itself.
-- **`race.rs`.** A future that ends with the first of two, and `Stopper`, which ends the work of a
-  connection that is closed or a listener that is stopped.
+- **`race.rs`.** A future that ends with the first of two, `Stopper`, which ends the work of a
+  connection that is closed or a listener that is stopped, and `Cancel`, which cancels the task that
+  answers a request or a call when its other side leaves.
 - **`results.rs`.** The `Result` values that operations of system effects give back.
 - **`addresses.rs`.** Addresses of the network as text, `host:port`, as the JavaScript target reads
   and writes them.
@@ -30,7 +32,9 @@ files, the network, other programs, the reactor that they wait on, and the effec
   wrong (`problems.rs`). In `tree/`, a folder is open and what is in it is found from there
   (`folder.rs`), which walks (`walking.rs`) and copies use. A watch compares what is there with its
   last look (`snapshot.rs`) when the system says that something changed (`inotify.rs`).
-- **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong.
+- **`net.rs` and `net/`.** Network connections and listeners (PRG-17), and what went wrong. One
+  lookup of a name is shared by all who wait for it, and addresses without repetitions keep the
+  order of the system.
 - **`servers.rs` and `servers/`.** What servers of all protocols have in common: the places for their
   connections (`places.rs`, `seats.rs`), their end (`ending.rs`), and what the system hears of both
   (`told.rs`). `notices/` keeps what servers and Kafka have to say (PRG-299): a thread of the runtime
@@ -47,7 +51,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clocks and the zone of
   the machine (`clock.rs`, whose `start` runs before the program does), arguments and environment
   variables (`env.rs`), standard input (`input.rs`), what tasks write (`output.rs`), secure random bytes (`random.rs`), and
-  reads into memory that was not zeroed (`filling.rs`).
+  reads into memory that was not zeroed (`filling.rs`), which for a small read go straight into the
+  byte array of the program.
 - **`machine/crypto.rs` and `machine/crypto/`.** Cryptography (PRG-30, PRG-36 to PRG-41), with the
   functions of `ring` and `argon2`: digests, hiding bytes, signatures, agreeing on a secret, and
   keys of passwords. Copies of secrets are overwritten (`secrets.rs`).

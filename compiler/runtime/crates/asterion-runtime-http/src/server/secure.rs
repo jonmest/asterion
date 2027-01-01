@@ -18,7 +18,7 @@ use tokio_rustls::server::TlsStream;
 
 use super::arrived::{Arrival, Peer};
 
-use super::certificates::keys::{self, KeyFiles};
+use super::certificates::keys::{self, KeyFiles, KeyStamps, Stamp};
 use super::certificates::names;
 use super::certificates::refused;
 use super::limits::idle;
@@ -47,6 +47,8 @@ pub(crate) struct Keys {
 struct Kept {
     acceptor: TlsAcceptor,
     files: Files,
+    /// What the files looked like when `files` was read.
+    stamps: Stamps,
     /// When the server looked at the files.
     looked: Instant,
 }
@@ -69,14 +71,32 @@ impl Files {
     }
 }
 
+/// What the files of a server looked like when they were read last.
+#[derive(PartialEq, Eq)]
+struct Stamps {
+    keys: KeyStamps,
+    roots: Stamp,
+}
+
+impl Stamps {
+    fn read(tls: &Tls) -> Stamps {
+        Stamps {
+            keys: KeyStamps::read(&tls.keys),
+            roots: tls.clients.roots().map_or(Stamp::Absent, keys::stamp),
+        }
+    }
+}
+
 /// Reads the certificates and the key of a server, and the roots of its clients, from their files,
 /// and checks that the key belongs to the first certificate.
 pub(crate) fn keys(tls: &Tls, notices: &Arc<Notices>) -> Result<Keys, HttpProblem> {
+    let stamps = Stamps::read(tls);
     let files = Files::read(tls);
     let acceptor = acceptor(tls, &files)?;
     let kept = Kept {
         acceptor,
         files,
+        stamps,
         looked: Instant::now(),
     };
     Ok(Keys {
@@ -113,16 +133,25 @@ impl Keys {
     /// with those that it has, and says so once for each change. A file that changed a moment ago
     /// may not be written to its end, so it is left for the next time.
     fn look_again(&self) {
+        let stamps = Stamps::read(&self.tls);
+        if self.kept().stamps == stamps {
+            return;
+        }
         let files = Files::read(&self.tls);
+        if self.kept().files == files {
+            self.kept().stamps = stamps;
+            return;
+        }
         let TlsKeys { certificate, key } = &self.tls.keys;
         let mut paths = vec![certificate.as_str(), key.as_str()];
         paths.extend(self.tls.clients.roots());
-        if self.kept().files == files || keys::changed_lately(paths, LOOKING_AGAIN) {
+        if keys::changed_lately(paths, LOOKING_AGAIN) {
             return;
         }
         let made = acceptor(&self.tls, &files);
         let mut kept = self.kept();
         kept.files = files;
+        kept.stamps = stamps;
         match made {
             Ok(acceptor) => kept.acceptor = acceptor,
             Err(problem) => {
@@ -137,6 +166,12 @@ impl Keys {
 
 /// The settings of TLS for what is in the files of a server, or why they cannot be used.
 fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
+    let config = config(tls, files)?;
+    Ok(TlsAcceptor::from(config))
+}
+
+/// The settings of TLS, with a new ticketer so that sessions from older keys are not resumed.
+fn config(tls: &Tls, files: &Files) -> Result<Arc<ServerConfig>, HttpProblem> {
     let pair = files.keys.pair(&tls.keys)?;
     let provider = tls::provider();
     let builder = ServerConfig::builder_with_provider(Arc::clone(&provider))
@@ -161,7 +196,9 @@ fn acceptor(tls: &Tls, files: &Files) -> Result<TlsAcceptor, HttpProblem> {
     let config = builder.with_single_cert(pair.chain, pair.private);
     let mut config = config.map_err(|error| keys::refused(&error, &tls.keys))?;
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-    Ok(TlsAcceptor::from(Arc::new(config)))
+    config.ticketer = rustls::crypto::ring::Ticketer::new()
+        .map_err(|error| HttpProblem::Other(error.to_string()))?;
+    Ok(Arc::new(config))
 }
 
 /// The most bytes that are read of a client whose handshake failed.
@@ -228,5 +265,96 @@ pub(crate) fn serve(
             return;
         }
         idle::serve_http2(secure, peer, arrival, around).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::{CertificateDer, ServerName};
+    use rustls::version::TLS13;
+    use rustls::{ClientConfig, ClientConnection, HandshakeKind, RootCertStore, ServerConnection};
+
+    use super::{Files, config};
+    use asterion_runtime_io::tls;
+
+    use crate::server::certificates::keys::KeyFiles;
+    use crate::shapes::{Clients, Tls, TlsKeys};
+
+    macro_rules! file {
+        ($name:literal) => {
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../crates/asterion-cli/tests/it/files/conformance/certificates/",
+                $name
+            ))
+        };
+    }
+
+    fn server_config() -> Arc<rustls::ServerConfig> {
+        let tls = Tls {
+            keys: TlsKeys {
+                certificate: "cert.pem".to_owned(),
+                key: "key.pem".to_owned(),
+            },
+            clients: Clients::NotAsked,
+        };
+        let files = Files {
+            keys: KeyFiles::of_contents(file!("localhost.pem"), file!("key.pem")),
+            roots: None,
+        };
+        config(&tls, &files).unwrap()
+    }
+
+    fn client_config() -> Arc<ClientConfig> {
+        let mut roots = RootCertStore::empty();
+        roots.add_parsable_certificates(CertificateDer::from_pem_slice(file!("root.pem")));
+        let builder = ClientConfig::builder_with_provider(tls::provider())
+            .with_protocol_versions(&[&TLS13])
+            .unwrap();
+        Arc::new(builder.with_root_certificates(roots).with_no_client_auth())
+    }
+
+    fn handshake(
+        client_config: &Arc<ClientConfig>,
+        server_config: &Arc<rustls::ServerConfig>,
+    ) -> HandshakeKind {
+        let name = ServerName::try_from("localhost").unwrap();
+        let mut client = ClientConnection::new(Arc::clone(client_config), name).unwrap();
+        let mut server = ServerConnection::new(Arc::clone(server_config)).unwrap();
+        loop {
+            let (mut to_server, mut to_client) = (Vec::new(), Vec::new());
+            while client.wants_write() {
+                client.write_tls(&mut to_server).unwrap();
+            }
+            let mut arrived = to_server.as_slice();
+            while !arrived.is_empty() {
+                server.read_tls(&mut arrived).unwrap();
+                server.process_new_packets().unwrap();
+            }
+            while server.wants_write() {
+                server.write_tls(&mut to_client).unwrap();
+            }
+            let mut arrived = to_client.as_slice();
+            while !arrived.is_empty() {
+                client.read_tls(&mut arrived).unwrap();
+                client.process_new_packets().unwrap();
+            }
+            if to_server.is_empty() && to_client.is_empty() {
+                break;
+            }
+        }
+        client.handshake_kind().unwrap()
+    }
+
+    // [PRG-18]
+    #[test]
+    fn a_server_resumes_tls_sessions_with_tickets() {
+        let client = client_config();
+        let server = server_config();
+        assert_eq!(handshake(&client, &server), HandshakeKind::Full);
+        assert_eq!(handshake(&client, &server), HandshakeKind::Resumed);
     }
 }

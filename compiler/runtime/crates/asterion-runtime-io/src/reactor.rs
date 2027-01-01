@@ -70,6 +70,25 @@ where
     }
 }
 
+/// The same for a future that does not move while it waits, such as that of a task that is waited
+/// for. A future that is ready is asked on the stack, so nothing is taken from the heap for it.
+pub fn wait_unpin<T, F>(work: Work, mut future: F) -> Waited<T>
+where
+    T: Send + 'static,
+    F: Future<Output = T> + Send + Unpin + 'static,
+{
+    match tasks::asker() {
+        Asker::Task => {}
+        Asker::Main => return wait_here(future),
+        Asker::Stopped(stop) => return Waited::Stopped(stop),
+    }
+    let mut nobody = Context::from_waker(Waker::noop());
+    match Pin::new(&mut future).poll(&mut nobody) {
+        Poll::Ready(value) => Waited::Done(value),
+        Poll::Pending => wait_aside(work, Box::pin(future)),
+    }
+}
+
 /// Puts the task aside until the future is done, which was not when it was asked. The program has this once for each
 /// type of result, and not once for each future.
 fn wait_aside<T: Send + 'static>(
@@ -221,7 +240,9 @@ fn change_boxed<T: Send + 'static>(work: Work, code: Change<T>) -> Waited<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Waited, Work, spawn_blocking, wait, wait_blocking};
+    use std::future::ready;
+
+    use super::{Waited, Work, spawn_blocking, wait, wait_blocking, wait_unpin};
 
     // [PRG-11]
     #[test]
@@ -232,5 +253,6 @@ mod tests {
             spawn_blocking(|| 7).await.unwrap_or_default()
         });
         assert!(matches!(seven, Waited::Done(7)));
+        assert!(matches!(wait_unpin(Work::File, ready(9)), Waited::Done(9)));
     }
 }

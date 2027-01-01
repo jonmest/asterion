@@ -2,6 +2,7 @@
 //! (PRG-16, PRG-18), and what is wrong with files that cannot be used.
 
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, SystemTime};
 
 use rustls::pki_types::pem::PemObject;
@@ -44,6 +45,48 @@ fn is_whole(content: &[u8]) -> bool {
         }
     }
     open.is_none() && (last.is_empty() || !BEGIN.starts_with(last))
+}
+
+/// What a file looked like when it was read: its size, modification time, and inode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Stamp {
+    Absent,
+    Present {
+        len: u64,
+        modified: Option<SystemTime>,
+        inode: u64,
+        device: u64,
+    },
+}
+
+/// The stamp of the file at `path`.
+pub(crate) fn stamp(path: &str) -> Stamp {
+    match fs::metadata(path) {
+        Ok(metadata) => Stamp::Present {
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+            inode: metadata.ino(),
+            device: metadata.dev(),
+        },
+        Err(_) => Stamp::Absent,
+    }
+}
+
+/// What the files of a certificate and its key looked like.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KeyStamps {
+    certificate: Stamp,
+    key: Stamp,
+}
+
+impl KeyStamps {
+    /// The stamps of the files `keys`.
+    pub(crate) fn read(keys: &TlsKeys) -> KeyStamps {
+        KeyStamps {
+            certificate: stamp(&keys.certificate),
+            key: stamp(&keys.key),
+        }
+    }
 }
 
 /// Whether one of the files changed less than `limit` ago, so that somebody may still write it.
@@ -98,6 +141,14 @@ pub(crate) struct Pair {
 }
 
 impl KeyFiles {
+    #[cfg(test)]
+    pub(crate) fn of_contents(certificate: &[u8], key: &[u8]) -> KeyFiles {
+        KeyFiles {
+            certificate: Some(certificate.to_vec()),
+            key: Some(key.to_vec()),
+        }
+    }
+
     pub(crate) fn read(keys: &TlsKeys) -> KeyFiles {
         KeyFiles {
             certificate: fs::read(&keys.certificate).ok(),

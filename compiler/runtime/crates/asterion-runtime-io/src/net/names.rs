@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::{Semaphore, watch};
 
@@ -36,7 +36,7 @@ impl Display for Unknown {
     }
 }
 
-type Found = Result<Vec<IpAddr>, Unknown>;
+type Found = Result<Arc<[IpAddr]>, Unknown>;
 
 /// Has what comes out once it is there.
 type Answer = watch::Receiver<Option<Found>>;
@@ -49,14 +49,15 @@ static GOING: Mutex<BTreeMap<String, Answer>> = Mutex::new(BTreeMap::new());
 /// # Errors
 /// If the name has none.
 pub async fn look_up(host: &str, port: u16) -> Result<Vec<SocketAddr>, Unknown> {
-    let addresses = match host.parse::<IpAddr>() {
-        Ok(address) => vec![address],
-        Err(_) => shared(host).await?,
-    };
-    let with_port = addresses
-        .into_iter()
-        .map(|address| SocketAddr::new(address, port));
-    Ok(with_port.collect())
+    if let Ok(address) = host.parse::<IpAddr>() {
+        return Ok(vec![SocketAddr::new(address, port)]);
+    }
+    let addresses = shared(host).await?;
+    let mut with_port = Vec::with_capacity(addresses.len());
+    for address in addresses.iter() {
+        with_port.push(SocketAddr::new(*address, port));
+    }
+    Ok(with_port)
 }
 
 /// Waits for the answer to a name that somebody else asks for already, or asks for it.
@@ -102,13 +103,21 @@ async fn ask(host: String, sender: watch::Sender<Option<Found>>) {
     sender.send_replace(Some(found));
 }
 
+/// The addresses without repetitions, in the order of the system.
+fn unique(addresses: impl IntoIterator<Item = IpAddr>) -> Arc<[IpAddr]> {
+    let mut found: Vec<IpAddr> = Vec::new();
+    for address in addresses {
+        if !found.contains(&address) {
+            found.push(address);
+        }
+    }
+    found.into()
+}
+
 /// What the system says. It blocks the thread.
 fn of_system(host: &str) -> Found {
-    let found: Vec<IpAddr> = (host, 0)
-        .to_socket_addrs()
-        .map_err(|error| why(&error))?
-        .map(|address| address.ip())
-        .collect();
+    let addresses = (host, 0).to_socket_addrs().map_err(|error| why(&error))?;
+    let found = unique(addresses.map(|address| address.ip()));
     if found.is_empty() {
         return Err(Unknown::NoSuchName);
     }
@@ -131,7 +140,7 @@ mod tests {
 
     use tokio::{task, time};
 
-    use super::{AT_ONCE, FREE, GOING, Unknown, look_up, why};
+    use super::{AT_ONCE, FREE, GOING, Unknown, look_up, unique, why};
     use crate::reactor;
 
     // [PRG-17]
@@ -155,6 +164,21 @@ mod tests {
             assert_eq!(look_up("localhost", 80).await.unwrap()[0].port(), 80);
             assert_eq!(other.await.unwrap().unwrap()[0].port(), 81);
             assert!(GOING.lock().unwrap().is_empty());
+        });
+    }
+
+    // [PRG-16]
+    #[test]
+    fn an_address_that_the_system_gives_twice_is_asked_once() {
+        let first = "127.0.0.1".parse().unwrap();
+        let second = "::1".parse().unwrap();
+        let found = unique([first, first, second, first]);
+        assert_eq!(found.as_ref(), &[first, second]);
+        reactor::tokio().block_on(async {
+            assert_eq!(
+                look_up("127.0.0.1", 80).await.unwrap(),
+                ["127.0.0.1:80".parse().unwrap()]
+            );
         });
     }
 

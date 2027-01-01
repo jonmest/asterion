@@ -3,11 +3,16 @@
 //! of what goes through.
 
 use std::env;
+use std::io;
 use std::net::IpAddr;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
 
 use hyper::header::HeaderValue;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::os::fd::{AsFd, BorrowedFd};
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::TcpStream;
 
 use super::target::{self, Place, Scheme, Target};
@@ -134,12 +139,136 @@ fn fits(entry: &str, host: &str, port: u16) -> bool {
     is_name && only.is_none_or(|only: u16| only == port)
 }
 
+/// A connection to a target, after the answer of a proxy. Bytes that came after that answer are
+/// given to TLS or HTTP before the connection itself is read.
+pub(super) struct Stream {
+    stream: TcpStream,
+    rest: Vec<u8>,
+    at: usize,
+}
+
+impl Stream {
+    fn new(stream: TcpStream, rest: Vec<u8>) -> Stream {
+        Stream {
+            stream,
+            rest,
+            at: 0,
+        }
+    }
+
+    pub(super) fn plain(stream: TcpStream) -> Stream {
+        Stream::new(stream, Vec::new())
+    }
+
+    /// The TCP connection below.
+    #[cfg(feature = "tls")]
+    pub(super) fn tcp(&self) -> &TcpStream {
+        &self.stream
+    }
+}
+
+impl AsFd for Stream {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.stream.as_fd()
+    }
+}
+
+impl AsyncRead for Stream {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        if this.at < this.rest.len() {
+            let left = this.rest.get(this.at..).unwrap_or_default();
+            let count = left.len().min(buffer.remaining());
+            let head = left.get(..count).unwrap_or_default();
+            buffer.put_slice(head);
+            this.at = this.at.saturating_add(count);
+            if this.at == this.rest.len() {
+                this.rest = Vec::new();
+                this.at = 0;
+            }
+            return Poll::Ready(Ok(()));
+        }
+        Pin::new(&mut this.stream).poll_read(context, buffer)
+    }
+}
+
+impl AsyncWrite for Stream {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.get_mut().stream).poll_write(context, bytes)
+    }
+
+    fn poll_write_vectored(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        parts: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.get_mut().stream).poll_write_vectored(context, parts)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.stream.is_write_vectored()
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().stream).poll_flush(context)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().stream).poll_shutdown(context)
+    }
+}
+
+/// Why a connection to a target is not there.
+fn lost(_: io::Error) -> HttpProblem {
+    HttpProblem::NotConnected("the proxy closed the connection".to_owned())
+}
+
+/// The answer of a proxy, and the bytes after it.
+async fn answer_head(stream: &mut TcpStream) -> Result<(Vec<u8>, Vec<u8>), HttpProblem> {
+    let mut head = Vec::with_capacity(256);
+    let mut buffer = [0_u8; 4096];
+    loop {
+        if let Some(end) = head.windows(4).position(|window| window == b"\r\n\r\n") {
+            let end = end.saturating_add(4);
+            let rest = head.split_off(end);
+            return Ok((head, rest));
+        }
+        if head.len() >= MOST_OF_ANSWER {
+            return Err(HttpProblem::NotConnected(
+                "the proxy sent an answer that is not valid".to_owned(),
+            ));
+        }
+        let want = MOST_OF_ANSWER.saturating_sub(head.len()).min(buffer.len());
+        let Some(place) = buffer.get_mut(..want) else {
+            return Err(HttpProblem::NotConnected(
+                "the proxy sent an answer that is not valid".to_owned(),
+            ));
+        };
+        let read = stream.read(place).await.map_err(lost)?;
+        let Some(got) = place.get(..read) else {
+            return Err(lost(io::Error::from(io::ErrorKind::UnexpectedEof)));
+        };
+        if got.is_empty() {
+            return Err(lost(io::Error::from(io::ErrorKind::UnexpectedEof)));
+        }
+        head.extend_from_slice(got);
+    }
+}
+
 /// Asks the proxy at the other end of `stream` for a connection to the target.
 pub(super) async fn tunnel(
-    stream: &mut TcpStream,
+    mut stream: TcpStream,
     proxy: &Proxy,
     target: &Target,
-) -> Result<(), HttpProblem> {
+) -> Result<Stream, HttpProblem> {
     let place = Place {
         host: target.host.clone(),
         port: target.port,
@@ -153,23 +282,12 @@ pub(super) async fn tunnel(
         asked.push_str("\r\n");
     }
     asked.push_str("\r\n");
-    let lost = |_| HttpProblem::NotConnected("the proxy closed the connection".to_owned());
     stream.write_all(asked.as_bytes()).await.map_err(lost)?;
-
-    // Byte by byte, because what comes after the head is already of the server.
-    let mut head = Vec::new();
-    while !head.ends_with(b"\r\n\r\n") {
-        if head.len() >= MOST_OF_ANSWER {
-            return Err(HttpProblem::NotConnected(
-                "the proxy sent an answer that is not valid".to_owned(),
-            ));
-        }
-        head.push(stream.read_u8().await.map_err(lost)?);
-    }
+    let (head, rest) = answer_head(&mut stream).await?;
     let line = String::from_utf8_lossy(&head);
     let status = line.split(' ').nth(1).unwrap_or_default();
     if status.len() == 3 && status.starts_with('2') {
-        return Ok(());
+        return Ok(Stream::new(stream, rest));
     }
     let status = status.get(..3).unwrap_or("none");
     Err(HttpProblem::NotConnected(format!(
@@ -249,5 +367,50 @@ mod tests {
         assert!(!fits("example.com:8080", "example.com", 443));
         assert!(fits("::1", "::1", 80));
         assert!(fits("*", "a", 1));
+    }
+
+    // [PRG-187]
+    #[test]
+    fn the_answer_of_a_proxy_keeps_the_bytes_after_it() {
+        use std::time::Duration;
+
+        use asterion_runtime_io::reactor;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::{TcpListener, TcpStream};
+
+        use super::Proxy;
+        use super::tunnel;
+        use crate::client::target::target;
+
+        reactor::tokio().block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut asked = [0_u8; 1024];
+                let count = stream.read(&mut asked).await.unwrap();
+                let asked = String::from_utf8_lossy(&asked[..count]).into_owned();
+                stream.write_all(b"HTTP/1.1 200 ").await.unwrap();
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                stream
+                    .write_all(b"Connection established\r\nx-a: b\r\n\r\nrest-of-tunnel")
+                    .await
+                    .unwrap();
+                asked
+            });
+            let stream = TcpStream::connect(address).await.unwrap();
+            let proxy = Proxy {
+                host: "proxy.test".to_owned(),
+                port: address.port(),
+                login: None,
+            };
+            let target = target("https://example.test:8443/").unwrap();
+            let mut stream = tunnel(stream, &proxy, &target).await.unwrap();
+            let mut rest = [0_u8; 14];
+            stream.read_exact(&mut rest).await.unwrap();
+            assert_eq!(&rest, b"rest-of-tunnel");
+            let asked = server.await.unwrap();
+            assert!(asked.starts_with("CONNECT example.test:8443 HTTP/1.1\r\n"));
+        });
     }
 }

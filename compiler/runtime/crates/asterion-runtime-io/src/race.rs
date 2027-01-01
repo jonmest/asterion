@@ -1,11 +1,76 @@
 //! A future that ends with the first of two.
 
+/// The task that answers a request or a call, and whether the other side has left. Cancelling the
+/// task directly, without a task of its own that watches, follows what HTTP's `Gone` does.
+#[derive(Debug, Default)]
+pub struct Cancel {
+    /// The task whose code answers now, or 0.
+    task: AtomicU64,
+    /// The answer ended, or the other side left already.
+    over: AtomicBool,
+    /// The other side left before the answer was done.
+    has_left: AtomicBool,
+}
+
+impl Cancel {
+    /// A new slot, with no task and no end yet.
+    #[must_use]
+    pub fn new() -> Cancel {
+        Cancel::default()
+    }
+
+    /// The answer is whole: nothing is cancelled anymore.
+    pub fn sent(&self) {
+        self.over.store(true, Ordering::SeqCst);
+    }
+
+    /// The other side left: cancels the task that answers, if one runs.
+    pub fn left(&self) {
+        if self.over.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.has_left.store(true, Ordering::SeqCst);
+        self.stop();
+    }
+
+    /// Whether the other side left before the answer was whole.
+    #[must_use]
+    pub fn has_left(&self) -> bool {
+        self.has_left.load(Ordering::SeqCst)
+    }
+
+    /// Whether a task answers now.
+    #[must_use]
+    pub fn has_task(&self) -> bool {
+        self.task.load(Ordering::SeqCst) != 0
+    }
+
+    /// Cancels the task that answers, if one runs.
+    pub fn stop(&self) {
+        let task = self.task.load(Ordering::SeqCst);
+        if task != 0 {
+            tasks::cancel_task(task);
+        }
+    }
+
+    /// Notes the task whose code answers, or 0 when it ended. A side that left before found no task
+    /// to cancel, so the task is cancelled here: `left` and this each write before they read, so at
+    /// least one of them sees the other.
+    pub fn answered_by(&self, task: u64) {
+        self.task.store(task, Ordering::SeqCst);
+        if task != 0 && self.has_left.load(Ordering::SeqCst) {
+            tasks::cancel_task(task);
+        }
+    }
+}
+
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::task::{Context, Poll};
 
+use asterion_runtime_tasks as tasks;
 use tokio::sync::Notify;
 
 /// Runs `work` until it ends, or until `stop` ends first: then `None`. An `async` function here would hold both futures
@@ -144,6 +209,25 @@ mod tests {
                 stopper.stopped().await;
             });
         }
+    }
+
+    // [PRG-17]
+    #[test]
+    fn a_cancel_slot_remembers_a_side_that_left_first() {
+        let leave = super::Cancel::new();
+        assert!(!leave.has_task());
+        assert!(!leave.has_left());
+        leave.answered_by(0);
+        leave.left();
+        assert!(leave.has_left());
+        let ended = super::Cancel::new();
+        ended.left();
+        ended.sent();
+        assert!(ended.has_left());
+        let done = super::Cancel::new();
+        done.sent();
+        done.left();
+        assert!(!done.has_left());
     }
 
     // [PRG-17]

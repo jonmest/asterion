@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use asterion_runtime_io::addresses;
 use asterion_runtime_io::ending;
 use asterion_runtime_io::handles::{self, Handle, HasHandle};
+use asterion_runtime_io::names;
 use asterion_runtime_io::places::{AFTER_A_REFUSAL, Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::reactor::Begun;
@@ -94,7 +95,10 @@ pub fn listen(address: u64, settings: u64) -> Pair {
         });
     };
     let waited = reactor::wait(Work::Request, async move {
-        let bound = TcpListener::bind((parsed.host.as_str(), parsed.port)).await;
+        let found = names::look_up(&parsed.host, parsed.port)
+            .await
+            .map_err(|_| HttpProblem::BadUrl)?;
+        let bound = TcpListener::bind(found.as_slice()).await;
         bound.map_err(|error| problems::of_listening(&error))
     });
     let setup = Setup { settings, keys };
@@ -371,7 +375,7 @@ pub fn stop(server: u64) -> Pair {
         .unwrap_or_else(PoisonError::into_inner)
         .take();
     if let Some(taking) = taking {
-        reactor::wait(Work::Request, async move { taking.await.is_ok() });
+        drop(reactor::wait_unpin(Work::Request, taking));
     }
     results::unit()
 }

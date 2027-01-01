@@ -1,5 +1,6 @@
 //! Listeners: listening, taking connections, and stopping.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use asterion_runtime_objects::objects;
@@ -90,17 +91,17 @@ pub fn accept(listener: u64) -> Pair {
         accepted.ok_or(NetProblem::Closed)
     });
     results::answer(waited, |accepted| match accepted {
-        Ok(stream) => results::ok_object(connections::opened(stream)),
+        Ok((stream, peer)) => results::ok_object(connections::opened(stream, peer)),
         Err(problem) => problem.failure(text::as_str(objects::field(listener, 1))),
     })
 }
 
 /// The next connection. The system gives none for a client that left again, and while the program has as many
 /// files open as it may. Neither is the end of a server: it takes the next one, or waits until there is room.
-async fn taken(listener: &Listener) -> TcpStream {
+async fn taken(listener: &Listener) -> (TcpStream, SocketAddr) {
     loop {
         match listener.taking.accept().await {
-            Ok((stream, _)) => return stream,
+            Ok((stream, peer)) => return (stream, peer),
             Err(error) => {
                 places::is_refused(&listener.notices, &listener.address, &error);
             }

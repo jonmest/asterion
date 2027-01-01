@@ -13,12 +13,15 @@ bytes, and `std/encoding/proto` reads them.
   - **`calls/open.rs`.** A call on either side, and when its time is up.
   - **`calls/coming.rs`.** The task that takes what comes on a call from the connection, and the
     messages that wait until the program wants them. The other side gets room for more when it does.
-  - **`calls/frames.rs`.** The messages in a body. A message that is too long is refused when its
-    length is known.
+  - **`calls/frames.rs`.** The messages in a body, kept as the chunks that HTTP/2 gave, and copied
+    once into the array of the program. A message that is sent is framed in one buffer. A message
+    that is too long is refused when its length is known.
   - **`calls/sending.rs`.** The task that sends the body of a call. It waits for the program and for the
     other side at the same time, so it knows at once when the other side leaves.
   - **`calls/untaken.rs`.** The answers whose clients take nothing, one of which ends when a call finds no place.
-- **`server.rs`.** Listening, connections, and calls that arrive.
+- **`server.rs`.** Listening, connections, and calls that arrive. A connection shares the texts of
+  its address and its client's name with all its calls, and cancels the task that answers a call
+  through the shared cancellation slot when the client leaves.
 - **`client/opening.rs`.** How a call begins. One that finds its connection ended goes on another one, because nothing of it was
   sent. **`client/connections.rs`** has the connections, which calls share: who gets a place, who waits, and when
   another one is made. What the calls on a connection know of each other is in `Together` of `asterion-runtime-http`, as
@@ -26,7 +29,8 @@ bytes, and `std/encoding/proto` reads them.
 - **`alive.rs`.** Ends connections whose other side is gone, which the system or a question of HTTP/2
   finds out, and those that nobody uses.
 - **`ending.rs`.** The end of the servers when the system asks the program to stop (PRG-237).
-- **`status.rs`**, **`times.rs`.** The headers that say how a call ended and how long it may take.
+- **`status.rs`**, **`times.rs`.** The headers that say how a call ended and how long it may take;
+  messages that are constants are shared, and common status codes have static header values.
 
 ## What callers rely on
 

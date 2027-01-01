@@ -9,7 +9,7 @@ use std::time::{Duration, Instant as Beginning};
 use asterion_runtime_http::shared::Connection;
 use asterion_runtime_io::handles::{Handle, HasHandle};
 use asterion_runtime_io::places::{Busy, Place, Places, Seat};
-use asterion_runtime_io::race::{self, Stopper};
+use asterion_runtime_io::race::{self, Cancel, Stopper};
 use asterion_runtime_io::reactor::Begun;
 use asterion_runtime_io::{addresses, reactor, told};
 use bytes::Bytes;
@@ -17,16 +17,16 @@ use h2::server::{self, SendResponse};
 use h2::{Reason, RecvStream};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex as Lock, Semaphore, mpsc, watch};
+use tokio::sync::{Mutex as Lock, OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::time::{self, Instant};
 
 use crate::alive::{self, Over};
 use crate::calls::coming::{self, Reader};
-use crate::calls::sending::{self, Answer, Body, Part, State};
+use crate::calls::sending::{self, Answer, Body, Part};
 use crate::calls::untaken::Untaken;
 use crate::calls::{Around, Call, Counted};
 use crate::ending::{self, Ending};
-use crate::shapes::{Arrived, Settings};
+use crate::shapes::{Arrived, Peer, Settings};
 use crate::status::{self, Status};
 use crate::times;
 
@@ -203,10 +203,8 @@ impl Taking {
                 }
                 None => (plain(stream), None),
             };
-            let from: Arc<str> = Arc::from(from);
-            let client: Option<Arc<str>> = client.map(Arc::from);
-            let peer = (&from, client.as_ref());
-            serve(stream, began, peer, &shared, (&ending, &seat)).await;
+            let peer = Arc::new(Peer::new(&from, client.as_deref()));
+            serve(stream, began, &peer, &shared, (&ending, &seat)).await;
         };
         let stopped = self.server.stopped.stopped();
         reactor::begin(async move {
@@ -218,14 +216,14 @@ impl Taking {
 
 fn plain(stream: TcpStream) -> Connection {
     drop(stream.set_nodelay(true));
-    Connection::Plain(stream)
+    Connection::from_tcp(stream)
 }
 
 /// Takes the calls of a connection, with the time at which it began, until one of the sides ends it.
 async fn serve(
     stream: Connection,
     began: Beginning,
-    peer: (&Arc<str>, Option<&Arc<str>>),
+    peer: &Arc<Peer>,
     shared: &Shared,
     around: (&Ending, &Arc<Seat>),
 ) {
@@ -282,7 +280,7 @@ async fn serve(
 async fn calls_of(
     connection: &mut server::Connection<Connection, Bytes>,
     seat: &Arc<Seat>,
-    peer: (&Arc<str>, Option<&Arc<str>>),
+    peer: &Arc<Peer>,
     shared: &Shared,
 ) {
     while let Some(Ok((request, answer))) = connection.accept().await {
@@ -294,25 +292,16 @@ async fn calls_of(
 fn arrived(
     request: Request<RecvStream>,
     mut answer: SendResponse<Bytes>,
-    peer: (&Arc<str>, Option<&Arc<str>>),
+    peer: &Arc<Peer>,
     around: (Busy, &Shared),
 ) {
     let (busy, shared) = around;
     let (parts, body) = request.into_parts();
-    if parts.method != Method::POST || !coming::is_grpc(&parts.headers) {
-        let mut response = Response::new(());
-        *response.status_mut() = StatusCode::UNSUPPORTED_MEDIA_TYPE;
-        drop(answer.send_response(response, true));
-        return;
-    }
-    let Ok(place) = Arc::clone(&shared.calls).try_acquire_owned() else {
-        // This says that nothing of the call was done, so a client can make it again by itself.
-        answer.send_reset(Reason::REFUSED_STREAM);
-        shared.untaken.make_room();
+    let Some(place) = take_place(&parts.method, &parts.headers, &mut answer, shared) else {
         return;
     };
     let (sender, receiver) = mpsc::channel(1);
-    let telling = Arc::new(watch::Sender::new(State::Open));
+    let cancel = Arc::new(Cancel::new());
     let is_small = accepts_gzip(&parts.headers);
     let body_of_answer = Body::Answer(Answer {
         respond: answer,
@@ -325,7 +314,7 @@ fn arrived(
     let sending = sending::run(
         body_of_answer,
         receiver,
-        Arc::clone(&telling),
+        Arc::clone(&cancel),
         future::pending(),
     );
     reactor::begin(sending);
@@ -338,7 +327,7 @@ fn arrived(
         }
     };
     let around = Around {
-        telling,
+        cancel,
         deadline: limit.and_then(|limit| Instant::now().checked_add(limit)),
         counted: Counted::ByServer { _busy: busy },
         closed: Stopper::new(),
@@ -348,13 +337,36 @@ fn arrived(
             path: parts.uri,
             headers: parts.headers,
             limit,
-            from: Arc::clone(peer.0),
-            client: peer.1.map(Arc::clone),
+            peer: Arc::clone(peer),
             is_small,
         },
         call: Call::new(Reader::of_request(body, shared.most_bytes), sender, around),
     };
     drop(shared.queue.send(came));
+}
+
+/// Takes a place for a gRPC call, or answers the request when it is not one or there is no place.
+fn take_place(
+    method: &Method,
+    headers: &HeaderMap,
+    answer: &mut SendResponse<Bytes>,
+    shared: &Shared,
+) -> Option<OwnedSemaphorePermit> {
+    if method != &Method::POST || !coming::is_grpc(headers) {
+        let mut response = Response::new(());
+        *response.status_mut() = StatusCode::UNSUPPORTED_MEDIA_TYPE;
+        drop(answer.send_response(response, true));
+        return None;
+    }
+    match Arc::clone(&shared.calls).try_acquire_owned() {
+        Ok(place) => Some(place),
+        Err(_) => {
+            // This says that nothing of the call was done, so a client can make it again by itself.
+            answer.send_reset(Reason::REFUSED_STREAM);
+            shared.untaken.make_room();
+            None
+        }
+    }
 }
 
 /// How long the client waits for a call, or the refusal of one with headers that cannot be read.

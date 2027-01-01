@@ -7,13 +7,15 @@ use std::time::Duration;
 
 use asterion_runtime_io::handles::{Handle, HasHandle};
 use asterion_runtime_io::places::Busy;
-use asterion_runtime_io::race::{self, Stopper};
+use asterion_runtime_io::race::{self, Cancel, Stopper};
 use http::HeaderMap;
-use tokio::sync::{Mutex as Lock, mpsc, watch};
+use tokio::sync::Mutex as Lock;
+use tokio::sync::mpsc;
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::{self, Instant};
 
 use crate::calls::coming::{Came, Reader};
-use crate::calls::sending::{Part, State, Telling};
+use crate::calls::sending::Part;
 use crate::client::Place;
 use crate::headers;
 use crate::status::{self, Status};
@@ -27,7 +29,7 @@ pub(crate) struct Call {
     coming: Lock<Coming>,
     /// Takes what the program sends.
     parts: mpsc::Sender<Part>,
-    pub(crate) telling: Telling,
+    pub(crate) cancel: Arc<Cancel>,
     /// What the program added to the end of an answer.
     trailers: Mutex<HeaderMap>,
     /// When its time is up.
@@ -47,12 +49,12 @@ pub(crate) enum Counted {
 enum Coming {
     Open(Reader),
     /// The end came, and stays, with the first headers of an answer.
-    Over(HeaderMap, Status),
+    Over(HeaderMap, Arc<Status>),
 }
 
 /// How a new call is counted and watched.
 pub(crate) struct Around {
-    pub(crate) telling: Telling,
+    pub(crate) cancel: Arc<Cancel>,
     pub(crate) deadline: Option<Instant>,
     pub(crate) counted: Counted,
     pub(crate) closed: Stopper,
@@ -73,7 +75,7 @@ impl Call {
         Call {
             coming: Lock::new(Coming::Open(reader)),
             parts,
-            telling: around.telling,
+            cancel: around.cancel,
             trailers: Mutex::new(HeaderMap::new()),
             deadline: around.deadline,
             closed: around.closed,
@@ -102,10 +104,10 @@ impl Call {
 
     /// The end of a call that the other side broke off because its time is up, which can be a
     /// moment before it is up here.
-    fn or_late(&self, status: Status) -> Status {
+    fn or_late(&self, status: Arc<Status>) -> Arc<Status> {
         let is_late = |deadline: Instant| Instant::now() + EARLY >= deadline;
         if status.code == status::CANCELLED && self.deadline.is_some_and(is_late) {
-            Status::late()
+            Arc::new(Status::late())
         } else {
             status
         }
@@ -117,15 +119,17 @@ impl Call {
         let reader = match &*coming {
             Coming::Open(reader) => reader,
             // A second loop would find nothing without a word.
-            Coming::Over(_, status) if status.code == 0 => return Came::End(Status::read_before()),
-            Coming::Over(_, status) => return Came::End(status.clone()),
+            Coming::Over(_, status) if status.code == 0 => {
+                return Came::End(Arc::new(Status::read_before()));
+            }
+            Coming::Over(_, status) => return Came::End(Arc::clone(status)),
         };
         let status = match self.in_time(reader.next()).await {
             Ok(Came::Message(message)) => return Came::Message(message),
             Ok(Came::End(status)) => self.or_late(status),
-            Err(status) => status,
+            Err(status) => Arc::new(status),
         };
-        *coming = Coming::Over(reader.take_head(), status.clone());
+        *coming = Coming::Over(reader.take_head(), Arc::clone(&status));
         Came::End(status)
     }
 
@@ -144,6 +148,16 @@ impl Call {
         sent.is_ok_and(|sent| sent.is_ok())
     }
 
+    /// Sends a part if there is room now. `Err` gives the part back when the one before is still
+    /// there to be sent.
+    pub(crate) fn try_send(&self, part: Part) -> Result<bool, Part> {
+        match self.parts.try_send(part) {
+            Ok(()) => Ok(true),
+            Err(TrySendError::Closed(_)) => Ok(false),
+            Err(TrySendError::Full(part)) => Err(part),
+        }
+    }
+
     /// Adds headers to the end of the answer.
     pub(crate) fn add_trailers(&self, more: u64) {
         let mut trailers = self.trailers.lock().unwrap_or_else(PoisonError::into_inner);
@@ -155,12 +169,8 @@ impl Call {
         mem::take(&mut *self.trailers.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Waits until the call is over, and says whether the other side left.
-    pub(crate) fn left(&self) -> impl Future<Output = bool> + use<> {
-        let mut state: watch::Receiver<State> = self.telling.subscribe();
-        async move {
-            let state = state.wait_for(|state| *state != State::Open).await;
-            state.is_ok_and(|state| *state == State::Left)
-        }
+    /// Notes the task that answers this call, or 0 when it ended.
+    pub(crate) fn answered_by(&self, task: u64) {
+        self.cancel.answered_by(task);
     }
 }

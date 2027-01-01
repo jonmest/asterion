@@ -6,12 +6,12 @@ use std::future::{Future, poll_fn};
 use std::sync::Arc;
 use std::task::Poll;
 
-use asterion_runtime_io::race;
+use asterion_runtime_io::race::{self, Cancel};
 use bytes::Bytes;
 use h2::SendStream;
 use h2::server::SendResponse;
 use http::{HeaderMap, HeaderValue, Response, StatusCode};
-use tokio::sync::{OwnedSemaphorePermit, mpsc, watch};
+use tokio::sync::{OwnedSemaphorePermit, mpsc};
 
 use crate::calls::untaken::Untaken;
 use crate::status::{self, Status};
@@ -25,19 +25,6 @@ pub(crate) enum Part {
     /// The end: with the status and headers for an answer, and without them for a request.
     End(Option<Box<Status>>),
 }
-
-/// How a call goes on, for those who wait for its end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum State {
-    Open,
-    /// It ended as it should.
-    Ended,
-    /// The other side ended it, or the connection broke.
-    Left,
-}
-
-/// Tells how a call goes on.
-pub(crate) type Telling = Arc<watch::Sender<State>>;
 
 /// What a stream is sent through: that of a request, or of an answer that may not have begun.
 pub(crate) enum Body {
@@ -62,19 +49,17 @@ pub(crate) struct Answer {
 pub(crate) async fn run(
     mut body: Body,
     mut parts: mpsc::Receiver<Part>,
-    telling: Telling,
+    cancel: Arc<Cancel>,
     closed: impl Future<Output = ()>,
 ) {
-    let state = match race::unless(sent(&mut body, &mut parts), closed).await {
-        Some(Some(())) => State::Ended,
-        Some(None) | None => State::Left,
-    };
-    // A request that was sent whole is not over: its answer comes.
-    let is_answer = matches!(body, Body::Answer(..));
-    if is_answer || state == State::Left {
-        telling.send_replace(state);
-    }
-    if state == State::Left {
+    let ended = matches!(
+        race::unless(sent(&mut body, &mut parts), closed).await,
+        Some(Some(()))
+    );
+    if ended {
+        cancel.sent();
+    } else {
+        cancel.left();
         body.cancel();
     }
 }
@@ -117,10 +102,11 @@ async fn next(body: &mut Body, parts: &mut mpsc::Receiver<Part>) -> Option<Part>
 /// The status of an answer as headers.
 fn trailers(status: Status) -> HeaderMap {
     let mut trailers = status.trailers;
-    trailers.insert(status::CODE, HeaderValue::from(status.code));
+    trailers.insert(status::CODE, status::code_value(status.code));
     trailers.remove(status::MESSAGE);
     if !status.message.is_empty()
-        && let Ok(message) = HeaderValue::from_str(status::escaped(&status.message).as_ref())
+        && let Ok(message) =
+            HeaderValue::from_str(status::escaped(status.message.as_ref()).as_ref())
     {
         trailers.insert(status::MESSAGE, message);
     }

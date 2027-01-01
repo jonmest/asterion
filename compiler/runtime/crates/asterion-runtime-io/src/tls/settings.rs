@@ -33,9 +33,12 @@ impl Display for TlsProblem {
 /// offers them in this order, and a server takes the first one of the client that is in it.
 #[must_use]
 pub fn provider() -> Arc<CryptoProvider> {
-    let mut provider = ring::default_provider();
-    provider.kx_groups.insert(0, mixed::X25519MLKEM768);
-    Arc::new(provider)
+    static PROVIDER: OnceLock<Arc<CryptoProvider>> = OnceLock::new();
+    Arc::clone(PROVIDER.get_or_init(|| {
+        let mut provider = ring::default_provider();
+        provider.kx_groups.insert(0, mixed::X25519MLKEM768);
+        Arc::new(provider)
+    }))
 }
 
 /// The settings of TLS before they say whether the client presents a certificate.

@@ -6,5 +6,5 @@ mod open;
 pub(crate) mod sending;
 pub(crate) mod untaken;
 
-pub(crate) use frames::Message;
+pub(crate) use frames::framed_array;
 pub(crate) use open::{Around, Call, Counted};

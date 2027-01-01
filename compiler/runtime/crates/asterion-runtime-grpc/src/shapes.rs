@@ -8,7 +8,9 @@ use asterion_runtime_http::shared::{self, Problem, ServerKeys};
 use asterion_runtime_io::handles::{self, Opened};
 use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::objects;
-use asterion_runtime_values::{bytes, text, values};
+use asterion_runtime_values::bytes as value_bytes;
+use asterion_runtime_values::{text, values};
+use bytes::Bytes as Chunk;
 use http::{HeaderMap, Uri};
 
 use crate::calls::Call;
@@ -55,7 +57,7 @@ fn common() -> &'static Common {
             none: make(text::none()),
             no_text: make(text::new("")),
             no_objects: make(values::object_array(&[])),
-            no_bytes: make(bytes::array(&[])),
+            no_bytes: make(value_bytes::array(&[])),
         }
     })
 }
@@ -69,12 +71,14 @@ fn text_of(value: &str) -> u64 {
     }
 }
 
-/// Bytes of a message: empty ones are shared.
-fn bytes_of(value: &[u8]) -> u64 {
-    if value.is_empty() {
-        common().no_bytes
-    } else {
-        bytes::array(value)
+/// Bytes of a message: empty ones are shared, and several chunks are copied once.
+fn bytes_of(parts: &[Chunk]) -> u64 {
+    match parts {
+        [] => common().no_bytes,
+        [part] if part.is_empty() => common().no_bytes,
+        [part] => value_bytes::array(part),
+        parts if parts.iter().all(Chunk::is_empty) => common().no_bytes,
+        parts => value_bytes::joined(parts),
     }
 }
 
@@ -156,14 +160,55 @@ pub(crate) fn link(call: Call) -> u64 {
     values::fields(0, &[number, held], 0b10)
 }
 
+/// The other side of a connection of a server, whose texts every call on it shares.
+pub(crate) struct Peer {
+    from_text: u64,
+    /// The `Option` of the text of the name in the certificate of the client.
+    certificate: Option<u64>,
+}
+
+impl Peer {
+    /// The other side at `from`, with the name in its certificate if it presented one.
+    pub(crate) fn new(from: &str, client: Option<&str>) -> Peer {
+        let from_text = text::new(from);
+        let certificate = client.map(|name| text::some_object(text::new(name)));
+        Peer {
+            from_text,
+            certificate,
+        }
+    }
+
+    fn from_for_call(&self) -> u64 {
+        objects::retain(self.from_text);
+        self.from_text
+    }
+
+    fn client_for_call(&self) -> u64 {
+        match self.certificate {
+            Some(certificate) => {
+                objects::retain(certificate);
+                certificate
+            }
+            None => common().none,
+        }
+    }
+}
+
+impl Drop for Peer {
+    fn drop(&mut self) {
+        objects::release(self.from_text);
+        if let Some(certificate) = self.certificate {
+            objects::release(certificate);
+        }
+    }
+}
+
 /// What a server knows of a call that came.
 pub(crate) struct Arrived {
     pub(crate) path: Uri,
     pub(crate) headers: HeaderMap,
     pub(crate) limit: Option<Duration>,
-    pub(crate) from: Arc<str>,
-    /// The name in the certificate of the client.
-    pub(crate) client: Option<Arc<str>>,
+    pub(crate) peer: Arc<Peer>,
     /// Whether the messages of the answer are made smaller.
     pub(crate) is_small: bool,
 }
@@ -177,17 +222,13 @@ pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
         }
         None => common().none,
     };
-    let client = match &arrived.client {
-        Some(name) => text::some_object(text_of(name.as_ref())),
-        None => common().none,
-    };
     let made = [
         link(call),
         text_of(arrived.path.path()),
         headers_of(&arrived.headers),
         limit,
-        text_of(arrived.from.as_ref()),
-        client,
+        arrived.peer.from_for_call(),
+        arrived.peer.client_for_call(),
         u64::from(arrived.is_small),
     ];
     values::fields(0, &made, 0b011_1111)
@@ -197,13 +238,13 @@ pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
 pub(crate) fn came(came: Came) -> u64 {
     match came {
         Came::Message(message) => {
-            let made = [bytes_of(&message.bytes), u64::from(message.is_small)];
+            let made = [bytes_of(message.bytes.parts()), u64::from(message.is_small)];
             values::fields(0, &made, 0b01)
         }
         Came::End(status) => {
             let made = [
                 u64::from(status.code),
-                text_of(&status.message),
+                text_of(status.message.as_ref()),
                 headers_of(&status.trailers),
                 u64::from(status.repeatable),
             ];
@@ -217,7 +258,7 @@ pub(crate) fn failure(status: &Status) -> u64 {
     let code = u16::try_from(status.code.saturating_sub(1)).unwrap_or(1);
     let made = [
         values::fields(code, &[], 0),
-        text_of(&status.message),
+        text_of(status.message.as_ref()),
         common().no_objects,
         headers_of(&status.trailers),
         u64::from(status.repeatable),
@@ -228,6 +269,8 @@ pub(crate) fn failure(status: &Status) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use asterion_runtime_objects::objects;
     use asterion_runtime_values::{text, values};
 
@@ -270,9 +313,29 @@ mod tests {
 
     // [PRG-75]
     #[test]
+    fn calls_of_one_connection_share_the_texts_of_its_address_and_certificate() {
+        use asterion_runtime_objects::objects;
+
+        use super::Peer;
+        let peer = Peer::new("127.0.0.1:4", Some("Ada"));
+        let (first, second) = (peer.from_for_call(), peer.from_for_call());
+        assert_eq!(first, second);
+        let (first_client, second_client) = (peer.client_for_call(), peer.client_for_call());
+        assert_eq!(first_client, second_client);
+        objects::release(first);
+        objects::release(second);
+        objects::release(first_client);
+        objects::release(second_client);
+        drop(peer);
+        let anonymous = Peer::new("127.0.0.1:4", None);
+        assert_eq!(anonymous.client_for_call(), super::common().none);
+    }
+
+    // [PRG-75]
+    #[test]
     fn empty_texts_and_arrays_are_the_same_static_objects() {
-        let first = came(Came::End(Status::new(0, "")));
-        let second = came(Came::End(Status::new(0, "")));
+        let first = came(Came::End(Arc::new(Status::new(0, ""))));
+        let second = came(Came::End(Arc::new(Status::new(0, ""))));
         let (message, trailers) = (objects::field(first, 1), objects::field(first, 2));
         assert_eq!(message, objects::field(second, 1));
         assert_eq!(trailers, objects::field(second, 2));

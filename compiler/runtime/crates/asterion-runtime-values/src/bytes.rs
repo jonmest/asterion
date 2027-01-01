@@ -104,8 +104,19 @@ pub(crate) fn of_words(words: &[u64]) -> impl Iterator<Item = u8> + '_ {
 /// The bytes of an array of `u8`.
 #[must_use]
 pub fn to_vec(array: u64) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(len(array));
-    append_to_vec(array, &mut bytes);
+    to_vec_prefixed(array, &[])
+}
+
+/// The bytes of an array of `u8`, with `prefix` before them, in one new buffer.
+#[must_use]
+pub fn to_vec_prefixed(array: u64, prefix: &[u8]) -> Vec<u8> {
+    let words = arrays::words(array);
+    let mut bytes = Vec::with_capacity(prefix.len().saturating_add(words.len()));
+    bytes.extend_from_slice(prefix);
+    for word in words {
+        let [low, ..] = word.to_le_bytes();
+        bytes.push(low);
+    }
     bytes
 }
 
@@ -135,14 +146,15 @@ pub fn chunks(array: u64, mut visit: impl FnMut(&[u8])) {
         visit(buffer.get(..count).unwrap_or_default());
     }
 }
-
 #[cfg(test)]
 mod tests {
     use std::io;
 
     use asterion_runtime_objects::objects;
 
-    use super::{append_to_vec, array, chunks, joined, len, read_with, to_vec, write_into};
+    use super::{
+        append_to_vec, array, chunks, joined, len, read_with, to_vec, to_vec_prefixed, write_into,
+    };
 
     #[test]
     fn bytes_go_into_an_array_and_come_back() {
@@ -160,6 +172,7 @@ mod tests {
         objects::release(made);
         let made = joined(&[&[1, 2][..], &[], &[3]]);
         assert_eq!(to_vec(made), vec![1, 2, 3]);
+        assert_eq!(to_vec_prefixed(made, &[9, 8]), vec![9, 8, 1, 2, 3]);
         objects::release(made);
     }
 

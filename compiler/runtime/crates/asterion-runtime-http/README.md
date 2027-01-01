@@ -21,6 +21,7 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
   task of its request function so that its `defer` expressions run (`gone.rs`).
   - Servers with keys read them before they listen, look at their files again at most once a
     second when a connection arrives, and speak TLS on each connection, with HTTP/2 or HTTP/1.1 on top (`secure.rs`). A handshake may take 10 seconds.
+    Files whose metadata did not change are not read again, and TLS 1.3 sessions are resumed with tickets until the keys change.
     Files that are not whole, or that changed less than a second ago, are not taken (`keys.rs`).
     HTTP/2 gives a request its host in the URL; the server gives the program the path and a
     header `host`, as over HTTP/1.1 (`arrived.rs`).
@@ -58,8 +59,9 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
     connection did not send, or a `GET`, `HEAD`, `OPTIONS`, `PUT`, or `DELETE` with a whole body
     whose kept connection was closed by the server, goes once more on a new connection. The
     start program closes the kept connections when `main` ends.
-  - A request can present a certificate (`tls.rs`). Its files are read for each request, and a kept
-    connection is only used for requests with the same certificate.
+  - A request can present a certificate (`tls.rs`). Its files are looked at for each request, and
+    read again only when their metadata changed; a kept connection is only used for requests with
+    the same certificate.
   - With TLS 1.3 a server refuses the certificate of the client after the client is done with the
     handshake. `refusals.rs` keeps what the server said, also when the connection ends before it
     took the request, so that the request fails with the reason.

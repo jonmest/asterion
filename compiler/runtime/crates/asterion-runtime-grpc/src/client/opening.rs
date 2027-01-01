@@ -4,14 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_runtime_http::shared::Address;
-use asterion_runtime_io::race::Stopper;
+use asterion_runtime_io::race::{Cancel, Stopper};
 use asterion_runtime_io::reactor;
 use http::{HeaderMap, HeaderValue, Method, Request, Version};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 use tokio::time::{self, Instant};
 
 use crate::calls::coming::Reader;
-use crate::calls::sending::{self, Body, State};
+use crate::calls::sending::{self, Body};
 use crate::calls::{Around, Call, Counted};
 use crate::client::connections::Server;
 use crate::status::{self, Status};
@@ -64,11 +64,11 @@ async fn begin(asked: Asked, deadline: Option<Instant>) -> Result<Call, Status> 
         let (mut connection, place) = server.place(&address).await?;
         match connection.send_request(request.clone(), false) {
             Ok((answer, stream)) => {
-                let telling = Arc::new(watch::Sender::new(State::Open));
+                let cancel = Arc::new(Cancel::new());
                 let closed = Stopper::new();
                 let (sender, receiver) = mpsc::channel(1);
                 let body = Body::Request(stream);
-                let sending = sending::run(body, receiver, Arc::clone(&telling), closed.stopped());
+                let sending = sending::run(body, receiver, Arc::clone(&cancel), closed.stopped());
                 reactor::begin(sending);
                 let place = Arc::new(place);
                 let of_answer = Arc::downgrade(&place);
@@ -78,7 +78,7 @@ async fn begin(asked: Asked, deadline: Option<Instant>) -> Result<Call, Status> 
                     }
                 };
                 let around = Around {
-                    telling,
+                    cancel,
                     deadline,
                     counted: Counted::ByClient(place),
                     closed,

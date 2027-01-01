@@ -1,23 +1,25 @@
 //! What `std/net/grpc` calls: the operations of `Grpc`, and those of a call. Each takes and gives back
 //! objects of the program, and waits as every operation of the system does.
 
+use std::borrow::Cow;
+use std::io;
 use std::sync::Arc;
 
 use asterion_runtime_http::shared::{self, Address};
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::reactor::{self, Waited};
-use asterion_runtime_io::{addresses, results};
+use asterion_runtime_io::{addresses, names, results};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Work;
-use asterion_runtime_values::{bytes, text};
+use asterion_runtime_values::text;
 use http::HeaderMap;
 use tokio::net::TcpListener;
 
 use crate::calls::coming::Came;
 use crate::calls::sending::Part;
-use crate::calls::{Call, Message};
+use crate::calls::{Call, framed_array};
 use crate::client::{self, Asked};
 use crate::headers;
 use crate::server::{self, Server};
@@ -52,7 +54,10 @@ pub fn listen(address: u64, settings: u64) -> Pair {
         return at_once(failed(&Status::new(status::INVALID_ARGUMENT, text)));
     };
     let bound = reactor::wait(Work::Request, async move {
-        TcpListener::bind((parsed.host.as_str(), parsed.port)).await
+        let found = names::look_up(&parsed.host, parsed.port)
+            .await
+            .map_err(|unknown| io::Error::other(unknown.to_string()))?;
+        TcpListener::bind(found.as_slice()).await
     });
     results::answer(bound, |bound| match bound {
         Ok(listener) => {
@@ -90,7 +95,7 @@ pub fn stop_server(server: u64) -> Pair {
     };
     match server::stop(&server) {
         // The address is free again when this gives back.
-        Some(taking) => results::answer(reactor::wait(Work::Request, taking), |_| 0),
+        Some(taking) => results::answer(reactor::wait_unpin(Work::Request, taking), |_| 0),
         None => results::unit(),
     }
 }
@@ -134,7 +139,7 @@ pub(crate) fn call_of(link: u64) -> Option<Arc<Call>> {
 #[must_use]
 pub fn receive(link: u64) -> Pair {
     let Some(call) = call_of(link) else {
-        return at_once(shapes::came(Came::End(Status::over())));
+        return at_once(shapes::came(Came::End(Arc::new(Status::over()))));
     };
     let came = reactor::wait(Work::Call, async move { call.receive().await });
     results::answer(came, shapes::came)
@@ -143,17 +148,20 @@ pub fn receive(link: u64) -> Pair {
 /// `grpc_send(link, bytes, is_small)`: sends a message, and says whether the other side takes more.
 #[must_use]
 pub fn send(link: u64, message: u64, is_small: u64) -> Pair {
-    let message = Message {
-        bytes: bytes::to_vec(message).into(),
-        is_small: is_small != 0,
-    };
-    part(link, Part::Message(message.framed()))
+    part(link, Part::Message(framed_array(message, is_small != 0)))
 }
 
 /// Sends a part of a call.
 fn part(link: u64, part: Part) -> Pair {
     let Some(call) = call_of(link) else {
         return at_once(0);
+    };
+    if let Some(stop) = reactor::stops() {
+        return stop;
+    }
+    let part = match call.try_send(part) {
+        Ok(sent) => return at_once(u64::from(sent)),
+        Err(part) => part,
     };
     let sent = reactor::wait(Work::Call, async move { call.send(part).await });
     results::answer(sent, u64::from)
@@ -172,7 +180,7 @@ pub fn end(link: u64, code: u64, message: u64, trailers: u64) -> Pair {
     headers::add_of(&mut all, trailers);
     let status = Status {
         code: u32::try_from(code).unwrap_or(2),
-        message: text::string(message),
+        message: Cow::Owned(text::string(message)),
         trailers: all,
         repeatable: false,
     };

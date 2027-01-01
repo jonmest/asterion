@@ -4,6 +4,8 @@
 //! HTTP/1.1, and the server chooses.
 
 use std::collections::BTreeMap;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::{fs, io};
@@ -12,12 +14,12 @@ use asterion_runtime_io::tls;
 use rustls::ConfigBuilder;
 use rustls::client::{ClientConfig, WantsClientCert};
 use rustls::pki_types::ServerName;
-use tokio::net::TcpStream;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
 use crate::problems::{self, HttpProblem};
-use crate::server::certificates::keys::{self, KeyFiles};
+use crate::server::certificates::keys::{self, KeyFiles, KeyStamps, Stamp};
 use crate::shapes::Trust;
 
 /// The settings of every TLS connection of the client, or why there are none.
@@ -72,32 +74,78 @@ struct Files {
     roots: Option<Vec<u8>>,
 }
 
+/// What the files of a client looked like when they were read last.
+#[derive(Clone, PartialEq, Eq)]
+struct Stamps {
+    keys: Option<KeyStamps>,
+    roots: Stamp,
+}
+
+impl Stamps {
+    fn read(trust: &Trust) -> Stamps {
+        Stamps {
+            keys: trust.keys.as_ref().map(KeyStamps::read),
+            roots: trust.roots.as_deref().map_or(Stamp::Absent, keys::stamp),
+        }
+    }
+}
+
 /// Files that were read, with what they became.
 struct Read {
     files: Files,
+    stamps: Stamps,
     identity: Identity,
 }
 
 /// The files that were read, by their paths.
 static READ: Mutex<BTreeMap<Trust, Read>> = Mutex::new(BTreeMap::new());
 
+#[cfg(test)]
+static FILE_READS: AtomicUsize = AtomicUsize::new(0);
+
+/// Reads the files of `trust`.
+fn files(trust: &Trust) -> Files {
+    #[cfg(test)]
+    FILE_READS.fetch_add(1, Ordering::Relaxed);
+    Files {
+        keys: trust.keys.as_ref().map(KeyFiles::read),
+        roots: trust.roots.as_ref().and_then(|path| fs::read(path).ok()),
+    }
+}
+
+/// The identity kept for `trust`, if its files still look the same.
+fn kept(trust: &Trust, stamps: &Stamps) -> Option<Identity> {
+    let read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    let before = read.get(trust)?;
+    (before.stamps == *stamps).then(|| before.identity.clone())
+}
+
+/// Updates the stamps if the files have the same content as before.
+fn kept_same(trust: &Trust, stamps: &Stamps, contents: &Files) -> Option<Identity> {
+    let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    let before = read.get_mut(trust)?;
+    if before.files != *contents {
+        return None;
+    }
+    before.stamps = stamps.clone();
+    Some(before.identity.clone())
+}
+
 /// The certificate that a client presents and the roots that it trusts, or nothing if both are the usual ones. The
-/// files are read for each request, so that new ones are used at once, but the settings of TLS are only made again
-/// when they changed.
+/// files are looked at for each request, so that new ones are used at once, but they are read and the settings of
+/// TLS are made only when they changed.
 pub(super) fn identity(trust: &Trust) -> Result<Option<Identity>, HttpProblem> {
     static LAST: AtomicU64 = AtomicU64::new(0);
     if *trust == Trust::default() {
         return Ok(None);
     }
-    let files = Files {
-        keys: trust.keys.as_ref().map(KeyFiles::read),
-        roots: trust.roots.as_ref().and_then(|path| fs::read(path).ok()),
-    };
-    let kept = || READ.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(before) = kept().get(trust)
-        && before.files == files
-    {
-        return Ok(Some(before.identity.clone()));
+    let stamps = Stamps::read(trust);
+    if let Some(identity) = kept(trust, &stamps) {
+        return Ok(Some(identity));
+    }
+    let files = files(trust);
+    if let Some(identity) = kept_same(trust, &stamps, &files) {
+        return Ok(Some(identity));
     }
     let builder = match &trust.roots {
         Some(path) => {
@@ -120,9 +168,12 @@ pub(super) fn identity(trust: &Trust) -> Result<Option<Identity>, HttpProblem> {
     };
     let read = Read {
         files,
+        stamps,
         identity: identity.clone(),
     };
-    kept().insert(trust.clone(), read);
+    READ.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(trust.clone(), read);
     Ok(Some(identity))
 }
 
@@ -134,11 +185,14 @@ fn no_answer(message: &str) -> HttpProblem {
 }
 
 /// Makes `stream` a TLS connection to `host`, whose certificate is checked.
-pub(super) async fn connect(
+pub(super) async fn connect<S>(
     config: Arc<ClientConfig>,
     host: &str,
-    stream: TcpStream,
-) -> Result<TlsStream<TcpStream>, HttpProblem> {
+    stream: S,
+) -> Result<TlsStream<S>, HttpProblem>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let name = ServerName::try_from(host.to_owned()).map_err(|_| {
         no_answer(&format!(
             "`{host}` is not a name that a certificate can have"
@@ -149,7 +203,7 @@ pub(super) async fn connect(
 }
 
 /// Whether the server chose HTTP/2 during the handshake (ALPN).
-pub(super) fn is_http2(stream: &TlsStream<TcpStream>) -> bool {
+pub(super) fn is_http2<S>(stream: &TlsStream<S>) -> bool {
     stream.get_ref().1.alpn_protocol() == Some(b"h2")
 }
 
@@ -181,8 +235,9 @@ mod tests {
 
     use rustls::CertificateError;
 
-    use super::of_handshake;
+    use super::{FILE_READS, Ordering, identity, of_handshake};
     use crate::problems::HttpProblem;
+    use crate::shapes::Trust;
 
     /// The problem of a handshake that failed because of `error`.
     fn problem(error: CertificateError) -> HttpProblem {
@@ -205,5 +260,27 @@ mod tests {
     fn a_server_that_closes_during_the_handshake_closed_the_connection() {
         let closed = of_handshake(&io::ErrorKind::UnexpectedEof.into(), "a.test");
         assert!(matches!(closed, HttpProblem::NotConnected(_)));
+    }
+
+    // [PRG-16]
+    #[test]
+    fn unchanged_files_of_a_client_are_not_read_again() {
+        let root = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../crates/asterion-cli/tests/it/files/conformance/certificates/root.pem"
+        );
+        let trust = Trust {
+            keys: None,
+            roots: Some(root.to_owned()),
+        };
+        let first = identity(&trust)
+            .expect("an identity")
+            .expect("some identity");
+        let reads = FILE_READS.load(Ordering::Relaxed);
+        let second = identity(&trust)
+            .expect("an identity")
+            .expect("some identity");
+        assert_eq!(first.number(), second.number());
+        assert_eq!(FILE_READS.load(Ordering::Relaxed), reads);
     }
 }

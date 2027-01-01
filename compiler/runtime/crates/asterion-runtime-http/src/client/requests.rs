@@ -271,11 +271,7 @@ pub fn ask(call: u64) -> Pair {
         is_sent: Arc::clone(&is_sent),
     };
     let of_exchange = about.clone();
-    let waited = reactor::wait(Work::Answer, async move {
-        limit
-            .of(Box::pin(exchange(asked, of_exchange, limit)))
-            .await
-    });
+    let waited = reactor::wait(Work::Answer, limit.of(exchange(asked, of_exchange, limit)));
     results::answer(waited, |answered| match answered {
         Ok(response) => stream_of(response, about, limit),
         Err(problem) => {

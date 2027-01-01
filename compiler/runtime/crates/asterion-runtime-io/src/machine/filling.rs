@@ -8,6 +8,7 @@ use std::os::fd::AsRawFd;
 use std::pin::Pin;
 use std::task::{Context, Poll, ready};
 
+use asterion_runtime_values::bytes as values_bytes;
 use libc::{c_int, c_void, iovec, off_t, ssize_t};
 use tokio::io::{AsyncRead, ReadBuf};
 
@@ -104,6 +105,35 @@ pub async fn next<R: AsyncRead + Unpin + ?Sized>(
     .await
 }
 
+/// The next bytes that come from `reader`, at most `most`, as an `Array[u8]` of the program, and
+/// none at its end. A small read goes straight from the stack into the array, without a vector.
+///
+/// # Errors
+/// That of `reader`.
+pub async fn next_array<R: AsyncRead + Unpin + ?Sized>(
+    reader: &mut R,
+    room: &mut Room,
+    most: usize,
+) -> io::Result<u64> {
+    poll_fn(|context| {
+        let count = room.0.min(most);
+        let (bytes, read) = if count > Room::LEAST {
+            let bytes = ready!(poll_large(reader, count, context))?;
+            let read = bytes.len();
+            (values_bytes::array(&bytes), read)
+        } else {
+            let mut place = [MaybeUninit::uninit(); Room::LEAST];
+            let mut into = ReadBuf::uninit(place.get_mut(..count).unwrap_or_default());
+            ready!(Pin::new(&mut *reader).poll_read(context, &mut into))?;
+            let read = into.filled().len();
+            (values_bytes::array(into.filled()), read)
+        };
+        room.learn(read, count);
+        Poll::Ready(Ok(bytes))
+    })
+    .await
+}
+
 /// Reads at most `count` bytes onto the stack first, and makes memory for as many as came. Most reads of a connection
 /// give little, and the first look mostly finds nothing.
 fn poll_small<R: AsyncRead + Unpin + ?Sized>(
@@ -113,7 +143,7 @@ fn poll_small<R: AsyncRead + Unpin + ?Sized>(
 ) -> Poll<io::Result<Vec<u8>>> {
     let mut place = [MaybeUninit::uninit(); Room::LEAST];
     let mut into = ReadBuf::uninit(place.get_mut(..count).unwrap_or_default());
-    ready!(Pin::new(reader).poll_read(context, &mut into))?;
+    ready!(Pin::new(&mut *reader).poll_read(context, &mut into))?;
     Poll::Ready(Ok(into.filled().to_vec()))
 }
 
@@ -126,7 +156,7 @@ fn poll_large<R: AsyncRead + Unpin + ?Sized>(
     let mut bytes = Vec::with_capacity(count);
     let free = bytes.spare_capacity_mut().get_mut(..count);
     let mut into = ReadBuf::uninit(free.unwrap_or_default());
-    ready!(Pin::new(reader).poll_read(context, &mut into))?;
+    ready!(Pin::new(&mut *reader).poll_read(context, &mut into))?;
     let read = into.filled().len();
     // SAFETY: the vector has room for `count` bytes, and `into` says that the first `read` of them were written.
     unsafe { bytes.set_len(read) };
@@ -204,7 +234,7 @@ mod tests {
     use std::io::{ErrorKind, Write, pipe};
     use std::{env, process};
 
-    use super::{Room, next, read, read_at_once};
+    use super::{Room, next, next_array, read, read_at_once};
     use crate::reactor;
 
     // [PRG-13]
@@ -263,6 +293,33 @@ mod tests {
             assert_eq!((part.len(), part.capacity()), (length, length));
             assert_eq!(room.0, Room::LEAST);
         }
+    }
+
+    // [PRG-17]
+    #[test]
+    fn a_read_goes_into_its_array_from_the_stack_or_a_buffer() {
+        use asterion_runtime_objects::objects;
+        use asterion_runtime_values::bytes::to_vec;
+
+        let mut small = &b"abc"[..];
+        let mut room = Room::new();
+        let array = reactor::block_on(next_array(&mut small, &mut room, 10)).unwrap();
+        assert_eq!(to_vec(array), b"abc");
+        objects::release(array);
+        let all = vec![7_u8; 5000];
+        let mut large = all.as_slice();
+        let mut room = Room::new();
+        let mut read = 0;
+        loop {
+            let array = reactor::block_on(next_array(&mut large, &mut room, 100_000)).unwrap();
+            let length = to_vec(array).len();
+            objects::release(array);
+            if length == 0 {
+                break;
+            }
+            read += length;
+        }
+        assert_eq!(read, 5000);
     }
 
     // [PRG-13]
