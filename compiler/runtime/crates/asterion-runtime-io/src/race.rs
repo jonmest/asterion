@@ -58,7 +58,7 @@ impl Cancel {
     /// least one of them sees the other.
     pub fn answered_by(&self, task: u64) {
         self.task.store(task, Ordering::SeqCst);
-        if task != 0 && self.over.load(Ordering::SeqCst) {
+        if task != 0 && self.has_left.load(Ordering::SeqCst) {
             tasks::cancel_task(task);
         }
     }
@@ -224,6 +224,10 @@ mod tests {
         ended.left();
         ended.sent();
         assert!(ended.has_left());
+        let done = super::Cancel::new();
+        done.sent();
+        done.left();
+        assert!(!done.has_left());
     }
 
     // [PRG-17]
