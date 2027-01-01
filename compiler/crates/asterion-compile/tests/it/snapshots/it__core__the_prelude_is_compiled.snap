@@ -16986,7 +16986,7 @@ fn deepest() 32usize
 fn longest_line() 1048576usize
 fn written(#0 commands: Array[Array[Array[u8]]]) {
   let #1 end: Array[u8] = Array[u8].of(13u8, 10u8)
-  let mut #2 bytes: Array[u8] = Array[u8].of()
+  let mut #2 parts: Array[Array[u8]] = Array[Array[u8]].of()
   {
     let #3 items: Array[Array[Array[u8]]] = #0
     let mut #4 state: usize = impl Iter for Array[T].start[Array[Array[u8]]](#3)
@@ -16994,8 +16994,8 @@ fn written(#0 commands: Array[Array[Array[u8]]]) {
       Some{_0: (#6 command: Array[Array[u8]], #5 next: usize)} => {
         #4 = #5
         {
-          let #11 others: Array[u8] = to_bytes(join("*", usize.text(len[Array[u8]](#6)), "\r\n"))
-          #2 = array_concat_owned(#2, #11)
+          let #11 item: Array[u8] = to_bytes(join("*", usize.text(len[Array[u8]](#6)), "\r\n"))
+          #2 = array_push_owned(#2, #11)
           {
             let #7 items: Array[Array[u8]] = #6
             let mut #8 state: usize = impl Iter for Array[T].start[Array[u8]](#7)
@@ -17003,12 +17003,12 @@ fn written(#0 commands: Array[Array[Array[u8]]]) {
               Some{_0: (#10 part: Array[u8], #9 next: usize)} => {
                 #8 = #9
                 {
-                  let #12 others: Array[u8] = to_bytes(join("$", usize.text(len[u8](#10)), "\r\n"))
-                  #2 = array_concat_owned(#2, #12)
-                  let #13 others: Array[u8] = #10
-                  #2 = array_concat_owned(#2, #13)
-                  let #14 others: Array[u8] = #1
-                  #2 = array_concat_owned(#2, #14)
+                  let #12 item: Array[u8] = to_bytes(join("$", usize.text(len[u8](#10)), "\r\n"))
+                  #2 = array_push_owned(#2, #12)
+                  let #13 item: Array[u8] = #10
+                  #2 = array_push_owned(#2, #13)
+                  let #14 item: Array[u8] = #1
+                  #2 = array_push_owned(#2, #14)
                   ()
                 }
               }
@@ -17020,7 +17020,7 @@ fn written(#0 commands: Array[Array[Array[u8]]]) {
       _ => break loop0
     }
   }
-  array_share(#2)
+  flatten[u8](#2)
 }
 fn replies[E](#0 start: Rest, #1 count: usize, #2 most_bytes: usize, #3 more: fn() -> Array[u8] does (E, Fail[WireError])) does (E, Fail[WireError]) {
   let mut #4 buffer: Array[u8] = #0.bytes
