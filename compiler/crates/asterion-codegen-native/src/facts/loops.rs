@@ -22,6 +22,15 @@ pub(super) fn assigned_in(block: &Block) -> BTreeSet<LocalId> {
         if let Statement::Set(local, _) = statement {
             assigned.insert(*local);
         }
+        if let Statement::TrySet {
+            changed, result, ..
+        }
+        | Statement::TryPush {
+            changed, result, ..
+        } = statement
+        {
+            assigned.extend([*changed, *result]);
+        }
         for inner in asterion_mir::blocks::inner_blocks(statement) {
             assigned.extend(assigned_in(inner));
         }
@@ -37,6 +46,9 @@ pub(super) fn changed_arrays_in(block: &Block) -> BTreeSet<LocalId> {
             && let Some(array) = asterion_mir::ownership::changes_argument(value)
         {
             changed.insert(array);
+        }
+        if let Statement::TrySet { array, .. } | Statement::TryPush { array, .. } = statement {
+            changed.insert(*array);
         }
         for inner in asterion_mir::blocks::inner_blocks(statement) {
             changed.extend(changed_arrays_in(inner));

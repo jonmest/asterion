@@ -111,21 +111,7 @@ impl Names<'_, '_> {
             self.reporter.exists(local, Some(place));
         }
         match statement {
-            Statement::Let(local, value) => {
-                self.define(*local, place);
-                self.value(value, place);
-                let counted = self.reporter.class(*local).is_some_and(Class::is_counted);
-                if counted && matches!(value, Value::Number(_)) {
-                    self.reporter
-                        .about(Some(*local), Some(place), What::NumberAsObject);
-                }
-                if let Value::Copy(from) = value
-                    && !counted
-                    && self.reporter.class(*from).is_some_and(Class::is_counted)
-                {
-                    self.lent.insert(*local);
-                }
-            }
+            Statement::Let(local, value) => self.let_statement(*local, value, place),
             Statement::Set(local, value) if self.lent.contains(value) => {
                 if self.reporter.class(*local).is_some_and(Class::is_counted) {
                     self.reporter
@@ -133,6 +119,15 @@ impl Names<'_, '_> {
                 }
             }
             Statement::Declare(local) => self.define(*local, place),
+            Statement::TrySet {
+                changed, result, ..
+            }
+            | Statement::TryPush {
+                changed, result, ..
+            } => {
+                self.define(*changed, place);
+                self.define(*result, place);
+            }
             Statement::SetGlobal(global, _) => self.reporter.global(*global, place),
             Statement::If {
                 then, otherwise, ..
@@ -166,6 +161,22 @@ impl Names<'_, '_> {
             | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
+        }
+    }
+
+    fn let_statement(&mut self, local: LocalId, value: &Value, place: Place) {
+        self.define(local, place);
+        self.value(value, place);
+        let counted = self.reporter.class(local).is_some_and(Class::is_counted);
+        if counted && matches!(value, Value::Number(_)) {
+            self.reporter
+                .about(Some(local), Some(place), What::NumberAsObject);
+        }
+        if let Value::Copy(from) = value
+            && !counted
+            && self.reporter.class(*from).is_some_and(Class::is_counted)
+        {
+            self.lent.insert(local);
         }
     }
 
@@ -307,6 +318,8 @@ fn signal_after(statement: &Statement) -> Signal {
         | Statement::SetGlobal(..)
         | Statement::Further(_)
         | Statement::SetField { .. }
+        | Statement::TrySet { .. }
+        | Statement::TryPush { .. }
         | Statement::If { .. }
         | Statement::Switch { .. }
         | Statement::Loop(..)

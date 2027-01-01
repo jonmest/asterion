@@ -350,6 +350,9 @@ impl<'program, 'builder> Translator<'program, 'builder> {
                 field,
                 value,
             } => self.set_field(*object, *field, *value),
+            statement @ (Statement::TrySet { .. } | Statement::TryPush { .. }) => {
+                self.translate_try(statement)
+            }
             Statement::Panic(message, site) => {
                 if let Some(site) = site {
                     self.locate(locations::of_value(*site));

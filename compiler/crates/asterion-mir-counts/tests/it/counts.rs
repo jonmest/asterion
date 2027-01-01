@@ -2,7 +2,7 @@
 //! the check of MIR finds nothing in the result.
 
 use asterion_abi::RuntimeFunction;
-use asterion_mir::{Function, Program, Value};
+use asterion_mir::{Function, Program, Statement, Value};
 
 use crate::mir;
 
@@ -546,4 +546,76 @@ main(l0)
 11  return l1
 "
     );
+}
+
+// [ARC-14], [EXP-07]
+#[test]
+fn a_try_that_changes_an_array_keeps_the_references_of_both_ways() {
+    let main = mir::function(
+        "main",
+        2,
+        "items* item kind tried result* after*",
+        vec![
+            mir::define(2, Value::Number(0)),
+            Statement::TryPush {
+                changed: mir::l(3),
+                result: mir::l(4),
+                array: mir::l(0),
+                first: mir::l(1),
+                second: None,
+                objects: Some(mir::l(2)),
+            },
+            mir::when(
+                3,
+                vec![],
+                vec![
+                    mir::define(
+                        5,
+                        Value::Runtime(
+                            RuntimeFunction::ArrayPushOwned,
+                            vec![mir::l(4), mir::l(1), mir::l(2)],
+                        ),
+                    ),
+                    mir::set(4, 5),
+                ],
+            ),
+            mir::ret(4),
+        ],
+    );
+    let text = mir::counted(mir::program(vec![main]), 0);
+    assert!(text.starts_with("main(take l0, l1)"), "{text}");
+    assert!(
+        text.contains("try push l3 l4 <- l0 = l1 objects l2"),
+        "{text}"
+    );
+    assert!(text.contains("ast_array_push_owned(l4, l1, l2)"), "{text}");
+    assert!(!text.contains("dup") && !text.contains("drop"), "{text}");
+}
+
+// [ARC-14], [EXP-07]
+#[test]
+fn an_array_that_is_an_element_of_another_gets_a_reference_before_a_try() {
+    let main = mir::function(
+        "main",
+        3,
+        "outer* at value inner* one tried result* after*",
+        vec![
+            mir::define(4, Value::Number(1)),
+            mir::define(3, Value::Element(mir::l(0), mir::l(1))),
+            Statement::TrySet {
+                changed: mir::l(5),
+                result: mir::l(6),
+                array: mir::l(3),
+                position: mir::l(1),
+                first: mir::l(2),
+                second: None,
+            },
+            mir::when(5, vec![], vec![]),
+            mir::ret(6),
+        ],
+    );
+    let text = mir::counted(mir::program(vec![main]), 0);
+    assert!(text.contains("l3 = element l0[l1]"), "{text}");
+    let [dup, tried] = ["dup l3", "try set l5 l6 = l3[l1] = l2"].map(|what| text.find(what));
+    assert!(dup.is_some() && dup < tried, "{text}");
 }

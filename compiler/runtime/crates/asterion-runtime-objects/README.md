@@ -22,7 +22,8 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
 - **`objects/header.rs`** reads and writes the header word, the masks, and the word before a wide
   object, so that both compiled code and the runtime library agree on its layout.
 - **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
-  `Own::of` is the one place that says whether an array may change (decision 0121).
+  `Own::of` is the one place that says whether an array may change (decision 0121), and `Own::at_once`
+  asks the common case with the bits of `SHAPE` from `asterion-abi` that compiled code asks too.
 - **`objects/parts.rs`** has the arrays that are a part of another one, which has the elements. `Behind::of` gives
   the free places behind an array that others have too to the first one who asks, `some_of` a part of an array for
   `slice` and `take`, and `less_of` lets a part that nobody else has begin later.

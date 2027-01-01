@@ -1,5 +1,6 @@
 //! Translates one MIR function to Cranelift.
 
+mod arrays;
 mod condition;
 mod control;
 mod exits;

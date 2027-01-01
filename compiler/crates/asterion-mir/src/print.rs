@@ -164,17 +164,15 @@ impl Printer<'_, '_> {
                 value,
                 signal,
                 then,
-            } => {
-                let (value, signal) = (local(*value), local(*signal));
-                self.numbered(depth, &format!("if stopped {value} {signal} {{"))?;
-                self.block(then, depth + 1)?;
-                self.plain(depth, "}")
-            }
+            } => self.stopped(depth, *value, *signal, then),
+
             Statement::Let(..)
             | Statement::Declare(_)
             | Statement::Set(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Unwind { .. }
             | Statement::Break(_)
             | Statement::Continue(_)
@@ -184,6 +182,19 @@ impl Printer<'_, '_> {
             | Statement::Dup(_)
             | Statement::Drop(_) => self.numbered(depth, &simple(statement)),
         }
+    }
+
+    fn stopped(
+        &mut self,
+        depth: usize,
+        value: LocalId,
+        signal: LocalId,
+        then: &Block,
+    ) -> fmt::Result {
+        let (value, signal) = (local(value), local(signal));
+        self.numbered(depth, &format!("if stopped {value} {signal} {{"))?;
+        self.block(then, depth + 1)?;
+        self.plain(depth, "}")
     }
 }
 
@@ -199,6 +210,22 @@ fn simple(statement: &Statement) -> String {
             field,
             value,
         } => format!("set {}.{field} = {}", local(*object), local(*value)),
+        Statement::TrySet {
+            changed,
+            result,
+            array,
+            position,
+            first,
+            second,
+        } => try_set_text(*changed, *result, *array, (*position, *first, *second)),
+        Statement::TryPush {
+            changed,
+            result,
+            array,
+            first,
+            second,
+            objects,
+        } => try_push_text(*changed, *result, *array, (*first, *second), *objects),
         Statement::Unwind { value, signal } => {
             format!("unwind {} {}", local(*value), local(*signal))
         }
@@ -215,6 +242,41 @@ fn simple(statement: &Statement) -> String {
         | Statement::Labeled(..)
         | Statement::Stopped { .. } => String::new(),
     }
+}
+
+/// A `TrySet` as one line.
+fn try_set_text(
+    changed: LocalId,
+    result: LocalId,
+    array: LocalId,
+    (position, first, second): (LocalId, LocalId, Option<LocalId>),
+) -> String {
+    let words = match second {
+        Some(second) => format!("{} {}", local(first), local(second)),
+        None => local(first),
+    };
+    let (changed, result, array, position) =
+        (local(changed), local(result), local(array), local(position));
+    format!("try set {changed} {result} = {array}[{position}] = {words}")
+}
+
+/// A `TryPush` as one line.
+fn try_push_text(
+    changed: LocalId,
+    result: LocalId,
+    array: LocalId,
+    (first, second): (LocalId, Option<LocalId>),
+    objects: Option<LocalId>,
+) -> String {
+    let words = match second {
+        Some(second) => format!("{} {}", local(first), local(second)),
+        None => local(first),
+    };
+    let objects = objects.map_or_else(String::new, |objects| {
+        format!(" objects {}", local(objects))
+    });
+    let (changed, result, array) = (local(changed), local(result), local(array));
+    format!("try push {changed} {result} <- {array} = {words}{objects}")
 }
 
 /// A value or a static object as people read it.

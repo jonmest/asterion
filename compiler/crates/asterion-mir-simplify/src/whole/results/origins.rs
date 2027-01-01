@@ -82,6 +82,15 @@ impl<'function> Origins<'function> {
                 self.add(*value, Origin::Other);
                 self.add(*signal, Origin::Other);
             }
+            Statement::TrySet {
+                changed, result, ..
+            }
+            | Statement::TryPush {
+                changed, result, ..
+            } => {
+                self.add(*changed, Origin::Other);
+                self.add(*result, Origin::Other);
+            }
             Statement::SetGlobal(..)
             | Statement::If { .. }
             | Statement::Switch { .. }

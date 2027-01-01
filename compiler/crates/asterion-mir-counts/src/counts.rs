@@ -219,6 +219,9 @@ impl Counter<'_> {
                 self.changes_cells(live);
                 self.simple(statement, live, output);
             }
+            Statement::TrySet { .. } | Statement::TryPush { .. } => {
+                self.try_array(statement, live, output);
+            }
             Statement::Return(_) | Statement::Unwind { .. } | Statement::Panic(..) => {
                 *live = Live::default();
                 self.simple(statement, live, output);
@@ -312,6 +315,29 @@ impl Counter<'_> {
             counts.after.clear();
         }
         output.around(statement, counts);
+    }
+
+    /// A `TrySet` or `TryPush`: takes the array over, and gives the changed flag and the array.
+    fn try_array(&mut self, statement: &Statement, live: &mut Live, output: &mut Backwards) {
+        let (changed, result) = if let Statement::TrySet {
+            changed, result, ..
+        }
+        | Statement::TryPush {
+            changed, result, ..
+        } = statement
+        {
+            (*changed, *result)
+        } else {
+            return;
+        };
+        let is_needed = live.needs(result);
+        live.remove(changed, self.about);
+        live.remove(result, self.about);
+        let mut counts = self.operands(statement, None, live);
+        if self.about.is_owner(result) && !is_needed {
+            counts.after.insert(0, Statement::Drop(result));
+        }
+        output.around(statement.clone(), counts);
     }
 
     /// `Set`: the local takes over the new value. It has let go of its old one already.

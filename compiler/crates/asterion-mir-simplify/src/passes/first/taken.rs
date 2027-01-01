@@ -411,6 +411,8 @@ impl Quiet<'_, '_> {
             }
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Loop(..)
             | Statement::Continue(_)
             | Statement::Return(_)

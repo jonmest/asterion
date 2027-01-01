@@ -168,22 +168,7 @@ impl Walk<'_, '_> {
             Statement::Switch { cases, .. } => {
                 self.branches(&cases.iter().collect::<Vec<_>>(), None);
             }
-            Statement::Stopped {
-                value,
-                signal,
-                then,
-            } => {
-                self.values.insert(*signal, *value);
-                let before = self.now.clone();
-                if !self.is_quiet {
-                    self.give(*value, Has::Value);
-                }
-                if let Some(taken) = self.maybe.take() {
-                    self.pass(taken, place);
-                }
-                self.block(then);
-                self.now = meet(before, self.now.take());
-            }
+            statement @ Statement::Stopped { .. } => self.stopped(statement, place),
             Statement::Loop(label, body) => {
                 self.block(body);
                 self.now = self.leaving.remove(label).flatten();
@@ -202,9 +187,32 @@ impl Walk<'_, '_> {
             Statement::Declare(_)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
         }
+    }
+
+    fn stopped(&mut self, statement: &Statement, place: Place) {
+        let Statement::Stopped {
+            value,
+            signal,
+            then,
+        } = statement
+        else {
+            return;
+        };
+        self.values.insert(*signal, *value);
+        let before = self.now.clone();
+        if !self.is_quiet {
+            self.give(*value, Has::Value);
+        }
+        if let Some(taken) = self.maybe.take() {
+            self.pass(taken, place);
+        }
+        self.block(then);
+        self.now = meet(before, self.now.take());
     }
 
     /// The ways through blocks of which one runs. In the first, the local `empty` has no object.

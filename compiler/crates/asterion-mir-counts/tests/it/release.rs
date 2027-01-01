@@ -22,6 +22,8 @@ fn drops(Block(statements): &Block) -> usize {
             | Statement::Set(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)

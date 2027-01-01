@@ -118,6 +118,29 @@ impl Marks<'_, '_> {
             | Statement::Unwind { value, .. }
             | Statement::Panic(value, _) => self.none(&[*value], place),
             Statement::Further(values) => self.none(values, place),
+            Statement::TrySet {
+                array,
+                position,
+                first,
+                second,
+                ..
+            } => {
+                let mut inputs = vec![*array, *position, *first];
+                inputs.extend(second);
+                self.none(&inputs, place);
+            }
+            Statement::TryPush {
+                array,
+                first,
+                second,
+                objects,
+                ..
+            } => {
+                let mut inputs = vec![*array, *first];
+                inputs.extend(second);
+                inputs.extend(objects);
+                self.none(&inputs, place);
+            }
             Statement::Declare(_)
             | Statement::If { .. }
             | Statement::Switch { .. }

@@ -89,6 +89,15 @@ impl Walks {
         if let Statement::Stopped { value, signal, .. } = statement {
             self.others.extend([*value, *signal]);
         }
+        if let Statement::TrySet {
+            changed, result, ..
+        }
+        | Statement::TryPush {
+            changed, result, ..
+        } = statement
+        {
+            self.others.extend([*changed, *result]);
+        }
         if let Statement::Let(local, value) = statement {
             self.others.extend(ownership::changes_argument(value));
             // What is a part of the program is never freed.

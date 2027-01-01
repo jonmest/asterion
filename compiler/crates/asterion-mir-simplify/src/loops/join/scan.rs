@@ -132,6 +132,8 @@ impl Scan {
             Statement::Let(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Stopped { .. }
             | Statement::Dup(_)
             | Statement::Drop(_) => self.mark(Mark::Acts),
@@ -168,6 +170,17 @@ impl Scan {
                 self.gives.insert(*local);
             }
             Statement::Stopped { value, signal, .. } => self.gives.extend([*value, *signal]),
+            Statement::TrySet {
+                changed, result, ..
+            }
+            | Statement::TryPush {
+                changed, result, ..
+            } => {
+                self.gives.extend([*changed, *result]);
+                let mut locals = blocks::locals_of(statement);
+                locals.retain(|local| local != changed && local != result);
+                self.reads.extend(locals);
+            }
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
             | Statement::If { .. }

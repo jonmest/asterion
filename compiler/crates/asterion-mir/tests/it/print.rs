@@ -39,6 +39,22 @@ fn everything() -> Function {
             l(3),
             Value::Runtime(RuntimeFunction::TextJoin, vec![l(1), l(2)]),
         ),
+        Statement::TrySet {
+            changed: l(0),
+            result: l(2),
+            array: l(1),
+            position: l(0),
+            first: l(1),
+            second: Some(l(0)),
+        },
+        Statement::TryPush {
+            changed: l(0),
+            result: l(2),
+            array: l(1),
+            first: l(1),
+            second: None,
+            objects: Some(l(0)),
+        },
         Statement::Drop(l(2)),
         Statement::Return(l(3)),
     ];
@@ -106,8 +122,10 @@ f0 everything(l0)
 10    dup l2
     }
 11  l3 = runtime ast_text_join(l1, l2)
-12  drop l2
-13  return l3
+12  try set l0 l2 = l1[l0] = l1 l0
+13  try push l0 l2 <- l1 = l1 objects l0
+14  drop l2
+15  return l3
 "
     );
 }

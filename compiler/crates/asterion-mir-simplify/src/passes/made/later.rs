@@ -128,7 +128,10 @@ fn is_quiet(statement: &Statement) -> bool {
         Statement::Let(_, value) => {
             !ownership::runs_code(value) && ownership::changes_argument(value).is_none()
         }
-        Statement::SetGlobal(..) | Statement::SetField { .. } => false,
+        Statement::SetGlobal(..)
+        | Statement::SetField { .. }
+        | Statement::TrySet { .. }
+        | Statement::TryPush { .. } => false,
         Statement::Declare(_)
         | Statement::Set(..)
         | Statement::If { .. }

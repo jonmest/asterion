@@ -138,6 +138,17 @@ impl Translator<'_, '_> {
         let Some(after) = self.counted(like)? else {
             return Ok(());
         };
+        self.drop_words(object, after)
+    }
+
+    /// Lets go of a reference to an object in several words of memory that is not in a local.
+    pub(crate) fn drop_object(&mut self, object: Value) -> Made<()> {
+        let after = self.builder.create_block();
+        self.drop_words(object, after)
+    }
+
+    /// Lets go of a reference to an object, and goes on in `after`.
+    fn drop_words(&mut self, object: Value, after: Block) -> Made<()> {
         let count = self
             .builder
             .ins()

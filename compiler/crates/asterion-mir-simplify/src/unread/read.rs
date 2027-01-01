@@ -253,6 +253,8 @@ impl Facts {
             | Statement::Return(_)
             | Statement::Unwind { .. }
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => self.read.extend(blocks::locals_of(statement)),

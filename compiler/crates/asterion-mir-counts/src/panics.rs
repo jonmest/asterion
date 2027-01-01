@@ -133,6 +133,8 @@ impl Exits<'_> {
             | Statement::Return(_)
             | Statement::Unwind { .. }
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_)) => other,

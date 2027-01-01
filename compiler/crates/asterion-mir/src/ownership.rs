@@ -234,6 +234,8 @@ pub fn is_unchecked(statements: &[Statement], position: usize) -> bool {
             | Statement::Return(_)
             | Statement::Unwind { .. }
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Panic(..) => return true,
         }
     }

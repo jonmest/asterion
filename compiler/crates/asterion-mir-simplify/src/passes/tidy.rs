@@ -229,6 +229,8 @@ fn can_fall(statement: &Statement) -> bool {
         | Statement::Labeled(..)
         | Statement::Stopped { .. }
         | Statement::SetField { .. }
+        | Statement::TrySet { .. }
+        | Statement::TryPush { .. }
         | Statement::Dup(_)
         | Statement::Drop(_) => true,
     }

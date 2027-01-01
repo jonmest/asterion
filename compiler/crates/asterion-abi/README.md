@@ -16,7 +16,9 @@ crate contains constants, small data types, and one macro; it does not compile o
   allocation asks for it with `WIDE_ALLOC`. Records, variants, tuples, closures, and objects of
   the runtime library keep their field values right after the header. Text is UTF-8 bytes after
   its shape word and length; arrays hold the address of their first element and their elements of
-  numbers or objects. `Kind` and `Shape` say what an object is. A word about types has two bits for
+  numbers or objects. `Kind` and `Shape` say what an object is. The bits `ARRAY_LOCKED`,
+  `ARRAY_WIDE`, and the others of `SHAPE` say how an array may change, and both the runtime
+  library and the code generator read them from here. A word about types has two bits for
   each: whether its values are objects, and whether something in them is closed when nobody has it
   any more (`CLOSES`).
 - **Runtime functions (`functions.rs`, and their type in `table.rs`).** `with_runtime_functions!` lists every function that

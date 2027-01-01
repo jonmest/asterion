@@ -14,3 +14,5 @@ mod placement;
 mod refused;
 #[cfg(test)]
 mod results;
+#[cfg(test)]
+mod try_ops;

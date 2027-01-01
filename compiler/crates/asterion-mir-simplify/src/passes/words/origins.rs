@@ -56,6 +56,15 @@ impl<'statics> Origins<'statics> {
                     self.unknown_all(*value, needed);
                     self.unknown_all(*signal, needed);
                 }
+                Statement::TrySet {
+                    changed, result, ..
+                }
+                | Statement::TryPush {
+                    changed, result, ..
+                } => {
+                    self.unknown_all(*changed, needed);
+                    self.unknown_all(*result, needed);
+                }
                 Statement::Declare(_)
                 | Statement::SetGlobal(..)
                 | Statement::If { .. }

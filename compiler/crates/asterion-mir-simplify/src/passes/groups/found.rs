@@ -191,7 +191,9 @@ impl Groups<'_> {
                 self.stay(*value);
                 self.stay(*signal);
             }
-            Statement::SetGlobal(..)
+            Statement::TrySet { .. }
+            | Statement::TryPush { .. }
+            | Statement::SetGlobal(..)
             | Statement::Further(_)
             | Statement::If { .. }
             | Statement::Switch { .. }

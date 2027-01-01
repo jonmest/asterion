@@ -170,6 +170,8 @@ impl Walk<'_> {
             }
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Further(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => self.reads(&blocks::locals_of(statement)),

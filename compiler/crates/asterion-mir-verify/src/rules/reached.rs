@@ -95,6 +95,8 @@ impl<'code> Walk<'code, '_> {
             | Statement::SetGlobal(..)
             | Statement::Further(_)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
         }
