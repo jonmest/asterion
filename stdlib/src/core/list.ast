@@ -40,7 +40,20 @@ pub fn from_array[T](items: local Array[T]) -> List[T] {
 /// How many elements there are. It counts them each time.
 /// also: length, size
 pub fn len[T](list: local List[T]) -> usize {
-  list.fold(0, fn(count, _) count + 1)
+  let mut left = list
+  let mut count = 0
+
+  while true {
+    match left {
+      [] => return count
+      [_, ..rest] => {
+        count += 1
+        left = rest
+      }
+    }
+  }
+
+  count
 }
 
 /// Whether there are no elements.
@@ -71,14 +84,65 @@ pub fn rest[T](list: local List[T]) -> List[T] {
 
 /// The elements from the last one to the first.
 pub fn reverse[T](list: local List[T]) -> List[T] {
-  list.fold(List.from_array([]), fn(result, item) [item, ..result])
+  let mut left = list
+  let mut result: List[T] = []
+
+  while true {
+    match left {
+      [] => return result
+      [item, ..rest] => {
+        result = [item, ..result]
+        left = rest
+      }
+    }
+  }
+
+  result
 }
 
 /// The smallest element, as `Iter` finds it. `Ord.min(one, other)` is the smaller one of two lists.
-pub fn min[T: Ord](list: local List[T]) -> Option[T] = Iter.min(list)
+pub fn min[T: Ord](list: local List[T]) -> Option[T] {
+  let mut left = list
+  let mut best = None
+
+  while true {
+    match left {
+      [] => return best
+      [item, ..rest] => {
+        let is_better = match best {
+          Some(found) => item < found
+          None => true
+        }
+        if is_better { best = Some(item) }
+        left = rest
+      }
+    }
+  }
+
+  None
+}
 
 /// The largest element, as `Iter` finds it. `Ord.max(one, other)` is the larger one of two lists.
-pub fn max[T: Ord](list: local List[T]) -> Option[T] = Iter.max(list)
+pub fn max[T: Ord](list: local List[T]) -> Option[T] {
+  let mut left = list
+  let mut best = None
+
+  while true {
+    match left {
+      [] => return best
+      [item, ..rest] => {
+        let is_better = match best {
+          Some(found) => item > found
+          None => true
+        }
+        if is_better { best = Some(item) }
+        left = rest
+      }
+    }
+  }
+
+  None
+}
 
 /// The state is the rest of the list.
 impl[T] Iter for List[T] {
@@ -102,14 +166,68 @@ impl[T] Iter for List[T] {
 
 impl[T: Eq] Eq for List[T] {
   fn eq(self, other: Self) -> Bool {
-    self.to_array() == other.to_array()
+    let mut mine = self
+    let mut theirs = other
+
+    while true {
+      match mine {
+        [] => {
+          match theirs {
+            [] => return true
+            [_, ..] => return false
+          }
+        }
+
+        [first, ..rest] => {
+          match theirs {
+            [] => return false
+            [second, ..other_rest] => {
+              if first != second { return false }
+              mine = rest
+              theirs = other_rest
+            }
+          }
+        }
+      }
+    }
+
+    false
   }
 }
 
 /// The first elements that differ decide. A list comes before all longer ones that start with it.
 impl[T: Ord] Ord for List[T] {
   fn compare(self, other: Self) -> Ordering {
-    Ord.compare(self.to_array(), other.to_array())
+    let mut mine = self
+    let mut theirs = other
+
+    while true {
+      match mine {
+        [] => {
+          match theirs {
+            [] => return Equal
+            [_, ..] => return Less
+          }
+        }
+
+        [first, ..rest] => {
+          match theirs {
+            [] => return Greater
+            [second, ..other_rest] => {
+              match Ord.compare(first, second) {
+                Equal => {
+                  mine = rest
+                  theirs = other_rest
+                }
+                result => return result
+              }
+            }
+          }
+        }
+      }
+    }
+
+    Equal
   }
 }
 

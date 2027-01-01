@@ -457,6 +457,7 @@ types/TYP_60_groups.ast
 types/TYP_60_repeating_items.ast
 types/TYP_60_sorting_probes.ast
 types/TYP_60_working_with_arrays.ast
+types/TYP_61_collection_wrappers.ast
 types/TYP_61_debug_of_maps_and_sets.ast
 types/TYP_61_working_with_maps_and_sets.ast
 types/TYP_62_more_text_functions.ast
@@ -537,6 +538,7 @@ types/TYP_87_sums_and_ends.ast
 types/TYP_90_places_and_keys.ast
 types/TYP_91_maps_in_place.ast
 types/TYP_92_white_space_and_growing_text.ast
+types/TYP_94_list_and_queue_wrappers.ast
 types/TYP_94_lists_and_queues.ast
 traits/TYP_70_functions_that_a_trait_gives.ast
 traits/TYP_71_what_ord_gives.ast
@@ -563,6 +565,7 @@ programs/PRG_213_as_in_a_browser.ast
 programs/PRG_213_visits.ast
 programs/PRG_297_jobs.ast
 programs/PRG_221_trying_again.ast
+types/TYP_106_sorted_collection_wrappers.ast
 types/TYP_106_sorted_maps_and_sets.ast
 types/TYP_106_sorted_maps_in_place.ast
 types/TYP_91_keys_with_and_without_a_hash.ast

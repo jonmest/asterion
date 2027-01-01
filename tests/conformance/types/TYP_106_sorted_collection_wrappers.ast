@@ -1,0 +1,124 @@
+import std/core/sorted_map (SortedMap)
+import std/core/sorted_set (SortedSet)
+
+type Tagged = { key: i32, tag: String }
+
+impl Eq for Tagged {
+  fn eq(self, other: Self) -> Bool { self.key == other.key }
+}
+
+impl Ord for Tagged {
+  fn compare(self, other: Self) -> Ordering {
+    self.key.compare(other.key)
+  }
+}
+
+test "sorted map traversals and map_values agree after many changes" {
+  let mut map = SortedMap.from_array((0..200).map(fn(number) (number, number * 2)))
+  for number in 0..100 {
+    map = map.remove(number).insert(number + 1000, number)
+  }
+
+  let keys = map.keys()
+  assert(keys == keys.sort() && keys.len() == 200)
+  assert(map.values() == map.to_array().map(fn((_, value)) value))
+
+  let filtered = map.filter(fn((key, value)) key % 3 == 0 && value % 2 == 0)
+  assert(
+    filtered.keys()
+      == map
+        .to_array()
+        .filter(fn((key, value)) key % 3 == 0 && value % 2 == 0)
+        .map(fn((key, _)) key),
+  )
+
+  let mapped = map.map_values(fn(value) value + 1)
+  assert(mapped.values() == map.values().map(fn(value) value + 1))
+  assert(mapped == map.map_values(fn(value) value + 1))
+  assert(map != mapped)
+  assert(map.compare(mapped) == Less && mapped.compare(map) == Greater)
+}
+
+test "sorted map filter and map_values visit entries in key order" {
+  let map = SortedMap.from_array([(3, "c"), (1, "a"), (2, "b")])
+  let mut visited: Array[(i32, String)] = []
+
+  let kept = map.filter(fn(entry) {
+    visited = visited.push(entry)
+    true
+  })
+  assert(visited == [(1, "a"), (2, "b"), (3, "c")] && kept == map)
+
+  let mut order: Array[String] = []
+  let mapped = map.map_values(fn(value) {
+    order = order.push(value)
+    "${value}!"
+  })
+
+  assert(order == ["a", "b", "c"])
+  assert(mapped.to_array() == [(1, "a!"), (2, "b!"), (3, "c!")])
+}
+
+test "sorted map merge and merge_with keep keys and call combine in order" {
+  let first = Tagged { key: 1, tag: "first" }
+  let second = Tagged { key: 1, tag: "second" }
+  let left = SortedMap.from_array([(first, 10), (Tagged { key: 2, tag: "two" }, 20)])
+  let right = SortedMap.from_array([(second, 3), (Tagged { key: 3, tag: "three" }, 30)])
+  let plain = left.merge(right)
+  assert(plain.to_array().map(fn((key, _)) key.tag) == ["first", "two", "three"])
+  assert(plain.get(second) == Some(3))
+
+  let mut seen: Array[i32] = []
+  let combined = left.merge_with(right, fn(mine, theirs) {
+    seen = seen.push(mine)
+    mine + theirs
+  })
+
+  assert(seen == [10])
+  assert(combined.to_array().map(fn((key, _)) key.tag) == ["first", "two", "three"])
+  assert(combined.get(second) == Some(13))
+}
+
+test "sorted set operations keep their order and the set's own element" {
+  let first = Tagged { key: 1, tag: "first" }
+  let second = Tagged { key: 1, tag: "second" }
+  let mine =
+    SortedSet.from_array([first, Tagged { key: 2, tag: "two" }, Tagged { key: 4, tag: "four" }])
+
+  let theirs = SortedSet.from_array([
+    second,
+    Tagged { key: 2, tag: "other" },
+    Tagged { key: 3, tag: "three" },
+  ])
+
+  let both = mine.intersection(theirs)
+  assert(both.to_array().map(fn(item) item.tag) == ["first", "two"])
+  assert(mine.difference(theirs).to_array().map(fn(item) item.tag) == ["four"])
+  assert(mine.union(theirs).to_array().map(fn(item) item.tag) == ["first", "two", "three", "four"])
+
+  assert(mine.is_subset(SortedSet.from_array([
+    first,
+    Tagged { key: 2, tag: "two" },
+    Tagged { key: 4, tag: "four" },
+    Tagged { key: 5, tag: "five" },
+  ])))
+
+  assert(!mine.is_subset(theirs) && !mine.is_disjoint(theirs))
+  assert(mine.is_disjoint(SortedSet.from_array([Tagged { key: 7, tag: "seven" }])))
+
+  assert(
+    mine
+      .filter(fn(item) item.key % 2 == 0)
+      .to_array()
+      .map(fn(item) item.tag)
+      == ["two", "four"],
+  )
+
+  assert(mine == SortedSet.from_array([
+    Tagged { key: 1, tag: "x" },
+    Tagged { key: 2, tag: "y" },
+    Tagged { key: 4, tag: "z" },
+  ]))
+
+  assert(SortedSet.from_array([1, 2]).compare(SortedSet.from_array([1, 3])) == Less)
+}
