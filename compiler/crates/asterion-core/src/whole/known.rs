@@ -73,6 +73,8 @@ pub enum Collection {
     Array,
     /// `List[T]`
     List,
+    /// `Queue[T]`
+    Queue,
     /// `Map[K, V]`
     Map,
     /// `Set[T]`
@@ -92,6 +94,8 @@ pub enum Walked {
     Array,
     /// A list.
     List,
+    /// A queue.
+    Queue,
     /// A map.
     Map,
     /// A set.
@@ -143,6 +147,7 @@ impl Known {
             }
             Collection::Array => Walked::Array,
             Collection::List => Walked::List,
+            Collection::Queue => Walked::Queue,
             Collection::Map => Walked::Map,
             Collection::Set => Walked::Set,
             Collection::SortedMap => Walked::SortedMap,

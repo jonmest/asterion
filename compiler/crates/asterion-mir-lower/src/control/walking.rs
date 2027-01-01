@@ -14,8 +14,22 @@ use crate::code::function::{Lowering, Valued};
 use crate::effects::Exit;
 use crate::problem::{Lowered, Problem};
 use crate::types;
-use asterion_mir::Statement;
+use asterion_mir::{LabelId, LocalId, Statement};
 use asterion_mir::{Compared, Comparison, Operator, Value};
+
+/// The locals of a loop over a queue.
+#[derive(Debug, Clone)]
+struct QueueLoop {
+    front: LocalId,
+    back: LocalId,
+    front_at: LocalId,
+    remaining: LocalId,
+    position: LocalId,
+    count: LocalId,
+    item: LocalId,
+    other: Option<LocalId>,
+    element: Ty,
+}
 
 impl Lowering<'_, '_> {
     /// The loop of a `for` over an array.
@@ -113,6 +127,147 @@ impl Lowering<'_, '_> {
         let (block, ()) = block?;
         self.emit(Statement::Loop(label, block));
         self.unit()
+    }
+
+    /// The loop of a `for` over a queue, through its front elements and then its back.
+    pub(super) fn queue_loop(&mut self, found: &ForLoop) -> Lowered<Valued> {
+        let items = self.expression(found.kept.value)?;
+        let layout = self.context.fields_of(&items.ty, None)?;
+        let (front_at_pos, _) = layout.field("front_at")?;
+        let (front_pos, front_ty) = layout.field("front")?;
+        let (back_pos, _) = layout.field("back")?;
+        let (count_pos, _) = layout.field("count")?;
+        let element = self.element_of(&front_ty)?;
+        let usize = Ty::Integer(Integer::Usize);
+        let items_local = items.local()?;
+        let front = self.assign("front", front_ty.clone(), Value::Field(items_local, front_pos))?;
+        let back = self.assign("back", front_ty, Value::Field(items_local, back_pos))?;
+        let front_at = self.assign(
+            "front_at",
+            usize.clone(),
+            Value::Field(items_local, front_at_pos),
+        )?;
+        let count =
+            self.assign("count", usize.clone(), Value::Field(items_local, count_pos))?;
+        let length = self.assign("length", usize.clone(), Value::Length(front.local()?))?;
+        let remaining = self.wrapping(Operator::Subtract, length.local()?, front_at.local()?)?;
+        let zero = self.number(usize.clone(), 0)?;
+        let position = self.assign("position", usize.clone(), Value::Copy(zero.local()?))?;
+        let flat = self.flat_words(&element)?.is_some();
+        let item = self.local_of("item", &element)?;
+        self.emit(Statement::Declare(item));
+        let other = if flat {
+            let other = self.local_of("item", &element)?;
+            self.emit(Statement::Declare(other));
+            Some(other)
+        } else {
+            None
+        };
+        let queue = QueueLoop {
+            front: front.local()?,
+            back: back.local()?,
+            front_at: front_at.local()?,
+            remaining,
+            position: position.local()?,
+            count: count.local()?,
+            item,
+            other,
+            element,
+        };
+        let label = self.loop_label(found.id);
+        self.exits.push(Exit::Loop(label));
+        let block = self.block(|this| this.queue_round(found, &queue, label))?;
+        self.exits.pop();
+        let (block, ()) = block;
+        self.emit(Statement::Loop(label, block));
+        self.unit()
+    }
+
+    /// One round of a queue loop: reads from the front or the back, moves on, and runs the body.
+    fn queue_round(
+        &mut self,
+        found: &ForLoop,
+        queue: &QueueLoop,
+        label: LabelId,
+    ) -> Lowered<()> {
+        let inside = self.less(queue.position, queue.count)?;
+        self.leave_unless(inside, label);
+        let in_front = self.less(queue.position, queue.remaining)?;
+        let (then, ()) = self.block(|this| this.queue_take(queue, true))?;
+        let (otherwise, ()) = self.block(|this| this.queue_take(queue, false))?;
+        self.emit(Statement::If {
+            condition: in_front,
+            then,
+            otherwise,
+        });
+        let one = self.number(Ty::Integer(Integer::Usize), 1)?;
+        let next = self.wrapping(Operator::Add, queue.position, one.local()?)?;
+        self.emit(Statement::Set(queue.position, next));
+        let item = self.queue_item(queue)?;
+        self.round_with(found, &item)
+    }
+
+    /// Reads one element of a queue into the item locals.
+    fn queue_take(&mut self, queue: &QueueLoop, is_front: bool) -> Lowered<()> {
+        let (array, position) = if is_front {
+            let position = self.wrapping(Operator::Add, queue.front_at, queue.position)?;
+            (queue.front, position)
+        } else {
+            let position = self.wrapping(Operator::Subtract, queue.position, queue.remaining)?;
+            (queue.back, position)
+        };
+        let item = self.array_element_at(array, position, queue.element.clone())?;
+        self.emit(Statement::Set(queue.item, item.words.first));
+        if let Some(other) = queue.other {
+            let second = item
+                .words
+                .second
+                .ok_or(Problem::Broken("a flat queue element with one word"))?;
+            self.emit(Statement::Set(other, second));
+        }
+        Ok(())
+    }
+
+    /// The value of the item locals after the branches of a round.
+    fn queue_item(&mut self, queue: &QueueLoop) -> Lowered<Valued> {
+        let element = queue.element.clone();
+        if let Some(key) = self.flat_words(&element)? {
+            let other = queue
+                .other
+                .ok_or(Problem::Broken("a flat queue element with one local"))?;
+            Ok(Valued::flat(queue.item, other, key, element))
+        } else {
+            Ok(Valued::one(queue.item, element))
+        }
+    }
+
+    /// Less than, for positions of a queue.
+    fn less(&mut self, left: LocalId, right: LocalId) -> Lowered<LocalId> {
+        let value = Value::Compare {
+            operator: Comparison::Less,
+            compared: Compared::Number(NumberType::Usize),
+            left,
+            right,
+        };
+        Ok(self.assign("inside", Ty::Bool, value)?.local()?)
+    }
+
+    /// A wrapping calculation of two positions.
+    fn wrapping(
+        &mut self,
+        operator: Operator,
+        left: LocalId,
+        right: LocalId,
+    ) -> Lowered<LocalId> {
+        let value = Value::Wrapping {
+            operator,
+            number: types::integer_type(Integer::Usize),
+            left,
+            right,
+        };
+        Ok(self
+            .assign("position", Ty::Integer(Integer::Usize), value)?
+            .local()?)
     }
 
     /// Gives the element to the pattern of the loop, and runs the body.

@@ -128,6 +128,7 @@ pub mod paths {
         PROTO_WELL_KNOWN = "std/encoding/proto/well_known";
         PROTO_WELL_KNOWN_MESSAGES = "std/encoding/proto/well_known/messages";
         PROTO_WELL_KNOWN_WRAPPERS = "std/encoding/proto/well_known/wrappers";
+        QUEUE = "std/core/queue";
         RANDOM = "std/system/random";
         RANGE = "std/core/range";
         RECORD = "std/core/record";
@@ -230,6 +231,7 @@ pub mod names {
         RANGE_WITHOUT_END = RANGE "range";
         RANGE_WITH_END = RANGE "range_with_end";
         QUERY = DATABASE_QUERY "Query";
+        QUEUE = QUEUE "Queue";
         RANDOM_SEEDED = RANDOM "seeded";
         REDIS = REDIS "Redis";
         REDIS_IN_MEMORY = REDIS "in_memory";
