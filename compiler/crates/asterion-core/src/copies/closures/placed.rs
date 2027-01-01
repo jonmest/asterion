@@ -31,17 +31,31 @@ const SMALL: usize = 40;
 const CALLS: usize = 3;
 
 impl Program {
+    /// The program with the functions that get a function at their calls, where the call says which
+    /// function they get.
+    #[must_use]
+    pub fn with_closures_in_place(mut self) -> Self {
+        let callees = callee::all(&self);
+        self.put(&callees, Wanted::All);
+        // What is in the place of all of its calls is not needed any more.
+        match (&self.main, &self.tests[..]) {
+            (None, []) => self,
+            (Some(_), []) => self.for_main(),
+            (_, _) => self.for_tests(),
+        }
+    }
+
     /// The program with `fold`, and functions like it, at the calls that write the function for a state that can
     /// have arrays: `items.fold([], fn(all, item) all.push(item))` becomes the loop with `all = all.push(item)`
     /// that a person would write, so that the array changes in place (EXP-07).
     #[must_use]
     pub fn with_states_in_place(mut self) -> Self {
         let callees = callee::with_state(&self);
-        self.put(&callees);
+        self.put(&callees, Wanted::States);
         self
     }
 
-    fn put(&mut self, callees: &UnorderedMap<ItemId, Callee>) {
+    fn put(&mut self, callees: &UnorderedMap<ItemId, Callee>, wanted: Wanted) {
         let mut functions = mem::take(&mut self.functions);
         let mut tests = mem::take(&mut self.tests);
         let mut implementations = Implementations::default();
@@ -52,6 +66,7 @@ impl Program {
             program: self,
             callees,
             implementations: &implementations,
+            wanted,
         };
         for function in &mut functions {
             let around = Around {
@@ -75,11 +90,21 @@ impl Program {
     }
 }
 
+/// Which calls get the code of what they call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    /// All that can.
+    All,
+    /// Those whose function has a state that can have arrays, if the call has the closure for it.
+    States,
+}
+
 /// What the bodies need to know of the program.
 struct Whole<'program> {
     program: &'program Program,
     callees: &'program UnorderedMap<ItemId, Callee>,
     implementations: &'program Implementations<'program>,
+    wanted: Wanted,
 }
 
 /// The function whose body gets the code of others.
@@ -95,7 +120,9 @@ impl Whole<'_> {
     /// where the closure is in the end.
     fn body(&self, body: &mut Body, around: Around<'_>) {
         let calls = |expression: &Expr| matches!(expression, Expr::Call { used, .. } if self.callees.get(&used.function).is_some());
-        if !(body.expressions.iter()).any(|(_, expression)| calls(expression)) {
+        if self.wanted == Wanted::States
+            && !(body.expressions.iter()).any(|(_, expression)| calls(expression))
+        {
             return;
         }
         let most = body.expressions.len().saturating_add(MOST);
@@ -143,7 +170,9 @@ impl Whole<'_> {
             return None;
         }
         let mut functions = functions_of(callee, body, &arguments, place.closures)?;
-        states::find(self.program, callee, body, &mut functions)?;
+        if self.wanted == Wanted::States {
+            states::find(self.program, callee, body, &mut functions)?;
+        }
         let Typed {
             from,
             types,

@@ -42,8 +42,12 @@ does not parse, check, or generate code.
   this type costs (TYP-70). Functions with bounds for numbers or for `Iter` get copies as well
   (TYP-84), and what the traits for numbers leave open is decided there (`copies/of_number.rs`). It
   runs before the two steps below, which look at the copies.
-- **States of `fold` (`copies/closures.rs`).** `with_states_in_place` puts `fold`, and functions like it, where they
-  are called, if their state can have an array or text in it (EXP-07).
+- **Closures at the call (`copies/closures.rs`).** `with_closures_in_place` puts a function that calls a
+  function it gets at the call, where the call says which function it gets (TYP-84). The native target runs it
+  before MIR, so a closure that is kept in an object or passed on is already inlined; the MIR simplifier does
+  the rest.
+- **States of `fold` (`copies/closures/states.rs`).** `with_states_in_place` puts `fold`, and functions like it,
+  where they are called, if their state can have an array or text in it (EXP-07).
 - **Known declarations (`whole/known.rs`).** `Program::known` has the declarations of the library that
   targets treat in a special way, such as the loops over an `Array` or a `Range`, and what goes through one (`whole/loops.rs`). Whoever makes Core
   fills it; no target looks for a name.
