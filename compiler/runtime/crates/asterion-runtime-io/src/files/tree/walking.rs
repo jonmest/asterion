@@ -75,12 +75,13 @@ impl Walk {
         let folder = Arc::new(folder);
         let mut found: Vec<Found> = Vec::new();
         for named in folder.names()? {
-            let name = names::text(&named.name);
-            if names::fits_one(&name, &self.leave_out) {
+            if !self.leave_out.is_empty()
+                && names::fits_one(&names::text(&named.name), &self.leave_out)
+            {
                 continue;
             }
             found.push(Found {
-                path: names::within(path, &name),
+                path: names::within_os(path, &named.name),
                 name: named.name,
                 kind: named.kind,
                 folder: Arc::clone(&folder),
@@ -100,14 +101,19 @@ impl Walk {
         let Some(found) = self.waiting.pop() else {
             return Ready::End;
         };
-        let entry = Entry {
-            path: found.path.clone(),
-            kind: found.kind,
-        };
         if found.kind == Kind::Folder && found.depth < self.deepest {
+            let entry = Entry {
+                path: found.path.clone(),
+                kind: found.kind,
+            };
             self.entering = Some(found);
+            Ready::Found(entry)
+        } else {
+            Ready::Found(Entry {
+                path: found.path,
+                kind: found.kind,
+            })
         }
-        Ready::Found(entry)
     }
 
     /// The next one, or why the content of the last folder cannot be known. The walk goes on then.

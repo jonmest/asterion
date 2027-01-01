@@ -9,7 +9,16 @@ use std::path::PathBuf;
 
 /// The text of a path or a name.
 pub(crate) fn text(path: &OsStr) -> String {
+    if let Some(text) = path.to_str() {
+        return text.to_owned();
+    }
     let mut text = String::with_capacity(path.len());
+    push_text(&mut text, path);
+    text
+}
+
+/// Adds the text of a path or a name at the end of `text`.
+fn push_text(text: &mut String, path: &OsStr) {
     for chunk in path.as_bytes().utf8_chunks() {
         text.push_str(chunk.valid());
         for byte in chunk.invalid() {
@@ -17,12 +26,14 @@ pub(crate) fn text(path: &OsStr) -> String {
             write!(text, "\0{byte:02x}").ok();
         }
     }
-    text
 }
 
 /// The path that a text stands for, or `None` if it stands for none.
 #[must_use]
 pub fn path(text: &str) -> Option<PathBuf> {
+    if !text.contains('\0') {
+        return Some(PathBuf::from(text));
+    }
     bytes(text).map(PathBuf::from)
 }
 
@@ -46,22 +57,50 @@ pub(crate) fn bytes(text: &str) -> Option<OsString> {
 
 /// The path of a name in a folder.
 pub(super) fn within(folder: &str, name: &str) -> String {
-    let between = if folder.ends_with('/') || folder.is_empty() {
-        ""
-    } else {
-        "/"
-    };
-    format!("{folder}{between}{name}")
+    let mut path = String::with_capacity(folder.len() + name.len() + 1);
+    push_folder(&mut path, folder);
+    path.push_str(name);
+    path
+}
+
+/// The path of a name in a folder, also if the name is not UTF-8.
+pub(super) fn within_os(folder: &str, name: &OsStr) -> String {
+    let mut path = String::with_capacity(folder.len() + name.len() + 1);
+    push_folder(&mut path, folder);
+    push_text(&mut path, name);
+    path
+}
+
+/// The folder and the separator after it, if one is needed before a name.
+fn push_folder(path: &mut String, folder: &str) {
+    path.push_str(folder);
+    if !folder.is_empty() && !folder.ends_with('/') {
+        path.push('/');
+    }
 }
 
 /// Whether a name fits one of the patterns of `leave_out`. The function `path.matches` of the library
 /// says the same.
 pub(super) fn fits_one(name: &str, patterns: &[String]) -> bool {
-    let name: Vec<char> = name.chars().collect();
-    patterns.iter().any(|pattern| {
-        let pattern: Vec<char> = pattern.chars().collect();
-        fits(&name, &pattern)
-    })
+    let mut characters: Option<Vec<char>> = None;
+    for pattern in patterns {
+        let is_pattern = pattern
+            .bytes()
+            .any(|byte| matches!(byte, b'*' | b'?' | b'['));
+        if !is_pattern {
+            let is_shown = pattern.starts_with('.') || !name.starts_with('.');
+            if is_shown && name == pattern {
+                return true;
+            }
+        } else {
+            let name_characters = characters.get_or_insert_with(|| name.chars().collect());
+            let pattern_characters: Vec<char> = pattern.chars().collect();
+            if fits(name_characters, &pattern_characters) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Whether a name fits a pattern with `*`, `?`, and `[a-z]`. After a `*`, only the last one is tried
@@ -143,7 +182,22 @@ mod tests {
     use std::os::unix::ffi::OsStrExt;
     use std::path::PathBuf;
 
-    use super::{fits_one, path, text};
+    use super::{fits_one, path, text, within, within_os};
+
+    // [PRG-53]
+    #[test]
+    fn names_are_joined_to_folders_and_compared_as_the_library_does() {
+        assert_eq!(within("a", "b"), "a/b");
+        assert_eq!(within("a/", "b"), "a/b");
+        assert_eq!(within("", "b"), "b");
+        assert_eq!(within_os("a", OsStr::from_bytes(b"r\xe9")), "a/r\0e9");
+        assert!(!fits_one(".git", &[]));
+        assert!(fits_one(".git", &[".git".to_owned()]));
+        assert!(!fits_one("src", &[".git".to_owned()]));
+        assert!(fits_one("a.tmp", &["*.tmp".to_owned(), ".git".to_owned()]));
+        assert!(!fits_one(".a.tmp", &["*.tmp".to_owned()]));
+        assert!(fits_one("a.tmp", &["*.tmp".to_owned(), "a.tmp".to_owned()]));
+    }
 
     // [PRG-53]
     #[test]

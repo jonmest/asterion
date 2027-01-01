@@ -1,7 +1,8 @@
 //! What is done with paths: listing, creating, changing, and removing files and folders.
 
+use std::borrow::Cow;
 use std::ffi::CString;
-use std::fs::{self, DirBuilder, Permissions};
+use std::fs::{self, DirBuilder, Metadata, Permissions};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
@@ -27,16 +28,17 @@ pub(super) struct Place {
 
 impl Place {
     pub(super) fn of(tried: impl Into<String>, text: &str) -> Result<Place, Failed> {
+        Place::of_owned(tried, text.to_owned())
+    }
+
+    /// The same for the text of a path that is already in a `String` of its own.
+    pub(super) fn of_owned(tried: impl Into<String>, text: String) -> Result<Place, Failed> {
         let tried = tried.into();
-        let Some(path) = names::path(text) else {
+        let Some(path) = names::path(&text) else {
             let problem = FileProblem::Other("no path can have a zero character".to_owned());
-            return Err(Failed::new(tried, text, problem));
+            return Err(Failed::new(tried, &text, problem));
         };
-        Ok(Place {
-            text: text.to_owned(),
-            path,
-            tried,
-        })
+        Ok(Place { text, path, tried })
     }
 
     pub(super) fn problem(&self, problem: FileProblem) -> Failed {
@@ -61,7 +63,7 @@ pub(super) fn with_path<T: Send + 'static>(
     make: impl FnOnce(T) -> u64,
 ) -> Pair {
     let path = text::string(path);
-    problems::wait(move || work(&Place::of(tried, &path)?), make)
+    problems::wait(move || work(&Place::of_owned(tried, path)?), make)
 }
 
 /// The same for work that changes something, which a task that is cancelled does not leave.
@@ -72,7 +74,7 @@ fn change_path(
 ) -> Pair {
     let path = text::string(path);
     problems::change(
-        move || work(&Place::of(tried, &path)?),
+        move || work(&Place::of_owned(tried, path)?),
         |()| results::ok_number(0),
     )
 }
@@ -100,7 +102,7 @@ pub fn entries(path: u64) -> Pair {
             let entry = entry.map_err(|error| place.failed(&error))?;
             let kind = entry.file_type().map_err(|error| place.failed(&error))?;
             found.push(Entry {
-                path: names::within(&place.text, &names::text(&entry.file_name())),
+                path: names::within_os(&place.text, &entry.file_name()),
                 kind: Kind::of(kind),
             });
         }
@@ -138,10 +140,10 @@ pub fn create_temporary_folder() -> Pair {
     let name = format!("asterion-{:032x}", u128::from_be_bytes(bytes));
     let work = move || {
         let path = names::within(&places::temporary(), &name);
-        let place = Place::of("create the folder", &path)?;
+        let place = Place::of_owned("create the folder", path)?;
         let made = DirBuilder::new().mode(0o700).create(&place.path);
         made.map_err(|error| place.not_made(&error))?;
-        Ok(path)
+        Ok(place.text)
     };
     problems::change(work, |path| results::ok_object(text::new(&path)))
 }
@@ -150,11 +152,11 @@ pub fn create_temporary_folder() -> Pair {
 #[must_use]
 pub fn remove(path: u64) -> Pair {
     let work = |place: &Place| {
-        let removed = itself(&place.path).and_then(|path| {
-            if fs::symlink_metadata(&path)?.is_dir() {
-                fs::remove_dir(&path)
+        let removed = itself(&place.path).and_then(|(path, found)| {
+            if found.is_dir() {
+                fs::remove_dir(&*path)
             } else {
-                fs::remove_file(&path)
+                fs::remove_file(&*path)
             }
         });
         removed.map_err(|error| place.failed(&error))
@@ -172,7 +174,7 @@ pub fn remove_all(path: u64) -> Pair {
             let message = "that would remove everything".to_owned();
             return Err(place.problem(FileProblem::Other(message)));
         }
-        match itself(&place.path).and_then(|path| moving::remove(&path)) {
+        match itself(&place.path).and_then(|(path, _)| moving::remove(&path)) {
             Err(error) if problems::of(&error) != FileProblem::NotFound => {
                 Err(place.failed(&error))
             }
@@ -182,18 +184,37 @@ pub fn remove_all(path: u64) -> Pair {
     change_path("remove", path, work)
 }
 
-/// The path under which something can be removed. `link/` is the folder that a link leads to, so its files would go
-/// and the link would stay, and nothing can be removed as `.` or `..`.
-fn itself(path: &Path) -> io::Result<PathBuf> {
+/// The path under which something can be removed, and what is at it. `link/` is the folder that a link leads to, so
+/// its files would go and the link would stay, and nothing can be removed as `.` or `..`.
+fn itself(path: &Path) -> io::Result<(Cow<'_, Path>, Metadata)> {
     // This fails for `file/`.
-    fs::symlink_metadata(path)?;
+    let found = fs::symlink_metadata(path)?;
+    if is_short(path) {
+        return Ok((Cow::Borrowed(path), found));
+    }
     // This leaves a `/` and a `/.` at the end out.
     let short: PathBuf = path.components().collect();
     if short.file_name().is_some() {
-        Ok(short)
+        let found = fs::symlink_metadata(&short)?;
+        Ok((Cow::Owned(short), found))
     } else {
-        fs::canonicalize(path)
+        let real = fs::canonicalize(path)?;
+        let found = fs::symlink_metadata(&real)?;
+        Ok((Cow::Owned(real), found))
     }
+}
+
+/// Whether the path is already as `components` writes it, and has a name.
+fn is_short(path: &Path) -> bool {
+    let bytes = path.as_os_str().as_bytes();
+    if bytes.is_empty() || bytes.ends_with(b"/") {
+        return false;
+    }
+    let mut parts = bytes.split(|byte| *byte == b'/');
+    if bytes.starts_with(b"/") {
+        parts.next();
+    }
+    !parts.any(|part| part.is_empty() || part == b"." || part == b"..")
 }
 
 /// Whether a path is the root, and not a link to it.
@@ -272,7 +293,28 @@ fn moment(option: u64) -> libc::timespec {
 mod tests {
     use std::path::Path;
 
-    use super::is_root;
+    use super::{is_root, itself};
+
+    // [PRG-53]
+    #[test]
+    fn a_short_path_is_not_copied_and_others_are_shortened() {
+        let folder = std::env::temp_dir().join(format!("asterion-itself-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("file");
+        std::fs::write(&path, b"x").unwrap();
+        let (short, found) = itself(&path).unwrap();
+        assert_eq!(short.as_ref(), path.as_path());
+        assert!(found.is_file());
+        let file_slash = format!("{}/", path.display());
+        assert!(itself(Path::new(&file_slash)).is_err());
+        let trailing = format!("{}/", folder.display());
+        let (short, _) = itself(Path::new(&trailing)).unwrap();
+        assert_eq!(short.as_ref(), folder.as_path());
+        let dotted = format!("{}/./", folder.display());
+        let (short, _) = itself(Path::new(&dotted)).unwrap();
+        assert_eq!(short.as_ref(), folder.as_path());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     // [PRG-53]
     #[test]

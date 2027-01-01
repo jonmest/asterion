@@ -16,10 +16,10 @@ use crate::results;
 pub fn create_link(path: u64, to: u64) -> Pair {
     let (path, to) = (text::string(path), text::string(to));
     let work = move || {
-        let place = Place::of("create the link", &path)?;
-        let target = Place::of("create a link to", &to)?;
+        let place = Place::of_owned("create the link", path)?;
+        let target = Place::of_owned("create a link to", to)?;
         // The system says the same as for a missing folder of the link.
-        if to.is_empty() {
+        if target.text.is_empty() {
             return Err(target.problem(problems::FileProblem::NotFound));
         }
         symlink(&target.path, &place.path).map_err(|error| place.not_made(&error))
@@ -32,8 +32,8 @@ pub fn create_link(path: u64, to: u64) -> Pair {
 pub fn create_hard_link(path: u64, to: u64) -> Pair {
     let (path, to) = (text::string(path), text::string(to));
     let work = move || {
-        let place = Place::of("create the link", &path)?;
-        let target = Place::of("create a link to", &to)?;
+        let place = Place::of_owned("create the link", path)?;
+        let target = Place::of_owned("create a link to", to)?;
         // The system does not say which of the two is missing.
         let found = fs::symlink_metadata(&target.path);
         let found = found.map_err(|error| target.failed(&error))?;

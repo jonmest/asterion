@@ -107,7 +107,11 @@ impl OpenFile {
         if self.waiting.used >= self.waiting.read.len() {
             self.waiting.used = 0;
             self.waiting.read.clear();
-            self.waiting.read.shrink_to(LINE_PART);
+            // A part of a large file has the room for the next one already. Only a line that grew much larger
+            // than a part gives some back.
+            if self.waiting.read.capacity() > PART {
+                self.waiting.read.shrink_to(LINE_PART);
+            }
         }
     }
 
@@ -115,7 +119,11 @@ impl OpenFile {
     fn read_more(&mut self, count: usize, patience: Patience) -> Result<Filled, Failed> {
         self.check_read()?;
         let mut bytes = mem::take(&mut self.waiting.read);
-        bytes.drain(..self.waiting.used);
+        if self.waiting.used >= bytes.len() {
+            bytes.clear();
+        } else if self.waiting.used > 0 {
+            bytes.drain(..self.waiting.used);
+        }
         self.waiting.used = 0;
         let before = bytes.len();
         let read = match (patience, self.position) {

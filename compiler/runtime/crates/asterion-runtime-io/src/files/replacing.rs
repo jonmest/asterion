@@ -1,10 +1,10 @@
 //! A file that is written as a whole and then takes the place of another one (PRG-13): the mode
 //! `Files.replace_file` and `Files.keep_file`.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, Permissions};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, fchown};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown};
 use std::path::{Path, PathBuf};
 
 use super::permissions::{self, Access, NEW_FILE, PERMISSIONS, PRIVATE};
@@ -50,16 +50,13 @@ impl Replacing {
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(error),
         };
-        if let Some(old) = &old {
-            take_owner(file, old)?;
-        }
         let mode = match (self.access, &old) {
             (Access::Private, _) => PRIVATE,
             (Access::Usual | Access::Like(_), Some(old)) => old.mode() & PERMISSIONS,
             (Access::Usual, None) => permissions::of_new_file(NEW_FILE),
             (Access::Like(mode), None) => permissions::of_new_file(mode & PERMISSIONS),
         };
-        permissions::set(file, mode)?;
+        set_owner_and_mode(file, old.as_ref(), mode)?;
         if moment == Moment::Lasting {
             save_content(file)?;
         }
@@ -130,18 +127,22 @@ pub(super) fn beside(path: &Path) -> PathBuf {
 
 /// Gives a file the owner, the group, and the permissions of another one.
 pub(super) fn take_over(file: &File, old: &fs::Metadata) -> io::Result<()> {
-    take_owner(file, old)?;
-    permissions::set(file, old.mode() & PERMISSIONS)
+    set_owner_and_mode(file, Some(old), old.mode() & PERMISSIONS)
 }
 
-/// Gives a file the owner and the group of another one. Only some users may give a file to others,
-/// so it stays with its user if that is refused.
-fn take_owner(file: &File, old: &fs::Metadata) -> io::Result<()> {
+/// Gives a file the owner and the group of another one, and its permissions. Only some users may give a file to
+/// others, so it stays with its user if that is refused. It asks the system about the file once.
+fn set_owner_and_mode(file: &File, old: Option<&fs::Metadata>, permissions: u32) -> io::Result<()> {
     let new = file.metadata()?;
-    if (new.uid(), new.gid()) != (old.uid(), old.gid()) {
+    if let Some(old) = old
+        && (new.uid(), new.gid()) != (old.uid(), old.gid())
+    {
         fchown(file, Some(old.uid()), Some(old.gid()))
             .or_else(|_| fchown(file, None, Some(old.gid())))
             .ok();
+    }
+    if new.mode() & PERMISSIONS != permissions {
+        file.set_permissions(Permissions::from_mode(permissions))?;
     }
     Ok(())
 }

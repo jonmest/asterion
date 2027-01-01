@@ -19,9 +19,10 @@ use crate::results;
 pub fn move_to(from: u64, to: u64) -> Pair {
     let (from, to) = (text::string(from), text::string(to));
     let work = move || {
+        let tried = format!("move `{from}` to");
         let way = Way {
-            from: Place::of("move", &from)?,
-            to: Place::of(format!("move `{from}` to"), &to)?,
+            from: Place::of_owned("move", from)?,
+            to: Place::of_owned(tried, to)?,
         };
         moved(&way)
     };
