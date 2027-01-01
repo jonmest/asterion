@@ -1,9 +1,10 @@
 //! The functions of implementations as closures in the objects of evidence, and calls of them.
 
-use asterion_core::{Evidence, Function as CoreFunction, TraitFunction, Ty, Used};
+use asterion_core::{Evidence, Function as CoreFunction, Implementation, TraitFunction, Ty, Used};
 use asterion_mir::{Convention, Holds, Taken};
 use asterion_span::ItemId;
 
+use super::results::implementation_result_class;
 use crate::code::function::{Lowering, Valued};
 use crate::context::{Adapter, Context};
 use crate::effects::{self, OwnHandler};
@@ -18,12 +19,12 @@ use asterion_mir::{Class, FunctionId, LocalId, Statement, StaticId};
 use asterion_mir::{TypeBit, Value};
 
 /// What the closure of a function of an implementation gets, besides itself and the object.
-struct Forwarded {
+pub(super) struct Forwarded {
     handlers: LocalId,
     /// The handlers that it gets as parameters of their own, for the effects of the function of the trait.
     own: Vec<OwnHandler>,
     /// The word with the bits of all type parameters of the function of the trait.
-    types: Option<LocalId>,
+    pub(super) types: Option<LocalId>,
     /// The text of each type parameter of the function of the trait that it gets.
     texts: Vec<OwnText>,
     /// The evidence for the needs of the function of its own.
@@ -88,15 +89,10 @@ impl Context<'_> {
             own: Some(object),
             types: &scope,
         };
-        let result = forward(&mut code, &given, &member.used, &forwarded)?;
+        let forwarding = Forwarding::new(&given, &member.used, &forwarded, implementation, wanted);
+        let result = forward(&mut code, &forwarding)?;
         code.add(Statement::Return(result));
-        let mut parameters = vec![itself, forwarded.handlers];
-        parameters.extend(forwarded.own.iter().map(|own| own.local));
-        parameters.push(object);
-        parameters.extend(forwarded.types);
-        parameters.extend(forwarded.texts.iter().map(|text| text.local));
-        parameters.extend(forwarded.evidence.iter().copied());
-        parameters.extend(forwarded.parameters.iter().copied());
+        let parameters = entry_parameters(itself, object, &forwarded);
         let name = format!("{}.{}", implementation.name, member.name);
         let member_of = code.context().handled_member(member.wanted)?;
         let convention = member_of.map_or(Convention::Code, Convention::Member);
@@ -191,15 +187,55 @@ fn forwarded_parameters(
     })
 }
 
+/// The parameters of the closure for a function of an implementation.
+fn entry_parameters(itself: LocalId, object: LocalId, forwarded: &Forwarded) -> Vec<LocalId> {
+    let mut parameters = vec![itself, forwarded.handlers];
+    parameters.extend(forwarded.own.iter().map(|own| own.local));
+    parameters.push(object);
+    parameters.extend(forwarded.types);
+    parameters.extend(forwarded.texts.iter().map(|text| text.local));
+    parameters.extend(forwarded.evidence.iter().copied());
+    parameters.extend(forwarded.parameters.iter().copied());
+    parameters
+}
+
+/// What the closure for a function of an implementation forwards to it.
+pub(super) struct Forwarding<'caller, 'given> {
+    pub(super) given: &'caller Given<'given>,
+    pub(super) used: &'caller Used,
+    pub(super) forwarded: &'caller Forwarded,
+    pub(super) implementation: &'caller Implementation,
+    pub(super) wanted: &'caller TraitFunction,
+}
+
+impl<'caller, 'given> Forwarding<'caller, 'given> {
+    fn new(
+        given: &'caller Given<'given>,
+        used: &'caller Used,
+        forwarded: &'caller Forwarded,
+        implementation: &'caller Implementation,
+        wanted: &'caller TraitFunction,
+    ) -> Self {
+        Self {
+            given,
+            used,
+            forwarded,
+            implementation,
+            wanted,
+        }
+    }
+}
+
 /// Calls the function that a member of an implementation uses, and gives back its result.
-fn forward(
-    code: &mut Code<'_, '_>,
-    given: &Given<'_>,
-    used: &Used,
-    forwarded: &Forwarded,
-) -> Lowered<LocalId> {
+fn forward(code: &mut Code<'_, '_>, forwarding: &Forwarding<'_, '_>) -> Lowered<LocalId> {
+    let Forwarding {
+        given,
+        used,
+        forwarded,
+        ..
+    } = *forwarding;
     if used.member.is_some() {
-        return forward_to_member(code, given, used, forwarded);
+        return forward_to_member(code, forwarding);
     }
     let function = code.context().code(used.function);
     let function = function.ok_or(Problem::NotYet(Feature::ForeignCode))?;
@@ -214,9 +250,10 @@ fn forward(
     }
     arguments.extend(forwarded.parameters.iter().copied());
     let called = code.context().function(used.function)?;
+    let class = implementation_result_class(code.context(), forwarding)?;
     let result = code.let_local(
         "result",
-        Class::Number,
+        class,
         Value::Call(called, arguments, Taken::NOTHING),
     )?;
     if !types::effects_of(&function.body.effects)?.is_empty() {
@@ -309,12 +346,13 @@ fn implementation_text(
 
 /// Calls the function of a trait that a member of an implementation uses: an `opaque` type uses
 /// the implementation of the type inside (MOD-17).
-fn forward_to_member(
-    code: &mut Code<'_, '_>,
-    given: &Given<'_>,
-    used: &Used,
-    forwarded: &Forwarded,
-) -> Lowered<LocalId> {
+fn forward_to_member(code: &mut Code<'_, '_>, forwarding: &Forwarding<'_, '_>) -> Lowered<LocalId> {
+    let Forwarding {
+        given,
+        used,
+        forwarded,
+        ..
+    } = *forwarding;
     let first = used.evidence.first();
     let first = first.ok_or(Problem::Broken("a function of a trait without evidence"))?;
     let object = objects::make(code, given, first)?;
@@ -329,7 +367,8 @@ fn forward_to_member(
     arguments.extend(forwarded.evidence.iter().copied());
     arguments.extend(forwarded.parameters.iter().copied());
     let value = Value::CallClosure(member, arguments);
-    let result = code.let_local("result", Class::Number, value)?;
+    let class = implementation_result_class(code.context(), forwarding)?;
+    let result = code.let_local("result", class, value)?;
     pass_on_stop(code)?;
     Ok(result)
 }
