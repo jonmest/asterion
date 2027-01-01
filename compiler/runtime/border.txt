@@ -92,8 +92,8 @@ ast_callee_handlers 65
 
 ## a cell that tasks share
 # The case of one task can be done in place.
-ast_cell_swap 59
-ast_cell_read 62
+ast_cell_swap 63
+ast_cell_read 66
 ast_cell_replace 141
 # Cells of numbers do not retain or release values, and no usual program has one.
 ast_cell_swap_word -
@@ -136,7 +136,7 @@ ast_hash_text 31
 ast_map_entries 27284
 ast_map_revalued -
 ast_map_picked -
-ast_map_unsorted 10540
+ast_map_unsorted 7851
 ast_map_like -
 ast_map_collect 21003
 
