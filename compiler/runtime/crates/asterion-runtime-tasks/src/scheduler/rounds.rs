@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Poll, Waker};
 use std::time::{Duration, Instant};
 
+use asterion_runtime_objects::reuse;
 use tokio::task::{self, coop};
 
 use super::queues::{self, Queue};
@@ -43,11 +44,13 @@ static PARKED: AtomicUsize = AtomicUsize::new(0);
 
 /// Notes that a thread of Tokio has nothing to do.
 pub(super) fn parks() {
+    reuse::rests();
     PARKED.fetch_add(1, Ordering::SeqCst);
 }
 
 /// Notes that a thread of Tokio was woken.
 pub(super) fn goes_on() {
+    reuse::goes_on();
     PARKED.fetch_sub(1, Ordering::SeqCst);
 }
 
