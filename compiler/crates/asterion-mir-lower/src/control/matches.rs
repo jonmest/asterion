@@ -3,6 +3,7 @@
 use asterion_core::{Arm, Body, Definition, ExprId, Literal, Pattern, PatternId, Ty, VariableId};
 
 use crate::code::function::{Lowering, Valued};
+use crate::control::dispatch::PrefixPlan;
 use crate::problem::{Lowered, Problem};
 use crate::types;
 use asterion_mir::{Block, LabelId, LocalId, Statement};
@@ -14,24 +15,10 @@ impl Lowering<'_, '_> {
     /// value.
     pub(crate) fn match_expression(&mut self, value: ExprId, arms: &[Arm]) -> Lowered<Valued> {
         let value = self.expression(value)?;
-        let mut lowered = Vec::new();
-        for arm in arms {
-            let next = self.label();
-            let (block, result) = self.block(|this| {
-                this.test_pattern(arm.pattern, &value, Some(next))?;
-                if let Some(condition) = arm.condition {
-                    let condition = this.expression(condition)?;
-                    this.leave_unless(condition.local()?, next);
-                }
-                this.expression(arm.value)
-            })?;
-            lowered.push((next, block, result));
-        }
-        let mut ty = lowered.iter().map(|(_, _, result)| &result.ty);
-        let ty = ty
-            .find(|ty| **ty != Ty::Never)
-            .cloned()
-            .unwrap_or(Ty::Never);
+        let plan = self.plan_prefix(arms, &value.ty)?;
+        let prefix = plan.as_ref().map_or(0, |plan| plan.length);
+        let lowered = self.lower_match_arms(arms, &value, plan.as_ref(), prefix)?;
+        let ty = match_result_type(&lowered);
         let flat = self.flat_words(&ty)?;
         let result = self.local_of("matched", &ty)?;
         self.emit(Statement::Declare(result));
@@ -43,12 +30,84 @@ impl Lowering<'_, '_> {
             }
             None => None,
         };
-        let end = self.label();
+        let state = MatchState {
+            result,
+            other,
+            end: self.label(),
+        };
+        self.emit_match_body(plan.as_ref(), &value, lowered, state)?;
+        if let Some(key) = flat {
+            let second = other.ok_or(Problem::Broken("a flat match without a second local"))?;
+            return Ok(Valued::flat(result, second, key, ty));
+        }
+        Ok(Valued::one(result, ty))
+    }
+
+    /// Lowers the pattern and value of each arm before the match has its result locals.
+    fn lower_match_arms(
+        &mut self,
+        arms: &[Arm],
+        value: &Valued,
+        plan: Option<&PrefixPlan>,
+        prefix: usize,
+    ) -> Lowered<Vec<LoweredArm>> {
+        let mut lowered = Vec::new();
+        for (position, arm) in arms.iter().enumerate() {
+            let is_prefix = position < prefix;
+            let next = if is_prefix {
+                let plan = plan.ok_or(Problem::Broken("a prefix arm without a plan"))?;
+                plan.fallback
+            } else {
+                self.label()
+            };
+            let (block, result) = self.block(|this| {
+                if is_prefix {
+                    let plan = plan.ok_or(Problem::Broken("a prefix arm without a plan"))?;
+                    this.test_after_dispatch(arm.pattern, value, plan, next)?;
+                } else {
+                    this.test_pattern(arm.pattern, value, Some(next))?;
+                }
+                if let Some(condition) = arm.condition {
+                    let condition = this.expression(condition)?;
+                    this.leave_unless(condition.local()?, next);
+                }
+                this.expression(arm.value)
+            })?;
+            lowered.push(LoweredArm {
+                next: (!is_prefix).then_some(next),
+                block,
+                result,
+            });
+        }
+        Ok(lowered)
+    }
+
+    /// Emits the decision tree for the prefix and the arms that follow it.
+    fn emit_match_body(
+        &mut self,
+        plan: Option<&PrefixPlan>,
+        value: &Valued,
+        lowered: Vec<LoweredArm>,
+        state: MatchState,
+    ) -> Lowered<()> {
+        let prefix = plan.map_or(0, |plan| plan.length);
+        let mut all_arms = lowered.into_iter();
+        let prefix_arms: Vec<LoweredArm> = all_arms.by_ref().take(prefix).collect();
+        let suffix_arms: Vec<LoweredArm> = all_arms.collect();
         let (all, ()) = self.block(|this| {
-            for (next, Block(mut statements), arm) in lowered {
-                statements.extend(arm_sets(&arm, result, other)?);
-                statements.push(Statement::Break(end));
-                this.emit(Statement::Labeled(next, Block(statements)));
+            if let Some(plan) = plan {
+                let mut targets = Vec::with_capacity(prefix_arms.len());
+                for arm in prefix_arms {
+                    targets.push(arm_finish(arm, state.result, state.other, state.end)?);
+                }
+                this.emit_dispatch(plan, value, targets)?;
+            }
+            for arm in suffix_arms {
+                let next = arm
+                    .next
+                    .ok_or(Problem::Broken("a suffix arm without a label"))?;
+                let block = arm_finish(arm, state.result, state.other, state.end)?;
+                this.emit(Statement::Labeled(next, block));
             }
             let message = this.context.text(ends::NO_ARM_FITS)?;
             let message = this.assign("message", Ty::String, Value::Static(message))?;
@@ -56,12 +115,8 @@ impl Lowering<'_, '_> {
             this.emit(Statement::Panic(local, this.at));
             Ok(())
         })?;
-        self.emit(Statement::Labeled(end, all));
-        if let Some(key) = flat {
-            let second = other.ok_or(Problem::Broken("a flat match without a second local"))?;
-            return Ok(Valued::flat(result, second, key, ty));
-        }
-        Ok(Valued::one(result, ty))
+        self.emit(Statement::Labeled(state.end, all));
+        Ok(())
     }
 
     /// Gives the variables of a pattern that always fits their values.
@@ -303,6 +358,50 @@ impl Lowering<'_, '_> {
             Definition::Record(_) | Definition::Sum(_) => Ok(ty.clone()),
         }
     }
+}
+
+/// Where a match gives its result and where its arms leave it.
+#[derive(Clone, Copy)]
+struct MatchState {
+    /// The first result local.
+    result: LocalId,
+    /// The second result local of a flat value of two words.
+    other: Option<LocalId>,
+    /// The label of the block that the arms leave when they give a result.
+    end: LabelId,
+}
+
+/// The type of the value of a match, which is the first arm's type that is not `Never`.
+fn match_result_type(lowered: &[LoweredArm]) -> Ty {
+    lowered
+        .iter()
+        .map(|arm| &arm.result.ty)
+        .find(|ty| **ty != Ty::Never)
+        .cloned()
+        .unwrap_or(Ty::Never)
+}
+
+/// An arm while its pattern and value are lowered, before the match has its result locals.
+struct LoweredArm {
+    /// Its label for a suffix arm; a prefix arm leaves for the fallback of its plan instead.
+    next: Option<LabelId>,
+    /// Its code.
+    block: Block,
+    /// Its value.
+    result: Valued,
+}
+
+/// Gives an arm's value to the result locals and leaves the match with the label `end`.
+fn arm_finish(
+    arm: LoweredArm,
+    result: LocalId,
+    other: Option<LocalId>,
+    end: LabelId,
+) -> Lowered<Block> {
+    let mut statements = arm.block.0;
+    statements.extend(arm_sets(&arm.result, result, other)?);
+    statements.push(Statement::Break(end));
+    Ok(Block(statements))
 }
 
 /// The statements that give a match arm's value to the result locals.

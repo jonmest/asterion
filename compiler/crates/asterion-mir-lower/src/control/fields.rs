@@ -47,6 +47,29 @@ impl Lowering<'_, '_> {
             let tag_local = tag.local()?;
             self.test_word(tag_local, u64::from(layout.tag), fail)?;
         }
+        self.test_object_fields(value, variant, fields, fail)
+    }
+
+    /// Tests the fields of a variant whose tag is already known to be the one that fits.
+    pub(crate) fn test_fields_after_tag(
+        &mut self,
+        value: &Valued,
+        variant: Option<&str>,
+        fields: &[FieldPattern],
+        fail: Option<LabelId>,
+    ) -> Lowered<()> {
+        self.test_object_fields(value, variant, fields, fail)
+    }
+
+    /// Tests and binds the fields of an object.
+    fn test_object_fields(
+        &mut self,
+        value: &Valued,
+        variant: Option<&str>,
+        fields: &[FieldPattern],
+        fail: Option<LabelId>,
+    ) -> Lowered<()> {
+        let body = self.body;
         let object = self.object_local(value)?;
         for field in fields {
             if matches!(body.patterns[field.pattern], Pattern::Any) {
