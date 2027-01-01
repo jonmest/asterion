@@ -6,7 +6,7 @@
 - **[TYP-03]** Scalar & text primitives: `Bool` (`true | false`), `Char` (Unicode scalar value), `String` (immutable UTF-8).
 - **[TYP-04]** Special types:
   - `Unit` (written `()`): single-inhabitant type for expressions that produce no value.
-  - `Never`: uninhabited bottom type for diverging expressions (`panic`, `return`, `break`, effect operations returning `Never`); `Never` unifies with any expected type. It implements `Eq`, `Display`, and `Debug`, whose functions are never called, because there is no value of it, so that a type with `Never` inside, as `Result[T, Never]`, compares and shows its other values.
+  - `Never`: uninhabited bottom type for diverging expressions (`panic`, `return`, `break`, effect operations returning `Never`); `Never` unifies with any expected type. It implements `Eq`, `Display`, `Debug`, and the encoding traits, because there is no value of it: operations that take a value are never called, and reading one always fails. So a type with `Never` inside, as `Result[T, Never]`, compares, shows, and encodes its other values.
 - **[TYP-105]** **Where built-in types are declared:** The library declares the types that are built into the language as it declares functions that are: in an `extern "intrinsic"` block, which only the library can have.
   ```ml
   extern "intrinsic" {
