@@ -6,7 +6,7 @@
 //! ends (EFF-35); `limit` says for how long. Otherwise the program ends right away.
 
 use std::env;
-use std::ffi::{OsStr, c_void};
+use std::ffi::{OsStr, OsString, c_void};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::mem;
@@ -57,6 +57,9 @@ static IN_TESTS: AtomicBool = AtomicBool::new(false);
 /// Notes that the program runs its tests, and not `main`.
 pub fn run_tests() {
     IN_TESTS.store(true, Ordering::Relaxed);
+    // Each test runs in a child that inherits these, so read them before it starts.
+    let _ = check_objects();
+    let _ = count_texts();
 }
 
 /// Whether the program runs its tests, which a panic in a request ends.
@@ -281,10 +284,18 @@ pub fn end_by(signal: i32) -> ! {
     unsafe { libc::_exit(128 + signal) }
 }
 
+/// What `ASTERION_CHECK_OBJECTS` says, read once because nothing in a program changes its environment.
+fn check_objects() -> Option<&'static OsStr> {
+    static VALUE: OnceLock<Option<OsString>> = OnceLock::new();
+    VALUE
+        .get_or_init(|| env::var_os("ASTERION_CHECK_OBJECTS"))
+        .as_deref()
+}
+
 /// Whether the objects are checked at the end, because `ASTERION_CHECK_OBJECTS` is set.
 #[must_use]
 pub fn checks_objects() -> bool {
-    env::var_os("ASTERION_CHECK_OBJECTS").is_some_and(|value| value != "0")
+    check_objects().is_some_and(|value| value != "0")
 }
 
 /// The message about objects that are still alive, if there are any.
@@ -312,8 +323,7 @@ pub fn objects_left() -> Option<String> {
 /// that the runtime library took for itself.
 #[must_use]
 pub fn objects_made() -> Option<String> {
-    let value = env::var_os("ASTERION_CHECK_OBJECTS");
-    if value.as_deref() != Some(OsStr::new("1")) {
+    if check_objects() != Some(OsStr::new("1")) {
         return None;
     }
     let (alive, made) = objects::alive();
@@ -331,7 +341,7 @@ pub fn objects_made() -> Option<String> {
 /// to 16, 17 to 32, and more. One file is for many programs, which can end at the same time. They are only counted while
 /// objects are checked.
 pub fn note_texts() {
-    let Some(path) = env::var_os("ASTERION_COUNT_TEXTS") else {
+    let Some(path) = count_texts() else {
         return;
     };
     let [seven, sixteen, thirty_two, more] = objects::texts();
@@ -341,6 +351,14 @@ pub fn note_texts() {
         let message = format!("the lengths of texts could not be written: {error}");
         console::print_error_line(message.as_bytes());
     }
+}
+
+/// The file that `ASTERION_COUNT_TEXTS` names, read once because nothing in a program changes its environment.
+fn count_texts() -> Option<&'static OsStr> {
+    static VALUE: OnceLock<Option<OsString>> = OnceLock::new();
+    VALUE
+        .get_or_init(|| env::var_os("ASTERION_COUNT_TEXTS"))
+        .as_deref()
 }
 
 /// Writes all bytes to a file that the process has open.

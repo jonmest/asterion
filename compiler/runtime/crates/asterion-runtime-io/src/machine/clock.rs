@@ -1,7 +1,7 @@
 //! The clock of the system, in microseconds since the start of 1970 in UTC (PRG-14), one that never
 //! goes back, and the time zone that the system is set to (PRG-135).
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs};
 
@@ -104,29 +104,9 @@ enum ZoneName {
 /// `Clock.zone()` as a `Result[Zone, TimeError]`. A `Zone` is its name.
 #[must_use]
 pub fn zone() -> u64 {
-    let variable = env::var_os("TZ").map(|name| name.to_string_lossy().into_owned());
-    let said = if variable.is_some() {
-        Said {
-            variable,
-            local_time: None,
-            name: None,
-        }
-    } else {
-        let local_time = fs::canonicalize(LOCAL_TIME)
-            .ok()
-            .map(|path| path.to_string_lossy().into_owned());
-        let name = needs_name(local_time.as_deref())
-            .then(|| fs::read_to_string("/etc/timezone").ok())
-            .flatten();
-        Said {
-            variable: None,
-            local_time,
-            name,
-        }
-    };
-    match zone_of(&said) {
-        ZoneName::Known(name) => values::fields(0, &[text::new(&name)], 0b1),
-        ZoneName::Unknown(name) => values::fields(1, &[not_read(&name)], 0b1),
+    match zone_name() {
+        ZoneName::Known(name) => values::fields(0, &[text::new(name)], 0b1),
+        ZoneName::Unknown(name) => values::fields(1, &[not_read(name)], 0b1),
     }
 }
 
@@ -141,6 +121,34 @@ fn in_folder(path: &str) -> Option<String> {
     let (_, name) = path.split_once("/zoneinfo/")?;
     let name = name.strip_prefix("posix/").unwrap_or(name);
     Some(name.to_owned()).filter(|name| zones::has(name))
+}
+
+/// The zone that the machine has, read once because nothing in a program changes it.
+fn zone_name() -> &'static ZoneName {
+    static ZONE: OnceLock<ZoneName> = OnceLock::new();
+    ZONE.get_or_init(|| {
+        let variable = env::var_os("TZ").map(|name| name.to_string_lossy().into_owned());
+        let said = if variable.is_some() {
+            Said {
+                variable,
+                local_time: None,
+                name: None,
+            }
+        } else {
+            let local_time = fs::canonicalize(LOCAL_TIME)
+                .ok()
+                .map(|path| path.to_string_lossy().into_owned());
+            let name = needs_name(local_time.as_deref())
+                .then(|| fs::read_to_string("/etc/timezone").ok())
+                .flatten();
+            Said {
+                variable: None,
+                local_time,
+                name,
+            }
+        };
+        zone_of(&said)
+    })
 }
 
 /// A `TimeError` with the text, what was asked for as `Zone.parse` says it, and the problem `NotRead`.
@@ -183,7 +191,7 @@ fn zone_of(said: &Said) -> ZoneName {
 mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
-    use super::{Said, ZoneName, elapsed, in_folder, micros, needs_name, zone_of};
+    use super::{Said, ZoneName, elapsed, in_folder, micros, needs_name, zone_name, zone_of};
 
     // [PRG-14]
     #[test]
@@ -248,4 +256,10 @@ mod tests {
         assert!(needs_name(Some("/etc/localtime")));
         assert!(!needs_name(None));
     }
-}
+
+    // [PRG-135]
+    #[test]
+    fn the_zone_of_the_machine_is_read_once() {
+        assert!(std::ptr::eq(zone_name(), zone_name()));
+    }
+    }

@@ -3,7 +3,7 @@
 use std::env;
 use std::io::{self, IsTerminal};
 use std::mem;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use asterion_runtime_objects::objects;
 use asterion_runtime_panics::{console, failure};
@@ -17,9 +17,18 @@ const COLUMNS: u64 = 80;
 pub fn about(part: u64) -> u64 {
     let tag = objects::tag_of(part);
     let (is_terminal, file) = match tag {
-        0 => (io::stdin().is_terminal(), libc::STDIN_FILENO),
-        1 => (io::stdout().is_terminal(), libc::STDOUT_FILENO),
-        _ => (io::stderr().is_terminal(), libc::STDERR_FILENO),
+        0 => (
+            *TERMINAL_IN.get_or_init(|| io::stdin().is_terminal()),
+            libc::STDIN_FILENO,
+        ),
+        1 => (
+            *TERMINAL_OUT.get_or_init(|| io::stdout().is_terminal()),
+            libc::STDOUT_FILENO,
+        ),
+        _ => (
+            *TERMINAL_ERR.get_or_init(|| io::stderr().is_terminal()),
+            libc::STDERR_FILENO,
+        ),
     };
     if !is_terminal {
         return values::fields(1, &[], 0);
@@ -40,10 +49,26 @@ fn columns(file: libc::c_int) -> u64 {
     }
 }
 
+/// Whether standard input, output, and error are terminals.
+static TERMINAL_IN: OnceLock<bool> = OnceLock::new();
+static TERMINAL_OUT: OnceLock<bool> = OnceLock::new();
+static TERMINAL_ERR: OnceLock<bool> = OnceLock::new();
+
 /// Whether nobody asked for a terminal without colors: <https://no-color.org>.
 fn has_colors() -> bool {
-    let is_set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
-    !is_set("NO_COLOR") && env::var_os("TERM").is_none_or(|kind| kind != "dumb")
+    static COLORS: OnceLock<bool> = OnceLock::new();
+    *COLORS.get_or_init(|| {
+        let is_set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
+        colors_for(
+            is_set("NO_COLOR"),
+            env::var_os("TERM").is_some_and(|kind| kind == "dumb"),
+        )
+    })
+}
+
+/// Whether a terminal has colors, when `NO_COLOR` is set or its `TERM` is `dumb`.
+fn colors_for(no_color: bool, dumb: bool) -> bool {
+    !no_color && !dumb
 }
 
 /// How the terminal was before it stopped to show what is typed.
@@ -88,5 +113,19 @@ fn show() {
     if let Some(modes) = before().take() {
         // SAFETY: `modes` is what `tcgetattr` wrote.
         unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw const modes) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::colors_for;
+
+    // [PRG-11]
+    #[test]
+    fn a_terminal_has_colors_unless_asked_otherwise() {
+        assert!(colors_for(false, false));
+        assert!(!colors_for(true, false));
+        assert!(!colors_for(false, true));
+        assert!(!colors_for(true, true));
     }
 }

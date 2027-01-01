@@ -9,6 +9,7 @@
 
 use std::future::{Future, poll_fn};
 use std::pin::Pin;
+use std::sync::{Mutex, PoisonError};
 use std::task::{Context, Poll, Waker};
 
 use asterion_runtime_objects::pair::Pair;
@@ -18,7 +19,7 @@ pub use asterion_runtime_tasks::Work;
 use asterion_runtime_tasks::{Asker, Parked};
 pub use asterion_runtime_tasks::{Begun, Stop, Stopped, begin, begin_for};
 use tokio::runtime::Handle;
-use tokio::task::{self, coop};
+use tokio::task::{self, JoinHandle, coop};
 
 use crate::race;
 
@@ -92,10 +93,25 @@ fn waited<T>(parked: Parked<T>) -> Waited<T> {
 }
 
 /// Waits on the thread of `main`, outside of every scope, until the future is done or `main` is asked to stop.
+/// One runtime serves this thread, so waiting starts no thread for tasks.
 fn wait_here<T>(future: impl Future<Output = T>) -> Waited<T> {
-    match block_on(race::unless(future, tasks::main_must_stop())) {
+    // Two test threads can wait at once; the thread of `main` in a program is one.
+    static ALONE: Mutex<()> = Mutex::new(());
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    match tasks::threads_of_main().block_on(race::unless(future, tasks::main_must_stop())) {
         Some(value) => Waited::Done(value),
         None => Waited::Stopped(tasks::stop_main()),
+    }
+}
+
+/// Runs `code` on a thread that may block, on the runtime that calls this if it has one, or else those of
+/// the tasks of `main`.
+pub fn spawn_blocking<T: Send + 'static>(
+    code: impl FnOnce() -> T + Send + 'static,
+) -> JoinHandle<T> {
+    match Handle::try_current() {
+        Ok(handle) => handle.spawn_blocking(code),
+        Err(_) => tokio().spawn_blocking(code),
     }
 }
 
@@ -205,11 +221,16 @@ fn change_boxed<T: Send + 'static>(work: Work, code: Change<T>) -> Waited<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Waited, Work, wait, wait_blocking};
+    use super::{Waited, Work, spawn_blocking, wait, wait_blocking};
 
+    // [PRG-11]
     #[test]
     fn outside_of_tasks_the_thread_waits() {
         assert!(matches!(wait(Work::File, async { 7 }), Waited::Done(7)));
         assert!(matches!(wait_blocking(Work::File, || 8), Waited::Done(8)));
+        let seven = wait(Work::Input, async {
+            spawn_blocking(|| 7).await.unwrap_or_default()
+        });
+        assert!(matches!(seven, Waited::Done(7)));
     }
 }

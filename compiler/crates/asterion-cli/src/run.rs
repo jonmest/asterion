@@ -1,5 +1,6 @@
 //! `asterion run` for the browser: the JavaScript of a page or of its tests, with Node.
 
+use std::fmt::Write as _;
 use std::io::{self, ErrorKind, Write};
 use std::iter;
 use std::net::{TcpListener, TcpStream};
@@ -86,6 +87,35 @@ process.argv.splice(1, 0, "asterion");
 await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 "#;
 
+/// The script that checks Node's version and ignores the warning about a module in a package
+/// without `"type": "module"`. It runs before the program, so Node needs no option that an old
+/// version does not know.
+fn node_prelude() -> String {
+    format!(
+        r#"
+const nodeVersion = process.versions.node;
+const nodeParts = nodeVersion.split(".");
+const nodeOlder = nodeParts.length >= 2
+  && /^\d+$/.test(nodeParts[0]) && /^\d+$/.test(nodeParts[1])
+  && (Number(nodeParts[0]) < {major}
+    || (Number(nodeParts[0]) === {major} && Number(nodeParts[1]) < {minor}));
+if (nodeOlder) {{
+  process.stderr.write("the JavaScript of a page runs here with Node {major}.{minor} or later, and `node` is " + nodeVersion + ": https://nodejs.org. Native programs do not need it\n");
+  process.exit(1);
+}}
+const emitWarning = process.emitWarning;
+process.emitWarning = function (warning, ...rest) {{
+  const options = rest[0];
+  const code = typeof options === "object" && options !== null ? options.code : undefined;
+  if (code === "MODULE_TYPELESS_PACKAGE_JSON" || String(warning).includes("MODULE_TYPELESS_PACKAGE_JSON")) return;
+  return emitWarning.call(process, warning, ...rest);
+}};
+"#,
+        major = OLDEST_NODE.0,
+        minor = OLDEST_NODE.1
+    )
+}
+
 /// Whether Node started.
 enum Started {
     /// Node ran the program and ended, or `asterion` is Node now and never comes back.
@@ -107,15 +137,7 @@ pub(crate) fn run_with_node(
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    if let Some(found) = older_node() {
-        writeln!(
-            err,
-            "the JavaScript of a page runs here with Node {}.{} or later, and `node` is {found}: \
-             https://nodejs.org. Native programs do not need it",
-            OLDEST_NODE.0, OLDEST_NODE.1
-        )?;
-        return Ok(ExitCode::FAILURE);
-    }
+    let bootstrap = format!("{}{BOOTSTRAP}", node_prelude());
     let mut command = node();
     command.envs(
         variables
@@ -123,7 +145,7 @@ pub(crate) fn run_with_node(
             .map(|variable| (variable.name, &variable.value)),
     );
     command
-        .args(["--input-type=module", "-e", BOOTSTRAP, "--"])
+        .args(["--input-type=module", "-e", &bootstrap, "--"])
         .args(arguments);
     for (number, part) in parts(code).enumerate() {
         command.env(format!("ASTERION_RUN_CODE_{number}"), part);
@@ -155,16 +177,10 @@ fn parts(code: &str) -> impl Iterator<Item = &str> {
 /// The first version of Node that knows everything that is used here.
 const OLDEST_NODE: (u32, u32) = (20, 11);
 
-/// The version of `node` if it is too old. Its own message would be about an option that nobody gave it.
-fn older_node() -> Option<String> {
-    let output = Command::new("node").arg("--version").output().ok()?;
-    let text = String::from_utf8(output.stdout).ok()?;
-    let version = text.trim().trim_start_matches('v');
-    is_older(version).then(|| version.to_owned())
-}
-
 /// Whether this version of Node, such as `18.19.1`, comes before `OLDEST_NODE`. One that is written in
-/// another way is tried.
+/// another way is tried. The bootstrap makes the same comparison in JavaScript so that no extra
+/// process has to ask Node for its version.
+#[cfg(test)]
 fn is_older(version: &str) -> bool {
     let mut numbers = version.split('.').map(str::parse);
     let (Some(Ok(first)), Some(Ok(second))) = (numbers.next(), numbers.next()) else {
@@ -175,11 +191,38 @@ fn is_older(version: &str) -> bool {
 
 /// Node, without its arguments.
 fn node() -> Command {
-    let mut command = Command::new("node");
-    // Foreign code is always a module. Node would guess that, and warn about it, if a
-    // folder above has a `package.json` that does not say so.
-    command.arg("--disable-warning=MODULE_TYPELESS_PACKAGE_JSON");
-    command
+    Command::new("node")
+}
+
+/// A string as JavaScript writes it, for a path that goes into a script.
+fn quoted(text: &str) -> String {
+    let mut written = String::from("\"");
+    for character in text.chars() {
+        match character {
+            '"' => written.push_str("\\\""),
+            '\\' => written.push_str("\\\\"),
+            control if control < ' ' => {
+                let _infallible = write!(written, "\\u{:04x}", u32::from(control));
+            }
+            other => written.push(other),
+        }
+    }
+    written.push('"');
+    written
+}
+
+/// The script that runs the code in a temporary file after the prelude.
+fn file_script(code: &Path) -> String {
+    let code = quoted(&code.to_string_lossy());
+    format!(
+        "{prelude}import {{ unlinkSync as asterionUnlink }} from \"fs\";
+const asterionCode = {code};
+try {{ asterionUnlink(process.argv[1]); }} catch {{}}
+process.on(\"exit\", () => {{ try {{ asterionUnlink(asterionCode); }} catch {{}} }});
+await import(asterionCode);
+",
+        prelude = node_prelude()
+    )
 }
 
 /// Runs JavaScript from a temporary file. Node removes the file once the program starts, so a
@@ -191,18 +234,21 @@ fn run_with_file(
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let file = disk::temporary("asterion", code.as_bytes())?;
+    let code_file = disk::temporary("asterion", code.as_bytes())?;
+    let script = file_script(&code_file);
+    let file = disk::temporary("asterion-run", script.as_bytes())?;
     let mut command = node();
     command.arg(&file).args(arguments);
-    command.env("ASTERION_RUN_SCRIPT", &file);
+    command.env("ASTERION_RUN_SCRIPT", &code_file);
     command.envs(
         variables
             .iter()
             .map(|variable| (variable.name, &variable.value)),
     );
     let started = start(&mut command, replace);
-    // Nothing else removes the file if Node did not start, or did not load the program.
+    // Nothing else removes the files if Node did not start, or did not load the program.
     remove_temporary(&file)?;
+    remove_temporary(&code_file)?;
     match started? {
         Started::Ended(code) => Ok(code),
         Started::Not(error) => node_error(error, err),
@@ -302,7 +348,7 @@ fn remove_temporary(file: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_older;
+    use super::{OLDEST_NODE, is_older, node_prelude};
 
     // [PKG-03]
     #[test]
@@ -313,5 +359,16 @@ mod tests {
         for new in ["20.11.0", "20.19.2", "22.0.0", "26.1.0", "", "nightly"] {
             assert!(!is_older(new), "{new}");
         }
+    }
+
+    // [PKG-03]
+    #[test]
+    fn the_bootstrap_says_which_node_it_needs() {
+        let (major, minor) = OLDEST_NODE;
+        let script = node_prelude();
+        assert!(script.contains(&format!("Node {major}.{minor} or later")));
+        assert!(script.contains("`node` is "));
+        assert!(script.contains("https://nodejs.org. Native programs do not need it"));
+        assert!(script.contains("MODULE_TYPELESS_PACKAGE_JSON"));
     }
 }

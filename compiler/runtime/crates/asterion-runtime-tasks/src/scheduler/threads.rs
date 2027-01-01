@@ -63,6 +63,22 @@ pub(super) fn tokio() -> &'static Runtime {
     })
 }
 
+/// The runtime for waits on the thread of `main`, outside of every task: the thread that waits is its
+/// only thread, and it starts no workers or watcher.
+pub(super) fn main_tokio() -> &'static Runtime {
+    static MAIN: OnceLock<Runtime> = OnceLock::new();
+    MAIN.get_or_init(|| {
+        Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap_or_else(|problem| {
+                failure::panic(&format!(
+                    "the thread for waiting could not start: {problem}"
+                ))
+            })
+    })
+}
+
 /// How many threads run tasks: one for each processor core that the program may use, or as many as
 /// `TOKIO_WORKER_THREADS` says.
 fn workers() -> usize {
@@ -92,6 +108,12 @@ pub struct Threads(&'static Runtime);
 #[must_use]
 pub fn threads_of_tokio() -> Threads {
     Threads(tokio())
+}
+
+/// The runtime that waits on the thread of `main` outside of every task.
+#[must_use]
+pub fn threads_of_main() -> Threads {
+    Threads(main_tokio())
 }
 
 impl Threads {
@@ -260,7 +282,8 @@ mod tests {
     use super::super::super::{Clock, Target, answer, current, registry};
     use super::super::run::{Place, run};
     use super::super::work;
-    use super::workers;
+    use super::{threads_of_main, workers};
+    use tokio::runtime::{Handle, RuntimeFlavor};
     use tokio::time;
 
     /// Only a program that hangs waits for as long.
@@ -317,6 +340,18 @@ mod tests {
             drop(go);
         });
         sender
+    }
+
+    // Waits outside of tasks need no threads for tasks, only the thread that waits.
+    // [PRG-11]
+    #[test]
+    fn waiting_outside_tasks_runs_on_one_thread_without_workers() {
+        let threads = threads_of_main();
+        let flavor = threads.block_on(async { Handle::current().runtime_flavor() });
+        assert_eq!(flavor, RuntimeFlavor::CurrentThread);
+        let seven =
+            threads.block_on(async { tokio::task::spawn_blocking(|| 7).await.unwrap_or_default() });
+        assert_eq!(seven, 7);
     }
 
     // A server waits for the next request while the task of the last one calculates.

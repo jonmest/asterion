@@ -40,6 +40,11 @@ impl Session {
     /// is left out here, because each program says so itself when its turn comes.
     pub(crate) fn at(path: &Path) -> Self {
         let programs = workspace::programs(path).unwrap_or_default();
+        Self::for_programs(&programs)
+    }
+
+    /// For the packages that a command already found.
+    pub(crate) fn for_programs(programs: &[PathBuf]) -> Self {
         if programs.len() < 2 {
             return Self::new();
         }

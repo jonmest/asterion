@@ -46,7 +46,11 @@ pub fn follow(text: &[u8]) {
 /// Writes a line to the standard error, which begins with `error: ` or `warning: ` if a person should see
 /// that at once. An entry of a log has the level instead.
 pub fn say(level: Level, line: &str) {
-    console::print_error(shown(level, line).as_bytes());
+    if is_json() {
+        console::print_error(entry(level, line, SystemTime::now()).as_bytes());
+    } else {
+        console::print_error_line(line.as_bytes());
+    }
 }
 
 /// A line in the style of the log, with its end.

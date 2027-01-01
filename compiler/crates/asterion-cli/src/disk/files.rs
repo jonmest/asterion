@@ -229,10 +229,14 @@ pub(crate) fn source_files(path: &Path) -> io::Result<Vec<PathBuf>> {
             let entry = entry?;
             let is_hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
             let path = entry.path();
+            let kind = entry.file_type()?;
             // Links to folders are not followed, because they can form circles.
-            if entry.file_type()?.is_dir() && !is_hidden {
-                folders.push(path);
-            } else if is_source(&path) && path.is_file() {
+            if kind.is_dir() {
+                if !is_hidden {
+                    folders.push(path);
+                }
+            } else if is_source(&path) && (kind.is_file() || (kind.is_symlink() && path.is_file()))
+            {
                 found.push(path);
             }
         }
@@ -475,7 +479,10 @@ pub(crate) fn next_to_self(name: &str) -> io::Result<PathBuf> {
 mod tests {
     use std::{env, fs, process};
 
-    use super::replace;
+    use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
+
+    use super::{replace, source_files};
 
     // [PKG-08]
     #[test]
@@ -495,6 +502,30 @@ mod tests {
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(left.len(), 1);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    // [PKG-10]
+    #[test]
+    fn source_files_take_text_files_and_links_to_them() {
+        let folder = env::temp_dir().join(format!("asterion-sources-{}", process::id()));
+        if folder.exists() {
+            fs::remove_dir_all(&folder).unwrap();
+        }
+        fs::create_dir_all(folder.join("src/part")).unwrap();
+        fs::write(folder.join("src/main.ast"), "").unwrap();
+        fs::write(folder.join("src/part/more.ast"), "").unwrap();
+        fs::write(folder.join("src/notes.txt"), "").unwrap();
+        symlink(folder.join("src/main.ast"), folder.join("src/alias.ast")).unwrap();
+        let found = source_files(&folder.join("src")).unwrap();
+        let expected: Vec<PathBuf> = [
+            folder.join("src/alias.ast"),
+            folder.join("src/main.ast"),
+            folder.join("src/part/more.ast"),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(found, expected);
         fs::remove_dir_all(&folder).unwrap();
     }
 }

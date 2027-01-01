@@ -99,7 +99,7 @@ pub(crate) fn run(arguments: &ArgMatches) -> io::Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     }
     // The programs of a workspace share the standard library.
-    let session = Session::at(&path);
+    let session = Session::for_programs(&programs);
     for program in &programs {
         found.look_at(program, &session, err)?;
     }

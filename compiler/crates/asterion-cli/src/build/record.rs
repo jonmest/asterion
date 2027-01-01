@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 use std::path::{Component, Path};
+use std::sync::OnceLock;
 
 use asterion_compile::{Audited, Package};
 use sha2::{Digest, Sha256};
@@ -83,12 +84,17 @@ pub(crate) struct Library(Sha256);
 impl Library {
     /// The hash of the standard library.
     pub(crate) fn new() -> Self {
-        let mut all = Sha256::new();
-        for (module, text) in asterion_compile::library() {
-            part(&mut all, module);
-            part(&mut all, text);
-        }
-        Self(all)
+        static STANDARD: OnceLock<Library> = OnceLock::new();
+        STANDARD
+            .get_or_init(|| {
+                let mut all = Sha256::new();
+                for (module, text) in asterion_compile::library() {
+                    part(&mut all, module);
+                    part(&mut all, text);
+                }
+                Self(all)
+            })
+            .clone()
     }
 
     /// The hash with the code besides the standard library that is added to the program: its JavaScript,

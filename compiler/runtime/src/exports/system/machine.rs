@@ -38,7 +38,7 @@ fn print(bytes: &[u8]) -> Pair {
 }
 
 pub(crate) extern "C" fn ast_print_error_line(text: u64) -> Pair {
-    output::print_error(&[text::bytes(text), b"\n"].concat());
+    output::print_error_line(text::bytes(text));
     tasks::after_writing()
 }
 
