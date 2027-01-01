@@ -260,7 +260,7 @@ pub(pkg) fn kind(query: local Query) -> String {
 
   while let [(current, done), ..rest] = waiting {
     prefix = "${prefix}${current.text.get(done).unwrap_or("")}"
-    if let Some(kind) = decided_kind(prefix) { return kind }
+    if let Some(kind) = kinds.decided_kind(prefix) { return kind }
 
     let Some(part) = current.parts.get(done) else {
       waiting = rest
@@ -281,37 +281,10 @@ pub(pkg) fn kind(query: local Query) -> String {
     }
 
     prefix = "${prefix}${after}"
-    if let Some(kind) = decided_kind(prefix) { return kind }
+    if let Some(kind) = kinds.decided_kind(prefix) { return kind }
   }
 
   kinds.kind_of(prefix)
-}
-
-/// The kind of a statement once enough of its first word was gathered, or `None` if more can
-/// change it.
-fn decided_kind(text: local String) -> Option[String] {
-  let mut rest = text.trim_start()
-  while rest.starts_with("--") {
-    match rest.split_once("\n") {
-      Some(parts) => { rest = parts.1.trim_start() }
-      None => return None
-    }
-  }
-
-  if rest.is_empty() { return None }
-
-  let first = rest.take(6).to_lower()
-  let kinds = ["select", "insert", "update", "delete"]
-
-  if let Some(kind) = kinds.find(fn(kind) first == kind) {
-    return Some(kind)
-  }
-
-  if rest.char_len() < 6 && kinds.any(fn(kind) kind.starts_with(first)) {
-    return None
-  }
-
-  Some("other")
 }
 
 /// A query as the database gets it.
