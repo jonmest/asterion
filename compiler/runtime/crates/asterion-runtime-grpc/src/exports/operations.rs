@@ -1,12 +1,13 @@
 //! What `std/net/grpc` calls: the operations of `Grpc`, and those of a call. Each takes and gives back
 //! objects of the program, and waits as every operation of the system does.
 
+use std::io;
 use std::sync::Arc;
 
 use asterion_runtime_http::shared::{self, Address};
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::reactor::{self, Waited};
-use asterion_runtime_io::{addresses, results};
+use asterion_runtime_io::{addresses, names, results};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
@@ -52,7 +53,10 @@ pub fn listen(address: u64, settings: u64) -> Pair {
         return at_once(failed(&Status::new(status::INVALID_ARGUMENT, text)));
     };
     let bound = reactor::wait(Work::Request, async move {
-        TcpListener::bind((parsed.host.as_str(), parsed.port)).await
+        let found = names::look_up(&parsed.host, parsed.port)
+            .await
+            .map_err(|unknown| io::Error::other(unknown.to_string()))?;
+        TcpListener::bind(found.as_slice()).await
     });
     results::answer(bound, |bound| match bound {
         Ok(listener) => {

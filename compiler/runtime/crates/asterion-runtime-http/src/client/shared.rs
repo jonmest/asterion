@@ -130,6 +130,12 @@ pub enum Connection {
 }
 
 impl Connection {
+    /// A connection without TLS, from an accepted or connected TCP stream.
+    #[must_use]
+    pub fn from_tcp(stream: TcpStream) -> Connection {
+        Connection::Plain(proxies::Stream::plain(stream))
+    }
+
     /// The connection of TCP below.
     #[must_use]
     pub fn tcp(&self) -> &TcpStream {

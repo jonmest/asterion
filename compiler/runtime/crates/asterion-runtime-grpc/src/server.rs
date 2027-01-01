@@ -218,7 +218,7 @@ impl Taking {
 
 fn plain(stream: TcpStream) -> Connection {
     drop(stream.set_nodelay(true));
-    Connection::Plain(stream)
+    Connection::from_tcp(stream)
 }
 
 /// Takes the calls of a connection, with the time at which it began, until one of the sides ends it.
