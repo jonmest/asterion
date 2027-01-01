@@ -24,13 +24,15 @@ enum Outcome {
     Different(String),
 }
 
-/// Writes programs of a kind into a folder under the folder for temporary files of the tests.
-fn write_programs(kind: &str, seed: u64, count: u64) -> PathBuf {
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("random-programs-{kind}"));
+/// Writes programs of a kind into a folder under the folder for temporary files of the tests. `more` are further options.
+pub(super) fn write_programs(kind: &str, seed: u64, count: u64, more: &[&str]) -> PathBuf {
+    let name = format!("random-programs-{kind}{}", more.concat());
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     fs::remove_dir_all(&out).ok();
     let output = Command::new(env!("CARGO"))
         .args(["--locked", "xtask", "random-programs", "--kind", kind])
         .args(["--seed", &seed.to_string(), "--count", &count.to_string()])
+        .args(more)
         .arg("--out")
         .arg(&out)
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -147,7 +149,7 @@ fn random_programs_sort_and_find_values_of_every_type_in_the_same_way() {
 fn compare_programs(kind: &str) {
     let seed = setting::number("ASTERION_RANDOM_SEED", 7);
     let count = setting::number("ASTERION_RANDOM_COUNT", 16);
-    let out = write_programs(kind, seed, count);
+    let out = write_programs(kind, seed, count, &[]);
     let mut packages: Vec<_> = fs::read_dir(&out)
         .unwrap()
         .map(|entry| entry.unwrap().path())

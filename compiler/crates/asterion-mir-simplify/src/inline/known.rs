@@ -18,6 +18,8 @@ pub(super) enum Known {
     Code(FunctionId),
     /// Another object with fields.
     Object,
+    /// The address that stands for a `handle`.
+    Token,
     /// An object with fields that is a part of the program.
     Fixed(StaticId),
     /// A text of the program, or anything else without fields.
@@ -47,6 +49,9 @@ impl Inliner<'_> {
         }
         if let Value::Closure(function, _) = value {
             return Some(Known::Code(*function));
+        }
+        if let Value::Token(_) = value {
+            return Some(Known::Token);
         }
         let Value::Static(id) = value else {
             return matches!(value, Value::New { .. }).then_some(Known::Object);

@@ -2,7 +2,7 @@
 
 use asterion_abi::{First, HANDLERS, PlaceStep, Returns, Runs, RuntimeFunction};
 
-use crate::tree::LocalId;
+use crate::tree::{LocalId, Statement};
 use crate::values::{BitOperator, Unfit, Value};
 
 /// The operands that a value takes over.
@@ -113,12 +113,16 @@ pub fn looked_up_key(value: &Value) -> Option<LocalId> {
     }
 }
 
-/// Whether a value hands closures to the runtime library that it has only until the `handle` ends: the code of the
-/// `handle`, which it runs, or the rest of a clause, which it runs after that code.
+/// Whether a value hands closures to the runtime library that it has at most until the `handle` ends: the code of the
+/// `handle`, which it runs, the rest of a clause, which it runs after that code, or a clause that it only compares with
+/// others.
 #[must_use]
 pub fn ends_with_handle(value: &Value) -> bool {
-    use RuntimeFunction::{FiberStart, RestsAdd, RestsRun};
-    matches!(value, Value::Runtime(FiberStart | RestsRun | RestsAdd, _))
+    use RuntimeFunction::{FiberStart, HttpClauseStopped, RestsAdd, RestsRun};
+    matches!(
+        value,
+        Value::Runtime(FiberStart | RestsRun | RestsAdd | HttpClauseStopped, _)
+    )
 }
 
 /// Whether a value can be left out if nobody reads it: computing it changes nothing, cannot fail, and ends.
@@ -192,6 +196,42 @@ pub fn gives_signal(value: &Value) -> bool {
         | Value::Types(_)
         | Value::Token(_) => false,
     }
+}
+
+/// Whether the statement at `position` is the `Let` of a value that gives a stop signal, and no
+/// `Stopped` after it checks the signal. Only `Let`s of other values, `Dup`, and `Drop` may come
+/// between the two.
+#[must_use]
+pub fn is_unchecked(statements: &[Statement], position: usize) -> bool {
+    let Some(Statement::Let(_, value)) = statements.get(position) else {
+        return false;
+    };
+    if !gives_signal(value) {
+        return false;
+    }
+    for statement in statements.iter().skip(position + 1) {
+        match statement {
+            Statement::Stopped { .. } => return false,
+            Statement::Let(_, value) if !gives_signal(value) => {}
+            Statement::Dup(_) | Statement::Drop(_) => {}
+            Statement::Let(..)
+            | Statement::Declare(_)
+            | Statement::Set(..)
+            | Statement::SetGlobal(..)
+            | Statement::Further(_)
+            | Statement::If { .. }
+            | Statement::Switch { .. }
+            | Statement::Loop(..)
+            | Statement::Labeled(..)
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::Unwind { .. }
+            | Statement::SetField { .. }
+            | Statement::Panic(..) => return true,
+        }
+    }
+    true
 }
 
 /// Whether a value is a calculation that says nothing if its result does not fit, and only gives a stop signal, whose

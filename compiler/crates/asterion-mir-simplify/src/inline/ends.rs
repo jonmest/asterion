@@ -1,11 +1,14 @@
-//! Where the ends of a function lead whose code came to the place of a call.
+//! Leads the ends of the code of a function to where they went before it came to a call.
 
 use std::mem;
 
-use asterion_mir::change;
-use asterion_mir::ownership;
-use asterion_mir::{Block, Class, Holds, LabelId, Local, LocalId, Statement};
+use asterion_abi::{Returns, RuntimeFunction};
+use asterion_mir::{
+    Block, Class, Holds, LabelId, Local, LocalId, SiteId, Statement, Value, change, ownership,
+};
 
+use super::calls::site_of;
+use super::checks::PassedOn;
 use crate::fresh::Into;
 
 /// Where the ends of the code go.
@@ -21,6 +24,8 @@ pub(super) struct Stop {
     pub(super) value: LocalId,
     pub(super) signal: LocalId,
     pub(super) label: LabelId,
+    /// What the check of the call does not have to know of.
+    pub(super) passed_on: PassedOn,
 }
 
 impl Ends {
@@ -32,8 +37,10 @@ impl Ends {
         mut checks: Option<&mut Into<'_>>,
     ) -> Block {
         let mut output = Vec::new();
-        let mut left = statements.into_iter().peekable();
-        while let Some(mut statement) = left.next() {
+        let unchecked: Vec<bool> = (0..statements.len())
+            .map(|position| ownership::is_unchecked(&statements, position))
+            .collect();
+        for (mut statement, is_unchecked) in statements.into_iter().zip(unchecked) {
             for inner in change::inner_blocks(&mut statement) {
                 *inner = self.lead(mem::take(inner), checks.as_deref_mut());
             }
@@ -45,12 +52,22 @@ impl Ends {
                 (Statement::Unwind { value, signal }, Some(stop)) => {
                     output.extend(stop.with(*value, *signal));
                 }
-                (Statement::Let(_, value), Some(stop)) if ownership::gives_signal(value) => {
+                (Statement::Let(_, value), Some(stop)) if is_unchecked => {
+                    let is_led = stop.passed_on == PassedOn::Nothing || !only_panics(value);
                     output.push(statement);
-                    let is_checked = matches!(left.peek(), Some(Statement::Stopped { .. }));
-                    if !is_checked && let Some(into) = checks.as_deref_mut() {
+                    if is_led && let Some(into) = checks.as_deref_mut() {
                         output.extend(stop.check(into));
                     }
+                }
+                (Statement::Panic(message, site), Some(stop)) => {
+                    if stop.passed_on == PassedOn::Nothing
+                        && !is_raised(&output)
+                        && let Some(into) = checks.as_deref_mut()
+                    {
+                        output.extend(stop.raise(*message, *site, into).into_iter().flatten());
+                    }
+                    // It says that the code goes no further.
+                    output.push(statement);
                 }
                 _ => output.push(statement),
             }
@@ -66,6 +83,24 @@ impl Stop {
             Statement::Set(self.signal, signal),
             Statement::Break(self.label),
         ]
+    }
+
+    /// A panic that leads to where the call would, as the lowering writes one with deferred code around it. The code after
+    /// the check runs that.
+    fn raise(
+        self,
+        message: LocalId,
+        site: Option<SiteId>,
+        into: &mut Into<'_>,
+    ) -> Option<[Statement; 2]> {
+        let raised = into.local(Local {
+            name: "raised".to_owned(),
+            class: Class::Number,
+            site: site.or_else(|| site_of(into.locals, message)),
+            holds: Holds::Value,
+        })?;
+        let panic = Value::Runtime(RuntimeFunction::Panic, vec![message]);
+        Some([Statement::Let(raised, panic), self.check(into)?])
     }
 
     fn check(self, into: &mut Into<'_>) -> Option<Statement> {
@@ -84,4 +119,24 @@ impl Stop {
             then: Block(self.with(value, signal).into()),
         })
     }
+}
+
+/// Whether nothing but a panic stops a value.
+fn only_panics(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Arithmetic { .. } | Value::Negate { .. } | Value::Bits { .. }
+    ) || matches!(value, Value::Runtime(function, _) if function.returns() == Returns::Panic)
+}
+
+/// Whether the last statements are a panic that leads somewhere.
+fn is_raised(statements: &[Statement]) -> bool {
+    matches!(
+        statements,
+        [
+            ..,
+            Statement::Let(_, Value::Runtime(RuntimeFunction::Panic, _)),
+            Statement::Stopped { .. },
+        ]
+    )
 }

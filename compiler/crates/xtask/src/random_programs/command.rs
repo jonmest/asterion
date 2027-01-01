@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::{chains, floats, flows, keys, places, program, results, shared};
+use super::{chains, floats, flows, keys, places, program, requests, results, shared};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -12,6 +12,8 @@ struct Options {
     count: usize,
     out: PathBuf,
     kind: Kind,
+    /// Whether each program runs in a request.
+    in_request: bool,
 }
 
 /// What the programs are about.
@@ -40,8 +42,13 @@ impl Options {
         let mut count = None;
         let mut out = None;
         let mut kind = Kind::Values;
+        let mut in_request = false;
         let mut parts = arguments.iter();
         while let Some(flag) = parts.next() {
+            if flag == "--in-request" {
+                in_request = true;
+                continue;
+            }
             let value = parts
                 .next()
                 .ok_or_else(|| format!("{flag} needs a value"))?;
@@ -83,6 +90,7 @@ impl Options {
             count: count.ok_or("random-programs needs --count <k>")?,
             out: out.ok_or("random-programs needs --out <folder>")?,
             kind,
+            in_request,
         })
     }
 }
@@ -114,6 +122,11 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
         Kind::Results => results::generate(seed),
         Kind::Chains => chains::generate(seed),
         Kind::Keys => keys::generate(seed),
+    };
+    let program = if options.in_request {
+        requests::in_request(&program, seed)
+    } else {
+        program
     };
     files::write_file(&package.join("asterion.toml"), &manifest)?;
     files::write_file(&package.join("src/main.ast"), &program)?;
