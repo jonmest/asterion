@@ -63,6 +63,8 @@ pub enum BuiltIn {
     Bytes,
     /// The text that the bytes are in UTF-8, if they are one (TYP-49).
     FromBytes,
+    /// The text that a range of bytes is in UTF-8, if it is one (TYP-49).
+    FromBytesPart,
     /// Searching, splitting, and changing text.
     Text(TextOperation),
     /// Bytes as text and back, and the escapes of formats.
@@ -216,6 +218,7 @@ impl BuiltIn {
             Self::FromChars,
             Self::Bytes,
             Self::FromBytes,
+            Self::FromBytesPart,
             Self::IsWholeNumber,
             Self::IsDecimalNumber,
             Self::WithPoint,
@@ -288,6 +291,7 @@ impl BuiltIn {
             Self::FromChars => "text_from_chars".to_owned(),
             Self::Bytes => "text_bytes".to_owned(),
             Self::FromBytes => "text_from_bytes".to_owned(),
+            Self::FromBytesPart => "text_from_bytes_part".to_owned(),
             Self::Text(operation) => operation.name().to_owned(),
             Self::Coding(operation) => operation.name().to_owned(),
             Self::IsWholeNumber => "is_whole_number".to_owned(),

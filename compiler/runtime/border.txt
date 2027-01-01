@@ -168,6 +168,7 @@ ast_text_chars 204
 ast_text_from_chars 243
 ast_text_bytes 113
 ast_text_from_bytes 187
+ast_text_from_bytes_part -
 ast_char_text 73
 ast_json_text -
 ast_failed_in_test -

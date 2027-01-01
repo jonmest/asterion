@@ -33,32 +33,37 @@ pub(pkg) fn length_of(byte: u8) -> usize {
 /// The text of some bytes, with `U+FFFD` for each group of them that begins no character or only a
 /// part of one, as the web does it.
 pub(pkg) fn text(bytes: Array[u8]) -> String {
-  if let Some(text) = String.from_bytes(bytes) { return text }
+  text_part(bytes, 0, bytes.len())
+}
+
+/// The same for the bytes from `from` up to `to`, without making a slice of them first.
+pub(pkg) fn text_part(bytes: Array[u8], from: usize, to: usize) -> String {
+  if let Some(text) = String.from_bytes_part(bytes, from, to) { return text }
 
   let mut parts: Array[String] = []
-  let mut good: usize = 0
-  let mut at: usize = 0
+  let mut good: usize = from
+  let mut at: usize = from
 
-  while at < bytes.len() {
+  while at < to {
     let whole = length_of(bytes[at])
-    let length = as_far_as_good(bytes, at, whole)
+    let length = as_far_as_good(bytes, at, whole, to)
     if bytes[at] < 128 || length == whole && whole > 1 {
       at += length
     } else {
-      parts = parts.push(String.from_bytes(bytes.slice(good, at)).unwrap_or(""))
+      parts = parts.push(String.from_bytes_part(bytes, good, at).unwrap_or(""))
       parts = parts.push("\u{fffd}")
       at += length
       good = at
     }
   }
 
-  parts.push(String.from_bytes(bytes.slice(good, at)).unwrap_or("")).join("")
+  parts.push(String.from_bytes_part(bytes, good, to).unwrap_or("")).join("")
 }
 
 /// How many bytes from `at` on belong to a character of `whole` bytes.
-fn as_far_as_good(bytes: Array[u8], at: usize, whole: usize) -> usize {
+fn as_far_as_good(bytes: Array[u8], at: usize, whole: usize, to: usize) -> usize {
   let mut length: usize = 1
-  while length < whole && at + length < bytes.len() {
+  while length < whole && at + length < to {
     let byte = bytes[at + length]
     let (least, most): (u8, u8) = if length > 1 { (128, 191) } else { second(bytes[at]) }
     if byte < least || byte > most { return length }

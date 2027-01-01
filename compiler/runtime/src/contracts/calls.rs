@@ -114,6 +114,7 @@ const GIVE_OBJECTS: &[F] = &[
     F::TextFromChars,
     F::TextBytes,
     F::TextFromBytes,
+    F::TextFromBytesPart,
     F::TextToPercent,
     F::TextFromPercent,
     F::TextFromPercentExactly,

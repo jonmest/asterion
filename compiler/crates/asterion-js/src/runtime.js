@@ -1609,6 +1609,30 @@ const $ = (() => {
         return { tag: "None" };
       }
     },
+    text_from_bytes_part: (bytes, from, to) => {
+      const start = Math.max(0, Math.min(bytes.length, from));
+      const end = Math.max(start, Math.min(bytes.length, to));
+      if (end - start < SHORT) {
+        let text = "";
+        let ascii = true;
+        for (let at = start; at < end; at += 1) {
+          const byte = bytes[at];
+          if (byte >= 0x80) {
+            ascii = false;
+            break;
+          }
+          text += String.fromCharCode(byte);
+        }
+        if (ascii) return { tag: "Some", _0: text };
+      }
+      const part = new Uint8Array(end - start);
+      for (let at = start; at < end; at += 1) part[at - start] = bytes[at];
+      try {
+        return { tag: "Some", _0: decodeStrict(part) };
+      } catch {
+        return { tag: "None" };
+      }
+    },
     // Text is well-formed UTF-16 here, so a part is found only at whole characters.
     text_contains: (text, part) => text.includes(part),
     text_starts_with: (text, start) => text.startsWith(start),

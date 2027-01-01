@@ -232,6 +232,10 @@ pub(crate) extern "C" fn ast_text_from_bytes(bytes: u64) -> u64 {
     text::from_bytes_array(bytes)
 }
 
+pub(crate) extern "C" fn ast_text_from_bytes_part(bytes: u64, from: u64, to: u64) -> u64 {
+    text::from_bytes_part(bytes, from, to)
+}
+
 pub(crate) extern "C" fn ast_bytes_to_base64(bytes: u64, for_url: u64) -> u64 {
     let alphabet = if for_url == 1 {
         Alphabet::OfUrl
