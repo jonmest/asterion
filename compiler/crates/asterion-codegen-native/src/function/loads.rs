@@ -24,17 +24,16 @@ impl Translator<'_, '_> {
         Ok(self.builder.ins().load(I64, flags, object, LENGTH))
     }
 
-    /// A field of an object. Only the field of a cell can change.
+    /// A field of an object. A field may have been written after the object was made in the same
+    /// function, so the load stays ordered with stores.
     pub(crate) fn field(&mut self, local: LocalId, object: LocalId, field: u32) -> Made<Value> {
         let offset = values::field_offset(field)?;
-        let flags = if self.is_cell(object) {
-            function::trusted()
-        } else {
-            function::never_written()
-        };
         let object = self.get(object)?;
         let ty = function::type_of(self.kind(local));
-        Ok(self.builder.ins().load(ty, flags, object, offset))
+        Ok(self
+            .builder
+            .ins()
+            .load(ty, function::trusted(), object, offset))
     }
 
     /// An element of an array. The address of the elements never changes while the function has the array, and the
@@ -103,7 +102,7 @@ mod tests {
 
     // [TYP-07], [TYP-60]
     #[test]
-    fn a_field_and_a_static_array_are_read_as_never_written_but_a_cell_is_not() {
+    fn a_static_array_is_read_as_never_written_and_fields_stay_ordered() {
         let fields = Value::Arithmetic {
             operator: asterion_mir::Operator::Add,
             number: asterion_abi::NumberType::I64,
@@ -170,7 +169,7 @@ mod tests {
         assert_eq!(
             text.matches("load.i64 notrap aligned readonly can_move")
                 .count(),
-            7,
+            6,
             "{text}"
         );
         assert!(text.contains("load.i64 notrap aligned v1+8\n"), "{text}");

@@ -12771,14 +12771,11 @@ fn split_once_at(#0 place: String, #1 text: String, #2 separator: String) {
     true => panic_at(#0, "text cannot be split at an empty separator")
     false => ()
   }
-  let #3 at: i64 = text_find(#1, #2)
-  match i64.less(#3, 0i64) {
-    true => return Option[(String, String)].None { }
-    false => ()
+  let #3 pieces: Array[String] = text_split_first(#1, #2)
+  match usize.equal(len[String](#3), 2usize) {
+    true => Option[(String, String)].Some { _0: (array_element(#3, 0usize), array_element(#3, 1usize)) }
+    false => Option[(String, String)].None { }
   }
-  let #4 start: usize = impl Numeric for i64.to_usize(#3)
-  let #5 end: usize = usize.add(#4, text_units(#2))
-  Option[(String, String)].Some { _0: (text_part(#1, 0usize, #4), text_part(#1, #5, text_units(#1))) }
 }
 fn split_last(#0 text: String, #1 separator: String) split_last_at("", #0, #1)
 fn split_last_at(#0 place: String, #1 text: String, #2 separator: String) {
@@ -12786,14 +12783,11 @@ fn split_last_at(#0 place: String, #1 text: String, #2 separator: String) {
     true => panic_at(#0, "text cannot be split at an empty separator")
     false => ()
   }
-  let #3 at: i64 = text_rfind(#1, #2)
-  match i64.less(#3, 0i64) {
-    true => return Option[(String, String)].None { }
-    false => ()
+  let #3 pieces: Array[String] = text_split_last(#1, #2)
+  match usize.equal(len[String](#3), 2usize) {
+    true => Option[(String, String)].Some { _0: (array_element(#3, 0usize), array_element(#3, 1usize)) }
+    false => Option[(String, String)].None { }
   }
-  let #4 start: usize = impl Numeric for i64.to_usize(#3)
-  let #5 end: usize = usize.add(#4, text_units(#2))
-  Option[(String, String)].Some { _0: (text_part(#1, 0usize, #4), text_part(#1, #5, text_units(#1))) }
 }
 fn lines(#0 text: String) text_lines(#0)
 fn words(#0 text: String) text_words(#0)
@@ -23784,7 +23778,7 @@ fn escape(#0 text: Source, #1 at: usize, #2 letters: String) does Fail[Wrong] {
     true => return four_digits(#0, #1)
     false => ()
   }
-  match not(contains(#2, join(Char.text(#3)))) {
+  match not(allows(#2, #3)) {
     true => return fail(#1, "this is not an escape")
     false => ()
   }
@@ -23797,8 +23791,25 @@ fn escape(#0 text: Source, #1 at: usize, #2 letters: String) does Fail[Wrong] {
     'n' => Escaped { text: "\n", end: usize.add(#1, 2usize) }
     'r' => Escaped { text: "\r", end: usize.add(#1, 2usize) }
     't' => Escaped { text: "\t", end: usize.add(#1, 2usize) }
+    '"' => Escaped { text: "\"", end: usize.add(#1, 2usize) }
+    '\\' => Escaped { text: "\\", end: usize.add(#1, 2usize) }
+    '/' => Escaped { text: "/", end: usize.add(#1, 2usize) }
     _ => Escaped { text: join(Char.text(#3)), end: usize.add(#1, 2usize) }
   }
+}
+fn allows(#0 letters: String, #1 letter: Char) match #1 {
+  '"' => contains(#0, "\"")
+  '\\' => contains(#0, "\\")
+  '/' => contains(#0, "/")
+  'b' => contains(#0, "b")
+  'f' => contains(#0, "f")
+  'n' => contains(#0, "n")
+  'r' => contains(#0, "r")
+  't' => contains(#0, "t")
+  'e' => contains(#0, "e")
+  'x' => contains(#0, "x")
+  'U' => contains(#0, "U")
+  _ => false
 }
 fn four_digits(#0 text: Source, #1 at: usize) does Fail[Wrong] {
   let #2 first: u32 = hex(#0, usize.add(#1, 2usize), 4usize)
@@ -24782,23 +24793,36 @@ fn string(#0 text: Source, #1 at: usize) does Fail[Wrong] {
     true => return Characters { text: part(#0, #1, #2), end: usize.add(#2, 1usize) }
     false => ()
   }
-  let mut #3 parts: Array[String] = Array[String].of(part(#0, #1, #2))
+  let mut #3 parts: Array[String] = Array[String].of()
+  match usize.greater(#2, #1) {
+    true => {
+      let #7 item: String = part(#0, #1, #2)
+      #3 = array_push_owned(#3, #7)
+      ()
+    }
+    false => ()
+  }
   loop0 match u32.not_equal(unit(#0, #2), 34u32) {
     true => {
       let #6 from: usize = match unit(#0, #2) {
         92u32 => {
           let #4 found: Escaped = escape(#0, #2, "\"\\/bfnrt")
-          let #7 item: String = #4.text
-          #3 = array_push_owned(#3, #7)
+          let #8 item: String = #4.text
+          #3 = array_push_owned(#3, #8)
           #4.end
         }
         #5 code: u32 if u32.equal(#5, end) => fail(#2, "the text ends inside of a string")
         _ => fail(#2, "a string cannot contain this character: write it as `\\u00XX`")
       }
       #2 = until(#0, #6, "\"\\")
-      let #8 item: String = part(#0, #6, #2)
-      #3 = array_push_owned(#3, #8)
-      ()
+      match usize.greater(#2, #6) {
+        true => {
+          let #9 item: String = part(#0, #6, #2)
+          #3 = array_push_owned(#3, #9)
+          ()
+        }
+        false => ()
+      }
     }
     false => break loop0
   }
@@ -24810,14 +24834,22 @@ fn fast_string(#0 text: Source, #1 at: usize) {
     true => return Characters { text: part(#0, #1, #2), end: usize.add(#2, 1usize) }
     false => ()
   }
-  let mut #3 parts: Array[String] = Array[String].of(part(#0, #1, #2))
+  let mut #3 parts: Array[String] = Array[String].of()
+  match usize.greater(#2, #1) {
+    true => {
+      let #6 item: String = part(#0, #1, #2)
+      #3 = array_push_owned(#3, #6)
+      ()
+    }
+    false => ()
+  }
   loop0 match u32.not_equal(unit(#0, #2), 34u32) {
     true => {
       let #5 from: usize = match unit(#0, #2) {
         92u32 => match fast_escape(#0, #2) {
           Some{_0: #4 found: Escaped} => {
-            let #6 item: String = #4.text
-            #3 = array_push_owned(#3, #6)
+            let #7 item: String = #4.text
+            #3 = array_push_owned(#3, #7)
             #4.end
           }
           None{} => return Characters { text: "", end: 0usize }
@@ -24825,9 +24857,14 @@ fn fast_string(#0 text: Source, #1 at: usize) {
         _ => return Characters { text: "", end: 0usize }
       }
       #2 = until(#0, #5, "\"\\")
-      let #7 item: String = part(#0, #5, #2)
-      #3 = array_push_owned(#3, #7)
-      ()
+      match usize.greater(#2, #5) {
+        true => {
+          let #8 item: String = part(#0, #5, #2)
+          #3 = array_push_owned(#3, #8)
+          ()
+        }
+        false => ()
+      }
     }
     false => break loop0
   }
@@ -28409,14 +28446,21 @@ fn one_line(#0 text: Source, #1 at: usize) does Fail[Wrong] {
       #5 = until(#0, #5, marks(#2))
       let #6 code: u32 = unit(#0, #5)
       match u32.equal(#6, #2) {
-        true => return Characters { text: join(push[String](array_share(#3), part(#0, #4, #5)), ""), end: usize.add(#5, 1usize) }
+        true => {
+          let #7 last: String = part(#0, #4, #5)
+          let #8 whole: String = match is_empty[String](#3) {
+            true => #7
+            false => join(push[String](array_share(#3), #7), "")
+          }
+          return Characters { text: #8, end: usize.add(#5, 1usize) }
+        }
         false => ()
       }
       match u32.equal(#6, 92u32) {
         true => {
-          let #7 found: Escaped = escape(#0, #5, "\"\\bfnrtU")
-          #3 = array_concat_owned(#3, Array[String].of(part(#0, #4, #5), #7.text))
-          #5 = #7.end
+          let #9 found: Escaped = escape(#0, #5, "\"\\bfnrtU")
+          #3 = array_concat_owned(#3, Array[String].of(part(#0, #4, #5), #9.text))
+          #5 = #9.end
           #4 = #5
           ()
         }
@@ -28468,7 +28512,12 @@ fn several_lines(#0 text: Source, #1 at: usize) does Fail[Wrong] {
             }
             false => break loop1
           }
-          return Characters { text: join(push[String](array_share(#4), part(#0, #5, #8)), ""), end: usize.add(#8, 3usize) }
+          let #9 last: String = part(#0, #5, #8)
+          let #10 whole: String = match is_empty[String](#4) {
+            true => #9
+            false => join(push[String](array_share(#4), #9), "")
+          }
+          return Characters { text: #10, end: usize.add(#8, 3usize) }
         }
         false => ()
       }
@@ -28477,15 +28526,15 @@ fn several_lines(#0 text: Source, #1 at: usize) does Fail[Wrong] {
         false => false
       } {
         true => {
-          let #11 item: String = part(#0, #5, #6)
-          #4 = array_push_owned(#4, #11)
+          let #13 item: String = part(#0, #5, #6)
+          #4 = array_push_owned(#4, #13)
           match continued(#0, usize.add(#6, 1usize)) {
-            Some{_0: #9 after: usize} => #6 = #9
+            Some{_0: #11 after: usize} => #6 = #11
             None{} => {
-              let #10 found: Escaped = escape(#0, #6, "\"\\bfnrtU")
-              let #12 item: String = #10.text
-              #4 = array_push_owned(#4, #12)
-              #6 = #10.end
+              let #12 found: Escaped = escape(#0, #6, "\"\\bfnrtU")
+              let #14 item: String = #12.text
+              #4 = array_push_owned(#4, #14)
+              #6 = #12.end
               ()
             }
           }
@@ -28806,29 +28855,36 @@ fn value(#0 text: Source, #1 at: usize, #2 depth: usize) does Fail[Wrong] {
 }
 fn word_end(#0 text: Source, #1 at: usize) until(#0, #1, " ,]}#=\"'")
 fn number_of(#0 word: String) {
-  match not(has_right_marks(#0)) {
+  let #1 has_marks: Bool = contains(#0, "_")
+  match match #1 {
+    true => not(has_right_marks(#0))
+    false => false
+  } {
     true => return Option[Number].None { }
     false => ()
   }
-  let #1 digits: String = replace(#0, "_", "")
-  match starts_with(#1, "0x") {
-    true => return of_base(#1, 16u32)
+  let #2 digits: String = match #1 {
+    true => replace(#0, "_", "")
+    false => #0
+  }
+  match starts_with(#2, "0x") {
+    true => return of_base(#2, 16u32)
     false => ()
   }
-  match starts_with(#1, "0o") {
-    true => return of_base(#1, 8u32)
+  match starts_with(#2, "0o") {
+    true => return of_base(#2, 8u32)
     false => ()
   }
-  match starts_with(#1, "0b") {
-    true => return of_base(#1, 2u32)
+  match starts_with(#2, "0b") {
+    true => return of_base(#2, 2u32)
     false => ()
   }
-  match #1 {
+  match #2 {
     ("inf" | "+inf") => Option[Number].Some { _0: from_f64(f64.divide(1.0f64, 0.0f64)) }
     "-inf" => Option[Number].Some { _0: from_f64(f64.divide(-1.0f64, 0.0f64)) }
     ("nan" | "+nan" | "-nan") => Option[Number].Some { _0: from_f64(f64.divide(0.0f64, 0.0f64)) }
-    _ if starts_with(#1, "+-") => Option[Number].None { }
-    _ => written(unwrap_or[String](strip_prefix(#1, "+"), #1))
+    _ if starts_with(#2, "+-") => Option[Number].None { }
+    _ => written(unwrap_or[String](strip_prefix(#2, "+"), #2))
   }
 }
 fn has_right_marks(#0 word: String) {
@@ -29241,19 +29297,90 @@ fn quoted(#0 text: String) {
     true => return join("\"", #0, "\"")
     false => ()
   }
-  join("\"", replace(escaped(#0), "\"", "\\\""), "\"")
+  escaped_parts(#0, true, true)
 }
-fn escaped(#0 text: String) join(impl Iter for Array[T].map[Char, String, ()](chars(#0), fn(#1 character: Char) match #1 {
-  '\\' => "\\\\"
-  '\n' => "\\n"
-  '\r' => "\\r"
-  '\t' => "\\t"
-  _ if match u32.less(code(#1), 32u32) {
-    true => true
-    false => u32.equal(code(#1), 127u32)
-  } => join("\\u", pad_start(impl Integer for u32.to_base(code(#1), 16u32), 4usize, '0'))
-  _ => join(Char.text(#1))
-}), "")
+fn escaped(#0 text: String) escaped_parts(#0, false, false)
+fn escaped_parts(#0 text: String, #1 quotes: Bool, #2 wrapped: Bool) {
+  let mut #3 out: Array[Char] = Array[Char].of()
+  match #2 {
+    true => {
+      let #13 item: Char = '"'
+      #3 = array_push_owned(#3, #13)
+      ()
+    }
+    false => ()
+  }
+  {
+    let #4 items: Array[Char] = chars(#0)
+    let mut #5 state: usize = impl Iter for Array[T].start[Char](#4)
+    loop0 match impl Iter for Array[T].next[Char](#4, #5) {
+      Some{_0: (#7 character: Char, #6 next: usize)} => {
+        #5 = #6
+        {
+          let #8 code: u32 = code(#7)
+          match #7 {
+            '\\' => {
+              #3 = array_concat_owned(#3, Array[Char].of('\\', '\\'))
+              ()
+            }
+            '\n' => {
+              #3 = array_concat_owned(#3, Array[Char].of('\\', 'n'))
+              ()
+            }
+            '\r' => {
+              #3 = array_concat_owned(#3, Array[Char].of('\\', 'r'))
+              ()
+            }
+            '\t' => {
+              #3 = array_concat_owned(#3, Array[Char].of('\\', 't'))
+              ()
+            }
+            '"' if #1 => {
+              #3 = array_concat_owned(#3, Array[Char].of('\\', '"'))
+              ()
+            }
+            _ if match u32.less(#8, 32u32) {
+              true => true
+              false => u32.equal(#8, 127u32)
+            } => {
+              #3 = array_concat_owned(#3, Array[Char].of('\\', 'u'))
+              {
+                let #9 items: Array[Char] = chars(pad_start(impl Integer for u32.to_base(#8, 16u32), 4usize, '0'))
+                let mut #10 state: usize = impl Iter for Array[T].start[Char](#9)
+                loop1 match impl Iter for Array[T].next[Char](#9, #10) {
+                  Some{_0: (#12 digit: Char, #11 next: usize)} => {
+                    #10 = #11
+                    {
+                      let #14 item: Char = #12
+                      #3 = array_push_owned(#3, #14)
+                      ()
+                    }
+                  }
+                  _ => break loop1
+                }
+              }
+            }
+            _ => {
+              let #15 item: Char = #7
+              #3 = array_push_owned(#3, #15)
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match #2 {
+    true => {
+      let #16 item: Char = '"'
+      #3 = array_push_owned(#3, #16)
+      ()
+    }
+    false => ()
+  }
+  from_chars(array_share(#3))
+}
 fn impl Shaped for (A,B).shape[A: Shaped, B: Shaped]() Shape.Together { _0: fn() Array[Shape].of(shape[A] by {#0}(), shape[B] by {#1}()) }
 fn impl Encode for (A,B).encode[A: Encode, B: Encode](#0 self: (A, B)) {
   let (#1 first: A, #2 second: B) = #0
@@ -31008,48 +31135,61 @@ fn plain(#0 text: Source, #1 from: Spot, #2 around: Around) does Fail[Wrong] {
   loop0 match true {
     true => {
       let #5 stop: usize = line_of_plain(#0, #4.at, #2.in_flow)
-      let #11 item: String = part(#0, #4.at, #5)
-      #3 = array_push_owned(#3, #11)
-      let #6 after: Spot = at(#4, #5)
-      let #7 next_code: u32 = unit(#0, blanks(#0, #5))
+      let #6 piece: String = part(#0, #4.at, #5)
+      let #7 after: Spot = at(#4, #5)
+      let #8 next_code: u32 = unit(#0, blanks(#0, #5))
       match match match #2.on_one_line {
         true => true
-        false => not(is_break(#7))
+        false => not(is_break(#8))
       } {
         true => true
-        false => u32.equal(#7, end)
+        false => u32.equal(#8, end)
       } {
-        true => return Scalar { text: join(array_share(#3), ""), after: #6 }
+        true => {
+          let #9 whole: String = match is_empty[String](#3) {
+            true => #6
+            false => join(push[String](array_share(#3), #6), "")
+          }
+          return Scalar { text: #9, after: #7 }
+        }
         false => ()
       }
-      let #8 next: Fold = fold(#0, blanks(#0, #5))
-      let #9 code: u32 = unit(#0, #8.spot.at)
-      let #10 goes_on: Bool = match match match match u32.not_equal(#9, end) {
-        true => usize.greater_or_equal(#8.indent, #2.least)
+      let #10 next: Fold = fold(#0, blanks(#0, #5))
+      let #11 code: u32 = unit(#0, #10.spot.at)
+      let #12 goes_on: Bool = match match match match u32.not_equal(#11, end) {
+        true => usize.greater_or_equal(#10.indent, #2.least)
         false => false
       } {
-        true => u32.not_equal(#9, 35u32)
+        true => u32.not_equal(#11, 35u32)
         false => false
       } {
-        true => not(is_marker(#0, #8.spot))
+        true => not(is_marker(#0, #10.spot))
         false => false
       } {
         true => not(match #2.in_flow {
-          true => match is_flow_mark(#9) {
+          true => match is_flow_mark(#11) {
             true => true
-            false => is_mapping_mark(#0, #8.spot.at, true)
+            false => is_mapping_mark(#0, #10.spot.at, true)
           }
           false => false
         })
         false => false
       }
-      match not(#10) {
-        true => return Scalar { text: join(array_share(#3), ""), after: #6 }
+      match not(#12) {
+        true => {
+          let #13 whole: String = match is_empty[String](#3) {
+            true => #6
+            false => join(push[String](array_share(#3), #6), "")
+          }
+          return Scalar { text: #13, after: #7 }
+        }
         false => ()
       }
-      let #12 item: String = folded(#8.breaks)
-      #3 = array_push_owned(#3, #12)
-      #4 = #8.spot
+      let #14 item: String = #6
+      #3 = array_push_owned(#3, #14)
+      let #15 item: String = folded(#10.breaks)
+      #3 = array_push_owned(#3, #15)
+      #4 = #10.spot
       ()
     }
     false => break loop0
@@ -31181,39 +31321,43 @@ fn quoted(#0 text: Source, #1 from: Spot, #2 around: Around) does Fail[Wrong] {
           false => false
         } {
           true => {
-            let #15 item: String = part(#0, #7, usize.add(#8, 1usize))
-            #5 = array_push_owned(#5, #15)
+            let #16 item: String = part(#0, #7, usize.add(#8, 1usize))
+            #5 = array_push_owned(#5, #16)
             #8 = usize.add(#8, 2usize)
             #7 = #8
             #9 = #8
             ()
           }
           false => {
-            let #11 whole: String = join(push[String](array_share(#5), part(#0, #7, #8)), "")
-            return Scalar { text: #11, after: Spot { at: usize.add(#8, 1usize), line: #6 } }
+            let #11 last: String = part(#0, #7, #8)
+            let #12 whole: String = match is_empty[String](#5) {
+              true => #11
+              false => join(push[String](array_share(#5), #11), "")
+            }
+            return Scalar { text: #12, after: Spot { at: usize.add(#8, 1usize), line: #6 } }
           }
         }
         false => match u32.equal(#10, 92u32) {
           true => {
-            let #16 item: String = part(#0, #7, #8)
-            #5 = array_push_owned(#5, #16)
+            let #17 item: String = part(#0, #7, #8)
+            #5 = array_push_owned(#5, #17)
             match match is_break(unit(#0, usize.add(#8, 1usize))) {
               true => u32.not_equal(unit(#0, usize.add(#8, 1usize)), end)
               false => false
             } {
               true => {
-                let #12 next: Fold = continued(#0, #1, #2, usize.add(#8, 1usize))
-                let #17 item: String = repeat("\n", usize.subtract(#12.breaks, 1usize))
-                #5 = array_push_owned(#5, #17)
-                #8 = #12.spot.at
-                #6 = #12.spot.line
+                let #13 next: Fold = continued(#0, #1, #2, usize.add(#8, 1usize))
+                let #18 item: String = repeat("\n", usize.subtract(#13.breaks, 1usize))
+                #5 = array_push_owned(#5, #18)
+                #8 = #13.spot.at
+                #6 = #13.spot.line
                 ()
               }
               false => {
-                let #13 found: Escaped = escaped(#0, #8)
-                let #18 item: String = #13.text
-                #5 = array_push_owned(#5, #18)
-                #8 = #13.end
+                let #14 found: Escaped = escaped(#0, #8)
+                let #19 item: String = #14.text
+                #5 = array_push_owned(#5, #19)
+                #8 = #14.end
                 ()
               }
             }
@@ -31230,13 +31374,13 @@ fn quoted(#0 text: Source, #1 from: Spot, #2 around: Around) does Fail[Wrong] {
                 true => fail(#1.at, "a name has to be on one line")
                 false => ()
               }
-              let #14 next: Fold = continued(#0, #1, #2, #8)
-              let #19 item: String = part(#0, #7, without_blanks(#0, #9, #8))
-              #5 = array_push_owned(#5, #19)
-              let #20 item: String = folded(#14.breaks)
+              let #15 next: Fold = continued(#0, #1, #2, #8)
+              let #20 item: String = part(#0, #7, without_blanks(#0, #9, #8))
               #5 = array_push_owned(#5, #20)
-              #8 = #14.spot.at
-              #6 = #14.spot.line
+              let #21 item: String = folded(#15.breaks)
+              #5 = array_push_owned(#5, #21)
+              #8 = #15.spot.at
+              #6 = #15.spot.line
               #7 = #8
               #9 = #8
               ()
@@ -31966,16 +32110,66 @@ fn block(#0 text: String, #1 indent: String) {
   join(#3, "\n", join(#6, "\n"))
 }
 fn quoted(#0 text: String) {
-  let #2 parts: Array[String] = impl Iter for Array[T].map[Char, String, ()](chars(#0), fn(#1 character: Char) match #1 {
-    '"' => "\\\""
-    '\\' => "\\\\"
-    '\n' => "\\n"
-    '\r' => "\\r"
-    '\t' => "\\t"
-    _ if needs_escape(code(#1)) => join("\\u", pad_start(impl Integer for u32.to_base(code(#1), 16u32), 4usize, '0'))
-    _ => join(Char.text(#1))
-  })
-  join("\"", join(#2, ""), "\"")
+  let mut #1 out: Array[Char] = Array[Char].of('"')
+  {
+    let #2 items: Array[Char] = chars(#0)
+    let mut #3 state: usize = impl Iter for Array[T].start[Char](#2)
+    loop0 match impl Iter for Array[T].next[Char](#2, #3) {
+      Some{_0: (#5 character: Char, #4 next: usize)} => {
+        #3 = #4
+        {
+          let #6 code: u32 = code(#5)
+          match #5 {
+            '"' => {
+              #1 = array_concat_owned(#1, Array[Char].of('\\', '"'))
+              ()
+            }
+            '\\' => {
+              #1 = array_concat_owned(#1, Array[Char].of('\\', '\\'))
+              ()
+            }
+            '\n' => {
+              #1 = array_concat_owned(#1, Array[Char].of('\\', 'n'))
+              ()
+            }
+            '\r' => {
+              #1 = array_concat_owned(#1, Array[Char].of('\\', 'r'))
+              ()
+            }
+            '\t' => {
+              #1 = array_concat_owned(#1, Array[Char].of('\\', 't'))
+              ()
+            }
+            _ if needs_escape(#6) => {
+              #1 = array_concat_owned(#1, Array[Char].of('\\', 'u'))
+              {
+                let #7 items: Array[Char] = chars(pad_start(impl Integer for u32.to_base(#6, 16u32), 4usize, '0'))
+                let mut #8 state: usize = impl Iter for Array[T].start[Char](#7)
+                loop1 match impl Iter for Array[T].next[Char](#7, #8) {
+                  Some{_0: (#10 digit: Char, #9 next: usize)} => {
+                    #8 = #9
+                    {
+                      let #11 item: Char = #10
+                      #1 = array_push_owned(#1, #11)
+                      ()
+                    }
+                  }
+                  _ => break loop1
+                }
+              }
+            }
+            _ => {
+              let #12 item: Char = #5
+              #1 = array_push_owned(#1, #12)
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_chars(push[Char](array_share(#1), '"'))
 }
 fn header(#0 name: String) does GrpcCaller {
   let #1 name: String = to_lower(#0)
@@ -66130,7 +66324,6 @@ fn impl Iter for SortedMap[K,V].map[K, V, B, E](#0 self: SortedMap[K, V], #1 cha
   #2
 }
 fn impl Numeric for usize.largest() 9007199254740991usize
-fn impl Numeric for i64.to_usize(#0 self: i64) impl Numeric for i64._to_usize_at("", #0)
 fn impl Float for f64.floor(#0 self: f64) floor_f64(#0)
 fn impl Numeric for f64.try_to_i64(#0 self: f64) match match f64.greater_or_equal(#0, -9223372036854775808.0f64) {
   true => f64.less(#0, 9223372036854775808.0f64)
@@ -67051,6 +67244,7 @@ fn impl Ord for (A,B).compare(#0 self: (i64, i64), #1 other: (i64, i64)) match i
   Equal{} => impl Ord for i64.compare(#0.1, #1.1)
   #2 result: Ordering => #2
 }
+fn impl Numeric for i64.to_usize(#0 self: i64) impl Numeric for i64._to_usize_at("", #0)
 fn impl Integer for i64.try_sub(#0 self: i64, #1 other: i64) try_sub_i64(#0, #1)
 fn impl Integer for i64.saturating_sub(#0 self: i64, #1 other: i64) saturating_sub_i64(#0, #1)
 fn contains(#0 items: Array[i64], #1 item: i64) {

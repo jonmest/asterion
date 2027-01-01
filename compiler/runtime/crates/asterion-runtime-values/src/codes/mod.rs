@@ -528,7 +528,7 @@ mod tests {
     // [PRG-30]
     #[test]
     fn the_written_length_is_the_room_that_encoders_need() {
-        for input in ["", "f", "fo", "foo", "food", "fooba", "foobar"] {
+        for input in ["", "f", "f\u{6f}", "foo", "food", "fooba", "foobar"] {
             let bytes = input.as_bytes();
             for alphabet in [Alphabet::Usual, Alphabet::OfUrl] {
                 let expected = to_base64(bytes, alphabet);

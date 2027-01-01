@@ -2,13 +2,21 @@
 // Its value itself still has the sign of the number, so `-3 % 2` is -1 and not 1.
 
 fn even64(value: i64) -> Bool { value % 2 == 0 }
+
 fn odd64(value: i64) -> Bool { value % 2 != 0 }
+
 fn multiple8(value: i64) -> Bool { value % 8 == 0 }
+
 fn multiple8_32(value: i32) -> Bool { value % 8 == 0 }
+
 fn even_by_one(value: i64) -> Bool { value % 1 == 0 }
+
 fn one64(value: i64) -> Bool { value % 2 == 1 }
+
 fn three64(value: i64) -> Bool { value % 3 == 0 }
+
 fn remainder64(value: i64) -> i64 { value % 2 }
+
 fn remainder32(value: i32) -> i32 { value % 8 }
 
 test "powers of two at the edges" {

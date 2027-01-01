@@ -163,9 +163,16 @@ pub fn integer_text(value: u64, number: u64) -> Digits {
 pub fn point_text(digits: i64, places: u64) -> u64 {
     let negative = digits < 0;
     let magnitude = digits.unsigned_abs();
+    let count = if magnitude == 0 {
+        1
+    } else {
+        usize::try_from(magnitude.ilog10())
+            .unwrap_or(0)
+            .saturating_add(1)
+    };
     if let Ok(places) = usize::try_from(places)
         && places <= 36
-        && let Some(digits) = point_bytes(magnitude, places, negative)
+        && let Some(digits) = point_bytes(magnitude, count, places, negative)
     {
         return text::from_ascii(digits.as_bytes());
     }
@@ -173,10 +180,7 @@ pub fn point_text(digits: i64, places: u64) -> u64 {
 }
 
 /// The bytes of `magnitude` with a point before its last `places` digits.
-fn point_bytes(magnitude: u64, places: usize, negative: bool) -> Option<Digits> {
-    let digits = decimal_digits(magnitude);
-    let source = digits.as_bytes();
-    let count = source.len();
+fn point_bytes(magnitude: u64, count: usize, places: usize, negative: bool) -> Option<Digits> {
     let point = places > 0;
     let total = if point {
         count.max(places.saturating_add(1))
@@ -190,21 +194,20 @@ fn point_bytes(magnitude: u64, places: usize, negative: bool) -> Option<Digits> 
     }
     let mut bytes = [0u8; MOST];
     let start = MOST - length;
-    let point_before = if point { total - places } else { 0 };
-    let leading = total - count;
-    let mut out = start + sign;
-    for position in 0..total {
-        if point && position == point_before {
-            *bytes.get_mut(out)? = b'.';
-            out = out.checked_add(1)?;
+    let point_index = sign + total - places;
+    let mut position = length;
+    let mut left = magnitude;
+    for _ in 0..total {
+        position -= 1;
+        if point && position == point_index {
+            position -= 1;
         }
-        let digit = if position < leading {
-            b'0'
-        } else {
-            *source.get(position - leading).unwrap_or(&b'0')
-        };
-        *bytes.get_mut(out)? = digit;
-        out = out.checked_add(1)?;
+        let digit = u8::try_from(left % 10).unwrap_or(0);
+        left /= 10;
+        *bytes.get_mut(start + position)? = b'0' + digit;
+    }
+    if point {
+        *bytes.get_mut(start + point_index)? = b'.';
     }
     if negative {
         *bytes.get_mut(start)? = b'-';
