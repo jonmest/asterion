@@ -79,10 +79,11 @@ time.
    (decision 0122). `build.rs` makes it the entry of the program.
 2. `main.rs` installs the allocator of `asterion-runtime-objects` as the global allocator and
    calls `start::run`, which installs the upward calls first.
-3. `load.rs` reads the trailer at the end of `/proc/self/exe`, maps the image privately into
-   memory, copies the table of runtime functions (`table.rs`) into the image, adds the image base
-   to every listed fixup, and makes the code pages executable. In a program for a debugger, the
-   system has already mapped the image, and `load.rs` only fills it in.
+3. `load.rs` reads the trailer at the end of `/proc/self/exe`, checks the trailer and the header of the
+   image (magic, sizes, page alignment, ranges of all parts, and every fixup and test target), maps
+   the image privately into memory, copies the table of runtime functions (`table.rs`) into the
+   image, adds the image base to every listed fixup, and makes the code pages executable. In a
+   program for a debugger, the system has already mapped the image, and `load.rs` only fills it in.
 4. A program with `main` starts the thread that waits for Ctrl-C, `SIGTERM`, `SIGHUP`, and `SIGQUIT`
    (`stopping.rs`).
 5. `start.rs` runs the code that computes values outside functions, then `main` or the test

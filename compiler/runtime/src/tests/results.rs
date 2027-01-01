@@ -22,9 +22,9 @@ pub(crate) fn run(image: &Image) -> i32 {
     let mut passed = 0;
     for test in 0..header.test_count {
         let entry = header.tests + test * 24;
-        let module = text::string(image.word(entry));
-        let name = text::string(image.word(entry + 8));
-        let function = image.word(entry + 16);
+        let module = text::string(word(image, entry));
+        let name = text::string(word(image, entry + 8));
+        let function = word(image, entry + 16);
         let start = Instant::now();
         let full_name = format!("{module}: {name}");
         let test = Test {
@@ -48,6 +48,17 @@ pub(crate) fn run(image: &Image) -> i32 {
     }
     say(&format!("{passed} of {} tests passed", header.test_count));
     i32::from(passed != header.test_count)
+}
+
+/// A word of the table of tests, or the end of the program if the image is broken.
+fn word(image: &Image, place: u64) -> u64 {
+    match image.word(place) {
+        Ok(word) => word,
+        Err(problem) => {
+            console::print_error_line(format!("error: {problem}").as_bytes());
+            failure::end(70)
+        }
+    }
 }
 
 /// Writes a line of the results. If nobody can read them, no more tests run (PRG-11).

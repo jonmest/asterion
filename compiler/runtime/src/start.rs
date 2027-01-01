@@ -40,7 +40,10 @@ pub(crate) fn run() -> ! {
             failure::end(70)
         }
     };
-    image.install_lines();
+    if let Err(problem) = image.install_lines() {
+        console::print_error_line(format!("error: {problem}").as_bytes());
+        failure::end(70)
+    }
     let interrupts = if image.install_debugger() {
         Interrupts::LeftToDebugger
     } else {
