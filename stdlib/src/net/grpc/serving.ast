@@ -1,6 +1,7 @@
 /// Servers of gRPC.
 
 import std/async (Async)
+import std/core/units (Source)
 import std/net/grpc/caller (GrpcCaller)
 import std/net/grpc/inner/link as open
 import std/net/grpc/network (Arrived, Grpc, Settings)
@@ -60,6 +61,17 @@ pub(pkg) fn serve[E](
   })?
 }
 
+/// The service and the method of a path such as `/shop.Orders/Place`.
+fn split_method(path: String) -> (String, String) {
+  let source = Source.new(path)
+  let length = source.units()
+  if length == 0 || source.unit(0) != 47 { return ("", "") }
+  let mut at = 1
+  while at < length && source.unit(at) != 47 { at += 1 }
+  if at == length { return ("", "") }
+  (source.part(1, at), source.part(at + 1, length))
+}
+
 /// Answers a call.
 fn take[E](
   arrived: Arrived,
@@ -70,8 +82,7 @@ fn take[E](
   let link = arrived.link
   defer open.stop(link)
 
-  let path = arrived.method.strip_prefix("/").unwrap_or("")
-  let (name, method) = path.split_once("/").unwrap_or(("", ""))
+  let (name, method) = split_method(arrived.method)
 
   let Some(service) = services.find(fn(service) service.service_name() == name) else {
     open.end(
