@@ -94,10 +94,38 @@ impl Search {
         let hash = Hash::new(hash);
         let nowhere = Place::absent(hash, 0, self.kinds);
         let end = end_of_way(root, hash);
-        if let Some(leaf) = end.leaf
-            && let Some(at) = position(leaf, hash, self.key, order)
-        {
-            return Place::there(hash, at, self.kinds);
+        if let Some(leaf) = end.leaf {
+            let tag = leaf.tag();
+            let count = tag & 31;
+            let has = tag >> 10 & 3;
+            let has_hashes = has & 2 != 0;
+            let stride = 1 + (has & 1) + (has >> 1 & 1);
+            let byte = hash.byte();
+            let bytes = [objects::field(leaf.node, 0), objects::field(leaf.node, 1)];
+            let mut at = None;
+            for (start, word) in [0, 8].into_iter().zip(bytes) {
+                let mut found = same_bytes(word, byte);
+                while found != 0 {
+                    let here = start + found.trailing_zeros() / 8;
+                    if here >= count {
+                        break;
+                    }
+                    let field = u32::try_from(2 + stride * here).unwrap_or(0);
+                    let same_hash =
+                        !has_hashes || objects::field(leaf.node, field + stride - 1) == hash.0;
+                    if same_hash && order.is_same(objects::field(leaf.node, field), self.key) {
+                        at = Some(here);
+                        break;
+                    }
+                    found &= found - 1;
+                }
+                if at.is_some() {
+                    break;
+                }
+            }
+            if let Some(at) = at {
+                return Place::there(hash, at, self.kinds);
+            }
         }
         let has_room = end.has_room(hash, order);
         if has_room && ordered.is_none() {
@@ -178,21 +206,30 @@ fn same_bytes(word: u64, byte: u8) -> u64 {
 }
 
 /// The position of a key in a leaf. The bytes say where to look, eight at once.
-#[expect(
-    clippy::inline_always,
-    reason = "the caller keeps the leaf and its place in registers"
-)]
-#[inline(always)]
-pub(super) fn position(leaf: Leaf, hash: Hash, key: u64, order: &mut impl Compares) -> Option<u32> {
+#[inline]
+pub(super) fn position(
+    node: u64,
+    tag: u32,
+    hash: Hash,
+    key: u64,
+    order: &mut impl Compares,
+) -> Option<u32> {
+    let count = tag & 31;
+    let has = tag >> 10 & 3;
+    let has_hashes = has & 2 != 0;
+    let stride = 1 + (has & 1) + (has >> 1 & 1);
     let byte = hash.byte();
-    for (start, word) in [0, 8].into_iter().zip(leaf.bytes()) {
+    let bytes = [objects::field(node, 0), objects::field(node, 1)];
+    for (start, word) in [0, 8].into_iter().zip(bytes) {
         let mut found = same_bytes(word, byte);
         while found != 0 {
             let at = start + found.trailing_zeros() / 8;
-            if at >= leaf.count {
+            if at >= count {
                 return None;
             }
-            if leaf.hash(at).is_none_or(|other| other == hash) && order.is_same(leaf.key(at), key) {
+            let field = u32::try_from(2 + stride * at).unwrap_or(0);
+            let same_hash = !has_hashes || objects::field(node, field + stride - 1) == hash.0;
+            if same_hash && order.is_same(objects::field(node, field), key) {
                 return Some(at);
             }
             found &= found - 1;

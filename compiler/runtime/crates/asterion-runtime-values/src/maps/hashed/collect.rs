@@ -255,7 +255,13 @@ impl<Order: Compares> Groups<'_, Order> {
         }
         for entry in entries {
             self.kinds.values().retain(entry.value);
-            if let Some(at) = find::position(leaf, Hash(entry.hash), entry.key, self.order) {
+            if let Some(at) = find::position(
+                leaf.node,
+                leaf.tag(),
+                Hash(entry.hash),
+                entry.key,
+                self.order,
+            ) {
                 leaf.replace_value(at, entry.value, self.kinds.values());
                 continue;
             }

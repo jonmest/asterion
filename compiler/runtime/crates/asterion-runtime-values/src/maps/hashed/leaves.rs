@@ -120,6 +120,12 @@ impl Leaf {
         Self::with_room(room_for(count), has)
     }
 
+    /// The tag of its shape, as the fields beside the node say it.
+    #[inline]
+    pub(super) fn tag(self) -> u32 {
+        self.form | self.room << 5 | self.has.0 << 10 | self.count
+    }
+
     /// The same for a small map, whose entries are in their order.
     pub(super) fn small(count: u32, has: Columns) -> Self {
         let form = nodes::SMALL;
