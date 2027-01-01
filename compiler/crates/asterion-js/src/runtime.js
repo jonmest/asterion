@@ -2336,6 +2336,20 @@ const $ = (() => {
       for (let at = 0; at < others.length; at += 1) array.push(others[at]);
       return array;
     },
+    array_concat_range: (array, others, from, to) => {
+      const start = Math.max(0, Math.min(others.length, from));
+      const end = Math.max(start, Math.min(others.length, to));
+      if (end === start) return array;
+      const changed = owned.get(array) ? array : owning(array.slice());
+      for (let at = start; at < end; at += 1) changed.push(others[at]);
+      return changed;
+    },
+    array_flatten: (array) => {
+      let length = 0;
+      for (const inner of array) length += inner.length;
+      if (length > MOST_ELEMENTS) panic("the array is too large");
+      return owning(array.flat());
+    },
     array_take_owned: (array, count) => {
       if (!owned.get(array)) return owning(array.slice(0, count));
       if (count < array.length) array.length = count;
@@ -2428,6 +2442,17 @@ const $ = (() => {
     array_from_list: (list) => {
       const array = [];
       for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);
+      return array;
+    },
+    array_from_list_reversed: (list) => {
+      let length = 0;
+      for (let rest = list; rest.tag === "Link"; rest = rest._1) length += 1;
+      const array = new Array(length);
+      let position = length;
+      for (let rest = list; rest.tag === "Link"; rest = rest._1) {
+        position -= 1;
+        array[position] = rest._0;
+      }
       return array;
     },
 

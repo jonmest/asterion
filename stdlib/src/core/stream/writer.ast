@@ -40,7 +40,7 @@ pub fn in_memory[E](body: fn(Writer[E]) -> Unit does E) -> Array[u8] does E {
   // The parts, the last one first, so that adding one is a single step that no other task can come between.
   let parts: Cell[List[Array[u8]]] = Cell { value: [] }
   body(Writer(fn(bytes) parts.change(fn(before) ([bytes, ..before], ()))))
-  parts.now().to_array().reverse().flatten()
+  parts.now().to_array_reversed().flatten()
 }
 
 /// Writes the next bytes.

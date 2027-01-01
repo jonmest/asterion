@@ -108,8 +108,8 @@ fn closed(open: Open) -> Element {
   let { name, texts, inside } = open
   Element {
     name,
-    text: texts.reverse().to_array().join(""),
-    inside: inside.reverse().to_array(),
+    text: texts.to_array_reversed().join(""),
+    inside: inside.to_array_reversed(),
   }
 }
 

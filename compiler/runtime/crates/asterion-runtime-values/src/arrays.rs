@@ -4,10 +4,12 @@
 //! element in its fourth (decision 0121).
 
 mod base;
+mod combine;
 mod repeat;
 mod shift;
 mod sort;
 
+pub use combine::{concat_range_owned, flatten, flatten_wide};
 pub use base::{
     concat, concat_owned, concat_owned_wide, element, empty, from_words, insert_owned_wide, length,
     new, push, push_owned, push_owned_wide, remove_owned_wide, reverse, reverse_wide, slice_owned,

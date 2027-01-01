@@ -242,6 +242,7 @@ impl RuntimeFunction {
             self,
             Self::ArrayPushOwned
                 | Self::ArrayConcatOwned
+                | Self::ArrayConcatRangeOwned
                 | Self::ArrayWithOwned
                 | Self::ArraySliceOwned
                 | Self::ArrayTakeOwned

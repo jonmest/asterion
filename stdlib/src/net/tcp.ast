@@ -26,6 +26,15 @@ import std/time (Duration, duration)
 
 pub import std/net/inner/tcp_error (TcpError, TcpProblem)
 
+extern "intrinsic" {
+  fn array_concat_range[T](
+    items: Array[T],
+    others: local Array[T],
+    from: usize,
+    to: usize,
+  ) -> Array[T] does ()
+}
+
 /// What takes connections at an address.
 pub opaque type Listener = { number: i32, address: String, held: Held }
 
@@ -402,7 +411,7 @@ pub fn read_line(
     }
 
     let end = at + lines.until_end(part, at, part.len() - at)
-    line = line.concat(part.slice(at, end))
+    line = array_concat_range(line, part, at, end)
 
     let is_whole = end < part.len()
     let is_last = part.is_empty()

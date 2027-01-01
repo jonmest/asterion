@@ -163,7 +163,7 @@ fn whole(event: Coming) -> Found {
   let data = match event.data {
     [] => ""
     [one] => one
-    _ => event.data.reverse().to_array().join("\n")
+    _ => event.data.to_array_reversed().join("\n")
   }
   One(event.name, event.id, data)
 }

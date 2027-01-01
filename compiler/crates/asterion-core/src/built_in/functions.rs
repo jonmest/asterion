@@ -109,8 +109,14 @@ pub enum BuiltIn {
     ArrayWith,
     /// An array with the elements of a list.
     ArrayFromList,
+    /// An array with the elements of a list, from its last element to its first.
+    ArrayFromListReversed,
+    /// The elements of all arrays in an array, one after the other.
+    ArrayFlatten,
     /// An array with the elements of one array, and then those of another.
     ArrayConcat,
+    /// The same with a range of another array instead of all of it.
+    ArrayConcatRange,
     /// Adds an element at the end of an array that only the caller has: one that it made itself
     /// and has not given to anyone. The array itself is changed, and is the result. Only the
     /// standard library uses this, to build an array in a loop.
@@ -229,7 +235,10 @@ impl BuiltIn {
             Self::ArrayElement,
             Self::ArrayWith,
             Self::ArrayFromList,
+            Self::ArrayFromListReversed,
+            Self::ArrayFlatten,
             Self::ArrayConcat,
+            Self::ArrayConcatRange,
             Self::ArrayGrow,
             Self::ArrayRepeat,
             Self::ArrayPush,
@@ -302,7 +311,10 @@ impl BuiltIn {
             Self::ArrayElement => "array_element".to_owned(),
             Self::ArrayWith => "array_with".to_owned(),
             Self::ArrayFromList => "array_from_list".to_owned(),
+            Self::ArrayFromListReversed => "array_from_list_reversed".to_owned(),
+            Self::ArrayFlatten => "array_flatten".to_owned(),
             Self::ArrayConcat => "array_concat".to_owned(),
+            Self::ArrayConcatRange => "array_concat_range".to_owned(),
             Self::ArrayGrow => "array_grow".to_owned(),
             Self::ArrayRepeat => "array_repeat".to_owned(),
             Self::ArrayPush => "array_push".to_owned(),

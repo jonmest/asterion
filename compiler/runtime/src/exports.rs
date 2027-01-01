@@ -15,8 +15,10 @@ mod system;
 mod text;
 
 pub(crate) use arrays::{
-    ast_array_concat_owned, ast_array_concat_owned_wide, ast_array_from_list,
-    ast_array_from_list_wide, ast_array_insert_owned, ast_array_insert_owned_wide, ast_array_new,
+    ast_array_concat_owned, ast_array_concat_owned_wide, ast_array_concat_range_owned,
+    ast_array_flatten, ast_array_flatten_wide, ast_array_from_list, ast_array_from_list_reversed,
+    ast_array_from_list_reversed_wide, ast_array_from_list_wide, ast_array_insert_owned,
+    ast_array_insert_owned_wide, ast_array_new,
     ast_array_new_wide, ast_array_places, ast_array_push_owned, ast_array_push_owned_wide,
     ast_array_remove_owned, ast_array_remove_owned_wide, ast_array_repeat, ast_array_repeat_wide,
     ast_array_reverse, ast_array_reverse_wide, ast_array_slice_owned, ast_array_slice_owned_wide,

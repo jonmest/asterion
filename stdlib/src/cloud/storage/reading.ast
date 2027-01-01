@@ -95,7 +95,7 @@ fn pieces_of(open: OpenObject) -> Array[Array[u8]] does Storage, Fail[StorageErr
     part = Storage.next_bytes(open)?
   }
   if !sum.fits() { Fail.raise(Damaged(open.info().key)) }
-  parts.reverse().to_array()
+  parts.to_array_reversed()
 }
 
 /// How many bytes of a large object are asked for at once.

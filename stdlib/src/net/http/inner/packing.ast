@@ -47,7 +47,7 @@ pub(pkg) fn packed[E](
 
     HttpStream.finish(out) => match waiting {
       Some({ arrival, answer }) if out.number() == 0 => {
-        let whole: Response = { ..answer, body: parts.reverse().to_array().flatten() }
+        let whole: Response = { ..answer, body: parts.to_array_reversed().flatten() }
         parts = []
         send_whole(arrival, shrunk(whole, format))?
       }

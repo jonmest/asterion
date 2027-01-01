@@ -133,7 +133,7 @@ fn take_part(
 }
 
 fn whole(parts: Parts) -> Array[u8] {
-  parts.waiting.reverse().to_array().flatten()
+  parts.waiting.to_array_reversed().flatten()
 }
 
 /// Sends parts until `line` is closed. Each of the tasks that send runs it.

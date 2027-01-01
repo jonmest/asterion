@@ -125,7 +125,7 @@ pub fn write[T, E](
 }
 
 fn whole(pieces: List[Array[u8]]) -> Array[u8] {
-  pieces.reverse().to_array().flatten()
+  pieces.to_array_reversed().flatten()
 }
 
 /// What the signature of a part is made of.

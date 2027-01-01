@@ -144,7 +144,7 @@ pub(pkg) fn answered[T, X, E](
     Http.reply(upload) => {
       let Open { call, sent, .. } = find(upload.number())
       match call {
-        Some(call) => ask(call.with_whole_body(sent.reverse().to_array().flatten()))?
+        Some(call) => ask(call.with_whole_body(sent.to_array_reversed().flatten()))?
         None => panic("this is an answer")
       }
     }

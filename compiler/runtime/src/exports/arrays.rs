@@ -81,6 +81,36 @@ pub(crate) extern "C" fn ast_array_from_list(list: u64, link: u64, objects: u64)
     lists::to_array(list, link, objects)
 }
 
+pub(crate) extern "C" fn ast_array_from_list_reversed_wide(list: u64, link: u64) -> u64 {
+    lists::to_array_reversed_wide(list, link)
+}
+
+pub(crate) extern "C" fn ast_array_from_list_reversed(
+    list: u64,
+    link: u64,
+    objects: u64,
+) -> u64 {
+    lists::to_array_reversed(list, link, objects)
+}
+
+pub(crate) extern "C" fn ast_array_flatten(array: u64, objects: u64) -> u64 {
+    arrays::flatten(array, objects)
+}
+
+pub(crate) extern "C" fn ast_array_flatten_wide(array: u64) -> u64 {
+    arrays::flatten_wide(array)
+}
+
+pub(crate) extern "C" fn ast_array_concat_range_owned(
+    array: u64,
+    others: u64,
+    from: u64,
+    to: u64,
+    objects: u64,
+) -> u64 {
+    arrays::concat_range_owned(array, others, from, to, objects)
+}
+
 pub(crate) extern "C" fn ast_array_push_owned(array: u64, item: u64, objects: u64) -> u64 {
     arrays::push_owned(array, item, objects)
 }

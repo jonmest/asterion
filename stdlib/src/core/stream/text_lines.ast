@@ -6,7 +6,7 @@ import std/core/list (List)
 pub(pkg) fn together(begun: List[Array[u8]], last: Array[u8]) -> Array[u8] {
   match begun {
     [] => last
-    _ => [last, ..begun].reverse().to_array().flatten()
+    _ => [last, ..begun].to_array_reversed().flatten()
   }
 }
 

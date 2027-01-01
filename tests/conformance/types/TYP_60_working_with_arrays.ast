@@ -314,6 +314,9 @@ test "flatten on arrays joins inner arrays in order" {
   assert(with_empty.flatten() == [1, 2, 3])
   let nested: Array[Array[i32]] = [[1], [2, 3]]
   assert(nested.flatten() == [1, 2, 3] && nested == [[1], [2, 3]])
+  let pairs: Array[Array[(i32, String)]] = [[], [(1, "a")], [(2, "b"), (3, "c")]]
+  assert(pairs.flatten() == [(1, "a"), (2, "b"), (3, "c")])
+  assert(pairs == [[], [(1, "a")], [(2, "b"), (3, "c")]])
 }
 
 test "partition on arrays splits elements and keeps their order" {
