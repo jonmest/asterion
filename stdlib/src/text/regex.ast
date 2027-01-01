@@ -192,20 +192,25 @@ type Found = {
   between: Array[String],
 }
 
-/// The matches from the left, which never overlap.
-fn found(pattern: local Regex, text: local String, most: usize) -> Found {
+/// The matches from the left, which never overlap, and the text between them when `with_between` is true.
+fn found(pattern: local Regex, text: local String, most: usize, with_between: Bool) -> Found {
   let Regex(source) = pattern
   let (places, pieces) = regex_matches(source, text, most)
-  let names = regex_group_names(source)
-  let groups = names.len() + 1
-
   let mut matches: Array[Match] = []
   let mut between: Array[String] = []
+
+  if places.is_empty() {
+    if with_between { between = between.push(pieces[pieces.len() - 1]) }
+    return Found { matches, between }
+  }
+
+  let names = regex_group_names(source)
+  let groups = names.len() + 1
 
   for index in 0..pieces.len() / (groups + 1) {
     let piece = index * (groups + 1)
     let place = index * groups * 2
-    between = between.push(pieces[piece])
+    if with_between { between = between.push(pieces[piece]) }
 
     matches = matches.push(Match {
       start: counted(places[place]),
@@ -221,7 +226,8 @@ fn found(pattern: local Regex, text: local String, most: usize) -> Found {
     })
   }
 
-  Found { matches, between: between.push(pieces[pieces.len() - 1]) }
+  if with_between { between = between.push(pieces[pieces.len() - 1]) }
+  Found { matches, between }
 }
 
 /// A number of characters.
@@ -243,13 +249,13 @@ pub fn is_match(pattern: local Regex, text: local String) -> Bool {
 /// The first match, or `None`.
 /// also: search, exec, captures, match
 pub fn find(pattern: local Regex, text: local String) -> Option[Match] {
-  found(pattern, text, 1).matches.first()
+  found(pattern, text, 1, false).matches.first()
 }
 
 /// All matches from the left. They never overlap.
 /// also: match_all, scan, captures_iter, findall, finditer
 pub fn find_all(pattern: local Regex, text: local String) -> Array[Match] {
-  found(pattern, text, all).matches
+  found(pattern, text, all, false).matches
 }
 
 /// As many matches as there are.
@@ -270,7 +276,7 @@ pub fn replace[E](
   text: local String,
   change: fn(Match) -> String does E,
 ) -> String does E {
-  let found = found(pattern, text, all)
+  let found = found(pattern, text, all, true)
   let mut pieces = [found.between[0]]
   for (index, one) in found.matches.enumerate() {
     pieces = pieces.push(change(one)).push(found.between[index + 1])
@@ -287,8 +293,11 @@ pub fn replace[E](
 /// ```
 pub fn split(pattern: local Regex, text: local String) -> Array[String] {
   let Regex(source) = pattern
-  let (_, pieces) = regex_matches(source, text, all)
+  let (places, pieces) = regex_matches(source, text, all)
   // After what is before a match come the texts of the match and of each group.
-  let step = regex_group_names(source).len() + 2
+  let groups = places.len() / 2
+  let matches = pieces.len() - groups - 1
+  if matches == 0 { return pieces }
+  let step = groups / matches + 1
   (0..pieces.len()).step_by(step).map(fn(at) pieces[at])
 }

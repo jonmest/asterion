@@ -52878,47 +52878,75 @@ fn named(#0 found: Match, #1 name: String) {
   }
   and_then[usize, String, ()](position[String, ()](#0.names, fn(#2 other: String) String.equal(#2, #1)), fn(#3 at: usize) group(#0, usize.add(#3, 1usize)))
 }
-fn found(#0 pattern: Regex, #1 text: String, #2 most: usize) {
-  let wrapped(#3 source: String) = #0
-  let (#4 places: Array[i64], #5 pieces: Array[String]) = regex_matches(#3, #1, #2)
-  let #6 names: Array[String] = regex_group_names(#3)
-  let #7 groups: usize = usize.add(len[String](#6), 1usize)
-  let mut #8 matches: Array[Match] = Array[Match].of()
-  let mut #9 between: Array[String] = Array[String].of()
-  {
-    let #10 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, usize.divide(len[String](#5), usize.add(#7, 1usize)))
-    let mut #11 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#10)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#10, #11) {
-      Some{_0: (#13 index: usize, #12 next: Option[usize])} => {
-        #11 = #12
-        {
-          let #14 piece: usize = usize.multiply(#13, usize.add(#7, 1usize))
-          let #15 place: usize = usize.multiply(usize.multiply(#13, #7), 2usize)
-          let #17 item: String = array_element(#5, #14)
-          #9 = array_push_owned(#9, #17)
-          let #18 item: Match = Match { start: counted(array_element(#4, #15)), end: counted(array_element(#4, usize.add(#15, 1usize))), groups: impl Iter for Range[usize].map[Option[String], ()](range[usize] by {impl Step for usize}(0usize, #7), fn(#16 group: usize) match i64.less(array_element(#4, usize.add(#15, usize.multiply(#16, 2usize))), 0i64) {
-            true => Option[String].None { }
-            false => Option[String].Some { _0: array_element(#5, usize.add(usize.add(#14, 1usize), #16)) }
-          }), names: #6 }
+fn found(#0 pattern: Regex, #1 text: String, #2 most: usize, #3 with_between: Bool) {
+  let wrapped(#4 source: String) = #0
+  let (#5 places: Array[i64], #6 pieces: Array[String]) = regex_matches(#4, #1, #2)
+  let mut #7 matches: Array[Match] = Array[Match].of()
+  let mut #8 between: Array[String] = Array[String].of()
+  match is_empty[i64](#5) {
+    true => {
+      match #3 {
+        true => {
+          let #18 item: String = array_element(#6, usize.subtract(len[String](#6), 1usize))
           #8 = array_push_owned(#8, #18)
+          ()
+        }
+        false => ()
+      }
+      return Found { matches: array_share(#7), between: array_share(#8) }
+    }
+    false => ()
+  }
+  let #9 names: Array[String] = regex_group_names(#4)
+  let #10 groups: usize = usize.add(len[String](#9), 1usize)
+  {
+    let #11 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, usize.divide(len[String](#6), usize.add(#10, 1usize)))
+    let mut #12 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#11)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#11, #12) {
+      Some{_0: (#14 index: usize, #13 next: Option[usize])} => {
+        #12 = #13
+        {
+          let #15 piece: usize = usize.multiply(#14, usize.add(#10, 1usize))
+          let #16 place: usize = usize.multiply(usize.multiply(#14, #10), 2usize)
+          match #3 {
+            true => {
+              let #19 item: String = array_element(#6, #15)
+              #8 = array_push_owned(#8, #19)
+              ()
+            }
+            false => ()
+          }
+          let #20 item: Match = Match { start: counted(array_element(#5, #16)), end: counted(array_element(#5, usize.add(#16, 1usize))), groups: impl Iter for Range[usize].map[Option[String], ()](range[usize] by {impl Step for usize}(0usize, #10), fn(#17 group: usize) match i64.less(array_element(#5, usize.add(#16, usize.multiply(#17, 2usize))), 0i64) {
+            true => Option[String].None { }
+            false => Option[String].Some { _0: array_element(#6, usize.add(usize.add(#15, 1usize), #17)) }
+          }), names: #9 }
+          #7 = array_push_owned(#7, #20)
           ()
         }
       }
       _ => break loop0
     }
   }
-  Found { matches: array_share(#8), between: push[String](array_share(#9), array_element(#5, usize.subtract(len[String](#5), 1usize))) }
+  match #3 {
+    true => {
+      let #21 item: String = array_element(#6, usize.subtract(len[String](#6), 1usize))
+      #8 = array_push_owned(#8, #21)
+      ()
+    }
+    false => ()
+  }
+  Found { matches: array_share(#7), between: array_share(#8) }
 }
 fn counted(#0 place: i64) unwrap_or[usize](impl Numeric for i64.try_to_usize(#0), 0usize)
 fn is_match(#0 pattern: Regex, #1 text: String) {
   let wrapped(#2 source: String) = #0
   regex_is_match(#2, #1)
 }
-fn find(#0 pattern: Regex, #1 text: String) first[Match](found(#0, #1, 1usize).matches)
-fn find_all(#0 pattern: Regex, #1 text: String) found(#0, #1, all).matches
+fn find(#0 pattern: Regex, #1 text: String) first[Match](found(#0, #1, 1usize, false).matches)
+fn find_all(#0 pattern: Regex, #1 text: String) found(#0, #1, all, false).matches
 fn all() 9007199254740991usize
 fn replace[E](#0 pattern: Regex, #1 text: String, #2 change: fn(Match) -> String does E) does E {
-  let #3 found: Found = found(#0, #1, all)
+  let #3 found: Found = found(#0, #1, all, true)
   let mut #4 pieces: Array[String] = Array[String].of(array_element(#3.between, 0usize))
   {
     let #5 items: Array[(usize, Match)] = enumerate[Match](#3.matches)
@@ -52938,9 +52966,15 @@ fn replace[E](#0 pattern: Regex, #1 text: String, #2 change: fn(Match) -> String
 }
 fn split(#0 pattern: Regex, #1 text: String) {
   let wrapped(#2 source: String) = #0
-  let (_, #3 pieces: Array[String]) = regex_matches(#2, #1, all)
-  let #4 step: usize = usize.add(len[String](regex_group_names(#2)), 2usize)
-  impl Iter for Range[usize].map[String, ()](step_by(range[usize] by {impl Step for usize}(0usize, len[String](#3)), #4), fn(#5 at: usize) array_element(#3, #5))
+  let (#3 places: Array[i64], #4 pieces: Array[String]) = regex_matches(#2, #1, all)
+  let #5 groups: usize = usize.divide(len[i64](#3), 2usize)
+  let #6 matches: usize = usize.subtract(usize.subtract(len[String](#4), #5), 1usize)
+  match usize.equal(#6, 0usize) {
+    true => return #4
+    false => ()
+  }
+  let #7 step: usize = usize.add(usize.divide(#5, #6), 1usize)
+  impl Iter for Range[usize].map[String, ()](step_by(range[usize] by {impl Step for usize}(0usize, len[String](#4)), #7), fn(#8 at: usize) array_element(#4, #8))
 }
 fn floor_div(#0 value: i64, #1 divisor: i64) {
   let #2 quotient: i64 = i64.divide(#0, #1)
