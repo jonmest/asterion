@@ -35,7 +35,8 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   the global allocator, that of the Rust code. The `malloc` of musl has one lock for the process, so
   each thread keeps the blocks that it freed for the next ones that it needs (`blocks.rs`). `take` and
   `put` are the usual case of that, a few instructions without a question (decision 0128). Blocks of up
-  to 32 KiB are cut from slabs, which each have blocks of one size (`slabs.rs`). Larger ones come from
+  to 32 KiB are cut from slabs, which each have blocks of one size (`slabs.rs`): the small ones in steps
+  of 8 bytes from 16, and above that four steps for each doubling. Larger ones come from
   `malloc`, and the eight that were freed last wait for the next request of about their size
   (`large.rs`), because it takes ten times as long to fill new pages as to copy an array.
   What nobody used for some seconds goes back to the system (decision 0135): `idle.rs` looks for it,
