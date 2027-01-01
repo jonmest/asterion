@@ -6,6 +6,8 @@ use std::sync::OnceLock;
 use asterion_abi::{Kind, LENGTH, SHAPE, Shape, TEXT_BYTES};
 use asterion_runtime_objects::{memory, objects, upward};
 
+use super::written;
+
 /// New text with these characters.
 #[must_use]
 pub fn new(text: &str) -> u64 {
@@ -429,31 +431,7 @@ pub(crate) fn count_byte(text: &[u8], wanted: u8) -> u64 {
 /// The text with every part, which is not empty, changed to `by`, from the left.
 #[must_use]
 pub fn replace(text: u64, part: u64, by: u64) -> u64 {
-    match try_replace(text, as_str(part), bytes(by)) {
-        Some(text) => text,
-        None => upward::panic(TOO_LONG),
-    }
-}
-
-/// The same, or `None` if the text cannot be that long.
-fn try_replace(text: u64, part: &str, by: &[u8]) -> Option<u64> {
-    if part.is_empty() {
-        return Some(shared(text));
-    }
-    let source = as_str(text);
-    let mut pieces: Vec<&[u8]> = Vec::new();
-    let mut start = 0usize;
-    while let Some(found) = source.get(start..).and_then(|rest| find(rest, part)) {
-        let end = start.checked_add(found)?;
-        pieces.push(source.get(start..end)?.as_bytes());
-        pieces.push(by);
-        start = end.checked_add(part.len())?;
-    }
-    if pieces.is_empty() {
-        return Some(shared(text));
-    }
-    pieces.push(source.get(start..)?.as_bytes());
-    try_from_parts(&pieces)
+    written::replace(text, as_str(part), bytes(by))
 }
 
 #[cfg(test)]
@@ -521,6 +499,22 @@ mod tests {
         assert_eq!(string(replaced), "oa");
         assert_eq!(bytes(replaced).len(), 2);
         for object in [text, part, by, replaced] {
+            objects::release(object);
+        }
+        let (text, part, by, nothing) = (
+            super::new("a-b-a"),
+            super::new("a"),
+            super::new("xy"),
+            super::new(""),
+        );
+        let all = replace(text, part, by);
+        assert_eq!(string(all), "xy-b-xy");
+        let none = replace(text, part, nothing);
+        assert_eq!(string(none), "-b-");
+        let absent = super::new("z");
+        let missing = replace(text, absent, by);
+        assert_eq!(missing, text);
+        for object in [text, part, by, nothing, all, none, absent, missing] {
             objects::release(object);
         }
     }

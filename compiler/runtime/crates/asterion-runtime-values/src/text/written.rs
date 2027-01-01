@@ -82,6 +82,9 @@ impl Written {
 
     /// The text. It keeps the room that is left for what is added to it later, unless that is more than all the rest.
     pub(crate) fn done(self) -> u64 {
+        if self.room == 0 {
+            return self.text;
+        }
         if (self.length + HEAD) * 2 <= self.room + HEAD {
             let text = base::from_bytes(self.bytes());
             objects::release(self.text);
@@ -94,6 +97,38 @@ impl Written {
         memory::write(self.text, LENGTH, length);
         self.text
     }
+}
+
+/// The text with every copy of `part`, which is not empty, changed to `by`, from the left.
+pub(crate) fn replace(text: u64, part: &str, by: &[u8]) -> u64 {
+    if part.is_empty() {
+        return base::shared(text);
+    }
+    let source = base::as_str(text);
+    let Some(first) = base::find(source, part) else {
+        return base::shared(text);
+    };
+    let room = source
+        .len()
+        .saturating_sub(part.len())
+        .saturating_add(by.len());
+    let mut written = Written::with_room(room);
+    let bytes = source.as_bytes();
+    let mut start = 0usize;
+    let mut found = Some(first);
+    while let Some(offset) = found {
+        let end = start.saturating_add(offset);
+        if let Some(prefix) = bytes.get(start..end) {
+            written.add(prefix);
+        }
+        written.add(by);
+        start = end.saturating_add(part.len());
+        found = source.get(start..).and_then(|rest| base::find(rest, part));
+    }
+    if let Some(rest) = bytes.get(start..) {
+        written.add(rest);
+    }
+    written.done()
 }
 
 /// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
