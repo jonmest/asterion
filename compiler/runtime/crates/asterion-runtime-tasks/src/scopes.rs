@@ -10,7 +10,8 @@ mod scope;
 mod task;
 
 pub(crate) use super::waking::{
-    suspended, suspended_cell, take_turns, value_of_ended, wait_for, wait_for_alone,
+    suspended, suspended_cell, take_turns, take_turns_cell, value_of_ended, wait_for,
+    wait_for_alone,
 };
 pub(crate) use super::waking::{waits, waits_cell, wake};
 pub(crate) use cancel::{cancel_task, time_up};

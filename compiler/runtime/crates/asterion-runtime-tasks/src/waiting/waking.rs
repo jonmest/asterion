@@ -44,20 +44,20 @@ pub(crate) fn suspended_cell(found: &Cell) {
 }
 
 /// `async.check()`: the task lets the tasks that are ready run first.
-pub(crate) fn take_turns(world: &mut World, task: Id) {
-    let Some(cell) = registry::task(task) else {
-        return;
-    };
-    let woken = {
-        let mut hot = cell.hot();
-        hot.state = State::Ready;
-        // The answer that it got before is gone, and `cancel_task` must not let go of it again.
-        hot.answer = answer(0);
-        hot.answer_results = Results::Numbers;
-        cell.queue(&mut hot, Place::Back)
-    };
-    suspended(task);
+pub(crate) fn take_turns(world: &mut World, cell: &Arc<Cell>) {
+    let woken = take_turns_cell(cell);
+    suspended_cell(cell);
     cells::schedule_in(world, woken);
+}
+
+/// The same for the cell of the task, outside of the table.
+pub(crate) fn take_turns_cell(cell: &Arc<Cell>) -> Option<Woken> {
+    let mut hot = cell.hot();
+    hot.state = State::Ready;
+    // The answer that it got before is gone, and `cancel_task` must not let go of it again.
+    hot.answer = answer(0);
+    hot.answer_results = Results::Numbers;
+    cell.queue(&mut hot, Place::Back)
 }
 
 /// Makes a task that waits ready, with an answer.
