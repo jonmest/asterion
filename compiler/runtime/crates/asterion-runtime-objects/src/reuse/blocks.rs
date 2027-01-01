@@ -460,7 +460,12 @@ unsafe impl GlobalAlloc for Allocator {
         unsafe { libc::aligned_alloc(align, size.next_multiple_of(align)) }.cast()
     }
 
-    unsafe fn dealloc(&self, block: *mut u8, _: Layout) {
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        if layout.align() > LEAST_ALIGN && slabs::class_of(block).is_none() {
+            // SAFETY: the block came from `aligned_alloc` with this alignment.
+            unsafe { libc::free(block.cast()) };
+            return;
+        }
         free(block);
     }
 
@@ -482,7 +487,12 @@ unsafe impl GlobalAlloc for Allocator {
         if !new.is_null() {
             // SAFETY: both blocks have room for the smaller size, and they do not overlap.
             unsafe { ptr::copy_nonoverlapping(block, new, layout.size().min(size)) };
-            free(block);
+            if layout.align() > LEAST_ALIGN && class.is_none() {
+                // SAFETY: the block came from `aligned_alloc` with this alignment.
+                unsafe { libc::free(block.cast()) };
+            } else {
+                free(block);
+            }
         }
         new
     }
@@ -754,5 +764,11 @@ mod tests {
         assert_eq!(block.addr() % 64, 0);
         // SAFETY: the block came from the allocator with `aligned`.
         unsafe { Allocator.dealloc(block, aligned) };
+        let large_aligned = Layout::from_size_align(40_000, 64).unwrap();
+        // SAFETY: the layout is valid and not empty.
+        let block = unsafe { Allocator.alloc(large_aligned) };
+        assert_eq!(block.addr() % 64, 0);
+        // SAFETY: the block came from the allocator with `large_aligned`.
+        unsafe { Allocator.dealloc(block, large_aligned) };
     }
 }
