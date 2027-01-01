@@ -36,7 +36,7 @@ enum Body {
 }
 
 /// Whether a body has ended.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum End {
     NotYet,
     Ended,
@@ -275,6 +275,84 @@ pub fn read(stream: u64, count: u64) -> Pair {
     })
 }
 
+/// `HttpServer.discard_request(arrival, count)`: reads and throws away up to `count` bytes of
+/// the body of a request of a server, and gives how many. It makes no array of bytes, so a body
+/// that is refused or too large costs no temporary array of eight bytes for each byte.
+pub fn discard(stream: u64, count: u64) -> Pair {
+    if let Some(stop) = reactor::stops() {
+        return stop;
+    }
+    let asked = handles::find::<Asked>(stream);
+    let readable = match &asked {
+        Some(asked) => asked.body.lock().clone(),
+        None => handles::find(stream).map_or(Readable::Closed, Readable::Open),
+    };
+    let found = match readable {
+        Readable::Open(found) => found,
+        Readable::Nothing => return results::answer(Waited::Done(()), |()| results::ok_number(0)),
+        Readable::Closed => return failure::raised(CLOSED),
+    };
+    if count == 0 {
+        return results::answer(Waited::Done(()), |()| results::ok_number(0));
+    }
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    let waited = reactor::wait(Work::BodyRead, async move {
+        let mut reading = found.reading.lock().await;
+        let dropped = match &found.of {
+            Of::Request(Some(of)) => {
+                discard_request(&mut reading, count, of, asked.as_deref()).await
+            }
+            _ => discard_next(&mut reading, count).await,
+        };
+        dropped.map_err(|problem| (problem, found.about.clone()))
+    });
+    results::answer(waited, |read| match read {
+        Ok(dropped) => results::ok_number(u64::try_from(dropped).unwrap_or(u64::MAX)),
+        Err((problem, about)) => problem.failure(&about),
+    })
+}
+
+/// Reads and throws away the next bytes of the body of the request `asked`, with its patience.
+async fn discard_request(
+    reading: &mut Reading,
+    count: usize,
+    of: &OfRequest,
+    asked: Option<&Asked>,
+) -> Result<usize, HttpProblem> {
+    if reading.end == End::Told && reading.came > 0 {
+        return Err(HttpProblem::Other(READ.to_owned()));
+    }
+    let mut left = count;
+    let mut dropped = 0usize;
+    while left > 0 {
+        let part = next_with_patience(reading, left, of, asked).await?;
+        if part.is_empty() {
+            reading.end = End::Told;
+            return Ok(dropped);
+        }
+        let len = part.len();
+        dropped = dropped.saturating_add(len);
+        left = left.saturating_sub(len);
+    }
+    Ok(dropped)
+}
+
+/// Reads and throws away the next bytes of a body that has no patience of a server request.
+async fn discard_next(reading: &mut Reading, count: usize) -> Result<usize, HttpProblem> {
+    let mut left = count;
+    let mut dropped = 0usize;
+    while left > 0 {
+        let part = next(reading, left).await?;
+        if part.is_empty() {
+            return Ok(dropped);
+        }
+        let len = part.len();
+        dropped = dropped.saturating_add(len);
+        left = left.saturating_sub(len);
+    }
+    Ok(dropped)
+}
+
 /// What a read of a body gave: one part, or several parts of a request that wanted many at once.
 enum Part {
     One(Bytes),
@@ -325,6 +403,7 @@ impl Parts {
         }
     }
 
+    #[cfg(test)]
     fn all(mut self) -> Vec<Bytes> {
         self.end_small();
         let mut all = Vec::with_capacity(self.whole.len() + usize::from(self.first.is_some()));
@@ -460,8 +539,13 @@ pub(crate) fn unused(held: u64) {
 #[cfg(test)]
 mod tests {
     use hyper::body::Bytes;
+    use tokio::sync::mpsc;
 
-    use super::{Part, Parts};
+    use super::{Body, End, OfRequest, Part, Parts, Reading, discard_request};
+    use crate::problems::HttpProblem;
+    use crate::server::ending::gone::Gone;
+    use crate::server::limits::unread::Unread;
+    use asterion_runtime_io::reactor;
 
     // [PRG-184]
     #[test]
@@ -503,5 +587,38 @@ mod tests {
             panic!("no part became several");
         };
         assert!(part.is_empty());
+    }
+
+    // [PRG-18]
+    #[test]
+    fn a_discarded_body_is_read_without_making_arrays() {
+        let (sender, came) = mpsc::channel(4);
+        sender
+            .try_send(Bytes::from_static(b"0123456789"))
+            .expect("the channel has room");
+        drop(sender);
+        let mut reading = Reading {
+            body: Body::Connection(came),
+            buffered: Bytes::new(),
+            end: End::NotYet,
+            came: 0,
+            waited: Default::default(),
+        };
+        let of = OfRequest {
+            gone: Gone::new(),
+            unread: Unread::default(),
+        };
+        reactor::tokio().block_on(async {
+            assert_eq!(discard_request(&mut reading, 4, &of, None).await, Ok(4));
+            assert_eq!(reading.buffered.len(), 6);
+            assert_eq!(reading.end, End::NotYet);
+            assert_eq!(discard_request(&mut reading, 100, &of, None).await, Ok(6));
+            assert_eq!(reading.end, End::Told);
+            assert!(reading.buffered.is_empty());
+            assert!(matches!(
+                discard_request(&mut reading, 100, &of, None).await,
+                Err(HttpProblem::Other(_))
+            ));
+        });
     }
 }

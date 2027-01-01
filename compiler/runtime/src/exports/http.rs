@@ -97,6 +97,10 @@ pub(crate) extern "C" fn ast_http_read(incoming: u64, count: u64) -> Pair {
     http::read(incoming, count)
 }
 
+pub(crate) extern "C" fn ast_http_drain(arrival: u64, count: u64) -> Pair {
+    http::discard(arrival, count)
+}
+
 pub(crate) extern "C" fn ast_http_close(incoming: u64) -> Pair {
     http::close(incoming)
 }

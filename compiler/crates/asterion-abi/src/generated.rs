@@ -83,7 +83,7 @@ net/http/sending HttpCall { method : Method , url : String , headers : Array [ H
 net/http/sending Tls { certificate : String , key : String }
 net/http/serving ClientCertificates | NotAsked | Optional ( String ) | Required ( String )
 net/http/serving Handled | Waits | Begun | Left
-net/http/serving HttpServer { fn listen_at ( address : String , settings : HttpSettings ) -> HttpOpen does Fail [ HttpError ] fn next_request ( server : local HttpOpen ) -> Request does Fail [ HttpError ] fn read_request ( arrival : local Arrival , count : usize ) -> Array [ u8 ] does Fail [ HttpError ] fn send_answer ( arrival : local Arrival , response : Response ) -> Unit does Fail [ HttpError ] fn stop_server ( server : HttpOpen ) -> Unit }
+net/http/serving HttpServer { fn listen_at ( address : String , settings : HttpSettings ) -> HttpOpen does Fail [ HttpError ] fn next_request ( server : local HttpOpen ) -> Request does Fail [ HttpError ] fn read_request ( arrival : local Arrival , count : usize ) -> Array [ u8 ] does Fail [ HttpError ] fn discard_request ( arrival : local Arrival , count : usize ) -> usize does Fail [ HttpError ] fn send_answer ( arrival : local Arrival , response : Response ) -> Unit does Fail [ HttpError ] fn stop_server ( server : HttpOpen ) -> Unit }
 net/http/serving HttpSettings { most : usize , idle : u64 , ends_within : u64 , tls : Option [ Tls ] , clients : ClientCertificates , notices : Notices , }
 net/inner/tcp_error TcpError { address : String , problem : TcpProblem }
 net/inner/tcp_error TcpProblem | BadAddress | InUse | Refused | NotAllowed | TimedOut | Closed | TooLong | NotText | Other ( String )

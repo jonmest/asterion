@@ -180,6 +180,11 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
         RuntimeFunction::HttpAnswer,
     ),
     operation(names::HTTP_SERVER, "stop_server", RuntimeFunction::HttpStop),
+    operation(
+        names::HTTP_SERVER,
+        "discard_request",
+        RuntimeFunction::HttpDrain,
+    ),
     operation(names::HTTP_STREAM, "next_part", RuntimeFunction::HttpRead),
     operation(names::HTTP_STREAM, "begin", RuntimeFunction::HttpBegin),
     operation(names::HTTP_STREAM, "send_part", RuntimeFunction::HttpWrite),

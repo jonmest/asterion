@@ -48,6 +48,9 @@ pub(pkg) effect HttpServer {
   /// it waits until so many came or the body has ended.
   fn read_request(arrival: local Arrival, count: usize) -> Array[u8] does Fail[HttpError]
 
+  /// Reads and throws away up to `count` bytes of the body of a request, and gives how many, without making an array.
+  fn discard_request(arrival: local Arrival, count: usize) -> usize does Fail[HttpError]
+
   /// Sends the answer to a request. Each request is answered once.
   fn send_answer(arrival: local Arrival, response: Response) -> Unit does Fail[HttpError]
 
@@ -223,6 +226,7 @@ fn at_a_free_port[E](
 
     HttpServer.next_request(server) => HttpServer.next_request(server)?
     HttpServer.read_request(arrival, count) => HttpServer.read_request(arrival, count)?
+    HttpServer.discard_request(arrival, count) => HttpServer.discard_request(arrival, count)?
     HttpServer.send_answer(arrival, response) => HttpServer.send_answer(arrival, response)?
     HttpServer.stop_server(server) => HttpServer.stop_server(server)
   }
@@ -463,8 +467,8 @@ fn refused(arrival: Arrival, request: Request, response: Response) -> Response d
 
   let mut left = if is_ready { 0 } else { most_left_out }
   while left > 0 {
-    match HttpServer.read_request(arrival, left.min(65536)) {
-      Ok(part) if !part.is_empty() => left -= part.len()
+    match HttpServer.discard_request(arrival, left) {
+      Ok(dropped) if dropped > 0 => left -= dropped
       _ => break
     }
   }

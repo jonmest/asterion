@@ -9582,6 +9582,9 @@ pub effect HttpServer {
   /// it waits until so many came or the body has ended.
   fn read_request(arrival: local Arrival, count: usize) -> Array[u8] does Fail[HttpError]
 
+  /// Reads and throws away up to `count` bytes of the body of a request, and gives how many, without making an array.
+  fn discard_request(arrival: local Arrival, count: usize) -> usize does Fail[HttpError]
+
   /// Sends the answer to a request. Each request is answered once.
   fn send_answer(arrival: local Arrival, response: Response) -> Unit does Fail[HttpError]
 

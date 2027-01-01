@@ -67,9 +67,10 @@ pub(crate) use fibers::{
 pub(crate) use http::{
     ast_http_answer, ast_http_answering, ast_http_ask, ast_http_asked, ast_http_begin,
     ast_http_begin_call, ast_http_call_handler, ast_http_clause_stopped, ast_http_close,
-    ast_http_finish, ast_http_leave, ast_http_listen, ast_http_next, ast_http_panic, ast_http_read,
-    ast_http_reply, ast_http_stop, ast_http_write, ast_notices_begin, ast_notices_end,
-    ast_notices_forget, ast_notices_next, ast_notices_next_now, ast_notices_say,
+    ast_http_drain, ast_http_finish, ast_http_leave, ast_http_listen, ast_http_next,
+    ast_http_panic, ast_http_read, ast_http_reply, ast_http_stop, ast_http_write,
+    ast_notices_begin, ast_notices_end, ast_notices_forget, ast_notices_next, ast_notices_next_now,
+    ast_notices_say,
 };
 pub(crate) use numbers::{
     ast_fits, ast_float_acos, ast_float_asin, ast_float_atan, ast_float_atan2, ast_float_cos,

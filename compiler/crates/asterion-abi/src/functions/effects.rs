@@ -132,6 +132,8 @@ macro_rules! with_effect_functions {
             fn ast_http_answer(arrival, response) -> Pair = HttpAnswer;
             /// `HttpServer.stop_server(server)`.
             fn ast_http_stop(server) -> Pair = HttpStop;
+            /// `HttpServer.discard_request(arrival, count)`.
+            fn ast_http_drain(arrival, count) -> Pair = HttpDrain;
             /// `HttpStream.begin(arrival, status, headers)`.
             fn ast_http_begin(arrival, status, headers) -> Pair = HttpBegin;
             /// `HttpStream.send_part(out, bytes)` and `Http.upload(upload, bytes)`.
