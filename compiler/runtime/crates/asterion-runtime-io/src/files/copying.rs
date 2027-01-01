@@ -3,9 +3,11 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, FileTimes, Metadata};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::ptr;
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::{text, values};
@@ -75,12 +77,113 @@ fn copy_one(source: &Place, target: &Place, dates: Dates) -> Result<(), Failed> 
 /// How much is copied before a look at whether anybody still wants it.
 const PART: u64 = 64 << 20;
 
+/// How much a copy through reads and writes has at hand at a time.
+const BUFFER: usize = 8192;
+
+/// What a run of `copy_file_range` did.
+enum Copied {
+    /// It copied this many bytes, and reached the end or the limit.
+    Done(u64),
+    /// It copied this many bytes and the system does not do this here, so reads and writes go on.
+    Fallback(u64),
+}
+
 /// Copies what is left of a file.
 pub(super) fn copy_parts(from: &mut File, to: &mut File) -> io::Result<()> {
-    while io::copy(&mut from.take(PART), to)? == PART {
+    let mut use_range = true;
+    loop {
+        let copied = if use_range {
+            match copy_range(from, to, PART)? {
+                Copied::Done(copied) => copied,
+                Copied::Fallback(copied) => {
+                    use_range = false;
+                    copied + copy_buffer(from, to, PART - copied)?
+                }
+            }
+        } else {
+            copy_buffer(from, to, PART)?
+        };
+        if copied < PART {
+            return Ok(());
+        }
         problems::go_on()?;
     }
-    Ok(())
+}
+
+/// Copies up to `limit` bytes with the call that does it inside the system, and falls back to reads
+/// and writes where the system, the file system, or the kind of file does not have it.
+fn copy_range(from: &File, to: &File, limit: u64) -> io::Result<Copied> {
+    let mut copied = 0u64;
+    while copied < limit {
+        let want = usize::try_from(limit - copied).unwrap_or(usize::MAX);
+        // SAFETY: both files are open, and null offsets use and move the places of the files.
+        let result = unsafe {
+            libc::copy_file_range(
+                from.as_raw_fd(),
+                ptr::null_mut(),
+                to.as_raw_fd(),
+                ptr::null_mut(),
+                want,
+                0,
+            )
+        };
+        if result > 0 {
+            copied = copied.saturating_add(u64::try_from(result).unwrap_or(0));
+            continue;
+        }
+        if result == 0 {
+            return Ok(if copied == 0 {
+                Copied::Fallback(0)
+            } else {
+                Copied::Done(copied)
+            });
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() == io::ErrorKind::Interrupted {
+            continue;
+        }
+        let fallback = matches!(
+            error.raw_os_error(),
+            Some(
+                libc::ENOSYS
+                    | libc::EXDEV
+                    | libc::EINVAL
+                    | libc::EPERM
+                    | libc::EOPNOTSUPP
+                    | libc::EBADF
+                    | libc::EOVERFLOW
+            )
+        );
+        return if fallback {
+            Ok(Copied::Fallback(copied))
+        } else {
+            Err(error)
+        };
+    }
+    Ok(Copied::Done(copied))
+}
+
+/// Copies up to `limit` bytes through a buffer on the stack.
+fn copy_buffer(from: &mut File, to: &mut File, limit: u64) -> io::Result<u64> {
+    let mut buffer = [0u8; BUFFER];
+    let mut copied = 0u64;
+    while copied < limit {
+        let want = usize::try_from(limit - copied)
+            .unwrap_or(usize::MAX)
+            .min(BUFFER);
+        let Some(room) = buffer.get_mut(..want) else {
+            break;
+        };
+        let read = match from.read(room) {
+            Ok(0) => break,
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        to.write_all(buffer.get(..read).unwrap_or_default())?;
+        copied = copied.saturating_add(u64::try_from(read).unwrap_or(0));
+    }
+    Ok(copied)
 }
 
 fn set_times(copy: &File, old: &Metadata) -> io::Result<()> {
@@ -329,5 +432,44 @@ impl Copying {
             let path = names::within(&both.to_path, &names::text(name));
             self.writing(&path, &error)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, File};
+    use std::io::Write;
+    use std::os::fd::OwnedFd;
+    use std::path::PathBuf;
+    use std::{env, process};
+
+    use super::copy_parts;
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = env::temp_dir().join(format!("asterion-copy-{name}-{}", process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    // [PRG-13]
+    #[test]
+    fn a_file_is_copied_whole_and_a_pipe_through_the_buffer() {
+        let folder = folder("parts");
+        let from_path = folder.join("from");
+        let to_path = folder.join("to");
+        fs::write(&from_path, b"abcdef").unwrap();
+        let mut from = File::open(&from_path).unwrap();
+        let mut to = File::create(&to_path).unwrap();
+        copy_parts(&mut from, &mut to).unwrap();
+        assert_eq!(fs::read(&to_path).unwrap(), b"abcdef");
+
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(b"through a pipe").unwrap();
+        drop(writer);
+        let mut from = File::from(OwnedFd::from(reader));
+        let mut to = File::create(&to_path).unwrap();
+        copy_parts(&mut from, &mut to).unwrap();
+        assert_eq!(fs::read(&to_path).unwrap(), b"through a pipe");
+        fs::remove_dir_all(folder).unwrap();
     }
 }
