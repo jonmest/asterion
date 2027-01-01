@@ -9,7 +9,9 @@ use std::path::Path;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::bytes;
 
-use super::file::{Mode, OpenFile, at_once, change_file};
+use asterion_runtime_panics::failure;
+
+use super::file::{Mode, OpenFile, change_file, change_open, file_of};
 use crate::files::names;
 use crate::files::problems::Failed;
 use crate::files::replacing::Moment;
@@ -29,9 +31,17 @@ impl OpenFile {
 
     /// Lets bytes wait, if nobody else can see the file yet and there is room for them.
     fn wait_with(&mut self, bytes: &[u8]) -> Option<()> {
-        let has_room = self.waiting.written.len() + bytes.len() <= MOST_WAITING;
+        let has_room = self.waiting.written.len().saturating_add(bytes.len()) <= MOST_WAITING;
         let can_wait = self.replacing.is_some() && !self.is_kept && has_room;
         can_wait.then(|| self.waiting.written.extend_from_slice(bytes))
+    }
+
+    /// The same for bytes that are still in an array of `u8`.
+    fn wait_with_array(&mut self, bytes: u64) -> Option<()> {
+        let length = bytes::len(bytes);
+        let has_room = self.waiting.written.len().saturating_add(length) <= MOST_WAITING;
+        let can_wait = self.replacing.is_some() && !self.is_kept && has_room;
+        can_wait.then(|| bytes::append_to_vec(bytes, &mut self.waiting.written))
     }
 
     /// Writes bytes where the program is, and goes on behind them.
@@ -71,13 +81,18 @@ impl OpenFile {
 /// `Files.write_part(file, bytes)`: writes all bytes.
 #[must_use]
 pub fn write(file: u64, bytes: u64) -> Pair {
-    let bytes = bytes::to_vec(bytes);
-    if at_once(file, |file| file.wait_with(&bytes)).is_some() {
+    let Some(handle) = file_of(file) else {
+        return failure::raised(super::file::CLOSED);
+    };
+    if let Ok(mut opened) = handle.try_lock()
+        && opened.wait_with_array(bytes).is_some()
+    {
         return Pair {
             value: results::ok_number(0),
             status: 0,
         };
     }
+    let bytes = bytes::to_vec(bytes);
     let work = move |file: &mut OpenFile| {
         file.check_write("write")?;
         file.write_waiting("write")?;
@@ -88,13 +103,29 @@ pub fn write(file: u64, bytes: u64) -> Pair {
         let written = file.write_now(&bytes);
         written.map_err(|error| file.failed("write", &error))
     };
-    change_file(file, work)
+    change_open(handle, work)
 }
 
 /// `Files.write_part_at(file, position, bytes)`. The system writes everything at the end of a file with
 /// the mode `Append`, wherever it is told to.
 #[must_use]
 pub fn write_at(file: u64, position: u64, bytes: u64) -> Pair {
+    let Some(handle) = file_of(file) else {
+        return failure::raised(super::file::CLOSED);
+    };
+    let refused = match handle.try_lock() {
+        Ok(opened) => opened
+            .check_write("write")
+            .and_then(|()| match opened.mode {
+                Mode::Append => Err(opened.wrong_mode("write at a place in")),
+                _ => Ok(()),
+            })
+            .err(),
+        Err(_) => None,
+    };
+    if let Some(failed) = refused {
+        return change_open(handle, move |_| Err(failed));
+    }
     let bytes = bytes::to_vec(bytes);
     let work = move |file: &mut OpenFile| {
         file.check_write("write")?;
@@ -106,7 +137,7 @@ pub fn write_at(file: u64, position: u64, bytes: u64) -> Pair {
         let written = file.file.write_all_at(&bytes, position);
         written.map_err(|error| file.failed("write", &error))
     };
-    change_file(file, work)
+    change_open(handle, work)
 }
 
 /// `Files.resize(file, size)`.
@@ -195,6 +226,9 @@ pub fn keep(file: u64, is_lasting: u64) -> Pair {
 mod tests {
     use std::{env, fs, process};
 
+    use asterion_runtime_objects::objects;
+    use asterion_runtime_values::bytes;
+
     use super::super::file::Mode;
     use super::super::opening::open_file;
     use crate::files::permissions::Access;
@@ -217,6 +251,33 @@ mod tests {
         let room = file.waiting.written.capacity();
         assert!(room >= bytes.len());
         assert!(file.wait_with(&bytes).is_some());
+        assert_eq!(file.waiting.written.capacity(), room);
+        file.write_waiting("write").unwrap();
+        drop(file);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    // [PRG-13]
+    #[test]
+    fn bytes_of_an_array_wait_without_a_temporary_vector() {
+        let folder = env::temp_dir().join(format!("asterion-writing-array-{}", process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("file");
+        let mut file = open_file(
+            path.to_str().unwrap().to_owned(),
+            Mode::Replace,
+            Access::Usual,
+        )
+        .unwrap_or_else(|failed| panic!("{:?}", failed.problem));
+        let first = bytes::array(&[1, 2, 3]);
+        assert!(file.wait_with_array(first).is_some());
+        objects::release(first);
+        assert_eq!(file.waiting.written, vec![1, 2, 3]);
+        let room = file.waiting.written.capacity();
+        let second = bytes::array(&[4, 5]);
+        assert!(file.wait_with_array(second).is_some());
+        objects::release(second);
+        assert_eq!(file.waiting.written, vec![1, 2, 3, 4, 5]);
         assert_eq!(file.waiting.written.capacity(), room);
         file.write_waiting("write").unwrap();
         drop(file);

@@ -148,21 +148,54 @@ fn into(
     read: impl Fn(*mut c_void, usize) -> ssize_t,
 ) -> io::Result<usize> {
     bytes.reserve(count);
+    let room: &mut [MaybeUninit<u8>] = bytes.spare_capacity_mut();
+    let read = once(read, room.as_mut_ptr().cast(), count)?;
+    let length = bytes.len() + read.min(count);
+    // SAFETY: the vector has room for `count` more bytes, and the system has written the first `read` of them.
+    unsafe { bytes.set_len(length) };
+    Ok(read)
+}
+
+/// Calls `read` once at `place`, again if a signal came first, and says how many bytes came.
+fn once(
+    read: impl Fn(*mut c_void, usize) -> ssize_t,
+    place: *mut c_void,
+    count: usize,
+) -> io::Result<usize> {
     loop {
-        let room: &mut [MaybeUninit<u8>] = bytes.spare_capacity_mut();
-        let read = read(room.as_mut_ptr().cast(), count);
-        let Ok(read) = usize::try_from(read) else {
+        let result = read(place, count);
+        let Ok(read) = usize::try_from(result) else {
             let error = io::Error::last_os_error();
             if error.kind() == ErrorKind::Interrupted {
                 continue;
             }
             return Err(error);
         };
-        let length = bytes.len() + read.min(count);
-        // SAFETY: the vector has room for `count` more bytes, and the system has written the first `read` of them.
-        unsafe { bytes.set_len(length) };
-        return Ok(read);
+        return Ok(read.min(count));
     }
+}
+
+/// The same as [`read_at_once`] into a slice whose bytes are not written yet.
+pub(crate) fn read_at_once_into(
+    file: &impl AsRawFd,
+    room: &mut [MaybeUninit<u8>],
+    at: u64,
+) -> io::Result<usize> {
+    let file = file.as_raw_fd();
+    let at = offset(at)?;
+    let count = room.len();
+    once(
+        |place, count| {
+            let part = iovec {
+                iov_base: place,
+                iov_len: count,
+            };
+            // SAFETY: `part` is one place with `count` bytes that nobody else uses, and the call writes nowhere else.
+            unsafe { libc::preadv2(file, &raw const part, ONE, at, libc::RWF_NOWAIT) }
+        },
+        room.as_mut_ptr().cast(),
+        count,
+    )
 }
 
 #[cfg(test)]

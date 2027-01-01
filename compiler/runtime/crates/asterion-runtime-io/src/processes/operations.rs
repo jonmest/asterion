@@ -17,7 +17,7 @@ use super::command::{self, Command, Destination, Use};
 use super::pipes::{Pipes, Which};
 use super::problems::Problem;
 use crate::handles::{self, Handle, HasHandle, Opened};
-use crate::reactor::{self, Waited};
+use crate::reactor::{self, Begun, Waited};
 use crate::results;
 
 /// The programs of a command, each of which reads what the one before it writes.
@@ -58,7 +58,7 @@ struct Finished {
 impl Line {
     /// Starts every program.
     fn launch(programs: Vec<Command>) -> (Line, Vec<Answer>) {
-        let names = programs.iter().map(|one| one.program.clone()).collect();
+        let names = programs.iter().map(|one| one.program.written()).collect();
         let (children, answers) = programs.into_iter().map(child::launch).unzip();
         (Line { names, children }, answers)
     }
@@ -175,16 +175,19 @@ async fn finish(
         }
         launched.pipes.input.end();
         let pipes = Arc::new(launched.pipes);
-        let read = |which: Which| {
+        let read = |which: Which| -> Option<Begun<Option<Vec<u8>>>> {
+            if !pipes.has_output(which) {
+                return None;
+            }
             let (line, child, pipes) = (Arc::clone(&line), Arc::clone(child), Arc::clone(&pipes));
-            reactor::begin_for(async move {
+            Some(reactor::begin_for(async move {
                 let mut output = pipes.output_of(which).lock().await;
                 let all = output.all(rest.most, &child).await;
                 if all.is_none() {
                     line.end();
                 }
                 all
-            })
+            }))
         };
         readers.push((read(Which::Output), read(Which::Errors)));
     }
@@ -192,8 +195,8 @@ async fn finish(
     let mut finished = Vec::with_capacity(readers.len());
     let mut wrong = None;
     for (position, (output, errors)) in readers.into_iter().enumerate() {
-        let output = output.await.ok().flatten();
-        let errors = errors.await.ok().flatten();
+        let output = read_all(output).await;
+        let errors = read_all(errors).await;
         let exit = exits.as_ref().ok().and_then(|exits| exits.get(position));
         match (output, errors) {
             (Some(output), Some(errors)) => finished.push(Finished {
@@ -214,6 +217,14 @@ async fn finish(
         return Err(line.failure_of_all(Problem::TimedOut(limit)));
     }
     wrong.map_or(Ok(finished), Err)
+}
+
+/// Waits for a reader of an output, or gives nothing for a program without such a pipe.
+async fn read_all(task: Option<Begun<Option<Vec<u8>>>>) -> Option<Vec<u8>> {
+    match task {
+        Some(task) => task.await.ok().flatten(),
+        None => Some(Vec::new()),
+    }
 }
 
 /// Waits until all programs have ended, or stops them after `limit`, which is then the error.

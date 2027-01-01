@@ -29,7 +29,8 @@ arrays, lists, records, arrays of bytes, and objects of handlers. It uses `aster
   whose closures have a mark, by the description of the program for types that have parts and an order
   that nobody wrote by hand (`described.rs`, decision 0129), and by a call for all others.
 - **`values.rs` and `bytes.rs`.** Records and variants with fields, arrays of objects, and arrays of
-  `u8`, for the answers of system effects.
+  `u8`, for the answers of system effects. A read fills the memory of a new array and widens it in
+  place, so no temporary vector holds the bytes.
 - **`handlers.rs`.** `handlers::find` is the one search of a handler by its key in an object of
   handlers and its parents; the exports and the tasks both use it.
 - **`regex.rs`.** With the feature `regex`, the functions of `std/text/regex`: check a pattern,

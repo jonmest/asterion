@@ -4,8 +4,9 @@
 //! has in memory. Only a read that has to wait for a disk goes to another thread, which takes many times as long as
 //! most of these reads.
 
+use std::fs::File;
 use std::io::ErrorKind;
-use std::mem;
+use std::mem::{self, MaybeUninit};
 use std::str;
 
 use asterion_runtime_objects::pair::Pair;
@@ -22,6 +23,10 @@ const PART: usize = 1 << 20;
 
 /// What `read_line` reads of the system at a time, and what a file keeps of its memory for the next read.
 const LINE_PART: usize = 65536;
+
+/// The least memory a read directly into an array asks for, so that a file that grew is not read in
+/// tiny parts.
+const SMALLEST_ARRAY_READ: usize = 4096;
 
 /// Whether a read may wait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,8 +64,41 @@ impl OpenFile {
         count.min(PART).min(left.saturating_add(1).max(LINE_PART))
     }
 
+    /// The same for a read directly into an array, whose bytes each take eight bytes of memory.
+    fn array_room(&self, count: usize, position: u64) -> usize {
+        let left = usize::try_from(self.size.saturating_sub(position)).unwrap_or(PART);
+        count
+            .min(PART)
+            .min(left.saturating_add(1).max(SMALLEST_ARRAY_READ))
+    }
+
+    /// Reads at most `count` bytes at `position` directly into a new array, or gives `None` if the
+    /// system would have to wait, or has no read of that kind. It does not move the place of a read.
+    fn read_now_array(&mut self, count: usize, position: u64) -> Option<u64> {
+        if self.at_once == AtOnce::Never || !reactor::has_turn() {
+            return None;
+        }
+        if count == 0 {
+            return Some(bytes::array(&[]));
+        }
+        let room = self.array_room(count, position);
+        let file = &self.file;
+        let filled = bytes::read_with(room, |place| read_at_once_room(file, place, position));
+        match filled {
+            Ok(Some(array)) => Some(array),
+            Ok(None) => None,
+            Err(error) => {
+                if error.kind() != ErrorKind::WouldBlock {
+                    self.at_once = AtOnce::Never;
+                }
+                None
+            }
+        }
+    }
+
     /// Reads up to `count` bytes at `position` into `bytes` on this thread. `false` says that it would have to wait, and
     /// that nothing was read.
+    #[cfg(test)]
     fn read_now(&mut self, bytes: &mut Vec<u8>, count: usize, position: u64) -> bool {
         // A task that finds everything in memory still lets the others have their turn.
         if self.at_once == AtOnce::Never || !reactor::has_turn() {
@@ -76,6 +114,7 @@ impl OpenFile {
 
     /// The same without a look at the others. The system gives fewer bytes than there are if the rest of them is not in
     /// memory. A program would take that for the end of the file, so then all of them come from a read that may wait.
+    #[cfg(test)]
     fn read_whole(&mut self, bytes: &mut Vec<u8>, room: usize, position: u64) -> bool {
         let mut read = 0;
         while read < room {
@@ -206,6 +245,26 @@ fn made(value: u64) -> Pair {
     Pair { value, status: 0 }
 }
 
+/// Reads at most `room.len()` bytes at `position` into `room`, without waiting. Returns how many
+/// came before the end, or an error of the system.
+fn read_at_once_room(
+    file: &File,
+    room: &mut [MaybeUninit<u8>],
+    position: u64,
+) -> std::io::Result<usize> {
+    let mut filled = 0;
+    while filled < room.len() {
+        let rest = room.get_mut(filled..).unwrap_or_default();
+        let at = position.saturating_add(u64::try_from(filled).unwrap_or(u64::MAX));
+        match filling::read_at_once_into(file, rest, at) {
+            Ok(0) => return Ok(filled),
+            Ok(more) => filled += more,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(filled)
+}
+
 /// `Files.read_part(file, count)`. The task takes the bytes itself, so what came after it was cancelled waits for the
 /// next one: a pipe gives each byte once.
 #[must_use]
@@ -217,8 +276,15 @@ pub fn read(file: u64, count: u64) -> Pair {
     loop {
         let given = at_once(file, |file| {
             file.check_read().ok()?;
-            file.fill(count, Patience::AtOnce).ok()?;
-            file.give(count)
+            if !file.left().is_empty() {
+                file.fill(count, Patience::AtOnce).ok()?;
+                return file.give(count);
+            }
+            let position = file.position?;
+            let array = file.read_now_array(count, position)?;
+            let length = u64::try_from(bytes::len(array)).unwrap_or(0);
+            file.position = Some(position.saturating_add(length));
+            Some(array)
         });
         if let Some(bytes) = given {
             return made(results::ok_object(bytes));
@@ -273,14 +339,13 @@ pub fn read_at(file: u64, position: u64, count: u64) -> Pair {
         return stop;
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let mut bytes = Vec::new();
     loop {
         let is_read = at_once(file, |file| {
             file.check_read().ok()?;
-            file.read_now(&mut bytes, count, position).then_some(())
+            file.read_now_array(count, position)
         });
-        if is_read.is_some() {
-            return made(results::ok_object(bytes::array(&bytes)));
+        if let Some(bytes) = is_read {
+            return made(results::ok_object(bytes));
         }
         match reactor::turn(Work::File) {
             Turn::Here => break,
@@ -307,6 +372,9 @@ pub fn read_at(file: u64, position: u64, count: u64) -> Pair {
 mod tests {
     use std::os::fd::AsRawFd;
     use std::{env, fs, process};
+
+    use asterion_runtime_objects::objects;
+    use asterion_runtime_values::bytes;
 
     use super::super::file::Mode;
     use super::super::opening::open_file;
@@ -376,6 +444,23 @@ mod tests {
             file.fill_line(Patience::AtOnce),
             Ok(Filled::WouldWait)
         ));
+        fs::remove_file(path).unwrap();
+    }
+
+    // [PRG-13]
+    #[test]
+    fn a_read_into_an_array_gives_the_bytes_at_a_place() {
+        let path = env::temp_dir().join(format!("asterion-array-read-{}", process::id()));
+        fs::write(&path, "abcdef").unwrap();
+        let mut file = opened(path.to_str().unwrap());
+        let array = file.read_now_array(3, 1).unwrap();
+        assert_eq!(bytes::to_vec(array), b"bcd");
+        objects::release(array);
+        assert!(file.read_now_array(3, 6).is_none());
+        assert_eq!(file.place(), Some(0));
+        let empty = file.read_now_array(0, 0).unwrap();
+        assert_eq!(bytes::len(empty), 0);
+        objects::release(empty);
         fs::remove_file(path).unwrap();
     }
 }
