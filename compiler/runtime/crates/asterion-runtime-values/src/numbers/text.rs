@@ -240,7 +240,7 @@ fn point_text_slow(magnitude: u64, places: u64, negative: bool) -> u64 {
     } else {
         written.push_str(&digits);
     }
-    crate::text::new(&written)
+    text::new(&written)
 }
 
 /// The remainder of two floating-point numbers, given by their bits, as bits (TYP-47).
