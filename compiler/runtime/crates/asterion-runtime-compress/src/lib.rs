@@ -11,4 +11,4 @@ mod worker;
 
 pub use decoding::{Decoder, Encoding};
 #[cfg(feature = "full")]
-pub use worker::{add, crc32, freed, problem, start, take};
+pub use worker::{add, crc32, freed, pack_cached, problem, start, take};

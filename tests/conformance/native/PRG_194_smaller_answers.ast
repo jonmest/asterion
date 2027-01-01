@@ -104,3 +104,12 @@ test "a request for the head hears the same as one for all" {
   assert(head.body.is_empty() && head.header("content-encoding") == Some("br"))
   assert(head.header("content-length") == Some("${whole.body.len()}"))
 }
+
+test "an answer with a strong etag comes out the same when it is packed again" {
+  let first = ask("/text", [("accept-encoding", "br")])
+  let second = ask("/text", [("accept-encoding", "br")])
+  assert(first.status == 200 && second.status == 200)
+  assert(first.headers == second.headers)
+  assert(first.body == second.body)
+  assert(compress.unpack(Brotli, second.body)? == long().to_bytes())
+}

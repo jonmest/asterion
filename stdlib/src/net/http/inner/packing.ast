@@ -1,9 +1,8 @@
 /// Answers in fewer bytes.
 
-import std/core/list (List)
 import std/encoding/compress (Format)
 import std/net/http/arrival (Arrival, HttpStream)
-import std/net/http/headers (Header, kind_of, length_of)
+import std/net/http/headers (Header, is_name_of, kind_of, length_of)
 import std/net/http/open (made)
 import std/net/http/request (Request)
 import std/net/http/response (HttpError, Response)
@@ -25,7 +24,7 @@ pub(pkg) fn packed[E](
 
   // Its writer has the number 0, which no writer of a server has.
   let mut waiting: Option[Waiting] = None
-  let mut parts: List[Array[u8]] = []
+  let mut parts: Array[Array[u8]] = []
 
   let response = handle adding_headers([vary], body) {
     HttpStream.begin(arrival, status, headers) => {
@@ -40,14 +39,14 @@ pub(pkg) fn packed[E](
     }
 
     HttpStream.send_part(out, bytes) => if out.number() == 0 {
-      parts = [bytes, ..parts]
+      parts = parts.push(bytes)
     } else {
       HttpStream.send_part(out, bytes)?
     }
 
     HttpStream.finish(out) => match waiting {
       Some({ arrival, answer }) if out.number() == 0 => {
-        let whole: Response = { ..answer, body: parts.reverse().to_array().flatten() }
+        let whole: Response = { ..answer, body: parts.flatten() }
         parts = []
         send_whole(arrival, shrunk(whole, format))?
       }
@@ -121,24 +120,55 @@ fn can_be_guessed(request: Request) -> Bool {
 /// Whether an answer is a whole one of text that nobody made smaller yet.
 fn can_shrink(answer: Response) -> Bool {
   let kind = kind_of(answer.headers)
-  let others = [
-    "application/json",
-    "application/javascript",
-    "application/xml",
-    "application/x-ndjson",
-    "application/wasm",
-  ]
-
   let is_text = kind.starts_with("text/") && kind != "text/event-stream" ||
     kind.ends_with("+json") ||
     kind.ends_with("+xml") ||
-    others.contains(kind)
+    kind == "application/json" ||
+    kind == "application/javascript" ||
+    kind == "application/xml" ||
+    kind == "application/x-ndjson" ||
+    kind == "application/wasm"
 
   let control = answer.header("cache-control").unwrap_or("").to_lower()
   is_text
-    && ![204, 206, 304].contains(answer.status)
+    && answer.status != 204
+    && answer.status != 206
+    && answer.status != 304
     && answer.header("content-encoding") == None
     && !control.contains("no-transform")
+}
+
+/// The key under which a compressed answer can be kept, if the answer may be kept and has a strong etag.
+fn cache_key(answer: Response, format: Format) -> Option[String] {
+  if answer.status != 200 || answer.header("set-cookie").is_some() {
+    return None
+  }
+
+  let Some(tag) = answer.header("etag") else { return None }
+  if tag.byte_len() < 2 || !tag.starts_with("\"") || !tag.ends_with("\"") {
+    return None
+  }
+
+  let control = answer.header("cache-control").unwrap_or("").to_lower()
+  if control.contains("no-store") || control.contains("private") {
+    return None
+  }
+
+  let mut vary = ""
+  for value in answer.header_values("vary") {
+    if value.contains("*") { return None }
+    vary = "${vary}${value.byte_len()}:${value}"
+  }
+
+  let form = match format {
+    Brotli => "brotli"
+    Zstd => "zstd"
+    Gzip => "gzip"
+    Zlib => "zlib"
+    Deflate => "deflate"
+  }
+
+  Some("${form}\n${tag.byte_len()}:${tag}\n${answer.body.len()}\n${vary}")
 }
 
 /// The answer in this form.
@@ -149,24 +179,40 @@ fn shrunk(answer: Response, format: Format) -> Response {
     Gzip | Zlib | Deflate => "gzip"
   }
 
-  let headers = weakened(answer.headers).filter(fn(header) !is_of_bytes(header))
-  {
-    ..answer,
-    headers: headers.push(Header { name: "content-encoding", value: name }),
-    body: compress.pack(format, answer.body),
+  let mut headers: Array[Header] = []
+  for header in answer.headers {
+    if is_of_bytes(header) { continue }
+    if is_name_of(header.name, "etag") && !header.value.starts_with("W/") {
+      headers = headers.push({ ..header, value: "W/${header.value}" })
+    } else {
+      headers = headers.push(header)
+    }
   }
+
+  headers = headers.push(Header { name: "content-encoding", value: name })
+
+  let body = match cache_key(answer, format) {
+    Some(key) => compress.pack_cached(format, key, answer.body)
+    None => compress.pack(format, answer.body)
+  }
+
+  { ..answer, headers, body }
 }
 
 /// Whether a header is about the bytes of the content, which are others in a smaller form.
 fn is_of_bytes(header: Header) -> Bool {
-  ["content-length", "accept-ranges"].contains(header.name.to_lower())
+  is_name_of(header.name, "content-length") || is_name_of(header.name, "accept-ranges")
 }
 
 /// The headers with an `etag` for the same content in other bytes.
 fn weakened(headers: Array[Header]) -> Array[Header] {
-  headers.map(fn(header) if header.name.to_lower() == "etag" && !header.value.starts_with("W/") {
-    { ..header, value: "W/${header.value}" }
-  } else {
-    header
-  })
+  let mut result: Array[Header] = []
+  for header in headers {
+    if is_name_of(header.name, "etag") && !header.value.starts_with("W/") {
+      result = result.push({ ..header, value: "W/${header.value}" })
+    } else {
+      result = result.push(header)
+    }
+  }
+  result
 }

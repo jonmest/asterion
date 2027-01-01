@@ -22,6 +22,7 @@ impl Lowering<'_, '_> {
             CompressOperation::Take => (RuntimeFunction::CompressTake, self.option_type(bytes)?),
             CompressOperation::Problem => (RuntimeFunction::CompressProblem, Ty::String),
             CompressOperation::Crc32 => (RuntimeFunction::CompressCrc32, Ty::Integer(Integer::U32)),
+            CompressOperation::PackCached => (RuntimeFunction::CompressPackCached, bytes),
         };
         let locals = values
             .iter()

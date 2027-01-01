@@ -1,6 +1,7 @@
 //! What `std/encoding/compress` calls (PRG-73): an encoder or a decoder as a value of the program, which takes
 //! bytes and gives others. It changes, so the library never lets a program see it.
 
+use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -12,6 +13,74 @@ use asterion_runtime_values::{bytes, text};
 
 use crate::decoding::{Decoder, Encoding};
 use crate::encoding::{Encoder, Level};
+
+/// How many packed answers the process keeps for the same content.
+const MOST_CACHED: usize = 64;
+
+/// How many bytes the cache may take, of packed bytes and keys.
+const MOST_CACHE_BYTES: usize = 16 * 1024 * 1024;
+
+/// One packed answer and when it was last used.
+struct Cached {
+    packed: Vec<u8>,
+    used: u64,
+    room: usize,
+}
+
+/// What the process keeps of answers packed already.
+struct Cache {
+    entries: BTreeMap<Vec<u8>, Cached>,
+    next: u64,
+    room: usize,
+}
+
+impl Cache {
+    const fn new() -> Cache {
+        Cache {
+            entries: BTreeMap::new(),
+            next: 0,
+            room: 0,
+        }
+    }
+
+    /// Removes the entries that were used least until this one fits.
+    fn trim(&mut self) {
+        while self.entries.len() > MOST_CACHED || self.room > MOST_CACHE_BYTES {
+            let mut chosen: Option<Vec<u8>> = None;
+            let mut chosen_used = 0;
+            for (key, entry) in &self.entries {
+                let is_better = match &chosen {
+                    None => true,
+                    Some(old) => {
+                        entry.used < chosen_used || entry.used == chosen_used && key < old
+                    }
+                };
+                if is_better {
+                    chosen = Some(key.clone());
+                    chosen_used = entry.used;
+                }
+            }
+            let Some(key) = chosen else { break };
+            if let Some(entry) = self.entries.remove(&key) {
+                self.room = self.room.saturating_sub(entry.room);
+            }
+        }
+    }
+}
+
+static CACHE: Mutex<Cache> = Mutex::new(Cache::new());
+
+fn cache() -> MutexGuard<'static, Cache> {
+    CACHE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn level_of(level: u64) -> Level {
+    match level {
+        0 => Level::Fast,
+        1 => Level::Usual,
+        _ => Level::Small,
+    }
+}
 
 /// The most bytes that a decoder gives at once.
 const MOST: usize = 64 * 1024;
@@ -240,6 +309,64 @@ pub fn problem(worker: u64) -> u64 {
     }
 }
 
+/// Packs bytes at once, reusing what was packed for the same `key`, `encoding`, and `level`.
+#[must_use]
+pub fn pack_cached(encoding_name: u64, level: u64, key: u64, bytes_object: u64) -> u64 {
+    let encoding = encoding(encoding_name);
+    let level_number = level;
+    let level = level_of(level_number);
+
+    let name = text::bytes(encoding_name);
+    let key = text::bytes(key);
+    let mut cache_key = Vec::with_capacity(name.len() + 8 + key.len());
+    cache_key.extend_from_slice(name);
+    cache_key.extend_from_slice(&level_number.to_le_bytes());
+    cache_key.extend_from_slice(key);
+
+    {
+        let mut held = cache();
+        let Cache { entries, next, .. } = &mut *held;
+        *next = (*next).saturating_add(1);
+        if let Some(entry) = entries.get_mut(cache_key.as_slice()) {
+            entry.used = *next;
+            return bytes::array(&entry.packed);
+        }
+    }
+
+    let input = bytes::to_vec(bytes_object);
+    let mut encoder = Encoder::new(encoding, level);
+    let result = encoder.add(&input).and_then(|()| encoder.finish());
+    if result.is_err() {
+        return bytes::array(&[]);
+    }
+
+    let packed = encoder.take();
+    let made = bytes::array(&packed);
+    let room = cache_key.len().saturating_add(packed.len());
+    if room <= MOST_CACHE_BYTES {
+        let mut held = cache();
+        let Cache {
+            entries,
+            next,
+            room: all_room,
+        } = &mut *held;
+        if let Some(old) = entries.remove(cache_key.as_slice()) {
+            *all_room = all_room.saturating_sub(old.room);
+        }
+        *next = (*next).saturating_add(1);
+        entries.insert(
+            cache_key,
+            Cached {
+                packed,
+                used: *next,
+                room,
+            },
+        );
+        held.trim();
+    }
+    made
+}
+
 /// The CRC-32 of bytes that come after others with the CRC-32 `before`.
 #[must_use]
 pub fn crc32(before: u64, part: u64) -> u64 {
@@ -257,4 +384,50 @@ pub fn freed(object: u64) -> bool {
     }
     drop(memory::arc_take::<Mutex<Work>>(objects::field(object, 1)));
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cache, Cached, MOST_CACHED, pack_cached};
+    use asterion_runtime_objects::objects;
+    use asterion_runtime_values::{bytes, text};
+
+    #[test]
+    fn the_cache_drops_what_was_used_least() {
+        let mut cache = Cache::new();
+        for number in 0..=MOST_CACHED {
+            let key = number.to_le_bytes().to_vec();
+            let used = u64::try_from(number).unwrap_or_default();
+            cache.entries.insert(
+                key,
+                Cached {
+                    packed: vec![number.to_le_bytes().first().copied().unwrap_or_default()],
+                    used,
+                    room: 1,
+                },
+            );
+        }
+        cache.room = cache.entries.len();
+        cache.trim();
+        assert_eq!(cache.entries.len(), MOST_CACHED);
+        assert!(!cache.entries.contains_key(&0_usize.to_le_bytes().to_vec()));
+        assert_eq!(cache.room, MOST_CACHED);
+    }
+
+    #[test]
+    fn packed_bytes_are_the_same_when_kept() {
+        let gzip = text::new("gzip");
+        let key = text::new("a key for the test");
+        let input = bytes::array(b"the same words again and again and again");
+        let first = pack_cached(gzip, 1, key, input);
+        let second = pack_cached(gzip, 1, key, input);
+        let expected = bytes::to_vec(first);
+        assert!(!expected.is_empty());
+        assert_eq!(expected, bytes::to_vec(second));
+        objects::release(first);
+        objects::release(second);
+        objects::release(input);
+        objects::release(key);
+        objects::release(gzip);
+    }
 }

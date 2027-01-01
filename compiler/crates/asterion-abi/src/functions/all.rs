@@ -425,6 +425,8 @@ macro_rules! with_runtime_functions {
             fn ast_compress_problem(worker) -> Word = CompressProblem;
             /// The CRC-32 of bytes that come after others with the CRC-32 `before`.
             fn ast_compress_crc32(before, bytes) -> Word = CompressCrc32;
+            /// Packs bytes at once, reusing what was packed for the same `key`.
+            fn ast_compress_pack_cached(encoding, level, key, bytes) -> Word = CompressPackCached;
 
             // The request that a task of a web server answers (PRG-19).
             /// `http_call_handler(request, handler)` with the handlers of the call: notes the

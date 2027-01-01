@@ -24,6 +24,15 @@ pub(crate) extern "C" fn ast_compress_crc32(before: u64, bytes: u64) -> u64 {
     compress::crc32(before, bytes)
 }
 
+pub(crate) extern "C" fn ast_compress_pack_cached(
+    encoding: u64,
+    level: u64,
+    key: u64,
+    bytes: u64,
+) -> u64 {
+    compress::pack_cached(encoding, level, key, bytes)
+}
+
 /// What a start program without them has.
 #[cfg(not(feature = "full"))]
 mod compress {
@@ -48,6 +57,10 @@ mod compress {
     }
 
     pub(super) fn crc32(_: u64, _: u64) -> u64 {
+        failure::panic(MISSING)
+    }
+
+    pub(super) fn pack_cached(_: u64, _: u64, _: u64, _: u64) -> u64 {
         failure::panic(MISSING)
     }
 }
