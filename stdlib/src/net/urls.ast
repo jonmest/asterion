@@ -103,14 +103,17 @@ impl Shaped for Url { fn shape() -> Shape { FormedText } }
 /// Reads a whole URL.
 pub fn parse(text: String) -> Url does Fail[UrlError] {
   let source = Source.new(text)
-  let Some(colon) = parsing.scheme_end(source) else { return Fail.raise(problem_without(text)) }
+  let Some(colon) = parsing.scheme_end(source) else {
+    return Fail.raise(if parsing.has_space(text) { BadCharacter } else { NoScheme })
+  }
+
   let scheme = parsing.lower_scheme(source, colon)
   let usual = parsing.usual_port(scheme)
   let is_web = parsing.is_web(scheme)
 
   let mut start = colon + 1
   if source.unit(start) != 47 || source.unit(start + 1) != 47 {
-    return Fail.raise(problem_without(text))
+    return Fail.raise(if parsing.has_space(text) { BadCharacter } else { NoScheme })
   }
 
   start += 2
@@ -378,11 +381,6 @@ pub(pkg) fn is_start(text: String) -> Bool {
 /// A line end, or another sign that changes a terminal, is a space, so that a message stays in its line.
 pub fn without_password(text: String) -> String {
   userinfo.without_password(text)
-}
-
-/// Why a text has no `://` in the right place.
-fn problem_without(text: String) -> UrlError {
-  if parsing.has_space(text) { BadCharacter } else { NoScheme }
 }
 
 /// The host and the port of a server such as `example.com:8080` or `[::1]:80`.
