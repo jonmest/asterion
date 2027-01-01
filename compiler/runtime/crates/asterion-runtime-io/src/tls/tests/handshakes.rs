@@ -126,6 +126,12 @@ impl Pair {
     }
 }
 
+// [PRG-16]
+#[test]
+fn the_cryptography_of_the_program_is_made_once() {
+    assert!(Arc::ptr_eq(&tls::provider(), &tls::provider()));
+}
+
 // [PRG-16], [PRG-18]
 #[test]
 fn two_programs_use_the_mix_without_a_second_question() {

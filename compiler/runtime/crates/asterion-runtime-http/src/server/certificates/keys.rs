@@ -98,6 +98,14 @@ pub(crate) struct Pair {
 }
 
 impl KeyFiles {
+    #[cfg(test)]
+    pub(crate) fn of_contents(certificate: &[u8], key: &[u8]) -> KeyFiles {
+        KeyFiles {
+            certificate: Some(certificate.to_vec()),
+            key: Some(key.to_vec()),
+        }
+    }
+
     pub(crate) fn read(keys: &TlsKeys) -> KeyFiles {
         KeyFiles {
             certificate: fs::read(&keys.certificate).ok(),
