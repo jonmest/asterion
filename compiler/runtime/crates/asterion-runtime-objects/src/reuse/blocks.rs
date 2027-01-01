@@ -25,7 +25,7 @@ use std::{mem, ptr};
 
 use crate::checks;
 use crate::reuse::large;
-use crate::reuse::slabs::{self, CLASSES};
+use crate::reuse::slabs::{self, CLASSES, SMALL_LIMIT};
 use crate::reuse::watched;
 use crate::{entries, memory, samples};
 
@@ -43,6 +43,27 @@ struct Kept {
 
 /// What a thread keeps of every class.
 type Lists = [Kept; CLASSES];
+
+/// The size of a `Kept` in bytes, which is the step from one class to the next in a `Lists`.
+const KEPT_BYTES: usize = 32;
+
+// A `Kept` is four words: the first block, its room, and the two ends of the rest of the slab.
+const _: [(); KEPT_BYTES] = [(); size_of::<Kept>()];
+
+/// The offset in a `Lists` of the small class that serves each count of bytes up to `SMALL_LIMIT`.
+/// A count of zero has the offset of the first class, which serves it as well as `allocate` does.
+static SMALL_OFFSETS: [u16; SMALL_LIMIT + 1] = {
+    let mut offsets = [0u16; SMALL_LIMIT + 1];
+    let mut rest: &mut [u16] = &mut offsets;
+    let mut bytes = 0u16;
+    while let [slot, after @ ..] = rest {
+        let class = if bytes <= 16 { 0 } else { (bytes - 9) / 8 };
+        *slot = class * 32;
+        rest = after;
+        bytes += 1;
+    }
+    offsets
+};
 
 /// A class of which a thread keeps nothing, without room before the first block comes.
 const EMPTY: Kept = Kept {
@@ -168,6 +189,28 @@ fn take_from(class: usize) -> *mut u8 {
     })
 }
 
+/// The block of the class at `offset` in a `Lists` that this thread freed last, or null if it keeps
+/// none, or if this is not the usual case. `offset` is one of `SMALL_OFFSETS`.
+#[cfg_attr(target_arch = "aarch64", inline(never))]
+#[cfg_attr(not(target_arch = "aarch64"), inline)]
+fn take_from_offset(offset: usize) -> *mut u8 {
+    QUICK.with(|lists| {
+        // SAFETY: as in `with_kept`.
+        let lists = unsafe { &mut *lists.get() };
+        let class = offset / KEPT_BYTES;
+        // SAFETY: `offset` is one of `SMALL_OFFSETS`, so `class` is a valid class of `lists`.
+        let kept_place = unsafe { lists.as_mut_ptr().add(class) };
+        // SAFETY: `kept_place` points to one `Kept` of `lists`, which only this thread reaches.
+        let kept = unsafe { &mut *kept_place };
+        let block = kept.first;
+        if !block.is_null() {
+            kept.first = next_of(block);
+            kept.room += 1;
+        }
+        block
+    })
+}
+
 /// Puts a block of a class on the list of this thread. False if that has no room, or if this is not the
 /// usual case.
 #[cfg_attr(target_arch = "aarch64", inline(never))]
@@ -189,12 +232,18 @@ fn put_in(class: usize, block: *mut u8) -> bool {
     })
 }
 
+/// The offset in a `Lists` of the small class that serves `bytes`, or `None` if a small class does not.
+#[inline]
+fn small_offset(bytes: usize) -> Option<usize> {
+    SMALL_OFFSETS.get(bytes).copied().map(usize::from)
+}
+
 /// Memory for a small object of `bytes` bytes that this thread has at hand, or null: then `allocate`
 /// may still have some.
 #[inline]
 pub(crate) fn take(bytes: usize) -> *mut u8 {
-    match slabs::small_class_for(bytes) {
-        Some(class) => take_from(class),
+    match small_offset(bytes) {
+        Some(offset) => take_from_offset(offset),
         None => ptr::null_mut(),
     }
 }
@@ -434,11 +483,12 @@ mod tests {
     use std::{ptr, slice, thread};
 
     use super::{
-        Allocator, QUICK, allocate, allocate_in, free, make_room, most, put, put_in, take,
+        Allocator, KEPT_BYTES, QUICK, allocate, allocate_in, free, make_room, most, put, put_in,
+        small_offset, take,
     };
     use crate::checks::{self, Checking};
     use crate::memory;
-    use crate::reuse::slabs::{self, CLASSES};
+    use crate::reuse::slabs::{self, CLASSES, SMALL_LIMIT};
 
     // [EFF-32]
     #[test]
@@ -616,6 +666,17 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_small_offset_matches_the_class_of_its_size() {
+        assert_eq!(small_offset(0), Some(0));
+        for bytes in 1..=SMALL_LIMIT {
+            let expected = slabs::small_class_for(bytes).map(|class| class * KEPT_BYTES);
+            assert_eq!(small_offset(bytes), expected, "{bytes}");
+        }
+        assert_eq!(small_offset(SMALL_LIMIT + 1), None);
     }
 
     // [EFF-32]

@@ -25,7 +25,7 @@ const SMALLEST: usize = 16;
 const SMALL: usize = 31;
 
 /// The largest block that a small class serves.
-const SMALL_LIMIT: usize = SMALLEST + (SMALL - 1) * STEP;
+pub(crate) const SMALL_LIMIT: usize = SMALLEST + (SMALL - 1) * STEP;
 
 /// How many classes each doubling of the size has above the small ones.
 const PER_DOUBLING: usize = 4;
@@ -88,6 +88,7 @@ pub(crate) fn class_for(bytes: usize) -> Option<usize> {
 }
 
 /// The same for a request that one of the small classes serves.
+#[cfg(test)]
 #[inline]
 pub(crate) fn small_class_for(bytes: usize) -> Option<usize> {
     let last = bytes.wrapping_sub(1);
