@@ -106,6 +106,11 @@ fn written(
             writer.read_direct(definition, reader, &json)
         });
     }
+    if of == Derivable::Encode && writer.function == DerivedFunction::Write {
+        let self_local = *parameters.first()?;
+        let writer_local = *parameters.get(1)?;
+        return Some(writer.write_direct(definition, self_local, writer_local));
+    }
     let value = match (of, parameters) {
         (Derivable::Eq | Derivable::Ord, &[one, two]) => writer.comparison(definition, [one, two]),
         (Derivable::Ord, [value]) => writer.hash(definition, *value, &lowering.names)?,
@@ -337,6 +342,9 @@ impl Writer<'_> {
     fn parameters(&mut self) -> Vec<LocalId> {
         let mut names = match self.function {
             DerivedFunction::Read => vec![self.symbols.intern("reader")],
+            DerivedFunction::Write => {
+                vec![self.symbols.intern("self"), self.symbols.intern("writer")]
+            }
             DerivedFunction::Main
             | DerivedFunction::Shape
             | DerivedFunction::Parts

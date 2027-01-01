@@ -24,6 +24,7 @@
 
 import std/encoding/basic
 import std/encoding/collections
+import std/encoding/tuples
 
 /// Values, and types of the program
 pub import std/encoding/value (
@@ -33,6 +34,7 @@ pub import std/encoding/value (
   Decode,
   Shaped,
   ValueReader,
+  ValueWriter,
   expected,
   outside_names,
 )

@@ -5,10 +5,19 @@ import std/core/secret (Secret)
 import std/core/sorted_map (SortedMap)
 import std/core/sorted_set (SortedSet)
 import std/encoding/error (DecodeError, Mistake, inside_of, most_mistakes, problem, together, wrong)
-import std/encoding/inner/derived (elements, mistakes_with, no_mistakes, try_element, without)
 import std/encoding/inner/one_text (from_text)
 import std/encoding/shape (Shape)
-import std/encoding/value (Decode, Encode, Shaped, Value, ValueReader, each, expected, read_list)
+import std/encoding/value (
+  Decode,
+  Encode,
+  Shaped,
+  Value,
+  ValueReader,
+  ValueWriter,
+  each,
+  expected,
+  read_list,
+)
 
 impl[T: Shaped] Shaped for Option[T] { fn shape() -> Shape { Nullable(fn() T.shape()) } }
 
@@ -24,6 +33,20 @@ impl[T: Encode] Encode for Option[T] {
       Some(value) => match value.encode() {
         Null => panic(two_nulls)
         encoded => encoded
+      }
+    }
+  }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    match self {
+      None => writer.write_null()
+      Some(value) => if T.shape().takes_null() {
+        match value.encode() {
+          Null => panic(two_nulls)
+          encoded => writer.write_value(encoded)
+        }
+      } else {
+        value.write(writer)
       }
     }
   }
@@ -52,7 +75,13 @@ impl[T: Decode] Decode for Option[T] {
 
 impl[T: Shaped] Shaped for Array[T] { fn shape() -> Shape { T.shape_of_many() } }
 
-impl[T: Encode] Encode for Array[T] { fn encode(self) -> Value { T.encode_many(self) } }
+impl[T: Encode] Encode for Array[T] {
+  fn encode(self) -> Value { T.encode_many(self) }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    T.write_many(self, writer)
+  }
+}
 
 impl[T: Decode] Decode for Array[T] {
   fn decode(value: Value) -> Self does Fail[DecodeError] {
@@ -71,6 +100,17 @@ impl[T: Shaped] Shaped for List[T] {
 impl[T: Encode] Encode for List[T] {
   fn encode(self) -> Value {
     List(self.to_array().map(fn(item) item.encode()))
+  }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    writer.begin_list()
+    let mut first = true
+    for item in self {
+      if !first { writer.write_comma() }
+      item.write(writer)
+      first = false
+    }
+    writer.end_list()
   }
 }
 
@@ -95,6 +135,17 @@ impl[T: Encode] Encode for Set[T] {
   fn encode(self) -> Value {
     List(self.to_array().map(fn(item) item.encode()))
   }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    writer.begin_list()
+    let mut first = true
+    for item in self.to_array() {
+      if !first { writer.write_comma() }
+      item.write(writer)
+      first = false
+    }
+    writer.end_list()
+  }
 }
 
 /// Two equal elements are one, as in `Set.from_array`.
@@ -118,6 +169,17 @@ impl[T: Shaped] Shaped for SortedSet[T] {
 impl[T: Encode] Encode for SortedSet[T] {
   fn encode(self) -> Value {
     List(self.to_array().map(fn(item) item.encode()))
+  }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    writer.begin_list()
+    let mut first = true
+    for item in self.to_array() {
+      if !first { writer.write_comma() }
+      item.write(writer)
+      first = false
+    }
+    writer.end_list()
   }
 }
 
@@ -144,19 +206,34 @@ impl[K: Encode, V: Encode] Encode for Map[K, V] {
   fn encode(self) -> Value {
     object_of(self.to_array())
   }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    writer.begin_object()
+    let mut first = true
+    for (key, value) in self.to_array() {
+      writer.write_field(first, key_name(key))
+      value.write(writer)
+      first = false
+    }
+    writer.end_object()
+  }
 }
 
 fn object_of[K: Encode, V: Encode](entries: Array[(K, V)]) -> Value {
   Object(entries.map(fn(entry) {
     let (key, value) = entry
-    let name = match key.encode() {
-      Text(name) | Moment(name) => name
-      Number(number) => "${number}"
-      Boolean(value) => "${value}"
-      other => panic("the key of a map has to be written as a text or a number, and not as ${other.kind()}")
-    }
-    (name, value.encode())
+    (key_name(key), value.encode())
   }))
+}
+
+fn key_name[K: Encode](key: K) -> String {
+  match key.encode() {
+    Text(name) | Moment(name) => name
+    Number(number) => "${number}"
+    Boolean(value) => "${value}"
+    other =>
+      panic("the key of a map has to be written as a text or a number, and not as ${other.kind()}")
+  }
 }
 
 impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
@@ -174,6 +251,17 @@ impl[K: Shaped, V: Shaped] Shaped for SortedMap[K, V] {
 
 impl[K: Encode, V: Encode] Encode for SortedMap[K, V] {
   fn encode(self) -> Value { object_of(self.to_array()) }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    writer.begin_object()
+    let mut first = true
+    for (key, value) in self.to_array() {
+      writer.write_field(first, key_name(key))
+      value.write(writer)
+      first = false
+    }
+    writer.end_object()
+  }
 }
 
 impl[K: Decode + Ord, V: Decode] Decode for SortedMap[K, V] {
@@ -242,208 +330,5 @@ impl[T: Decode] Decode for Secret[T] {
         Fail.raise(DecodeError { mistakes: [{ ..hidden, by_check: is_checked }] })
       }
     }
-  }
-}
-
-impl[A: Shaped, B: Shaped] Shaped for (A, B) {
-  fn shape() -> Shape { Together(fn() [A.shape(), B.shape()]) }
-}
-
-impl[A: Encode, B: Encode] Encode for (A, B) {
-  fn encode(self) -> Value {
-    let (first, second) = self
-    List([first.encode(), second.encode()])
-  }
-}
-
-impl[A: Decode, B: Decode] Decode for (A, B) {
-  fn decode(value: Value) -> Self does Fail[DecodeError] {
-    let items = elements(value, 2)?
-    let first = try_element(items, 0)
-    let second = try_element(items, 1)
-    let wrong = no_mistakes()
-    let wrong = mistakes_with(wrong, first)
-    let wrong = mistakes_with(wrong, second)
-    (without(wrong, first)?, without(wrong, second)?)
-  }
-}
-
-impl[A: Shaped, B: Shaped, C: Shaped] Shaped for (A, B, C) {
-  fn shape() -> Shape {
-    Together(fn() [A.shape(), B.shape(), C.shape()])
-  }
-}
-
-impl[A: Encode, B: Encode, C: Encode] Encode for (A, B, C) {
-  fn encode(self) -> Value {
-    let (first, second, third) = self
-    List([first.encode(), second.encode(), third.encode()])
-  }
-}
-
-impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
-  fn decode(value: Value) -> Self does Fail[DecodeError] {
-    let items = elements(value, 3)?
-    let first = try_element(items, 0)
-    let second = try_element(items, 1)
-    let third = try_element(items, 2)
-    let wrong = no_mistakes()
-    let wrong = mistakes_with(wrong, first)
-    let wrong = mistakes_with(wrong, second)
-    let wrong = mistakes_with(wrong, third)
-
-    (
-      without(wrong, first)?,
-      without(wrong, second)?,
-      without(wrong, third)?,
-    )
-  }
-}
-
-impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped] Shaped for (A, B, C, D) {
-  fn shape() -> Shape {
-    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape()])
-  }
-}
-
-impl[A: Encode, B: Encode, C: Encode, D: Encode] Encode for (A, B, C, D) {
-  fn encode(self) -> Value {
-    let (first, second, third, fourth) = self
-    List([first.encode(), second.encode(), third.encode(), fourth.encode()])
-  }
-}
-
-impl[A: Decode, B: Decode, C: Decode, D: Decode] Decode for (A, B, C, D) {
-  fn decode(value: Value) -> Self does Fail[DecodeError] {
-    let items = elements(value, 4)?
-    let first = try_element(items, 0)
-    let second = try_element(items, 1)
-    let third = try_element(items, 2)
-    let fourth = try_element(items, 3)
-    let wrong = no_mistakes()
-    let wrong = mistakes_with(wrong, first)
-    let wrong = mistakes_with(wrong, second)
-    let wrong = mistakes_with(wrong, third)
-    let wrong = mistakes_with(wrong, fourth)
-
-    (
-      without(wrong, first)?,
-      without(wrong, second)?,
-      without(wrong, third)?,
-      without(wrong, fourth)?,
-    )
-  }
-}
-
-impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped, E: Shaped] Shaped for (A, B, C, D, E) {
-  fn shape() -> Shape {
-    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape(), E.shape()])
-  }
-}
-
-impl[A: Encode, B: Encode, C: Encode, D: Encode, E: Encode] Encode for (A, B, C, D, E) {
-  fn encode(self) -> Value {
-    let (first, second, third, fourth, fifth) = self
-    List([
-      first.encode(),
-      second.encode(),
-      third.encode(),
-      fourth.encode(),
-      fifth.encode(),
-    ])
-  }
-}
-
-impl[A: Decode, B: Decode, C: Decode, D: Decode, E: Decode] Decode for (A, B, C, D, E) {
-  fn decode(value: Value) -> Self does Fail[DecodeError] {
-    let items = elements(value, 5)?
-    let first = try_element(items, 0)
-    let second = try_element(items, 1)
-    let third = try_element(items, 2)
-    let fourth = try_element(items, 3)
-    let fifth = try_element(items, 4)
-    let wrong = no_mistakes()
-    let wrong = mistakes_with(wrong, first)
-    let wrong = mistakes_with(wrong, second)
-    let wrong = mistakes_with(wrong, third)
-    let wrong = mistakes_with(wrong, fourth)
-    let wrong = mistakes_with(wrong, fifth)
-
-    (
-      without(wrong, first)?,
-      without(wrong, second)?,
-      without(wrong, third)?,
-      without(wrong, fourth)?,
-      without(wrong, fifth)?,
-    )
-  }
-}
-
-impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped, E: Shaped, F: Shaped] Shaped for (
-  A,
-  B,
-  C,
-  D,
-  E,
-  F,
-) {
-  fn shape() -> Shape {
-    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape(), E.shape(), F.shape()])
-  }
-}
-
-impl[A: Encode, B: Encode, C: Encode, D: Encode, E: Encode, F: Encode] Encode for (
-  A,
-  B,
-  C,
-  D,
-  E,
-  F,
-) {
-  fn encode(self) -> Value {
-    let (first, second, third, fourth, fifth, sixth) = self
-    List([
-      first.encode(),
-      second.encode(),
-      third.encode(),
-      fourth.encode(),
-      fifth.encode(),
-      sixth.encode(),
-    ])
-  }
-}
-
-impl[A: Decode, B: Decode, C: Decode, D: Decode, E: Decode, F: Decode] Decode for (
-  A,
-  B,
-  C,
-  D,
-  E,
-  F,
-) {
-  fn decode(value: Value) -> Self does Fail[DecodeError] {
-    let items = elements(value, 6)?
-    let first = try_element(items, 0)
-    let second = try_element(items, 1)
-    let third = try_element(items, 2)
-    let fourth = try_element(items, 3)
-    let fifth = try_element(items, 4)
-    let sixth = try_element(items, 5)
-    let wrong = no_mistakes()
-    let wrong = mistakes_with(wrong, first)
-    let wrong = mistakes_with(wrong, second)
-    let wrong = mistakes_with(wrong, third)
-    let wrong = mistakes_with(wrong, fourth)
-    let wrong = mistakes_with(wrong, fifth)
-    let wrong = mistakes_with(wrong, sixth)
-
-    (
-      without(wrong, first)?,
-      without(wrong, second)?,
-      without(wrong, third)?,
-      without(wrong, fourth)?,
-      without(wrong, fifth)?,
-      without(wrong, sixth)?,
-    )
   }
 }

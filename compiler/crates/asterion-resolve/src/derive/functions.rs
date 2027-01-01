@@ -151,6 +151,47 @@ impl Lowering<'_> {
         (signature, generic)
     }
 
+    /// The signature of `write` of `Encode`, and its writer type parameter at `index`.
+    pub(super) fn writing_function(
+        &mut self,
+        place: Place,
+        index: usize,
+    ) -> (FunctionSignature, Generic) {
+        let node = place.node;
+        let symbol = self.names.program.symbols;
+        let parameter = ParamId::new(index);
+        let writer = self.add_type(TypeRef::Param(parameter), node);
+        let unit = self.add_type(TypeRef::Primitive(Primitive::Unit), node);
+        let bound = self.library_bound(ENCODING, "ValueWriter", place);
+        let generic = Generic {
+            name: symbol.intern("R"),
+            is_once: false,
+            stands_for: None,
+            bounds: vec![bound],
+            node,
+        };
+        let signature = FunctionSignature {
+            parameters: vec![
+                Parameter {
+                    name: symbol.intern("self"),
+                    ty: place.target,
+                    default: None,
+                    values_from: None,
+                },
+                Parameter {
+                    name: symbol.intern("writer"),
+                    ty: writer,
+                    default: None,
+                    values_from: None,
+                },
+            ],
+            result: unit,
+            effects: Row::default(),
+            finds_effects: false,
+        };
+        (signature, generic)
+    }
+
     /// `Option[Self]`, for a function that may not fit.
     fn option_type(&mut self, place: Place, node: NodeId) -> TypeId {
         let found = signature::in_prelude(&self.names, "Option");

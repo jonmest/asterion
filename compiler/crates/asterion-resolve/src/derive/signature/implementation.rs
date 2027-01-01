@@ -92,8 +92,12 @@ pub(crate) fn signature(
             }
             DerivedFunction::Parts => lowering.parts_function(place),
             DerivedFunction::Hash => lowering.hash_function(place),
-            DerivedFunction::Read => {
-                let (signature, generic) = lowering.reading_function(place, outer);
+            DerivedFunction::Read | DerivedFunction::Write => {
+                let (signature, generic) = if derivation.function == DerivedFunction::Write {
+                    lowering.writing_function(place, outer)
+                } else {
+                    lowering.reading_function(place, outer)
+                };
                 generics.push(generic);
                 signature
             }

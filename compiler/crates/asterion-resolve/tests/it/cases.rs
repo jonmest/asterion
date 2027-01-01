@@ -31,7 +31,24 @@ const ENCODING: &str = "
 pub type Value = | Null
 pub type DecodeError = { place: String }
 pub trait Shaped { fn shape() -> Shape }
-pub trait Encode { fn encode(self) -> Value }
+pub trait ValueWriter {
+  fn write_value(self, value: Value) -> Unit
+  fn write_null(self) -> Unit
+  fn write_boolean(self, value: Bool) -> Unit
+  fn write_number(self, value: i64) -> Unit
+  fn write_text(self, value: String) -> Unit
+  fn write_bytes(self, value: Array[u8]) -> Unit
+  fn begin_list(self) -> Unit
+  fn end_list(self) -> Unit
+  fn begin_object(self) -> Unit
+  fn end_object(self) -> Unit
+  fn write_field(self, first: Bool, name: String) -> Unit
+  fn write_comma(self) -> Unit
+}
+pub trait Encode {
+  fn encode(self) -> Value
+  fn write[R: ValueWriter](self, writer: R) -> Unit { () }
+}
 pub trait ValueReader {
   fn take_text(self) -> Option[String]
   fn open_object(self) -> Bool

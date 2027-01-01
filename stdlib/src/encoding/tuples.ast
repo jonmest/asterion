@@ -1,0 +1,274 @@
+/// `Encode` and `Decode` for tuples.
+
+import std/encoding/error (DecodeError)
+import std/encoding/inner/derived (elements, mistakes_with, no_mistakes, try_element, without)
+import std/encoding/shape (Shape)
+import std/encoding/value (Decode, Encode, Shaped, Value, ValueWriter)
+
+impl[A: Shaped, B: Shaped] Shaped for (A, B) {
+  fn shape() -> Shape { Together(fn() [A.shape(), B.shape()]) }
+}
+
+impl[A: Encode, B: Encode] Encode for (A, B) {
+  fn encode(self) -> Value {
+    let (first, second) = self
+    List([first.encode(), second.encode()])
+  }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    let (first, second) = self
+    writer.begin_list()
+    first.write(writer)
+    writer.write_comma()
+    second.write(writer)
+    writer.end_list()
+  }
+}
+
+impl[A: Decode, B: Decode] Decode for (A, B) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 2)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    (without(wrong, first)?, without(wrong, second)?)
+  }
+}
+
+impl[A: Shaped, B: Shaped, C: Shaped] Shaped for (A, B, C) {
+  fn shape() -> Shape {
+    Together(fn() [A.shape(), B.shape(), C.shape()])
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode] Encode for (A, B, C) {
+  fn encode(self) -> Value {
+    let (first, second, third) = self
+    List([first.encode(), second.encode(), third.encode()])
+  }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    let (first, second, third) = self
+    writer.begin_list()
+    first.write(writer)
+    writer.write_comma()
+    second.write(writer)
+    writer.write_comma()
+    third.write(writer)
+    writer.end_list()
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 3)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let third = try_element(items, 2)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    let wrong = mistakes_with(wrong, third)
+
+    (
+      without(wrong, first)?,
+      without(wrong, second)?,
+      without(wrong, third)?,
+    )
+  }
+}
+
+impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped] Shaped for (A, B, C, D) {
+  fn shape() -> Shape {
+    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape()])
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode, D: Encode] Encode for (A, B, C, D) {
+  fn encode(self) -> Value {
+    let (first, second, third, fourth) = self
+    List([first.encode(), second.encode(), third.encode(), fourth.encode()])
+  }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    let (first, second, third, fourth) = self
+    writer.begin_list()
+    first.write(writer)
+    writer.write_comma()
+    second.write(writer)
+    writer.write_comma()
+    third.write(writer)
+    writer.write_comma()
+    fourth.write(writer)
+    writer.end_list()
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode, D: Decode] Decode for (A, B, C, D) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 4)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let third = try_element(items, 2)
+    let fourth = try_element(items, 3)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    let wrong = mistakes_with(wrong, third)
+    let wrong = mistakes_with(wrong, fourth)
+
+    (
+      without(wrong, first)?,
+      without(wrong, second)?,
+      without(wrong, third)?,
+      without(wrong, fourth)?,
+    )
+  }
+}
+
+impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped, E: Shaped] Shaped for (A, B, C, D, E) {
+  fn shape() -> Shape {
+    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape(), E.shape()])
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode, D: Encode, E: Encode] Encode for (A, B, C, D, E) {
+  fn encode(self) -> Value {
+    let (first, second, third, fourth, fifth) = self
+    List([
+      first.encode(),
+      second.encode(),
+      third.encode(),
+      fourth.encode(),
+      fifth.encode(),
+    ])
+  }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    let (first, second, third, fourth, fifth) = self
+    writer.begin_list()
+    first.write(writer)
+    writer.write_comma()
+    second.write(writer)
+    writer.write_comma()
+    third.write(writer)
+    writer.write_comma()
+    fourth.write(writer)
+    writer.write_comma()
+    fifth.write(writer)
+    writer.end_list()
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode, D: Decode, E: Decode] Decode for (A, B, C, D, E) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 5)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let third = try_element(items, 2)
+    let fourth = try_element(items, 3)
+    let fifth = try_element(items, 4)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    let wrong = mistakes_with(wrong, third)
+    let wrong = mistakes_with(wrong, fourth)
+    let wrong = mistakes_with(wrong, fifth)
+
+    (
+      without(wrong, first)?,
+      without(wrong, second)?,
+      without(wrong, third)?,
+      without(wrong, fourth)?,
+      without(wrong, fifth)?,
+    )
+  }
+}
+
+impl[A: Shaped, B: Shaped, C: Shaped, D: Shaped, E: Shaped, F: Shaped] Shaped for (
+  A,
+  B,
+  C,
+  D,
+  E,
+  F,
+) {
+  fn shape() -> Shape {
+    Together(fn() [A.shape(), B.shape(), C.shape(), D.shape(), E.shape(), F.shape()])
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode, D: Encode, E: Encode, F: Encode] Encode for (
+  A,
+  B,
+  C,
+  D,
+  E,
+  F,
+) {
+  fn encode(self) -> Value {
+    let (first, second, third, fourth, fifth, sixth) = self
+    List([
+      first.encode(),
+      second.encode(),
+      third.encode(),
+      fourth.encode(),
+      fifth.encode(),
+      sixth.encode(),
+    ])
+  }
+
+  fn write[R: ValueWriter](self, writer: R) -> Unit {
+    let (first, second, third, fourth, fifth, sixth) = self
+    writer.begin_list()
+    first.write(writer)
+    writer.write_comma()
+    second.write(writer)
+    writer.write_comma()
+    third.write(writer)
+    writer.write_comma()
+    fourth.write(writer)
+    writer.write_comma()
+    fifth.write(writer)
+    writer.write_comma()
+    sixth.write(writer)
+    writer.end_list()
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode, D: Decode, E: Decode, F: Decode] Decode for (
+  A,
+  B,
+  C,
+  D,
+  E,
+  F,
+) {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    let items = elements(value, 6)?
+    let first = try_element(items, 0)
+    let second = try_element(items, 1)
+    let third = try_element(items, 2)
+    let fourth = try_element(items, 3)
+    let fifth = try_element(items, 4)
+    let sixth = try_element(items, 5)
+    let wrong = no_mistakes()
+    let wrong = mistakes_with(wrong, first)
+    let wrong = mistakes_with(wrong, second)
+    let wrong = mistakes_with(wrong, third)
+    let wrong = mistakes_with(wrong, fourth)
+    let wrong = mistakes_with(wrong, fifth)
+    let wrong = mistakes_with(wrong, sixth)
+
+    (
+      without(wrong, first)?,
+      without(wrong, second)?,
+      without(wrong, third)?,
+      without(wrong, fourth)?,
+      without(wrong, fifth)?,
+      without(wrong, sixth)?,
+    )
+  }
+}

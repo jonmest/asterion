@@ -1,6 +1,7 @@
-//! Reading derived types directly from JSON gives the same values and places as reading a `Value` first.
+//! Reading and writing derived types directly from JSON gives the same values, places, and text as going through a `Value` first.
 
-import std/encoding (Codec, Decode, DecodeError)
+import std/core/list (List)
+import std/encoding (Codec, Decode, DecodeError, Encode, Number, Shape, Shaped, Value)
 import std/encoding/json
 
 type Pair = { first: i32, second: String } deriving (Eq, Debug, Codec)
@@ -69,5 +70,153 @@ test "choices and numbers of every size are read" {
     json.decode("{\"count\":1,\"ratio\":1e400,\"note\":null,\"bytes\":\"\"}")
   assert(
     shown(too_big) == "line 1, column 20: ratio: the number is too large or too small for `f64`",
+  )
+}
+
+type Empty = {} deriving (Eq, Debug, Encode)
+
+type Escaped = {
+  quote as "say \"hi\"": i32,
+  backslash as "a\\b": i32,
+} deriving (Eq, Debug, Encode)
+
+type Tagged =
+  | Circle { radius: f64 }
+  | Nothing
+  | Square as "a square" { side: i64, label: Option[String] }
+  deriving (Eq, Debug, Codec(tag: "type"))
+
+type Custom = { value: i32 } deriving (Eq, Debug)
+
+impl Shaped for Custom {
+  fn shape() -> Shape { AnyValue }
+}
+
+impl Encode for Custom {
+  fn encode(self) -> Value { Text("custom ${self.value}") }
+}
+
+type UsesCustom = { custom: Custom, count: i32 } deriving (Encode)
+
+type Mixed = {
+  character: Char,
+  none: Unit,
+  flag: Bool,
+  text: String,
+  value: Value,
+} deriving (Eq, Debug, Encode)
+
+opaque type Label = String deriving (Eq, Debug, Encode)
+
+type Collections = {
+  pair: (i32, String),
+  list: List[i32],
+  choices: Array[Choice],
+  box: Box[i32],
+} deriving (Eq, Debug, Encode)
+
+type Box[T] = { value: T, items: Array[T] } deriving (Eq, Debug, Encode)
+
+type Keyed = { counts: Map[i32, String], flags: Map[Bool, i32] } deriving (Eq, Debug, Codec)
+
+test "a record is written field by field, with the escapes of names and texts" {
+  assert(json.encode(Empty {}) == "{}")
+  assert(json.encode(Pair { first: 1, second: "x" }) == "{\"first\":1,\"second\":\"x\"}")
+  assert(json.encode(Escaped { quote: 1, backslash: 2 }) == "{\"say \\\"hi\\\"\":1,\"a\\\\b\":2}")
+  assert(
+    json.encode(Pair { first: 1, second: "a\n\"b\u{1}" })
+      == "{\"first\":1,\"second\":\"a\\n\\\"b\\u0001\"}",
+  )
+}
+
+test "variants, choices, and nested values are written" {
+  assert(json.encode(Choice.Red) == "\"Red\"")
+  assert(json.encode(Choice.Other("a\"b\n")) == "\"a\\\"b\\n\"")
+  assert(json.encode(Tagged.Nothing) == "{\"type\":\"Nothing\"}")
+  assert(json.encode(Tagged.Circle { radius: 1.0 }) == "{\"type\":\"Circle\",\"radius\":1.0}")
+  assert(
+    json.encode(Tagged.Square { side: 2, label: Some("a,b") })
+      == "{\"type\":\"a square\",\"side\":2,\"label\":\"a,b\"}",
+  )
+  let value = Tagged.Square { side: 2, label: None }
+  assert(json.decode(json.encode(value))? == value)
+}
+
+test "a type that writes its own Value, and the types of the library, are written too" {
+  assert(
+    json.encode(UsesCustom { custom: Custom { value: 7 }, count: 2 })
+      == "{\"custom\":\"custom 7\",\"count\":2}",
+  )
+
+  assert(
+    json.encode(Mixed {
+      character: 'x',
+      none: (),
+      flag: true,
+      text: "q",
+      value: Value.Object([("a", Value.Number(Number.new(1)))]),
+    })
+      == "{\"character\":\"x\",\"none\":null,\"flag\":true,\"text\":\"q\",\"value\":{\"a\":1}}",
+  )
+
+  assert(json.encode(Label("key")) == "\"key\"")
+  assert(json.encode(Nothing) == "{\"type\":\"Nothing\"}")
+}
+
+test "numbers of every size and non-finite numbers are written as before" {
+  let wide = Wide {
+    count: 9007199254740993,
+    ratio: -0.0,
+    note: Some("n"),
+    bytes: [0, 255, 16],
+  }
+
+  assert(
+    json.encode(wide)
+      == "{\"count\":9007199254740993,\"ratio\":-0.0,\"note\":\"n\",\"bytes\":\"AP8Q\"}",
+  )
+
+  let nan = Wide { count: -9007199254740993, ratio: 0.0 / 0.0, note: None, bytes: [] }
+  assert(
+    json.encode(nan)
+      == "{\"count\":-9007199254740993,\"ratio\":\"NaN\",\"note\":null,\"bytes\":\"\"}",
+  )
+
+  let inf = Wide { count: 1, ratio: 1.0 / 0.0, note: None, bytes: [] }
+  assert(json.encode(inf).contains("\"ratio\":\"Infinity\""))
+
+  let negative = Wide { count: 1, ratio: -1.0 / 0.0, note: None, bytes: [] }
+  assert(json.encode(negative).contains("\"ratio\":\"-Infinity\""))
+}
+
+test "tuples, lists, arrays, sets, maps, and a type with a parameter keep their forms" {
+  let collections = Collections {
+    pair: (1, "x"),
+    list: List.from_array([2, 3]),
+    choices: [Choice.Green, Choice.Other("z")],
+    box: Box { value: 4, items: [5, 6] },
+  }
+
+  assert(
+    json.encode(collections)
+      == "{\"pair\":[1,\"x\"],\"list\":[2,3],\"choices\":[\"Green\",\"z\"],\"box\":{\"value\":4,\"items\":[5,6]}}",
+  )
+
+  let keyed = Keyed {
+    counts: Map.from_array([(1, "one"), (2, "two")]),
+    flags: Map.from_array([(true, 1), (false, 0)]),
+  }
+
+  let back: Keyed = json.decode(json.encode(keyed))?
+  assert(back == keyed)
+
+  let set: Set[i32] = Set.from_array([1, 2, 3])
+  assert(json.decode(json.encode(set))? == set)
+}
+
+test "indentation still goes through a Value" {
+  assert(
+    json.encode(Pair { first: 1, second: "x" }, indent: 2)
+      == "{\n  \"first\": 1,\n  \"second\": \"x\"\n}",
   )
 }

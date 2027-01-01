@@ -6988,6 +6988,12 @@ pub trait Encode: Shaped {
 
   /// An array of values of this type. Only bytes have a form of their own.
   fn encode_many(items: Array[Self]) -> Value
+
+  /// Writes one value to a writer without a `Value` in between.
+  fn write[R: ValueWriter](self, writer: R) -> Unit
+
+  /// Writes an array of values to a writer. Only bytes have a form of their own.
+  fn write_many[R: ValueWriter](items: Array[Self], writer: R) -> Unit
 }
 
 /// Types whose values can be read from every format, in the one form that the table of `Encode` has. A text is no
@@ -7070,6 +7076,56 @@ pub trait ValueReader {
 
   /// Whether only space is left after the value.
   fn at_end(self) -> Bool
+}
+
+/// A writer of one format, which an `Encode` uses to write a value while it goes through the type,
+/// without a `Value` in between.
+pub trait ValueWriter {
+  /// Writes a value that is already a `Value`.
+  fn write_value(self, value: local Value) -> Unit
+
+  /// Writes `null`.
+  fn write_null(self) -> Unit
+
+  /// Writes `true` or `false`.
+  fn write_boolean(self, value: Bool) -> Unit
+
+  /// Writes a number as the format writes it.
+  fn write_number(self, value: Number) -> Unit
+
+  /// Writes a whole number of 64 bits with a sign.
+  fn write_i64(self, value: i64) -> Unit
+
+  /// Writes a whole number of 64 bits without a sign.
+  fn write_u64(self, value: u64) -> Unit
+
+  /// Writes a floating-point number of 64 bits.
+  fn write_f64(self, value: f64) -> Unit
+
+  /// Writes a text, with the escapes that the format needs.
+  fn write_text(self, value: String) -> Unit
+
+  /// Writes bytes in the form that the type has outside, such as base64 in JSON.
+  fn write_bytes(self, value: Array[u8]) -> Unit
+
+  /// Writes the start of a list.
+  fn begin_list(self) -> Unit
+
+  /// Writes the end of a list.
+  fn end_list(self) -> Unit
+
+  /// Writes the start of an object.
+  fn begin_object(self) -> Unit
+
+  /// Writes the end of an object.
+  fn end_object(self) -> Unit
+
+  /// Writes the name of a field and the sign after it, with the escapes that the format needs, and
+  /// the sign before it unless it is the first field.
+  fn write_field(self, first: Bool, name: String) -> Unit
+
+  /// Writes the sign between two elements or fields.
+  fn write_comma(self) -> Unit
 }
 
 /// A number that stands in quotes outside of the program: `"9007199254740993"`. Programs in JavaScript

@@ -47,7 +47,13 @@ pub const WRITTEN: &[Written] = &[
     },
     Written {
         module: paths::ENCODING,
-        names: &["DecodeError", "Shape", "Value", "ValueReader"],
+        names: &[
+            "DecodeError",
+            "Shape",
+            "Value",
+            "ValueReader",
+            "ValueWriter",
+        ],
     },
     Written {
         module: paths::ENCODING_DERIVED,
