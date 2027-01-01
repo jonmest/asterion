@@ -4,7 +4,6 @@
 import std/core/stream (Stream)
 import std/system/files/effect (FileWalk, Files)
 import std/system/files/kinds (FileChange, FileEntry, FileError, LinkRule)
-import std/system/files/places (exists)
 import std/system/paths
 import std/system/paths/inner/pattern (search)
 
@@ -84,8 +83,11 @@ pub(pkg) fn find(
   leave_out: Array[String] = [],
 ) -> Array[String] does Files, Fail[FileError] {
   let { folder, depth, leave_out: hidden } = search(pattern)
-  if !exists(folder)? || Files.info(folder)?.kind != Folder {
-    return []
+  match Files.info(folder) {
+    Ok(info) if info.kind == Folder => {}
+    Ok(_) => return []
+    Err({ problem: NotFound, .. }) => return []
+    Err(error) => Fail.raise(error)
   }
 
   let mut found: Array[String] = []

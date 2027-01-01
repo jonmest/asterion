@@ -21,30 +21,33 @@ pub(pkg) fn join(folder: String, path: String) -> String {
 /// also: dirname, directory
 pub(pkg) fn parent(path: String) -> Option[String] {
   let path = without_end(path)
-  let names = path.split("/")
-  let above = names.take(names.len() - 1)
-  if path == "/" || above.is_empty() {
-    None
-  } else if above.all(fn(name) name.is_empty()) {
+  if path == "/" { return None }
+  let Some((above, _)) = path.split_last("/") else { return None }
+  let folder = without_end(above)
+  if folder.is_empty() || folder == "/" {
     Some("/")
   } else {
-    Some(without_end(above.join("/")))
+    Some(folder)
   }
 }
 
 /// The last name of the path: `b.txt` for `a/b.txt`, and `""` for `/`.
 /// also: basename, file_name, filename
 pub(pkg) fn name(path: String) -> String {
-  without_end(path).split("/").last().unwrap_or("")
+  let path = without_end(path)
+  match path.split_last("/") {
+    Some((_, name)) => name
+    None => path
+  }
 }
 
 /// What comes after the last `.` of the name: `Some("gz")` for `a.tar.gz`. `None` for a name without
 /// one, and for one that only begins or ends with it, such as `.profile`.
 /// also: extname, ext
 pub(pkg) fn extension(path: String) -> Option[String] {
-  match name(path).split(".") {
-    [_] | ["", _] => None
-    parts => parts.last().filter(fn(last) !last.is_empty())
+  match name(path).split_last(".") {
+    Some((before, after)) if !before.is_empty() && !after.is_empty() => Some(after)
+    _ => None
   }
 }
 
@@ -52,9 +55,9 @@ pub(pkg) fn extension(path: String) -> Option[String] {
 /// also: file_stem, without_extension
 pub(pkg) fn stem(path: String) -> String {
   let name = name(path)
-  match extension(path) {
-    Some(ending) => name.strip_suffix(".${ending}").unwrap_or(name)
-    None => name
+  match name.split_last(".") {
+    Some((before, after)) if !before.is_empty() && !after.is_empty() => before
+    _ => name
   }
 }
 
@@ -185,10 +188,16 @@ pub(pkg) fn relative(path: String, folder: String) -> Option[String] {
     shared += 1
   }
 
-  let up = from.skip(shared)
-  if up.contains("..") { return None }
+  let mut way: Array[String] = []
+  for at in shared..from.len() {
+    if from[at] == ".." { return None }
+    way = way.push("..")
+  }
 
-  let way = up.map(fn(_) "..").concat(to.skip(shared))
+  for at in shared..to.len() {
+    way = way.push(to[at])
+  }
+
   if way.is_empty() { Some(".") } else { Some(way.join("/")) }
 }
 
