@@ -38,7 +38,8 @@ impl Columns {
         Self(Self::new(kinds).0 | hashes)
     }
 
-    /// Those of a leaf that never gets an entry.
+    /// Those of a leaf that never gets an entry, for tests that make an empty map.
+    #[cfg(test)]
     pub(super) fn none() -> Self {
         Self(0)
     }
