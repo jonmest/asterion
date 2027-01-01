@@ -252,5 +252,6 @@ usual! {
     TextFromPercent => vec![text::new("a%20b"), u64::from(b'+')];
     TextFromPercentExactly => vec![text::new("a%20b")];
     TextToHtml => vec![line()];
+    TextHtmlPlain => vec![line()];
     DigitsInBase => vec![1234, 16];
 }

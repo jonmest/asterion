@@ -1599,6 +1599,46 @@ const $ = (() => {
         /[&<>"']/g,
         (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character],
       ),
+    text_html_plain: (text) => {
+      let index = 0;
+      while (index < text.length) {
+        const lt = text.indexOf("<", index);
+        if (lt < 0) return true;
+        const after = lt + 1;
+        if (after >= text.length) return false;
+        const code = text.charCodeAt(after);
+        if (code === 33 || code === 63) {
+          if (code === 33 && text.startsWith("!--", after)) return false;
+          const close = text.indexOf(">", after + 1);
+          if (close < 0) return false;
+          index = close + 1;
+          continue;
+        }
+        const closing = code === 47;
+        let start = after;
+        if (closing) {
+          start += 1;
+          if (start >= text.length) return false;
+          const letter = text.charCodeAt(start);
+          if (!(letter >= 65 && letter <= 90 || letter >= 97 && letter <= 122)) return false;
+        } else if (!(code >= 65 && code <= 90 || code >= 97 && code <= 122)) {
+          return false;
+        }
+        let end = start;
+        while (end < text.length) {
+          const unit = text.charCodeAt(end);
+          if (unit < 32 || unit === 32 || unit === 34 || unit === 39 || unit === 60 || unit === 61 || unit === 62 || unit === 47) break;
+          end += 1;
+        }
+        if (end >= text.length || text.charCodeAt(end) !== 62) return false;
+        if (!closing && end - start >= 5 && end - start <= 6) {
+          const name = text.slice(start, end).toLowerCase();
+          if (name === "script" || name === "style") return false;
+        }
+        index = end + 1;
+      }
+      return true;
+    },
     digits_in_base: (number, base) => number.toString(base),
   });
 

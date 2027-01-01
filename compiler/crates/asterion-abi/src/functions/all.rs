@@ -306,6 +306,8 @@ macro_rules! with_runtime_functions {
             fn ast_text_from_percent_exactly(text) -> Word = TextFromPercentExactly;
             /// The text without the characters that mean something in HTML.
             fn ast_text_to_html(text) -> Word = TextToHtml;
+            /// Whether text in the content of HTML stays there when only tags without attributes are added.
+            fn ast_text_html_plain(text) -> Word = TextHtmlPlain;
             /// The digits of a `u64` in a base from 2 to 36, with small letters.
             fn ast_digits_in_base(number, base) -> Word = DigitsInBase;
             /// Whether a character is a letter in Unicode.

@@ -1,62 +1,47 @@
 /// The type `Html` of `std/text/html`, the values that can stand in it, and the tag that makes it.
 
 import std/core/decimal (Decimal)
-import std/core/list (List)
 import std/text/html/addresses (is_address, is_code, is_harmless, scheme)
 import std/text/html/places (At, is_letter, name_of)
 import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay)
 
 extern "intrinsic" {
   fn text_to_html(text: local String) -> String does ()
+  fn text_html_plain(text: local String) -> Bool does ()
 }
 
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
-pub(pkg) opaque type Html = List[String]
-
-// The parts of the text, the last one first, and each shorter than the one before it in the text. What
-// is put after them joins those that are not longer, so a loop that adds to a page does not copy all of
-// it each time.
+pub(pkg) opaque type Html = String
 
 impl Eq for Html {
-  fn eq(self, other: Self) -> Bool { written(self) == written(other) }
+  fn eq(self, other: Self) -> Bool {
+    let Html(one) = self
+    let Html(two) = other
+    one == two
+  }
 }
 
 impl Debug for Html {
-  fn debug(self) -> String { "Html { text: ${written(self).debug()} }" }
+  fn debug(self) -> String {
+    let Html(text) = self
+    "Html { text: ${text.debug()} }"
+  }
 }
 
-impl Display for Html { fn display(self) -> String { written(self) } }
+impl Display for Html {
+  fn display(self) -> String {
+    let Html(text) = self
+    text
+  }
+}
 
 fn written(html: local Html) -> String {
-  let Html(parts) = html
-  match parts {
-    [] => ""
-    [text] => text
-    parts => parts.reverse().to_array().join("")
-  }
-}
-
-/// `html` with a text after it, which is HTML too.
-fn followed(html: Html, text: String) -> Html {
-  if text.is_empty() { return html }
-  let Html(initial) = html
-  let mut last = text
-  let mut parts = initial
-  while let [part, ..others] = parts {
-    if part.byte_len() > last.byte_len() { break }
-    last = "${part}${last}"
-    parts = others
-  }
-  Html([last, ..parts])
+  let Html(text) = html
+  text
 }
 
 /// What stands in a `${}` of `html"..."`.
-pub(pkg) opaque type HtmlPart =
-  /// Text without anything that means something in HTML.
-  | Text(String)
-
-  /// HTML, which stays as it is.
-  | Piece(Html)
+pub(pkg) opaque type HtmlPart = String
 
 /// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
 /// `impl ToHtml for Price { fn to_html(self) -> HtmlPart { html"<b>${self.cents} ct</b>".to_html() } }`.
@@ -66,54 +51,59 @@ pub(pkg) trait ToHtml {
 }
 
 /// HTML stays as it is, so a page can be put together from pieces.
-impl ToHtml for Html { fn to_html(self) -> HtmlPart { Piece(self) } }
+impl ToHtml for Html {
+  fn to_html(self) -> HtmlPart {
+    let Html(text) = self
+    HtmlPart(text)
+  }
+}
 
-impl ToHtml for String { fn to_html(self) -> HtmlPart { Text(escaped(self)) } }
+impl ToHtml for String { fn to_html(self) -> HtmlPart { HtmlPart(escaped(self)) } }
 
-impl ToHtml for Char { fn to_html(self) -> HtmlPart { Text(escaped("${self}")) } }
+impl ToHtml for Char { fn to_html(self) -> HtmlPart { HtmlPart(escaped("${self}")) } }
 
-impl ToHtml for Bool { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for Bool { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for i8 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for i8 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for i16 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for i16 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for i32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for i32 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for i64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for i64 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for u8 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for u8 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for u16 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for u16 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for u32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for u32 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for u64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for u64 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for usize { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for usize { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for f32 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for f32 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for f64 { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for f64 { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for Decimal { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for Decimal { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for Duration { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for Duration { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for Time { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for Time { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for Date { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for Date { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for TimeOfDay { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for TimeOfDay { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
-impl ToHtml for LocalDateTime { fn to_html(self) -> HtmlPart { Text("${self}") } }
+impl ToHtml for LocalDateTime { fn to_html(self) -> HtmlPart { HtmlPart("${self}") } }
 
 /// `None` is nothing.
 impl[T: ToHtml] ToHtml for Option[T] {
   fn to_html(self) -> HtmlPart {
     match self {
       Some(value) => value.to_html()
-      None => Text("")
+      None => HtmlPart("")
     }
   }
 }
@@ -121,15 +111,13 @@ impl[T: ToHtml] ToHtml for Option[T] {
 /// One after the other, such as the rows of a table.
 impl[T: ToHtml] ToHtml for Array[T] {
   fn to_html(self) -> HtmlPart {
-    Piece(trusted(self.map(fn(item) text_of(item.to_html())).join("")))
+    HtmlPart(self.map(fn(item) text_of(item.to_html())).join(""))
   }
 }
 
 fn text_of(part: HtmlPart) -> String {
-  match part {
-    Text(text) => text
-    Piece(html) => written(html)
-  }
+  let HtmlPart(text) = part
+  text
 }
 
 /// `text` without the characters that mean something in HTML.
@@ -151,9 +139,7 @@ pub fn join(pieces: Array[Html]) -> Html {
 
 /// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
 /// must not have anything in it that somebody else could write.
-pub(pkg) fn trusted(text: String) -> Html {
-  if text.is_empty() { Html([]) } else { Html([text]) }
-}
+pub(pkg) fn trusted(text: String) -> Html { Html(text) }
 
 /// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
 /// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
@@ -168,8 +154,51 @@ pub(pkg) fn trusted(text: String) -> Html {
 ///
 /// A template ends where text can go on, so that it can stand in another one.
 pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) -> Html {
-  let mut before: List[String] = []
-  let mut has_before = false
+  // Most templates have one value or none, and no value in a tag or an attribute. If a fragment
+  // is not plain text, the state machine below says what it means.
+  if values.len() == 0 && fragments.len() == 1 {
+    let text = fragments[0]
+    if text.is_empty() || text_html_plain(text) {
+      return Html(text)
+    }
+  }
+
+  if values.len() == 1 && fragments.len() == 2 {
+    let before = fragments[0]
+    let tail = fragments[1]
+    let before_ok = before.is_empty() || text_html_plain(before)
+    let tail_ok = tail.is_empty() || text_html_plain(tail)
+    if before_ok && tail_ok {
+      return Html(three(before, text_of(values[0]), tail))
+    }
+  }
+
+  html_many(fragments, values)
+}
+
+/// The template with any number of values and any fragment of HTML.
+fn html_many(fragments: Array[String], values: Array[HtmlPart] from ToHtml) -> Html {
+  // One value in the text of an element, with fragments that the check above found not to be
+  // plain, such as tags with attributes.
+  if values.len() == 1 && fragments.len() == 2 {
+    let before = fragments[0]
+    let tail = fragments[1]
+    let mut at = places.start()
+
+    if !before.is_empty() && !text_html_plain(before) {
+      at = places.after(at, before)
+    }
+
+    let in_content = match at.place {
+      Content => true
+      _ => false
+    }
+
+    if in_content && (tail.is_empty() || text_html_plain(tail)) {
+      return Html(three(before, text_of(values[0]), tail))
+    }
+  }
+
   let mut joined = ""
   let mut has_text = false
   let mut at = places.start()
@@ -177,19 +206,6 @@ pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) 
   for (index, fragment) in fragments.enumerate() {
     if !fragment.is_empty() {
       at = places.after(at, fragment)
-    }
-
-    // A page that something is added to stays as it is.
-    if index == 0 && fragment.is_empty() && !values.is_empty() {
-      if let Piece(page) = values[0] {
-        let Html(parts) = page
-        before = parts
-        has_before = true
-        continue
-      }
-    }
-
-    if !fragment.is_empty() {
       if has_text {
         joined = "${joined}${fragment}"
       } else {
@@ -200,12 +216,13 @@ pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) 
 
     if index < values.len() {
       let value = values[index]
-      let text = if at.place == Content {
-        text_of(value)
-      } else {
-        let text = placed(at, value)
-        at = { ..at, so_far: "${at.so_far}${text}" }
-        text
+      let text = match at.place {
+        Content => text_of(value)
+        _ => {
+          let text = placed(at, value)
+          at = { ..at, so_far: "${at.so_far}${text}" }
+          text
+        }
       }
 
       if !text.is_empty() {
@@ -219,16 +236,38 @@ pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) 
     }
   }
 
-  if at.place != Content {
+  let closed = match at.place {
+    Content => true
+    _ => false
+  }
+
+  if !closed {
     panic("the text of `html\"...\"` ends inside ${name_of(at)}, which has to be closed")
   }
 
-  if has_before {
-    followed(Html(before), joined)
-  } else if has_text {
-    Html([joined])
+  Html(joined)
+}
+
+/// Three texts after each other, which copies only when there is something to join.
+fn three(first: String, second: String, third: String) -> String {
+  if first.is_empty() {
+    if second.is_empty() {
+      third
+    } else if third.is_empty() {
+      second
+    } else {
+      "${second}${third}"
+    }
+  } else if second.is_empty() {
+    if third.is_empty() {
+      first
+    } else {
+      "${first}${third}"
+    }
+  } else if third.is_empty() {
+    "${first}${second}"
   } else {
-    Html([])
+    "${first}${second}${third}"
   }
 }
 

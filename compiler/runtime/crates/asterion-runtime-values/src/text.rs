@@ -21,8 +21,8 @@ pub use base::{
 pub use case::{to_lower, to_upper};
 pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
 pub use coded::{
-    from_base64, from_hex, from_percent, from_percent_exactly, in_base, to_base64, to_hex, to_html,
-    to_percent,
+    from_base64, from_hex, from_percent, from_percent_exactly, html_plain, in_base, to_base64,
+    to_hex, to_html, to_percent,
 };
 pub use held::HeldText;
 pub use json::{escape_json, json_escaped, json_text};

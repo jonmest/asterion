@@ -152,6 +152,7 @@ const GIVE_NUMBERS: &[F] = &[
     F::TextUnit,
     F::TextUntil,
     F::TextStandsAt,
+    F::TextHtmlPlain,
     F::TextCharCount,
     F::IsWholeNumber,
     F::IsDecimalNumber,

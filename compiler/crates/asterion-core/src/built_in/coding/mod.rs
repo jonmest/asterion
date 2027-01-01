@@ -20,13 +20,16 @@ pub enum CodingOperation {
     FromPercentExactly,
     /// A text without the characters that mean something in HTML.
     ToHtml,
+    /// Whether a text that begins in the text of an HTML element stays there with only tags that
+    /// have no attributes, no `script`, and no `style`.
+    HtmlPlain,
     /// The digits of a `u64` in a base from 2 to 36.
     InBase,
 }
 
 impl CodingOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 10] = [
         Self::ToBase64,
         Self::FromBase64,
         Self::ToHex,
@@ -35,6 +38,7 @@ impl CodingOperation {
         Self::FromPercent,
         Self::FromPercentExactly,
         Self::ToHtml,
+        Self::HtmlPlain,
         Self::InBase,
     ];
 
@@ -49,6 +53,7 @@ impl CodingOperation {
             Self::FromPercent => "text_from_percent",
             Self::FromPercentExactly => "text_from_percent_exactly",
             Self::ToHtml => "text_to_html",
+            Self::HtmlPlain => "text_html_plain",
             Self::InBase => "digits_in_base",
         }
     }

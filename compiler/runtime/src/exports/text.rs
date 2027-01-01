@@ -241,6 +241,10 @@ pub(crate) extern "C" fn ast_text_to_html(text: u64) -> u64 {
     text::to_html(text)
 }
 
+pub(crate) extern "C" fn ast_text_html_plain(text: u64) -> u64 {
+    u64::from(text::html_plain(text))
+}
+
 pub(crate) extern "C" fn ast_digits_in_base(number: u64, base: u64) -> u64 {
     text::in_base(number, base)
 }

@@ -3,6 +3,10 @@
 
 import std/core/units (Source, end, length)
 
+extern "intrinsic" {
+  fn text_html_plain(text: local String) -> Bool does ()
+}
+
 /// Where a text of HTML is.
 pub(pkg) type Place =
   /// The text of an element.
@@ -61,18 +65,18 @@ fn is_code_tag(tag: String) -> Bool {
 /// Whether a tag between two positions is `script` or `style`.
 fn is_code_range(text: local Source, from: usize, to: usize) -> Bool {
   if to - from == 6 {
-    text.unit(from) == 115
-      && text.unit(from + 1) == 99
-      && text.unit(from + 2) == 114
-      && text.unit(from + 3) == 105
-      && text.unit(from + 4) == 112
-      && text.unit(from + 5) == 116
+    text.unit(from).bit_or(32) == 115
+      && text.unit(from + 1).bit_or(32) == 99
+      && text.unit(from + 2).bit_or(32) == 114
+      && text.unit(from + 3).bit_or(32) == 105
+      && text.unit(from + 4).bit_or(32) == 112
+      && text.unit(from + 5).bit_or(32) == 116
   } else if to - from == 5 {
-    text.unit(from) == 115
-      && text.unit(from + 1) == 116
-      && text.unit(from + 2) == 121
-      && text.unit(from + 3) == 108
-      && text.unit(from + 4) == 101
+    text.unit(from).bit_or(32) == 115
+      && text.unit(from + 1).bit_or(32) == 116
+      && text.unit(from + 2).bit_or(32) == 121
+      && text.unit(from + 3).bit_or(32) == 108
+      && text.unit(from + 4).bit_or(32) == 101
   } else {
     false
   }
@@ -80,28 +84,21 @@ fn is_code_range(text: local Source, from: usize, to: usize) -> Bool {
 
 /// Where a text is after `text`, which begins at `at`.
 pub(pkg) fn after(at: At, text: String) -> At {
-  // Nothing begins in it.
-  let raw = Source.new(text)
-  if at.place == Content && raw.unit(0) != 60 && !text.contains("<") {
-    return at
+  let in_content = match at.place {
+    Content => true
+    _ => false
+  }
+
+  // Most parts of a template are text and tags that open and close at once, such as `<li>` or
+  // `</li>`. They leave the place in the text of an element unless they open `script` or `style`.
+  if in_content && text_html_plain(text) {
+    return content_at
   }
 
   // Names are the same in large and in small letters. A text that has only small letters of
-  // English and signs is the same after `to_lower`, and is not copied or looked at twice.
-  let count = raw.units()
-  let mut needs_lower = false
-  let mut checked = 0
-
-  while checked < count {
-    let code = raw.unit(checked)
-    if code >= 128 || code >= 65 && code <= 90 {
-      needs_lower = true
-      break
-    }
-    checked += 1
-  }
-
-  let source = if needs_lower { Source.new(text.to_lower()) } else { raw }
+  // English and signs is the same after `to_lower`, and is not copied.
+  let source = Source.new(text.to_lower())
+  let units = source.units()
   let { place, tag, attribute, so_far, own } = at
   let mut place = place
   let mut tag = tag
@@ -112,7 +109,6 @@ pub(pkg) fn after(at: At, text: String) -> At {
   let mut so_far = so_far
   let mut own = own
   let mut index = 0
-  let units = source.units()
 
   while index < units {
     let from = index
@@ -121,7 +117,7 @@ pub(pkg) fn after(at: At, text: String) -> At {
 
     match place {
       Content => {
-        index = until_unit(source, from, 60) + 1
+        index = until_unit(source, from, 60, "<", units) + 1
         if source.unit(index) == 33 && source.stands_at(index, "!--") {
           // `<!-->` and `<!--->` end here already.
           let is_over = source.stands_at(index, "!-->") || source.stands_at(index, "!--->")
@@ -160,7 +156,8 @@ pub(pkg) fn after(at: At, text: String) -> At {
       }
 
       Quoted(quote) => {
-        index = until_unit(source, index, quote.to_u32())
+        let mark = if quote == 34 { "\"" } else { "'" }
+        index = until_unit(source, index, quote.to_u32(), mark, units)
         let more = source.part(from, index)
         so_far = together(so_far, more)
         own = together(own, more)
@@ -182,7 +179,7 @@ pub(pkg) fn after(at: At, text: String) -> At {
         }
       }
 
-      Remark => index = until_unit(source, index, 62)
+      Remark => index = until_unit(source, index, 62, ">", units)
 
       // In `</p>`, the name is `/p`.
       Name if is_space(byte) || byte == 47 && (tag_pending || !tag.is_empty()) => {
@@ -191,7 +188,7 @@ pub(pkg) fn after(at: At, text: String) -> At {
       }
 
       Name => {
-        index = until_ends_name(source, index)
+        index = until_ends_name(source, index, units)
         if !tag.is_empty() {
           tag = together(tag, source.part(from, index))
         } else if !tag_pending {
@@ -214,7 +211,7 @@ pub(pkg) fn after(at: At, text: String) -> At {
       Tag if is_space(byte) => ()
 
       Tag => {
-        index = until_ends_name(source, index)
+        index = until_ends_name(source, index, units)
         attribute = source.part(from, index)
       }
 
@@ -256,26 +253,30 @@ fn begun(next: u32, after: u32) -> Place {
   }
 }
 
-/// The first position from `from` on whose unit is `wanted`, or the end.
-fn until_unit(text: local Source, from: usize, wanted: u32) -> usize {
-  let mut index = from
-  let mut code = text.unit(index)
-  while code != wanted && code != end {
-    index += 1
-    code = text.unit(index)
+/// The first position from `from` on whose unit is `wanted`, or the end. `mark` is the one unit of
+/// `wanted`, and `units` is the length of the text.
+fn until_unit(text: local Source, from: usize, wanted: u32, mark: String, units: usize) -> usize {
+  let mut at = from
+  while at < units {
+    let found = text.until(at, mark)
+    if found >= units { return units }
+    if text.unit(found) == wanted { return found }
+    at = found + 1
   }
-  index
+  units
 }
 
 /// The first position from `from` on whose unit ends the name of a tag or of an attribute.
-fn until_ends_name(text: local Source, from: usize) -> usize {
-  let mut index = from
-  let mut code = text.unit(index)
-  while code != end && !ends_name(code) {
-    index += 1
-    code = text.unit(index)
+fn until_ends_name(text: local Source, from: usize, units: usize) -> usize {
+  let mut at = from
+  while at < units {
+    let found = text.until(at, " /=>")
+    if found >= units { return units }
+    let code = text.unit(found)
+    if ends_name(code) { return found }
+    at = found + 1
   }
-  index
+  units
 }
 
 /// Whether a unit ends the name of a tag or of an attribute.

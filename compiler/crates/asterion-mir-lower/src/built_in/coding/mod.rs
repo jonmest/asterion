@@ -29,6 +29,7 @@ impl Lowering<'_, '_> {
                 self.option_type(Ty::String)?,
             ),
             CodingOperation::ToHtml => (RuntimeFunction::TextToHtml, Ty::String),
+            CodingOperation::HtmlPlain => (RuntimeFunction::TextHtmlPlain, Ty::Bool),
             CodingOperation::InBase => (RuntimeFunction::DigitsInBase, Ty::String),
         };
         let locals = values.iter().map(|value| value.local).collect();
