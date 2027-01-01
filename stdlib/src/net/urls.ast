@@ -105,7 +105,8 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
   let source = Source.new(text)
   let Some(colon) = parsing.scheme_end(source) else { return Fail.raise(problem_without(text)) }
   let scheme = parsing.lower_scheme(source, colon)
-  let is_web = is_web(scheme)
+  let usual = usual_port(scheme)
+  let is_web = usual != no_port
 
   let mut start = colon + 1
   if source.unit(start) != 47 || source.unit(start + 1) != 47 {
@@ -122,18 +123,27 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
   }
 
   let total = source.units()
-  let mut hash = start
+  let mut hash = total
   let mut question = start
   let mut found_question = false
+  let mut scanning = start
 
-  while hash < total {
-    let code = source.unit(hash)
-    if code == 35 { break }
+  while scanning < total {
+    let found = source.until(scanning, "#?")
+    if found >= total { break }
+
+    let code = source.unit(found)
+    if code == 35 {
+      hash = found
+      break
+    }
+
     if code == 63 && !found_question {
-      question = hash
+      question = found
       found_question = true
     }
-    hash += 1
+
+    scanning = found + 1
   }
 
   if !found_question { question = hash }
@@ -147,7 +157,7 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
   if scheme.byte_len() == 4 && scheme == "file" { Fail.raise(NoHost) }
 
   let (host, port) = place(source, start, slash, is_web)?
-  let port = port.filter(fn(port) usual_port(scheme) != Some(port))
+  let port = port.filter(fn(port) port.to_u32() != usual)
   if parsing.has_space(path) { Fail.raise(BadCharacter) }
 
   if question < hash && parsing.has_space_in(source, question + 1, hash) {
@@ -340,26 +350,29 @@ pub fn without_password(text: String) -> String {
   userinfo.without_password(text)
 }
 
-/// The schemes for which browsers read a `\` as a `/`, with their ports.
-fn usual_port(scheme: String) -> Option[u16] {
+/// No usual port: no port of a URL has this number.
+let no_port: u32 = 65536
+
+/// The schemes for which browsers read a `\` as a `/`, with their usual ports, or `no_port`.
+fn usual_port(scheme: String) -> u32 {
   match scheme.byte_len() {
-    2 => if scheme == "ws" { Some(80) } else { None }
+    2 => if scheme == "ws" { 80 } else { no_port }
 
     3 => if scheme == "wss" {
-      Some(443)
+      443
     } else if scheme == "ftp" {
-      Some(21)
+      21
     } else {
-      None
+      no_port
     }
 
-    4 => if scheme == "http" { Some(80) } else { None }
-    5 => if scheme == "https" { Some(443) } else { None }
-    _ => None
+    4 => if scheme == "http" { 80 } else { no_port }
+    5 => if scheme == "https" { 443 } else { no_port }
+    _ => no_port
   }
 }
 
-fn is_web(scheme: String) -> Bool { usual_port(scheme).is_some() }
+fn is_web(scheme: String) -> Bool { usual_port(scheme) != no_port }
 
 /// Why a text has no `://` in the right place.
 fn problem_without(text: String) -> UrlError {
@@ -374,24 +387,28 @@ fn place(
   is_web: Bool,
 ) -> (String, Option[u16]) does Fail[UrlError] {
   let mut at = from
-  let mut space = false
   let mut password = false
   let mut closing = to
   let mut colon = to
 
   while at < to {
-    let code = text.unit(at)
-    if code <= 32 || code == 127 {
-      space = true
-    } else if code == 64 {
+    let found = text.until(at, " @:]\u{7f}")
+    if found >= to { break }
+
+    let code = text.unit(found)
+    if code <= 32 || code == 127 { Fail.raise(BadCharacter) }
+
+    if code == 64 {
       password = true
+    } else if code == 93 && closing == to {
+      closing = found
+    } else if code == 58 && colon == to {
+      colon = found
     }
-    if code == 93 && closing == to { closing = at }
-    if code == 58 && colon == to { colon = at }
-    at += 1
+
+    at = found + 1
   }
 
-  if space { Fail.raise(BadCharacter) }
   if password { Fail.raise(HasPassword) }
 
   let (name_end, port_from) = if closing < to {
@@ -451,20 +468,7 @@ fn checked_parts(
 /// The path after following its steps of dots, of which each can be a `%` code.
 fn followed(path: String) -> String {
   let source = Source.new(path)
-  let count = source.units()
-  let mut at = 0
-  let mut special = false
-
-  while at < count {
-    let code = source.unit(at)
-    if code == 46 || code == 37 {
-      special = true
-      break
-    }
-    at += 1
-  }
-
-  if !special { return path }
+  if source.until(0, ".%") >= source.units() { return path }
 
   let steps = path.skip(1).split("/")
 

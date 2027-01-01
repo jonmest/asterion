@@ -44,6 +44,16 @@ fn is_number_name(name: String) -> Bool {
   if length == 0 { return false }
 
   let end = if source.unit(length - 1) == 46 { length - 1 } else { length }
+
+  // The last number of a name is digits, or digits and the letters `a` to `f` after `0x`.
+  let last = if end > 0 { source.unit(end - 1) } else { 0 }
+  let could_be_number = last >= 48 && last <= 57 ||
+    last >= 97 && last <= 102 ||
+    last >= 65 && last <= 70 ||
+    last == 120 ||
+    last == 88
+  if !could_be_number { return false }
+
   let mut start = end
   while start > 0 && source.unit(start - 1) != 46 { start -= 1 }
   if start == end { return false }
@@ -94,30 +104,20 @@ pub(pkg) fn host(text: String) -> Option[String] {
     return groups.map(fn(groups) "[${addresses.shown(groups)}]")
   }
 
-  let mut at = 0
-  let mut state: u32 = 1
-  let mut has_code = false
+  // A host is ASCII. Its forbidden signs and controls end the scan.
+  if text.byte_len() != text.char_len() { return None }
 
-  while at < length {
-    let code = source.unit(at)
-    if code == 37 {
-      has_code = true
-      break
-    }
-    if code <= 32 || code >= 127 || is_forbidden(code) { return None }
-    if code >= 65 && code <= 90 { state = 3 }
-    at += 1
-  }
+  let code_at = source.until(0, " #%/:<>?@[\\]^|\u{7f}")
+  let has_code = code_at < length && source.unit(code_at) == 37
+  if code_at < length && !has_code { return None }
 
   let mut name = text
   if has_code {
     name = decoded(text, 43)
-    state = checked_host(Source.new(name))
+    if checked_host(Source.new(name)) == 0 { return None }
   }
 
-  if state == 0 { return None }
-
-  let name = if state == 3 { name.to_lower() } else { name }
+  let name = name.to_lower()
   if is_number_name(name) {
     let parts = name.split(".")
     let parts = if name.ends_with(".") { parts.skip_last(1) } else { parts }

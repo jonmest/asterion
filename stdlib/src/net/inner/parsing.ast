@@ -25,31 +25,25 @@ fn is_scheme(code: u32) -> Bool {
 
 /// The scheme of the text in small letters, without a copy when it has no capital letter.
 pub(pkg) fn lower_scheme(text: local Source, to: usize) -> String {
-  let mut at = 0
-  let mut needs = false
-
-  while at < to {
-    let code = text.unit(at)
-    if code >= 65 && code <= 90 {
-      needs = true
-      break
-    }
-    at += 1
+  // The schemes that browsers know are texts that a program does not have to make each time.
+  if to == 4 {
+    if text.stands_at(0, "http") { return "http" }
+    if text.stands_at(0, "file") { return "file" }
+  } else if to == 5 {
+    if text.stands_at(0, "https") { return "https" }
+  } else if to == 2 {
+    if text.stands_at(0, "ws") { return "ws" }
+  } else if to == 3 {
+    if text.stands_at(0, "wss") { return "wss" }
+    if text.stands_at(0, "ftp") { return "ftp" }
   }
 
-  let scheme = text.part(0, to)
-  if needs { scheme.to_lower() } else { scheme }
+  text.part(0, to).to_lower()
 }
 
 /// Whether the text between two positions has a space or a control character.
 pub(pkg) fn has_space_in(text: local Source, from: usize, to: usize) -> Bool {
-  let mut at = from
-  while at < to {
-    let code = text.unit(at)
-    if code <= 32 || code == 127 { return true }
-    at += 1
-  }
-  false
+  text.until(from, " \u{7f}") < to
 }
 
 /// Whether the text has a space or a control character.
@@ -60,30 +54,26 @@ pub(pkg) fn has_space(text: String) -> Bool {
 
 /// The first `/` or `\` from `from` before `to`, or `to`.
 pub(pkg) fn find_slash(text: local Source, from: usize, to: usize, backslash: Bool) -> usize {
+  let marks = if backslash { "/\\" } else { "/" }
   let mut at = from
-  while at < to && text.unit(at) != 47 && !(backslash && text.unit(at) == 92) {
-    at += 1
+  while at < to {
+    let found = text.until(at, marks)
+    if found >= to { return to }
+    let code = text.unit(found)
+    if code == 47 || backslash && code == 92 { return found }
+    at = found + 1
   }
-  at
+  to
 }
 
 /// The path between two positions, with each `\` as a `/` for the browsers that read it so.
 pub(pkg) fn path_of(text: local Source, from: usize, to: usize, is_web: Bool) -> String {
-  let mut at = from
-  let mut has_backslash = false
-
-  if is_web {
-    while at < to {
-      if text.unit(at) == 92 {
-        has_backslash = true
-        break
-      }
-      at += 1
-    }
-  }
-
   let path = text.part(from, to)
-  if has_backslash { path.replace("\\", "/") } else { path }
+  if is_web && path.contains("\\") {
+    path.replace("\\", "/")
+  } else {
+    path
+  }
 }
 
 /// `text` before the first `sign`, and what comes after it, if it is there.
