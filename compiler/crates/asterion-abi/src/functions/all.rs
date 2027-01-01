@@ -312,6 +312,8 @@ macro_rules! with_runtime_functions {
             fn ast_text_bytes(text) -> Word = TextBytes;
             /// The text that the bytes are in UTF-8, if they are one.
             fn ast_text_from_bytes(bytes) -> Word = TextFromBytes;
+            /// The text that the bytes from `from` up to `to` are in UTF-8, if they are one.
+            fn ast_text_from_bytes_part(bytes, from, to) -> Word = TextFromBytesPart;
             /// Bytes in base64, with the letters for addresses if `for_url` is 1.
             fn ast_bytes_to_base64(bytes, for_url) -> Word = BytesToBase64;
             /// The bytes of a text in either alphabet of base64, as an `Option`.

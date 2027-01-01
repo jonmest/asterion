@@ -33,25 +33,29 @@ pub(pkg) fn map[A, B, E](
 
   if items.is_empty() { return [] }
 
+  let count = items.len()
+  let workers = parallel.min(count)
   let results = scope.scope(fn(tasks) {
-    let line: Channel[(usize, A)] = channel.channel(tasks, items.len())
-    for item in items.enumerate() { let _ = line.send_now(item) }
+    let line: Channel[usize] = channel.channel(tasks, workers)
+    let spawned = (0..workers).map(fn(_) tasks.spawn {
+      let mut done: Array[(usize, B)] = []
+      while let Some(position) = line.receive() {
+        done = done.push((position, change(items[position])))
+      }
+      done
+    })
+    for position in 0..count {
+      if !line.send_waiting(position) { break }
+    }
     line.close()
-
-    let workers = items.take(parallel).map(
-      fn(_) tasks.spawn {
-        let mut done: Array[(usize, B)] = []
-        for (position, item) in line {
-          done = done.push((position, change(item)))
-        }
-        done
-      },
-    )
-
-    workers.flat_map(fn(worker) worker.wait())
+    spawned.flat_map(fn(worker) worker.wait())
   })
 
-  results.sort_by(fn(result) result.0).map(fn(result) result.1)
+  if workers == 1 {
+    results.map(fn(result) result.1)
+  } else {
+    results.sort_by(fn(result) result.0).map(fn(result) result.1)
+  }
 }
 
 /// Runs `each` for every item of a stream, with at most `parallel` of them at the same time, also for a stream that never
@@ -87,15 +91,31 @@ pub(pkg) fn each[T, E](
   scope.scope(fn(tasks) {
     let places: Channel[Unit] = channel.channel(tasks, parallel)
     for _ in 1..parallel { let _ = places.send_now(()) }
+    let jobs: Channel[T] = channel.channel(tasks, 1)
+    let mut spawned = 0
 
     for item in items {
-      tasks.spawn {
-        defer { let _ = places.send_now(()) }
-        each(item)
+      if spawned < parallel {
+        spawned += 1
+        tasks.spawn {
+          let mut at = item
+          while true {
+            each(at)
+            let _ = places.send_now(())
+            match jobs.receive() {
+              Some(next) => at = next
+              None => break
+            }
+          }
+        }
+      } else if !jobs.send_waiting(item) {
+        break
       }
       // Before the next item is asked for.
       let _ = places.receive()
     }
+
+    jobs.close()
   })
 }
 

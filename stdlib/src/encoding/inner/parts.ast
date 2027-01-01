@@ -172,7 +172,11 @@ fn at_the_end[S, P](reading: Reading[S, P]) -> Reading[S, P] does Fail[DecodeErr
 /// Goes on in the window whose text has come.
 fn opened[S, P](reading: Reading[S, P], coming: Coming[P]) -> Reading[S, P] {
   let { base, texts, .. } = coming
-  let joined = texts.reverse().to_array().join("")
+  let joined = match texts {
+    [] => ""
+    [one] => one
+    _ => texts.to_array_reversed().join("")
+  }
   let text = if reading.is_first { without_mark(joined) } else { joined }
   {
     ..reading,

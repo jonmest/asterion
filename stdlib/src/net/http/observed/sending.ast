@@ -126,7 +126,7 @@ fn waiting_spans[T, E](body: fn() -> T does (Waiting, E)) -> T does E {
     }
 
     Waiting.take() => {
-      let all = oldest.concat(newest.reverse().to_array())
+      let all = oldest.concat(newest.to_array_reversed())
       let taken = all.take(most_together)
       oldest = all.skip(most_together)
       newest = []

@@ -35,6 +35,9 @@ macro_rules! with_collection_functions {
             /// An array of two-word numbers with the elements of a list, whose links have the two
             /// words of the element and then the rest at field 2.
             fn ast_array_from_list_wide(list, link) -> Word = ArrayFromListWide;
+            /// The same reversed, from the last element of the list to the first.
+            fn ast_array_from_list_reversed_wide(list, link) -> Word =
+                ArrayFromListReversedWide;
             /// A new array without elements that has room for `count`, so that it need not move while a loop adds
             /// them. The room for a very large number of elements comes as they are added.
             fn ast_array_with_room(count) -> Word = ArrayWithRoom;
@@ -46,6 +49,18 @@ macro_rules! with_collection_functions {
             /// An array with the elements of a list, whose links are the variant at position
             /// `link`. `objects` is one if the elements are objects.
             fn ast_array_from_list(list, link, objects) -> Word = ArrayFromList;
+            /// The same reversed, from the last element of the list to the first.
+            fn ast_array_from_list_reversed(list, link, objects) -> Word =
+                ArrayFromListReversed;
+            /// An array with the elements of all arrays in `array`, one after the other.
+            /// `objects` is one if the elements are objects.
+            fn ast_array_flatten(array, objects) -> Word = ArrayFlatten;
+            /// The same for arrays whose elements are two-word numbers.
+            fn ast_array_flatten_wide(array) -> Word = ArrayFlattenWide;
+            /// The elements of `array`, and then those of `others` from `from` up to `to`. Takes
+            /// the first array over, as `ast_array_concat_owned`.
+            fn ast_array_concat_range_owned(array, others, from, to, objects) -> Word =
+                ArrayConcatRangeOwned;
             /// An array with an element added at the end. Takes the array: if nothing else refers to it, the
             /// array itself changes, or moves its elements to a larger one. Otherwise, the result is a copy.
             fn ast_array_push_owned(array, item, objects) -> Word = ArrayPushOwned;

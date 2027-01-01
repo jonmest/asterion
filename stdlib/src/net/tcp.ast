@@ -26,6 +26,15 @@ import std/time (Duration, duration)
 
 pub import std/net/inner/tcp_error (TcpError, TcpProblem)
 
+extern "intrinsic" {
+  fn array_concat_range[T](
+    items: Array[T],
+    others: local Array[T],
+    from: usize,
+    to: usize,
+  ) -> Array[T] does ()
+}
+
 /// What takes connections at an address.
 pub opaque type Listener = { number: i32, address: String, held: Held }
 
@@ -402,7 +411,7 @@ pub fn read_line(
     }
 
     let end = at + lines.until_end(part, at, part.len() - at)
-    line = line.concat(part.slice(at, end))
+    line = array_concat_range(line, part, at, end)
 
     let is_whole = end < part.len()
     let is_last = part.is_empty()
@@ -416,7 +425,7 @@ pub fn read_line(
     if is_last && line.is_empty() { return None }
     if is_whole || is_last {
       put_back(connection, part, end + 1)
-      return Some(connection.text_of(line.take(length))?)
+      return Some(connection.text_of(line, 0, length)?)
     }
   }
 
@@ -434,8 +443,13 @@ fn put_back(connection: Connection, part: Array[u8], at: usize) -> Unit {
   }
 }
 
-fn text_of(connection: Connection, line: Array[u8]) -> String does Fail[TcpError] {
-  String.from_bytes(line).ok_or(connection.failed(NotText))?
+fn text_of(
+  connection: Connection,
+  line: Array[u8],
+  from: usize,
+  to: usize,
+) -> String does Fail[TcpError] {
+  String.from_bytes_part(line, from, to).ok_or(connection.failed(NotText))?
 }
 
 fn failed(connection: Connection, problem: TcpProblem) -> TcpError {

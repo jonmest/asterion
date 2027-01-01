@@ -38,7 +38,6 @@ extern "intrinsic" {
   fn map_unsorted[T](set: local Set[T]) -> map_mod.Entries[T, Unit] does ()
   fn map_put[T: Ord](set: local Set[T], place: usize, item: T, value: Unit) -> Set[T] does ()
   fn map_without[T](set: local Set[T], place: usize) -> Set[T] does ()
-  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
 }
 
 /// Values of which no two are equal.
@@ -89,9 +88,7 @@ pub fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T] {
 /// The elements, in their order.
 /// also: values, to_list
 pub fn to_array[T](set: local Set[T]) -> Array[T] {
-  let mut items: Array[T] = []
-  for item in map_without(set, 0) { items = array_grow(items, item) }
-  items
+  map_entries(set).keys
 }
 
 /// The elements in an order that means nothing.
@@ -99,29 +96,17 @@ fn unsorted[T](set: local Set[T]) -> Array[T] {
   map_unsorted(set).keys
 }
 
-fn extreme[T: Ord](set: local Set[T], largest: Bool) -> Option[T] {
-  let items = unsorted(set)
-  if items.is_empty() { return None }
-
-  let mut best = 0
-  for at in 1..items.len() {
-    let order = Ord.compare(items[at], items[best])
-    let better = if largest {
-      order == Ordering.Greater
-    } else {
-      order == Ordering.Less
-    }
-    if better { best = at }
-  }
-
-  Some(items[best])
+/// The smallest element. `Ord.min(one, other)` is the smaller one of two sets.
+pub fn min[T: Ord](set: local Set[T]) -> Option[T] {
+  let Set(map) = set
+  map_mod.smallest_key(map)
 }
 
-/// The smallest element. `Ord.min(one, other)` is the smaller one of two sets.
-pub fn min[T: Ord](set: local Set[T]) -> Option[T] = extreme(set, false)
-
 /// The largest element. `Ord.max(one, other)` is the larger one of two sets.
-pub fn max[T: Ord](set: local Set[T]) -> Option[T] = extreme(set, true)
+pub fn max[T: Ord](set: local Set[T]) -> Option[T] {
+  let Set(map) = set
+  map_mod.largest_key(map)
+}
 
 /// The elements for which `condition` is true.
 pub fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
@@ -233,6 +218,9 @@ impl[T] Iter for Set[T] {
 
   fn next(self, state: map_mod.Walk[T, Unit]) -> Option[(T, map_mod.Walk[T, Unit])] {
     let Set(map) = self
-    Iter.next(map, state).map(fn(((item, _), after)) (item, after))
+    match Iter.next(map, state) {
+      Some(((item, _), after)) => Some((item, after)),
+      None => None,
+    }
   }
 }

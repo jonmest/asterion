@@ -31,7 +31,7 @@ fn change(body: &mut Body, known: &Known) {
         let is_by_hash = match found.kind {
             Walked::Map | Walked::Set => true,
             Walked::SortedMap | Walked::SortedSet => false,
-            Walked::Range(_) | Walked::Array | Walked::List => continue,
+            Walked::Range(_) | Walked::Array | Walked::List | Walked::Queue => continue,
         };
         let Some(started) = steps.get(1).copied() else {
             continue;

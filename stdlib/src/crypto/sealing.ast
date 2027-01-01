@@ -152,7 +152,7 @@ fn is_enough(sealing: local Sealing, count: usize) -> Bool {
 fn all_held(sealing: Sealing) -> Array[u8] {
   match sealing.more {
     [] => sealing.held
-    more => sealing.held.concat(more.reverse().to_array().flatten())
+    more => sealing.held.concat(more.to_array_reversed().flatten())
   }
 }
 

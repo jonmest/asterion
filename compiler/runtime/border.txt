@@ -43,6 +43,9 @@ ast_array_with_owned 28
 ast_array_push_owned_wide -
 ast_array_with_owned_wide -
 ast_array_concat_owned_wide -
+ast_array_concat_range_owned -
+ast_array_flatten -
+ast_array_flatten_wide -
 ast_array_take_owned 43
 ast_empty_place 117
 ast_text_append_owned 92
@@ -61,6 +64,8 @@ ast_array_reverse 121
 ast_array_slice_owned 239
 ast_array_from_list -
 ast_array_from_list_wide -
+ast_array_from_list_reversed -
+ast_array_from_list_reversed_wide -
 ast_array_reverse_wide -
 ast_array_slice_owned_wide -
 ast_array_take_owned_wide -
@@ -172,6 +177,7 @@ ast_text_chars 204
 ast_text_from_chars 243
 ast_text_bytes 113
 ast_text_from_bytes 162
+ast_text_from_bytes_part -
 ast_char_text 73
 ast_json_text -
 ast_failed_in_test -

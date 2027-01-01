@@ -92,7 +92,7 @@ fn collected[E](
     }),
   ))
 
-  let whole = parts.now().list.reverse().to_array().flatten()
+  let whole = parts.now().list.to_array_reversed().flatten()
   Response { status, headers, body: whole, url: "", cause: None, named: None }
 }
 

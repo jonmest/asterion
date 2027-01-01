@@ -19,6 +19,11 @@
 
 import std/debug
 
+extern "intrinsic" {
+  fn array_from_list[T](list: local List[T]) -> Array[T] does ()
+  fn array_from_list_reversed[T](list: local List[T]) -> Array[T] does ()
+}
+
 /// Elements that are linked one to the next. It has also what `Iter` gives.
 /// also: LinkedList, Stack
 pub opaque type List[T] =
@@ -103,17 +108,15 @@ pub fn reverse[T](list: local List[T]) -> List[T] {
 /// The smallest element, as `Iter` finds it. `Ord.min(one, other)` is the smaller one of two lists.
 pub fn min[T: Ord](list: local List[T]) -> Option[T] {
   let mut left = list
-  let mut best = None
+  let Some(first) = left.first() else { return None }
+  let mut best = first
+  left = left.rest()
 
   while true {
     match left {
-      [] => return best
+      [] => return Some(best)
       [item, ..rest] => {
-        let is_better = match best {
-          Some(found) => item < found
-          None => true
-        }
-        if is_better { best = Some(item) }
+        if item < best { best = item }
         left = rest
       }
     }
@@ -125,23 +128,33 @@ pub fn min[T: Ord](list: local List[T]) -> Option[T] {
 /// The largest element, as `Iter` finds it. `Ord.max(one, other)` is the larger one of two lists.
 pub fn max[T: Ord](list: local List[T]) -> Option[T] {
   let mut left = list
-  let mut best = None
+  let Some(first) = left.first() else { return None }
+  let mut best = first
+  left = left.rest()
 
   while true {
     match left {
-      [] => return best
+      [] => return Some(best)
       [item, ..rest] => {
-        let is_better = match best {
-          Some(found) => item > found
-          None => true
-        }
-        if is_better { best = Some(item) }
+        if item > best { best = item }
         left = rest
       }
     }
   }
 
   None
+}
+
+/// The elements in their order, in one array.
+/// also: entries, items, to_vec
+pub fn to_array[T](list: local List[T]) -> Array[T] {
+  array_from_list(list)
+}
+
+/// The elements from the last one to the first.
+/// also: reversed
+pub fn to_array_reversed[T](list: local List[T]) -> Array[T] {
+  array_from_list_reversed(list)
 }
 
 /// The state is the rest of the list.
@@ -162,6 +175,10 @@ impl[T] Iter for List[T] {
       [first, ..rest] => Some((first, rest))
     }
   }
+
+  fn to_array(self) -> Array[T] { to_array(self) }
+  fn min[Self.Item: Ord](self) -> Option[Self.Item] { min(self) }
+  fn max[Self.Item: Ord](self) -> Option[Self.Item] { max(self) }
 }
 
 impl[T: Eq] Eq for List[T] {

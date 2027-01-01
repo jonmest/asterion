@@ -91,3 +91,10 @@ test "filter and map_values visit map entries in key order" {
   assert(order == [10, 20, 30])
   assert(mapped.to_array() == [(1, 11), (2, 21), (3, 31)])
 }
+
+test "a set answers its smallest and largest element without order leaking" {
+  let empty: Set[i32] = Set.new()
+  assert(empty.min() == None && empty.max() == None)
+  assert(Set.from_array([9, -2, 4]).min() == Some(-2))
+  assert(Set.from_array([9, -2, 4]).max() == Some(9))
+}

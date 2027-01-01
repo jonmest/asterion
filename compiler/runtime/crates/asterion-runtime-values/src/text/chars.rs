@@ -124,6 +124,30 @@ pub fn from_bytes_array(array: u64) -> u64 {
     make::some_object(text)
 }
 
+/// The text that the bytes from `from` up to `to` are in UTF-8, or `None` if they are not
+/// UTF-8. Positions after the end count as the end.
+#[must_use]
+pub fn from_bytes_part(array: u64, from: u64, to: u64) -> u64 {
+    let words = arrays::words(array);
+    let length = u64::try_from(words.len()).unwrap_or(u64::MAX);
+    let start = from.min(length);
+    let end = to.min(length).max(start);
+    let (Ok(start), Ok(end)) = (usize::try_from(start), usize::try_from(end)) else {
+        return make::none();
+    };
+    let some = words.get(start..end).unwrap_or_default();
+    let text = base::with_bytes(some.len(), |out| {
+        for (place, word) in out.iter_mut().zip(some) {
+            *place = u8::try_from(*word).unwrap_or(0);
+        }
+    });
+    if str::from_utf8(base::bytes(text)).is_err() {
+        objects::release(text);
+        return make::none();
+    }
+    make::some_object(text)
+}
+
 /// The bytes of `U+FFFD` in UTF-8.
 const REPLACEMENT: &[u8] = "\u{fffd}".as_bytes();
 
@@ -200,7 +224,8 @@ mod tests {
     use asterion_runtime_objects::{memory, objects};
 
     use super::{
-        char_count, chars, from_bytes_array, from_bytes_lossy, from_chars, skip, take, text_bytes,
+        char_count, chars, from_bytes_array, from_bytes_lossy, from_bytes_part, from_chars, skip,
+        take, text_bytes,
     };
     use crate::arrays;
     use crate::text::base;
@@ -226,6 +251,28 @@ mod tests {
             }
         }
         objects::release(text);
+    }
+
+    // [TYP-49]
+    #[test]
+    fn a_part_of_bytes_becomes_text_without_a_slice() {
+        let valid = arrays::new(&[97, 98, 99], Kind::Numbers);
+        let whole = from_bytes_part(valid, 1, 3);
+        let some = make_some(whole);
+        assert_eq!(base::string(some), "bc");
+        let invalid = arrays::new(&[97, 255, 98], Kind::Numbers);
+        let none = from_bytes_part(invalid, 0, 3);
+        assert_eq!(objects::tag_of(none), 1);
+        let after = from_bytes_part(valid, 3, 10);
+        let empty = make_some(after);
+        assert_eq!(base::string(empty), "");
+        for object in [whole, invalid, none, after, valid] {
+            objects::release(object);
+        }
+    }
+
+    fn make_some(some: u64) -> u64 {
+        objects::field(some, 0)
     }
 
     // [TYP-49]

@@ -3663,6 +3663,16 @@ fn min[T: Ord](list: local List[T]) -> Option[T]
 
 /// The largest element, as `Iter` finds it. `Ord.max(one, other)` is the larger one of two lists.
 fn max[T: Ord](list: local List[T]) -> Option[T]
+
+/// The elements in their order, in one array.
+///
+/// Also known as `entries`, `items`, `to_vec`.
+fn to_array[T](list: local List[T]) -> Array[T]
+
+/// The elements from the last one to the first.
+///
+/// Also known as `reversed`.
+fn to_array_reversed[T](list: local List[T]) -> Array[T]
 ```
 
 ## `std/core/queue`
@@ -3873,6 +3883,12 @@ fn remove[K: Ord, V](map: local SortedMap[K, V], key: local K) -> SortedMap[K, V
 /// Also known as `min`, `min_key`.
 fn first[K, V](map: local SortedMap[K, V]) -> Option[(K, V)]
 
+/// The entry with the smallest key, as `Iter.min` finds it.
+fn min[K: Ord, V: Ord](map: local SortedMap[K, V]) -> Option[(K, V)]
+
+/// The entry with the largest key, as `Iter.max` finds it.
+fn max[K: Ord, V: Ord](map: local SortedMap[K, V]) -> Option[(K, V)]
+
 /// The entry with the largest key, or `None` if there is none.
 ///
 /// Also known as `max`, `max_key`.
@@ -3975,6 +3991,12 @@ fn first[T](set: local SortedSet[T]) -> Option[T]
 ///
 /// Also known as `max`.
 fn last[T](set: local SortedSet[T]) -> Option[T]
+
+/// The smallest element, as `Iter.min` finds it.
+fn min[T: Ord](set: local SortedSet[T]) -> Option[T]
+
+/// The largest element, as `Iter.max` finds it.
+fn max[T: Ord](set: local SortedSet[T]) -> Option[T]
 
 /// The elements, in their order.
 ///

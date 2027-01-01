@@ -22,6 +22,7 @@ extern "intrinsic" {
   fn array_length[T](items: local Array[T]) -> usize does ()
   fn array_element[T](items: local Array[T], position: usize) -> T does ()
   fn array_concat[T](items: local Array[T], others: local Array[T]) -> Array[T] does ()
+  fn array_flatten[T](items: local Array[Array[T]]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
   fn array_repeat[T](item: T, count: usize) -> Array[T] does ()
   fn array_push[T](items: local Array[T], item: T) -> Array[T] does ()
@@ -183,9 +184,7 @@ pub fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T] {
 /// The elements of all inner arrays, one array after the other.
 /// also: flat
 pub fn flatten[T](items: local Array[Array[T]]) -> Array[T] {
-  let mut result: Array[T] = []
-  for inner in items { result = result.concat(inner) }
-  result
+  array_flatten(items)
 }
 
 /// The elements from the last one to the first.

@@ -77,6 +77,7 @@ impl Lowering<'_, '_> {
                 | BuiltIn::FromChars
                 | BuiltIn::Bytes
                 | BuiltIn::FromBytes
+                | BuiltIn::FromBytesPart
                 | BuiltIn::IsWholeNumber
                 | BuiltIn::IsDecimalNumber,
                 _,
@@ -261,6 +262,14 @@ impl Lowering<'_, '_> {
             (BuiltIn::FromBytes, [bytes]) => {
                 let ty = self.option_type(Ty::String)?;
                 let value = Value::Runtime(RuntimeFunction::TextFromBytes, vec![bytes.local()?]);
+                self.assign("text", ty, value)
+            }
+            (BuiltIn::FromBytesPart, [bytes, from, to]) => {
+                let ty = self.option_type(Ty::String)?;
+                let value = Value::Runtime(
+                    RuntimeFunction::TextFromBytesPart,
+                    vec![bytes.local()?, from.local()?, to.local()?],
+                );
                 self.assign("text", ty, value)
             }
             (BuiltIn::IsWholeNumber, [text]) => {

@@ -176,3 +176,12 @@ test "one that fails right after the first has ended changes nothing" {
 
   assert(found == (Ok("tea"), Ok("now"), 5))
 }
+
+test "each finishes every item when the stream is longer than the places" {
+  let (_, taken, done, most) = queued {
+    with id = async.each(waiting().take(7), parallel: 3)
+    Async.sleep(Duration.millis(10))
+    Queue.done(id)
+  }
+  assert(taken == 7 && done == 7 && most == 3)
+}

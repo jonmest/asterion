@@ -185,3 +185,20 @@ fn stops_in_let() -> i32 {
 test "a pattern fits code that never has a value" {
   assert(stops_with_parts() == 7 && stops_in_let() == 8)
 }
+
+test "ranges with a step keep checking the step while ordinary ranges need no place" {
+  let stepped = (0..10).step_by(3)
+  assert(stepped.contains(0) && stepped.contains(9) && !stepped.contains(4))
+  assert(stepped.next(Some(0)) == Some((0, Some(3))))
+  assert(stepped.next(Some(4)) == None)
+  assert(stepped.next(Some(-3)) == None)
+
+  let down = (0..=10).reverse()
+  assert(down.contains(10) && down.contains(0) && !down.contains(11))
+  assert(down.next(Some(10)) == Some((10, Some(9))))
+  assert(down.next(Some(0)) == Some((0, None)))
+
+  let high: u8 = 255
+  assert((250u8..=high).contains(high))
+  assert((250u8..=high).next(Some(high)) == Some((high, None)))
+}

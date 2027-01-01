@@ -490,7 +490,7 @@ fn followed(path: String) -> String {
     }
   }
 
-  "/${taken.reverse().to_array().join("/")}"
+  "/${taken.to_array_reversed().join("/")}"
 }
 
 /// The path up to its last `/`.

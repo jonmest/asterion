@@ -83,8 +83,8 @@ pub(pkg) fn page_of(keys: Array[String], search: ObjectSearch) -> KeyPage does F
   }
 
   KeyPage {
-    keys: found.reverse().to_array(),
-    folders: folders.reverse().to_array(),
+    keys: found.to_array_reversed(),
+    folders: folders.to_array_reversed(),
     next: if seen == keys.len() { None } else { Some(text_of(last)) },
     seen,
   }

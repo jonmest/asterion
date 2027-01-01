@@ -168,6 +168,7 @@ impl Lowering<'_, '_> {
             (BuiltIn::ArrayPushHeld, _) => (Runtime::ArrayPushOwned, Held, Objects),
             (BuiltIn::ArrayConcat, _) => (Runtime::ArrayConcatOwned, Shared, Objects),
             (BuiltIn::ArrayConcatOwned, _) => (Runtime::ArrayConcatOwned, Owned, Objects),
+            (BuiltIn::ArrayConcatRange, _) => (Runtime::ArrayConcatRangeOwned, Owned, Objects),
             (BuiltIn::ArrayConcatHeld, _) => (Runtime::ArrayConcatOwned, Held, Objects),
             (BuiltIn::ArrayWith, _) => (Runtime::ArrayWithOwned, Shared, Position),
             (BuiltIn::ArrayWithOwned, _) => (Runtime::ArrayWithOwned, Owned, Position),
@@ -186,7 +187,11 @@ impl Lowering<'_, '_> {
             (BuiltIn::Collection(CollectionOperation::ArraySortByKeysOwned), _) => {
                 return Some(self.sorted_by_keys_owned(arguments));
             }
-            (BuiltIn::ArrayFromList, [list]) => return Some(self.array_of_list(*list)),
+            (BuiltIn::ArrayFromList, [list]) => return Some(self.array_of_list(*list, false)),
+            (BuiltIn::ArrayFromListReversed, [list]) => {
+                return Some(self.array_of_list(*list, true));
+            }
+            (BuiltIn::ArrayFlatten, _) => return Some(self.flatten(arguments)),
             (BuiltIn::ArrayRepeat, [item, count]) => return Some(self.repeated(*item, *count)),
             (BuiltIn::ArrayElement, _) => return Some(self.element_at(arguments)),
             // They give back the array itself.
@@ -228,8 +233,8 @@ impl Lowering<'_, '_> {
         Ok((changed, others))
     }
 
-    /// An array with the elements of a list.
-    fn array_of_list(&mut self, list: ExprId) -> Lowered<Valued> {
+    /// An array with the elements of a list, in its order or from its end.
+    fn array_of_list(&mut self, list: ExprId, reversed: bool) -> Lowered<Valued> {
         let list = self.expression(list)?;
         let layout = self.context.fields_of(&list.ty, Some("Link"))?;
         let (_, element) = layout.field("_0")?;
@@ -237,18 +242,46 @@ impl Lowering<'_, '_> {
         let list_local = self.one(&list)?;
         let link_local = self.one(&link)?;
         let value = if self.flat_words(&element)?.is_some() {
-            Value::Runtime(
-                RuntimeFunction::ArrayFromListWide,
-                vec![list_local, link_local],
-            )
+            let runtime = if reversed {
+                RuntimeFunction::ArrayFromListReversedWide
+            } else {
+                RuntimeFunction::ArrayFromListWide
+            };
+            Value::Runtime(runtime, vec![list_local, link_local])
         } else {
             let objects = self.holds_objects(&element)?;
-            Value::Runtime(
-                RuntimeFunction::ArrayFromList,
-                vec![list_local, link_local, objects],
-            )
+            let runtime = if reversed {
+                RuntimeFunction::ArrayFromListReversed
+            } else {
+                RuntimeFunction::ArrayFromList
+            };
+            Value::Runtime(runtime, vec![list_local, link_local, objects])
         };
         self.assign("array", Ty::Array(Box::new(element)), value)
+    }
+
+    /// An array with the elements of all arrays in an array, one after the other.
+    fn flatten(&mut self, arguments: &[ExprId]) -> Lowered<Valued> {
+        let [items] = arguments else {
+            return Err(arity());
+        };
+        let items = self.expression(*items)?;
+        let Ty::Array(inner) = &items.ty else {
+            return Err(arity());
+        };
+        let Ty::Array(element) = &**inner else {
+            return Err(arity());
+        };
+        let element = (**element).clone();
+        let items_local = self.one(&items)?;
+        let ty = Ty::Array(Box::new(element.clone()));
+        let value = if self.flat_words(&element)?.is_some() {
+            Value::Runtime(RuntimeFunction::ArrayFlattenWide, vec![items_local])
+        } else {
+            let objects = self.holds_objects(&element)?;
+            Value::Runtime(RuntimeFunction::ArrayFlatten, vec![items_local, objects])
+        };
+        self.assign("array", ty, value)
     }
 
     /// An array with the same element in each of a number of places.

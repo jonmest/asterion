@@ -3,7 +3,7 @@
 import std/core/list (List)
 import std/core/stream/moves (Move, from_source)
 import std/core/stream/stream (Stream)
-import std/core/stream/text_lines (length_of, text, together, until_end)
+import std/core/stream/text_lines (length_of, text, text_part, together, until_end)
 
 /// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
 /// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
@@ -59,17 +59,68 @@ fn next_line(rest: Rest, most: usize) -> Move[String, Rest] {
   let is_whole = at < part.len() && part[at] == 10
 
   if !is_whole && size < enough && !is_last {
-    let begun = if at == from { begun } else { [part.slice(from, at), ..begun] }
+    let begun = if at == from {
+      begun
+    } else if from == 0 && at == part.len() {
+      [part, ..begun]
+    } else {
+      [part.slice(from, at), ..begun]
+    }
     return Wait(Rest { begun, size, part: [], at: 0, is_last })
   }
 
-  let line = together(begun, part.slice(from, at))
   let after = Rest { begun: [], size: 0, part, at, is_last }
+  match begun {
+    [] => next_alone(part, from, at, size, most, is_whole, after)
+    _ => next_across(begun, part, from, at, size, most, is_whole, after)
+  }
+}
+
+/// The end of a line whose bytes all come from one part.
+fn next_alone(
+  part: Array[u8],
+  from: usize,
+  at: usize,
+  size: usize,
+  most: usize,
+  is_whole: Bool,
+  after: Rest,
+) -> Move[String, Rest] {
+  if is_whole {
+    let end = if at > from && part[at - 1] == 13 { at - 1 } else { at }
+    if end - from <= most {
+      return Give(text_part(part, from, end), { ..after, at: at + 1 })
+    }
+    let (text, rest) = piece_part(part, from, at, most, after)
+    return Give(text, rest)
+  }
+
+  if size > most {
+    let (text, rest) = piece_part(part, from, at, most, after)
+    return Give(text, rest)
+  }
+  if size == 0 { return Finish }
+  Give(text_part(part, from, at), after)
+}
+
+/// The end of a line with bytes from earlier parts too.
+fn next_across(
+  begun: List[Array[u8]],
+  part: Array[u8],
+  from: usize,
+  at: usize,
+  size: usize,
+  most: usize,
+  is_whole: Bool,
+  after: Rest,
+) -> Move[String, Rest] {
+  let last = if from < at { part.slice(from, at) } else { [] }
+  let line = together(begun, last)
 
   if is_whole {
-    let without_end = without_return(line)
-    if without_end.len() <= most {
-      return Give(text(without_end), { ..after, at: at + 1 })
+    let end = if line.last() == Some(13) { line.len() - 1 } else { line.len() }
+    if end <= most {
+      return Give(text_part(line, 0, end), { ..after, at: at + 1 })
     }
   }
 
@@ -79,14 +130,27 @@ fn next_line(rest: Rest, most: usize) -> Move[String, Rest] {
   } else if line.is_empty() {
     Finish
   } else {
-    Give(text(line), after)
+    Give(text_part(line, 0, line.len()), after)
   }
+}
+
+/// The first `most` bytes of a line that is inside one part, and what comes after them.
+fn piece_part(
+  part: Array[u8],
+  from: usize,
+  at: usize,
+  most: usize,
+  after: Rest,
+) -> (String, Rest) {
+  let end = last_character(part, from, from + (at - from).min(most))
+  (text_part(part, from, end), { ..after, at: end })
 }
 
 /// The first `most` bytes of a line without the start of a character at their end, and what comes
 /// after them. `after` is what comes after the line.
 fn piece(line: Array[u8], most: usize, after: Rest) -> (String, Rest) {
-  let end = last_character(line.take(most))
+  let used = line.len().min(most)
+  let end = last_character(line, 0, used)
   let left = line.len() - end
 
   let rest = if left <= after.at {
@@ -99,22 +163,19 @@ fn piece(line: Array[u8], most: usize, after: Rest) -> (String, Rest) {
     }
   }
 
-  (text(line.take(end)), rest)
+  (text_part(line, 0, end), rest)
 }
 
-fn without_return(line: Array[u8]) -> Array[u8] {
-  if line.last() == Some(13) { line.take(line.len() - 1) } else { line }
-}
-
-/// Where the last character of `line` begins if it is not whole, and otherwise its end.
-fn last_character(line: Array[u8]) -> usize {
-  let end = line.len()
-  for back in 1..=end.min(3) {
-    let byte = line[end - back]
+/// Where the last character of the bytes from `from` up to `to` begins if it is cut, and otherwise
+/// `to`.
+fn last_character(part: Array[u8], from: usize, to: usize) -> usize {
+  let length = to - from
+  for back in 1..=length.min(3) {
+    let byte = part[to - back]
     if byte >= 192 {
-      return if back < length_of(byte) && back < end { end - back } else { end }
+      return if back < length_of(byte) && back < length { to - back } else { to }
     }
-    if byte < 128 { return end }
+    if byte < 128 { return to }
   }
-  end
+  to
 }

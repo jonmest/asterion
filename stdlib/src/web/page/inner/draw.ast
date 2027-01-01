@@ -115,7 +115,7 @@ fn closed(open: Open) -> Html {
     key,
     row,
     attributes,
-    children: children.reverse().to_array(),
+    children: children.to_array_reversed(),
   }
 }
 
@@ -352,7 +352,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
   }
 
   Drawn {
-    nodes: open.children.reverse().to_array(),
+    nodes: open.children.to_array_reversed(),
     title,
     is_missing,
     loads,

@@ -64,3 +64,48 @@ test "a queue with a back that matches another's front is equal" {
   let two = Queue.from_array([2, 3])
   assert(one == two && two == one)
 }
+
+test "empty lists and queues have no smallest or largest, and both parts count" {
+  let empty: List[i32] = []
+  let none: Queue[i32] = Queue.new()
+  assert(empty.min() == None && empty.max() == None)
+  assert(none.min() == None && none.max() == None && none.to_array() == [])
+
+  let mut queue = Queue.from_array([8, 3, 10, 1, 9])
+  let Some((_, rest)) = queue.pop() else { panic("empty") }
+  queue = rest.push(7)
+  assert(queue.to_array() == [3, 10, 1, 9, 7])
+  assert(queue.min() == Some(1) && queue.max() == Some(10))
+}
+
+fn sum_local(items: local Queue[i32]) -> i32 {
+  let mut total = 0
+  for item in items { total += item }
+  total
+}
+
+test "a queue loop reads front and back in order and keeps its queue" {
+  let mut queue = Queue.from_array([1, 2, 3])
+  let Some((_, rest)) = queue.pop() else { panic("empty") }
+  queue = rest.push(4).push(5)
+  let mut items: Array[i32] = []
+  for item in queue { items = items.push(item) }
+  assert(items == [2, 3, 4, 5] && queue.to_array() == [2, 3, 4, 5])
+  assert(sum_local(queue) == 14)
+
+  let back_only = Queue.new().push(7).push(8).push(9)
+  let mut seen: Array[i32] = []
+  for item in back_only { seen = seen.push(item) }
+  assert(seen == [7, 8, 9])
+
+  let mut kept = 0
+  for item in queue {
+    if item == 3 { continue }
+    if item == 5 { break }
+    kept += item
+  }
+  assert(kept == 6)
+
+  let empty: Queue[i32] = Queue.new()
+  assert(sum_local(empty) == 0 && empty.to_array() == [])
+}

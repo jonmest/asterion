@@ -160,7 +160,12 @@ fn next_event(reading: Reading) -> Move[Found, Reading] {
 }
 
 fn whole(event: Coming) -> Found {
-  One(event.name, event.id, event.data.reverse().to_array().join("\n"))
+  let data = match event.data {
+    [] => ""
+    [one] => one
+    _ => event.data.to_array_reversed().join("\n")
+  }
+  One(event.name, event.id, data)
 }
 
 /// What is known of an event after one more line of it.

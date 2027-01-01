@@ -34,6 +34,17 @@ struct ListNames {
     item: String,
 }
 
+/// The names of a loop over a queue.
+struct QueueNames {
+    front: String,
+    back: String,
+    front_at: String,
+    remaining: String,
+    position: String,
+    count: String,
+    item: String,
+}
+
 impl Code<'_> {
     /// The code of a recognized `for` loop: its items are evaluated once, and then the loop runs.
     pub(crate) fn emit_known_loop(&self, found: &ForLoop, depth: usize) -> String {
@@ -42,6 +53,7 @@ impl Code<'_> {
             Walked::Range(integer) => self.counting_range(found, integer, depth),
             Walked::Array => self.counting_array(found, depth),
             Walked::List => self.counting_list(found, depth),
+            Walked::Queue => self.counting_queue(found, depth),
             // Core writes these as loops over arrays (`Program::with_loops_over_leaves`).
             Walked::Map | Walked::Set | Walked::SortedMap | Walked::SortedSet => String::new(),
         };
@@ -161,6 +173,60 @@ impl Code<'_> {
         let mut text = format!(
             "{space}const {item} = {rest}._0;\n\
              {space}{rest} = {rest}._1;\n"
+        );
+        text.push_str(&self.bind_item(found.item, item, depth));
+        text.push_str(&self.statements(found.round, Target::Ignored, depth));
+        text
+    }
+
+    /// A loop over a queue, through its front elements and then its back.
+    fn counting_queue(&self, found: &ForLoop, depth: usize) -> String {
+        let space = statements::indent(depth);
+        let items = self.variable(found.items);
+        let id = found.id.0;
+        let names = QueueNames {
+            front: format!("$$front{id}"),
+            back: format!("$$back{id}"),
+            front_at: format!("$$frontAt{id}"),
+            remaining: format!("$$remaining{id}"),
+            position: format!("$$position{id}"),
+            count: format!("$$count{id}"),
+            item: format!("$$item{id}"),
+        };
+        let front = &names.front;
+        let back = &names.back;
+        let front_at = &names.front_at;
+        let remaining = &names.remaining;
+        let position = &names.position;
+        let count = &names.count;
+        let mut text = format!(
+            "{space}const {front} = {items}.front;\n\
+             {space}const {back} = {items}.back;\n\
+             {space}const {front_at} = {items}.front_at;\n\
+             {space}const {remaining} = {front}.length - {front_at};\n\
+             {space}const {count} = {items}.count;\n\
+             {space}let {position} = 0;\n",
+        );
+        let condition = format!("{position} < {count}");
+        let write = || self.queue_round(found, &names, depth + 1);
+        text.push_str(&self.counted_loop(found.id, &condition, depth, write));
+        text
+    }
+
+    /// One round of a queue: reads the element, moves on, and runs the body.
+    fn queue_round(&self, found: &ForLoop, names: &QueueNames, depth: usize) -> String {
+        let space = statements::indent(depth);
+        let (front, back, front_at, remaining, position, item) = (
+            &names.front,
+            &names.back,
+            &names.front_at,
+            &names.remaining,
+            &names.position,
+            &names.item,
+        );
+        let mut text = format!(
+            "{space}const {item} = {position} < {remaining} ? {front}[{front_at} + {position}] : {back}[{position} - {remaining}];\n\
+             {space}{position} = {position} + 1;\n"
         );
         text.push_str(&self.bind_item(found.item, item, depth));
         text.push_str(&self.statements(found.round, Target::Ignored, depth));

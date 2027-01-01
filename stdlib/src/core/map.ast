@@ -318,6 +318,18 @@ pub(pkg) fn unsorted[K, V](map: local Map[K, V]) -> Entries[K, V] {
   map_unsorted(map)
 }
 
+/// The smallest key, as `Iter` finds it. It stops at the first entry, without an array of keys.
+pub(pkg) fn smallest_key[K: Ord, V](map: local Map[K, V]) -> Option[K] {
+  for (key, _) in kept(map) { return Some(key) }
+  None
+}
+
+/// The largest key, as `Iter` finds it.
+pub(pkg) fn largest_key[K: Ord, V](map: local Map[K, V]) -> Option[K] {
+  let entries = map_entries(map)
+  entries.keys.last()
+}
+
 /// The same map, for a function that gives its keys and values to others, which may keep them.
 fn kept[K, V](map: local Map[K, V]) -> Map[K, V] {
   // Nothing is at the place 0, so this is the map itself.

@@ -136,6 +136,7 @@ pub fn contains[T: Step](range: local Range[T], number: T) -> Bool {
     (range.last, range.first)
   }
   if range.is_empty || number < low || number > high { return false }
+  if range.step == 1 { return true }
   (number.place_of_number() - low.place_of_number()) % range.step == 0
 }
 
@@ -164,9 +165,17 @@ impl[T: Step] Iter for Range[T] {
   fn next(self, state: Option[T]) -> Option[(T, Option[T])] {
     let Some(number) = state else { return None }
     // A state that is not from this range.
-    if !self.contains(number) { return None }
+    let (low, high) = if self.first < self.last {
+      (self.first, self.last)
+    } else {
+      (self.last, self.first)
+    }
+    if self.is_empty || number < low || number > high { return None }
+    let place = number.place_of_number()
+    if self.step != 1 && (place - low.place_of_number()) % self.step != 0 { return None }
     if number == self.last { return Some((number, None)) }
-    Some((number, Some(self.moved(number, self.step))))
+    let next = if self.first < self.last { place + self.step } else { place - self.step }
+    Some((number, Some(T.number_at(next))))
   }
 }
 

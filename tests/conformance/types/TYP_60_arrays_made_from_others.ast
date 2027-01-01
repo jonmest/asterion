@@ -66,3 +66,11 @@ test "sorting keeps equal elements in their order" {
   assert(names(sorted) == "bdac" && names(entries) == "abcd")
   assert([3, 1, 2].sort()[0] == 1)
 }
+
+test "a list becomes an array from its end without changing it" {
+  let numbers: List[i32] = [1, 2, 3]
+  let texts: List[String] = ["b", "a"]
+  let empty: List[i32] = []
+  assert(numbers.to_array_reversed() == [3, 2, 1] && numbers.to_array() == [1, 2, 3])
+  assert(texts.to_array_reversed() == ["a", "b"] && empty.to_array_reversed() == [])
+}

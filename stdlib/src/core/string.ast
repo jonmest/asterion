@@ -28,6 +28,7 @@ extern "intrinsic" {
   fn text_from_chars(characters: local Array[Char]) -> String does ()
   fn text_bytes(text: local String) -> Array[u8] does ()
   fn text_from_bytes(bytes: local Array[u8]) -> Option[String] does ()
+  fn text_from_bytes_part(bytes: local Array[u8], from: usize, to: usize) -> Option[String] does ()
   fn text_contains(text: local String, part: local String) -> Bool does ()
   fn text_starts_with(text: local String, start: local String) -> Bool does ()
   fn text_ends_with(text: local String, end: local String) -> Bool does ()
@@ -66,6 +67,15 @@ pub fn from_chars(characters: local Array[Char]) -> String {
 /// also: from_utf8, decode
 pub fn from_bytes(bytes: local Array[u8]) -> Option[String] {
   text_from_bytes(bytes)
+}
+
+/// The text that the bytes from `from` up to `to` are in UTF-8, or `None` if they are not UTF-8.
+pub(pkg) fn from_bytes_part(
+  bytes: local Array[u8],
+  from: usize,
+  to: usize,
+) -> Option[String] {
+  text_from_bytes_part(bytes, from, to)
 }
 
 /// The text that the bytes are in UTF-8, with `U+FFFD` for each group of them that is no character, as the web does

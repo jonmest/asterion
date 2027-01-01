@@ -18,6 +18,7 @@ impl Lowering<'_, '_> {
             Walked::Range(integer) => self.counting_loop(&found, integer),
             Walked::Array => self.array_loop(&found),
             Walked::List => self.list_loop(&found),
+            Walked::Queue => self.queue_loop(&found),
             Walked::Map | Walked::Set | Walked::SortedMap | Walked::SortedSet => {
                 Err(Problem::Broken("a loop over a map that Core left"))
             }
