@@ -129,6 +129,7 @@ fn has_encoded_slash(text: String) -> Bool {
   let source = Source.new(text)
   let length = source.units()
   let mut at = 0
+
   while at + 2 < length {
     if source.unit(at) == 37 && source.unit(at + 1) == 50 {
       let code = source.unit(at + 2)
@@ -136,6 +137,7 @@ fn has_encoded_slash(text: String) -> Bool {
     }
     at += 1
   }
+
   false
 }
 

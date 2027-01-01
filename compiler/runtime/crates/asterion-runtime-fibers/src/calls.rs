@@ -52,6 +52,25 @@ fn call_code(closure: u64, handlers: u64, arguments: &[u64]) -> Pair {
     }
 }
 
+/// Calls a closure with the fields after the first of `fields` as its arguments.
+#[must_use]
+pub(crate) fn call_fields(closure: u64, fields: u64) -> Pair {
+    let count = objects::field_count(fields);
+    let arguments = count.saturating_sub(1);
+    let mut stack = [0_u64; 8];
+    let length = usize::try_from(arguments).unwrap_or(usize::MAX);
+    if length <= stack.len() {
+        for (slot, field) in stack.iter_mut().zip(1..count) {
+            *slot = objects::field(fields, field);
+        }
+        return call(closure, 0, stack.get(..length).unwrap_or(&[]));
+    }
+    let values: Vec<u64> = (1..count)
+        .map(|field| objects::field(fields, field))
+        .collect();
+    call(closure, 0, &values)
+}
+
 /// The code of a closure as a function of the type `F`.
 fn code_of<F: Copy>(code: *const u8) -> F {
     // SAFETY: compiled code put the address of a function into the closure, which takes the

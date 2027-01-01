@@ -195,6 +195,7 @@ fn joined[K: Ord, V, X](
       let after = { ..state, made: state.made.insert(key, making), next: number + 1 }
       (after, Joined { making, before })
     }
+
     None => match lock {
       Some(lock) => {
         let making = Making {
@@ -206,6 +207,7 @@ fn joined[K: Ord, V, X](
         let after = { ..state, made: state.made.insert(key, making), next: number + 1 }
         (after, Joined { making, before })
       }
+
       None => (state, NeedsLock { before })
     }
   }

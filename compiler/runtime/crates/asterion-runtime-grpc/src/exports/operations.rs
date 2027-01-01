@@ -19,7 +19,7 @@ use tokio::net::TcpListener;
 
 use crate::calls::coming::Came;
 use crate::calls::sending::Part;
-use crate::calls::{Call, framed_array};
+use crate::calls::{self, Call};
 use crate::client::{self, Asked};
 use crate::headers;
 use crate::server::{self, Server};
@@ -148,7 +148,10 @@ pub fn receive(link: u64) -> Pair {
 /// `grpc_send(link, bytes, is_small)`: sends a message, and says whether the other side takes more.
 #[must_use]
 pub fn send(link: u64, message: u64, is_small: u64) -> Pair {
-    part(link, Part::Message(framed_array(message, is_small != 0)))
+    part(
+        link,
+        Part::Message(calls::framed_array(message, is_small != 0)),
+    )
 }
 
 /// Sends a part of a call.

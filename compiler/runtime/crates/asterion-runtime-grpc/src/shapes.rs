@@ -8,7 +8,6 @@ use asterion_runtime_http::shared::{self, Problem, ServerKeys};
 use asterion_runtime_io::handles::{self, Opened};
 use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::objects;
-use asterion_runtime_values::bytes as value_bytes;
 use asterion_runtime_values::{text, values};
 use bytes::Bytes as Chunk;
 use http::{HeaderMap, Uri};
@@ -57,7 +56,7 @@ fn common() -> &'static Common {
             none: make(text::none()),
             no_text: make(text::new("")),
             no_objects: make(values::object_array(&[])),
-            no_bytes: make(value_bytes::array(&[])),
+            no_bytes: make(asterion_runtime_values::bytes::array(&[])),
         }
     })
 }
@@ -76,9 +75,9 @@ fn bytes_of(parts: &[Chunk]) -> u64 {
     match parts {
         [] => common().no_bytes,
         [part] if part.is_empty() => common().no_bytes,
-        [part] => value_bytes::array(part),
+        [part] => asterion_runtime_values::bytes::array(part),
         parts if parts.iter().all(Chunk::is_empty) => common().no_bytes,
-        parts => value_bytes::joined(parts),
+        parts => asterion_runtime_values::bytes::joined(parts),
     }
 }
 

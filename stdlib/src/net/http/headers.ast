@@ -193,6 +193,7 @@ pub(pkg) fn kind_of(headers: Array[Header]) -> String {
   let length = source.units()
   let mut end = length
   let mut at = 0
+
   while at < length {
     if source.unit(at) == 59 {
       end = at
@@ -200,6 +201,7 @@ pub(pkg) fn kind_of(headers: Array[Header]) -> String {
     }
     at += 1
   }
+
   source.part(0, end).trim().to_lower()
 }
 
@@ -246,6 +248,7 @@ fn is_request_id(id: String) -> Bool {
   let source = Source.new(id)
   let length = source.units()
   if length == 0 || length > 64 { return false }
+
   let mut at = 0
   while at < length {
     let code = source.unit(at)
@@ -257,5 +260,6 @@ fn is_request_id(id: String) -> Bool {
     if !is_plain { return false }
     at += 1
   }
+
   true
 }

@@ -6,7 +6,6 @@ use std::mem;
 use std::slice;
 
 use asterion_runtime_values::arrays;
-use asterion_runtime_values::bytes as value_bytes;
 use bytes::Bytes;
 
 use crate::status::{self, Status};
@@ -199,7 +198,9 @@ pub(crate) fn framed_array(message: u64, is_small: bool) -> Bytes {
     let length = u32::try_from(length).unwrap_or(u32::MAX);
     let [first, second, third, fourth] = length.to_be_bytes();
     let header = [u8::from(is_small), first, second, third, fourth];
-    Bytes::from(value_bytes::to_vec_prefixed(message, &header))
+    Bytes::from(asterion_runtime_values::bytes::to_vec_prefixed(
+        message, &header,
+    ))
 }
 
 impl Message {
@@ -234,7 +235,6 @@ fn length_usize(parts: &[Bytes]) -> usize {
 mod tests {
     use super::{Message, MessageBytes, Waiting, framed_array};
     use asterion_runtime_objects::objects;
-    use asterion_runtime_values::bytes as value_bytes;
     use bytes::Bytes;
 
     fn message(text: &'static str, is_small: bool) -> Message {
@@ -328,11 +328,11 @@ mod tests {
     // [PRG-75]
     #[test]
     fn an_outgoing_frame_is_made_directly_from_the_array() {
-        let array = value_bytes::array(&[7, 8, 255]);
+        let array = asterion_runtime_values::bytes::array(&[7, 8, 255]);
         let framed = framed_array(array, true);
         assert_eq!(&framed[..], &[1, 0, 0, 0, 3, 7, 8, 255]);
         objects::release(array);
-        let empty = value_bytes::array(&[]);
+        let empty = asterion_runtime_values::bytes::array(&[]);
         assert_eq!(
             framed_array(empty, false),
             Bytes::from_static(&[0, 0, 0, 0, 0])

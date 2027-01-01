@@ -59,7 +59,11 @@ pub(pkg) fn logged[
   ending = Some(response)
 
   // The server writes no second entry for what this one has.
-  if response.cause.is_none() { response } else { { ..response, cause: None } }
+  if response.cause.is_none() {
+    response
+  } else {
+    { ..response, cause: None }
+  }
 }
 
 /// Writes the entry about a request, which panicked or was stopped if it has no answer.
@@ -217,6 +221,7 @@ pub(pkg) fn traced[
   } else {
     ""
   }
+
   let parent = request.header("traceparent").and_then(
     fn(text) attempt { SpanContext.parse(text, state:)? }.ok(),
   )

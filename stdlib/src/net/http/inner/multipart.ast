@@ -4,6 +4,7 @@
 import std/core/cell (Cell)
 import std/core/stream (Stream)
 import std/core/units (Source)
+import std/net/http/inner/multipart_piece (append_piece)
 import std/net/http/refusals (Refusal, refusal)
 
 /// What the headers of a part say.
@@ -317,6 +318,7 @@ fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
     let mut end = total
     let mut next = total
     let mut scan = at
+
     while scan + 1 < total {
       if source.unit(scan) == 13 && source.unit(scan + 1) == 10 {
         end = scan
@@ -328,6 +330,7 @@ fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
 
     let mut colon = at
     while colon < end && source.unit(colon) != 58 { colon += 1 }
+
     if colon < end {
       let name = source.part(at, colon).trim().to_lower()
       if name == "content-disposition" {
@@ -336,6 +339,7 @@ fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
         content_type = Some(source.part(colon + 1, end).trim())
       }
     }
+
     at = next
   }
 
@@ -379,6 +383,7 @@ fn value_in(header: String, name: String) -> Option[String] {
       } else if code == 59 {
         key_start = at + 1
       }
+
       at += 1
       continue
     }
@@ -420,13 +425,6 @@ fn value_in(header: String, name: String) -> Option[String] {
   }
 
   None
-}
-
-/// The part between two positions of `source` after `value`.
-fn append_piece(value: String, source: local Source, from: usize, to: usize) -> String {
-  if from >= to { return value }
-  let piece = source.part(from, to)
-  if value.is_empty() { piece } else { "${value}${piece}" }
 }
 
 /// The name of a file without folders, characters that change a terminal, and dots at its start.

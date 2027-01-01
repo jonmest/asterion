@@ -8,7 +8,6 @@ use std::os::fd::AsRawFd;
 use std::pin::Pin;
 use std::task::{Context, Poll, ready};
 
-use asterion_runtime_values::bytes as values_bytes;
 use libc::{c_int, c_void, iovec, off_t, ssize_t};
 use tokio::io::{AsyncRead, ReadBuf};
 
@@ -120,13 +119,13 @@ pub async fn next_array<R: AsyncRead + Unpin + ?Sized>(
         let (bytes, read) = if count > Room::LEAST {
             let bytes = ready!(poll_large(reader, count, context))?;
             let read = bytes.len();
-            (values_bytes::array(&bytes), read)
+            (asterion_runtime_values::bytes::array(&bytes), read)
         } else {
             let mut place = [MaybeUninit::uninit(); Room::LEAST];
             let mut into = ReadBuf::uninit(place.get_mut(..count).unwrap_or_default());
             ready!(Pin::new(&mut *reader).poll_read(context, &mut into))?;
             let read = into.filled().len();
-            (values_bytes::array(into.filled()), read)
+            (asterion_runtime_values::bytes::array(into.filled()), read)
         };
         room.learn(read, count);
         Poll::Ready(Ok(bytes))

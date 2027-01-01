@@ -1,0 +1,10 @@
+/// Joining the pieces of a multipart header value.
+
+import std/core/units (Source)
+
+/// The part between two positions of `source` after `value`.
+pub(pkg) fn append_piece(value: String, source: local Source, from: usize, to: usize) -> String {
+  if from >= to { return value }
+  let piece = source.part(from, to)
+  if value.is_empty() { piece } else { "${value}${piece}" }
+}

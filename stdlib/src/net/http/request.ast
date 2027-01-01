@@ -214,6 +214,7 @@ pub fn query(request: local Request, name: String) -> Option[String] {
     if pair_end > at {
       let mut equals = pair_end
       let mut scan = at
+
       while scan < pair_end {
         if source.unit(scan) == 61 {
           equals = scan
@@ -227,9 +228,14 @@ pub fn query(request: local Request, name: String) -> Option[String] {
       } else {
         decoded(source.part(at, equals), 32) == name
       }
+
       if same {
         let value_start = if equals < pair_end { equals + 1 } else { pair_end }
-        let raw = if value_start == pair_end { "" } else { source.part(value_start, pair_end) }
+        let raw = if value_start == pair_end {
+          ""
+        } else {
+          source.part(value_start, pair_end)
+        }
         return Some(decoded(raw, 32))
       }
     }
@@ -245,15 +251,17 @@ fn query_span(source: local Source) -> (usize, usize) {
   let length = source.units()
   let mut at = 0
   let mut question: Option[usize] = None
+
   while at < length {
     let code = source.unit(at)
     if code == 35 { break }
     if code == 63 && question.is_none() { question = Some(at) }
     at += 1
   }
+
   match question {
     Some(start) => (start + 1, at)
-    None => (0, 0),
+    None => (0, 0)
   }
 }
 

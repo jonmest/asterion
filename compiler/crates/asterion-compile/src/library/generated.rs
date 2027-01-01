@@ -310,6 +310,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/net/http/inner/frames", include_str!("../../../../../stdlib/src/net/http/inner/frames.ast")),
     ("std/net/http/inner/matching", include_str!("../../../../../stdlib/src/net/http/inner/matching.ast")),
     ("std/net/http/inner/multipart", include_str!("../../../../../stdlib/src/net/http/inner/multipart.ast")),
+    ("std/net/http/inner/multipart_piece", include_str!("../../../../../stdlib/src/net/http/inner/multipart_piece.ast")),
     ("std/net/http/inner/origins", include_str!("../../../../../stdlib/src/net/http/inner/origins.ast")),
     ("std/net/http/inner/packing", include_str!("../../../../../stdlib/src/net/http/inner/packing.ast")),
     ("std/net/http/inner/panics", include_str!("../../../../../stdlib/src/net/http/inner/panics.ast")),
