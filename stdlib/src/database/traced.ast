@@ -133,6 +133,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
     Database.open_rows(transaction, query) => {
       let span = begin_span(around(transaction))
       let opened = Database.open_rows(transaction, query)
+
       match opened {
         Ok(rows) => {
           let text = if span.is_some() { query.text() } else { "" }
@@ -141,6 +142,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
         }
         Err(error) => end_query(span, query, [message(error)], true)
       }
+
       opened?
     }
 

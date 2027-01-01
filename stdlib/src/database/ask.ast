@@ -90,7 +90,7 @@ pub(pkg) fn query_optional[T: FromRow](
   query: Query,
 ) -> Option[T] does Database, Fail[DatabaseError] {
   match optional(Database.run_query(None, query)?)? {
-    Some(row) => Some(T.from_row(row)?),
+    Some(row) => Some(T.from_row(row)?)
     None => None
   }
 }

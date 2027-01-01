@@ -257,6 +257,7 @@ pub(pkg) fn insert(
 pub(pkg) fn kind(query: local Query) -> String {
   let mut prefix = ""
   let mut waiting = List.from_array([(Query { text: query.text, parts: query.parts }, 0)])
+
   while let [(current, done), ..rest] = waiting {
     prefix = "${prefix}${current.text.get(done).unwrap_or("")}"
     if let Some(kind) = decided_kind(prefix) { return kind }
@@ -267,6 +268,7 @@ pub(pkg) fn kind(query: local Query) -> String {
     }
 
     waiting = [(current, done + 1), ..rest]
+
     let after = match part {
       Single(_) => "$"
       Piece(piece) => {
@@ -277,9 +279,11 @@ pub(pkg) fn kind(query: local Query) -> String {
       NoRows => "select where false"
       NoItems => "null"
     }
+
     prefix = "${prefix}${after}"
     if let Some(kind) = decided_kind(prefix) { return kind }
   }
+
   kinds.kind_of(prefix)
 }
 
@@ -293,12 +297,20 @@ fn decided_kind(text: local String) -> Option[String] {
       None => return None
     }
   }
+
   if rest.is_empty() { return None }
 
   let first = rest.take(6).to_lower()
   let kinds = ["select", "insert", "update", "delete"]
-  if let Some(kind) = kinds.find(fn(kind) first == kind) { return Some(kind) }
-  if rest.char_len() < 6 && kinds.any(fn(kind) kind.starts_with(first)) { return None }
+
+  if let Some(kind) = kinds.find(fn(kind) first == kind) {
+    return Some(kind)
+  }
+
+  if rest.char_len() < 6 && kinds.any(fn(kind) kind.starts_with(first)) {
+    return None
+  }
+
   Some("other")
 }
 

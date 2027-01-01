@@ -74,11 +74,16 @@ pub(pkg) fn parts(command: local RedisCommand) -> Array[Array[u8]] {
 pub(pkg) fn name(command: local RedisCommand) -> String {
   for (index, piece) in command.template.enumerate() {
     let rendered = if index == 0 { piece } else { "$${index}${piece}" }
-    let spaced = if rendered.contains("\n") { rendered.replace("\n", " ") } else { rendered }
+    let spaced = if rendered.contains("\n") {
+      rendered.replace("\n", " ")
+    } else {
+      rendered
+    }
     if let Some(word) = spaced.split(" ").find(fn(word) !word.is_empty()) {
       return word.to_lower()
     }
   }
+
   ""
 }
 
