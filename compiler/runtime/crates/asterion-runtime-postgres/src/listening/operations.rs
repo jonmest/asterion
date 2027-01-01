@@ -9,7 +9,7 @@ use asterion_runtime_io::reactor::{self, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
-use asterion_runtime_values::text;
+use asterion_runtime_values::{text, values};
 
 use crate::listening::Listening;
 
@@ -42,8 +42,8 @@ pub fn next_notification(listening: u64) -> Pair {
     let work = async move { listening.next().await };
     let waited = reactor::wait(Work::Database, work);
     results::answer(waited, |next| match next {
-        Some(next) => results::ok_object(text::new(&next)),
-        None => results::problem(1, None),
+        Some(next) => values::some_object(text::new(&next)),
+        None => values::none_object(),
     })
 }
 

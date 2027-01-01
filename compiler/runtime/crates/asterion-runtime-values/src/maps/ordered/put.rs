@@ -1,6 +1,6 @@
 //! Putting an entry into a map.
 
-use asterion_abi::Kind;
+use asterion_abi::{CLOSES, Kind};
 use asterion_runtime_objects::objects::MAY_CLOSE;
 use asterion_runtime_objects::{memory, objects};
 
@@ -41,6 +41,7 @@ pub(super) fn put(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64
 /// `put`, which takes the reference to the map, and changes the map itself if that was the only one.
 #[must_use]
 pub(crate) fn put_owned(map: u64, place: u64, key: u64, value: u64, kinds: u64) -> u64 {
+    let kinds = (kinds | (kinds >> CLOSES)) & 7;
     if !objects::is_only(map) {
         let changed = put(map, place, key, value, kinds);
         objects::release(map);

@@ -20,7 +20,7 @@ pub(crate) fn find(map: u64, key: u64, order: u64, kinds: u64) -> Pair {
         root: objects::field(map, ROOT),
         is_empty: objects::field(map, ENTRIES) == 0,
         key,
-        kinds: Kinds::new(kinds),
+        kinds: Kinds::from_types(kinds),
     };
     let known = if known == 0 {
         orders::order_of_keys(order)

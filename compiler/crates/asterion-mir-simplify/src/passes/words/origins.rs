@@ -119,6 +119,7 @@ impl<'statics> Origins<'statics> {
             Value::New { fields, .. } => self.field_origin(node, fields, path),
             Value::Static(id) => self.static_origin(node, *id, path),
             Value::Number(_)
+            | Value::Absent
             | Value::Global(_)
             | Value::Arithmetic { .. }
             | Value::Negate { .. }

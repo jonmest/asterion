@@ -87,11 +87,12 @@ impl Lowering<'_, '_> {
             }
             (AsyncOperation::Receive, [channel]) => {
                 let option = self.option_type(argument_of(&channel.ty)?)?;
-                self.waits(
+                let raw = self.waits(
                     RuntimeFunction::AsyncReceive,
                     vec![channel.local()?],
-                    option,
-                )
+                    option.clone(),
+                )?;
+                self.option_from_regular(raw, &option)
             }
             (AsyncOperation::Close, [channel]) => {
                 self.runtime_nothing(RuntimeFunction::AsyncClose, vec![channel.local()?])
@@ -171,7 +172,8 @@ impl Lowering<'_, '_> {
         let objects = self.holds_objects(&result)?;
         let option = self.option_type(result)?;
         let arguments = vec![limit.local()?, body.local()?, handlers, key, objects];
-        self.waits(RuntimeFunction::AsyncTimeout, arguments, option)
+        let raw = self.waits(RuntimeFunction::AsyncTimeout, arguments, option.clone())?;
+        self.option_from_regular(raw, &option)
     }
 
     /// `async.simulated(body)`: the key of `Async` comes from the type of `body`.
@@ -215,7 +217,8 @@ impl Lowering<'_, '_> {
         let objects = self.holds_objects(&result)?;
         let option = self.option_type(result)?;
         let arguments = vec![lock.local()?, body.local()?, handlers, key, objects];
-        self.waits(RuntimeFunction::AsyncLockedNow, arguments, option)
+        let raw = self.waits(RuntimeFunction::AsyncLockedNow, arguments, option.clone())?;
+        self.option_from_regular(raw, &option)
     }
 
     /// The handlers that the call passes on, which the runtime library calls closures with.

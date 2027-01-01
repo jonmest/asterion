@@ -193,6 +193,7 @@ fn object(part: &Part) -> u64 {
 #[cfg(test)]
 mod tests {
     use asterion_runtime_objects::objects;
+    use asterion_runtime_values::values;
 
     use super::{Level, Named, Notice, Part, notice, some_notice};
 
@@ -212,7 +213,12 @@ mod tests {
             .with("is_new", Part::Boolean(true))
             .with("more", Part::Object(vec![inside]));
         let object = some_notice(Some(given.clone()));
-        assert_eq!(notice(objects::field(object, 0)), given);
+        let found = values::object_in(object);
+        assert!(found.is_some());
+        let Some(found) = found else {
+            return;
+        };
+        assert_eq!(notice(found), given);
         assert_eq!(
             given.to_string(),
             "it is away server=10.0.0.7:9093 seconds=10 messages=5000000000 bytes=18446744073709551615 \

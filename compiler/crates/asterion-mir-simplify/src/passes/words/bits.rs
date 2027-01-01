@@ -10,6 +10,7 @@ use super::origins::{Origin, Origins};
 const NUMBER: u8 = 1;
 const OBJECT: u8 = 2;
 const CLOSING: u8 = 4;
+const NULLABLE: u8 = 16;
 const UNKNOWN: u8 = 8;
 
 #[derive(Debug, Clone, Default)]
@@ -73,11 +74,11 @@ pub(crate) fn refine(function: &mut Function, statics: &[Static]) -> bool {
 }
 
 fn class_of(kind: u8) -> Option<Class> {
-    match kind {
-        NUMBER => Some(Class::Number),
-        OBJECT | CLOSING => Some(Class::Object),
-        _ => None,
+    if kind == NUMBER {
+        return Some(Class::Number);
     }
+    let objects = OBJECT | CLOSING | NULLABLE;
+    (kind != 0 && kind & !objects == 0).then_some(Class::Object)
 }
 
 /// The words that reach each node.
@@ -138,6 +139,7 @@ impl Words {
             TypeBit::Number => NUMBER,
             TypeBit::Object => OBJECT,
             TypeBit::Closing => CLOSING,
+            TypeBit::Nullable => NULLABLE,
             TypeBit::From { types, bit } => {
                 let found = self.words.get(&Node::local(types));
                 match found {
@@ -183,6 +185,6 @@ impl Words {
             return None;
         }
         let flags = word.bits.get(usize::try_from(bit).ok()?).copied()?;
-        matches!(flags, NUMBER | OBJECT | CLOSING).then_some(flags)
+        matches!(flags, NUMBER | OBJECT | CLOSING | NULLABLE).then_some(flags)
     }
 }

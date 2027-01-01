@@ -28,7 +28,7 @@ impl Translator<'_, '_> {
 
     /// Adds a reference to `object`, which is of the class of the local `like`.
     pub(crate) fn retain_value(&mut self, object: Value, like: LocalId) -> Made<()> {
-        let Some(after) = self.counted(like)? else {
+        let Some(after) = self.counted(like, object)? else {
             return Ok(());
         };
         let count = self
@@ -119,10 +119,10 @@ impl Translator<'_, '_> {
     /// Marks the value in a local as shared between tasks when the object that it was stored into
     /// is: other tasks can reach it from there (decision 0027).
     fn share_into(&mut self, object: Value, value: LocalId) -> Made<()> {
-        let Some(after) = self.counted(value)? else {
+        let new = self.get(value)?;
+        let Some(after) = self.counted(value, new)? else {
             return Ok(());
         };
-        let new = self.get(value)?;
         let count = self
             .builder
             .ins()
@@ -140,7 +140,7 @@ impl Translator<'_, '_> {
 
     /// Lets go of a reference to `object`, which is of the class of the local `like`.
     pub(crate) fn drop_value(&mut self, object: Value, like: LocalId) -> Made<()> {
-        let Some(after) = self.counted(like)? else {
+        let Some(after) = self.counted(like, object)? else {
             return Ok(());
         };
         self.drop_words(object, after)
@@ -149,6 +149,10 @@ impl Translator<'_, '_> {
     /// Lets go of a reference to an object in several words of memory that is not in a local.
     pub(crate) fn drop_object(&mut self, object: Value) -> Made<()> {
         let after = self.builder.create_block();
+        let work = self.builder.create_block();
+        let zero = self.builder.ins().icmp_imm(IntCC::Equal, object, 0);
+        self.builder.ins().brif(zero, after, &[], work, &[]);
+        self.enter(work);
         self.drop_words(object, after)
     }
 
@@ -220,17 +224,29 @@ impl Translator<'_, '_> {
 
     /// The block after the change of the count of a value of the class of a local, or `None` if
     /// the local never holds objects. For a local whose class depends on a type parameter, the
-    /// code jumps to that block already when it holds a number.
-    fn counted(&mut self, local: LocalId) -> Made<Option<Block>> {
+    /// code jumps to that block already when it holds a number. A zero is no object, such as an
+    /// absent optional value, and goes to that block too.
+    fn counted(&mut self, local: LocalId, object: Value) -> Made<Option<Block>> {
         let class = self.class(local)?;
         match class {
             Class::Number => Ok(None),
-            Class::Object => Ok(Some(self.builder.create_block())),
+            Class::Object => {
+                let after = self.builder.create_block();
+                let work = self.builder.create_block();
+                let zero = self.builder.ins().icmp_imm(IntCC::Equal, object, 0);
+                self.builder.ins().brif(zero, after, &[], work, &[]);
+                self.enter(work);
+                Ok(Some(after))
+            }
             Class::Unknown { .. } => {
                 let is_object = self.is_object(local)?;
                 let (change, after) = (self.builder.create_block(), self.builder.create_block());
                 self.builder.ins().brif(is_object, change, &[], after, &[]);
                 self.enter(change);
+                let work = self.builder.create_block();
+                let zero = self.builder.ins().icmp_imm(IntCC::Equal, object, 0);
+                self.builder.ins().brif(zero, after, &[], work, &[]);
+                self.enter(work);
                 Ok(Some(after))
             }
         }

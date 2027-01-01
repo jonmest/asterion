@@ -290,6 +290,7 @@ impl Display for Printed<'_, Value> {
         let text = match self.0 {
             Value::Copy(from) => format!("copy {}", local(*from)),
             Value::Number(bits) => format!("number {bits}"),
+            Value::Absent => "absent".to_owned(),
             Value::Static(id) => format!("static s{}", id.0),
             Value::Global(id) => format!("global g{}", id.0),
             Value::Arithmetic { .. }
@@ -410,6 +411,7 @@ fn type_bit(bit: TypeBit) -> String {
         TypeBit::Number => "number".to_owned(),
         TypeBit::Object => "object".to_owned(),
         TypeBit::Closing => "closing object".to_owned(),
+        TypeBit::Nullable => "optional object".to_owned(),
         TypeBit::From { types, bit } => format!("{} bit {bit}", local(types)),
     }
 }

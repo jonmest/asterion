@@ -22,10 +22,10 @@ pub fn about(part: u64) -> u64 {
         _ => (io::stderr().is_terminal(), libc::STDERR_FILENO),
     };
     if !is_terminal {
-        return values::fields(1, &[], 0);
+        return values::none_object();
     }
     let fields = [columns(file), u64::from(has_colors())];
-    values::fields(0, &[values::fields(0, &fields, 0)], 1)
+    values::some_object(values::fields(0, &fields, 0))
 }
 
 fn columns(file: libc::c_int) -> u64 {

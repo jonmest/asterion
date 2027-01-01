@@ -47,6 +47,7 @@ pub(super) enum Condition {
 }
 
 /// A condition of one local, and the comparison that a branch in one block already made.
+#[derive(Clone)]
 pub(super) struct Pending {
     /// What the local stands for.
     condition: Condition,
@@ -264,9 +265,11 @@ impl Translator<'_, '_> {
         Ok(self.builder.ins().uextend(I64, flag))
     }
 
-    /// Makes the word of a condition local the first time that something reads it.
+    /// Makes the word of a condition local where something reads it. A condition can be read
+    /// in more than one branch, so its word stays here and is made again in each block; a local
+    /// that holds one must not keep a value from one branch for another.
     pub(super) fn materialize_condition(&mut self, local: LocalId) -> Made<Value> {
-        let pending = self.conditions.remove(&local);
+        let pending = self.conditions.get(&local).cloned();
         let pending = pending.ok_or(Problem::Broken("a condition that is not there"))?;
         let block = self.builder.current_block();
         let cached = pending.flag.filter(|(made, _, _)| Some(*made) == block);
@@ -286,7 +289,9 @@ impl Translator<'_, '_> {
             }
             None => self.condition_word(&pending.condition)?,
         };
-        self.set(local, word)?;
+        if !self.is_once(local)? {
+            self.set(local, word)?;
+        }
         Ok(word)
     }
 }

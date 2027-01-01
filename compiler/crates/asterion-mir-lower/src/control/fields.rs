@@ -5,7 +5,7 @@ use asterion_core::{FieldPattern, Pattern, PatternId, Ty};
 
 use crate::code::arrays;
 use crate::code::flat::values;
-use crate::code::function::{Lowering, Valued};
+use crate::code::function::{Lowering, ValueWords, Valued};
 use crate::context::Layout;
 use crate::problem::{Feature, Lowered, Problem};
 use asterion_mir::{LabelId, Value};
@@ -21,6 +21,53 @@ impl Lowering<'_, '_> {
     ) -> Lowered<()> {
         let body = self.body;
         let layout = self.context.fields_of(&value.ty, variant)?;
+        if let Some(option) = self.immediate_option(&value.ty)? {
+            if variant.is_none() {
+                return Err(Problem::Broken("an option pattern without a name"));
+            }
+            let (is_some, payload) = if option.dynamic.is_some() {
+                let (is_some, payload) = self.option_parts(value, &option)?;
+                (is_some, Some(payload))
+            } else {
+                let local = value.local()?;
+                (local, None)
+            };
+            if let Some(fail) = fail {
+                let zero = self.number(Ty::Integer(asterion_core::Integer::U16), 0)?;
+                let operator = if layout.tag == option.none_tag {
+                    asterion_mir::Comparison::Equal
+                } else if layout.tag == option.some_tag {
+                    asterion_mir::Comparison::NotEqual
+                } else {
+                    return Err(Problem::Broken("an option variant that does not exist"));
+                };
+                let comparison = Value::Compare {
+                    operator,
+                    compared: asterion_mir::Compared::Word,
+                    left: is_some,
+                    right: zero.local()?,
+                };
+                let fits = self.assign("fits", Ty::Bool, comparison)?;
+                self.leave_unless(fits.local()?, fail);
+            }
+            if layout.tag == option.some_tag {
+                for field in fields {
+                    if matches!(body.patterns[field.pattern], Pattern::Any) {
+                        continue;
+                    }
+                    let (_, _, ty) =
+                        self.context
+                            .field_words(&value.ty, variant, &field.name, &self.scope)?;
+                    let words = match payload {
+                        Some(payload) => ValueWords::one(payload),
+                        None => value.words.clone(),
+                    };
+                    let part = Valued { words, ty };
+                    self.test_pattern(field.pattern, &part, fail)?;
+                }
+            }
+            return Ok(());
+        }
         if self.flat_words(&value.ty)?.is_some() {
             for field in fields {
                 if matches!(body.patterns[field.pattern], Pattern::Any) {

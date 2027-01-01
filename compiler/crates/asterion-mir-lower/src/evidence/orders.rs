@@ -71,6 +71,12 @@ impl Context<'_> {
         if statics::has_parameter(ty) || around.contains(ty) || !derived {
             return Ok(None);
         }
+        if self
+            .immediate_option(ty, &TypeScope::default(), &mut Vec::new())?
+            .is_some()
+        {
+            return Ok(None);
+        }
         around.push(ty.clone());
         let order = self.described(ty, around)?;
         around.pop();

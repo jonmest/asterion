@@ -41,7 +41,9 @@ pub(crate) fn run() -> ! {
         }
     };
     image.install_lines();
-    let interrupts = if image.install_debugger() {
+    let debugging = image.install_debugger();
+    asterion_runtime_values::values::set_options_as_objects(debugging);
+    let interrupts = if debugging {
         Interrupts::LeftToDebugger
     } else {
         Interrupts::Handled

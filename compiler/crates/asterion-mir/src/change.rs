@@ -152,11 +152,12 @@ pub fn locals_read(value: &mut Value) -> Vec<&mut LocalId> {
         Value::Types(bits) => {
             let from = bits.iter_mut().filter_map(|bit| match bit {
                 TypeBit::From { types, .. } => Some(types),
-                TypeBit::Number | TypeBit::Object | TypeBit::Closing => None,
+                TypeBit::Number | TypeBit::Object | TypeBit::Closing | TypeBit::Nullable => None,
             });
             from.collect()
         }
         Value::Number(_)
+        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Token(Class::Number | Class::Object) => Vec::new(),

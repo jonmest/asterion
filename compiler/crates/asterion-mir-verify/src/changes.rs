@@ -26,6 +26,7 @@ impl Walker<'_, '_> {
                 }
             }
             Value::Number(_)
+            | Value::Absent
             | Value::Static(_)
             | Value::Global(_)
             | Value::Arithmetic { .. }
@@ -69,6 +70,7 @@ impl Walker<'_, '_> {
             Value::Call(..) | Value::CallClosure(..) => self.invalidate_cells(place),
             Value::Copy(_)
             | Value::Number(_)
+            | Value::Absent
             | Value::Static(_)
             | Value::Global(_)
             | Value::Arithmetic { .. }

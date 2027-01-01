@@ -11,6 +11,8 @@ pub enum Value {
     Copy(LocalId),
     /// A number, by its bits.
     Number(u64),
+    /// The zero word where an optional object has no value.
+    Absent,
     /// The address of a static object.
     Static(StaticId),
     /// A value outside of functions.
@@ -176,6 +178,8 @@ pub enum TypeBit {
     Object,
     /// Its values are objects, and something in them can be closed as soon as nobody has it any more, such as a file.
     Closing,
+    /// Its values are objects or zero: an optional object that is present or absent.
+    Nullable,
     /// As bit `bit` of the local `types` says.
     From {
         /// The local with the bits.

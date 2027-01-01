@@ -252,7 +252,7 @@ mod tests {
     extern "C" fn nests(_closure: u64, _handlers: u64) -> Pair {
         let inner = closure(panics);
         let caught = catch(inner, 0, 0);
-        let message = text::string(memory::read(caught.value, objects::field_offset(0)));
+        let message = text::string(caught.value);
         assert_eq!(message, "it broke");
         failure::panic("outer")
     }
@@ -298,8 +298,7 @@ mod tests {
 
     fn message_of(result: Pair) -> Option<String> {
         assert_eq!(result.status, 0);
-        (objects::tag_of(result.value) == 0)
-            .then(|| text::string(memory::read(result.value, objects::field_offset(0))))
+        (result.value != 0).then(|| text::string(result.value))
     }
 
     // [MOD-30]

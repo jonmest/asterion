@@ -116,13 +116,29 @@ pub enum Caught {
 }
 
 /// What the results of a `handle` are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub enum Results {
     /// Numbers, or nothing that counts references.
     Numbers,
     /// Objects.
     Objects,
 }
+
+impl Results {
+    /// Whether values of the results are objects.
+    #[must_use]
+    pub const fn is_objects(self) -> bool {
+        !matches!(self, Results::Numbers)
+    }
+}
+
+impl PartialEq for Results {
+    fn eq(&self, other: &Self) -> bool {
+        self.is_objects() == other.is_objects()
+    }
+}
+
+impl Eq for Results {}
 
 thread_local! {
     /// The fibers whose code runs, the innermost last.

@@ -108,9 +108,10 @@ pub fn age(member: u64, place: u64) -> Pair {
         return failure::raised(LEFT);
     };
     let age = member.age(&Place::from_object(place));
-    answers::value(age.map_or_else(text::none, |age| {
-        values::fields(0, &[answers::micros(age)], 0)
-    }))
+    answers::value(age.map_or_else(
+        || values::fields(1, &[], 0),
+        |age| values::fields(0, &[answers::micros(age)], 0),
+    ))
 }
 
 /// `KafkaClient.lag(client)`: tuples with the group, the topic, the partition, and how many of its

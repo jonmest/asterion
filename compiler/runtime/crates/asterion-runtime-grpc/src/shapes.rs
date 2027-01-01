@@ -48,7 +48,9 @@ fn common() -> &'static Common {
     static COMMON: OnceLock<Common> = OnceLock::new();
     COMMON.get_or_init(|| {
         let make = |object: u64| {
-            objects::make_static(object);
+            if object != 0 {
+                objects::make_static(object);
+            }
             object
         };
         Common {
@@ -87,8 +89,13 @@ fn headers_of(headers: &HeaderMap) -> u64 {
     }
 }
 
-/// What an `Option` of the program holds.
-fn inside(option: u64) -> Option<u64> {
+/// What an `Option` of an object holds.
+fn inside_object(option: u64) -> Option<u64> {
+    values::object_in(option)
+}
+
+/// What an `Option` of a number holds.
+fn inside_number(option: u64) -> Option<u64> {
     (values::tag(option) == 0).then(|| objects::field(option, 0))
 }
 
@@ -98,7 +105,7 @@ fn size(word: u64) -> usize {
 
 /// The `Settings` of a server, or why its keys cannot be used.
 pub(crate) fn settings(settings: u64) -> Result<Settings, Problem> {
-    let tls = inside(objects::field(settings, 3));
+    let tls = inside_object(objects::field(settings, 3));
     let clients = objects::field(settings, 4);
     let notices = notices::of(objects::field(settings, 6));
     let keys = tls.map(|tls| ServerKeys::read(tls, clients, &notices));
@@ -127,7 +134,7 @@ pub(crate) struct Outgoing {
 
 /// The time in an `Option[i64]` of milliseconds.
 fn time(option: u64) -> Option<Duration> {
-    let millis = inside(option)?.cast_signed();
+    let millis = inside_number(option)?.cast_signed();
     Some(Duration::from_millis(u64::try_from(millis).unwrap_or(0)))
 }
 
@@ -135,12 +142,12 @@ fn time(option: u64) -> Option<Duration> {
 pub(crate) fn outgoing(outgoing: u64) -> Outgoing {
     Outgoing {
         url: text::string(objects::field(outgoing, 0)),
-        keys: inside(objects::field(outgoing, 1)),
+        keys: inside_object(objects::field(outgoing, 1)),
         path: text::string(objects::field(outgoing, 2)),
         headers: headers::of_call(objects::field(outgoing, 3)),
         limit: time(objects::field(outgoing, 4)),
         most: size(objects::field(outgoing, 5)),
-        roots: inside(objects::field(outgoing, 6)).map(text::string),
+        roots: inside_object(objects::field(outgoing, 6)).map(text::string),
     }
 }
 
@@ -175,7 +182,7 @@ pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
             let millis = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX >> 1);
             values::fields(0, &[millis], 0)
         }
-        None => common().none,
+        None => values::fields(1, &[], 0),
     };
     let client = match &arrived.client {
         Some(name) => text::some_object(text_of(name.as_ref())),
@@ -246,7 +253,7 @@ mod tests {
             values::object_array(&[header]),
             values::fields(0, &[1500], 0),
             9,
-            values::fields(0, &[text::new("roots.pem")], 0b1),
+            values::some_object(text::new("roots.pem")),
         ];
         let object = values::fields(0, &made, 0b101_1111);
         let read = outgoing(object);
@@ -264,7 +271,7 @@ mod tests {
         assert_eq!(values::tag(objects::field(failed, 0)), 4);
         assert_eq!(text::string(objects::field(failed, 1)), "gone");
         assert_eq!(objects::field(failed, 4), 0);
-        assert_eq!(values::tag(objects::field(failed, 5)), 1);
+        assert_eq!(objects::field(failed, 5), 0);
         objects::release(failed);
     }
 

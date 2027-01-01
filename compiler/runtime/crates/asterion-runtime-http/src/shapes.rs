@@ -129,7 +129,7 @@ pub(super) fn settings(settings: u64) -> Settings {
 
 /// What an `Option` of an object has in it.
 fn some(option: u64) -> Option<u64> {
-    (tag(option) == 0).then(|| objects::field(option, 0))
+    values::object_in(option)
 }
 
 /// The keys of a server of gRPC, with what it asks of its clients, as Rust values.
@@ -278,8 +278,10 @@ struct Shared {
     empty: u64,
     /// No parts of the path, which the program finds itself, and no headers.
     nothing: u64,
-    /// `None`, for a client without a name.
+    /// `None` for an optional object.
     none: u64,
+    /// `None` for an optional number.
+    none_number: u64,
     /// An empty text.
     no_text: u64,
     /// The text of each of `COMMON_NAMES`.
@@ -293,7 +295,9 @@ fn shared() -> &'static Shared {
     static SHARED: OnceLock<Shared> = OnceLock::new();
     SHARED.get_or_init(|| {
         let made = |object: u64| {
-            objects::make_static(object);
+            if object != 0 {
+                objects::make_static(object);
+            }
             object
         };
         let mut methods = [0; METHODS.len()];
@@ -307,6 +311,7 @@ fn shared() -> &'static Shared {
             empty,
             nothing,
             none: made(text::none()),
+            none_number: made(values::fields(1, &[], 0)),
             no_text: made(text::new("")),
             names: COMMON_NAMES.map(|name| made(text::new(name))),
             empty_added: made(values::fields(0, &[nothing], 0b1)),
@@ -384,7 +389,7 @@ pub(super) fn arrived_request(opened: Opened, came: &Came, peer: &Peer) -> u64 {
         opened.number,
         peer.from_text,
         certificate,
-        shared.none,
+        shared.none_number,
         added,
         opened.held,
         // What the program read of the body before its function began.

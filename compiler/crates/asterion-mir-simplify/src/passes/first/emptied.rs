@@ -220,6 +220,7 @@ fn is_read(value: &Value) -> bool {
         value,
         Value::Copy(_)
             | Value::Number(_)
+            | Value::Absent
             | Value::Static(_)
             | Value::Compare { .. }
             | Value::Field(..)

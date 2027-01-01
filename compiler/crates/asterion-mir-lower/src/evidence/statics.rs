@@ -111,6 +111,7 @@ impl Context<'_> {
                 TypeBit::Number => 0,
                 TypeBit::Object => 1,
                 TypeBit::Closing => 1 | 1 << CLOSES,
+                TypeBit::Nullable => 1 << CLOSES,
                 TypeBit::From { .. } => return Err(Problem::Broken("a type parameter")),
             };
             word |= bits << position;
