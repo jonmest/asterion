@@ -17,6 +17,8 @@ pub(super) struct WordChoice<'targets> {
     pub(super) constant: Ty,
     /// The block that each arm does when its key fits.
     pub(super) targets: &'targets mut [Block],
+    /// The largest valid tag, when the subject is the tag of a sum type.
+    pub(super) last_tag: Option<u64>,
 }
 
 /// The largest key, counted from zero, for which a switch has no too many gaps.
@@ -32,6 +34,19 @@ impl Lowering<'_, '_> {
         choice: &mut WordChoice<'_>,
         keys: &[(u64, usize)],
     ) -> Lowered<()> {
+        // A `Bool` is only 0 or 1, so both keys cover every value and no fallback question is needed.
+        if choice.constant == Ty::Bool
+            && let [(0, false_arm), (1, true_arm)] = keys
+        {
+            let otherwise = take_target(choice.targets, *false_arm)?;
+            let then = take_target(choice.targets, *true_arm)?;
+            self.emit(Statement::If {
+                condition: choice.subject,
+                then,
+                otherwise,
+            });
+            return Ok(());
+        }
         let Some(&(max, _)) = keys.last() else {
             return Ok(());
         };
@@ -49,7 +64,10 @@ impl Lowering<'_, '_> {
         max: u64,
     ) -> Lowered<()> {
         let size = usize::try_from(max).map_err(|_| Problem::Broken("a large key"))?;
-        let mut cases = Vec::with_capacity(size.saturating_add(2));
+        let all_tags = choice
+            .last_tag
+            .is_some_and(|last| last == max && size.saturating_add(1) == keys.len());
+        let mut cases = Vec::with_capacity(size.saturating_add(1));
         let mut remaining = keys.iter().copied().peekable();
         for value in 0..=max {
             let found = remaining
@@ -66,7 +84,9 @@ impl Lowering<'_, '_> {
             };
             cases.push(block);
         }
-        cases.push(Block::default());
+        if !all_tags {
+            cases.push(Block::default());
+        }
         self.emit(Statement::Switch {
             value: choice.subject,
             cases,

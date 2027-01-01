@@ -1,8 +1,8 @@
 //! Translates the values that `Let` gives locals.
 
 use asterion_abi::{
-    CLOSES, ELEMENTS, FIELDS, HEADER, LENGTH, PANICKED, Returns, RuntimeFunction, TAG_SHIFT,
-    TEXT_BYTES, TOKEN_MARK,
+    CLOSES, FIELDS, HEADER, LENGTH, PANICKED, Returns, RuntimeFunction, TAG_SHIFT, TEXT_BYTES,
+    TOKEN_MARK,
 };
 use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::condcodes::IntCC;
@@ -65,7 +65,7 @@ impl Translator<'_, '_> {
             MirValue::Further(call, position) => self.further_word(*call, *position),
             MirValue::Field(object, field) => self.field(local, *object, *field),
             MirValue::Tag(object) => self.tag(*object),
-            MirValue::Length(object) => self.load(*object, LENGTH),
+            MirValue::Length(object) => self.length(*object),
             MirValue::Element(array, position) => self.element(local, *array, *position),
             MirValue::ElementWide {
                 array,
@@ -228,43 +228,6 @@ impl Translator<'_, '_> {
         self.builder.ins().load(ty, flags, place, offset)
     }
 
-    fn field(&mut self, local: LocalId, object: LocalId, field: u32) -> Made<Value> {
-        let offset = field_offset(field)?;
-        let object = self.get(object)?;
-        Ok(self.load_for(local, object, offset))
-    }
-
-    fn element(&mut self, local: LocalId, array: LocalId, position: LocalId) -> Made<Value> {
-        let array = self.get(array)?;
-        let position = self.get(position)?;
-        let offset = self.builder.ins().ishl_imm(position, 3);
-        // The address never changes while the function has the array, so Cranelift may read it once before a loop.
-        let once = function::trusted().with_readonly().with_can_move();
-        let first = self.builder.ins().load(I64, once, array, ELEMENTS);
-        let place = self.builder.ins().iadd(first, offset);
-        Ok(self.load_for(local, place, 0))
-    }
-
-    fn element_wide(
-        &mut self,
-        local: LocalId,
-        array: LocalId,
-        position: LocalId,
-        word: u8,
-    ) -> Made<Value> {
-        if word >= 2 {
-            return Err(Problem::Broken("a wide array with another number of words"));
-        }
-        let array = self.get(array)?;
-        let position = self.get(position)?;
-        let offset = self.builder.ins().ishl_imm(position, 4);
-        let offset = self.builder.ins().iadd_imm(offset, i64::from(word) * 8);
-        let once = function::trusted().with_readonly().with_can_move();
-        let first = self.builder.ins().load(I64, once, array, ELEMENTS);
-        let place = self.builder.ins().iadd(first, offset);
-        Ok(self.load_for(local, place, 0))
-    }
-
     fn global(&mut self, local: LocalId, global: u32) -> Made<Value> {
         let base = self.address(Symbol::Globals);
         let offset = i32::try_from(global).map_err(|_| Problem::TooLarge)?;
@@ -318,6 +281,16 @@ impl Translator<'_, '_> {
             .ok_or(Problem::Broken("a further word that no call gave"))
     }
 
+    /// The address of a function of the runtime library. The table never changes after it is linked.
+    fn runtime_function(&mut self, function: RuntimeFunction) -> Made<Value> {
+        let table = self.address(Symbol::Table);
+        let offset = i32::try_from(function.index() * 8).map_err(|_| Problem::TooLarge)?;
+        Ok(self
+            .builder
+            .ins()
+            .load(I64, function::never_written(), table, offset))
+    }
+
     /// Calls a function of the runtime library that gives back a value and a stop signal.
     fn runtime_pair(
         &mut self,
@@ -325,12 +298,7 @@ impl Translator<'_, '_> {
         function: RuntimeFunction,
         arguments: &[Value],
     ) -> Made<Value> {
-        let table = self.address(Symbol::Table);
-        let offset = i32::try_from(function.index() * 8).map_err(|_| Problem::TooLarge)?;
-        let code = self
-            .builder
-            .ins()
-            .load(I64, function::trusted(), table, offset);
+        let code = self.runtime_function(function)?;
         let signature = self
             .builder
             .import_signature(signature(arguments.len(), RESULTS));
@@ -364,12 +332,7 @@ impl Translator<'_, '_> {
         function: RuntimeFunction,
         arguments: &[Value],
     ) -> Made<Value> {
-        let table = self.address(Symbol::Table);
-        let offset = i32::try_from(function.index() * 8).map_err(|_| Problem::TooLarge)?;
-        let code = self
-            .builder
-            .ins()
-            .load(I64, function::trusted(), table, offset);
+        let code = self.runtime_function(function)?;
         let results = match function.returns() {
             Returns::Nothing => 0,
             Returns::Word | Returns::Lent | Returns::Panic => 1,
