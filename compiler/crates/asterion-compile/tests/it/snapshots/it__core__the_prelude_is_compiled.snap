@@ -11499,7 +11499,14 @@ fn split_once_at(#0 place: String, #1 text: String, #2 separator: String) {
     true => panic_at(#0, "text cannot be split at an empty separator")
     false => ()
   }
-  pair(text_split_first(#1, #2))
+  let #3 at: i64 = text_find(#1, #2)
+  match i64.less(#3, 0i64) {
+    true => return Option[(String, String)].None { }
+    false => ()
+  }
+  let #4 start: usize = impl Numeric for i64.to_usize(#3)
+  let #5 end: usize = usize.add(#4, text_units(#2))
+  Option[(String, String)].Some { _0: (text_part(#1, 0usize, #4), text_part(#1, #5, text_units(#1))) }
 }
 fn split_last(#0 text: String, #1 separator: String) split_last_at("", #0, #1)
 fn split_last_at(#0 place: String, #1 text: String, #2 separator: String) {
@@ -11507,11 +11514,14 @@ fn split_last_at(#0 place: String, #1 text: String, #2 separator: String) {
     true => panic_at(#0, "text cannot be split at an empty separator")
     false => ()
   }
-  pair(text_split_last(#1, #2))
-}
-fn pair(#0 pieces: Array[String]) match #0 {
-  [#1 before: String, #2 after: String] => Option[(String, String)].Some { _0: (#1, #2) }
-  _ => Option[(String, String)].None { }
+  let #3 at: i64 = text_rfind(#1, #2)
+  match i64.less(#3, 0i64) {
+    true => return Option[(String, String)].None { }
+    false => ()
+  }
+  let #4 start: usize = impl Numeric for i64.to_usize(#3)
+  let #5 end: usize = usize.add(#4, text_units(#2))
+  Option[(String, String)].Some { _0: (text_part(#1, 0usize, #4), text_part(#1, #5, text_units(#1))) }
 }
 fn lines(#0 text: String) text_lines(#0)
 fn words(#0 text: String) text_words(#0)
@@ -36824,62 +36834,64 @@ fn host(#0 text: String) {
   let #1 source: Source = new(#0)
   let #2 length: usize = units(#1)
   match usize.equal(#2, 0usize) {
-    true => return Option[String].None { }
+    true => return ""
     false => ()
   }
   match u32.equal(unit(#1, 0usize), 91u32) {
     true => {
       let #3 rest: String = skip(#0, 1usize)
-      let #4 groups: Option[Array[u16]] = and_then[String, Array[u16], ()](strip_suffix(#3, "]"), groups)
-      return map[Array[u16], String, ()](#4, fn(#5 groups: Array[u16]) join("[", shown(#5), "]"))
+      match and_then[String, Array[u16], ()](strip_suffix(#3, "]"), groups) {
+        Some{_0: #4 groups: Array[u16]} => return join("[", shown(#4), "]")
+        _ => return ""
+      }
     }
     false => ()
   }
   match usize.not_equal(byte_len(#0), char_len(#0)) {
-    true => return Option[String].None { }
+    true => return ""
     false => ()
   }
-  let #6 code_at: usize = until(#1, 0usize, " #%/:<>?@[\\]^|\u{7f}")
-  let #7 has_code: Bool = match usize.less(#6, #2) {
-    true => u32.equal(unit(#1, #6), 37u32)
+  let #5 code_at: usize = until(#1, 0usize, " #%/:<>?@[\\]^|\u{7f}")
+  let #6 has_code: Bool = match usize.less(#5, #2) {
+    true => u32.equal(unit(#1, #5), 37u32)
     false => false
   }
-  match match usize.less(#6, #2) {
-    true => not(#7)
+  match match usize.less(#5, #2) {
+    true => not(#6)
     false => false
   } {
-    true => return Option[String].None { }
+    true => return ""
     false => ()
   }
-  let mut #8 name: String = #0
-  match #7 {
+  let mut #7 name: String = #0
+  match #6 {
     true => {
-      #8 = decoded(#0, 43u8)
-      match u32.equal(checked_host(new(#8)), 0u32) {
-        true => return Option[String].None { }
+      #7 = decoded(#0, 43u8)
+      match u32.equal(checked_host(new(#7)), 0u32) {
+        true => return ""
         false => ()
       }
     }
     false => ()
   }
-  let #9 name: String = to_lower(#8)
-  match is_number_name(#9) {
+  let #8 name: String = to_lower(#7)
+  match is_number_name(#8) {
     true => {
-      let #10 parts: Array[String] = split(#9, ".")
-      let #11 parts: Array[String] = match ends_with(#9, ".") {
-        true => skip_last[String](#10, 1usize)
-        false => #10
+      let #9 parts: Array[String] = split(#8, ".")
+      let #10 parts: Array[String] = match ends_with(#8, ".") {
+        true => skip_last[String](#9, 1usize)
+        false => #9
       }
-      old_address(#11)
+      unwrap_or[String](old_address(#10), "")
     }
-    false => Option[String].Some { _0: #9 }
+    false => #8
   }
 }
 fn other_host(#0 text: String) {
   let #1 source: Source = new(#0)
   let #2 length: usize = units(#1)
   match usize.equal(#2, 0usize) {
-    true => return Option[String].None { }
+    true => return ""
     false => ()
   }
   match u32.equal(unit(#1, 0usize), 91u32) {
@@ -36895,7 +36907,7 @@ fn other_host(#0 text: String) {
         true => is_forbidden(#5)
         false => false
       } {
-        true => return Option[String].None { }
+        true => return ""
         false => ()
       }
       match match u32.less_or_equal(#5, 32u32) {
@@ -36914,8 +36926,8 @@ fn other_host(#0 text: String) {
     false => break loop0
   }
   match #4 {
-    true => Option[String].Some { _0: encoded(#0, all_signs) }
-    false => Option[String].Some { _0: #0 }
+    true => encoded(#0, all_signs)
+    false => #0
   }
 }
 fn old_address(#0 parts: Array[String]) {
@@ -40193,65 +40205,125 @@ fn parse(#0 text: String) does Fail[UrlError] {
       }
       #6 = usize.add(#6, 2usize)
       match #5 {
-        true => loop0 match match u32.equal(unit(#1, #6), 47u32) {
-          true => true
-          false => u32.equal(unit(#1, #6), 92u32)
-        } {
-          true => {
-            #6 = usize.add(#6, 1usize)
-            ()
+        true => {
+          let mut #7 code: u32 = unit(#1, #6)
+          loop0 match match u32.equal(#7, 47u32) {
+            true => true
+            false => u32.equal(#7, 92u32)
+          } {
+            true => {
+              #6 = usize.add(#6, 1usize)
+              #7 = unit(#1, #6)
+              ()
+            }
+            false => break loop0
           }
-          false => break loop0
         }
         false => ()
       }
-      let #7 total: usize = units(#1)
-      let mut #8 hash: usize = #7
-      let mut #9 question: usize = #6
-      let mut #10 found_question: Bool = false
-      let mut #11 scanning: usize = #6
-      loop1 match usize.less(#11, #7) {
+      let #8 total: usize = units(#1)
+      let mut #9 hash: usize = #8
+      let mut #10 question: usize = #6
+      let mut #11 found_question: Bool = false
+      let mut #12 slash: usize = #8
+      let mut #13 backslash_in_path: Bool = false
+      let mut #14 bad_character: Bool = false
+      let mut #15 scanning: usize = #6
+      loop1 match usize.less(#15, #8) {
         true => {
-          let #12 found: usize = until(#1, #11, "#?")
-          match usize.greater_or_equal(#12, #7) {
+          let #16 found: usize = until(#1, #15, " #?/\\\u{7f}")
+          match usize.greater_or_equal(#16, #8) {
             true => break loop1
             false => ()
           }
-          let #13 code: u32 = unit(#1, #12)
-          match u32.equal(#13, 35u32) {
-            true => {
-              #8 = #12
-              break loop1
-            }
-            false => ()
-          }
-          match match u32.equal(#13, 63u32) {
-            true => not(#10)
-            false => false
+          let #17 code: u32 = unit(#1, #16)
+          match match u32.less_or_equal(#17, 32u32) {
+            true => true
+            false => u32.equal(#17, 127u32)
           } {
             true => {
-              #9 = #12
-              #10 = true
+              #14 = true
               ()
             }
-            false => ()
+            false => match u32.equal(#17, 35u32) {
+              true => match usize.equal(#9, #8) {
+                true => {
+                  #9 = #16
+                  ()
+                }
+                false => ()
+              }
+              false => match u32.equal(#17, 63u32) {
+                true => match match not(#11) {
+                  true => usize.equal(#9, #8)
+                  false => false
+                } {
+                  true => {
+                    #10 = #16
+                    #11 = true
+                    ()
+                  }
+                  false => ()
+                }
+                false => match match u32.equal(#17, 47u32) {
+                  true => true
+                  false => match #5 {
+                    true => u32.equal(#17, 92u32)
+                    false => false
+                  }
+                } {
+                  true => match match not(#11) {
+                    true => usize.equal(#9, #8)
+                    false => false
+                  } {
+                    true => match usize.equal(#12, #8) {
+                      true => {
+                        #12 = #16
+                        ()
+                      }
+                      false => match u32.equal(#17, 92u32) {
+                        true => {
+                          #13 = true
+                          ()
+                        }
+                        false => ()
+                      }
+                    }
+                    false => ()
+                  }
+                  false => ()
+                }
+              }
+            }
           }
-          #11 = usize.add(#12, 1usize)
+          #15 = usize.add(#16, 1usize)
           ()
         }
         false => break loop1
       }
-      match not(#10) {
+      match not(#11) {
         true => {
-          #9 = #8
+          #10 = #9
           ()
         }
         false => ()
       }
-      let #14 slash: usize = find_slash(#1, #6, #9, #5)
-      let #15 path: String = match usize.equal(#14, #9) {
+      let #18 slash: usize = match usize.less(#12, #10) {
+        true => #12
+        false => #10
+      }
+      let #20 path: String = match usize.equal(#18, #10) {
         true => "/"
-        false => path_of(#1, #14, #9, #5)
+        false => {
+          let #19 path: String = part(#1, #18, #10)
+          match match #5 {
+            true => #13
+            false => false
+          } {
+            true => replace(#19, "\\", "/")
+            false => #19
+          }
+        }
       }
       match match usize.equal(byte_len(#3), 4usize) {
         true => String.equal(#3, "file")
@@ -40260,39 +40332,31 @@ fn parse(#0 text: String) does Fail[UrlError] {
         true => perform Fail[UrlError].raise(UrlError.NoHost { })
         false => ()
       }
-      let (#16 host: String, #17 port: Option[u16]) = place(#1, #6, #14, #5)
-      let #19 port: Option[u16] = filter[u16, ()](#17, fn(#18 port: u16) u32.not_equal(convert_u16_to_u32(#18), #4))
-      match has_space(#15) {
+      let (#21 host: String, #22 port: Option[u16]) = place(#1, #6, #18, #5)
+      let #24 port: Option[u16] = match #22 {
+        Some{_0: #23 port: u16} => match u32.not_equal(convert_u16_to_u32(#23), #4) {
+          true => Option[u16].Some { _0: #23 }
+          false => Option[u16].None { }
+        }
+        None{} => Option[u16].None { }
+      }
+      match #14 {
         true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
         false => ()
       }
-      match match usize.less(#9, #8) {
-        true => has_space_in(#1, usize.add(#9, 1usize), #8)
-        false => false
-      } {
-        true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
-        false => ()
-      }
-      match match usize.less(#8, #7) {
-        true => has_space_in(#1, usize.add(#8, 1usize), #7)
-        false => false
-      } {
-        true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
-        false => ()
-      }
-      let #20 of_query: String = match #5 {
+      let #25 of_query: String = match #5 {
         true => signs_of_web_query
         false => signs_of_query
       }
-      let #21 query: Option[String] = match usize.less(#9, #8) {
-        true => Option[String].Some { _0: encoded(part(#1, usize.add(#9, 1usize), #8), #20) }
+      let #26 query: Option[String] = match usize.less(#10, #9) {
+        true => Option[String].Some { _0: encoded(part(#1, usize.add(#10, 1usize), #9), #25) }
         false => Option[String].None { }
       }
-      let #22 fragment: Option[String] = match usize.less(#8, #7) {
-        true => Option[String].Some { _0: encoded(part(#1, usize.add(#8, 1usize), #7), signs_of_fragment) }
+      let #27 fragment: Option[String] = match usize.less(#9, #8) {
+        true => Option[String].Some { _0: encoded(part(#1, usize.add(#9, 1usize), #8), signs_of_fragment) }
         false => Option[String].None { }
       }
-      Url { scheme: #3, host: #16, port: #19, path: encoded(followed(#15), signs_of_path), query: #21, fragment: #22 }
+      Url { scheme: #3, host: #21, port: #24, path: encoded(followed(#20), signs_of_path), query: #26, fragment: #27 }
     }
     _ => return perform Fail[UrlError].raise(problem_without(#0))
   }
@@ -40429,7 +40493,7 @@ fn place(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) does Fa
   let mut #7 colon: usize = #2
   loop0 match usize.less(#4, #2) {
     true => {
-      let #8 found: usize = until(#0, #4, " @:]\u{7f}")
+      let #8 found: usize = until(#0, #4, " #/?@:]\\\u{7f}")
       match usize.greater_or_equal(#8, #2) {
         true => break loop0
         false => ()
@@ -40494,36 +40558,36 @@ fn place(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) does Fa
     false => ()
   }
   let #12 name: String = part(#0, #1, #10)
-  let #13 host: Option[String] = match #3 {
+  let #13 host: String = match #3 {
     true => host(#12)
     false => other_host(#12)
   }
-  let #15 host: String = match #13 {
-    Some{_0: #14 value: String} => #14
-    None{} => perform Fail[UrlError].raise(UrlError.BadHost { })
-  }
-  match usize.equal(#11, #2) {
-    true => return (#15, Option[u16].None { })
+  match is_empty(#13) {
+    true => return perform Fail[UrlError].raise(UrlError.BadHost { })
     false => ()
   }
-  let mut #16 at: usize = #11
-  loop1 match usize.less(#16, #2) {
+  match usize.equal(#11, #2) {
+    true => return (#13, Option[u16].None { })
+    false => ()
+  }
+  let mut #14 at: usize = #11
+  loop1 match usize.less(#14, #2) {
     true => {
-      let #17 code: u32 = unit(#0, #16)
-      match match u32.less(#17, 48u32) {
+      let #15 code: u32 = unit(#0, #14)
+      match match u32.less(#15, 48u32) {
         true => true
-        false => u32.greater(#17, 57u32)
+        false => u32.greater(#15, 57u32)
       } {
         true => perform Fail[UrlError].raise(UrlError.BadPort { })
         false => ()
       }
-      #16 = usize.add(#16, 1usize)
+      #14 = usize.add(#14, 1usize)
       ()
     }
     false => break loop1
   }
-  match try #18 handler: Fail[NumberError] impl Integer for u16.parse(part(#0, #11, #2)) with #18 {
-    Ok{_0: #19 port: u16} => (#15, Option[u16].Some { _0: #19 })
+  match try #16 handler: Fail[NumberError] impl Integer for u16.parse(part(#0, #11, #2)) with #16 {
+    Ok{_0: #17 port: u16} => (#13, Option[u16].Some { _0: #17 })
     Err{_0: _} => perform Fail[UrlError].raise(UrlError.BadPort { })
   }
 }
@@ -64083,6 +64147,7 @@ fn impl Iter for SortedSet[T].any[T, E](#0 self: SortedSet[T], #1 condition: fn(
   false
 }
 fn impl Numeric for usize.largest() 9007199254740991usize
+fn impl Numeric for i64.to_usize(#0 self: i64) impl Numeric for i64._to_usize_at("", #0)
 fn impl Float for f64.floor(#0 self: f64) floor_f64(#0)
 fn impl Numeric for f64.try_to_i64(#0 self: f64) match match f64.greater_or_equal(#0, -9223372036854775808.0f64) {
   true => f64.less(#0, 9223372036854775808.0f64)
@@ -64942,7 +65007,6 @@ fn impl Ord for (A,B).compare(#0 self: (i64, i64), #1 other: (i64, i64)) match i
   Equal{} => impl Ord for i64.compare(#0.1, #1.1)
   #2 result: Ordering => #2
 }
-fn impl Numeric for i64.to_usize(#0 self: i64) impl Numeric for i64._to_usize_at("", #0)
 fn impl Integer for i64.try_sub(#0 self: i64, #1 other: i64) try_sub_i64(#0, #1)
 fn impl Integer for i64.saturating_sub(#0 self: i64, #1 other: i64) saturating_sub_i64(#0, #1)
 fn contains(#0 items: Array[i64], #1 item: i64) {
