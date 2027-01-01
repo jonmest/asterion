@@ -57,8 +57,7 @@ pub(super) fn remove_from_root(root: u64, around: Reach, place: Place) -> u64 {
     while nodes::tag_of(root) == BRANCH && length_of(root) <= 1 {
         let children = objects::field(root, REST);
         let below = if arrays::length(children) == 0 {
-            let empty = || arrays::new(&[], Kind::Numbers);
-            nodes::new(LEAF, empty(), empty())
+            super::empty()
         } else {
             let child = arrays::element(children, 0);
             objects::retain(child);

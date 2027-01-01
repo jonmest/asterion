@@ -1,6 +1,8 @@
 //! What a `Map` does with one of these trees inside of it, for keys without a hash. Each function has the root
 //! of the tree, and not the record of a map.
 
+use std::sync::OnceLock;
+
 use asterion_abi::Kind;
 use asterion_runtime_objects::objects::{self, Own};
 
@@ -9,11 +11,17 @@ use crate::maps::ordered::nodes::{self, BRANCH, KEYS, LEAF, REST, Reach};
 use crate::maps::ordered::place::Place;
 use crate::maps::ordered::{find, put, remove};
 use crate::orders::{Compares, Keyed};
+use crate::places;
 
-/// The root of a tree without entries.
+/// The root of a tree without entries. Every empty tree shares the same static leaf.
 pub(crate) fn empty() -> u64 {
-    let array = || arrays::new(&[], Kind::Numbers);
-    nodes::new(LEAF, array(), array())
+    static EMPTY: OnceLock<u64> = OnceLock::new();
+    *EMPTY.get_or_init(|| {
+        let array = places::nothing();
+        let root = nodes::new(LEAF, array, array);
+        objects::make_static(root);
+        root
+    })
 }
 
 /// The kind of an array whose elements are objects when `is_object` is not zero.

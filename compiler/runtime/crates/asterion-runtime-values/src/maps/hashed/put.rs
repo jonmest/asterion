@@ -267,7 +267,7 @@ impl<Order: Compares> Way<'_, Order> {
             in_order.extend(hashed.pop());
         }
         let root = if hashed.is_empty() {
-            Leaf::new(0, Columns::none()).node
+            nodes::empty_leaf()
         } else {
             self.built(&mut hashed, 0)
         };

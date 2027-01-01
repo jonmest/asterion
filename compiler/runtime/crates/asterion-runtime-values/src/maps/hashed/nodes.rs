@@ -1,5 +1,7 @@
 //! The nodes of the tree and the record of a map, and how they are read and written.
 
+use std::sync::OnceLock;
+
 use asterion_abi::{FIELDS, Kind, LAST_ORDER_TAG, MAP_FIELDS, Shape, WORD};
 use asterion_runtime_objects::{memory, objects, once};
 
@@ -130,6 +132,16 @@ pub(super) fn with_fields(tag: u32, fields: u32) -> u64 {
     };
     objects::write_header(object, shape, 0);
     object
+}
+
+/// The leaf of a map without entries, which every such map shares.
+pub(super) fn empty_leaf() -> u64 {
+    static EMPTY: OnceLock<u64> = OnceLock::new();
+    *EMPTY.get_or_init(|| {
+        let leaf = values::fields(0, &[0, 0], 0);
+        objects::make_static(leaf);
+        leaf
+    })
 }
 
 /// Takes a reference to each object that a node with at most 64 fields holds.
