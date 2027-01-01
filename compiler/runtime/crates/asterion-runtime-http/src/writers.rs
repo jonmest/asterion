@@ -120,8 +120,8 @@ pub(super) fn keep(writer: Writer) -> u64 {
 }
 
 /// A body in parts that a server answers the client at `from` with, and its writer.
-pub(super) fn for_server(from: &str, gone: &Arc<Gone>) -> (Outgoing, Writer) {
-    writer(About::server(from), Some(gone))
+pub(super) fn for_server(from: &Arc<str>, gone: &Arc<Gone>) -> (Outgoing, Writer) {
+    writer(About::shared(Arc::clone(from)), Some(gone))
 }
 
 /// The parts for a connection that goes on in another protocol, and their writer.

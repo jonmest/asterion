@@ -630,7 +630,7 @@ mod tests {
                     is_sent: Arc::new(AtomicBool::new(false)),
                 };
                 let about = About {
-                    url: asked.url.clone(),
+                    url: Arc::from(asked.url.as_str()),
                     repeatable: true,
                 };
                 let limit = Limit::Whole(Duration::from_secs(30), Instant::now());

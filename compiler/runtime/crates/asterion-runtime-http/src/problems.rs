@@ -2,6 +2,7 @@
 
 use std::error::Error;
 use std::io;
+use std::sync::Arc;
 
 use asterion_runtime_io::names::Unknown;
 use asterion_runtime_io::results;
@@ -26,7 +27,7 @@ pub(super) enum HttpProblem {
 /// sending it once.
 #[derive(Debug, Clone)]
 pub(super) struct About {
-    pub(super) url: String,
+    pub(super) url: Arc<str>,
     pub(super) repeatable: bool,
 }
 
@@ -36,7 +37,7 @@ impl About {
     pub(super) fn call(request: &Call) -> About {
         let mut names = request.headers.iter();
         About {
-            url: request.url.clone(),
+            url: Arc::from(request.url.as_str()),
             repeatable: !matches!(request.method, "POST" | "PATCH")
                 || names.any(|header| header.is_named("idempotency-key")),
         }
@@ -45,7 +46,15 @@ impl About {
     /// An address of a server or of its client, which no request goes to.
     pub(super) fn server(address: &str) -> About {
         About {
-            url: address.to_owned(),
+            url: Arc::from(address),
+            repeatable: false,
+        }
+    }
+
+    /// An address that is already shared, as that of a connection.
+    pub(super) fn shared(url: Arc<str>) -> About {
+        About {
+            url,
             repeatable: false,
         }
     }
@@ -82,7 +91,7 @@ impl HttpProblem {
     /// `Err(HttpError { url, problem, repeatable })` of a request that the program sent.
     pub(super) fn failure(&self, about: &About) -> u64 {
         let fields = [
-            text::new(&about.url),
+            text::new(about.url.as_ref()),
             self.object(),
             u64::from(about.repeatable),
         ];
@@ -92,6 +101,11 @@ impl HttpProblem {
     /// The same of a server at `address`, or of a client that asked it from there.
     pub(super) fn failure_at(&self, address: &str) -> u64 {
         self.failure(&About::server(address))
+    }
+
+    /// The same of a connection whose address is already shared.
+    pub(super) fn failure_shared(&self, address: &Arc<str>) -> u64 {
+        self.failure(&About::shared(Arc::clone(address)))
     }
 
     /// The problem of a client that went away while its request was answered.

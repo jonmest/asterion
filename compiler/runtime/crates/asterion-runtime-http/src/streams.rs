@@ -145,11 +145,8 @@ impl RequestBody {
     }
 
     /// A body in parts of the request for `url`.
-    pub(super) fn new(url: String, body: Incoming, of: OfRequest) -> RequestBody {
-        let about = About {
-            url,
-            repeatable: false,
-        };
+    pub(super) fn new(url: Arc<str>, body: Incoming, of: OfRequest) -> RequestBody {
+        let about = About::shared(url);
         let open = open(about, Body::Request(body), Of::Request(Some(of)));
         RequestBody(Mutex::new(Readable::Open(Arc::new(open))))
     }
@@ -159,9 +156,9 @@ impl RequestBody {
     }
 
     /// Puts what comes from the connection of the request in the place of its body.
-    pub(super) fn goes_on(&self, url: &str, came: Came) {
+    pub(super) fn goes_on(&self, url: Arc<str>, came: Came) {
         let open = open(
-            About::server(url),
+            About::shared(url),
             Body::Connection(came),
             Of::Request(None),
         );

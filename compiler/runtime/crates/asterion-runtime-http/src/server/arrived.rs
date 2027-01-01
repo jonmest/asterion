@@ -29,7 +29,7 @@ pub(crate) const SILENCE: Duration = Duration::from_secs(10);
 /// A body of a request that arrived, which the program reads in parts, with the URL of the request for a failure.
 pub(crate) struct InParts {
     pub(crate) body: Incoming,
-    pub(crate) url: String,
+    pub(crate) url: Arc<str>,
 }
 
 /// The other side of a connection of a server.
@@ -340,7 +340,7 @@ fn hand_on(
     // Most requests have no body, and nothing is kept for it then.
     let in_parts = (!body.is_end_stream()).then(|| InParts {
         body,
-        url: url.to_owned(),
+        url: Arc::from(url),
     });
     let (answer, answered) = oneshot::channel();
     let gone = Gone::new();

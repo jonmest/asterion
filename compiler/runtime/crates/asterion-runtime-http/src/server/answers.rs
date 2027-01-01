@@ -167,10 +167,10 @@ fn unsent(asked: &Asked, waiting: Waiting) -> Pair {
 }
 
 /// The failure of an answer whose status or headers cannot be sent.
-fn unsendable(from: &str) -> Pair {
+fn unsendable(from: &Arc<str>) -> Pair {
     let problem = HttpProblem::Other("the answer could not be sent".to_owned());
     Pair {
-        value: problem.failure_at(from),
+        value: problem.failure_shared(from),
         status: 0,
     }
 }
@@ -231,9 +231,9 @@ fn go_on(asked: &Asked, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> P
     if shapes::into_map_of(headers, made.headers_mut()).is_none() {
         return unsendable(&from);
     }
-    let (parts, writer) = writers::for_connection(About::server(&from));
+    let (parts, writer) = writers::for_connection(About::shared(Arc::clone(&from)));
     let (work, came) = upgraded::carry(upgrade, parts);
-    asked.body.goes_on(&from, came);
+    asked.body.goes_on(from, came);
     waiting.peer.running.set(reactor::begin_for(work));
     waiting.send(made);
     Pair {
