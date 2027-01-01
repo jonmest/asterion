@@ -468,11 +468,11 @@ mod tests {
         }
         for count in 0..300 {
             let mut text = "a".repeat(count);
-            assert_eq!(rfind(&text, "a"), (count > 0).then_some(count - 1));
+            assert_eq!(rfind(&text, "a"), count.checked_sub(1));
             assert_eq!(rfind(&text, "aa"), count.checked_sub(2));
             assert_eq!(rfind(&text, "ab"), None);
             text.push('b');
-            assert_eq!(rfind(&text, "a"), (count > 0).then_some(count - 1));
+            assert_eq!(rfind(&text, "a"), count.checked_sub(1));
             assert_eq!(rfind(&text, "b"), Some(count));
             assert_eq!(rfind(&text, "ba"), None);
             assert_eq!(rfind(&text, "ab"), count.checked_sub(1));
