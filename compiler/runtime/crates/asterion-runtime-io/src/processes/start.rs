@@ -1,6 +1,6 @@
 //! Starting a program, so that it gets nothing of this one that it should not have.
 
-use std::ffi::OsString;
+use std::ffi::OsStr;
 use std::io;
 use std::mem;
 use std::os::unix::process::CommandExt;
@@ -9,65 +9,87 @@ use std::ptr;
 
 use asterion_runtime_panics::console;
 
-use super::command::{Command, Destination, Source};
+use super::command::{Command, Destination, Source, Variable, Word};
 use super::problems::{self, Problem};
 use super::terminal;
-use crate::files;
 
-/// Fails for a text that no program can get. The system would read it only up to its first zero character.
-fn check_texts(command: &Command) -> Result<(), Problem> {
-    let variables = command
-        .variables
+/// The texts of a command that the system can get, checked in the order of its fields.
+struct Texts<'command> {
+    program: &'command OsStr,
+    arguments: Vec<&'command OsStr>,
+    variables: Vec<(&'command OsStr, &'command OsStr)>,
+    folder: Option<&'command OsStr>,
+}
+
+fn texts<'command>(
+    program: &'command Word,
+    arguments: &'command [Word],
+    variables: &'command [Variable],
+    folder: Option<&'command Word>,
+) -> Result<Texts<'command>, Problem> {
+    let program = program.os("a program")?;
+    let arguments = arguments
         .iter()
-        .flat_map(|variable| [&variable.name, &variable.value]);
-    let texts = [("a program", vec![&command.program])];
-    let others = [
-        ("an argument", command.arguments.iter().collect()),
-        ("a variable", variables.collect()),
-        ("a folder", command.folder.iter().collect()),
-    ];
-    for (what, texts) in texts.into_iter().chain(others) {
-        if texts
-            .into_iter()
-            .any(|text| files::bytes_of_text(text).is_none())
-        {
-            let message = format!("{what} cannot have a zero character");
-            return Err(Problem::Other(message));
-        }
+        .map(|argument| argument.os("an argument"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut converted = Vec::with_capacity(variables.len());
+    for variable in variables {
+        let name = variable.name.os("a variable")?;
+        let value = variable.value.os("a variable")?;
+        converted.push((name, value));
     }
-    Ok(())
+    let folder = match folder {
+        Some(folder) => Some(folder.os("a folder")?),
+        None => None,
+    };
+    Ok(Texts {
+        program,
+        arguments,
+        variables: converted,
+        folder,
+    })
 }
 
 /// Starts a program. The system sends it `SIGTERM` when the thread that called this ends.
 pub(super) fn start(command: Command) -> Result<Child, Problem> {
-    check_texts(&command)?;
+    let Command {
+        program,
+        arguments,
+        folder,
+        variables,
+        adds_variables,
+        input,
+        output,
+        errors,
+    } = command;
+    let texts = texts(&program, &arguments, &variables, folder.as_ref())?;
     // What this program wrote before comes before what the other one writes.
     console::flush().ok();
-    let folder = command.folder.map(|folder| bytes_of(&folder));
-    let mut starting = process::Command::new(bytes_of(&command.program));
-    starting.args(command.arguments.iter().map(|argument| bytes_of(argument)));
-    if !command.adds_variables {
+    let mut starting = process::Command::new(texts.program);
+    starting.args(texts.arguments);
+    if !adds_variables {
         starting.env_clear();
     }
-    for variable in &command.variables {
+    for (variable, (name, value)) in variables.iter().zip(texts.variables) {
         // With `A=B` as the name, the program would get the variable `A`.
-        if variable.name.is_empty() || variable.name.contains('=') {
-            let message = format!("`{}` cannot be the name of a variable", variable.name);
+        if variable.name.cannot_name() {
+            let message = format!(
+                "`{}` cannot be the name of a variable",
+                variable.name.written()
+            );
             return Err(Problem::Other(message));
         }
-        starting.env(bytes_of(&variable.name), bytes_of(&variable.value));
+        starting.env(name, value);
     }
-    if let Some(folder) = &folder {
+    if let Some(folder) = texts.folder {
         starting.current_dir(folder);
     }
-    starting
-        .stdout(stdio(command.output))
-        .stderr(stdio(command.errors));
-    let session = match command.input {
+    starting.stdout(stdio(output)).stderr(stdio(errors));
+    let session = match input {
         Source::Terminal => Session::Terminal,
         Source::Written | Source::Program(_) => Session::Own,
     };
-    starting.stdin(match command.input {
+    starting.stdin(match input {
         Source::Written => Stdio::piped(),
         Source::Terminal => Stdio::inherit(),
         Source::Program(before) => Stdio::from(before),
@@ -77,13 +99,7 @@ pub(super) fn start(command: Command) -> Result<Child, Problem> {
     // and `exec`, and touches no memory that another thread may have been changing.
     unsafe { starting.pre_exec(move || prepare(parent, session)) };
     let started = starting.spawn();
-    started.map_err(|error| problems::of_start(&error, folder.as_deref()))
-}
-
-/// The bytes that a text stands for: a path or an argument that is no UTF-8 is written as `Files`
-/// writes it.
-fn bytes_of(text: &str) -> OsString {
-    files::bytes_of_text(text).unwrap_or_else(|| OsString::from(text))
+    started.map_err(|error| problems::of_start(&error, texts.folder))
 }
 
 fn stdio(destination: Destination) -> Stdio {

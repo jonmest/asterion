@@ -58,7 +58,7 @@ struct Finished {
 impl Line {
     /// Starts every program.
     fn launch(programs: Vec<Command>) -> (Line, Vec<Answer>) {
-        let names = programs.iter().map(|one| one.program.clone()).collect();
+        let names = programs.iter().map(|one| one.program.written()).collect();
         let (children, answers) = programs.into_iter().map(child::launch).unzip();
         (Line { names, children }, answers)
     }
