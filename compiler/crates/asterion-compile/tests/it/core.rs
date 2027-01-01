@@ -1183,3 +1183,153 @@ fn without_objects(program: &Program) -> Vec<String> {
     }
     found
 }
+
+/// Compiles a program without problems and gives its Core.
+fn core_program(text: &str) -> Program {
+    let compilation = program::compile(text);
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    compilation.program.unwrap()
+}
+
+fn function_id(program: &Program, name: &str) -> ItemId {
+    program
+        .functions
+        .iter()
+        .find(|function| function.name == name)
+        .map(|function| function.id)
+        .unwrap()
+}
+
+fn has_value(program: &Program, caller: &str, value: ItemId) -> bool {
+    let function = program
+        .functions
+        .iter()
+        .find(|function| function.name == caller)
+        .unwrap();
+    function
+        .body
+        .expressions
+        .iter()
+        .any(|(_, expression)| matches!(expression, Expr::Value(id) if *id == value))
+}
+
+fn has_call(program: &Program, caller: &str, callee: ItemId) -> bool {
+    let function = program
+        .functions
+        .iter()
+        .find(|function| function.name == caller)
+        .unwrap();
+    function.body.expressions.iter().any(
+        |(_, expression)| matches!(expression, Expr::Call { used, .. } if used.function == callee),
+    )
+}
+
+// [EFF-06]
+#[test]
+fn a_constant_function_is_calculated_once_and_calls_use_its_value() {
+    let program = core_program(
+        "
+effect Counter { fn next() -> i32 }
+type Row = { name: String, weight: i32 }
+fn row(name: String, weight: i32) -> Row { Row { name, weight } }
+fn table() -> Array[Row] { [row(\"a\", 1), row(\"b\", 2)] }
+fn pure() -> i32 { 7 }
+fn alias() -> Array[Row] { table() }
+fn use_table() -> Array[Row] { table() }
+fn use_alias() -> Array[Row] { alias() }
+fn use_pure() -> i32 { pure() }
+fn panics() -> i32 { panic(\"no\") }
+fn use_panics() -> i32 { panics() }
+fn counted() -> i32 does Counter { Counter.next() }
+fn use_counted() -> i32 does Counter { counted() }
+fn changes() -> i32 { let mut count = 0; let add = fn() { count += 1; count }; add() }
+fn use_changes() -> i32 { changes() }
+fn plus(base: u8) -> u8 { base + 10 }
+fn overflows() -> u8 { plus(250) }
+fn use_overflows() -> u8 { overflows() }
+fn loops() -> i32 { let mut count = 0; for n in 0..10 { count += n }; count }
+fn use_loops() -> i32 { loops() }
+fn forever() -> i32 { forever() }
+fn use_forever() -> i32 { forever() }
+fn seven() -> i32 { 7 }
+fn use_seven() -> i32 { seven() }
+fn use_seven_value() -> i32 { let f = seven; f() }
+",
+    );
+    let table = function_id(&program, "table");
+    let row = function_id(&program, "row");
+    let pure = function_id(&program, "pure");
+    let alias = function_id(&program, "alias");
+    for promoted in [table, pure, alias] {
+        assert!(program.values.contains(&promoted));
+    }
+    assert!(!program.values.contains(&row));
+    assert!(has_value(&program, "use_table", table));
+    assert!(!has_call(&program, "use_table", table));
+    assert!(has_value(&program, "use_alias", alias));
+    assert!(has_value(&program, "use_pure", pure));
+    assert!(has_call(&program, "table", row));
+    let table_at = program.values.iter().position(|id| *id == table).unwrap();
+    let alias_at = program.values.iter().position(|id| *id == alias).unwrap();
+    assert!(table_at < alias_at);
+    let rejected = [
+        ("panics", "use_panics"),
+        ("counted", "use_counted"),
+        ("changes", "use_changes"),
+        ("overflows", "use_overflows"),
+        ("loops", "use_loops"),
+        ("forever", "use_forever"),
+        ("seven", "use_seven"),
+    ];
+    for (callee, caller) in rejected {
+        let id = function_id(&program, callee);
+        assert!(!program.values.contains(&id), "{callee}");
+        assert!(has_call(&program, caller, id), "{caller}");
+        assert!(!has_value(&program, caller, id), "{caller}");
+    }
+}
+
+// [EFF-06], [ARC-20]
+#[test]
+fn a_constant_that_makes_too_much_is_not_calculated_once() {
+    let huge = "x".repeat(70_000);
+    let program = core_program(&format!(
+        "fn huge() -> String {{ \"{huge}\" }}\nfn use_huge() -> String {{ huge() }}\nfn small() -> String {{ \"ok\" }}\nfn use_small() -> String {{ small() }}\n"
+    ));
+    let huge = function_id(&program, "huge");
+    let small = function_id(&program, "small");
+    assert!(!program.values.contains(&huge));
+    assert!(has_call(&program, "use_huge", huge));
+    assert!(program.values.contains(&small));
+    assert!(has_value(&program, "use_small", small));
+}
+
+// [EFF-06], [PRG-76]
+#[test]
+fn a_debugger_keeps_constant_functions_as_calls() {
+    let compilation = program::compile_debugger(
+        "fn table() -> Array[i32] { [1, 2, 3] }\nfn use_table() -> Array[i32] { table() }\n",
+    );
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    let program = compilation.program.unwrap();
+    let table = function_id(&program, "table");
+    assert!(!program.values.contains(&table));
+    assert!(has_call(&program, "use_table", table));
+    assert!(!has_value(&program, "use_table", table));
+}
+
+// [EFF-06]
+#[test]
+fn a_value_that_can_hold_a_cell_is_not_calculated_once() {
+    let program =
+        core_program("import std/encoding/json\nfn text() -> String { json.encode(1) }\n");
+    let writers: Vec<_> = program
+        .functions
+        .iter()
+        .filter(|function| function.name == "new_writer")
+        .collect();
+    assert!(!writers.is_empty());
+    for function in writers {
+        assert!(!program.values.contains(&function.id));
+    }
+}

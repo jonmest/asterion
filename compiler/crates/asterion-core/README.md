@@ -66,6 +66,9 @@ does not parse, check, or generate code.
   ends with to run itself again, which both targets turn into a loop (EXP-30).
 - **Top-level order (`values.rs`).** `with_ordered_values` puts values outside functions after
   values they need, while keeping unrelated values in their original order (PRG-04).
+  `with_constant_functions` makes a function without parameters that is pure, cannot panic, ends,
+  holds no cell, and makes a small value a value outside functions, so that every direct call reads
+  it (EFF-06).
 - **Foreign shapes (`foreign.rs`).** What values crossing to foreign code and back must look
   like, with checking rules for targets.
 - **Display (`display.rs`).** A text form for debugging and for tests that compare generated Core;

@@ -548,7 +548,7 @@ fn simulated[T, E](#0 start: Time, #1 body: fn() -> T does (Async, E, Clock)) do
   #2 handler: Clock
     now() => resume(plus(#0, async_elapsed()))
     elapsed() => resume(async_elapsed())
-    zone() => resume(Result[Zone, TimeError].Ok { _0: utc() })
+    zone() => resume(Result[Zone, TimeError].Ok { _0: utc })
 })
 fn map[A, B, E](#0 items: Array[A], #1 parallel: usize, #2 change: fn(A) -> B does (E, Async)) does (E, Async) {
   match usize.equal(#1, 0usize) {
@@ -2111,7 +2111,7 @@ fn impl Decode for About.decode(#0 value: Value) does Fail[DecodeError] {
   let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #3)
   let #10 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#9, #4)
   let #11 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#10, #5)
-  About { content_type: without[String](#11, #1), metadata: without[Array[(String, String)]](no_mistakes(), #2), cache: without[Option[String]](no_mistakes(), #3), disposition: without[Option[String]](no_mistakes(), #4), encoding: without[Option[String]](no_mistakes(), #5) }
+  About { content_type: without[String](#11, #1), metadata: without[Array[(String, String)]](no_mistakes, #2), cache: without[Option[String]](no_mistakes, #3), disposition: without[Option[String]](no_mistakes, #4), encoding: without[Option[String]](no_mistakes, #5) }
 }
 fn impl Decode for About.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -2357,7 +2357,7 @@ fn impl Decode for CheckedUpload.decode(#0 value: Value) does Fail[DecodeError] 
   let #3 mistakes: Option[DecodeError] = unknown_fields(#0, Array[String].of("key", "id"))
   let #4 mistakes: Option[DecodeError] = mistakes_with[ObjectKey](#3, #1)
   let #5 mistakes: Option[DecodeError] = mistakes_with[String](#4, #2)
-  CheckedUpload { key: without[ObjectKey](#5, #1), id: without[String](no_mistakes(), #2) }
+  CheckedUpload { key: without[ObjectKey](#5, #1), id: without[String](no_mistakes, #2) }
 }
 fn impl Decode for CheckedUpload.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -2502,7 +2502,7 @@ fn impl Decode for LinkPurpose.decode(#0 value: Value) does Fail[DecodeError] ma
     let #3 mistakes: Option[DecodeError] = unknown_fields(#0, Array[String].of("purpose", "key", "save_as"))
     let #4 mistakes: Option[DecodeError] = mistakes_with[ObjectKey](#3, #1)
     let #5 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#4, #2)
-    LinkPurpose.ToRead { key: without[ObjectKey](#5, #1), save_as: without[Option[String]](no_mistakes(), #2) }
+    LinkPurpose.ToRead { key: without[ObjectKey](#5, #1), save_as: without[Option[String]](no_mistakes, #2) }
   }
   "ToWrite" => {
     let #6 key: Result[ObjectKey, DecodeError] = try_field[ObjectKey] by {impl Decode for ObjectKey}(#0, "key", 1usize)
@@ -2514,7 +2514,7 @@ fn impl Decode for LinkPurpose.decode(#0 value: Value) does Fail[DecodeError] ma
     let #12 mistakes: Option[DecodeError] = mistakes_with[CheckedAbout](#11, #7)
     let #13 mistakes: Option[DecodeError] = mistakes_with[PutCondition](#12, #8)
     let #14 mistakes: Option[DecodeError] = mistakes_with[Option[u64]](#13, #9)
-    LinkPurpose.ToWrite { key: without[ObjectKey](#14, #6), about: without[CheckedAbout](no_mistakes(), #7), only: without[PutCondition](no_mistakes(), #8), size: without[Option[u64]](no_mistakes(), #9) }
+    LinkPurpose.ToWrite { key: without[ObjectKey](#14, #6), about: without[CheckedAbout](no_mistakes, #7), only: without[PutCondition](no_mistakes, #8), size: without[Option[u64]](no_mistakes, #9) }
   }
   "ToWritePart" => {
     let #15 upload: Result[CheckedUpload, DecodeError] = try_field[CheckedUpload] by {impl Decode for CheckedUpload}(#0, "upload", 1usize)
@@ -2524,7 +2524,7 @@ fn impl Decode for LinkPurpose.decode(#0 value: Value) does Fail[DecodeError] ma
     let #19 mistakes: Option[DecodeError] = mistakes_with[CheckedUpload](#18, #15)
     let #20 mistakes: Option[DecodeError] = mistakes_with[usize](#19, #16)
     let #21 mistakes: Option[DecodeError] = mistakes_with[Option[u64]](#20, #17)
-    LinkPurpose.ToWritePart { upload: without[CheckedUpload](#21, #15), number: without[usize](no_mistakes(), #16), size: without[Option[u64]](no_mistakes(), #17) }
+    LinkPurpose.ToWritePart { upload: without[CheckedUpload](#21, #15), number: without[usize](no_mistakes, #16), size: without[Option[u64]](no_mistakes, #17) }
   }
   #22 other: String => unknown_variant[LinkPurpose] by {impl Shaped for LinkPurpose}(#0, #22)
 }
@@ -2755,7 +2755,7 @@ fn impl Decode for Promise.decode(#0 value: Value) does Fail[DecodeError] {
   let #3 mistakes: Option[DecodeError] = unknown_fields(#0, Array[String].of("purpose", "until"))
   let #4 mistakes: Option[DecodeError] = mistakes_with[LinkPurpose](#3, #1)
   let #5 mistakes: Option[DecodeError] = mistakes_with[Time](#4, #2)
-  Promise { purpose: without[LinkPurpose](#5, #1), until: without[Time](no_mistakes(), #2) }
+  Promise { purpose: without[LinkPurpose](#5, #1), until: without[Time](no_mistakes, #2) }
 }
 fn impl Decode for Promise.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -3000,13 +3000,13 @@ fn impl Decode for Note.decode(#0 value: Value) does Fail[DecodeError] {
   let #3 upload: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "upload", 2usize)
   let #4 size: Result[u64, DecodeError] = try_field[u64] by {impl Decode for u64}(#0, "size", 3usize)
   let #5 changed: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "changed", 4usize)
-  let #6 mistakes: Option[DecodeError] = no_mistakes()
+  let #6 mistakes: Option[DecodeError] = no_mistakes
   let #7 mistakes: Option[DecodeError] = mistakes_with[CheckedAbout](#6, #1)
   let #8 mistakes: Option[DecodeError] = mistakes_with[String](#7, #2)
   let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #3)
   let #10 mistakes: Option[DecodeError] = mistakes_with[u64](#9, #4)
   let #11 mistakes: Option[DecodeError] = mistakes_with[Time](#10, #5)
-  Note { about: without[CheckedAbout](#11, #1), sha256: without[String](no_mistakes(), #2), upload: without[Option[String]](no_mistakes(), #3), size: without[u64](no_mistakes(), #4), changed: without[Time](no_mistakes(), #5) }
+  Note { about: without[CheckedAbout](#11, #1), sha256: without[String](no_mistakes, #2), upload: without[Option[String]](no_mistakes, #3), size: without[u64](no_mistakes, #4), changed: without[Time](no_mistakes, #5) }
 }
 fn impl Decode for Note.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -3575,7 +3575,7 @@ fn impl Decode for Begun.decode(#0 value: Value) does Fail[DecodeError] {
   let #5 mistakes: Option[DecodeError] = mistakes_with[ObjectKey](#4, #1)
   let #6 mistakes: Option[DecodeError] = mistakes_with[CheckedAbout](#5, #2)
   let #7 mistakes: Option[DecodeError] = mistakes_with[Bool](#6, #3)
-  Begun { key: without[ObjectKey](#7, #1), about: without[CheckedAbout](no_mistakes(), #2), has_sums: without[Bool](no_mistakes(), #3) }
+  Begun { key: without[ObjectKey](#7, #1), about: without[CheckedAbout](no_mistakes, #2), has_sums: without[Bool](no_mistakes, #3) }
 }
 fn impl Decode for Begun.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -3939,7 +3939,7 @@ fn impl Decode for PartUpload.decode(#0 value: Value) does Fail[DecodeError] {
   let #3 mistakes: Option[DecodeError] = unknown_fields(#0, Array[String].of("key", "id"))
   let #4 mistakes: Option[DecodeError] = mistakes_with[String](#3, #1)
   let #5 mistakes: Option[DecodeError] = mistakes_with[String](#4, #2)
-  PartUpload { key: without[String](#5, #1), id: without[String](no_mistakes(), #2) }
+  PartUpload { key: without[String](#5, #1), id: without[String](no_mistakes, #2) }
 }
 fn impl Decode for PartUpload.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -4025,7 +4025,7 @@ fn impl Decode for UploadedPart.decode(#0 value: Value) does Fail[DecodeError] {
   let #7 mistakes: Option[DecodeError] = mistakes_with[String](#6, #2)
   let #8 mistakes: Option[DecodeError] = mistakes_with[u64](#7, #3)
   let #9 mistakes: Option[DecodeError] = mistakes_with[Option[u32]](#8, #4)
-  UploadedPart { number: without[usize](#9, #1), version: without[String](no_mistakes(), #2), size: without[u64](no_mistakes(), #3), crc32: without[Option[u32]](no_mistakes(), #4) }
+  UploadedPart { number: without[usize](#9, #1), version: without[String](no_mistakes, #2), size: without[u64](no_mistakes, #3), crc32: without[Option[u32]](no_mistakes, #4) }
 }
 fn impl Decode for UploadedPart.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -12618,7 +12618,7 @@ fn read(#0 text: String, #1 label: String) does Fail[KeyError] {
             } {
               true => perform Fail[KeyError].raise(KeyError.NotAKey { _0: instead(Array[String].of("ENCRYPTED PRIVATE KEY"), #1) })
               false => match String.equal(#9, join("-----END ", #2, "-----")) {
-                true => return hidden(match ok_or[Array[u8], KeyError](decode(join(array_share(#3), "")), damaged()) {
+                true => return hidden(match ok_or[Array[u8], KeyError](decode(join(array_share(#3), "")), damaged) {
                   Ok{_0: #14 value: Array[u8]} => #14
                   Err{_0: #15 error: KeyError} => perform Fail[KeyError].raise(#15)
                 })
@@ -12716,7 +12716,7 @@ fn sign(#0 key: PrivateKey, #1 bytes: Array[u8], #2 scheme: Option[Scheme]) does
 }
 fn from_pem(#0 text: String) does Fail[KeyError] from_der(read(#0, "PRIVATE KEY"))
 fn to_pem(#0 key: PrivateKey) write("PRIVATE KEY", to_der(#0))
-fn from_der(#0 bytes: Array[u8]) does Fail[KeyError] match ok_or[PrivateKey, KeyError](read(#0), damaged()) {
+fn from_der(#0 bytes: Array[u8]) does Fail[KeyError] match ok_or[PrivateKey, KeyError](read(#0), damaged) {
   Ok{_0: #1 value: PrivateKey} => #1
   Err{_0: #2 error: KeyError} => perform Fail[KeyError].raise(#2)
 }
@@ -12818,7 +12818,7 @@ fn from_der(#0 bytes: Array[u8]) does Fail[KeyError] {
     }
     _ => from_bytes(KeyKind.Rsa { }, #0)
   }
-  match ok_or[PublicKey, KeyError](#5, damaged()) {
+  match ok_or[PublicKey, KeyError](#5, damaged) {
     Ok{_0: #6 value: PublicKey} => #6
     Err{_0: #7 error: KeyError} => perform Fail[KeyError].raise(#7)
   }
@@ -14174,15 +14174,15 @@ fn ends() Array[f64].of(0.0005f64, 0.001f64, 0.0025f64, 0.005f64, 0.01f64, 0.025
 fn failures() new("database_failures_total", "Statements and transactions that failed, by what they did and the kind of the failure.", Array[String].of("statement", "failure"))
 fn statement_times() {
   let #0 help: String = "How long statements ran, without the time that they waited for a connection."
-  new("database_statement_duration_seconds", #0, ends(), Array[String].of("statement"))
+  new("database_statement_duration_seconds", #0, ends, Array[String].of("statement"))
 }
 fn waiting_times() {
   let #0 help: String = "How long statements and transactions waited until a connection was free."
-  new("database_wait_duration_seconds", #0, ends(), Array[String].of())
+  new("database_wait_duration_seconds", #0, ends, Array[String].of())
 }
 fn transaction_times() {
   let #0 help: String = "How long transactions were open."
-  new("database_transaction_duration_seconds", #0, ends(), Array[String].of())
+  new("database_transaction_duration_seconds", #0, ends, Array[String].of())
 }
 fn failed(#0 kind: String, #1 error: DatabaseError) does Metrics {
   let #2 name: String = match #1 {
@@ -14650,7 +14650,7 @@ fn written(#0 query: Query) {
             NoItems{} => {
               match is_in_not_in(#1) {
                 true => {
-                  #3 = or[String](#3, Option[String].Some { _0: not_in_nothing() })
+                  #3 = or[String](#3, Option[String].Some { _0: not_in_nothing })
                   ()
                 }
                 false => ()
@@ -15634,7 +15634,7 @@ fn has_left(#0 reply: Reply) match code(#0) {
 }
 fn address() with_system(fn() does Env match perform Env.variable("TEST_REDIS_URL") {
   Ok{_0: #0 url: String} => #0
-  Err{_0: _} => panic(how())
+  Err{_0: _} => panic(how)
 })
 fn how() "`redis.in_test` needs a server of Redis or Valkey, whose address stands in the variable `TEST_REDIS_URL`. This starts one that keeps nothing:\n\n  docker run --rm --detach --publish 127.0.0.1:6380:6379 redis:8-alpine redis-server --save '' --databases 64\n  export TEST_REDIS_URL='redis://127.0.0.1:6380'"
 fn no_rest() Rest { bytes: Array[u8].of(), at: 0usize }
@@ -16531,7 +16531,7 @@ fn answer(#0 call: Call) does (Store, Fail[Reply]) {
     Some{_0: #3 reply: Reply} => return Option[Reply].Some { _0: #3 }
     _ => ()
   }
-  match contains[String] by {impl Eq for String}(names(), #0.name) {
+  match contains[String] by {impl Eq for String}(names, #0.name) {
     true => wrong_count(#0)
     false => ()
   }
@@ -18077,7 +18077,7 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
   }
   ("zrangebyscore", [_, _, _, ..]) => ranged(#0)
   _ => {
-    match contains[String] by {impl Eq for String}(names(), #0.name) {
+    match contains[String] by {impl Eq for String}(names, #0.name) {
       true => wrong_count(#0)
       false => ()
     }
@@ -25722,36 +25722,36 @@ fn impl Debug for Timestamp.debug(#0 self: Timestamp) join("Timestamp { seconds:
 fn impl Debug for Timestamp.debug_parts(#0 self: Timestamp) DebugParts.Object { _0: Array[(String, DebugParts)].of(("seconds", impl Debug for i64.debug_parts(#0.seconds)), ("nanos", impl Debug for i32.debug_parts(#0.nanos)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl proto.ProtoMessage for Any.full_name() "google.protobuf.Any"
 fn impl proto.ProtoMessage for Any.file() any_file
-fn impl proto.ProtoMessage for Any.empty() Any { type_url: "", value: Array[u8].of(), unknown: no_unknown() }
+fn impl proto.ProtoMessage for Any.empty() Any { type_url: "", value: Array[u8].of(), unknown: no_unknown }
 fn impl proto.ProtoMessage for Any.to_fields(#0 self: Any) fields(Array[Array[Field]].of(one[String](1u32, string, #0.type_url), one[Array[u8]](2u32, bytes, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for Any.from_fields(#0 read: Fields) does Fail[DecodeError] Any { type_url: read_one[String](#0, 1u32, string), value: read_one[Array[u8]](#0, 2u32, bytes), unknown: read_unknown(#0) }
 fn any_file() file("Chlnb29nbGUvcHJvdG9idWYvYW55LnByb3RvEg9nb29nbGUucHJvdG9idWYiNgoDQW55EhkKCHR5cGVfdXJsGAEgASgJUgd0eXBlVXJsEhQKBXZhbHVlGAIgASgMUgV2YWx1ZWIGcHJvdG8z", Array[File].of())
 fn impl proto.ProtoMessage for Duration.full_name() "google.protobuf.Duration"
 fn impl proto.ProtoMessage for Duration.file() duration_file
-fn impl proto.ProtoMessage for Duration.empty() Duration { seconds: 0i64, nanos: 0i32, unknown: no_unknown() }
+fn impl proto.ProtoMessage for Duration.empty() Duration { seconds: 0i64, nanos: 0i32, unknown: no_unknown }
 fn impl proto.ProtoMessage for Duration.to_fields(#0 self: Duration) fields(Array[Array[Field]].of(one[i64](1u32, int64, #0.seconds), one[i32](2u32, int32, #0.nanos)), #0.unknown)
 fn impl proto.ProtoMessage for Duration.from_fields(#0 read: Fields) does Fail[DecodeError] Duration { seconds: read_one[i64](#0, 1u32, int64), nanos: read_one[i32](#0, 2u32, int32), unknown: read_unknown(#0) }
 fn duration_file() file("Ch5nb29nbGUvcHJvdG9idWYvZHVyYXRpb24ucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiI6CghEdXJhdGlvbhIYCgdzZWNvbmRzGAEgASgDUgdzZWNvbmRzEhQKBW5hbm9zGAIgASgFUgVuYW5vc2IGcHJvdG8z", Array[File].of())
 fn impl proto.ProtoMessage for Empty.full_name() "google.protobuf.Empty"
 fn impl proto.ProtoMessage for Empty.file() empty_file
-fn impl proto.ProtoMessage for Empty.empty() Empty { unknown: no_unknown() }
+fn impl proto.ProtoMessage for Empty.empty() Empty { unknown: no_unknown }
 fn impl proto.ProtoMessage for Empty.to_fields(#0 self: Empty) fields(Array[Array[Field]].of(), #0.unknown)
 fn impl proto.ProtoMessage for Empty.from_fields(#0 read: Fields) does Fail[DecodeError] Empty { unknown: read_unknown(#0) }
 fn empty_file() file("Chtnb29nbGUvcHJvdG9idWYvZW1wdHkucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIHCgVFbXB0eWIGcHJvdG8z", Array[File].of())
 fn impl proto.ProtoMessage for FieldMask.full_name() "google.protobuf.FieldMask"
 fn impl proto.ProtoMessage for FieldMask.file() field_mask_file
-fn impl proto.ProtoMessage for FieldMask.empty() FieldMask { paths: Array[String].of(), unknown: no_unknown() }
+fn impl proto.ProtoMessage for FieldMask.empty() FieldMask { paths: Array[String].of(), unknown: no_unknown }
 fn impl proto.ProtoMessage for FieldMask.to_fields(#0 self: FieldMask) fields(Array[Array[Field]].of(repeated[String](1u32, string, #0.paths)), #0.unknown)
 fn impl proto.ProtoMessage for FieldMask.from_fields(#0 read: Fields) does Fail[DecodeError] FieldMask { paths: read_repeated[String](#0, 1u32, string), unknown: read_unknown(#0) }
 fn field_mask_file() file("CiBnb29nbGUvcHJvdG9idWYvZmllbGRfbWFzay5wcm90bxIPZ29vZ2xlLnByb3RvYnVmIiEKCUZpZWxkTWFzaxIUCgVwYXRocxgBIAMoCVIFcGF0aHNiBnByb3RvMw==", Array[File].of())
 fn impl proto.ProtoMessage for Struct.full_name() "google.protobuf.Struct"
 fn impl proto.ProtoMessage for Struct.file() struct_file
-fn impl proto.ProtoMessage for Struct.empty() Struct { fields: new[String, Value](), unknown: no_unknown() }
+fn impl proto.ProtoMessage for Struct.empty() Struct { fields: new[String, Value](), unknown: no_unknown }
 fn impl proto.ProtoMessage for Struct.to_fields(#0 self: Struct) fields(Array[Array[Field]].of(map[String, Value](1u32, string, message[Value] by {impl proto.ProtoMessage for Value}(), #0.fields)), #0.unknown)
 fn impl proto.ProtoMessage for Struct.from_fields(#0 read: Fields) does Fail[DecodeError] Struct { fields: read_map[String, Value] by {impl Ord for String}(#0, 1u32, string, message[Value] by {impl proto.ProtoMessage for Value}()), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for Value.full_name() "google.protobuf.Value"
 fn impl proto.ProtoMessage for Value.file() struct_file
-fn impl proto.ProtoMessage for Value.empty() Value { kind: Option[ValueKind].None { }, unknown: no_unknown() }
+fn impl proto.ProtoMessage for Value.empty() Value { kind: Option[ValueKind].None { }, unknown: no_unknown }
 fn impl proto.ProtoMessage for Value.to_fields(#0 self: Value) fields(Array[Array[Field]].of(match #0.kind {
   None{} => Array[Field].of()
   Some{_0: NullValue{_0: #1 value: NullValue}} => always[NullValue](1u32, enumeration[NullValue] by {impl proto.Enumeration for NullValue}(), #1)
@@ -25772,7 +25772,7 @@ fn impl proto.ProtoMessage for Value.from_fields(#0 read: Fields) does Fail[Deco
 }, unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for ListValue.full_name() "google.protobuf.ListValue"
 fn impl proto.ProtoMessage for ListValue.file() struct_file
-fn impl proto.ProtoMessage for ListValue.empty() ListValue { values: Array[Value].of(), unknown: no_unknown() }
+fn impl proto.ProtoMessage for ListValue.empty() ListValue { values: Array[Value].of(), unknown: no_unknown }
 fn impl proto.ProtoMessage for ListValue.to_fields(#0 self: ListValue) fields(Array[Array[Field]].of(repeated[Value](1u32, message[Value] by {impl proto.ProtoMessage for Value}(), #0.values)), #0.unknown)
 fn impl proto.ProtoMessage for ListValue.from_fields(#0 read: Fields) does Fail[DecodeError] ListValue { values: read_repeated[Value](#0, 1u32, message[Value] by {impl proto.ProtoMessage for Value}()), unknown: read_unknown(#0) }
 fn impl proto.Enumeration for NullValue.number(#0 self: NullValue) match #0 {
@@ -25786,7 +25786,7 @@ fn impl proto.Enumeration for NullValue.from_number(#0 number: i32) match #0 {
 fn struct_file() file("Chxnb29nbGUvcHJvdG9idWYvc3RydWN0LnByb3RvEg9nb29nbGUucHJvdG9idWYimAEKBlN0cnVjdBI7CgZmaWVsZHMYASADKAsyIy5nb29nbGUucHJvdG9idWYuU3RydWN0LkZpZWxkc0VudHJ5UgZmaWVsZHMaUQoLRmllbGRzRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSLAoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWVSBXZhbHVlOgI4ASKyAgoFVmFsdWUSOwoKbnVsbF92YWx1ZRgBIAEoDjIaLmdvb2dsZS5wcm90b2J1Zi5OdWxsVmFsdWVIAFIJbnVsbFZhbHVlEiMKDG51bWJlcl92YWx1ZRgCIAEoAUgAUgtudW1iZXJWYWx1ZRIjCgxzdHJpbmdfdmFsdWUYAyABKAlIAFILc3RyaW5nVmFsdWUSHwoKYm9vbF92YWx1ZRgEIAEoCEgAUglib29sVmFsdWUSPAoMc3RydWN0X3ZhbHVlGAUgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdEgAUgtzdHJ1Y3RWYWx1ZRI7CgpsaXN0X3ZhbHVlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLkxpc3RWYWx1ZUgAUglsaXN0VmFsdWVCBgoEa2luZCI7CglMaXN0VmFsdWUSLgoGdmFsdWVzGAEgAygLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlUgZ2YWx1ZXMqGwoJTnVsbFZhbHVlEg4KCk5VTExfVkFMVUUQAGIGcHJvdG8z", Array[File].of())
 fn impl proto.ProtoMessage for Timestamp.full_name() "google.protobuf.Timestamp"
 fn impl proto.ProtoMessage for Timestamp.file() timestamp_file
-fn impl proto.ProtoMessage for Timestamp.empty() Timestamp { seconds: 0i64, nanos: 0i32, unknown: no_unknown() }
+fn impl proto.ProtoMessage for Timestamp.empty() Timestamp { seconds: 0i64, nanos: 0i32, unknown: no_unknown }
 fn impl proto.ProtoMessage for Timestamp.to_fields(#0 self: Timestamp) fields(Array[Array[Field]].of(one[i64](1u32, int64, #0.seconds), one[i32](2u32, int32, #0.nanos)), #0.unknown)
 fn impl proto.ProtoMessage for Timestamp.from_fields(#0 read: Fields) does Fail[DecodeError] Timestamp { seconds: read_one[i64](#0, 1u32, int64), nanos: read_one[i32](#0, 2u32, int32), unknown: read_unknown(#0) }
 fn timestamp_file() file("Ch9nb29nbGUvcHJvdG9idWYvdGltZXN0YW1wLnByb3RvEg9nb29nbGUucHJvdG9idWYiOwoJVGltZXN0YW1wEhgKB3NlY29uZHMYASABKANSB3NlY29uZHMSFAoFbmFub3MYAiABKAVSBW5hbm9zYgZwcm90bzM=", Array[File].of())
@@ -25893,47 +25893,47 @@ fn impl Debug for BytesValue.debug(#0 self: BytesValue) join("BytesValue { value
 fn impl Debug for BytesValue.debug_parts(#0 self: BytesValue) DebugParts.Object { _0: Array[(String, DebugParts)].of(("value", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.value)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl proto.ProtoMessage for DoubleValue.full_name() "google.protobuf.DoubleValue"
 fn impl proto.ProtoMessage for DoubleValue.file() wrappers_file
-fn impl proto.ProtoMessage for DoubleValue.empty() DoubleValue { value: 0.0f64, unknown: no_unknown() }
+fn impl proto.ProtoMessage for DoubleValue.empty() DoubleValue { value: 0.0f64, unknown: no_unknown }
 fn impl proto.ProtoMessage for DoubleValue.to_fields(#0 self: DoubleValue) fields(Array[Array[Field]].of(one[f64](1u32, double, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for DoubleValue.from_fields(#0 read: Fields) does Fail[DecodeError] DoubleValue { value: read_one[f64](#0, 1u32, double), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for FloatValue.full_name() "google.protobuf.FloatValue"
 fn impl proto.ProtoMessage for FloatValue.file() wrappers_file
-fn impl proto.ProtoMessage for FloatValue.empty() FloatValue { value: 0.0f32, unknown: no_unknown() }
+fn impl proto.ProtoMessage for FloatValue.empty() FloatValue { value: 0.0f32, unknown: no_unknown }
 fn impl proto.ProtoMessage for FloatValue.to_fields(#0 self: FloatValue) fields(Array[Array[Field]].of(one[f32](1u32, float, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for FloatValue.from_fields(#0 read: Fields) does Fail[DecodeError] FloatValue { value: read_one[f32](#0, 1u32, float), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for Int64Value.full_name() "google.protobuf.Int64Value"
 fn impl proto.ProtoMessage for Int64Value.file() wrappers_file
-fn impl proto.ProtoMessage for Int64Value.empty() Int64Value { value: 0i64, unknown: no_unknown() }
+fn impl proto.ProtoMessage for Int64Value.empty() Int64Value { value: 0i64, unknown: no_unknown }
 fn impl proto.ProtoMessage for Int64Value.to_fields(#0 self: Int64Value) fields(Array[Array[Field]].of(one[i64](1u32, int64, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for Int64Value.from_fields(#0 read: Fields) does Fail[DecodeError] Int64Value { value: read_one[i64](#0, 1u32, int64), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for UInt64Value.full_name() "google.protobuf.UInt64Value"
 fn impl proto.ProtoMessage for UInt64Value.file() wrappers_file
-fn impl proto.ProtoMessage for UInt64Value.empty() UInt64Value { value: 0u64, unknown: no_unknown() }
+fn impl proto.ProtoMessage for UInt64Value.empty() UInt64Value { value: 0u64, unknown: no_unknown }
 fn impl proto.ProtoMessage for UInt64Value.to_fields(#0 self: UInt64Value) fields(Array[Array[Field]].of(one[u64](1u32, uint64, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for UInt64Value.from_fields(#0 read: Fields) does Fail[DecodeError] UInt64Value { value: read_one[u64](#0, 1u32, uint64), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for Int32Value.full_name() "google.protobuf.Int32Value"
 fn impl proto.ProtoMessage for Int32Value.file() wrappers_file
-fn impl proto.ProtoMessage for Int32Value.empty() Int32Value { value: 0i32, unknown: no_unknown() }
+fn impl proto.ProtoMessage for Int32Value.empty() Int32Value { value: 0i32, unknown: no_unknown }
 fn impl proto.ProtoMessage for Int32Value.to_fields(#0 self: Int32Value) fields(Array[Array[Field]].of(one[i32](1u32, int32, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for Int32Value.from_fields(#0 read: Fields) does Fail[DecodeError] Int32Value { value: read_one[i32](#0, 1u32, int32), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for UInt32Value.full_name() "google.protobuf.UInt32Value"
 fn impl proto.ProtoMessage for UInt32Value.file() wrappers_file
-fn impl proto.ProtoMessage for UInt32Value.empty() UInt32Value { value: 0u32, unknown: no_unknown() }
+fn impl proto.ProtoMessage for UInt32Value.empty() UInt32Value { value: 0u32, unknown: no_unknown }
 fn impl proto.ProtoMessage for UInt32Value.to_fields(#0 self: UInt32Value) fields(Array[Array[Field]].of(one[u32](1u32, uint32, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for UInt32Value.from_fields(#0 read: Fields) does Fail[DecodeError] UInt32Value { value: read_one[u32](#0, 1u32, uint32), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for BoolValue.full_name() "google.protobuf.BoolValue"
 fn impl proto.ProtoMessage for BoolValue.file() wrappers_file
-fn impl proto.ProtoMessage for BoolValue.empty() BoolValue { value: false, unknown: no_unknown() }
+fn impl proto.ProtoMessage for BoolValue.empty() BoolValue { value: false, unknown: no_unknown }
 fn impl proto.ProtoMessage for BoolValue.to_fields(#0 self: BoolValue) fields(Array[Array[Field]].of(one[Bool](1u32, bool, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for BoolValue.from_fields(#0 read: Fields) does Fail[DecodeError] BoolValue { value: read_one[Bool](#0, 1u32, bool), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for StringValue.full_name() "google.protobuf.StringValue"
 fn impl proto.ProtoMessage for StringValue.file() wrappers_file
-fn impl proto.ProtoMessage for StringValue.empty() StringValue { value: "", unknown: no_unknown() }
+fn impl proto.ProtoMessage for StringValue.empty() StringValue { value: "", unknown: no_unknown }
 fn impl proto.ProtoMessage for StringValue.to_fields(#0 self: StringValue) fields(Array[Array[Field]].of(one[String](1u32, string, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for StringValue.from_fields(#0 read: Fields) does Fail[DecodeError] StringValue { value: read_one[String](#0, 1u32, string), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for BytesValue.full_name() "google.protobuf.BytesValue"
 fn impl proto.ProtoMessage for BytesValue.file() wrappers_file
-fn impl proto.ProtoMessage for BytesValue.empty() BytesValue { value: Array[u8].of(), unknown: no_unknown() }
+fn impl proto.ProtoMessage for BytesValue.empty() BytesValue { value: Array[u8].of(), unknown: no_unknown }
 fn impl proto.ProtoMessage for BytesValue.to_fields(#0 self: BytesValue) fields(Array[Array[Field]].of(one[Array[u8]](1u32, bytes, #0.value)), #0.unknown)
 fn impl proto.ProtoMessage for BytesValue.from_fields(#0 read: Fields) does Fail[DecodeError] BytesValue { value: read_one[Array[u8]](#0, 1u32, bytes), unknown: read_unknown(#0) }
 fn wrappers_file() file("Ch5nb29nbGUvcHJvdG9idWYvd3JhcHBlcnMucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIjCgtEb3VibGVWYWx1ZRIUCgV2YWx1ZRgBIAEoAVIFdmFsdWUiIgoKRmxvYXRWYWx1ZRIUCgV2YWx1ZRgBIAEoAlIFdmFsdWUiIgoKSW50NjRWYWx1ZRIUCgV2YWx1ZRgBIAEoA1IFdmFsdWUiIwoLVUludDY0VmFsdWUSFAoFdmFsdWUYASABKARSBXZhbHVlIiIKCkludDMyVmFsdWUSFAoFdmFsdWUYASABKAVSBXZhbHVlIiMKC1VJbnQzMlZhbHVlEhQKBXZhbHVlGAEgASgNUgV2YWx1ZSIhCglCb29sVmFsdWUSFAoFdmFsdWUYASABKAhSBXZhbHVlIiMKC1N0cmluZ1ZhbHVlEhQKBXZhbHVlGAEgASgJUgV2YWx1ZSIiCgpCeXRlc1ZhbHVlEhQKBXZhbHVlGAEgASgMUgV2YWx1ZWIGcHJvdG8z", Array[File].of())
@@ -27195,7 +27195,7 @@ fn impl Decode for (A,B).decode[A: Decode, B: Decode](#0 value: Value) does Fail
   let #1 items: Array[Value] = elements(#0, 2usize)
   let #2 first: Result[A, DecodeError] = try_element[A] by {#0}(#1, 0usize)
   let #3 second: Result[B, DecodeError] = try_element[B] by {#1}(#1, 1usize)
-  let #4 wrong: Option[DecodeError] = no_mistakes()
+  let #4 wrong: Option[DecodeError] = no_mistakes
   let #5 wrong: Option[DecodeError] = mistakes_with[A](#4, #2)
   let #6 wrong: Option[DecodeError] = mistakes_with[B](#5, #3)
   (without[A](#6, #2), without[B](#6, #3))
@@ -27220,7 +27220,7 @@ fn impl Decode for (A,B,C).decode[A: Decode, B: Decode, C: Decode](#0 value: Val
   let #2 first: Result[A, DecodeError] = try_element[A] by {#0}(#1, 0usize)
   let #3 second: Result[B, DecodeError] = try_element[B] by {#1}(#1, 1usize)
   let #4 third: Result[C, DecodeError] = try_element[C] by {#2}(#1, 2usize)
-  let #5 wrong: Option[DecodeError] = no_mistakes()
+  let #5 wrong: Option[DecodeError] = no_mistakes
   let #6 wrong: Option[DecodeError] = mistakes_with[A](#5, #2)
   let #7 wrong: Option[DecodeError] = mistakes_with[B](#6, #3)
   let #8 wrong: Option[DecodeError] = mistakes_with[C](#7, #4)
@@ -27249,7 +27249,7 @@ fn impl Decode for (A,B,C,D).decode[A: Decode, B: Decode, C: Decode, D: Decode](
   let #3 second: Result[B, DecodeError] = try_element[B] by {#1}(#1, 1usize)
   let #4 third: Result[C, DecodeError] = try_element[C] by {#2}(#1, 2usize)
   let #5 fourth: Result[D, DecodeError] = try_element[D] by {#3}(#1, 3usize)
-  let #6 wrong: Option[DecodeError] = no_mistakes()
+  let #6 wrong: Option[DecodeError] = no_mistakes
   let #7 wrong: Option[DecodeError] = mistakes_with[A](#6, #2)
   let #8 wrong: Option[DecodeError] = mistakes_with[B](#7, #3)
   let #9 wrong: Option[DecodeError] = mistakes_with[C](#8, #4)
@@ -27282,7 +27282,7 @@ fn impl Decode for (A,B,C,D,E).decode[A: Decode, B: Decode, C: Decode, D: Decode
   let #4 third: Result[C, DecodeError] = try_element[C] by {#2}(#1, 2usize)
   let #5 fourth: Result[D, DecodeError] = try_element[D] by {#3}(#1, 3usize)
   let #6 fifth: Result[E, DecodeError] = try_element[E] by {#4}(#1, 4usize)
-  let #7 wrong: Option[DecodeError] = no_mistakes()
+  let #7 wrong: Option[DecodeError] = no_mistakes
   let #8 wrong: Option[DecodeError] = mistakes_with[A](#7, #2)
   let #9 wrong: Option[DecodeError] = mistakes_with[B](#8, #3)
   let #10 wrong: Option[DecodeError] = mistakes_with[C](#9, #4)
@@ -27319,7 +27319,7 @@ fn impl Decode for (A,B,C,D,E,F,).decode[A: Decode, B: Decode, C: Decode, D: Dec
   let #5 fourth: Result[D, DecodeError] = try_element[D] by {#3}(#1, 3usize)
   let #6 fifth: Result[E, DecodeError] = try_element[E] by {#4}(#1, 4usize)
   let #7 sixth: Result[F, DecodeError] = try_element[F] by {#5}(#1, 5usize)
-  let #8 wrong: Option[DecodeError] = no_mistakes()
+  let #8 wrong: Option[DecodeError] = no_mistakes
   let #9 wrong: Option[DecodeError] = mistakes_with[A](#8, #2)
   let #10 wrong: Option[DecodeError] = mistakes_with[B](#9, #3)
   let #11 wrong: Option[DecodeError] = mistakes_with[C](#10, #4)
@@ -29995,22 +29995,22 @@ fn health_service[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + Can
 }))
 fn impl proto.ProtoMessage for HealthCheckRequest.full_name() "grpc.health.v1.HealthCheckRequest"
 fn impl proto.ProtoMessage for HealthCheckRequest.file() health_file
-fn impl proto.ProtoMessage for HealthCheckRequest.empty() HealthCheckRequest { service: "", unknown: no_unknown() }
+fn impl proto.ProtoMessage for HealthCheckRequest.empty() HealthCheckRequest { service: "", unknown: no_unknown }
 fn impl proto.ProtoMessage for HealthCheckRequest.to_fields(#0 self: HealthCheckRequest) fields(Array[Array[Field]].of(one[String](1u32, string, #0.service)), #0.unknown)
 fn impl proto.ProtoMessage for HealthCheckRequest.from_fields(#0 read: Fields) does Fail[DecodeError] HealthCheckRequest { service: read_one[String](#0, 1u32, string), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for HealthCheckResponse.full_name() "grpc.health.v1.HealthCheckResponse"
 fn impl proto.ProtoMessage for HealthCheckResponse.file() health_file
-fn impl proto.ProtoMessage for HealthCheckResponse.empty() HealthCheckResponse { status: impl proto.Enumeration for HealthCheckResponseServingStatus.from_number(0i32), unknown: no_unknown() }
+fn impl proto.ProtoMessage for HealthCheckResponse.empty() HealthCheckResponse { status: impl proto.Enumeration for HealthCheckResponseServingStatus.from_number(0i32), unknown: no_unknown }
 fn impl proto.ProtoMessage for HealthCheckResponse.to_fields(#0 self: HealthCheckResponse) fields(Array[Array[Field]].of(one[HealthCheckResponseServingStatus](1u32, enumeration[HealthCheckResponseServingStatus] by {impl proto.Enumeration for HealthCheckResponseServingStatus}(), #0.status)), #0.unknown)
 fn impl proto.ProtoMessage for HealthCheckResponse.from_fields(#0 read: Fields) does Fail[DecodeError] HealthCheckResponse { status: read_one[HealthCheckResponseServingStatus](#0, 1u32, enumeration[HealthCheckResponseServingStatus] by {impl proto.Enumeration for HealthCheckResponseServingStatus}()), unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for HealthListRequest.full_name() "grpc.health.v1.HealthListRequest"
 fn impl proto.ProtoMessage for HealthListRequest.file() health_file
-fn impl proto.ProtoMessage for HealthListRequest.empty() HealthListRequest { unknown: no_unknown() }
+fn impl proto.ProtoMessage for HealthListRequest.empty() HealthListRequest { unknown: no_unknown }
 fn impl proto.ProtoMessage for HealthListRequest.to_fields(#0 self: HealthListRequest) fields(Array[Array[Field]].of(), #0.unknown)
 fn impl proto.ProtoMessage for HealthListRequest.from_fields(#0 read: Fields) does Fail[DecodeError] HealthListRequest { unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for HealthListResponse.full_name() "grpc.health.v1.HealthListResponse"
 fn impl proto.ProtoMessage for HealthListResponse.file() health_file
-fn impl proto.ProtoMessage for HealthListResponse.empty() HealthListResponse { statuses: new[String, HealthCheckResponse](), unknown: no_unknown() }
+fn impl proto.ProtoMessage for HealthListResponse.empty() HealthListResponse { statuses: new[String, HealthCheckResponse](), unknown: no_unknown }
 fn impl proto.ProtoMessage for HealthListResponse.to_fields(#0 self: HealthListResponse) fields(Array[Array[Field]].of(map[String, HealthCheckResponse](1u32, string, message[HealthCheckResponse] by {impl proto.ProtoMessage for HealthCheckResponse}(), #0.statuses)), #0.unknown)
 fn impl proto.ProtoMessage for HealthListResponse.from_fields(#0 read: Fields) does Fail[DecodeError] HealthListResponse { statuses: read_map[String, HealthCheckResponse] by {impl Ord for String}(#0, 1u32, string, message[HealthCheckResponse] by {impl proto.ProtoMessage for HealthCheckResponse}()), unknown: read_unknown(#0) }
 fn impl proto.Enumeration for HealthCheckResponseServingStatus.number(#0 self: HealthCheckResponseServingStatus) match #0 {
@@ -30199,7 +30199,7 @@ fn impl Debug for Status.debug(#0 self: Status) join("Status { code: ", impl Deb
 fn impl Debug for Status.debug_parts(#0 self: Status) DebugParts.Object { _0: Array[(String, DebugParts)].of(("code", impl Debug for i32.debug_parts(#0.code)), ("message", impl Debug for String.debug_parts(#0.message)), ("details", impl Debug for Array[T].debug_parts[Any] by {impl Debug for Any}(#0.details)), ("unknown", impl Debug for Unknown.debug_parts(#0.unknown))) }
 fn impl proto.ProtoMessage for Status.full_name() "google.rpc.Status"
 fn impl proto.ProtoMessage for Status.file() status_file
-fn impl proto.ProtoMessage for Status.empty() Status { code: 0i32, message: "", details: Array[Any].of(), unknown: no_unknown() }
+fn impl proto.ProtoMessage for Status.empty() Status { code: 0i32, message: "", details: Array[Any].of(), unknown: no_unknown }
 fn impl proto.ProtoMessage for Status.to_fields(#0 self: Status) fields(Array[Array[Field]].of(one[i32](1u32, int32, #0.code), one[String](2u32, string, #0.message), repeated[Any](3u32, message[Any] by {impl proto.ProtoMessage for Any}(), #0.details)), #0.unknown)
 fn impl proto.ProtoMessage for Status.from_fields(#0 read: Fields) does Fail[DecodeError] Status { code: read_one[i32](#0, 1u32, int32), message: read_one[String](#0, 2u32, string), details: read_repeated[Any](#0, 3u32, message[Any] by {impl proto.ProtoMessage for Any}()), unknown: read_unknown(#0) }
 fn status_file() file("Chdnb29nbGUvcnBjL3N0YXR1cy5wcm90bxIKZ29vZ2xlLnJwYxoZZ29vZ2xlL3Byb3RvYnVmL2FueS5wcm90byJmCgZTdGF0dXMSEgoEY29kZRgBIAEoBVIEY29kZRIYCgdtZXNzYWdlGAIgASgJUgdtZXNzYWdlEi4KB2RldGFpbHMYAyADKAsyFC5nb29nbGUucHJvdG9idWYuQW55UgdkZXRhaWxzYgZwcm90bzM=", Array[File].of(any_file))
@@ -30734,7 +30734,7 @@ fn impl CanRetry for Status.retry_after(#0 self: Status) {
 }
 fn details_header() "grpc-status-details-bin"
 fn received(#0 number: u32, #1 message: String, #2 trailers: Array[Header]) {
-  let #4 is_details: fn(Header) -> Bool = fn(#3 header: Header) String.equal(#3.name, details_header())
+  let #4 is_details: fn(Header) -> Bool = fn(#3 header: Header) String.equal(#3.name, details_header)
   let #10 details: Option[Array[Any]] = map[Status, Array[Any], ()](and_then[Array[u8], Status, ()](and_then[Header, Array[u8], ()](impl Iter for Array[T].find[Header, ()](#2, #4), fn(#5 header: Header) binary(#5.value)), fn(#6 bytes: Array[u8]) {
     let #8 whole: Option[Status] = ok[Status, DecodeError](try #7 handler: Fail[DecodeError] decode[Status] by {impl proto.ProtoMessage for Status}(#6) with #7)
     #8
@@ -30755,7 +30755,7 @@ fn sent(#0 status: Status) {
     Status { code: impl Numeric for u32.to_i32(number(#0.code)), message: #0.message, details: #0.details, unknown: #1.unknown }
   }
   let #3 value: String = encode(encode[Status] by {impl proto.ProtoMessage for Status}(#2))
-  push[Header](#0.trailers, Header { name: details_header(), value: #3 })
+  push[Header](#0.trailers, Header { name: details_header, value: #3 })
 }
 fn failed[T](#0 status: Status) unfold[Unit, T, (Async, Fail[Status])]((), fn(#1 value: Unit) does (Async, Fail[Status]) perform Fail[Status].raise(#0), fn(#2 value: Unit) does (Async, Fail[Status]) ())
 fn messages[T, E](#0 scope: Scope[E], #1 stream: Stream[T, (E, Async, Fail[Status])]) does Async {
@@ -39411,10 +39411,10 @@ fn impl Shaped for Versioned[T].shape[T: Shaped]() Shape.Fields { fields: fn() A
 fn impl Decode for Versioned[T].decode[T: Decode](#0 value: Value) does Fail[DecodeError] {
   let #1 version: Result[u64, DecodeError] = try_field[u64] by {impl Decode for u64}(#0, "version", 0usize)
   let #2 value: Result[T, DecodeError] = try_field[T] by {#0}(#0, "value", 1usize)
-  let #3 mistakes: Option[DecodeError] = no_mistakes()
+  let #3 mistakes: Option[DecodeError] = no_mistakes
   let #4 mistakes: Option[DecodeError] = mistakes_with[u64](#3, #1)
   let #5 mistakes: Option[DecodeError] = mistakes_with[T](#4, #2)
-  Versioned[T] { version: without[u64](#5, #1), value: without[T](no_mistakes(), #2) }
+  Versioned[T] { version: without[u64](#5, #1), value: without[T](no_mistakes, #2) }
 }
 fn impl Decode for Versioned[T].read[T: Decode, R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#1}(#0)) {
@@ -42939,7 +42939,7 @@ fn impl Eq for Count.eq(#0 self: Count, #1 other: Count) match #0 {
   }
 }
 fn single() Kind { is_flag: false, is_secret: false, count: Count.Once { }, choices: Array[String].of() }
-fn value[T: Display, X: Display](#0 read: fn(String) -> T does Fail[X]) Reader[T] { shape: Shape.Single { _0: single() }, texts: fn(#1 value: T) Array[String].of(join(display[T] by {#0}(#1))), read: fn(#2 given: Given) does Fail[String] {
+fn value[T: Display, X: Display](#0 read: fn(String) -> T does Fail[X]) Reader[T] { shape: Shape.Single { _0: single }, texts: fn(#1 value: T) Array[String].of(join(display[T] by {#0}(#1))), read: fn(#2 given: Given) does Fail[String] {
   let #3 word: Word = word_of(#2)
   match try #4 handler: Fail[X] #0(#3.text) with #4 {
     Ok{_0: #5 value: T} => #5
@@ -43107,7 +43107,7 @@ fn impl Arguments for Bool.reader() reader_of[Bool](Shape.Single { _0: Kind { is
   }
   (Words{_0: []} | Below{}) => false
 })
-fn impl Arguments for String.reader() reader_of[String](Shape.Single { _0: single() }, fn(#0 text: String) Array[String].of(#0), fn(#1 given: Given) does Fail[String] word_of(#1).text)
+fn impl Arguments for String.reader() reader_of[String](Shape.Single { _0: single }, fn(#0 text: String) Array[String].of(#0), fn(#1 given: Given) does Fail[String] word_of(#1).text)
 fn impl Arguments for i8.reader() value[i8, NumberError] by {impl Display for i8, impl Display for NumberError}(impl Integer for i8.parse)
 fn impl Arguments for i16.reader() value[i16, NumberError] by {impl Display for i16, impl Display for NumberError}(impl Integer for i16.parse)
 fn impl Arguments for i32.reader() value[i32, NumberError] by {impl Display for i32, impl Display for NumberError}(impl Integer for i32.parse)
@@ -47373,7 +47373,7 @@ fn fields_in(#0 shape: Shape, #1 at: Array[String]) {
     _ => #0
   }
   match #3 {
-    Fields{fields: #4 fields: fn() -> Array[(String, Shape)]} if usize.less(len[String](#1), deepest()) => impl Iter for Array[T].flat_map[(String, Shape), Setting, ()](#4(), fn(#5 field: (String, Shape)) fields_in(#5.1, push[String](#1, #5.0)))
+    Fields{fields: #4 fields: fn() -> Array[(String, Shape)]} if usize.less(len[String](#1), deepest) => impl Iter for Array[T].flat_map[(String, Shape), Setting, ()](#4(), fn(#5 field: (String, Shape)) fields_in(#5.1, push[String](#1, #5.0)))
     _ if is_empty[String](#1) => Array[Setting].of()
     _ => Array[Setting].of(Setting { at: #1, shape: #0 })
   }
@@ -47451,7 +47451,7 @@ fn values_of(#0 text: String, #1 element: fn(usize) -> Shape) {
   Result[Value, String].Ok { _0: Value.List { _0: array_share(#2) } }
 }
 fn with_records(#0 value: Value, #1 shape: Shape, #2 depth: usize) match (#0, #1) {
-  (Object{_0: _}, Fields{fields: #3 fields: fn() -> Array[(String, Shape)]}) if usize.less(#2, deepest()) => {
+  (Object{_0: _}, Fields{fields: #3 fields: fn() -> Array[(String, Shape)]}) if usize.less(#2, deepest) => {
     let #11 self: Array[(String, Shape)] = #3()
     {
       let mut #12 value: Value = #0
@@ -49294,7 +49294,7 @@ fn impl Display for ZipError.display(#0 self: ZipError) match #0 {
 fn most_of_list() 16777216u64
 fn read_list[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) does (E, Fail[ZipError]) {
   let #2 end: End = end_of[E](#0, #1)
-  match u64.greater(#2.size, most_of_list()) {
+  match u64.greater(#2.size, most_of_list) {
     true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "it has too many files" })
     false => ()
   }
@@ -49314,7 +49314,7 @@ fn read_list[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) do
         #9 = #10
         {
           let #12 is_near: Bool = match match u64.less_or_equal(#11, #2.at) {
-            true => u64.less_or_equal(u64.subtract(#2.at, #11), most_of_list())
+            true => u64.less_or_equal(u64.subtract(#2.at, #11), most_of_list)
             false => false
           } {
             true => u64.greater_or_equal(#11, #2.list)
@@ -50614,7 +50614,7 @@ fn dos_time(#0 changed: Option[Time]) {
   let #1 first: Array[u8] = as_bytes(u64.multiply(33u64, 65536u64), 4usize)
   match #0 {
     Some{_0: #2 time: Time} => {
-      let {date: #3 date: Date, time: #4 time: TimeOfDay} = to_local(#2, utc())
+      let {date: #3 date: Date, time: #4 time: TimeOfDay} = to_local(#2, utc)
       match match i32.less(year(#3), 1980i32) {
         true => true
         false => i32.greater(year(#3), 2107i32)
@@ -50864,12 +50864,12 @@ fn differences(#0 left: String, #1 right: String) {
     false => ()
   }
   let #2 lines: Array[String] = shown(compared(broken(#0), broken(#1)))
-  let #3 rest: usize = usize.subtract(len[String](#2), impl Ord for usize.min(len[String](#2), most_lines()))
+  let #3 rest: usize = usize.subtract(len[String](#2), impl Ord for usize.min(len[String](#2), most_lines))
   let #4 end: String = match usize.equal(#3, 0usize) {
     true => ""
     false => join("\n      ... and ", usize.text(#3), " more lines")
   }
-  Option[String].Some { _0: join(join(take[String](#2, most_lines()), "\n"), #4) }
+  Option[String].Some { _0: join(join(take[String](#2, most_lines), "\n"), #4) }
 }
 fn broken(#0 value: String) {
   let #1 characters: Array[Char] = chars(#0)
@@ -50901,7 +50901,7 @@ fn broken(#0 value: String) {
             } {
               true => {
                 let #14 is_long: Bool = match usize.greater(array_element(#3, #11), usize.add(#11, 1usize)) {
-                  true => usize.greater(usize.add(array_element(#3, #11), #6), usize.add(#7, columns()))
+                  true => usize.greater(usize.add(array_element(#3, #11), #6), usize.add(#7, columns))
                   false => false
                 }
                 let #16 item: Bool = #14
@@ -51123,7 +51123,7 @@ fn compared(#0 left: Array[String], #1 right: Array[String]) {
   }
   let mut #6 lines: Array[Line] = impl Iter for Array[T].map[String, Line, ()](take[String](#0, #3), fn(#5 value: String) Line.Both { _0: #5 })
   let (#7 from_left: Array[String], #8 from_right: Array[String]) = (slice[String](#0, #3, usize.subtract(len[String](#0), #4)), slice[String](#1, #3, usize.subtract(len[String](#1), #4)))
-  match usize.greater(usize.multiply(len[String](#7), len[String](#8)), most_pairs()) {
+  match usize.greater(usize.multiply(len[String](#7), len[String](#8)), most_pairs) {
     true => {
       #6 = array_concat_owned(#6, array_concat(impl Iter for Array[T].map[String, Line, ()](#7, fn(#9 value: String) Line.Left { _0: #9 }), impl Iter for Array[T].map[String, Line, ()](#8, fn(#10 value: String) Line.Right { _0: #10 })))
       ()
@@ -51316,11 +51316,11 @@ fn is_near(#0 lines: Array[Line], #1 position: usize) {
     true => return true
     false => ()
   }
-  let #2 from: usize = match usize.less(#1, near()) {
+  let #2 from: usize = match usize.less(#1, near) {
     true => 0usize
-    false => usize.subtract(#1, near())
+    false => usize.subtract(#1, near)
   }
-  let #3 to: usize = impl Ord for usize.min(len[Line](#0), usize.add(usize.add(#1, near()), 1usize))
+  let #3 to: usize = impl Ord for usize.min(len[Line](#0), usize.add(usize.add(#1, near), 1usize))
   impl Iter for Array[T].any[Line, ()](slice[Line](#0, #2, #3), fn(#4 line: Line) match #4 {
     Both{_0: _} => false
     (Left{_0: _} | Right{_0: _}) => true
@@ -51388,7 +51388,7 @@ fn pair(#0 left: String, #1 right: String) {
     false => break loop1
   }
   let #7 longer: usize = impl Ord for usize.max(len[Char](#2), len[Char](#3))
-  let #8 cut: usize = match match usize.less_or_equal(#7, widest()) {
+  let #8 cut: usize = match match usize.less_or_equal(#7, widest) {
     true => true
     false => usize.less(#5, 24usize)
   } {
@@ -51416,11 +51416,11 @@ fn pair(#0 left: String, #1 right: String) {
       false => "^"
     }
   }
-  let #15 count: usize = impl Ord for usize.min(impl Ord for usize.max(#12, #13), usize.subtract(widest(), impl Ord for usize.min(#11, usize.subtract(widest(), 1usize))))
+  let #15 count: usize = impl Ord for usize.min(impl Ord for usize.max(#12, #13), usize.subtract(widest, impl Ord for usize.min(#11, usize.subtract(widest, 1usize))))
   push[String](#10, join("      ", repeat(" ", #11), repeat(#14, #15)))
 }
 fn part(#0 characters: Array[Char], #1 from: usize) {
-  let #2 to: usize = impl Ord for usize.min(len[Char](#0), usize.add(#1, widest()))
+  let #2 to: usize = impl Ord for usize.min(len[Char](#0), usize.add(#1, widest))
   let #3 start: String = match usize.equal(#1, 0usize) {
     true => ""
     false => "..."
@@ -51569,7 +51569,7 @@ fn deepest_new_element() 6usize
 fn with_number(#0 before: Progress, #1 number: Number) Progress { place: usize.add(#0.place, 1usize), since: usize.add(#0.since, 1usize), numbers: List[Number].of(#1).before(#0.numbers), shown: #0.shown, elements: #0.elements, open: #0.open }
 fn with_begin(#0 before: Progress, #1 part: Part) {
   let #2 begins_anew: Bool = match impl Eq for Part.eq(#1, Part.Element { }) {
-    true => usize.less_or_equal(len[Open](#0.open), deepest_new_element())
+    true => usize.less_or_equal(len[Open](#0.open), deepest_new_element)
     false => false
   }
   let (#3 left: usize, #4 since: usize) = match #2 {
@@ -52172,7 +52172,7 @@ fn html_many(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
     true => {
       let #2 before: String = array_element(#0, 0usize)
       let #3 tail: String = array_element(#0, 1usize)
-      let mut #4 at: At = start()
+      let mut #4 at: At = start
       match match not(is_empty(#2)) {
         true => not(text_html_plain(#2))
         false => false
@@ -52202,7 +52202,7 @@ fn html_many(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
   }
   let mut #6 joined: String = ""
   let mut #7 has_text: Bool = false
-  let mut #8 at: At = start()
+  let mut #8 at: At = start
   {
     let #9 items: Array[(usize, String)] = enumerate[String](#0)
     let mut #10 state: usize = impl Iter for Array[T].start[(usize, String)](#9)
@@ -53065,7 +53065,7 @@ fn clock_at[T, E](#0 time: Time, #1 zone: Option[Zone], #2 body: fn() -> T does 
   #3 handler: Clock
     now() => resume(#0)
     elapsed() => resume(impl Zero for Duration.zero())
-    zone() => resume(Result[Zone, TimeError].Ok { _0: unwrap_or[Zone](#1, utc()) })
+    zone() => resume(Result[Zone, TimeError].Ok { _0: unwrap_or[Zone](#1, utc) })
 }
 fn date(#0 text: Array[String], #1 _values: Array[Never]) expect[Date, TimeError] by {impl Debug for TimeError}(try #2 handler: Fail[TimeError] parse(join(#0, "")) with #2, "the text is a date")
 fn new(#0 year: i32, #1 month: i32, #2 day: i32) does Fail[TimeError] {
@@ -53078,7 +53078,7 @@ fn new(#0 year: i32, #1 month: i32, #2 day: i32) does Fail[TimeError] {
     false => ()
   }
   let #7 text: String = join(year_text(#3), "-", two(#4), "-", two(#5))
-  perform Fail[TimeError].raise(TimeError { text: #7, form: form(), problem: TimeProblem.OutOfRange { } })
+  perform Fail[TimeError].raise(TimeError { text: #7, form: form, problem: TimeProblem.OutOfRange { } })
 }
 fn from_week(#0 week: Week, #1 day: Weekday) does Fail[TimeError] {
   let #2 fourth: i64 = days_of(convert_i32_to_i64(#0.year), 1i64, 4i64)
@@ -53091,7 +53091,7 @@ fn from_week(#0 week: Week, #1 day: Weekday) does Fail[TimeError] {
 }
 fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(new(#0)) with #1 {
   Ok{_0: #2 date: Date} => #2
-  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form(), problem: #3 })
+  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form, problem: #3 })
 }
 fn read(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 days: i64, #2 end: usize) = date(#0, 0usize)
@@ -54186,7 +54186,7 @@ fn parse_as(#0 text: String, #1 pattern: Pattern, #2 zone: Zone, #3 at_change: A
   })
   match #12 {
     Some{_0: #13 moment: i64} => Time(#13)
-    None{} => perform Fail[TimeError].raise(TimeError { text: #0, form: form(), problem: TimeProblem.OutOfRange { } })
+    None{} => perform Fail[TimeError].raise(TimeError { text: #0, form: form, problem: TimeProblem.OutOfRange { } })
   }
 }
 fn form() "a time such as `2027-01-31T08:30:00Z`"
@@ -54201,7 +54201,7 @@ fn impl Display for Time.display(#0 self: Time) {
 fn impl Debug for Time.debug(#0 self: Time) join(impl Display for Time.display(#0))
 fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] moment(new(#0)) with #1 {
   Ok{_0: #2 time: Time} => #2
-  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form(), problem: #3 })
+  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form, problem: #3 })
 }
 fn to_http_date(#0 time: Time) text(to_unix_micros(#0))
 fn parse_http_date(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(new(#0)) with #1 {
@@ -54248,7 +54248,7 @@ fn new(#0 hour: i32, #1 minute: i32, #2 second: i32) does Fail[TimeError] {
     true => {
       let #4 two: fn(i32) -> String = fn(#3 number: i32) two(convert_i32_to_i64(#3))
       let #5 text: String = join(#4(#0), ":", #4(#1), ":", #4(#2))
-      perform Fail[TimeError].raise(TimeError { text: #5, form: form(), problem: TimeProblem.OutOfRange { } })
+      perform Fail[TimeError].raise(TimeError { text: #5, form: form, problem: TimeProblem.OutOfRange { } })
     }
     false => ()
   }
@@ -54256,7 +54256,7 @@ fn new(#0 hour: i32, #1 minute: i32, #2 second: i32) does Fail[TimeError] {
 }
 fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(new(#0)) with #1 {
   Ok{_0: #2 time: TimeOfDay} => #2
-  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form(), problem: #3 })
+  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form, problem: #3 })
 }
 fn read(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 micros: i64, #2 end: usize) = clock_or_minutes(#0, 0usize)
@@ -54581,7 +54581,7 @@ fn apple_app(#0 id: String, #1 team: String, #2 key: PrivateKey, #3 key_id: Stri
     false => ()
   }
   let #4 signing: TokenKey = signing(#2, #1, Option[String].Some { _0: #3 }, Option[Scheme].None { })
-  Option[App].Some { _0: App(Registered { provider: apple(), id: #0, proof: Proof.SignedForTeam { _0: #4 } }) }
+  Option[App].Some { _0: App(Registered { provider: apple, id: #0, proof: Proof.SignedForTeam { _0: #4 } }) }
 }
 fn content(#0 question: ProviderQuestion) {
   let wrapped(#1 question: Question) = #0
@@ -55224,7 +55224,7 @@ fn impl Decode for Told.decode(#0 value: Value) does Fail[DecodeError] {
   let #10 pushed_authorization_request_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "pushed_authorization_request_endpoint", 9usize)
   let #11 require_pushed_authorization_requests: Result[Option[Bool], DecodeError] = try_field[Option[Bool]] by {impl Decode for Option[T][Bool] by {impl Decode for Bool}}(#0, "require_pushed_authorization_requests", 10usize)
   let #12 authorization_response_iss_parameter_supported: Result[Option[Bool], DecodeError] = try_field[Option[Bool]] by {impl Decode for Option[T][Bool] by {impl Decode for Bool}}(#0, "authorization_response_iss_parameter_supported", 11usize)
-  let #13 mistakes: Option[DecodeError] = no_mistakes()
+  let #13 mistakes: Option[DecodeError] = no_mistakes
   let #14 mistakes: Option[DecodeError] = mistakes_with[String](#13, #1)
   let #15 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#14, #2)
   let #16 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#15, #3)
@@ -55237,7 +55237,7 @@ fn impl Decode for Told.decode(#0 value: Value) does Fail[DecodeError] {
   let #23 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#22, #10)
   let #24 mistakes: Option[DecodeError] = mistakes_with[Option[Bool]](#23, #11)
   let #25 mistakes: Option[DecodeError] = mistakes_with[Option[Bool]](#24, #12)
-  Told { issuer: without[String](#25, #1), authorization_endpoint: without[Option[String]](no_mistakes(), #2), token_endpoint: without[Option[String]](no_mistakes(), #3), jwks_uri: without[Option[String]](no_mistakes(), #4), userinfo_endpoint: without[Option[String]](no_mistakes(), #5), end_session_endpoint: without[Option[String]](no_mistakes(), #6), revocation_endpoint: without[Option[String]](no_mistakes(), #7), introspection_endpoint: without[Option[String]](no_mistakes(), #8), device_authorization_endpoint: without[Option[String]](no_mistakes(), #9), pushed_authorization_request_endpoint: without[Option[String]](no_mistakes(), #10), require_pushed_authorization_requests: without[Option[Bool]](no_mistakes(), #11), authorization_response_iss_parameter_supported: without[Option[Bool]](no_mistakes(), #12) }
+  Told { issuer: without[String](#25, #1), authorization_endpoint: without[Option[String]](no_mistakes, #2), token_endpoint: without[Option[String]](no_mistakes, #3), jwks_uri: without[Option[String]](no_mistakes, #4), userinfo_endpoint: without[Option[String]](no_mistakes, #5), end_session_endpoint: without[Option[String]](no_mistakes, #6), revocation_endpoint: without[Option[String]](no_mistakes, #7), introspection_endpoint: without[Option[String]](no_mistakes, #8), device_authorization_endpoint: without[Option[String]](no_mistakes, #9), pushed_authorization_request_endpoint: without[Option[String]](no_mistakes, #10), require_pushed_authorization_requests: without[Option[Bool]](no_mistakes, #11), authorization_response_iss_parameter_supported: without[Option[Bool]](no_mistakes, #12) }
 }
 fn impl Decode for Told.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -56261,12 +56261,12 @@ fn impl Decode for Attempt.decode(#0 value: Value) does Fail[DecodeError] {
   let #2 secret: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "secret", 1usize)
   let #3 to: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "to", 2usize)
   let #4 begun: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "begun", 3usize)
-  let #5 mistakes: Option[DecodeError] = no_mistakes()
+  let #5 mistakes: Option[DecodeError] = no_mistakes
   let #6 mistakes: Option[DecodeError] = mistakes_with[String](#5, #1)
   let #7 mistakes: Option[DecodeError] = mistakes_with[String](#6, #2)
   let #8 mistakes: Option[DecodeError] = mistakes_with[String](#7, #3)
   let #9 mistakes: Option[DecodeError] = mistakes_with[Time](#8, #4)
-  Attempt { state: without[String](#9, #1), secret: without[String](no_mistakes(), #2), to: without[String](no_mistakes(), #3), begun: without[Time](no_mistakes(), #4) }
+  Attempt { state: without[String](#9, #1), secret: without[String](no_mistakes, #2), to: without[String](no_mistakes, #3), begun: without[Time](no_mistakes, #4) }
 }
 fn impl Decode for Attempt.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -56464,7 +56464,7 @@ fn impl Decode for Person.decode(#0 value: Value) does Fail[DecodeError] {
   let #13 mistakes: Option[DecodeError] = mistakes_with[Bool](#12, #5)
   let #14 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#13, #6)
   let #15 mistakes: Option[DecodeError] = mistakes_with[Array[(String, Value)]](#14, #7)
-  Person { issuer: without[String](#15, #1), subject: without[String](no_mistakes(), #2), name: without[Option[String]](no_mistakes(), #3), email: without[Option[String]](no_mistakes(), #4), has_checked_email: without[Bool](no_mistakes(), #5), picture: without[Option[String]](no_mistakes(), #6), more: without[Array[(String, Value)]](no_mistakes(), #7) }
+  Person { issuer: without[String](#15, #1), subject: without[String](no_mistakes, #2), name: without[Option[String]](no_mistakes, #3), email: without[Option[String]](no_mistakes, #4), has_checked_email: without[Bool](no_mistakes, #5), picture: without[Option[String]](no_mistakes, #6), more: without[Array[(String, Value)]](no_mistakes, #7) }
 }
 fn impl Decode for Person.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -56939,14 +56939,14 @@ fn impl Decode for Back.decode(#0 value: Value) does Fail[DecodeError] {
   let #4 error: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "error", 3usize)
   let #5 error_description: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "error_description", 4usize)
   let #6 user: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "user", 5usize)
-  let #7 mistakes: Option[DecodeError] = no_mistakes()
+  let #7 mistakes: Option[DecodeError] = no_mistakes
   let #8 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#7, #1)
   let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #2)
   let #10 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#9, #3)
   let #11 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#10, #4)
   let #12 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#11, #5)
   let #13 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#12, #6)
-  Back { state: without[Option[String]](#13, #1), code: without[Option[String]](no_mistakes(), #2), iss: without[Option[String]](no_mistakes(), #3), error: without[Option[String]](no_mistakes(), #4), error_description: without[Option[String]](no_mistakes(), #5), user: without[Option[String]](no_mistakes(), #6) }
+  Back { state: without[Option[String]](#13, #1), code: without[Option[String]](no_mistakes, #2), iss: without[Option[String]](no_mistakes, #3), error: without[Option[String]](no_mistakes, #4), error_description: without[Option[String]](no_mistakes, #5), user: without[Option[String]](no_mistakes, #6) }
 }
 fn impl Decode for Back.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -57168,13 +57168,13 @@ fn impl Decode for Plain.decode(#0 value: Value) does Fail[DecodeError] {
   let #3 refresh: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "refresh", 2usize)
   let #4 id: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "id", 3usize)
   let #5 scopes: Result[Array[String], DecodeError] = try_field[Array[String]] by {impl Decode for Array[T][String] by {impl Decode for String}}(#0, "scopes", 4usize)
-  let #6 mistakes: Option[DecodeError] = no_mistakes()
+  let #6 mistakes: Option[DecodeError] = no_mistakes
   let #7 mistakes: Option[DecodeError] = mistakes_with[String](#6, #1)
   let #8 mistakes: Option[DecodeError] = mistakes_with[Option[Time]](#7, #2)
   let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #3)
   let #10 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#9, #4)
   let #11 mistakes: Option[DecodeError] = mistakes_with[Array[String]](#10, #5)
-  Plain { access: without[String](#11, #1), expires: without[Option[Time]](no_mistakes(), #2), refresh: without[Option[String]](no_mistakes(), #3), id: without[Option[String]](no_mistakes(), #4), scopes: without[Array[String]](no_mistakes(), #5) }
+  Plain { access: without[String](#11, #1), expires: without[Option[Time]](no_mistakes, #2), refresh: without[Option[String]](no_mistakes, #3), id: without[Option[String]](no_mistakes, #4), scopes: without[Array[String]](no_mistakes, #5) }
 }
 fn impl Decode for Plain.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -58060,7 +58060,7 @@ fn impl Decode for Entered.decode(#0 value: Value) does Fail[DecodeError] {
   let #7 mistakes: Option[DecodeError] = mistakes_with[Array[(String, Value)]](#6, #2)
   let #8 mistakes: Option[DecodeError] = mistakes_with[Array[(String, String)]](#7, #3)
   let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #4)
-  Entered { texts: without[Array[(String, String)]](#9, #1), values: without[Array[(String, Value)]](no_mistakes(), #2), reasons: without[Array[(String, String)]](no_mistakes(), #3), other: without[Option[String]](no_mistakes(), #4) }
+  Entered { texts: without[Array[(String, String)]](#9, #1), values: without[Array[(String, Value)]](no_mistakes, #2), reasons: without[Array[(String, String)]](no_mistakes, #3), other: without[Option[String]](no_mistakes, #4) }
 }
 fn impl Decode for Entered.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -58485,7 +58485,7 @@ fn impl Decode for AnswerHeader.decode(#0 value: Value) does Fail[DecodeError] {
   let #3 mistakes: Option[DecodeError] = unknown_fields(#0, Array[String].of("name", "value"))
   let #4 mistakes: Option[DecodeError] = mistakes_with[String](#3, #1)
   let #5 mistakes: Option[DecodeError] = mistakes_with[String](#4, #2)
-  AnswerHeader { name: without[String](#5, #1), value: without[String](no_mistakes(), #2) }
+  AnswerHeader { name: without[String](#5, #1), value: without[String](no_mistakes, #2) }
 }
 fn impl Decode for AnswerHeader.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -58592,7 +58592,7 @@ fn impl Decode for Answered.decode(#0 value: Value) does Fail[DecodeError] {
   let #13 mistakes: Option[DecodeError] = mistakes_with[u16](#12, #5)
   let #14 mistakes: Option[DecodeError] = mistakes_with[Array[AnswerHeader]](#13, #6)
   let #15 mistakes: Option[DecodeError] = mistakes_with[String](#14, #7)
-  Answered { method: without[String](#15, #1), url: without[String](no_mistakes(), #2), headers: without[Array[AnswerHeader]](no_mistakes(), #3), body: without[String](no_mistakes(), #4), status: without[u16](no_mistakes(), #5), answer_headers: without[Array[AnswerHeader]](no_mistakes(), #6), answer: without[String](no_mistakes(), #7) }
+  Answered { method: without[String](#15, #1), url: without[String](no_mistakes, #2), headers: without[Array[AnswerHeader]](no_mistakes, #3), body: without[String](no_mistakes, #4), status: without[u16](no_mistakes, #5), answer_headers: without[Array[AnswerHeader]](no_mistakes, #6), answer: without[String](no_mistakes, #7) }
 }
 fn impl Decode for Answered.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -58761,7 +58761,7 @@ fn script(#0 answers: Array[Answered]) {
     false => ()
   }
   let #1 text: String = replace(encode[Array[Answered]] by {impl Encode for Array[T][Answered] by {impl Encode for Answered}}(#0, 0usize), "<", "\\u003c")
-  join("<script type=\"application/json\" id=\"", element_id(), "\">", #1, "</script>")
+  join("<script type=\"application/json\" id=\"", element_id, "\">", #1, "</script>")
 }
 fn read(#0 text: String) {
   match is_empty(#0) {
@@ -59653,7 +59653,7 @@ fn settled[E](#0 start: Session, #1 answer: fn(Request) -> Option[Response] does
   let mut #2 now: Session = drawn(#0)
   let mut #3 unanswered: Array[String] = Array[String].of()
   {
-    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, most_loads())
+    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, most_loads)
     let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
     loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
       Some{_0: (_, #6 next: Option[usize])} => {
@@ -59879,7 +59879,7 @@ fn named() Array[String].of("Enter", "Escape", "Tab", "Backspace", "Delete", "In
 fn mistake(#0 name: String) {
   let mut #1 key: String = #0
   {
-    let #2 items: Array[String] = held()
+    let #2 items: Array[String] = held
     let mut #3 state: usize = impl Iter for Array[T].start[String](#2)
     loop0 match impl Iter for Array[T].next[String](#2, #3) {
       Some{_0: (#5 before: String, #4 next: usize)} => {
@@ -59901,7 +59901,7 @@ fn mistake(#0 name: String) {
   }
   match match match is_letter(#1) {
     true => true
-    false => contains[String] by {impl Eq for String}(named(), #1)
+    false => contains[String] by {impl Eq for String}(named, #1)
   } {
     true => true
     false => is_function_key(#1)
@@ -59909,7 +59909,7 @@ fn mistake(#0 name: String) {
     true => return Option[String].None { }
     false => ()
   }
-  Option[String].Some { _0: join("a key is a letter such as `k`, `F1` to `F12`, or ", join(named(), ", "), ", after ", join(held(), ", "), " in this order") }
+  Option[String].Some { _0: join("a key is a letter such as `k`, `F1` to `F12`, or ", join(named, ", "), ", after ", join(held, ", "), " in this order") }
 }
 fn is_letter(#0 key: String) usize.equal(len[Char](chars(#0)), 1usize)
 fn is_function_key(#0 key: String) impl Iter for Range[i32].any[()](range_with_end[i32] by {impl Step for i32}(1i32, 12i32), fn(#1 number: i32) String.equal(#0, join("F", i32.text(#1))))
@@ -60997,7 +60997,7 @@ fn returned(#0 session: Session, #1 address: String, #2 entry: String) {
 fn moved(#0 session: Session, #1 address: String, #2 entry: String) {
   let #3 now: Left = Left { cells: #0.cells, loads: #0.loads }
   let mut #4 left: Map[String, Left] = insert[String, Left] by {impl Ord for String}(#0.left, #0.entry, #3)
-  match usize.greater(len[String, Left](array_share(#4)), most_left()) {
+  match usize.greater(len[String, Left](array_share(#4)), most_left) {
     true => match first[String](keys[String, Left](#4)) {
       Some{_0: #5 oldest: String} => {
         let #6 key: String = #5
@@ -61689,7 +61689,7 @@ fn open(#0 app: Array[PageRoute], #1 address: String, #2 stored: Array[(String, 
     let #5 record: Session = start(#0, #4, #3)
     Session { stored: from_array[String, String] by {impl Ord for String}(#2), app: #5.app, address: #5.address, is_online: #5.is_online, is_visible: #5.is_visible, cells: #5.cells, stamps: #5.stamps, loads: #5.loads, streams: #5.streams, running: #5.running, failures: #5.failures, drawn: #5.drawn, left: #5.left, entry: #5.entry, orders: #5.orders, is_changed: #5.is_changed, is_draw_due: #5.is_draw_due }
   }
-  settled(Visit { page: initial(#6), attention: nowhere(), history: Array[(String, String)].of((#3, #4)), at: 0usize, appeared: Array[String].of(), disappears: Array[Appears].of(), copied: Option[String].None { }, downloads: Array[(String, Array[u8])].of(), left_for: Option[String].None { } })
+  settled(Visit { page: initial(#6), attention: nowhere, history: Array[(String, String)].of((#3, #4)), at: 0usize, appeared: Array[String].of(), disappears: Array[Appears].of(), copied: Option[String].None { }, downloads: Array[(String, Array[u8])].of(), left_for: Option[String].None { } })
 }
 fn settled(#0 visit: Visit) does Http {
   let mut #2 page: Pretended = {
@@ -61700,8 +61700,8 @@ fn settled(#0 visit: Visit) does Http {
   loop0 match first[Pending](pending(#2.now)) {
     Some{_0: #4 next: Pending} => {
       #3 = usize.add(#3, 1usize)
-      match usize.greater(#3, most_loads()) {
-        true => panic(join("the page started more than ", usize.text(most_loads()), " loads, each after the one before"))
+      match usize.greater(#3, most_loads) {
+        true => panic(join("the page started more than ", usize.text(most_loads), " loads, each after the one before"))
         false => ()
       }
       #2 = ran(#2, of_load(#4))
@@ -62390,10 +62390,10 @@ fn impl Shaped for Content.shape() Shape.Fields { fields: fn() Array[(String, Sh
 fn impl Decode for Content.decode(#0 value: Value) does Fail[DecodeError] {
   let #1 data: Result[Option[Kept], DecodeError] = try_field[Option[Kept]] by {impl Decode for Option[T][Kept] by {impl Decode for Kept}}(#0, "data", 0usize)
   let #2 flash: Result[Array[String], DecodeError] = try_field[Array[String]] by {impl Decode for Array[T][String] by {impl Decode for String}}(#0, "flash", 1usize)
-  let #3 mistakes: Option[DecodeError] = no_mistakes()
+  let #3 mistakes: Option[DecodeError] = no_mistakes
   let #4 mistakes: Option[DecodeError] = mistakes_with[Option[Kept]](#3, #1)
   let #5 mistakes: Option[DecodeError] = mistakes_with[Array[String]](#4, #2)
-  Content { data: without[Option[Kept]](#5, #1), flash: without[Array[String]](no_mistakes(), #2) }
+  Content { data: without[Option[Kept]](#5, #1), flash: without[Array[String]](no_mistakes, #2) }
 }
 fn impl Decode for Content.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -62468,14 +62468,14 @@ fn impl Decode for Current.decode(#0 value: Value) does Fail[DecodeError] {
   let #4 started: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "started", 3usize)
   let #5 used: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "used", 4usize)
   let #6 ends: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "ends", 5usize)
-  let #7 mistakes: Option[DecodeError] = no_mistakes()
+  let #7 mistakes: Option[DecodeError] = no_mistakes
   let #8 mistakes: Option[DecodeError] = mistakes_with[String](#7, #1)
   let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #2)
   let #10 mistakes: Option[DecodeError] = mistakes_with[Content](#9, #3)
   let #11 mistakes: Option[DecodeError] = mistakes_with[Time](#10, #4)
   let #12 mistakes: Option[DecodeError] = mistakes_with[Time](#11, #5)
   let #13 mistakes: Option[DecodeError] = mistakes_with[Time](#12, #6)
-  Current { id: without[String](#13, #1), person: without[Option[String]](no_mistakes(), #2), content: without[Content](no_mistakes(), #3), started: without[Time](no_mistakes(), #4), used: without[Time](no_mistakes(), #5), ends: without[Time](no_mistakes(), #6) }
+  Current { id: without[String](#13, #1), person: without[Option[String]](no_mistakes, #2), content: without[Content](no_mistakes, #3), started: without[Time](no_mistakes, #4), used: without[Time](no_mistakes, #5), ends: without[Time](no_mistakes, #6) }
 }
 fn impl Decode for Current.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -62952,13 +62952,13 @@ fn impl Decode for StoredSession.decode(#0 value: Value) does Fail[DecodeError] 
   let #3 started: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "started", 2usize)
   let #4 used: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "used", 3usize)
   let #5 ends: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "ends", 4usize)
-  let #6 mistakes: Option[DecodeError] = no_mistakes()
+  let #6 mistakes: Option[DecodeError] = no_mistakes
   let #7 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#6, #1)
   let #8 mistakes: Option[DecodeError] = mistakes_with[String](#7, #2)
   let #9 mistakes: Option[DecodeError] = mistakes_with[Time](#8, #3)
   let #10 mistakes: Option[DecodeError] = mistakes_with[Time](#9, #4)
   let #11 mistakes: Option[DecodeError] = mistakes_with[Time](#10, #5)
-  StoredSession { person: without[Option[String]](#11, #1), value: without[String](no_mistakes(), #2), started: without[Time](no_mistakes(), #3), used: without[Time](no_mistakes(), #4), ends: without[Time](no_mistakes(), #5) }
+  StoredSession { person: without[Option[String]](#11, #1), value: without[String](no_mistakes, #2), started: without[Time](no_mistakes, #3), used: without[Time](no_mistakes, #4), ends: without[Time](no_mistakes, #5) }
 }
 fn impl Decode for StoredSession.read[R: ValueReader](#0 reader: R) {
   match not(open_object[R] by {#0}(#0)) {
@@ -66069,6 +66069,37 @@ let most_tries
 let most_messages
 let nothing
 let most_ahead
+let damaged
+let ends
+let not_in_nothing
+let how
+let names
+let names
+let no_mistakes
+let no_unknown
+let details_header
+let single
+let deepest
+let most_of_list
+let columns
+let near
+let widest
+let most_lines
+let most_pairs
+let deepest_new_element
+let start
+let form
+let form
+let form
+let utc
+let apple
+let element_id
+let nowhere
+let most_loads
+let held
+let named
+let most_left
+let most_loads
 impl Eq for ExitCode {
   eq = impl Eq for i32.eq
 }
