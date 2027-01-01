@@ -116,3 +116,35 @@ fn only_unknown_field_classes_test_the_type_word_in_their_mask() {
         assert_eq!(code.matches("band ").count(), 1, "{text}");
     }
 }
+
+// [EFF-32], [ARC-19]
+#[test]
+fn a_field_gets_a_shared_value_only_after_the_value_is_marked_shared() {
+    let cell = LocalId(0);
+    let value = LocalId(1);
+    let locals = vec![
+        Local {
+            name: "cell".to_owned(),
+            class: Class::Object,
+            site: None,
+            holds: Holds::Cell,
+        },
+        local("value", Class::Object),
+    ];
+    let body = vec![
+        Statement::SetField {
+            object: cell,
+            field: 0,
+            value,
+        },
+        Statement::Return(cell),
+    ];
+    let program = program(locals, vec![cell, value], body);
+    for machine in MACHINES {
+        let text = asterion_codegen_native::clif(&program, machine).unwrap();
+        let (code, _) = text.split_once("; instructions").unwrap_or((&text, ""));
+        let share = code.find("call_indirect").unwrap_or(usize::MAX);
+        let store = code.find("store notrap aligned v1").unwrap_or(usize::MAX);
+        assert!(share < store, "{text}");
+    }
+}
