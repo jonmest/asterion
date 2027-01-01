@@ -17,6 +17,7 @@ use crate::code::function::{Lowering, Valued};
 use crate::effects::{self, Marked};
 use crate::evidence::members;
 use crate::problem::{Feature, Lowered, Problem};
+use crate::type_words::layout::Layout;
 use crate::type_words::shapes;
 use crate::types::{self};
 use asterion_mir::LocalId;
@@ -72,15 +73,15 @@ impl Lowering<'_, '_> {
     }
 
     /// The shape of the type parameters of a call, if the call knows all of their classes.
-    fn shape_of_call(&self, used: &Used, names: &[String]) -> Lowered<Option<shapes::Key>> {
+    fn shape_of_call(&self, used: &Used, names: &[String]) -> Lowered<Option<Box<[Layout]>>> {
         if used.types.len() != names.len() {
             return Ok(None);
         }
-        let mut bits = Vec::new();
+        let mut layouts = Vec::new();
         for ty in &used.types {
-            bits.push(self.context.type_bit(ty, &self.scope)?);
+            layouts.push(self.context.layout_of(ty, &self.scope)?);
         }
-        Ok(shapes::encode(&bits))
+        Ok(shapes::key_of(&layouts))
     }
 
     /// `x.f()` where `x` is of a type parameter: the function comes from the evidence.

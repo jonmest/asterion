@@ -5,6 +5,7 @@ use asterion_core::{Arm, Body, Definition, ExprId, Literal, Pattern, PatternId, 
 
 use crate::code::arrays;
 use crate::code::function::{Lowering, Valued};
+use crate::context::Layout;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types;
 use asterion_mir::{Block, LabelId, LocalId, Statement};
@@ -96,24 +97,7 @@ impl Lowering<'_, '_> {
                 self.rest_of_array(*rest, elements.len(), value)
             }
             Pattern::Fields { variant, fields } => {
-                let layout = self.context.fields_of(&value.ty, variant.as_deref())?;
-                if let (Some(fail), Some(_)) = (fail, variant) {
-                    let tag = self.assign(
-                        "tag",
-                        Ty::Integer(asterion_core::Integer::U16),
-                        Value::Tag(value.local),
-                    )?;
-                    self.test_word(tag.local, u64::from(layout.tag), fail)?;
-                }
-                for field in fields {
-                    if matches!(body.patterns[field.pattern], Pattern::Any) {
-                        continue;
-                    }
-                    let (position, ty) = layout.field(&field.name)?;
-                    let part = self.assign(&field.name, ty, Value::Field(value.local, position))?;
-                    self.test_pattern(field.pattern, &part, fail)?;
-                }
-                Ok(())
+                self.test_fields_pattern(value, variant.as_deref(), fields, fail)
             }
             Pattern::Wrapped(inner) => {
                 let ty = self.unwrapped(&value.ty)?;
@@ -125,6 +109,61 @@ impl Lowering<'_, '_> {
             }
             Pattern::Or(alternatives) => self.test_alternatives(alternatives, value, fail),
         }
+    }
+
+    /// Tests the fields of a record, a tuple-like record, or a variant.
+    fn test_fields_pattern(
+        &mut self,
+        value: &Valued,
+        variant: Option<&str>,
+        fields: &[asterion_core::FieldPattern],
+        fail: Option<LabelId>,
+    ) -> Lowered<()> {
+        let body = self.body;
+        let layout = self.context.fields_of(&value.ty, variant)?;
+        if self.context.flat_of(&value.ty, &self.scope)?.is_some() {
+            return self.test_flat_fields(value, &layout, fields, fail);
+        }
+        if let (Some(fail), Some(_)) = (fail, variant) {
+            let tag = self.assign(
+                "tag",
+                Ty::Integer(asterion_core::Integer::U16),
+                Value::Tag(value.local),
+            )?;
+            self.test_word(tag.local, u64::from(layout.tag), fail)?;
+        }
+        for field in fields {
+            if matches!(body.patterns[field.pattern], Pattern::Any) {
+                continue;
+            }
+            let (position, ty) = layout.field(&field.name)?;
+            let part = self.assign(&field.name, ty, Value::Field(value.local, position))?;
+            self.test_pattern(field.pattern, &part, fail)?;
+        }
+        Ok(())
+    }
+
+    /// Tests the fields of a flat record, whose word is the field's value.
+    fn test_flat_fields(
+        &mut self,
+        value: &Valued,
+        layout: &Layout<'_>,
+        fields: &[asterion_core::FieldPattern],
+        fail: Option<LabelId>,
+    ) -> Lowered<()> {
+        let body = self.body;
+        for field in fields {
+            if matches!(body.patterns[field.pattern], Pattern::Any) {
+                continue;
+            }
+            let (_, ty) = layout.field(&field.name)?;
+            let part = Valued {
+                local: value.local,
+                ty,
+            };
+            self.test_pattern(field.pattern, &part, fail)?;
+        }
+        Ok(())
     }
 
     /// Gives the array of the elements from a position on to the variable of `..rest`.

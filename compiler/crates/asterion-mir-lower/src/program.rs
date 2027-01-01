@@ -12,14 +12,14 @@ use crate::context::Context;
 use crate::effects::{self, Written};
 use crate::evidence::builder::{Builder, Code};
 use crate::problem::{Lowered, Problem};
+use crate::type_words::layout::Layout;
 use crate::type_words::limits;
-use crate::type_words::shapes;
 use crate::types::{self, TypeScope};
+use asterion_mir::Value;
 use asterion_mir::{
     Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId, Program, Statement,
     Test,
 };
-use asterion_mir::{TypeBit, Value};
 
 /// Lowers a program whose files are all outside the standard library.
 ///
@@ -125,8 +125,7 @@ fn lower_copies(context: &mut Context<'_>) -> Lowered<()> {
         let function = context
             .code(waiting.item)
             .ok_or(Problem::Broken("a function to copy does not exist"))?;
-        let shape = shapes::decode(waiting.shape, function.type_parameters.len())?;
-        lower_function(context, function, waiting.id, Some(shape))?;
+        lower_function(context, function, waiting.id, Some(waiting.shape))?;
     }
     Ok(())
 }
@@ -137,14 +136,14 @@ fn lower_function<'core>(
     context: &mut Context<'core>,
     function: &'core CoreFunction,
     id: FunctionId,
-    shape: Option<Vec<TypeBit>>,
+    shape: Option<Box<[Layout]>>,
 ) -> Lowered<()> {
     limits::check_types(&function.name, function.type_parameters.len())?;
     let allowed = !context.is_trait_member(function.id);
     let mut lowering = Lowering::new(context, &function.body);
     lowering.direct_row_allowed = allowed;
     lowering.start = function.body.places.start();
-    lowering.shape = shape.map(Vec::into_boxed_slice);
+    lowering.shape = shape;
     let parameters = rounds::lower_code(&mut lowering, function)?;
     lowering.finish(id, function.name.clone(), parameters)
 }

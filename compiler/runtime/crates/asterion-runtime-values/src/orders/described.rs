@@ -6,8 +6,8 @@
 use std::cmp::Ordering;
 
 use asterion_abi::{
-    LAST_ORDER_TAG, LENGTH, ORDER_OF_ARRAY, ORDER_OF_PARTS, ORDER_OF_VARIANTS, Order, SHAPE, Shape,
-    WITH_ORDER,
+    LAST_ORDER_TAG, LENGTH, ORDER_OF_ARRAY, ORDER_OF_FLAT, ORDER_OF_PARTS, ORDER_OF_VARIANTS,
+    Order, SHAPE, Shape, WITH_ORDER,
 };
 use asterion_runtime_objects::{memory, objects};
 
@@ -27,8 +27,10 @@ fn tag_of(object: u64) -> u64 {
 /// The order that an object describes, if it does.
 #[inline]
 pub(super) fn described(order: u64) -> Option<Described> {
-    let tags = u64::from(ORDER_OF_PARTS)..=u64::from(ORDER_OF_ARRAY);
-    tags.contains(&tag_of(order)).then_some(Described(order))
+    let tag = tag_of(order);
+    let known = tag == u64::from(ORDER_OF_FLAT)
+        || (u64::from(ORDER_OF_PARTS)..=u64::from(ORDER_OF_ARRAY)).contains(&tag);
+    known.then_some(Described(order))
 }
 
 /// The order that evidence for `Ord` has as its last field, if the runtime library can follow it.
@@ -124,6 +126,9 @@ fn parts(order: u64) -> impl Iterator<Item = (u32, u64)> {
 
 fn compare(order: u64, left: u64, right: u64) -> Ordering {
     let kind = tag_of(order);
+    if kind == u64::from(ORDER_OF_FLAT) {
+        return compare_part(objects::field(order, 1), left, right);
+    }
     if kind == u64::from(ORDER_OF_ARRAY) {
         return compare_arrays(objects::field(order, 0), left, right);
     }
@@ -156,6 +161,9 @@ fn compare_arrays(element: u64, left: u64, right: u64) -> Ordering {
 
 fn is_same(order: u64, left: u64, right: u64) -> bool {
     let kind = tag_of(order);
+    if kind == u64::from(ORDER_OF_FLAT) {
+        return is_same_part(objects::field(order, 1), left, right);
+    }
     if kind == u64::from(ORDER_OF_ARRAY) {
         let element = objects::field(order, 0);
         let (left, right) = (arrays::words(left), arrays::words(right));
@@ -173,6 +181,15 @@ fn is_same(order: u64, left: u64, right: u64) -> bool {
 /// The hash that `deriving (Ord)` and the library write for the type. Code of the program can have hashed a key of
 /// the same map before.
 fn hash(order: u64, value: u64) -> u64 {
+    if tag_of(order) == u64::from(ORDER_OF_FLAT) {
+        let start = objects::field(order, 0);
+        let part = hash_part(objects::field(order, 1), value);
+        return if start == 0 {
+            part
+        } else {
+            hashes::both(start, part)
+        };
+    }
     if tag_of(order) == u64::from(ORDER_OF_ARRAY) {
         let element = objects::field(order, 0);
         let length = hashes::word(memory::read(value, LENGTH));
@@ -237,6 +254,20 @@ mod tests {
                 assert_eq!(is_one, at == other, "{at}, {other}");
             }
         }
+    }
+
+    // [TYP-25]
+    #[test]
+    fn a_flat_record_is_compared_and_hashed_as_its_word() {
+        let number = tag(Order::Signed);
+        let flat = description(asterion_abi::ORDER_OF_FLAT, &[1, number]);
+        let all = [(-2_i64).cast_unsigned(), 0, 1, 5];
+        check(&mut described(flat).unwrap(), &all);
+        let word = |value: i64| hashes::word(value.cast_unsigned());
+        assert_eq!(
+            described(flat).unwrap().hash(all[3]),
+            hashes::both(1, word(5))
+        );
     }
 
     // [TYP-25]

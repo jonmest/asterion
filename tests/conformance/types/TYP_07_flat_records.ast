@@ -1,0 +1,26 @@
+/// A record with one number has no object of its own: it is that number in an array, in another
+/// record, and in a map.
+
+type Age = { years: i64 } deriving (Eq, Ord, Debug)
+
+type Label = { age: Age, name: String } deriving (Eq, Debug)
+
+fn older(age: Age, by: i64) -> Age { Age { years: age.years + by } }
+
+test "a record of one number is that number" {
+  let ages = [Age { years: 3 }, Age { years: 1 }, Age { years: 2 }]
+  assert(ages.sort() == [Age { years: 1 }, Age { years: 2 }, Age { years: 3 }])
+  assert(ages.map(fn(age) older(age, 1)) == [Age { years: 4 }, Age { years: 2 }, Age { years: 3 }])
+
+  let map = Map.from_array([(Age { years: 2 }, "two"), (Age { years: 1 }, "one")])
+  assert(map.get(Age { years: 1 }) == Some("one"))
+  assert(map.get(Age { years: 3 }) == None)
+
+  let label = Label { age: Age { years: 9 }, name: "nine" }
+  assert(label.age.years == 9)
+  assert(Label { age: label.age, name: label.name } == label)
+
+  let copied = { ..label, age: older(label.age, 1) }
+  assert(copied.age.years == 10)
+  assert(copied.name == "nine")
+}

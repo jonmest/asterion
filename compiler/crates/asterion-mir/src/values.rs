@@ -149,7 +149,7 @@ pub enum Unfit {
 }
 
 /// Whether a type parameter of a called function stands for objects, and what they hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TypeBit {
     /// Its values are numbers.
     Number,
