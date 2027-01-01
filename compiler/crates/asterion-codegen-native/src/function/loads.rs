@@ -2,7 +2,7 @@
 //! of memory that the program does not change.
 
 use asterion_abi::{ELEMENTS, LENGTH};
-use asterion_mir::LocalId;
+use asterion_mir::{Block, Function, LocalId, Statement, blocks};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{InstBuilder, Value};
 
@@ -10,6 +10,33 @@ use super::translator::Translator;
 use crate::function;
 use crate::problem::{Made, Problem};
 use crate::values;
+
+/// Whether no call in `function` can change where an array has its elements. Only a runtime or
+/// program call can shorten a part in place (`parts::less_of`), so a function without one may read
+/// the address once, also in a loop.
+pub(super) fn elements_stay(function: &Function) -> bool {
+    fn scans(seen: &Block) -> bool {
+        for statement in &seen.0 {
+            if let Statement::Let(_, value) = statement
+                && matches!(
+                    value,
+                    asterion_mir::Value::Runtime(..)
+                        | asterion_mir::Value::Call(..)
+                        | asterion_mir::Value::CallClosure(..)
+                )
+            {
+                return false;
+            }
+            for inner in blocks::inner_blocks(statement) {
+                if !scans(inner) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+    scans(&function.body)
+}
 
 impl Translator<'_, '_> {
     /// The length of an array or text. A text and a static array never change while the function has them.
@@ -36,8 +63,10 @@ impl Translator<'_, '_> {
             .load(ty, function::trusted(), object, offset))
     }
 
-    /// An element of an array. The address of the elements never changes while the function has the array, and the
-    /// elements of a static array never change.
+    /// An element of an array. The address of the elements changes when a part that only the caller
+    /// has becomes shorter in place (`less_of`), so a non-static array reads it as never written
+    /// only in a function without calls that could do that. The elements of a static array never
+    /// change either.
     pub(crate) fn element(
         &mut self,
         local: LocalId,
@@ -49,7 +78,9 @@ impl Translator<'_, '_> {
         let position = self.get(position)?;
         let offset = self.builder.ins().ishl_imm(position, 3);
         let once = function::never_written();
-        let first = self.builder.ins().load(I64, once, array, ELEMENTS);
+        let stable = is_static || self.elements_stay;
+        let first_flags = if stable { once } else { function::trusted() };
+        let first = self.builder.ins().load(I64, first_flags, array, ELEMENTS);
         let place = self.builder.ins().iadd(first, offset);
         let flags = if is_static { once } else { function::trusted() };
         let ty = function::type_of(self.kind(local));
@@ -73,7 +104,9 @@ impl Translator<'_, '_> {
         let offset = self.builder.ins().ishl_imm(position, 4);
         let offset = self.builder.ins().iadd_imm(offset, i64::from(word) * 8);
         let once = function::never_written();
-        let first = self.builder.ins().load(I64, once, array, ELEMENTS);
+        let stable = is_static || self.elements_stay;
+        let first_flags = if stable { once } else { function::trusted() };
+        let first = self.builder.ins().load(I64, first_flags, array, ELEMENTS);
         let place = self.builder.ins().iadd(first, offset);
         let flags = if is_static { once } else { function::trusted() };
         let ty = function::type_of(self.kind(local));
@@ -173,5 +206,50 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("load.i64 notrap aligned v1+8\n"), "{text}");
+    }
+
+    // [TYP-60]
+    #[test]
+    fn an_array_that_can_change_reads_its_elements_again_after_a_call() {
+        let array = LocalId(0);
+        let zero = LocalId(1);
+        let element = LocalId(2);
+        let rest = LocalId(3);
+        let function = Function {
+            name: "element".to_owned(),
+            convention: Convention::Code,
+            parameters: vec![array],
+            taken: Taken::NOTHING,
+            further: Vec::new(),
+            locals: vec![
+                local("array", Class::Object, Holds::Value),
+                local("zero", Class::Number, Holds::Value),
+                local("element", Class::Number, Holds::Value),
+                local("rest", Class::Object, Holds::Value),
+            ],
+            body: Block(vec![
+                Statement::Let(zero, Value::Number(0)),
+                Statement::Let(
+                    rest,
+                    Value::Runtime(
+                        asterion_abi::RuntimeFunction::ArraySliceOwned,
+                        vec![array, zero, zero, zero],
+                    ),
+                ),
+                Statement::Let(element, Value::Element(rest, zero)),
+                Statement::Return(element),
+            ]),
+        };
+        let program = Program {
+            functions: vec![function],
+            ..Program::default()
+        };
+        let text = crate::clif(&program, Machine::X64).unwrap();
+        let loads: Vec<&str> = text.lines().filter(|line| line.contains("+24")).collect();
+        assert!(!loads.is_empty(), "{text}");
+        assert!(
+            loads.iter().all(|line| !line.contains("readonly")),
+            "{text}"
+        );
     }
 }

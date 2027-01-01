@@ -44,7 +44,7 @@ the result.
 - **Numbers with a point (`function/kinds.rs`, `function/locals.rs`, `function/floats.rs`).** `kinds.rs` finds the
   locals that are an `f32` or `f64` for certain. They stay in the registers for such numbers, and become words only
   for calls, `f32` also for objects. The value beside a stop signal can be of any type, so an `f32` never has it.
-- **Reads that never change (`function/loads.rs`, `values.rs`).** An element or length of a static array, and the table of runtime functions never change while a function runs. Their loads are marked as such, so Cranelift can reuse them and move them before a loop. Field loads, cell fields, and arrays that can change in place keep plain loads, because a new object may be filled in the same function.
+- **Reads that never change (`function/loads.rs`, `values.rs`).** An element or length of a static array, and the table of runtime functions never change while a function runs. Their loads are marked as such, so Cranelift can reuse them and move them before a loop. The address of the elements of another array is read as never written only in a function without a call, because a call can make a part that only its caller has begin later (`parts::less_of`). Field loads, cell fields, and arrays that can change in place keep plain loads, because a new object may be filled in the same function.
 - **Objects and counts (`objects.rs`, `counts.rs`).** New records, variants, tuples, closures,
   and arrays allocate through the runtime and fill the object header. `Dup` and `Drop` change
   counts inline while one task owns an object (positive count) or for static objects (count
@@ -59,7 +59,9 @@ the result.
 - **Cells (`cells.rs`).** A read, swap, or checked replace of a cell whose count is positive
   reads or writes field 0 plainly and keeps the counts of the value with the same inline code as
   `Dup` and `Drop`. A shared or static cell, code that is rarely run, and a program for a
-  debugger call the runtime library instead, where the shared steps are atomic.
+  debugger call the runtime library instead, where the shared steps are atomic. Cells whose
+  values are numbers use the runtime's word operations, which have no references to count and
+  no value reserved as a sentinel.
 - **Symbols and image (`symbols.rs`, `image/`).** Code refers to functions,
   static objects, the runtime function table, and globals by symbols. The image lays them out,
   resolves supported relocations, and records fixups for addresses that need the loaded image

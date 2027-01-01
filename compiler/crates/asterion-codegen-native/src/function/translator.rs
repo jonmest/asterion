@@ -101,6 +101,8 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(crate) cold: bool,
     /// What checks of the function cannot fail, from local facts.
     pub(crate) safety: facts::Safety,
+    /// Whether no call in the function can change where the elements of an array are.
+    pub(crate) elements_stay: bool,
     /// The local whose value is being translated, for its safety entry.
     pub(crate) current: Option<LocalId>,
     /// The place of the code that is translated.
@@ -185,6 +187,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             exits: Exits::default(),
             cold: false,
             safety: facts::analyze(function),
+            elements_stay: super::loads::elements_stay(function),
             current: None,
             location: SourceLoc::default(),
             watch,
