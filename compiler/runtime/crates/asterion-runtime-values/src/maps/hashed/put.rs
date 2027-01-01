@@ -90,13 +90,21 @@ fn replace_in(node: u64, place: Place, value: u64, depth: u32) -> u64 {
             }
             root
         }
-        NodeKind::Leaf | NodeKind::Small => {
-            let leaf = Leaf::with_tag(node, tag);
-            let leaf = leaf.own(leaf.count);
-            leaf.replace_value(place.position(), value, place.kinds().values());
-            leaf.node
-        }
+        NodeKind::Leaf | NodeKind::Small => replace_leaf(node, tag, place, value),
     }
+}
+
+/// The leaf with another value at a place where a key is.
+fn replace_leaf(node: u64, tag: u32, place: Place, value: u64) -> u64 {
+    let leaf = Leaf::with_tag(node, tag);
+    let class = place.kinds().values();
+    if class == Class::Number && leaf.has.has_values() && objects::is_only(node) {
+        objects::set_field(node, leaf.value_field(place.position()), value);
+        return node;
+    }
+    let leaf = leaf.own(leaf.count);
+    leaf.replace_value(place.position(), value, class);
+    leaf.node
 }
 
 /// The map, which can change, with the order of its keys if it had none.

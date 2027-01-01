@@ -328,3 +328,27 @@ fn removing_keys_from_a_shared_map_leaves_the_old_one() {
         objects::release(map);
     }
 }
+
+// [TYP-91]
+#[test]
+fn a_number_value_changes_in_place_and_in_a_shared_map() {
+    let order = u64::from(Order::Unsigned.tag());
+    for count in [1_u64, 20, 500] {
+        let map = looks::numbers(count, order);
+        let target = count / 2;
+        let place = looks::place_of(map, target, order, 0);
+        let changed = hashed::put_owned(map, place, target, 777, order);
+        assert_eq!(changed, map);
+        let place = looks::place_of(map, target, order, 0);
+        assert_eq!(hashed::value(map, place), 777);
+
+        objects::retain(map);
+        let other = hashed::put_owned(map, place, target, 888, order);
+        assert_ne!(other, map);
+        let other_place = looks::place_of(other, target, order, 0);
+        assert_eq!(hashed::value(other, other_place), 888);
+        assert_eq!(hashed::value(map, place), 777);
+        objects::release(other);
+        objects::release(map);
+    }
+}
