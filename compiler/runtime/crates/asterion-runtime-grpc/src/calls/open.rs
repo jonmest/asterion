@@ -7,13 +7,13 @@ use std::time::Duration;
 
 use asterion_runtime_io::handles::{Handle, HasHandle};
 use asterion_runtime_io::places::Busy;
-use asterion_runtime_io::race::{self, Stopper};
+use asterion_runtime_io::race::{self, Cancel, Stopper};
 use http::HeaderMap;
-use tokio::sync::{Mutex as Lock, mpsc, watch};
+use tokio::sync::{Mutex as Lock, mpsc};
 use tokio::time::{self, Instant};
 
 use crate::calls::coming::{Came, Reader};
-use crate::calls::sending::{Part, State, Telling};
+use crate::calls::sending::Part;
 use crate::client::Place;
 use crate::headers;
 use crate::status::{self, Status};
@@ -27,7 +27,7 @@ pub(crate) struct Call {
     coming: Lock<Coming>,
     /// Takes what the program sends.
     parts: mpsc::Sender<Part>,
-    pub(crate) telling: Telling,
+    pub(crate) cancel: Arc<Cancel>,
     /// What the program added to the end of an answer.
     trailers: Mutex<HeaderMap>,
     /// When its time is up.
@@ -52,7 +52,7 @@ enum Coming {
 
 /// How a new call is counted and watched.
 pub(crate) struct Around {
-    pub(crate) telling: Telling,
+    pub(crate) cancel: Arc<Cancel>,
     pub(crate) deadline: Option<Instant>,
     pub(crate) counted: Counted,
     pub(crate) closed: Stopper,
@@ -73,7 +73,7 @@ impl Call {
         Call {
             coming: Lock::new(Coming::Open(reader)),
             parts,
-            telling: around.telling,
+            cancel: around.cancel,
             trailers: Mutex::new(HeaderMap::new()),
             deadline: around.deadline,
             closed: around.closed,
@@ -155,12 +155,8 @@ impl Call {
         mem::take(&mut *self.trailers.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Waits until the call is over, and says whether the other side left.
-    pub(crate) fn left(&self) -> impl Future<Output = bool> + use<> {
-        let mut state: watch::Receiver<State> = self.telling.subscribe();
-        async move {
-            let state = state.wait_for(|state| *state != State::Open).await;
-            state.is_ok_and(|state| *state == State::Left)
-        }
+    /// Notes the task that answers this call, or 0 when it ended.
+    pub(crate) fn answered_by(&self, task: u64) {
+        self.cancel.answered_by(task);
     }
 }

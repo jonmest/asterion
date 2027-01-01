@@ -9,7 +9,7 @@ use std::time::{Duration, Instant as Beginning};
 use asterion_runtime_http::shared::Connection;
 use asterion_runtime_io::handles::{Handle, HasHandle};
 use asterion_runtime_io::places::{Busy, Place, Places, Seat};
-use asterion_runtime_io::race::{self, Stopper};
+use asterion_runtime_io::race::{self, Cancel, Stopper};
 use asterion_runtime_io::reactor::Begun;
 use asterion_runtime_io::{addresses, reactor, told};
 use bytes::Bytes;
@@ -17,12 +17,12 @@ use h2::server::{self, SendResponse};
 use h2::{Reason, RecvStream};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex as Lock, Semaphore, mpsc, watch};
+use tokio::sync::{Mutex as Lock, Semaphore, mpsc};
 use tokio::time::{self, Instant};
 
 use crate::alive::{self, Over};
 use crate::calls::coming::{self, Reader};
-use crate::calls::sending::{self, Answer, Body, Part, State};
+use crate::calls::sending::{self, Answer, Body, Part};
 use crate::calls::untaken::Untaken;
 use crate::calls::{Around, Call, Counted};
 use crate::ending::{self, Ending};
@@ -312,7 +312,7 @@ fn arrived(
         return;
     };
     let (sender, receiver) = mpsc::channel(1);
-    let telling = Arc::new(watch::Sender::new(State::Open));
+    let cancel = Arc::new(Cancel::new());
     let is_small = accepts_gzip(&parts.headers);
     let body_of_answer = Body::Answer(Answer {
         respond: answer,
@@ -325,7 +325,7 @@ fn arrived(
     let sending = sending::run(
         body_of_answer,
         receiver,
-        Arc::clone(&telling),
+        Arc::clone(&cancel),
         future::pending(),
     );
     reactor::begin(sending);
@@ -338,7 +338,7 @@ fn arrived(
         }
     };
     let around = Around {
-        telling,
+        cancel,
         deadline: limit.and_then(|limit| Instant::now().checked_add(limit)),
         counted: Counted::ByServer { _busy: busy },
         closed: Stopper::new(),
