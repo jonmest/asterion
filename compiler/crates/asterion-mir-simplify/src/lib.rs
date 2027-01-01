@@ -15,5 +15,6 @@ mod unread;
 mod uses;
 mod whole;
 
+pub use passes::raw::in_place;
 pub use rounds::{simplify, simplify_but};
 pub use unread::Forgotten;

@@ -1,0 +1,81 @@
+// Arrays that only one variable can reach change in place, while shared copies, elements of
+// records, flat two-word elements, and arrays in maps keep their old values (EXP-07).
+
+
+type Item = { name: String, count: i64 } deriving (Eq)
+type Row = { items: Array[i64], total: i64 }
+
+test "an array of texts grows and changes without changing a copy" {
+  let mut items: Array[String] = []
+  for i in 0..20 {
+    items = items.push("${i}")
+  }
+  let before = items
+  items[5] = "x"
+  items = items.push("end")
+  assert(items.len() == 21 && items[5] == "x" && items[20] == "end")
+  assert(before.len() == 20 && before[5] == "5")
+}
+
+test "an array of records keeps the old record and the old copy" {
+  let mut items = [Item { name: "a", count: 1 }, Item { name: "b", count: 2 }]
+  let before = items
+  items[0] = Item { name: "z", count: 9 }
+  items = items.push(Item { name: "c", count: 3 })
+  let again = items
+  items[1] = { ..items[1], count: 20 }
+  assert(before[0] == Item { name: "a", count: 1 } && before[1].count == 2)
+  assert(again[1].count == 2 && items[1].count == 20 && items[0].name == "z")
+}
+
+test "flat two-word elements grow and change without changing a copy" {
+  let mut pairs: Array[(i64, i64)] = []
+  for i in 0..20 {
+    pairs = pairs.push((i, i * 2))
+  }
+  let before = pairs
+  pairs[4] = (40, 80)
+  pairs = pairs.push((21, 42))
+  let last = pairs[20]
+  pairs[20] = (0, 0)
+  assert(before[4] == (4, 8) && before.len() == 20)
+  assert(pairs[4] == (40, 80) && pairs.len() == 21 && pairs[20] == (0, 0))
+  assert(last == (21, 42))
+}
+
+test "arrays in a record and in a map change in place" {
+  let mut row = Row { items: [], total: 0 }
+  for i in 0..10 {
+    row = { ..row, items: row.items.push(i), total: row.total + i }
+  }
+  let before = row
+  row.items[2] = 99
+  assert(before.items[2] == 2 && before.total == 45 && row.items[2] == 99)
+
+  let mut map: Map[i64, Array[i64]] = Map.new()
+  for i in 0..12 {
+    let key = i % 3
+    let old = map.get(key).unwrap_or([])
+    map = map.insert(key, old.push(i))
+  }
+  let first = map.get(0).expect("key")
+  map = map.insert(0, first.push(100))
+  let shared = map.get(0).expect("key")
+  map = map.insert(0, shared.set(0, -1))
+  assert(first == [0, 3, 6, 9] && shared[0] == 0 && shared.len() == 5)
+  assert(map.get(0).expect("key")[0] == -1 && map.get(0).expect("key").len() == 5)
+}
+
+// panics: there is no element at position 5 in an array with 2 elements
+// |   expressions/EXP_07_array_changes_fast_paths.ast:73 in test "a write after the end panics"
+test "a write after the end panics" {
+  let mut items = [1, 2]
+  items[5] = 3
+}
+
+// panics: there is no element at position 5 in an array with 2 elements
+// |   expressions/EXP_07_array_changes_fast_paths.ast:80 in test "a flat write after the end panics"
+test "a flat write after the end panics" {
+  let mut pairs: Array[(i64, i64)] = [(1, 2), (3, 4)]
+  pairs[5] = (5, 6)
+}

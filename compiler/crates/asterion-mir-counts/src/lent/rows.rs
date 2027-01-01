@@ -73,6 +73,15 @@ impl Rows {
     fn note(&mut self, statement: &Statement) {
         let Statement::Let(local, value) = statement else {
             self.others.extend(about::taken_by(statement));
+            if let Statement::TrySet {
+                changed, result, ..
+            }
+            | Statement::TryPush {
+                changed, result, ..
+            } = statement
+            {
+                self.others.extend([*changed, *result]);
+            }
             return;
         };
         if let Some(fields) = ownership::made_of_handlers(value) {

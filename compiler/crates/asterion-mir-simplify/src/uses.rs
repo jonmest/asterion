@@ -113,10 +113,55 @@ impl Uses {
                 self.change(*value, |found| found.lets += 1);
                 self.change(*signal, |found| found.lets += 1);
             }
+            Statement::TrySet { .. } | Statement::TryPush { .. } => {
+                self.try_array(statement);
+            }
             Statement::Loop(..)
             | Statement::Labeled(..)
             | Statement::Break(_)
             | Statement::Continue(_) => {}
+        }
+    }
+
+    fn try_array(&mut self, statement: &Statement) {
+        let (changed, result, operands) = if let Statement::TrySet {
+            changed,
+            result,
+            array,
+            position,
+            first,
+            second,
+        } = statement
+        {
+            let mut operands = vec![*array, *position, *first];
+            operands.extend(second);
+            (*changed, *result, operands)
+        } else if let Statement::TryPush {
+            changed,
+            result,
+            array,
+            first,
+            second,
+            objects,
+        } = statement
+        {
+            let mut operands = vec![*array, *first];
+            operands.extend(second);
+            operands.extend(objects);
+            (*changed, *result, operands)
+        } else {
+            return;
+        };
+        self.change(changed, |found| found.lets += 1);
+        self.change(result, |found| found.lets += 1);
+        for local in operands.iter().copied() {
+            self.change(local, |found| found.reads += 1);
+        }
+        if let Some(array) = operands.first() {
+            self.change(*array, |found| {
+                found.passed += 1;
+                found.is_handed_over = true;
+            });
         }
     }
 

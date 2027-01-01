@@ -122,6 +122,8 @@ impl<'program> Check<'_, 'program> {
                 | Statement::Set(..)
                 | Statement::SetGlobal(..)
                 | Statement::SetField { .. }
+                | Statement::TrySet { .. }
+                | Statement::TryPush { .. }
                 | Statement::If { .. }
                 | Statement::Switch { .. }
                 | Statement::Loop(..)

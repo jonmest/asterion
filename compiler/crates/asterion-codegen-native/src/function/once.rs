@@ -65,6 +65,15 @@ impl Scan {
                 Statement::Let(local, Value::Static(_)) => self.gives_static(*local),
                 Statement::Let(local, _) => self.gives(*local),
                 Statement::Declare(local) | Statement::Set(local, _) => self.gives_again(*local),
+                Statement::TrySet {
+                    changed, result, ..
+                }
+                | Statement::TryPush {
+                    changed, result, ..
+                } => {
+                    self.gives(*changed);
+                    self.gives(*result);
+                }
                 Statement::Stopped {
                     value,
                     signal,

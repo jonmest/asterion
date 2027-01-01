@@ -142,6 +142,7 @@ impl Known<'_> {
                 }
                 output.push(statement);
             }
+            s @ (Statement::TrySet { .. } | Statement::TryPush { .. }) => self.raw(&s, output),
             Statement::Declare(_)
             | Statement::SetGlobal(..)
             | Statement::Further(_)
@@ -156,6 +157,20 @@ impl Known<'_> {
         }
     }
 
+    fn raw(&mut self, statement: &Statement, output: &mut Vec<Statement>) {
+        if let Statement::TrySet {
+            changed, result, ..
+        }
+        | Statement::TryPush {
+            changed, result, ..
+        } = statement
+        {
+            self.read.remove(&(*changed, Read::Copy));
+            self.read.remove(&(*result, Read::Copy));
+        }
+        output.push(statement.clone());
+    }
+
     /// Reads what a variable was set to in place of the variable, where it is only calculated with or asked for. What
     /// is handed over stays: a number can stand for the one reference that a stop signal brings.
     fn look_through(&mut self, statement: &mut Statement) {
@@ -168,6 +183,8 @@ impl Known<'_> {
             | Statement::Set(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Loop(..)
             | Statement::Labeled(..)
             | Statement::Break(_)

@@ -19,6 +19,7 @@ Core (asterion-core)
   ▼
 MIR
   │  asterion-mir-verify: verify at Stage::Lowered
+  │  asterion-mir-simplify: simplify, then in_place
   │  asterion-mir-counts: add_counts, release_early
   ▼
 MIR with Dup and Drop
@@ -28,7 +29,8 @@ asterion-codegen-native (Cranelift, x86-64 Linux)
 ```
 
 The caller runs the steps in this order. The native build in `asterion-cli` does so, and checks
-MIR after lowering and again after adding counts unless `ASTERION_CHECK_MIR=0`. Each step crate
+MIR after lowering, after simplifying and changing arrays in place, and again after adding counts unless
+`ASTERION_CHECK_MIR=0`. Each step crate
 uses this one and no other step crate (the tests of the counts use the check).
 
 ## Main parts

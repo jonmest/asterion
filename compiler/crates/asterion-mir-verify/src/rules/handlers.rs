@@ -165,6 +165,31 @@ impl<'program> Handlers<'_, 'program> {
             | Statement::Unwind { value, .. }
             | Statement::Panic(value, _) => self.nobody_keeps(&[*value], place),
             Statement::Further(values) => self.nobody_keeps(values, place),
+            Statement::TrySet {
+                changed,
+                result,
+                array,
+                position,
+                first,
+                second,
+            } => {
+                let mut arguments = vec![*array, *position, *first];
+                arguments.extend(second);
+                self.try_arguments(*changed, *result, &arguments, place);
+            }
+            Statement::TryPush {
+                changed,
+                result,
+                array,
+                first,
+                second,
+                objects,
+            } => {
+                let mut arguments = vec![*array, *first];
+                arguments.extend(second);
+                arguments.extend(objects);
+                self.try_arguments(*changed, *result, &arguments, place);
+            }
             Statement::Declare(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
@@ -176,6 +201,21 @@ impl<'program> Handlers<'_, 'program> {
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
         }
+    }
+
+    fn try_arguments(
+        &mut self,
+        changed: LocalId,
+        result: LocalId,
+        arguments: &[LocalId],
+        place: Place,
+    ) {
+        self.no_handler(changed, place);
+        self.no_handler(result, place);
+        for argument in arguments {
+            self.same(*argument, None, place);
+        }
+        self.stays(arguments, place);
     }
 
     /// `given` goes where a handler of `needed` belongs, or no handler if that is `None`.

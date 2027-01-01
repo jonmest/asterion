@@ -45,6 +45,13 @@ without this, because they may know more about its arrays.
 | `room.rs` | Gives an array its room before the loop that fills it, if the loop adds one element in each round and says how often it runs |
 | `counted.rs` | Knows the loops whose rounds are counted before they begin |
 
+The native build calls `in_place` (`src/passes/raw.rs`) after `simplify`, before the reference counts are added. It
+replaces a call of `ArrayWithOwned`, `ArrayWithOwnedWide`, `ArrayPushOwned`, or `ArrayPushOwnedWide` with a `TrySet` or
+`TryPush` statement and a branch whose rare side keeps the call. The raw statement asks the same question as
+`Own::at_once` of the runtime library (a count of one, no part, and no places taken), the kind, and the room or the
+position. It takes the array over, so a borrowed array gets a reference of its own first and the call copies it. A
+program for a debugger keeps the calls.
+
 Then two steps look at all functions at once (decision 0120):
 
 - **`whole/results/`** lets a function give back the variant and the fields of an object in its place, as further words, if it always
@@ -67,6 +74,8 @@ share.
 ## What callers rely on
 
 - The result passes `asterion_mir_verify::verify(..., Stage::Lowered)`, and the program does the same in the same order.
+- `in_place` gives the same program on every processor. It does not know the names of functions of the standard
+  library, only those that change an array of the runtime library.
 - **A call is never joined with another one, moved, or left out**, also if its type has no effects: a function value can
   change a variable outside of it, and a stream, a cache, or a cell gives something else each time.
 - No pass knows a function of the standard library or of the runtime library by its name, but for the lookups of

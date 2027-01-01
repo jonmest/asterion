@@ -119,6 +119,8 @@ impl About {
                 | Statement::Stopped { .. }
                 | Statement::Unwind { .. }
                 | Statement::SetField { .. }
+                | Statement::TrySet { .. }
+                | Statement::TryPush { .. }
                 | Statement::Panic(..)
                 | Statement::Dup(_)
                 | Statement::Drop(_) => Source::New,
@@ -127,6 +129,21 @@ impl About {
                 role.given = role.given.saturating_add(1);
                 role.loops = loops;
                 role.source = source;
+            }
+        }
+        if let Statement::TrySet {
+            changed, result, ..
+        }
+        | Statement::TryPush {
+            changed, result, ..
+        } = statement
+        {
+            for local in [*changed, *result] {
+                if let Some(role) = self.role_mut(local) {
+                    role.given = role.given.saturating_add(1);
+                    role.loops = loops;
+                    role.source = Source::New;
+                }
             }
         }
     }
@@ -274,6 +291,7 @@ pub(crate) fn taken_by(statement: &Statement) -> Vec<LocalId> {
         | Statement::Unwind { value, .. }
         | Statement::Panic(value, _) => vec![*value],
         Statement::Further(values) => values.clone(),
+        Statement::TrySet { array, .. } | Statement::TryPush { array, .. } => vec![*array],
         Statement::Declare(_)
         | Statement::If { .. }
         | Statement::Switch { .. }

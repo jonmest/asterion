@@ -9,23 +9,17 @@
 
 use std::sync::atomic::Ordering;
 
-use asterion_abi::{COUNT, ELEMENTS, Kind, LENGTH, OWN_ELEMENTS, SHAPE};
+use asterion_abi::{ARRAY_LOCKED, COUNT, ELEMENTS, Kind, LENGTH, OWN_ELEMENTS, SHAPE};
 
 use crate::{memory, objects, upward};
 
 /// The most elements of an array: the place of each one is a number of bytes that fits into an `i32`.
 pub const MOST_ELEMENTS: u64 = 268_435_452;
 
-/// The bits of the tag of an array. The first is that of a secret, whose memory is overwritten when it is freed.
-pub(super) const SECRET: u64 = 1 << 16;
-/// The array is a part of another one.
-pub(super) const PART: u64 = 1 << 17;
-/// The array has the word that counts the places behind its elements.
-pub(super) const GROWN: u64 = 1 << 18;
-/// Somebody took places there.
-pub(super) const TAKEN: u64 = 1 << 19;
-/// The array of numbers has elements of two words each.
-pub(super) const WIDE: u64 = 1 << 20;
+pub(super) use asterion_abi::{
+    ARRAY_GROWN as GROWN, ARRAY_PART as PART, ARRAY_SECRET as SECRET, ARRAY_TAKEN as TAKEN,
+    ARRAY_WIDE as WIDE,
+};
 
 /// In the word behind the places of a grown whole, one part. The places that were taken are in the bits below. There
 /// are never as many parts as bits above, because each one is an object.
@@ -89,8 +83,7 @@ impl Own {
     #[inline]
     pub fn at_once(array: u64) -> Option<Own> {
         // Nobody else can change the shape if there is one reference, so it is read as any other word.
-        let is_usual =
-            objects::count(array) == 1 && memory::read(array, SHAPE) & (PART | TAKEN) == 0;
+        let is_usual = objects::count(array) == 1 && memory::read(array, SHAPE) & ARRAY_LOCKED == 0;
         is_usual.then_some(Own {
             array,
             whole: array,

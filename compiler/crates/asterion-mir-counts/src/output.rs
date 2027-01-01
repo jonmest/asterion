@@ -59,6 +59,29 @@ fn read_by(statement: &Statement) -> Vec<LocalId> {
     match statement {
         Statement::Let(_, value) => blocks::locals_read(value),
         Statement::SetField { object, value, .. } => vec![*object, *value],
+        Statement::TrySet {
+            array,
+            position,
+            first,
+            second,
+            ..
+        } => {
+            let mut locals = vec![*array, *position, *first];
+            locals.extend(second.iter().copied());
+            locals
+        }
+        Statement::TryPush {
+            array,
+            first,
+            second,
+            objects,
+            ..
+        } => {
+            let mut locals = vec![*array, *first];
+            locals.extend(second.iter().copied());
+            locals.extend(objects.iter().copied());
+            locals
+        }
         Statement::Declare(_)
         | Statement::Set(..)
         | Statement::SetGlobal(..)

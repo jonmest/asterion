@@ -108,6 +108,15 @@ fn is_calm_branch(
             late.extend(ownership::changes_argument(value));
             !ownership::gives_signal(value) && !ownership::runs_code(value)
         }
+        Statement::TrySet {
+            changed, result, ..
+        }
+        | Statement::TryPush {
+            changed, result, ..
+        } => {
+            late.extend([*changed, *result]);
+            false
+        }
         Statement::Set(local, _) | Statement::Declare(local) => {
             late.insert(*local);
             true
@@ -157,6 +166,16 @@ fn forget_changed(names: &mut BTreeMap<LocalId, BTreeSet<LocalId>>, statement: &
     if let Statement::Set(changed, _) | Statement::Declare(changed) = statement {
         names.remove(changed);
     }
+    if let Statement::TrySet {
+        changed, result, ..
+    }
+    | Statement::TryPush {
+        changed, result, ..
+    } = statement
+    {
+        names.remove(changed);
+        names.remove(result);
+    }
     for Block(inner) in blocks::inner_blocks(statement) {
         for statement in inner {
             forget_changed(names, statement);
@@ -179,6 +198,8 @@ fn can_come_first(statement: &Statement, late: &BTreeSet<LocalId>) -> bool {
         | Statement::SetGlobal(..)
         | Statement::Further(_)
         | Statement::SetField { .. }
+        | Statement::TrySet { .. }
+        | Statement::TryPush { .. }
         | Statement::Switch { .. }
         | Statement::Loop(..)
         | Statement::Labeled(..)

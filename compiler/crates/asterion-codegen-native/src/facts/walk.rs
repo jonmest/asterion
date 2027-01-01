@@ -102,6 +102,9 @@ impl Analysis {
                 };
                 self.facts.set_local(*local, key);
             }
+            statement @ (Statement::TrySet { .. } | Statement::TryPush { .. }) => {
+                self.try_statement(statement);
+            }
             Statement::If {
                 condition,
                 then,
@@ -130,6 +133,34 @@ impl Analysis {
             | Statement::Drop(_) => {}
         }
         Flow::Continues
+    }
+
+    /// `TrySet` and `TryPush` change their array and give two new locals.
+    fn try_statement(&mut self, statement: &Statement) {
+        if let Statement::TrySet {
+            changed,
+            result,
+            array,
+            ..
+        }
+        | Statement::TryPush {
+            changed,
+            result,
+            array,
+            ..
+        } = statement
+        {
+            self.safety.clear(*changed);
+            self.safety.clear(*result);
+            let changed_key = self.facts.fresh_key();
+            self.facts.set_local(*changed, changed_key);
+            let array_key = self.facts.key_of(*array);
+            if let Some(key) = array_key {
+                self.facts.changed_array(key);
+            }
+            let key = array_key.unwrap_or_else(|| self.facts.fresh_key());
+            self.facts.set_local(*result, key);
+        }
     }
 
     fn branch(
@@ -400,6 +431,15 @@ fn assigned_in(block: &Block) -> BTreeSet<LocalId> {
         if let Statement::Set(local, _) = statement {
             assigned.insert(*local);
         }
+        if let Statement::TrySet {
+            changed, result, ..
+        }
+        | Statement::TryPush {
+            changed, result, ..
+        } = statement
+        {
+            assigned.extend([*changed, *result]);
+        }
         for inner in blocks::inner_blocks(statement) {
             assigned.extend(assigned_in(inner));
         }
@@ -415,6 +455,9 @@ fn changed_arrays_in(block: &Block) -> BTreeSet<LocalId> {
             && let Some(array) = ownership::changes_argument(value)
         {
             changed.insert(array);
+        }
+        if let Statement::TrySet { array, .. } | Statement::TryPush { array, .. } = statement {
+            changed.insert(*array);
         }
         for inner in blocks::inner_blocks(statement) {
             changed.extend(changed_arrays_in(inner));

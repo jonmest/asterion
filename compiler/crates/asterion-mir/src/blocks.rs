@@ -32,6 +32,8 @@ pub fn inner_blocks(statement: &Statement) -> Vec<&Block> {
         | Statement::Set(..)
         | Statement::SetGlobal(..)
         | Statement::SetField { .. }
+        | Statement::TrySet { .. }
+        | Statement::TryPush { .. }
         | Statement::Unwind { .. }
         | Statement::Break(_)
         | Statement::Continue(_)
@@ -83,6 +85,7 @@ pub fn locals_of(statement: &Statement) -> Vec<LocalId> {
             signal: value,
             ..
         } => vec![*local, *value],
+        Statement::TrySet { .. } | Statement::TryPush { .. } => try_locals(statement),
         Statement::Declare(local)
         | Statement::SetGlobal(_, local)
         | Statement::If {
@@ -99,6 +102,38 @@ pub fn locals_of(statement: &Statement) -> Vec<LocalId> {
         | Statement::Break(_)
         | Statement::Continue(_) => Vec::new(),
     }
+}
+
+/// The locals of a `TrySet` or `TryPush`.
+fn try_locals(statement: &Statement) -> Vec<LocalId> {
+    if let Statement::TrySet {
+        changed,
+        result,
+        array,
+        position,
+        first,
+        second,
+    } = statement
+    {
+        let mut locals = vec![*changed, *result, *array, *position, *first];
+        locals.extend(second.iter().copied());
+        return locals;
+    }
+    if let Statement::TryPush {
+        changed,
+        result,
+        array,
+        first,
+        second,
+        objects,
+    } = statement
+    {
+        let mut locals = vec![*changed, *result, *array, *first];
+        locals.extend(second.iter().copied());
+        locals.extend(objects.iter().copied());
+        return locals;
+    }
+    Vec::new()
 }
 
 /// The locals that a value reads.

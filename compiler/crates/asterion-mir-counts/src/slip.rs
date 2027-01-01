@@ -73,6 +73,8 @@ fn calls_in(Block(statements): &Block, called: &mut Vec<FunctionId>) {
             | Statement::SetGlobal(..)
             | Statement::Further(_)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::If { .. }
             | Statement::Switch { .. }
             | Statement::Loop(..)
@@ -142,6 +144,8 @@ fn slip_on_panic(Block(statements): &mut Block, fixed: &[LocalId]) -> bool {
             | Statement::SetGlobal(..)
             | Statement::Further(_)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Unwind { .. }
             | Statement::Break(_)
             | Statement::Continue(_)
@@ -183,6 +187,8 @@ fn slip_in(Block(statements): &mut Block, slip: Slip, fixed: &[LocalId]) -> bool
             | Statement::SetGlobal(..)
             | Statement::Further(_)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Unwind { .. }
             | Statement::Break(_)
             | Statement::Continue(_)

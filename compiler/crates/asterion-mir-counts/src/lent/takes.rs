@@ -216,6 +216,15 @@ impl Uses {
                     self.add(local, Use::Is(interest));
                 }
             }
+            Statement::TrySet { array, .. } | Statement::TryPush { array, .. } => {
+                self.add(*array, Use::Is(Interest::Changes));
+                for local in about::taken_by(statement)
+                    .into_iter()
+                    .filter(|local| local != array)
+                {
+                    self.add(local, Use::Is(Interest::Keeps));
+                }
+            }
             Statement::Declare(_)
             | Statement::SetGlobal(..)
             | Statement::Further(_)

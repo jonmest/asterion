@@ -126,6 +126,12 @@ pub(crate) fn defined_in(statements: &[Statement]) -> Defined {
         match statement {
             Statement::Let(local, _) | Statement::Declare(local) => found.locals.push(*local),
             Statement::Stopped { value, signal, .. } => found.locals.extend([*value, *signal]),
+            Statement::TrySet {
+                changed, result, ..
+            }
+            | Statement::TryPush {
+                changed, result, ..
+            } => found.locals.extend([*changed, *result]),
             Statement::Loop(label, _) | Statement::Labeled(label, _) => found.labels.push(*label),
             Statement::Break(label) | Statement::Continue(label) => found.left.push(*label),
             Statement::Return(_) | Statement::Unwind { .. } | Statement::Panic(..) => {

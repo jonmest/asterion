@@ -431,3 +431,74 @@ fn an_object_that_goes_into_another_one_is_made_after_the_loop_that_changes_it()
     assert!(last_change.is_some() && last_change < made, "{text}");
     assert_eq!(text.matches("new").count(), 1, "{text}");
 }
+
+// [EXP-07]
+#[test]
+fn a_push_tries_the_common_case_and_keeps_the_call() {
+    let push = Value::Runtime(RuntimeFunction::ArrayPushOwned, vec![l(0), l(1), l(2)]);
+    let main = function(
+        "main",
+        3,
+        "items* item kind changed*",
+        vec![define(3, push), Statement::Return(l(3))],
+    );
+    let program = asterion_mir_simplify::in_place(simplified(vec![main]));
+    check(&program);
+    let text = main_of(&program);
+    assert!(
+        text.contains("try push l4 l3 <- l0 = l1 objects l2"),
+        "{text}"
+    );
+    assert_eq!(text.matches("ast_array_push_owned").count(), 1, "{text}");
+    assert!(text.contains("ast_array_push_owned(l3, l1, l2)"), "{text}");
+    assert!(!text.contains("declare"), "{text}");
+}
+
+// [EXP-07]
+#[test]
+fn a_set_tries_the_common_case_and_keeps_the_call() {
+    let set = Value::Runtime(RuntimeFunction::ArrayWithOwned, vec![l(0), l(2), l(1)]);
+    let main = function(
+        "main",
+        3,
+        "items* value at changed*",
+        vec![define(3, set), Statement::Return(l(3))],
+    );
+    let program = asterion_mir_simplify::in_place(simplified(vec![main]));
+    check(&program);
+    let text = main_of(&program);
+    assert!(text.contains("try set l4 l3 = l0[l2] = l1"), "{text}");
+    assert_eq!(text.matches("ast_array_with_owned").count(), 1, "{text}");
+    assert!(text.contains("ast_array_with_owned(l3, l2, l1)"), "{text}");
+}
+
+// [EXP-07]
+#[test]
+fn a_wide_push_and_set_keep_their_two_words() {
+    let push = Value::Runtime(RuntimeFunction::ArrayPushOwnedWide, vec![l(2), l(0), l(1)]);
+    let set = Value::Runtime(
+        RuntimeFunction::ArrayWithOwnedWide,
+        vec![l(2), l(3), l(0), l(1)],
+    );
+    let wide = function(
+        "wide",
+        4,
+        "first second items* at changed* result*",
+        vec![define(4, push), define(5, set), Statement::Return(l(5))],
+    );
+    let program = asterion_mir_simplify::in_place(simplified(vec![wide]));
+    check(&program);
+    let text = main_of(&program);
+    assert!(text.contains("try push l6 l4 <- l2 = l0 l1"), "{text}");
+    assert!(text.contains("try set l8 l5 = l2[l3] = l0 l1"), "{text}");
+    assert_eq!(
+        text.matches("ast_array_push_owned_wide").count(),
+        1,
+        "{text}"
+    );
+    assert_eq!(
+        text.matches("ast_array_with_owned_wide").count(),
+        1,
+        "{text}"
+    );
+}

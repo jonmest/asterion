@@ -127,6 +127,9 @@ impl Kept<'_, '_> {
                     self.goes_on(*value, here);
                 }
             }
+            Statement::TrySet { array, .. } | Statement::TryPush { array, .. } => {
+                self.goes_on(*array, here);
+            }
             Statement::Stopped { value, signal, .. } => {
                 for given in [*value, *signal] {
                     self.goes_on(given, here);

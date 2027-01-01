@@ -99,6 +99,8 @@ impl Needed {
             | Statement::Further(_)
             | Statement::Stopped { .. }
             | Statement::Unwind { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Panic(..)
             | Statement::Dup(_)
             | Statement::Drop(_) => false,

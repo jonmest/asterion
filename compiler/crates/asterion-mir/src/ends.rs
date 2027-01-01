@@ -176,6 +176,8 @@ impl Reach<'_> {
             | Statement::Set(..)
             | Statement::SetGlobal(..)
             | Statement::SetField { .. }
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::Further(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => true,

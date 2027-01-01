@@ -341,6 +341,42 @@ pub enum Statement {
         /// The signal: never zero.
         signal: LocalId,
     },
+    /// Tries to put an element into an array at a position that only this function can reach, and says whether it
+    /// did. It takes the array over, and gives it back in `result`, changed or not. The runtime library asks the same
+    /// question in `Own::at_once`: the count is one, the array is not a part, and nobody took places behind its
+    /// elements. `second` is the second word of a wide element, when it is one.
+    TrySet {
+        /// 1 if it changed the array, otherwise 0.
+        changed: LocalId,
+        /// The array, which the statement gives back.
+        result: LocalId,
+        /// The array that it takes over.
+        array: LocalId,
+        /// The position.
+        position: LocalId,
+        /// The element, or its first word when it is wide.
+        first: LocalId,
+        /// The second word of a wide element.
+        second: Option<LocalId>,
+    },
+    /// Tries to add an element at the end of an array that only this function can reach and has room for it, and
+    /// says whether it did. It takes the array over, and gives it back in `result`, changed or not. `second` is the
+    /// second word of a wide element, when it is one. `objects` says whether a narrow element is an object, as for
+    /// `ArrayPushOwned`.
+    TryPush {
+        /// 1 if it changed the array, otherwise 0.
+        changed: LocalId,
+        /// The array, which the statement gives back.
+        result: LocalId,
+        /// The array that it takes over.
+        array: LocalId,
+        /// The element, or its first word when it is wide.
+        first: LocalId,
+        /// The second word of a wide element.
+        second: Option<LocalId>,
+        /// Whether a narrow element is an object.
+        objects: Option<LocalId>,
+    },
     /// Changes a field of an object that only this function and its closures reach: a cell that
     /// holds a variable that can change, which they share. It takes over the new value and lets go
     /// of the old one.

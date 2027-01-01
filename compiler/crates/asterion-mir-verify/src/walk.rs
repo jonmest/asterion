@@ -168,6 +168,9 @@ impl Walker<'_, '_> {
                 field,
                 value,
             } => self.set_field(*object, *field, *value, place),
+            statement @ (Statement::TrySet { .. } | Statement::TryPush { .. }) => {
+                self.try_array(statement, place);
+            }
             Statement::If {
                 condition,
                 then,
@@ -203,6 +206,45 @@ impl Walker<'_, '_> {
             Statement::Dup(local) => self.dup(*local, place),
             Statement::Drop(local) => self.drop(*local, place),
         }
+    }
+
+    /// `TrySet` and `TryPush`: read their operands, take the array over, and give the flag and array.
+    fn try_array(&mut self, statement: &Statement, place: Place) {
+        let (changed, result, array, operands) = if let Statement::TrySet {
+            changed,
+            result,
+            array,
+            position,
+            first,
+            second,
+        } = statement
+        {
+            let mut operands = vec![*position, *first];
+            operands.extend(second);
+            (*changed, *result, *array, operands)
+        } else if let Statement::TryPush {
+            changed,
+            result,
+            array,
+            first,
+            second,
+            objects,
+        } = statement
+        {
+            let mut operands = vec![*first];
+            operands.extend(second);
+            operands.extend(objects);
+            (*changed, *result, *array, operands)
+        } else {
+            return;
+        };
+        self.hand_over(array, place);
+        for local in operands {
+            self.use_local(local, place);
+            self.touch(local, place);
+        }
+        self.give(changed, self.new_value(changed), place);
+        self.give(result, self.new_value(result), place);
     }
 
     fn set(&mut self, local: LocalId, value: LocalId, place: Place) {

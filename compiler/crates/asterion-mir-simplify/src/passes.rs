@@ -6,6 +6,7 @@ mod known;
 pub(crate) mod made;
 mod masks;
 mod place;
+pub(crate) mod raw;
 pub(crate) mod run;
 mod scalars;
 pub(crate) mod simpler;

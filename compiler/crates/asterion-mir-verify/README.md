@@ -14,8 +14,9 @@ functions, and the mistakes have the order of the program. The parts:
 
 - `src/check.rs`: `Stage`, `verify`, and the `Reporter` that collects mistakes.
 - `src/rules/structure.rs`: the checks that need no ways through the code: every name refers to
-  something that exists, a local gets its value from `Let` or `Declare` at most once, and labels
-  are unique and around the `Break` and `Continue` that name them. Once the counts are added to a
+  something that exists, a local gets its value from `Let`, `Declare`, or the two outputs of
+  `TrySet` or `TryPush` at most once, and labels are unique and around the `Break` and `Continue`
+  that name them. Once the counts are added to a
   program that calls `catch_panic`, every value that gives a stop signal is checked by a
   `Stopped`. A calculation that says nothing if its result does not fit always is.
 - `src/walk.rs`, `src/changes.rs`, and `src/owners.rs`: the checks along the ways through a
@@ -23,8 +24,10 @@ functions, and the mistakes have the order of the program. The parts:
   at `if`, `switch`, labeled blocks, and the start of each round of a loop, and walks a loop again
   until what holds at its start settles. `owners.rs` is what each local holds: how many references
   it owns, and what taking, handing over, and letting go of one does to it. `changes.rs` invalidates
-  borrowed values when a base is handed over, an array function changes it, or a call can change a
-  cell.
+  borrowed values when a base is handed over, an array function or a `TrySet` or `TryPush` changes
+  it, or a call can change a cell. `TrySet` and `TryPush` take the array over and give a changed flag
+  and the resulting array; the emptied-place rule knows `TrySet` as the replacement of an element on
+  the way.
 - `src/cells.rs`: finds the class of the value in each cell, an object whose one field may change at
   any time (`Holds::Cell`).
 - `src/rules/marks.rs`: checks that a cell goes only to locals that are marked as cells, because only the

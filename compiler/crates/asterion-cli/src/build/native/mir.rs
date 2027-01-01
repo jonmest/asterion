@@ -36,6 +36,12 @@ pub(super) fn of(
         return Ok(None);
     }
     steps.done("the check after the simplifier", err)?;
+    let mir = asterion_mir_simplify::in_place(mir);
+    steps.done("the changes in place", err)?;
+    if !verified(&mir, Stage::Lowered, err)? {
+        return Ok(None);
+    }
+    steps.done("the check after the changes in place", err)?;
     let mut mir = asterion_mir_counts::add_counts_but(mir, borrowed(), disk::cores());
     if let Some(slip) = slip() {
         asterion_mir_counts::make_slip(&mut mir, slip);

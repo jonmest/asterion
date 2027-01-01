@@ -12,7 +12,8 @@ crate contains constants, small data types, and one macro; it does not compile o
   an object. An object starts with its reference count, a shape word, and an object mask or
   length. Records, variants, tuples, and closures keep field values after that. Text is UTF-8
   bytes, and arrays hold elements of numbers or objects. `Kind` and `Shape` say what an object
-  is. A word about types has two bits for each: whether its values are objects, and whether something in
+  is; the bits `ARRAY_LOCKED`, `ARRAY_WIDE`, and the others of `SHAPE` say how an array may
+  change, and both the runtime library and the code generator read them from here. A word about types has two bits for each: whether its values are objects, and whether something in
   them is closed when nobody has it any more (`CLOSES`). `MAX_FIELDS` is 64 because one 64-bit mask records which fields are objects.
 - **Runtime functions (`functions.rs`, and their type in `table.rs`).** `with_runtime_functions!` lists every function that
   compiled code may call, with its parameter count and return form (`Nothing`, `Word`, `Lent`,

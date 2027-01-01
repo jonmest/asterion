@@ -19,6 +19,8 @@ pub fn inner_blocks(statement: &mut Statement) -> Vec<&mut Block> {
         | Statement::Set(..)
         | Statement::SetGlobal(..)
         | Statement::SetField { .. }
+        | Statement::TrySet { .. }
+        | Statement::TryPush { .. }
         | Statement::Unwind { .. }
         | Statement::Break(_)
         | Statement::Continue(_)
@@ -46,6 +48,29 @@ pub fn locals_used(statement: &mut Statement) -> Vec<&mut LocalId> {
         | Statement::Panic(value, _) => vec![value],
         Statement::Further(locals) => locals.iter_mut().collect(),
         Statement::SetField { object, value, .. } => vec![object, value],
+        Statement::TrySet {
+            array,
+            position,
+            first,
+            second,
+            ..
+        } => {
+            let mut locals = vec![array, position, first];
+            locals.extend(second.iter_mut());
+            locals
+        }
+        Statement::TryPush {
+            array,
+            first,
+            second,
+            objects,
+            ..
+        } => {
+            let mut locals = vec![array, first];
+            locals.extend(second.iter_mut());
+            locals.extend(objects.iter_mut());
+            locals
+        }
         Statement::Unwind { value, signal } => vec![value, signal],
         Statement::Declare(_)
         | Statement::Stopped { .. }
@@ -67,6 +92,12 @@ pub fn locals_given(statement: &mut Statement) -> Vec<&mut LocalId> {
         | Statement::Set(local, _)
         | Statement::Dup(local)
         | Statement::Drop(local) => vec![local],
+        Statement::TrySet {
+            changed, result, ..
+        }
+        | Statement::TryPush {
+            changed, result, ..
+        } => vec![changed, result],
         Statement::Stopped { value, signal, .. } => vec![value, signal],
         Statement::SetGlobal(..)
         | Statement::SetField { .. }

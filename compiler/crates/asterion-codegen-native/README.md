@@ -46,6 +46,12 @@ the result.
   counts inline while one task owns an object (positive count) or for static objects (count
   zero), and call the runtime for shared objects and final release. Changes use the same rules
   as the count pass of `asterion-mir-counts`.
+- **Array changes in place (`function/arrays.rs`).** `TrySet` and `TryPush` read the count and
+  shape of the array, ask the same question as `Own::at_once` with the constants of `asterion-abi`,
+  and write one narrow or two wide words in place when the array has room and the right kind. For
+  an element that is an object, they keep a reference to the new one and let go of the old one as
+  `ast_array_with_owned` and `ast_array_push_owned` do. They give 1 when they changed the array and
+  0 otherwise, and then the MIR `If` calls the runtime function for the copy or the growth.
 - **Symbols and image (`symbols.rs`, `image/`).** Code refers to functions,
   static objects, the runtime function table, and globals by symbols. The image lays them out,
   resolves supported relocations, and records fixups for addresses that need the loaded image

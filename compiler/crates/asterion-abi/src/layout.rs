@@ -46,6 +46,20 @@ pub const CLOSES: u32 = 32;
 /// Where the elements of a new array start, which are behind the address in the same object.
 pub const OWN_ELEMENTS: i32 = 32;
 
+/// The bit of the shape of an array that is a secret: its memory is overwritten when it is freed.
+pub const ARRAY_SECRET: u64 = 1 << 16;
+/// The bit of the shape of an array that is a part of another array.
+pub const ARRAY_PART: u64 = 1 << 17;
+/// The bit of the shape of an array that has the word that counts the places behind its elements.
+pub const ARRAY_GROWN: u64 = 1 << 18;
+/// The bit of the shape of an array behind whose elements somebody took places.
+pub const ARRAY_TAKEN: u64 = 1 << 19;
+/// The bit of the shape of an array whose elements take two words each.
+pub const ARRAY_WIDE: u64 = 1 << 20;
+/// The bits of the shape of an array that stop it from changing in place at once: it is a part of another
+/// array, or somebody took places behind its elements.
+pub const ARRAY_LOCKED: u64 = ARRAY_PART | ARRAY_TAKEN;
+
 /// How many words an object with this many fields has after its first three: its fields, and the
 /// masks after them.
 #[must_use]

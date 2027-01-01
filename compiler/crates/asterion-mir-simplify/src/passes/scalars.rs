@@ -164,6 +164,8 @@ impl Splitter<'_> {
             Statement::Let(..)
             | Statement::SetGlobal(..)
             | Statement::Further(_)
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. }
             | Statement::If { .. }
             | Statement::Switch { .. }
             | Statement::Loop(..)

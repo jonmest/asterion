@@ -155,6 +155,9 @@ impl Walk<'_, '_> {
             Statement::SetField { object, value, .. } => {
                 !empty.known.contains_key(object) && !empty.known.contains_key(value)
             }
+            Statement::TrySet { .. } | Statement::TryPush { .. } => {
+                self.unseen_try(statement, empty)
+            }
             // One way can let go of the variable, and does not need it any more then.
             Statement::Declare(_) | Statement::Dup(_) | Statement::Drop(_) => true,
             Statement::If { .. } | Statement::Switch { .. } => {
@@ -178,6 +181,50 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// Whether a `TrySet` or `TryPush` does not see an empty place: it may replace the element on the
+    /// way, and otherwise none of the locals that it reads is on the way.
+    fn unseen_try(&self, statement: &Statement, empty: &mut Empty<'_>) -> bool {
+        if let Statement::TrySet {
+            changed,
+            result,
+            array,
+            position,
+            first,
+            second,
+        } = statement
+        {
+            if empty.known.contains_key(changed) || empty.known.contains_key(result) {
+                return false;
+            }
+            if self.replaces(statement, empty) {
+                return true;
+            }
+            return [*array, *position, *first]
+                .into_iter()
+                .chain(*second)
+                .all(|local| !empty.known.contains_key(&local));
+        }
+        if let Statement::TryPush {
+            changed,
+            result,
+            array,
+            first,
+            second,
+            objects,
+        } = statement
+        {
+            if empty.known.contains_key(changed) || empty.known.contains_key(result) {
+                return false;
+            }
+            return [*array, *first]
+                .into_iter()
+                .chain(*second)
+                .chain(*objects)
+                .all(|local| !empty.known.contains_key(&local));
+        }
+        false
+    }
+
     fn are_unseen_in(&self, statement: &Statement, empty: &mut Empty<'_>) -> bool {
         let inner = blocks::inner_blocks(statement).into_iter();
         let mut inner = inner.flat_map(|Block(inner)| inner);
@@ -196,6 +243,27 @@ impl Walk<'_, '_> {
             };
             inner.iter().any(panics) || inner.iter().all(counts)
         })
+    }
+
+    /// Whether a `TrySet` replaces the element on the way to a place that was emptied.
+    fn replaces(&self, statement: &Statement, empty: &Empty<'_>) -> bool {
+        let Statement::TrySet {
+            array,
+            position,
+            first,
+            second,
+            ..
+        } = statement
+        else {
+            return false;
+        };
+        let Some(steps) = empty.known.get(array) else {
+            return false;
+        };
+        empty.way.steps.get(*steps) == Some(&PlaceStep::Element)
+            && self.is_same(*position, empty.way.position)
+            && !empty.known.contains_key(first)
+            && second.is_none_or(|second| !empty.known.contains_key(&second))
     }
 
     /// Whether two locals are the same position.

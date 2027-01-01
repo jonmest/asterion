@@ -71,7 +71,11 @@ impl Keeper<'_> {
 
     fn statement(&mut self, statement: Statement, known: &mut Known, output: &mut Vec<Statement>) {
         match statement {
-            Statement::Let(..) | Statement::Declare(_) | Statement::Set(..) => {
+            Statement::Let(..)
+            | Statement::Declare(_)
+            | Statement::Set(..)
+            | Statement::TrySet { .. }
+            | Statement::TryPush { .. } => {
                 self.give(&statement, known);
                 output.push(statement);
             }
@@ -91,19 +95,7 @@ impl Keeper<'_> {
                 let cases = self.branches(cases, known);
                 output.push(Statement::Switch { value, cases });
             }
-            Statement::Stopped {
-                value,
-                signal,
-                then,
-            } => {
-                // Nothing that has no value yet gets one there.
-                let (then, _) = self.block(then, known.clone());
-                output.push(Statement::Stopped {
-                    value,
-                    signal,
-                    then,
-                });
-            }
+            statement @ Statement::Stopped { .. } => self.stopped(statement, known, output),
             Statement::Loop(label, body) => {
                 let (body, after) = self.labeled(label, body, known.take());
                 *known = after;
@@ -133,18 +125,75 @@ impl Keeper<'_> {
         }
     }
 
+    fn stopped(&mut self, statement: Statement, known: &Known, output: &mut Vec<Statement>) {
+        // Nothing that has no value yet gets one there.
+        if let Statement::Stopped {
+            value,
+            signal,
+            then,
+        } = statement
+        {
+            let (then, _) = self.block(then, known.clone());
+            output.push(Statement::Stopped {
+                value,
+                signal,
+                then,
+            });
+        }
+    }
+
     /// A local is there from now on, or gets a value.
     fn give(&mut self, statement: &Statement, known: &mut Known) {
-        if let Statement::Let(local, _) | Statement::Declare(local) = statement
-            && self.shown.contains(local)
-            && let Some(scope) = self.scopes.last_mut()
-        {
-            scope.push(*local);
-        }
-        if let Statement::Let(local, _) | Statement::Set(local, _) = statement
-            && let Some(known) = known
-        {
-            known.insert(*local);
+        let given = match statement {
+            Statement::Let(local, _) | Statement::Set(local, _) | Statement::Declare(local) => {
+                vec![*local]
+            }
+            Statement::TrySet {
+                changed, result, ..
+            }
+            | Statement::TryPush {
+                changed, result, ..
+            } => vec![*changed, *result],
+            Statement::SetGlobal(..)
+            | Statement::If { .. }
+            | Statement::Switch { .. }
+            | Statement::Loop(..)
+            | Statement::Labeled(..)
+            | Statement::Break(_)
+            | Statement::Continue(_)
+            | Statement::Return(_)
+            | Statement::Further(_)
+            | Statement::Stopped { .. }
+            | Statement::Unwind { .. }
+            | Statement::SetField { .. }
+            | Statement::Panic(..)
+            | Statement::Dup(_)
+            | Statement::Drop(_) => Vec::new(),
+        };
+        for local in given {
+            let is_defined = matches!(
+                statement,
+                Statement::Let(..)
+                    | Statement::Declare(_)
+                    | Statement::TrySet { .. }
+                    | Statement::TryPush { .. }
+            );
+            if is_defined
+                && self.shown.contains(&local)
+                && let Some(scope) = self.scopes.last_mut()
+            {
+                scope.push(local);
+            }
+            let is_known = matches!(
+                statement,
+                Statement::Let(..)
+                    | Statement::Set(..)
+                    | Statement::TrySet { .. }
+                    | Statement::TryPush { .. }
+            );
+            if is_known && let Some(known) = known {
+                known.insert(local);
+            }
         }
     }
 

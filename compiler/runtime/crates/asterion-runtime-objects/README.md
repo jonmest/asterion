@@ -16,7 +16,8 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   object lets go of the objects in its fields. Those that nobody else has are a list through their
   counts until they are freed (`Gone`), so this takes no memory, also for a long chain.
 - **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
-  `Own::of` is the one place that says whether an array may change (decision 0121).
+  `Own::of` is the one place that says whether an array may change (decision 0121), and `Own::at_once`
+  asks the common case with the bits of `SHAPE` from `asterion-abi` that compiled code asks too.
 - **`objects/parts.rs`** has the arrays that are a part of another one, which has the elements. `Behind::of` gives
   the free places behind an array that others have too to the first one who asks, `some_of` a part of an array for
   `slice` and `take`, and `less_of` lets a part that nobody else has begin later.
