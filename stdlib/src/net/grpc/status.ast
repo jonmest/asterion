@@ -245,18 +245,23 @@ fn details_header() -> String { "grpc-status-details-bin" }
 /// The status in the end of a call, whose number is not 0.
 pub(pkg) fn received(number: u32, message: String, trailers: Array[Header]) -> Status {
   let is_details = fn(header: Header) header.name == details_header()
-  let details = trailers
-    .find(is_details)
-    .and_then(fn(header) binary(header.value))
+  let base = new(code_of(number), message)
+
+  let Some(header) = trailers.find(is_details) else {
+    return { ..base, trailers }
+  }
+
+  let details = binary(header.value)
     .and_then(fn(bytes) {
       let whole: Option[rpc_status.Status] = proto.decode(bytes).ok()
       whole
     })
     .map(fn(whole) whole.details)
+    .unwrap_or([])
 
   {
-    ..new(code_of(number), message),
-    details: details.unwrap_or([]),
+    ..base,
+    details,
     trailers: trailers.filter(fn(header) !is_details(header)),
   }
 }

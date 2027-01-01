@@ -203,7 +203,9 @@ impl Taking {
                 }
                 None => (plain(stream), None),
             };
-            let peer = (from.as_str(), client.as_deref());
+            let from: Arc<str> = Arc::from(from);
+            let client: Option<Arc<str>> = client.map(Arc::from);
+            let peer = (&from, client.as_ref());
             serve(stream, began, peer, &shared, (&ending, &seat)).await;
         };
         let stopped = self.server.stopped.stopped();
@@ -223,7 +225,7 @@ fn plain(stream: TcpStream) -> Connection {
 async fn serve(
     stream: Connection,
     began: Beginning,
-    peer: (&str, Option<&str>),
+    peer: (&Arc<str>, Option<&Arc<str>>),
     shared: &Shared,
     around: (&Ending, &Arc<Seat>),
 ) {
@@ -280,7 +282,7 @@ async fn serve(
 async fn calls_of(
     connection: &mut server::Connection<Connection, Bytes>,
     seat: &Arc<Seat>,
-    peer: (&str, Option<&str>),
+    peer: (&Arc<str>, Option<&Arc<str>>),
     shared: &Shared,
 ) {
     while let Some(Ok((request, answer))) = connection.accept().await {
@@ -292,7 +294,7 @@ async fn calls_of(
 fn arrived(
     request: Request<RecvStream>,
     mut answer: SendResponse<Bytes>,
-    peer: (&str, Option<&str>),
+    peer: (&Arc<str>, Option<&Arc<str>>),
     around: (Busy, &Shared),
 ) {
     let (busy, shared) = around;
@@ -343,11 +345,11 @@ fn arrived(
     };
     let came = Came {
         arrived: Arrived {
-            path: parts.uri.path().to_owned(),
+            path: parts.uri,
             headers: parts.headers,
             limit,
-            from: peer.0.to_owned(),
-            client: peer.1.map(str::to_owned),
+            from: Arc::clone(peer.0),
+            client: peer.1.map(Arc::clone),
             is_small,
         },
         call: Call::new(Reader::of_request(body, shared.most_bytes), sender, around),
@@ -369,12 +371,17 @@ fn limit(headers: &HeaderMap) -> Result<Option<Duration>, Status> {
 /// Whether the messages of the answer are made smaller: if those of the request are, and the client
 /// reads such ones.
 fn accepts_gzip(headers: &HeaderMap) -> bool {
-    let accepted = headers.get_all("grpc-accept-encoding").iter();
-    let mut accepted = accepted.filter_map(|value| value.to_str().ok());
-    headers
+    if headers
         .get("grpc-encoding")
-        .is_some_and(|used| used == "gzip")
-        && accepted.any(|value| value.split(',').any(|name| name.trim() == "gzip"))
+        .is_none_or(|used| used != "gzip")
+    {
+        return false;
+    }
+    headers
+        .get_all("grpc-accept-encoding")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|value| value.split(',').any(|name| name.trim() == "gzip"))
 }
 
 /// The refusal of a call whose messages are made smaller in a way that the library does not know.

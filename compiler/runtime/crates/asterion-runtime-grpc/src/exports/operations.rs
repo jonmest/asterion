@@ -169,7 +169,7 @@ pub fn start(link: u64, first: u64) -> Pair {
 #[must_use]
 pub fn end(link: u64, code: u64, message: u64, trailers: u64) -> Pair {
     let mut all = call_of(link).map_or_else(HeaderMap::new, |call| call.take_trailers());
-    headers::add(&mut all, &headers::of_answer(trailers));
+    headers::add_of(&mut all, trailers);
     let status = Status {
         code: u32::try_from(code).unwrap_or(2),
         message: text::string(message),
@@ -182,7 +182,7 @@ pub fn end(link: u64, code: u64, message: u64, trailers: u64) -> Pair {
 /// `grpc_trail(link, headers)`: adds headers to the end of an answer.
 pub fn trail(link: u64, more: u64) {
     if let Some(call) = call_of(link) {
-        call.add_trailers(&headers::of_answer(more));
+        call.add_trailers(more);
     }
 }
 

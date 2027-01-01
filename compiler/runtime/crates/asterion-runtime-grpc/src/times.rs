@@ -3,20 +3,52 @@
 
 use std::time::Duration;
 
+use http::HeaderValue;
+
 /// The name of the header.
 pub(crate) const HEADER: &str = "grpc-timeout";
 
 /// The largest number that the header can have.
 const MOST: u128 = 99_999_999;
 
-/// The value of the header for a time. A time that needs more digits is written with a larger unit.
-pub(crate) fn written(time: Duration) -> String {
+/// The room for the digits of a time and its unit.
+const ROOM: usize = 24;
+
+/// The digits of a time and its unit at the end of `buffer`.
+fn formatted(time: Duration, buffer: &mut [u8; ROOM]) -> &[u8] {
     let millis = time.as_millis();
-    if millis <= MOST {
-        format!("{millis}m")
+    let (mut count, unit) = if millis <= MOST {
+        (millis, b'm')
     } else {
-        format!("{}S", u128::from(time.as_secs()).min(MOST))
+        (u128::from(time.as_secs()).min(MOST), b'S')
+    };
+    let mut at = ROOM;
+    at -= 1;
+    buffer[at] = unit;
+    if count == 0 {
+        at -= 1;
+        buffer[at] = b'0';
     }
+    while count > 0 {
+        let digit = u8::try_from(count % 10).unwrap_or(0);
+        at -= 1;
+        buffer[at] = b'0' + digit;
+        count /= 10;
+    }
+    buffer.split_at(at).1
+}
+
+/// The value of the header for a time. A time that needs more digits is written with a larger unit.
+#[cfg(test)]
+pub(crate) fn written(time: Duration) -> String {
+    let mut buffer = [0; ROOM];
+    String::from_utf8_lossy(formatted(time, &mut buffer)).into_owned()
+}
+
+/// The value of the header for a time, without a text in between.
+pub(crate) fn header(time: Duration) -> Option<HeaderValue> {
+    let mut buffer = [0; ROOM];
+    HeaderValue::from_bytes(formatted(time, &mut buffer)).ok()
 }
 
 /// The time that the value of the header says, or `None` if it is written wrong.
@@ -43,7 +75,7 @@ pub(crate) fn read(value: &str) -> Option<Duration> {
 mod tests {
     use std::time::Duration;
 
-    use super::{read, written};
+    use super::{header, read, written};
 
     // [PRG-75]
     #[test]
@@ -57,6 +89,20 @@ mod tests {
         assert_eq!(read("2H"), Some(Duration::from_secs(7200)));
         for wrong in ["", "S", "5", "5x", "-5S", "123456789S", "5é"] {
             assert_eq!(read(wrong), None, "{wrong}");
+        }
+    }
+
+    // [PRG-75]
+    #[test]
+    fn the_header_for_a_time_has_the_same_bytes_as_its_text() {
+        for time in [
+            Duration::from_millis(0),
+            Duration::from_millis(1),
+            Duration::from_millis(1500),
+            Duration::from_secs(1_000_000),
+        ] {
+            let value = header(time).expect("a header value");
+            assert_eq!(value.to_str().ok(), Some(written(time).as_str()));
         }
     }
 }

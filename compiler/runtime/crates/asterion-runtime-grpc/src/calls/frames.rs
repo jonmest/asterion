@@ -53,8 +53,13 @@ impl Waiting {
             return Ok(None);
         }
         self.0.advance(HEAD);
+        let bytes = if length == 0 {
+            Bytes::new()
+        } else {
+            self.0.split_to(length).freeze()
+        };
         Ok(Some(Message {
-            bytes: self.0.split_to(length).freeze(),
+            bytes,
             is_small: flag == 1,
         }))
     }
@@ -63,6 +68,13 @@ impl Waiting {
 impl Message {
     /// The message with the bytes before it.
     pub(crate) fn framed(&self) -> Bytes {
+        if self.bytes.is_empty() {
+            return Bytes::from_static(if self.is_small {
+                &[1, 0, 0, 0, 0]
+            } else {
+                &[0, 0, 0, 0, 0]
+            });
+        }
         let length = u32::try_from(self.bytes.len()).unwrap_or(u32::MAX);
         let mut framed = BytesMut::with_capacity(HEAD + self.bytes.len());
         framed.extend_from_slice(&[u8::from(self.is_small)]);
@@ -106,5 +118,25 @@ mod tests {
         let mut wrong = Waiting::default();
         wrong.0.extend_from_slice(&[7, 0, 0, 0, 0]);
         assert_eq!(wrong.take(3).unwrap_err().code, 13);
+    }
+
+    // [PRG-75]
+    #[test]
+    fn an_empty_message_has_a_shared_frame_and_reads_as_no_bytes() {
+        let plain = Message {
+            bytes: Bytes::new(),
+            is_small: false,
+        };
+        let small = Message {
+            bytes: Bytes::new(),
+            is_small: true,
+        };
+        assert_eq!(plain.framed(), Bytes::from_static(&[0, 0, 0, 0, 0]));
+        assert_eq!(small.framed(), Bytes::from_static(&[1, 0, 0, 0, 0]));
+        assert_eq!(plain.framed(), plain.framed());
+        let mut waiting = Waiting::default();
+        waiting.0.extend_from_slice(&small.framed());
+        let taken = waiting.take(3).unwrap().unwrap();
+        assert!(taken.bytes.is_empty() && taken.is_small);
     }
 }

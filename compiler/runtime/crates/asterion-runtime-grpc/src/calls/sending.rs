@@ -120,7 +120,7 @@ fn trailers(status: Status) -> HeaderMap {
     trailers.insert(status::CODE, HeaderValue::from(status.code));
     trailers.remove(status::MESSAGE);
     if !status.message.is_empty()
-        && let Ok(message) = HeaderValue::from_str(&status::escaped(&status.message))
+        && let Ok(message) = HeaderValue::from_str(status::escaped(&status.message).as_ref())
     {
         trailers.insert(status::MESSAGE, message);
     }

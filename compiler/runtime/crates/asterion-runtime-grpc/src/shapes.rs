@@ -1,7 +1,7 @@
 //! The values of `std/net/grpc` that the runtime library makes and reads. The order of fields and
 //! variants is that of the modules in `stdlib/src/net/grpc/`.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use asterion_runtime_http::shared::{self, Problem, ServerKeys};
@@ -9,7 +9,7 @@ use asterion_runtime_io::handles::{self, Opened};
 use asterion_runtime_io::notices::{self, Notices};
 use asterion_runtime_objects::objects;
 use asterion_runtime_values::{bytes, text, values};
-use http::HeaderMap;
+use http::{HeaderMap, Uri};
 
 use crate::calls::Call;
 use crate::calls::coming::Came;
@@ -30,6 +30,61 @@ pub(crate) struct Settings {
     pub(crate) ends_within: Duration,
     /// Where it says what goes on.
     pub(crate) notices: Arc<Notices>,
+}
+
+/// Objects that many calls share: they never change, so they are static and no call makes them anew.
+struct Common {
+    /// `None`.
+    none: u64,
+    /// An empty text.
+    no_text: u64,
+    /// An empty array of objects, as the details or trailers of a call often are.
+    no_objects: u64,
+    /// An empty array of bytes, as the message of a call often is.
+    no_bytes: u64,
+}
+
+fn common() -> &'static Common {
+    static COMMON: OnceLock<Common> = OnceLock::new();
+    COMMON.get_or_init(|| {
+        let make = |object: u64| {
+            objects::make_static(object);
+            object
+        };
+        Common {
+            none: make(text::none()),
+            no_text: make(text::new("")),
+            no_objects: make(values::object_array(&[])),
+            no_bytes: make(bytes::array(&[])),
+        }
+    })
+}
+
+/// Text of a header, message, or address: an empty one is shared.
+fn text_of(value: &str) -> u64 {
+    if value.is_empty() {
+        common().no_text
+    } else {
+        text::new(value)
+    }
+}
+
+/// Bytes of a message: empty ones are shared.
+fn bytes_of(value: &[u8]) -> u64 {
+    if value.is_empty() {
+        common().no_bytes
+    } else {
+        bytes::array(value)
+    }
+}
+
+/// Headers of a map: an empty array is shared.
+fn headers_of(headers: &HeaderMap) -> u64 {
+    if headers.is_empty() {
+        common().no_objects
+    } else {
+        shared::headers(headers)
+    }
 }
 
 /// What an `Option` of the program holds.
@@ -103,12 +158,12 @@ pub(crate) fn link(call: Call) -> u64 {
 
 /// What a server knows of a call that came.
 pub(crate) struct Arrived {
-    pub(crate) path: String,
+    pub(crate) path: Uri,
     pub(crate) headers: HeaderMap,
     pub(crate) limit: Option<Duration>,
-    pub(crate) from: String,
+    pub(crate) from: Arc<str>,
     /// The name in the certificate of the client.
-    pub(crate) client: Option<String>,
+    pub(crate) client: Option<Arc<str>>,
     /// Whether the messages of the answer are made smaller.
     pub(crate) is_small: bool,
 }
@@ -120,18 +175,18 @@ pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
             let millis = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX >> 1);
             values::fields(0, &[millis], 0)
         }
-        None => text::none(),
+        None => common().none,
     };
     let client = match &arrived.client {
-        Some(name) => text::some_object(text::new(name)),
-        None => text::none(),
+        Some(name) => text::some_object(text_of(name.as_ref())),
+        None => common().none,
     };
     let made = [
         link(call),
-        text::new(&arrived.path),
-        shared::headers(&arrived.headers),
+        text_of(arrived.path.path()),
+        headers_of(&arrived.headers),
         limit,
-        text::new(&arrived.from),
+        text_of(arrived.from.as_ref()),
         client,
         u64::from(arrived.is_small),
     ];
@@ -142,14 +197,14 @@ pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
 pub(crate) fn came(came: Came) -> u64 {
     match came {
         Came::Message(message) => {
-            let made = [bytes::array(&message.bytes), u64::from(message.is_small)];
+            let made = [bytes_of(&message.bytes), u64::from(message.is_small)];
             values::fields(0, &made, 0b01)
         }
         Came::End(status) => {
             let made = [
                 u64::from(status.code),
-                text::new(&status.message),
-                shared::headers(&status.trailers),
+                text_of(&status.message),
+                headers_of(&status.trailers),
                 u64::from(status.repeatable),
             ];
             values::fields(1, &made, 0b0110)
@@ -162,11 +217,11 @@ pub(crate) fn failure(status: &Status) -> u64 {
     let code = u16::try_from(status.code.saturating_sub(1)).unwrap_or(1);
     let made = [
         values::fields(code, &[], 0),
-        text::new(&status.message),
-        values::object_array(&[]),
-        shared::headers(&status.trailers),
+        text_of(&status.message),
+        common().no_objects,
+        headers_of(&status.trailers),
         u64::from(status.repeatable),
-        text::none(),
+        common().none,
     ];
     values::fields(0, &made, 0b10_1111)
 }
@@ -176,7 +231,8 @@ mod tests {
     use asterion_runtime_objects::objects;
     use asterion_runtime_values::{text, values};
 
-    use super::{failure, outgoing};
+    use super::{came, failure, outgoing};
+    use crate::calls::coming::Came;
     use crate::status::Status;
 
     // [PRG-75]
@@ -209,6 +265,22 @@ mod tests {
         assert_eq!(text::string(objects::field(failed, 1)), "gone");
         assert_eq!(objects::field(failed, 4), 0);
         assert_eq!(values::tag(objects::field(failed, 5)), 1);
+        objects::release(failed);
+    }
+
+    // [PRG-75]
+    #[test]
+    fn empty_texts_and_arrays_are_the_same_static_objects() {
+        let first = came(Came::End(Status::new(0, "")));
+        let second = came(Came::End(Status::new(0, "")));
+        let (message, trailers) = (objects::field(first, 1), objects::field(first, 2));
+        assert_eq!(message, objects::field(second, 1));
+        assert_eq!(trailers, objects::field(second, 2));
+        let failed = failure(&Status::new(5, ""));
+        assert_eq!(objects::field(failed, 1), message);
+        assert_eq!(objects::field(failed, 2), trailers);
+        objects::release(first);
+        objects::release(second);
         objects::release(failed);
     }
 }

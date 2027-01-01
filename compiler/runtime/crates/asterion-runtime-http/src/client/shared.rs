@@ -79,7 +79,11 @@ impl Address {
     #[must_use]
     pub fn origin(&self) -> String {
         let identity = self.0.identity.as_ref().map_or(0, Identity::number);
-        format!("{}#{identity}", self.url(""))
+        let scheme = match self.0.scheme {
+            Scheme::Plain => "http",
+            Scheme::Tls => "https",
+        };
+        format!("{scheme}://{}#{identity}", self.0.authority)
     }
 
     /// The URL of a path at the server.

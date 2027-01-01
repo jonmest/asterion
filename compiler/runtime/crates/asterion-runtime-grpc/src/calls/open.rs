@@ -145,9 +145,9 @@ impl Call {
     }
 
     /// Adds headers to the end of the answer.
-    pub(crate) fn add_trailers(&self, more: &HeaderMap) {
+    pub(crate) fn add_trailers(&self, more: u64) {
         let mut trailers = self.trailers.lock().unwrap_or_else(PoisonError::into_inner);
-        headers::add(&mut trailers, more);
+        headers::add_of(&mut trailers, more);
     }
 
     /// Takes the headers that were added to the end.
