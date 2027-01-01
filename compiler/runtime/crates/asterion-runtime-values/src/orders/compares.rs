@@ -8,6 +8,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory, objects};
 
 use crate::maps::hashes;
+use crate::orders::sorting;
 use crate::orders::{bytes, described, merge};
 use crate::text;
 
@@ -57,19 +58,16 @@ pub(crate) trait Compares {
         keys.sort_unstable_by(|left, right| self.order(left.key, right.key));
     }
 
-    /// Sorts words from the smallest to the largest. Equal ones keep their order.
-    fn sort(&mut self, words: &mut [u64]) {
-        words.sort_by(|left, right| self.order(*left, *right));
+    /// Sorts words from the smallest to the largest, or the other way round, if `direction` says
+    /// so. Equal ones keep their order.
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        sorting::sort_default(self, words, direction);
     }
 
-    /// The positions of the keys in the order of the keys. Equal ones keep their order.
-    fn places(&mut self, keys: &[u64], direction: Direction) -> Vec<u64> {
-        let mut pairs: Vec<(u64, u64)> = keys.iter().copied().zip(0..).collect();
-        match direction {
-            Direction::Ascending => pairs.sort_by(|left, right| self.order(left.0, right.0)),
-            Direction::Descending => pairs.sort_by(|left, right| self.order(right.0, left.0)),
-        }
-        pairs.into_iter().map(|(_, place)| place).collect()
+    /// Sorts the places of `keys` into `places`, which is filled in from 0 on. Equal keys keep the
+    /// order of their places.
+    fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
+        sorting::places_default(self, keys, places, direction);
     }
 
     /// The stop signal of the function if it panicked inside `catch_panic` or a request. The orders after
@@ -94,6 +92,15 @@ pub(super) struct Single;
 /// Texts, by their bytes, which is the order of their characters (TYP-49).
 pub(super) struct Texts;
 
+/// The code of a function of the program, with or without evidence.
+#[derive(Clone, Copy)]
+enum CalledCode {
+    /// A closure of its own.
+    Closure(Compare),
+    /// A function of an implementation, which gets the evidence before the values.
+    Member(Member),
+}
+
 /// A function of the program.
 struct Called {
     function: u64,
@@ -104,16 +111,33 @@ struct Called {
     /// As `entries::keeping` has it, which would read the note again for each pair.
     own: entries::Noted,
     stopped: Option<Pair>,
+    /// The address of the code, read once, as every comparison uses it.
+    code: CalledCode,
 }
 
 impl Called {
+    fn new(function: u64, evidence: u64, greater: u64) -> Self {
+        let code = memory::read(function, FIELDS);
+        let code = if evidence == 0 {
+            CalledCode::Closure(closure_code(code))
+        } else {
+            CalledCode::Member(member_code(code))
+        };
+        Self {
+            function,
+            evidence,
+            greater,
+            own: entries::noted(),
+            stopped: None,
+            code,
+        }
+    }
+
     /// Calls it. A function without effects gets zero for its handlers.
     fn call(&self, left: u64, right: u64) -> Pair {
-        let code = memory::read(self.function, FIELDS);
-        if self.evidence == 0 {
-            closure_code(code)(self.function, 0, left, right)
-        } else {
-            member_code(code)(self.function, 0, self.evidence, left, right)
+        match self.code {
+            CalledCode::Closure(code) => code(self.function, 0, left, right),
+            CalledCode::Member(code) => code(self.function, 0, self.evidence, left, right),
         }
     }
 }
@@ -134,6 +158,14 @@ impl Compares for Signed {
     fn sort_keys(&mut self, keys: &mut [Keyed]) {
         bytes::sort_near(keys, |word| word ^ SIGN, |number| number ^ SIGN);
     }
+
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        bytes::stable(words, &|word| word ^ SIGN, direction);
+    }
+
+    fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
+        bytes::sort_places(keys, places, &|word| word ^ SIGN, direction);
+    }
 }
 
 impl Compares for Unsigned {
@@ -152,6 +184,14 @@ impl Compares for Unsigned {
     fn sort_keys(&mut self, keys: &mut [Keyed]) {
         bytes::sort_near(keys, |word| word, |number| number);
     }
+
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        bytes::stable(words, &|word| word, direction);
+    }
+
+    fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
+        bytes::sort_places(keys, places, &|word| word, direction);
+    }
 }
 
 impl Compares for Double {
@@ -166,17 +206,15 @@ impl Compares for Double {
     }
 
     fn sort_keys(&mut self, keys: &mut [Keyed]) {
-        bytes::sort(keys, |bits| {
-            // Negative numbers are larger the smaller their bits are, and there is one `NaN` at most, which
-            // comes last.
-            if f64::from_bits(bits).is_nan() {
-                u64::MAX
-            } else if bits & SIGN == 0 {
-                bits | SIGN
-            } else {
-                !bits
-            }
-        });
+        bytes::sort(keys, sorting::double_key);
+    }
+
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        bytes::sort_values_with_key(words, &sorting::double_key, direction);
+    }
+
+    fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
+        bytes::sort_places(keys, places, &sorting::double_key, direction);
     }
 }
 
@@ -187,6 +225,23 @@ impl Compares for Single {
 
     fn order(&mut self, left: u64, right: u64) -> Ordering {
         Double.order(as_double(left), as_double(right))
+    }
+
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        bytes::sort_values_with_key(
+            words,
+            &|word| sorting::double_key(as_double(word)),
+            direction,
+        );
+    }
+
+    fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
+        bytes::sort_places(
+            keys,
+            places,
+            &|word| sorting::double_key(as_double(word)),
+            direction,
+        );
     }
 }
 
@@ -281,29 +336,11 @@ impl Compares for Called {
     }
 
     // The sort of Rust stops the program if a function gives orders that do not fit together.
-    fn sort(&mut self, words: &mut [u64]) {
-        merge::sort(words, &mut |left, right| {
-            self.order(left, right) == Ordering::Greater
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        merge::sort(words, &mut |left, right| match direction {
+            Direction::Ascending => self.order(left, right) == Ordering::Greater,
+            Direction::Descending => self.order(left, right) == Ordering::Less,
         });
-    }
-
-    fn places(&mut self, keys: &[u64], direction: Direction) -> Vec<u64> {
-        let key = |place: u64| {
-            usize::try_from(place)
-                .ok()
-                .and_then(|place| keys.get(place))
-        };
-        let mut places: Vec<u64> = (0..).take(keys.len()).collect();
-        merge::sort(&mut places, &mut |left, right| {
-            let (Some(left), Some(right)) = (key(left), key(right)) else {
-                return false;
-            };
-            match direction {
-                Direction::Ascending => self.order(*left, *right) == Ordering::Greater,
-                Direction::Descending => self.order(*right, *left) == Ordering::Greater,
-            }
-        });
-        places
     }
 
     fn stopped(&self) -> Option<Pair> {
@@ -344,13 +381,7 @@ pub(crate) fn with_order<W: WithOrder>(compare: u64, how: u64, does: W) -> W::Re
         Order::Double => does.with(&mut Double),
         Order::Single => does.with(&mut Single),
         Order::Text => does.with(&mut Texts),
-        Order::Called => does.with(&mut Called {
-            function,
-            evidence,
-            greater: how & 0xffff,
-            own: entries::noted(),
-            stopped: None,
-        }),
+        Order::Called => does.with(&mut Called::new(function, evidence, how & 0xffff)),
     }
 }
 
@@ -392,13 +423,11 @@ pub(crate) fn with_keys<W: WithOrder>(order: u64, does: W) -> W::Result {
         Order::Double => does.with(&mut Double),
         Order::Single => does.with(&mut Single),
         Order::Text => does.with(&mut Texts),
-        Order::Called => does.with(&mut Called {
-            function: objects::field(order, ORD_COMPARE),
-            evidence: order,
-            greater: GREATER,
-            own: entries::noted(),
-            stopped: None,
-        }),
+        Order::Called => does.with(&mut Called::new(
+            objects::field(order, ORD_COMPARE),
+            order,
+            GREATER,
+        )),
     }
 }
 

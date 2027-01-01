@@ -14,6 +14,8 @@ use asterion_runtime_objects::{memory, objects};
 use crate::arrays;
 use crate::maps::hashes;
 use crate::orders::compares::{Compares, Double, Signed, Single, Texts, Unsigned};
+use crate::orders::sorting;
+use crate::orders::{Direction, Keyed};
 
 /// The order that an object describes.
 pub(crate) struct Described(u64);
@@ -55,6 +57,30 @@ impl Compares for Described {
 
     fn is_same(&mut self, left: u64, right: u64) -> bool {
         left == right || is_same(self.0, left, right)
+    }
+
+    fn sort_keys(&mut self, keys: &mut [Keyed]) {
+        if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
+            sorting::sort_keys_with_order(objects::field(self.0, 1), keys);
+        } else {
+            keys.sort_unstable_by(|left, right| self.order(left.key, right.key));
+        }
+    }
+
+    fn sort(&mut self, words: &mut [u64], direction: Direction) {
+        if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
+            sorting::sort_with_order(objects::field(self.0, 1), words, direction);
+        } else {
+            sorting::sort_default(self, words, direction);
+        }
+    }
+
+    fn places(&mut self, keys: &[u64], places: &mut [u64], direction: Direction) {
+        if tag_of(self.0) == u64::from(ORDER_OF_FLAT) {
+            sorting::places_with_order(objects::field(self.0, 1), keys, places, direction);
+        } else {
+            sorting::places_default(self, keys, places, direction);
+        }
     }
 }
 
@@ -157,17 +183,16 @@ fn parts_of(order: u64, value: u64) -> u64 {
 
 /// The orders of the parts that a description has, each with the word where its part is and how many words it has.
 #[inline]
-fn parts(order: u64) -> Vec<(u32, u32, u64)> {
+fn parts(order: u64) -> impl Iterator<Item = (u32, u32, u64)> {
     let count = objects::field_count(order).saturating_sub(1);
-    let mut found = Vec::new();
     let mut offset = 0u32;
-    for at in 0..count {
+    (0..count).map(move |at| {
         let part = objects::field(order, at + 1);
         let width = part_width(part);
-        found.push((offset, width, part));
+        let found = (offset, width, part);
         offset = offset.saturating_add(width);
-    }
-    found
+        found
+    })
 }
 
 fn compare(order: u64, left: u64, right: u64) -> Ordering {
@@ -364,7 +389,9 @@ fn hash(order: u64, value: u64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use asterion_abi::{Kind, ORDER_OF_ARRAY, ORDER_OF_PARTS, ORDER_OF_VARIANTS, Order};
+    use asterion_abi::{
+        Kind, ORDER_ITSELF, ORDER_OF_ARRAY, ORDER_OF_FLAT, ORDER_OF_PARTS, ORDER_OF_VARIANTS, Order,
+    };
     use asterion_runtime_objects::objects;
 
     use super::{Described, described, order_in};
@@ -410,7 +437,7 @@ mod tests {
     #[test]
     fn a_flat_record_is_compared_and_hashed_as_its_word() {
         let number = tag(Order::Signed);
-        let flat = description(asterion_abi::ORDER_OF_FLAT, &[1, number]);
+        let flat = description(ORDER_OF_FLAT, &[1, number]);
         let all = [(-2_i64).cast_unsigned(), 0, 1, 5];
         check(&mut described(flat).unwrap(), &all);
         let word = |value: i64| hashes::word(value.cast_unsigned());
@@ -578,7 +605,24 @@ mod tests {
         assert_eq!(described(order).unwrap().hash(array), elements);
     }
 
-    // [TYP-91]
+    // [TYP-25]
+    #[test]
+    fn a_flat_order_sorts_and_places_with_the_order_of_its_part() {
+        let number = tag(Order::Signed);
+        let flat = description(ORDER_OF_FLAT, &[1, number]);
+        let words = [3_i64, -2, 1, 0, 3].map(i64::cast_unsigned);
+        let array = arrays::new(&words, Kind::Numbers);
+        let sorted = arrays::sort_by(array, flat, 0, ORDER_ITSELF << 16);
+        assert_eq!(sorted.status, 0);
+        let back = [-2_i64, 0, 1, 3, 3].map(i64::cast_unsigned);
+        let wanted: Vec<u64> = back.to_vec();
+        assert_eq!(arrays::words(sorted.value), wanted.as_slice());
+        assert_eq!(arrays::words(array), words);
+        objects::release(sorted.value);
+        objects::release(array);
+    }
+
+    // [TYP-60]
     #[test]
     fn evidence_without_an_order_has_none() {
         let evidence = values::fields(0, &[1, 2, 3], 0);

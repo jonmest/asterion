@@ -215,9 +215,21 @@ impl Region<'_> {
 
 /// The position of the argument with which a built-in function compares elements or keys, if it does.
 fn compares(function: BuiltIn) -> Option<usize> {
-    let by_places = BuiltIn::Collection(CollectionOperation::ArrayPlaces);
-    if function == BuiltIn::ArraySortBy || function == by_places {
+    if matches!(
+        function,
+        BuiltIn::ArraySortBy
+            | BuiltIn::Collection(
+                CollectionOperation::ArraySortByOwned | CollectionOperation::ArrayPlaces
+            )
+    ) {
         Some(1)
+    } else if matches!(
+        function,
+        BuiltIn::Collection(
+            CollectionOperation::ArraySortByKeys | CollectionOperation::ArraySortByKeysOwned
+        )
+    ) {
+        Some(2)
     } else if let BuiltIn::Collection(
         CollectionOperation::MapFind | CollectionOperation::MapCollect,
     ) = function

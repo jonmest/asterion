@@ -8,6 +8,14 @@ pub enum CollectionOperation {
     /// `Ordering`, or the other way round if the third argument is `true`. The positions of equal
     /// elements keep their order (TYP-90).
     ArrayPlaces,
+    /// A copy of an array ordered by keys at the same positions (TYP-60).
+    ArraySortByKeys,
+    /// Like [`BuiltIn::ArraySortBy`](crate::BuiltIn::ArraySortBy), for
+    /// `items = items.sort(...)`. The compiler adds this, and no library can use it.
+    ArraySortByOwned,
+    /// Like [`Self::ArraySortByKeys`], for `items = items.sort_by(...)`. The compiler adds this,
+    /// and no library can use it.
+    ArraySortByKeysOwned,
     /// A copy of an array with an element before the one at a position, or at the end if the position is
     /// the length. Panics if it is larger (TYP-90).
     ArrayInsert,
@@ -98,8 +106,9 @@ pub enum CollectionOperation {
 
 impl CollectionOperation {
     /// Those that the standard library can call. The compiler writes the others.
-    pub(super) const IN_LIBRARY: [Self; 25] = [
+    pub(super) const IN_LIBRARY: [Self; 26] = [
         Self::ArrayPlaces,
+        Self::ArraySortByKeys,
         Self::ArrayInsert,
         Self::ArrayRemove,
         Self::MapFind,
@@ -139,6 +148,9 @@ impl CollectionOperation {
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::ArrayPlaces => "array_places",
+            Self::ArraySortByKeys => "array_sort_by_keys",
+            Self::ArraySortByOwned => "array_sort_by_owned",
+            Self::ArraySortByKeysOwned => "array_sort_by_keys_owned",
             Self::ArrayInsert => "array_insert",
             Self::ArrayRemove => "array_remove",
             Self::MapFind => "map_find",
