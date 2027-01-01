@@ -20825,13 +20825,13 @@ fn decode_results[T: Decode, E](#0 bytes: Stream[Array[u8], E], #1 separator: Ch
 }
 fn reading(#0 shape: Shape, #1 separator: Char, #2 skips: Bool) {
   check_type(#0)
-  Reading { shape: #0, marks: marks(#1), skips: #2 }
+  Reading { shape: #0, marks: marks(#1), skips: #2, reader: new_reader() }
 }
 fn start(#0 header: Bool) State { header: before(#0), is_first: true, columns: Option[Array[Column]].None { } }
 fn next_record[T: Decode](#0 window: Window, #1 at: usize, #2 state: State, #3 is_last: Bool, #4 how: Reading) does Fail[DecodeError] {
-  let {shape: #5 shape: Shape, marks: #6 marks: Marks, skips: #7 skips: Bool} = #4
+  let {shape: #5 shape: Shape, marks: #6 marks: Marks, skips: #7 skips: Bool, reader: #8 reader: RowReader} = #4
   match next_row(#0, #1, #2.header, #3, #6, #7) {
-    More{at: #8 at: usize, state: #9 header: Header, open: #10 open: Option[Open]} => Step[State, Open, Result[T, DecodeError]].More { at: #8, state: State { header: #9, is_first: #2.is_first, columns: #2.columns }, open: #10 }
+    More{at: #9 at: usize, state: #10 header: Header, open: #11 open: Option[Open]} => Step[State, Open, Result[T, DecodeError]].More { at: #9, state: State { header: #10, is_first: #2.is_first, columns: #2.columns }, open: #11 }
     Over{} => {
       match #2.is_first {
         true => check_header(#5, header_alone(#0, #1, #2.header, #6))
@@ -20839,63 +20839,77 @@ fn next_record[T: Decode](#0 window: Window, #1 at: usize, #2 state: State, #3 i
       }
       Step[State, Open, Result[T, DecodeError]].Over { }
     }
-    Found{value: Err{_0: #11 error: DecodeError}, begin: #12 begin: usize, end: #13 end: usize, state: #14 header: Header} => {
+    Found{value: Err{_0: #12 error: DecodeError}, begin: #13 begin: usize, end: #14 end: usize, state: #15 header: Header} => {
       match not(#7) {
-        true => perform Fail[DecodeError].raise(#11)
+        true => perform Fail[DecodeError].raise(#12)
         false => ()
       }
-      Step[State, Open, Result[T, DecodeError]].Found { value: Result[T, DecodeError].Err { _0: #11 }, begin: #12, end: #13, state: State { header: #14, is_first: #2.is_first, columns: #2.columns } }
+      Step[State, Open, Result[T, DecodeError]].Found { value: Result[T, DecodeError].Err { _0: #12 }, begin: #13, end: #14, state: State { header: #15, is_first: #2.is_first, columns: #2.columns } }
     }
-    Found{value: Ok{_0: #15 row: Placed}, begin: #16 begin: usize, end: #17 end: usize, state: #18 header: Header} => {
+    Found{value: Ok{_0: #16 row: Placed}, begin: #17 begin: usize, end: #18 end: usize, state: #19 header: Header} => {
       match #2.is_first {
-        true => check_header(#5, #18)
+        true => check_header(#5, #19)
         false => ()
       }
-      let #19 columns: Array[Column] = unwrap_or_else[Array[Column], ()](#2.columns, fn() columns_of(#5, #15))
-      let #20 columns_after: Option[Array[Column]] = match #5 {
+      let #20 columns: Array[Column] = unwrap_or_else[Array[Column], ()](#2.columns, fn() columns_of(#5, #16))
+      let #21 columns_after: Option[Array[Column]] = match #5 {
         Variants{} => Option[Array[Column]].None { }
-        _ if is_empty[String](#15.names.all) => Option[Array[Column]].None { }
-        _ => Option[Array[Column]].Some { _0: #19 }
+        _ if is_empty[String](#16.names.all) => Option[Array[Column]].None { }
+        _ => Option[Array[Column]].Some { _0: #20 }
       }
-      Step[State, Open, Result[T, DecodeError]].Found { value: record[T] by {#0}(#0, #15, #5, #19, #6), begin: #16, end: #17, state: State { header: #18, is_first: false, columns: #20 } }
+      Step[State, Open, Result[T, DecodeError]].Found { value: record[T] by {#0}(#0, #16, #5, #20, #6, #8), begin: #17, end: #18, state: State { header: #19, is_first: false, columns: #21 } }
     }
   }
 }
-fn record[T: Decode](#0 window: Window, #1 row: Placed, #2 shape: Shape, #3 columns: Array[Column], #4 marks: Marks) {
+fn direct_shape(#0 shape: Shape) match #0 {
+  (Fields{} | Elements{_0: _} | Distinct{_0: _}) => true
+  _ => false
+}
+fn record[T: Decode](#0 window: Window, #1 row: Placed, #2 shape: Shape, #3 columns: Array[Column], #4 marks: Marks, #5 reader: RowReader) {
   match match is_empty[String](#1.names.all) {
     true => usize.greater(len[String](#1.texts), len[Column](#3))
     false => false
   } {
     true => {
-      let #5 problem: String = join("the row has ", fields(len[String](#1.texts)), ", and the type has ", usize.text(len[Column](#3)))
-      return Result[T, DecodeError].Err { _0: at_position(position(#0, #1.at), #5) }
+      let #6 problem: String = join("the row has ", fields(len[String](#1.texts)), ", and the type has ", usize.text(len[Column](#3)))
+      return Result[T, DecodeError].Err { _0: at_position(position(#0, #1.at), #6) }
     }
     false => ()
   }
-  let mut #6 mistakes: Array[Mistake] = Array[Mistake].of()
-  let mut #7 values: Array[(String, Value)] = Array[(String, Value)].of()
+  match direct_shape(#2) {
+    true => {
+      set_row(#5, #1.texts, #3)
+      match read[T, RowReader] by {#0, impl ValueReader for RowReader}(#5) {
+        Some{_0: #7 found: T} => return Result[T, DecodeError].Ok { _0: #7 }
+        _ => ()
+      }
+    }
+    false => ()
+  }
+  let mut #8 mistakes: Array[Mistake] = Array[Mistake].of()
+  let mut #9 values: Array[(String, Value)] = Array[(String, Value)].of()
   {
-    let #8 items: Array[Column] = #3
-    let mut #9 state: usize = impl Iter for Array[T].start[Column](#8)
-    loop0 match impl Iter for Array[T].next[Column](#8, #9) {
-      Some{_0: (#11 column: Column, #10 next: usize)} => {
-        #9 = #10
-        match from_text(array_element(#1.texts, #11.position), #11.shape) {
-          Ok{_0: #12 value: Value} => {
-            let #35 item: (String, Value) = (#11.name, #12)
-            #7 = array_push_owned(#7, #35)
+    let #10 items: Array[Column] = #3
+    let mut #11 state: usize = impl Iter for Array[T].start[Column](#10)
+    loop0 match impl Iter for Array[T].next[Column](#10, #11) {
+      Some{_0: (#13 column: Column, #12 next: usize)} => {
+        #11 = #12
+        match from_text(array_element(#1.texts, #13.position), #13.shape) {
+          Ok{_0: #14 value: Value} => {
+            let #37 item: (String, Value) = (#13.name, #14)
+            #9 = array_push_owned(#9, #37)
           }
-          Err{_0: #13 problem: String} => {
-            match usize.less(len[Mistake](#6), most_mistakes) {
+          Err{_0: #15 problem: String} => {
+            match usize.less(len[Mistake](#8), most_mistakes) {
               true => {
-                let #36 item: Mistake = wrong(Array[String].of(#11.name), #13)
-                #6 = array_push_owned(#6, #36)
+                let #38 item: Mistake = wrong(Array[String].of(#13.name), #15)
+                #8 = array_push_owned(#8, #38)
                 ()
               }
               false => ()
             }
-            let #37 item: (String, Value) = (#11.name, Value.Null { })
-            #7 = array_push_owned(#7, #37)
+            let #39 item: (String, Value) = (#13.name, Value.Null { })
+            #9 = array_push_owned(#9, #39)
             ()
           }
         }
@@ -20903,30 +20917,134 @@ fn record[T: Decode](#0 window: Window, #1 row: Placed, #2 shape: Shape, #3 colu
       _ => break loop0
     }
   }
-  let #15 value: Value = match #2 {
-    (Elements{_0: _} | Distinct{_0: _} | Together{_0: _}) => Value.List { _0: impl Iter for Array[T].map[(String, Value), Value, ()](#7, fn(#14 value: (String, Value)) #14.1) }
-    _ => Value.Object { _0: array_share(#7) }
+  let #17 value: Value = match #2 {
+    (Elements{_0: _} | Distinct{_0: _} | Together{_0: _}) => Value.List { _0: impl Iter for Array[T].map[(String, Value), Value, ()](#9, fn(#16 value: (String, Value)) #16.1) }
+    _ => Value.Object { _0: array_share(#9) }
   }
-  match try #16 handler: Fail[DecodeError] decode[T] by {#0}(#15) with #16 {
-    Ok{_0: #17 record: T} if is_empty[Mistake](#6) => return Result[T, DecodeError].Ok { _0: #17 }
+  match try #18 handler: Fail[DecodeError] decode[T] by {#0}(#17) with #18 {
+    Ok{_0: #19 record: T} if is_empty[Mistake](#8) => return Result[T, DecodeError].Ok { _0: #19 }
     Ok{_0: _} => ()
-    Err{_0: #18 error: DecodeError} => {
-      let #20 known: Array[Option[String]] = impl Iter for Array[T].map[Mistake, Option[String], ()](#6, fn(#19 mistake: Mistake) first[String](#19.path))
-      let #38 others: Array[Mistake] = impl Iter for Array[T].filter[Mistake, ()](#18.mistakes, fn(#21 mistake: Mistake) not(contains[Option[String]] by {impl Eq for Option[T][String] by {impl Eq for String}}(#20, first[String](#21.path))))
-      #6 = array_concat_owned(#6, #38)
+    Err{_0: #20 error: DecodeError} => {
+      let #22 known: Array[Option[String]] = impl Iter for Array[T].map[Mistake, Option[String], ()](#8, fn(#21 mistake: Mistake) first[String](#21.path))
+      let #40 others: Array[Mistake] = impl Iter for Array[T].filter[Mistake, ()](#20.mistakes, fn(#23 mistake: Mistake) not(contains[Option[String]] by {impl Eq for Option[T][String] by {impl Eq for String}}(#22, first[String](#23.path))))
+      #8 = array_concat_owned(#8, #40)
       ()
     }
   }
-  let #26 placed: Array[(usize, Mistake)] = impl Iter for Array[T].map[Mistake, (usize, Mistake), ()](#6, fn(#22 mistake: Mistake) {
-    let #24 column: Option[Column] = impl Iter for Array[T].find[Column, ()](#3, fn(#23 column: Column) impl Eq for Option[T].eq[String] by {impl Eq for String}(first[String](#22.path), Option[String].Some { _0: #23.name }))
-    (unwrap_or[usize](map[Column, usize, ()](#24, fn(#25 column: Column) #25.position), 0usize), #22)
+  let #28 placed: Array[(usize, Mistake)] = impl Iter for Array[T].map[Mistake, (usize, Mistake), ()](#8, fn(#24 mistake: Mistake) {
+    let #26 column: Option[Column] = impl Iter for Array[T].find[Column, ()](#3, fn(#25 column: Column) impl Eq for Option[T].eq[String] by {impl Eq for String}(first[String](#24.path), Option[String].Some { _0: #25.name }))
+    (unwrap_or[usize](map[Column, usize, ()](#26, fn(#27 column: Column) #27.position), 0usize), #24)
   })
-  Result[T, DecodeError].Err { _0: together(impl Iter for Array[T].map[(usize, Mistake), Mistake, ()](sort_by[(usize, Mistake), ()](#26, fn(#27 one: (usize, Mistake)) #27.0, false), fn(#28 one: (usize, Mistake)) {
-    let (#29 number: usize, #30 mistake: Mistake) = #28
-    let #32 at: usize = unwrap_or[usize, Wrong](try #31 handler: Fail[Wrong] field_start(#0.text, #1.at, #4, #29) with #31, #1.at)
-    let {line: #33 line: usize, column: #34 column: usize} = position(#0, #32)
-    Mistake { line: Option[usize].Some { _0: #33 }, column: Option[usize].Some { _0: #34 }, path: #30.path, problem: #30.problem, by_check: #30.by_check, in_name: #30.in_name }
+  Result[T, DecodeError].Err { _0: together(impl Iter for Array[T].map[(usize, Mistake), Mistake, ()](sort_by[(usize, Mistake), ()](#28, fn(#29 one: (usize, Mistake)) #29.0, false), fn(#30 one: (usize, Mistake)) {
+    let (#31 number: usize, #32 mistake: Mistake) = #30
+    let #34 at: usize = unwrap_or[usize, Wrong](try #33 handler: Fail[Wrong] field_start(#0.text, #1.at, #4, #31) with #33, #1.at)
+    let {line: #35 line: usize, column: #36 column: usize} = position(#0, #34)
+    Mistake { line: Option[usize].Some { _0: #35 }, column: Option[usize].Some { _0: #36 }, path: #32.path, problem: #32.problem, by_check: #32.by_check, in_name: #32.in_name }
   })) }
+}
+fn no_state() Array[usize].of()
+fn no_texts() Array[String].of()
+fn no_columns() Array[Column].of()
+fn new_reader() RowReader { texts: Cell[Array[String]] { value: no_texts }, columns: Cell[Array[Column]] { value: no_columns }, state: Cell[Array[usize]] { value: Array[usize].of(0usize, 0usize) } }
+fn write_step(#0 reader: RowReader, #1 index: usize, #2 position: usize) {
+  let mut #3 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #4 position: usize = 0usize
+  let #5 item: usize = #1
+  #3 = array_with_owned(#3, #4, #5)
+  let #6 position: usize = 1usize
+  let #7 item: usize = #2
+  #3 = array_with_owned(#3, #6, #7)
+  swap[Array[usize]](#0.state, array_share(#3))
+  ()
+}
+fn set_row(#0 reader: RowReader, #1 texts: Array[String], #2 columns: Array[Column]) {
+  swap[Array[String]](#0.texts, #1)
+  swap[Array[Column]](#0.columns, #2)
+  let mut #3 state: Array[usize] = swap[Array[usize]](#0.state, no_state)
+  let #4 position: usize = 0usize
+  let #5 item: usize = 0usize
+  #3 = array_with_owned(#3, #4, #5)
+  let #6 position: usize = 1usize
+  let #7 item: usize = 0usize
+  #3 = array_with_owned(#3, #6, #7)
+  swap[Array[usize]](#0.state, array_share(#3))
+  ()
+}
+fn current_text(#0 reader: RowReader) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  match usize.equal(array_element(#1, 0usize), 0usize) {
+    true => return Option[String].None { }
+    false => ()
+  }
+  let #2 texts: Array[String] = now[Array[String]](#0.texts)
+  Option[String].Some { _0: array_element(#2, array_element(#1, 1usize)) }
+}
+fn impl ValueReader for RowReader.read_value(#0 self: RowReader) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  let #2 index: usize = array_element(#1, 0usize)
+  match usize.equal(#2, 0usize) {
+    true => return Option[Value].None { }
+    false => ()
+  }
+  let #3 columns: Array[Column] = now[Array[Column]](#0.columns)
+  let #4 shape: Shape = array_element(#3, usize.subtract(#2, 1usize)).shape
+  let #5 texts: Array[String] = now[Array[String]](#0.texts)
+  match from_text(array_element(#5, array_element(#1, 1usize)), #4) {
+    Ok{_0: #6 value: Value} => Option[Value].Some { _0: #6 }
+    Err{_0: _} => Option[Value].None { }
+  }
+}
+fn impl ValueReader for RowReader.take_null(#0 self: RowReader) match current_text(#0) {
+  Some{_0: #1 text: String} => is_empty(#1)
+  None{} => false
+}
+fn impl ValueReader for RowReader.take_boolean(#0 self: RowReader) match current_text(#0) {
+  Some{_0: "true"} => Option[Bool].Some { _0: true }
+  Some{_0: "false"} => Option[Bool].Some { _0: false }
+  _ => Option[Bool].None { }
+}
+fn impl ValueReader for RowReader.take_number(#0 self: RowReader) match current_text(#0) {
+  Some{_0: #1 text: String} => written_loose(#1)
+  None{} => Option[Number].None { }
+}
+fn impl ValueReader for RowReader.take_text(#0 self: RowReader) current_text(#0)
+fn impl ValueReader for RowReader.open_list(#0 self: RowReader) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  usize.equal(array_element(#1, 0usize), 0usize)
+}
+fn impl ValueReader for RowReader.next_item(#0 self: RowReader, #1 first: Bool) {
+  let #2 state: Array[usize] = now[Array[usize]](#0.state)
+  let #3 index: usize = array_element(#2, 0usize)
+  let #4 columns: Array[Column] = now[Array[Column]](#0.columns)
+  match usize.greater_or_equal(#3, len[Column](#4)) {
+    true => return 0i32
+    false => ()
+  }
+  let #5 column: Column = array_element(#4, #3)
+  write_step(#0, usize.add(#3, 1usize), #5.position)
+  1i32
+}
+fn impl ValueReader for RowReader.open_object(#0 self: RowReader) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  usize.equal(array_element(#1, 0usize), 0usize)
+}
+fn impl ValueReader for RowReader.next_field(#0 self: RowReader, #1 first: Bool) {
+  let #2 state: Array[usize] = now[Array[usize]](#0.state)
+  let #3 index: usize = array_element(#2, 0usize)
+  let #4 columns: Array[Column] = now[Array[Column]](#0.columns)
+  match usize.greater_or_equal(#3, len[Column](#4)) {
+    true => return Option[String].None { }
+    false => ()
+  }
+  let #5 column: Column = array_element(#4, #3)
+  write_step(#0, usize.add(#3, 1usize), #5.position)
+  Option[String].Some { _0: #5.name }
+}
+fn impl ValueReader for RowReader.failed(#0 self: RowReader) false
+fn impl ValueReader for RowReader.at_end(#0 self: RowReader) {
+  let #1 state: Array[usize] = now[Array[usize]](#0.state)
+  let #2 columns: Array[Column] = now[Array[Column]](#0.columns)
+  usize.greater_or_equal(array_element(#1, 0usize), len[Column](#2))
 }
 fn impl Eq for CsvRow.eq(#0 self: CsvRow, #1 other: CsvRow) match usize.equal(#0.line, #1.line) {
   true => match impl Eq for Names.eq(#0.names, #1.names) {
@@ -64686,6 +64804,9 @@ let silent
 let most_tries
 let most_aside
 let two_nulls
+let no_state
+let no_texts
+let no_columns
 let formula_starts
 let most_mistakes
 let deepest
@@ -68505,6 +68626,19 @@ impl CanRetry for CompressError {
 }
 impl Display for CompressError {
   display = impl Display for CompressError.display
+}
+impl ValueReader for RowReader {
+  read_value = impl ValueReader for RowReader.read_value
+  take_null = impl ValueReader for RowReader.take_null
+  take_boolean = impl ValueReader for RowReader.take_boolean
+  take_number = impl ValueReader for RowReader.take_number
+  take_text = impl ValueReader for RowReader.take_text
+  open_list = impl ValueReader for RowReader.open_list
+  next_item = impl ValueReader for RowReader.next_item
+  open_object = impl ValueReader for RowReader.open_object
+  next_field = impl ValueReader for RowReader.next_field
+  failed = impl ValueReader for RowReader.failed
+  at_end = impl ValueReader for RowReader.at_end
 }
 impl Eq for CsvRow {
   eq = impl Eq for CsvRow.eq

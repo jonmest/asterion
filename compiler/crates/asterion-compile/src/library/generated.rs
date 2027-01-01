@@ -199,6 +199,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/encoding/csv/columns", include_str!("../../../../../stdlib/src/encoding/csv/columns.ast")),
     ("std/encoding/csv/lib", include_str!("../../../../../stdlib/src/encoding/csv/lib.ast")),
     ("std/encoding/csv/read", include_str!("../../../../../stdlib/src/encoding/csv/read.ast")),
+    ("std/encoding/csv/reader", include_str!("../../../../../stdlib/src/encoding/csv/reader.ast")),
     ("std/encoding/csv/rows", include_str!("../../../../../stdlib/src/encoding/csv/rows.ast")),
     ("std/encoding/csv/scan", include_str!("../../../../../stdlib/src/encoding/csv/scan.ast")),
     ("std/encoding/csv/write", include_str!("../../../../../stdlib/src/encoding/csv/write.ast")),
