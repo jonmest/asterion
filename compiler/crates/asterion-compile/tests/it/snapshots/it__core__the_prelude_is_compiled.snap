@@ -391,7 +391,7 @@ fn keep[K: Ord, V](#0 recent: Recent[K, V], #1 key: K, #2 value: V, #3 room: usi
     true => return trim[K, V] by {#0}(insert[K, V] by {#0}(#0, #1, #2, #3), #4, #5)
     false => ()
   }
-  insert[K, V] by {#0}(trim[K, V] by {#0}(#0, unwrap_or[usize](impl Integer for usize.try_sub(#4, #3), 0usize), #5), #1, #2, #3)
+  insert[K, V] by {#0}(trim[K, V] by {#0}(#0, unwrap_or[usize](try_sub_usize(#4, #3), 0usize), #5), #1, #2, #3)
 }
 fn insert[K: Ord, V](#0 recent: Recent[K, V], #1 key: K, #2 value: V, #3 room: usize) {
   match get[K, Kept[V]] by {#0}(#0.values, #1) {
@@ -838,7 +838,7 @@ fn path_of(#0 path: String, #1 service: String) {
         match #8 {
           ("" | ".") => ()
           ".." => {
-            let #11 count: usize = impl Integer for usize.saturating_sub(len[String](#4), 1usize)
+            let #11 count: usize = saturating_sub_usize(len[String](#4), 1usize)
             #4 = array_take_owned(#4, #11)
             ()
           }
@@ -5041,7 +5041,7 @@ fn is_enough(#0 sending: Sending) {
 }
 fn part_size(#0 start: usize, #1 count: usize) {
   match usize.greater(#0, least_part) {
-    true => return usize.multiply(#0, impl Integer for usize.pow(2usize, impl Numeric for usize.to_u32(usize.divide(impl Integer for usize.saturating_sub(#1, 9000usize), 200usize))))
+    true => return usize.multiply(#0, impl Integer for usize.pow(2usize, impl Numeric for usize.to_u32(usize.divide(saturating_sub_usize(#1, 9000usize), 200usize))))
     false => ()
   }
   usize.multiply(#0, impl Integer for usize.pow(2usize, impl Numeric for usize.to_u32(usize.divide(#1, same_size))))
@@ -6661,7 +6661,7 @@ fn impl Mul for Decimal.mul(#0 self: Decimal, #1 other: Decimal) {
           true => return short(i64.multiply(#2, #4), usize.add(#3, #5))
           false => ()
         }
-        match impl Integer for i64.try_mul(#2, #4) {
+        match try_mul_i64(#2, #4) {
           Some{_0: #6 product: i64} => return short(#6, usize.add(#3, #5))
           _ => ()
         }
@@ -7402,199 +7402,16 @@ fn Integer.signum[Self: Integer](#0 self: Self) match match compare[Self] by {#0
     false => sub[Self] by {#0.Numeric.Sub}(from_u64[Self] by {#0.Numeric}(0u64), from_u64[Self] by {#0.Numeric}(1u64))
   }
 }
-fn Integer.pow[Self: Integer](#0 self: Self, #1 exponent: u32) {
-  let mut #2 result: Self = one[Self] by {#0.Numeric.One}()
-  let mut #3 base: Self = #0
-  let mut #4 remaining: u32 = #1
-  loop0 match u32.greater(#4, 0u32) {
-    true => {
-      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
-        true => {
-          #2 = mul[Self] by {#0.Numeric.Mul}(#2, #3)
-          ()
-        }
-        false => ()
-      }
-      #4 = u32.divide(#4, 2u32)
-      match u32.greater(#4, 0u32) {
-        true => {
-          #3 = mul[Self] by {#0.Numeric.Mul}(#3, #3)
-          ()
-        }
-        false => ()
-      }
-    }
-    false => break loop0
-  }
-  #2
-}
-fn Integer.try_add[Self: Integer](#0 self: Self, #1 other: Self) {
-  let #2 fits: Bool = match match compare[Self] by {#0.Numeric.Ord}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  } {
-    true => match compare[Self] by {#0.Numeric.Ord}(#0, sub[Self] by {#0.Numeric.Sub}(smallest[Self] by {#0.Numeric}(), #1)) {
-      Less{} => false
-      _ => true
-    }
-    false => match compare[Self] by {#0.Numeric.Ord}(#0, sub[Self] by {#0.Numeric.Sub}(largest[Self] by {#0.Numeric}(), #1)) {
-      Greater{} => false
-      _ => true
-    }
-  }
-  match #2 {
-    true => Option[Self].Some { _0: add[Self] by {#0.Numeric.Zero.Add}(#0, #1) }
-    false => Option[Self].None { }
-  }
-}
-fn Integer.try_sub[Self: Integer](#0 self: Self, #1 other: Self) {
-  let #2 fits: Bool = match match compare[Self] by {#0.Numeric.Ord}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  } {
-    true => match compare[Self] by {#0.Numeric.Ord}(#0, add[Self] by {#0.Numeric.Zero.Add}(largest[Self] by {#0.Numeric}(), #1)) {
-      Greater{} => false
-      _ => true
-    }
-    false => match compare[Self] by {#0.Numeric.Ord}(#0, add[Self] by {#0.Numeric.Zero.Add}(smallest[Self] by {#0.Numeric}(), #1)) {
-      Less{} => false
-      _ => true
-    }
-  }
-  match #2 {
-    true => Option[Self].Some { _0: sub[Self] by {#0.Numeric.Sub}(#0, #1) }
-    false => Option[Self].None { }
-  }
-}
-fn Integer.try_mul[Self: Integer](#0 self: Self, #1 other: Self) {
-  match match eq[Self] by {#0.Numeric.Ord.Eq}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
-    true => true
-    false => eq[Self] by {#0.Numeric.Ord.Eq}(#1, from_u64[Self] by {#0.Numeric}(0u64))
-  } {
-    true => return Option[Self].Some { _0: from_u64[Self] by {#0.Numeric}(0u64) }
-    false => ()
-  }
-  let #2 fits: Bool = match Bool.equal(match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  }, match compare[Self] by {#0.Numeric.Ord}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  }) {
-    true => match match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
-      Greater{} => true
-      _ => false
-    } {
-      true => match compare[Self] by {#0.Numeric.Ord}(#0, div[Self] by {#0.Numeric.Div}(largest[Self] by {#0.Numeric}(), #1)) {
-        Greater{} => false
-        _ => true
-      }
-      false => match compare[Self] by {#0.Numeric.Ord}(#0, div[Self] by {#0.Numeric.Div}(largest[Self] by {#0.Numeric}(), #1)) {
-        Less{} => false
-        _ => true
-      }
-    }
-    false => match match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
-      Greater{} => true
-      _ => false
-    } {
-      true => match compare[Self] by {#0.Numeric.Ord}(#1, div[Self] by {#0.Numeric.Div}(smallest[Self] by {#0.Numeric}(), #0)) {
-        Less{} => false
-        _ => true
-      }
-      false => match compare[Self] by {#0.Numeric.Ord}(#0, div[Self] by {#0.Numeric.Div}(smallest[Self] by {#0.Numeric}(), #1)) {
-        Less{} => false
-        _ => true
-      }
-    }
-  }
-  match #2 {
-    true => Option[Self].Some { _0: mul[Self] by {#0.Numeric.Mul}(#0, #1) }
-    false => Option[Self].None { }
-  }
-}
-fn Integer.try_div[Self: Integer](#0 self: Self, #1 other: Self) {
-  let #2 is_minus_one: Bool = match match compare[Self] by {#0.Numeric.Ord}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  } {
-    true => eq[Self] by {#0.Numeric.Ord.Eq}(add[Self] by {#0.Numeric.Zero.Add}(#1, from_u64[Self] by {#0.Numeric}(1u64)), from_u64[Self] by {#0.Numeric}(0u64))
-    false => false
-  }
-  match match eq[Self] by {#0.Numeric.Ord.Eq}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-    true => true
-    false => match #2 {
-      true => eq[Self] by {#0.Numeric.Ord.Eq}(#0, smallest[Self] by {#0.Numeric}())
-      false => false
-    }
-  } {
-    true => Option[Self].None { }
-    false => Option[Self].Some { _0: div[Self] by {#0.Numeric.Div}(#0, #1) }
-  }
-}
-fn Integer.try_rem[Self: Integer](#0 self: Self, #1 other: Self) match eq[Self] by {#0.Numeric.Ord.Eq}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-  true => Option[Self].None { }
-  false => Option[Self].Some { _0: rem[Self] by {#0.Numeric.Rem}(#0, #1) }
-}
-fn Integer.try_pow[Self: Integer](#0 self: Self, #1 exponent: u32) {
-  let mut #2 result: Self = one[Self] by {#0.Numeric.One}()
-  let mut #3 base: Self = #0
-  let mut #4 remaining: u32 = #1
-  loop0 match u32.greater(#4, 0u32) {
-    true => {
-      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
-        true => match try_mul[Self] by {#0}(#2, #3) {
-          Some{_0: #5 product: Self} => #2 = #5
-          None{} => return Option[Self].None { }
-        }
-        false => ()
-      }
-      #4 = u32.divide(#4, 2u32)
-      match u32.greater(#4, 0u32) {
-        true => match try_mul[Self] by {#0}(#3, #3) {
-          Some{_0: #6 square: Self} => #3 = #6
-          None{} => return Option[Self].None { }
-        }
-        false => ()
-      }
-    }
-    false => break loop0
-  }
-  Option[Self].Some { _0: #2 }
-}
-fn Integer.saturating_add[Self: Integer](#0 self: Self, #1 other: Self) match try_add[Self] by {#0}(#0, #1) {
-  Some{_0: #2 sum: Self} => #2
-  None{} => match match compare[Self] by {#0.Numeric.Ord}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  } {
-    true => smallest[Self] by {#0.Numeric}()
-    false => largest[Self] by {#0.Numeric}()
-  }
-}
-fn Integer.saturating_sub[Self: Integer](#0 self: Self, #1 other: Self) match try_sub[Self] by {#0}(#0, #1) {
-  Some{_0: #2 difference: Self} => #2
-  None{} => match match compare[Self] by {#0.Numeric.Ord}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  } {
-    true => largest[Self] by {#0.Numeric}()
-    false => smallest[Self] by {#0.Numeric}()
-  }
-}
-fn Integer.saturating_mul[Self: Integer](#0 self: Self, #1 other: Self) match try_mul[Self] by {#0}(#0, #1) {
-  Some{_0: #2 product: Self} => #2
-  None{} => match Bool.equal(match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  }, match compare[Self] by {#0.Numeric.Ord}(#1, from_u64[Self] by {#0.Numeric}(0u64)) {
-    Less{} => true
-    _ => false
-  }) {
-    true => largest[Self] by {#0.Numeric}()
-    false => smallest[Self] by {#0.Numeric}()
-  }
-}
+fn Integer.pow[Self: Integer](#0 self: Self, #1 exponent: u32) number_integer_pow(#0, #1)
+fn Integer.try_add[Self: Integer](#0 self: Self, #1 other: Self) number_try_add(#0, #1)
+fn Integer.try_sub[Self: Integer](#0 self: Self, #1 other: Self) number_try_sub(#0, #1)
+fn Integer.try_mul[Self: Integer](#0 self: Self, #1 other: Self) number_try_mul(#0, #1)
+fn Integer.try_div[Self: Integer](#0 self: Self, #1 other: Self) number_try_div(#0, #1)
+fn Integer.try_rem[Self: Integer](#0 self: Self, #1 other: Self) number_try_rem(#0, #1)
+fn Integer.try_pow[Self: Integer](#0 self: Self, #1 exponent: u32) number_try_pow(#0, #1)
+fn Integer.saturating_add[Self: Integer](#0 self: Self, #1 other: Self) number_saturating_add(#0, #1)
+fn Integer.saturating_sub[Self: Integer](#0 self: Self, #1 other: Self) number_saturating_sub(#0, #1)
+fn Integer.saturating_mul[Self: Integer](#0 self: Self, #1 other: Self) number_saturating_mul(#0, #1)
 fn Integer.wrapping_add[Self: Integer](#0 self: Self, #1 other: Self) number_wrapping_add(#0, #1)
 fn Integer.wrapping_sub[Self: Integer](#0 self: Self, #1 other: Self) number_wrapping_sub(#0, #1)
 fn Integer.wrapping_mul[Self: Integer](#0 self: Self, #1 other: Self) number_wrapping_mul(#0, #1)
@@ -7708,7 +7525,7 @@ fn size_in(#0 text: Source, #1 start: usize, #2 base: u32) does Fail[NumberError
               ()
             }
             false => match #6 {
-              true => match and_then[u64, u64, ()](impl Integer for u64.try_mul(#5, #3), fn(#12 size: u64) impl Integer for u64.try_add(#12, convert_u32_to_u64(#11))) {
+              true => match and_then[u64, u64, ()](try_mul_u64(#5, #3), fn(#12 size: u64) try_add_u64(#12, convert_u32_to_u64(#11))) {
                 Some{_0: #13 more: u64} => #5 = #13
                 None{} => #6 = false
               }
@@ -12720,7 +12537,7 @@ fn changed(#0 sealing: Sealing, #1 work: Work, #2 first: usize, #3 count: usize,
         #10 = array_concat_owned(#10, #14)
         #9 = usize.add(#9, #8)
         #8 = #3
-        #7 = expect[u32](impl Integer for u32.try_add(#7, 1u32), "a sealed stream has at most 16 TiB")
+        #7 = expect[u32](try_add_u32(#7, 1u32), "a sealed stream has at most 16 TiB")
         ()
       }
       _ => return Option[(Array[u8], Sealing)].None { }
@@ -13581,11 +13398,11 @@ fn number(#0 text: String) does Fail[NoLength] {
     Err{_0: #4 error: NumberError} => perform Fail[NoLength].raise(fn(#5 value: NumberError) NoLength.NoLength { }(#4))
   }
 }
-fn sum(#0 number: i64, #1 other: i64) does Fail[NoLength] match impl Integer for i64.try_add(#0, #1) {
+fn sum(#0 number: i64, #1 other: i64) does Fail[NoLength] match try_add_i64(#0, #1) {
   Some{_0: #2 value: i64} => #2
   None{} => perform Fail[NoLength].raise(NoLength.NoLength { })
 }
-fn product(#0 number: i64, #1 other: i64) does Fail[NoLength] match impl Integer for i64.try_mul(#0, #1) {
+fn product(#0 number: i64, #1 other: i64) does Fail[NoLength] match try_mul_i64(#0, #1) {
   Some{_0: #2 value: i64} => #2
   None{} => perform Fail[NoLength].raise(NoLength.NoLength { })
 }
@@ -14984,7 +14801,7 @@ fn idle_link(#0 pool: Pool) does (Tcp, Async, Clock) {
 }
 fn taken_from(#0 state: PoolState) {
   let #1 last: Option[Link] = last[Link](#0.idle)
-  (PoolState { idle: take[Link](#0.idle, impl Integer for usize.saturating_sub(len[Link](#0.idle), 1usize)), places: #0.places, waiting: #0.waiting, away: #0.away, doubt: #0.doubt }, #1)
+  (PoolState { idle: take[Link](#0.idle, saturating_sub_usize(len[Link](#0.idle), 1usize)), places: #0.places, waiting: #0.waiting, away: #0.away, doubt: #0.doubt }, #1)
 }
 fn is_alive(#0 pool: Pool, #1 link: Link) does (Clock, Async, Tcp) {
   let #2 is_fresh: Bool = i64.less(impl Sub for Duration.sub(perform Clock.elapsed(), #1.used), trusted)
@@ -16262,7 +16079,7 @@ fn hashes(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
       }
       None{} => 0i64
     }
-    match impl Integer for i64.try_add(#28, #22) {
+    match try_add_i64(#28, #22) {
       Some{_0: #29 sum: i64} => {
         change(#19, Content.Fields { _0: insert[Array[u8], Array[u8]] by {impl Ord for Array[T][u8] by {impl Ord for u8}}(#23, #20, to_bytes(join(i64.text(#29)))) })
         Reply.Count { _0: #29 }
@@ -16404,7 +16221,7 @@ fn moment(#0 call: Call, #1 count: Array[u8], #2 unit: i64, #3 is_from_now: Bool
     true => to_unix_millis(perform Store.now())
     false => 0i64
   }
-  match and_then[i64, i64, ()](impl Integer for i64.try_mul(whole(#1), #2), fn(#5 millis: i64) impl Integer for i64.try_add(#5, #4)) {
+  match and_then[i64, i64, ()](try_mul_i64(whole(#1), #2), fn(#5 millis: i64) try_add_i64(#5, #4)) {
     Some{_0: #6 millis: i64} => #6
     None{} => refuse("ERR", join("invalid expire time in '", #0.name, "' command"))
   }
@@ -16524,7 +16341,7 @@ fn add(#0 key: Array[u8], #1 by: i64) does (Store, Fail[Reply]) {
     Some{_0: #2 digits: Array[u8]} => whole(#2)
     None{} => 0i64
   }
-  match impl Integer for i64.try_add(#3, #1) {
+  match try_add_i64(#3, #1) {
     Some{_0: #4 sum: i64} => {
       change(#0, Content.Text { _0: to_bytes(join(i64.text(#4))) })
       Reply.Count { _0: #4 }
@@ -17102,7 +16919,7 @@ fn counted(#0 key: Array[u8], #1 most: usize, #2 each: i64) does (Store, Fail[Re
   set_end(#0, i64.add(to_unix_millis(perform Store.now()), i64.divide(i64.add(#2, 999i64), 1000i64)))
   0i64
 }
-fn in_millis(#0 count: Array[u8]) does (Fail[Reply], Store) match impl Integer for i64.try_add(whole(#0), to_unix_millis(perform Store.now())) {
+fn in_millis(#0 count: Array[u8]) does (Fail[Reply], Store) match try_add_i64(whole(#0), to_unix_millis(perform Store.now())) {
   Some{_0: #1 millis: i64} => #1
   None{} => refuse("ERR", "invalid expire time in 'eval' command")
 }
@@ -17873,7 +17690,7 @@ fn add(#0 call: Call, #1 key: Array[u8]) does (Fail[Reply], Store) {
   }
   let #10 entries: Items[LogEntry] = followed[LogEntry](#7.entries, Array[LogEntry].of(LogEntry { id: #9, fields: #4 }))
   let #11 count: usize = len[LogEntry](#10)
-  let #12 entries: Items[LogEntry] = kept[LogEntry](#10, impl Integer for usize.saturating_sub(#11, unwrap_or[usize](#2, #11)), #11)
+  let #12 entries: Items[LogEntry] = kept[LogEntry](#10, saturating_sub_usize(#11, unwrap_or[usize](#2, #11)), #11)
   put(#1, Log { entries: #12, last: #9, groups: #7.groups })
   shown(text_of(#9))
 }
@@ -17914,7 +17731,7 @@ fn range(#0 call: Call, #1 key: Array[u8], #2 ends: (Array[u8], Array[u8])) does
       })
     }
   }
-  let #16 count: usize = impl Integer for usize.saturating_sub(#15, #10)
+  let #16 count: usize = saturating_sub_usize(#15, #10)
   let #19 most: usize = match skip[String](words(#0), 3usize) {
     [] => #16
     [#17 word: String, _] if String.equal(to_lower(#17), "count") => match count_of(array_element(#0.given, 4usize)) {
@@ -23719,7 +23536,7 @@ fn with_extension(#0 content: Content, #1 within: String, #2 field: Array[Field]
 }
 fn field_shape(#0 field: Array[Field]) {
   let #1 kind: usize = unwrap_or[usize](impl Numeric for u64.try_to_usize(unwrap_or[u64](number(#0, 5u32), 1u64)), 1usize)
-  let #2 kind: String = unwrap_or[String](get[String](types, impl Integer for usize.saturating_sub(#1, 1usize)), "bytes")
+  let #2 kind: String = unwrap_or[String](get[String](types, saturating_sub_usize(#1, 1usize)), "bytes")
   let #3 named: String = skip(text(#0, 6u32), 1usize)
   let #4 holds: Holds = match #2 {
     "message" => Holds.Inside { _0: #3 }
@@ -29242,7 +29059,7 @@ fn number(#0 code: Code) {
   let #2 place: usize = unwrap_or[usize](position[(Code, String), ()](codes, fn(#1 known: (Code, String)) impl Eq for Code.eq(#1.0, #0)), 1usize)
   u32.add(impl Numeric for usize.to_u32(#2), 1u32)
 }
-fn code_of(#0 number: u32) match impl Integer for usize.try_sub(convert_u32_to_usize(#0), 1usize) {
+fn code_of(#0 number: u32) match try_sub_usize(convert_u32_to_usize(#0), 1usize) {
   Some{_0: #1 place: usize} => unwrap_or[Code](map[(Code, String), Code, ()](get[(Code, String)](codes, #1), fn(#2 known: (Code, String)) #2.0), Code.Unknown { })
   None{} => Code.Unknown { }
 }
@@ -29790,7 +29607,7 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
       drop_call(#48 upload: HttpOpen) => resume(#16(number(#48)))
       download(#49 incoming: HttpOpen, #50 wanted: usize) => {
         let #51 entry: Open = #10(number(#49))
-        let #52 end: usize = impl Ord for usize.min(len[u8](#51.answer), impl Integer for usize.saturating_add(#51.at, #50))
+        let #52 end: usize = impl Ord for usize.min(len[u8](#51.answer), saturating_add_usize(#51.at, #50))
         #13(Open { at: #52, number: #51.number, call: #51.call, sent: #51.sent, answer: #51.answer })
         resume(Result[Array[u8], HttpError].Ok { _0: slice[u8](#51.answer, #51.at, #52) })
       }
@@ -46276,7 +46093,7 @@ fn date(#0 bytes: Array[u8], #1 at: usize, #2 count: usize) does Fail[TarError] 
     true => return unwrap_or[i64](impl Numeric for u64.try_to_i64(number(#0, #1, #2)), 0i64)
     false => ()
   }
-  let #7 below: Option[i64] = impl Iter for Array[T].fold[u8, Option[i64], ()](slice[u8](#0, #1, usize.add(#1, #2)), Option[i64].Some { _0: 0i64 }, fn(#3 sum: Option[i64], #4 byte: u8) and_then[i64, i64, ()](and_then[i64, i64, ()](#3, fn(#5 sum: i64) impl Integer for i64.try_mul(#5, 256i64)), fn(#6 sum: i64) impl Integer for i64.try_add(#6, i64.subtract(255i64, convert_u8_to_i64(#4)))))
+  let #7 below: Option[i64] = impl Iter for Array[T].fold[u8, Option[i64], ()](slice[u8](#0, #1, usize.add(#1, #2)), Option[i64].Some { _0: 0i64 }, fn(#3 sum: Option[i64], #4 byte: u8) and_then[i64, i64, ()](and_then[i64, i64, ()](#3, fn(#5 sum: i64) try_mul_i64(#5, 256i64)), fn(#6 sum: i64) try_add_i64(#6, i64.subtract(255i64, convert_u8_to_i64(#4)))))
   i64.subtract(-1i64, match #7 {
     Some{_0: #8 value: i64} => #8
     None{} => perform Fail[TarError].raise(TarError.NotTar { _0: "a number in it is broken" })
@@ -46288,7 +46105,7 @@ fn number(#0 bytes: Array[u8], #1 at: usize, #2 count: usize) does Fail[TarError
   let #5 wrong: TarError = TarError.NotTar { _0: "a number in it is broken" }
   match u8.greater_or_equal(#4, 128u8) {
     true => {
-      let #10 rest: Option[u64] = impl Iter for Array[T].fold[u8, Option[u64], ()](skip[u8](#3, 1usize), Option[u64].Some { _0: convert_u8_to_u64(u8.subtract(#4, 128u8)) }, fn(#6 sum: Option[u64], #7 byte: u8) and_then[u64, u64, ()](and_then[u64, u64, ()](#6, fn(#8 sum: u64) impl Integer for u64.try_mul(#8, 256u64)), fn(#9 sum: u64) impl Integer for u64.try_add(#9, convert_u8_to_u64(#7))))
+      let #10 rest: Option[u64] = impl Iter for Array[T].fold[u8, Option[u64], ()](skip[u8](#3, 1usize), Option[u64].Some { _0: convert_u8_to_u64(u8.subtract(#4, 128u8)) }, fn(#6 sum: Option[u64], #7 byte: u8) and_then[u64, u64, ()](and_then[u64, u64, ()](#6, fn(#8 sum: u64) try_mul_u64(#8, 256u64)), fn(#9 sum: u64) try_add_u64(#9, convert_u8_to_u64(#7))))
       return match #10 {
         Some{_0: #11 value: u64} => #11
         None{} => perform Fail[TarError].raise(#5)
@@ -46840,7 +46657,7 @@ fn add_stream[E](#0 archive: TarWriter[E], #1 name: String, #2 size: u64, #3 byt
           _ => break loop0
         }
         {
-          #7 = match ok_or[u64, TarError](impl Integer for u64.try_sub(#7, convert_usize_to_u64(len[u8](#10))), other_size(#1, #2)) {
+          #7 = match ok_or[u64, TarError](try_sub_u64(#7, convert_usize_to_u64(len[u8](#10))), other_size(#1, #2)) {
             Ok{_0: #11 value: u64} => #11
             Err{_0: #12 error: TarError} => perform Fail[TarError].raise(#12)
           }
@@ -47273,7 +47090,7 @@ fn read_list[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) do
     true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "it has too many files" })
     false => ()
   }
-  let #3 counted: u64 = unwrap_or[u64](impl Integer for u64.try_sub(#2.at, #2.size), #2.at)
+  let #3 counted: u64 = unwrap_or[u64](try_sub_u64(#2.at, #2.size), #2.at)
   let #4 starts: Array[u64] = match u64.equal(#3, #2.list) {
     true => Array[u64].of(#3)
     false => Array[u64].of(#2.list, #3)
@@ -47323,7 +47140,7 @@ fn read_list[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) do
   }
   let #21 moved: u64 = u64.subtract(#19, #2.list)
   let #26 places: Array[Place] = impl Iter for Array[T].map[Place, Place, Fail[ZipError]](#20, fn(#22 place: Place) does Fail[ZipError] {
-    let #25 start: u64 = match ok_or[u64, ZipError](impl Integer for u64.try_add(#22.start, #21), lost_place(#22)) {
+    let #25 start: u64 = match ok_or[u64, ZipError](try_add_u64(#22.start, #21), lost_place(#22)) {
       Ok{_0: #23 value: u64} => #23
       Err{_0: #24 error: ZipError} => perform Fail[ZipError].raise(#24)
     }
@@ -47400,7 +47217,7 @@ fn end_of[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) does 
     false => ()
   }
   let #15 said: u64 = number(#3, usize.subtract(#11, 12usize), 8usize)
-  let #16 near: u64 = unwrap_or[u64](impl Integer for u64.try_sub(#12, 76u64), 0u64)
+  let #16 near: u64 = unwrap_or[u64](try_sub_u64(#12, 76u64), 0u64)
   {
     let #17 items: Array[u64] = Array[u64].of(#16, #15)
     let mut #18 state: usize = impl Iter for Array[T].start[u64](#17)
@@ -47437,7 +47254,7 @@ fn refuse_overlaps(#0 places: Array[Place], #1 list: u64) does Fail[ZipError] {
         #5 = #6
         {
           let #9 name: String = #8.entry.name
-          let #13 end: u64 = match ok_or[u64, ZipError](and_then[u64, u64, ()](impl Integer for u64.try_add(#8.start, u64.add(30u64, convert_usize_to_u64(len[u8](#8.written)))), fn(#10 end: u64) impl Integer for u64.try_add(#10, #8.entry.packed_size)), lost_place(#8)) {
+          let #13 end: u64 = match ok_or[u64, ZipError](and_then[u64, u64, ()](try_add_u64(#8.start, u64.add(30u64, convert_usize_to_u64(len[u8](#8.written)))), fn(#10 end: u64) try_add_u64(#10, #8.entry.packed_size)), lost_place(#8)) {
             Ok{_0: #11 value: u64} => #11
             Err{_0: #12 error: ZipError} => perform Fail[ZipError].raise(#12)
           }
@@ -49439,7 +49256,7 @@ fn every_case[W: Display, X: Display, Y: Display, Z: Display, E](#0 most: usize,
         true => panic(text(#10, join("case ", usize.text(#5), " of `every_case` made other choices than the case before it"), "the block uses something from outside that changes: create it inside the block"))
         false => ()
       }
-      let #12 at_least: usize = impl Integer for usize.saturating_add(others(#10.numbers), #5)
+      let #12 at_least: usize = saturating_add_usize(others(#10.numbers), #5)
       match match usize.greater(#12, #0) {
         true => true
         false => impl Eq for End.eq(#10.end, End.TooLong { })
@@ -49479,7 +49296,7 @@ fn others(#0 numbers: Array[Number]) {
       Some{_0: (#5 number: Number, #4 next: usize)} => {
         #3 = #4
         {
-          #1 = impl Integer for u64.saturating_add(#1, u64.subtract(#5.most, #5.value))
+          #1 = saturating_add_u64(#1, u64.subtract(#5.most, #5.value))
           ()
         }
       }
@@ -49686,7 +49503,7 @@ fn random_cases[W: Display, X: Display, Y: Display, Z: Display, E](#0 count: usi
   let mut #7 tried: usize = 0usize
   let mut #8 counted: usize = 0usize
   loop0 match match usize.less(#8, #0) {
-    true => usize.less(#7, impl Integer for usize.saturating_mul(#0, 10usize))
+    true => usize.less(#7, saturating_mul_usize(#0, 10usize))
     false => false
   } {
     true => {
@@ -49703,7 +49520,7 @@ fn random_cases[W: Display, X: Display, Y: Display, Z: Display, E](#0 count: usi
           ()
         }
         DidNotCount{} => ()
-        TooLong{} => panic(join("case ", usize.text(#7), " of `random_cases` chooses more than ", usize.text(#2), " numbers: either its values have no end, or it needs `most_choices: ", usize.text(impl Integer for usize.saturating_mul(#2, 10usize)), "`"))
+        TooLong{} => panic(join("case ", usize.text(#7), " of `random_cases` chooses more than ", usize.text(#2), " numbers: either its values have no end, or it needs `most_choices: ", usize.text(saturating_mul_usize(#2, 10usize)), "`"))
         Failed{_0: #12 why: String} => fail[E](#11, #12, Found { seed: #6, tried: #7, count: #0, most_tries: #1 }, #5)
       }
     }
@@ -49790,7 +49607,7 @@ fn tried[E](#0 search: Search, #1 choices: Array[u64], #2 body: fn() -> Option[S
     true => return #0
     false => ()
   }
-  let #4 search: Search = Search { tries: impl Integer for usize.saturating_sub(#0.tries, usize.add(1usize, usize.divide(len[u64](#3), 1000usize))), best: #0.best, why: #0.why, times: #0.times, end: #0.end }
+  let #4 search: Search = Search { tries: saturating_sub_usize(#0.tries, usize.add(1usize, usize.divide(len[u64](#3), 1000usize))), best: #0.best, why: #0.why, times: #0.times, end: #0.end }
   let #6 case: Case = run[E](len[u64](#3), fn(#5 asked: Asked) unwrap_or[u64](get[u64](#1, #5.place), 0u64), #2)
   match #6.end {
     Failed{_0: #7 why: String} if is_simpler(values(#6), #3) => noted(Search { best: #6, why: #7, times: usize.add(#4.times, 1usize), tries: #4.tries, end: #4.end })
@@ -49889,7 +49706,7 @@ fn with_fewer_elements[E](#0 search: Search, #1 body: fn() -> Option[String] doe
       }
       let #10 choices: Array[u64] = values(#2.best)
       let #11 length: u64 = array_element(#10, #6.length)
-      let #12 fewer: Array[u64] = concat[u64](take[u64](set[u64](#10, #6.length, impl Integer for u64.saturating_sub(#11, convert_usize_to_u64(#8))), #7.start), skip[u64](#10, #6.end))
+      let #12 fewer: Array[u64] = concat[u64](take[u64](set[u64](#10, #6.length, saturating_sub_u64(#11, convert_usize_to_u64(#8))), #7.start), skip[u64](#10, #6.end))
       let #13 next: Search = tried[E](#2, #12, #1)
       match usize.greater(#13.times, #2.times) {
         true => {
@@ -50757,7 +50574,7 @@ fn moment(#0 days: i64, #1 of_day: i64) {
     true => (i64.add(#0, 1i64), i64.subtract(#1, 86400000000i64))
     false => (#0, #1)
   }
-  and_then[i64, i64, ()](impl Integer for i64.try_mul(#2, 86400000000i64), fn(#4 start: i64) impl Integer for i64.try_add(#4, #3))
+  and_then[i64, i64, ()](try_mul_i64(#2, 86400000000i64), fn(#4 start: i64) try_add_i64(#4, #3))
 }
 fn nearest_moment(#0 days: i64, #1 of_day: i64) unwrap_or[i64](moment(#0, #1), match i64.less(#0, 0i64) {
   true => impl Numeric for i64.smallest()
@@ -50844,7 +50661,7 @@ fn week(#0 date: Date) {
   let (#1 year: i64, #2 number: i64) = week_of(to_days(#0))
   Week { year: impl Numeric for i64.to_i32(#1), number: impl Numeric for i64.to_i32(#2) }
 }
-fn plus_days(#0 date: Date, #1 count: i64) in_range(and_then[i64, Date, ()](impl Integer for i64.try_add(to_days(#0), #1), checked))
+fn plus_days(#0 date: Date, #1 count: i64) in_range(and_then[i64, Date, ()](try_add_i64(to_days(#0), #1), checked))
 fn plus_months(#0 date: Date, #1 count: i32) {
   let #2 on: Day = date_of(to_days(#0))
   let #3 months: i64 = i64.add(i64.subtract(i64.add(i64.multiply(#2.year, 12i64), #2.month), 1i64), convert_i32_to_i64(#1))
@@ -50852,7 +50669,7 @@ fn plus_months(#0 date: Date, #1 count: i32) {
   let #6 day: i64 = impl Ord for i64.min(#2.day, length_of_month(#4, #5))
   in_range(checked(days_of(#4, #5, #6)))
 }
-fn plus_years(#0 date: Date, #1 count: i32) in_range(map[i32, Date, ()](impl Integer for i32.try_mul(#1, 12i32), fn(#2 months: i32) plus_months(#0, #2)))
+fn plus_years(#0 date: Date, #1 count: i32) in_range(map[i32, Date, ()](try_mul_i32(#1, 12i32), fn(#2 months: i32) plus_months(#0, #2)))
 fn first_of_week(#0 date: Date) on_or_before(#0, Weekday.Monday { })
 fn first_of_month(#0 date: Date) plus_days(#0, i64.subtract(1i64, convert_i32_to_i64(day(#0))))
 fn last_of_month(#0 date: Date) {
@@ -50930,7 +50747,7 @@ fn of_unit(#0 count: i64, #1 micros: i64) {
     true => panic(join("a length of time cannot be negative, and this is ", i64.text(#0), ": to go back in time, write `time.minus(duration)`"))
     false => ()
   }
-  match impl Integer for i64.try_mul(#0, #1) {
+  match try_mul_i64(#0, #1) {
     Some{_0: #2 total: i64} => Duration(#2)
     None{} => panic("a length of time is too long")
   }
@@ -50948,7 +50765,7 @@ fn parts(#0 duration: Duration) {
 }
 fn impl Zero for Duration.zero() Duration(0i64)
 fn impl Add for Duration.add(#0 self: Duration, #1 other: Duration) expect[Duration](try_add(#0, #1), "the sum of two lengths of time is too long")
-fn try_add(#0 duration: Duration, #1 other: Duration) map[i64, Duration, ()](impl Integer for i64.try_add(to_micros(#0), to_micros(#1)), fn(#2 value: i64) Duration(#2))
+fn try_add(#0 duration: Duration, #1 other: Duration) map[i64, Duration, ()](try_add_i64(to_micros(#0), to_micros(#1)), fn(#2 value: i64) Duration(#2))
 fn impl Sub for Duration.sub(#0 self: Duration, #1 other: Duration) expect[Duration](try_sub(#0, #1), "a longer length of time was taken from a shorter one")
 fn try_sub(#0 duration: Duration, #1 other: Duration) match i64.greater(#1, #0) {
   true => Option[Duration].None { }
@@ -50957,7 +50774,7 @@ fn try_sub(#0 duration: Duration, #1 other: Duration) match i64.greater(#1, #0) 
 fn times(#0 duration: Duration, #1 count: i64) of_unit(#1, to_micros(#0))
 fn try_times(#0 duration: Duration, #1 count: i64) match i64.less(#1, 0i64) {
   true => Option[Duration].None { }
-  false => map[i64, Duration, ()](impl Integer for i64.try_mul(to_micros(#0), #1), fn(#2 value: i64) Duration(#2))
+  false => map[i64, Duration, ()](try_mul_i64(to_micros(#0), #1), fn(#2 value: i64) Duration(#2))
 }
 fn divided_by(#0 duration: Duration, #1 count: i64) {
   match i64.less_or_equal(#1, 0i64) {
@@ -51064,7 +50881,7 @@ fn iso(#0 text: String) does Fail[TimeProblem] {
   match split_once(skip(#0, 1usize), "T") {
     None{} => sum_of(skip(#0, 1usize), #1)
     Some{_0: ("", #3 rest: String)} => sum_of(#3, #2)
-    Some{_0: (#4 start: String, #5 rest: String)} => match impl Integer for i64.try_add(sum_of(#4, #1), sum_of(#5, #2)) {
+    Some{_0: (#4 start: String, #5 rest: String)} => match try_add_i64(sum_of(#4, #1), sum_of(#5, #2)) {
       Some{_0: #6 value: i64} => #6
       None{} => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
     }
@@ -51082,7 +50899,7 @@ fn sum_of(#0 text: String, #1 all: Array[(String, i64)]) does Fail[TimeProblem] 
         #6 = #7
         match counted(#2, #3, #8, #9) {
           Some{_0: (#10 micros: i64, #11 end: usize)} => {
-            #4 = match impl Integer for i64.try_add(#4, #10) {
+            #4 = match try_add_i64(#4, #10) {
               Some{_0: #12 value: i64} => #12
               None{} => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
             }
@@ -51148,7 +50965,7 @@ fn counted(#0 characters: Source, #1 start: usize, #2 unit: String, #3 size: i64
     true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
     false => ()
   }
-  let #11 micros: Option[i64] = and_then[i64, i64, ()](impl Integer for i64.try_mul(#4, #3), fn(#10 micros: i64) impl Integer for i64.try_add(#10, i64.divide(i64.multiply(#6, #3), 1000000i64)))
+  let #11 micros: Option[i64] = and_then[i64, i64, ()](try_mul_i64(#4, #3), fn(#10 micros: i64) try_add_i64(#10, i64.divide(i64.multiply(#6, #3), 1000000i64)))
   Option[(i64, usize)].Some { _0: (match #11 {
     Some{_0: #12 value: i64} => #12
     None{} => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
@@ -51868,20 +51685,20 @@ fn to_unix_micros(#0 time: Time) {
 fn from_unix_micros(#0 micros: i64) Time(#0)
 fn to_unix_millis(#0 time: Time) floor_div(to_unix_micros(#0), 1000i64)
 fn from_unix_millis(#0 millis: i64) expect[Time](try_from_unix_millis(#0), "the moment is out of range")
-fn try_from_unix_millis(#0 millis: i64) map[i64, Time, ()](impl Integer for i64.try_mul(#0, 1000i64), fn(#1 value: i64) Time(#1))
+fn try_from_unix_millis(#0 millis: i64) map[i64, Time, ()](try_mul_i64(#0, 1000i64), fn(#1 value: i64) Time(#1))
 fn to_unix_seconds(#0 time: Time) floor_div(to_unix_micros(#0), 1000000i64)
 fn from_unix_seconds(#0 seconds: i64) expect[Time](try_from_unix_seconds(#0), "the moment is out of range")
-fn try_from_unix_seconds(#0 seconds: i64) map[i64, Time, ()](impl Integer for i64.try_mul(#0, 1000000i64), fn(#1 value: i64) Time(#1))
+fn try_from_unix_seconds(#0 seconds: i64) map[i64, Time, ()](try_mul_i64(#0, 1000000i64), fn(#1 value: i64) Time(#1))
 fn plus(#0 time: Time, #1 duration: Duration) expect[Time](try_plus(#0, #1), "the moment is out of range")
-fn try_plus(#0 time: Time, #1 duration: Duration) map[i64, Time, ()](impl Integer for i64.try_add(to_unix_micros(#0), to_micros(#1)), fn(#2 value: i64) Time(#2))
+fn try_plus(#0 time: Time, #1 duration: Duration) map[i64, Time, ()](try_add_i64(to_unix_micros(#0), to_micros(#1)), fn(#2 value: i64) Time(#2))
 fn minus(#0 time: Time, #1 duration: Duration) expect[Time](try_minus(#0, #1), "the moment is out of range")
-fn try_minus(#0 time: Time, #1 duration: Duration) map[i64, Time, ()](impl Integer for i64.try_sub(to_unix_micros(#0), to_micros(#1)), fn(#2 value: i64) Time(#2))
+fn try_minus(#0 time: Time, #1 duration: Duration) map[i64, Time, ()](try_sub_i64(to_unix_micros(#0), to_micros(#1)), fn(#2 value: i64) Time(#2))
 fn since(#0 later: Time, #1 earlier: Time) {
   match i64.greater_or_equal(#1, #0) {
     true => return impl Zero for Duration.zero()
     false => ()
   }
-  let #2 micros: i64 = impl Integer for i64.saturating_sub(to_unix_micros(#0), to_unix_micros(#1))
+  let #2 micros: i64 = saturating_sub_i64(to_unix_micros(#0), to_unix_micros(#1))
   micros(#2)
 }
 fn format(#0 time: Time, #1 pattern: Pattern, #2 zone: Zone) {
@@ -52260,7 +52077,7 @@ fn first_moment_from(#0 zone: Zone, #1 shown: i64) {
 }
 fn before(#0 shown: i64) later(#0, -57600i64)
 fn after(#0 shown: i64) later(#0, 57600i64)
-fn later(#0 moment: i64, #1 seconds: i64) impl Integer for i64.saturating_add(#0, i64.multiply(#1, 1000000i64))
+fn later(#0 moment: i64, #1 seconds: i64) saturating_add_i64(#0, i64.multiply(#1, 1000000i64))
 fn impl Debug for Registered.debug(#0 self: Registered) join("Registered { provider: ", impl Debug for Facts.debug(#0.provider), ", id: ", impl Debug for String.debug(#0.id), ", proof: ", impl Debug for Proof.debug(#0.proof), " }")
 fn impl Debug for Registered.debug_parts(#0 self: Registered) DebugParts.Object { _0: Array[(String, DebugParts)].of(("provider", impl Debug for Facts.debug_parts(#0.provider)), ("id", impl Debug for String.debug_parts(#0.id)), ("proof", impl Debug for Proof.debug_parts(#0.proof))) }
 fn impl Debug for Proof.debug(#0 self: Proof) match #0 {
@@ -57777,7 +57594,7 @@ fn went(#0 session: Session, #1 address: String) {
   ordered(moved(#0, #2, #3), Order.Arrive { address: #2, entry: #3 })
 }
 fn entry_after(#0 entry: String) {
-  let #1 start: usize = impl Integer for usize.saturating_sub(char_len(#0), 8usize)
+  let #1 start: usize = saturating_sub_usize(char_len(#0), 8usize)
   let #3 number: i32 = i32.add(unwrap_or[i32, NumberError](try #2 handler: Fail[NumberError] impl Integer for i32.parse(skip(#0, #1)) with #2, 0i32), 1i32)
   join(take(#0, #1), pad_start(join(i32.text(#3)), 8usize, '0'))
 }
@@ -59499,16 +59316,7 @@ fn impl Ord for usize.min(#0 self: usize, #1 other: usize) match usize.less(#0, 
   true => #0
   false => #1
 }
-fn impl Integer for usize.try_sub(#0 self: usize, #1 other: usize) {
-  let #2 fits: Bool = match usize.less(#1, 0usize) {
-    true => usize.less_or_equal(#0, usize.add(impl Numeric for usize.largest(), #1))
-    false => usize.greater_or_equal(#0, usize.add(impl Numeric for usize.smallest(), #1))
-  }
-  match #2 {
-    true => Option[usize].Some { _0: usize.subtract(#0, #1) }
-    false => Option[usize].None { }
-  }
-}
+fn impl Integer for usize.try_sub(#0 self: usize, #1 other: usize) try_sub_usize(#0, #1)
 fn insert[V](#0 map: SortedMap[u64, V], #1 key: u64, #2 value: V) {
   let #3 place: usize = map_find(#0, #1, impl Ord for u64.compare)
   map_put(#0, #3, #1, #2)
@@ -59653,13 +59461,7 @@ fn impl Iter for SortedMap[K,V].to_array[K, V](#0 self: SortedMap[K, V]) {
   }
   #1
 }
-fn impl Integer for usize.saturating_sub(#0 self: usize, #1 other: usize) match impl Integer for usize.try_sub(#0, #1) {
-  Some{_0: #2 difference: usize} => #2
-  None{} => match usize.less(#1, 0usize) {
-    true => impl Numeric for usize.largest()
-    false => impl Numeric for usize.smallest()
-  }
-}
+fn impl Integer for usize.saturating_sub(#0 self: usize, #1 other: usize) saturating_sub_usize(#0, #1)
 fn impl Iter for Array[T].all[T, E](#0 self: Array[T], #1 condition: fn(T) -> Bool does E) does E {
   {
     let #2 items: Array[T] = #0
@@ -59972,32 +59774,7 @@ fn impl Ord for usize.max(#0 self: usize, #1 other: usize) match usize.greater(#
   false => #1
 }
 fn impl Numeric for usize.to_u32(#0 self: usize) impl Numeric for usize._to_u32_at("", #0)
-fn impl Integer for usize.pow(#0 self: usize, #1 exponent: u32) {
-  let mut #2 result: usize = 1usize
-  let mut #3 base: usize = #0
-  let mut #4 remaining: u32 = #1
-  loop0 match u32.greater(#4, 0u32) {
-    true => {
-      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
-        true => {
-          #2 = usize.multiply(#2, #3)
-          ()
-        }
-        false => ()
-      }
-      #4 = u32.divide(#4, 2u32)
-      match u32.greater(#4, 0u32) {
-        true => {
-          #3 = usize.multiply(#3, #3)
-          ()
-        }
-        false => ()
-      }
-    }
-    false => break loop0
-  }
-  #2
-}
+fn impl Integer for usize.pow(#0 self: usize, #1 exponent: u32) integer_pow_usize(#0, #1)
 fn impl Iter for Range[usize].to_array(#0 self: Range[usize]) {
   let mut #1 result: Array[usize] = Array[usize].of()
   {
@@ -60138,29 +59915,7 @@ fn impl Integer for i64.parse(#0 text: String) does Fail[NumberError] {
   }
   #1
 }
-fn impl Integer for i64.try_mul(#0 self: i64, #1 other: i64) {
-  match match i64.equal(#0, 0i64) {
-    true => true
-    false => i64.equal(#1, 0i64)
-  } {
-    true => return Option[i64].Some { _0: 0i64 }
-    false => ()
-  }
-  let #2 fits: Bool = match Bool.equal(i64.less(#0, 0i64), i64.less(#1, 0i64)) {
-    true => match i64.greater(#0, 0i64) {
-      true => i64.less_or_equal(#0, i64.divide(impl Numeric for i64.largest(), #1))
-      false => i64.greater_or_equal(#0, i64.divide(impl Numeric for i64.largest(), #1))
-    }
-    false => match i64.greater(#0, 0i64) {
-      true => i64.greater_or_equal(#1, i64.divide(impl Numeric for i64.smallest(), #0))
-      false => i64.greater_or_equal(#0, i64.divide(impl Numeric for i64.smallest(), #1))
-    }
-  }
-  match #2 {
-    true => Option[i64].Some { _0: i64.multiply(#0, #1) }
-    false => Option[i64].None { }
-  }
-}
+fn impl Integer for i64.try_mul(#0 self: i64, #1 other: i64) try_mul_i64(#0, #1)
 fn unsigned_abs(#0 number: i64) match i64.less(#0, 0i64) {
   true => u64.add(impl Numeric for i64.to_u64(i64.subtract(0i64, i64.add(#0, 1i64))), 1u64)
   false => impl Numeric for i64.to_u64(#0)
@@ -60170,39 +59925,8 @@ fn impl Numeric for u32.to_u64(#0 self: u32) convert_u32_to_u64(#0)
 fn impl Integer for usize.wrapping_add(#0 self: usize, #1 other: usize) wrapping_add_usize(#0, #1)
 fn impl Integer for u64.wrapping_mul(#0 self: u64, #1 other: u64) wrapping_mul_u64(#0, #1)
 fn impl Integer for u64.wrapping_add(#0 self: u64, #1 other: u64) wrapping_add_u64(#0, #1)
-fn impl Integer for u64.try_mul(#0 self: u64, #1 other: u64) {
-  match match u64.equal(#0, 0u64) {
-    true => true
-    false => u64.equal(#1, 0u64)
-  } {
-    true => return Option[u64].Some { _0: 0u64 }
-    false => ()
-  }
-  let #2 fits: Bool = match Bool.equal(u64.less(#0, 0u64), u64.less(#1, 0u64)) {
-    true => match u64.greater(#0, 0u64) {
-      true => u64.less_or_equal(#0, u64.divide(impl Numeric for u64.largest(), #1))
-      false => u64.greater_or_equal(#0, u64.divide(impl Numeric for u64.largest(), #1))
-    }
-    false => match u64.greater(#0, 0u64) {
-      true => u64.greater_or_equal(#1, u64.divide(impl Numeric for u64.smallest(), #0))
-      false => u64.greater_or_equal(#0, u64.divide(impl Numeric for u64.smallest(), #1))
-    }
-  }
-  match #2 {
-    true => Option[u64].Some { _0: u64.multiply(#0, #1) }
-    false => Option[u64].None { }
-  }
-}
-fn impl Integer for u64.try_add(#0 self: u64, #1 other: u64) {
-  let #2 fits: Bool = match u64.less(#1, 0u64) {
-    true => u64.greater_or_equal(#0, u64.subtract(impl Numeric for u64.smallest(), #1))
-    false => u64.less_or_equal(#0, u64.subtract(impl Numeric for u64.largest(), #1))
-  }
-  match #2 {
-    true => Option[u64].Some { _0: u64.add(#0, #1) }
-    false => Option[u64].None { }
-  }
-}
+fn impl Integer for u64.try_mul(#0 self: u64, #1 other: u64) try_mul_u64(#0, #1)
+fn impl Integer for u64.try_add(#0 self: u64, #1 other: u64) try_add_u64(#0, #1)
 fn impl Integer for u32.wrapping_sub(#0 self: u32, #1 other: u32) wrapping_sub_u32(#0, #1)
 fn impl Integer for u32.bit_or(#0 self: u32, #1 other: u32) bit_or_u32(#0, #1)
 fn impl Iter for List[T].fold[T, R, E](#0 self: List[T], #1 start: R, #2 combine: fn(R, T) -> R does E) does E {
@@ -60748,16 +60472,7 @@ fn impl Numeric for u32.try_to_u8(#0 self: u32) match u32.less_or_equal(#0, 255u
   true => Option[u8].Some { _0: narrow_u32_to_u8(#0) }
   false => Option[u8].None { }
 }
-fn impl Integer for u32.try_add(#0 self: u32, #1 other: u32) {
-  let #2 fits: Bool = match u32.less(#1, 0u32) {
-    true => u32.greater_or_equal(#0, u32.subtract(impl Numeric for u32.smallest(), #1))
-    false => u32.less_or_equal(#0, u32.subtract(impl Numeric for u32.largest(), #1))
-  }
-  match #2 {
-    true => Option[u32].Some { _0: u32.add(#0, #1) }
-    false => Option[u32].None { }
-  }
-}
+fn impl Integer for u32.try_add(#0 self: u32, #1 other: u32) try_add_u32(#0, #1)
 fn insert[V](#0 map: Map[i64, V], #1 key: i64, #2 value: V) {
   let #3 place: usize = map_find(#0, #1, impl Ord for i64.compare)
   map_put(#0, #3, #1, #2)
@@ -60858,16 +60573,7 @@ fn new(#0 number: i64) {
     false => Decimal.Long { _0: normal(i64.less(#0, 0i64), whole_of(#1), 0usize) }
   }
 }
-fn impl Integer for i64.try_add(#0 self: i64, #1 other: i64) {
-  let #2 fits: Bool = match i64.less(#1, 0i64) {
-    true => i64.greater_or_equal(#0, i64.subtract(impl Numeric for i64.smallest(), #1))
-    false => i64.less_or_equal(#0, i64.subtract(impl Numeric for i64.largest(), #1))
-  }
-  match #2 {
-    true => Option[i64].Some { _0: i64.add(#0, #1) }
-    false => Option[i64].None { }
-  }
-}
+fn impl Integer for i64.try_add(#0 self: i64, #1 other: i64) try_add_i64(#0, #1)
 fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> i64 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, i64, E](#0, #1), impl Ord for i64.compare, #2), fn(#3 place: usize) array_element(#0, #3))
 fn impl Numeric for i8.to_i64(#0 self: i8) convert_i8_to_i64(#0)
 fn impl Numeric for i16.to_i64(#0 self: i16) convert_i16_to_i64(#0)
@@ -61337,13 +61043,7 @@ fn remove[V](#0 map: Map[i32, V], #1 key: i32) {
 }
 fn impl Numeric for usize.to_u8(#0 self: usize) impl Numeric for usize._to_u8_at("", #0)
 fn impl Numeric for u32.to_i32(#0 self: u32) impl Numeric for u32._to_i32_at("", #0)
-fn impl Integer for usize.saturating_add(#0 self: usize, #1 other: usize) match impl Integer for usize.try_add(#0, #1) {
-  Some{_0: #2 sum: usize} => #2
-  None{} => match usize.less(#1, 0usize) {
-    true => impl Numeric for usize.smallest()
-    false => impl Numeric for usize.largest()
-  }
-}
+fn impl Integer for usize.saturating_add(#0 self: usize, #1 other: usize) saturating_add_usize(#0, #1)
 fn contains(#0 items: Array[u8], #1 item: u8) {
   {
     let #2 items: Array[u8] = #0
@@ -61508,16 +61208,7 @@ fn impl Eq for Option[T].eq(#0 self: Option[i64], #1 other: Option[i64]) match #
   }
 }
 fn impl Integer for u32.bit_and(#0 self: u32, #1 other: u32) bit_and_u32(#0, #1)
-fn impl Integer for u64.try_sub(#0 self: u64, #1 other: u64) {
-  let #2 fits: Bool = match u64.less(#1, 0u64) {
-    true => u64.less_or_equal(#0, u64.add(impl Numeric for u64.largest(), #1))
-    false => u64.greater_or_equal(#0, u64.add(impl Numeric for u64.smallest(), #1))
-  }
-  match #2 {
-    true => Option[u64].Some { _0: u64.subtract(#0, #1) }
-    false => Option[u64].None { }
-  }
-}
+fn impl Integer for u64.try_sub(#0 self: u64, #1 other: u64) try_sub_u64(#0, #1)
 fn impl Iter for Range[i32].to_array(#0 self: Range[i32]) {
   let mut #1 result: Array[i32] = Array[i32].of()
   {
@@ -61573,74 +61264,19 @@ fn new(#0 number: i32) {
     false => Decimal.Long { _0: normal(i32.less(#0, 0i32), whole_of(#1), 0usize) }
   }
 }
-fn impl Integer for u64.saturating_add(#0 self: u64, #1 other: u64) match impl Integer for u64.try_add(#0, #1) {
-  Some{_0: #2 sum: u64} => #2
-  None{} => match u64.less(#1, 0u64) {
-    true => impl Numeric for u64.smallest()
-    false => impl Numeric for u64.largest()
-  }
-}
-fn impl Integer for usize.saturating_mul(#0 self: usize, #1 other: usize) match impl Integer for usize.try_mul(#0, #1) {
-  Some{_0: #2 product: usize} => #2
-  None{} => match Bool.equal(usize.less(#0, 0usize), usize.less(#1, 0usize)) {
-    true => impl Numeric for usize.largest()
-    false => impl Numeric for usize.smallest()
-  }
-}
+fn impl Integer for u64.saturating_add(#0 self: u64, #1 other: u64) saturating_add_u64(#0, #1)
+fn impl Integer for usize.saturating_mul(#0 self: usize, #1 other: usize) saturating_mul_usize(#0, #1)
 fn distinct(#0 items: Array[usize]) distinct_by[usize, ()](#0, fn(#1 item: usize) #1)
-fn impl Integer for u64.saturating_sub(#0 self: u64, #1 other: u64) match impl Integer for u64.try_sub(#0, #1) {
-  Some{_0: #2 difference: u64} => #2
-  None{} => match u64.less(#1, 0u64) {
-    true => impl Numeric for u64.largest()
-    false => impl Numeric for u64.smallest()
-  }
-}
+fn impl Integer for u64.saturating_sub(#0 self: u64, #1 other: u64) saturating_sub_u64(#0, #1)
 fn impl Numeric for i64.smallest() -9223372036854775808i64
-fn impl Integer for i32.try_mul(#0 self: i32, #1 other: i32) {
-  match match i32.equal(#0, 0i32) {
-    true => true
-    false => i32.equal(#1, 0i32)
-  } {
-    true => return Option[i32].Some { _0: 0i32 }
-    false => ()
-  }
-  let #2 fits: Bool = match Bool.equal(i32.less(#0, 0i32), i32.less(#1, 0i32)) {
-    true => match i32.greater(#0, 0i32) {
-      true => i32.less_or_equal(#0, i32.divide(impl Numeric for i32.largest(), #1))
-      false => i32.greater_or_equal(#0, i32.divide(impl Numeric for i32.largest(), #1))
-    }
-    false => match i32.greater(#0, 0i32) {
-      true => i32.greater_or_equal(#1, i32.divide(impl Numeric for i32.smallest(), #0))
-      false => i32.greater_or_equal(#0, i32.divide(impl Numeric for i32.smallest(), #1))
-    }
-  }
-  match #2 {
-    true => Option[i32].Some { _0: i32.multiply(#0, #1) }
-    false => Option[i32].None { }
-  }
-}
+fn impl Integer for i32.try_mul(#0 self: i32, #1 other: i32) try_mul_i32(#0, #1)
 fn impl Ord for (A,B).compare(#0 self: (i64, i64), #1 other: (i64, i64)) match impl Ord for i64.compare(#0.0, #1.0) {
   Equal{} => impl Ord for i64.compare(#0.1, #1.1)
   #2 result: Ordering => #2
 }
 fn impl Numeric for i64.to_usize(#0 self: i64) impl Numeric for i64._to_usize_at("", #0)
-fn impl Integer for i64.try_sub(#0 self: i64, #1 other: i64) {
-  let #2 fits: Bool = match i64.less(#1, 0i64) {
-    true => i64.less_or_equal(#0, i64.add(impl Numeric for i64.largest(), #1))
-    false => i64.greater_or_equal(#0, i64.add(impl Numeric for i64.smallest(), #1))
-  }
-  match #2 {
-    true => Option[i64].Some { _0: i64.subtract(#0, #1) }
-    false => Option[i64].None { }
-  }
-}
-fn impl Integer for i64.saturating_sub(#0 self: i64, #1 other: i64) match impl Integer for i64.try_sub(#0, #1) {
-  Some{_0: #2 difference: i64} => #2
-  None{} => match i64.less(#1, 0i64) {
-    true => impl Numeric for i64.largest()
-    false => impl Numeric for i64.smallest()
-  }
-}
+fn impl Integer for i64.try_sub(#0 self: i64, #1 other: i64) try_sub_i64(#0, #1)
+fn impl Integer for i64.saturating_sub(#0 self: i64, #1 other: i64) saturating_sub_i64(#0, #1)
 fn contains(#0 items: Array[i64], #1 item: i64) {
   {
     let #2 items: Array[i64] = #0
@@ -61662,13 +61298,7 @@ fn sort(#0 items: Array[i64], #1 descending: Bool) match #1 {
   true => impl Iter for Array[T].map[usize, i64, ()](array_places(#0, impl Ord for i64.compare, true), fn(#2 place: usize) array_element(#0, #2))
   false => array_sort_by(#0, impl Ord for i64.compare)
 }
-fn impl Integer for i64.saturating_add(#0 self: i64, #1 other: i64) match impl Integer for i64.try_add(#0, #1) {
-  Some{_0: #2 sum: i64} => #2
-  None{} => match i64.less(#1, 0i64) {
-    true => impl Numeric for i64.smallest()
-    false => impl Numeric for i64.largest()
-  }
-}
+fn impl Integer for i64.saturating_add(#0 self: i64, #1 other: i64) saturating_add_i64(#0, #1)
 fn impl Debug for TokenKey.debug_parts(#0 self: TokenKey) DebugParts.Text { _0: impl Debug for TokenKey.debug(#0) }
 fn impl Debug for Key.debug_parts(#0 self: Key) DebugParts.Text { _0: impl Debug for Key.debug(#0) }
 fn impl Ord for (A,B).compare(#0 self: (Bool, usize), #1 other: (Bool, usize)) match impl Ord for Bool.compare(#0.0, #1.0) {
@@ -62295,16 +61925,6 @@ fn numbers(#0 form: u32, #1 zero: f32, #2 is_usual: fn(f32) -> Bool, #3 write: f
   Some{_0: #7 value: f32} => #7
   None{} => other(#5)
 } }
-fn impl Integer for usize.try_add(#0 self: usize, #1 other: usize) {
-  let #2 fits: Bool = match usize.less(#1, 0usize) {
-    true => usize.greater_or_equal(#0, usize.subtract(impl Numeric for usize.smallest(), #1))
-    false => usize.less_or_equal(#0, usize.subtract(impl Numeric for usize.largest(), #1))
-  }
-  match #2 {
-    true => Option[usize].Some { _0: usize.add(#0, #1) }
-    false => Option[usize].None { }
-  }
-}
 fn Iter.max(#0 self: Array[usize]) {
   let mut #1 largest: Option[usize] = Option[usize].None { }
   {
@@ -62331,29 +61951,6 @@ fn Iter.max(#0 self: Array[usize]) {
     }
   }
   #1
-}
-fn impl Integer for usize.try_mul(#0 self: usize, #1 other: usize) {
-  match match usize.equal(#0, 0usize) {
-    true => true
-    false => usize.equal(#1, 0usize)
-  } {
-    true => return Option[usize].Some { _0: 0usize }
-    false => ()
-  }
-  let #2 fits: Bool = match Bool.equal(usize.less(#0, 0usize), usize.less(#1, 0usize)) {
-    true => match usize.greater(#0, 0usize) {
-      true => usize.less_or_equal(#0, usize.divide(impl Numeric for usize.largest(), #1))
-      false => usize.greater_or_equal(#0, usize.divide(impl Numeric for usize.largest(), #1))
-    }
-    false => match usize.greater(#0, 0usize) {
-      true => usize.greater_or_equal(#1, usize.divide(impl Numeric for usize.smallest(), #0))
-      false => usize.greater_or_equal(#0, usize.divide(impl Numeric for usize.smallest(), #1))
-    }
-  }
-  match #2 {
-    true => Option[usize].Some { _0: usize.multiply(#0, #1) }
-    false => Option[usize].None { }
-  }
 }
 fn distinct_by[T, E](#0 items: Array[T], #1 key: fn(T) -> usize does E) does E {
   let #2 keys: Array[usize] = impl Iter for Array[T].map[T, usize, E](#0, #1)

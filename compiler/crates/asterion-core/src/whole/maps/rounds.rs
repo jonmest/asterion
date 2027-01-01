@@ -1,6 +1,6 @@
 //! The parts that both loops over maps have (`leaves.rs` and `walks.rs`).
 
-use crate::built_in::{BuiltIn, Comparison, WrappingOperation};
+use crate::built_in::{BuiltIn, Comparison, WholeOperation, WrappingOperation};
 use crate::in_place::Holds;
 use crate::pattern::Pattern;
 use crate::tree::{
@@ -38,7 +38,10 @@ impl<'body> Rounds<'body> {
         round.extend(self.item(key, value));
         let (position, one) = (self.read(self.position), self.number(1));
         let after = self.built_in(
-            BuiltIn::Wrapping(WrappingOperation::Add, Integer::Usize),
+            BuiltIn::Whole(
+                WholeOperation::Wrapping(WrappingOperation::Add),
+                Integer::Usize,
+            ),
             &[position, one],
         );
         round.push(self.assign(self.position, after));

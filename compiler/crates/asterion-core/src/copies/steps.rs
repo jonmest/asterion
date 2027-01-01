@@ -3,7 +3,7 @@
 
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::built_in::BuiltIn;
+use crate::built_in::{BuiltIn, WholeOperation};
 use crate::tree::{Body, Effects, Expr, ExprId, Function, Literal};
 
 /// How often steps are looked for: one can call another one, which calls a built-in function.
@@ -162,7 +162,12 @@ fn is_of_numbers(function: BuiltIn) -> bool {
         function,
         BuiltIn::Convert(..)
             | BuiltIn::Narrow(..)
-            | BuiltIn::Wrapping(..)
+            | BuiltIn::Whole(
+                WholeOperation::Wrapping(..)
+                    | WholeOperation::Checked(..)
+                    | WholeOperation::Saturating(..),
+                _,
+            )
             | BuiltIn::Bits(..)
             | BuiltIn::Count(..)
             | BuiltIn::Float(..)

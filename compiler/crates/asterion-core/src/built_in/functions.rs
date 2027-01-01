@@ -7,10 +7,9 @@ use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
 use crate::built_in::grpc::GrpcOperation;
 use crate::built_in::http::HttpOperation;
-use crate::built_in::numbers::{CountOperation, NumberOperation};
+use crate::built_in::numbers::{CountOperation, NumberOperation, WholeOperation};
 use crate::built_in::operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, RunOperation, TextOperation,
-    WrappingOperation,
 };
 use crate::built_in::sqlite::SqliteOperation;
 use crate::built_in::zones::ZoneOperation;
@@ -84,8 +83,8 @@ pub enum BuiltIn {
     /// Drops the fraction of a number and gives it as another type for whole numbers, which it fits:
     /// the code before has found that out.
     Narrow(Number, Integer),
-    /// Arithmetic on a whole number that goes around at the ends of its type.
-    Wrapping(WrappingOperation, Integer),
+    /// Arithmetic and powers of a whole number that a target has itself.
+    Whole(WholeOperation, Integer),
     /// An operation on the bits of a whole number.
     Bits(BitOperation, Integer),
     /// How many bits of a whole number are of some kind, as a `usize`.
@@ -167,13 +166,6 @@ impl BuiltIn {
         others.map(move |to| Self::Convert(from, to))
     }
 
-    /// The wrapping operations for a type.
-    fn wrapping(ty: Integer) -> impl Iterator<Item = Self> {
-        WrappingOperation::ALL
-            .into_iter()
-            .map(move |operation| Self::Wrapping(operation, ty))
-    }
-
     /// The bit operations for a type.
     fn bits(ty: Integer) -> impl Iterator<Item = Self> {
         BitOperation::ALL
@@ -188,14 +180,21 @@ impl BuiltIn {
             .map(move |operation| Self::Float(operation, ty))
     }
 
+    /// Everything that a whole-number type has of its own.
+    fn whole(ty: Integer) -> impl Iterator<Item = Self> {
+        let own = WholeOperation::ALL
+            .into_iter()
+            .map(move |operation| Self::Whole(operation, ty));
+        own.chain(Self::bits(ty))
+    }
+
     /// The function with this name in an `extern "intrinsic"` block of the standard library.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let of_types = Integer::ALL.into_iter();
         let of_types = of_types.flat_map(|ty| [Self::Fits(ty), Self::Read(Number::Integer(ty))]);
         let conversions = Number::ALL.into_iter().flat_map(Self::conversions);
-        let whole = Integer::ALL.into_iter();
-        let whole = whole.flat_map(|ty| Self::wrapping(ty).chain(Self::bits(ty)));
+        let whole = Integer::ALL.into_iter().flat_map(Self::whole);
         let floats = [Float::F32, Float::F64].into_iter().flat_map(Self::floats);
         let mut all = [
             Self::Quote,
@@ -310,7 +309,7 @@ impl BuiltIn {
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => name_of_two("convert", from, to),
             Self::Narrow(from, to) => name_of_two("narrow", from, Number::Integer(to)),
-            Self::Wrapping(kind, ty) => format!("wrapping_{}_{}", kind.name(), ty.name()),
+            Self::Whole(kind, ty) => format!("{}_{}", kind.name(), ty.name()),
             Self::Bits(kind, ty) => format!("{}_{}", kind.name(), ty.name()),
             Self::Count(kind, ty) => format!("{}_{}", kind.name(), ty.name()),
             Self::Float(kind, ty) => format!("{}_{}", kind.name(), ty.name()),

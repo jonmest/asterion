@@ -55,6 +55,16 @@ extern "intrinsic" {
   fn number_wrapping_add[N](number: N, other: N) -> N does ()
   fn number_wrapping_sub[N](number: N, other: N) -> N does ()
   fn number_wrapping_mul[N](number: N, other: N) -> N does ()
+  fn number_try_add[N](number: N, other: N) -> Option[N] does ()
+  fn number_try_sub[N](number: N, other: N) -> Option[N] does ()
+  fn number_try_mul[N](number: N, other: N) -> Option[N] does ()
+  fn number_try_div[N](number: N, other: N) -> Option[N] does ()
+  fn number_try_rem[N](number: N, other: N) -> Option[N] does ()
+  fn number_saturating_add[N](number: N, other: N) -> N does ()
+  fn number_saturating_sub[N](number: N, other: N) -> N does ()
+  fn number_saturating_mul[N](number: N, other: N) -> N does ()
+  fn number_integer_pow[N](number: N, exponent: u32) -> N does ()
+  fn number_try_pow[N](number: N, exponent: u32) -> Option[N] does ()
   fn number_bit_and[N](number: N, other: N) -> N does ()
   fn number_bit_or[N](number: N, other: N) -> N does ()
   fn number_bit_xor[N](number: N, other: N) -> N does ()
@@ -86,131 +96,58 @@ pub(pkg) trait Integer: Numeric + Step {
   /// assert(2.pow(10) == 1024)
   /// ```
   fn pow(self, exponent: u32) -> Self {
-    let mut result = Self.one()
-    let mut base = self
-    let mut remaining = exponent
-    while remaining > 0 {
-      if remaining % 2 == 1 { result = result * base }
-      remaining /= 2
-      if remaining > 0 { base = base * base }
-    }
-    result
+    number_integer_pow(self, exponent)
   }
 
   /// The sum, or `None` if it does not fit.
   /// also: checked_add
   fn try_add(self, other: Self) -> Option[Self] {
-    let fits = if other < 0 {
-      self >= Self.smallest() - other
-    } else {
-      self <= Self.largest() - other
-    }
-    if fits { Some(self + other) } else { None }
+    number_try_add(self, other)
   }
 
   /// The difference, or `None` if it does not fit.
   /// also: checked_sub
   fn try_sub(self, other: Self) -> Option[Self] {
-    let fits = if other < 0 {
-      self <= Self.largest() + other
-    } else {
-      self >= Self.smallest() + other
-    }
-    if fits { Some(self - other) } else { None }
+    number_try_sub(self, other)
   }
 
   /// The product, or `None` if it does not fit.
   /// also: checked_mul
   fn try_mul(self, other: Self) -> Option[Self] {
-    if self == 0 || other == 0 { return Some(0) }
-
-    // The product is below 0 if only one of the two is.
-    let fits = if (self < 0) == (other < 0) {
-      if self > 0 {
-        self <= Self.largest() / other
-      } else {
-        self >= Self.largest() / other
-      }
-    } else if self > 0 {
-      other >= Self.smallest() / self
-    } else {
-      self >= Self.smallest() / other
-    }
-
-    if fits { Some(self * other) } else { None }
+    number_try_mul(self, other)
   }
 
   /// The quotient, or `None` if `other` is 0, or if the result does not fit.
   /// also: checked_div
   fn try_div(self, other: Self) -> Option[Self] {
-    // Only the smallest number of a type with a sign has no other half: -128 of `i8` divided by -1.
-    let is_minus_one = other < 0 && other + 1 == 0
-    if other == 0 || (is_minus_one && self == Self.smallest()) {
-      None
-    } else {
-      Some(self / other)
-    }
+    number_try_div(self, other)
   }
 
   /// The remainder, or `None` if `other` is 0.
   /// also: checked_rem
   fn try_rem(self, other: Self) -> Option[Self] {
-    if other == 0 { None } else { Some(self % other) }
+    number_try_rem(self, other)
   }
 
   /// The number raised to `exponent`, or `None` if a result does not fit.
   /// also: checked_pow
   fn try_pow(self, exponent: u32) -> Option[Self] {
-    let mut result = Self.one()
-    let mut base = self
-    let mut remaining = exponent
-
-    while remaining > 0 {
-      if remaining % 2 == 1 {
-        match result.try_mul(base) {
-          Some(product) => result = product
-          None => return None
-        }
-      }
-
-      remaining /= 2
-      if remaining > 0 {
-        match base.try_mul(base) {
-          Some(square) => base = square
-          None => return None
-        }
-      }
-    }
-
-    Some(result)
+    number_try_pow(self, exponent)
   }
 
   /// The sum, or the end of the type that it is beyond.
   fn saturating_add(self, other: Self) -> Self {
-    match self.try_add(other) {
-      Some(sum) => sum
-      None => if other < 0 { Self.smallest() } else { Self.largest() }
-    }
+    number_saturating_add(self, other)
   }
 
   /// The difference, or the end of the type that it is beyond.
   fn saturating_sub(self, other: Self) -> Self {
-    match self.try_sub(other) {
-      Some(difference) => difference
-      None => if other < 0 { Self.largest() } else { Self.smallest() }
-    }
+    number_saturating_sub(self, other)
   }
 
   /// The product, or the end of the type that it is beyond.
   fn saturating_mul(self, other: Self) -> Self {
-    match self.try_mul(other) {
-      Some(product) => product
-      None => if (self < 0) == (other < 0) {
-        Self.largest()
-      } else {
-        Self.smallest()
-      }
-    }
+    number_saturating_mul(self, other)
   }
 
   /// The sum without the bits that do not fit the type.

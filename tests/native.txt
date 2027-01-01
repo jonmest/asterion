@@ -406,6 +406,7 @@ types/TYP_41_types_from_later_code.ast
 types/TYP_42_large_json.ast
 types/TYP_42_limits_of_json.ast
 types/TYP_43_arithmetic_at_the_edges.ast
+types/TYP_43_checked_and_saturating_at_the_edges.ast
 types/TYP_43_checked_division.ast
 types/TYP_43_overflow.ast
 types/TYP_43_overflow_functions.ast
