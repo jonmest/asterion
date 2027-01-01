@@ -89,12 +89,12 @@ impl Lowering<'_, '_> {
                 let Ty::Array(ty) = &second.ty else {
                     return Err(Problem::Broken("an array adaptor over something else"));
                 };
-                (Some(second.local), Some((**ty).clone()))
+                (Some(second.local()?), Some((**ty).clone()))
             }
             None => (None, None),
         };
         Ok(Sources {
-            first: first.local,
+            first: first.local()?,
             second,
             first_ty: (**first_ty).clone(),
             second_ty,
@@ -107,12 +107,12 @@ impl Lowering<'_, '_> {
         let length = self.adaptor_length(sources)?;
         let usize = Ty::Integer(Integer::Usize);
         let zero = self.number(usize.clone(), 0)?;
-        let position = self.assign("position", usize.clone(), Value::Copy(zero.local))?;
+        let position = self.assign("position", usize.clone(), Value::Copy(zero.local()?))?;
         let label = self.loop_label(found.id);
         self.exits.push(Exit::Loop(label));
         let bounds = Bounds {
-            length: length.local,
-            position: position.local,
+            length: length.local()?,
+            position: position.local()?,
         };
         let block = self.block(|this| this.adaptor_round(found, sources, &bounds, label));
         self.exits.pop();
@@ -137,27 +137,24 @@ impl Lowering<'_, '_> {
         let less = Value::Compare {
             operator: Comparison::Less,
             compared: Compared::Number(NumberType::Usize),
-            left: first.local,
-            right: second.local,
+            left: first.local()?,
+            right: second.local()?,
         };
         let less = self.assign("less", Ty::Bool, less)?;
         let (take_first, ()) = self.block(|this| {
-            this.emit(Statement::Set(result, first.local));
+            this.emit(Statement::Set(result, first.local()?));
             Ok(())
         })?;
         let (take_second, ()) = self.block(|this| {
-            this.emit(Statement::Set(result, second.local));
+            this.emit(Statement::Set(result, second.local()?));
             Ok(())
         })?;
         self.emit(Statement::If {
-            condition: less.local,
+            condition: less.local()?,
             then: take_first,
             otherwise: take_second,
         });
-        Ok(Valued {
-            local: result,
-            ty: usize,
-        })
+        Ok(Valued::one(result, usize))
     }
 
     /// One round of an adaptor loop.
@@ -177,21 +174,21 @@ impl Lowering<'_, '_> {
             right: bounds.length,
         };
         let inside = self.assign("inside", Ty::Bool, inside)?;
-        self.leave_unless(inside.local, label);
+        self.leave_unless(inside.local()?, label);
         let index = self.assign("index", usize.clone(), Value::Copy(position))?;
         let one = self.number(usize.clone(), 1)?;
         let next = Value::Wrapping {
             operator: Operator::Add,
             number: types::integer_type(Integer::Usize),
             left: position,
-            right: one.local,
+            right: one.local()?,
         };
         let next = self.assign("position", usize, next)?;
-        self.emit(Statement::Set(position, next.local));
+        self.emit(Statement::Set(position, next.local()?));
         let first = self.assign(
             "element",
             sources.first_ty.clone(),
-            Value::Element(sources.first, index.local),
+            Value::Element(sources.first, index.local()?),
         )?;
         let second = match &sources.adaptor {
             Adaptor::Enumerate => None,
@@ -203,7 +200,7 @@ impl Lowering<'_, '_> {
                     .second_ty
                     .clone()
                     .ok_or(Problem::Broken("a zip without a second type"))?;
-                let read = Value::Element(source, index.local);
+                let read = Value::Element(source, index.local()?);
                 Some(self.assign("element", ty, read)?)
             }
         };
@@ -244,7 +241,7 @@ impl Lowering<'_, '_> {
             | Pattern::Wrapped(_)
             | Pattern::Or(_) => {
                 let ty = Ty::Tuple(vec![first.ty.clone(), second.ty.clone()].into());
-                let fields = vec![first.local, second.local];
+                let fields = vec![first.local()?, second.local()?];
                 let pair = self.assign("pair", ty, Value::New { tag: 0, fields })?;
                 self.bind_pattern(pattern, &pair)
             }

@@ -44,10 +44,7 @@ impl Translator<'_, '_> {
                 left,
                 right,
             } => self.compare_value(*operator, *compared, *left, *right),
-            MirValue::Not(operand) => {
-                let operand = self.get(*operand)?;
-                Ok(self.builder.ins().bxor_imm(operand, 1))
-            }
+            MirValue::Not(operand) => self.not_value(*operand),
             MirValue::Convert { .. }
             | MirValue::Wrapping { .. }
             | MirValue::Bits { .. }
@@ -63,18 +60,37 @@ impl Translator<'_, '_> {
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
             MirValue::Closure(function, captured) => self.new_closure(*function, captured),
             MirValue::Array(elements) => self.new_array(local, elements),
+            MirValue::ArrayWide { words, elements } => self.new_array_wide(local, *words, elements),
             MirValue::Further(call, position) => self.further_word(*call, *position),
             MirValue::Field(object, field) => self.field(local, *object, *field),
-            MirValue::Tag(object) => {
-                let shape = self.load(*object, SHAPE)?;
-                let tag = self.builder.ins().ushr_imm(shape, 16);
-                Ok(self.builder.ins().band_imm(tag, 0xffff))
-            }
+            MirValue::Tag(object) => self.tag(*object),
             MirValue::Length(object) => self.load(*object, LENGTH),
             MirValue::Element(array, position) => self.element(local, *array, *position),
+            MirValue::ElementWide {
+                array,
+                position,
+                words: 2,
+                word,
+            } => self.element_wide(local, *array, *position, *word),
+            MirValue::ElementWide { .. } => {
+                Err(Problem::Broken("a wide array with another number of words"))
+            }
             MirValue::Types(bits) => self.types(bits),
             MirValue::Token(class) => self.token(*class),
         }
+    }
+
+    /// The logical not of a word.
+    fn not_value(&mut self, operand: LocalId) -> Made<Value> {
+        let operand = self.get(operand)?;
+        Ok(self.builder.ins().bxor_imm(operand, 1))
+    }
+
+    /// The tag of an object.
+    fn tag(&mut self, object: LocalId) -> Made<Value> {
+        let shape = self.load(object, SHAPE)?;
+        let tag = self.builder.ins().ushr_imm(shape, 16);
+        Ok(self.builder.ins().band_imm(tag, 0xffff))
     }
 
     /// A number that the code says, by its bits, in the form of the local that gets it.
@@ -219,6 +235,26 @@ impl Translator<'_, '_> {
         let position = self.get(position)?;
         let offset = self.builder.ins().ishl_imm(position, 3);
         // The address never changes while the function has the array, so Cranelift may read it once before a loop.
+        let once = function::trusted().with_readonly().with_can_move();
+        let first = self.builder.ins().load(I64, once, array, ELEMENTS);
+        let place = self.builder.ins().iadd(first, offset);
+        Ok(self.load_for(local, place, 0))
+    }
+
+    fn element_wide(
+        &mut self,
+        local: LocalId,
+        array: LocalId,
+        position: LocalId,
+        word: u8,
+    ) -> Made<Value> {
+        if word >= 2 {
+            return Err(Problem::Broken("a wide array with another number of words"));
+        }
+        let array = self.get(array)?;
+        let position = self.get(position)?;
+        let offset = self.builder.ins().ishl_imm(position, 4);
+        let offset = self.builder.ins().iadd_imm(offset, i64::from(word) * 8);
         let once = function::trusted().with_readonly().with_can_move();
         let first = self.builder.ins().load(I64, once, array, ELEMENTS);
         let place = self.builder.ins().iadd(first, offset);

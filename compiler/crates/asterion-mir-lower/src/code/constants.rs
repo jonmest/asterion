@@ -25,9 +25,14 @@ impl Lowering<'_, '_> {
 
     /// Whether everything in an expression is written in the program.
     fn is_constant(&self, id: ExprId) -> bool {
+        if let Some(ty) = self.constant_type(id)
+            && self.is_flat_type(&ty)
+        {
+            return false;
+        }
         let expression = &self.body.expressions[id];
-        if let Expr::Create { ty, fields, .. } = expression {
-            !self.is_flat_type(ty) && fields.iter().all(|field| self.is_constant(field.value))
+        if let Expr::Create { fields, .. } = expression {
+            fields.iter().all(|field| self.is_constant(field.value))
         } else if let Expr::Tuple(parts) = expression {
             parts.iter().all(|part| self.is_constant(*part))
         } else if let Expr::Wrap { value, .. } = expression {
@@ -39,6 +44,57 @@ impl Lowering<'_, '_> {
             self.is_alone(parameters, *value)
         } else {
             matches!(expression, Expr::Literal(_))
+        }
+    }
+
+    /// The type of a constant expression, if it has one that constant code knows.
+    fn constant_type(&self, id: ExprId) -> Option<Ty> {
+        let expression = &self.body.expressions[id];
+        match expression {
+            Expr::Literal(literal) => Some(match literal {
+                Literal::Unit => Ty::Unit,
+                Literal::String(_) => Ty::String,
+                Literal::Integer(_, integer) => Ty::Integer(*integer),
+                Literal::Float(_, float) => Ty::Float(*float),
+                Literal::Char(_) => Ty::Char,
+                Literal::Bool(_) => Ty::Bool,
+            }),
+            Expr::Create { ty, .. } | Expr::Wrap { ty, .. } => Some(ty.clone()),
+            Expr::Tuple(parts) => {
+                let parts: Option<Vec<Ty>> =
+                    parts.iter().map(|part| self.constant_type(*part)).collect();
+                parts.map(|parts| Ty::Tuple(parts.into()))
+            }
+            Expr::Variable(_)
+            | Expr::Closure { .. }
+            | Expr::Block { .. }
+            | Expr::Match { .. }
+            | Expr::Loop { .. }
+            | Expr::Assign { .. }
+            | Expr::Break(_)
+            | Expr::Continue(_)
+            | Expr::Return(_)
+            | Expr::Panic(_)
+            | Expr::Handle { .. }
+            | Expr::Resume(_)
+            | Expr::Defer { .. }
+            | Expr::Try { .. }
+            | Expr::Call { .. }
+            | Expr::Apply { .. }
+            | Expr::Function(_)
+            | Expr::Value(_)
+            | Expr::BuiltIn { .. }
+            | Expr::Perform { .. }
+            | Expr::Array { .. }
+            | Expr::List { .. }
+            | Expr::Element { .. }
+            | Expr::Field { .. }
+            | Expr::Arithmetic { .. }
+            | Expr::Negate { .. }
+            | Expr::Compare { .. }
+            | Expr::Not(_)
+            | Expr::Text { .. }
+            | Expr::Join(_) => None,
         }
     }
 

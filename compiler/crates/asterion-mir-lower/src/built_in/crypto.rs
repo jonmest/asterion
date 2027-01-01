@@ -38,7 +38,10 @@ impl Lowering<'_, '_> {
             CryptoOperation::Hide => (RuntimeFunction::CryptoHide, bytes),
             CryptoOperation::Same => (RuntimeFunction::CryptoSame, Ty::Bool),
         };
-        let locals = values.iter().map(|value| value.local).collect();
+        let locals = values
+            .iter()
+            .map(Valued::local)
+            .collect::<Lowered<Vec<_>>>()?;
         let made = self.assign("made", ty, Value::Runtime(runtime, locals))?;
         if operation == CryptoOperation::SlowKey {
             self.check_stop()?;

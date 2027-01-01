@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 
 use asterion_abi::{COUNT, ELEMENTS, Kind, LENGTH, SHAPE, STATIC};
 
-use crate::objects::arrays::{self, EMPTYING, GROWN, ONE_PART, PART, SECRET, TAKEN, WHOLE};
+use crate::objects::arrays::{self, EMPTYING, GROWN, ONE_PART, PART, SECRET, TAKEN, WHOLE, WIDE};
 use crate::objects::base;
 use crate::{memory, objects};
 
@@ -105,6 +105,103 @@ impl Behind {
     }
 }
 
+/// Tells the whole of a wide part that it is freed, if it was the last one.
+fn wide_part_is_gone(array: u64) {
+    let whole = memory::read(array, WHOLE);
+    let shape = arrays::shape(whole);
+    if shape & GROWN == 0 || objects::count(whole) == STATIC {
+        return;
+    }
+    let places = memory::atomic_word(arrays::taken_place_wide(whole), 0);
+    let mut now = places.load(Ordering::Acquire);
+    loop {
+        let taken = now % ONE_PART;
+        let is_last = now / ONE_PART == 1 && taken != 0 && taken & EMPTYING == 0;
+        let left = now - ONE_PART + if is_last { EMPTYING } else { 0 };
+        match places.compare_exchange(now, left, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) if is_last => {
+                places.fetch_sub(taken | EMPTYING, Ordering::Release);
+                if objects::count(whole) > 0 {
+                    memory::write(whole, SHAPE, arrays::shape(whole) & !TAKEN);
+                }
+                return;
+            }
+            Ok(_) => return,
+            Err(other) => now = other,
+        }
+    }
+}
+
+impl Behind {
+    /// Takes `count` places behind an array of two-word numbers, which others may have too.
+    #[must_use]
+    pub fn of_wide(array: u64, count: u64) -> Option<Behind> {
+        let whole = arrays::whole_of(array);
+        let shape = arrays::shape(whole);
+        let fits = shape & (0xff | WIDE | GROWN | SECRET) == Kind::Numbers.code() | WIDE | GROWN;
+        if !fits || objects::count(whole) == STATIC {
+            return None;
+        }
+        let end = arrays::start_in_wide(whole, array) + arrays::length(array);
+        let taken = end.checked_sub(arrays::length(whole))?;
+        if end + count > shape >> 32 {
+            return None;
+        }
+        let places = memory::atomic_word(arrays::taken_place_wide(whole), 0);
+        let before = places.load(Ordering::Relaxed);
+        if before % ONE_PART != taken {
+            return None;
+        }
+        let is_ours = whole != array && objects::is_only(array);
+        let new = before + count + if is_ours { 0 } else { ONE_PART };
+        if objects::count(whole) < 0 {
+            memory::atomic_word(whole, SHAPE).fetch_or(TAKEN, Ordering::Relaxed);
+            let (yes, no) = (Ordering::AcqRel, Ordering::Relaxed);
+            places.compare_exchange(before, new, yes, no).ok()?;
+        } else {
+            memory::write(whole, SHAPE, shape | TAKEN);
+            places.store(new, Ordering::Relaxed);
+        }
+        Some(Behind {
+            array,
+            whole,
+            count,
+            is_ours,
+        })
+    }
+
+    /// Puts two words of an element into one of the places, counted from zero.
+    pub fn set_wide(&mut self, position: u64, first: u64, second: u64) {
+        let end = arrays::length(self.array);
+        let place = arrays::place_wide(self.array, end + position);
+        memory::write(place, 0, first);
+        memory::write(place, 8, second);
+    }
+
+    /// The wide part with the places at its end.
+    #[must_use]
+    pub fn done_wide(self) -> u64 {
+        let length = arrays::length(self.array) + self.count;
+        if self.is_ours {
+            memory::write(self.array, LENGTH, length);
+            return self.array;
+        }
+        objects::retain(self.whole);
+        let part = objects::allocate(PART_BYTES);
+        memory::write(part, COUNT, 1);
+        memory::write(
+            part,
+            SHAPE,
+            arrays::shape(self.whole) & (0xff | WIDE) | PART,
+        );
+        memory::write(part, LENGTH, length);
+        memory::write(part, ELEMENTS, arrays::elements(self.array));
+        memory::write(part, WHOLE, self.whole);
+        objects::release(self.array);
+        part
+    }
+}
+
 /// Whether something in elements is closed when its last owner is gone, by the word that says what they are.
 #[must_use]
 pub fn can_close(holds: u64) -> bool {
@@ -115,7 +212,7 @@ pub fn can_close(holds: u64) -> bool {
 fn part(whole: u64, first: u64, length: u64) -> u64 {
     let part = objects::allocate(PART_BYTES);
     memory::write(part, COUNT, 1);
-    memory::write(part, SHAPE, arrays::shape(whole) & 0xff | PART);
+    memory::write(part, SHAPE, arrays::shape(whole) & (0xff | WIDE) | PART);
     memory::write(part, LENGTH, length);
     memory::write(part, ELEMENTS, first);
     memory::write(part, WHOLE, whole);
@@ -177,6 +274,10 @@ fn one_more(whole: u64) {
 /// put behind the elements of the whole: nobody can reach them any more.
 pub(super) fn part_is_gone(array: u64, each: impl FnMut(u64)) {
     if arrays::shape(array) & PART == 0 {
+        return;
+    }
+    if arrays::shape(array) & WIDE != 0 {
+        wide_part_is_gone(array);
         return;
     }
     let whole = memory::read(array, WHOLE);

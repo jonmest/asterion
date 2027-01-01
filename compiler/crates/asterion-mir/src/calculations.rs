@@ -39,12 +39,10 @@ pub(crate) fn calculation(value: &Value) -> String {
             number.name(),
             print::local(*operand)
         ),
-        Value::Convert { from, to, operand } => format!(
-            "convert {} {} {}",
-            from.name(),
-            to.name(),
-            print::local(*operand)
-        ),
+        Value::Convert { from, to, operand } => {
+            let printed = format!("{} {} {}", from.name(), to.name(), print::local(*operand));
+            format!("convert {printed}")
+        }
         Value::Arithmetic { .. }
         | Value::Wrapping { .. }
         | Value::Bits { .. }
@@ -60,11 +58,13 @@ pub(crate) fn calculation(value: &Value) -> String {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::ArrayWide { .. }
         | Value::Field(..)
         | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
+        | Value::ElementWide { .. }
         | Value::Types(_)
         | Value::Token(_) => String::new(),
     }
@@ -122,11 +122,13 @@ fn pair(value: &Value) -> String {
         | Value::New { .. }
         | Value::Closure(..)
         | Value::Array(_)
+        | Value::ArrayWide { .. }
         | Value::Field(..)
         | Value::Further(..)
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
+        | Value::ElementWide { .. }
         | Value::Types(_)
         | Value::Token(_) => String::new(),
     }

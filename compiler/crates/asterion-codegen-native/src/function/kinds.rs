@@ -163,16 +163,7 @@ impl Scan {
             Value::Negate {
                 number, operand, ..
             } => self.say_all([local, *operand], *number),
-            Value::Compare {
-                compared,
-                left,
-                right,
-                ..
-            } => {
-                if let Compared::Number(number) = compared {
-                    self.say_all([*left, *right], *number);
-                }
-            }
+            Value::Compare { .. } => self.compare_kinds(local, value),
             Value::Convert { from, to, operand } => {
                 self.say(local, *to);
                 self.say(*operand, *from);
@@ -197,13 +188,31 @@ impl Scan {
             | Value::New { .. }
             | Value::Closure(..)
             | Value::Array(_)
+            | Value::ArrayWide { .. }
             | Value::Field(..)
             | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
+            | Value::ElementWide { .. }
             | Value::Types(_)
             | Value::Token(_) => {}
+        }
+    }
+
+    /// Tells the kinds of the operands of a comparison of numbers.
+    fn compare_kinds(&mut self, local: LocalId, value: &Value) {
+        let Value::Compare {
+            compared,
+            left,
+            right,
+            ..
+        } = value
+        else {
+            return;
+        };
+        if let Compared::Number(number) = compared {
+            self.say_all([local, *left, *right], *number);
         }
     }
 

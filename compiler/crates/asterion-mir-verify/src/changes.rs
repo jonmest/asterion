@@ -40,11 +40,13 @@ impl Walker<'_, '_> {
             | Value::New { .. }
             | Value::Closure(..)
             | Value::Array(_)
+            | Value::ArrayWide { .. }
             | Value::Field(..)
             | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
+            | Value::ElementWide { .. }
             | Value::Types(_)
             | Value::Token(_) => {}
         }
@@ -81,11 +83,13 @@ impl Walker<'_, '_> {
             | Value::New { .. }
             | Value::Closure(..)
             | Value::Array(_)
+            | Value::ArrayWide { .. }
             | Value::Field(..)
             | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
+            | Value::ElementWide { .. }
             | Value::Types(_)
             | Value::Token(_) => {}
         }

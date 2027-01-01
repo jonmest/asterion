@@ -68,9 +68,8 @@ impl Lowering<'_, '_> {
         let layout = self.context.fields_of(&items.ty, None)?;
         let read = |this: &mut Self, name: &str, ty: Ty| -> Lowered<LocalId> {
             let (position, _) = layout.field(name)?;
-            Ok(this
-                .assign(name, ty, Value::Field(items.local, position))?
-                .local)
+            this.assign(name, ty, Value::Field(items.local()?, position))?
+                .local()
         };
         let first = read(self, "first", ty.clone())?;
         let last = read(self, "last", ty)?;
@@ -123,13 +122,13 @@ impl Lowering<'_, '_> {
     ) -> Lowered<Valued> {
         let ty = Ty::Integer(integer);
         let from = self.expression(from)?;
-        let from = self.assign("from", ty.clone(), Value::Copy(from.local))?;
+        let from = self.assign("from", ty.clone(), Value::Copy(from.local()?))?;
         let to = self.expression(to)?;
-        let to = self.assign("to", ty.clone(), Value::Copy(to.local))?;
-        let item = self.assign("item", ty, Value::Copy(from.local))?;
+        let to = self.assign("to", ty.clone(), Value::Copy(to.local()?))?;
+        let item = self.assign("item", ty, Value::Copy(from.local()?))?;
         let counting = Counting {
-            item: item.local,
-            to: to.local,
+            item: item.local()?,
+            to: to.local()?,
             integer,
         };
         let label = self.loop_label(found.id);
@@ -155,7 +154,8 @@ impl Lowering<'_, '_> {
         self.leave_unless(inside, label);
         let item = self.assign("number", ty.clone(), Value::Copy(counting.item))?;
         let one = self.number(ty, 1)?;
-        let next = self.wrapping_one(Operator::Add, counting.integer, counting.item, one.local)?;
+        let next =
+            self.wrapping_one(Operator::Add, counting.integer, counting.item, one.local()?)?;
         self.emit(Statement::Set(counting.item, next));
         self.bind_pattern(found.item, &item)?;
         self.expression(found.round)?;
@@ -173,17 +173,17 @@ impl Lowering<'_, '_> {
     ) -> Lowered<Valued> {
         let ty = Ty::Integer(integer);
         let from = self.expression(from)?;
-        let from = self.assign("from", ty.clone(), Value::Copy(from.local))?;
+        let from = self.assign("from", ty.clone(), Value::Copy(from.local()?))?;
         let to = self.expression(to)?;
-        let to = self.assign("to", ty.clone(), Value::Copy(to.local))?;
-        let item = self.assign("item", ty, Value::Copy(from.local))?;
+        let to = self.assign("to", ty.clone(), Value::Copy(to.local()?))?;
+        let item = self.assign("item", ty, Value::Copy(from.local()?))?;
         let counting = Counting {
-            item: item.local,
-            to: to.local,
+            item: item.local()?,
+            to: to.local()?,
             integer,
         };
         let inside =
-            self.compare_numbers(Comparison::LessOrEqual, integer, from.local, to.local)?;
+            self.compare_numbers(Comparison::LessOrEqual, integer, from.local()?, to.local()?)?;
         let label = self.loop_label(found.id);
         self.exits.push(Exit::Loop(label));
         let block = self.block(|this| this.inclusive_rounds(found, &counting));
@@ -237,7 +237,8 @@ impl Lowering<'_, '_> {
             otherwise: Block::default(),
         });
         let one = self.number(ty, 1)?;
-        let next = self.wrapping_one(Operator::Add, counting.integer, counting.item, one.local)?;
+        let next =
+            self.wrapping_one(Operator::Add, counting.integer, counting.item, one.local()?)?;
         self.emit(Statement::Set(counting.item, next));
         Ok(())
     }
@@ -252,7 +253,7 @@ impl Lowering<'_, '_> {
     ) -> Lowered<Counter> {
         let count = Ty::Integer(Integer::U64);
         let [first, last] = ends;
-        let zero = self.number(count.clone(), 0)?.local;
+        let zero = self.number(count.clone(), 0)?.local()?;
         let number = self.assign("item", Ty::Integer(integer), Value::Copy(first))?;
         let distance = self.distance(last, first)?;
         let left = self.assign("left", count.clone(), Value::Copy(distance))?;
@@ -260,9 +261,9 @@ impl Lowering<'_, '_> {
         let goes_down = self.compare_numbers(Comparison::Less, integer, last, first)?;
         let (then, ()) = self.block(|this| {
             let distance = this.distance(first, last)?;
-            this.emit(Statement::Set(left.local, distance));
+            this.emit(Statement::Set(left.local()?, distance));
             let back = this.distance(zero, step)?;
-            this.emit(Statement::Set(change.local, back));
+            this.emit(Statement::Set(change.local()?, back));
             Ok(())
         })?;
         self.emit(Statement::If {
@@ -272,11 +273,11 @@ impl Lowering<'_, '_> {
         });
         let more = self.assign("more", Ty::Bool, Value::Not(is_empty))?;
         Ok(Counter {
-            number: number.local,
-            more: more.local,
-            left: left.local,
+            number: number.local()?,
+            more: more.local()?,
+            left: left.local()?,
             step,
-            change: change.local,
+            change: change.local()?,
             zero,
             integer,
         })
@@ -322,7 +323,7 @@ impl Lowering<'_, '_> {
             left,
             right,
         };
-        Ok(self.assign("number", Ty::Integer(integer), value)?.local)
+        self.assign("number", Ty::Integer(integer), value)?.local()
     }
 
     /// `left < right` and the like, for numbers.
@@ -340,6 +341,6 @@ impl Lowering<'_, '_> {
             left,
             right,
         };
-        Ok(self.assign("compared", Ty::Bool, value)?.local)
+        self.assign("compared", Ty::Bool, value)?.local()
     }
 }

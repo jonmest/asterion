@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
+use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Literal};
 use asterion_core::{LoopId, Number, Step, Ty, VariableId};
 
 use crate::code::constants;
@@ -165,15 +165,22 @@ impl Lowering<'_, '_> {
                 }
             }
             Leaving::Return(value) => {
-                let value = self.expression(value)?.local;
+                let value = self.expression(value)?;
+                if self.is_closure()
+                    && let Some(key) = self.flat_words(&value.ty)?
+                {
+                    return Err(Problem::DisabledFlat(Box::new(key)));
+                }
                 if let Some(token) = self.leaving_token(LeaveTarget::Return) {
-                    return self.leave_handle(token, Some(value));
+                    let local = self.one(&value)?;
+                    return self.leave_handle(token, Some(local));
                 }
                 self.leave_deferred(Target::Function)?;
-                Statement::Return(value)
+                self.emit_return(&value)?;
+                return self.never();
             }
             Leaving::Panic(message) => {
-                let message = self.expression(message)?.local;
+                let message = self.expression(message)?.local()?;
                 Statement::Panic(message, self.at)
             }
         };
@@ -182,16 +189,14 @@ impl Lowering<'_, '_> {
     }
 
     fn wrap(&mut self, ty: &Ty, value: ExprId) -> Lowered<Valued> {
-        let value = self.expression(value)?;
-        Ok(Valued {
-            local: value.local,
-            ty: ty.clone(),
-        })
+        let mut value = self.expression(value)?;
+        value.ty = ty.clone();
+        Ok(value)
     }
 
     fn not(&mut self, value: ExprId) -> Lowered<Valued> {
         let value = self.expression(value)?;
-        self.assign("not", Ty::Bool, Value::Not(value.local))
+        self.assign("not", Ty::Bool, Value::Not(value.local()?))
     }
 
     pub(crate) fn literal(&mut self, literal: &Literal) -> Lowered<Valued> {
@@ -214,16 +219,19 @@ impl Lowering<'_, '_> {
         if let Some(place) = self.read_place(variable)? {
             return Ok(place);
         }
-        let local = self.variable(variable)?;
         let declared = &self.body.variables[variable];
         let ty = declared.ty.clone();
+        let words = self.variable_words(variable)?;
         if self.is_cell(variable) {
+            let local = words.local()?;
             return self.assign(&declared.name, ty, Value::Field(local, 0));
         }
+        let value = self.valued_from_words(ty, &words.locals())?;
         if declared.is_mutable {
-            return self.assign(&declared.name, ty, Value::Copy(local));
+            let name = declared.name.clone();
+            return self.copy_value(&name, &value);
         }
-        Ok(Valued { local, ty })
+        Ok(value)
     }
 
     /// `{ let a = 1; a + 1 }`, whose deferred code runs after its value (EXP-34).
@@ -299,15 +307,24 @@ impl Lowering<'_, '_> {
     /// `x = value`
     fn change(&mut self, variable: VariableId, value: ExprId) -> Lowered<Valued> {
         let value = self.expression(value)?;
-        let local = self.variable(variable)?;
+        let words = self.variable_words(variable)?;
         if self.is_cell(variable) {
+            let local = words.local()?;
+            let new = self.one(&value)?;
             self.emit(Statement::SetField {
                 object: local,
                 field: 0,
-                value: value.local,
+                value: new,
             });
+        } else if let Some(second) = words.second {
+            let new = value
+                .words
+                .second
+                .ok_or(Problem::Broken("a flat value with one word"))?;
+            self.emit(Statement::Set(words.first, value.words.first));
+            self.emit(Statement::Set(second, new));
         } else {
-            self.emit(Statement::Set(local, value.local));
+            self.emit(Statement::Set(words.first, self.one(&value)?));
         }
         self.unit()
     }
@@ -339,8 +356,8 @@ impl Lowering<'_, '_> {
         let value = Value::Arithmetic {
             operator,
             number: types::number_type(number),
-            left: left.local,
-            right: right.local,
+            left: left.local()?,
+            right: right.local()?,
             unfit: Unfit::Panics(place),
         };
         self.assign("result", number_ty(number), value)
@@ -351,7 +368,7 @@ impl Lowering<'_, '_> {
         let place = place.map(|place| self.context.text(place)).transpose()?;
         let value = Value::Negate {
             number: types::number_type(number),
-            operand: operand.local,
+            operand: operand.local()?,
             unfit: Unfit::Panics(place),
         };
         self.assign("negated", number_ty(number), value)
@@ -382,89 +399,10 @@ impl Lowering<'_, '_> {
         let value = Value::Compare {
             operator,
             compared,
-            left: left.local,
-            right: right.local,
+            left: left.local()?,
+            right: right.local()?,
         };
         self.assign("compared", Ty::Bool, value)
-    }
-
-    /// `(a, b)`
-    fn tuple(&mut self, parts: &[ExprId]) -> Lowered<Valued> {
-        let mut locals = Vec::new();
-        let mut types = Vec::new();
-        for part in parts {
-            let part = self.expression(*part)?;
-            locals.push(part.local);
-            types.push(part.ty);
-        }
-        let value = Value::New {
-            tag: 0,
-            fields: locals,
-        };
-        self.assign("tuple", Ty::Tuple(types.into()), value)
-    }
-
-    /// `Point { x: 1, y: 2 }` or `Circle(1)`. The fields are computed in the order of the code,
-    /// and stored in the order of the declaration.
-    fn create(&mut self, ty: &Ty, variant: Option<&str>, fields: &[Field]) -> Lowered<Valued> {
-        let mut computed = Vec::new();
-        for field in fields {
-            computed.push((field.name.as_str(), self.expression(field.value)?.local));
-        }
-        let layout = self.context.fields_of(ty, variant)?;
-        if layout.fields.is_empty() {
-            let empty = self.context.empty_variant(layout.tag)?;
-            return self.assign("variant", ty.clone(), Value::Static(empty));
-        }
-        if self.context.is_flat(ty, &self.scope)? {
-            let declared = layout
-                .fields
-                .first()
-                .ok_or(Problem::Broken("a flat record without a field"))?;
-            let found = computed.iter().find(|(name, _)| *name == declared.name);
-            let (_, local) = found.ok_or(Problem::Broken("a field has no value"))?;
-            return Ok(Valued {
-                local: *local,
-                ty: ty.clone(),
-            });
-        }
-        let mut locals = Vec::new();
-        for declared in layout.fields {
-            let found = computed.iter().find(|(name, _)| *name == declared.name);
-            let (_, local) = found.ok_or(Problem::Broken("a field has no value"))?;
-            locals.push(*local);
-        }
-        let value = Value::New {
-            tag: layout.tag,
-            fields: locals,
-        };
-        self.assign("created", ty.clone(), value)
-    }
-
-    /// `pair.0`
-    fn element(&mut self, value: ExprId, position: usize) -> Lowered<Valued> {
-        let value = self.expression(value)?;
-        let Ty::Tuple(parts) = &value.ty else {
-            return Err(Problem::Broken("an element of a value that is not a tuple"));
-        };
-        let ty = parts.get(position).cloned();
-        let ty = ty.ok_or(Problem::Broken("a tuple has no such element"))?;
-        let position = u32::try_from(position).map_err(|_| Problem::Broken("a large tuple"))?;
-        self.assign("element", ty, Value::Field(value.local, position))
-    }
-
-    /// `point.x`
-    fn field(&mut self, value: ExprId, name: &str) -> Lowered<Valued> {
-        let value = self.expression(value)?;
-        let layout = self.context.fields_of(&value.ty, None)?;
-        let (position, ty) = layout.field(name)?;
-        if self.context.is_flat(&value.ty, &self.scope)? {
-            return Ok(Valued {
-                local: value.local,
-                ty,
-            });
-        }
-        self.assign(name, ty, Value::Field(value.local, position))
     }
 }
 

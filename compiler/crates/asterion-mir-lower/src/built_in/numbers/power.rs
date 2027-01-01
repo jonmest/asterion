@@ -28,8 +28,12 @@ impl Lowering<'_, '_> {
             return Err(Problem::Broken("a function that is not a power"));
         };
         match operation {
-            WholeOperation::Pow => self.panicking_power(integer, number.local, exponent.local),
-            WholeOperation::TryPow => self.checked_power(integer, number.local, exponent.local),
+            WholeOperation::Pow => {
+                self.panicking_power(integer, number.local()?, exponent.local()?)
+            }
+            WholeOperation::TryPow => {
+                self.checked_power(integer, number.local()?, exponent.local()?)
+            }
             WholeOperation::Wrapping(_)
             | WholeOperation::Checked(_)
             | WholeOperation::Saturating(_) => {
@@ -67,7 +71,7 @@ impl Lowering<'_, '_> {
         };
         let (body, ()) = self.block(|this| this.power_round(&power))?;
         self.emit(Statement::Loop(label, body));
-        Ok(Valued { local: result, ty })
+        Ok(Valued::one(result, ty))
     }
 
     /// A power that gives `None` if the result does not fit.
@@ -117,14 +121,11 @@ impl Lowering<'_, '_> {
                 fields: vec![value],
             };
             let some = this.assign("some", option.clone(), made)?;
-            this.emit(Statement::Set(result, some.local));
+            this.emit(Statement::Set(result, some.local()?));
             Ok(())
         })?;
         self.emit(Statement::Labeled(outer, body));
-        Ok(Valued {
-            local: result,
-            ty: option,
-        })
+        Ok(Valued::one(result, option))
     }
 
     /// The constants 0, 1, and 2 of `u32`.
@@ -133,7 +134,7 @@ impl Lowering<'_, '_> {
         let mut numbers = [0u64, 1, 2].into_iter().map(|bits| {
             let value = Value::Number(bits);
             self.assign("number", ty.clone(), value)
-                .map(|value| value.local)
+                .and_then(|value| value.local())
         });
         let zero = numbers.next().ok_or(Problem::Broken("a constant"))??;
         let one = numbers.next().ok_or(Problem::Broken("a constant"))??;
@@ -162,7 +163,9 @@ impl Lowering<'_, '_> {
             left: power.exponent,
             right: power.one,
         };
-        let odd = self.assign("odd", Ty::Integer(Integer::U32), odd)?.local;
+        let odd = self
+            .assign("odd", Ty::Integer(Integer::U32), odd)?
+            .local()?;
         let is_odd = self.u32_compare(Comparison::Equal, odd, power.one)?;
         let overflow = power.overflow.clone();
         let (then, ()) = self.block(|this| {
@@ -182,7 +185,9 @@ impl Lowering<'_, '_> {
             right: power.two,
             unfit: Unfit::Panics(None),
         };
-        let half = self.assign("half", Ty::Integer(Integer::U32), half)?.local;
+        let half = self
+            .assign("half", Ty::Integer(Integer::U32), half)?
+            .local()?;
         self.emit(Statement::Set(power.exponent, half));
         let more = self.u32_compare(Comparison::Greater, power.exponent, power.zero)?;
         let overflow = power.overflow.clone();
@@ -213,7 +218,7 @@ impl Lowering<'_, '_> {
             left,
             right,
         };
-        Ok(self.assign("compared", Ty::Bool, compared)?.local)
+        self.assign("compared", Ty::Bool, compared)?.local()
     }
 
     /// `left * right`, or leaves the block with `None` when it does not fit.
@@ -241,7 +246,7 @@ impl Lowering<'_, '_> {
             let signal = self.local("signal", Class::Number)?;
             let (then, ()) = self.block(|this| {
                 let value = this.assign("none", option, Value::Static(none))?;
-                this.emit(Statement::Set(result, value.local));
+                this.emit(Statement::Set(result, value.local()?));
                 this.emit(Statement::Break(outer));
                 Ok(())
             })?;

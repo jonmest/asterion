@@ -60,7 +60,7 @@ impl Lowering<'_, '_> {
         let text = first_argument(values)?;
         if let BuiltIn::Fits(integer) = function {
             let code = self.number_code(Number::Integer(integer))?;
-            let value = Value::Runtime(RuntimeFunction::Fits, vec![text.local, code]);
+            let value = Value::Runtime(RuntimeFunction::Fits, vec![text.local()?, code]);
             return self.assign("fits", Ty::Bool, value);
         }
         let BuiltIn::Read(number) = function else {
@@ -71,7 +71,7 @@ impl Lowering<'_, '_> {
             Number::Float(_) => RuntimeFunction::ReadFloat,
         };
         let code = self.number_code(number)?;
-        let value = Value::Runtime(runtime, vec![text.local, code]);
+        let value = Value::Runtime(runtime, vec![text.local()?, code]);
         self.assign("number", expressions::number_ty(number), value)
     }
 
@@ -83,12 +83,12 @@ impl Lowering<'_, '_> {
             let converted = Value::Convert {
                 from: types::number_type(from),
                 to: types::number_type(to),
-                operand: value.local,
+                operand: value.local()?,
             };
             return self.assign("converted", expressions::number_ty(to), converted);
         }
         if let BuiltIn::Narrow(from, to) = function {
-            let value = first_argument(values)?.local;
+            let value = first_argument(values)?.local()?;
             let to = Number::Integer(to);
             // A whole number that fits is the same word in each type.
             let converted = match from {
@@ -102,7 +102,7 @@ impl Lowering<'_, '_> {
             return self.assign("converted", expressions::number_ty(to), converted);
         }
         if let BuiltIn::Count(operation, integer) = function {
-            let value = first_argument(values)?.local;
+            let value = first_argument(values)?.local()?;
             let operator = match operation {
                 CountOperation::Ones => CountOperator::Ones,
                 CountOperation::LeadingZeros => CountOperator::LeadingZeros,
@@ -136,8 +136,8 @@ impl Lowering<'_, '_> {
             let value = Value::Wrapping {
                 operator,
                 number: types::number_type(number),
-                left: left.local,
-                right: right.local,
+                left: left.local()?,
+                right: right.local()?,
             };
             return self.assign("wrapped", expressions::number_ty(number), value);
         }
@@ -159,8 +159,8 @@ impl Lowering<'_, '_> {
             let value = Value::Bits {
                 operator,
                 number: types::number_type(number),
-                left: left.local,
-                right: right.local,
+                left: left.local()?,
+                right: right.local()?,
             };
             return self.assign("bits", expressions::number_ty(number), value);
         }
@@ -170,7 +170,7 @@ impl Lowering<'_, '_> {
     /// The local with the code of a type of numbers.
     fn number_code(&mut self, number: Number) -> Lowered<LocalId> {
         let code = types::number_type(number).code();
-        Ok(self.number(Ty::Unit, code)?.local)
+        self.number(Ty::Unit, code)?.local()
     }
 
     /// A function of a floating-point number.
@@ -195,7 +195,7 @@ impl Lowering<'_, '_> {
             let value = Value::Float {
                 operator,
                 number: types::number_type(number),
-                operand: operand.local,
+                operand: operand.local()?,
             };
             return self.assign("float", result, value);
         }
@@ -209,7 +209,7 @@ impl Lowering<'_, '_> {
                 _ => ty,
             };
             // Every number is a word with its bits.
-            return self.assign("bits", result, Value::Copy(operand.local));
+            return self.assign("bits", result, Value::Copy(operand.local()?));
         }
         self.runtime_float(operation, number, operand, values)
     }
@@ -251,8 +251,12 @@ impl Lowering<'_, '_> {
             }
         };
         // Some have a second number.
-        let others = values.iter().skip(1).map(|other| other.local);
-        let arguments = [value.local].into_iter().chain(others).chain([code]);
+        let others = values
+            .iter()
+            .skip(1)
+            .map(Valued::local)
+            .collect::<Lowered<Vec<_>>>()?;
+        let arguments = [value.local()?].into_iter().chain(others).chain([code]);
         let arguments = arguments.collect();
         self.assign(
             "float",

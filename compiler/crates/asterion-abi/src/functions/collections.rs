@@ -10,6 +10,31 @@ macro_rules! with_collection_functions {
             $($others)*
             /// A new array that the caller fills in. `objects` is one if the elements are objects.
             fn ast_array_new(length, objects) -> Word = ArrayNew;
+            /// A new array of numbers with two-word elements, which the caller fills in.
+            fn ast_array_new_wide(length) -> Word = ArrayNewWide;
+            /// An array of numbers with two-word elements and an element added at the end. Takes the array.
+            fn ast_array_push_owned_wide(array, first, second) -> Word = ArrayPushOwnedWide;
+            /// The elements of one array of two-word numbers, and then those of another. Takes the first array.
+            fn ast_array_concat_owned_wide(array, others) -> Word = ArrayConcatOwnedWide;
+            /// An array with two-word numbers and another element at a position. Takes the array.
+            fn ast_array_with_owned_wide(array, position, first, second) -> Word =
+                ArrayWithOwnedWide;
+            /// A copy of an array of two-word numbers with its elements in the opposite order.
+            fn ast_array_reverse_wide(array) -> Word = ArrayReverseWide;
+            /// The elements of an array of two-word numbers from `from` up to, but not including,
+            /// `to`. Takes the array.
+            fn ast_array_slice_owned_wide(array, from, to) -> Word = ArraySliceOwnedWide;
+            /// The first `count` elements of an array of two-word numbers. Takes the array.
+            fn ast_array_take_owned_wide(array, count) -> Word = ArrayTakeOwnedWide;
+            /// An array of two-word numbers with an element before the one at a position. Takes the
+            /// array.
+            fn ast_array_insert_owned_wide(array, position, first, second) -> Word =
+                ArrayInsertOwnedWide;
+            /// An array of two-word numbers without the element at a position. Takes the array.
+            fn ast_array_remove_owned_wide(array, position) -> Word = ArrayRemoveOwnedWide;
+            /// An array of two-word numbers with the elements of a list, whose links have the two
+            /// words of the element and then the rest at field 2.
+            fn ast_array_from_list_wide(list, link) -> Word = ArrayFromListWide;
             /// A new array without elements that has room for `count`, so that it need not move while a loop adds
             /// them. The room for a very large number of elements comes as they are added.
             fn ast_array_with_room(count) -> Word = ArrayWithRoom;
