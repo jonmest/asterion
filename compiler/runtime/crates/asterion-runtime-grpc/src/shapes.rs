@@ -244,7 +244,7 @@ pub(crate) fn came(came: Came) -> u64 {
         Came::End(status) => {
             let made = [
                 u64::from(status.code),
-                text_of(&status.message),
+                text_of(status.message.as_ref()),
                 headers_of(&status.trailers),
                 u64::from(status.repeatable),
             ];
@@ -258,7 +258,7 @@ pub(crate) fn failure(status: &Status) -> u64 {
     let code = u16::try_from(status.code.saturating_sub(1)).unwrap_or(1);
     let made = [
         values::fields(code, &[], 0),
-        text_of(&status.message),
+        text_of(status.message.as_ref()),
         common().no_objects,
         headers_of(&status.trailers),
         u64::from(status.repeatable),

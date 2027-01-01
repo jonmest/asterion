@@ -1,6 +1,7 @@
 //! What `std/net/grpc` calls: the operations of `Grpc`, and those of a call. Each takes and gives back
 //! objects of the program, and waits as every operation of the system does.
 
+use std::borrow::Cow;
 use std::io;
 use std::sync::Arc;
 
@@ -172,7 +173,7 @@ pub fn end(link: u64, code: u64, message: u64, trailers: u64) -> Pair {
     headers::add_of(&mut all, trailers);
     let status = Status {
         code: u32::try_from(code).unwrap_or(2),
-        message: text::string(message),
+        message: Cow::Owned(text::string(message)),
         trailers: all,
         repeatable: false,
     };

@@ -2,14 +2,14 @@
 
 use std::borrow::Cow;
 
-use http::{HeaderMap, StatusCode};
+use http::{HeaderMap, HeaderValue, StatusCode};
 
 /// How a call ended.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Status {
     /// The number of gRPC, where 0 is a call that worked.
     pub(crate) code: u32,
-    pub(crate) message: String,
+    pub(crate) message: Cow<'static, str>,
     /// The headers at the end, without those that say the status.
     pub(crate) trailers: HeaderMap,
     /// Whether the server did not begin the call, so that making it again does no more than making it once.
@@ -33,7 +33,7 @@ pub(crate) const CODE: &str = "grpc-status";
 pub(crate) const MESSAGE: &str = "grpc-message";
 
 impl Status {
-    pub(crate) fn new(code: u32, message: impl Into<String>) -> Status {
+    pub(crate) fn new(code: u32, message: impl Into<Cow<'static, str>>) -> Status {
         Status {
             code,
             message: message.into(),
@@ -104,7 +104,39 @@ impl Status {
         match code {
             Some(code) => Status {
                 code,
-                message: message.unwrap_or_default(),
+                message: message_of(message),
+                trailers,
+                repeatable: false,
+            },
+            None => Status {
+                trailers,
+                ..Status::of_http(http)
+            },
+        }
+    }
+
+    /// The status that the last headers of a call say, keeping the rest in a map of their own without
+    /// cloning those that say the status or belong to the protocol.
+    pub(crate) fn of_trailers_filtered(headers: &HeaderMap, http: StatusCode) -> Status {
+        let code = headers
+            .get(CODE)
+            .and_then(|code| code.to_str().ok()?.parse().ok());
+        let message = headers
+            .get(MESSAGE)
+            .map(|message| unescaped(message.as_bytes()));
+        let mut trailers = HeaderMap::new();
+        for (name, value) in headers {
+            if !matches!(
+                name.as_str(),
+                CODE | MESSAGE | "content-type" | "grpc-accept-encoding" | "grpc-encoding"
+            ) {
+                trailers.append(name.clone(), value.clone());
+            }
+        }
+        match code {
+            Some(code) => Status {
+                code,
+                message: message_of(message),
                 trailers,
                 repeatable: false,
             },
@@ -126,7 +158,7 @@ impl Status {
         match code {
             Some(code) => Status {
                 code,
-                message: message.unwrap_or_default(),
+                message: message_of(message),
                 trailers: HeaderMap::new(),
                 repeatable: false,
             },
@@ -155,9 +187,11 @@ impl Status {
             _ => UNKNOWN,
         };
         let message = if http == StatusCode::OK {
-            "the server ended the call without a status".to_owned()
+            Cow::Borrowed("the server ended the call without a status")
         } else {
-            format!("the server answered with the status {http} of HTTP")
+            Cow::Owned(format!(
+                "the server answered with the status {http} of HTTP"
+            ))
         };
         let status = Status::new(code, message);
         if http == StatusCode::TOO_MANY_REQUESTS {
@@ -165,6 +199,38 @@ impl Status {
         } else {
             status
         }
+    }
+}
+
+/// A message from headers, or none.
+fn message_of(message: Option<String>) -> Cow<'static, str> {
+    match message {
+        Some(message) => Cow::Owned(message),
+        None => Cow::Borrowed(""),
+    }
+}
+
+/// The value of the header `grpc-status` for a code.
+pub(crate) fn code_value(code: u32) -> HeaderValue {
+    match code {
+        0 => HeaderValue::from_static("0"),
+        1 => HeaderValue::from_static("1"),
+        2 => HeaderValue::from_static("2"),
+        3 => HeaderValue::from_static("3"),
+        4 => HeaderValue::from_static("4"),
+        5 => HeaderValue::from_static("5"),
+        6 => HeaderValue::from_static("6"),
+        7 => HeaderValue::from_static("7"),
+        8 => HeaderValue::from_static("8"),
+        9 => HeaderValue::from_static("9"),
+        10 => HeaderValue::from_static("10"),
+        11 => HeaderValue::from_static("11"),
+        12 => HeaderValue::from_static("12"),
+        13 => HeaderValue::from_static("13"),
+        14 => HeaderValue::from_static("14"),
+        15 => HeaderValue::from_static("15"),
+        16 => HeaderValue::from_static("16"),
+        _ => HeaderValue::from(code),
     }
 }
 
@@ -245,8 +311,42 @@ mod tests {
         said.insert("content-type", HeaderValue::from_static("application/grpc"));
         said.insert("x-more", HeaderValue::from_static("1"));
         let status = Status::of_trailers(said, StatusCode::OK);
-        assert_eq!((status.code, status.message.as_str()), (5, "no order"));
+        assert_eq!((status.code, status.message.as_ref()), (5, "no order"));
         assert_eq!(status.trailers.len(), 1);
+    }
+
+    // [PRG-75]
+    #[test]
+    fn filtering_trailers_keeps_the_rest_in_their_order() {
+        let mut said = HeaderMap::new();
+        said.insert("grpc-status", HeaderValue::from_static("5"));
+        said.insert("grpc-message", HeaderValue::from_static("no%20order"));
+        said.insert("content-type", HeaderValue::from_static("application/grpc"));
+        said.append("x-more", HeaderValue::from_static("1"));
+        said.append("x-more", HeaderValue::from_static("2"));
+        let expected = Status::of_trailers(said.clone(), StatusCode::OK);
+        let status = Status::of_trailers_filtered(&said, StatusCode::OK);
+        assert_eq!((status.code, status.message.as_ref()), (5, "no order"));
+        let kept: Vec<_> = status
+            .trailers
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_bytes()))
+            .collect();
+        let wanted: Vec<_> = expected
+            .trailers
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_bytes()))
+            .collect();
+        assert_eq!(kept, wanted);
+    }
+
+    // [PRG-75]
+    #[test]
+    fn status_codes_are_written_as_the_same_header_values() {
+        for code in 0..=20 {
+            let value = super::code_value(code);
+            assert_eq!(value.as_bytes(), code.to_string().as_bytes());
+        }
     }
 
     // [PRG-75]
@@ -258,7 +358,7 @@ mod tests {
         said.insert("content-type", HeaderValue::from_static("application/grpc"));
         assert!(Status::only_headers(&said));
         let status = Status::of_answer(&said, StatusCode::OK);
-        assert_eq!((status.code, status.message.as_str()), (5, "no order"));
+        assert_eq!((status.code, status.message.as_ref()), (5, "no order"));
         assert!(status.trailers.is_empty());
         said.insert("x-more", HeaderValue::from_static("1"));
         assert!(!Status::only_headers(&said));

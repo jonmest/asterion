@@ -156,7 +156,7 @@ impl Inbox {
                 self.held().head = Some(parts.headers);
                 return status;
             }
-            let status = Status::of_trailers(parts.headers.clone(), parts.status);
+            let status = Status::of_trailers_filtered(&parts.headers, parts.status);
             self.held().head = Some(parts.headers);
             return status;
         }
