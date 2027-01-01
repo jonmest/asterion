@@ -115,7 +115,7 @@ thread_local! {
 mod tests {
     use asterion_runtime_objects::objects;
 
-    use super::{SYSTEM_FILLS, bytes, fill_small};
+    use super::{NUMBERS, SYSTEM_FILLS, bytes, fill_small};
 
     #[test]
     fn random_bytes_have_the_length_that_was_asked_for() {
@@ -133,6 +133,7 @@ mod tests {
     // [PRG-15]
     #[test]
     fn many_small_names_ask_the_system_at_most_once() {
+        NUMBERS.with_borrow_mut(Vec::clear);
         SYSTEM_FILLS.with(|fills| fills.set(0));
         let mut name = [0u8; 8];
         for _ in 0..100 {
