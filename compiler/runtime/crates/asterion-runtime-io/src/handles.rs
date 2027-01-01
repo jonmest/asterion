@@ -242,6 +242,10 @@ const CODE: u32 = 0;
 const NUMBER: u32 = 1;
 const PLACE: u32 = 2;
 
+/// The codes of the handles that a `Held` has.
+const FIRST_CODE: u64 = 101;
+const LAST_CODE: u64 = 116;
+
 /// What the record of something that is open gets.
 #[derive(Debug, Clone, Copy)]
 pub struct Opened {
@@ -305,6 +309,9 @@ pub fn take_back<T: HasHandle + ?Sized>(held: u64) -> Option<Arc<T>> {
 #[must_use]
 pub fn freed(object: u64) -> Option<(Handle, u64)> {
     let code = objects::field(object, CODE);
+    if !(FIRST_CODE..=LAST_CODE).contains(&code) {
+        return None;
+    }
     let handle = Handle::ALL
         .into_iter()
         .find(|handle| handle.code() == code)?;
@@ -317,7 +324,21 @@ mod tests {
 
     use asterion_runtime_values::values;
 
-    use super::{Handle, HasHandle, MOST, Numbers, close, find, freed, held, take_back};
+    use super::{
+        FIRST_CODE, Handle, HasHandle, LAST_CODE, MOST, Numbers, close, find, freed, held,
+        take_back,
+    };
+
+    // [PRG-13]
+    #[test]
+    fn every_handle_code_is_in_the_range_that_freed_looks_at() {
+        for handle in Handle::ALL {
+            assert!(
+                (FIRST_CODE..=LAST_CODE).contains(&handle.code()),
+                "{handle:?}"
+            );
+        }
+    }
 
     // [PRG-13]
     #[test]
