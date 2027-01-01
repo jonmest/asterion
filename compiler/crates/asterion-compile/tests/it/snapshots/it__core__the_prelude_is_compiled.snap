@@ -8963,12 +8963,11 @@ fn remove[K: Ord, V](#0 map: Map[K, V], #1 key: K) {
   let #2 place: usize = map_find(#0, #1, compare[K] by {#0}, the order of keys[K] by {#0})
   map_without(#0, #2)
 }
-fn keys[K, V](#0 map: Map[K, V]) map_entries(#0).keys
-fn values[K, V](#0 map: Map[K, V]) map_entries(#0).values
-fn min[K: Ord, V: Ord](#0 map: Map[K, V]) {
+fn keys[K, V](#0 map: Map[K, V]) {
+  let mut #1 keys: Array[K] = Array[K].of()
   {
-    let #1 items: Map[K, V] = kept[K, V](#0)
-    let mut #7 walk: Map[K, V] = map_walk(#1)
+    let #2 items: Map[K, V] = kept[K, V](#0)
+    let mut #7 walk: Map[K, V] = map_walk(#2)
     let mut #6 position: usize = 0usize
     loop0 {
       match usize.equal(#6, map_walk_count(#7)) {
@@ -8983,21 +8982,97 @@ fn min[K: Ord, V: Ord](#0 map: Map[K, V]) {
         }
         _ => ()
       }
-      let #4 key: K = map_walk_key(#7, #6)
-      let #5 value: V = map_walk_value(#7, #6)
+      let #5 key: K = map_walk_key(#7, #6)
+      map_walk_value(#7, #6)
       #6 = wrapping_add_usize(#6, 1usize)
-      return Option[(K, V)].Some { _0: (#4, #5) }
+      {
+        #1 = array_grow(#1, #5)
+        ()
+      }
     }
   }
-  Option[(K, V)].None { }
+  #1
 }
-fn max[K: Ord, V: Ord](#0 map: Map[K, V]) {
-  let #1 entries: Entries[K, V] = map_entries(#0)
+fn values[K, V](#0 map: Map[K, V]) {
+  let mut #1 values: Array[V] = Array[V].of()
+  {
+    let #2 items: Map[K, V] = kept[K, V](#0)
+    let mut #7 walk: Map[K, V] = map_walk(#2)
+    let mut #6 position: usize = 0usize
+    loop0 {
+      match usize.equal(#6, map_walk_count(#7)) {
+        true => {
+          match usize.equal(map_walk_left(#7), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #7 = map_walk_on(#7)
+          #6 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      map_walk_key(#7, #6)
+      let #5 value: V = map_walk_value(#7, #6)
+      #6 = wrapping_add_usize(#6, 1usize)
+      {
+        #1 = array_grow(#1, #5)
+        ()
+      }
+    }
+  }
+  #1
+}
+fn min[K: Ord, V: Ord](#0 map: Map[K, V]) {
+  let #1 entries: Entries[K, V] = map_unsorted(#0)
   match is_empty[K](#1.keys) {
     true => return Option[(K, V)].None { }
     false => ()
   }
-  let #2 last: usize = usize.subtract(len[K](#1.keys), 1usize)
+  let mut #2 best: usize = 0usize
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[K](#1.keys))
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 at: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        match impl Eq for Ordering.eq(compare[K] by {#0}(array_element(#1.keys, #6), array_element(#1.keys, #2)), Ordering.Less { }) {
+          true => {
+            #2 = #6
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[(K, V)].Some { _0: (array_element(#1.keys, #2), array_element(#1.values, #2)) }
+}
+fn max[K: Ord, V: Ord](#0 map: Map[K, V]) {
+  let #1 entries: Entries[K, V] = map_unsorted(#0)
+  match is_empty[K](#1.keys) {
+    true => return Option[(K, V)].None { }
+    false => ()
+  }
+  let mut #2 best: usize = 0usize
+  {
+    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[K](#1.keys))
+    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
+      Some{_0: (#6 at: usize, #5 next: Option[usize])} => {
+        #4 = #5
+        match impl Eq for Ordering.eq(compare[K] by {#0}(array_element(#1.keys, #6), array_element(#1.keys, #2)), Ordering.Greater { }) {
+          true => {
+            #2 = #6
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
   Option[(K, V)].Some { _0: (array_element(#1.keys, #2), array_element(#1.values, #2)) }
 }
 fn unsorted[K, V](#0 map: Map[K, V]) map_unsorted(#0)
@@ -9075,29 +9150,59 @@ fn map_values[K, V, B, E](#0 map: Map[K, V], #1 change: fn(V) -> B does E) does 
 }
 fn merge[K: Ord, V](#0 map: Map[K, V], #1 other: Map[K, V]) {
   match usize.less_or_equal(len[K, V](#0), usize.divide(len[K, V](#1), few)) {
-    true => return merge_with[K, V, ()] by {#0}(#0, #1, fn(#2 value: V, #3 theirs: V) #3)
+    true => {
+      let #2 theirs: Entries[K, V] = map_unsorted(#0)
+      let mut #3 merged: Map[K, V] = #1
+      {
+        let #4 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[K](#2.keys))
+        let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
+        loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
+          Some{_0: (#7 position: usize, #6 next: Option[usize])} => {
+            #5 = #6
+            {
+              let #8 key: K = array_element(#2.keys, #7)
+              match get[K, V] by {#0}(#1, #8) {
+                Some{_0: #9 value: V} => {
+                  #3 = insert[K, V] by {#0}(remove[K, V] by {#0}(array_share(#3), #8), #8, #9)
+                  ()
+                }
+                None{} => {
+                  let #16 key: K = #8
+                  let #17 value: V = array_element(#2.values, #7)
+                  let #18 place: usize = map_find(#3, #16, compare[K] by {#0}, the order of keys[K] by {#0})
+                  #3 = map_put_owned(#3, #18, #16, #17, the order of keys[K] by {#0})
+                  ()
+                }
+              }
+            }
+          }
+          _ => break loop0
+        }
+      }
+      return array_share(#3)
+    }
     false => ()
   }
-  let #4 theirs: Entries[K, V] = map_unsorted(#1)
-  let mut #5 merged: Map[K, V] = #0
+  let #10 theirs: Entries[K, V] = map_unsorted(#1)
+  let mut #11 merged: Map[K, V] = #0
   {
-    let #6 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[K](#4.keys))
-    let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
-      Some{_0: (#9 position: usize, #8 next: Option[usize])} => {
-        #7 = #8
+    let #12 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, len[K](#10.keys))
+    let mut #13 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#12)
+    loop1 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#12, #13) {
+      Some{_0: (#15 position: usize, #14 next: Option[usize])} => {
+        #13 = #14
         {
-          let #10 key: K = array_element(#4.keys, #9)
-          let #11 value: V = array_element(#4.values, #9)
-          let #12 place: usize = map_find(#5, #10, compare[K] by {#0}, the order of keys[K] by {#0})
-          #5 = map_put_owned(#5, #12, #10, #11, the order of keys[K] by {#0})
+          let #19 key: K = array_element(#10.keys, #15)
+          let #20 value: V = array_element(#10.values, #15)
+          let #21 place: usize = map_find(#11, #19, compare[K] by {#0}, the order of keys[K] by {#0})
+          #11 = map_put_owned(#11, #21, #19, #20, the order of keys[K] by {#0})
           ()
         }
       }
-      _ => break loop0
+      _ => break loop1
     }
   }
-  array_share(#5)
+  array_share(#11)
 }
 fn merge_with[K: Ord, V, E](#0 map: Map[K, V], #1 other: Map[K, V], #2 combine: fn(V, V) -> V does E) does E {
   match usize.less_or_equal(len[K, V](#0), usize.divide(len[K, V](#1), few)) {
@@ -10637,10 +10742,71 @@ fn remove[T: Ord](#0 set: Set[T], #1 item: T) {
   let #2 place: usize = map_find(#0, #1, compare[T] by {#0}, the order of keys[T] by {#0})
   map_without(#0, #2)
 }
-fn to_array[T](#0 set: Set[T]) map_entries(#0).keys
+fn to_array[T](#0 set: Set[T]) {
+  let mut #1 items: Array[T] = Array[T].of()
+  {
+    let #2 items: Set[T] = map_without(#0, 0usize)
+    let mut #7 walk: Set[T] = map_walk(#2)
+    let mut #6 position: usize = 0usize
+    loop0 {
+      match usize.equal(#6, map_walk_count(#7)) {
+        true => {
+          match usize.equal(map_walk_left(#7), 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          #7 = map_walk_on(#7)
+          #6 = 0usize
+          ()
+        }
+        _ => ()
+      }
+      let #5 item: T = map_walk_key(#7, #6)
+      #6 = wrapping_add_usize(#6, 1usize)
+      {
+        #1 = array_grow(#1, #5)
+        ()
+      }
+    }
+  }
+  #1
+}
 fn unsorted[T](#0 set: Set[T]) map_unsorted(#0).keys
-fn min[T: Ord](#0 set: Set[T]) impl Iter for Array[T].min[T, T] by {#0}(unsorted[T](#0))
-fn max[T: Ord](#0 set: Set[T]) impl Iter for Array[T].max[T, T] by {#0}(unsorted[T](#0))
+fn extreme[T: Ord](#0 set: Set[T], #1 largest: Bool) {
+  let #2 items: Array[T] = unsorted[T](#0)
+  match is_empty[T](#2) {
+    true => return Option[T].None { }
+    false => ()
+  }
+  let mut #3 best: usize = 0usize
+  {
+    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, len[T](#2))
+    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
+      Some{_0: (#7 at: usize, #6 next: Option[usize])} => {
+        #5 = #6
+        {
+          let #8 order: Ordering = compare[T] by {#0}(array_element(#2, #7), array_element(#2, #3))
+          let #9 better: Bool = match #1 {
+            true => impl Eq for Ordering.eq(#8, Ordering.Greater { })
+            false => impl Eq for Ordering.eq(#8, Ordering.Less { })
+          }
+          match #9 {
+            true => {
+              #3 = #7
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[T].Some { _0: array_element(#2, #3) }
+}
+fn min[T: Ord](#0 set: Set[T]) extreme[T] by {#0}(#0, false)
+fn max[T: Ord](#0 set: Set[T]) extreme[T] by {#0}(#0, true)
 fn filter[T, E](#0 set: Set[T], #1 condition: fn(T) -> Bool does E) does E {
   let wrapped(#2 map: Map[T, Unit]) = #0
   Set[T](filter[T, Unit, E](#2, fn(#3 value: (T, Unit)) does E {
@@ -11158,30 +11324,31 @@ fn changed[K, V, B, E](#0 node: Node[K, V], #1 change: fn(V) -> B does E) does E
   Leaf{_0: #2 keys: Array[K], _1: #3 values: Array[V]} => Node[K, B].Leaf { _0: #2, _1: impl Iter for Array[T].map[V, B, E](#3, #1) }
   Branch{_0: #4 firsts: Array[K], _1: #5 children: Array[Node[K, V]]} => Node[K, B].Branch { _0: #4, _1: impl Iter for Array[T].map[Node[K, V], Node[K, B], E](#5, fn(#6 child: Node[K, V]) does E changed[K, V, B, E](#6, #1)) }
 }
-fn merge[K: Ord, V](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V]) merge_with[K, V, ()] by {#0}(#0, #1, fn(#2 value: V, #3 theirs: V) #3)
-fn merge_with[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], #2 combine: fn(V, V) -> V does E) does E {
+fn merge[K: Ord, V](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V]) merged[K, V, ()] by {#0}(#0, #1, fn(#2 value: V, #3 theirs: V) #3, true)
+fn merge_with[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], #2 combine: fn(V, V) -> V does E) does E merged[K, V, E] by {#0}(#0, #1, #2, false)
+fn merged[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], #2 combine: fn(V, V) -> V does E, #3 overwrite: Bool) does E {
   match usize.less_or_equal(len[K, V](#1), usize.divide(len[K, V](#0), few)) {
     true => {
-      let mut #3 merged: SortedMap[K, V] = #0
+      let mut #4 merged: SortedMap[K, V] = #0
       {
-        let #4 items: SortedMap[K, V] = #1
-        let mut #5 state: usize = impl Iter for SortedMap[K,V].start[K, V](#4)
-        let mut #17 keys: Array[K] = Array[K].of()
-        let mut #18 values: Array[V] = Array[V].of()
-        let mut #19 position: usize = 0usize
+        let #5 items: SortedMap[K, V] = #1
+        let mut #6 state: usize = impl Iter for SortedMap[K,V].start[K, V](#5)
+        let mut #18 keys: Array[K] = Array[K].of()
+        let mut #19 values: Array[V] = Array[V].of()
+        let mut #20 position: usize = 0usize
         loop0 {
-          match usize.equal(#19, array_length(#17)) {
+          match usize.equal(#20, array_length(#18)) {
             true => {
-              match usize.equal(#5, 0usize) {
+              match usize.equal(#6, 0usize) {
                 true => break loop0
                 _ => ()
               }
-              match map_leaf(#4, #5) {
-                Leaf{_0: #20 others: Array[K], _1: #21 others: Array[V]} => {
-                  #17 = #20
+              match map_leaf(#5, #6) {
+                Leaf{_0: #21 others: Array[K], _1: #22 others: Array[V]} => {
                   #18 = #21
-                  #5 = map_next_leaf(#4, #5)
-                  #19 = 0usize
+                  #19 = #22
+                  #6 = map_next_leaf(#5, #6)
+                  #20 = 0usize
                   ()
                 }
                 _ => break loop0
@@ -11189,49 +11356,58 @@ fn merge_with[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], 
             }
             _ => ()
           }
-          let #7 key: K = array_element(#17, #19)
-          let #8 theirs: V = array_element(#18, #19)
-          #19 = wrapping_add_usize(#19, 1usize)
-          {
-            let #27 key: K = #7
-            let #28 value: V = #8
-            let #29 combine: fn(V, V) -> V does E = #2
-            let #30 place: usize = map_find(#3, #27, compare[K] by {#0})
-            let #31 combined: V = match is_there(#30) {
-              true => #29(map_value(#3, #30), #28)
-              false => #28
+          let #8 key: K = array_element(#18, #20)
+          let #9 theirs: V = array_element(#19, #20)
+          #20 = wrapping_add_usize(#20, 1usize)
+          match #3 {
+            true => {
+              let #28 key: K = #8
+              let #29 value: V = #9
+              let #30 place: usize = map_find(#4, #28, compare[K] by {#0})
+              #4 = map_put_owned(#4, #30, #28, #29)
+              ()
             }
-            #3 = map_put_owned(#3, #30, #27, #31)
-            ()
+            false => {
+              let #31 key: K = #8
+              let #32 value: V = #9
+              let #33 combine: fn(V, V) -> V does E = #2
+              let #34 place: usize = map_find(#4, #31, compare[K] by {#0})
+              let #35 combined: V = match is_there(#34) {
+                true => #33(map_value(#4, #34), #32)
+                false => #32
+              }
+              #4 = map_put_owned(#4, #34, #31, #35)
+              ()
+            }
           }
         }
       }
-      return array_share(#3)
+      return array_share(#4)
     }
     false => ()
   }
   match usize.less_or_equal(len[K, V](#0), usize.divide(len[K, V](#1), few)) {
     true => {
-      let mut #9 merged: SortedMap[K, V] = #1
+      let mut #10 merged: SortedMap[K, V] = #1
       {
-        let #10 items: SortedMap[K, V] = #0
-        let mut #11 state: usize = impl Iter for SortedMap[K,V].start[K, V](#10)
-        let mut #22 keys: Array[K] = Array[K].of()
-        let mut #23 values: Array[V] = Array[V].of()
-        let mut #24 position: usize = 0usize
+        let #11 items: SortedMap[K, V] = #0
+        let mut #12 state: usize = impl Iter for SortedMap[K,V].start[K, V](#11)
+        let mut #23 keys: Array[K] = Array[K].of()
+        let mut #24 values: Array[V] = Array[V].of()
+        let mut #25 position: usize = 0usize
         loop1 {
-          match usize.equal(#24, array_length(#22)) {
+          match usize.equal(#25, array_length(#23)) {
             true => {
-              match usize.equal(#11, 0usize) {
+              match usize.equal(#12, 0usize) {
                 true => break loop1
                 _ => ()
               }
-              match map_leaf(#10, #11) {
-                Leaf{_0: #25 others: Array[K], _1: #26 others: Array[V]} => {
-                  #22 = #25
+              match map_leaf(#11, #12) {
+                Leaf{_0: #26 others: Array[K], _1: #27 others: Array[V]} => {
                   #23 = #26
-                  #11 = map_next_leaf(#10, #11)
-                  #24 = 0usize
+                  #24 = #27
+                  #12 = map_next_leaf(#11, #12)
+                  #25 = 0usize
                   ()
                 }
                 _ => break loop1
@@ -11239,61 +11415,73 @@ fn merge_with[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], 
             }
             _ => ()
           }
-          let #13 key: K = array_element(#22, #24)
-          let #14 mine: V = array_element(#23, #24)
-          #24 = wrapping_add_usize(#24, 1usize)
+          let #14 key: K = array_element(#23, #25)
+          let #15 mine: V = array_element(#24, #25)
+          #25 = wrapping_add_usize(#25, 1usize)
           {
-            let #16 value: V = match get[K, V] by {#0}(#1, #13) {
-              Some{_0: #15 theirs: V} => #2(#14, #15)
-              None{} => #14
+            let #17 value: V = match get[K, V] by {#0}(#1, #14) {
+              Some{_0: #16 theirs: V} => match #3 {
+                true => #16
+                false => #2(#15, #16)
+              }
+              None{} => #15
             }
-            #9 = insert[K, V] by {#0}(remove[K, V] by {#0}(#9, #13), #13, #16)
+            #10 = insert[K, V] by {#0}(remove[K, V] by {#0}(#10, #14), #14, #17)
             ()
           }
         }
       }
-      return #9
+      return #10
     }
     false => ()
   }
-  merged_in_order[K, V, E] by {#0}(#0, #1, #2)
+  merged_in_order[K, V, E] by {#0}(#0, #1, #2, #3)
 }
 fn few() 16usize
-fn merged_in_order[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], #2 combine: fn(V, V) -> V does E) does E {
-  let (#3 mine: Array[(K, V)], #4 theirs: Array[(K, V)]) = (impl Iter for SortedMap[K,V].to_array[K, V](#0), impl Iter for SortedMap[K,V].to_array[K, V](#1))
-  let mut #5 keys: Array[K] = Array[K].of()
-  let mut #6 values: Array[V] = Array[V].of()
-  let mut #7 left: usize = 0usize
-  let mut #8 right: usize = 0usize
-  loop0 match match usize.less(#7, len[(K, V)](#3)) {
+fn merged_in_order[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K, V], #2 combine: fn(V, V) -> V does E, #3 overwrite: Bool) does E {
+  let #4 mine_keys: Array[K] = keys[K, V](#0)
+  let #5 mine_values: Array[V] = values[K, V](#0)
+  let #6 their_keys: Array[K] = keys[K, V](#1)
+  let #7 their_values: Array[V] = values[K, V](#1)
+  let mut #8 keys: Array[K] = Array[K].of()
+  let mut #9 values: Array[V] = Array[V].of()
+  let mut #10 left: usize = 0usize
+  let mut #11 right: usize = 0usize
+  loop0 match match usize.less(#10, len[K](#4)) {
     true => true
-    false => usize.less(#8, len[(K, V)](#4))
+    false => usize.less(#11, len[K](#6))
   } {
     true => {
-      let #9 order: Ordering = match usize.equal(#7, len[(K, V)](#3)) {
+      let #12 order: Ordering = match usize.equal(#10, len[K](#4)) {
         true => Ordering.Greater { }
-        false => match usize.equal(#8, len[(K, V)](#4)) {
+        false => match usize.equal(#11, len[K](#6)) {
           true => Ordering.Less { }
-          false => compare[K] by {#0}(array_element(#3, #7).0, array_element(#4, #8).0)
+          false => compare[K] by {#0}(array_element(#4, #10), array_element(#6, #11))
         }
       }
-      let (#10 key: K, #11 value: V) = match #9 {
-        Less{} => array_element(#3, #7)
-        Greater{} => array_element(#4, #8)
-        Equal{} => (array_element(#3, #7).0, #2(array_element(#3, #7).1, array_element(#4, #8).1))
+      let (#14 key: K, #15 value: V) = match #12 {
+        Less{} => (array_element(#4, #10), array_element(#5, #10))
+        Greater{} => (array_element(#6, #11), array_element(#7, #11))
+        Equal{} => {
+          let #13 value: V = match #3 {
+            true => array_element(#7, #11)
+            false => #2(array_element(#5, #10), array_element(#7, #11))
+          }
+          (array_element(#4, #10), #13)
+        }
       }
-      #5 = array_grow(#5, #10)
-      #6 = array_grow(#6, #11)
-      match not(impl Eq for Ordering.eq(#9, Ordering.Greater { })) {
+      #8 = array_grow(#8, #14)
+      #9 = array_grow(#9, #15)
+      match not(impl Eq for Ordering.eq(#12, Ordering.Greater { })) {
         true => {
-          #7 = usize.add(#7, 1usize)
+          #10 = usize.add(#10, 1usize)
           ()
         }
         false => ()
       }
-      match not(impl Eq for Ordering.eq(#9, Ordering.Less { })) {
+      match not(impl Eq for Ordering.eq(#12, Ordering.Less { })) {
         true => {
-          #8 = usize.add(#8, 1usize)
+          #11 = usize.add(#11, 1usize)
           ()
         }
         false => ()
@@ -11301,7 +11489,7 @@ fn merged_in_order[K: Ord, V, E](#0 map: SortedMap[K, V], #1 other: SortedMap[K,
     }
     false => break loop0
   }
-  from_sorted[K, V](#5, #6)
+  from_sorted[K, V](#8, #9)
 }
 fn impl Eq for SortedMap[K,V].eq[K: Eq, V: Eq](#0 self: SortedMap[K, V], #1 other: SortedMap[K, V]) match match usize.equal(len[K, V](#0), len[K, V](#1)) {
   true => impl Eq for Array[T].eq[K] by {#0}(keys[K, V](#0), keys[K, V](#1))
@@ -19202,7 +19390,7 @@ fn run(#0 before: Map[Array[u8], Kept], #1 ears: Array[Ear], #2 now: Time, #3 co
           let (_, #11 value: Kept) = #10
           unwrap_or[Bool](map[Time, Bool, ()](#11.ends, fn(#12 end: Time) i64.greater(#12, #2)), true)
         })
-        resume(keys[Array[u8], Kept](#4))
+        resume(keys[Array[u8], Kept](array_share(#4)))
       }
       put(#13 key: Array[u8], #14 value: Kept) => {
         let #33 key: Array[u8] = #13
@@ -44038,7 +44226,7 @@ fn counted[T, E](#0 most: usize, #1 is_readable: Bool, #2 body: fn() -> T does (
   let mut #3 start: Duration = impl Zero for Duration.zero()
   let mut #4 seen: Map[(String, LogLevel), Same] = new[(String, LogLevel), Same]()
   defer {
-    let #5 items: Array[LogEntry] = left_out(#4)
+    let #5 items: Array[LogEntry] = left_out(array_share(#4))
     let mut #6 state: usize = impl Iter for Array[T].start[LogEntry](#5)
     loop0 match impl Iter for Array[T].next[LogEntry](#5, #6) {
       Some{_0: (#8 entry: LogEntry, #7 next: usize)} => {
@@ -44054,7 +44242,7 @@ fn counted[T, E](#0 most: usize, #1 is_readable: Bool, #2 body: fn() -> T does (
         let mut #11 before: Array[LogEntry] = Array[LogEntry].of()
         match i64.greater_or_equal(unwrap_or[Duration](try_sub(#10, #3), impl Zero for Duration.zero()), seconds(1i64)) {
           true => {
-            #11 = left_out(#4)
+            #11 = left_out(array_share(#4))
             #3 = #10
             #4 = new[(String, LogLevel), Same]()
             ()
@@ -44357,7 +44545,7 @@ fn in_memory[T, E](#0 most: usize, #1 body: fn() -> T does (E, Metrics)) does E 
         #2 = map_put_owned(#2, #21, #19, #20, the order of keys[String] by {impl Ord for String})
         resume(())
       }
-      text() => resume(join(impl Iter for Array[T].map[Family, String, ()](values[String, Family](#2), family_text), ""))
+      text() => resume(join(impl Iter for Array[T].map[Family, String, ()](values[String, Family](array_share(#2)), family_text), ""))
   }
 }
 fn changed(#0 family: Family, #1 labels: Array[String], #2 change: MetricChange, #3 most: usize) {
@@ -64079,7 +64267,7 @@ fn moved(#0 session: Session, #1 address: String, #2 entry: String) {
   let #3 now: Left = Left { cells: #0.cells, loads: #0.loads }
   let mut #4 left: Map[String, Left] = insert[String, Left] by {impl Ord for String}(#0.left, #0.entry, #3)
   match usize.greater(len[String, Left](array_share(#4)), most_left) {
-    true => match first[String](keys[String, Left](#4)) {
+    true => match first[String](keys[String, Left](array_share(#4))) {
       Some{_0: #5 oldest: String} => {
         let #6 key: String = #5
         let #7 place: usize = map_find(#4, #6, compare[String] by {impl Ord for String}, the order of keys[String] by {impl Ord for String})

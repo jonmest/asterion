@@ -137,13 +137,6 @@ impl Spot {
     }
 }
 
-/// The leaves below a node, in the order in which their numbers count.
-pub(super) fn leaves_of(node: u64) -> Vec<Leaf> {
-    let mut found = Vec::new();
-    gather(node, &mut |leaf| found.push(leaf.leaf()));
-    found
-}
-
 /// The most leaves that need no memory of their own while they are looked for.
 const NEAR: usize = 64;
 

@@ -163,30 +163,25 @@ pub fn len[K, V](map: local SortedMap[K, V]) -> usize { map.count }
 pub fn is_empty[K, V](map: local SortedMap[K, V]) -> Bool {
   map.count == 0
 }
-
 /// Whether something is at a place.
 fn is_there(place: usize) -> Bool { place % 2 == 1 }
-
 /// The value of a key, or `None` if the key is not there.
 /// also: lookup, find
 pub fn get[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Option[V] {
   let place = map_find(map, key, Ord.compare)
   if is_there(place) { Some(map_value(map, place)) } else { None }
 }
-
 /// The value of a key, or `default` if the key is not there.
 /// also: get_or_default, get_default, unwrap_or
 pub fn get_or[K: Ord, V](map: local SortedMap[K, V], key: local K, default: V) -> V {
   let place = map_find(map, key, Ord.compare)
   if is_there(place) { map_value(map, place) } else { default }
 }
-
 /// Whether there is a value for a key.
 /// also: contains_key, has, has_key, includes
 pub fn contains[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Bool {
   is_there(map_find(map, key, Ord.compare))
 }
-
 /// The key of the map that is equal to `key`, which can look different, and its value.
 pub(pkg) fn entry[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Option[(K, V)] {
   let place = map_find(map, key, Ord.compare)
@@ -195,14 +190,12 @@ pub(pkg) fn entry[K: Ord, V](map: local SortedMap[K, V], key: local K) -> Option
   let at = place / 2 % 64
   Some((keys[at], values[at]))
 }
-
 /// The map with `value` for `key`, in place of the one that it had.
 /// also: set, put, add
 pub fn insert[K: Ord, V](map: local SortedMap[K, V], key: K, value: V) -> SortedMap[K, V] {
   let place = map_find(map, key, Ord.compare)
   map_put(map, place, key, value)
 }
-
 /// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. An array
 /// that is a value is copied when `combine` adds to it, or not, as with `update`.
 /// also: merge_value, accumulate, upsert
@@ -221,7 +214,6 @@ pub fn insert_with[K: Ord, V, E](
   }
   map_put(mine, place, key, combined)
 }
-
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
 /// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place in a
 /// native program if nobody else has the map, also if it is a field, as in `state.groups`. In a browser, it is copied each
@@ -237,14 +229,12 @@ pub fn update[K: Ord, V, E](
   let value = change(if is_there(place) { Some(map_take(mine, place)) } else { None })
   map_put(mine, place, key, value)
 }
-
 /// The map without `key`, or the same map if the key is not there.
 /// also: delete, pop, erase, without
 pub fn remove[K: Ord, V](map: local SortedMap[K, V], key: local K) -> SortedMap[K, V] {
   let place = map_find(map, key, Ord.compare)
   map_without(map, place)
 }
-
 /// The entry with the smallest key, or `None` if there is none.
 /// also: min, min_key
 pub fn first[K, V](map: local SortedMap[K, V]) -> Option[(K, V)] {
@@ -261,7 +251,6 @@ pub fn first[K, V](map: local SortedMap[K, V]) -> Option[(K, V)] {
 
   None
 }
-
 /// The smallest key, or `None` if there is none.
 pub(pkg) fn first_key[K, V](map: local SortedMap[K, V]) -> Option[K] {
   let mut node = map.root
@@ -273,7 +262,6 @@ pub(pkg) fn first_key[K, V](map: local SortedMap[K, V]) -> Option[K] {
   }
   None
 }
-
 /// The largest key, or `None` if there is none.
 pub(pkg) fn last_key[K, V](map: local SortedMap[K, V]) -> Option[K] {
   let mut node = map.root
@@ -285,7 +273,6 @@ pub(pkg) fn last_key[K, V](map: local SortedMap[K, V]) -> Option[K] {
   }
   None
 }
-
 /// The entry with the largest key, or `None` if there is none.
 /// also: max, max_key
 pub fn last[K, V](map: local SortedMap[K, V]) -> Option[(K, V)] {
@@ -303,14 +290,12 @@ pub fn last[K, V](map: local SortedMap[K, V]) -> Option[(K, V)] {
 
   None
 }
-
 /// The keys, in their order.
 pub fn keys[K, V](map: local SortedMap[K, V]) -> Array[K] {
   let mut keys: Array[K] = []
   for (key, _) in map_without(map, 0) { keys = array_grow(keys, key) }
   keys
 }
-
 /// The values, in the order of their keys.
 pub fn values[K, V](map: local SortedMap[K, V]) -> Array[V] {
   let mut values: Array[V] = []
@@ -319,7 +304,6 @@ pub fn values[K, V](map: local SortedMap[K, V]) -> Array[V] {
   }
   values
 }
-
 /// The entries for which `condition` is true.
 pub fn filter[K, V, E](
   map: local SortedMap[K, V],
@@ -335,7 +319,6 @@ pub fn filter[K, V, E](
   }
   from_sorted(keys, values)
 }
-
 /// The same keys with what `change` gives for their values. `map` gives an array.
 /// also: map, transform_values
 pub fn map_values[K, V, B, E](
@@ -351,13 +334,11 @@ fn changed[K, V, B, E](node: Node[K, V], change: fn(V) -> B does E) -> Node[K, B
     Branch(firsts, children) => Branch(firsts, children.map(fn(child) changed(child, change)))
   }
 }
-
 /// The entries of both maps. If both have a key, the value of `other` counts.
 /// also: union, extend, concat, plus, put_all
 pub fn merge[K: Ord, V](map: SortedMap[K, V], other: SortedMap[K, V]) -> SortedMap[K, V] {
-  map.merge_with(other, fn(_, theirs) theirs)
+  merged(map, other, fn(_, theirs) theirs, true)
 }
-
 /// The entries of both maps, with `combine(mine, theirs)` for a key that both have.
 /// also: union_with
 pub fn merge_with[K: Ord, V, E](
@@ -365,10 +346,23 @@ pub fn merge_with[K: Ord, V, E](
   other: SortedMap[K, V],
   combine: fn(V, V) -> V does E,
 ) -> SortedMap[K, V] does E {
+  merged(map, other, combine, false)
+}
+
+fn merged[K: Ord, V, E](
+  map: SortedMap[K, V],
+  other: SortedMap[K, V],
+  combine: fn(V, V) -> V does E,
+  overwrite: Bool,
+) -> SortedMap[K, V] does E {
   if other.len() <= map.len() / few {
     let mut merged = map
     for (key, theirs) in other {
-      merged = merged.insert_with(key, theirs, combine)
+      if overwrite {
+        merged = merged.insert(key, theirs)
+      } else {
+        merged = merged.insert_with(key, theirs, combine)
+      }
     }
     return merged
   }
@@ -377,7 +371,7 @@ pub fn merge_with[K: Ord, V, E](
     let mut merged = other
     for (key, mine) in map {
       let value = match other.get(key) {
-        Some(theirs) => combine(mine, theirs)
+        Some(theirs) => if overwrite { theirs } else { combine(mine, theirs) }
         None => mine
       }
       // Of two equal keys, that of this map stays.
@@ -386,9 +380,8 @@ pub fn merge_with[K: Ord, V, E](
     return merged
   }
 
-  merged_in_order(map, other, combine)
+  merged_in_order(map, other, combine, overwrite)
 }
-
 /// One map has few entries compared to another if they are this many times fewer. Then it is faster to
 /// look for each of them in the other map than to go through both.
 pub(pkg) let few: usize = 16
@@ -397,26 +390,37 @@ fn merged_in_order[K: Ord, V, E](
   map: SortedMap[K, V],
   other: SortedMap[K, V],
   combine: fn(V, V) -> V does E,
+  overwrite: Bool,
 ) -> SortedMap[K, V] does E {
-  let (mine, theirs) = (map.to_array(), other.to_array())
+  let mine_keys = map.keys()
+  let mine_values = map.values()
+  let their_keys = other.keys()
+  let their_values = other.values()
   let mut keys: Array[K] = []
   let mut values: Array[V] = []
   let mut left = 0
   let mut right = 0
 
-  while left < mine.len() || right < theirs.len() {
-    let order = if left == mine.len() {
+  while left < mine_keys.len() || right < their_keys.len() {
+    let order = if left == mine_keys.len() {
       Ordering.Greater
-    } else if right == theirs.len() {
+    } else if right == their_keys.len() {
       Ordering.Less
     } else {
-      Ord.compare(mine[left].0, theirs[right].0)
+      Ord.compare(mine_keys[left], their_keys[right])
     }
 
     let (key, value) = match order {
-      Less => mine[left]
-      Greater => theirs[right]
-      Equal => (mine[left].0, combine(mine[left].1, theirs[right].1))
+      Less => (mine_keys[left], mine_values[left])
+      Greater => (their_keys[right], their_values[right])
+      Equal => {
+        let value = if overwrite {
+          their_values[right]
+        } else {
+          combine(mine_values[left], their_values[right])
+        }
+        (mine_keys[left], value)
+      }
     }
 
     keys = array_grow(keys, key)
@@ -433,7 +437,6 @@ impl[K: Eq, V: Eq] Eq for SortedMap[K, V] {
     self.len() == other.len() && self.keys() == other.keys() && self.values() == other.values()
   }
 }
-
 /// The first entries that differ decide, as for arrays.
 impl[K: Ord, V: Ord] Ord for SortedMap[K, V] {
   fn compare(self, other: Self) -> Ordering {
@@ -458,13 +461,11 @@ impl[K: Ord, V: Ord] Ord for SortedMap[K, V] {
     Ord.compare(mine_keys.len(), their_keys.len())
   }
 }
-
 /// The code that makes the map, such as `SortedMap.from_array([(1, "a")])`.
 impl[K: Debug, V: Debug] Debug for SortedMap[K, V] {
   fn debug(self) -> String {
     "SortedMap.from_array(${Debug.debug(self.to_array())})"
   }
-
   /// An object, also if the keys are no texts.
   fn debug_parts(self) -> debug.DebugParts {
     Object(self.map(fn((key, value)) {
@@ -476,7 +477,6 @@ impl[K: Debug, V: Debug] Debug for SortedMap[K, V] {
     }))
   }
 }
-
 /// The state is the place of the next entry, or 0 after the last one. That of another map, such as this one
 /// before a change, gives an entry that is there, or none.
 impl[K, V] Iter for SortedMap[K, V] {

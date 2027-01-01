@@ -711,3 +711,29 @@ test "sorted maps and sets keep old values and change in place" {
   assert(old.get(MapKey { number: 2, tag: "d" }) == Some(2))
   assert(changed.remove(MapKey { number: 3, tag: "e" }).len() == 2)
 }
+
+test "map and set extremes, keys, and values cover every entry" {
+  let empty: Map[i32, String] = Map.new()
+  assert(empty.min() == None && empty.max() == None)
+  assert(empty.keys() == [] && empty.values() == [])
+
+  let pairs = (0..80).map(fn(at) ((at * 37) % 83, "v${at}")).to_array()
+  let map = Map.from_array(pairs)
+  let keys = map.keys()
+  let values = map.values()
+  assert(keys.len() == map.len() && values.len() == map.len())
+  assert(keys == keys.sort())
+  for at in 0..keys.len() {
+    assert(map.get(keys[at]) == Some(values[at]))
+  }
+  assert(map.min() == Some((keys.first().unwrap_or(0), map.get(keys.first().unwrap_or(0)).unwrap_or(""))))
+  assert(map.max() == Some((keys.last().unwrap_or(0), map.get(keys.last().unwrap_or(0)).unwrap_or(""))))
+
+  let empty_set: Set[i32] = Set.new()
+  assert(empty_set.min() == None && empty_set.max() == None && empty_set.to_array() == [])
+
+  let set = Set.from_array((0..83).map(fn(at) (at * 37) % 83).to_array())
+  assert(set.min() == Some(0) && set.max() == Some(82))
+  assert(set.to_array().first() == Some(0) && set.to_array().last() == Some(82))
+  assert(set.remove(82).max() == Some(81))
+}

@@ -229,3 +229,66 @@ test "sorted maps and sets from arrays leave the array as it was" {
   assert(set.to_array() == numbers.sort().distinct())
   assert(numbers == (0..200).map(fn(at) at * 37 % 53).to_array())
 }
+
+test "many texts that begin alike sort stably in both directions" {
+  let items = (0..80).map(fn(at) ("a long shared prefix ${(at * 37) % 11}", at)).to_array()
+  let ascending = items.sort_by(fn(pair) pair.0)
+  let descending = items.sort_by(fn(pair) pair.0, descending: true)
+  let keys = ascending.map(fn(pair) pair.0)
+  let down_keys = descending.map(fn(pair) pair.0)
+  assert(keys == items.map(fn(pair) pair.0).sort())
+  assert(down_keys == items.map(fn(pair) pair.0).sort(descending: true))
+  assert(keys.sort() == keys && down_keys.sort(descending: true) == down_keys)
+
+  let mut next: Map[String, i32] = Map.new()
+  for pair in ascending {
+    match next.get(pair.0) {
+      Some(before) => assert(before < pair.1)
+      None => ()
+    }
+    next = next.insert(pair.0, pair.1)
+  }
+
+  let mut next_down: Map[String, i32] = Map.new()
+  for pair in descending {
+    match next_down.get(pair.0) {
+      Some(before) => assert(before < pair.1)
+      None => ()
+    }
+    next_down = next_down.insert(pair.0, pair.1)
+  }
+}
+
+test "many floats keep equal zeros and NaNs in their original order" {
+  let nan = 0.0 / 0.0
+  let items = (0..80).map(fn(at) {
+    let value = match at % 9 {
+      0 => nan
+      1 => -0.0
+      2 => 0.0
+      _ => (at % 7 - 3).to_f64() * 0.5
+    }
+    (value, at)
+  }).to_array()
+  let sorted = items.sort_by(fn(pair) pair.0)
+  let down = items.sort_by(fn(pair) pair.0, descending: true)
+
+  let mut previous: Map[f64, i32] = Map.new()
+  for pair in sorted {
+    match previous.get(pair.0) {
+      Some(before) => assert(before < pair.1)
+      None => ()
+    }
+    previous = previous.insert(pair.0, pair.1)
+  }
+
+  let mut previous_down: Map[f64, i32] = Map.new()
+  for pair in down {
+    match previous_down.get(pair.0) {
+      Some(before) => assert(before < pair.1)
+      None => ()
+    }
+    previous_down = previous_down.insert(pair.0, pair.1)
+  }
+  assert(sorted.len() == 80 && down.len() == 80)
+}

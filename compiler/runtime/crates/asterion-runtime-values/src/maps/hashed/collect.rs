@@ -75,14 +75,19 @@ impl WithOrder for Given {
             return self.few(order);
         }
         let count = usize::try_from(length).unwrap_or(0);
-        let mut entries = Vec::with_capacity(count);
+        let mut entries = Vec::new();
         for at in 0..length {
             let entry = self.entry(at, order);
             if let Some(stopped) = order.stopped() {
                 return stopped;
             }
             match entry {
-                Some(entry) => entries.push(entry),
+                Some(entry) => {
+                    if entries.is_empty() {
+                        entries.reserve(count);
+                    }
+                    entries.push(entry);
+                }
                 // The ordered tree gets this one.
                 None => return self.one_by_one(),
             }
@@ -92,7 +97,7 @@ impl WithOrder for Given {
             order,
             count: 0,
         };
-        let mut others = entries.clone();
+        let mut others = vec![Entry::default(); count];
         let root = groups.node(&mut entries, &mut others, 0);
         let count = groups.count;
         let root = root.map(|root| {
@@ -273,19 +278,35 @@ impl<Order: Compares> Groups<'_, Order> {
     }
 }
 
-/// Whether no two entries have the same byte of their hashes, so that all keys are different.
+/// Whether no two entries have the same hash, so that all keys are different.
 fn have_own_bytes(entries: &[Entry]) -> bool {
     let mut seen = [0_u64; 4];
-    entries.iter().all(|entry| {
+    for entry in entries {
         let byte = Hash(entry.hash).byte();
         let Some(word) = seen.get_mut(usize::from(byte / 64)) else {
             return false;
         };
         let bit = 1 << (byte % 64);
-        let is_new = *word & bit == 0;
+        if *word & bit != 0 {
+            return all_distinct(entries);
+        }
         *word |= bit;
-        is_new
-    })
+    }
+    true
+}
+
+/// Whether all these entries have different hashes, and so can have different keys.
+fn all_distinct(entries: &[Entry]) -> bool {
+    for (at, entry) in entries.iter().enumerate() {
+        if entries
+            .iter()
+            .take(at)
+            .any(|other| Hash(other.hash) == Hash(entry.hash))
+        {
+            return false;
+        }
+    }
+    true
 }
 
 /// Puts the entries into `to`, those with the same part of their hashes together and in their order. Gives

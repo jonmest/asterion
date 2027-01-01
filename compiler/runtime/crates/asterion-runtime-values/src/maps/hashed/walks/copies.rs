@@ -93,15 +93,21 @@ pub(crate) fn picked(map: u64, from: u64, kinds: u64) -> u64 {
         leaves: Vec::new(),
     };
     let root = copy.node(hashed);
-    for (number, old) in order::leaves_of(hashed).into_iter().enumerate() {
-        for (at, entry) in (0..).zip(old.entries()) {
-            copy.fill(number, at, pick(entry.value));
+    order::with_leaves(hashed, |leaves| {
+        for (number, word) in leaves.iter().enumerate() {
+            let old = order::Known(*word).leaf();
+            for at in 0..old.count {
+                copy.fill(number, at, pick(old.value(at)));
+            }
         }
-    }
+    });
     let root = match in_order {
         Some(tree) => {
-            let entries = ordered::entries_of(tree).into_iter();
-            let rest: Vec<u64> = entries.map(|entry| pick(entry.value)).collect();
+            let mut going = ordered::Going::new(Some(tree), 1);
+            let mut rest = Vec::new();
+            while going.place() != 0 {
+                rest.push(pick(going.next().value));
+            }
             nodes::both(root, ordered::revalued(tree, &rest, kinds.in_order()))
         }
         None => root,
