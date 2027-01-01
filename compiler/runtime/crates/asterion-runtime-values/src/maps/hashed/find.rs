@@ -178,7 +178,7 @@ fn same_bytes(word: u64, byte: u8) -> u64 {
 }
 
 /// The position of a key in a leaf. The bytes say where to look, eight at once.
-#[inline]
+#[inline(always)]
 pub(super) fn position(
     node: u64,
     tag: u32,

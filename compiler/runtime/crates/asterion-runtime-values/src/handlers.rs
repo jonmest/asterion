@@ -13,21 +13,16 @@ const PARENT: &[u8] = b"*";
 /// handlers, which compiled code and the tasks use.
 #[must_use]
 pub fn find(handlers: u64, key: u64) -> Option<u64> {
-    let key_bytes = text::bytes(key);
     let mut handlers = handlers;
     'objects: while handlers != 0 {
         let pairs = objects::field_count(handlers) / 2;
         for pair in 0..pairs {
             let found = objects::field(handlers, pair * 2);
             let value = objects::field(handlers, pair * 2 + 1);
-            if found == key {
+            if found == key || text::bytes(found) == text::bytes(key) {
                 return Some(value);
             }
-            let found_bytes = text::bytes(found);
-            if found_bytes == key_bytes {
-                return Some(value);
-            }
-            if found_bytes == PARENT {
+            if text::bytes(found) == PARENT {
                 handlers = value;
                 continue 'objects;
             }
