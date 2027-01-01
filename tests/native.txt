@@ -133,6 +133,7 @@ expressions/EXP_08_a_first_parameter_with_a_default.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_10_pipelines.ast
 expressions/EXP_11_gaps.ast
+expressions/EXP_12_exhaustive_variants.ast
 expressions/EXP_12_match.ast
 expressions/EXP_12_match_on_a_field.ast
 expressions/EXP_12_bool_matches.ast

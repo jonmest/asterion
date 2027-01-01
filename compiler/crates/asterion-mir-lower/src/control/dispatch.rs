@@ -24,8 +24,11 @@ enum SubjectKind {
     Text,
     /// A word or whole number, compared as this says.
     Word(Compared),
-    /// The tag of a sum type.
-    Tag,
+    /// The tag of a sum type, whose largest valid tag is `last`.
+    Tag {
+        /// The tag of the last variant.
+        last: u64,
+    },
 }
 
 /// One top-level key of an arm.
@@ -100,7 +103,7 @@ fn literal_key(literal: &Literal, kind: &SubjectKind, keys: &mut Vec<Key>) -> Lo
             }
             Literal::Float(..) | Literal::String(_) | Literal::Unit => Ok(false),
         },
-        SubjectKind::Tag => Ok(false),
+        SubjectKind::Tag { .. } => Ok(false),
     }
 }
 
@@ -175,8 +178,13 @@ impl Lowering<'_, '_> {
             (Ty::Bool | Ty::Char, _) => Ok(Some(SubjectKind::Word(Compared::Word))),
             (Ty::Named { id, .. }, _) => {
                 let declaration = self.context.declaration(*id)?;
-                let is_sum = matches!(&declaration.definition, Definition::Sum(_));
-                Ok(is_sum.then_some(SubjectKind::Tag))
+                let Definition::Sum(variants) = &declaration.definition else {
+                    return Ok(None);
+                };
+                let last = variants.len().saturating_sub(1);
+                Ok(u64::try_from(last)
+                    .ok()
+                    .map(|last| SubjectKind::Tag { last }))
             }
             _ => Ok(None),
         }
@@ -212,7 +220,7 @@ impl Lowering<'_, '_> {
                 variant: Some(variant),
                 ..
             } => {
-                if !matches!(kind, SubjectKind::Tag) {
+                if !matches!(kind, SubjectKind::Tag { .. }) {
                     return Ok(false);
                 }
                 let layout = self.context.fields_of(ty, Some(variant.as_str()))?;
@@ -248,7 +256,7 @@ impl Lowering<'_, '_> {
             return Ok(());
         }
         let body = self.body;
-        if matches!(plan.kind, SubjectKind::Tag)
+        if matches!(plan.kind, SubjectKind::Tag { .. })
             && let Pattern::Fields {
                 variant: Some(variant),
                 fields,
@@ -271,14 +279,14 @@ impl Lowering<'_, '_> {
                         Literal::Integer(..) | Literal::Char(_) | Literal::Bool(_)
                     )
                 }
-                SubjectKind::Tag => false,
+                SubjectKind::Tag { .. } => false,
             },
             Pattern::Or(parts) => parts.iter().all(|part| self.pure_head(*part, kind)),
             Pattern::Fields {
                 variant: Some(_),
                 fields,
             } => {
-                matches!(kind, SubjectKind::Tag)
+                matches!(kind, SubjectKind::Tag { .. })
                     && fields
                         .iter()
                         .all(|field| matches!(body.patterns[field.pattern], Pattern::Any))
@@ -370,10 +378,11 @@ impl Lowering<'_, '_> {
                     compared: *compared,
                     constant: value.ty.clone(),
                     targets,
+                    last_tag: None,
                 };
                 self.emit_word_tree(&mut choice, &all)
             }
-            (SubjectKind::Tag, DispatchKeys::Tag(keys)) => {
+            (SubjectKind::Tag { last }, DispatchKeys::Tag(keys)) => {
                 let tag = self.assign("tag", Ty::Integer(Integer::U16), Value::Tag(subject))?;
                 let tag_local = tag.local()?;
                 let all: Vec<(u64, usize)> = keys.iter().map(|(key, arm)| (*key, *arm)).collect();
@@ -382,6 +391,7 @@ impl Lowering<'_, '_> {
                     compared: Compared::Word,
                     constant: Ty::Integer(Integer::U16),
                     targets,
+                    last_tag: Some(*last),
                 };
                 self.emit_word_tree(&mut choice, &all)
             }
@@ -406,7 +416,7 @@ impl DispatchKeys {
                 (SubjectKind::Word(_), Key::Word(value)) => {
                     word.insert(value, arm);
                 }
-                (SubjectKind::Tag, Key::Tag(value)) => {
+                (SubjectKind::Tag { .. }, Key::Tag(value)) => {
                     tag.insert(value, arm);
                 }
                 _ => {
@@ -417,7 +427,7 @@ impl DispatchKeys {
         Ok(match kind {
             SubjectKind::Text => Self::Text(text),
             SubjectKind::Word(_) => Self::Word(word),
-            SubjectKind::Tag => Self::Tag(tag),
+            SubjectKind::Tag { .. } => Self::Tag(tag),
         })
     }
 }

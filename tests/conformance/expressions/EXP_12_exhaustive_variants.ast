@@ -1,0 +1,41 @@
+// Matching every variant of a sum type, including Option and Result, without a fallback arm.
+// A guard that fails still goes on to the arm after the prefix.
+
+type Choice = One | Two
+
+fn pick(choice: Choice) -> i64 {
+  match choice {
+    One => 1
+    Two => 2
+  }
+}
+
+fn option(value: Option[i64]) -> i64 {
+  match value {
+    Some(item) => item
+    None => 0
+  }
+}
+
+fn result(value: Result[i64, i64]) -> i64 {
+  match value {
+    Ok(item) => item
+    Err(reason) => -reason
+  }
+}
+
+fn guarded(choice: Choice, allowed: Bool) -> i64 {
+  match choice {
+    One if allowed => 1
+    Two => 2
+    _ => 3
+  }
+}
+
+test "every variant of each type" {
+  assert(pick(One) == 1 && pick(Two) == 2)
+  assert(option(Some(7)) == 7 && option(None) == 0)
+  assert(result(Ok(7)) == 7 && result(Err(7)) == -7)
+  assert(guarded(One, true) == 1 && guarded(One, false) == 3)
+  assert(guarded(Two, true) == 2 && guarded(Two, false) == 2)
+}

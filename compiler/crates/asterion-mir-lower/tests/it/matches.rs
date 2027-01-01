@@ -234,6 +234,20 @@ fn bool_program() -> Program {
     program(&names, Vec::new(), writer.finish(Vec::new(), value))
 }
 
+/// The number of cases of each switch in `block`, from the outside in.
+fn switch_cases(block: &asterion_mir::Block) -> Vec<usize> {
+    let mut found = Vec::new();
+    for statement in &block.0 {
+        if let asterion_mir::Statement::Switch { cases, .. } = statement {
+            found.push(cases.len());
+        }
+        for inner in asterion_mir::blocks::inner_blocks(statement) {
+            found.extend(switch_cases(inner));
+        }
+    }
+    found
+}
+
 fn main_text(program: &Program) -> String {
     let lowered = asterion_mir_lower::lower(program).unwrap();
     let function = lowered
@@ -277,6 +291,18 @@ fn variants_lower_to_a_switch_on_the_tag() {
     assert!(text.contains("tag l"), "{text}");
     assert!(text.contains("switch "), "{text}");
     assert!(!text.contains("compare equal word"), "{text}");
+}
+
+// [EXP-12]
+#[test]
+fn a_match_on_every_variant_needs_no_case_for_other_tags() {
+    let lowered = asterion_mir_lower::lower(&variant_program()).unwrap();
+    let function = lowered
+        .functions
+        .iter()
+        .find(|function| function.name == "main")
+        .unwrap();
+    assert_eq!(switch_cases(&function.body), [3]);
 }
 
 // [EXP-12], [EXP-18]
