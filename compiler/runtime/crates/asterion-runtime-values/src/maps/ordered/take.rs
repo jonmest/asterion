@@ -3,7 +3,7 @@
 use asterion_runtime_objects::objects::{self, Own};
 
 use crate::maps::ordered::find;
-use crate::maps::ordered::nodes::{BRANCH, REST, ROOT, tag_of};
+use crate::maps::ordered::nodes::{self, BRANCH, REST, ROOT};
 use crate::maps::ordered::place::Place;
 use crate::{arrays, places};
 
@@ -35,7 +35,7 @@ fn own_values(map: u64, place: Place) -> Option<Own> {
     let only = |object: u64| objects::is_only(object).then_some(object);
     let mut node = only(objects::field(only(map)?, ROOT))?;
     let mut path = place.path();
-    while tag_of(node) == BRANCH {
+    while nodes::tag_of(node) == BRANCH {
         let children = Own::of(objects::field(node, REST))?.done();
         let (child, rest) = path.first();
         if child >= arrays::length(children) {

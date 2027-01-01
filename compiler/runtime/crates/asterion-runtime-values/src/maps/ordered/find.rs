@@ -6,7 +6,7 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 
 use crate::arrays;
-use crate::maps::ordered::nodes::{BRANCH, KEYS, REST, ROOT, tag_of};
+use crate::maps::ordered::nodes::{self, BRANCH, KEYS, REST, ROOT};
 use crate::maps::ordered::place::{Found, Place};
 use crate::orders::{self, Compares, WithOrder};
 
@@ -42,7 +42,7 @@ impl WithOrder for Search {
 pub(super) fn place_in(root: u64, key: u64, order: &mut impl Compares) -> Place {
     let mut node = root;
     let mut place = Place::default();
-    while tag_of(node) == BRANCH {
+    while nodes::tag_of(node) == BRANCH {
         // The first key is never looked at: the child has all that is smaller, too.
         let found = search(objects::field(node, KEYS), 1, key, order);
         let child = if found.is_there {
@@ -90,7 +90,7 @@ fn search(keys: u64, from: u64, key: u64, order: &mut impl Compares) -> Found {
 pub(super) fn leaf_at(root: u64, place: Place) -> u64 {
     let mut node = root;
     let mut path = place.path();
-    while tag_of(node) == BRANCH {
+    while nodes::tag_of(node) == BRANCH {
         let children = objects::field(node, REST);
         let (child, rest) = path.first();
         if child >= arrays::length(children) {
@@ -137,7 +137,7 @@ pub(super) fn next_leaf_in(root: u64, place: Place) -> u64 {
     let mut path = place.path();
     let mut passed = Place::default();
     let mut next = 0;
-    while tag_of(node) == BRANCH {
+    while nodes::tag_of(node) == BRANCH {
         let children = objects::field(node, REST);
         let (child, rest) = path.first();
         let after = child.saturating_add(1);
