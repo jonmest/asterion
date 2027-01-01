@@ -19,15 +19,6 @@ pub fn split(text: u64, separator: u64) -> u64 {
     split_text(text, base::as_str(separator))
 }
 
-/// An array of new texts.
-fn array_of(pieces: &[&str]) -> u64 {
-    let mut array = make::object_array_length(u64::try_from(pieces.len()).unwrap_or(0));
-    for (position, piece) in (0..).zip(pieces) {
-        put_piece(&mut array, position, base::new(piece));
-    }
-    array.done()
-}
-
 /// The pieces of text between the copies of a part of more than one byte.
 fn split_text(text: u64, separator: &str) -> u64 {
     let source = base::as_str(text);
@@ -182,8 +173,15 @@ pub fn lines(text: u64) -> u64 {
 pub fn words(text: u64) -> u64 {
     let bytes = base::bytes(text);
     if !bytes.is_ascii() {
-        let pieces: Vec<&str> = base::as_str(text).split_whitespace().collect();
-        return array_of(&pieces);
+        let room = u64::try_from(bytes.len().min(16)).unwrap_or(16);
+        let mut array = Own::with_room(room, 0, Kind::Objects);
+        let mut count = 0u64;
+        for piece in base::as_str(text).split_whitespace() {
+            array = add_piece(array, count, base::new(piece));
+            count = count.saturating_add(1);
+        }
+        array.set_length(count);
+        return array.done();
     }
     let room = u64::try_from(bytes.len().min(16)).unwrap_or(16);
     let mut array = Own::with_room(room, 0, Kind::Objects);

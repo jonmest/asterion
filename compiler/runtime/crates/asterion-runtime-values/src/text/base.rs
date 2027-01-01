@@ -1,6 +1,5 @@
 //! Text objects: their count, shape, length in bytes, and then the bytes in UTF-8.
 
-use std::fmt::Write;
 use std::str;
 
 use asterion_abi::{Kind, LENGTH, SHAPE, Shape, TEXT_BYTES};
@@ -435,55 +434,12 @@ fn try_replace(text: u64, part: &str, by: &[u8]) -> Option<u64> {
     try_from_parts(&pieces)
 }
 
-/// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
-/// escaped, and every other control character as `\u{..}`, and so are the signs that turn text around,
-/// which code cannot have as they are (LEX-26).
-#[must_use]
-pub fn quote(text: &str) -> String {
-    format!("\"{}\"", escaped(text))
-}
-
-/// A character as it is written in code, in single quotes.
-#[must_use]
-pub fn quote_character(character: char) -> String {
-    match character {
-        '"' => "'\"'".to_owned(),
-        '\'' => "'\\''".to_owned(),
-        other => format!("'{}'", escaped(&other.to_string())),
-    }
-}
-
-fn turns_text(character: char) -> bool {
-    matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
-
-fn escaped(text: &str) -> String {
-    let mut quoted = String::with_capacity(text.len());
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
-        match character {
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            '$' if characters.peek() == Some(&'{') => quoted.push_str("\\$"),
-            control if control.is_control() || turns_text(control) => {
-                write!(quoted, "\\u{{{:x}}}", u32::from(control)).ok();
-            }
-            other => quoted.push(other),
-        }
-    }
-    quoted
-}
-
 #[cfg(test)]
 mod tests {
     use asterion_runtime_objects::objects;
 
     use super::{
-        append_owned, as_str, bytes, character, count_byte, find, join_all, quote, quote_character,
-        replace, rfind, string,
+        append_owned, as_str, bytes, character, count_byte, find, join_all, replace, rfind, string,
     };
 
     #[test]
@@ -499,22 +455,6 @@ mod tests {
         for object in [same, text, both, empty] {
             objects::release(object);
         }
-    }
-
-    #[test]
-    fn text_is_quoted_as_it_is_written_in_code() {
-        assert_eq!(
-            quote("a\"b\\c\n${x}$y\u{1}"),
-            "\"a\\\"b\\\\c\\n\\${x}$y\\u{1}\""
-        );
-        assert_eq!(
-            quote("\u{202a}\u{202e}\u{2066}\u{2069}\u{200f}"),
-            "\"\\u{202a}\\u{202e}\\u{2066}\\u{2069}\u{200f}\""
-        );
-        assert_eq!(quote_character('\u{202e}'), "'\\u{202e}'");
-        assert_eq!(quote_character('\''), "'\\''");
-        assert_eq!(quote_character('"'), "'\"'");
-        assert_eq!(quote_character('\t'), "'\\t'");
     }
 
     #[test]

@@ -15,8 +15,7 @@ mod units;
 mod written;
 
 pub use base::{
-    TOO_LONG, append_owned, as_str, bytes, find, from_ascii, join_all, new, quote, quote_character,
-    replace, rfind, string,
+    TOO_LONG, append_owned, as_str, bytes, find, from_ascii, join_all, new, replace, rfind, string,
 };
 pub use case::{to_lower, to_upper};
 pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
@@ -34,3 +33,4 @@ pub use pad::{pad_end, pad_start, repeat};
 pub use split::{join_parts, lines, split, split_first, split_last, words};
 pub use trim::{trim, trim_end, trim_start, without_end, without_start};
 pub use units::{part, stands_at, unit, until};
+pub use written::{quote, quote_character, quote_character_text, quote_text};
