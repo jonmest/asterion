@@ -18,7 +18,7 @@ use tokio_rustls::server::TlsStream;
 
 use super::arrived::{Arrival, Peer};
 
-use super::certificates::keys::{self, KeyFiles};
+use super::certificates::keys::{self, KeyFiles, KeyStamps, Stamp};
 use super::certificates::names;
 use super::certificates::refused;
 use super::limits::idle;
@@ -47,6 +47,8 @@ pub(crate) struct Keys {
 struct Kept {
     acceptor: TlsAcceptor,
     files: Files,
+    /// What the files looked like when `files` was read.
+    stamps: Stamps,
     /// When the server looked at the files.
     looked: Instant,
 }
@@ -69,14 +71,32 @@ impl Files {
     }
 }
 
+/// What the files of a server looked like when they were read last.
+#[derive(PartialEq, Eq)]
+struct Stamps {
+    keys: KeyStamps,
+    roots: Stamp,
+}
+
+impl Stamps {
+    fn read(tls: &Tls) -> Stamps {
+        Stamps {
+            keys: KeyStamps::read(&tls.keys),
+            roots: tls.clients.roots().map_or(Stamp::Absent, keys::stamp),
+        }
+    }
+}
+
 /// Reads the certificates and the key of a server, and the roots of its clients, from their files,
 /// and checks that the key belongs to the first certificate.
 pub(crate) fn keys(tls: &Tls, notices: &Arc<Notices>) -> Result<Keys, HttpProblem> {
+    let stamps = Stamps::read(tls);
     let files = Files::read(tls);
     let acceptor = acceptor(tls, &files)?;
     let kept = Kept {
         acceptor,
         files,
+        stamps,
         looked: Instant::now(),
     };
     Ok(Keys {
@@ -113,16 +133,25 @@ impl Keys {
     /// with those that it has, and says so once for each change. A file that changed a moment ago
     /// may not be written to its end, so it is left for the next time.
     fn look_again(&self) {
+        let stamps = Stamps::read(&self.tls);
+        if self.kept().stamps == stamps {
+            return;
+        }
         let files = Files::read(&self.tls);
+        if self.kept().files == files {
+            self.kept().stamps = stamps;
+            return;
+        }
         let TlsKeys { certificate, key } = &self.tls.keys;
         let mut paths = vec![certificate.as_str(), key.as_str()];
         paths.extend(self.tls.clients.roots());
-        if self.kept().files == files || keys::changed_lately(paths, LOOKING_AGAIN) {
+        if keys::changed_lately(paths, LOOKING_AGAIN) {
             return;
         }
         let made = acceptor(&self.tls, &files);
         let mut kept = self.kept();
         kept.files = files;
+        kept.stamps = stamps;
         match made {
             Ok(acceptor) => kept.acceptor = acceptor,
             Err(problem) => {
