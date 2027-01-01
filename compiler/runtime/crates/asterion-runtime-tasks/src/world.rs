@@ -35,6 +35,8 @@ pub(super) struct World {
     pub(super) released: Vec<u64>,
     /// What to do once the table is no longer locked.
     pub(super) after: Vec<After>,
+    /// The numbers of subscribers that a publish hands a value to, kept to use again.
+    pub(super) subscriber_ids: Vec<Id>,
     /// The tasks and channels that the schedulers of `main` numbered, which the next one goes on
     /// from: for the program, they are one scheduler.
     pub(super) numbered: Numbered,
@@ -71,6 +73,7 @@ impl World {
             turns: BTreeMap::new(),
             released: Vec::new(),
             after: Vec::new(),
+            subscriber_ids: Vec::new(),
             numbered: Numbered {
                 tasks: 0,
                 channels: 0,

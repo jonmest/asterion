@@ -39,9 +39,10 @@ pub struct Kept {
 }
 
 /// What a task keeps, and whether it started a task that may run on another thread and look at it.
+/// The place is a box, so that a task that keeps nothing has a small `Keeping`.
 #[derive(Debug, Default)]
 pub(crate) struct Keeping {
-    place: Option<Place>,
+    place: Option<Box<Place>>,
     started_others: bool,
 }
 
@@ -69,7 +70,7 @@ pub fn keep(kept: Option<Kept>) -> Option<Kept> {
     if let (true, Some(kept)) = (shared, kept) {
         objects::share(kept.value);
     }
-    let place = kept.map(|kept| Place { kept, shared });
+    let place = kept.map(|kept| Box::new(Place { kept, shared }));
     mem::replace(&mut keeping.place, place).map(|before| before.kept)
 }
 

@@ -224,7 +224,10 @@ fn start(cell: &Cell) -> Option<(u64, Pair)> {
         let code: Box<dyn FnOnce() -> Pair + Send> =
             match mem::replace(&mut hot.code, Code::Started) {
                 Code::Rust(code) => code,
-                Code::Closure(closure) => Box::new(move || closure.call()),
+                Code::Closure(closure) => {
+                    let handlers = cell.scope.as_ref().map_or(0, |scope| scope.handlers);
+                    Box::new(move || closure.call(handlers))
+                }
                 Code::Started | Code::Ended => return None,
             };
         (code, running(&mut hot))

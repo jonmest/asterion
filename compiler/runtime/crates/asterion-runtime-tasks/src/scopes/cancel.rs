@@ -99,7 +99,7 @@ fn cancel_one(world: &mut World, task: Id) -> Option<Arc<Scope>> {
         (hot.state, hot.child)
     };
     match state {
-        State::Waiting(_) if child.is_some() => return child.and_then(registry::scope),
+        State::Waiting(_) if child != 0 => return registry::scope(child),
         // A task that waits for a turn stops at its next operation of `Async`, after its clause
         // gave the turn back.
         State::Waiting(reason) if !matches!(reason, Reason::Turn) => stop_waiting(world, &cell),
@@ -163,9 +163,11 @@ fn stop_ready(world: &mut World, cell: &Arc<Cell>) {
         State::Ready => {
             let old = mem::replace(&mut hot.answer, cancelled(signal));
             let results = mem::replace(&mut hot.answer_results, Results::Numbers);
-            let handed = hot.handed.take();
+            let handed = mem::replace(&mut hot.handed, 0);
             drop(hot);
-            let channel = handed.and_then(|channel| world.channels.get(&channel).cloned());
+            let channel = (handed != 0)
+                .then(|| world.channels.get(&handed).cloned())
+                .flatten();
             match channel {
                 Some(channel) => channel.give_back(old.value).finish_in(world),
                 // The failure of its scope, which another one of the scope around came before.
@@ -181,7 +183,9 @@ impl Closure {
     /// What the task holds, to let go of when it never runs.
     fn parts(self) -> Vec<u64> {
         let mut parts = vec![self.function];
-        parts.extend(self.argument);
+        if self.argument != 0 {
+            parts.push(self.argument);
+        }
         parts
     }
 }
@@ -196,9 +200,7 @@ pub(crate) fn stop_stuck(world: &mut World, scheduler: Id) -> bool {
         .filter_map(|(_, task)| {
             let hot = task.hot();
             match hot.state {
-                State::Waiting(reason)
-                    if hot.child.is_none() && !matches!(reason, Reason::Scope) =>
-                {
+                State::Waiting(reason) if hot.child == 0 && !matches!(reason, Reason::Scope) => {
                     drop(hot);
                     Some((task, reason))
                 }

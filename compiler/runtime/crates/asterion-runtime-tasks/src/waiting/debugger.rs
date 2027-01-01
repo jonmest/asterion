@@ -19,7 +19,7 @@ pub fn tasks_for_debugger() -> String {
     let mut found = Vec::new();
     for task in seen::tasks(Clock::Real) {
         let hot = task.hot();
-        if hot.child.is_some() || matches!(hot.state, State::Done) {
+        if hot.child != 0 || matches!(hot.state, State::Done) {
             continue;
         }
         found.push((

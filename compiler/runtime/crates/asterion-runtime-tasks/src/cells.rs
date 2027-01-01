@@ -121,8 +121,8 @@ pub(super) struct Hot {
     pub(super) defers: u32,
     /// Where it stops if it is cancelled.
     pub(super) stops: Stops,
-    /// The channel that gave it a value while it was ready (EFF-23).
-    pub(super) handed: Option<Id>,
+    /// The channel that gave it a value while it was ready (EFF-23), or 0.
+    pub(super) handed: Id,
     /// Whether the task panics when it goes on, in its own code, so that a `catch_panic` around it
     /// gets the panic (MOD-30).
     pub(super) pending: Pending,
@@ -134,8 +134,8 @@ pub(super) struct Hot {
     /// only it has.
     pub(super) fiber: u64,
     pub(super) code: Code,
-    /// The scope that it waits for.
-    pub(super) child: Option<Id>,
+    /// The scope that it waits for, or 0.
+    pub(super) child: Id,
     /// The tasks that wait for it.
     pub(super) waiters: Vec<Arc<Cell>>,
     /// How it ended, while an object of the program refers to it.
@@ -221,12 +221,12 @@ impl Cell {
                 cancel: Cancel::No,
                 defers: 0,
                 stops: Stops::AtNextOperation,
-                handed: None,
+                handed: 0,
                 pending: Pending::No,
                 thread: Thread::Off,
                 fiber: 0,
                 code: new.code,
-                child: None,
+                child: 0,
                 waiters: Vec::new(),
                 outcome: None,
                 held: new.held,
@@ -307,25 +307,29 @@ impl Cell {
 
     /// Makes the task ready with an answer that is a number if it waits, and gives it back if it
     /// has to be scheduled.
-    pub(super) fn wake(self: &Arc<Cell>, answer: Pair) -> Option<Woken> {
-        self.wake_at(answer, Results::Numbers, Place::Back)
+    pub(super) fn wake_owned(self: Arc<Cell>, answer: Pair) -> Option<Woken> {
+        self.wake_at_owned(answer, Results::Numbers, Place::Back)
             .unwrap_or_default()
     }
 
     /// Makes the task ready with an answer if it waits, with the place in the line of a
     /// simulation, and gives it back if it has to be scheduled. A task that does not wait gets
     /// nothing: then the answer comes back, for the caller to let go of.
-    pub(super) fn wake_at(
-        self: &Arc<Cell>,
+    pub(super) fn wake_at_owned(
+        self: Arc<Cell>,
         answer: Pair,
         results: Results,
         place: Place,
     ) -> Result<Option<Woken>, Pair> {
-        let mut hot = self.hot();
-        if !matches!(hot.state, State::Waiting(_)) {
-            return Err(answer);
-        }
-        Ok(self.go_on(&mut hot, answer, results, place))
+        let place = {
+            let mut hot = self.hot();
+            if !matches!(hot.state, State::Waiting(_)) {
+                return Err(answer);
+            }
+            prepare(&mut hot, answer, results);
+            self.queue_place(&mut hot, place)
+        };
+        Ok(place.map(|place| Woken { cell: self, place }))
     }
 
     /// Makes the task ready with the answer that `answer` gives, unless it gives none because the task
@@ -341,6 +345,24 @@ impl Cell {
         self.go_on(&mut hot, answer, results, Place::Back)
     }
 
+    /// The same, with the reference to the task that the caller already has. Gives back whether
+    /// `answer` woke it, and the task if it has to be scheduled.
+    pub(super) fn wake_if_owned(
+        self: Arc<Cell>,
+        answer: impl FnOnce(&mut Hot) -> Option<(Pair, Results)>,
+    ) -> (bool, Option<Woken>) {
+        let place = {
+            let mut hot = self.hot();
+            let Some((answer, results)) = answer(&mut hot) else {
+                return (false, None);
+            };
+            prepare(&mut hot, answer, results);
+            self.queue_place(&mut hot, Place::Back)
+        };
+        let woken = place.map(|place| Woken { cell: self, place });
+        (true, woken)
+    }
+
     /// Makes the task ready, which waits, with an answer.
     fn go_on(
         self: &Arc<Cell>,
@@ -349,9 +371,7 @@ impl Cell {
         results: Results,
         place: Place,
     ) -> Option<Woken> {
-        hot.state = State::Ready;
-        hot.answer = answer;
-        hot.answer_results = results;
+        prepare(hot, answer, results);
         self.queue(hot, place)
     }
 
@@ -360,6 +380,24 @@ impl Cell {
     /// before all else, because what it needs is still in the cache. Those that start run in the order in which
     /// they were started.
     pub(super) fn queue(self: &Arc<Cell>, hot: &mut Hot, place: Place) -> Option<Woken> {
+        let place = self.queue_place(hot, place)?;
+        Some(Woken {
+            cell: Arc::clone(self),
+            place,
+        })
+    }
+
+    /// The same for a task whose reference the caller already has.
+    pub(super) fn queue_owned(self: Arc<Cell>, place: Place) -> Option<Woken> {
+        let place = {
+            let mut hot = self.hot();
+            self.queue_place(&mut hot, place)?
+        };
+        Some(Woken { cell: self, place })
+    }
+
+    /// Where a ready task goes in a line, if it has to be put there.
+    fn queue_place(&self, hot: &mut Hot, place: Place) -> Option<Place> {
         if self.clock == Clock::Real {
             if hot.thread != Thread::Off {
                 return None;
@@ -367,10 +405,7 @@ impl Cell {
             hot.thread = Thread::Queued;
         }
         let is_woken = self.clock == Clock::Real && hot.fiber != 0;
-        Some(Woken {
-            cell: Arc::clone(self),
-            place: if is_woken { Place::Front } else { place },
-        })
+        Some(if is_woken { Place::Front } else { place })
     }
 
     /// Notes that the task waits.
@@ -397,9 +432,10 @@ impl Cell {
             hot.cancel = Cancel::Unwinding;
         }
         hot.outside = None;
+        let handed = mem::replace(&mut hot.handed, 0);
         Answered {
             message: mem::replace(&mut hot.pending, Pending::No).message(),
-            handed: hot.handed.take().map(|_| hot.answer_results),
+            handed: (handed != 0).then_some(hot.answer_results),
         }
     }
 }
@@ -412,17 +448,35 @@ pub(super) struct Answered {
     pub(super) handed: Option<Results>,
 }
 
+/// Makes a task that waits ready to go on with an answer.
+fn prepare(hot: &mut Hot, answer: Pair, results: Results) {
+    hot.state = State::Ready;
+    hot.answer = answer;
+    hot.answer_results = results;
+}
+
 /// Gives tasks that were woken to their schedulers, when the table is not locked.
 pub(super) fn schedule(woken: impl IntoIterator<Item = Woken>) {
-    let mut simulated = Vec::new();
+    let mut first = None;
+    let mut others = Vec::new();
     for task in woken {
         match task.cell.clock {
             Clock::Real => run_real(task),
-            Clock::Simulated => simulated.push(task),
+            Clock::Simulated => {
+                if first.is_none() {
+                    first = Some(task);
+                } else {
+                    others.push(task);
+                }
+            }
         }
     }
-    if !simulated.is_empty() {
-        with(|world| schedule_in(world, simulated));
+    if let Some(first) = first {
+        if others.is_empty() {
+            with(|world| schedule_in(world, Some(first)));
+        } else {
+            with(|world| schedule_in(world, Some(first).into_iter().chain(others)));
+        }
     }
 }
 
@@ -443,4 +497,22 @@ pub(super) fn schedule_in(world: &mut World, woken: impl IntoIterator<Item = Wok
 fn run_real(task: Woken) {
     task.cell.counts().busy.fetch_add(1, Ordering::AcqRel);
     scheduler::hand_on(task.cell, task.place);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::mem::size_of;
+
+    use super::Cell;
+
+    // The allocator keeps blocks of at most 256 bytes for the tasks that come and go.
+    // [EFF-32]
+    #[test]
+    fn a_task_fits_in_the_small_blocks_that_the_allocator_keeps() {
+        assert!(
+            size_of::<Cell>() <= 256,
+            "a task is {} bytes, which is more than 256",
+            size_of::<Cell>()
+        );
+    }
 }

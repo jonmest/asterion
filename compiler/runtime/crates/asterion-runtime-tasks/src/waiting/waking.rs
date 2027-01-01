@@ -68,18 +68,18 @@ pub(crate) fn wake(world: &mut World, task: Id, answer: Pair, results: Results, 
         }
         return;
     };
-    wake_cell(world, &found, answer, results, place);
+    wake_cell(world, found, answer, results, place);
 }
 
 /// Makes a task that waits ready, with an answer, when the caller has the task at hand.
 pub(crate) fn wake_cell(
     world: &mut World,
-    found: &Arc<Cell>,
+    found: Arc<Cell>,
     answer: Pair,
     results: Results,
     place: Place,
 ) {
-    match found.wake_at(answer, results, place) {
+    match found.wake_at_owned(answer, results, place) {
         Ok(woken) => cells::schedule_in(world, woken),
         Err(answer) => world.release(answer.value, results),
     }
@@ -177,26 +177,28 @@ fn without_result(outcome: Option<Outcome>) -> Pending {
 
 /// Gives a task that waited for `ended` its result, and gives it back if it has to be scheduled. This
 /// needs no table: a task of `main` that ends with its value does it without.
-pub(crate) fn wake_waiter(found: &Arc<Cell>, ended: &Cell, outcome: Outcome) -> Option<Woken> {
+pub(crate) fn wake_waiter(found: Arc<Cell>, ended: &Cell, outcome: Outcome) -> Option<Woken> {
     let has_result = matches!(outcome, Outcome::Value(_));
-    let is_stopped = !has_result && is_stopped_from_outside(found);
-    found.wake_if(|hot| {
-        if !waits_for(hot, ended) {
-            return None;
-        }
-        if is_stopped || hot.cancel == Cancel::Asked && hot.defers == 0 {
-            return Some((cancelled(hot.fiber), Results::Numbers));
-        }
-        let Outcome::Value(value) = outcome else {
-            // It panics when it goes on (`suspend`), in its own code.
-            hot.pending = without_result(Some(outcome));
-            return Some((answer(0), Results::Numbers));
-        };
-        if ended.results == Results::Objects {
-            objects::retain(value);
-        }
-        Some((answer(value), ended.results))
-    })
+    let is_stopped = !has_result && is_stopped_from_outside(&found);
+    found
+        .wake_if_owned(|hot| {
+            if !waits_for(hot, ended) {
+                return None;
+            }
+            if is_stopped || hot.cancel == Cancel::Asked && hot.defers == 0 {
+                return Some((cancelled(hot.fiber), Results::Numbers));
+            }
+            let Outcome::Value(value) = outcome else {
+                // It panics when it goes on (`suspend`), in its own code.
+                hot.pending = without_result(Some(outcome));
+                return Some((answer(0), Results::Numbers));
+            };
+            if ended.results == Results::Objects {
+                objects::retain(value);
+            }
+            Some((answer(value), ended.results))
+        })
+        .1
 }
 
 /// Whether a task waits for `ended`. One that was cancelled on its way into that wait is among the

@@ -17,9 +17,12 @@ pub struct Limit(Id);
 /// held for longer than a look.
 #[must_use]
 pub fn limit_of(task: u64) -> Option<Limit> {
-    let child = registry::task(task)?.hot().child?;
+    let child = registry::task(task)?.hot().child;
+    if child == 0 {
+        return None;
+    }
     let scope = registry::scope(child)?;
-    let is_limit = scope.details().timeout != Timeout::None;
+    let is_limit = scope.timed && scope.details().timeout != Timeout::None;
     is_limit.then_some(Limit(child))
 }
 
@@ -39,10 +42,14 @@ pub fn time_left() -> Option<Duration> {
     }
     let mut first: Option<i64> = None;
     while let Some(scope) = cell.scope.clone() {
-        let due = match scope.details().timeout {
-            Timeout::Waiting(due) => Some(due),
-            Timeout::Running(Some(key)) => Some(key.due()),
-            Timeout::None | Timeout::Running(None) | Timeout::Up => None,
+        let due = if scope.timed {
+            match scope.details().timeout {
+                Timeout::Waiting(due) => Some(due),
+                Timeout::Running(Some(key)) => Some(key.due()),
+                Timeout::None | Timeout::Running(None) | Timeout::Up => None,
+            }
+        } else {
+            None
         };
         first = first.into_iter().chain(due).min();
         let Some(parent) = registry::task(scope.parent) else {

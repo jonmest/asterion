@@ -397,7 +397,7 @@ mod tests {
                         held: true,
                     };
                     let ended = Cell::new(7, &cell.origin(), new);
-                    cells::schedule(wake_waiter(cell, &ended, Ended::Value(3)));
+                    cells::schedule(wake_waiter(Arc::clone(cell), &ended, Ended::Value(3)));
                 })
             };
             vec![work, task(8), task(7)]

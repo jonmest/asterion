@@ -1,6 +1,7 @@
 //! Publishers, which hand each value to the channels of their subscribers (EFF-48).
 
 use std::collections::BTreeSet;
+use std::mem;
 use std::sync::Arc;
 
 use asterion_runtime_fibers::fibers::Results;
@@ -47,12 +48,12 @@ pub(crate) fn subscribe(world: &mut World, publisher: Id, capacity: u64) -> Opti
 
 /// Hands a value to every subscriber, and closes the channel of one that has no room.
 pub(crate) fn publish(world: &mut World, publisher: Id, value: u64, results: Results) {
-    let subscribers = world
-        .publishers
-        .get(&publisher)
-        .map(|found| found.subscribers.clone())
-        .unwrap_or_default();
-    for channel in subscribers {
+    let mut subscribers = mem::take(&mut world.subscriber_ids);
+    subscribers.clear();
+    if let Some(found) = world.publishers.get(&publisher) {
+        subscribers.extend(found.subscribers.iter().copied());
+    }
+    for channel in subscribers.drain(..) {
         let Some(found) = world.channels.get(&channel).cloned() else {
             continue;
         };
@@ -62,6 +63,7 @@ pub(crate) fn publish(world: &mut World, publisher: Id, value: u64, results: Res
             close(world, &found);
         }
     }
+    world.subscriber_ids = subscribers;
 }
 
 /// The number of subscribers whose channels are open.
