@@ -89,8 +89,8 @@ impl Input {
 #[must_use]
 pub fn read_line() -> Pair {
     results::answer(taken(take_line_text), |line| match line {
-        TakenLine::Text(text) => values::fields(0, &[text], 1),
-        TakenLine::End => values::fields(1, &[], 0),
+        TakenLine::Text(text) => values::some_object(text),
+        TakenLine::End => values::none_object(),
     })
 }
 

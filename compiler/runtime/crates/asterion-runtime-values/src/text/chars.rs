@@ -205,10 +205,6 @@ mod tests {
     use crate::arrays;
     use crate::text::base;
 
-    fn tag(object: u64) -> u16 {
-        objects::tag_of(object)
-    }
-
     // [TYP-49]
     #[test]
     fn counting_and_cutting_text_stays_at_character_boundaries() {
@@ -267,15 +263,13 @@ mod tests {
         assert_eq!(arrays::element(array, 0), 195);
         assert_eq!(arrays::element(array, 5), 128);
         let back = from_bytes_array(array);
-        assert_eq!(tag(back), 0);
-        let field = memory::read(back, objects::field_offset(0));
-        assert_eq!(base::string(field), "é😀");
+        assert_eq!(base::string(back), "é😀");
         for object in [text, array, back] {
             objects::release(object);
         }
         let invalid = arrays::new(&[255], Kind::Numbers);
         let none = from_bytes_array(invalid);
-        assert_eq!(tag(none), 1);
+        assert_eq!(none, 0);
         for object in [invalid, none] {
             objects::release(object);
         }

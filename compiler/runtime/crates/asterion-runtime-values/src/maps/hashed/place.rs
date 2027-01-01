@@ -1,5 +1,6 @@
 //! The place of a key in a map, as one word.
 
+use asterion_abi::CLOSES;
 use asterion_runtime_objects::objects;
 
 use crate::maps::hashed::nodes::{PART, PARTS, WAYS};
@@ -47,6 +48,13 @@ impl Kinds {
     /// room, as in a set.
     pub(super) fn new(bits: u64) -> Self {
         Self(bits & 7)
+    }
+
+    /// The kinds of a word about types that compiled code gives: bit `position` says that the
+    /// type is an object, and bit `CLOSES + position` says that it may close. An optional object
+    /// has only the second bit, and is still an object.
+    pub(super) fn from_types(bits: u64) -> Self {
+        Self((bits | (bits >> CLOSES)) & 7)
     }
 
     pub(super) fn keys(self) -> Class {

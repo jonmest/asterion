@@ -173,7 +173,9 @@ impl<'function> Origins<'function> {
                 return None;
             };
             match bits.get(usize::try_from(bit).ok()?) {
-                Some(TypeBit::Object | TypeBit::Closing) => return Some(WordClass::Object),
+                Some(TypeBit::Object | TypeBit::Closing | TypeBit::Nullable) => {
+                    return Some(WordClass::Object);
+                }
                 Some(TypeBit::Number) | None => return Some(WordClass::Number),
                 Some(TypeBit::From {
                     types: from,
@@ -195,7 +197,7 @@ impl<'function> Origins<'function> {
             return Some(Class::Unknown { types, bit });
         };
         Some(match bits.get(usize::try_from(bit).ok()?) {
-            Some(TypeBit::Object | TypeBit::Closing) => Class::Object,
+            Some(TypeBit::Object | TypeBit::Closing | TypeBit::Nullable) => Class::Object,
             Some(TypeBit::Number) | None => Class::Number,
             Some(TypeBit::From { types, bit }) => Class::Unknown {
                 types: *types,

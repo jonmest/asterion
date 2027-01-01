@@ -181,7 +181,7 @@ impl Check<'_, '_> {
                     };
                     matches!(
                         self.values.bit(*types, bit),
-                        Some(TypeBit::Object | TypeBit::Closing)
+                        Some(TypeBit::Object | TypeBit::Closing | TypeBit::Nullable)
                     )
                 }
                 Some(Class::Number) | None => false,
@@ -259,7 +259,10 @@ impl Check<'_, '_> {
             Some(Class::Object) => true,
             Some(Class::Unknown { types, bit }) => {
                 let bit = given_for(types).and_then(|types| self.values.bit(types, bit));
-                matches!(bit, Some(TypeBit::Object | TypeBit::Closing))
+                matches!(
+                    bit,
+                    Some(TypeBit::Object | TypeBit::Closing | TypeBit::Nullable)
+                )
             }
             Some(Class::Number) | None => false,
         };

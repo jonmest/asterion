@@ -20,12 +20,11 @@ enum Part {
 /// A bit of a word that is written out as a number.
 pub(crate) fn written_bit(word: u64, bit: u32) -> TypeBit {
     let is_set = |bit: u32| word.checked_shr(bit).unwrap_or(0) & 1 != 0;
-    if !is_set(bit) {
-        TypeBit::Number
-    } else if is_set(bit + CLOSES) {
-        TypeBit::Closing
-    } else {
-        TypeBit::Object
+    match (is_set(bit), is_set(bit + CLOSES)) {
+        (false, false) => TypeBit::Number,
+        (true, false) => TypeBit::Object,
+        (true, true) => TypeBit::Closing,
+        (false, true) => TypeBit::Nullable,
     }
 }
 

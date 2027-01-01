@@ -190,15 +190,16 @@ pub fn freed(object: u64) {
     });
 }
 
-/// An `Option`: `Some` with the value, or `None`.
+/// An `Option` as an object of its own, with the payload at field 0 when it is `Some`.
+/// Compiled code converts it to the payload or zero when the `Option` has that representation.
 pub(super) fn option(value: Option<u64>, results: Results) -> u64 {
     match value {
-        Some(value) => values::fields(0, &[value], u64::from(results == Results::Objects)),
+        Some(value) => values::fields(0, &[value], u64::from(results.is_objects())),
         None => values::fields(1, &[], 0),
     }
 }
 
-/// Whether a word from compiled code says that values are objects.
+/// What compiled code says about the results of a task or a scope: no objects, or objects.
 pub(super) fn results(objects: u64) -> Results {
     if objects == 0 {
         Results::Numbers

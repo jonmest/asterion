@@ -284,7 +284,7 @@ pub extern "C" fn ast_async_locked(lock: u64, body: u64, handlers: u64, key: u64
     }
 }
 
-/// `lock.run_now(body)`, which gives back an `Option`. `objects` is 1 if the result is an object.
+/// `lock.run_now(body)`, which gives back an `Option`. `objects` says whether the result is an object.
 #[must_use]
 pub extern "C" fn ast_async_locked_now(
     lock: u64,

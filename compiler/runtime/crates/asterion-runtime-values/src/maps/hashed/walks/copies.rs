@@ -19,7 +19,7 @@ use crate::maps::ordered;
 /// function of the program. `kinds` is what the keys and values of the new map are.
 #[must_use]
 pub(crate) fn revalued(map: u64, new: u64, kinds: u64) -> Pair {
-    let kinds = Kinds::new(kinds);
+    let kinds = Kinds::from_types(kinds);
     let root = objects::field(map, ROOT);
     let (hashed, in_order) = nodes::sides(root);
     let count = usize::try_from(objects::field(map, ENTRIES)).unwrap_or(0);
@@ -81,7 +81,7 @@ fn beside(map: u64, root: u64) -> u64 {
 /// A map with the keys of another one, whose values are positions in an array, and with the elements there.
 #[must_use]
 pub(crate) fn picked(map: u64, from: u64, kinds: u64) -> u64 {
-    let kinds = Kinds::new(kinds);
+    let kinds = Kinds::from_types(kinds);
     let given = arrays::words(from);
     let pick = |position: u64| {
         let position = usize::try_from(position).unwrap_or(0);

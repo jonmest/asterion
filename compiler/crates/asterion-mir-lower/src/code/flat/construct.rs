@@ -47,6 +47,28 @@ impl Lowering<'_, '_> {
             computed.push((field.name.as_str(), self.expression(field.value)?));
         }
         let layout = self.context.fields_of(ty, variant)?;
+        if let Some(option) = self.immediate_option(ty)? {
+            if layout.tag == option.some_tag {
+                let declared = layout
+                    .fields
+                    .first()
+                    .ok_or(Problem::Broken("an option with no value"))?;
+                let found = computed.iter().find(|(name, _)| *name == declared.name);
+                let (_, value) = found.ok_or(Problem::Broken("a field has no value"))?;
+                let field = self.one(value)?;
+                if option.dynamic.is_none() {
+                    return Ok(Valued::one(field, ty.clone()));
+                }
+                return self.option_dynamic_created(ty, &option, Some(field));
+            }
+            if layout.tag == option.none_tag && layout.fields.is_empty() {
+                if option.dynamic.is_none() {
+                    return self.assign("none", ty.clone(), Value::Absent);
+                }
+                return self.option_dynamic_created(ty, &option, None);
+            }
+            return Err(Problem::Broken("an option variant with fields"));
+        }
         if layout.fields.is_empty() {
             let empty = self.context.empty_variant(layout.tag)?;
             return self.assign("variant", ty.clone(), Value::Static(empty));

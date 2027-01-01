@@ -25,6 +25,7 @@ impl Translator<'_, '_> {
         match value {
             MirValue::Copy(from) => self.held(*from),
             MirValue::Number(bits) => Ok(self.number(local, *bits)),
+            MirValue::Absent => Ok(self.number(local, 0)),
             MirValue::Static(id) => Ok(self.address(Symbol::Static(*id))),
             MirValue::Global(global) => self.global(local, global.0),
             MirValue::Arithmetic {
@@ -359,6 +360,7 @@ impl Translator<'_, '_> {
                 TypeBit::Number => continue,
                 TypeBit::Object => self.builder.ins().iconst(I64, 1),
                 TypeBit::Closing => self.builder.ins().iconst(I64, BOTH_BITS),
+                TypeBit::Nullable => self.builder.ins().iconst(I64, 1 << CLOSES),
                 TypeBit::From { types, bit } => {
                     let types = self.get(*types)?;
                     let shifted = self.builder.ins().ushr_imm(types, i64::from(*bit));

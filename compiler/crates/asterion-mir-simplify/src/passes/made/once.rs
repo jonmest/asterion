@@ -128,7 +128,10 @@ impl Round {
 
 /// Whether a value costs nothing and is the same each time.
 fn is_simple(value: &Value) -> bool {
-    matches!(value, Value::Token(_) | Value::Number(_) | Value::Static(_))
+    matches!(
+        value,
+        Value::Token(_) | Value::Number(_) | Value::Absent | Value::Static(_)
+    )
 }
 
 /// Whether a value is a closure, a handler, or an object of handlers.

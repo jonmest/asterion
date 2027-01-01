@@ -39,10 +39,9 @@ impl HasHandle for Listener {
 #[must_use]
 pub fn listen(address: u64, notices: u64) -> Pair {
     let address = text::string(address);
-    let notices = if values::tag(notices) == 0 {
-        notices::of(objects::field(notices, 0))
-    } else {
-        Arc::default()
+    let notices = match values::object_in(notices) {
+        Some(notices) => notices::of(notices),
+        None => Arc::default(),
     };
     let Some(parsed) = addresses::parse(&address) else {
         return results::answer(Waited::Done(()), |()| {

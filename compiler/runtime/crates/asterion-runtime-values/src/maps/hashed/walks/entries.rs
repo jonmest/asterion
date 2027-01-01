@@ -18,7 +18,7 @@ use crate::values;
 /// is empty.
 #[must_use]
 pub(crate) fn entries(map: u64, kinds: u64) -> Pair {
-    let mut writing = Writing::new(objects::field(map, ENTRIES), Kinds::new(kinds));
+    let mut writing = Writing::new(objects::field(map, ENTRIES), Kinds::from_types(kinds));
     let mut at = 0;
     let all = stretches::each(map, |entry| {
         writing.write(at, entry);
@@ -35,7 +35,7 @@ pub(crate) fn entries(map: u64, kinds: u64) -> Pair {
 /// The same in an order that means nothing.
 #[must_use]
 pub(crate) fn unsorted(map: u64, kinds: u64) -> Pair {
-    let mut writing = Writing::new(objects::field(map, ENTRIES), Kinds::new(kinds));
+    let mut writing = Writing::new(objects::field(map, ENTRIES), Kinds::from_types(kinds));
     let (root, ordered) = nodes::sides(objects::field(map, ROOT));
     let mut at = 0;
     order::with_leaves(root, |leaves| {

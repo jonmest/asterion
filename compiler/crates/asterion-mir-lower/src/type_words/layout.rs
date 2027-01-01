@@ -36,6 +36,14 @@ pub(crate) enum Layout {
         /// Whether something in it can be closed.
         closes: bool,
     },
+    /// An optional object: the payload pointer, or zero when there is none.
+    NullableObject,
+    /// An `Option` that stays an object of its own, because its payload is not a non-null object.
+    /// It is never zero, but another `Option` around it stays an object too.
+    OptionObject,
+    /// An optional object whose payload is a type parameter: at run time it is the pointer or
+    /// zero when the type parameter stands for a non-null object, and an object otherwise.
+    DynamicOption,
     /// A class that is known only at run time.
     Dynamic(TypeBit),
 }
@@ -49,6 +57,9 @@ impl Layout {
             | Layout::Object { .. }
             | Layout::Array { .. }
             | Layout::Function { .. }
+            | Layout::NullableObject
+            | Layout::OptionObject
+            | Layout::DynamicOption
             | Layout::Dynamic(_) => 1,
         }
     }
@@ -58,7 +69,12 @@ impl Layout {
         match self {
             Layout::Scalar(_) | Layout::Flat(_) => Class::Number,
             Layout::Dynamic(bit) => bit_class(*bit),
-            Layout::Object { .. } | Layout::Array { .. } | Layout::Function { .. } => Class::Object,
+            Layout::Object { .. }
+            | Layout::Array { .. }
+            | Layout::Function { .. }
+            | Layout::NullableObject
+            | Layout::OptionObject
+            | Layout::DynamicOption => Class::Object,
         }
     }
 
@@ -76,18 +92,25 @@ impl Layout {
                     TypeBit::Object
                 }
             }
+            // An optional object can be zero, and another `Option` around it must stay a regular
+            // object, also when it may close.
+            Layout::NullableObject | Layout::OptionObject | Layout::DynamicOption => {
+                TypeBit::Nullable
+            }
         }
     }
 
     /// Whether the layout has a class that is known only at run time.
     pub(crate) fn is_dynamic(&self) -> bool {
         match self {
-            Layout::Dynamic(_) => true,
+            Layout::Dynamic(_) | Layout::DynamicOption => true,
             Layout::Array { element, .. } => element.is_dynamic(),
             Layout::Scalar(_)
             | Layout::Flat(_)
             | Layout::Object { .. }
-            | Layout::Function { .. } => false,
+            | Layout::Function { .. }
+            | Layout::NullableObject
+            | Layout::OptionObject => false,
         }
     }
 }
@@ -95,7 +118,7 @@ impl Layout {
 fn bit_class(bit: TypeBit) -> Class {
     match bit {
         TypeBit::Number => Class::Number,
-        TypeBit::Object | TypeBit::Closing => Class::Object,
+        TypeBit::Object | TypeBit::Closing | TypeBit::Nullable => Class::Object,
         TypeBit::From { types, bit } => Class::Unknown { types, bit },
     }
 }
@@ -120,6 +143,9 @@ impl Context<'_> {
             | Layout::Object { .. }
             | Layout::Array { .. }
             | Layout::Function { .. }
+            | Layout::NullableObject
+            | Layout::OptionObject
+            | Layout::DynamicOption
             | Layout::Dynamic(_) => None,
         })
     }
@@ -164,7 +190,7 @@ impl Context<'_> {
     }
 
     /// The layout of a type, with the types around it that lead to it.
-    fn layout_of_inside(
+    pub(crate) fn layout_of_inside(
         &self,
         ty: &Ty,
         scope: &TypeScope,
@@ -177,6 +203,13 @@ impl Context<'_> {
             && let Ty::Named { id, arguments, .. } = ty
         {
             self.disable_generic_tuples(*id, arguments)?;
+        }
+        if let Some(option) = self.immediate_option(ty, scope, around)? {
+            return Ok(if option.dynamic.is_some() {
+                Layout::DynamicOption
+            } else {
+                Layout::NullableObject
+            });
         }
         if self.naming.is_none()
             && !matches!(ty, Ty::Named { id, .. } if self.boxed_records.contains(id))
@@ -225,7 +258,15 @@ impl Context<'_> {
         around.push(ty.clone());
         let layout = self.layout_of_inside(&field_ty, scope, around)?;
         around.pop();
-        Ok((layout.words() == 1 && !matches!(layout, Layout::Flat(_))).then_some(layout))
+        Ok((layout.words() == 1
+            && !matches!(
+                layout,
+                Layout::Flat(_)
+                    | Layout::NullableObject
+                    | Layout::OptionObject
+                    | Layout::DynamicOption
+            ))
+        .then_some(layout))
     }
 
     /// Whether a value of a type is flat now.
@@ -279,9 +320,15 @@ impl Context<'_> {
                         around.pop();
                         layout
                     }
-                    Definition::Record(_) | Definition::Sum(_) => Layout::Object {
-                        closes: self.closes(ty),
-                    },
+                    Definition::Record(_) | Definition::Sum(_) => {
+                        if self.core.known.option == Some(*id) {
+                            Layout::OptionObject
+                        } else {
+                            Layout::Object {
+                                closes: self.closes(ty),
+                            }
+                        }
+                    }
                 }
             }
             Ty::Parameter(_) | Ty::Associated(_) => position_layout(ty, scope)?,

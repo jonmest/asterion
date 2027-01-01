@@ -92,8 +92,10 @@ pub(super) struct Shared {
     pub(super) empty: u64,
     /// No parts of the path, which the program finds itself, and no headers.
     pub(super) nothing: u64,
-    /// `None`, for a client without a name.
+    /// `None` for an optional object.
     pub(super) none: u64,
+    /// `None` for an optional number.
+    pub(super) none_number: u64,
     /// An empty text.
     pub(super) no_text: u64,
     /// The text of the root path.
@@ -111,7 +113,9 @@ pub(super) fn shared() -> &'static Shared {
     static SHARED: OnceLock<Shared> = OnceLock::new();
     SHARED.get_or_init(|| {
         let made = |object: u64| {
-            objects::make_static(object);
+            if object != 0 {
+                objects::make_static(object);
+            }
             object
         };
         let mut methods = [0; METHODS.len()];
@@ -125,6 +129,7 @@ pub(super) fn shared() -> &'static Shared {
             empty,
             nothing,
             none: made(text::none()),
+            none_number: made(values::fields(1, &[], 0)),
             no_text: made(text::new("")),
             root: made(text::new("/")),
             names: COMMON_NAMES.map(|name| made(text::new(name))),

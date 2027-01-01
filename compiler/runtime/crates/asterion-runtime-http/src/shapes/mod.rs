@@ -134,7 +134,7 @@ pub(super) fn settings(settings: u64) -> Settings {
 
 /// What an `Option` of an object has in it.
 fn some(option: u64) -> Option<u64> {
-    (tag(option) == 0).then(|| objects::field(option, 0))
+    values::object_in(option)
 }
 
 /// The keys of a server of gRPC, with what it asks of its clients, as Rust values.
@@ -348,7 +348,7 @@ pub(super) fn arrived_request(opened: Opened, came: &Came, peer: &Peer) -> u64 {
         opened.number,
         peer.from_text,
         certificate,
-        shared.none,
+        shared.none_number,
         added,
         opened.held,
         // What the program read of the body before its function began.

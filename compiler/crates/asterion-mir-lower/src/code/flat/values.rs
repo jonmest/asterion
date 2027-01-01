@@ -111,6 +111,9 @@ impl Lowering<'_, '_> {
             | Layout::Object { .. }
             | Layout::Array { .. }
             | Layout::Function { .. }
+            | Layout::NullableObject
+            | Layout::OptionObject
+            | Layout::DynamicOption
             | Layout::Dynamic(_) => None,
         };
         if layout.words() > 1 {
@@ -130,6 +133,9 @@ impl Lowering<'_, '_> {
                 | Layout::Object { .. }
                 | Layout::Array { .. }
                 | Layout::Function { .. }
+                | Layout::NullableObject
+                | Layout::OptionObject
+                | Layout::DynamicOption
                 | Layout::Dynamic(_) => None,
             };
             let key = key.ok_or(Problem::Broken("a flat value without a key"))?;

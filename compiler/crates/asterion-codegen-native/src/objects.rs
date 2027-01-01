@@ -1,7 +1,7 @@
 //! New objects: records, variants, tuples, closures, and arrays.
 
 use asterion_abi::{
-    ELEMENTS, HEADER, HEADER_MASKED, Kind, LENGTH, MASKED, MAX_FIELDS, OWN_ELEMENTS,
+    CLOSES, ELEMENTS, HEADER, HEADER_MASKED, Kind, LENGTH, MASKED, MAX_FIELDS, OWN_ELEMENTS,
     RuntimeFunction, SHAPE, Shape, WIDE_ALLOC, WORD,
 };
 use asterion_mir::{Class, FunctionId, LocalId};
@@ -59,8 +59,13 @@ impl Translator<'_, '_> {
             Class::Object => self.builder.ins().iconst(I64, 1),
             Class::Unknown { types, bit } => {
                 let types = self.get(types)?;
-                let shifted = self.builder.ins().ushr_imm(types, i64::from(bit));
-                self.builder.ins().band_imm(shifted, 1)
+                let objects = self.builder.ins().ushr_imm(types, i64::from(bit));
+                let closing = self
+                    .builder
+                    .ins()
+                    .ushr_imm(types, i64::from(bit.saturating_add(CLOSES)));
+                let either = self.builder.ins().bor(objects, closing);
+                self.builder.ins().band_imm(either, 1)
             }
         })
     }

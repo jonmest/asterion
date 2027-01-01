@@ -1,4 +1,4 @@
-//! Objects of the shapes that the system effects of the program answer with.
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use asterion_abi::{FIELDS, Kind, Shape};
 use asterion_runtime_objects::memory;
@@ -17,6 +17,60 @@ fn copy_fields(object: u64, values: &[u64], count: u32) {
     let source = values.get(..copied).unwrap_or(values);
     if let Some(dest) = slots.get_mut(..source.len()) {
         dest.copy_from_slice(source);
+    }
+}
+
+/// Whether compiled code is for a debugger, where every `Option` is an object of its own.
+static OPTIONS_AS_OBJECTS: AtomicBool = AtomicBool::new(false);
+
+/// Sets how compiled code represents an `Option` of an object: as an object of its own when the
+/// program is for a debugger, and otherwise as its payload or zero.
+pub fn set_options_as_objects(as_objects: bool) {
+    OPTIONS_AS_OBJECTS.store(as_objects, Ordering::Relaxed);
+}
+
+fn options_as_objects() -> bool {
+    OPTIONS_AS_OBJECTS.load(Ordering::Relaxed)
+}
+
+/// `Some(value)` for an `Option` of an object, taking over the reference to `value`.
+#[must_use]
+pub fn some_object(value: u64) -> u64 {
+    some_object_as(value, options_as_objects())
+}
+
+/// `None` for an `Option` of an object.
+#[must_use]
+pub fn none_object() -> u64 {
+    none_object_as(options_as_objects())
+}
+
+/// The object in an `Option` of an object, or `None`. It is borrowed from the option.
+#[must_use]
+pub fn object_in(option: u64) -> Option<u64> {
+    object_in_as(option, options_as_objects())
+}
+
+fn some_object_as(value: u64, as_objects: bool) -> u64 {
+    if as_objects {
+        fields(0, &[value], 1)
+    } else {
+        value
+    }
+}
+
+fn none_object_as(as_objects: bool) -> u64 {
+    if as_objects { fields(1, &[], 0) } else { 0 }
+}
+
+fn object_in_as(option: u64, as_objects: bool) -> Option<u64> {
+    if option == 0 {
+        return None;
+    }
+    if as_objects {
+        (tag(option) == 0).then(|| objects::field(option, 0))
+    } else {
+        Some(option)
     }
 }
 
@@ -90,6 +144,26 @@ mod tests {
         let none = fields(1, &[], 0);
         assert_eq!(objects::field_count(none), 0);
         objects::release(none);
+    }
+
+    #[test]
+    fn option_objects_have_the_shape_that_compiled_code_expects() {
+        let text = text::new("a");
+        let some = super::some_object_as(text, true);
+        assert_eq!(super::object_in_as(some, true), Some(text));
+        objects::release(some);
+        let none = super::none_object_as(true);
+        assert_eq!(super::object_in_as(none, true), None);
+        objects::release(none);
+        let text = text::new("b");
+        let immediate = super::some_object_as(text, false);
+        assert_eq!(immediate, text);
+        assert_eq!(super::object_in_as(immediate, false), Some(text));
+        assert_eq!(
+            super::object_in_as(super::none_object_as(false), false),
+            None
+        );
+        objects::release(text);
     }
 
     #[test]

@@ -18,6 +18,10 @@ use asterion_span::Cores;
 use crate::check::{FOLLOWS_NUMBERS, TOGETHER};
 use crate::rules::reached;
 
+/// The bit of a type bit word that says that a value may close, as `TypeBit::Closing` and
+/// `TypeBit::Nullable` use it.
+const CLOSES: u32 = 32;
+
 /// Where the value of a local comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
@@ -180,11 +184,12 @@ impl<'program> Values<'program> {
             return bits.get(index(bit)?).copied();
         }
         if let Value::Number(word) = value {
-            let is_object = word.checked_shr(bit).unwrap_or(0) & 1 == 1;
-            return Some(if is_object {
-                TypeBit::Object
-            } else {
-                TypeBit::Number
+            let is_set = |at: u32| word.checked_shr(at).unwrap_or(0) & 1 == 1;
+            return Some(match (is_set(bit), is_set(bit.saturating_add(CLOSES))) {
+                (false, false) => TypeBit::Number,
+                (true, false) => TypeBit::Object,
+                (true, true) => TypeBit::Closing,
+                (false, true) => TypeBit::Nullable,
             });
         }
         None
@@ -210,6 +215,7 @@ fn makes_number(value: &Value) -> bool {
         | Value::Types(_)
         | Value::Token(_) => true,
         Value::Copy(_)
+        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Call(..)

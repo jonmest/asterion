@@ -207,7 +207,7 @@ impl<'program> Check<'_, 'program> {
         };
         Some(match bits.get(usize::try_from(bit).ok()?)? {
             TypeBit::Number => Class::Number,
-            TypeBit::Object | TypeBit::Closing => Class::Object,
+            TypeBit::Object | TypeBit::Closing | TypeBit::Nullable => Class::Object,
             TypeBit::From { types, bit } => Class::Unknown {
                 types: *types,
                 bit: *bit,

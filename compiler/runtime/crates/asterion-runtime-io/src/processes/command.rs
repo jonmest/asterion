@@ -6,7 +6,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::time::Duration;
 
 use asterion_runtime_objects::objects;
-use asterion_runtime_values::{arrays, bytes, text};
+use asterion_runtime_values::{arrays, bytes, text, values};
 
 use super::problems::Problem;
 use crate::files;
@@ -131,7 +131,7 @@ pub(super) fn read(command: u64) -> io::Result<(Vec<Command>, Use)> {
             Vec::new()
         },
         most: field(8),
-        within: some(field(9)).map(Duration::from_micros),
+        within: some_number(field(9)).map(Duration::from_micros),
     };
     Ok((programs, rest))
 }
@@ -141,7 +141,7 @@ fn read_one(command: u64) -> Command {
     Command {
         program: Word::read(field(0)),
         arguments: elements(field(1)).map(Word::read).collect(),
-        folder: some(field(2)).map(Word::read),
+        folder: some_object(field(2)).map(Word::read),
         variables: elements(field(3))
             .map(|pair| {
                 let part = |position| Word::read(objects::field(pair, position));
@@ -174,8 +174,13 @@ fn elements(array: u64) -> impl Iterator<Item = u64> {
     (0..arrays::length(array)).map(move |position| arrays::element(array, position))
 }
 
-/// The value in an `Option`.
-fn some(option: u64) -> Option<u64> {
+/// The object in an `Option` of an object.
+fn some_object(option: u64) -> Option<u64> {
+    values::object_in(option)
+}
+
+/// The value in an `Option` of a number.
+fn some_number(option: u64) -> Option<u64> {
     (tag(option) == 0).then(|| objects::field(option, 0))
 }
 

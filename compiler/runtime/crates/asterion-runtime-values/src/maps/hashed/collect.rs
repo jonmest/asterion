@@ -28,7 +28,7 @@ pub(crate) fn collected(keys: u64, values: u64, order: u64, kinds: u64) -> Pair 
         keys,
         values,
         order,
-        kinds: Kinds::new(kinds),
+        kinds: Kinds::from_types(kinds),
     };
     orders::with_keys(order, given)
 }
@@ -45,7 +45,7 @@ pub(crate) fn like(map: u64, keys: u64, values: u64, kinds: u64) -> Pair {
         keys,
         values,
         order,
-        kinds: Kinds::new(kinds),
+        kinds: Kinds::from_types(kinds),
     };
     orders::with_keys(order, given)
 }

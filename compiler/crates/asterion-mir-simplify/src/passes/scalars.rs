@@ -252,6 +252,7 @@ impl Splitter<'_> {
             Value::Static(id) => (self.tag_of(*id), 0, &[][..]),
             Value::Copy(_)
             | Value::Number(_)
+            | Value::Absent
             | Value::Global(_)
             | Value::Arithmetic { .. }
             | Value::Negate { .. }
