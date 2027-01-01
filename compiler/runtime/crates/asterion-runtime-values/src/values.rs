@@ -1,3 +1,5 @@
+//! Objects of the shapes that the system effects of the program answer with.
+
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use asterion_abi::{FIELDS, Kind, Shape};
