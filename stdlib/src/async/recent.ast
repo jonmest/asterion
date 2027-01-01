@@ -62,6 +62,7 @@ pub(pkg) fn keep[K: Ord, V](
       }
       replaced.trim(most, is_over)
     }
+
     None => {
       // The room is made before, so that the new one is not what goes when all others were used.
       recent.trim(most.try_sub(room).unwrap_or(0), is_over).insert_new(key, value, room)

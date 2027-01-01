@@ -70,11 +70,7 @@ pub fn from_bytes(bytes: local Array[u8]) -> Option[String] {
 }
 
 /// The text that the bytes from `from` up to `to` are in UTF-8, or `None` if they are not UTF-8.
-pub(pkg) fn from_bytes_part(
-  bytes: local Array[u8],
-  from: usize,
-  to: usize,
-) -> Option[String] {
+pub(pkg) fn from_bytes_part(bytes: local Array[u8], from: usize, to: usize) -> Option[String] {
   text_from_bytes_part(bytes, from, to)
 }
 

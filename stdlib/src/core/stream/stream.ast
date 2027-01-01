@@ -104,7 +104,7 @@ pub fn unfold[S, T, E](
 ) -> Stream[T, E] {
   Stream(fn(wish) match wish {
     GoOn => match next(start) {
-      Some((value, after)) => Item(value, unfold(after, next, close)),
+      Some((value, after)) => Item(value, unfold(after, next, close))
       None => Over
     }
     End => {

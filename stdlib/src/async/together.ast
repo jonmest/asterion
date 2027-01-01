@@ -35,18 +35,23 @@ pub(pkg) fn map[A, B, E](
 
   let count = items.len()
   let workers = parallel.min(count)
+
   let results = scope.scope(fn(tasks) {
     let line: Channel[usize] = channel.channel(tasks, workers)
-    let spawned = (0..workers).map(fn(_) tasks.spawn {
-      let mut done: Array[(usize, B)] = []
-      while let Some(position) = line.receive() {
-        done = done.push((position, change(items[position])))
-      }
-      done
-    })
+    let spawned = (0..workers).map(
+      fn(_) tasks.spawn {
+        let mut done: Array[(usize, B)] = []
+        while let Some(position) = line.receive() {
+          done = done.push((position, change(items[position])))
+        }
+        done
+      },
+    )
+
     for position in 0..count {
       if !line.send_waiting(position) { break }
     }
+
     line.close()
     spawned.flat_map(fn(worker) worker.wait())
   })
@@ -91,6 +96,7 @@ pub(pkg) fn each[T, E](
   scope.scope(fn(tasks) {
     let places: Channel[Unit] = channel.channel(tasks, parallel)
     for _ in 1..parallel { let _ = places.send_now(()) }
+
     let jobs: Channel[T] = channel.channel(tasks, 1)
     let mut spawned = 0
 
@@ -111,6 +117,7 @@ pub(pkg) fn each[T, E](
       } else if !jobs.send_waiting(item) {
         break
       }
+
       // Before the next item is asked for.
       let _ = places.receive()
     }

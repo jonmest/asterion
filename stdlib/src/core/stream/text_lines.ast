@@ -38,7 +38,9 @@ pub(pkg) fn text(bytes: Array[u8]) -> String {
 
 /// The same for the bytes from `from` up to `to`, without making a slice of them first.
 pub(pkg) fn text_part(bytes: Array[u8], from: usize, to: usize) -> String {
-  if let Some(text) = String.from_bytes_part(bytes, from, to) { return text }
+  if let Some(text) = String.from_bytes_part(bytes, from, to) {
+    return text
+  }
 
   let mut parts: Array[String] = []
   let mut good: usize = from

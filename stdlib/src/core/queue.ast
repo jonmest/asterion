@@ -351,11 +351,13 @@ impl[T] Iter for Queue[T] {
     }
 
     if self.back.is_empty() { return None }
+
     let mut best = self.back[0]
     for position in 1..self.back.len() {
       let item = self.back[position]
       if item < best { best = item }
     }
+
     Some(best)
   }
 
@@ -374,11 +376,13 @@ impl[T] Iter for Queue[T] {
     }
 
     if self.back.is_empty() { return None }
+
     let mut best = self.back[0]
     for position in 1..self.back.len() {
       let item = self.back[position]
       if item > best { best = item }
     }
+
     Some(best)
   }
 }

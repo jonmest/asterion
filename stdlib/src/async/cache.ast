@@ -123,6 +123,7 @@ pub fn get_if[K: Ord, V, X, E](
     defer if is_wanted(cache.state.now(), key, making) {
       cache.state.change(fn(state) (left(state, key, making), ()))
     }
+
     making.lock.run {
       match making.outcome.now() {
         Made(value) => if is_good(value) { Some(value) } else { None }
@@ -182,7 +183,7 @@ fn fresh[K: Ord, V, X](
 ) -> Option[Kept[Value[V]]] {
   match state.kept.get(key) {
     Some(kept) if since(kept.value.made, now) < cache.lives => Some(kept)
-    _ => None,
+    _ => None
   }
 }
 
@@ -197,9 +198,10 @@ fn joined[K: Ord, V, X](
   lock: Option[Lock],
 ) -> (State[K, V, X], Found[V, X]) {
   let before = match cache.fresh(state, key, now) {
-    Some(kept) => Some(kept.value.value),
-    None => None,
+    Some(kept) => Some(kept.value.value)
+    None => None
   }
+
   if let Some(value) = before {
     if is_good(value) { return (state, There(value)) }
   }
@@ -280,7 +282,8 @@ fn ended[K: Ord, V, X](
       }
       { ..state, kept, made: state.made.remove(key) }
     }
-    _ => state,
+
+    _ => state
   }
 }
 
@@ -291,6 +294,6 @@ fn left[K: Ord, V, X](state: State[K, V, X], key: K, making: Making[V, X]) -> St
       { ..state, made: state.made.insert(key, { ..now, tasks: now.tasks - 1 }) }
     }
     Some(now) if now.number == making.number => { ..state, made: state.made.remove(key) }
-    _ => state,
+    _ => state
   }
 }

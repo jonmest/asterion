@@ -177,6 +177,7 @@ fn opened[S, P](reading: Reading[S, P], coming: Coming[P]) -> Reading[S, P] {
     [one] => one
     _ => texts.to_array_reversed().join("")
   }
+
   let text = if reading.is_first { without_mark(joined) } else { joined }
   {
     ..reading,

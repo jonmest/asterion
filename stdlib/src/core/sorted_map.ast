@@ -262,16 +262,6 @@ pub fn first[K, V](map: local SortedMap[K, V]) -> Option[(K, V)] {
   None
 }
 
-/// The entry with the smallest key, as `Iter.min` finds it.
-pub fn min[K: Ord, V: Ord](map: local SortedMap[K, V]) -> Option[(K, V)] {
-  first(map)
-}
-
-/// The entry with the largest key, as `Iter.max` finds it.
-pub fn max[K: Ord, V: Ord](map: local SortedMap[K, V]) -> Option[(K, V)] {
-  last(map)
-}
-
 /// The smallest key, or `None` if there is none.
 pub(pkg) fn first_key[K, V](map: local SortedMap[K, V]) -> Option[K] {
   let mut node = map.root
@@ -507,7 +497,4 @@ impl[K, V] Iter for SortedMap[K, V] {
     }
     Some(((keys[position], values[position]), after))
   }
-
-  fn min[Self.Item: Ord](self) -> Option[Self.Item] { first(self) }
-  fn max[Self.Item: Ord](self) -> Option[Self.Item] { last(self) }
 }

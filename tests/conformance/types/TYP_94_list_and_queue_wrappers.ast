@@ -88,6 +88,7 @@ test "a queue loop reads front and back in order and keeps its queue" {
   let mut queue = Queue.from_array([1, 2, 3])
   let Some((_, rest)) = queue.pop() else { panic("empty") }
   queue = rest.push(4).push(5)
+
   let mut items: Array[i32] = []
   for item in queue { items = items.push(item) }
   assert(items == [2, 3, 4, 5] && queue.to_array() == [2, 3, 4, 5])
@@ -104,6 +105,7 @@ test "a queue loop reads front and back in order and keeps its queue" {
     if item == 5 { break }
     kept += item
   }
+
   assert(kept == 6)
 
   let empty: Queue[i32] = Queue.new()

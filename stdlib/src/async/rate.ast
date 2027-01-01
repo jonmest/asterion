@@ -39,7 +39,12 @@ type State = {
 /// When the last ones were taken, as `Clock.elapsed` counts. The oldest is at `oldest`, and the others
 /// follow it in a circle. They are in rows, because one more makes a new array: a limit chooses a row
 /// width near its square root, so an update copies about that many times and not a whole thousand.
-type Times = { rows: Array[Array[Duration]], count: usize, oldest: usize, width: usize }
+type Times = {
+  rows: Array[Array[Duration]],
+  count: usize,
+  oldest: usize,
+  width: usize,
+}
 
 /// The width of a row for a limit of `most`: about its square root, and at most 1024.
 fn row_width(most: usize) -> usize {
@@ -75,9 +80,17 @@ pub fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
   if each == Duration.zero() {
     panic("`each` of a rate has to be longer than 0")
   }
+
   if keys == 0 { panic("`keys` of a rate has to be at least 1") }
+
   let state = State { taken: Recent.new(), lines: Map.new() }
-  Rate { most, each, keys, row: row_width(most), state: Cell { value: state } }
+  Rate {
+    most,
+    each,
+    keys,
+    row: row_width(most),
+    state: Cell { value: state },
+  }
 }
 
 /// Counts one for `key`, or fails without counting if there were `most` already. It can come before tasks that `wait`.
@@ -93,9 +106,10 @@ pub fn take(rate: Rate, key: String) -> Unit does Async, Clock, Fail[TooMany] {
 /// also: throttle, until_ready
 pub fn wait(rate: Rate, key: String) -> Unit does Async, Clock {
   let known = match rate.state.now().lines.get(key) {
-    Some(_) => rate.state.change(fn(state) joined_existing(state, key)),
-    None => None,
+    Some(_) => rate.state.change(fn(state) joined_existing(state, key))
+    None => None
   }
+
   let line = match known {
     Some(lock) => lock
     None => {
@@ -118,8 +132,8 @@ fn counted_now(rate: Rate, key: String) -> Option[Duration] does Clock {
 /// The state after one more, or how long there is no room for it.
 fn counted(rate: Rate, state: State, key: String, now: Duration) -> (State, Option[Duration]) {
   let times = match state.taken.get(key) {
-    Some(kept) => kept.value,
-    None => Times { rows: [], count: 0, oldest: 0, width: rate.row },
+    Some(kept) => kept.value
+    None => Times { rows: [], count: 0, oldest: 0, width: rate.row }
   }
 
   let after = if times.count < rate.most {
@@ -151,6 +165,7 @@ fn put(times: Times, place: usize, time: Duration) -> Times {
   let number = place / width
   let inside = place % width
   let before = times.rows.get(number).unwrap_or([])
+
   let after = if inside < before.len() {
     before.set(inside, time)
   } else {
@@ -180,8 +195,8 @@ fn joined_existing(state: State, key: String) -> (State, Option[Lock]) {
 /// Puts a task into the line for `key`, which begins with `lock`.
 fn joined(state: State, key: String, lock: Lock) -> (State, Lock) {
   let line = match state.lines.get(key) {
-    Some(line) => line,
-    None => Line { lock, tasks: 0 },
+    Some(line) => line
+    None => Line { lock, tasks: 0 }
   }
   let line = { ..line, tasks: line.tasks + 1 }
   ({ ..state, lines: state.lines.insert(key, line) }, line.lock)

@@ -3883,12 +3883,6 @@ fn remove[K: Ord, V](map: local SortedMap[K, V], key: local K) -> SortedMap[K, V
 /// Also known as `min`, `min_key`.
 fn first[K, V](map: local SortedMap[K, V]) -> Option[(K, V)]
 
-/// The entry with the smallest key, as `Iter.min` finds it.
-fn min[K: Ord, V: Ord](map: local SortedMap[K, V]) -> Option[(K, V)]
-
-/// The entry with the largest key, as `Iter.max` finds it.
-fn max[K: Ord, V: Ord](map: local SortedMap[K, V]) -> Option[(K, V)]
-
 /// The entry with the largest key, or `None` if there is none.
 ///
 /// Also known as `max`, `max_key`.
@@ -3991,12 +3985,6 @@ fn first[T](set: local SortedSet[T]) -> Option[T]
 ///
 /// Also known as `max`.
 fn last[T](set: local SortedSet[T]) -> Option[T]
-
-/// The smallest element, as `Iter.min` finds it.
-fn min[T: Ord](set: local SortedSet[T]) -> Option[T]
-
-/// The largest element, as `Iter.max` finds it.
-fn max[T: Ord](set: local SortedSet[T]) -> Option[T]
 
 /// The elements, in their order.
 ///

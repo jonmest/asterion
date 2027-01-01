@@ -99,6 +99,7 @@ fn next_alone(
     let (text, rest) = piece_part(part, from, at, most, after)
     return Give(text, rest)
   }
+
   if size == 0 { return Finish }
   Give(text_part(part, from, at), after)
 }
@@ -135,13 +136,7 @@ fn next_across(
 }
 
 /// The first `most` bytes of a line that is inside one part, and what comes after them.
-fn piece_part(
-  part: Array[u8],
-  from: usize,
-  at: usize,
-  most: usize,
-  after: Rest,
-) -> (String, Rest) {
+fn piece_part(part: Array[u8], from: usize, at: usize, most: usize, after: Rest) -> (String, Rest) {
   let end = last_character(part, from, from + (at - from).min(most))
   (text_part(part, from, end), { ..after, at: end })
 }

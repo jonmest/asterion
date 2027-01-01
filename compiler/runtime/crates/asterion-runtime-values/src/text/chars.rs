@@ -257,22 +257,16 @@ mod tests {
     #[test]
     fn a_part_of_bytes_becomes_text_without_a_slice() {
         let valid = arrays::new(&[97, 98, 99], Kind::Numbers);
-        let whole = from_bytes_part(valid, 1, 3);
-        let some = make_some(whole);
-        assert_eq!(base::string(some), "bc");
+        let part = from_bytes_part(valid, 1, 3);
+        assert_eq!(base::string(part), "bc");
         let invalid = arrays::new(&[97, 255, 98], Kind::Numbers);
         let none = from_bytes_part(invalid, 0, 3);
-        assert_eq!(objects::tag_of(none), 1);
-        let after = from_bytes_part(valid, 3, 10);
-        let empty = make_some(after);
+        assert_eq!(none, 0);
+        let empty = from_bytes_part(valid, 3, 10);
         assert_eq!(base::string(empty), "");
-        for object in [whole, invalid, none, after, valid] {
+        for object in [part, invalid, none, empty, valid] {
             objects::release(object);
         }
-    }
-
-    fn make_some(some: u64) -> u64 {
-        objects::field(some, 0)
     }
 
     // [TYP-49]
