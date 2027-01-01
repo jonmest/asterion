@@ -49,6 +49,14 @@ macro_rules! with_runtime_functions {
             /// Puts the object `after` into the cell if `before` is still there, in one step for all
             /// tasks, and gives back whether it was.
             fn ast_cell_replace(cell, before, after) -> Word = CellReplace;
+            /// Puts the number `value` into the cell, which holds numbers, and gives back the number
+            /// that was there, in one step for all tasks (PRG-121).
+            fn ast_cell_swap_word(cell, value) -> Word = CellSwapWord;
+            /// The number that is in the cell now, while other tasks change it.
+            fn ast_cell_read_word(cell) -> Word = CellReadWord;
+            /// Puts the number `after` into the cell if `before` is still there, in one step for all
+            /// tasks, and gives back whether it was.
+            fn ast_cell_replace_word(cell, before, after) -> Word = CellReplaceWord;
             /// Makes an object and everything that it holds static: they are never freed, and no
             /// longer count as alive. Used for the values outside of functions (PRG-04).
             fn ast_make_static(object) -> Nothing = MakeStatic;

@@ -41,6 +41,18 @@ pub(crate) extern "C" fn ast_cell_replace(cell: u64, before: u64, after: u64) ->
     u64::from(objects::replace_cell(cell, before, after))
 }
 
+pub(crate) extern "C" fn ast_cell_swap_word(cell: u64, value: u64) -> u64 {
+    objects::swap_cell_word(cell, value)
+}
+
+pub(crate) extern "C" fn ast_cell_read_word(cell: u64) -> u64 {
+    objects::read_cell_word(cell)
+}
+
+pub(crate) extern "C" fn ast_cell_replace_word(cell: u64, before: u64, after: u64) -> u64 {
+    u64::from(objects::replace_cell_word(cell, before, after))
+}
+
 pub(crate) extern "C" fn ast_make_static(object: u64) {
     objects::make_static(object);
 }
