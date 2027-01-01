@@ -53,10 +53,13 @@ impl Context<'_> {
         let object = code.add_local("evidence", Class::Object)?;
         let mut forwarded = forwarded_parameters(&mut code, wanted)?;
         let parameters::MemberScope {
-            scope,
+            mut scope,
             evidence,
             needs,
         } = parameters::member_scope(&mut code, implementation, traited, object)?;
+        if let Some(shape) = &entry.shape {
+            scope.fixed = shape.to_vec();
+        }
         parameters::member_parameters(
             &mut code,
             MemberParameters {
@@ -226,7 +229,9 @@ fn forward(code: &mut Code<'_, '_>, forwarding: &Forwarding<'_, '_>) -> Lowered<
         arguments.extend(forwarded_handlers(code, used.function, forwarded)?);
     }
     arguments.extend(forwarded.parameters.iter().copied());
-    let called = code.context().function(used.function)?;
+    let called = code
+        .context()
+        .specialized_for(used.function, &used.types, given.types)?;
     let class = implementation_result_class(code.context(), forwarding)?;
     let result = code.let_local(
         "result",

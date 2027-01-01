@@ -177,6 +177,7 @@ impl Scan {
                 self.float(local, *operator, *number);
             }
             Value::Number(_)
+            | Value::Absent
             | Value::Static(_)
             | Value::Global(_)
             | Value::Not(_)

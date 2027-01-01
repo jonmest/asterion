@@ -42,8 +42,8 @@ pub fn next_notification(listening: u64) -> Pair {
     let work = async move { listening.next().await };
     let waited = reactor::wait(Work::Database, work);
     results::answer(waited, |next| match next {
-        Some(next) => results::ok_object(text::new(&next)),
-        None => results::problem(1, None),
+        Some(next) => text::new(&next),
+        None => text::none(),
     })
 }
 

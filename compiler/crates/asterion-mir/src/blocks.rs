@@ -148,6 +148,7 @@ pub fn locals_read(value: &Value) -> Vec<LocalId> {
             .collect(),
         Value::Token(Class::Unknown { types, .. }) => vec![*types],
         Value::Number(_)
+        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Token(Class::Number | Class::Object) => Vec::new(),

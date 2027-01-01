@@ -6,4 +6,5 @@ pub(crate) mod flat;
 pub(crate) mod layout;
 pub(crate) mod limits;
 pub(crate) mod number_shape;
+pub(crate) mod options;
 pub(crate) mod shapes;

@@ -120,7 +120,7 @@ pub(crate) fn arrived(call: Call, arrived: &Arrived) -> u64 {
             let millis = u64::try_from(limit.as_millis()).unwrap_or(u64::MAX >> 1);
             values::fields(0, &[millis], 0)
         }
-        None => text::none(),
+        None => values::fields(1, &[], 0),
     };
     let client = match &arrived.client {
         Some(name) => text::some_object(text::new(name)),

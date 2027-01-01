@@ -59,12 +59,12 @@ pub(crate) fn elements(array: u64) -> Vec<u64> {
 
 /// The bytes in an `Option[Array[u8]]`.
 fn some_bytes(option: u64) -> Option<Vec<u8>> {
-    (tag(option) == 0).then(|| bytes::to_vec(objects::field(option, 0)))
+    (option != 0).then(|| bytes::to_vec(option))
 }
 
 /// The text in an `Option[String]`.
 pub(crate) fn some_text(option: u64) -> Option<String> {
-    (tag(option) == 0).then(|| text::string(objects::field(option, 0)))
+    (option != 0).then(|| text::string(option))
 }
 
 /// An `Option[Array[u8]]`.

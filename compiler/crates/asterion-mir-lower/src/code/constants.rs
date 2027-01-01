@@ -100,9 +100,15 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// Whether a type is represented flat now.
+    /// Whether a type is represented flat now, or as an optional object.
     fn is_flat_type(&self, ty: &Ty) -> bool {
         self.context.is_flat(ty, &self.scope).is_ok_and(|flat| flat)
+            || self.context.layout_of(ty, &self.scope).is_ok_and(|layout| {
+                matches!(
+                    layout,
+                    crate::type_words::layout::Layout::NullableObject { .. }
+                )
+            })
     }
 
     /// Whether the code of a closure uses nothing from outside.

@@ -265,8 +265,10 @@ struct Shared {
     empty: u64,
     /// No parts of the path, which the program finds itself, and no headers.
     nothing: u64,
-    /// `None`, for a client without a name.
+    /// `None` for an optional object.
     none: u64,
+    /// `None` for an optional number.
+    none_number: u64,
     /// An empty text.
     no_text: u64,
     /// The text of each of `COMMON_NAMES`.
@@ -289,7 +291,8 @@ fn shared() -> &'static Shared {
             methods,
             empty: made(bytes::array(&[])),
             nothing: made(objects::new_array(0, Kind::Objects)),
-            none: made(text::none()),
+            none: text::none(),
+            none_number: made(values::fields(1, &[], 0)),
             no_text: made(text::new("")),
             names: COMMON_NAMES.map(|name| made(text::new(name))),
         }
@@ -353,7 +356,7 @@ pub(super) fn arrived_request(opened: Opened, came: &Came, peer: &Peer) -> u64 {
         opened.number,
         text::new(&peer.from),
         certificate,
-        shared.none,
+        shared.none_number,
         values::fields(0, &[added], 0b1),
         opened.held,
         // What the program read of the body before its function began.

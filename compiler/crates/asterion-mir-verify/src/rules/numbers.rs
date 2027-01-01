@@ -210,6 +210,7 @@ fn makes_number(value: &Value) -> bool {
         | Value::Types(_)
         | Value::Token(_) => true,
         Value::Copy(_)
+        | Value::Absent
         | Value::Static(_)
         | Value::Global(_)
         | Value::Call(..)

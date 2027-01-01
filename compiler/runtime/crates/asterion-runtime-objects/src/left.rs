@@ -59,7 +59,7 @@ impl Gone {
     /// Lets go of a reference to an object, which comes to the others if that was the last one.
     #[inline]
     pub(crate) fn let_go(&mut self, object: u64) {
-        if objects::is_last(object) {
+        if object != 0 && objects::is_last(object) {
             memory::write(object, COUNT, self.0);
             self.0 = object;
         }
@@ -99,12 +99,18 @@ pub(crate) fn visit_objects(object: u64, shape: u64, mut visit: impl FnMut(u64))
             let fields = u32::try_from(shape >> 32).unwrap_or(u32::MAX);
             let mut mask = memory::read(object, MASK) & first_mask(fields);
             while mask != 0 {
-                visit(objects::field(object, mask.trailing_zeros()));
+                let inner = objects::field(object, mask.trailing_zeros());
+                if inner != 0 {
+                    visit(inner);
+                }
                 mask &= mask - 1;
             }
             for field in MASKED..fields {
                 if objects::is_marked(object, fields, field) {
-                    visit(objects::field(object, field));
+                    let inner = objects::field(object, field);
+                    if inner != 0 {
+                        visit(inner);
+                    }
                 }
             }
         }

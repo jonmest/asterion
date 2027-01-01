@@ -11,6 +11,8 @@ pub enum Value {
     Copy(LocalId),
     /// A number, by its bits.
     Number(u64),
+    /// The zero word where an optional object has no value.
+    Absent,
     /// The address of a static object.
     Static(StaticId),
     /// A value outside of functions.
