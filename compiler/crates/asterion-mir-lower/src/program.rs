@@ -1,7 +1,11 @@
 //! Lowers a whole program: its functions, the values outside of functions, `main`, and the tests.
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
+use asterion_core::{
+    Body, BuiltIn, Expr, Function as CoreFunction, Program as CoreProgram, RunOperation,
+    Test as CoreTest, Ty,
+};
+use asterion_mir::ends::Panics;
 use asterion_mir::{Holds, Taken};
 use asterion_span::{FileId, ItemId, UnorderedSet};
 
@@ -296,6 +300,56 @@ fn start(context: &mut Context<'_>) -> Lowered<FunctionId> {
         },
     )?;
     Ok(id)
+}
+
+/// Whether the program can make a profile: whether code that it reaches performs `cpu_profile`
+/// or `memory_profile` of `Inspect` (PRG-56, PRG-57).
+pub(crate) fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
+    let bodies = core.functions.iter().map(|function| &function.body);
+    let mut all = bodies.chain(core.tests.iter().map(|test| &test.body));
+    all.any(|body| {
+        body.expressions.iter().any(|(_, expr)| {
+            let Expr::Perform {
+                operation, effects, ..
+            } = expr
+            else {
+                return false;
+            };
+            let is_inspect = |effect: &Ty| {
+                matches!(effect, Ty::Effect { id, name, .. }
+                    if name == "Inspect" && standard.contains(&id.file))
+            };
+            ["cpu_profile", "memory_profile"].contains(&operation.as_str())
+                && effects.row.parts().any(is_inspect)
+        })
+    })
+}
+
+/// What a panic can end besides the program, as far as the lowering cares: the request of a web
+/// server or a call of gRPC, if the program answers some. A test is left as every test is.
+pub(crate) fn panics(core: &CoreProgram) -> Panics {
+    let calls = |expression: &Expr| {
+        matches!(
+            expression,
+            Expr::BuiltIn {
+                function: BuiltIn::Run(
+                    RunOperation::HttpCallHandler | RunOperation::GrpcCallHandler
+                ),
+                ..
+            }
+        )
+    };
+    let mut bodies = core.functions.iter().map(|function| &function.body);
+    let answers = bodies.any(|body| {
+        body.expressions
+            .iter()
+            .any(|(_, expression)| calls(expression))
+    });
+    if answers && core.tests.is_empty() {
+        Panics::EndRequest
+    } else {
+        Panics::EndProgram
+    }
 }
 
 fn local(name: &str, class: Class) -> Local {
