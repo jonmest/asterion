@@ -71,26 +71,33 @@ fn escape_into(out: &mut Written, bytes: &[u8]) {
     escape_json(bytes, |part| out.add(part));
 }
 
+/// Finds the first byte of `bytes` that needs an escape, and how many more bytes the escapes add.
+fn escape_counts(bytes: &[u8]) -> (Option<usize>, usize) {
+    let mut first = None;
+    let mut extra = 0usize;
+    for (at, &byte) in bytes.iter().enumerate() {
+        if !needs_escape(byte) {
+            continue;
+        }
+        if first.is_none() {
+            first = Some(at);
+        }
+        let more = match byte {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 1,
+            _ => 5,
+        };
+        extra = extra.saturating_add(more);
+    }
+    (first, extra)
+}
+
 /// Adds to `text`, which it takes over, the text `value` in quotes, with the escapes of a string of
 /// JSON.
 #[must_use]
 pub fn append_json_escaped(text: u64, value: u64) -> u64 {
     let bytes = base::bytes(value);
-    let first = bytes.iter().position(|byte| needs_escape(*byte));
-    let length = match first {
-        Some(first) => {
-            let mut length = bytes.len().saturating_add(2);
-            for &byte in bytes.get(first..).unwrap_or_default() {
-                length = length.saturating_add(match byte {
-                    b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 1,
-                    0..=31 => 5,
-                    _ => 0,
-                });
-            }
-            length
-        }
-        None => bytes.len().saturating_add(2),
-    };
+    let (first, extra) = escape_counts(bytes);
+    let length = bytes.len().saturating_add(2).saturating_add(extra);
     let mut out = base::Appending::new(text, length, text != value);
     out.add(b"\"");
     match first {
