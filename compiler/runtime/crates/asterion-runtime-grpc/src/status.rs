@@ -1,5 +1,7 @@
 //! The status with which a call ends, and what stands for one when HTTP/2 or the connection ends it.
 
+use std::borrow::Cow;
+
 use http::{HeaderMap, StatusCode};
 
 /// How a call ended.
@@ -113,6 +115,35 @@ impl Status {
         }
     }
 
+    /// The status that the first and only headers of an answer say, without any headers after it.
+    pub(crate) fn of_answer(headers: &HeaderMap, http: StatusCode) -> Status {
+        let code = headers
+            .get(CODE)
+            .and_then(|code| code.to_str().ok()?.parse().ok());
+        let message = headers
+            .get(MESSAGE)
+            .map(|message| unescaped(message.as_bytes()));
+        match code {
+            Some(code) => Status {
+                code,
+                message: message.unwrap_or_default(),
+                trailers: HeaderMap::new(),
+                repeatable: false,
+            },
+            None => Status::of_http(http),
+        }
+    }
+
+    /// Whether headers say only the status, so that none stay after one reads it.
+    pub(crate) fn only_headers(headers: &HeaderMap) -> bool {
+        headers.keys().all(|name| {
+            matches!(
+                name.as_str(),
+                CODE | MESSAGE | "content-type" | "grpc-accept-encoding" | "grpc-encoding"
+            )
+        })
+    }
+
     /// The status for an answer that is not of gRPC.
     pub(crate) fn of_http(http: StatusCode) -> Status {
         let code = match http.as_u16() {
@@ -138,7 +169,13 @@ impl Status {
 }
 
 /// A message as a header can have it: bytes that are not plain characters as `%` and two digits.
-pub(crate) fn escaped(message: &str) -> String {
+pub(crate) fn escaped(message: &str) -> Cow<'_, str> {
+    let needs_escape = message
+        .bytes()
+        .any(|byte| !(b' '..=b'~').contains(&byte) || byte == b'%');
+    if !needs_escape {
+        return Cow::Borrowed(message);
+    }
     let mut out = String::with_capacity(message.len());
     for byte in message.bytes() {
         if (b' '..=b'~').contains(&byte) && byte != b'%' {
@@ -151,11 +188,14 @@ pub(crate) fn escaped(message: &str) -> String {
             }
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 /// The message in a header. What is not written as it should be stays as it is.
 fn unescaped(message: &[u8]) -> String {
+    if !message.contains(&b'%') {
+        return String::from_utf8_lossy(message).into_owned();
+    }
     let mut out = Vec::with_capacity(message.len());
     let mut rest = message;
     while let Some((&first, after)) = rest.split_first() {
@@ -168,7 +208,10 @@ fn unescaped(message: &[u8]) -> String {
         out.push(byte);
         rest = after;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    match String::from_utf8(out) {
+        Ok(text) => text,
+        Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -204,5 +247,28 @@ mod tests {
         let status = Status::of_trailers(said, StatusCode::OK);
         assert_eq!((status.code, status.message.as_str()), (5, "no order"));
         assert_eq!(status.trailers.len(), 1);
+    }
+
+    // [PRG-75]
+    #[test]
+    fn a_whole_answer_keeps_only_its_own_headers_and_plain_messages_borrow() {
+        let mut said = HeaderMap::new();
+        said.insert("grpc-status", HeaderValue::from_static("5"));
+        said.insert("grpc-message", HeaderValue::from_static("no order"));
+        said.insert("content-type", HeaderValue::from_static("application/grpc"));
+        assert!(Status::only_headers(&said));
+        let status = Status::of_answer(&said, StatusCode::OK);
+        assert_eq!((status.code, status.message.as_str()), (5, "no order"));
+        assert!(status.trailers.is_empty());
+        said.insert("x-more", HeaderValue::from_static("1"));
+        assert!(!Status::only_headers(&said));
+        assert!(matches!(
+            escaped("no order"),
+            std::borrow::Cow::Borrowed("no order")
+        ));
+        assert!(matches!(
+            escaped("odd %"),
+            std::borrow::Cow::Owned(text) if text == "odd %25"
+        ));
     }
 }

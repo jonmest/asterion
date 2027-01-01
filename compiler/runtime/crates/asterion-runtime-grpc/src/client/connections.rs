@@ -107,12 +107,16 @@ impl Server {
         self: &Arc<Server>,
         address: &Arc<Address>,
     ) -> Result<(SendRequest<Bytes>, Place), Status> {
-        let seen = self.state().failures;
-        if self.line.try_lock().is_ok()
-            && let Some(found) = self.free()
-        {
-            return Ok(found);
-        }
+        let seen = {
+            let mut state = self.state();
+            let seen = state.failures;
+            if let Ok(_line) = self.line.try_lock()
+                && let Some(found) = Self::free_in(&mut state, &self.freed)
+            {
+                return Ok(found);
+            }
+            seen
+        };
         let _first = self.line.lock().await;
         loop {
             if let Some(found) = self.free() {
@@ -138,7 +142,10 @@ impl Server {
 
     /// A place on a connection that has one now.
     fn free(&self) -> Option<(SendRequest<Bytes>, Place)> {
-        let mut state = self.state();
+        Self::free_in(&mut self.state(), &self.freed)
+    }
+
+    fn free_in(state: &mut State, freed: &Arc<Notify>) -> Option<(SendRequest<Bytes>, Place)> {
         state.open.retain_mut(|connection| !connection.is_over());
         state.open.iter_mut().find_map(|connection| {
             let most = connection.sender.current_max_send_streams();
@@ -146,7 +153,7 @@ impl Server {
             connection.used = Moment::now();
             let place = Place {
                 ride,
-                _freed: Freed(Arc::clone(&self.freed)),
+                _freed: Freed(Arc::clone(freed)),
             };
             Some((connection.sender.clone(), place))
         })

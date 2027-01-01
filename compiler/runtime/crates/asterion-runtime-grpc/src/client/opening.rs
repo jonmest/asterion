@@ -46,14 +46,22 @@ pub(crate) async fn open(asked: Asked) -> Result<Call, Status> {
 }
 
 async fn begin(asked: Asked, deadline: Option<Instant>) -> Result<Call, Status> {
-    let server = Server::of(&asked.address);
-    let request = request(&asked, deadline)?;
+    let Asked {
+        address,
+        path,
+        headers,
+        limit: _,
+        waits,
+        most,
+    } = asked;
+    let server = Server::of(&address);
+    let request = request(&address, &path, headers, deadline, waits)?;
     // A connection can end just when a call begins on it. Nothing of the call was sent then, so it
     // goes on another one.
     let mut tries = 0;
     loop {
         tries += 1;
-        let (mut connection, place) = server.place(&asked.address).await?;
+        let (mut connection, place) = server.place(&address).await?;
         match connection.send_request(request.clone(), false) {
             Ok((answer, stream)) => {
                 let telling = Arc::new(watch::Sender::new(State::Open));
@@ -76,7 +84,7 @@ async fn begin(asked: Asked, deadline: Option<Instant>) -> Result<Call, Status> 
                     closed,
                 };
                 return Ok(Call::new(
-                    Reader::of_answer(answer, asked.most, is_answered),
+                    Reader::of_answer(answer, most, is_answered),
                     sender,
                     around,
                 ));
@@ -88,9 +96,14 @@ async fn begin(asked: Asked, deadline: Option<Instant>) -> Result<Call, Status> 
 }
 
 /// The request of a call.
-fn request(asked: &Asked, deadline: Option<Instant>) -> Result<Request<()>, Status> {
+fn request(
+    address: &Address,
+    path: &str,
+    mut headers: HeaderMap,
+    deadline: Option<Instant>,
+    task_waits: Option<Duration>,
+) -> Result<Request<()>, Status> {
     let wrong = |what: &str| Status::new(status::INTERNAL, format!("{what} cannot be sent"));
-    let mut headers = asked.headers.clone();
     let own = [
         ("content-type", "application/grpc"),
         ("te", "trailers"),
@@ -106,15 +119,15 @@ fn request(asked: &Asked, deadline: Option<Instant>) -> Result<Request<()>, Stat
     let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
     // The task is cancelled first, so that `async.timeout` ends as such, and not with the status of a
     // server whose clock is a little faster.
-    let waits = asked.waits.map(|waits| waits + (waits / 10).max(LATER));
+    let waits = task_waits.map(|waits| waits + (waits / 10).max(LATER));
     if let Some(left) = left.into_iter().chain(waits).min() {
-        let left = HeaderValue::from_str(&times::written(left));
-        headers.insert(times::HEADER, left.map_err(|_| wrong("the time"))?);
+        let left = times::header(left).ok_or_else(|| wrong("the time"))?;
+        headers.insert(times::HEADER, left);
     }
     let request = Request::builder()
         .method(Method::POST)
         .version(Version::HTTP_2)
-        .uri(asked.address.url(&asked.path))
+        .uri(address.url(path))
         .body(());
     let mut request = request.map_err(|_| wrong("the name of the method"))?;
     *request.headers_mut() = headers;

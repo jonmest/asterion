@@ -150,8 +150,14 @@ impl Inbox {
         let (parts, body) = answer.into_parts();
         let is_whole = parts.headers.contains_key(status::CODE) && body.is_end_stream();
         if is_whole || parts.status != StatusCode::OK || !is_grpc(&parts.headers) {
-            self.held().head = Some(parts.headers.clone());
-            return Status::of_trailers(parts.headers, parts.status);
+            if Status::only_headers(&parts.headers) {
+                let status = Status::of_answer(&parts.headers, parts.status);
+                self.held().head = Some(parts.headers);
+                return status;
+            }
+            let status = Status::of_trailers(parts.headers.clone(), parts.status);
+            self.held().head = Some(parts.headers);
+            return status;
         }
         match self.fill(parts.headers, body).await {
             Ok(trailers) => Status::of_trailers(trailers, StatusCode::OK),
@@ -218,7 +224,9 @@ impl Held {
     fn keep_at_most(&mut self, count: usize) {
         let given = self.kept.saturating_sub(count);
         self.kept -= given;
-        if let Some(room) = &mut self.room {
+        if given != 0
+            && let Some(room) = &mut self.room
+        {
             // A stream that ended needs none.
             room.release_capacity(given).ok();
         }
