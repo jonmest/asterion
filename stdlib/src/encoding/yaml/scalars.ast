@@ -37,13 +37,14 @@ pub(pkg) fn plain(text: local Source, from: Spot, around: Around) -> Scalar does
 
   while true {
     let stop = line_of_plain(text, spot.at, around.in_flow)
-    parts = parts.push(text.part(spot.at, stop))
+    let piece = text.part(spot.at, stop)
 
     let after = spot.at(stop)
     let next_code = text.unit(blanks(text, stop))
 
     if around.on_one_line || !is_break(next_code) || next_code == end {
-      return Scalar { text: parts.join(""), after }
+      let whole = if parts.is_empty() { piece } else { parts.push(piece).join("") }
+      return Scalar { text: whole, after }
     }
 
     let next = fold(text, blanks(text, stop))
@@ -54,8 +55,13 @@ pub(pkg) fn plain(text: local Source, from: Spot, around: Around) -> Scalar does
       && code != 35
       && !is_marker(text, next.spot)
       && !(around.in_flow && (is_flow_mark(code) || is_mapping_mark(text, next.spot.at, true)))
-    if !goes_on { return Scalar { text: parts.join(""), after } }
 
+    if !goes_on {
+      let whole = if parts.is_empty() { piece } else { parts.push(piece).join("") }
+      return Scalar { text: whole, after }
+    }
+
+    parts = parts.push(piece)
     parts = parts.push(folded(next.breaks))
     spot = next.spot
   }
@@ -140,7 +146,8 @@ pub(pkg) fn quoted(text: local Source, from: Spot, around: Around) -> Scalar doe
         start = at
         kept = at
       } else {
-        let whole = parts.push(text.part(start, at)).join("")
+        let last = text.part(start, at)
+        let whole = if parts.is_empty() { last } else { parts.push(last).join("") }
         return Scalar { text: whole, after: Spot { at: at + 1, line } }
       }
     } else if code == 92 {

@@ -16,7 +16,7 @@ pub(pkg) fn escape(
   let letter = Char.from_code(text.unit(at + 1)).unwrap_or(' ')
   if letter == 'u' { return four_digits(text, at)? }
 
-  if !letters.contains("${letter}") {
+  if !allows(letters, letter) {
     return fail(at, "this is not an escape")
   }
 
@@ -29,7 +29,28 @@ pub(pkg) fn escape(
     'n' => Escaped { text: "\n", end: at + 2 }
     'r' => Escaped { text: "\r", end: at + 2 }
     't' => Escaped { text: "\t", end: at + 2 }
+    '"' => Escaped { text: "\"", end: at + 2 }
+    '\\' => Escaped { text: "\\", end: at + 2 }
+    '/' => Escaped { text: "/", end: at + 2 }
     _ => Escaped { text: "${letter}", end: at + 2 }
+  }
+}
+
+/// Whether the format has this escape letter, without a temporary text for the letter.
+fn allows(letters: local String, letter: Char) -> Bool {
+  match letter {
+    '"' => letters.contains("\"")
+    '\\' => letters.contains("\\")
+    '/' => letters.contains("/")
+    'b' => letters.contains("b")
+    'f' => letters.contains("f")
+    'n' => letters.contains("n")
+    'r' => letters.contains("r")
+    't' => letters.contains("t")
+    'e' => letters.contains("e")
+    'x' => letters.contains("x")
+    'U' => letters.contains("U")
+    _ => false
   }
 }
 

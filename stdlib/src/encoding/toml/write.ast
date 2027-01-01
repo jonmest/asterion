@@ -218,22 +218,55 @@ fn quoted(text: String) -> String {
   if source.until(0, "\"\\\u{7f}") == source.units() {
     return "\"${text}\""
   }
-  "\"${escaped(text).replace("\"", "\\\"")}\""
+  escaped_parts(text, true, true)
 }
 
 /// The text with escapes for `\` and for what nobody sees, but not for quotes.
 fn escaped(text: String) -> String {
-  text
-    .chars()
-    .map(fn(character) match character {
-      '\\' => "\\\\"
-      '\n' => "\\n"
-      '\r' => "\\r"
-      '\t' => "\\t"
-      _ if character.code() < 32 || character.code() == 127 => {
-        "\\u${character.code().to_base(16).pad_start(4, fill: '0')}"
+  escaped_parts(text, false, false)
+}
+
+/// The escapes of a text, in an array of characters that becomes one text.
+fn escaped_parts(text: String, quotes: Bool, wrapped: Bool) -> String {
+  let mut out: Array[Char] = []
+  if wrapped { out = out.push('"') }
+
+  for character in text.chars() {
+    let code = character.code()
+    match character {
+      '\\' => {
+        out = out.push('\\').push('\\')
       }
-      _ => "${character}"
-    })
-    .join("")
+
+      '\n' => {
+        out = out.push('\\').push('n')
+      }
+
+      '\r' => {
+        out = out.push('\\').push('r')
+      }
+
+      '\t' => {
+        out = out.push('\\').push('t')
+      }
+
+      '"' if quotes => {
+        out = out.push('\\').push('"')
+      }
+
+      _ if code < 32 || code == 127 => {
+        out = out.push('\\').push('u')
+        for digit in code.to_base(16).pad_start(4, fill: '0').chars() {
+          out = out.push(digit)
+        }
+      }
+
+      _ => {
+        out = out.push(character)
+      }
+    }
+  }
+
+  if wrapped { out = out.push('"') }
+  String.from_chars(out)
 }
