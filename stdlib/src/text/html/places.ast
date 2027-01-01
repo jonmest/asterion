@@ -1,6 +1,8 @@
 /// Where a text of HTML is after a part of it: in a tag, in an attribute, in a comment. It has to be what a
 /// browser says, also for a text with mistakes in it, because a value is only safe where both agree.
 
+import std/core/units (Source, end, length)
+
 /// Where a text of HTML is.
 pub(pkg) type Place =
   /// The text of an element.
@@ -41,154 +43,269 @@ pub(pkg) type At = {
   own: String,
 }
 
-pub(pkg) fn start() -> At {
-  At {
-    place: Content,
-    tag: "",
-    attribute: "",
-    so_far: "",
-    own: "",
+let content_at: At = At {
+  place: Content,
+  tag: "",
+  attribute: "",
+  so_far: "",
+  own: "",
+}
+
+pub(pkg) fn start() -> At { content_at }
+
+/// Whether a tag has the text of an element with code.
+fn is_code_tag(tag: String) -> Bool {
+  Source.new(tag).unit(0) == 115 && (tag == "script" || tag == "style")
+}
+
+/// Whether a tag between two positions is `script` or `style`.
+fn is_code_range(text: local Source, from: usize, to: usize) -> Bool {
+  if to - from == 6 {
+    text.unit(from) == 115
+      && text.unit(from + 1) == 99
+      && text.unit(from + 2) == 114
+      && text.unit(from + 3) == 105
+      && text.unit(from + 4) == 112
+      && text.unit(from + 5) == 116
+  } else if to - from == 5 {
+    text.unit(from) == 115
+      && text.unit(from + 1) == 116
+      && text.unit(from + 2) == 121
+      && text.unit(from + 3) == 108
+      && text.unit(from + 4) == 101
+  } else {
+    false
   }
 }
 
 /// Where a text is after `text`, which begins at `at`.
 pub(pkg) fn after(at: At, text: String) -> At {
   // Nothing begins in it.
-  if at.place == Content && !text.contains("<") { return at }
+  let raw = Source.new(text)
+  if at.place == Content && raw.unit(0) != 60 && !text.contains("<") {
+    return at
+  }
 
-  // Names are the same in large and in small letters.
-  let bytes = text.to_lower().to_bytes()
-  let mut at = at
+  // Names are the same in large and in small letters. A text that has only small letters of
+  // English and signs is the same after `to_lower`, and is not copied or looked at twice.
+  let count = raw.units()
+  let mut needs_lower = false
+  let mut checked = 0
+
+  while checked < count {
+    let code = raw.unit(checked)
+    if code >= 128 || code >= 65 && code <= 90 {
+      needs_lower = true
+      break
+    }
+    checked += 1
+  }
+
+  let source = if needs_lower { Source.new(text.to_lower()) } else { raw }
+  let { place, tag, attribute, so_far, own } = at
+  let mut place = place
+  let mut tag = tag
+  let mut tag_from = 0
+  let mut tag_to = 0
+  let mut tag_pending = false
+  let mut attribute = attribute
+  let mut so_far = so_far
+  let mut own = own
   let mut index = 0
+  let units = source.units()
 
-  while index < bytes.len() {
+  while index < units {
     let from = index
-    let byte = bytes[index]
+    let byte = source.unit(index)
     index += 1
 
-    match at.place {
+    match place {
       Content => {
-        index = until(bytes, from, fn(byte) byte == 60) + 1
-        if follows(bytes, index, "!--") {
+        index = until_unit(source, from, 60) + 1
+        if source.unit(index) == 33 && source.stands_at(index, "!--") {
           // `<!-->` and `<!--->` end here already.
-          let is_over = follows(bytes, index, "!-->") || follows(bytes, index, "!--->")
+          let is_over = source.stands_at(index, "!-->") || source.stands_at(index, "!--->")
           index += if is_over { 1 } else { 3 }
-          at = { ..at, place: Comment }
-        } else if index <= bytes.len() {
-          at = {
-            ..at,
-            place: begun(bytes.get(index), bytes.get(index + 1)),
-            tag: "",
-          }
+          place = Comment
+        } else if index <= units {
+          place = begun(source.unit(index), source.unit(index + 1))
+          tag = ""
+          tag_pending = false
         }
       }
 
-      Comment if byte == 45 && follows(bytes, index, "->") => {
+      Comment if byte == 45 && source.stands_at(index, "->") => {
         index += 2
-        at = { ..at, place: Content }
+        place = Content
       }
 
-      Comment if byte == 45 && follows(bytes, index, "-!>") => {
+      Comment if byte == 45 && source.stands_at(index, "-!>") => {
         index += 3
-        at = { ..at, place: Content }
+        place = Content
       }
 
-      Code if byte == 60 && ends_element(bytes, index, at.tag) => {
-        index += at.tag.byte_len() + 1
-        at = { ..at, place: Tag, tag: "/${at.tag}", attribute: "" }
+      Code if byte == 60 && ends_element(source, index, tag) => {
+        index += length(tag) + 1
+        place = Tag
+        tag = "/${tag}"
+        tag_pending = false
+        attribute = ""
       }
 
       Comment | Code => ()
-      Quoted(quote) if byte == quote => at = { ..at, place: Tag, attribute: "" }
 
-      Quoted(quote) => {
-        index = until(bytes, index, fn(byte) byte == quote)
-        let more = part(bytes, from, index)
-        at = { ..at, so_far: "${at.so_far}${more}", own: "${at.own}${more}" }
+      Quoted(quote) if byte == quote.to_u32() => {
+        place = Tag
+        attribute = ""
       }
 
-      _ if byte == 62 => at = opened(at)
-      Remark => index = until(bytes, index, fn(byte) byte == 62)
+      Quoted(quote) => {
+        index = until_unit(source, index, quote.to_u32())
+        let more = source.part(from, index)
+        so_far = together(so_far, more)
+        own = together(own, more)
+      }
+
+      _ if byte == 62 => {
+        let has_code = if tag_pending {
+          is_code_range(source, tag_from, tag_to)
+        } else {
+          is_code_tag(tag)
+        }
+
+        if has_code {
+          tag = if tag_pending && tag_to - tag_from == 6 { "script" } else { "style" }
+          tag_pending = false
+          place = Code
+        } else {
+          place = Content
+        }
+      }
+
+      Remark => index = until_unit(source, index, 62)
 
       // In `</p>`, the name is `/p`.
-      Name if is_space(byte) || byte == 47 && at.tag != "" => {
-        at = { ..at, place: Tag, attribute: "" }
+      Name if is_space(byte) || byte == 47 && (tag_pending || !tag.is_empty()) => {
+        place = Tag
+        attribute = ""
       }
 
       Name => {
-        index = until(bytes, index, ends_name)
-        at = { ..at, tag: "${at.tag}${part(bytes, from, index)}" }
+        index = until_ends_name(source, index)
+        if !tag.is_empty() {
+          tag = together(tag, source.part(from, index))
+        } else if !tag_pending {
+          tag_pending = true
+          tag_from = from
+          tag_to = index
+        } else if tag_to == from {
+          tag_to = index
+        } else {
+          tag = together(source.part(tag_from, tag_to), source.part(from, index))
+          tag_pending = false
+        }
       }
 
       // Without a name before it, a `=` is the first character of one.
-      Tag if byte == 61 && at.attribute != "" => at = { ..at, place: Before }
-      Tag if byte == 47 => at = { ..at, attribute: "" }
+      Tag if byte == 61 && attribute != "" => place = Before
+      Tag if byte == 47 => attribute = ""
 
       // A space can come before the `=`, so the name stays until another one begins.
       Tag if is_space(byte) => ()
 
       Tag => {
-        index = until(bytes, index, ends_name)
-        at = { ..at, attribute: part(bytes, from, index) }
+        index = until_ends_name(source, index)
+        attribute = source.part(from, index)
       }
 
       Before if byte == 34 || byte == 39 => {
-        at = { ..at, place: Quoted(byte), so_far: "", own: "" }
+        place = Quoted(byte.to_u8())
+        so_far = ""
+        own = ""
       }
 
-      Before => if !is_space(byte) { at = { ..at, place: Bare } }
-      Bare => if is_space(byte) { at = { ..at, place: Tag, attribute: "" } }
+      Before => if !is_space(byte) { place = Bare }
+
+      Bare => if is_space(byte) {
+        place = Tag
+        attribute = ""
+      }
     }
   }
 
-  at
-}
-
-/// What a `<` begins, from the two bytes after it. At the end, a value would come there.
-fn begun(next: Option[u8], after: Option[u8]) -> Place {
-  match next {
-    None => Name
-    Some(33 | 63) => Remark
-    Some(47) => if after.map(is_letter).unwrap_or(true) { Name } else { Remark }
-    Some(byte) => if is_letter(byte) { Name } else { Content }
+  if place == Content {
+    content_at
+  } else {
+    if tag_pending { tag = source.part(tag_from, tag_to) }
+    At { place, tag, attribute, so_far, own }
   }
 }
 
-/// The first position from `from` on whose byte is one that ends something, or the end.
-fn until(bytes: Array[u8], from: usize, ends: fn(u8) -> Bool) -> usize {
+/// What a `<` begins, from the two units after it. At the end, a value would come there.
+fn begun(next: u32, after: u32) -> Place {
+  if next == end {
+    Name
+  } else if next == 33 || next == 63 {
+    Remark
+  } else if next == 47 {
+    if after == end || is_letter_code(after) { Name } else { Remark }
+  } else if is_letter_code(next) {
+    Name
+  } else {
+    Content
+  }
+}
+
+/// The first position from `from` on whose unit is `wanted`, or the end.
+fn until_unit(text: local Source, from: usize, wanted: u32) -> usize {
   let mut index = from
-  while index < bytes.len() && !ends(bytes[index]) { index += 1 }
+  let mut code = text.unit(index)
+  while code != wanted && code != end {
+    index += 1
+    code = text.unit(index)
+  }
   index
 }
 
-/// Whether a byte ends the name of a tag or of an attribute.
-fn ends_name(byte: u8) -> Bool {
-  is_space(byte) || byte == 47 || byte == 61 || byte == 62
+/// The first position from `from` on whose unit ends the name of a tag or of an attribute.
+fn until_ends_name(text: local Source, from: usize) -> usize {
+  let mut index = from
+  let mut code = text.unit(index)
+  while code != end && !ends_name(code) {
+    index += 1
+    code = text.unit(index)
+  }
+  index
 }
 
-/// A part of a text. Its ends are never inside of a character.
-fn part(bytes: Array[u8], from: usize, to: usize) -> String {
-  String.from_bytes(bytes.slice(from, to)).unwrap_or("")
+/// Whether a unit ends the name of a tag or of an attribute.
+fn ends_name(code: u32) -> Bool {
+  is_space(code) || code == 47 || code == 61 || code == 62
 }
 
-/// Where a text is after the `>` of a tag.
-fn opened(at: At) -> At {
-  let has_code = at.tag == "script" || at.tag == "style"
-  { ..at, place: if has_code { Code } else { Content } }
+/// The text with `more` after it, without a copy when one of them is empty.
+fn together(first: String, more: String) -> String {
+  if first.is_empty() {
+    more
+  } else if more.is_empty() {
+    first
+  } else {
+    "${first}${more}"
+  }
 }
 
 /// Whether the tag that ends an element begins at `index`, after its `<`. `</scripts>` does not end a
 /// `script`.
-fn ends_element(bytes: Array[u8], index: usize, tag: String) -> Bool {
-  let after = index + tag.byte_len() + 1
-  follows(bytes, index, "/${tag}") && bytes.get(after).map(ends_name).unwrap_or(false)
+fn ends_element(text: local Source, index: usize, tag: String) -> Bool {
+  if text.unit(index) != 47 || !text.stands_at(index + 1, tag) {
+    return false
+  }
+  ends_name(text.unit(index + 1 + length(tag)))
 }
 
-/// Whether `text` comes in `bytes` from `index` on.
-fn follows(bytes: Array[u8], index: usize, text: String) -> Bool {
-  let wanted = text.to_bytes()
-  index + wanted.len() <= bytes.len()
-    && (0..wanted.len()).all(fn(at) bytes[index + at] == wanted[at])
+/// Whether a unit is a letter of English.
+fn is_letter_code(code: u32) -> Bool {
+  code >= 65 && code <= 90 || code >= 97 && code <= 122
 }
 
 /// Whether a byte is a letter of English.
@@ -196,9 +313,9 @@ pub(pkg) fn is_letter(byte: u8) -> Bool {
   byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
 }
 
-/// Whether a byte is a space of HTML, to which a vertical tab does not belong.
-fn is_space(byte: u8) -> Bool {
-  byte == 32 || byte == 9 || byte == 10 || byte == 12 || byte == 13
+/// Whether a unit is a space of HTML, to which a vertical tab does not belong.
+fn is_space(code: u32) -> Bool {
+  code == 32 || code == 9 || code == 10 || code == 12 || code == 13
 }
 
 /// What a place is called in a message.
