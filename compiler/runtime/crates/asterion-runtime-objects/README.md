@@ -14,7 +14,10 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   text and arrays keep their shape word, length, and, for arrays, the address of their first
   element), and holds their reference counts. A count above zero belongs to one task and changes
   with plain writes; a count of `-n` means `n` references of objects that tasks share, which change
-  atomically; `STATIC` (0) is never freed. A count at its largest value stays there for ever.
+  atomically; `STATIC` (0) is never freed. A count at its largest value stays there for ever. An
+  operation on a cell whose count is above zero reads or writes its one field plainly; a shared or
+  static cell empties the field with an atomic exchange while it works, so other tasks wait and
+  never see half of it.
 - **`objects/release.rs`** lets go of an object and frees what nobody else has, in the order of the
   check: the object first, then those that it holds from the last to the first. An object's fields
   or arrays of leaves are freed without a stack; other objects use a stack of 16 on the stack and

@@ -224,15 +224,19 @@ pub fn set_field(object: u64, field: u32, word: u64) {
     memory::write(object.wrapping_add(u64::from(field) * 8), FIELDS, word);
 }
 
+/// What the field of a shared cell holds while a task takes its value. It is not the address of an
+/// object, and 0 is a value that a cell can hold: an absent immediate option.
+const TAKING: u64 = 1;
+
 /// Takes the object out of the one field of a cell that tasks share, and gives back the field to put it
-/// or another one in. The field is 0 meanwhile, for a few steps of the processor and never while code
-/// of the program runs, so other tasks just look again.
+/// or another one in. The field is [`TAKING`] meanwhile, for a few steps of the processor and never
+/// while code of the program runs, so other tasks just look again.
 fn take_from_cell(cell: u64) -> (&'static AtomicU64, u64) {
     let field = memory::atomic_word(cell, field_offset(0));
     let mut looks = 0_u32;
     loop {
-        let object = field.swap(0, Ordering::Acquire);
-        if object != 0 {
+        let object = field.swap(TAKING, Ordering::Acquire);
+        if object != TAKING {
             return (field, object);
         }
         looks += 1;
@@ -279,19 +283,22 @@ pub fn read_cell(cell: u64) -> u64 {
 #[must_use]
 pub fn replace_cell(cell: u64, before: u64, after: u64) -> bool {
     if count(cell) > 0 {
-        let is_there = field(cell, 0) == before;
-        if is_there && before != after {
-            retain(after);
-            release(swap_cell(cell, after));
+        if field(cell, 0) != before {
+            return false;
         }
-        return is_there;
+        if before != after {
+            retain(after);
+            memory::write(cell, field_offset(0), after);
+            release(before);
+        }
+        return true;
     }
-    share(after);
     let (place, now) = take_from_cell(cell);
     if now != before || before == after {
         place.store(now, Ordering::Release);
         return now == before;
     }
+    share(after);
     retain(after);
     place.store(after, Ordering::Release);
     release(before);
@@ -472,6 +479,95 @@ mod tests {
         let found = number(taken);
         release(taken);
         found
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_cell_of_one_task_reads_swaps_and_replaces_without_losing_a_reference() {
+        let first = three([1, 0, 0], 0);
+        let second = three([2, 0, 0], 0);
+        let third = three([3, 0, 0], 0);
+        let other = three([4, 0, 0], 0);
+        let cell = three([first, 0, 0], 0b001);
+        let now = read_cell(cell);
+        assert_eq!(now, first);
+        assert_eq!(count(first), 2);
+        release(now);
+        assert_eq!(count(first), 1);
+
+        let before = swap_cell(cell, second);
+        assert_eq!(before, first);
+        assert_eq!(field(cell, 0), second);
+        assert_eq!(count(second), 1);
+        release(before);
+
+        assert!(!replace_cell(cell, other, third));
+        assert_eq!(field(cell, 0), second);
+        assert_eq!(count(third), 1);
+        assert!(replace_cell(cell, second, second));
+        assert_eq!(field(cell, 0), second);
+        assert_eq!(count(second), 1);
+        assert!(replace_cell(cell, second, third));
+        assert_eq!(field(cell, 0), third);
+        assert_eq!(count(third), 2);
+
+        release(third);
+        release(other);
+        release(cell);
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_cell_holds_zero_as_an_absent_option_without_counting_it() {
+        let value = three([4, 0, 0], 0);
+        let other = three([5, 0, 0], 0);
+        let cell = three([0, 0, 0], 0b001);
+        assert_eq!(read_cell(cell), 0);
+        assert_eq!(swap_cell(cell, value), 0);
+        assert_eq!(count(value), 1);
+        assert_eq!(swap_cell(cell, 0), value);
+        release(value);
+        assert_eq!(read_cell(cell), 0);
+        assert!(!replace_cell(cell, other, other));
+        assert!(replace_cell(cell, 0, other));
+        assert_eq!(count(other), 2);
+        release(other);
+        release(cell);
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_shared_cell_keeps_zero_while_tasks_take_its_value() {
+        let cell = three([0, 0, 0], 0b001);
+        share(cell);
+        assert_eq!(read_cell(cell), 0);
+        let value = three([1, 0, 0], 0);
+        assert_eq!(swap_cell(cell, value), 0);
+        assert_eq!(count(value), -1);
+        assert_eq!(swap_cell(cell, 0), value);
+        release(value);
+        assert_eq!(read_cell(cell), 0);
+        let fresh = three([2, 0, 0], 0);
+        assert!(replace_cell(cell, 0, fresh));
+        assert_eq!(count(fresh), -2);
+        assert_eq!(swap_cell(cell, 0), fresh);
+        release(fresh);
+        release(cell);
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_replace_that_somebody_else_won_leaves_the_new_value_for_its_owner() {
+        let old = three([1, 0, 0], 0);
+        let other = three([2, 0, 0], 0);
+        let cell = three([old, 0, 0], 0b001);
+        share(cell);
+        let fresh = three([3, 0, 0], 0);
+        assert!(!replace_cell(cell, other, fresh));
+        assert_eq!(count(fresh), 1);
+        release(fresh);
+        release(other);
+        release(cell);
     }
 
     // [EFF-32]
