@@ -32198,7 +32198,10 @@ fn is_plain(#0 text: String) {
     false => not(#3)
   } {
     true => true
-    false => contains[String] by {impl Eq for String}(words, to_lower(#0))
+    false => match usize.less_or_equal(units(#1), 5usize) {
+      true => contains[String] by {impl Eq for String}(words, to_lower(#0))
+      false => false
+    }
   } {
     true => return false
     false => ()

@@ -157,7 +157,7 @@ fn is_plain(text: String) -> Bool {
     first == 95 ||
     first == 47
 
-  if first == end || !is_letter || words.contains(text.to_lower()) {
+  if first == end || !is_letter || (source.units() <= 5 && words.contains(text.to_lower())) {
     return false
   }
 
