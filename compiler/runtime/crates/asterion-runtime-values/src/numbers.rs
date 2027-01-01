@@ -16,4 +16,4 @@ pub use floats::{
     float_log2, float_log10, float_pow, float_sin, float_tan, shift_too_wide,
 };
 pub use reading::{fits, read_float, read_integer};
-pub use text::{Digits, float_remainder, integer_text};
+pub use text::{Digits, digits_in_base, float_remainder, integer_text};

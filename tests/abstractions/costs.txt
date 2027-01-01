@@ -1,8 +1,7 @@
 # What an abstraction costs, beside the same thing by hand (decision 0137). In each line: the pair, instructions for one
 # element in the clean form and by hand, and objects for one element in both. The clean form may take a twentieth more.
 # One that takes more has `debt:` and why, and may only get cheaper. One that takes no more, but makes more objects, has
-# `objects:` and why, and may not make more than that. `ASTERION_COSTS_WRITE=1` in front of the test
-# `an_abstraction_costs_what_it_costs_by_hand` of `asterion-cli` writes the numbers of today.
+# `objects:` and why, and may not make more than that. `just costs-write` writes the numbers of today.
 calls/effect                        87.8    79.2   0.0   0.0 debt: a clause can leave, so each call passes on who would take that, and asks afterwards whether it happened. By hand nothing can leave.
 calls/option                        51.7    47.7   0.0   0.0 debt: the `Option` comes back in two registers, and the caller asks which case it is.
 calls/record                        56.6    68.6   0.0   0.0
