@@ -128,7 +128,8 @@ fn reverse[T](items: local Array[T]) -> Array[T]
 /// Also known as `truncate`, `limit`.
 fn take[T](items: local Array[T], count: usize) -> Array[T]
 
-/// The elements without the first `count`, or none if there are fewer.
+/// The elements without the first `count`, or none if there are fewer. A native program copies them only if they are less
+/// than about a quarter of the array, so a loop can go on with `rest = rest.skip(1)`.
 ///
 /// Also known as `drop`, `offset`, `slice_from`, `tail`.
 fn skip[T](items: local Array[T], count: usize) -> Array[T]

@@ -175,7 +175,6 @@ impl Checker<'_, '_> {
     ) {
         self.find_out(ty, node);
         let element = if let Ty::Array(element) = *self.unifier.get(ty) {
-            self.no_rest_of_array(rest);
             element
         } else if let Some(element) = self.element_of(ty) {
             element
@@ -187,19 +186,6 @@ impl Checker<'_, '_> {
         }
         if let Some(rest) = rest {
             self.pattern(rest, ty);
-        }
-    }
-
-    /// Reports `..rest` for an array, which would copy all elements.
-    fn no_rest_of_array(&mut self, rest: Option<PatternId>) {
-        let Some(rest) = rest.map(|rest| &self.body.patterns[rest]) else {
-            return;
-        };
-        if let Pattern::Variable(..) = rest.content {
-            let message = "the rest of an array cannot be a variable, because it would be a copy";
-            let report = Report::new(SpecRule::EXP_49, self.place(rest.node), message);
-            let advice = "write `..` to ignore it, or use a `List`, as in `List.from_array(items)`";
-            self.report(report.note(advice));
         }
     }
 

@@ -7617,33 +7617,14 @@ fn Integer.leading_zeros[Self: Integer](#0 self: Self) number_leading_zeros(#0)
 fn Integer.trailing_zeros[Self: Integer](#0 self: Self) number_trailing_zeros(#0)
 fn Integer.to_base[Self: Integer](#0 self: Self, #1 base: u32) {
   check_base(#1)
-  let #2 digits: Array[Char] = chars("0123456789abcdefghijklmnopqrstuvwxyz")
-  let mut #3 found: Array[Char] = Array[Char].of()
-  let mut #4 left: u64 = unsigned_abs[Self] by {#0}(#0)
-  loop0 match match u64.greater(#4, 0u64) {
-    true => true
-    false => is_empty[Char](#3)
-  } {
-    true => {
-      let #5 item: Char = array_element(#2, impl Numeric for u64.to_usize(u64.remainder(#4, convert_u32_to_u64(#1))))
-      #3 = array_push_owned(#3, #5)
-      #4 = u64.divide(#4, convert_u32_to_u64(#1))
-      ()
-    }
-    false => break loop0
-  }
+  let #2 digits: String = digits_in_base(unsigned_abs[Self] by {#0}(#0), #1)
   match match compare[Self] by {#0.Numeric.Ord}(#0, from_u64[Self] by {#0.Numeric}(0u64)) {
     Less{} => true
     _ => false
   } {
-    true => {
-      let #6 item: Char = '-'
-      #3 = array_push_owned(#3, #6)
-      ()
-    }
-    false => ()
+    true => join("-", #2)
+    false => #2
   }
-  from_chars(reverse[Char](array_share(#3)))
 }
 fn Integer.parse[Self: Integer](#0 text: String) does Fail[NumberError] {
   let #1 number: Self = number_from_text(#0)
@@ -19523,172 +19504,9 @@ fn of_float(#0 digits: String, #1 is_finite: Bool) match #1 {
   true => DebugParts.Number { _0: #0 }
   false => DebugParts.Text { _0: #0 }
 }
-fn letters() to_bytes("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
-fn letters_of_url() to_bytes("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
-fn encode(#0 bytes: Array[u8]) {
-  let #1 text: String = written(#0, letters)
-  match usize.remainder(len[u8](#0), 3usize) {
-    1usize => join(#1, "==")
-    2usize => join(#1, "=")
-    _ => #1
-  }
-}
-fn encode_url(#0 bytes: Array[u8]) written(#0, letters_of_url)
-fn decode(#0 text: String) {
-  let #1 is_of_both: Bool = match match contains(#0, "+") {
-    true => true
-    false => contains(#0, "/")
-  } {
-    true => match contains(#0, "-") {
-      true => true
-      false => contains(#0, "_")
-    }
-    false => false
-  }
-  match #1 {
-    true => return Option[Array[u8]].None { }
-    false => ()
-  }
-  let #2 source: Source = new(join(#0))
-  match without_filling(#2) {
-    Some{_0: #3 last: usize} => {
-      let mut #4 bytes: Array[u8] = Array[u8].of()
-      let mut #5 at: usize = 0usize
-      loop0 match usize.less(#5, #3) {
-        true => {
-          let #6 first: usize = value_of(#2, #5, #3)
-          let #7 second: usize = value_of(#2, usize.add(#5, 1usize), #3)
-          let #8 third: usize = value_of(#2, usize.add(#5, 2usize), #3)
-          let #9 fourth: usize = value_of(#2, usize.add(#5, 3usize), #3)
-          match usize.greater(impl Ord for usize.max(impl Ord for usize.max(impl Ord for usize.max(#6, #7), #8), #9), missing) {
-            true => return Option[Array[u8]].None { }
-            false => ()
-          }
-          let #10 item: u8 = array_element(every_byte, usize.add(usize.multiply(usize.remainder(#6, 64usize), 4usize), usize.divide(usize.remainder(#7, 64usize), 16usize)))
-          #4 = array_push_owned(#4, #10)
-          match usize.less(#8, missing) {
-            true => {
-              let #11 item: u8 = array_element(every_byte, usize.add(usize.multiply(usize.remainder(#7, 16usize), 16usize), usize.divide(#8, 4usize)))
-              #4 = array_push_owned(#4, #11)
-              ()
-            }
-            false => ()
-          }
-          match usize.less(#9, missing) {
-            true => {
-              let #12 item: u8 = array_element(every_byte, usize.add(usize.multiply(usize.remainder(#8, 4usize), 64usize), #9))
-              #4 = array_push_owned(#4, #12)
-              ()
-            }
-            false => ()
-          }
-          match match usize.equal(#7, missing) {
-            true => true
-            false => match usize.equal(#8, missing) {
-              true => usize.not_equal(usize.remainder(#7, 16usize), 0usize)
-              false => false
-            }
-          } {
-            true => return Option[Array[u8]].None { }
-            false => ()
-          }
-          match match match usize.equal(#9, missing) {
-            true => usize.less(#8, missing)
-            false => false
-          } {
-            true => usize.not_equal(usize.remainder(#8, 4usize), 0usize)
-            false => false
-          } {
-            true => return Option[Array[u8]].None { }
-            false => ()
-          }
-          #5 = usize.add(#5, 4usize)
-          ()
-        }
-        false => break loop0
-      }
-      Option[Array[u8]].Some { _0: array_share(#4) }
-    }
-    _ => return Option[Array[u8]].None { }
-  }
-}
-fn without_filling(#0 text: Source) {
-  let #1 last: usize = units(#0)
-  match match usize.equal(#1, 0usize) {
-    true => true
-    false => u32.not_equal(unit(#0, usize.subtract(#1, 1usize)), 61u32)
-  } {
-    true => return Option[usize].Some { _0: #1 }
-    false => ()
-  }
-  match usize.not_equal(usize.remainder(#1, 4usize), 0usize) {
-    true => return Option[usize].None { }
-    false => ()
-  }
-  Option[usize].Some { _0: match u32.equal(unit(#0, usize.subtract(#1, 2usize)), 61u32) {
-    true => usize.subtract(#1, 2usize)
-    false => usize.subtract(#1, 1usize)
-  } }
-}
-fn every_byte() impl Iter for Array[T].filter_map[usize, u8, ()](impl Iter for Range[usize].to_array(range[usize] by {impl Step for usize}(0usize, 256usize)), fn(#0 number: usize) impl Numeric for usize.try_to_u8(#0))
-fn missing() 64usize
-fn unknown() 65usize
-fn value_of(#0 text: Source, #1 at: usize, #2 last: usize) {
-  match usize.greater_or_equal(#1, #2) {
-    true => return missing
-    false => ()
-  }
-  let #3 code: usize = convert_u32_to_usize(unit(#0, #1))
-  match usize.less(#3, 128usize) {
-    true => array_element(values, #3)
-    false => unknown
-  }
-}
-fn values() impl Iter for Array[T].map[usize, usize, ()](impl Iter for Range[usize].to_array(range[usize] by {impl Step for usize}(0usize, 128usize)), fn(#0 code: usize) {
-  let #2 is_letter: fn(u8) -> Bool = fn(#1 letter: u8) usize.equal(convert_u8_to_usize(#1), #0)
-  unwrap_or[usize](or[usize](position[u8, ()](letters, #2), position[u8, ()](letters_of_url, #2)), unknown)
-})
-fn written(#0 bytes: Array[u8], #1 letters: Array[u8]) {
-  let mut #2 text: Array[u8] = Array[u8].of()
-  let mut #3 at: usize = 0usize
-  loop0 match usize.less(#3, len[u8](#0)) {
-    true => {
-      let #4 first: usize = convert_u8_to_usize(array_element(#0, #3))
-      let #5 second: usize = match usize.less(usize.add(#3, 1usize), len[u8](#0)) {
-        true => convert_u8_to_usize(array_element(#0, usize.add(#3, 1usize)))
-        false => 0usize
-      }
-      let #6 third: usize = match usize.less(usize.add(#3, 2usize), len[u8](#0)) {
-        true => convert_u8_to_usize(array_element(#0, usize.add(#3, 2usize)))
-        false => 0usize
-      }
-      let #7 item: u8 = array_element(#1, usize.divide(#4, 4usize))
-      #2 = array_push_owned(#2, #7)
-      let #8 item: u8 = array_element(#1, usize.add(usize.multiply(usize.remainder(#4, 4usize), 16usize), usize.divide(#5, 16usize)))
-      #2 = array_push_owned(#2, #8)
-      match usize.less(usize.add(#3, 1usize), len[u8](#0)) {
-        true => {
-          let #9 item: u8 = array_element(#1, usize.add(usize.multiply(usize.remainder(#5, 16usize), 4usize), usize.divide(#6, 64usize)))
-          #2 = array_push_owned(#2, #9)
-          ()
-        }
-        false => ()
-      }
-      match usize.less(usize.add(#3, 2usize), len[u8](#0)) {
-        true => {
-          let #10 item: u8 = array_element(#1, usize.remainder(#6, 64usize))
-          #2 = array_push_owned(#2, #10)
-          ()
-        }
-        false => ()
-      }
-      #3 = usize.add(#3, 3usize)
-      ()
-    }
-    false => break loop0
-  }
-  unwrap_or[String](from_bytes(array_share(#2)), "")
-}
+fn encode(#0 bytes: Array[u8]) bytes_to_base64(#0, false)
+fn encode_url(#0 bytes: Array[u8]) bytes_to_base64(#0, true)
+fn decode(#0 text: String) bytes_from_base64(#0)
 fn fitting[T](#0 value: Value, #1 name: String, #2 convert: fn(f64) -> Option[T]) does Fail[DecodeError] match #0 {
   Number{_0: #3 number: Number} if is_whole(#3) => match and_then[f64, T, ()](whole(#3), #2) {
     Some{_0: #4 converted: T} => #4
@@ -21246,61 +21064,8 @@ fn together(#0 mistakes: Array[Mistake]) {
   }
   DecodeError { mistakes: array_share(#1) }
 }
-fn digits() to_bytes("0123456789abcdef")
-fn encode(#0 bytes: Array[u8]) {
-  let mut #1 text: Array[u8] = Array[u8].of()
-  {
-    let #2 items: Array[u8] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[u8](#2)
-    loop0 match impl Iter for Array[T].next[u8](#2, #3) {
-      Some{_0: (#5 byte: u8, #4 next: usize)} => {
-        #3 = #4
-        {
-          let #6 item: u8 = array_element(digits, convert_u8_to_usize(u8.divide(#5, 16u8)))
-          #1 = array_push_owned(#1, #6)
-          let #7 item: u8 = array_element(digits, convert_u8_to_usize(u8.remainder(#5, 16u8)))
-          #1 = array_push_owned(#1, #7)
-          ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  unwrap_or[String](from_bytes(array_share(#1)), "")
-}
-fn decode(#0 text: String) {
-  let #1 source: Source = new(join(#0))
-  match usize.not_equal(usize.remainder(units(#1), 2usize), 0usize) {
-    true => return Option[Array[u8]].None { }
-    false => ()
-  }
-  let mut #2 bytes: Array[u8] = Array[u8].of()
-  {
-    let #3 items: Range[usize] = range[usize] by {impl Step for usize}(0usize, usize.divide(units(#1), 2usize))
-    let mut #4 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#3)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#3, #4) {
-      Some{_0: (#6 at: usize, #5 next: Option[usize])} => {
-        #4 = #5
-        match digit(unit(#1, usize.multiply(2usize, #6))) {
-          Some{_0: #7 first: u32} => match digit(unit(#1, usize.add(usize.multiply(2usize, #6), 1usize))) {
-            Some{_0: #8 second: u32} => match impl Numeric for u32.try_to_u8(u32.add(u32.multiply(#7, 16u32), #8)) {
-              Some{_0: #9 byte: u8} => {
-                let #10 item: u8 = #9
-                #2 = array_push_owned(#2, #10)
-                ()
-              }
-              _ => return Option[Array[u8]].None { }
-            }
-            _ => return Option[Array[u8]].None { }
-          }
-          _ => return Option[Array[u8]].None { }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  Option[Array[u8]].Some { _0: array_share(#2) }
-}
+fn encode(#0 bytes: Array[u8]) bytes_to_hex(#0)
+fn decode(#0 text: String) bytes_from_hex(#0)
 fn shape_of[T: Shaped](#0 _type: fn(T) -> Unit) shape[T] by {#0}()
 fn try_field[T: Decode](#0 value: Value, #1 name: String, #2 position: usize) match #0 {
   Object{_0: #3 fields: Array[(String, Value)]} => {
@@ -29978,11 +29743,8 @@ fn bytes(#0 content: Array[u8], #1 content_type: String, #2 status: u16) {
 fn of_type(#0 body: Array[u8], #1 content_type: String, #2 status: u16) Response { status: #2, headers: Array[Header].of(Header { name: "content-type", value: #1 }), body: #0, url: "", cause: Option[String].None { } }
 fn empty(#0 status: u16) Response { status: #0, headers: Array[Header].of(), body: Array[u8].of(), url: "", cause: Option[String].None { } }
 fn redirect(#0 location: String, #1 status: u16) {
-  let #3 location: String = encoded(#0, fn(#2 byte: u8) match u8.greater(#2, 32u8) {
-    true => u8.less(#2, 127u8)
-    false => false
-  })
-  with_header(empty(#1), "location", #3)
+  let #2 location: String = encoded(#0, all_signs)
+  with_header(empty(#1), "location", #2)
 }
 fn kinds() Array[(String, String)].of(("html", "text/html; charset=utf-8"), ("htm", "text/html; charset=utf-8"), ("css", "text/css; charset=utf-8"), ("js", "text/javascript; charset=utf-8"), ("mjs", "text/javascript; charset=utf-8"), ("json", "application/json"), ("map", "application/json"), ("webmanifest", "application/manifest+json"), ("txt", "text/plain; charset=utf-8"), ("md", "text/markdown; charset=utf-8"), ("csv", "text/csv; charset=utf-8"), ("svg", "image/svg+xml"), ("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("webp", "image/webp"), ("avif", "image/avif"), ("ico", "image/x-icon"), ("wasm", "application/wasm"), ("xml", "application/xml"), ("pdf", "application/pdf"), ("zip", "application/zip"), ("gz", "application/gzip"), ("woff", "font/woff"), ("woff2", "font/woff2"), ("ttf", "font/ttf"), ("mp4", "video/mp4"), ("webm", "video/webm"), ("mov", "video/quicktime"), ("mp3", "audio/mpeg"), ("m4a", "audio/mp4"), ("ogg", "audio/ogg"), ("wav", "audio/wav"), ("flac", "audio/flac"), ("bmp", "image/bmp"), ("otf", "font/otf"), ("log", "text/plain; charset=utf-8"), ("yaml", "application/yaml"), ("yml", "application/yaml"), ("ics", "text/calendar; charset=utf-8"), ("tar", "application/x-tar"), ("epub", "application/epub+zip"), ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"), ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"))
 fn media_type(#0 path: String) {
@@ -32871,34 +32633,31 @@ fn read_step(#0 step: String) does Fail[String] {
     true => perform Fail[String].raise("its path has `//` in it")
     false => ()
   }
-  let #3 step: String = match contains(#0, "%") {
-    true => {
-      let #1 bytes: Array[u8] = decoded_bytes(to_bytes(#0), 43u8)
-      match from_bytes(#1) {
-        Some{_0: #2 value: String} => #2
-        None{} => perform Fail[String].raise("its path has a `%` code that is not UTF-8")
-      }
+  let #2 step: String = match contains(#0, "%") {
+    true => match decoded_exactly(#0) {
+      Some{_0: #1 value: String} => #1
+      None{} => perform Fail[String].raise("its path has a `%` code that is not UTF-8")
     }
     false => #0
   }
   {
-    let #4 items: Array[String] = split(replace(#3, "\\", "/"), "/")
-    let mut #5 state: usize = impl Iter for Array[T].start[String](#4)
-    loop0 match impl Iter for Array[T].next[String](#4, #5) {
-      Some{_0: (#7 part: String, #6 next: usize)} => {
-        #5 = #6
-        match match String.equal(#7, ".") {
+    let #3 items: Array[String] = split(replace(#2, "\\", "/"), "/")
+    let mut #4 state: usize = impl Iter for Array[T].start[String](#3)
+    loop0 match impl Iter for Array[T].next[String](#3, #4) {
+      Some{_0: (#6 part: String, #5 next: usize)} => {
+        #4 = #5
+        match match String.equal(#6, ".") {
           true => true
-          false => String.equal(#7, "..")
+          false => String.equal(#6, "..")
         } {
-          true => perform Fail[String].raise(join("its path has the step `", #7, "` in it"))
+          true => perform Fail[String].raise(join("its path has the step `", #6, "` in it"))
           false => ()
         }
       }
       _ => break loop0
     }
   }
-  #3
+  #2
 }
 fn impl Eq for Refusal.eq(#0 self: Refusal, #1 other: Refusal) match match u16.equal(#0.status, #1.status) {
   true => String.equal(#0.message, #1.message)
@@ -35122,96 +34881,10 @@ fn hex(#0 number: u16) {
   }
   #2
 }
-fn encoded(#0 text: String, #1 stays: fn(u8) -> Bool) {
-  let #2 bytes: Array[u8] = to_bytes(#0)
-  match impl Iter for Array[T].all[u8, ()](#2, #1) {
-    true => return unwrap_or[String](from_bytes(#2), "")
-    false => ()
-  }
-  let #3 digits: Array[u8] = to_bytes("0123456789ABCDEF")
-  let mut #4 out: Array[u8] = Array[u8].of()
-  {
-    let #5 items: Array[u8] = #2
-    let mut #6 state: usize = impl Iter for Array[T].start[u8](#5)
-    loop0 match impl Iter for Array[T].next[u8](#5, #6) {
-      Some{_0: (#8 byte: u8, #7 next: usize)} => {
-        #6 = #7
-        match #1(#8) {
-          true => {
-            let #9 item: u8 = #8
-            #4 = array_push_owned(#4, #9)
-            ()
-          }
-          false => {
-            let #10 item: u8 = 37u8
-            #4 = array_push_owned(#4, #10)
-            let #11 item: u8 = array_element(#3, convert_u8_to_usize(u8.divide(#8, 16u8)))
-            #4 = array_push_owned(#4, #11)
-            let #12 item: u8 = array_element(#3, convert_u8_to_usize(u8.remainder(#8, 16u8)))
-            #4 = array_push_owned(#4, #12)
-            ()
-          }
-        }
-      }
-      _ => break loop0
-    }
-  }
-  unwrap_or[String](from_bytes(array_share(#4)), "")
-}
-fn decoded(#0 text: String, #1 plus: u8) {
-  match match not(contains(#0, "%")) {
-    true => match u8.equal(#1, 43u8) {
-      true => true
-      false => not(contains(#0, "+"))
-    }
-    false => false
-  } {
-    true => return take(#0, byte_len(#0))
-    false => ()
-  }
-  text(decoded_bytes(to_bytes(#0), #1))
-}
-fn decoded_bytes(#0 bytes: Array[u8], #1 plus: u8) {
-  let mut #2 out: Array[u8] = Array[u8].of()
-  let mut #3 at: usize = 0usize
-  loop0 match usize.less(#3, len[u8](#0)) {
-    true => {
-      let #4 byte: u8 = array_element(#0, #3)
-      #3 = usize.add(#3, 1usize)
-      match u8.equal(#4, 43u8) {
-        true => {
-          let #7 item: u8 = #1
-          #2 = array_push_owned(#2, #7)
-          ()
-        }
-        false => match match u8.equal(#4, 37u8) {
-          true => usize.less(usize.add(#3, 1usize), len[u8](#0))
-          false => false
-        } {
-          true => match (digit(array_element(#0, #3), 16u8), digit(array_element(#0, usize.add(#3, 1usize)), 16u8)) {
-            (Some{_0: #5 high: u8}, Some{_0: #6 low: u8}) => {
-              let #8 item: u8 = u8.add(u8.multiply(#5, 16u8), #6)
-              #2 = array_push_owned(#2, #8)
-              #3 = usize.add(#3, 2usize)
-              ()
-            }
-            _ => {
-              let #9 item: u8 = #4
-              #2 = array_push_owned(#2, #9)
-            }
-          }
-          false => {
-            let #10 item: u8 = #4
-            #2 = array_push_owned(#2, #10)
-            ()
-          }
-        }
-      }
-    }
-    false => break loop0
-  }
-  array_share(#2)
-}
+fn encoded(#0 text: String, #1 signs: String) text_to_percent(#0, #1)
+fn all_signs() "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+fn decoded(#0 text: String, #1 plus: u8) text_from_percent(#0, #1)
+fn decoded_exactly(#0 text: String) text_from_percent_exactly(#0)
 fn digit(#0 byte: u8, #1 base: u8) {
   let #2 value: u8 = match match u8.greater_or_equal(#0, 48u8) {
     true => u8.less_or_equal(#0, 57u8)
@@ -35483,10 +35156,7 @@ fn other_host(#0 text: String) {
     true => return Option[String].None { }
     false => ()
   }
-  Option[String].Some { _0: encoded(#0, fn(#4 byte: u8) match u8.greater(#4, 32u8) {
-    true => u8.less(#4, 127u8)
-    false => false
-  }) }
+  Option[String].Some { _0: encoded(#0, all_signs) }
 }
 fn old_address(#0 parts: Array[String]) {
   match usize.greater(len[String](#0), 4usize) {
@@ -38581,19 +38251,7 @@ fn with_query(#0 url: Url, #1 query: Array[(String, String)]) {
   }
   Url { query: #2, scheme: #0.scheme, host: #0.host, port: #0.port, path: #0.path, fragment: #0.fragment }
 }
-fn encode(#0 text: String) encoded(#0, fn(#1 byte: u8) match match match match is_plain(#1) {
-  true => true
-  false => u8.equal(#1, 45u8)
-} {
-  true => true
-  false => u8.equal(#1, 46u8)
-} {
-  true => true
-  false => u8.equal(#1, 95u8)
-} {
-  true => true
-  false => u8.equal(#1, 126u8)
-})
+fn encode(#0 text: String) encoded(#0, "-._~")
 fn decode(#0 text: String) decoded(#0, 43u8)
 fn encode_query(#0 pairs: Array[(String, String)]) join(impl Iter for Array[T].map[(String, String), String, ()](#0, fn(#1 pair: (String, String)) join(encode(#1.0), "=", encode(#1.1))), "&")
 fn decode_query(#0 text: String) impl Iter for Array[T].map[String, (String, String), ()](impl Iter for Array[T].filter[String, ()](split(#0, "&"), fn(#1 pair: String) not(is_empty(#1))), fn(#2 pair: String) {
@@ -38768,27 +38426,21 @@ fn place(#0 server: String, #1 is_web: Bool) does Fail[UrlError] {
     _ => perform Fail[UrlError].raise(UrlError.BadPort { })
   }
 }
+fn signs_of_path() "!#$%&'()*+,-./:;=?@[\\]_|~"
+fn signs_of_query() "!#$%&'()*+,-./:;=?@[\\]^_`{|}~"
+fn signs_of_web_query() "!#$%&()*+,-./:;=?@[\\]^_`{|}~"
+fn signs_of_fragment() "!#$%&'()*+,-./:;=?@[\\]^_{|}~"
 fn made(#0 url: Url) does Fail[UrlError] {
   let #1 texts: Array[String] = Array[String].of(#0.path, unwrap_or[String](#0.query, ""), unwrap_or[String](#0.fragment, ""))
   match impl Iter for Array[T].any[String, ()](#1, has_space) {
     true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
     false => ()
   }
-  let #5 stays: fn(String) -> fn(u8) -> Bool = fn(#2 more: String) {
-    let #3 signs: Array[u8] = to_bytes(join("\"<>", #2))
-    fn(#4 byte: u8) match match u8.greater(#4, 32u8) {
-      true => u8.less(#4, 127u8)
-      false => false
-    } {
-      true => not(contains(#3, #4))
-      false => false
-    }
+  let #2 of_query: String = match is_web(#0.scheme) {
+    true => signs_of_web_query
+    false => signs_of_query
   }
-  let #6 of_query: fn(u8) -> Bool = #5(match is_web(#0.scheme) {
-    true => "'"
-    false => ""
-  })
-  Url { path: encoded(followed(#0.path), #5("`{}^")), query: map[String, String, ()](#0.query, fn(#7 text: String) encoded(#7, #6)), fragment: map[String, String, ()](#0.fragment, fn(#8 text: String) encoded(#8, #5("`"))), scheme: #0.scheme, host: #0.host, port: #0.port }
+  Url { path: encoded(followed(#0.path), signs_of_path), query: map[String, String, ()](#0.query, fn(#3 text: String) encoded(#3, #2)), fragment: map[String, String, ()](#0.fragment, fn(#4 text: String) encoded(#4, signs_of_fragment)), scheme: #0.scheme, host: #0.host, port: #0.port }
 }
 fn followed(#0 path: String) {
   let #1 steps: Array[String] = split(skip(#0, 1usize), "/")
@@ -50283,7 +49935,7 @@ fn text_of(#0 part: HtmlPart) match #0 {
   Text{_0: #1 text: String} => #1
   Piece{_0: #2 html: Html} => written(#2)
 }
-fn escaped(#0 text: String) replace(replace(replace(replace(replace(#0, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;"), "'", "&#39;")
+fn escaped(#0 text: String) text_to_html(#0)
 fn join(#0 pieces: Array[Html]) trusted(join(impl Iter for Array[T].map[Html, String, ()](#0, written), ""))
 fn trusted(#0 text: String) followed(Html { parts: List[String].of() }, #0)
 fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
@@ -59780,57 +59432,19 @@ fn impl Eq for Option[T].eq(#0 self: Option[u8], #1 other: Option[u8]) match #0 
 fn impl Numeric for usize.to_u64(#0 self: usize) convert_usize_to_u64(#0)
 fn impl Integer for u64.to_base(#0 self: u64, #1 base: u32) {
   check_base(#1)
-  let #2 digits: Array[Char] = chars("0123456789abcdefghijklmnopqrstuvwxyz")
-  let mut #3 found: Array[Char] = Array[Char].of()
-  let mut #4 left: u64 = unsigned_abs(#0)
-  loop0 match match u64.greater(#4, 0u64) {
-    true => true
-    false => is_empty[Char](#3)
-  } {
-    true => {
-      let #5 item: Char = array_element(#2, impl Numeric for u64.to_usize(u64.remainder(#4, convert_u32_to_u64(#1))))
-      #3 = array_push_owned(#3, #5)
-      #4 = u64.divide(#4, convert_u32_to_u64(#1))
-      ()
-    }
-    false => break loop0
-  }
+  let #2 digits: String = digits_in_base(unsigned_abs(#0), #1)
   match u64.less(#0, 0u64) {
-    true => {
-      let #6 item: Char = '-'
-      #3 = array_push_owned(#3, #6)
-      ()
-    }
-    false => ()
+    true => join("-", #2)
+    false => #2
   }
-  from_chars(reverse[Char](array_share(#3)))
 }
 fn impl Integer for usize.to_base(#0 self: usize, #1 base: u32) {
   check_base(#1)
-  let #2 digits: Array[Char] = chars("0123456789abcdefghijklmnopqrstuvwxyz")
-  let mut #3 found: Array[Char] = Array[Char].of()
-  let mut #4 left: u64 = unsigned_abs(#0)
-  loop0 match match u64.greater(#4, 0u64) {
-    true => true
-    false => is_empty[Char](#3)
-  } {
-    true => {
-      let #5 item: Char = array_element(#2, impl Numeric for u64.to_usize(u64.remainder(#4, convert_u32_to_u64(#1))))
-      #3 = array_push_owned(#3, #5)
-      #4 = u64.divide(#4, convert_u32_to_u64(#1))
-      ()
-    }
-    false => break loop0
-  }
+  let #2 digits: String = digits_in_base(unsigned_abs(#0), #1)
   match usize.less(#0, 0usize) {
-    true => {
-      let #6 item: Char = '-'
-      #3 = array_push_owned(#3, #6)
-      ()
-    }
-    false => ()
+    true => join("-", #2)
+    false => #2
   }
-  from_chars(reverse[Char](array_share(#3)))
 }
 fn impl Iter for List[T].to_array[T](#0 self: List[T]) {
   let mut #1 result: Array[T] = Array[T].of()
@@ -61343,30 +60957,11 @@ fn impl Numeric for i64.modulo(#0 self: i64, #1 divisor: i64) {
 }
 fn impl Integer for u32.to_base(#0 self: u32, #1 base: u32) {
   check_base(#1)
-  let #2 digits: Array[Char] = chars("0123456789abcdefghijklmnopqrstuvwxyz")
-  let mut #3 found: Array[Char] = Array[Char].of()
-  let mut #4 left: u64 = unsigned_abs(#0)
-  loop0 match match u64.greater(#4, 0u64) {
-    true => true
-    false => is_empty[Char](#3)
-  } {
-    true => {
-      let #5 item: Char = array_element(#2, impl Numeric for u64.to_usize(u64.remainder(#4, convert_u32_to_u64(#1))))
-      #3 = array_push_owned(#3, #5)
-      #4 = u64.divide(#4, convert_u32_to_u64(#1))
-      ()
-    }
-    false => break loop0
-  }
+  let #2 digits: String = digits_in_base(unsigned_abs(#0), #1)
   match u32.less(#0, 0u32) {
-    true => {
-      let #6 item: Char = '-'
-      #3 = array_push_owned(#3, #6)
-      ()
-    }
-    false => ()
+    true => join("-", #2)
+    false => #2
   }
-  from_chars(reverse[Char](array_share(#3)))
 }
 fn insert[V](#0 map: Map[i32, V], #1 key: i32, #2 value: V) {
   let #3 place: usize = map_find(#0, #1, impl Ord for i32.compare)
@@ -62589,16 +62184,9 @@ let counting
 let silent
 let most_tries
 let most_aside
-let letters
-let letters_of_url
-let every_byte
-let missing
-let unknown
-let values
 let two_nulls
 let formula_starts
 let most_mistakes
-let digits
 let deepest
 let far
 let no_names
@@ -62677,6 +62265,7 @@ let most_left_out
 let first_real_second
 let most_read
 let most_collected
+let all_signs
 let batch
 let largest
 let around_message
@@ -62699,6 +62288,10 @@ let empty
 let here
 let longest_url
 let on_the_way
+let signs_of_path
+let signs_of_query
+let signs_of_web_query
+let signs_of_fragment
 let shortest
 let taken
 let times

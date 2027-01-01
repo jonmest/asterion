@@ -286,7 +286,10 @@ fn an_alias_made_through_set_keeps_the_count() {
             mir::set(1, 0),
             mir::define(
                 4,
-                Value::Runtime(RuntimeFunction::ArrayTakeOwned, vec![mir::l(1), mir::l(3)]),
+                Value::Runtime(
+                    RuntimeFunction::ArrayTakeOwned,
+                    vec![mir::l(1), mir::l(3), mir::l(3)],
+                ),
             ),
             mir::define(5, Value::Length(mir::l(2))),
             mir::ret(5),
@@ -318,7 +321,10 @@ fn a_function_never_changes_an_argument_that_it_got_twice() {
             mir::define(2, Value::Element(mir::l(1), mir::l(3))),
             mir::define(
                 4,
-                Value::Runtime(RuntimeFunction::ArrayTakeOwned, vec![mir::l(0), mir::l(3)]),
+                Value::Runtime(
+                    RuntimeFunction::ArrayTakeOwned,
+                    vec![mir::l(0), mir::l(3), mir::l(3)],
+                ),
             ),
             mir::define(5, Value::Length(mir::l(2))),
             mir::ret(5),

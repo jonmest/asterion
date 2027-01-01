@@ -16,11 +16,13 @@ use crate::program;
 const FEW: u64 = 100;
 const MANY: u64 = 1_100;
 
-/// The objects that a program made, and their bytes.
+/// The objects that a program made, and their bytes, and the blocks that the runtime library took for itself.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Made {
     pub(super) objects: u64,
     pub(super) bytes: u64,
+    /// The bytes that the runtime library took for itself.
+    pub(super) aside: u64,
 }
 
 /// The program `main` with these declarations before it, in a file of its own.
@@ -44,20 +46,23 @@ pub(super) fn made(file: &Path, expected: Option<&str>) -> Made {
     if let Some(expected) = expected {
         assert_eq!(ran.output, expected);
     }
-    let line = ran
-        .errors
-        .lines()
-        .find_map(|line| line.strip_prefix("objects made: "));
-    let line = line.unwrap_or_else(|| panic!("no count in {}", ran.errors));
-    let (objects, bytes) = line.split_once(", with ").unwrap();
+    let count = |what: &str| -> [u64; 2] {
+        let line = ran.errors.lines().find_map(|line| line.strip_prefix(what));
+        let line = line.unwrap_or_else(|| panic!("no count in {}", ran.errors));
+        let (count, bytes) = line.split_once(", with ").unwrap();
+        [count, bytes.trim_end_matches(" bytes")].map(|number| number.parse().unwrap())
+    };
+    let [objects, bytes] = count("objects made: ");
+    let [_, aside] = count("blocks made: ");
     Made {
-        objects: objects.parse().unwrap(),
-        bytes: bytes.trim_end_matches(" bytes").parse().unwrap(),
+        objects,
+        bytes,
+        aside,
     }
 }
 
-/// How many objects each round of a loop makes, and how many bytes. `main` has `ROUNDS` where the number of its
-/// rounds is.
+/// How many objects each round of a loop makes, and how many bytes of objects and of blocks of the runtime library.
+/// `main` has `ROUNDS` where the number of its rounds is.
 pub(super) fn each_round(name: &str, declarations: &str, main: &str) -> Made {
     let [few, many] = [FEW, MANY].map(|rounds| {
         let main = main.replace("ROUNDS", &rounds.to_string());
@@ -67,6 +72,7 @@ pub(super) fn each_round(name: &str, declarations: &str, main: &str) -> Made {
     Made {
         objects: (many.objects - few.objects) / rounds,
         bytes: (many.bytes - few.bytes) / rounds,
+        aside: many.aside.saturating_sub(few.aside) / rounds,
     }
 }
 

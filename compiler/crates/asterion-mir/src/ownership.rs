@@ -145,7 +145,7 @@ pub fn is_pure(value: &Value) -> bool {
         | Value::Types(_)
         | Value::Token(_) => true,
         Value::Bits { .. } => !gives_signal(value),
-        Value::Runtime(..) => is_lookup(value),
+        Value::Runtime(function, _) => function.lends(),
         // Who does not take a further word would lose its reference.
         Value::Further(..)
         | Value::Arithmetic { .. }
@@ -217,8 +217,8 @@ pub fn read_from(value: &Value) -> Option<LocalId> {
     if let Value::Field(base, _) | Value::Element(base, _) | Value::Copy(base) = value {
         return Some(*base);
     }
-    if let Value::Runtime(_, arguments) = value
-        && is_lookup(value)
+    if let Value::Runtime(function, arguments) = value
+        && function.lends()
     {
         return arguments.first().copied();
     }
@@ -230,8 +230,8 @@ pub fn read_from(value: &Value) -> Option<LocalId> {
 pub fn is_borrowed(value: &Value) -> bool {
     match value {
         Value::Copy(_) | Value::Global(_) | Value::Field(..) | Value::Element(..) => true,
-        // A handler is a part of the object of handlers that it is found in.
-        Value::Runtime(..) => is_lookup(value),
+        // A handler is a part of the object of handlers that it is found in, and a value in a map is a part of the map.
+        Value::Runtime(function, _) => function.lends(),
         Value::Number(_)
         | Value::Static(_)
         | Value::Arithmetic { .. }
@@ -341,6 +341,15 @@ pub fn replaced_element(value: &Value) -> Option<[LocalId; 3]> {
 #[must_use]
 pub fn empties_place(value: &Value) -> bool {
     matches!(value, Value::Runtime(RuntimeFunction::EmptyPlace, _))
+}
+
+/// The object that a value only borrows, and in which it changes something: it takes an array out of its place, or a
+/// value out of a map. What was borrowed from that place is gone then, although the object is still there.
+#[must_use]
+pub fn changed_inside(value: &Value) -> Option<LocalId> {
+    let is_changed = |function: &RuntimeFunction| function.first() == First::Changed;
+    let changes = matches!(value, Value::Runtime(function, _) if is_changed(function));
+    changes_argument(value).filter(|_| changes)
 }
 
 /// Whether other code of the program can run while a value is computed, and give a variable in a cell another

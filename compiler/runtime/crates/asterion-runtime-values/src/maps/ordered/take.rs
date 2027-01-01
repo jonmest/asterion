@@ -23,7 +23,11 @@ pub(crate) fn take(map: u64, place: u64, objects: u64) -> u64 {
         values.set(position, places::nothing());
         return value;
     }
-    find::value(map, place, objects)
+    let value = find::value(map, place);
+    if objects != 0 {
+        objects::retain(value);
+    }
+    value
 }
 
 /// The array of values in the leaf that a place is in, if everything on the way has only one reference.

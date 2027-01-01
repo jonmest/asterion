@@ -116,7 +116,7 @@ fn random_changes_do_what_they_do_to_a_map_of_rust() {
             let place = place_of(map, key, &mut Numbers);
             assert_eq!(place & 1 == 1, model.contains_key(&key));
             if place & 1 == 1 {
-                assert_eq!(value(map, place, 0), model.get(&key).copied().unwrap_or(0));
+                assert_eq!(value(map, place), model.get(&key).copied().unwrap_or(0));
             }
             // It grows first, then shrinks to nothing.
             let grows = next(&mut seed) % 10 < if step < steps / 2 { 7 } else { 2 };
@@ -232,7 +232,7 @@ fn a_value_leaves_its_map_only_if_nothing_else_reaches_it() {
         objects::retain(object);
         let taken = take(map, place, 1);
         assert_eq!(objects::count(taken), 2, "the map has it as well");
-        assert_eq!(value(map, place, 0), taken);
+        assert_eq!(value(map, place), taken);
         objects::release(taken);
         objects::release(object);
     }
@@ -241,7 +241,7 @@ fn a_value_leaves_its_map_only_if_nothing_else_reaches_it() {
         (objects::count(taken), text::bytes(taken)),
         (1, "v1234".as_bytes())
     );
-    assert_ne!(value(map, place, 0), taken);
+    assert_ne!(value(map, place), taken);
     // It comes back, and leaves again. Then the map goes away without it.
     let map = put_owned(map, place, 1_234, taken, 0b10);
     objects::release(taken);
@@ -256,6 +256,6 @@ fn a_value_leaves_its_map_only_if_nothing_else_reaches_it() {
 fn a_number_stays_where_it_is() {
     let map = put_owned(empty(), 0, 5, 50, 0);
     let place = place_of(map, 5, &mut Numbers);
-    assert_eq!((take(map, place, 0), value(map, place, 0)), (50, 50));
+    assert_eq!((take(map, place, 0), value(map, place)), (50, 50));
     objects::release(map);
 }

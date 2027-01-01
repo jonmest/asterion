@@ -8,6 +8,7 @@ use super::base;
 use super::written::Written;
 use crate::arrays;
 use crate::bytes;
+use crate::codes::{self, Alphabet};
 use crate::numbers;
 
 /// The tags of the variants of `Value`, in the order of their declaration in `std/encoding/value`.
@@ -195,21 +196,10 @@ fn number_into(out: &mut Written, number: u64) {
     }
 }
 
-const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-/// Adds an array of `u8` as a text in base64 (RFC 4648).
+/// Adds an array of `u8` as a text in base64.
 fn base64_into(out: &mut Written, array: u64) {
-    let bytes = bytes::to_vec(array);
     out.add(b"\"");
-    for part in bytes.chunks(3) {
-        let at = |position: usize| part.get(position).copied().map_or(0, u32::from);
-        let bits = at(0) << 16 | at(1) << 8 | at(2);
-        for (position, shift) in [18, 12, 6, 0].into_iter().enumerate() {
-            let letter = usize::try_from(bits >> shift & 63).unwrap_or(0);
-            let letter = LETTERS.get(letter).filter(|_| position <= part.len());
-            out.add(&[letter.copied().unwrap_or(b'=')]);
-        }
-    }
+    out.add(&codes::to_base64(&bytes::to_vec(array), Alphabet::Usual));
     out.add(b"\"");
 }
 

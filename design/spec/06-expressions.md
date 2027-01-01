@@ -144,8 +144,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - As-patterns (`x @ Some(_)`), binding the whole matched value alongside inner destructuring.
   - Texts with a tag (`path"/orders/${id}"`), per `[EXP-68]`.
 - **[EXP-49]** **Lists and arrays:** `[a, b]` creates a `List` where one is expected, and otherwise an `Array`. `[a, ..rest]` creates a `List` that starts with `a` and continues with the list `rest`.
-  - In a pattern, `[a, b]` fits exactly two elements, and `[a, ..]` fits one or more. `[a, ..rest]` fits a `List` with one or more, and `rest` is the list without the first one.
-  - `..rest` SHALL NOT be used with an `Array`, because it would copy all elements.
+  - In a pattern, `[a, b]` fits exactly two elements, and `[a, ..]` fits one or more. `[a, ..rest]` fits a `List` or an `Array` with one or more elements, and `rest` is the same without the first one.
 - **[EXP-68]** **A text with a tag as a pattern:** Where a tag (`[EXP-29]`) makes steps, such as the path of an address, the same text takes them apart again:
   ```ml
   match (request.method, request.path()?) {
