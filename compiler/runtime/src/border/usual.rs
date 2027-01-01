@@ -244,7 +244,7 @@ usual! {
     TextUnit => vec![line(), 2];
     TextPart => vec![line(), 2, 6];
     TextUntil => vec![line(), 0, text::new(",")];
-    TextTrimStart | TextTrimEnd => vec![text::new("  text  ")];
+    TextTrimStart | TextTrimEnd | TextTrim => vec![text::new("  text  ")];
     Quote | TextLines | TextWords | TextJsonEscaped | TextToUpper | TextToLower | TextCharCount
         | TextChars | TextBytes => vec![line()];
 

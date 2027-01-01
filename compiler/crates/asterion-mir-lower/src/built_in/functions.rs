@@ -5,7 +5,7 @@ use std::mem;
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_core::{
     BuiltIn, CellOperation, ExprId, Integer, RegexOperation, TestOperation, TextOperation, Ty,
-    ZoneOperation,
+    WholeOperation, ZoneOperation,
 };
 
 use crate::built_in::tasks;
@@ -71,17 +71,7 @@ impl Lowering<'_, '_> {
                 | BuiltIn::IsDecimalNumber,
                 _,
             ) => self.text_built_in(function, &values),
-            (
-                BuiltIn::Fits(_)
-                | BuiltIn::Read(_)
-                | BuiltIn::Convert(..)
-                | BuiltIn::Narrow(..)
-                | BuiltIn::Count(..)
-                | BuiltIn::Wrapping(..)
-                | BuiltIn::Bits(..)
-                | BuiltIn::Float(..),
-                _,
-            ) => self.number_built_in(function, &values),
+            (function, _) if is_number(function) => self.number_built_in(function, &values),
             _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
         }
     }
@@ -290,6 +280,7 @@ impl Lowering<'_, '_> {
             TextOperation::Words => (RuntimeFunction::TextWords, elements()),
             TextOperation::TrimStart => (RuntimeFunction::TextTrimStart, Ty::String),
             TextOperation::TrimEnd => (RuntimeFunction::TextTrimEnd, Ty::String),
+            TextOperation::Trim => (RuntimeFunction::TextTrim, Ty::String),
             TextOperation::Replace => (RuntimeFunction::TextReplace, Ty::String),
             TextOperation::Join => (RuntimeFunction::TextJoinParts, Ty::String),
             TextOperation::Repeat => (RuntimeFunction::TextRepeat, Ty::String),
@@ -409,3 +400,25 @@ impl Lowering<'_, '_> {
 
 /// How many texts one function of the runtime library puts together.
 const MOST_JOINED: usize = 6;
+
+/// Whether a built-in function calculates with numbers.
+fn is_number(function: BuiltIn) -> bool {
+    matches!(
+        function,
+        BuiltIn::Fits(_)
+            | BuiltIn::Read(_)
+            | BuiltIn::Convert(..)
+            | BuiltIn::Narrow(..)
+            | BuiltIn::Count(..)
+            | BuiltIn::Whole(
+                WholeOperation::Wrapping(..)
+                    | WholeOperation::Checked(..)
+                    | WholeOperation::Saturating(..)
+                    | WholeOperation::Pow
+                    | WholeOperation::TryPow,
+                _
+            )
+            | BuiltIn::Bits(..)
+            | BuiltIn::Float(..)
+    )
+}

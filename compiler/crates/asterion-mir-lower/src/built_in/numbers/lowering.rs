@@ -3,19 +3,18 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{
     BitOperation as CoreBitOperation, BuiltIn, CountOperation, Float,
-    FloatOperation as CoreFloatOperation, Integer, Number, Ty, WrappingOperation,
+    FloatOperation as CoreFloatOperation, Integer, Number, Ty, WholeOperation, WrappingOperation,
 };
 
 use crate::code::expressions;
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
 use crate::types;
-use asterion_mir::LocalId;
-use asterion_mir::{BitOperator, CountOperator, FloatOperator, Operator, Value};
+use asterion_mir::{BitOperator, CountOperator, FloatOperator, LocalId, Operator, Value};
 
 impl Lowering<'_, '_> {
     /// A function of numbers.
-    pub(super) fn number_built_in(
+    pub(crate) fn number_built_in(
         &mut self,
         function: BuiltIn,
         values: &[Valued],
@@ -28,10 +27,25 @@ impl Lowering<'_, '_> {
             BuiltIn::Convert(..)
                 | BuiltIn::Narrow(..)
                 | BuiltIn::Count(..)
-                | BuiltIn::Wrapping(..)
+                | BuiltIn::Whole(WholeOperation::Wrapping(..), ..)
                 | BuiltIn::Bits(..)
         ) {
             return self.convert_built_in(function, values);
+        }
+        if matches!(
+            function,
+            BuiltIn::Whole(
+                WholeOperation::Checked(..) | WholeOperation::Saturating(..),
+                _
+            )
+        ) {
+            return self.bounded_built_in(function, values);
+        }
+        if matches!(
+            function,
+            BuiltIn::Whole(WholeOperation::Pow | WholeOperation::TryPow, _)
+        ) {
+            return self.power_built_in(function, values);
         }
         if let BuiltIn::Float(operation, float) = function {
             return self.float_operation(operation, float, values);
@@ -106,7 +120,7 @@ impl Lowering<'_, '_> {
 
     /// Wrapping arithmetic and operations on bits (TYP-43, TYP-48).
     fn wrapping_or_bits(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
-        if let BuiltIn::Wrapping(operation, integer) = function {
+        if let BuiltIn::Whole(WholeOperation::Wrapping(operation), integer) = function {
             let left = values
                 .first()
                 .ok_or(Problem::Broken("wrapping without a number"))?;

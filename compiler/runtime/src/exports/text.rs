@@ -107,6 +107,10 @@ pub(crate) extern "C" fn ast_text_trim_end(text: u64) -> u64 {
     text::trim_end(text)
 }
 
+pub(crate) extern "C" fn ast_text_trim(text: u64) -> u64 {
+    text::trim(text)
+}
+
 pub(crate) extern "C" fn ast_text_join_parts(separator: u64, parts: u64) -> Pair {
     long_text(text::join_parts(separator, parts))
 }

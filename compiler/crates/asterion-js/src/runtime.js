@@ -1186,6 +1186,67 @@ const $ = (() => {
     Object.assign(integerOperations, operations);
   }
 
+  // Checked and saturating arithmetic (TYP-43).
+  const boundedOperations = {};
+  const zeroSome = { tag: "None" };
+  for (const type of Object.keys(integers)) {
+    const info = integers[type];
+    const big = Boolean(info.big);
+    const smallest = big ? info.smallest : Number(info.smallest);
+    const largest = big ? info.largest : Number(info.largest);
+    const zero = big ? 0n : 0;
+    const minusOne = big ? -1n : -1;
+    const some = (value) =>
+      value < smallest || value > largest ? zeroSome : { tag: "Some", _0: value };
+    const clamp = (value) =>
+      value < smallest ? smallest : value > largest ? largest : value;
+    const quotient = (a, b) => (big ? a / b : (a - (a % b)) / b);
+    const power = (a, e) => {
+      let result = big ? 1n : 1;
+      let base = a;
+      let left = e;
+      while (left > 0) {
+        if ((left & 1) === 1) {
+          result = result * base;
+          if (result < smallest || result > largest) return null;
+        }
+        left = left >>> 1;
+        if (left > 0) {
+          base = base * base;
+          if (base < smallest || base > largest) return null;
+        }
+      }
+      return result;
+    };
+    Object.assign(boundedOperations, {
+      [`try_add_${type}`]: (a, b) => some(a + b),
+      [`try_sub_${type}`]: (a, b) => some(a - b),
+      [`try_mul_${type}`]: (a, b) => some(a * b),
+      [`try_div_${type}`]: (a, b) =>
+        b === zero || (a === smallest && b === minusOne)
+          ? zeroSome
+          : { tag: "Some", _0: quotient(a, b) },
+      [`try_rem_${type}`]: (a, b) =>
+        b === zero ? zeroSome : { tag: "Some", _0: a % b },
+      [`saturating_add_${type}`]: (a, b) => clamp(a + b),
+      [`saturating_sub_${type}`]: (a, b) => clamp(a - b),
+      [`saturating_mul_${type}`]: (a, b) => clamp(a * b),
+      [`integer_pow_${type}`]: (a, e) => {
+        const result = power(a, e);
+        if (result === null) {
+          panic(
+            `the result is too large or too small for \`${type}\`, which goes from ${smallest} to ${largest}`,
+          );
+        }
+        return result;
+      },
+      [`try_pow_${type}`]: (a, e) => {
+        const result = power(a, e);
+        return result === null ? zeroSome : { tag: "Some", _0: result };
+      },
+    });
+  }
+
   const readings = {};
   for (const type of Object.keys(integers)) {
     Object.assign(readings, reading(type));
@@ -1195,6 +1256,7 @@ const $ = (() => {
     ...conversions,
     ...floats,
     ...integerOperations,
+    ...boundedOperations,
   });
 
   // part: decimals needs: core
@@ -1475,6 +1537,13 @@ const $ = (() => {
       let end = text.length;
       while (end > 0 && isSpace(text.charCodeAt(end - 1))) end -= 1;
       return text.slice(0, end);
+    },
+    text_trim: (text) => {
+      let start = 0;
+      while (start < text.length && isSpace(text.charCodeAt(start))) start += 1;
+      let end = text.length;
+      while (end > start && isSpace(text.charCodeAt(end - 1))) end -= 1;
+      return text.slice(start, end);
     },
     // A function, because `$&` in a text would stand for what was found.
     text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),

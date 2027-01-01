@@ -8,6 +8,11 @@ use super::key::TruthSource;
 use super::safety::SafetyEntry;
 use super::walk::Analysis;
 
+/// A range that is one value.
+fn exact(range: super::interval::Interval) -> Option<i128> {
+    (range.low == range.high).then_some(range.low)
+}
+
 impl Analysis {
     pub(super) fn compare(&mut self, local: LocalId, value: &Value) {
         let Value::Compare {
@@ -60,7 +65,7 @@ impl Analysis {
             return;
         };
         let (left_key, right_key) = (self.facts.key_of(*left), self.facts.key_of(*right));
-        let (overflow_safe, divisor_nonzero) = match operator {
+        let (overflow_safe, divisor_nonzero, divisor) = match operator {
             Operator::Add | Operator::Subtract | Operator::Multiply => {
                 let range = match (left_key, right_key) {
                     (Some(left), Some(right)) => match (
@@ -76,13 +81,14 @@ impl Analysis {
                 let key = self.facts.fresh_key();
                 self.facts.record_range(key, *number, range);
                 self.facts.set_local(local, key);
-                (safe, false)
+                (safe, false, None)
             }
             Operator::Divide | Operator::Remainder => {
                 let left_interval = left_key.and_then(|key| self.facts.interval(key, *number));
                 let right_interval = right_key.and_then(|key| self.facts.interval(key, *number));
                 let nonzero =
                     right_interval.is_some_and(|range| !range.is_empty() && !range.contains(0));
+                let divisor = right_interval.and_then(exact);
                 let may_trap = match signed_min(*number) {
                     None => false,
                     Some(min) => match (left_interval, right_interval) {
@@ -94,7 +100,7 @@ impl Analysis {
                 };
                 let key = self.facts.fresh_key();
                 self.facts.set_local(local, key);
-                (!may_trap, nonzero)
+                (!may_trap, nonzero, divisor)
             }
         };
         let mut entry = SafetyEntry::none();
@@ -103,6 +109,9 @@ impl Analysis {
         }
         if divisor_nonzero {
             entry = entry.mark_divisor();
+        }
+        if let Some(divisor) = divisor {
+            entry = entry.mark_divisor_value(divisor);
         }
         self.safety.record(local, entry);
     }

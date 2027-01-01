@@ -124,6 +124,28 @@ test "every text comes back from its % codes, and broken ones are read as in a b
   assert(urls.decode("%FF") == "\u{FFFD}")
 }
 
+test "a URL with characters outside of English keeps its parts" {
+  let url = Url.parse("https://a.example/café/über?q=ö#té")?
+  assert(url.path() == ["café", "über"])
+  assert(url.query() == [("q", "ö")] && url.fragment() == Some("té"))
+  assert("${url}" == "https://a.example/caf%C3%A9/%C3%BCber?q=%C3%B6#t%C3%A9")
+}
+
+test "a query and a fragment can be empty" {
+  assert("${Url.parse("https://a.example/x?#")?}" == "https://a.example/x?#")
+  assert("${Url.parse("https://a.example/x?")?}" == "https://a.example/x?")
+  assert("${Url.parse("https://a.example/x#")?}" == "https://a.example/x#")
+}
+
+test "hosts that are names or numbers, and have dots at their ends" {
+  assert(Url.parse("http://0x7f.1/")?.host() == "127.0.0.1")
+  assert(Url.parse("http://%65xample.com/")?.host() == "example.com")
+  assert(Url.parse("http://EX%41MPLE.com/")?.host() == "example.com")
+  assert(Url.parse("http://a.example./")?.host() == "a.example.")
+  assert(Url.parse("http://a.example.:80/")?.host() == "a.example.")
+  assert(Url.parse("http://a.example../")?.host() == "a.example..")
+}
+
 test "a URL is a text in JSON, and a wrong one is a mistake at its place" {
   let url: Url = json.decode("\"https://a.example/x\"")?
   assert(json.encode(url) == "\"https://a.example/x\"")
