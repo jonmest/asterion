@@ -261,6 +261,10 @@ impl RuntimeFunction {
                 | Self::MapWithoutOwned
                 | Self::MapWalkOn
                 | Self::TextAppendOwned
+                | Self::TextAppendJsonEscaped
+                | Self::TextAppendI64
+                | Self::TextAppendU64
+                | Self::TextAppendF64
         )
     }
 

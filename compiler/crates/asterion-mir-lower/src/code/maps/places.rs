@@ -31,6 +31,10 @@ impl Lowering<'_, '_> {
             Operation::ArrayRemoveOwned => (Runtime::ArrayRemoveOwned, Owned, Nothing),
             Operation::TextAppend => (Runtime::TextJoin, Shared, Nothing),
             Operation::TextAppendOwned => (Runtime::TextAppendOwned, Owned, Nothing),
+            Operation::TextAppendJsonEscaped => (Runtime::TextAppendJsonEscaped, Owned, Nothing),
+            Operation::TextAppendI64 => (Runtime::TextAppendI64, Owned, Nothing),
+            Operation::TextAppendU64 => (Runtime::TextAppendU64, Owned, Nothing),
+            Operation::TextAppendF64 => (Runtime::TextAppendF64, Owned, Nothing),
             Operation::MapPut => return self.changed_map(Runtime::MapPutOwned, Shared, arguments),
             Operation::MapPutOwned => {
                 return self.changed_map(Runtime::MapPutOwned, Owned, arguments);

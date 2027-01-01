@@ -1,6 +1,37 @@
-//! The letters of Unicode, and the two predicates of number text.
+//! The letters of Unicode, the predicates of number text, and adding numbers to a text.
 
+use asterion_abi::NumberType;
+
+use crate::numbers;
 use crate::text::base;
+
+/// Adds the decimal text of an `i64`, given by its bits, to `text`, which it takes over.
+#[must_use]
+pub fn append_i64(text: u64, value: u64) -> u64 {
+    let digits = numbers::integer_text(value, NumberType::I64.code());
+    append_str(text, digits.as_str())
+}
+
+/// Adds the decimal text of a `u64` to `text`, which it takes over.
+#[must_use]
+pub fn append_u64(text: u64, value: u64) -> u64 {
+    let digits = numbers::integer_text(value, NumberType::U64.code());
+    append_str(text, digits.as_str())
+}
+
+/// Adds the decimal text of an `f64`, given by its bits, to `text`, which it takes over.
+#[must_use]
+pub fn append_f64(text: u64, bits: u64) -> u64 {
+    let digits = numbers::float_text(bits, NumberType::F64.code());
+    append_str(text, digits.as_str())
+}
+
+/// Adds `part`, which is UTF-8, to `text`, which it takes over.
+fn append_str(text: u64, part: &str) -> u64 {
+    let mut out = base::Appending::new(text, part.len(), true);
+    out.add(part.as_bytes());
+    out.done()
+}
 
 /// Whether a character is a letter in Unicode, as a number for a `Bool`.
 #[must_use]
@@ -67,8 +98,21 @@ fn take_digits(bytes: &[u8]) -> Option<&[u8]> {
 mod tests {
     use asterion_runtime_objects::objects;
 
-    use super::{char_is_letter, is_decimal_number, is_whole_number};
+    use super::{
+        append_f64, append_i64, append_u64, char_is_letter, is_decimal_number, is_whole_number,
+    };
     use crate::text::base;
+
+    // [TYP-50]
+    #[test]
+    fn appended_numbers_are_the_same_as_their_text() {
+        let text = base::new("n=");
+        let text = append_i64(text, (-123_i64).cast_unsigned());
+        let text = append_f64(text, 1.5_f64.to_bits());
+        let text = append_u64(text, u64::MAX);
+        assert_eq!(base::as_str(text), "n=-1231.518446744073709551615");
+        objects::release(text);
+    }
 
     // [TYP-62]
     #[test]

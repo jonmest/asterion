@@ -3,8 +3,14 @@
 import std/core/cell (Cell)
 import std/encoding/base64
 import std/encoding/csv/fields (Written, field, line, text_field)
-import std/encoding/number (Number)
+import std/encoding/number (Number, append_display)
 import std/encoding/value (Value, ValueWriter)
+
+extern "intrinsic" {
+  fn text_append_i64(text: String, number: i64) -> String does ()
+  fn text_append_u64(text: String, number: u64) -> String does ()
+  fn text_append_f64(text: String, number: f64) -> String does ()
+}
 
 /// A text that is shared, and never changed.
 let no_text: String = ""
@@ -151,7 +157,10 @@ fn finish_row(writer: local CsvWriter) -> Unit {
   } else if count == 1 && row.is_empty() {
     append_out(writer, "\"\"\r\n")
   } else {
-    append_out(writer, "${row}\r\n")
+    let mut out = writer.out.swap(no_text)
+    out = "${out}${row}"
+    out = "${out}\r\n"
+    let _ = writer.out.swap(out)
   }
 
   let mut state = writer.state.swap(no_state)
@@ -184,22 +193,46 @@ impl ValueWriter for CsvWriter {
 
   fn write_number(self, value: Number) -> Unit {
     if !start_value(self) { return }
-    put_field(self, "${value}")
+    if self.by_name {
+      put_field(self, "${value}")
+    } else {
+      let mut row = self.row.swap(no_text)
+      row = append_display(value, row)
+      let _ = self.row.swap(row)
+    }
   }
 
   fn write_i64(self, value: i64) -> Unit {
     if !start_value(self) { return }
-    put_field(self, "${value}")
+    if self.by_name {
+      put_field(self, "${value}")
+    } else {
+      let mut row = self.row.swap(no_text)
+      row = text_append_i64(row, value)
+      let _ = self.row.swap(row)
+    }
   }
 
   fn write_u64(self, value: u64) -> Unit {
     if !start_value(self) { return }
-    put_field(self, "${value}")
+    if self.by_name {
+      put_field(self, "${value}")
+    } else {
+      let mut row = self.row.swap(no_text)
+      row = text_append_u64(row, value)
+      let _ = self.row.swap(row)
+    }
   }
 
   fn write_f64(self, value: f64) -> Unit {
     if !start_value(self) { return }
-    put_field(self, "${value}")
+    if self.by_name {
+      put_field(self, "${value}")
+    } else {
+      let mut row = self.row.swap(no_text)
+      row = text_append_f64(row, value)
+      let _ = self.row.swap(row)
+    }
   }
 
   fn write_text(self, value: String) -> Unit {

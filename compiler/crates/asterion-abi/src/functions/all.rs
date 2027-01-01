@@ -201,6 +201,14 @@ macro_rules! with_runtime_functions {
             /// `ast_text_join`, but in place if nothing else refers to the first text (TYP-92). Takes the first
             /// text, and may give back the same object.
             fn ast_text_append_owned(text, more) -> Word = TextAppendOwned;
+            /// Adds to `text`, which it takes, a quoted text with the escapes of JSON.
+            fn ast_text_append_json_escaped(text, value) -> Word = TextAppendJsonEscaped;
+            /// Adds to `text`, which it takes, the decimal text of a whole number with a sign.
+            fn ast_text_append_i64(text, number) -> Word = TextAppendI64;
+            /// Adds to `text`, which it takes, the decimal text of a whole number without a sign.
+            fn ast_text_append_u64(text, number) -> Word = TextAppendU64;
+            /// Adds to `text`, which it takes, the decimal text of an `f64`, given by its bits.
+            fn ast_text_append_f64(text, number) -> Word = TextAppendF64;
             /// Three texts after each other, as new text.
             fn ast_text_join_three(first, second, third) -> Word = TextJoinThree;
             /// Six texts after each other, as new text: a template of more parts needs fewer steps

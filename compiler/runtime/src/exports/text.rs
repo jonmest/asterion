@@ -136,6 +136,22 @@ pub(crate) extern "C" fn ast_text_json_escaped(text: u64) -> u64 {
     text::json_escaped(text)
 }
 
+pub(crate) extern "C" fn ast_text_append_json_escaped(text: u64, value: u64) -> u64 {
+    text::append_json_escaped(text, value)
+}
+
+pub(crate) extern "C" fn ast_text_append_i64(text: u64, number: u64) -> u64 {
+    text::append_i64(text, number)
+}
+
+pub(crate) extern "C" fn ast_text_append_u64(text: u64, number: u64) -> u64 {
+    text::append_u64(text, number)
+}
+
+pub(crate) extern "C" fn ast_text_append_f64(text: u64, number: u64) -> u64 {
+    text::append_f64(text, number)
+}
+
 pub(crate) extern "C" fn ast_text_unit(text: u64, at: u64) -> u64 {
     text::unit(text, at)
 }

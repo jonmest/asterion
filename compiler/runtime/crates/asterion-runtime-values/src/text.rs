@@ -25,9 +25,11 @@ pub use coded::{
     to_hex, to_html, to_percent,
 };
 pub use held::HeldText;
-pub use json::{escape_json, json_escaped, json_text};
+pub use json::{append_json_escaped, escape_json, json_escaped, json_text};
 pub use make::{none, some_object};
-pub use numbers::{char_is_letter, is_decimal_number, is_whole_number};
+pub use numbers::{
+    append_f64, append_i64, append_u64, char_is_letter, is_decimal_number, is_whole_number,
+};
 pub use pad::{pad_end, pad_start, repeat};
 pub use split::{join_parts, lines, split, split_first, split_last, words};
 pub use trim::{trim, trim_end, trim_start, without_end, without_start};

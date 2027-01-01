@@ -2,23 +2,43 @@
 
 import std/core/cell (Cell)
 import std/encoding/base64
-import std/encoding/number (Number)
+import std/encoding/number (Number, append_json)
 import std/encoding/value (Encode, Value, ValueWriter)
 
 extern "intrinsic" {
-  fn text_json_escaped(text: local String) -> String does ()
   fn json_text(value: local Value) -> String does ()
+  fn text_append_json_escaped(text: String, value: local String) -> String does ()
+  fn text_append_i64(text: String, number: i64) -> String does ()
+  fn text_append_u64(text: String, number: u64) -> String does ()
+  fn text_append_f64(text: String, number: f64) -> String does ()
 }
 
 /// Where JSON is written without a `Value` in between. The text stays in a cell, so that each part
-/// of a value can add to it.
-pub(pkg) type JsonWriter = { out: Cell[String] }
+/// of a value can add to it. With an `indent`, it keeps the open lists and objects and how much of
+/// each is written.
+pub(pkg) type JsonWriter = {
+  out: Cell[String],
+  step: String,
+  state: Cell[Array[usize]],
+}
 
 /// A text that is shared, and never changed.
 let no_text: String = ""
+let no_state: Array[usize] = []
 
-pub(pkg) fn new_writer() -> JsonWriter {
-  JsonWriter { out: Cell { value: no_text } }
+/// The kinds of the open lists and objects, and whether they have anything in them.
+let frame_list: usize = 1
+let frame_object: usize = 2
+let frame_used: usize = 4
+
+pub(pkg) fn new_writer(indent: usize = 0) -> JsonWriter {
+  let step = if indent == 0 { no_text } else { " ".repeat(indent) }
+  let state: Array[usize] = if indent == 0 { no_state } else { [0] }
+  JsonWriter {
+    out: Cell { value: no_text },
+    step,
+    state: Cell { value: state },
+  }
 }
 
 pub(pkg) fn finish(writer: local JsonWriter) -> String {
@@ -33,70 +53,225 @@ fn append(writer: local JsonWriter, part: String) -> Unit {
 
 fn append_quoted(writer: local JsonWriter, text: String) -> Unit {
   let mut out = writer.out.swap(no_text)
-  out = "${out}\""
-  out = "${out}${text}"
-  out = "${out}\""
+  out = text_append_json_escaped(out, text)
   let _ = writer.out.swap(out)
 }
 
+fn append_integer(writer: local JsonWriter, value: i64) -> Unit {
+  let mut out = writer.out.swap(no_text)
+  out = text_append_i64(out, value)
+  let _ = writer.out.swap(out)
+}
+
+fn append_unsigned(writer: local JsonWriter, value: u64) -> Unit {
+  let mut out = writer.out.swap(no_text)
+  out = text_append_u64(out, value)
+  let _ = writer.out.swap(out)
+}
+
+fn append_float(writer: local JsonWriter, value: f64) -> Unit {
+  let mut out = writer.out.swap(no_text)
+  out = text_append_f64(out, value)
+  let _ = writer.out.swap(out)
+}
+
+fn frame_kind(entry: usize) -> usize {
+  if entry >= frame_used { entry - frame_used } else { entry }
+}
+
+fn push_frame(writer: local JsonWriter, kind: usize) -> Unit {
+  let mut state = writer.state.swap(no_state)
+  let depth = state[0] + 1
+  state = state.set(0, depth)
+  if depth < state.len() {
+    state = state.set(depth, kind)
+  } else {
+    state = state.push(kind)
+  }
+  let _ = writer.state.swap(state)
+}
+
+/// Adds a line end and the spaces of the depth.
+fn append_indented(writer: local JsonWriter, depth: usize) -> Unit {
+  let mut out = writer.out.swap(no_text)
+  out = "${out}\n"
+  for _ in 0..depth { out = "${out}${writer.step}" }
+  let _ = writer.out.swap(out)
+}
+
+/// Starts a value: a list item gets a new line and its spaces, and the list is marked as used. A
+/// value of a field or the whole value gets nothing.
+fn before_value(writer: local JsonWriter) -> Unit {
+  if writer.step.is_empty() { return }
+  let state = writer.state.now()
+  if state.is_empty() { return }
+  let depth = state[0]
+  if depth == 0 { return }
+  let entry = state[depth]
+  if frame_kind(entry) != frame_list { return }
+  if entry < frame_used {
+    let mut next = writer.state.swap(no_state)
+    next = next.set(depth, entry + frame_used)
+    let _ = writer.state.swap(next)
+  }
+  append_indented(writer, depth)
+}
+
+fn end_container(writer: local JsonWriter, close: String) -> Unit {
+  if writer.step.is_empty() {
+    append(writer, close)
+    return
+  }
+  let mut state = writer.state.swap(no_state)
+  let depth = state[0]
+  if depth == 0 {
+    let _ = writer.state.swap(state)
+    append(writer, close)
+    return
+  }
+  let entry = state[depth]
+  state = state.set(0, depth - 1)
+  let _ = writer.state.swap(state)
+  if entry >= frame_used {
+    let mut out = writer.out.swap(no_text)
+    out = "${out}\n"
+    for _ in 0..depth - 1 { out = "${out}${writer.step}" }
+    out = "${out}${close}"
+    let _ = writer.out.swap(out)
+  } else {
+    append(writer, close)
+  }
+}
+
 fn append_field(writer: local JsonWriter, first: Bool, name: String) -> Unit {
-  let escaped = text_json_escaped(name)
+  if writer.step.is_empty() {
+    let mut out = writer.out.swap(no_text)
+    if !first { out = "${out}," }
+    out = text_append_json_escaped(out, name)
+    out = "${out}:"
+    let _ = writer.out.swap(out)
+    return
+  }
+
+  let mut state = writer.state.swap(no_state)
+  let depth = state[0]
+  let entry = state[depth]
+  if entry < frame_used { state = state.set(depth, entry + frame_used) }
+  let _ = writer.state.swap(state)
+
   let mut out = writer.out.swap(no_text)
   if !first { out = "${out}," }
-  out = "${out}\""
-  out = "${out}${escaped}"
-  out = "${out}\":"
+  out = "${out}\n"
+  for _ in 0..depth { out = "${out}${writer.step}" }
+  out = text_append_json_escaped(out, name)
+  out = "${out}: "
   let _ = writer.out.swap(out)
 }
 
 impl ValueWriter for JsonWriter {
   fn write_value(self, value: local Value) -> Unit {
-    append(self, json_text(value))
+    if self.step.is_empty() {
+      append(self, json_text(value))
+      return
+    }
+
+    match value {
+      Null => self.write_null()
+
+      Boolean(value) => self.write_boolean(value)
+      Number(value) => self.write_number(value)
+      Text(value) | Moment(value) => self.write_text(value)
+      Bytes(value) => self.write_bytes(value)
+
+      List(items) => {
+        self.begin_list()
+        let mut first = true
+        for item in items {
+          if !first { self.write_comma() }
+          self.write_value(item)
+          first = false
+        }
+        self.end_list()
+      }
+
+      Object(fields) => {
+        self.begin_object()
+        let mut first = true
+        for (name, item) in fields {
+          self.write_field(first, name)
+          self.write_value(item)
+          first = false
+        }
+        self.end_object()
+      }
+    }
   }
 
-  fn write_null(self) -> Unit { append(self, "null") }
+  fn write_null(self) -> Unit {
+    before_value(self)
+    append(self, "null")
+  }
 
   fn write_boolean(self, value: Bool) -> Unit {
+    before_value(self)
     append(self, if value { "true" } else { "false" })
   }
 
   fn write_number(self, value: Number) -> Unit {
-    let text = "${value}"
-    if value.has_digits() {
-      append(self, text)
-    } else {
-      append_quoted(self, text)
-    }
+    before_value(self)
+    let mut out = self.out.swap(no_text)
+    out = append_json(value, out)
+    let _ = self.out.swap(out)
   }
 
-  fn write_i64(self, value: i64) -> Unit { append(self, "${value}") }
+  fn write_i64(self, value: i64) -> Unit {
+    before_value(self)
+    append_integer(self, value)
+  }
 
-  fn write_u64(self, value: u64) -> Unit { append(self, "${value}") }
+  fn write_u64(self, value: u64) -> Unit {
+    before_value(self)
+    append_unsigned(self, value)
+  }
 
   fn write_f64(self, value: f64) -> Unit {
-    let text = "${value}"
+    before_value(self)
     if value.is_finite() {
-      append(self, text)
+      append_float(self, value)
+    } else if value.is_nan() {
+      append(self, "\"NaN\"")
+    } else if value < 0.0 {
+      append(self, "\"-Infinity\"")
     } else {
-      append_quoted(self, text)
+      append(self, "\"Infinity\"")
     }
   }
 
   fn write_text(self, value: String) -> Unit {
-    append_quoted(self, text_json_escaped(value))
+    before_value(self)
+    append_quoted(self, value)
   }
 
   fn write_bytes(self, value: Array[u8]) -> Unit {
+    before_value(self)
     append_quoted(self, base64.encode(value))
   }
 
-  fn begin_list(self) -> Unit { append(self, "[") }
+  fn begin_list(self) -> Unit {
+    if !self.step.is_empty() { before_value(self) }
+    append(self, "[")
+    if !self.step.is_empty() { push_frame(self, frame_list) }
+  }
 
-  fn end_list(self) -> Unit { append(self, "]") }
+  fn end_list(self) -> Unit { end_container(self, "]") }
 
-  fn begin_object(self) -> Unit { append(self, "{") }
+  fn begin_object(self) -> Unit {
+    if !self.step.is_empty() { before_value(self) }
+    append(self, "{")
+    if !self.step.is_empty() { push_frame(self, frame_object) }
+  }
 
-  fn end_object(self) -> Unit { append(self, "}") }
+  fn end_object(self) -> Unit { end_container(self, "}") }
 
   fn write_field(self, first: Bool, name: String) -> Unit {
     append_field(self, first, name)
@@ -115,49 +290,7 @@ impl ValueWriter for JsonWriter {
 /// ```
 /// also: stringify, dumps, serialize, marshal, to_json, to_string
 pub(pkg) fn encode[T: Encode](value: T, indent: usize = 0) -> String {
-  if indent == 0 {
-    let writer = new_writer()
-    value.write(writer)
-    finish(writer)
-  } else {
-    let value = value.encode()
-    let mut parts: Array[String] = []
-    indented(fn(part) parts = parts.push(part), value, " ".repeat(indent), "\n")
-    parts.join("")
-  }
-}
-
-/// Adds the text of the value on several lines, part by part. `line` is the end of a line and the spaces of the
-/// next.
-fn indented[E](
-  add: fn(String) -> Unit does E,
-  value: local Value,
-  step: String,
-  line: String,
-) -> Unit does E {
-  let inside = "${line}${step}"
-  match value {
-    List(items) if !items.is_empty() => {
-      for (position, item) in items.enumerate() {
-        add(if position == 0 { "[${inside}" } else { ",${inside}" })
-        indented(add, item, step, inside)
-      }
-      add("${line}]")
-    }
-
-    Object(fields) if !fields.is_empty() => {
-      for (position, (name, item)) in fields.enumerate() {
-        add("${if position == 0 { "{" } else { "," }}${inside}${quoted(name)}: ")
-        indented(add, item, step, inside)
-      }
-      add("${line}}")
-    }
-
-    _ => add(json_text(value))
-  }
-}
-
-/// The text in `"`, with the escapes of JSON.
-fn quoted(text: local String) -> String {
-  "\"${text_json_escaped(text)}\""
+  let writer = new_writer(indent:)
+  value.write(writer)
+  finish(writer)
 }

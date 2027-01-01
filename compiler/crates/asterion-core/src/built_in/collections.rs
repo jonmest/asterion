@@ -85,11 +85,20 @@ pub enum CollectionOperation {
     /// Like [`Self::MapWithout`], for `map = map.remove(key)`, in the same way as
     /// [`BuiltIn::ArrayPushOwned`](crate::BuiltIn::ArrayPushOwned).
     MapWithoutOwned,
+    /// A text with a quoted text of JSON added after it, taking the text over.
+    TextAppendJsonEscaped,
+    /// A text with the decimal text of an `i64` added after it, taking the text over.
+    TextAppendI64,
+    /// A text with the decimal text of a `u64` added after it, taking the text over.
+    TextAppendU64,
+    /// A text with the decimal text of an `f64`, given by its bits, added after it, taking the text
+    /// over.
+    TextAppendF64,
 }
 
 impl CollectionOperation {
     /// Those that the standard library can call. The compiler writes the others.
-    pub(super) const IN_LIBRARY: [Self; 21] = [
+    pub(super) const IN_LIBRARY: [Self; 25] = [
         Self::ArrayPlaces,
         Self::ArrayInsert,
         Self::ArrayRemove,
@@ -111,6 +120,10 @@ impl CollectionOperation {
         Self::HashBoth,
         Self::MapLeaf,
         Self::MapNextLeaf,
+        Self::TextAppendJsonEscaped,
+        Self::TextAppendI64,
+        Self::TextAppendU64,
+        Self::TextAppendF64,
     ];
 
     /// Whether its last argument is evidence for `Ord` if the keys are found by their hashes.
@@ -158,6 +171,10 @@ impl CollectionOperation {
             Self::ArrayRemoveOwned => "array_remove_owned",
             Self::MapPutOwned => "map_put_owned",
             Self::MapWithoutOwned => "map_without_owned",
+            Self::TextAppendJsonEscaped => "text_append_json_escaped",
+            Self::TextAppendI64 => "text_append_i64",
+            Self::TextAppendU64 => "text_append_u64",
+            Self::TextAppendF64 => "text_append_f64",
         }
     }
 }

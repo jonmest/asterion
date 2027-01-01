@@ -1386,6 +1386,9 @@ const $ = (() => {
     compareFloats,
     f32_text: shortText,
     f64_text: floatText,
+    text_append_i64: (text, number) => text + String(number),
+    text_append_u64: (text, number) => text + String(number),
+    text_append_f64: (text, value) => text + floatText(value),
   });
 
   // part: text needs: core
@@ -1808,6 +1811,7 @@ const $ = (() => {
   Object.assign(exported, {
     text_json_escaped: jsonEscaped,
     json_text: jsonText,
+    text_append_json_escaped: (text, value) => text + '"' + jsonEscaped(value) + '"',
   });
 
   // part: regex needs: core
