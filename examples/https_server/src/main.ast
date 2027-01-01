@@ -6,24 +6,28 @@
 /// then gives `hello Ada`. Everything but `main` is the same as without TLS, as in
 /// `examples/web_server`, so the test needs no certificate.
 
-import std/net/http (HttpStream, Request, Route, Tls)
+import std/net/http (HttpStream, Refusal, Request, Response, Tls, path)
 import std/net/http/around
 import std/net/http/static
 import std/observe/log
 import std/system/env (Env)
-import std/system/files (Files)
+import std/system/files (FileError, Files)
 
 /// The greeting.
-pub fn hello[E]() -> Array[Route[E]] {
-  [Route.get("/hello", fn(request) {
-    http.text("hello ${request.query("name").unwrap_or("world")}")
-  })]
+pub fn hello(request: Request) -> Response {
+  http.text("hello ${request.query("name").unwrap_or("world")}")
 }
 
 /// The greeting and the files, with headers that make a browser careful.
-pub fn routes() -> Array[Route[(Files, HttpStream)]] {
-  let all = hello().push(static.files("/files", "examples/https_server/public"))
-  Route.around_all(all, fn(_, next) around.secure_headers(next)?)
+pub fn answer(request: Request) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+  with around.secure_headers
+  match (request.method, request.path()?) {
+    (Get, path"/hello") => hello(request)
+    (_, path"/hello") => http.only(request, [Get])
+    (_, path"/files/${..rest}") =>
+      static.file(request, "examples/https_server/public", rest.steps())?
+    _ => http.not_found()
+  }
 }
 
 /// The certificate and key paths: the first two arguments, or `cert.pem` and `key.pem`.
@@ -36,11 +40,11 @@ pub fn key_paths(arguments: Array[String]) -> Tls {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8443", routes(), tls: Some(key_paths(Env.arguments())))?
+  http.serve("127.0.0.1:8443", answer, tls: Some(key_paths(Env.arguments())))?
 }
 
 test "the greeting names whoever asks" {
-  assert(http.answer(hello(), Request.new(Get, "/hello?name=Ada"))?.read_text()? == "hello Ada")
+  assert(hello(Request.new(Get, "/hello?name=Ada")).read_text()? == "hello Ada")
 }
 
 test "the certificate and key come from the arguments or their defaults" {

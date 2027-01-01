@@ -164,9 +164,10 @@ test "the first page of each address has the notes in it, whatever is written in
 
     let ask = fn(path: String) {
       let answer = attempt {
-        let found: Result[Response, HttpError] =
-          http.answer(main.all_routes(Some("web")), Request.new(Get, path))?
-        found.expect("an answer")
+        http.answer(
+          fn(request) main.answer(request, Some("web"))?,
+          Request.new(Get, path),
+        )
       }
       answer.expect("notes in memory")
     }

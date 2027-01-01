@@ -6,7 +6,7 @@
 /// curl -s 'http://127.0.0.1:8090/api/stock/left?item=%22tea%22'
 /// ```
 
-import std/net/http (Route)
+import std/net/http
 import std/net/http/observed
 import std/observe/log
 import std/system/env (Env)
@@ -22,11 +22,8 @@ fn address() -> String does Env {
 fn main() {
   with log.to_standard_error
   with shelf.stock(shelf.first_rows())
-  http.serve(
-    address(),
-    Route.around_all([Route.all(stock_api.answer)], fn(request, next) {
-      with observed.logged(request)
-      next()?
-    }),
-  )?
+  http.serve(address(), fn(request) {
+    with observed.logged(request)
+    stock_api.answer(request)
+  })?
 }

@@ -11,7 +11,7 @@ The web service below is complete, and everything it imports is in the standard 
 import std/database (Database, DatabaseError, FromRow, sql)
 import std/database/postgres
 import std/encoding (Encode)
-import std/net/http (Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/log
 import std/system/env (Env)
 
@@ -32,15 +32,19 @@ pub fn loans(search: Search) -> Response does Database, Fail[DatabaseError] {
   http.json(found)
 }
 
+fn answer(request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
+  match (request.method, request.path()?) {
+    (Get, path"/loans") => loans(All)?
+    (Get, path"/loans/late") => loans(Late)?
+    (Get, path"/loans/${reader}") => loans(Reader(reader))?
+    _ => http.not_found()
+  }
+}
+
 fn main() {
   with log.to_standard_error
   with postgres.database(Env.variable("DATABASE_URL").ok_or("set DATABASE_URL")?)?
-  let routes = [
-    Route.get("/loans", fn(_) loans(All)?),
-    Route.get("/loans/late", fn(_) loans(Late)?),
-    Route.get("/loans/:reader", fn(request) loans(Reader(request.param("reader")?))?),
-  ]
-  http.serve("0.0.0.0:8080", routes)?
+  http.serve("0.0.0.0:8080", answer)?
 }
 ```
 

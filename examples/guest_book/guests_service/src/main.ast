@@ -1,6 +1,6 @@
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/net/http (Route)
+import std/net/http (path)
 import std/net/http/static
 import std/observe/log
 import std/system/env (Env)
@@ -24,10 +24,10 @@ fn main() {
   with log.to_standard_error
   let folder = Env.variable("GUESTS_FILES")?
   with guests_in_memory
-  http.serve(Env.variable("GUESTS_ADDRESS")?, [
-    Route.at("/api/guests/*call", guests_api.answer),
-    static.files("/", folder),
-  ])?
+  http.serve(Env.variable("GUESTS_ADDRESS")?, fn(request) match request.path()? {
+    path"/api/guests/${..}" => guests_api.answer(request)
+    path"/${..rest}" => static.file(request, folder, rest.steps())?
+  })?
 }
 
 test "a name that was signed is in the book" {

@@ -2,7 +2,7 @@
 
 import std/async (Async)
 import std/crypto (Key)
-import std/net/http (Request, Route)
+import std/net/http (Request)
 import std/net/remote (CallProblem)
 import std/system/random (Random)
 import std/time (Clock, Duration, Time, Zone)
@@ -56,12 +56,12 @@ fn called[T](
     with store.session_store
     with elsewhere.named(None)
     with sessions.in_store(SessionSettings.new(key()), request)
-    http.answer([Route.all(routes.answer)], request)?
+    http.answer(routes.answer, request)
   }
 
   let result = {
     with http.answered(fn(request) {
-      let response = service(request)?
+      let response = service(request)
       if let Some(set) = response.header("set-cookie") {
         assert(set.ends_with("SameSite=Lax; Secure; HttpOnly"))
         cookie = set.split_once(";").map(fn(split) split.0).unwrap_or("")

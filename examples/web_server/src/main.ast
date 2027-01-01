@@ -5,7 +5,7 @@
 
 import std/async (Async)
 import std/core/stream (Stream)
-import std/net/http (HttpError, HttpStream, Request, Response, Route)
+import std/net/http (HttpStream, Refusal, Request, Response, path)
 import std/net/http/events (Event)
 import std/net/http/static
 import std/observe/log
@@ -27,18 +27,18 @@ pub fn counter[T, E](body: fn() -> T does (Counter, E)) -> T does E {
   }
 }
 
-/// The greeting and the counter. The effects of the other routes are open, so a test needs none.
-pub fn small[E]() -> Array[Route[(Counter, E)]] {
-  [
-    Route.get("/hello", fn(request) {
-      http.text("hello ${request.query("name").unwrap_or("world")}")
-    }),
-    Route.get("/count", fn(_) http.text("count ${Counter.next()}")),
-  ]
+/// The greeting and the counter. They need no files and no time, so a test of them needs none either.
+pub fn small(request: Request) -> Response does Counter, Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Get, path"/hello") => http.text("hello ${request.query("name").unwrap_or("world")}")
+    (Get, path"/count") => http.text("count ${Counter.next()}")
+    (_, path"/hello" | path"/count") => http.only(request, [Get])
+    _ => http.not_found()
+  }
 }
 
 /// Sends an event each second until the client goes away, which cancels the task.
-fn ticks(_request: Request) -> Response does Async, HttpStream {
+fn ticks() -> Response does Async, HttpStream {
   let seconds: Stream[Event, Async] = Stream.unfold(
     0,
     fn(second) {
@@ -52,26 +52,27 @@ fn ticks(_request: Request) -> Response does Async, HttpStream {
 
 fn main() {
   with log.to_standard_error
-  let routes = small().concat([
-    Route.get("/events", ticks),
-    static.files("/files", "examples/web_server/public"),
-  ])
-  counter { http.serve("127.0.0.1:8081", routes)? }?
+  with counter
+  http.serve("127.0.0.1:8081", fn(request) match (request.method, request.path()?) {
+    (Get, path"/events") => ticks()
+    (_, path"/files/${..rest}") => static.file(request, "examples/web_server/public", rest.steps())?
+    _ => small(request)?
+  })?
 }
 
-fn ask(path: String) -> Response does Counter, Fail[HttpError] {
-  http.answer(small(), Request.new(Get, path))?
+fn ask(path: String) -> Response does Counter {
+  http.answer(small, Request.new(Get, path))
 }
 
 test "the routes answer without a server" {
   with counter
-  assert(ask("/hello?name=Ada%20Lovelace")?.read_text()? == "hello Ada Lovelace")
-  assert(ask("/hello")?.read_text()? == "hello world")
-  assert(ask("/missing")?.status == 404)
+  assert(ask("/hello?name=Ada%20Lovelace").read_text()? == "hello Ada Lovelace")
+  assert(ask("/hello").read_text()? == "hello world")
+  assert(ask("/missing").status == 404)
 }
 
 test "the handler keeps the counter between requests" {
-  let first = counter { ask("/count")?.read_text()? }?
-  let next = counter { (ask("/count")?.read_text()?, ask("/count")?.read_text()?) }?
+  let first = counter { ask("/count").read_text()? }?
+  let next = counter { (ask("/count").read_text()?, ask("/count").read_text()?) }?
   assert(first == "count 1" && next == ("count 1", "count 2"))
 }

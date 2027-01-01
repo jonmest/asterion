@@ -1763,17 +1763,18 @@ let list = live(news(), after) {
 A change puts a note into the list or takes it out. The list comes with the version at which the service made it, so `live` drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. When the stream ends, `show` says so, and the page listens again a second later, and more seldom while the service stays away. It then loads the list again, so it misses nothing. A subscriber that reads too slowly is dropped, and recovers in the same way. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
 
 ### The first page comes from the server
-A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it draws the page's own components, answers their first loads itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The service has the pages of the app among its routes, in `examples/notes_api/src/main.ast`:
+A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it draws the page's own components, answers their first loads itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The function that answers every request has the pages of the app as an arm, in `examples/notes_api/src/main.ast`:
 
 <!-- from: examples/notes_api/src/main.ast -->
 ```ml
-let pages = match folder {
-  Some(folder) => server.pages(app.app(), folder, routes.route)
-  None => []
+match (request.path()?, folder) {
+  (path"/api/notes/${..}" | path"/import", _) => routes.route(request)?
+  (_, Some(folder)) => server.page(app.app(), folder, request, routes.route)?
+  _ => http.not_found()
 }
 ```
 
-`server.pages` of `std/web/page/server` gives a route for each page of the app, and one for the files in `folder`. For a page, it draws what is at the address and does the loads that the draw wants: each request goes to the function, and the page is drawn again with its answer, until no load is left. A stream and a call that changes something (only `GET` is answered) are left for the page. Here `routes.route`, the function that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. Each call has the cookies of the request for the page, so a function that looks who calls sees the person who asked for the page. An address without a page gets status 404.
+`server.page` of `std/web/page/server` answers with the page of the app at an address, or with the file in `folder` there. For a page, it draws what is at the address and does the loads that the draw wants: each request goes to the function, and the page is drawn again with its answer, until no load is left. A stream and a call that changes something (only `GET` is answered) are left for the page. Here `routes.route`, the function that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. Each call has the cookies of the request for the page, so a function that looks who calls sees the person who asked for the page. An address without a page gets status 404.
 
 The last draw goes into the element `app` of `index.html`. The answers that were used go after it, as JSON in `<script type="application/json" id="page-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, the script draws the same first page with these answers, and takes over the elements that the server wrote, one by one: an element keeps its place, its focus, and what a person typed, ticked, or chose in it before the script ran, and the page hears that as if it happened now. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
 
@@ -1857,14 +1858,12 @@ fn main() {
   with stock_api.at(stock_url())
   with taking.book_in_memory
   with taking.orders
-  http.serve(address(), service())?
+  http.serve(address(), answer)?
 }
 
-pub fn service() -> Array[Route[(Orders, Log, Clock, Random)]] {
-  Route.around_all([Route.all(orders_api.answer)], fn(request, next) {
-    with observed.logged(request)
-    next()?
-  })
+pub fn answer(request: Request) -> Response does Orders, Log, Clock, Random {
+  with observed.logged(request)
+  orders_api.answer(request)
 }
 ```
 
@@ -1918,10 +1917,10 @@ The log has the address, for the people who run the service:
 2026-12-24T14:14:33.603194Z ERROR request request_id=a856c996bf6b58c5 method=POST path=/api/orders/place status=503 millis=0.362 failure="`http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nothing is listening there, so the connection was refused"
 ```
 
-A service that answers people has to know who calls. The effect says nothing about it. The function that answers has the request, so it looks at it and gives the handler what it finds, or refuses as every route does: status 401 is `SignedOut` for the caller, so that the page shows its form for signing in, and 403 is `Denied` with the reason:
+A service that answers people has to know who calls. The effect says nothing about it. The function that answers has the request, so it looks at it and gives the handler what it finds, or refuses: status 401 is `SignedOut` for the caller, so that the page shows its form for signing in, and 403 is `Denied` with the reason:
 
 ```ml
-import std/net/http (Http, Refusal, Request, Response, Route)
+import std/net/http (Http, Refusal, Request, Response)
 import std/net/remote (Api, CallProblem)
 
 effect Cart { fn count() -> i32 does Fail[CallProblem] }
@@ -1942,7 +1941,7 @@ fn answer(request: Request) -> Response does Cart {
   }
 }
 
-/// What the service does: `http.serve(address, [Route.all(cart)])`.
+/// What the service does: `http.serve(address, cart)`.
 fn cart(request: Request) -> Response does Fail[Refusal] {
   let person = request.cookie("session").ok_or(http.refusal(401, "nobody is signed in"))?
   handle answer(request) {
@@ -1951,7 +1950,7 @@ fn cart(request: Request) -> Response does Fail[Refusal] {
 }
 
 test "who is not signed in has no cart" {
-  with http.answered(fn(request) http.answer([Route.all(cart)], request)?)
+  with http.answered(fn(request) http.answer(cart, request))
   with at("http://shop")
   assert(Cart.count() == Err(SignedOut))
 }

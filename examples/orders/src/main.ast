@@ -9,7 +9,7 @@
 /// curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":2}'
 /// ```
 
-import std/net/http (Route)
+import std/net/http (Request, Response)
 import std/net/http/observed
 import std/observe/log (Log)
 import std/system/env (Env)
@@ -35,14 +35,12 @@ fn main() {
   with stock_api.at(stock_url())
   with taking.book_in_memory
   with taking.orders
-  http.serve(address(), service())?
+  http.serve(address(), answer)?
 }
 
-/// The one route, with an entry in the log for each request. It has the `request-id`, and says why an
+/// The API, with an entry in the log for each request. It has the `request-id`, and says why an
 /// order got 503, as when the stock service cannot be reached. The next order asks it again.
-pub fn service() -> Array[Route[(Orders, Log, Clock, Random)]] {
-  Route.around_all([Route.all(orders_api.answer)], fn(request, next) {
-    with observed.logged(request)
-    next()?
-  })
+pub fn answer(request: Request) -> Response does Orders, Log, Clock, Random {
+  with observed.logged(request)
+  orders_api.answer(request)
 }

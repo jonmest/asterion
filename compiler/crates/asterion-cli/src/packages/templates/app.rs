@@ -224,10 +224,10 @@ fn main() {
   with log.to_standard_error
   let folder = Env.variable("PACKAGE_UPPER_FILES")?
   with in_memory
-  http.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, [
+  http.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, http.routed([
     Route.at("/api/tasks/*call", PACKAGE_NAME_api.answer),
     static.files("/", folder),
-  ])?
+  ]))?
 }
 
 test "a task that was added is in the list" {

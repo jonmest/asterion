@@ -19,17 +19,17 @@ fn rows() -> Array[Row] { [Row { item: "tea", count: 3 }] }
 /// What the order service answers to a few requests, one after the other, and what its log says of them.
 fn answered(
   requests: Array[Request],
-) -> (Array[Response], Array[LogEntry]) does Stock, Async, Clock, Test, Fail[HttpError] {
+) -> (Array[Response], Array[LogEntry]) does Stock, Async, Clock, Test {
   with random.seeded(7)
   with log.collected
   with taking.book_in_memory
   with taking.orders
-  requests.map(fn(request) http.answer(main.service(), request)?)?
+  requests.map(fn(request) http.answer(main.answer, request))
 }
 
 /// The statuses and the bodies of the answers to `requests`.
 fn told() -> Array[String] does Stock, Async, Clock, Test, Fail[HttpError] {
-  let (answers, _) = answered(requests)?
+  let (answers, _) = answered(requests)
   answers.map(fn(answer) "${answer.status} ${answer.read_text()?}")?
 }
 
@@ -73,7 +73,7 @@ fn order_with[E](
 ) -> (Response, LogEntry) does Async, Clock, Test, Fail[HttpError], E {
   with http.answered(answer)
   with stock_api.at("http://stock.example.com")
-  let (answers, entries) = answered([place("tea", 1)])?
+  let (answers, entries) = answered([place("tea", 1)])
   (answers[0], entries[0])
 }
 
@@ -121,7 +121,7 @@ test "an answer has the request-id of its order, and the stock service does not 
 
   with stock_api.at("http://stock.example.com")
   let order = place("tea", 1).with_header("request-id", "3fa9c0d2e1b4a7f6")
-  let answer = answered([order])?.0[0]
+  let answer = answered([order]).0[0]
   assert(answer.status == 503 && answer.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
   assert(answer.read_text()?.contains("heard nothing"))
 }

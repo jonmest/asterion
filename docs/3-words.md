@@ -193,10 +193,9 @@ Every technical word we use, sorted by where you meet it.
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
 | **Session** (of a page) | Everything that the components of a page keep, as one value: their states, the data that came, and the history. All code of the page shares it |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/web/page`, loaded again when its request changes. Live data also follows a stream of changes |
-| **Route** (of a server) | Which requests a function answers, as a value: `Route.get("/orders/:id", find)`. An array of routes is a server |
 | **Path**, **step** (of a path) | The part of an address after the server, and what is between two `/` of it: `/orders/7` has the steps `orders` and `7`. `path"/orders/${id}"` writes one, and reads one in a pattern |
-| **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
-| **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
+| **Around** (of answers) | What a service does for several answers in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
+| **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function that answers |
 | **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |
 | **Web socket** | A connection between a page or a program and a server on which both sides send messages whenever they want |
 | **Route** (of a page), **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |

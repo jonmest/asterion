@@ -5,7 +5,7 @@
 import std/database (Database, DatabaseError, FromRow, sql)
 import std/database/postgres
 import std/encoding (Encode)
-import std/net/http (Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/log
 import std/system/env (Env)
 import std/system/random (Random)
@@ -46,7 +46,7 @@ fn changed(request: Request) -> Response does App, Fail[DatabaseError], Fail[Ref
   http.json(worlds)
 }
 
-fn page(_request: Request) -> Response does App, Fail[DatabaseError], Fail[Refusal] {
+fn page() -> Response does App, Fail[DatabaseError] {
   let kept: Array[Fortune] = database.query(sql"select id, message from fortunes")?
   let all = kept.push(Fortune { id: 0, message: "Added while the page was asked for" })
   let rows = all.sort_by(fn(fortune) fortune.message).map(fn(fortune) {
@@ -55,20 +55,21 @@ fn page(_request: Request) -> Response does App, Fail[DatabaseError], Fail[Refus
   http.html(html"<!DOCTYPE html><html><head><title>Fortunes</title></head><body><table><tr><th>id</th><th>message</th></tr>${rows}</table></body></html>")
 }
 
-fn routes() -> Array[Route[App]] {
-  [
-    Route.get("/text", fn(_) http.text("Hello, World!")),
-    Route.get("/json", fn(_) http.json(Greeting { message: "Hello, World!" })),
-    Route.get("/one", fn(_) http.json(random_world()?)),
-    Route.get("/many", many),
-    Route.get("/page", page),
-    Route.get("/changed", changed),
-  ]
+fn answer(request: Request) -> Response does App, Fail[DatabaseError], Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Get, path"/text") => http.text("Hello, World!")
+    (Get, path"/json") => http.json(Greeting { message: "Hello, World!" })
+    (Get, path"/one") => http.json(random_world()?)
+    (Get, path"/many") => many(request)?
+    (Get, path"/page") => page()?
+    (Get, path"/changed") => changed(request)?
+    _ => http.not_found()
+  }
 }
 
 fn main() {
   let port = Env.arguments().first().ok_or("which port?")?
   with log.to_standard_error
   with postgres.database(Env.variable("DATABASE_URL")?, connections: 16)?
-  http.serve("127.0.0.1:${port}", routes())?
+  http.serve("127.0.0.1:${port}", answer)?
 }

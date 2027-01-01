@@ -1,4 +1,4 @@
-import std/net/http (Route)
+import std/net/http
 import std/observe/log
 
 import loans (Loans)
@@ -15,5 +15,5 @@ pub(pkg) fn library[T, E](body: fn() -> T does (Loans, E)) -> T does E {
 fn main() {
   with log.to_standard_error
   with library
-  http.serve("0.0.0.0:8080", [Route.all(loans_remote.answer)])?
+  http.serve("0.0.0.0:8080", loans_remote.answer)?
 }

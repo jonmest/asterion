@@ -20,7 +20,7 @@
 /// runs the deterministic scenarios without any network.
 
 import std/async (Async, Publisher)
-import std/net/http (Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
+import std/net/http (Http, HttpError, HttpServer, HttpStream, Request, Response)
 import std/net/remote (Versioned)
 import std/observe/log (Log)
 import std/system/env (Env)
@@ -56,10 +56,7 @@ fn logged(request: Request, answer: Response) -> Response does Console {
 fn clearing_http() -> Unit
   does Env, Console, Clearing, Http, HttpServer, Async, Log, Fail[HttpError]
 {
-  http.serve(
-    clearing_address(),
-    [Route.all(fn(request) logged(request, clearing_api.answer(request)))],
-  )?
+  http.serve(clearing_address(), fn(request) logged(request, clearing_api.answer(request)))?
 }
 
 /// Runs the clearing service. With a folder argument, the ledger is saved there after every
@@ -79,10 +76,7 @@ fn run_clearing() -> Unit
 fn exchange_http() -> Unit
   does Env, Console, Exchange, Http, HttpStream, HttpServer, Async, Log, Fail[HttpError]
 {
-  http.serve(
-    exchange_address(),
-    [Route.all(fn(request) logged(request, exchange_api.answer(request)))],
-  )?
+  http.serve(exchange_address(), fn(request) logged(request, exchange_api.answer(request)))?
 }
 
 /// Runs the exchange service. With a folder argument, the engine's state is saved there and

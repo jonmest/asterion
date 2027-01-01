@@ -3,7 +3,7 @@
 import std/async
 import std/core/secret (Secret)
 import std/crypto (Key)
-import std/net/http (Http, Request, Response, Route)
+import std/net/http (Http, Request, Response, path)
 import std/observe/log
 import std/system/random (Random)
 import std/time (Clock, Duration, Time, Zone)
@@ -33,15 +33,15 @@ fn plan() -> SignIn {
 
 /// The answer of the service: its sign-in, and `/me`, which says who is signed in.
 fn answer(request: Request) -> Response does OAuth, Store, Clock, Random {
-  let me = Route.get("/me", fn(_) {
-    http.text(Session.current().map(fn(found) found.person).unwrap_or("nobody"))
-  })
+  let service = fn(request: Request) match request.path()? {
+    path"/me" => http.text(Session.current().map(fn(found) found.person).unwrap_or("nobody"))
+    _ => elsewhere.answer(request, plan())?
+  }
 
   let (answered, _) = log.collected {
     with store.session_store
     with sessions.in_store(SessionSettings.new(key()), request)
-    let answered = http.answer(elsewhere.routes(Some(plan())).push(me), request)
-    answered.expect("no failure")
+    http.answer(service, request)
   }
   answered
 }

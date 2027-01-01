@@ -1,16 +1,21 @@
-import std/net/http (HttpError, Refusal, Request, Response, Route)
+import std/net/http (HttpError, Refusal, Request, Response, path)
+
+fn answer(request: Request) -> Response does Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Get, path"/share/${libraries}") => share(http.part(libraries)?)
+    _ => http.not_found()
+  }
+}
 
 /// Divides a donation of 1,000 books between libraries.
-fn share(request: Request) -> Response does Fail[Refusal] {
-  let libraries: i32 = request.param("libraries")?
+fn share(libraries: i32) -> Response {
   if libraries == 0 { return http.text("no library, no books") }
   http.text("${1000 / libraries} books for each library")
 }
 
-/// Asks the route as a browser would, without a network.
+/// Asks the service as a browser would, without a network.
 fn ask(path: String) -> String does Fail[HttpError] {
-  let routes = [Route.get("/share/:libraries", share)]
-  http.answer(routes, Request.new(Get, path))?.read_text()?
+  http.answer(answer, Request.new(Get, path)).read_text()?
 }
 
 fn main() {
