@@ -47,9 +47,7 @@ pub(super) fn without(leaf: Leaf, at: u32) -> u64 {
 /// A new leaf with entries that are in their order, whose references it takes.
 pub(super) fn of(entries: &[Entry], has: Columns, kinds: Kinds) -> Leaf {
     let mut leaf = Leaf::small(u32::try_from(entries.len()).unwrap_or(0), has);
-    for (at, entry) in (0..).zip(entries) {
-        leaf = with(leaf, at, *entry, kinds);
-    }
+    leaf.fill(entries, kinds);
     leaf
 }
 
@@ -102,8 +100,47 @@ pub(super) fn from_tree(root: u64, order: &mut impl Compares) -> u64 {
     all.map_or(root, |all| sorted(all, order).node)
 }
 
+/// The most entries of a leaf, as [`WIDTH`].
+const MOST: usize = 16;
+
 /// The leaf of a small map in place of another leaf, whose reference it takes.
 pub(super) fn sorted(leaf: Leaf, order: &mut impl Compares) -> Leaf {
+    let count = usize::try_from(leaf.count).unwrap_or(0);
+    if count > MOST {
+        return sorted_many(leaf, order);
+    }
+    let mut all = [Entry::default(); MOST];
+    let mut keys = [Keyed { key: 0, value: 0 }; MOST];
+    for (at, entry) in (0..count).zip(leaf.entries()) {
+        if let (Some(slot), Some(key)) = (all.get_mut(at), keys.get_mut(at)) {
+            *slot = entry;
+            *key = Keyed {
+                key: entry.key,
+                value: u64::try_from(at).unwrap_or(0),
+            };
+        }
+    }
+    if let Some(slice) = keys.get_mut(..count) {
+        order.sort_keys(slice);
+    }
+    let mut in_order = [Entry::default(); MOST];
+    if let Some(keys) = keys.get(..count) {
+        for (at, key) in keys.iter().enumerate() {
+            let source = usize::try_from(key.value).unwrap_or(0);
+            if let (Some(slot), Some(entry)) = (in_order.get_mut(at), all.get(source)) {
+                *slot = *entry;
+            }
+        }
+    }
+    let entries = in_order.get(..count).unwrap_or_default();
+    let small = of(entries, leaf.has, leaf.kinds());
+    leaf.given_away();
+    small
+}
+
+/// The same for a leaf with more than the most entries that a valid leaf has.
+#[cold]
+fn sorted_many(leaf: Leaf, order: &mut impl Compares) -> Leaf {
     let all: Vec<Entry> = leaf.entries().collect();
     let mut keys: Vec<Keyed> = (0..)
         .zip(&all)
