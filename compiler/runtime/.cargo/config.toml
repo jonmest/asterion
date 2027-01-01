@@ -1,6 +1,7 @@
 # A panic lists the calls that have not ended, which it finds through the frame pointers (`frames.rs`).
+# The start program aborts on a panic, so it needs no tables for exceptions or unwinding.
 [build]
-rustflags = ["-C", "force-frame-pointers=yes"]
+rustflags = ["-C", "force-frame-pointers=yes", "-C", "force-unwind-tables=no"]
 
 # `ring`, ML-KEM, and SQLite are C, which is compiled for musl. The headers of musl are in this repository, in
 # `musl/`, and come before those of this computer, so the C compiler of the system does and no
@@ -9,6 +10,12 @@ rustflags = ["-C", "force-frame-pointers=yes"]
 [env]
 CC_x86_64_unknown_linux_musl = { value = "cc", force = false }
 CC_aarch64_unknown_linux_musl = { value = "cc", force = false }
+# The C and C++ of the start programs goes into sections of its own, so that the linker leaves out
+# what nothing calls, and without tables for exceptions or unwinding, which a panic does not use.
+CFLAGS_x86_64_unknown_linux_musl = { value = "-ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables", force = false }
+CXXFLAGS_x86_64_unknown_linux_musl = { value = "-ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables", force = false }
+CFLAGS_aarch64_unknown_linux_musl = { value = "-ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables", force = false }
+CXXFLAGS_aarch64_unknown_linux_musl = { value = "-ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables", force = false }
 C_INCLUDE_PATH = { value = "musl/include", relative = true, force = true }
 # What SQLite is built with. It has full-text search, geometry, and JSON, and no functions that load
 # other code. Text in double quotes is a name and never a value.

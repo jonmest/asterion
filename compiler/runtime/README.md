@@ -26,6 +26,12 @@ There are three and no more. Something new that not every program needs goes int
 
 The functions that copy, fill, and compare memory are C++ of LLVM, and need `clang++` (decision 0133).
 
+The release start programs are static PIE on x86-64, and their relative relocations are packed into
+`DT_RELR` (`-z pack-relative-relocs`) so that a start does not walk a table of 24-byte entries.
+They have no `.eh_frame_hdr`, and their C and C++ have no unwind tables: a native panic aborts, and
+its calls come from frame pointers. C and C++ go into sections of their own, so the linker leaves out
+what nothing calls.
+
 SQLite, `ring`, and ML-KEM are C as well, but need nothing besides the C compiler of this computer: the
 headers of musl that they need are in `musl/`.
 
