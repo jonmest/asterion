@@ -45,7 +45,11 @@ impl Writer {
             13 if scope.fails => self.attempted(scope),
             14 => self.closure(scope),
             15 => {
-                let ty = Type::any(self);
+                let ty = if self.tasks == Tasks::Never {
+                    Type::any(self)
+                } else {
+                    Type::concrete(self)
+                };
                 let handled = self.handled(scope, ty, 1);
                 let name = self.name(scope);
                 scope.add(&name, ty);
