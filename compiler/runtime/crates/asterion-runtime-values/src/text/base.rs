@@ -198,6 +198,69 @@ pub fn append_owned(text: u64, more: u64) -> u64 {
     object
 }
 
+/// A text that is being added to, with room for a known number of bytes. It changes the text itself
+/// when `reuse` is true and nothing else has it, and otherwise copies it once into a larger object.
+pub(crate) struct Appending {
+    text: u64,
+    length: usize,
+    room: u32,
+    old: Option<u64>,
+}
+
+impl Appending {
+    /// Makes room for `added` more bytes in `text`, which it takes over.
+    pub(crate) fn new(text: u64, added: usize, reuse: bool) -> Self {
+        let old = bytes(text).len();
+        let Some(total) = old.checked_add(added) else {
+            upward::panic(TOO_LONG)
+        };
+        let room = Shape::from_word(memory::read(text, SHAPE)).map_or(0, |shape| shape.fields);
+        if reuse && objects::is_only(text) && usize::try_from(room).is_ok_and(|room| total <= room)
+        {
+            return Self {
+                text,
+                length: old,
+                room,
+                old: None,
+            };
+        }
+        let room = u32::try_from(total.saturating_mul(2).max(SMALLEST_ROOM)).unwrap_or(0);
+        let roomy = u64::from(room).max(u64::try_from(total).unwrap_or(u64::MAX));
+        let Some(object) = try_text(roomy) else {
+            upward::panic(TOO_LONG)
+        };
+        if old > 0 {
+            put(object, 0, bytes(text));
+        }
+        Self {
+            text: object,
+            length: old,
+            room,
+            old: Some(text),
+        }
+    }
+
+    /// Adds bytes, which stay in the room that `new` made.
+    pub(crate) fn add(&mut self, added: &[u8]) {
+        put(self.text, self.length, added);
+        self.length = self.length.saturating_add(added.len());
+    }
+
+    /// The text, and it lets go of the old one if it made a new one.
+    pub(crate) fn done(self) -> u64 {
+        if let Some(old) = self.old {
+            memory::write(self.text, SHAPE, text_shape(self.room));
+            objects::release(old);
+        }
+        memory::write(
+            self.text,
+            LENGTH,
+            u64::try_from(self.length).unwrap_or(u64::MAX),
+        );
+        self.text
+    }
+}
+
 /// The least room of a text that grows, in bytes.
 const SMALLEST_ROOM: usize = 40;
 

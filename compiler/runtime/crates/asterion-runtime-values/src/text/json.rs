@@ -53,6 +53,26 @@ fn escape_into(out: &mut Written, bytes: &[u8]) {
     escape_json(bytes, |part| out.add(part));
 }
 
+/// Adds to `text`, which it takes over, the text `value` in quotes, with the escapes of a string of
+/// JSON.
+#[must_use]
+pub fn append_json_escaped(text: u64, value: u64) -> u64 {
+    let bytes = base::bytes(value);
+    let mut length = 2;
+    for &byte in bytes {
+        length += match byte {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 2,
+            0..=31 => 6,
+            _ => 1,
+        };
+    }
+    let mut out = base::Appending::new(text, length, text != value);
+    out.add(b"\"");
+    escape_json(bytes, |part| out.add(part));
+    out.add(b"\"");
+    out.done()
+}
+
 /// Gives `bytes`, which are UTF-8, to `add` with the escapes of a string of JSON, part by part.
 pub fn escape_json(bytes: &[u8], mut add: impl FnMut(&[u8])) {
     let mut rest = bytes;
@@ -271,10 +291,26 @@ fn tag(object: u64) -> u16 {
 mod tests_of_json {
     use asterion_runtime_objects::objects;
 
-    use super::{json_escaped, json_text};
+    use super::{append_json_escaped, json_escaped, json_text};
     use crate::bytes;
     use crate::text::{new, string};
     use crate::values;
+
+    // [TYP-26]
+    #[test]
+    fn appending_a_quoted_text_writes_the_escapes_into_the_room() {
+        let text = new("a");
+        let value = new("b\"c\nd\u{1}");
+        let written = append_json_escaped(text, value);
+        assert_eq!(string(written), "a\"b\\\"c\\nd\\u0001\"");
+        objects::release(written);
+        objects::release(value);
+
+        let same = new("x");
+        let written = append_json_escaped(same, same);
+        assert_eq!(string(written), "x\"x\"");
+        objects::release(written);
+    }
 
     // [TYP-26]
     #[test]

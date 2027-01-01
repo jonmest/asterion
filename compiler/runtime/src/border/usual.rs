@@ -234,6 +234,23 @@ usual! {
         let grown = exports::ast_text_append_owned(line(), text::new(" and more"));
         vec![grown, text::new("!")]
     };
+    TextAppendJsonEscaped => {
+        let grown = exports::ast_text_append_json_escaped(line(), text::new("a \"b\""));
+        vec![grown, text::new("c")]
+    };
+    TextAppendI64 => {
+        let grown = exports::ast_text_append_i64(line(), 1234);
+        vec![grown, 1234]
+    };
+    TextAppendU64 => {
+        let grown = exports::ast_text_append_u64(line(), 1234);
+        vec![grown, 1234]
+    };
+    TextAppendF64 => {
+        let bits = 1.5f64.to_bits();
+        let grown = exports::ast_text_append_f64(line(), bits);
+        vec![grown, bits]
+    };
     TextJoinParts => vec![text::new(", "), texts(3)];
     TextRepeat | TextTake | TextSkip => vec![line(), 3];
     TextEqual | TextCompare => vec![text::new("order_17"), text::new("order_18")];
