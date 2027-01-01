@@ -183,7 +183,12 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
   }
   if bad_character { Fail.raise(BadCharacter) }
 
-  let of_query = if is_web { signs_of_web_query } else { signs_of_query }
+  let of_query = if is_web {
+    parsing.signs_of_web_query
+  } else {
+    parsing.signs_of_query
+  }
+
   let query = if question < hash {
     Some(encoded(source.part(question + 1, hash), of_query))
   } else {
@@ -191,7 +196,7 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
   }
 
   let fragment = if hash < total {
-    Some(encoded(source.part(hash + 1, total), signs_of_fragment))
+    Some(encoded(source.part(hash + 1, total), parsing.signs_of_fragment))
   } else {
     None
   }
@@ -200,7 +205,7 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
     scheme,
     host,
     port,
-    path: encoded(followed(path), signs_of_path),
+    path: encoded(followed(path), parsing.signs_of_path),
     query,
     fragment,
   }
@@ -240,18 +245,18 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
   checked_parts(path, query, fragment)?
 
   let of_query = if parsing.is_web(url.scheme) {
-    signs_of_web_query
+    parsing.signs_of_web_query
   } else {
-    signs_of_query
+    parsing.signs_of_query
   }
 
   Url {
     scheme: url.scheme,
     host: url.host,
     port: url.port,
-    path: encoded(followed(path), signs_of_path),
+    path: encoded(followed(path), parsing.signs_of_path),
     query: query.map(fn(text) encoded(text, of_query)),
-    fragment: fragment.map(fn(text) encoded(text, signs_of_fragment)),
+    fragment: fragment.map(fn(text) encoded(text, parsing.signs_of_fragment)),
   }
 }
 
@@ -446,11 +451,6 @@ fn place(
 }
 
 /// The signs that stay as they are in each part of a URL.
-let signs_of_path: String = "!#$%&'()*+,-./:;=?@[\\]_|~"
-let signs_of_query: String = "!#$%&'()*+,-./:;=?@[\\]^_`{|}~"
-let signs_of_web_query: String = "!#$%&()*+,-./:;=?@[\\]^_`{|}~"
-let signs_of_fragment: String = "!#$%&'()*+,-./:;=?@[\\]^_{|}~"
-
 /// Why a text of a URL has a space or a control character.
 fn checked_parts(
   path: String,

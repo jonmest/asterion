@@ -110,3 +110,15 @@ pub(pkg) fn usual_port(scheme: String) -> u32 {
 pub(pkg) fn is_web(scheme: String) -> Bool {
   usual_port(scheme) != no_port
 }
+
+/// Signs that a path keeps as they are.
+pub(pkg) let signs_of_path: String = "!#$%&'()*+,-./:;=?@[\\]_|~"
+
+/// Signs that a query keeps as they are.
+pub(pkg) let signs_of_query: String = "!#$%&'()*+,-./:;=?@[\\]^_`{|}~"
+
+/// Signs that a query of the web keeps as they are.
+pub(pkg) let signs_of_web_query: String = "!#$%&()*+,-./:;=?@[\\]^_`{|}~"
+
+/// Signs that a fragment keeps as they are.
+pub(pkg) let signs_of_fragment: String = "!#$%&'()*+,-./:;=?@[\\]^_{|}~"
