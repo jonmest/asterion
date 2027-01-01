@@ -3,7 +3,9 @@
 
 use asterion_abi::{PANICKED, RuntimeFunction};
 use asterion_mir::names::NamedFunction;
-use asterion_mir::{Block as MirBlock, Convention, Function, LabelId, LocalId, Program, Statement};
+use asterion_mir::{
+    Block as MirBlock, Convention, Function, Holds, LabelId, LocalId, Program, Statement,
+};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{
     AbiParam, Block, ExtFuncData, ExternalName, FuncRef, GlobalValueData, InstBuilder, MemFlags,
@@ -245,6 +247,13 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         self.watch.is_some()
     }
 
+    /// Whether a local holds a cell, whose field another call can change.
+    pub(crate) fn is_cell(&self, LocalId(local): LocalId) -> bool {
+        let local = usize::try_from(local).ok();
+        let local = local.and_then(|local| self.function.locals.get(local));
+        local.is_some_and(|local| local.holds == Holds::Cell)
+    }
+
     /// Whether the current block has ended, so that code after it is never reached.
     pub(super) fn is_ended(&self) -> bool {
         let Some(block) = self.builder.current_block() else {
@@ -479,4 +488,10 @@ impl<'program, 'builder> Translator<'program, 'builder> {
 /// Memory accesses that never fail and are aligned.
 pub(crate) fn trusted() -> MemFlags {
     MemFlags::trusted()
+}
+
+/// Memory that the program never writes while the function has it, so Cranelift may read it once
+/// and move the read before a loop.
+pub(crate) fn never_written() -> MemFlags {
+    trusted().with_readonly().with_can_move()
 }

@@ -44,6 +44,7 @@ the result.
 - **Numbers with a point (`function/kinds.rs`, `function/locals.rs`, `function/floats.rs`).** `kinds.rs` finds the
   locals that are an `f32` or `f64` for certain. They stay in the registers for such numbers, and become words only
   for calls, `f32` also for objects. The value beside a stop signal can be of any type, so an `f32` never has it.
+- **Reads that never change (`function/loads.rs`, `values.rs`).** A field of an object that is not a cell, an element or length of a static array, and the table of runtime functions never change while a function runs. Their loads are marked as such, so Cranelift can reuse them and move them before a loop. A cell and an array that can change in place keep plain loads.
 - **Objects and counts (`objects.rs`, `counts.rs`).** New records, variants, tuples, closures,
   and arrays allocate through the runtime and fill the object header. `Dup` and `Drop` change
   counts inline while one task owns an object (positive count) or for static objects (count

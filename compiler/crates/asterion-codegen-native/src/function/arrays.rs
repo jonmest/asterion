@@ -210,7 +210,7 @@ impl Translator<'_, '_> {
     }
 
     fn element_place(&mut self, array: Value, position: Value, shift: i64) -> Value {
-        let once = function::trusted().with_readonly().with_can_move();
+        let once = function::never_written();
         let elements = self.builder.ins().load(I64, once, array, ELEMENTS);
         let offset = self.builder.ins().ishl_imm(position, shift);
         self.builder.ins().iadd(elements, offset)
