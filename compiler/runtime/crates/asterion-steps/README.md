@@ -10,6 +10,8 @@ A line `mark: <text>` on the standard error of the program begins a count, and t
 
 - **`traced.rs`** runs the program under `ptrace`. While nothing is counted, it stops only when the program calls the system, to look for a mark. While something is counted, the thread that wrote the mark stops after each instruction, and all others run on.
 
+`asterion-steps --is-optimized` says whether it was built with all optimizations, and so whether the runtime library was, which the same command builds.
+
 It takes some microseconds for each instruction, so what is counted should be short. It works on x86-64 only.
 
 The test that uses it is `files/clean_forms.rs` of `asterion-cli`.

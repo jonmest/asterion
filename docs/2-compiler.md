@@ -356,6 +356,8 @@ Who wants to know that a file comes from this repository, and from which commit,
 ### What costs nothing, and what does
 Clean code should cost what the same thing costs by hand. `tests/abstractions/` compares both, in instructions and objects for one element, and `costs.txt` there has all numbers (decision [0137](../design/decisions/0137-the-clean-form-costs-what-it-costs-by-hand.md)). Much depends on whether a function is put in the place of its call, as small ones are. One that is long or calls itself is not.
 
+Each line there has the numbers of two programs: one without a server, and one with one, where a panic ends only the request and each call can be stopped. The table is about the first.
+
 | | Costs nothing | Costs something |
 |---|---|---|
 | Arrays | `map`, `filter`, `fold`, `any`, `find`, and `enumerate`, against a loop, also several of them in a chain | `zip`, at the moment |

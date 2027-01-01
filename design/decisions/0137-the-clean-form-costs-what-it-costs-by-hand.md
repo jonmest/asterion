@@ -13,6 +13,7 @@ People should write clean code and not pay for it: a chain of functions, an effe
 - **The clean form may take a twentieth more,** and no object more. If it takes no more instructions but makes more objects, its line says why, and there may never be more of them than that.
 - **What costs more today is a debt.** Its line in `costs.txt` has the numbers and says why. It may only get smaller, and a debt that is paid has to leave the line. So the test is green from the first day and tells the truth.
 - **A new abstraction of the language or the library gets a pair.**
+- **The same holds in a program with a server.** There a panic ends only a request, so every call can be stopped, and more has to be kept for it. Compiled code differs in all functions, so each line has the numbers of both kinds of program, with the same rule for both.
 
 **Instructions, because they are the same each time.** The processor stops after each one, and a small tool counts (`asterion-steps`). So a number does not depend on how fast or how busy a machine is. It works where a system refuses `perf`. A program says with a mark where a count begins and ends, and runs at full speed elsewhere.
 
