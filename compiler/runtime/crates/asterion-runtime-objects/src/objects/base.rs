@@ -161,14 +161,26 @@ pub fn release(object: u64) {
 /// `release` as a part of its caller, as `allocate_here`.
 #[inline]
 pub fn release_here(object: u64) {
-    if count(object) == 1 {
-        if left::holds_nothing(object) {
-            if reuse::put(memory::pointer(object)) {
-                return;
-            }
-        } else if release_plain_array(object) {
+    if count(object) != 1 {
+        release_any(object);
+        return;
+    }
+    if left::holds_nothing(object) {
+        if reuse::put(memory::pointer(object)) {
             return;
         }
+        release_any(object);
+    } else {
+        release_after(object);
+    }
+}
+
+/// Lets go of an object that is no text or record with nothing inside: a plain array, or any other
+/// object.
+#[inline(never)]
+fn release_after(object: u64) {
+    if release_plain_array(object) {
+        return;
     }
     release_any(object);
 }

@@ -68,9 +68,6 @@ pub(crate) fn try_text(length: u64) -> Option<u64> {
 
 /// Copies `bytes` into a new text object at a byte position after its start.
 pub(crate) fn put(object: u64, at: usize, bytes: &[u8]) {
-    if bytes.is_empty() {
-        return;
-    }
     let start = usize::try_from(FIELDS)
         .unwrap_or_default()
         .saturating_add(at);
