@@ -136,7 +136,7 @@ impl Arguments {
             "text" => Some(text::new("a b,a\n")),
             "left" | "first" | "second" | "third" | "fourth" | "fifth" | "sixth" | "part"
             | "by" | "separator" | "more" | "other" | "start" | "end" | "marks" | "pattern"
-            | "item" | "key" | "signs" => Some(text::new("a")),
+            | "item" | "key" | "signs" | "list" => Some(text::new("a")),
             "value" | "before" | "after" | "right" => Some(text::new("b")),
             "array" | "parts" | "others" => Some(self.texts(2)),
             "keys" | "values" => Some(self.texts(ENTRIES)),
@@ -174,7 +174,9 @@ impl Arguments {
             "place" => Some(self.place),
             "base" => Some(16),
             "plus" => Some(43),
-            "number" | "for_url" | "objects" | "to" | "count" | "most" => Some(1),
+            "number" | "for_url" | "objects" | "to" | "count" | "most" | "length" | "link" => {
+                Some(1)
+            }
             "position" | "from" | "at" => Some(0),
             "order" => Some(of_texts()),
             "kinds" => Some(OBJECTS),

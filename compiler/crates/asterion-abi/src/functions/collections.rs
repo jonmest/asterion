@@ -38,6 +38,11 @@ macro_rules! with_collection_functions {
             /// A new array without elements that has room for `count`, so that it need not move while a loop adds
             /// them. The room for a very large number of elements comes as they are added.
             fn ast_array_with_room(count) -> Word = ArrayWithRoom;
+            /// An array with `item` in each of `count` places. `objects` is one if the element is an
+            /// object. The new array has a reference to each element, and the function borrows `item`.
+            fn ast_array_repeat(item, count, objects) -> Word = ArrayRepeat;
+            /// An array of two-word numbers with the same pair in each of `count` places.
+            fn ast_array_repeat_wide(first, second, count) -> Word = ArrayRepeatWide;
             /// An array with the elements of a list, whose links are the variant at position
             /// `link`. `objects` is one if the elements are objects.
             fn ast_array_from_list(list, link, objects) -> Word = ArrayFromList;

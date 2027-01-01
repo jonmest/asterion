@@ -23,6 +23,7 @@ extern "intrinsic" {
   fn array_element[T](items: local Array[T], position: usize) -> T does ()
   fn array_concat[T](items: local Array[T], others: local Array[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+  fn array_repeat[T](item: T, count: usize) -> Array[T] does ()
   fn array_push[T](items: local Array[T], item: T) -> Array[T] does ()
   fn array_insert[T](items: local Array[T], position: usize, item: T) -> Array[T] does ()
   fn array_remove[T](items: local Array[T], position: usize) -> Array[T] does ()
@@ -48,9 +49,7 @@ let most_elements: usize = 268435452
 pub fn repeat[T](item: T, count: usize) -> Array[T] {
   // Otherwise it would fill the memory first, and then say the same.
   if count > most_elements { panic("the array is too large") }
-  let mut result: Array[T] = []
-  for _ in 0..count { result = array_grow(result, item) }
-  result
+  array_repeat(item, count)
 }
 
 /// How many elements there are.

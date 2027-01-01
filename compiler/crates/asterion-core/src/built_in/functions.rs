@@ -108,6 +108,8 @@ pub enum BuiltIn {
     /// and has not given to anyone. The array itself is changed, and is the result. Only the
     /// standard library uses this, to build an array in a loop.
     ArrayGrow,
+    /// An array with the same element in each of a number of places.
+    ArrayRepeat,
     /// A copy of an array with an element added at the end (TYP-60).
     ArrayPush,
     /// An array with the same elements in the opposite order (TYP-60).
@@ -219,6 +221,7 @@ impl BuiltIn {
             Self::ArrayFromList,
             Self::ArrayConcat,
             Self::ArrayGrow,
+            Self::ArrayRepeat,
             Self::ArrayPush,
             Self::ArrayReverse,
             Self::ArraySlice,
@@ -288,6 +291,7 @@ impl BuiltIn {
             Self::ArrayFromList => "array_from_list".to_owned(),
             Self::ArrayConcat => "array_concat".to_owned(),
             Self::ArrayGrow => "array_grow".to_owned(),
+            Self::ArrayRepeat => "array_repeat".to_owned(),
             Self::ArrayPush => "array_push".to_owned(),
             Self::ArrayReverse => "array_reverse".to_owned(),
             Self::ArraySlice => "array_slice".to_owned(),

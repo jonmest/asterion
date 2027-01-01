@@ -178,6 +178,7 @@ impl Lowering<'_, '_> {
             (BuiltIn::ArraySlice, _) => (Runtime::ArraySliceOwned, Shared, Objects),
             (BuiltIn::ArraySortBy, _) => return Some(self.sorted(arguments)),
             (BuiltIn::ArrayFromList, [list]) => return Some(self.array_of_list(*list)),
+            (BuiltIn::ArrayRepeat, [item, count]) => return Some(self.repeated(*item, *count)),
             (BuiltIn::ArrayElement, _) => return Some(self.element_at(arguments)),
             // They give back the array itself.
             (BuiltIn::ArrayShare | BuiltIn::ArrayRelease, [array]) => {
@@ -239,6 +240,29 @@ impl Lowering<'_, '_> {
             )
         };
         self.assign("array", Ty::Array(Box::new(element)), value)
+    }
+
+    /// An array with the same element in each of a number of places.
+    fn repeated(&mut self, item: ExprId, count: ExprId) -> Lowered<Valued> {
+        let item = self.expression(item)?;
+        let count = self.expression(count)?;
+        let count = count.local()?;
+        let ty = Ty::Array(Box::new(item.ty.clone()));
+        if self.flat_words(&item.ty)?.is_some() {
+            let words = item.locals();
+            let [first, second] = words.as_slice() else {
+                return Err(Problem::Broken("a wide value with other than two words"));
+            };
+            let value = Value::Runtime(
+                RuntimeFunction::ArrayRepeatWide,
+                vec![*first, *second, count],
+            );
+            return self.assign("array", ty, value);
+        }
+        let objects = self.holds_objects(&item.ty)?;
+        let item = item.local()?;
+        let value = Value::Runtime(RuntimeFunction::ArrayRepeat, vec![item, count, objects]);
+        self.assign("array", ty, value)
     }
 
     /// The element at a position of an array, which panics if there is none (EXP-42).

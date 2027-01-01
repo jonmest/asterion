@@ -19,6 +19,14 @@ pub(crate) extern "C" fn ast_array_with_room(count: u64) -> u64 {
     arrays::empty(count)
 }
 
+pub(crate) extern "C" fn ast_array_repeat(item: u64, count: u64, objects: u64) -> u64 {
+    arrays::repeat(item, count, objects)
+}
+
+pub(crate) extern "C" fn ast_array_repeat_wide(first: u64, second: u64, count: u64) -> u64 {
+    arrays::repeat_wide(first, second, count)
+}
+
 pub(crate) extern "C" fn ast_array_new_wide(length: u64) -> u64 {
     objects::new_array_wide(length)
 }
