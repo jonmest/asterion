@@ -4,7 +4,6 @@ use std::mem;
 
 use asterion_abi::PANICKED;
 use asterion_mir::{Block as MirBlock, LabelId, LocalId, Statement};
-use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Block, InstBuilder, Value};
 use cranelift_frontend::Switch;
@@ -94,15 +93,23 @@ impl Translator<'_, '_> {
             Some(facts::Truth::Fails) => return self.block(otherwise),
             None => {}
         }
-        let condition = self.get(condition)?;
+        if let Some(truth) = self.known_condition(condition) {
+            return match truth {
+                facts::Truth::Holds => self.block(then),
+                facts::Truth::Fails => self.block(otherwise),
+            };
+        }
+        let local = condition;
+        let condition = self.condition_of(local)?;
         let (yes, no, after) = (self.new_block(), self.new_block(), self.new_block());
-        if leaves(otherwise) {
+        let reverse = leaves(otherwise);
+        let flag = self.condition_flag(local, &condition, reverse)?;
+        if reverse {
             // Cranelift 0.132 visits the second block of a branch before the first one, and once it was outside of a
             // loop, it takes nothing out of that loop any more. So the way out comes first (decision 0121).
-            let ends = self.builder.ins().icmp_imm(IntCC::Equal, condition, 0);
-            self.builder.ins().brif(ends, no, &[], yes, &[]);
+            self.builder.ins().brif(flag, no, &[], yes, &[]);
         } else {
-            self.builder.ins().brif(condition, yes, &[], no, &[]);
+            self.builder.ins().brif(flag, yes, &[], no, &[]);
         }
         for (start, code) in [(yes, then), (no, otherwise)] {
             self.arm(start, code)?;
@@ -202,9 +209,17 @@ impl Translator<'_, '_> {
     }
 }
 
-/// Whether code ends with a jump out of a loop or of a block around it.
+/// Whether code ends with a jump out of a loop, a block around it, or the function.
 fn leaves(MirBlock(statements): &MirBlock) -> bool {
-    matches!(statements.last(), Some(Statement::Break(_)))
+    matches!(
+        statements.last(),
+        Some(
+            Statement::Break(_)
+                | Statement::Return(_)
+                | Statement::Unwind { .. }
+                | Statement::Panic(..)
+        )
+    )
 }
 
 /// Where a jump to a label goes.

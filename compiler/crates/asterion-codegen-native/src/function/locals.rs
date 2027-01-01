@@ -58,6 +58,9 @@ impl Translator<'_, '_> {
 
     /// The value of a local, of the type of its kind.
     pub(crate) fn held(&mut self, local: LocalId) -> Made<Value> {
+        if self.conditions.contains_key(&local) {
+            return self.materialize_condition(local);
+        }
         let kind = self.kind(local);
         match *self.place_of(local)? {
             Place::Once(Some(value)) | Place::Static(Some(value)) => Ok(value),
@@ -118,6 +121,11 @@ impl Translator<'_, '_> {
     /// Whether a local holds an object of the program, which nobody counts.
     pub(crate) fn is_static(&mut self, local: LocalId) -> Made<bool> {
         Ok(matches!(self.place_of(local)?, Place::Static(_)))
+    }
+
+    /// Whether a local gets its one value directly where its `Let` is.
+    pub(super) fn is_once(&mut self, local: LocalId) -> Made<bool> {
+        Ok(matches!(self.place_of(local)?, Place::Once(_)))
     }
 
     fn place_of(&mut self, LocalId(local): LocalId) -> Made<&mut Place> {
