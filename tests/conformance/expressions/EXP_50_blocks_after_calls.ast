@@ -64,7 +64,7 @@ effect Log {
 
 fn quietly[T, E](body: fn() -> T does (Log, E)) -> T does E {
   handle body() {
-    Log.write(_) => resume(())
+    Log.write(_) => ()
   }
 }
 
@@ -119,7 +119,7 @@ test "between `if`, `while`, `for`, `match`, or `handle` and its block, a block 
   }
 
   let handled = handle logged(1) {
-    Log.write(_) => resume(())
+    Log.write(_) => ()
   }
   assert(seen == 5 && left == 0 && kind == "ready" && handled == 1)
 

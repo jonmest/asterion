@@ -75,19 +75,19 @@ pub fn links_in_memory[T, E](body: fn() -> T does (Links, E)) -> T does E {
       next += 1
       let link = Link { code, url, hits: 0 }
       links = links.insert(code, link)
-      resume(link)
+      link
     }
 
     Links.visit(code) => match links.get(code) {
-      None => resume(None)
+      None => None
       Some(link) => {
         let changed = { ..link, hits: link.hits + 1 }
         links = links.insert(code, changed)
-        resume(Some(changed.url))
+        Some(changed.url)
       }
     }
 
-    Links.stats(code) => resume(links.get(code))
+    Links.stats(code) => links.get(code)
   }
 }
 

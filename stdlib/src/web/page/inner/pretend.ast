@@ -142,14 +142,14 @@ fn went_on[E](
       Now.session() => {
         session_count += 1
         if session_count <= sessions.len() {
-          resume(sessions[session_count - 1])
+          sessions[session_count - 1]
         } else {
           let now = Clock.now()
           if !is_stopped(now) {
             looked(now)
             sessions = sessions.push(after.now)
           }
-          resume(after.now)
+          after.now
         }
       }
 
@@ -158,13 +158,12 @@ fn went_on[E](
           keep_count += 1
           if keep_count > beside.kept { after = { ..after, now: next } }
         }
-        resume(())
       }
 
       Flow.call(request) => {
         call_count += 1
         if call_count <= calls.len() {
-          resume(calls[call_count - 1])
+          calls[call_count - 1]
         } else {
           match answer(request) {
             Some(answer) => {
@@ -173,18 +172,18 @@ fn went_on[E](
                 after = { ..after, now: session.drawn(after.now) }
               }
               calls = calls.push(answer)
-              resume(answer)
+              answer
             }
 
             None => {
               is_halted = true
-              false
+              stop false
             }
           }
         }
       }
 
-      Flow.bytes_of(file) => resume(after.files.get(file.try_to_usize().unwrap_or(0)))
+      Flow.bytes_of(file) => after.files.get(file.try_to_usize().unwrap_or(0))
 
       Flow.begin(run) => {
         begin_count += 1
@@ -192,7 +191,6 @@ fn went_on[E](
           let other = begun(flow.of_code(run), beside.part, Clock.now(), after.seed)
           after = { ..after, beside: after.beside.push(other), seed: after.seed + 1 }
         }
-        resume(())
       }
     }
   }

@@ -18,9 +18,9 @@ pub fn pretend_pages[T, E](body: fn() -> T does (Pages, E)) -> T does (Async, Fa
     Pages.load(name) => {
       Async.sleep(Duration.millis(50))
       if name == "missing" {
-        Fail.raise("there is no page called `${name}`")
+        stop Fail.raise("there is no page called `${name}`")
       } else {
-        resume("<h1>${name}</h1>")
+        "<h1>${name}</h1>"
       }
     }
   }
@@ -92,10 +92,7 @@ test "a page that fails cancels the other tasks, and their defer expressions run
       "done"
     }
   }) {
-    Trace.add(entry) => {
-      events = events.push(entry)
-      resume(())
-    }
+    Trace.add(entry) => events = events.push(entry)
   }
 
   assert(outcome == Err("there is no page called `missing`"))

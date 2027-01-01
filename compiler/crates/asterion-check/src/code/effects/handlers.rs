@@ -10,7 +10,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls;
 use crate::code::effects::operations::{Handled, Version};
-use crate::code::effects::resume::{Answer, Impossible, Resume};
+use crate::code::effects::resume::{Answer, Answered, Impossible, Resume, Stop};
 use crate::code::effects::scopes::{Performed, Scope};
 use crate::code::effects::tasks::HandledCode;
 use crate::found::TypesAt;
@@ -86,6 +86,7 @@ impl<'program> Checker<'program, '_> {
             performed: Vec::new(),
             handled: handled.collect(),
             is_deferred: false,
+            is_clause: false,
         });
         let wanted = want.filter(|_| handle.on_return.is_none());
         let value = self.expr(handle.value, wanted);
@@ -108,7 +109,7 @@ impl<'program> Checker<'program, '_> {
         for group in &groups {
             self.check_complete(group, node);
             for clause in &group.clauses {
-                self.clause(group.handled, clause, outcome.want);
+                self.clause(group.handled, clause, outcome.want, node);
             }
         }
         self.record_handled(handle, &groups);
@@ -300,7 +301,7 @@ impl<'program> Checker<'program, '_> {
         }
     }
 
-    fn clause(&mut self, handled: Handled, clause: &Clause, want: Want) {
+    fn clause(&mut self, handled: Handled, clause: &Clause, want: Want, handle: NodeId) {
         let Some(operation) = self.find_operation(handled.effect, clause) else {
             return;
         };
@@ -312,28 +313,25 @@ impl<'program> Checker<'program, '_> {
         };
         let arguments = self.clause_arguments(handled.effect, operation, &arguments, clause.node);
         let types = self.operation_types(handled.effect, &operation.function, &arguments);
-        let (expected, found) = (types.parameters.len(), clause.parameters.len());
-        if expected != found {
-            let parameters = calls::count(expected, "parameter");
-            let mut names = operation.function.parameters.iter();
-            let names = names.by_ref().map(|parameter| self.text(parameter.name));
-            let names = names.collect::<Vec<_>>().join(", ");
-            let name = self.text(name);
-            let message = format!("`{name}` has {parameters}, but this clause has {found}");
-            let report = Report::new(SpecRule::EFF_11, self.place(clause.node), message);
-            let effect = self.text(handled.effect.name);
-            self.report(report.note(format!("write `{effect}.{name}({names}) => ...`")));
+        if types.parameters.len() != clause.parameters.len() {
+            self.report_parameters(handled.effect, operation, clause);
             return;
         }
-        let resume = if self.unifier.is(types.result, Primitive::Never) {
+        let is_never = self.unifier.is(types.result, Primitive::Never);
+        let resume = if is_never {
             Resume::Impossible(Impossible::Never(name))
         } else {
             Resume::Possible(Answer {
                 operation: name,
                 value: self.answer(types.result, types.row),
+                can_fail: self.can_fail(types.row),
                 result: want.ty,
                 called: None,
             })
+        };
+        let answered = Answered {
+            result: types.result,
+            row: types.row,
         };
         let before = self.unifier.variable_count();
         self.scoped(|checker| {
@@ -344,12 +342,38 @@ impl<'program> Checker<'program, '_> {
                     checker.found.passed.local.insert(*pattern);
                 }
             }
-            checker.with_resume(resume, |checker| {
-                checker.expr(clause.value, Some(want));
-                checker.note_stopping(handled.effect, clause);
+            checker.stops.push(Stop {
+                want: Want {
+                    ty: want.ty,
+                    because: Because::Stopped(handle),
+                },
+                scopes: checker.scopes.len(),
             });
+            checker.with_resume(resume, |checker| {
+                if is_never {
+                    checker.clause_without_answer(handled.effect, clause, want);
+                } else {
+                    checker.clause_code(handled, clause, &answered, want);
+                    checker.check_resumes(handled.effect, clause);
+                }
+            });
+            checker.stops.pop();
         });
         self.check_escape(clause.node, before);
+    }
+
+    /// Reports a clause with too many or too few parameters.
+    fn report_parameters(&mut self, effect: ItemId, operation: &Operation, clause: &Clause) {
+        let (expected, found) = (operation.function.parameters.len(), clause.parameters.len());
+        let parameters = calls::count(expected, "parameter");
+        let names = operation.function.parameters.iter();
+        let names = names.map(|parameter| self.text(parameter.name));
+        let names = names.collect::<Vec<_>>().join(", ");
+        let name = self.text(operation.name);
+        let message = format!("`{name}` has {parameters}, but this clause has {found}");
+        let report = Report::new(SpecRule::EFF_11, self.place(clause.node), message);
+        let effect = self.text(effect.name);
+        self.report(report.note(format!("write `{effect}.{name}({names}) => ...`")));
     }
 
     fn find_operation(&mut self, effect: ItemId, clause: &Clause) -> Option<&'program Operation> {
@@ -365,6 +389,11 @@ impl<'program> Checker<'program, '_> {
             self.report(report);
         }
         found
+    }
+
+    fn can_fail(&self, row: TyId) -> bool {
+        let known = self.unifier.effects(row).known;
+        known.iter().any(|effect| self.error_of(*effect).is_some())
     }
 
     /// The type of the argument of `resume`: a `Result` if the operation can fail.

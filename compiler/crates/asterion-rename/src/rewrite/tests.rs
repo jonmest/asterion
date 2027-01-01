@@ -142,7 +142,7 @@ fn effects_and_their_handlers_change_and_a_person_gets_the_rest() {
         "import std/sky (Sky)\n\n\
          fn first() -> i32 does Sky { Sky.look().size }\n\n\
          fn main() -> Unit {\n  let size = handle first() {\n\
-         \x20   Sky.look() => resume(sky.star(\"Vega\"))\n    Sky.wait_long() => resume(())\n  }\n\
+         \x20   Sky.look() => sky.star(\"Vega\")\n    Sky.wait_long() => ()\n  }\n\
          \x20 if sky.dark() { print_line(size) }\n}\n",
     );
     assert_eq!(
@@ -150,7 +150,7 @@ fn effects_and_their_handlers_change_and_a_person_gets_the_rest() {
         "import std/async (Async)\nimport std/net/space (Night, Star)\nimport std/sky\n\n\
          fn first() -> i32 does Night { Night.look().size }\n\n\
          fn main() -> Unit {\n  let size = handle first() {\n\
-         \x20   Night.look() => resume(Star.named(\"Vega\"))\n    Async.sleep() => resume(())\n  }\n\
+         \x20   Night.look() => Star.named(\"Vega\")\n    Async.sleep() => ()\n  }\n\
          \x20 if sky.dark() { print_line(size) }\n}\n"
     );
     assert_eq!(

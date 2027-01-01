@@ -30,34 +30,34 @@ pub fn in_memory_with_failures[T, E](
       match current.hold(order, trader, side, symbol, price, quantity) {
         Ok(next) => {
           current = next
-          resume(Ok(Ok(())))
+          Ok(())
         }
-        Err(problem) => resume(Ok(Err(problem)))
+        Err(problem) => Err(problem)
       }
     }
 
     Clearing.settle(trade) => {
       if failing > 0 {
         failing -= 1
-        resume(Ok(Err(simulated_outage(trade))))
+        Err(simulated_outage(trade))
       } else {
         match current.settle(trade) {
           Ok(next) => {
             current = next
-            resume(Ok(Ok(())))
+            Ok(())
           }
-          Err(problem) => resume(Ok(Err(problem)))
+          Err(problem) => Err(problem)
         }
       }
     }
 
     Clearing.release(order) => {
       current = current.release(order)
-      resume(Ok(Ok(())))
+      Ok(())
     }
 
-    Clearing.account(trader) => resume(Ok(Ok(current.account_view(trader))))
-    Clearing.ledger() => resume(Ok(Ok(current.views())))
+    Clearing.account(trader) => Ok(current.account_view(trader))
+    Clearing.ledger() => Ok(current.views())
   }
 }
 
@@ -94,10 +94,10 @@ pub fn unreachable[T, E](body: fn() -> T does (Clearing, E)) -> T does E {
   let reason = "the clearing house is not running"
   let down = CallProblem.Unreachable { address: "", reason, repeatable: true }
   handle body() {
-    Clearing.hold(_, _, _, _, _, _) => resume(Err(down))
-    Clearing.settle(_) => resume(Err(down))
-    Clearing.release(_) => resume(Err(down))
-    Clearing.account(_) => resume(Err(down))
-    Clearing.ledger() => resume(Err(down))
+    Clearing.hold(_, _, _, _, _, _) => Fail.raise(down)
+    Clearing.settle(_) => Fail.raise(down)
+    Clearing.release(_) => Fail.raise(down)
+    Clearing.account(_) => Fail.raise(down)
+    Clearing.ledger() => Fail.raise(down)
   }
 }

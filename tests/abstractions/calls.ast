@@ -95,7 +95,7 @@ pub fn effect_clean(items: Array[i64]) -> i64 {
   handle {
     for item in items { sum += rated(item) }
   } {
-    Rate.of(amount) => resume(amount * 3 + 1)
+    Rate.of(amount) => amount * 3 + 1
   }
   sum
 }

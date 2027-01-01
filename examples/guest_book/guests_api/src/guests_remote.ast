@@ -9,8 +9,8 @@ import guests (Guests)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does Http, E {
   let service = remote.service(guests.api, address)
   handle body() {
-    Guests.all() => resume(service.call("all").send())
-    Guests.sign(name) => resume(service.call("sign").argument("name", name).send_result())
+    Guests.all() => service.call("all").send()?
+    Guests.sign(name) => service.call("sign").argument("name", name).send_result()?
   }
 }
 

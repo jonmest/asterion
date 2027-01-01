@@ -146,13 +146,21 @@ class Maker:
         inside = scope.later()
         inside.names.append((number, INT, False))
         steps = self.steps(inside, self.random.randint(0, 2), less)
-        answer = ("resume", self.value(inside, INT, 1))
-        kind = self.random.randrange(4)
+        answer = self.value(inside, INT, 1)
+        kind = self.random.randrange(6)
         if kind == 0:
-            answer = ("if", self.condition(inside), self.value(inside, ty, 1), answer)
-        elif kind == 1:
+            answer = ("if", self.condition(inside), ("end", self.value(inside, ty, 1)), answer)
+        elif kind in (1, 2):
+            # Leaves the clause in its middle, maybe out of a loop: it ends the `handle`, or gives the answer.
+            early = ("end", self.value(inside, ty, 1)) if kind == 1 else ("answer", self.value(inside, INT, 1))
+            leaves = ("if", self.condition(inside), early, ("block", [], None))
+            if self.often(0.4):
+                leaves = ("for", self.name("i"), self.random.randint(1, 2), ("block", [leaves], None))
+            steps.append(leaves)
+            steps += self.steps(inside, self.random.randint(0, 1), less)
+        elif kind == 3:
             rest = self.name("r")
-            steps.append(("let", self.often(0.5), rest, ty, answer))
+            steps.append(("let", self.often(0.5), rest, ty, ("resume", answer)))
             inside.names.append((rest, ty, steps[-1][1]))
             steps += self.steps(inside, self.random.randint(0, 2), less)
             answer = self.value(inside, ty, less)

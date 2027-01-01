@@ -16,12 +16,11 @@ fn serving[T, E](changes: Publisher[i32], body: fn() -> T does (Notes, E)) -> T 
   handle body() {
     Notes.text(number) => {
       Async.sleep(Duration.millis(100 - number.to_i64()))
-      resume(Ok("note ${number}"))
+      "note ${number}"
     }
-    Notes.changes() => resume(Ok(Feed.new(changes.subscribe(8).stream())))
+    Notes.changes() => Feed.new(changes.subscribe(8).stream())
     Notes.change(number) => {
       changes.publish(number)
-      resume(Ok(()))
     }
   }
 }

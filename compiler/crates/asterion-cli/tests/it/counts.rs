@@ -9,6 +9,7 @@ mod chains;
 mod copies;
 mod lent;
 mod looked_at;
+mod served;
 mod slips;
 mod steps;
 mod unread;

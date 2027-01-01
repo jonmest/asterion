@@ -1,6 +1,6 @@
 ---
 source: crates/asterion-compile/tests/it/core.rs
-expression: "core(\"\ntype Open = { name: String, children: Array[i32], count: i32 }\neffect Page { fn text(n: i32) -> Unit; fn close() -> Unit }\nfn stacked(body: fn() -> Unit does Page) -> Array[i32] {\n  let mut stack: Array[Open] = [Open { name: \\\"\\\", children: [], count: 0 }]\n  handle body() {\n    Page.text(n) => {\n      let last = stack.len() - 1\n      stack[last] = { ..stack[last], children: stack[last].children.push(n), count: n + 1 }\n      resume(())\n    }\n    Page.close() => {\n      let done = stack[stack.len() - 1]\n      stack = stack.take(stack.len() - 1)\n      stack[0].children = stack[0].children.push(done.count)\n      resume(())\n    }\n  }\n  let name = stack[0].name\n  let first = stack.get(0)\n  if name == \\\"\\\" && first.is_some() { stack[0].children } else { [] }\n}\nfn copied(n: usize) -> Array[Open] {\n  let mut stack: Array[Open] = []\n  stack[n] = { ..stack[0], children: stack[0].children.push(1) }\n  stack\n}\n\")"
+expression: "core(\"\ntype Open = { name: String, children: Array[i32], count: i32 }\neffect Page { fn text(n: i32) -> Unit; fn close() -> Unit }\nfn stacked(body: fn() -> Unit does Page) -> Array[i32] {\n  let mut stack: Array[Open] = [Open { name: \\\"\\\", children: [], count: 0 }]\n  handle body() {\n    Page.text(n) => {\n      let last = stack.len() - 1\n      stack[last] = { ..stack[last], children: stack[last].children.push(n), count: n + 1 }\n    }\n    Page.close() => {\n      let done = stack[stack.len() - 1]\n      stack = stack.take(stack.len() - 1)\n      stack[0].children = stack[0].children.push(done.count)\n    }\n  }\n  let name = stack[0].name\n  let first = stack.get(0)\n  if name == \\\"\\\" && first.is_some() { stack[0].children } else { [] }\n}\nfn copied(n: usize) -> Array[Open] {\n  let mut stack: Array[Open] = []\n  stack[n] = { ..stack[0], children: stack[0].children.push(1) }\n  stack\n}\n\")"
 ---
 fn stacked(#0 body: fn() -> Unit does Page) {
   let mut #1 stack: Array[Open] = Array[Open].of(Open { name: "", children: Array[i32].of(), count: 0i32 })
@@ -20,7 +20,7 @@ fn stacked(#0 body: fn() -> Unit does Page) {
       }
       close() => {
         let #8 done: Open = {
-          let #14 element: Open = array_element(#1, usize.subtract(len[Open](#1), 1usize), "main.ast:13")
+          let #14 element: Open = array_element(#1, usize.subtract(len[Open](#1), 1usize), "main.ast:12")
           array_release(#14.children)
           #14
         }
@@ -29,18 +29,18 @@ fn stacked(#0 body: fn() -> Unit does Page) {
         {
           let #10 old: Array[Open] = #1
           let #9 position: usize = 0usize
-          #1 = array_with_owned(#10, #9, Open { children: array_push_held(#10, array_element(#1, 0usize, "main.ast:15").children, #8.count), name: array_element(#10, #9, "main.ast:15").name, count: array_element(#10, #9, "main.ast:15").count }, "main.ast:15")
+          #1 = array_with_owned(#10, #9, Open { children: array_push_held(#10, array_element(#1, 0usize, "main.ast:14").children, #8.count), name: array_element(#10, #9, "main.ast:14").name, count: array_element(#10, #9, "main.ast:14").count }, "main.ast:14")
         }
         resume(())
       }
   }
-  let #11 name: String = array_element(#1, 0usize, "main.ast:19").name
+  let #11 name: String = array_element(#1, 0usize, "main.ast:17").name
   let #12 first: Option[Open] = get[Open](array_share(#1), 0usize)
   match match String.equal(#11, "") {
     true => is_some[Open](#12)
     false => false
   } {
-    true => array_release(array_element(#1, 0usize, "main.ast:21").children)
+    true => array_release(array_element(#1, 0usize, "main.ast:19").children)
     false => Array[i32].of()
   }
 }
@@ -50,9 +50,9 @@ fn copied(#0 n: usize) {
     let #4 old: Array[Open] = #1
     let #2 position: usize = #0
     #1 = array_with_owned(#4, #2, {
-      let #3 record: Open = array_element(#1, 0usize, "main.ast:25")
-      Open { children: push[i32](array_element(#1, 0usize, "main.ast:25").children, 1i32), name: #3.name, count: #3.count }
-    }, "main.ast:25")
+      let #3 record: Open = array_element(#1, 0usize, "main.ast:23")
+      Open { children: push[i32](array_element(#1, 0usize, "main.ast:23").children, 1i32), name: #3.name, count: #3.count }
+    }, "main.ast:23")
   }
   array_share(#1)
 }

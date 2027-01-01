@@ -55,17 +55,16 @@ fn seven() -> fn(i32) -> i32 { fn(x) { if x > 0 { return true }; x } }
 
 effect Ask { fn ask() -> i32 }
 fn one(f: fn() -> i32 does Ask) -> i32 {
-  handle f() { Ask.ask() => { while true { return 1 }; resume(1) } }
+  handle f() { Ask.ask() => { while true { return 1 }; 1 } }
 }
 fn two(f: fn() -> i32 does Ask) -> i32 {
   handle f() { Ask.ask() => { while true { let _ = resume(1) }; 2 } }
 }
 fn three(f: fn() -> i32 does Ask) -> i32 {
   let mut asked = 0
-  let result = handle f() { Ask.ask() => { asked = asked + 1; while asked > 5 { break }; resume(asked) } }
+  let result = handle f() { Ask.ask() => { asked = asked + 1; while asked > 5 { break }; asked } }
   result + asked
 }
-=> main:3 error[EXP-22] `return 1`: `return` cannot be used in a clause of `handle` (a clause ends with its last expression: write `if ... { resume(a) } else { ...; resume(b) }`, without `return`)
 => main:6 error[EFF-14] `resume`: `resume` cannot be called in a loop, because it can be called only once
 
 trait Counter { fn grow(self) -> Unit }

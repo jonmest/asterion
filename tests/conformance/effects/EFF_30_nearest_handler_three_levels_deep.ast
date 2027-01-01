@@ -12,14 +12,14 @@ fn deep[R](depth: i32, cb: fn() -> i32 does R) -> i32 does (Ask, R) {
     f(0, fn() -> i32 does Ask { Ask.get() })
   } else {
     handle deep(depth - 1, cb) {
-      Ask.get() => resume(depth)
+      Ask.get() => depth
     }
   }
 }
 
 test "the nearest handler wins three levels deep" {
   let got = handle deep(3, fn() -> i32 does Ask { Ask.get() }) {
-    Ask.get() => resume(0)
+    Ask.get() => 0
   }
   assert(got == 2)
 }

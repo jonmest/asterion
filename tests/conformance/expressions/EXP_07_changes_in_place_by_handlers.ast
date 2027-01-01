@@ -30,7 +30,6 @@ test "the code after the handler reads what the clauses collected" {
   handle emitted(4) {
     Emit.item(n) => {
       items = items.push(n)
-      resume(())
     }
   }
 
@@ -50,7 +49,6 @@ test "a clause puts the array into a record and changes it again" {
       items = items.push(n)
       stored = stored.push(boxed(items))
       items[0] = n
-      resume(())
     }
   }
 
@@ -93,7 +91,6 @@ test "a closure reads the array later" {
   handle emitted(2) {
     Emit.item(n) => {
       items = items.push(n)
-      resume(())
     }
   }
 
@@ -114,7 +111,6 @@ test "a closure changes the array while a change waits" {
         add(7)
         n
       })
-      resume(())
     }
   }
 
@@ -140,7 +136,6 @@ test "a clause gives the array to a function that keeps it" {
     Emit.item(n) => {
       boxes = boxes.push(boxed(items))
       items = items.push(n)
-      resume(())
     }
   }
 
@@ -166,16 +161,14 @@ test "nested handlers change the same variable" {
         Ask.number() => {
           inner = inner.push(items)
           items[0] = n
-          resume(n * 10)
+          n * 10
         }
       }
-
-      resume(())
     }
 
     Ask.number() => {
       items = items.push(-1)
-      7
+      stop 7
     }
   }
 
@@ -206,7 +199,6 @@ test "a clause runs for two tasks of a scope" {
         Async.sleep(Duration.millis(10))
         items = old.push(n)
         items = items.push(n * 10)
-        resume(())
       }
     }
 
@@ -234,7 +226,6 @@ test "a clause waits inside of the change" {
           Async.sleep(Duration.millis(10))
           n
         })
-        resume(())
       }
     }
 
@@ -255,7 +246,6 @@ test "deferred code and the result of the handler read the array" {
   } {
     Emit.item(n) => {
       items = items.push(n)
-      resume(())
     }
     return _ => items
   }
@@ -301,7 +291,7 @@ test "a function that is one call is left in the middle of two changes" {
     seen = seen.push(ticked).push(if asked == 1 { return 7 } else { 5 })
     asked
   } {
-    Ask.number() => resume(asked)
+    Ask.number() => asked
   })
 
   assert(answer(1) == 7 && seen == [])

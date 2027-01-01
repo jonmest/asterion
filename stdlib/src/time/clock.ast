@@ -66,8 +66,8 @@ pub(pkg) fn clock_at[T, E](
   body: fn() -> T does (Clock, E),
 ) -> T does E {
   handle body() {
-    Clock.now() => resume(time)
-    Clock.elapsed() => resume(Duration.zero())
-    Clock.zone() => resume(Ok(zone.unwrap_or(Zone.utc())))
+    Clock.now() => time
+    Clock.elapsed() => Duration.zero()
+    Clock.zone() => zone.unwrap_or(Zone.utc())
   }
 }

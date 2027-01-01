@@ -3,7 +3,7 @@
 use asterion_mir::{Function, Static, StaticId};
 
 use crate::passes::made::later;
-use crate::passes::{known, place, scalars, thread, tidy, unused};
+use crate::passes::{known, masks, place, scalars, thread, tidy, unused};
 
 /// How often the passes go round in between.
 const PASSES: usize = 12;
@@ -20,6 +20,7 @@ pub(crate) fn until_nothing_changes(function: &mut Function, statics: &[Static],
 /// Runs them on a function once. Says whether something changed.
 pub(crate) fn once(function: &mut Function, statics: &[Static], blank: StaticId) -> bool {
     let mut has_changed = known::replace(function, statics);
+    has_changed |= masks::put(function);
     has_changed |= tidy::tidy(function);
     has_changed |= place::place(function);
     has_changed |= thread::thread(function);

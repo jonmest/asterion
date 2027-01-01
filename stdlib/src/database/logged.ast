@@ -116,7 +116,7 @@ pub(pkg) fn logged[T, E](
         log.warning("slow statement", fields:)
       }
       counted(transaction, fn() query.text())
-      resume(answer)
+      answer?
     }
 
     Database.open_rows(transaction, query) => {
@@ -126,7 +126,7 @@ pub(pkg) fn logged[T, E](
         Begun.keep(OfStream(rows.number_of()), work(start, query.text()))
       }
       counted(transaction, fn() query.text())
-      resume(opened)
+      opened?
     }
 
     Database.next_rows(rows) => {
@@ -141,7 +141,7 @@ pub(pkg) fn logged[T, E](
         Err(_) => { let _: Option[Work] = Begun.end(key) }
       }
 
-      resume(part)
+      part?
     }
 
     Database.close_rows(rows) => {
@@ -150,7 +150,6 @@ pub(pkg) fn logged[T, E](
         "rows",
         work.rows,
       )])
-      resume(())
     }
 
     Database.copy_rows(transaction, table, columns, rows) => {
@@ -168,10 +167,10 @@ pub(pkg) fn logged[T, E](
       }
 
       counted(transaction, fn() "insert_all ${table}")
-      resume(added)
+      added?
     }
 
-    Database.apply(migrations, within) => resume(Database.apply(migrations, within))
+    Database.apply(migrations, within) => Database.apply(migrations, within)?
 
     Database.begin(transaction, isolation, read_only) => {
       let start = Clock.elapsed()
@@ -190,10 +189,10 @@ pub(pkg) fn logged[T, E](
         Begun.keep(OfTransaction(new.number()), work)
       }
 
-      resume(begun)
+      begun?
     }
 
-    Database.commit(transaction) => resume(Database.commit(transaction))
+    Database.commit(transaction) => Database.commit(transaction)?
 
     Database.finish(transaction) => {
       let number = transaction.number()
@@ -201,7 +200,6 @@ pub(pkg) fn logged[T, E](
       let work = Begun.end(OfTransaction(number))
       counted_around(work)
       ended("slow transaction", longest, work, fn(work) [Field.new("statements", work.statements)])
-      resume(())
     }
   }
 }

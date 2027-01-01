@@ -395,7 +395,7 @@ fn answer(request: Request) -> Response does Shop {
 /// It looks at the number that a call brings.
 fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   handle body() {
-    Shop.share(total, people) => resume(Ok(if people > 0 { total / people } else { 0 }))
+    Shop.share(total, people) => if people > 0 { total / people } else { 0 }
   }
 }
 
@@ -413,13 +413,13 @@ effect Settings { fn width() -> i32 }
 fn from_arguments[T, E](body: fn() -> T does (Settings, E)) -> T does Env, E {
   let width = i32.parse(Env.arguments().first().unwrap_or("7")).unwrap_or(7)
   let width = if width > 0 { width } else { 7 }
-  handle body() { Settings.width() => resume(width) }
+  handle body() { Settings.width() => width }
 }
 
 effect Parts { fn share(people: i32) -> i32 }
 
 fn parts[T, E](body: fn() -> T does (Parts, E)) -> T does E {
-  handle body() { Parts.share(people) => resume(100 / people) }
+  handle body() { Parts.share(people) => 100 / people }
 }
 
 fn main() {

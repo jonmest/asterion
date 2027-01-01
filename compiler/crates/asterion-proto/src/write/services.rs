@@ -98,10 +98,12 @@ impl Writer<'_> {
             } else {
                 ""
             };
+            // An answer that is a stream says itself what goes wrong.
+            let fails = if method.answer.is_stream { "" } else { "?" };
             writeln!(
                 clauses,
-                "    {effect}.{name}({parameter}) => resume(stubs.{ask}({calls}target, \
-                 \"/{whole}/{}\", {parameter}))",
+                "    {effect}.{name}({parameter}) => stubs.{ask}({calls}target, \
+                 \"/{whole}/{}\", {parameter}){fails}",
                 method.name
             )
             .ok();

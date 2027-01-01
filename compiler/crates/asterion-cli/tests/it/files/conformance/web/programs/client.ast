@@ -267,7 +267,7 @@ let api: Api = remote.api("/api/ticks", version: "1")
 
 fn at[T, E](address: String, body: fn() -> T does (Ticks, E)) -> T does Http, E {
   let service = remote.service(api, address)
-  handle body() { Ticks.slow() => resume(service.call("slow").send()) }
+  handle body() { Ticks.slow() => service.call("slow").send()? }
 }
 
 fn answer(request: Request) -> Response does Ticks {
@@ -301,7 +301,7 @@ fn ticking[T, E](body: fn() -> T does (Ticks, E)) -> T does Async, E {
   handle body() {
     Ticks.slow() => {
       Async.sleep(Duration.millis(500))
-      resume(Ok(7))
+      7
     }
   }
 }

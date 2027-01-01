@@ -15,10 +15,10 @@ fn set_back[T](body: fn() -> T does (Async, Clock)) -> T {
     handle body() {
       Clock.now() => {
         day += 1
-        resume(Time.from_unix_millis(1767225600000 - day * 86400000))
+        Time.from_unix_millis(1767225600000 - day * 86400000)
       }
-      Clock.elapsed() => resume(Clock.elapsed())
-      Clock.zone() => resume(Clock.zone())
+      Clock.elapsed() => Clock.elapsed()
+      Clock.zone() => Clock.zone()?
     }
   }
 }
@@ -127,7 +127,6 @@ test "tasks that wait get their turn in the order in which they came" {
   }) {
     Log.write(text) => {
       turns = turns.push(text)
-      resume(())
     }
   }
 

@@ -14,7 +14,7 @@ let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
 fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Stock.left(item) => resume(service.call("left").argument("item", item).send())
+    Stock.left(item) => service.call("left").argument("item", item).send()?
   }
 }
 
@@ -45,7 +45,7 @@ test "a route has all operations of the API" {
 
 fn answered_by_length(request: Request) -> Response {
   handle answer(request) {
-    Stock.left(item) => resume(Ok(item.char_len().to_i32()))
+    Stock.left(item) => item.char_len().to_i32()
   }
 }
 
@@ -62,11 +62,11 @@ impl Display for Away {
 /// A service whose code fails in ways of its own.
 fn failing(request: Request) -> Response does Fail[Away], Fail[String] {
   handle answer(request) {
-    Stock.left(item) => resume(Ok(match item {
-      "tea" => Fail.raise(Away {})
-      "milk" => Fail.raise("the secret of the milk")
+    Stock.left(item) => match item {
+      "tea" => stop Fail.raise(Away {})
+      "milk" => stop Fail.raise("the secret of the milk")
       _ => 3
-    }))
+    }
   }
 }
 

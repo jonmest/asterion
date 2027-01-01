@@ -30,9 +30,8 @@ fn keep_all[R, E](code: fn() -> R does (Store, E)) -> (R, Array[String]) does E 
   let result = handle code() {
     Store.put(key, value) => {
       seen = seen.push("${key}=${show(value)}")
-      resume(())
     }
-    Store.pick(items) => resume(items.first())
+    Store.pick(items) => items.first()
   }
   (result, seen)
 }
@@ -64,7 +63,7 @@ test "a clause can work after resume, and stop the code" {
       after = after.push("${key}:${value.debug()}")
       rest
     }
-    Store.pick(items) => if items.len() == 0 { resume(None) } else { Some("stopped") }
+    Store.pick(items) => if items.len() == 0 { None } else { stop Some("stopped") }
   }
 
   assert(result == Some("stopped"))
@@ -83,10 +82,10 @@ fn take_first() -> i32 does Check, Fail[String] {
 fn checking[R, E](code: fn() -> R does (Check, E)) -> R does E {
   handle code() {
     Check.take(items) => match items.first() {
-      Some(item) => resume(Ok(item))
-      None => resume(Err("empty"))
+      Some(item) => item
+      None => Fail.raise("empty")
     }
-    Check.reject(value) => resume(Err(value))
+    Check.reject(value) => Fail.raise(value)
   }
 }
 
@@ -105,11 +104,10 @@ fn slow_fill() -> (Option[String], Array[String]) does Async {
     Store.put(key, value) => {
       Async.sleep(Duration.millis(5))
       waited = waited.push("${key}=${value.debug()}")
-      resume(())
     }
     Store.pick(items) => {
       Async.sleep(Duration.millis(1))
-      resume(items.first())
+      items.first()
     }
   }
 

@@ -7,7 +7,7 @@ import loans_remote
 pub(pkg) fn library[T, E](body: fn() -> T does (Loans, E)) -> T does E {
   handle body() {
     Loans.lend(title) => {
-      resume(Ok(if title == "Emma" { Err("already lent") } else { Ok(14) }))
+      if title == "Emma" { Err("already lent") } else { Ok(14) }
     }
   }
 }

@@ -28,9 +28,8 @@ fn main() -> Unit does Async, Console, Random {
   }) {
     Ready.done() => {
       ran = true
-      resume(())
     }
-    Ready.seen() => resume(ran)
+    Ready.seen() => ran
   }
 }
 "#;

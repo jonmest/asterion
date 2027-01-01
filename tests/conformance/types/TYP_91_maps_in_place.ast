@@ -130,7 +130,7 @@ test "a map that a handler reads while it is changed" {
   } {
     Ask.ask() => {
       seen = seen.push(map)
-      resume(10)
+      10
     }
   }
 
@@ -153,8 +153,8 @@ test "the function that is called has its effects handled where the step is" {
     map = map.insert_with(0, 1, fn(old, new) old + new + Ask.ask())
     map = counted(map, fn(number) number + Other.other())
   } {
-    Ask.ask() => resume(10)
-    Other.other() => resume(100)
+    Ask.ask() => 10
+    Other.other() => 100
   }
 
   assert(map.to_array() == [(0, 121), (1, 111)])
@@ -164,7 +164,7 @@ test "the function that is called has its effects handled where the step is" {
       map = map.update(1, fn(_) if Ask.ask() == 10 { Fail.raise("ten") } else { 1 })?
     }
   } {
-    Ask.ask() => resume(10)
+    Ask.ask() => 10
   }
 
   assert(failed == Err("ten") && map.get(1) == Some(111))

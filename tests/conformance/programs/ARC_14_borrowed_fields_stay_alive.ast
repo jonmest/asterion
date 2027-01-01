@@ -24,7 +24,7 @@ fn with_f[F](cb: fn() -> i32 does F) -> i32 does F {
   handle {
     rec(1, cb)
   } {
-    Ask.get() => resume(20)
+    Ask.get() => 20
   }
 }
 
@@ -32,7 +32,7 @@ fn outer_handlers() -> i32 {
   handle {
     with_f(fn() -> i32 does Ask { Ask.get() })
   } {
-    Ask.get() => resume(10)
+    Ask.get() => 10
   }
 }
 

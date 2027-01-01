@@ -355,7 +355,7 @@ test "what has the effect of the program around it is drawn as well" {
 effect Me { fn name() -> String }
 
 fn named[E](name: String, body: fn() -> Unit does (Me, E)) -> Unit does E {
-  handle body() { Me.name() => resume(name) }
+  handle body() { Me.name() => name }
 }
 
 fn greeting() -> Unit does View, Me {

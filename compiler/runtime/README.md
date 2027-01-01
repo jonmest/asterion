@@ -99,7 +99,9 @@ time.
 - **A new function that compiled code calls.** A line in `with_runtime_functions!` of
   `asterion-abi`, and the function in the file of `src/exports/` for the crate that does the work
   (or in `exports.rs` of `asterion-runtime-tasks` for `Async`). The table macro generates the
-  table from the same list, so a missing or differently shaped export does not compile.
+  table from the same list, so a missing or differently shaped export does not compile. It also gets
+  a line in `border.txt`, under its kind, and arguments for its usual case in `src/border/usual.rs`.
+  Before that: does the compiler know something that the function would ask (decision 0127)?
 - **Objects, counts, and memory.** `asterion-runtime-objects`. `memory.rs` is the only place that
   turns addresses from compiled code back into pointers.
 - **Text, numbers, arrays, and lists.** `asterion-runtime-values`, with the same rules as the
@@ -138,9 +140,13 @@ and conformance programs. Useful commands from the repository root:
 
 ```text
 just runtime
+just border
 just native-memory
 just random-native 1 100
 ```
+
+`just border` counts the instructions of a call of each function that compiled code calls, and
+compares them with `border.txt`. After making one faster, `just border-write` writes the new numbers.
 
 From `compiler/runtime`, `cargo test --workspace --target x86_64-unknown-linux-musl` runs the unit
 tests of every crate. `just fmt`, `just lint`, and `just test` format, lint, and test the whole

@@ -64,12 +64,11 @@ pub(pkg) fn there(clock: ClockThere, here: Time) -> Time {
 pub(pkg) fn keys[T, E](credentials: Credentials, body: fn() -> T does (AwsKeys, E)) -> T does E {
   let clock = same_clock()
   handle body() {
-    AwsKeys.current() => resume(Ok(credentials))
-    AwsKeys.refused(_) => resume(false)
-    AwsKeys.clock_there(here) => resume(there(clock.now(), here))
+    AwsKeys.current() => credentials
+    AwsKeys.refused(_) => false
+    AwsKeys.clock_there(here) => there(clock.now(), here)
     AwsKeys.note_clock(here, there) => {
       let _ = clock.swap(difference(here, there))
-      resume(())
     }
   }
 }

@@ -27,12 +27,12 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
   let mut total: usize = 0
   handle body() {
     Notes.add(title) => if title.is_empty() {
-      resume(Ok(Err(NoteProblem { reason: "a note needs a title" })))
+      Err(NoteProblem { reason: "a note needs a title" })
     } else {
       total = total + 1
-      resume(Ok(Ok(total.try_to_i32().unwrap_or(0))))
+      Ok(total.try_to_i32().unwrap_or(0))
     }
-    Notes.count() => resume(Ok(total))
+    Notes.count() => total
   }
 }
 "#;
@@ -45,8 +45,8 @@ import std/observe/log
 fn at[T, E](api: Api, address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.add(title) => resume(service.call("add").argument("title", title).send_result())
-    Notes.count() => resume(service.call("count").send())
+    Notes.add(title) => service.call("add").argument("title", title).send_result()?
+    Notes.count() => service.call("count").send()?
   }
 }
 

@@ -52,31 +52,30 @@ fn pretend_db[T, E](
     Db.begin() => {
       if fail_begin {
         events = ["begin-fail", ..events]
-        resume(Err("begin failed"))
+        Fail.raise("begin failed")
       } else {
         next_id = next_id + 1
         let id = next_id
         open = [id, ..open]
         events = ["begin ${id}", ..events]
-        resume(Ok(Tx(id)))
+        Tx(id)
       }
     }
 
     Db.load(tx, key) => {
       let id = id_of(tx)
       events = ["load ${id}:${key}", ..events]
-      resume("row-${id}-${key}")
+      "row-${id}-${key}"
     }
 
     Db.commit(tx) => {
       let id = id_of(tx)
       if fail_commit {
         events = ["commit-fail ${id}", ..events]
-        resume(Err("commit failed"))
+        Fail.raise("commit failed")
       } else {
         open = List.from_array(open.filter(fn(entry) entry != id))
         events = ["commit ${id}", ..events]
-        resume(Ok(()))
       }
     }
 
@@ -88,7 +87,6 @@ fn pretend_db[T, E](
       } else {
         events = ["noop ${id}", ..events]
       }
-      resume(())
     }
 
     return value => Outcome { result: value, events: events.reverse() }
@@ -129,7 +127,7 @@ test "a stopping effect in body rolls back via defer" {
       let loaded = tx.load(2)
       if loaded != "" { Abort.stop() }
       loaded
-    }) { Abort.stop() => Ok("stopped") }
+    }) { Abort.stop() => stop Ok("stopped") }
   })
 
   let expected_result: Result[String, String] = Ok("stopped")

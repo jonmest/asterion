@@ -186,6 +186,9 @@ impl Checker<'_, '_> {
         if let Expr::Return(value) = *content {
             self.return_(value, node);
         }
+        if let Expr::Stop(value) = *content {
+            self.stop(value, node);
+        }
         if let Expr::For {
             pattern,
             annotation,

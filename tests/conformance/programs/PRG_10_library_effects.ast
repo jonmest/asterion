@@ -19,7 +19,7 @@ fn read_pair(a: String, b: String) -> String does Store {
 }
 
 fn run_with_store[T, E](body: fn() -> T does (Store, E)) -> T does E {
-  handle body() { Store.load(key) => resume("lib:${key}") }
+  handle body() { Store.load(key) => "lib:${key}" }
 }
 
 fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String]) does E {
@@ -29,12 +29,12 @@ fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String])
       (result, [text, ..rest])
     }
 
-    Console.write_bytes(_) => resume(())
-    Console.write_error(_) => resume(())
-    Console.terminal(_) => resume(None)
-    Console.read_line() => resume(None)
-    Console.read_bytes(_) => resume([])
-    Console.read_secret() => resume(None)
+    Console.write_bytes(_) => ()
+    Console.write_error(_) => ()
+    Console.terminal(_) => None
+    Console.read_line() => None
+    Console.read_bytes(_) => []
+    Console.read_secret() => None
     return value => (value, [])
   }
 }
@@ -62,7 +62,7 @@ test "library code using Clock sees the caller's handler, not the real clock" {
 test "a library function sees the nearest handler installed around its call" {
   let outer = run_with_store(fn() read_pair("x", "y"))
   let inner = run_with_store(fn() {
-    handle read_pair("x", "y") { Store.load(key) => resume("caller:${key}") }
+    handle read_pair("x", "y") { Store.load(key) => "caller:${key}" }
   })
   assert(outer == "lib:x:lib:y")
   assert(inner == "caller:x:caller:y")
@@ -79,10 +79,7 @@ test "effects hidden in a row variable pass through a library handler untouched"
 }
 
 fn call_twice[T, E](f: fn() -> T does (Store, E)) -> (T, T) does E {
-  (
-    run_with_store(f),
-    handle f() { Store.load(key) => resume("second:${key}") },
-  )
+  (run_with_store(f), handle f() { Store.load(key) => "second:${key}" })
 }
 
 test "a callback sees the handlers around the call site, not where it was created" {

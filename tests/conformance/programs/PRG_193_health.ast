@@ -11,7 +11,7 @@ fn check() -> Unit does Store, Fail[String] {
 fn asked(is_there: Bool, path: String) -> (u16, String, Option[String]) {
   let routes: Array[Route[Store]] = http.health(check)
   let answer = handle http.answer(http.routed(routes), http.Request.new(Get, path)) {
-    Store.is_there() => resume(is_there)
+    Store.is_there() => is_there
   }
 
   (
@@ -45,7 +45,7 @@ test "a service can have the two answers at addresses of its own" {
       _ => http.ready(check)?
     }
     handle http.answer(answer, http.Request.new(Get, path)) {
-      Store.is_there() => resume(is_there)
+      Store.is_there() => is_there
     }
   }
 

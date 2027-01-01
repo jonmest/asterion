@@ -12,14 +12,14 @@ fn outer[R](depth: i32, cb: fn() -> i32 does R) -> i32 does (Ask, R) {
     f(0, fn() -> i32 does Ask { Ask.get() })
   } else {
     handle outer(1, cb) {
-      Ask.get() => resume(1)
+      Ask.get() => 1
     }
   }
 }
 
 test "the nearest handler wins after a call as a value" {
   let got = handle outer(2, fn() -> i32 does Ask { Ask.get() }) {
-    Ask.get() => resume(0)
+    Ask.get() => 0
   }
   assert(got == 1)
 }

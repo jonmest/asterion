@@ -19,18 +19,16 @@ fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String]
   let run = fn() console.collected { log.to_standard_error(style: Readable, most:, body:) }
 
   let (_, written) = handle run() {
-    Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed() => resume(elapsed)
-    Clock.zone() => resume(Ok(Zone.utc()))
+    Clock.now() => Time.from_unix_millis(0)
+    Clock.elapsed() => elapsed
+    Clock.zone() => Zone.utc()
 
     Pause.pause(millis) => {
       elapsed = elapsed + Duration.millis(millis)
-      resume(())
     }
 
     Pause.back(millis) => {
       elapsed = elapsed - Duration.millis(millis)
-      resume(())
     }
   }
 

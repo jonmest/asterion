@@ -33,31 +33,30 @@ pub(pkg) fn packed[E](
       let size = length_of(answer.headers).unwrap_or(0)
       if waiting.is_none() && can_shrink(answer) && fits(size) {
         waiting = Some(Waiting { arrival, answer })
-        resume(Ok(made(0, 0, [])))
+        made(0, 0, [])
       } else {
-        resume(HttpStream.begin(arrival, status, headers))
+        HttpStream.begin(arrival, status, headers)?
       }
     }
 
     HttpStream.send_part(out, bytes) => if out.number() == 0 {
       parts = [bytes, ..parts]
-      resume(Ok(()))
     } else {
-      resume(HttpStream.send_part(out, bytes))
+      HttpStream.send_part(out, bytes)?
     }
 
     HttpStream.finish(out) => match waiting {
       Some({ arrival, answer }) if out.number() == 0 => {
         let whole: Response = { ..answer, body: parts.reverse().to_array().flatten() }
         parts = []
-        resume(send_whole(arrival, shrunk(whole, format)))
+        send_whole(arrival, shrunk(whole, format))?
       }
-      _ => resume(HttpStream.finish(out))
+      _ => HttpStream.finish(out)?
     }
 
     // An answer that was broken off was never sent, so its connection is closed.
-    HttpStream.leave(out) => resume(if out.number() != 0 { HttpStream.leave(out) })
-    HttpStream.next_part(arrival, count) => resume(HttpStream.next_part(arrival, count))
+    HttpStream.leave(out) => if out.number() != 0 { HttpStream.leave(out) }
+    HttpStream.next_part(arrival, count) => HttpStream.next_part(arrival, count)?
   }
 
   if response.status == 304 {

@@ -10,39 +10,33 @@ import board (Board)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Board, E)) -> T does Http, E {
   let service = remote.service(board.api, address)
   handle body() {
-    Board.me() => resume(service.call("me").send())
-    Board.provider() => resume(service.call("provider").send())
+    Board.me() => service.call("me").send()?
+    Board.provider() => service.call("provider").send()?
 
-    Board.sign_up(name, password) => resume(
-      service
-        .call("sign_up")
-        .argument("name", name)
-        .argument("password", password)
-        .send_result(),
-    )
+    Board.sign_up(name, password) => service
+      .call("sign_up")
+      .argument("name", name)
+      .argument("password", password)
+      .send_result()?
 
-    Board.sign_in(name, password) => resume(
-      service
-        .call("sign_in")
-        .argument("name", name)
-        .argument("password", password)
-        .send_result(),
-    )
+    Board.sign_in(name, password) => service
+      .call("sign_in")
+      .argument("name", name)
+      .argument("password", password)
+      .send_result()?
 
-    Board.sign_out() => resume(service.call("sign_out").send())
-    Board.projects() => resume(service.call("projects").send())
-    Board.add(title) => resume(service.call("add").argument("title", title).send())
+    Board.sign_out() => service.call("sign_out").send()?
+    Board.projects() => service.call("projects").send()?
+    Board.add(title) => service.call("add").argument("title", title).send()?
 
-    Board.move_to(id, stage) => resume(
-      service
-        .call("move_to")
-        .argument("id", id)
-        .argument("stage", stage)
-        .send_result(),
-    )
+    Board.move_to(id, stage) => service
+      .call("move_to")
+      .argument("id", id)
+      .argument("stage", stage)
+      .send_result()?
 
-    Board.delete(id) => resume(service.call("delete").argument("id", id).send_result())
-    Board.changes() => resume(service.call("changes").send_feed())
+    Board.delete(id) => service.call("delete").argument("id", id).send_result()?
+    Board.changes() => service.call("changes").send_feed()?
   }
 }
 

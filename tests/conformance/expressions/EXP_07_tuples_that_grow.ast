@@ -163,7 +163,7 @@ test "closures and handlers that have the tuple" {
   } {
     Log.write(step) => {
       steps = (steps.0.push(step), steps.1 + 1)
-      resume(step * 2)
+      step * 2
     }
   }
 

@@ -25,5 +25,5 @@ pub(pkg) fn client[T, E](
   body: fn() -> T does (Dynamo, E),
 ) -> T does AwsKeys, Http, Async, Clock, Random, E {
   let server = Server { region, endpoint, within }
-  handle body() { Dynamo.run(request) => resume(run(server, request)) }
+  handle body() { Dynamo.run(request) => run(server, request)? }
 }

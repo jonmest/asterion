@@ -29,36 +29,36 @@ fn twice[V: Display](value: V) -> (String, String) does Choose {
 
 test "one handler picks values of a number type and of text" {
   let found = handle both() {
-    Choose.pick(first, _) => resume(first)
-    Choose.show(value) => resume("<${value}>")
-    Choose.count(_) => resume(0)
+    Choose.pick(first, _) => first
+    Choose.show(value) => "<${value}>"
+    Choose.count(_) => 0
   }
   assert(found == "1a")
 }
 
 test "a clause uses what the bound of its type allows" {
   let found = handle { (Choose.show(7), Choose.show("x"), Choose.show(true)) } {
-    Choose.pick(_, second) => resume(second)
-    Choose.show(value) => resume("<${value}>")
-    Choose.count(items) => resume(total(items))
+    Choose.pick(_, second) => second
+    Choose.show(value) => "<${value}>"
+    Choose.count(items) => total(items)
   }
   assert(found == ("<7>", "<x>", "<true>"))
 }
 
 test "a bound that fixes the type of the items" {
   let found = handle { Choose.count([1, 2, 3]) + Choose.count([10]) } {
-    Choose.pick(_, second) => resume(second)
-    Choose.show(_) => resume("")
-    Choose.count(items) => resume(total(items))
+    Choose.pick(_, second) => second
+    Choose.show(_) => ""
+    Choose.count(items) => total(items)
   }
   assert(found == 16)
 }
 
 test "a generic function passes its type parameter on" {
   let found = handle { (twice(5), twice("s")) } {
-    Choose.pick(first, _) => resume(first)
-    Choose.show(value) => resume("[${value}]")
-    Choose.count(_) => resume(0)
+    Choose.pick(first, _) => first
+    Choose.show(value) => "[${value}]"
+    Choose.count(_) => 0
   }
   assert(found == (("[5]", "[5]"), ("[s]", "[s]")))
 }
@@ -71,8 +71,8 @@ test "a clause that works after resume" {
       after = after.push("picked ${rest}")
       rest
     }
-    Choose.show(_) => resume("")
-    Choose.count(_) => resume(0)
+    Choose.show(_) => ""
+    Choose.count(_) => 0
   }
 
   assert(found == "2b")
@@ -82,22 +82,22 @@ test "a clause that works after resume" {
 test "a clause after resume with a bound, and a clause that stops" {
   let mut seen: Array[String] = []
   let found = handle { (Choose.show(1), Choose.show("two")) } {
-    Choose.pick(first, _) => resume(first)
+    Choose.pick(first, _) => first
     Choose.show(value) => {
       let rest = resume("(${value})")
       seen = seen.push("${value}")
       rest
     }
-    Choose.count(_) => ("", "")
+    Choose.count(_) => stop ("", "")
   }
 
   assert(found == ("(1)", "(two)"))
   assert(seen == ["two", "1"])
 
   let stopped = handle { Choose.count([1]) + 5 } {
-    Choose.pick(first, _) => resume(first)
-    Choose.show(_) => resume("")
-    Choose.count(_) => 42
+    Choose.pick(first, _) => first
+    Choose.show(_) => ""
+    Choose.count(_) => stop 42
   }
 
   assert(stopped == 42)

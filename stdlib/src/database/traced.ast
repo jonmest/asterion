@@ -111,7 +111,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
       }
 
       end(span, query.text(), fields, answer.is_err())
-      resume(answer)
+      answer?
     }
 
     Database.open_rows(transaction, query) => {
@@ -124,7 +124,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
         }
         Err(error) => end(span, query.text(), [message(error)], true)
       }
-      resume(opened)
+      opened?
     }
 
     Database.next_rows(rows) => {
@@ -135,13 +135,12 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
           fn(open) end(open.span, open.text, [message(error)], true),
         )
       }
-      resume(part)
+      part?
     }
 
     Database.close_rows(rows) => {
       Database.close_rows(rows)
       ended(OfStream(rows.number_of()), fn(open) end(open.span, open.text, [], false))
-      resume(())
     }
 
     Database.copy_rows(transaction, table, columns, rows) => {
@@ -153,7 +152,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
         Err(error) => [Field.new("rows", count), message(error)]
       }
       end(span, "insert into ${table}", fields, added.is_err())
-      resume(added)
+      added?
     }
 
     Database.apply(migrations, within) => {
@@ -164,7 +163,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
         Err(error) => [message(error)]
       }
       end_span(span, "migrate", Internal, fields, applied.is_err())
-      resume(applied)
+      applied?
     }
 
     Database.begin(transaction, isolation, read_only) => {
@@ -177,7 +176,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
         }
         Err(error) => end_span(span, "transaction", Internal, [message(error)], true)
       }
-      resume(begun)
+      begun?
     }
 
     Database.commit(transaction) => {
@@ -186,7 +185,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
       if kept.is_ok() {
         Begun.change(OfTransaction(number), fn(open: Open) { ..open, has_failed: false })
       }
-      resume(kept)
+      kept?
     }
 
     Database.finish(transaction) => {
@@ -196,7 +195,6 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
         OfTransaction(number),
         fn(open) end_span(open.span, "transaction", Internal, [], open.has_failed),
       )
-      resume(())
     }
   }
 }

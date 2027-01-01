@@ -106,8 +106,8 @@ const $ = (() => {
     if (waiting.length >= MOST_WAITING) {
       panic(
         `\`${operation}\` was called too often: its clause has code after \`resume\`, which only runs when the code in the ` +
-          `\`handle\` has ended, and a \`handle\` allows ${MOST_WAITING} such calls. Write \`resume\` last in the clause, and collect ` +
-          "the result in a `mut` variable before it: `total += x; resume(x)`",
+          `\`handle\` has ended, and a \`handle\` allows ${MOST_WAITING} such calls. End the clause with its answer in ` +
+          "place of `resume`, and collect the result in a `mut` variable before it: `total += x; x`",
       );
     }
     waiting.push(clause);
@@ -174,7 +174,7 @@ const $ = (() => {
   };
   const checkStop = (error, run) => {
     if (!(error instanceof Stop)) throw error;
-    if (!run[leaves]) panic("a clause without `resume` stopped the code of a `defer`, which always has to run to its end");
+    if (!run[leaves]) panic("`stop` in a clause ended the code of a `defer`, which always has to run to its end");
     return error;
   };
 

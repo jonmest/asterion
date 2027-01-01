@@ -150,8 +150,8 @@ pub(pkg) fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does
     // Only the request of a server has an `Arrival`.
     HttpStream.next_part(_, _) => panic(there_is_one)
     HttpStream.begin(_, _, _) => panic(there_is_one)
-    HttpStream.send_part(_, _) => resume(Err(no))
-    HttpStream.finish(_) => resume(Err(no))
-    HttpStream.leave(_) => resume(())
+    HttpStream.send_part(_, _) => Fail.raise(no)
+    HttpStream.finish(_) => Fail.raise(no)
+    HttpStream.leave(_) => ()
   }
 }

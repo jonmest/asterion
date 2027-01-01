@@ -13,7 +13,6 @@ fn f() -> Array[i32] { [1, "a"] }
 fn g(items: Array[i32]) -> Unit { items[0] = 1 }
 fn h() -> List[i32] { let items = [1]; items }
 fn i() -> Unit { let items = []; assert(items.len() == 0) }
-=> main:3 error[EXP-49] `rest`: the rest of an array cannot be a variable, because it would be a copy (write `..` to ignore it, or use a `List`, as in `List.from_array(items)`)
 => main:3 warning[ARC-21] `rest`: `rest` is never used; if that is on purpose, call it `_rest`
 => main:4 error[EXP-15] `match items { [] => 0, [_, _, ..] => 1 }`: this `match` does not cover `[_]`
 => main:5 error[TYP-17] `1i32`: the position should be `usize`, but is `i32` (numbers are never converted automatically) (to convert it, write `to_usize()`, which stops the program if the number is too large or too small for `usize`, or `try_to_usize()`, which gives `None` then)

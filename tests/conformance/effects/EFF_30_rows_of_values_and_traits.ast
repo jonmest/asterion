@@ -4,7 +4,7 @@
 effect Ask { fn ask() -> i32 }
 
 fn named[E](code: fn() -> i32 does (Ask, E)) -> i32 does E {
-  handle code() { Ask.ask() => resume(2) }
+  handle code() { Ask.ask() => 2 }
 }
 
 fn apply_to[E](
@@ -15,7 +15,7 @@ fn apply_to[E](
 }
 
 fn five(code: fn() -> i32 does Ask) -> i32 {
-  handle code() { Ask.ask() => resume(5) }
+  handle code() { Ask.ask() => 5 }
 }
 
 trait Runs { fn run[E](self, code: fn() -> i32 does E) -> i32 does E }
@@ -24,7 +24,7 @@ type Twice = | Twice
 
 impl Runs for Twice {
   fn run[E](self, code: fn() -> i32 does E) -> i32 does E {
-    handle code() * 10 + Ask.ask() { Ask.ask() => resume(1) }
+    handle code() * 10 + Ask.ask() { Ask.ask() => 1 }
   }
 }
 

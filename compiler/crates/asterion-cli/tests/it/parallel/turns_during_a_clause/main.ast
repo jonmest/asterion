@@ -32,7 +32,6 @@ fn counted(rounds: i64) -> i64 does Async {
       let before = total
       let more = if steps(before, 3) < 0 { 2 } else { 1 }
       total = before + more
-      resume(())
     }
 
     Count.start(scope, tasks) => {
@@ -40,7 +39,6 @@ fn counted(rounds: i64) -> i64 does Async {
       for _ in 0..tasks { scope.spawn { adds(50) } }
       let more = if steps(before, 3000) < 0 { 2 } else { 1 }
       total = before + more
-      resume(())
     }
   }
 

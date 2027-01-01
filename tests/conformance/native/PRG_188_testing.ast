@@ -31,7 +31,7 @@ fn routes() -> Array[Route[(Stock, HttpStream)]] {
 
 fn with_stock[T, E](body: fn() -> T does (Stock, E)) -> T does E {
   handle body() {
-    Stock.left(item) => resume(if item == "tea" { Some(3) } else { None })
+    Stock.left(item) => if item == "tea" { Some(3) } else { None }
   }
 }
 

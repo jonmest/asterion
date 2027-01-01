@@ -24,14 +24,12 @@ let api: Api = remote.api("/api/shop", version: "2", reads: ["price"], most_byte
 fn at[T, E](api: Api, body: fn() -> T does (Shop, E)) -> T does Http, E {
   let service = remote.service(api, "")
   handle body() {
-    Shop.price(item) => resume(service.call("price").argument("item", item).send())
-    Shop.buy(item, count) => resume(
-      service
-        .call("buy")
-        .argument("item", item)
-        .argument("count", count)
-        .send_result(),
-    )
+    Shop.price(item) => service.call("price").argument("item", item).send()?
+    Shop.buy(item, count) => service
+      .call("buy")
+      .argument("item", item)
+      .argument("count", count)
+      .send_result()?
   }
 }
 
@@ -47,15 +45,15 @@ fn answer(request: Request) -> Response does Shop {
 /// A shop that sells tea, and is out of everything else.
 fn shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   handle body() {
-    Shop.price(item) => resume(match item {
-      "tea" => Ok(4)
-      _ => Err(Unreachable {
+    Shop.price(item) => match item {
+      "tea" => 4
+      _ => Fail.raise(Unreachable {
         address: "http://inside:7",
         reason: "nobody listens",
         repeatable: true,
       })
-    })
-    Shop.buy(item, _) => resume(Ok(if item == "tea" { Ok(1) } else { Err(Closed) }))
+    }
+    Shop.buy(item, _) => if item == "tea" { Ok(1) } else { Err(Closed) }
   }
 }
 

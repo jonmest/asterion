@@ -1,0 +1,24 @@
+
+effect Numbered { fn numbered(n: i64) -> i64 }
+
+fn numbering[T, E](body: fn() -> T does (Numbered, E)) -> T does E {
+  let mut count: i64 = 0
+  handle body() {
+    Numbered.numbered(n) => {
+      count += 1
+      resume(n + count - 1)
+    }
+  }
+}
+
+fn above_zero(n: i64) -> Option[i64] { if n > 0 { Some(n) } else { None } }
+
+/// Shows an answer without the address, which is another one each time.
+fn ask_for(url: String) -> Unit does Console, Http {
+  let path = url.split("/").skip(3)
+  let read = attempt { http.get(url)?.read_text()? }
+  match read {
+    Ok(text) => print_line("${path.join("/")}: ${text}")
+    Err(_) => print_line("${path.join("/")}: failed")
+  }
+}

@@ -47,10 +47,9 @@ fn tokens_for[E](
 fn noted[T, E](body: fn() -> T does (Notebook, E)) -> T does E {
   let mut file: Option[String] = None
   handle body() {
-    Notebook.read() => resume(file)
+    Notebook.read() => file
     Notebook.write(text) => {
       file = Some(text)
-      resume(())
     }
   }
 }

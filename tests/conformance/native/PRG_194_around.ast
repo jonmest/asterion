@@ -22,7 +22,7 @@ fn mine() -> Array[Route[(Session, HttpStream)]] {
 fn signed_in() -> Array[Route[HttpStream]] {
   Route.around(mine(), fn(request, next) {
     let name = request.cookie("session").ok_or(sign_in_first())?
-    handle next()? { Session.name() => resume(name) }
+    handle next()? { Session.name() => name }
   })
 }
 

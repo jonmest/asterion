@@ -26,9 +26,9 @@ pub use code::operators::{BinaryOperator, UnaryOperator};
 pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Shadowed, Sign, TextPattern};
 pub use code::patterns::steps::{NoSteps, Step, code_in, foreign_name, steps_of};
 pub use code::tree::{
-    Argument, Arm, Body, Clause, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue,
-    FunctionOwner, Literal, Local, LocalId, Located, Mutability, NamedField, NamedPart, PatternId,
-    Piped, ReturnClause, Statement, TextPart,
+    Argument, Arm, Body, Clause, ClauseForm, Closure, ClosureForm, ClosureParameter, Expr, ExprId,
+    FieldValue, FunctionOwner, Literal, Local, LocalId, Located, Mutability, NamedField, NamedPart,
+    PatternId, Piped, ReturnClause, Statement, TextPart,
 };
 pub use constructors::{opaque_type, unknown_variant};
 pub use defaults::{DefaultValue, ParameterDefault};

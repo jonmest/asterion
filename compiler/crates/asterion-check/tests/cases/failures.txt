@@ -52,8 +52,8 @@ fn e() -> Result[i32, String] { number("a")? }
 fn f() -> i32 does Fail[String] { number("a")?? }
 fn g() -> i32 { Ok(1)? }
 effect Shop { fn buy(item: String) -> i32 does Fail[String] }
-fn h() -> i32 { handle 1 + Shop.buy("a").unwrap_or(0) { Shop.buy(item) => resume(number(item)?) } }
-fn i() -> i32 { handle number("a") { Fail.raise(_) => 0 } }
+fn h() -> i32 { handle 1 + Shop.buy("a").unwrap_or(0) { Shop.buy(item) => number(item)? } }
+fn i() -> i32 { handle number("a") { Fail.raise(_) => stop 0 } }
 ----
 type Problem = | NotANumber(String) | Empty
 fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }

@@ -10,7 +10,7 @@ fn counted(start: i32) -> (i32, i32) {
   let total = handle count_three() {
     Tally.next() => {
       seen = seen + 1
-      resume(seen)
+      seen
     }
     return value => value * 100
   }
@@ -33,12 +33,11 @@ fn stop_at(limit: i32) -> String {
       Log.write("b ${n}")
       "done"
     } {
-      Tally.next() => if limit > 0 { resume(limit) } else { "stopped" }
+      Tally.next() => if limit > 0 { limit } else { stop "stopped" }
     }
   } {
     Log.write(text) => {
       lines = "${lines}${text};"
-      resume(())
     }
   }
 
@@ -56,7 +55,7 @@ fn inner_log() -> i32 does Log {
   } {
     Tally.next() => {
       Log.write("asked")
-      resume(41)
+      41
     }
   }
 }
@@ -66,7 +65,6 @@ test "a clause uses the handlers around its handle" {
   let answer = handle inner_log() {
     Log.write(_) => {
       count = count + 1
-      resume(())
     }
   }
   assert(answer == 42 && count == 1)

@@ -73,16 +73,16 @@ impl Display for Sent<'_> {
         let named = named.join(", ");
         write!(
             f,
-            "{}.{name}({named}) => resume({SERVICE}.call(\"{name}\")",
+            "{}.{name}({named}) => {SERVICE}.call(\"{name}\")",
             self.effect
         )?;
         for parameter in parameters {
             write!(f, ".argument(\"{parameter}\", {})", own(parameter))?;
         }
         f.write_str(match answer {
-            Answer::Value => ".send())",
-            Answer::Result => ".send_result())",
-            Answer::Feed => ".send_feed())",
+            Answer::Value => ".send()?",
+            Answer::Result => ".send_result()?",
+            Answer::Feed => ".send_feed()?",
         })
     }
 }

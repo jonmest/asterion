@@ -32,7 +32,7 @@ fn found(first: i32) -> String does Log {
 
         inner + Ask.ask(1)
       } {
-        Ask.ask(n) => resume(n * 2)
+        Ask.ask(n) => n * 2
       }
 
       "${number} ${Ask.ask(7)}"
@@ -56,7 +56,6 @@ fn logged(code: fn() -> String does Log) -> (String, Array[String]) {
   let value = handle code() {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
   (value, lines)

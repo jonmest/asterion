@@ -17,23 +17,20 @@ fn part(text: String, count: i64) -> Part { { ..Part.empty(), text, count } }
 
 fn serving[T, E](body: fn() -> T does (Share, E)) -> T does Async, E {
   handle body() {
-    Share.echo(request) => resume(Ok(request))
+    Share.echo(request) => request
 
     Share.pour(request) => {
       let text = "x".repeat(request.count.try_to_usize().unwrap_or(1))
-      resume(Stream.unfold((), fn(_) Some((part(text, 0), ())), fn(_) ()))
+      Stream.unfold((), fn(_) Some((part(text, 0), ())), fn(_) ())
     }
 
     Share.fill(parts) => {
-      let filled = attempt {
-        let mut count = 0
-        for one in parts? {
-          if one.count > 0 { Async.sleep(Duration.millis(one.count)) }
-          count += 1
-        }
-        part("", count)
+      let mut count = 0
+      for one in parts? {
+        if one.count > 0 { Async.sleep(Duration.millis(one.count)) }
+        count += 1
       }
-      resume(filled)
+      part("", count)
     }
   }
 }

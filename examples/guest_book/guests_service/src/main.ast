@@ -11,11 +11,11 @@ import guests_api (Guests)
 fn guests_in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   let mut names: Array[String] = []
   handle body() {
-    Guests.all() => resume(Ok(names))
+    Guests.all() => names
     Guests.sign(text) => {
       let checked = guests_api.checked(text)
       if let Ok(name) = checked { names = names.push(name) }
-      resume(Ok(checked.map(fn(_) ())))
+      checked.map(fn(_) ())
     }
   }
 }

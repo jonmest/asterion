@@ -180,7 +180,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
   handle run() {
     Random.bytes(count) => {
       last += 1
-      resume(Array.repeat(last, count))
+      Array.repeat(last, count)
     }
   }
 }

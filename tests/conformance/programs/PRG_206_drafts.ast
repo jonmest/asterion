@@ -68,7 +68,7 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.add(note) => resume(service.call("add").argument("note", note).send_result())
+    Notes.add(note) => service.call("add").argument("note", note).send_result()?
   }
 }
 
@@ -115,7 +115,7 @@ fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
   handle http.answered(answer, body) {
     Notes.add(_) => {
       count += 1
-      resume(Ok(if count > 3 { Err(Full) } else { Ok(count) }))
+      if count > 3 { Err(Full) } else { Ok(count) }
     }
   }
 }

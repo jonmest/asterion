@@ -286,8 +286,8 @@ fn what_comes_through_the_file_of_another_package_is_from_outside() {
     let service = "import std/net/http\nimport std/observe/log\n\nimport stock_api (Stock)\n\n\
                    fn shelf[T, E](body: fn() -> T does (Stock, E)) -> T does E {\n  \
                      handle body() {\n    \
-                       Stock.left(item) => resume(Ok(if item == \"\" { 0 } else { 100 }))\n    \
-                       Stock.take(_, count) => resume(Ok(Ok(100u32 / count)))\n  \
+                       Stock.left(item) => if item == \"\" { 0 } else { 100 }\n    \
+                       Stock.take(_, count) => Ok(100u32 / count)\n  \
                      }\n\
                    }\n\n\
                    fn main() {\n  \

@@ -130,7 +130,7 @@ fn answer(request: Request) -> Response does Shop {
 
 fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   handle body() {
-    Shop.share(total, people) => resume(Ok(total / people))
+    Shop.share(total, people) => total / people
   }
 }
 
@@ -152,9 +152,7 @@ let api: Api = remote.api("/api/shop", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Shop.share(total, people) => resume(
-      service.call("share").argument("total", total).argument("people", people).send(),
-    )
+    Shop.share(total, people) => service.call("share").argument("total", total).argument("people", people).send()?
   }
 }
 
@@ -169,7 +167,7 @@ effect Settings { fn width() -> i32 }
 
 fn from_arguments[T, E](body: fn() -> T does (Settings, E)) -> T does Env, E {
   let width = i32.parse(Env.arguments().first().unwrap_or("7")).unwrap_or(7)
-  handle body() { Settings.width() => resume(width) }
+  handle body() { Settings.width() => width }
 }
 
 fn main() {

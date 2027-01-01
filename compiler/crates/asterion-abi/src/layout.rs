@@ -229,12 +229,17 @@ pub const WITH_ORDER: u16 = 0xd3;
 /// not a function (`ast_array_sort_by`).
 pub const ORDER_ITSELF: u64 = 0xffff;
 
+/// How many fields the record of a `Map` has (decision 0115). All are 0 in one without entries but the first, which is its
+/// root. The compiler makes that one, and the runtime library knows by this number that a map is no `SortedMap`.
+pub const MAP_FIELDS: u32 = 5;
+
 /// The field of a loop over a `Map` that says how many entries it has at the moment (decision 0115). The field before
 /// it is the address of the first key, as that of the first element of an array, so entries are read as elements are.
 pub const WALK_COUNT: u32 = 1;
 /// The field that says how many entries come after those that the loop has.
 pub const WALK_LEFT: u32 = 2;
-/// The field of the first key. Its value is in the next field, and then comes the second key.
+/// The field of the first key, if the loop has its entries itself and not from an array of the map. The value is in the next
+/// field, and then comes the second key.
 pub const WALK_START: u32 = 6;
 
 /// Where the evidence for `Ord` has its function `compare`, and the one for the hash. The compiler checks that

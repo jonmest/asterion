@@ -22,12 +22,12 @@ fn swapped[T](first: T, second: T) -> (T, T, usize) {
     Seen.seen(_) => {
       before = now
       now = second
-      resume(true)
+      true
     }
     Seen.most(items) => {
       now = before
       before = second
-      resume(items.fold(0, fn(n, _) n + 1))
+      items.fold(0, fn(n, _) n + 1)
     }
   }
 
@@ -43,12 +43,12 @@ fn ends[I: Iter](items: I, other: I.Item) -> (Array[I.Item], usize) {
       Seen.seen(_) => {
         all = all.push(last)
         last = item
-        resume(true)
+        true
       }
       Seen.most(more) => {
         all = all.push(last)
         last = other
-        resume(more.fold(0, fn(n, _) n + 1))
+        more.fold(0, fn(n, _) n + 1)
       }
     }
 

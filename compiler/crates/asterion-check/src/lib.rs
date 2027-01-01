@@ -24,6 +24,7 @@ pub use checked::{
     Performed, Placed, Unfinished, Use,
 };
 pub use code::effects::generics::needs_of_clauses;
+pub use code::effects::tasks::parts;
 pub use context::Context;
 pub use declaration::{Effects, check_signature, effects};
 pub use program::circles::circular_values;

@@ -24,9 +24,9 @@ pub fn requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
   handle body() {
     Requests.next() => {
       count += 1
-      resume(count)
+      count
     }
-    Requests.last() => resume(count)
+    Requests.last() => count
   }
 }
 
@@ -60,25 +60,25 @@ pub fn changes[T, E](
 
   let put = fn(note: Note) publish(Put { note: forms.view(note), stats: current_stats() })
   handle body() {
-    Store.all() => resume(Store.all())
-    Store.find(id) => resume(Store.find(id))
+    Store.all() => Store.all()
+    Store.find(id) => Store.find(id)
 
     Store.create(title, text) => {
       let made = Store.create(title, text)
       if let Ok(note) = made { put(note) }
-      resume(made)
+      made?
     }
 
     Store.create_many(items) => {
       let made = Store.create_many(items)
       for note in made.unwrap_or([]) { put(note) }
-      resume(made)
+      made?
     }
 
     Store.update(id, title, text) => {
       let changed = Store.update(id, title, text)
       if let Ok(Some(note)) = changed { put(note) }
-      resume(changed)
+      changed?
     }
 
     Store.remove(id) => {
@@ -86,11 +86,11 @@ pub fn changes[T, E](
       if let Ok(Some(_)) = removed {
         publish(Gone { id, stats: current_stats() })
       }
-      resume(removed)
+      removed?
     }
 
-    Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
-    Changes.version() => resume(version)
+    Changes.subscribe() => changes.subscribe(waiting_changes())
+    Changes.version() => version
   }
 }
 
@@ -133,31 +133,31 @@ pub fn notes[T, E](
     // has already comes again on the stream, which a page can apply twice.
     Notes.list(query) => {
       let version = Changes.version()
-      resume(Ok(Versioned { version, value: listed(query) }))
+      Versioned { version, value: listed(query) }
     }
 
     // `title` and `note_text` of `notes_shared` checked the input when the call was read.
-    Notes.add(input) => {
-      let note = Store.create("${input.title}", "${input.text}")?
-      resume(Ok(Ok(forms.view(note))))
+    Notes.add(input) => match Store.create("${input.title}", "${input.text}") {
+      Ok(note) => Ok(forms.view(note))
+      Err(error) => stop Fail.raise(error)
     }
 
-    Notes.change(id, input) => {
-      let changed = Store.update(id, "${input.title}", "${input.text}")?
-      resume(Ok(found(id, changed)))
+    Notes.change(id, input) => match Store.update(id, "${input.title}", "${input.text}") {
+      Ok(changed) => found(id, changed)
+      Err(error) => stop Fail.raise(error)
     }
 
-    Notes.remove(id) => {
-      let removed = Store.remove(id)?
-      resume(Ok(found(id, removed)))
+    Notes.remove(id) => match Store.remove(id) {
+      Ok(removed) => found(id, removed)
+      Err(error) => stop Fail.raise(error)
     }
 
     Notes.stats() => {
       let version = Changes.version()
-      resume(Ok(Versioned { version, value: current_stats() }))
+      Versioned { version, value: current_stats() }
     }
 
-    Notes.changes() => resume(Ok(Feed.new(Changes.subscribe().stream())))
+    Notes.changes() => Feed.new(Changes.subscribe().stream())
   }
 }
 

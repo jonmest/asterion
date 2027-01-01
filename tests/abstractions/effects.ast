@@ -23,7 +23,7 @@ fn priced_with(items: local Array[i64], rate: fn(i64) -> i64) -> i64 {
 }
 
 pub fn answer_or_function_clean(items: Array[i64]) -> i64 {
-  handle priced(items) { Rate.of(amount) => resume(amount * 3 + 1) }
+  handle priced(items) { Rate.of(amount) => amount * 3 + 1 }
 }
 
 pub fn answer_or_function_by_hand(items: Array[i64]) -> i64 {
@@ -31,7 +31,7 @@ pub fn answer_or_function_by_hand(items: Array[i64]) -> i64 {
 }
 
 pub fn answer_or_call_clean(items: Array[i64]) -> i64 {
-  handle priced(items) { Rate.of(amount) => resume(amount * 3 + 1) }
+  handle priced(items) { Rate.of(amount) => amount * 3 + 1 }
 }
 
 pub fn answer_or_call_by_hand(items: Array[i64]) -> i64 {
@@ -57,9 +57,8 @@ pub fn state_clean(items: Array[i64]) -> i64 {
   handle added(items) {
     Total.add(amount) => {
       total += amount
-      resume(())
     }
-    Total.now() => resume(total)
+    Total.now() => total
   }
 }
 
@@ -86,7 +85,7 @@ fn first_above(items: local Array[i64], limit: i64) -> i64 does Stop {
 
 /// It leaves from inside, at the end of the array.
 pub fn leave_clean(items: Array[i64]) -> i64 {
-  handle first_above(items, 5000) { Stop.now(result) => result }
+  handle first_above(items, 5000) { Stop.now(result) => stop result }
 }
 
 pub fn leave_by_hand(items: Array[i64]) -> i64 {

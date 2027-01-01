@@ -41,7 +41,7 @@ test "the function can use effects, in the order of the elements" {
   let result = handle numbered(["a", "b", "c"]) {
     Count.next() => {
       number = number + 1
-      resume(number)
+      number
     }
   }
   assert(result == ["1:a", "2:b", "3:c"])

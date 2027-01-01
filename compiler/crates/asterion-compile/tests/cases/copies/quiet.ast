@@ -77,7 +77,6 @@ pub fn collect() -> Array[i32] {
   handle emitted(5) {
     Emit.item(n) => {
       items = items.push(n)
-      resume(())
     }
   }
   items

@@ -366,6 +366,7 @@ fn is_keyword(kind: SyntaxKind) -> bool {
             | SyntaxKind::ResumeKw
             | SyntaxKind::ReturnKw
             | SyntaxKind::SelfKw
+            | SyntaxKind::StopKw
             | SyntaxKind::TestKw
             | SyntaxKind::TraitKw
             | SyntaxKind::TrueKw

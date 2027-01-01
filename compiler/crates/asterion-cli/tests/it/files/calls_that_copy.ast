@@ -9,7 +9,7 @@ fn logged[T](run: fn() -> T does Log) -> (T, Array[i32]) {
   let value = handle run() {
     Log.write(step) => {
       steps = steps.push(step)
-      resume(step)
+      step
     }
   }
   (value, steps)
@@ -18,7 +18,7 @@ fn logged[T](run: fn() -> T does Log) -> (T, Array[i32]) {
 fn with_handler(left: i32, all: Array[i32]) -> Array[i32] does Log {
   if left == 0 { return all.push(Log.write(0)) }
   handle with_handler(left - 1, all.push(left)) {
-    Log.write(step) => resume(Log.write(step + 1))
+    Log.write(step) => Log.write(step + 1)
   }
 }
 

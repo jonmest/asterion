@@ -82,6 +82,7 @@ impl<'program, 'body> Code<'program, 'body> {
             bounded: Vec::new(),
             deferred: Vec::new(),
             resume: Resume::Impossible(Impossible::Outside),
+            stops: Vec::new(),
             visible: Vec::new(),
             todos: Vec::new(),
             demands: Vec::new(),

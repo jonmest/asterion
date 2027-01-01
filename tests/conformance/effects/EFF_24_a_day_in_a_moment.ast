@@ -30,7 +30,6 @@ test "three days with a limit" {
   let (ended, measured) = handle async.simulated(start:, body:) {
     Bell.ring(time) => {
       rings = rings.push(time)
-      resume(())
     }
   }
   assert(ended == None && measured == 3 * 86400000)

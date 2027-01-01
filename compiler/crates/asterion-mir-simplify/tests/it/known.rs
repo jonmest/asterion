@@ -1,6 +1,9 @@
 //! What is known of a variable after it was set.
 
-use asterion_mir::{Block, Compared, Comparison, GlobalId, LabelId, Statement, Value};
+use asterion_abi::NumberType;
+use asterion_mir::{
+    Block, Compared, Comparison, GlobalId, LabelId, Operator, Statement, Unfit, Value,
+};
 
 use crate::passes;
 
@@ -184,4 +187,48 @@ fn the_value_of_a_stop_that_a_variable_has_goes_on_once() {
         .unwrap()
         .to_string();
     assert!(text.contains("unwind") && text.contains("set "), "{text}");
+}
+
+/// `return first % divisor`
+fn remainder(number: NumberType, divisor: u64) -> String {
+    let value = Value::Arithmetic {
+        operator: Operator::Remainder,
+        number,
+        left: passes::l(0),
+        right: passes::l(1),
+        unfit: Unfit::Panics(None),
+    };
+    let body = vec![
+        passes::define(1, Value::Number(divisor)),
+        passes::define(2, value),
+        Statement::Return(passes::l(2)),
+    ];
+    let main = passes::function("main", 1, "first divisor rest", body);
+    let program = passes::simplified(vec![main]);
+    program.functions.first().unwrap().to_string()
+}
+
+/// Then it cannot panic, and a step can go on over it.
+// [TYP-43], [ARC-11]
+#[test]
+fn a_remainder_by_a_power_of_two_is_the_lowest_bits() {
+    for (divisor, mask) in [(1u64, 0), (2, 1), (8, 7), (1 << 31, 2_147_483_647)] {
+        for number in [NumberType::U32, NumberType::U64, NumberType::Usize] {
+            let text = remainder(number, divisor);
+            assert!(!text.contains("remainder"), "{text}");
+            assert!(text.contains(&format!("= number {mask}\n")), "{text}");
+        }
+    }
+}
+
+// [TYP-43]
+#[test]
+fn a_remainder_with_a_sign_or_by_another_number_stays() {
+    // The remainder of -3 by 2 is -1, and its lowest bit is 1.
+    let signed = [(NumberType::I32, 2), (NumberType::I64, 8)];
+    let others = [0, 3, 6, 10].map(|divisor| (NumberType::Usize, divisor));
+    for (number, divisor) in signed.into_iter().chain(others) {
+        let text = remainder(number, divisor);
+        assert!(text.contains("remainder"), "{text}");
+    }
 }

@@ -132,12 +132,13 @@ fn tasks() -> Route[Held] {
 /// after `resume`.
 fn handled() -> Route[Held] {
   Route.get("/handled/:by", fn(request) {
+    let by: i32 = request.param("by")?
     let mut asked = 0
     let count = handle http.json(Notes.note("asked")) {
       Notes.note(_) => {
-        asked += divided(request)?
+        asked += 100 / by
         let after = resume(())
-        after.with_header("asked", "${asked / request.param("by")?}")
+        after.with_header("asked", "${asked / by}")
       }
     }
     count
@@ -175,7 +176,6 @@ fn main() {
         Notes.note(text) => {
           notes = [text, ..notes]
           console.print_error("- ${text}")
-          resume(())
         }
       }
     })
@@ -247,7 +247,7 @@ fn main() {
   ]))? {
     Stock.take(count) => {
       left -= count
-      resume(halves(left))
+      halves(left)
     }
   }
 }

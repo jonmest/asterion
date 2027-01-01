@@ -9,7 +9,7 @@ import loans (Loans)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Loans, E)) -> T does Http, E {
   let service = remote.service(loans.api, address)
   handle body() {
-    Loans.lend(title) => resume(service.call("lend").argument("title", title).send_result())
+    Loans.lend(title) => service.call("lend").argument("title", title).send_result()?
   }
 }
 

@@ -72,12 +72,12 @@ fn against[T](
   handle run() {
     Clock.now() => {
       time = time + 1
-      resume(Time.from_unix_millis(time))
+      Time.from_unix_millis(time)
     }
 
-    Clock.elapsed() => resume(Duration.zero())
-    Clock.zone() => resume(Ok(Zone.utc()))
-    Random.bytes(count) => resume("0".repeat(count).to_bytes())
+    Clock.elapsed() => Duration.zero()
+    Clock.zone() => Zone.utc()
+    Random.bytes(count) => "0".repeat(count).to_bytes()
     return value => (value, asked)
   }
 }

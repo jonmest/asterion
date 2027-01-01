@@ -14,34 +14,32 @@ fn direct_bool() -> Bool does State[i32], State[Bool] { State.get() }
 
 test "the result and argument types pick the effect version" {
   let result = handle work() {
-    State[i32].get() => resume(41)
-    State[Bool].get() => resume(true)
+    State[i32].get() => 41
+    State[Bool].get() => true
     State[i32].put(value) => {
       assert(value == 42)
-      resume(())
     }
-    State[Bool].put(_) => resume(())
+    State[Bool].put(_) => ()
   }
   assert(result)
 }
 
 test "the expected type of a return picks the effect version" {
   let result = handle direct_bool() {
-    State[i32].get() => resume(0)
-    State[Bool].get() => resume(false)
-    State[i32].put(_) => resume(())
-    State[Bool].put(_) => resume(())
+    State[i32].get() => 0
+    State[Bool].get() => false
+    State[i32].put(_) => ()
+    State[Bool].put(_) => ()
   }
   assert(!result)
 }
 
 test "the type of an argument picks the effect version" {
   let result = handle work() {
-    State[i32].get() => resume(41)
-    State[Bool].get() => resume(true)
+    State[i32].get() => 41
+    State[Bool].get() => true
     State[i32].put(value) => {
       assert(value == 42)
-      resume(())
     }
     State[Bool].put(_) => panic("wrong version")
   }
@@ -77,9 +75,8 @@ test "the type of the argument is found late" {
   handle logs() {
     Log[String].write(text) => {
       seen = text
-      resume(())
     }
-    Log[Bool].write(_) => resume(())
+    Log[Bool].write(_) => ()
   }
   assert(seen == "number")
 }

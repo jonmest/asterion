@@ -4,6 +4,8 @@
 //! `asterion-abi`). It finds the image in its own file, maps it, and runs it.
 
 #[cfg(test)]
+mod border;
+#[cfg(test)]
 mod contracts;
 mod coverage;
 mod exports;

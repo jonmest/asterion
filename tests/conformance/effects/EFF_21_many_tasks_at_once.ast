@@ -29,11 +29,9 @@ fn watched[T](body: fn() -> T does (Work, Async)) -> (T, i32, i32) {
         began += 1
         running += 1
         most = most.max(running)
-        resume(())
       }
       Work.end(_) => {
         running -= 1
-        resume(())
       }
     }
   }

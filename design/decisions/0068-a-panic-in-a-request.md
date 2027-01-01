@@ -44,6 +44,26 @@ Only programs with `http.serve` have the checks. As the best of 96 rounds, a fun
 
 This needed two changes of the code generator, which every program gets: checks that only let go of the same locals share that code, and the facts about numbers are no longer copied at each check.
 
+## Small functions come to their calls all the same (31 December 2026)
+The measurements above missed the largest cost. A function with a `panic` was never put in the place of a call that has a check, because only the call said that the deferred code of the caller has to run. Every `match` has a `panic` for the case that cannot be. So in a program with a server, `and_then`, `map`, and every small function with a `match` stayed calls, and made their objects. None of our benchmarks has a server, so nobody saw it. We compiled them as if they had one, and counted the instructions of their work, compared with the same program without a server:
+
+| | Before | After |
+|---|---|---|
+| `basics/options` | 9.97 | 1.03 |
+| `basics/failures` | 5.32 | 0.99 |
+| `clean/chain` | 1.73 | 0.94 |
+| `basics/text_split`, `text/base64_both` | 1.25 | 1.00 |
+| `numbers/matrices` | 1.12 | 1.12 |
+| The middle of twelve benchmarks | 1.12 | 1.00 |
+
+- **A panic of such code leads to the check of the call**, as the lowering writes a panic with deferred code around it.
+- **A check that only passes on needs no way to it.** What stops in the code of the call leaves the function by itself. Before, each calculation in it got a check of its own, so the function was soon too large to come to its calls.
+- **A panic passes the check of a `handle`**, because no `handle` takes one. Only deferred code has to know of it.
+
+**Leaving out the check after functions that cannot stop is not worth it.** Of the 927 direct calls in `app_registry`, 6% go to functions that can neither stop nor panic, 17% to those that can only panic, and 76% to those that can stop. In `exchange`, with 1,731 calls, it is 3%, 24%, and 73%. We left the checks out as a trial, also those after functions that only panic. In the programs that we counted before we stopped, that saved 3% of the instructions at most.
+
+Random programs run in a request now as well (`cargo xtask random-programs --in-request`), and are compared with a build for a debugger, which does not go through the simplifier.
+
 ## Alternatives
 - **Leaving the stack of the task as it is, and going on.** The runtime library does this for a panic that ends the program. Here, each panic would keep memory, files, and transactions for ever.
 - **`catch` in the program**, as `recover` in Go. Then every function could go on after a bug of another one, and nobody could say any more what is half changed.

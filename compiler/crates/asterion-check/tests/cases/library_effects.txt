@@ -10,7 +10,7 @@ fn main() -> Unit does Console, Clock { lib.talk(); let _ = lib.when() }
 //! file: lib
 pub effect Store { fn load() -> i32 }
 pub fn read() -> i32 { Store.load() }
-pub fn run(code: fn() -> i32 does Store) -> i32 { handle code() { Store.load() => resume(1) } }
+pub fn run(code: fn() -> i32 does Store) -> i32 { handle code() { Store.load() => 1 } }
 //! file: main
 import lib
 fn main() -> Unit { let _ = lib.run(fn() lib.read()) }
@@ -20,19 +20,19 @@ pub effect Log { fn write(text: String) -> Unit }
 pub fn log_and_print() -> Unit does Log { Log.write("a"); print_line("b") }
 //! file: main
 import lib
-fn main() -> Unit does Console { handle lib.log_and_print() { lib.Log.write(_) => resume(()) } }
+fn main() -> Unit does Console { handle lib.log_and_print() { lib.Log.write(_) => () } }
 ----
 //! file: lib
 pub effect Store { fn load() -> i32 }
 pub fn peek[E](body: fn() -> i32 does E) -> i32 does E { let _ = Store.load(); body() }
 pub fn trap[E](body: fn() -> i32 does E) -> i32 does E {
-  handle body() { Store.load() => resume(0) }
+  handle body() { Store.load() => 0 }
 }
 //! file: main
 import lib
 fn main() -> Unit {
-  let _ = handle lib.peek(fn() 1) { lib.Store.load() => resume(2) }
-  let _ = handle lib.trap(fn() 1) { lib.Store.load() => resume(2) }
+  let _ = handle lib.peek(fn() 1) { lib.Store.load() => 2 }
+  let _ = handle lib.trap(fn() 1) { lib.Store.load() => 2 }
 }
 ----
 //! file: lib

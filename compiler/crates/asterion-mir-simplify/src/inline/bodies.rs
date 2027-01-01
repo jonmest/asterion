@@ -23,8 +23,6 @@ pub(crate) struct Body {
     pub(super) code: Block,
     /// For each parameter, whether the code hands it over.
     pub(super) handed_over: Vec<bool>,
-    /// How many panics it has, each of which stops all that is around it.
-    pub(super) panics: usize,
     /// Whether it is larger than others, and comes only where a variable of a loop holds it.
     pub(super) is_large: bool,
     pub(crate) loops: usize,
@@ -65,10 +63,9 @@ pub(crate) fn body_of(function: &Function, id: FunctionId, circle: Circle) -> Op
     if function.convention == Convention::Entry || size > most {
         return None;
     }
-    let (mut panics, mut loops) = (0, 0);
+    let mut loops = 0;
     let mut left: Vec<&Statement> = statements.iter().collect();
     while let Some(statement) = left.pop() {
-        panics += usize::from(matches!(statement, Statement::Panic(..)));
         loops += usize::from(matches!(statement, Statement::Loop(..)));
         if !can_move(statement, id) {
             return None;
@@ -86,7 +83,6 @@ pub(crate) fn body_of(function: &Function, id: FunctionId, circle: Circle) -> Op
         handed_over: parameters
             .map(|parameter| uses.of_local(*parameter).is_handed_over)
             .collect(),
-        panics,
         is_large: size > SMALL,
         loops,
         fills: if loops > 0 {

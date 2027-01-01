@@ -17,7 +17,7 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.changes() => resume(service.call("changes").send_feed())
+    Notes.changes() => service.call("changes").send_feed()?
   }
 }
 
@@ -72,15 +72,15 @@ test "a comment, letters of more than one byte, other fields, and either end of 
 fn reads[E](body: fn() -> Unit does (Http, E)) -> i32 does Http, E {
   let mut count = 0
   handle body() {
-    Http.ask(call) => resume(Http.ask(call))
-    Http.begin_call(call) => resume(Http.begin_call(call))
-    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
-    Http.reply(upload) => resume(Http.reply(upload))
-    Http.drop_call(upload) => resume(Http.drop_call(upload))
-    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+    Http.ask(call) => Http.ask(call)?
+    Http.begin_call(call) => Http.begin_call(call)?
+    Http.upload(upload, bytes) => Http.upload(upload, bytes)?
+    Http.reply(upload) => Http.reply(upload)?
+    Http.drop_call(upload) => Http.drop_call(upload)
+    Http.drop_answer(incoming) => Http.drop_answer(incoming)
     Http.download(incoming, most) => {
       count += 1
-      resume(Http.download(incoming, most))
+      Http.download(incoming, most)?
     }
   }
 

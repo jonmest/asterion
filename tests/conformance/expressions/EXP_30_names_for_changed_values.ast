@@ -182,7 +182,7 @@ test "a clause ends the code between the new value and the variable" {
     }
     0
   } {
-    Ask.number(step) => if step == 2 { step } else { resume(step * 10) }
+    Ask.number(step) => if step == 2 { stop step } else { step * 10 }
   }
 
   assert(end == 2 && all == [0, 0, 1, 10])

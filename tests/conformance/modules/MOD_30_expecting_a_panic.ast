@@ -12,7 +12,6 @@ fn written[E](code: fn() -> Unit does (Log, E)) -> Array[String] does E {
   handle code() {
     Log.write(entry) => {
       entries = entries.push(entry)
-      resume(())
     }
   }
   entries
@@ -33,7 +32,7 @@ test "the message says where the panic is" {
 }
 
 // panics: the function did not panic
-// |   modules/MOD_30_expecting_a_panic.ast:38 in test "a function that ends without a panic fails the test"
+// |   modules/MOD_30_expecting_a_panic.ast:37 in test "a function that ends without a panic fails the test"
 test "a function that ends without a panic fails the test" {
   let _message = assert_panics { 1 + 1 }
 }
@@ -74,7 +73,6 @@ test "a handler inside of the function does not see the panic" {
       } {
         Log.write(entry) => {
           Log.write("handled ${entry}")
-          resume(())
         }
         return () => Log.write("returned")
       }

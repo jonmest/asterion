@@ -237,7 +237,7 @@ fn slowly[T, E](body: fn() -> T does (Dynamo, E)) -> T does Dynamo, Async, E {
   handle body() {
     Dynamo.run(request) => {
       Async.sleep(duration"300ms")
-      resume(Dynamo.run(request))
+      Dynamo.run(request)?
     }
   }
 }

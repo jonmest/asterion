@@ -86,7 +86,7 @@ test "shared variables work together with handlers and failures" {
     Tick.tick() => {
       let bump = fn() { seen = seen + 1 }
       bump()
-      resume(seen)
+      seen
     }
   }
   assert(result == 6 && seen == 3)

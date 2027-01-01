@@ -155,7 +155,7 @@ pub(pkg) fn from_seed[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T do
           bytes = bytes.push(number.shift_right(place * 8).bit_and(255).to_u8())
         }
       }
-      resume(bytes)
+      bytes
     }
   }
 }

@@ -240,6 +240,8 @@ pub enum Expr {
     Closure(Box<Closure>),
     /// `return a`
     Return(Option<ExprId>),
+    /// `stop a`
+    Stop(Option<ExprId>),
     /// `break`
     Break,
     /// `continue`
@@ -411,6 +413,15 @@ pub struct Arm {
     pub value: ExprId,
 }
 
+/// What the value of a clause is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClauseForm {
+    /// The answer to the operation (EFF-12).
+    Answers,
+    /// The value of the `handle`, because the clause goes on after a `resume` (EFF-14).
+    GoesOn,
+}
+
 /// `http.get(url) => a`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Clause {
@@ -422,6 +433,8 @@ pub struct Clause {
     pub parameters: Box<[PatternId]>,
     /// The code that handles it.
     pub value: ExprId,
+    /// What the value of that code is.
+    pub form: ClauseForm,
     /// Its place.
     pub node: NodeId,
 }

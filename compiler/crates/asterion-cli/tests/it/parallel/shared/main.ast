@@ -31,7 +31,6 @@ fn asked_together() -> (i32, Bool) does Async, Clock {
   } {
     Tally.made() => {
       count += 1
-      resume(())
     }
   }
 

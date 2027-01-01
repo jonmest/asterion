@@ -19,6 +19,7 @@ mod keys;
 mod numbers;
 mod places;
 mod program;
+mod requests;
 mod results;
 mod shared;
 #[cfg(test)]

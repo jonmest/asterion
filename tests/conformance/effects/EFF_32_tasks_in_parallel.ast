@@ -21,9 +21,9 @@ fn take_twice(stock: i32) -> ((Bool, Bool), i32) does Async {
   } {
     Stock.take(amount) => if left >= amount {
       left = left - amount
-      resume(true)
+      true
     } else {
-      resume(false)
+      false
     }
   }
 

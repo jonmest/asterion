@@ -32,10 +32,9 @@ pub(pkg) fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E
       }
 
       families = families.insert(metric.name(), changed)
-      resume(())
     }
 
-    Metrics.text() => resume(families.values().map(family_text).join(""))
+    Metrics.text() => families.values().map(family_text).join("")
   }
 }
 

@@ -34,7 +34,7 @@ fn sum_until(tree: local Tree, limit: i64) -> i64 {
   } {
     Yield.value(number) => {
       sum += number
-      if sum < limit { resume(()) } else { sum }
+      if sum < limit { () } else { stop sum }
     }
   }
 }

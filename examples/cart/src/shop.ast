@@ -65,9 +65,9 @@ fn in_the_shop[T, E](body: fn() -> T does (OrderApi, E)) -> T does E {
   handle body() {
     OrderApi.place(order) => {
       orders += 1
-      resume(Ok(placed(order, orders)))
+      placed(order, orders)
     }
-    OrderApi.status(_) => resume(Ok(Err(NotFound)))
+    OrderApi.status(_) => Err(NotFound)
   }
 }
 

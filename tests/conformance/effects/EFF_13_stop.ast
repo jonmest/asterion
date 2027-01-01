@@ -1,4 +1,4 @@
-// A clause that does not call `resume` ends the code in the `handle`.
+// `stop` ends the code in the `handle`.
 
 effect Log { fn write(value: i32) -> Unit }
 
@@ -8,14 +8,14 @@ fn work() -> i32 does Log {
   panic("this never runs")
 }
 
-test "the value of the clause is the result" {
-  let result = handle work() { Log.write(value) => if value == 1 { resume(()) } else { value } }
+test "the value of the stop is the result" {
+  let result = handle work() { Log.write(value) => if value == 1 { () } else { stop value } }
   assert(result == 2)
 }
 
 test "clauses that wait get the value of the clause that stops" {
   let result = handle work() {
-    Log.write(value) => if value == 1 { resume(()) + 10 } else { value }
+    Log.write(value) => if value == 1 { resume(()) + 10 } else { stop value }
   }
   assert(result == 12)
 }
@@ -23,13 +23,13 @@ test "clauses that wait get the value of the clause that stops" {
 test "only its own handle ends" {
   let result = handle {
     let inner = handle Log.write(5) {
-      Log.write(value) => value
+      Log.write(value) => stop value
       return _ => 0
     }
     Log.write(inner)
     1
   } {
-    Log.write(value) => value * 2
+    Log.write(value) => stop value * 2
   }
 
   assert(result == 10)
@@ -37,7 +37,7 @@ test "only its own handle ends" {
 
 test "the return clause does not run" {
   let result = handle work() {
-    Log.write(_) => None
+    Log.write(_) => stop None
     return value => Some(value)
   }
   match result {
@@ -51,7 +51,7 @@ test "a handler for failures" {
     if true { Fail.raise(3) }
     0
   } {
-    Fail.raise(error) => error + 1
+    Fail.raise(error) => stop error + 1
   }
   assert(result == 4)
 }

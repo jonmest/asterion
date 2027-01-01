@@ -48,7 +48,7 @@ let api: Api = remote.api("/api/notes", version: "1")
 
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
-  handle body() { Notes.changes() => resume(service.call("changes").send_feed()) }
+  handle body() { Notes.changes() => service.call("changes").send_feed()? }
 }
 
 fn kind(problem: CallProblem, base: String) -> String {

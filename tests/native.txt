@@ -29,11 +29,13 @@ effects/EFF_12_arrays_in_clause_state.ast
 effects/EFF_12_resume.ast
 effects/EFF_12_resume_inside_handle.ast
 effects/EFF_12_state_of_clauses.ast
+effects/EFF_12_the_value_is_the_answer.ast
 effects/EFF_12_type_parameters_in_resumed_code.ast
 effects/EFF_12_ways_out_of_resumed_code.ast
 effects/EFF_12_ways_out_of_two_handles.ast
 effects/EFF_12_what_is_left_after_resume.ast
 effects/EFF_13_stop.ast
+effects/EFF_13_stop_anywhere_in_a_clause.ast
 effects/EFF_16_implicit_return_clause.ast
 effects/EFF_17_fail_in_prelude.ast
 effects/EFF_18_another_error.ast
@@ -94,6 +96,7 @@ effects/EFF_56_a_question_to_a_task.ast
 effects/EFF_57_waits_that_differ_by_chance.ast
 effects/EFF_59_calls_that_look_equal.ast
 effects/EFF_59_closures_over_variables_that_change.ast
+effects/EFF_61_a_handle_in_a_clause.ast
 effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast

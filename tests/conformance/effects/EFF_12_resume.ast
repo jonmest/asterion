@@ -55,7 +55,7 @@ test "some paths go on after resume and others do not" {
   }
   let result = handle code() {
     Choice.choose() => resume(true) + 100
-    Choice.done(value) => if value == 2 { 50 } else { resume(()) + 10 }
+    Choice.done(value) => if value == 2 { stop 50 } else { resume(()) + 10 }
   }
   assert(result == 160)
 }
@@ -64,7 +64,7 @@ test "a clause uses the handlers further out" {
   let result = handle {
     handle Ask.ask(1) { Ask.ask(x) => resume(Ask.ask(x + 1)) + Ask.ask(5) }
   } {
-    Ask.ask(x) => resume(x * 10)
+    Ask.ask(x) => x * 10
   }
   assert(result == 70)
 }
@@ -74,6 +74,6 @@ fn count(n: i32, sum: i32) -> i32 does Ask {
 }
 
 test "many operations" {
-  assert(handle count(10000, 0) { Ask.ask(x) => resume(x) } == 10000)
+  assert(handle count(10000, 0) { Ask.ask(x) => x } == 10000)
   assert(handle count(10000, 0) { Ask.ask(x) => resume(x) + 1 } == 20000)
 }

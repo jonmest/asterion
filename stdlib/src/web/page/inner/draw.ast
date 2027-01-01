@@ -201,8 +201,6 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
         open = { ..open, key: Some(key), row: part.key }
         part = { ..part, count: part.count + 1 }
       }
-
-      resume(())
     }
 
     Drawing.close() => {
@@ -214,7 +212,6 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       open = stack[last]
       stack = stack.take(last)
       open = { ..open, children: [done, ..open.children] }
-      resume(())
     }
 
     Drawing.write(content) => {
@@ -226,8 +223,6 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
         }
         open = { ..open, children }
       }
-
-      resume(())
     }
 
     Drawing.add(detail) => {
@@ -236,7 +231,6 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       }
       let attribute = attribute_of(detail)
       open = { ..open, attributes: with_attribute(open.name, open.attributes, attribute) }
-      resume(())
     }
 
     Drawing.list(at, keys) => {
@@ -248,11 +242,11 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       let (count, after) = again(part, at)
       part = after
 
-      resume(if count == 0 {
+      if count == 0 {
         "${part.place}@${at}"
       } else {
         "${part.place}@${at}#${count}"
-      })
+      }
     }
 
     Drawing.enter(place, key) => {
@@ -265,14 +259,12 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
         count: 0,
         drawn: [],
       }
-      resume(())
     }
 
     Drawing.leave() => {
       let last = parts.len() - 1
       part = parts[last]
       parts = parts.take(last)
-      resume(())
     }
 
     Drawing.place(at) => {
@@ -283,7 +275,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       part = after
       let place = "${part.place}@${at}"
       places = places.insert(place)
-      resume(place)
+      place
     }
 
     Drawing.code(at) => {
@@ -294,19 +286,17 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       let key = if count == 0 { place } else { "${place}#${count}" }
       let problem = around.failures.get(key)
       if problem.is_some() { failed = failed.push(key) }
-      resume((key, around.running.contains(key), problem))
+      (key, around.running.contains(key), problem)
     }
 
     Drawing.name_element() => {
       names += 1
-      resume("a${names}")
+      "a${names}"
     }
 
-    Drawing.part_of_address(name) => {
-      resume(around.parts.find(fn(part) part.0 == name).map(fn(part) part.1))
-    }
+    Drawing.part_of_address(name) => around.parts.find(fn(part) part.0 == name).map(fn(part) part.1)
 
-    Drawing.target(address) => resume((around.target)(address))
+    Drawing.target(address) => (around.target)(address)
 
     Drawing.tell(wish) => {
       match wanted_of(wish) {
@@ -335,19 +325,17 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
           })
         }
       }
-
-      resume(())
     }
 
-    Drawing.count_draft_fields() => resume(fields.len())
+    Drawing.count_draft_fields() => fields.len()
 
     Drawing.unsaid(from) => {
       let drawn = fields.skip(from)
       let here = drafts.filter(fn(draft) drawn.any(fn(field) field.0 == draft.place))
-      resume(here.flat_map(fn(draft) unsaid(draft, fields)))
+      here.flat_map(fn(draft) unsaid(draft, fields))
     }
 
-    Drawing.no_page() => true
+    Drawing.no_page() => stop true
   }
 
   Drawn {

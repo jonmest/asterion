@@ -34,7 +34,6 @@ fn logged(round: i32) -> usize {
   } {
     Log.write(entry) => {
       entries = entries.push(entry)
-      resume(())
     }
   }
 }

@@ -63,9 +63,8 @@ pub fn parcels_at[T, E](
   body: fn() -> T does (Parcels, E),
 ) -> T does grpc.Grpc, Async, E {
   handle body() {
-    Parcels.send(request) => resume(stubs.ask(target, "/parcels.v1.Parcels/Send", request))
-    Parcels.track(request) =>
-      resume(stubs.ask_for_many(target, "/parcels.v1.Parcels/Track", request))
+    Parcels.send(request) => stubs.ask(target, "/parcels.v1.Parcels/Send", request)?
+    Parcels.track(request) => stubs.ask_for_many(target, "/parcels.v1.Parcels/Track", request)
   }
 }
 

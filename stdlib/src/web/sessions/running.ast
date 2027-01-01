@@ -107,47 +107,34 @@ pub(pkg) fn run[T: Codec, E](
   // The renewal is known before the answer, so that one in parts has it, too.
   let response = adding_headers(headers_of(first.set)) {
     handle body() {
-      Session.current() => resume(visit.session.and_then(shown))
-      Session.data() => resume(visit.session.and_then(fn(found) read_data(found.content)))
+      Session.current() => visit.session.and_then(shown)
+      Session.data() => visit.session.and_then(fn(found) read_data(found.content))
 
-      Session.start(person) => {
-        visit = started(settings, visit, person)
-        resume(())
-      }
+      Session.start(person) => visit = started(settings, visit, person)
 
-      Session.stop() => {
-        visit = stopped(settings, visit)
-        resume(())
-      }
+      Session.stop() => visit = stopped(settings, visit)
 
-      Session.keep(data) => {
-        visit = with_data(settings, visit, fn(_) data)
-        resume(())
-      }
+      Session.keep(data) => visit = with_data(settings, visit, fn(_) data)
 
-      Session.update(next) => {
-        visit = with_data(settings, visit, next)
-        resume(())
-      }
+      Session.update(next) => visit = with_data(settings, visit, next)
 
       Session.flash(message) => {
         visit = changed(settings, visit, fn(content) with_message(content, message)).0
-        resume(())
       }
 
       Session.take_flash() => {
         let (after, messages) = taken(settings, visit)
         visit = after
-        resume(messages)
+        messages
       }
 
       Session.form_token() => {
         let (after, text) = with_form_token(settings, visit)
         visit = after
-        resume(text)
+        text
       }
 
-      Session.is_form_token(text) => resume(is_form_token(settings, visit, text))
+      Session.is_form_token(text) => is_form_token(settings, visit, text)
     }
   }
 

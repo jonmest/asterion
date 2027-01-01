@@ -24,10 +24,10 @@ fn sent(bucket: String = "photos", body: fn() -> Unit does (Storage, Async)) -> 
   }
 
   handle run() {
-    Clock.now() => resume(Time.from_unix_seconds(0))
-    Clock.elapsed() => resume(Duration.zero())
-    Clock.zone() => resume(Ok(Zone.utc()))
-    Random.bytes(count) => resume("0".repeat(count).to_bytes())
+    Clock.now() => Time.from_unix_seconds(0)
+    Clock.elapsed() => Duration.zero()
+    Clock.zone() => Zone.utc()
+    Random.bytes(count) => "0".repeat(count).to_bytes()
     return _ => asked
   }
 }

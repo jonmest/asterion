@@ -2,6 +2,7 @@
 
 mod copies;
 mod entries;
+mod lined;
 mod order;
 mod stretches;
 

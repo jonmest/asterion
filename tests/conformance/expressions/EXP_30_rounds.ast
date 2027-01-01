@@ -9,7 +9,6 @@ fn logged[T](code: fn() -> T does Log) -> (T, String) {
   let value = handle code() {
     Log.write(text) => {
       lines = "${lines}${text};"
-      resume(())
     }
   }
   (value, lines)
@@ -32,7 +31,7 @@ fn failing(count: i64, text: String) -> String does Fail[String] {
     "none"
   } {
     return value => Ok(value)
-    Fail.raise(error) => Err(error)
+    Fail.raise(error) => stop Err(error)
   }
 
   match inner {

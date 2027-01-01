@@ -11,7 +11,7 @@ keywords = [
 # (GRM-06).
 words = [
   "effect", "extern", "handle", "impl", "import", "kept", "local", "once", "opaque", "pub",
-  "resume", "test", "trait", "type", "unique",
+  "resume", "stop", "test", "trait", "type", "unique",
 ]
 
 # Other tokens, with the words that describe them in error messages.
@@ -161,6 +161,7 @@ ClosureExpr = { params = "ClosureParamList", return_type = "Type", effects = "Ro
 ClosureParamList = { params = "ClosureParam*" }
 ClosureParam = { pattern = "Pattern", annotation = "Type" }
 ReturnExpr = { value = "Expr" }
+StopExpr = { value = "Expr" }
 BreakExpr = {}
 ContinueExpr = {}
 PipeExpr = { value = "Expr", function = "Expr#2" }
@@ -196,7 +197,7 @@ Statement = ["LetStmt", "DeferStmt", "WithStmt", "Assignment", "ExprStmt"]
 Expr = [
   "Literal", "StringLit", "TemplateExpr", "NameExpr", "ParenExpr", "TupleExpr",
   "ArrayExpr", "RecordExpr", "UpdateExpr", "Block", "IfExpr", "MatchExpr", "HandleExpr", "ForExpr",
-  "WhileExpr", "ClosureExpr", "ReturnExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
+  "WhileExpr", "ClosureExpr", "ReturnExpr", "StopExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
   "UnaryExpr", "FieldExpr", "NamedFieldExpr", "CallExpr", "IndexExpr", "QuestionExpr",
 ]
 Pattern = ["OrPat", "WildcardPat", "LiteralPat", "TextPat", "BindPat", "VariantPat", "RecordPat", "TuplePat", "ListPat"]

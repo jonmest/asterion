@@ -21,20 +21,19 @@ impl Display for Away {
   fn display(self) -> String { "the database at 10.0.0.7 is away" }
 }
 
-fn count(name: String) -> i32 does Fail[Status], Fail[Away], Fail[String] {
-  match name {
-    "gold" => Fail.raise(Status.new(NotFound, "there is no gold"))
-    "tea" => Fail.raise(Away {})
-    "milk" => Fail.raise("the secret of the milk")
-    _ => 3
-  }
-}
-
 fn counting[T, E](
   body: fn() -> T does (Stock, E),
-) -> T does Fail[Status], Fail[Away], Fail[String], E {
+) -> T does Fail[Away], Fail[String], E {
   handle body() {
-    Stock.count(item) => resume(Ok({ ..Left.empty(), count: count(item.name)? }))
+    Stock.count(item) => {
+      let count = match item.name {
+        "gold" => Fail.raise(Status.new(NotFound, "there is no gold"))
+        "tea" => stop Fail.raise(Away {})
+        "milk" => stop Fail.raise("the secret of the milk")
+        _ => 3
+      }
+      { ..Left.empty(), count }
+    }
   }
 }
 

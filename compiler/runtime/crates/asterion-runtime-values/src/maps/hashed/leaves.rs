@@ -53,6 +53,11 @@ impl Columns {
         1 + (self.0 & 1) + (self.0 >> 1)
     }
 
+    /// Whether an entry is a key and its value, with nothing else between it and the next one.
+    pub(super) fn is_key_and_value(self) -> bool {
+        self.0 == 1
+    }
+
     pub(super) fn has_values(self) -> bool {
         self.0 & 1 != 0
     }

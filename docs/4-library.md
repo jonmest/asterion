@@ -128,7 +128,8 @@ fn reverse[T](items: local Array[T]) -> Array[T]
 /// Also known as `truncate`, `limit`.
 fn take[T](items: local Array[T], count: usize) -> Array[T]
 
-/// The elements without the first `count`, or none if there are fewer.
+/// The elements without the first `count`, or none if there are fewer. A native program copies them only if they are less
+/// than about a quarter of the array, so a loop can go on with `rest = rest.skip(1)`.
 ///
 /// Also known as `drop`, `offset`, `slice_from`, `tail`.
 fn skip[T](items: local Array[T], count: usize) -> Array[T]
@@ -3320,20 +3321,20 @@ import std/cloud/storage (About, Storage, StorageError)
 fn only_reading[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, E {
   let no = StorageError.NotAllowed("this program only reads")
   handle body() {
-    Storage.open_object(key, range) => resume(Storage.open_object(key, range))
-    Storage.next_bytes(open) => resume(Storage.next_bytes(open))
-    Storage.close_object(open) => resume(Storage.close_object(open))
-    Storage.object_info(key) => resume(Storage.object_info(key))
-    Storage.list_page(search) => resume(Storage.list_page(search))
-    Storage.make_link(_, _) => resume(Err(no))
-    Storage.put_object(_, _, _, _) => resume(Err(no))
-    Storage.copy_object(_, _, _) => resume(Err(no))
-    Storage.remove_object(_) => resume(Err(no))
-    Storage.begin_upload(_, _, _) => resume(Err(no))
-    Storage.write_part(_, _, _) => resume(Err(no))
-    Storage.list_parts(_) => resume(Err(no))
-    Storage.finish_upload(_, _, _, _) => resume(Err(no))
-    Storage.cancel_upload(_) => resume(Err(no))
+    Storage.open_object(key, range) => Storage.open_object(key, range)?
+    Storage.next_bytes(open) => Storage.next_bytes(open)?
+    Storage.close_object(open) => Storage.close_object(open)
+    Storage.object_info(key) => Storage.object_info(key)?
+    Storage.list_page(search) => Storage.list_page(search)?
+    Storage.make_link(_, _) => Fail.raise(no)
+    Storage.put_object(_, _, _, _) => Fail.raise(no)
+    Storage.copy_object(_, _, _) => Fail.raise(no)
+    Storage.remove_object(_) => Fail.raise(no)
+    Storage.begin_upload(_, _, _) => Fail.raise(no)
+    Storage.write_part(_, _, _) => Fail.raise(no)
+    Storage.list_parts(_) => Fail.raise(no)
+    Storage.finish_upload(_, _, _, _) => Fail.raise(no)
+    Storage.cancel_upload(_) => Fail.raise(no)
   }
 }
 
@@ -11495,7 +11496,7 @@ fn api() -> Api { remote.api("/api/notes", version: "1") }
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api(), address)
   handle body() {
-    Notes.add(text) => resume(service.call("add").argument("text", text).send())
+    Notes.add(text) => service.call("add").argument("text", text).send()?
   }
 }
 

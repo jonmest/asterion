@@ -83,7 +83,7 @@ fn echoed(request: Letter) -> Letter does Seen, GrpcCaller, Async, Fail[Status] 
 fn carrying[T, E](body: fn() -> T does (Post, E)) -> T does Seen, GrpcCaller, Async, E {
   with scope = async.scope
   handle body() {
-    Post.echo(request) => resume(echoed(request))
+    Post.echo(request) => echoed(request)?
 
     Post.repeat(request) => {
       let next = fn(count: i32) {
@@ -92,28 +92,26 @@ fn carrying[T, E](body: fn() -> T does (Post, E)) -> T does Seen, GrpcCaller, As
         Some((letter("${request.text} ${count}"), count + 1))
       }
       let letters = Stream.unfold(0, next, fn(_) Seen.saw("`${request.text}` ended"))
-      resume(grpc.messages(scope, letters))
+      grpc.messages(scope, letters)
     }
 
-    Post.collect(requests) => resume(
-      attempt {
-        let mut count = 0
-        for request in requests? {
-          if request.text == "stop" {
-            Fail.raise(Status.new(Aborted, "enough"))
-          }
-          wait_for(request)
-          count += 1
+    Post.collect(requests) => {
+      let mut count = 0
+      for request in requests? {
+        if request.text == "stop" {
+          Fail.raise(Status.new(Aborted, "enough"))
         }
-        // A second loop says that nothing comes any more.
-        if count == 3 {
-          if let Err(status) = requests.to_array() { Seen.saw(status.message) }
-        }
-        { ..Count.empty(), letters: count }
-      },
-    )
+        wait_for(request)
+        count += 1
+      }
+      // A second loop says that nothing comes any more.
+      if count == 3 {
+        if let Err(status) = requests.to_array() { Seen.saw(status.message) }
+      }
+      { ..Count.empty(), letters: count }
+    }
 
-    Post.talk(requests) => resume(requests.map(fn(request) letter("re: ${request.text}")))
+    Post.talk(requests) => requests.map(fn(request) letter("re: ${request.text}"))
   }
 }
 
@@ -320,9 +318,8 @@ fn printing[T, E](body: fn() -> T does (Seen, E)) -> T does E {
   handle body() {
     Seen.saw(line) => {
       lines = lines.push(line)
-      resume(())
     }
-    Seen.all() => resume(lines)
+    Seen.all() => lines
   }
 }
 

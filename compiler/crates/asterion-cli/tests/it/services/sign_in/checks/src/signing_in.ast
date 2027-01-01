@@ -30,9 +30,8 @@ fn noted[T, E](body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
     Notes.note(found) => {
       last = Some(found)
-      resume(())
     }
-    Notes.last() => resume(last)
+    Notes.last() => last
   }
 }
 

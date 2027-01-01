@@ -12,6 +12,7 @@ use asterion_mir::{
 
 use crate::fresh::{self, Into, Names};
 use crate::inline::bodies::{Bodies, Body, SMALL};
+use crate::inline::checks::{self, PassedOn};
 use crate::inline::ends::{Ends, Stop};
 use crate::inline::known::Known;
 use crate::loops::wanted::{HandedOn, Wanted};
@@ -90,6 +91,7 @@ struct After {
     value: LocalId,
     signal: LocalId,
     then: Block,
+    passed_on: PassedOn,
 }
 
 impl Caller<'_, '_> {
@@ -98,7 +100,7 @@ impl Caller<'_, '_> {
         let mut left = statements.into_iter().peekable();
         while let Some(mut statement) = left.next() {
             if let Statement::Let(local, Value::Call(function, arguments, _)) = &statement
-                && let Some(call) = self.call(*local, *function, arguments, left.peek())
+                && let Some(call) = self.call(*local, *function, arguments)
             {
                 let after = left.next_if(|next| matches!(next, Statement::Stopped { .. }));
                 let after = after.and_then(|after| self.after(after));
@@ -113,7 +115,13 @@ impl Caller<'_, '_> {
         Block(output)
     }
 
+    /// The check after a call, unless it passes on everything.
     fn after(&mut self, statement: Statement) -> Option<After> {
+        let is_token = |local| matches!(self.known.get(&local), Some(Known::Token));
+        let passed_on = checks::passed_on(&statement, &is_token);
+        if passed_on == PassedOn::Everything {
+            return None;
+        }
         let Statement::Stopped {
             value,
             signal,
@@ -126,6 +134,7 @@ impl Caller<'_, '_> {
             value,
             signal,
             then: self.block(then),
+            passed_on,
         })
     }
 
@@ -135,19 +144,15 @@ impl Caller<'_, '_> {
         result: LocalId,
         function: FunctionId,
         arguments: &[LocalId],
-        next: Option<&Statement>,
     ) -> Option<Call> {
         let body = self.inliner.bodies.get(function)?;
-        let is_checked = matches!(next, Some(Statement::Stopped { .. }));
         let cause = self
             .wanted
             .and_then(|wanted| wanted.cause(body.fills, result, arguments));
         if self.wanted.is_some() && cause.is_none() {
             return None;
         }
-        // A panic in a request runs the deferred code of the caller, which only a call says.
-        if is_checked && body.panics > 0 && self.inliner.panics == Panics::EndRequest
-            || self.size > LARGE
+        if self.size > LARGE
             || body.is_large && !self.inliner.steps.contains(&function)
             || body.parameters.len() != arguments.len()
             || body.loops > 0 && cause.is_none() && !self.gets_something_known(function, arguments)
@@ -231,7 +236,9 @@ impl Caller<'_, '_> {
             .any(|argument| match self.known.get(argument) {
                 Some(Known::Code(code)) => *code != function,
                 Some(Known::Object | Known::Fixed(_)) => true,
-                Some(Known::Bits(_) | Known::Number(_) | Known::Plain(_)) | None => false,
+                Some(Known::Bits(_) | Known::Number(_) | Known::Plain(_) | Known::Token) | None => {
+                    false
+                }
             })
     }
 
@@ -247,7 +254,10 @@ impl Caller<'_, '_> {
                 .and_then(|bit| bits.get(bit))
                 .copied(),
             Some(Known::Number(word)) => Some(simpler::written_bit(*word, bit)),
-            Some(Known::Code(_) | Known::Object | Known::Fixed(_) | Known::Plain(_)) | None => None,
+            Some(
+                Known::Code(_) | Known::Object | Known::Fixed(_) | Known::Plain(_) | Known::Token,
+            )
+            | None => None,
         };
         match known {
             Some(TypeBit::Number) => Class::Number,
@@ -279,6 +289,7 @@ impl Caller<'_, '_> {
             value: after.value,
             signal: after.signal,
             label: into.label(),
+            passed_on: after.passed_on,
         });
         let mut ends = Ends { result, exit, stop };
         let mut code = names.block(&body.code, &mut into);
@@ -299,6 +310,7 @@ impl Caller<'_, '_> {
                 value,
                 signal,
                 then,
+                ..
             }) => {
                 output.extend([Statement::Declare(value), Statement::Declare(signal)]);
                 let label = stop.map_or(exit, |stop| stop.label);
@@ -317,6 +329,6 @@ fn class_of(locals: &[Local], LocalId(local): LocalId) -> Option<Class> {
         .map(|local| local.class)
 }
 
-fn site_of(locals: &[Local], LocalId(local): LocalId) -> Option<SiteId> {
+pub(super) fn site_of(locals: &[Local], LocalId(local): LocalId) -> Option<SiteId> {
     locals.get(usize::try_from(local).ok()?)?.site
 }

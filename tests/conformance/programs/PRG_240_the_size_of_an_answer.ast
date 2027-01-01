@@ -13,7 +13,7 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.text() => resume(service.call("text").send())
+    Notes.text() => service.call("text").send()?
   }
 }
 
@@ -26,21 +26,21 @@ fn long[T, E](body: fn() -> T does (Http, E)) -> (T, usize, Bool) does E {
 
   with http.answered(fn(_) http.bytes(whole, "application/json"))
   let result = handle body() {
-    Http.ask(call) => resume(Http.ask(call))
-    Http.begin_call(call) => resume(Http.begin_call(call))
-    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
-    Http.reply(upload) => resume(Http.reply(upload))
-    Http.drop_call(upload) => resume(Http.drop_call(upload))
+    Http.ask(call) => Http.ask(call)?
+    Http.begin_call(call) => Http.begin_call(call)?
+    Http.upload(upload, bytes) => Http.upload(upload, bytes)?
+    Http.reply(upload) => Http.reply(upload)?
+    Http.drop_call(upload) => Http.drop_call(upload)
 
     Http.download(incoming, most) => {
       let part = Http.download(incoming, most)
       read += part.map(fn(part) part.len()).unwrap_or(0)
-      resume(part)
+      part?
     }
 
     Http.drop_answer(incoming) => {
       is_closed = true
-      resume(Http.drop_answer(incoming))
+      Http.drop_answer(incoming)
     }
   }
 

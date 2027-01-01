@@ -9,14 +9,12 @@ import orders (Orders)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Orders, E)) -> T does Http, E {
   let service = remote.service(orders.api, address)
   handle body() {
-    Orders.place(item, count) => resume(
-      service
-        .call("place")
-        .argument("item", item)
-        .argument("count", count)
-        .send_result(),
-    )
-    Orders.placed() => resume(service.call("placed").send())
+    Orders.place(item, count) => service
+      .call("place")
+      .argument("item", item)
+      .argument("count", count)
+      .send_result()?
+    Orders.placed() => service.call("placed").send()?
   }
 }
 

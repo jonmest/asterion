@@ -111,6 +111,12 @@ fn changed(type: i32, items: local Items) -> Unit does Log {
   // <- keyword.conditional
     Log.add() => resume(())
     //           ^ keyword.return
+    Log.end(total) => stop total + 1
+    //                ^ keyword.return
+    Log.leave() => stop
+    //             ^ keyword.return
+  }
+  if stop == 1 {
   }
 }
 

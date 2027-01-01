@@ -85,7 +85,7 @@ fn main() {
   a = handle emitting(a) {
     Emit.item(n) => {
       a = a.push("h")
-      resume(n + 1)
+      n + 1
     }
   }
 
@@ -103,7 +103,7 @@ fn main() {
     Emit.item(n) => {
       let now = a
       a = []
-      now
+      stop now
     }
   }
 

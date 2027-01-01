@@ -123,7 +123,7 @@ fn cached[K: Ord + Debug, R, E](code: fn() -> R does (Cache[K], E)) -> (R, Array
   let result = handle code() {
     Cache.get(key) => {
       log = log.push("get ${key.debug()}")
-      resume(saved.get(key))
+      saved.get(key)
     }
     Cache.put(key, value) => {
       saved = saved.insert(key, value)
@@ -151,12 +151,11 @@ fn slow_cache() -> String does Async {
   handle remember("a", fn() "one") {
     Cache.get(key) => {
       Async.sleep(Duration.millis(2))
-      resume(saved.get(key))
+      saved.get(key)
     }
     Cache.put(key, value) => {
       Async.sleep(Duration.millis(1))
       saved = saved.insert(key, value)
-      resume(())
     }
   }
 }

@@ -376,8 +376,8 @@ fn function_kind(function: &SyntaxNode) -> NameKind {
 }
 
 fn is_valid_name(name: &str, kind: NameKind) -> bool {
-    // In the clauses of a `handle`, `resume` is not a name (GRM-06).
-    if name == "_" || name == "resume" || asterion_syntax::is_keyword(name) {
+    // In the clauses of a `handle`, `resume` and `stop` are no names (GRM-06).
+    if matches!(name, "_" | "resume" | "stop") || asterion_syntax::is_keyword(name) {
         return false;
     }
     let is_upper = matches!(

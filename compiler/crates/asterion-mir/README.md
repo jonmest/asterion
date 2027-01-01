@@ -41,7 +41,7 @@ uses this one and no other step crate (the tests of the counts use the check).
 | `src/print.rs`, `src/calculations.rs` | The numbered printed form used by debug output and tests |
 | `src/ownership.rs` | What each value does with references, which the counts and the check both follow |
 | `src/blocks.rs` | The blocks inside a statement, and the locals that a statement or a value names |
-| `src/ends.rs` | Which functions never return, and whether a program calls `catch_panic` |
+| `src/ends.rs` | Which functions never return, and what a panic can end: the program, a `catch_panic`, or a request |
 
 The shared facts are what keeps the counts and the check in step: they follow one rule, written
 once, in `ownership.rs` and `ends.rs`.

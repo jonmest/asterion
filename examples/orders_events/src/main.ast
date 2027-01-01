@@ -45,7 +45,7 @@ fn posted[T: Encode](order: T) -> (Response, Array[Message]) {
     with log.ignored
     with kafka.collected
     handle http.answer(answer, Request.new(Post, "/orders").with_json(order)) {
-      Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+      Random.bytes(_) => [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
     }
   }
 }

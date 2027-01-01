@@ -14,7 +14,6 @@ fn a() -> Unit {
   handle Fixed.run([1]) {
     Fixed.run(items) => {
       for item in items { let _: String = item }
-      resume(())
     }
   }
 }
@@ -28,7 +27,7 @@ fn a() -> Unit {
     Inner.item(items) => {
       let mut sum = 0
       for item in items { sum = sum + item }
-      resume(None)
+      None
     }
   }
 }
@@ -39,7 +38,7 @@ fn a() -> Unit {
   let _ = handle Inner.item([1]) {
     Inner.item(items) => {
       for item in items { saved = [item] }
-      resume(None)
+      None
     }
   }
   let _ = saved
@@ -61,7 +60,6 @@ fn a() -> Unit {
   handle Store.put(1) {
     Store.put(value) => {
       saved = [value]
-      resume(())
     }
   }
   let _ = saved
@@ -73,8 +71,8 @@ fn a() -> Unit {
     Store.put(1)
     Fail.raise(())
   } {
-    Store.put(value) => Some(value)
-    Fail.raise(_) => None
+    Store.put(value) => stop Some(value)
+    Fail.raise(_) => stop None
   }
   let _ = found
 }
@@ -84,20 +82,18 @@ fn a() -> Unit {
   handle Store.put(1) {
     Store.put(value) => {
       let _ = value.debug()
-      resume(())
     }
   }
 }
 ----
 effect Store { fn put[T](value: T) -> Unit }
-fn a() -> Unit { handle Store.put(1) { Store.put(value) => resume(value) } }
+fn a() -> Unit { handle Store.put(1) { Store.put(value) => value } }
 ----
 effect Store { fn put[T](key: String, value: T) -> Unit }
 fn a() -> Unit {
   handle Store.put("a", 1) {
     Store.put(_, value) => {
       let _ = value == value
-      resume(())
     }
   }
 }
