@@ -131,7 +131,7 @@
   | `Map[K, V]`, `Set[T]` | Tree by the hashes of the keys, which implement `Ord` (`[TYP-91]`) | Finding, adding, and removing |
   | `SortedMap[K, V]` of `std/core/sorted_map`, `SortedSet[T]` of `std/core/sorted_set` | Tree in the order of the keys (`[TYP-106]`) | The first and the last entry, a loop, and the others in logarithmic time |
   | `List[T]` of `std/core/list` | Linked list. `[a, b]` creates one where a list is expected (`[EXP-49]`). | Adding and removing at the front |
-  | `Queue[T]` of `std/core/queue` | Two lists | Adding at the end and removing at the front |
+  | `Queue[T]` of `std/core/queue` | Two arrays | Adding at the end and removing at the front |
 
   `Map` and `Set` are iterated in the order of their keys, so results are the same on every run and target, and equal maps always behave the same. No program can see the hashes or their order.
 

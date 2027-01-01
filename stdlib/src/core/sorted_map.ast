@@ -249,8 +249,36 @@ pub fn first[K, V](map: local SortedMap[K, V]) -> Option[(K, V)] {
   let mut node = map.root
   while true {
     match node {
-      Leaf(keys, values) => return keys.first().map(fn(key) (key, values[0]))
+      Leaf(keys, values) => {
+        if keys.is_empty() { return None }
+        return Some((keys[0], values[0]))
+      }
       Branch(_, children) => node = children[0]
+    }
+  }
+
+  None
+}
+
+/// The smallest key, or `None` if there is none.
+pub(pkg) fn first_key[K, V](map: local SortedMap[K, V]) -> Option[K] {
+  let mut node = map.root
+  while true {
+    match node {
+      Leaf(keys, _) => return keys.first()
+      Branch(_, children) => node = children[0]
+    }
+  }
+  None
+}
+
+/// The largest key, or `None` if there is none.
+pub(pkg) fn last_key[K, V](map: local SortedMap[K, V]) -> Option[K] {
+  let mut node = map.root
+  while true {
+    match node {
+      Leaf(keys, _) => return keys.last()
+      Branch(_, children) => node = children[children.len() - 1]
     }
   }
   None
@@ -262,10 +290,15 @@ pub fn last[K, V](map: local SortedMap[K, V]) -> Option[(K, V)] {
   let mut node = map.root
   while true {
     match node {
-      Leaf(keys, values) => return keys.last().map(fn(key) (key, values[values.len() - 1]))
+      Leaf(keys, values) => {
+        if keys.is_empty() { return None }
+        let last = keys.len() - 1
+        return Some((keys[last], values[last]))
+      }
       Branch(_, children) => node = children[children.len() - 1]
     }
   }
+
   None
 }
 
