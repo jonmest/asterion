@@ -539,3 +539,15 @@ fn sum(limit: i64) -> i64 {
     let made = each_round("once", declarations, main);
     assert!(made.objects <= 4, "{} objects for ten rounds", made.objects);
 }
+
+// [EFF-06]
+#[test]
+fn a_constant_table_is_made_once_and_not_in_each_round() {
+    let declarations = "type Row = { name: String, weight: i64 }
+fn row(name: String, weight: i64) -> Row { Row { name, weight } }
+fn table() -> Array[Row] { [row(\"a\", 1), row(\"b\", 2), row(\"c\", 3)] }";
+    let main = "  let mut sum: i64 = 0
+  for n in 0..ROUNDS { sum += table()[n % 3].weight }
+  print_line(\"${sum}\")";
+    assert_makes_nothing("constant_table", declarations, main);
+}

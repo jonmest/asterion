@@ -81,6 +81,17 @@ pub(crate) fn compile_for(targets: &[PackageTarget], text: &str) -> Compilation 
     LIBRARY.with(|library| asterion_compile::compile_packages(library, vec![package]))
 }
 
+/// Compiles a program as for a debugger, in which every variable keeps its value.
+pub(crate) fn compile_debugger(text: &str) -> Compilation {
+    let package = Package {
+        sources: sources(text),
+        ..Package::default()
+    };
+    let no_files = |_: usize, _: &str| Err(PackedError::NoFiles);
+    LIBRARY
+        .with(|library| asterion_compile::compile_for_debugger(library, vec![package], &no_files))
+}
+
 /// Finds only the problems of a program with such files, as if nobody ran it.
 pub(crate) fn check(text: &str) -> Compilation {
     check_for(&[], text)

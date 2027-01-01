@@ -37,11 +37,15 @@ pub(crate) fn with_steps_for_all(program: Program, wanted: Wanted) -> InPlace {
         .with_functions_for_types()
         .with_states_in_place()
         .with_rounds();
-    joined(joined(rounds).with_parts())
+    let program = joined(joined(rounds).with_parts())
         .with_loops_over_leaves()
-        .with_keys_found_by(FoundBy::Hash)
-        .with_ordered_values()
-        .arrays_changed_in_place()
+        .with_keys_found_by(FoundBy::Hash);
+    let program = if wanted == Wanted::Program {
+        program.with_constant_functions()
+    } else {
+        program
+    };
+    program.with_ordered_values().arrays_changed_in_place()
 }
 
 impl Project<'_> {

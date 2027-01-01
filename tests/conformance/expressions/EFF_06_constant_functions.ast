@@ -1,0 +1,68 @@
+// A function without parameters that is pure, cannot panic, and makes a small value is calculated
+// once, like a value outside functions. A function that can panic, has an effect, or changes
+// something is called each time.
+
+import std/async
+import std/testing (assert_panics)
+
+type Row = { name: String, weight: i64 } deriving (Eq)
+
+fn row(name: String, weight: i64) -> Row { Row { name, weight } }
+
+fn table() -> Array[Row] {
+  [row("a", 1), row("b", 2)]
+}
+
+fn answer() -> i64 { 7 }
+
+fn panic_table() -> Array[Row] {
+  panic("constant table")
+}
+
+effect Counter {
+  fn next() -> i64
+}
+
+fn counted() -> i64 does Counter {
+  Counter.next()
+}
+
+test "a constant function gives the same value each time" {
+  let first = table()
+  let second = table()
+  assert(first == second)
+  assert(first == [Row { name: "a", weight: 1 }, Row { name: "b", weight: 2 }])
+  let longer = first.push(Row { name: "c", weight: 3 })
+  assert(first.len() == 2 && longer.len() == 3)
+  assert(answer() == 7 && answer() == answer())
+}
+
+test "a constant function that panics panics each time it is called" {
+  let one = assert_panics { panic_table() }
+  let two = assert_panics { panic_table() }
+  assert(one == two && one.contains("constant table"))
+}
+
+test "a function with an effect runs each time it is called" {
+  let mut count = 0
+  let pair = handle {
+    (counted(), counted())
+  } {
+    Counter.next() => {
+      count += 1
+      count
+    }
+  }
+  assert(pair == (1, 2) && count == 2)
+}
+
+test "tasks share one constant value" {
+  let found = async.simulated(fn() {
+    async.scope(fn(s) {
+      let first = s.spawn(fn() table().len())
+      let second = s.spawn(fn() answer())
+      (first.wait(), second.wait())
+    })
+  })
+  assert(found == (2, 7))
+}
