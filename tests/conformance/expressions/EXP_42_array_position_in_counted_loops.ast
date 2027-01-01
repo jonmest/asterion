@@ -1,0 +1,75 @@
+// A counted loop whose bound is an array length reads its elements by position, and the checks
+// that remain are the ones that can still fail: an index at the end, and an array that gets
+// shorter inside the loop.
+
+import std/testing (assert_panics)
+
+fn sum_for(items: Array[i64]) -> i64 {
+  let mut sum = 0
+  for at in 0..items.len() { sum = sum + items[at] }
+  sum
+}
+
+fn sum_while(items: Array[i64]) -> i64 {
+  let mut sum = 0
+  let mut at = 0
+  while at < items.len() {
+    sum = sum + items[at]
+    at = at + 1
+  }
+  sum
+}
+
+fn sum_while_plus_one(items: Array[i64]) -> i64 {
+  let mut sum = 0
+  let mut at = 0
+  while at + 1 < items.len() {
+    sum = sum + items[at + 1]
+    at = at + 1
+  }
+  sum
+}
+
+fn sum_constant(items: Array[i64]) -> i64 {
+  let mut sum = 0
+  let mut at = 0
+  while at + 1 < 10 {
+    sum = sum + items[at]
+    at = at + 1
+  }
+  sum
+}
+
+test "counted loops read the elements that their bounds keep inside" {
+  let items: Array[i64] = [1, 2, 3, 4, 5]
+  assert(sum_for(items) == 15 && sum_while(items) == 15)
+  assert(sum_while_plus_one(items) == 14)
+  assert(sum_while([]) == 0 && sum_while_plus_one([]) == 0)
+  let longer: Array[i64] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  assert(sum_constant(longer) == 45)
+}
+
+test "a position at the end of a loop bound still panics" {
+  let items: Array[i64] = [10, 20, 30]
+  let message = assert_panics(fn() {
+    let mut at = 0
+    while at <= items.len() {
+      let _ = items[at]
+      at = at + 1
+    }
+  })
+  assert(message.contains("there is no element at position 3 in an array with 3 elements"))
+}
+
+test "a position check stays when the array gets shorter in a while loop" {
+  let message = assert_panics(fn() {
+    let mut items: Array[i64] = [10, 20, 30]
+    let mut at = 0
+    while at < items.len() {
+      if at == 2 { items = items.take(1) }
+      let _ = items[at]
+      at = at + 1
+    }
+  })
+  assert(message.contains("there is no element at position 2 in an array with 1 element"))
+}

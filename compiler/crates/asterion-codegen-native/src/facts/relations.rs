@@ -46,6 +46,22 @@ impl Relations {
         self.known.as_ref().map_or(&[], |known| known.as_slice())
     }
 
+    /// Keeps only the relations whose two values are older than `limit`.
+    pub(super) fn retain_below(&mut self, limit: usize) {
+        let Some(known) = self.known.as_mut() else {
+            return;
+        };
+        let kept: Vec<Relation> = known
+            .iter()
+            .copied()
+            .filter(|relation| relation.left.0 < limit && relation.right.0 < limit)
+            .collect();
+        *known = Rc::new(kept);
+        if known.is_empty() {
+            self.known = None;
+        }
+    }
+
     /// The relations that hold on both of two paths.
     pub(crate) fn known_to_both(&self, other: &Relations) -> Relations {
         let own = self.all().iter().copied();
