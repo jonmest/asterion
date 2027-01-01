@@ -1,6 +1,6 @@
 //! `Files.open_file` and `Files.replace_file`.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
@@ -82,7 +82,7 @@ fn mode_of(mut value: u64) -> (Mode, Access) {
 
 /// Opens a file. A folder is `IsFolder`, and what waits for another program is no file.
 pub(super) fn open_file(path: String, mode: Mode, access: Access) -> Result<OpenFile, Failed> {
-    let place = Place::of("open", &path)?;
+    let place = Place::of_owned("open", path)?;
     let opened = match mode {
         Mode::Replace => replacing::open(&place.path, access),
         Mode::Read | Mode::Write | Mode::Append | Mode::CreateNew | Mode::ReadWrite => {
@@ -90,10 +90,11 @@ pub(super) fn open_file(path: String, mode: Mode, access: Access) -> Result<Open
         }
     };
     let (file, replacing) = opened.map_err(|error| refused(&place, mode, &error))?;
-    let size = check(&place, &file)?;
+    let found = check(&place, &file)?;
+    let size = found.is_file().then_some(found.len());
     Ok(OpenFile {
         file,
-        path,
+        path: place.text,
         mode,
         replacing,
         is_kept: false,
@@ -105,16 +106,16 @@ pub(super) fn open_file(path: String, mode: Mode, access: Access) -> Result<Open
     })
 }
 
-/// Opens what is at a path to read it whole.
-pub(crate) fn to_read(place: &Place) -> Result<File, Failed> {
+/// Opens what is at a path to read it whole, with what is known about it.
+pub(crate) fn to_read(place: &Place) -> Result<(File, Metadata), Failed> {
     let file = open_at(&place.path, Mode::Read, Access::Usual);
     let file = file.map_err(|error| refused(place, Mode::Read, &error))?;
-    check(place, &file)?;
-    Ok(file)
+    let found = check(place, &file)?;
+    Ok((file, found))
 }
 
-/// Fails for what was opened and is no file for this program. Gives the size of a file on a disk.
-fn check(place: &Place, file: &File) -> Result<Option<u64>, Failed> {
+/// Fails for what was opened and is no file for this program, and gives what is known about it.
+fn check(place: &Place, file: &File) -> Result<Metadata, Failed> {
     let found = file.metadata().map_err(|error| place.failed(&error))?;
     if found.is_dir() {
         return Err(place.problem(FileProblem::IsFolder));
@@ -122,8 +123,12 @@ fn check(place: &Place, file: &File) -> Result<Option<u64>, Failed> {
     if found.file_type().is_fifo() && !is_of_system(&place.path) {
         return Err(place.problem(FileProblem::Other(PIPE.to_owned())));
     }
+    // `O_NONBLOCK` changes nothing for a file on a disk, so only other kinds ask the system to clear it.
+    if found.is_file() {
+        return Ok(found);
+    }
     wait_again(file).map_err(|error| place.failed(&error))?;
-    Ok(found.is_file().then_some(found.len()))
+    Ok(found)
 }
 
 /// The failure to open what is at a path.

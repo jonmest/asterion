@@ -41,8 +41,9 @@ pub fn copy_file(from: u64, to: u64, keep_dates: u64) -> Pair {
         Dates::Kept
     };
     let work = move || {
-        let source = Place::of("copy", &from)?;
-        let target = Place::of(format!("copy `{from}` to"), &to)?;
+        let tried = format!("copy `{from}` to");
+        let source = Place::of_owned("copy", from)?;
+        let target = Place::of_owned(tried, to)?;
         copy_one(&source, &target, dates)
     };
     problems::change(work, |()| results::ok_number(0))
@@ -56,8 +57,7 @@ enum Dates {
 }
 
 fn copy_one(source: &Place, target: &Place, dates: Dates) -> Result<(), Failed> {
-    let mut file = opened::to_read(source)?;
-    let old = file.metadata().map_err(|error| source.failed(&error))?;
+    let (mut file, old) = opened::to_read(source)?;
     let not_made = |error: io::Error| target.not_made(&error);
     let failed = |error: io::Error| target.failed(&error);
     let access = Access::Like(old.mode());
@@ -101,12 +101,13 @@ pub fn copy_tree(from: u64, to: u64, links: u64, leave_out: u64) -> Pair {
         _ => Links::LeftOut,
     };
     let work = move || {
-        let source = Place::of("copy", &from)?;
-        let target = Place::of(format!("copy `{from}` to"), &to)?;
+        let tried = format!("copy `{from}` to");
+        let source = Place::of_owned("copy", from)?;
+        let target = Place::of_owned(tried, to)?;
         let mut copying = Copying {
             links,
             leave_out,
-            from,
+            from: source.text.clone(),
             above: Vec::new(),
         };
         copying.start(&source, &target)
@@ -201,7 +202,9 @@ impl Copying {
         names.sort_by(|left, right| left.name.cmp(&right.name));
         for named in names {
             problems::go_on().map_err(reading)?;
-            if !names::fits_one(&names::text(&named.name), &self.leave_out) {
+            let is_left_out = !self.leave_out.is_empty()
+                && names::fits_one(&names::text(&named.name), &self.leave_out);
+            if !is_left_out {
                 self.one(both, &named)?;
             }
         }

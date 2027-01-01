@@ -10,6 +10,11 @@ import std/core/list (List)
 /// lengths.
 pub(pkg) fn fits_name(name: String, pattern: String) -> Bool {
   if name.starts_with(".") && !pattern.starts_with(".") { return false }
+  if !pattern.contains("*") && !pattern.contains("?") && !pattern.contains("[") {
+    return name == pattern
+  }
+
+  if pattern == "*" { return true }
 
   let name = name.chars()
   let pattern = pattern.chars()

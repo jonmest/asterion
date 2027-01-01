@@ -1,8 +1,10 @@
 //! What a watched folder had in it at the last look, and what is different now.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::fs::{self, Metadata};
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
@@ -137,7 +139,7 @@ impl Snapshot {
         self.is_over
     }
 
-    fn is_left_out(&self, name: &str) -> bool {
+    fn is_left_out_text(&self, name: &str) -> bool {
         name.starts_with(UNFINISHED) || names::fits_one(name, &self.leave_out)
     }
 
@@ -145,12 +147,20 @@ impl Snapshot {
     fn inside(&self, folder: &str) -> io::Result<Vec<String>> {
         let mut paths = Vec::new();
         for entry in fs::read_dir(path_of(folder))? {
-            let name = names::text(&entry?.file_name());
+            let name = entry?.file_name();
             if !self.is_left_out(&name) {
-                paths.push(names::within(folder, &name));
+                paths.push(names::within_os(folder, &name));
             }
         }
         Ok(paths)
+    }
+
+    /// The same for a name that is not text yet.
+    fn is_left_out(&self, name: &OsStr) -> bool {
+        if name.as_bytes().starts_with(UNFINISHED.as_bytes()) {
+            return true;
+        }
+        !self.leave_out.is_empty() && names::fits_one(&names::text(name), &self.leave_out)
     }
 
     /// Notes something that was not there, with everything in it. A folder that cannot be read has
@@ -238,7 +248,7 @@ impl Snapshot {
             let path = match &self.file {
                 Some(file) if *file == name => self.root.clone(),
                 Some(_) => continue,
-                None if name.is_empty() || self.is_left_out(&name) => continue,
+                None if name.is_empty() || self.is_left_out_text(&name) => continue,
                 None => names::within(folder, &name),
             };
             if event.is_written() {

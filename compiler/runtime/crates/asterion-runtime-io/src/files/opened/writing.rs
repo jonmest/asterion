@@ -53,11 +53,18 @@ impl OpenFile {
             return Ok(());
         }
         let waiting = mem::take(&mut self.waiting.written);
-        let written = self.write_now(&waiting);
-        written.map_err(|error| {
-            self.waiting.written = waiting;
-            self.failed(tried, &error)
-        })
+        match self.write_now(&waiting) {
+            Ok(()) => {
+                let mut waiting = waiting;
+                waiting.clear();
+                self.waiting.written = waiting;
+                Ok(())
+            }
+            Err(error) => {
+                self.waiting.written = waiting;
+                Err(self.failed(tried, &error))
+            }
+        }
     }
 }
 
@@ -182,4 +189,37 @@ pub fn keep(file: u64, is_lasting: u64) -> Pair {
         }
     };
     change_file(file, work)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, process};
+
+    use super::super::file::Mode;
+    use super::super::opening::open_file;
+    use crate::files::permissions::Access;
+
+    // [PRG-13]
+    #[test]
+    fn the_bytes_of_a_kept_file_reuse_the_buffer_that_waits() {
+        let folder = env::temp_dir().join(format!("asterion-writing-{}", process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("file");
+        let mut file = open_file(
+            path.to_str().unwrap().to_owned(),
+            Mode::Replace,
+            Access::Usual,
+        )
+        .unwrap_or_else(|failed| panic!("{:?}", failed.problem));
+        let bytes = vec![b'a'; 1000];
+        assert!(file.wait_with(&bytes).is_some());
+        file.write_waiting("write").unwrap();
+        let room = file.waiting.written.capacity();
+        assert!(room >= bytes.len());
+        assert!(file.wait_with(&bytes).is_some());
+        assert_eq!(file.waiting.written.capacity(), room);
+        file.write_waiting("write").unwrap();
+        drop(file);
+        fs::remove_dir_all(folder).unwrap();
+    }
 }
