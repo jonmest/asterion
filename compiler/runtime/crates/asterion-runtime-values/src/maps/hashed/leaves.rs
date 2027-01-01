@@ -218,15 +218,9 @@ impl Leaf {
         self.mask() >> field & 1 != 0
     }
 
-    /// The bytes of the hashes, eight in each word.
-    #[inline]
-    pub(super) fn bytes(self) -> [u64; 2] {
-        [0, 1].map(|field| objects::field(self.node, field))
-    }
-
+    /// The byte of the hash at a position.
     pub(super) fn byte(self, at: u32) -> u8 {
-        let [first, second] = self.bytes();
-        let word = if at < 8 { first } else { second };
+        let word = objects::field(self.node, at / 8);
         u8::try_from(word >> (at % 8 * 8) & 0xff).unwrap_or(0)
     }
 
@@ -286,8 +280,9 @@ impl Leaf {
     /// Lets go of what is at a position, before it is closed.
     pub(super) fn drop_entry(self, at: u32) {
         let value = self.has.has_values().then(|| self.value_field(at));
+        let mask = self.mask();
         for field in [Some(self.key_field(at)), value].into_iter().flatten() {
-            if self.holds_object(field) {
+            if mask >> field & 1 != 0 {
                 objects::drop_reference(objects::field(self.node, field));
             }
         }
