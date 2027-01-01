@@ -15,7 +15,7 @@ use asterion_runtime_values::{text, values};
 use super::facts::Kind;
 use super::permissions::PERMISSIONS;
 use super::problems::{self, Failed, FileProblem};
-use super::{moving, names, places};
+use super::{names, places};
 use crate::machine::random;
 use crate::results;
 
@@ -168,20 +168,30 @@ pub fn remove(path: u64) -> Pair {
 /// a link that somebody puts in the place of a folder meanwhile leads nowhere.
 #[must_use]
 pub fn remove_all(path: u64) -> Pair {
-    let work = |place: &Place| {
-        // A path that a program puts together from a text that is empty by mistake ends up here.
-        if is_root(&place.path) {
-            let message = "that would remove everything".to_owned();
-            return Err(place.problem(FileProblem::Other(message)));
-        }
-        match itself(&place.path).and_then(|(path, _)| moving::remove(&path)) {
-            Err(error) if problems::of(&error) != FileProblem::NotFound => {
-                Err(place.failed(&error))
-            }
-            Ok(()) | Err(_) => Ok(()),
-        }
+    change_path("remove", path, remove_all_at)
+}
+
+fn remove_all_at(place: &Place) -> Result<(), Failed> {
+    let found = match fs::symlink_metadata(&place.path) {
+        Ok(found) => found,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(place.failed(&error)),
     };
-    change_path("remove", path, work)
+    // A path that a program puts together from a text that is empty by mistake ends up here.
+    if is_root_found(&place.path, &found) {
+        let message = "that would remove everything".to_owned();
+        return Err(place.problem(FileProblem::Other(message)));
+    }
+    match itself_found(&place.path, found).and_then(|(path, found)| {
+        if found.is_dir() {
+            fs::remove_dir_all(&*path)
+        } else {
+            fs::remove_file(&*path)
+        }
+    }) {
+        Err(error) if problems::of(&error) != FileProblem::NotFound => Err(place.failed(&error)),
+        Ok(()) | Err(_) => Ok(()),
+    }
 }
 
 /// The path under which something can be removed, and what is at it. `link/` is the folder that a link leads to, so
@@ -189,6 +199,11 @@ pub fn remove_all(path: u64) -> Pair {
 fn itself(path: &Path) -> io::Result<(Cow<'_, Path>, Metadata)> {
     // This fails for `file/`.
     let found = fs::symlink_metadata(path)?;
+    itself_found(path, found)
+}
+
+/// The same with what the first look at `path` found.
+fn itself_found(path: &Path, found: Metadata) -> io::Result<(Cow<'_, Path>, Metadata)> {
     if is_short(path) {
         return Ok((Cow::Borrowed(path), found));
     }
@@ -219,8 +234,12 @@ fn is_short(path: &Path) -> bool {
 
 /// Whether a path is the root, and not a link to it.
 fn is_root(path: &Path) -> bool {
-    let is_folder = fs::symlink_metadata(path).is_ok_and(|found| found.is_dir());
-    is_folder && fs::canonicalize(path).is_ok_and(|real| real.parent().is_none())
+    fs::symlink_metadata(path).is_ok_and(|found| is_root_found(path, &found))
+}
+
+/// The same with what the look at `path` found.
+fn is_root_found(path: &Path, found: &Metadata) -> bool {
+    found.is_dir() && fs::canonicalize(path).is_ok_and(|real| real.parent().is_none())
 }
 
 /// `Files.set_permissions(path, permissions)`.
@@ -291,9 +310,10 @@ fn moment(option: u64) -> libc::timespec {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::symlink;
     use std::path::Path;
 
-    use super::{is_root, itself};
+    use super::{Place, is_root, itself, remove_all_at};
 
     // [PRG-53]
     #[test]
@@ -325,5 +345,27 @@ mod tests {
         assert!(!is_root(Path::new("/tmp")) && !is_root(Path::new("/none/..")));
         // The system has a link to the root of each process.
         assert!(!is_root(Path::new("/proc/self/root")));
+    }
+
+    // [PRG-53]
+    #[test]
+    fn remove_all_removes_a_folder_and_takes_a_trailing_slash_from_a_link() {
+        let folder = std::env::temp_dir().join(format!("asterion-remove-{}", std::process::id()));
+        let tree = folder.join("tree");
+        std::fs::create_dir_all(tree.join("inside")).unwrap();
+        std::fs::write(tree.join("inside/file"), b"x").unwrap();
+        let tree_place = Place::of_owned("remove", tree.to_str().unwrap().to_owned()).unwrap();
+        assert!(remove_all_at(&tree_place).is_ok());
+        assert!(!tree.exists());
+        let target = folder.join("target");
+        std::fs::create_dir_all(&target).unwrap();
+        let link = folder.join("link");
+        symlink(&target, &link).unwrap();
+        let slash = format!("{}/", link.display());
+        let link_place = Place::of_owned("remove", slash).unwrap();
+        assert!(remove_all_at(&link_place).is_ok());
+        assert!(!link.exists());
+        assert!(target.exists());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }
