@@ -39,10 +39,11 @@ pub(super) fn described(order: u64) -> Option<Described> {
 /// The order that evidence for `Ord` has as its last field, if the runtime library can follow it.
 #[inline]
 pub(super) fn order_in(evidence: u64) -> Option<u64> {
-    if tag_of(evidence) != u64::from(WITH_ORDER) {
+    let shape = objects::shape_of(evidence)?;
+    if u64::from(shape.tag) != u64::from(WITH_ORDER) {
         return None;
     }
-    let last = objects::field_count(evidence).checked_sub(1)?;
+    let last = shape.fields.checked_sub(1)?;
     Some(objects::field(evidence, last))
 }
 
@@ -331,7 +332,8 @@ fn is_same(order: u64, left: u64, right: u64) -> bool {
 /// The hash that `deriving (Ord)` and the library write for the type. Code of the program can have hashed a key of
 /// the same map before.
 fn hash(order: u64, value: u64) -> u64 {
-    if tag_of(order) == u64::from(ORDER_OF_FLAT) {
+    let kind = tag_of(order);
+    if kind == u64::from(ORDER_OF_FLAT) {
         let start = objects::field(order, 0);
         let part = hash_part(objects::field(order, 1), value);
         return if start == 0 {
@@ -340,10 +342,10 @@ fn hash(order: u64, value: u64) -> u64 {
             hashes::both(start, part)
         };
     }
-    if tag_of(order) == u64::from(ORDER_OF_FLAT2) {
+    if kind == u64::from(ORDER_OF_FLAT2) {
         return hash_flat2(order, (value, 0));
     }
-    if tag_of(order) == u64::from(ORDER_OF_ARRAY) {
+    if kind == u64::from(ORDER_OF_ARRAY) {
         let element = objects::field(order, 0);
         let length = hashes::word(memory::read(value, LENGTH));
         let width = usize::try_from(part_width(element)).unwrap_or(1);
