@@ -266,3 +266,18 @@ test "a service that is one function answers with the same pages and files" {
 
   assert(asked(Request.new(Post, "/")) == 405 && asked(Request.new(Options, "/main.js")) == 204)
 }
+
+test "the parts of index.html are read again after the file changes" {
+  let serve = fn(_: Request) http.empty(status: 404)
+  with files.in_memory(contents: [("web/index.html", "<title>One</title><main id=\"app\"></main>")])
+  with http.without_server
+
+  let routes = server.pages([page.route("/", fn() p { text("body") })], "web", serve)
+  let routes = http.routed(routes)
+  let before = http.answer(routes, get("/"))
+  assert(text_of(before).contains(">One</title>"))
+
+  assert(files.write_text("web/index.html", "<title>Two</title><main id=\"app\"></main>") == Ok(()))
+  let after = http.answer(routes, get("/"))
+  assert(text_of(after).contains(">Two</title>"))
+}

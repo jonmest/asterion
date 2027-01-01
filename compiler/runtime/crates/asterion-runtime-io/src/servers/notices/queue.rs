@@ -12,7 +12,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::notes::Level;
 use tokio::sync::Notify;
@@ -266,8 +265,7 @@ fn open() -> MutexGuard<'static, BTreeMap<u64, Arc<Notices>>> {
 
 /// Those with the number of a `Notices` of the program. What is said to those that ended goes nowhere.
 #[must_use]
-pub fn of(notices: u64) -> Arc<Notices> {
-    let number = objects::field(notices, 0);
+pub fn of(number: u64) -> Arc<Notices> {
     open().get(&number).map(Arc::clone).unwrap_or_default()
 }
 
@@ -305,8 +303,8 @@ pub fn end(notices: u64) {
 }
 
 /// `notices_forget(notices)`: the program has all of them.
-pub fn forget(notices: u64) {
-    open().remove(&objects::field(notices, 0));
+pub fn forget(number: u64) {
+    open().remove(&number);
 }
 
 #[cfg(test)]

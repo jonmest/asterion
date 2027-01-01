@@ -1,6 +1,7 @@
 /// Requests that ask for an answer only if it is another one than theirs, or for a part of it.
 
-import std/net/http/headers (Header)
+import std/core/units (Source)
+import std/net/http/headers (Header, is_name_of)
 import std/net/http/request (Request)
 import std/time (Time)
 
@@ -34,10 +35,11 @@ pub(pkg) type Wanted =
 /// The part that the header `range` asks for, of something with `size` bytes. More than one part, a range that
 /// cannot be read, and one of another version than `tag` are all of it, as HTTP allows.
 pub(pkg) fn wanted(request: Request, tag: String, size: u64) -> Wanted {
-  let is_this = request.header("if-range").map(fn(tag_of_range) tag_of_range.trim() == tag)
   let text = request.header("range").and_then(fn(text) text.trim().strip_prefix("bytes="))
 
   let is_get = request.method == Get && !request.only_head
+  let is_this = request.header("if-range").map(fn(tag_of_range) tag_of_range.trim() == tag)
+
   let Some(text) = text.filter(fn(_) is_get && is_this.unwrap_or(true)) else {
     return All
   }
@@ -69,19 +71,26 @@ pub(pkg) fn wanted(request: Request, tag: String, size: u64) -> Wanted {
 /// A row of digits, and nothing else.
 fn number(text: String) -> Option[u64] {
   let digits = text.trim()
-  let is_number = !digits.is_empty() && digits.chars().all(fn(one) one.is_digit())
-  if is_number { u64.parse(digits).ok() } else { None }
+  let source = Source.new(digits)
+  let length = source.units()
+  if length == 0 { return None }
+
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    if code < 48 || code > 57 { return None }
+    at += 1
+  }
+
+  u64.parse(digits).ok()
 }
 
 /// The headers of an answer that say nothing about its bytes, for one without a body.
 pub(pkg) fn of_no_body(headers: Array[Header]) -> Array[Header] {
   headers.filter(fn(header) {
-    let name = header.name.to_lower()
-    ![
-      "content-length",
-      "content-type",
-      "content-encoding",
-      "content-range",
-    ].contains(name)
+    !is_name_of(header.name, "content-length")
+      && !is_name_of(header.name, "content-type")
+      && !is_name_of(header.name, "content-encoding")
+      && !is_name_of(header.name, "content-range")
   })
 }

@@ -17,7 +17,9 @@
 /// ```
 
 import std/async (CanRetry)
+import std/core/cell (Cell)
 import std/net/http (HttpError, HttpStream, Refusal, Request, Response, Route)
+import std/net/http/headers (is_name_of)
 import std/net/http/route (failed)
 import std/net/http/static
 import std/system/files (FileError, Files)
@@ -26,6 +28,29 @@ import std/web/page/inner/first
 import std/web/page/inner/index
 import std/web/page/inner/session
 import std/web/page/routes (PageRoute)
+
+/// The parts of the file `index.html`, with what says which version of the file they are.
+type CachedIndex = { key: String, template: index.IndexTemplate }
+
+/// Reads `index.html` of `folder`, or takes the parts that were read for the same size, time, and identity.
+fn index_template(
+  folder: String,
+  cached: Cell[Option[CachedIndex]],
+) -> Option[index.IndexTemplate] does Files {
+  let path = "${folder}/index.html"
+  let Ok(info) = Files.info(path) else { return None }
+  let key = "${info.size}:${info.changed.to_unix_micros()}:${info.id}"
+
+  match cached.now() {
+    Some(entry) if entry.key == key => return Some(entry.template)
+    _ => ()
+  }
+
+  let Ok(file) = files.read_text(path) else { return None }
+  let template = index.template(file)
+  let _ = cached.swap(Some(CachedIndex { key, template }))
+  Some(template)
+}
 
 /// A route for each page of `app`, and one for the files in `folder`, such as the script and the
 /// styles. A page is the file `index.html` of the folder with the first page in its element with the
@@ -45,6 +70,9 @@ pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
 ) -> Array[Route[(Files, HttpStream, E)]] {
   static.check_folder(folder)
 
+  let versions = static.new_versions()
+  let cached: Cell[Option[CachedIndex]] = Cell { value: None }
+
   let given = fn(request: Request) -> Response does (Files, HttpStream, Fail[HttpError], E) {
     handle answer(request)? {
       Fail[X].raise(failure) => stop failed(failure)
@@ -54,16 +82,16 @@ pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
   }
 
   let first = fn(request: Request) -> Response does Files, HttpStream, Fail[HttpError], E {
-    match files.read_text("${folder}/index.html") {
-      Ok(file) => first_page(app, request, file, given)?
-      Err(_) => http.text("there is no index.html: build the page first", status: 404)
+    match index_template(folder, cached) {
+      Some(template) => first_page(app, request, template, given)?
+      None => http.text("there is no index.html: build the page first", status: 404)
     }
   }
 
   let rest = fn(request: Request) -> Response does Files, HttpStream, Fail[Refusal],
     Fail[FileError], Fail[HttpError], E {
     let path: String = request.param("path")?
-    if let Some(file) = static.file_in(folder, path, request)? {
+    if let Some(file) = static.file_in_with(folder, path, request, Some(versions))? {
       return file
     }
     let is_page = request.header("accept").unwrap_or("").contains("text/html")
@@ -123,16 +151,16 @@ pub fn page[E](
   }
 
   match files.read_text("${folder}/index.html") {
-    Ok(file) => first_page(app, request, file, answer)
+    Ok(file) => first_page(app, request, index.template(file), answer)
     Err(_) => http.text("there is no index.html: build the page first", status: 404)
   }
 }
 
-/// The text `file` of `index.html` with the first page of the address of `request` in it.
+/// The template of `index.html` with the first page of the address of `request` in it.
 fn first_page[E](
   app: Array[PageRoute],
   request: Request,
-  file: String,
+  template: index.IndexTemplate,
   answer: fn(Request) -> Response does E,
 ) -> Response does E {
   let mut used: Array[Answered] = []
@@ -157,7 +185,7 @@ fn first_page[E](
 
   // It holds what this person may see at this moment, so nothing on the way keeps it.
   http.text(
-    index.filled(file, nodes, title, answers.script(used)),
+    index.fill(template, nodes, title, answers.script(used)),
     status: status,
   )
   .with_header("content-type", "text/html; charset=utf-8")
@@ -167,7 +195,7 @@ fn first_page[E](
 /// `call` with the headers of `page` that say who asks.
 fn sent_by(page: Request, call: Request) -> Request {
   let who = page.headers.filter(fn(header) {
-    ["cookie", "authorization"].contains(header.name.to_lower())
+    is_name_of(header.name, "cookie") || is_name_of(header.name, "authorization")
   })
   who.fold(call, fn(call, header) call.with_header(header.name, header.value))
 }

@@ -7,6 +7,8 @@ import std/time (Duration, Time, duration)
 /// How long sessions live, and what their cookie is like.
 pub(pkg) opaque type SessionSettings = {
   key: Key,
+  cookie_key: Key,
+  form_key: Key,
   name: String,
   idle: Duration,
   longest: Duration,
@@ -35,7 +37,21 @@ pub fn new(
   if idle <= Duration.zero() || longest <= Duration.zero() {
     panic("`idle` and `longest` of the sessions have to be longer than 0")
   }
-  let settings = SessionSettings { key, name, idle, longest, https_only, same_site }
+
+  let cookie_key = key.derive("std/web/sessions cookie")
+  let form_key = key.derive("std/web/sessions form")
+
+  let settings = SessionSettings {
+    key,
+    cookie_key,
+    form_key,
+    name,
+    idle,
+    longest,
+    https_only,
+    same_site,
+  }
+
   // It panics now and not with the first request.
   let _ = settings.cookie(settings.cookie_name(), "", None)
   settings
@@ -43,7 +59,13 @@ pub fn new(
 
 /// Another key for each use of the one of the service.
 pub(pkg) fn key_for(settings: SessionSettings, purpose: String) -> Key {
-  settings.key.derive("std/web/sessions ${purpose}")
+  if purpose == "cookie" {
+    settings.cookie_key
+  } else if purpose == "form" {
+    settings.form_key
+  } else {
+    settings.key.derive("std/web/sessions ${purpose}")
+  }
 }
 
 pub(pkg) fn cookie_name(settings: SessionSettings) -> String {

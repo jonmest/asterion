@@ -21,6 +21,13 @@ extern "intrinsic" {
   fn compress_take(worker: local Held) -> Option[Array[u8]] does ()
   fn compress_problem(worker: local Held) -> String does ()
   fn compress_crc32(before: u32, bytes: local Array[u8]) -> u32 does ()
+
+  fn compress_pack_cached(
+    format: local String,
+    level: i32,
+    key: local String,
+    bytes: local Array[u8],
+  ) -> Array[u8] does ()
 }
 
 /// What the runtime library has of bytes that are packed or unpacked. It changes with each part, so
@@ -105,6 +112,22 @@ pub(pkg) fn packed(worker: local Held, part: local Array[u8], is_last: Bool = fa
 /// The bytes in a smaller form.
 pub fn pack(format: Format, bytes: local Array[u8], level: CompressLevel = Usual) -> Array[u8] {
   packed(packer(format, level: level), bytes, is_last: true)
+}
+
+/// The bytes in a smaller form, reusing what was packed before for the same `key` and form. `key` has to name the
+/// exact bytes, such as a strong `etag` with their length.
+pub(pkg) fn pack_cached(
+  format: Format,
+  key: String,
+  bytes: local Array[u8],
+  level: CompressLevel = Usual,
+) -> Array[u8] {
+  let level = match level {
+    Fast => 0
+    Usual => 1
+    Small => 2
+  }
+  compress_pack_cached(name(format), level, key, bytes)
 }
 
 /// The bytes that `pack` or another program made smaller. Fails with `TooLarge` if they become more

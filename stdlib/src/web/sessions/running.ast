@@ -3,6 +3,7 @@
 import std/encoding (Codec, Decode, Value)
 import std/encoding/base64
 import std/net/http (Cookie, Header, Request, Response)
+import std/net/http/cookies (sent_two, text_of)
 import std/net/http/refusals (failed_answer)
 import std/net/http/streaming (adding_headers)
 import std/system/random (Random)
@@ -160,12 +161,10 @@ fn opened[E](
       && first.map(fn(first) started >= first && started <= now.plus(most_ahead)).unwrap_or(true)
   }
 
-  let session = request
-    .cookie(cookie_name(settings))
-    .and_then(Place.find)
-    .filter(counts)
-
-  let visitor = request.cookie(visitor_name(settings)).filter(fn(id) id.byte_len() == 43)
+  let name = cookie_name(settings)
+  let (session_cookie, visitor_cookie) = sent_two(request.headers, name, "${name}-visitor")
+  let session = session_cookie.and_then(Place.find).filter(counts)
+  let visitor = visitor_cookie.filter(fn(id) id.byte_len() == 43)
   let visit = Visit { session, set: None, visitor, set_visitor: None }
 
   match session {
@@ -302,9 +301,9 @@ fn shown(found: Current) -> Option[SignedIn] does Place {
 /// The answer with the cookies that changed after its first headers were made, which have that of `first`.
 fn with_cookies(response: Response, first: Visit, last: Visit) -> Response {
   let is_other = last.set != first.set
-  let others = headers_of(first.set)
 
   let response = if is_other {
+    let others = headers_of(first.set)
     { ..response, headers: response.headers.filter(fn(header) !others.contains(header)) }
   } else {
     response
@@ -339,9 +338,10 @@ fn is_form_token(settings: SessionSettings, visit: Visit, text: String) -> Bool 
 /// The headers that set a cookie. No cache that others use may keep an answer with one.
 fn headers_of(cookie: Option[Cookie]) -> Array[Header] {
   match cookie {
-    Some(cookie) => http.empty(status: 200)
-      .with_cookie(cookie).headers
-      .push(Header { name: "cache-control", value: "private" })
+    Some(cookie) => [
+      Header { name: "set-cookie", value: text_of(cookie) },
+      Header { name: "cache-control", value: "private" },
+    ]
     None => []
   }
 }

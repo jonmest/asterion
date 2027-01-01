@@ -16,7 +16,9 @@ pub(pkg) type Jar = {
   back: String,
   /// The provider that the browser is sent to. No answer of another one opens the cookie (RFC 9700, 4.4.2).
   issuer: String,
-  key: Key,
+  /// The derived key and the beginning of the cookie names, made once for all requests of the sign-in.
+  cookie_key: Key,
+  start: String,
   lives: Duration,
   /// Whether the provider sends a form, which brings only a cookie that every site may send.
   posts_back: Bool,
@@ -64,11 +66,16 @@ fn short_digest(text: String) -> String {
   hex.encode(digest(Sha256, text.to_bytes())).take(8)
 }
 
+/// The derived key and the beginning of the cookie names for a sign-in whose browser comes back to `back`.
+pub(pkg) fn jar_parts(back: String, key: Key) -> (Key, String) {
+  let start =
+    "${if back.starts_with("http://") { "" } else { "__Host-" }}oauth-${short_digest(back)}-"
+  (key.derive("std/web/oauth cookie"), start)
+}
+
 /// How the cookies of all attempts at one provider begin. A browser takes a name with `__Host-` only from this host and
 /// over `https`, so that no neighbour can set it.
-fn start_of_names(jar: Jar) -> String {
-  "${if is_plain(jar) { "" } else { "__Host-" }}oauth-${short_digest(jar.back)}-"
-}
+fn start_of_names(jar: Jar) -> String { jar.start }
 
 /// Each attempt has its own cookie, so that several tabs that start at the same time do not end each other.
 fn name_for(jar: Jar, state: String) -> String {
@@ -78,7 +85,7 @@ fn name_for(jar: Jar, state: String) -> String {
 /// What the cookie is sealed for.
 fn bound(jar: Jar, name: String) -> String { "${name} ${jar.issuer}" }
 
-fn key_of(jar: Jar) -> Key { jar.key.derive("std/web/oauth cookie") }
+fn key_of(jar: Jar) -> Key { jar.cookie_key }
 
 fn cookie(jar: Jar, name: String, value: String, lives: Duration) -> Cookie {
   let same_site = if jar.posts_back {

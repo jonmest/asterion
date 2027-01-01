@@ -3,7 +3,7 @@
 import std/crypto (Key)
 import std/time (Duration, duration)
 import std/web/oauth (App)
-import std/web/oauth/sign_in/attempts (Jar)
+import std/web/oauth/sign_in/attempts (Jar, jar_parts)
 
 /// How people sign in at one provider.
 pub(pkg) opaque type SignIn = Plan deriving (Debug)
@@ -13,10 +13,13 @@ pub(pkg) type Plan = {
   app: App,
   back: String,
   key: Key,
+  cookie_key: Key,
+  cookie_start: String,
   scopes: Array[String],
   more: Array[(String, String)],
   lives: Duration,
   pushed: Bool,
+
   /// What `more` has as `max_age`, in seconds.
   max_age: Option[i64],
 } deriving (Debug)
@@ -67,7 +70,19 @@ pub fn new(
     panic("leave out `max_age`: this provider does not say when a person signed in")
   }
 
-  SignIn(Plan { app, back, key, scopes, more, lives, pushed, max_age })
+  let (cookie_key, cookie_start) = jar_parts(back, key)
+  SignIn(Plan {
+    app,
+    back,
+    key,
+    cookie_key,
+    cookie_start,
+    scopes,
+    more,
+    lives,
+    pushed,
+    max_age,
+  })
 }
 
 pub(pkg) fn content(sign_in: SignIn) -> Plan {
@@ -81,7 +96,8 @@ pub(pkg) fn jar_of(plan: Plan) -> Jar {
   Jar {
     back: plan.back,
     issuer,
-    key: plan.key,
+    cookie_key: plan.cookie_key,
+    start: plan.cookie_start,
     lives: plan.lives,
     posts_back,
   }

@@ -15,10 +15,11 @@
 /// }
 /// ```
 
+import std/core/cell (Cell)
 import std/core/units (Source)
 import std/crypto (digest)
 import std/encoding/base64
-import std/net/http (HttpStream, Refusal, Request, Response, Route, media_type)
+import std/net/http (Header, HttpStream, Refusal, Request, Response, Route, media_type)
 import std/net/http/inner/conditions (is_known, wanted)
 import std/system/files (FileError, FileInfo, FileProblem, Files) as disk
 import std/time (Time)
@@ -35,13 +36,35 @@ import std/time (Time)
 /// also: serve_dir, public, file_server
 pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
   check_folder(folder)
+  let versions = new_versions()
   Route.get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
     let rest: String = request.param("path")?
-    match file_in(folder, rest, request)? {
+    match file_in_with(folder, rest, request, Some(versions))? {
       Some(answer) => answer
       None => Fail.raise(nothing(folder))
     }
   })
+}
+
+/// The places where versions of old files are kept, and how many of them.
+let most_versions: usize = 256
+
+type VersionEntry = {
+  size: u64,
+  changed: Time,
+  id: String,
+  version: Version,
+}
+
+/// Keeps the content derived versions of old files, keyed by the path and the metadata of the file.
+pub(pkg) opaque type Versions = {
+  cache: Cell[Map[String, VersionEntry]],
+  most: usize,
+}
+
+/// A new empty place for versions of old files.
+pub(pkg) fn new_versions() -> Versions {
+  Versions { cache: Cell { value: Map.new() }, most: most_versions }
 }
 
 /// Answers with the file of `folder` that `steps` name, in the same way as `files`, or refuses with 404. No step, and a path
@@ -73,15 +96,19 @@ pub fn file(
   if request.method != Get && request.method != Head {
     return http.only(request, [Get])
   }
-  match at(folder, steps_to_file(request, steps), request)? {
+  match at_with(folder, steps_to_file(request, steps), request, None)? {
     Some(answer) => answer
     None => Fail.raise(nothing(folder))
   }
 }
 
+let index_only: Array[String] = ["index.html"]
+
 /// The steps of a request to a file, where a folder means its `index.html`.
 pub(pkg) fn steps_to_file(request: Request, steps: Array[String]) -> Array[String] {
-  if steps.is_empty() || request.raw_path().ends_with("/") {
+  if steps.is_empty() {
+    index_only
+  } else if request.raw_path().ends_with("/") {
     steps.push("index.html")
   } else {
     steps
@@ -112,16 +139,24 @@ pub(pkg) fn file_in(
   rest: String,
   request: Request,
 ) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+  file_in_with(folder, rest, request, None)?
+}
+
+/// The same, keeping the versions of old files in `versions`.
+pub(pkg) fn file_in_with(
+  folder: String,
+  rest: String,
+  request: Request,
+  versions: Option[Versions],
+) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[FileError] {
   // A `/` that is written as `%2F` belongs to a name, and no file has one.
   if has_encoded_slash(request.raw_path()) { return None }
 
-  let steps = rest.split("/")
-  let steps = if steps.last() == Some("") {
-    steps.take(steps.len() - 1).push("index.html")
-  } else {
-    steps
+  let mut steps = rest.split("/")
+  if steps.last() == Some("") {
+    steps = steps.set(steps.len() - 1, "index.html")
   }
-  at(folder, steps, request)?
+  at_with(folder, steps, request, versions)?
 }
 
 /// Whether a path has a `/` written as a percent code, in either case.
@@ -147,16 +182,33 @@ pub(pkg) fn at(
   steps: Array[String],
   request: Request,
 ) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+  at_with(folder, steps, request, None)?
+}
+
+/// The same, keeping the versions of old files in `versions`.
+pub(pkg) fn at_with(
+  folder: String,
+  steps: Array[String],
+  request: Request,
+  versions: Option[Versions],
+) -> Option[Response] does Files, HttpStream, Fail[Refusal], Fail[FileError] {
   if !steps.all(is_right) { return None }
   let Some((path, info)) = found(folder, steps) else { return None }
-  Some(answer(request, path, info)?)
+  Some(answer(request, path, info, versions)?)
 }
 
 /// Whether a step can lead to a file: it is not empty, does not start with a dot, and cannot leave the folder.
 fn is_right(step: String) -> Bool {
-  !step.is_empty()
-    && !step.starts_with(".")
-    && !["/", "\\", "\u{0}"].any(fn(part) step.contains(part))
+  if step.is_empty() || step.starts_with(".") { return false }
+  let source = Source.new(step)
+  let length = source.units()
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    if code == 47 || code == 92 || code == 0 { return false }
+    at += 1
+  }
+  true
 }
 
 /// The path of the file that `steps` lead to, and what is known of it. No step may be a link, because one can lead out
@@ -183,7 +235,11 @@ let first_real_second: i64 = 978307200
 /// The largest file that is read to tell its versions apart: 4 MiB.
 let most_read: u64 = 4194304
 
-fn version(path: String, info: FileInfo) -> Version does Files, Fail[FileError] {
+fn version(
+  path: String,
+  info: FileInfo,
+  versions: Option[Versions],
+) -> Version does Files, Fail[FileError] {
   if info.changed.to_unix_seconds() >= first_real_second {
     let tag = "\"${info.size}-${info.changed.to_unix_micros()}\""
     return Version { tag: Some(tag), changed: Some(info.changed) }
@@ -193,6 +249,37 @@ fn version(path: String, info: FileInfo) -> Version does Files, Fail[FileError] 
     return Version { tag: None, changed: None }
   }
 
+  let Some(versions) = versions else { return old_version(path)? }
+  match versions.cache.now().get(path) {
+    Some(entry) if entry.size == info.size
+      && entry.changed == info.changed
+      && entry.id == info.id => entry.version
+
+    _ => {
+      let made = old_version(path)?
+      let _ = versions.cache.change(fn(state) {
+        let mut next = state
+        if !next.contains(path) && next.len() >= versions.most {
+          if let Some(first) = next.keys().first() { next = next.remove(first) }
+        }
+
+        (
+          next.insert(path, VersionEntry {
+            size: info.size,
+            changed: info.changed,
+            id: info.id,
+            version: made,
+          }),
+          (),
+        )
+      })
+
+      made
+    }
+  }
+}
+
+fn old_version(path: String) -> Version does Files, Fail[FileError] {
   let bytes = disk.read_bytes(path)?
   let short = digest(Sha256, bytes).take(16)
 
@@ -206,23 +293,25 @@ fn answer(
   request: Request,
   path: String,
   info: FileInfo,
+  versions: Option[Versions],
 ) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
-  let version = version(path, info)?
-  let mut about = http.empty(status: 304)
-    .with_header("cache-control", "no-cache")
-    .with_header("accept-ranges", "bytes")
+  let version = version(path, info, versions)?
+  let mut headers: Array[Header] = [
+    Header { name: "cache-control", value: "no-cache" },
+    Header { name: "accept-ranges", value: "bytes" },
+  ]
 
   if let Some(tag) = version.tag {
-    about = about.with_header("etag", tag)
+    headers = headers.push(Header { name: "etag", value: tag })
   }
 
   if let Some(changed) = version.changed {
-    about = about.with_header("last-modified", changed.to_http_date())
+    headers = headers.push(Header { name: "last-modified", value: changed.to_http_date() })
   }
 
   let tag = version.tag.unwrap_or("")
   if version.tag.is_some() && is_known(request, tag, version.changed) {
-    return about
+    return Response { status: 304, headers, body: [], url: "", cause: None, named: None }
   }
 
   let (status, first, count): (u16, u64, u64) = match wanted(request, tag, info.size) {
@@ -234,23 +323,25 @@ fn answer(
     }
   }
 
-  let about = about.with_header("content-length", "${count}")
-  let about = if status == 206 {
-    about.with_header("content-range", "bytes ${first}-${first + count - 1}/${info.size}")
-  } else {
-    about
+  headers = headers.push(Header { name: "content-length", value: "${count}" })
+  if status == 206 {
+    headers = headers.push(Header {
+      name: "content-range",
+      value: "bytes ${first}-${first + count - 1}/${info.size}",
+    })
   }
 
   let kind = media_type(path)
   if request.method == Head || request.only_head {
-    return { ..about, status }.with_header("content-type", kind)
+    headers = headers.push(Header { name: "content-type", value: kind })
+    return Response { status, headers, body: [], url: "", cause: None, named: None }
   }
 
   let file = disk.open(path, Read)?
   defer file.close()
   file.seek(first)?
 
-  with out = http.stream_answer(kind, status:, headers: about.headers)
+  with out = http.stream_answer(kind, status:, headers:)
   let mut left = count
 
   while left > 0 {
@@ -264,4 +355,13 @@ fn answer(
     out.write(part)
     left -= part.len().to_u64()
   }
+}
+
+test "a step of a file path stays in its folder, and an encoded slash names no file" {
+  assert(is_right("notes") && is_right("a-b.txt"))
+  for step in ["", ".", "..", "a/b", "a\\b", "a\u{0}b"] {
+    assert(!is_right(step))
+  }
+  assert(has_encoded_slash("/a%2Fb") && has_encoded_slash("/a%2fb"))
+  assert(!has_encoded_slash("/a%20b") && !has_encoded_slash("/a%2"))
 }

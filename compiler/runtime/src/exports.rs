@@ -54,8 +54,8 @@ pub(crate) use clients::{
     ast_postgres_unchecked, ast_sqlite_memory, ast_sqlite_open, finish_grpc, finish_kafka,
 };
 pub(crate) use compress::{
-    ast_compress_add, ast_compress_crc32, ast_compress_problem, ast_compress_start,
-    ast_compress_take,
+    ast_compress_add, ast_compress_crc32, ast_compress_pack_cached, ast_compress_problem,
+    ast_compress_start, ast_compress_take,
 };
 pub(crate) use crypto::{
     ast_crypto_digest, ast_crypto_digest_add, ast_crypto_digest_end, ast_crypto_digest_start,

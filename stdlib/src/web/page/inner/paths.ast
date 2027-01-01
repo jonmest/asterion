@@ -1,15 +1,31 @@
 /// Addresses of a page and their parts. What a path of a route fits is in `std/net/http/inner/matching`.
 
+import std/core/units (Source)
 import std/net/urls
 
 /// The path of an address, without its query and without the name of a place on the page.
 pub(pkg) fn path_of(address: String) -> String {
-  address.split("#")[0].split("?")[0]
+  let source = Source.new(address)
+  let length = source.units()
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    if code == 63 || code == 35 { return source.part(0, at) }
+    at += 1
+  }
+  address
 }
 
 /// The address without the name of a place on the page.
 pub(pkg) fn without_place(address: String) -> String {
-  address.split("#")[0]
+  let source = Source.new(address)
+  let length = source.units()
+  let mut at = 0
+  while at < length {
+    if source.unit(at) == 35 { return source.part(0, at) }
+    at += 1
+  }
+  address
 }
 
 /// The names and texts of the query of an address.
@@ -48,7 +64,7 @@ pub(pkg) fn from_here(from: String, address: String) -> String {
 /// form, so the same page has the same address wherever it comes from.
 pub(pkg) fn as_browser(from: String, address: String) -> String {
   let address = from_here(from, address)
-  if address.to_bytes().all(stays) && !address.contains("/.") {
+  if all_stay(address) && !address.contains("/.") {
     return address
   }
 
@@ -69,18 +85,58 @@ pub(pkg) fn as_browser(from: String, address: String) -> String {
 }
 
 /// Whether a browser writes the byte in an address as it is.
-fn stays(byte: u8) -> Bool {
-  byte > 32 && byte < 127 && !"\"'<>\\^`{|}".to_bytes().contains(byte)
+fn stays(code: u32) -> Bool {
+  code > 32
+    && code < 127
+    && code != 34
+    && code != 39
+    && code != 60
+    && code != 62
+    && code != 92
+    && code != 94
+    && code != 96
+    && code != 123
+    && code != 124
+    && code != 125
+}
+
+/// Whether a browser writes every byte of an address as it is.
+fn all_stay(address: String) -> Bool {
+  let source = Source.new(address)
+  let length = source.units()
+  let mut at = 0
+  while at < length {
+    if !stays(source.unit(at)) { return false }
+    at += 1
+  }
+  true
 }
 
 /// Whether an address does not lead to a path of this server. A browser reads `\` as `/` and leaves out
 /// line ends and tabs, so `/\example.com` is another server, as `//example.com` is.
 pub(pkg) fn is_elsewhere(address: String) -> Bool {
-  let read = address
-    .replace("\\", "/")
-    .chars()
-    .filter(fn(one) !['\t', '\n', '\r'].contains(one))
-  read.first() != Some('/') || read.get(1) == Some('/')
+  let source = Source.new(address)
+  let length = source.units()
+  let mut at = 0
+  let mut seen = 0
+  let mut first: u32 = 0
+  let mut second: u32 = 0
+
+  while at < length && seen < 2 {
+    let raw = source.unit(at)
+    at += 1
+    if raw == 9 || raw == 10 || raw == 13 { continue }
+    let code = if raw == 92 { 47 } else { raw }
+    if seen == 0 {
+      first = code
+    } else {
+      second = code
+    }
+    seen += 1
+  }
+
+  if seen == 0 || first != 47 { return true }
+  seen == 2 && second == 47
 }
 
 // [PRG-201]

@@ -8,6 +8,7 @@
 import std/encoding (Codec)
 import std/encoding/json
 import std/net/http (Header, Method, Request, Response)
+import std/net/http/headers (is_name_of)
 
 /// One header, as JSON can carry it.
 pub(pkg) type AnswerHeader = { name: String, value: String } deriving (Eq, Debug, Codec)
@@ -45,7 +46,7 @@ fn fields(headers: Array[Header]) -> Array[AnswerHeader] {
 /// The headers of `response` that a script may see, as those of an answer from the network. A cookie
 /// that it sets is a secret of the browser, and the page would show it to every script.
 fn seen(response: Response) -> Array[Header] {
-  response.headers.filter(fn(header) header.name.to_lower() != "set-cookie")
+  response.headers.filter(fn(header) !is_name_of(header.name, "set-cookie"))
 }
 
 /// `request` with `response`, or `None` if a body is not text in UTF-8, which JSON cannot carry
@@ -67,11 +68,28 @@ pub(pkg) fn recorded(request: Request, response: Response) -> Option[Answered] {
   })
 }
 
-fn is_for(answered: Answered, request: Request) -> Bool {
-  answered.method == method_name(request.method)
-    && answered.url == request.url
-    && answered.headers == fields(request.headers)
-    && Some(answered.body) == String.from_bytes(request.body)
+fn same_headers(answered: Array[AnswerHeader], headers: Array[Header]) -> Bool {
+  if answered.len() != headers.len() { return false }
+  let mut at = 0
+  while at < answered.len() {
+    let (Some(one), Some(two)) = (answered.get(at), headers.get(at)) else { return false }
+    if one.name != two.name || one.value != two.value { return false }
+    at += 1
+  }
+  true
+}
+
+fn is_for(
+  answered: Answered,
+  method: String,
+  url: String,
+  headers: Array[Header],
+  body: Option[String],
+) -> Bool {
+  answered.method == method
+    && answered.url == url
+    && same_headers(answered.headers, headers)
+    && body == Some(answered.body)
 }
 
 /// The response of the first answer in `answers` that is for `request`, and the answers without it.
@@ -80,11 +98,18 @@ pub(pkg) fn take(
   answers: Array[Answered],
   request: Request,
 ) -> (Option[Response], Array[Answered]) {
-  match answers.position(fn(answered) is_for(answered, request)) {
+  let method = method_name(request.method)
+  let body = String.from_bytes(request.body)
+
+  let found_at = answers.position(fn(answered) {
+    is_for(answered, method, request.url, request.headers, body)
+  })
+
+  match found_at {
     None => (None, answers)
 
     Some(position) => {
-      let found = answers[position]
+      let Some(found) = answers.get(position) else { return (None, answers) }
       let headers =
         found.answer_headers.map(fn(field) Header { name: field.name, value: field.value })
 
@@ -97,7 +122,14 @@ pub(pkg) fn take(
         named: None,
       }
 
-      let rest = answers.take(position).concat(answers.skip(position + 1))
+      let rest = if position == 0 {
+        answers.skip(1)
+      } else if position + 1 == answers.len() {
+        answers.take(position)
+      } else {
+        answers.take(position).concat(answers.skip(position + 1))
+      }
+
       (Some(response), rest)
     }
   }

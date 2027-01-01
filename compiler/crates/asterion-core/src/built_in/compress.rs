@@ -13,16 +13,19 @@ pub enum CompressOperation {
     Problem,
     /// The CRC-32 of bytes that come after others.
     Crc32,
+    /// Packs bytes at once, reusing what was packed for the same key.
+    PackCached,
 }
 
 impl CompressOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::Start,
         Self::Add,
         Self::Take,
         Self::Problem,
         Self::Crc32,
+        Self::PackCached,
     ];
 
     /// Its name in code.
@@ -33,6 +36,7 @@ impl CompressOperation {
             Self::Take => "compress_take",
             Self::Problem => "compress_problem",
             Self::Crc32 => "compress_crc32",
+            Self::PackCached => "compress_pack_cached",
         }
     }
 }
