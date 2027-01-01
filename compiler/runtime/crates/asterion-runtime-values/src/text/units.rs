@@ -40,6 +40,9 @@ pub fn until(text: u64, at: u64, marks: u64) -> u64 {
         [first, second] => rest
             .iter()
             .position(|byte| *byte < b' ' || *byte == *first || *byte == *second),
+        [first, second, third] => rest.iter().position(|byte| {
+            *byte < b' ' || *byte == *first || *byte == *second || *byte == *third
+        }),
         marks => {
             let mut low = 0u64;
             let mut high = 0u64;
