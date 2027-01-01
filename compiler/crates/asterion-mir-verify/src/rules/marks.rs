@@ -160,6 +160,7 @@ impl Marks<'_, '_> {
             Value::Runtime(..) if ownership::empties_place(value) => {}
             Value::Runtime(_, arguments) => self.none(arguments, place),
             Value::New { fields, .. } | Value::Array(fields) => self.none(fields, place),
+            Value::ArrayWide { elements, .. } => self.none(elements, place),
             Value::Number(_)
             | Value::Static(_)
             | Value::Global(_)
@@ -177,6 +178,7 @@ impl Marks<'_, '_> {
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
+            | Value::ElementWide { .. }
             | Value::Types(_)
             | Value::Token(_) => {}
         }

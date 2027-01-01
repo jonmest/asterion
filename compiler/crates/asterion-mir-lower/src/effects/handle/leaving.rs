@@ -67,7 +67,7 @@ impl Lowering<'_, '_> {
     ) -> Lowered<Valued> {
         let value = match value {
             Some(value) => value,
-            None => self.number(Ty::Unit, 0)?.local,
+            None => self.number(Ty::Unit, 0)?.local()?,
         };
         self.unwind(value, token)?;
         self.never()
@@ -91,7 +91,7 @@ impl Lowering<'_, '_> {
             let taken = self.assign("taken", Ty::Bool, compared)?;
             let (then, ()) = self.block(|this| this.leave_to(left.target, value))?;
             self.emit(Statement::If {
-                condition: taken.local,
+                condition: taken.local()?,
                 then,
                 otherwise: Block::default(),
             });

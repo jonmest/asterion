@@ -9,7 +9,11 @@ pub enum Problem {
     NotYet(Feature),
     /// Core is not as the compiler should have made it. This is a mistake in the compiler.
     Broken(&'static str),
+    /// A place cannot hold a flat two-word value, so that type is lowered with an object instead.
+    DisabledFlat(Box<FlatKey>),
 }
+
+pub use crate::type_words::layout::FlatKey;
 
 /// A part of the language that the native target cannot compile yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +64,9 @@ impl fmt::Display for Problem {
                 write!(formatter, "not yet on the native target: {feature}")
             }
             Problem::Broken(what) => write!(formatter, "the compiler made a mistake: {what}"),
+            Problem::DisabledFlat(key) => {
+                write!(formatter, "a flat value that cannot be used here: {key:?}")
+            }
         }
     }
 }

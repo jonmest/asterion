@@ -136,10 +136,7 @@ impl Lowering<'_, '_> {
         let checked = self.check_stop();
         self.exits.pop();
         checked?;
-        Ok(Valued {
-            local: result,
-            ty: ty.clone(),
-        })
+        self.valued_one(result, ty.clone())
     }
 
     /// What the closure of the code of the `handle` captures, in the order in which `read_captured` reads it.
@@ -188,10 +185,10 @@ impl Lowering<'_, '_> {
             let operation = self.context.text(&operation)?;
             let operation =
                 self.local_value("operation", Class::Object, Value::Static(operation))?;
-            let arguments = vec![fiber, operation, answer.local];
+            let arguments = vec![fiber, operation, answer.local()?];
             let added = Value::Runtime(RuntimeFunction::RestsAdd, arguments);
             self.local_value("added", Class::Number, added)?;
-            let resumed = Value::Runtime(RuntimeFunction::Rested, vec![answer.local]);
+            let resumed = Value::Runtime(RuntimeFunction::Rested, vec![answer.local()?]);
             let resumed = self.assign("resumed", ty, resumed)?;
             self.check_stop()?;
             return Ok(resumed);
@@ -199,7 +196,7 @@ impl Lowering<'_, '_> {
         let objects = self.holds_objects(&answer.ty)?;
         let resumed = Value::Runtime(
             RuntimeFunction::FiberResume,
-            vec![fiber, answer.local, objects],
+            vec![fiber, answer.local()?, objects],
         );
         let resumed = self.assign("resumed", ty, resumed)?;
         self.check_stop()?;
@@ -261,10 +258,15 @@ impl Lowering<'_, '_> {
             value: finish,
         }) = on_return
         {
-            inner.bind_value(*parameter, result.local)?;
+            if let Some(key) = inner.flat_words(&result.ty)? {
+                return Err(Problem::DisabledFlat(Box::new(key)));
+            }
+            let local = result.local()?;
+            let bound = Valued::one(local, result.ty.clone());
+            inner.bind_value(*parameter, &bound)?;
             result = inner.expression(*finish)?;
         }
-        inner.emit(Statement::Return(result.local));
+        inner.emit(Statement::Return(result.local()?));
         inner.finish(id, "handle code".to_owned(), vec![itself, handlers])?;
         Ok(id)
     }
@@ -408,7 +410,7 @@ impl Lowering<'_, '_> {
         let suspended = Value::Runtime(RuntimeFunction::FiberSuspend, vec![fiber, request]);
         let suspended = inner.assign("answer", answer.clone(), suspended)?;
         inner.check_stop()?;
-        inner.emit(Statement::Return(suspended.local));
+        inner.emit(Statement::Return(suspended.local()?));
         inner.finish(id, format!("operation {}", clause.operation), parameters)?;
         Ok(id)
     }

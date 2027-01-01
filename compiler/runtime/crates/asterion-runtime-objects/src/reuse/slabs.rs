@@ -498,9 +498,8 @@ mod tests {
     };
     use std::ptr;
 
-    // [EFF-32]
-    #[test]
-    fn a_class_has_room_for_every_request_that_it_serves_and_no_smaller_class_does() {
+    /// Every request fits in the class that serves it, and not in the class before.
+    fn every_request_fits_its_smallest_class() {
         for bytes in 1..=LARGEST {
             let class = class_for(bytes).unwrap();
             assert!(size(class) >= bytes, "{bytes}");
@@ -508,6 +507,12 @@ mod tests {
             assert_eq!(size(class) % 8, 0);
             assert_eq!(small_class_for(bytes), (bytes <= 256).then_some(class));
         }
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_class_has_room_for_every_request_that_it_serves_and_no_smaller_class_does() {
+        every_request_fits_its_smallest_class();
         assert_eq!(small_class_for(0), None);
         assert_eq!(class_for(LARGEST + 1), None);
         assert_eq!(class_for(LARGEST), Some(CLASSES - 1));

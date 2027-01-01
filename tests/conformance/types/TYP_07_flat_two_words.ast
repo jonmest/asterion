@@ -1,0 +1,105 @@
+/// A record or tuple of two numbers takes two words, with no object: in locals, in arguments and
+/// returns of functions, in arrays, and inside another record.
+
+import std/core/queue (Queue)
+
+type Packet = { work: i64, value: i64 } deriving (Eq, Ord)
+
+type Line = { packet: Packet, weight: i64 } deriving (Eq, Ord)
+
+fn make(work: i64, value: i64) -> Packet { Packet { work, value } }
+
+fn total(packet: Packet) -> i64 { packet.work + packet.value }
+
+fn move(packet: Packet, by: i64) -> Packet {
+  Packet { work: packet.work + by, value: packet.value }
+}
+
+fn pair_of(packet: Packet) -> (Packet, i64) {
+  (packet, packet.work + packet.value)
+}
+
+fn sum_all(items: local Array[Packet]) -> i64 {
+  let mut sum = 0
+  for item in items { sum = sum * 3 + item.work * 10 + item.value }
+  sum
+}
+
+test "a record of two numbers takes two words" {
+  let a = Packet { work: 1, value: 2 }
+  let b = make(3, 4)
+  assert(a.work == 1 && a.value == 2)
+  assert(b == Packet { work: 3, value: 4 })
+  assert(a != b && a < b)
+  assert(total(b) == 7)
+  assert(move(a, 5) == Packet { work: 6, value: 2 })
+
+  let (moved, sum) = pair_of(b)
+  assert(moved == b && sum == 7)
+
+  let mut items = [a, b, make(5, 6)]
+  assert(items.len() == 3)
+  assert(items[1].work == 3)
+  items = items.push(make(7, 8))
+  assert(items.len() == 4)
+  assert(items[3].value == 8)
+
+  let changed = items.set(0, make(9, 10))
+  assert(changed[0].value == 10 && changed[1] == b)
+  assert(items.take(2).len() == 2)
+  assert(items.skip(1).len() == 3)
+  assert(items.take(2).concat(items.skip(2)).len() == 4)
+  assert(items.reverse()[0].work == 7)
+
+  let inserted = items.insert(1, make(11, 12))
+  assert(inserted[1].work == 11 && inserted.len() == 5)
+
+  let removed = inserted.remove(1)
+  assert(removed.len() == 4 && removed[1].work == 3)
+  assert(sum_all(items) == sum_all([a, b, make(5, 6), make(7, 8)]))
+
+  let line = Line { packet: a, weight: 9 }
+  assert(line.packet.value == 2)
+  assert(line.weight == 9)
+
+  let bigger = { ..line, packet: make(10, 20) }
+  assert(bigger.packet.work == 10 && bigger.weight == 9)
+  assert(line.packet == a)
+
+  let map = Map.from_array([
+    (line, "nine"),
+    (Line { packet: b, weight: 3 }, "three"),
+  ])
+
+  assert(map.get(line) == Some("nine"))
+  assert(map.get(Line { packet: b, weight: 3 }) == Some("three"))
+  assert(map.get(Line { packet: make(1, 3), weight: 9 }) == None)
+
+  let queue: Queue[Packet] = Queue.new().push(a).push(b).push(make(5, 6))
+  assert(queue.len() == 3)
+
+  let Some((first, rest)) = queue.pop() else { panic("empty queue") }
+  assert(first == a && rest.len() == 2)
+
+  let Some((second, rest)) = rest.pop() else { panic("empty queue") }
+  assert(second == b && rest.len() == 1)
+}
+
+test "a tuple of two numbers takes two words" {
+  let pair = (3, 4)
+  assert(pair.0 == 3 && pair.1 == 4)
+
+  let pairs = [(1, 2), (5, 6), (3, 4)]
+  assert(pairs.len() == 3)
+  assert(pairs[2].1 == 4)
+  assert(pairs.reverse()[0] == (3, 4))
+
+  let joined = pairs.concat([(7, 8)])
+  assert(joined.len() == 4 && joined[3].0 == 7)
+
+  let (left, right) = (8, 9)
+  assert(left + right == 17)
+
+  let swapped = (right, left)
+  assert(swapped.0 == 9 && swapped.1 == 8)
+}

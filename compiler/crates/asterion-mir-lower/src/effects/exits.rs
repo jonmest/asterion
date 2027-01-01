@@ -127,7 +127,7 @@ impl Lowering<'_, '_> {
         let caught = self.assign("caught", Ty::Bool, compared)?;
         let then = Block(vec![Statement::Set(result, value), Statement::Break(label)]);
         self.emit(Statement::If {
-            condition: caught.local,
+            condition: caught.local()?,
             then,
             otherwise: Block::default(),
         });

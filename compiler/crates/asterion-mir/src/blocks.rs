@@ -126,7 +126,14 @@ pub fn locals_read(value: &Value) -> Vec<LocalId> {
             fields: arguments, ..
         }
         | Value::Closure(_, arguments)
-        | Value::Array(arguments) => arguments.clone(),
+        | Value::Array(arguments)
+        | Value::ArrayWide {
+            elements: arguments,
+            ..
+        } => arguments.clone(),
+        Value::ElementWide {
+            array, position, ..
+        } => vec![*array, *position],
         Value::CallClosure(closure, arguments) => {
             let mut all = vec![*closure];
             all.extend(arguments.iter().copied());

@@ -51,37 +51,37 @@ impl Lowering<'_, '_> {
     }
 
     fn bits_with(&mut self, operator: BitOperator, left: LocalId, number: u64) -> Lowered<LocalId> {
-        let right = self.number(Ty::Unit, number)?.local;
+        let right = self.number(Ty::Unit, number)?.local()?;
         let bits = Value::Bits {
             operator,
             number: NumberType::U32,
             left,
             right,
         };
-        Ok(self.assign("bits", Ty::Unit, bits)?.local)
+        self.assign("bits", Ty::Unit, bits)?.local()
     }
 
     /// A `u32` less a number, which goes around below zero.
     fn minus(&mut self, left: LocalId, number: u64) -> Lowered<LocalId> {
-        let right = self.number(Ty::Unit, number)?.local;
+        let right = self.number(Ty::Unit, number)?.local()?;
         let less = Value::Wrapping {
             operator: Operator::Subtract,
             number: NumberType::U32,
             left,
             right,
         };
-        Ok(self.assign("less", Ty::Unit, less)?.local)
+        self.assign("less", Ty::Unit, less)?.local()
     }
 
     fn is_below(&mut self, left: LocalId, end: u64) -> Lowered<LocalId> {
-        let right = self.number(Ty::Unit, end)?.local;
+        let right = self.number(Ty::Unit, end)?.local()?;
         let below = Value::Compare {
             operator: Comparison::Less,
             compared: Compared::Number(NumberType::U32),
             left,
             right,
         };
-        Ok(self.assign("below", Ty::Bool, below)?.local)
+        self.assign("below", Ty::Bool, below)?.local()
     }
 
     /// One of two values, of which only one is computed.
@@ -97,7 +97,7 @@ impl Lowering<'_, '_> {
         let mut way = |value: Value| -> Lowered<Block> {
             let (block, ()) = self.block(|this| {
                 let value = this.assign("way", ty.clone(), value)?;
-                this.emit(Statement::Set(result, value.local));
+                this.emit(Statement::Set(result, value.local()?));
                 Ok(())
             })?;
             Ok(block)
@@ -108,9 +108,6 @@ impl Lowering<'_, '_> {
             then,
             otherwise,
         });
-        Ok(Valued {
-            local: result,
-            ty: ty.clone(),
-        })
+        Ok(Valued::one(result, ty.clone()))
     }
 }

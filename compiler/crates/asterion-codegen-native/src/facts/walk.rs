@@ -365,16 +365,21 @@ impl Analysis {
             | Value::New { .. }
             | Value::Closure(..)
             | Value::Array(_)
+            | Value::ArrayWide { .. }
             | Value::Field(..)
             | Value::Further(..)
             | Value::Tag(_)
             | Value::Element(..)
+            | Value::ElementWide { .. }
             | Value::Types(_)
-            | Value::Token(_) => {
-                let key = self.facts.fresh_key();
-                self.facts.set_local(local, key);
-            }
+            | Value::Token(_) => self.fresh_local(local),
         }
+    }
+
+    /// A local whose value the facts know nothing about.
+    fn fresh_local(&mut self, local: LocalId) {
+        let key = self.facts.fresh_key();
+        self.facts.set_local(local, key);
     }
 
     fn runtime_value(&mut self, local: LocalId, value: &Value) {

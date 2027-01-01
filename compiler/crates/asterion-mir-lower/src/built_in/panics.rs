@@ -54,10 +54,10 @@ impl Lowering<'_, '_> {
         let result = self.local("caught", Class::Object)?;
         let call = Value::Runtime(
             RuntimeFunction::CatchPanic,
-            vec![body.local, handlers, objects],
+            vec![body.local()?, handlers, objects],
         );
         self.emit(Statement::Let(result, call));
         self.check_stop_of(effects)?;
-        Ok(Valued { local: result, ty })
+        self.valued_one(result, ty)
     }
 }
