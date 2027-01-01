@@ -291,54 +291,45 @@ pub fn remove[K: Ord, V](map: local Map[K, V], key: local K) -> Map[K, V] {
 
 /// The keys, in their order.
 pub fn keys[K, V](map: local Map[K, V]) -> Array[K] {
-  let mut keys: Array[K] = []
-  for (key, _) in kept(map) { keys = array_grow(keys, key) }
-  keys
+  map_entries(map).keys
 }
 
 /// The values, in the order of their keys.
 pub fn values[K, V](map: local Map[K, V]) -> Array[V] {
-  let mut values: Array[V] = []
-  for (_, value) in kept(map) { values = array_grow(values, value) }
-  values
+  map_entries(map).values
 }
 
 /// The entry with the smallest key. `Ord.min(one, other)` is the smaller one of two maps.
 pub fn min[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)] {
-  let entries = map_unsorted(map)
-  if entries.keys.is_empty() { return None }
-  let mut best = 0
-  for at in 1..entries.keys.len() {
-    if Ord.compare(entries.keys[at], entries.keys[best]) == Ordering.Less { best = at }
-  }
-  Some((entries.keys[best], entries.values[best]))
+  for (key, value) in kept(map) { return Some((key, value)) }
+  None
 }
 
 /// The entry with the largest key. `Ord.max(one, other)` is the larger one of two maps.
 pub fn max[K: Ord, V: Ord](map: local Map[K, V]) -> Option[(K, V)] {
-  let entries = map_unsorted(map)
+  let entries = map_entries(map)
   if entries.keys.is_empty() { return None }
-  let mut best = 0
-  for at in 1..entries.keys.len() {
-    if Ord.compare(entries.keys[at], entries.keys[best]) == Ordering.Greater { best = at }
-  }
-  Some((entries.keys[best], entries.values[best]))
+  let last = entries.keys.len() - 1
+  Some((entries.keys[last], entries.values[last]))
 }
 
 /// All entries in an order that means nothing, for functions whose result does not show it.
 pub(pkg) fn unsorted[K, V](map: local Map[K, V]) -> Entries[K, V] {
   map_unsorted(map)
 }
+
 /// The same map, for a function that gives its keys and values to others, which may keep them.
 fn kept[K, V](map: local Map[K, V]) -> Map[K, V] {
   // Nothing is at the place 0, so this is the map itself.
   map_without(map, 0)
 }
+
 /// The key of the map that is equal to `key`, which can look different.
 pub(pkg) fn own_key[K: Ord, V](map: local Map[K, V], key: local K) -> Option[K] {
   let place = map_find(map, key, Ord.compare)
   if is_there(place) { Some(map_key(map, place)) } else { None }
 }
+
 /// The entries for which `condition` is true.
 ///
 /// ```ml
@@ -361,6 +352,7 @@ pub fn filter[K, V, E](
 
   map_like(map, keys, values)
 }
+
 /// The same keys with what `change` gives for their values. `map` gives an array.
 /// also: map, transform_values
 ///
@@ -375,21 +367,14 @@ pub fn map_values[K, V, B, E](map: local Map[K, V], change: fn(V) -> B does E) -
   }
   map_revalued(map, values)
 }
+
 /// The entries of both maps. If both have a key, the value of `other` counts.
 /// also: union, extend, concat, plus, put_all
 pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
   if map.len() <= other.len() / few {
-    let theirs = map_unsorted(map)
-    let mut merged = other
-    for position in 0..theirs.keys.len() {
-      let key = theirs.keys[position]
-      match other.get(key) {
-        Some(value) => { merged = merged.remove(key).insert(key, value) }
-        None => { merged = merged.insert(key, theirs.values[position]) }
-      }
-    }
-    return merged
+    return map.merge_with(other, fn(_, theirs) theirs)
   }
+
   let theirs = map_unsorted(other)
   let mut merged = map
   for position in 0..theirs.keys.len() {
@@ -397,6 +382,7 @@ pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
   }
   merged
 }
+
 /// The entries of both maps, with `combine(mine, theirs)` for a key that both have.
 /// also: union_with
 ///
@@ -422,17 +408,22 @@ pub fn merge_with[K: Ord, V, E](
         None => { merged = merged.insert(key, mine) }
       }
     }
+
     return merged
   }
+
   let mut merged = map
   for (key, theirs) in other {
     merged = merged.insert_with(key, theirs, combine)
   }
+
   merged
 }
+
 /// One map has few entries compared to another if they are this many times fewer. Then it is faster to
 /// look for each of them in the other map than to go through both.
 pub(pkg) let few: usize = 16
+
 impl[K: Eq, V: Eq] Eq for Map[K, V] {
   fn eq(self, other: Self) -> Bool {
     if self.len() != other.len() { return false }
@@ -447,12 +438,14 @@ impl[K: Eq, V: Eq] Eq for Map[K, V] {
     true
   }
 }
+
 /// The first entries that differ decide, as for arrays.
 impl[K: Ord, V: Ord] Ord for Map[K, V] {
   fn compare(self, other: Self) -> Ordering {
     let mine = map_entries(self)
     let theirs = map_entries(other)
     let mut position = 0
+
     while position < mine.keys.len() && position < theirs.keys.len() {
       match Ord.compare(mine.keys[position], theirs.keys[position]) {
         Equal => ()
@@ -464,14 +457,17 @@ impl[K: Ord, V: Ord] Ord for Map[K, V] {
       }
       position += 1
     }
+
     Ord.compare(mine.keys.len(), theirs.keys.len())
   }
 }
+
 /// The code that makes the map, such as `Map.from_array([(1, "a")])`.
 impl[K: Debug, V: Debug] Debug for Map[K, V] {
   fn debug(self) -> String {
     "Map.from_array(${Debug.debug(self.to_array())})"
   }
+
   /// An object, also if the keys are no texts.
   fn debug_parts(self) -> debug.DebugParts {
     Object(self.map(fn((key, value)) {
@@ -483,14 +479,18 @@ impl[K: Debug, V: Debug] Debug for Map[K, V] {
     }))
   }
 }
+
 /// Where a loop over a map is.
 pub(pkg) type Walk[K, V] = { entries: Entries[K, V], position: usize }
+
 impl[K, V] Iter for Map[K, V] {
   type Item = (K, V)
   type State = Walk[K, V]
+
   fn start(self) -> Walk[K, V] {
     Walk { entries: map_entries(self), position: 0 }
   }
+
   fn next(self, state: Walk[K, V]) -> Option[((K, V), Walk[K, V])] {
     let Walk { entries, position } = state
     if position >= entries.keys.len() { return None }

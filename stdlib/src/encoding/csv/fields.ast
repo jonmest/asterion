@@ -70,6 +70,8 @@ fn needs_quotes(text: String, how: Written) -> Bool {
     }
     at += 1
   }
+
+  false
 }
 
 /// Whether the text begins as a formula can, also after space that a spreadsheet takes away, and in

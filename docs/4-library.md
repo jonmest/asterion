@@ -11996,10 +11996,8 @@ fn address(listener: local Listener) -> String
 
 ## `std/net/urls`
 URLs: read, put together, and written with everything escaped that has to be.
-
 ```ml
 import std/net/urls (Url)
-
 fn main() {
   let page = Url.parse("https://shop.example.com/books/?page=2")?
   assert(page.host() == "shop.example.com")

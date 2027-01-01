@@ -102,12 +102,18 @@ fn unsorted[T](set: local Set[T]) -> Array[T] {
 fn extreme[T: Ord](set: local Set[T], largest: Bool) -> Option[T] {
   let items = unsorted(set)
   if items.is_empty() { return None }
+
   let mut best = 0
   for at in 1..items.len() {
     let order = Ord.compare(items[at], items[best])
-    let better = if largest { order == Ordering.Greater } else { order == Ordering.Less }
+    let better = if largest {
+      order == Ordering.Greater
+    } else {
+      order == Ordering.Less
+    }
     if better { best = at }
   }
+
   Some(items[best])
 }
 

@@ -4,7 +4,7 @@
 use std::env;
 use std::ffi::c_void;
 
-use asterion_abi::{Kind, MAX_FIELDS, Shape, allocation_bytes};
+use asterion_abi::{Kind, MAX_FIELDS, Shape};
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::upward::{Upward, install};
 
@@ -37,7 +37,7 @@ fn a_freed_wide_object_reports_that_it_was_freed() {
     // or checked, and no other thread uses the environment meanwhile.
     unsafe { env::set_var("ASTERION_CHECK_OBJECTS", "2") };
     let fields = MAX_FIELDS + 1;
-    let object = objects::allocate(allocation_bytes(fields));
+    let object = objects::allocate(asterion_abi::allocation_bytes(fields));
     let shape = Shape {
         kind: Kind::Fields,
         tag: 0,

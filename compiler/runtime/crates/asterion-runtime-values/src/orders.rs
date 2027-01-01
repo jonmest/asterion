@@ -6,6 +6,7 @@ mod compares;
 mod described;
 mod merge;
 mod sorting;
+mod texts;
 
 pub(crate) use bytes::permute;
 pub(crate) use compares::{

@@ -270,6 +270,7 @@ test "many floats keep equal zeros and NaNs in their original order" {
     }
     (value, at)
   }).to_array()
+
   let sorted = items.sort_by(fn(pair) pair.0)
   let down = items.sort_by(fn(pair) pair.0, descending: true)
 
@@ -290,5 +291,6 @@ test "many floats keep equal zeros and NaNs in their original order" {
     }
     previous_down = previous_down.insert(pair.0, pair.1)
   }
+
   assert(sorted.len() == 80 && down.len() == 80)
 }

@@ -723,11 +723,20 @@ test "map and set extremes, keys, and values cover every entry" {
   let values = map.values()
   assert(keys.len() == map.len() && values.len() == map.len())
   assert(keys == keys.sort())
+
   for at in 0..keys.len() {
     assert(map.get(keys[at]) == Some(values[at]))
   }
-  assert(map.min() == Some((keys.first().unwrap_or(0), map.get(keys.first().unwrap_or(0)).unwrap_or(""))))
-  assert(map.max() == Some((keys.last().unwrap_or(0), map.get(keys.last().unwrap_or(0)).unwrap_or(""))))
+
+  assert(map.min() == Some((
+    keys.first().unwrap_or(0),
+    map.get(keys.first().unwrap_or(0)).unwrap_or(""),
+  )))
+
+  assert(map.max() == Some((
+    keys.last().unwrap_or(0),
+    map.get(keys.last().unwrap_or(0)).unwrap_or(""),
+  )))
 
   let empty_set: Set[i32] = Set.new()
   assert(empty_set.min() == None && empty_set.max() == None && empty_set.to_array() == [])
