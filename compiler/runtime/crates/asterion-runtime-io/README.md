@@ -68,8 +68,8 @@ files, the network, other programs, the reactor that they wait on, and the effec
 ## `unsafe`
 
 Calls of the system that Rust does not have: those on an open folder (`files/tree/folder.rs`), watching
-(`files/tree/inotify.rs`, `files/tree/watching.rs`), the room on a disk (`files/places.rs`), and the
-flags of an open file (`files/opened/opening.rs`). Reading standard input (`machine/input.rs`), `getrandom` (`machine/random.rs`), and the calls of the
+(`files/tree/inotify.rs`, `files/tree/watching.rs`), the room on a disk (`files/places.rs`), the
+flags of an open file (`files/opened/opening.rs`), and copying files (`files/copying.rs`). Reading standard input (`machine/input.rs`), `getrandom` (`machine/random.rs`), and the calls of the
 system that start, signal, and wait for other programs (`processes/start.rs`, `processes/child.rs`).
 
 ## Tests
