@@ -352,12 +352,10 @@ fn waits(world: &mut World, turn: u64, waiter: Waiter, place: Place) -> bool {
         waiting: VecDeque::new(),
         went_directly: None,
     });
+    scopes::waits_cell(&waiter.wakes, Reason::Turn);
     match place {
         Place::Front => line.waiting.push_front(waiter),
         Place::Back => line.waiting.push_back(waiter),
-    }
-    if let Some(last) = line.waiting.back() {
-        scopes::waits_cell(&last.wakes, Reason::Turn);
     }
     true
 }
@@ -477,7 +475,7 @@ mod tests {
 
     use super::super::super::cells::{Cell, Counts, NewTask, Origin};
     use super::super::super::scheduler::Place;
-    use super::super::super::scopes::{Code, State};
+    use super::super::super::scopes::{Code, Reason, State};
     use super::super::super::{Clock, Id, Running, registry, running, with};
     use super::{
         ASKS_AGAIN, HOLDER, PATIENCE, STATE, Waiter, ast_turn_give, ast_turn_new, ast_turn_take,
@@ -551,6 +549,21 @@ mod tests {
         assert!(take_free(state, second.id));
         give(turn, second.id);
         assert_eq!((holder(turn), is_woken(third)), (0, true));
+    }
+
+    // [EFF-33]
+    #[test]
+    fn a_task_that_waits_again_is_noted_waiting_even_if_another_is_last_in_line() {
+        let _alone = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        let (turn, tasks) = (ast_turn_new(), [(); 3].map(|()| task()));
+        let [first, second, third] = &tasks;
+        assert!(take_free(word(turn, STATE), first.id));
+        let soon = Instant::now() + Duration::from_secs(3600);
+        waits_since(turn, third, soon, Place::Back);
+        // The second task was woken to ask again, and waits at the front of the line.
+        second.hot().state = State::Running;
+        waits_since(turn, second, soon, Place::Front);
+        assert!(matches!(second.hot().state, State::Waiting(Reason::Turn)));
     }
 
     // [EFF-33]
