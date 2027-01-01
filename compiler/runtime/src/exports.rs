@@ -116,6 +116,6 @@ pub(crate) use text::{
     ast_text_pad_end, ast_text_pad_start, ast_text_part, ast_text_repeat, ast_text_replace,
     ast_text_skip, ast_text_split, ast_text_split_first, ast_text_split_last, ast_text_stands_at,
     ast_text_starts_with, ast_text_take, ast_text_to_html, ast_text_to_lower, ast_text_to_percent,
-    ast_text_to_upper, ast_text_trim_end, ast_text_trim_start, ast_text_unit, ast_text_until,
-    ast_text_without_end, ast_text_without_start, ast_text_words,
+    ast_text_to_upper, ast_text_trim, ast_text_trim_end, ast_text_trim_start, ast_text_unit,
+    ast_text_until, ast_text_without_end, ast_text_without_start, ast_text_words,
 };

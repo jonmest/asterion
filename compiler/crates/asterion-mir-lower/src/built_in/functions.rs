@@ -285,6 +285,7 @@ impl Lowering<'_, '_> {
             TextOperation::Words => (RuntimeFunction::TextWords, elements()),
             TextOperation::TrimStart => (RuntimeFunction::TextTrimStart, Ty::String),
             TextOperation::TrimEnd => (RuntimeFunction::TextTrimEnd, Ty::String),
+            TextOperation::Trim => (RuntimeFunction::TextTrim, Ty::String),
             TextOperation::Replace => (RuntimeFunction::TextReplace, Ty::String),
             TextOperation::Join => (RuntimeFunction::TextJoinParts, Ty::String),
             TextOperation::Repeat => (RuntimeFunction::TextRepeat, Ty::String),

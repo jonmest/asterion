@@ -129,6 +129,7 @@ ast_text_take 202
 ast_text_skip 206
 ast_text_trim_start 206
 ast_text_trim_end 197
+ast_text_trim 254
 ast_text_without_start 160
 ast_text_without_end 150
 ast_text_repeat 247

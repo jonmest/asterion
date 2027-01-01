@@ -93,6 +93,7 @@ const GIVE_OBJECTS: &[F] = &[
     F::TextWords,
     F::TextTrimStart,
     F::TextTrimEnd,
+    F::TextTrim,
     F::TextJoinParts,
     F::TextRepeat,
     F::TextPadStart,
