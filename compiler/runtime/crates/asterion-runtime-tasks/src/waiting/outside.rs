@@ -135,7 +135,7 @@ pub fn park<T: Send + 'static>(work: Work, start: impl FnOnce(Deliver<T>) -> Abo
     }
     let abort = start(Deliver::new(&running.cell, &slot));
     slot.keep_abort(abort);
-    let answer = if went_on(&running.cell) {
+    let answer = if slot.may_have_woken() && went_on(&running.cell) {
         answer(0)
     } else {
         suspend(&running)
