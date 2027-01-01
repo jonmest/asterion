@@ -21,13 +21,13 @@ pub fn tools() -> Tools { Tools { roll: dice() } }
 
 /// Answers `Random` for `body`, which comes from the caller.
 pub fn loaded(body: fn() -> usize does Random) -> usize {
-  handle body() { Random.bytes(count) => resume(Array.repeat(6u8, count)) }
+  handle body() { Random.bytes(count) => Array.repeat(6u8, count) }
 }
 
 pub effect Games { fn latest() -> fn() -> usize does Random }
 
 pub fn with_games(body: fn() -> usize does Games) -> usize {
-  handle body() { Games.latest() => resume(dice()) }
+  handle body() { Games.latest() => dice() }
 }
 
 pub trait Shown {

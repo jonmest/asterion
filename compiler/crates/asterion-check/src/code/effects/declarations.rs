@@ -43,8 +43,8 @@ fn check_operation(
     ));
 }
 
-/// The report about an operation that can fail in several ways. `resume` could not say which one
-/// `Err(error)` means (EFF-44).
+/// The report about an operation that can fail in several ways. `Err(error)` after
+/// `resume` could not say which one it means (EFF-44).
 fn several_failures(
     item: ItemId,
     operation: &Operation,

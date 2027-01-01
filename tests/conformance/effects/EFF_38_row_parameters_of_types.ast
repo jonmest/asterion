@@ -64,7 +64,6 @@ fn logged[T](body: fn() -> T does Log) -> (T, Array[String]) {
   let value = handle body() {
     Log.write(entry) => {
       seen = seen.push(entry)
-      resume(())
     }
   }
   (value, seen)
@@ -131,9 +130,9 @@ test "an effect named with its module in a row argument" {
   let job: Job[(Log, time.Clock)] = Job { name: "c", run: fn() Log.write("c") }
   let ((), seen) = logged(fn() {
     handle now_twice(job) {
-      time.Clock.now() => resume(Time.from_unix_millis(0))
-      time.Clock.elapsed() => resume(time.Duration.zero())
-      time.Clock.zone() => resume(Ok(time.Zone.utc()))
+      time.Clock.now() => Time.from_unix_millis(0)
+      time.Clock.elapsed() => time.Duration.zero()
+      time.Clock.zone() => time.Zone.utc()
     }
   })
   assert(seen == ["c", "c"])

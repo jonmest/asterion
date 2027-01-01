@@ -564,7 +564,7 @@ pub fn exchange[T, E](
           Some(result) => result
           None => Err(ClearingUnavailable { reason: "the matching engine has stopped" })
         }
-        resume(Ok(result))
+        result
       }
 
       Exchange.cancel(id) => {
@@ -573,7 +573,7 @@ pub fn exchange[T, E](
           None =>
             Err(CancelProblem.ClearingUnavailable { reason: "the matching engine has stopped" })
         }
-        resume(Ok(result))
+        result
       }
 
       Exchange.book(symbol) => {
@@ -581,7 +581,7 @@ pub fn exchange[T, E](
           Some(view) => view
           None => Versioned { version: 0, value: engine_plan.view_of(Map.new(), symbol) }
         }
-        resume(Ok(view))
+        view
       }
 
       Exchange.orders() => {
@@ -589,7 +589,7 @@ pub fn exchange[T, E](
           Some(all) => all
           None => Versioned { version: 0, value: [] }
         }
-        resume(Ok(all))
+        all
       }
 
       Exchange.tape() => {
@@ -597,7 +597,7 @@ pub fn exchange[T, E](
           Some(all) => all
           None => Versioned { version: 0, value: [] }
         }
-        resume(Ok(all))
+        all
       }
 
       Exchange.stats() => {
@@ -608,7 +608,7 @@ pub fn exchange[T, E](
             value: Stats { orders: 0, open_orders: 0, trades: 0, accounts: 0 },
           }
         }
-        resume(Ok(value))
+        value
       }
 
       Exchange.account(trader) => {
@@ -616,10 +616,10 @@ pub fn exchange[T, E](
           Some(account) => account
           None => Versioned { version: 0, value: empty_account(trader) }
         }
-        resume(Ok(account))
+        account
       }
 
-      Exchange.changes() => resume(Ok(Feed.new(publisher.subscribe(64).stream())))
+      Exchange.changes() => Feed.new(publisher.subscribe(64).stream())
     }
   })
 }

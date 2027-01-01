@@ -23,7 +23,6 @@ fn noted[N: Note, T, E](
   handle body() {
     Counter.add(n) => {
       note.note(n, keep)
-      resume(())
     }
   }
 }

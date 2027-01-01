@@ -37,8 +37,8 @@ impl Titled for Row {
 
 pub fn serve[T, E](body: fn() -> T does (Board, E)) -> T does E {
   handle body() {
-    Board.add(title) => resume(Task { id: 1, title })
-    Board.close(_) => resume(())
+    Board.add(title) => Task { id: 1, title }
+    Board.close(_) => ()
   }
 }
 
@@ -76,8 +76,8 @@ import lib (Board, untitled)
 
 test \"an API can be pretended\" {
   let task = handle { Board.add(\"tea\") } {
-    Board.add(_) => resume(untitled(2))
-    Board.close(_) => resume(())
+    Board.add(_) => untitled(2)
+    Board.close(_) => ()
   }
   assert(task.id == 2)
 }
@@ -105,7 +105,7 @@ fn renamed(marked: &str, new_name: &str) -> World {
 fn an_operation_is_renamed_in_the_clauses_that_handle_it() {
     let changed = renamed("add(title", "create");
     let service = changed.module("board_service", "lib");
-    assert!(service.contains("    Board.create(title) => resume("));
+    assert!(service.contains("    Board.create(title) => "));
     assert!(service.contains("serve { Board.create(\"tea\") }"));
     assert!(
         changed

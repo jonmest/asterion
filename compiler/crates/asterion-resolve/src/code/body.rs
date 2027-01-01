@@ -8,7 +8,7 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{
-    Body, Expr, ExprId, Local, LocalId, Located, Mutability, PatternId, Piped,
+    Body, ClauseForm, Expr, ExprId, Local, LocalId, Located, Mutability, PatternId, Piped,
 };
 use crate::derive;
 use crate::lowering::Lowering;
@@ -87,7 +87,7 @@ fn has_body(function: &ast::Fn, parent: &Parent) -> bool {
     }
 }
 
-/// Code that `return`, `break`, `continue`, or `resume` can refer to or must not leave.
+/// Code that `return`, `break`, `continue`, `stop`, or `resume` can refer to or must not leave.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Surrounding {
     Loop,
@@ -96,8 +96,9 @@ pub(crate) enum Surrounding {
     BlockAfterCall,
     /// The code after `with` (EXP-51), which they cannot leave either.
     With,
-    Clause,
-    /// The `return` clause of a `handle`. It is a handler clause without `resume`.
+    /// A clause of a `handle`.
+    Clause(ClauseForm),
+    /// The `return` clause of a `handle`. The handled code has ended there, so it has no `resume`.
     ReturnClause,
     Defer,
     /// A value outside of functions, which has nothing to return from.

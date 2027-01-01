@@ -14,14 +14,14 @@ import std/time (Clock, Duration, Time, Zone)
 fn timed[T, E](body: fn() -> T does (Clock, Random, E)) -> T does E {
   let mut looks: i64 = 0
   handle body() {
-    Clock.now() => resume(Time.from_unix_millis(0))
+    Clock.now() => Time.from_unix_millis(0)
     Clock.elapsed() => {
       looks += 1
-      resume(Duration.millis(looks * 250))
+      Duration.millis(looks * 250)
     }
 
-    Clock.zone() => resume(Ok(Zone.utc()))
-    Random.bytes(count) => resume(Array.repeat(171, count))
+    Clock.zone() => Zone.utc()
+    Random.bytes(count) => Array.repeat(171, count)
   }
 }
 

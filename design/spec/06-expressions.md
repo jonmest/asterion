@@ -195,7 +195,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - A stream that the program goes through with `next` itself is closed with `close`.
 - **[EXP-20]** `while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`.
 - **[EXP-21]** `break` exits the innermost enclosing loop; `continue` advances to the next iteration; both have type `Never` and run pending `defer` expressions per `[EXP-33]`.
-- **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body, but `return`, `break`, and `continue` SHALL NOT leave a handler clause. `break` and `continue` SHALL NOT leave a closure.
+- **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body. In a clause of a `handle`, it answers the operation (`[EFF-12]`), and `break` and `continue` SHALL NOT leave the clause. `break` and `continue` SHALL NOT leave a closure.
 
 ## 6. Record Updates & Field Access
 - **[EXP-23]** `{ ..base, f1: v1, f2: v2 }` constructs a new record of the same type as `base`, overriding only the specified fields; all specified fields SHALL exist on the record type and match their declared types. As in a record creation, a field without a value takes the variable of its name: `{ ..base, total }` means `{ ..base, total: total }`.

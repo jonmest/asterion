@@ -100,12 +100,12 @@ pub(pkg) fn server_reflection_at[T, E](
 ) -> T does grpc.Grpc, Async, E {
   with scope = stubs.sending
   handle body() {
-    ServerReflection.server_reflection_info(requests) => resume(stubs.exchange_many(
+    ServerReflection.server_reflection_info(requests) => stubs.exchange_many(
       scope,
       target,
       "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo",
       requests,
-    ))
+    )
   }
 }
 

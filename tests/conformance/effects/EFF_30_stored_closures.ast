@@ -9,11 +9,11 @@ fn made[E](hidden: kept fn() -> i32 does E) -> fn() -> i32 does (Ask, E) {
 
 fn called_later[E](hidden: kept fn() -> i32 does E) -> i32 does E {
   let code = made(hidden)
-  handle code() { Ask.ask() => resume(2) }
+  handle code() { Ask.ask() => 2 }
 }
 
 fn with_clause[E](hidden: kept fn() -> i32 does E) -> fn() -> i32 does E {
-  fn() handle Ask.ask() { Ask.ask() => resume(hidden()) }
+  fn() handle Ask.ask() { Ask.ask() => hidden() }
 }
 
 fn clause_later[E](hidden: kept fn() -> i32 does E) -> i32 does E {
@@ -22,7 +22,7 @@ fn clause_later[E](hidden: kept fn() -> i32 does E) -> i32 does E {
 }
 
 fn outer(code: fn() -> i32 does Ask) -> i32 {
-  handle code() { Ask.ask() => resume(5) }
+  handle code() { Ask.ask() => 5 }
 }
 
 test "the hidden effect of a stored closure goes to the handler further out" {

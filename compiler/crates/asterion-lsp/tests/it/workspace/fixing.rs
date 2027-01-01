@@ -162,13 +162,13 @@ pub effect Board {
 
 pub fn run(body: fn() -> i32 does Board) -> i32 {
   ^handle body() {
-    Board.count() => resume(1)
+    Board.count() => 1
   }
 }
 ";
     let changed = chosen(&World::file(text), "Add the missing clauses");
     let main = changed.module("shop", "main");
-    let clauses = "    Board.count() => resume(1)\n    Board.add(title, count) => todo()\n    Board.close(id) => todo()\n  }\n";
+    let clauses = "    Board.count() => 1\n    Board.add(title, count) => todo()\n    Board.close(id) => todo()\n  }\n";
     assert!(main.contains(clauses), "{main}");
     let problems = changed.problems();
     assert!(
@@ -561,4 +561,38 @@ fn an_import_has_a_short_name_in_the_menu() {
             "Import `std/net/http/observed`"
         ]
     );
+}
+
+// [PKG-24], [EFF-14]
+#[test]
+fn a_resume_at_the_end_of_a_clause_becomes_the_value() {
+    let code = |clause: &str| {
+        format!(
+            "pub effect Stock {{\n  fn take(item: String) -> i32 does Fail[String]\n}}\n\n\
+             fn found(item: String) -> Result[i32, String] {{ Ok(item.byte_len().to_i32()) }}\n\n\
+             pub fn stock[T, E](body: fn() -> T does (Stock, E)) -> T does E {{\n  \
+               handle body() {{\n    Stock.take(item) => {clause}\n  }}\n}}\n"
+        )
+    };
+    for (before, after) in [
+        (
+            "^resume(Ok(item.byte_len().to_i32()))",
+            "item.byte_len().to_i32()",
+        ),
+        ("^resume(found(item))", "found(item)?"),
+        (
+            "if item == \"\" { ^resume(Err(\"empty\")) } else { resume(found(item)) }",
+            "if item == \"\" { Fail.raise(\"empty\") } else { found(item)? }",
+        ),
+    ] {
+        let changed = chosen(&World::file(&code(before)), "Write the value alone");
+        let main = changed.module("shop", "main");
+        assert!(
+            main.contains(&format!("Stock.take(item) => {after}\n")),
+            "{main}"
+        );
+        let left = changed.problems();
+        let is_left = left.iter().any(|problem| problem.contains("resume"));
+        assert!(!is_left, "{left:?}");
+    }
 }

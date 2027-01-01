@@ -89,12 +89,11 @@ pub(pkg) fn machine_keys[T, E](
   // What changes is in cells, and no clause has a variable that does. So no task waits at a clause for another
   // one that asks for keys.
   handle body() {
-    AwsKeys.current() => resume(current(keeper))
-    AwsKeys.refused(credentials) => resume(refused(keeper, credentials))
-    AwsKeys.clock_there(here) => resume(there(keeper.clock.now(), here))
+    AwsKeys.current() => current(keeper)?
+    AwsKeys.refused(credentials) => refused(keeper, credentials)
+    AwsKeys.clock_there(here) => there(keeper.clock.now(), here)
     AwsKeys.note_clock(here, there) => {
       let _ = keeper.clock.swap(difference(here, there))
-      resume(())
     }
   }
 }

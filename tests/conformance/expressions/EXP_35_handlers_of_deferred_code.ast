@@ -14,7 +14,7 @@ test "the handler of the block" {
   assert(
     handle work() {
       Count.next() => resume(1) * 2 + 1
-      Count.stop() => 0
+      Count.stop() => stop 0
     }
       == 7,
   )
@@ -30,7 +30,7 @@ test "the handler that stopped the block" {
   assert(
     handle stopped() {
       Count.next() => resume(1) + 10
-      Count.stop() => 5
+      Count.stop() => stop 5
     }
       == 15,
   )
@@ -41,8 +41,8 @@ test "a handler in the deferred code" {
     defer { let _: Result[Unit, i32] = attempt { Fail.raise(1) } }
     Count.next()
   } {
-    Count.next() => resume(4)
-    Count.stop() => 0
+    Count.next() => 4
+    Count.stop() => stop 0
   }
   assert(result == 4)
 }

@@ -10,7 +10,6 @@ fn logged[T](run: fn() -> T does Log) -> (T, Array[String]) {
   let value = handle run() {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
   (value, lines)
@@ -208,17 +207,16 @@ test "a stream that opens something opens and closes it once for each loop" {
       opened += 1
       at = 0
       lines = lines.push("open ${opened}")
-      resume(opened)
+      opened
     }
 
     Source.next(_) => {
       at += 1
-      resume(if at > 3 { None } else { Some(at) })
+      if at > 3 { None } else { Some(at) }
     }
 
     Source.close(source) => {
       lines = lines.push("close ${source} at ${at}")
-      resume(())
     }
   }
   assert(sums == [60, 60])

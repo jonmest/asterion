@@ -19,7 +19,7 @@ fn asked(body: fn() -> i64 does (Ask, Log)) -> i64 does Log {
           rest + 1
         }
       }
-      resume(result)
+      result
     }
   }
 }
@@ -29,7 +29,6 @@ fn main() {
   let result = handle asked(fn() Ask.next(4)) {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
   print_line("${result}: ${lines.join(", ")}")

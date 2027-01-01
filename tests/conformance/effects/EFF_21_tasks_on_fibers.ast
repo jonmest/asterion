@@ -11,7 +11,6 @@ fn logged(code: fn() -> Unit does (Log, Async)) -> Array[String] {
   handle async.simulated(code) {
     Log.write(entry) => {
       lines = lines.push(entry)
-      resume(())
     }
   }
   lines
@@ -54,7 +53,6 @@ test "a failure of a task cancels the others and goes on" {
   let result = handle async.simulated(fn() { failing() }) {
     Log2.note(entry) => {
       notes = notes.push(entry)
-      resume(())
     }
   }
   assert(result == Err("FAILED"))

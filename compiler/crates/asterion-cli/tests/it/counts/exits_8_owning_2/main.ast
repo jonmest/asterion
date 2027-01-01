@@ -19,6 +19,6 @@ fn work(t: String) -> usize does Stop {
 }
 
 fn main() -> Unit does Console {
-  let result = handle work("x") { Stop.stop(code) => if code == 3 { 0 } else { resume(code) } }
+  let result = handle work("x") { Stop.stop(code) => if code == 3 { stop 0 } else { code } }
   print(result)
 }

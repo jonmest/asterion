@@ -63,14 +63,14 @@ pub fn in_memory[T, E](initial: Array[Note], body: fn() -> T does (Store, E)) ->
   let mut next_id = next_id_of(initial)
 
   handle body() {
-    Store.all() => resume(notes)
-    Store.find(id) => resume(notes.find(fn(note) note.id == id))
+    Store.all() => notes
+    Store.find(id) => notes.find(fn(note) note.id == id)
 
     Store.create(title, text) => {
       let note = make_note(next_id, title, text, Clock.now().to_unix_millis())
       next_id += 1
       notes = notes.push(note)
-      resume(Ok(note))
+      note
     }
 
     Store.create_many(items) => {
@@ -81,26 +81,26 @@ pub fn in_memory[T, E](initial: Array[Note], body: fn() -> T does (Store, E)) ->
         notes = notes.push(note)
         created = created.push(note)
       }
-      resume(Ok(created))
+      created
     }
 
     Store.update(id, title, text) => {
       match notes.find(fn(note) note.id == id) {
-        None => resume(Ok(None))
+        None => None
         Some(old) => {
           let changed = { ..old, title: title, text: text }
           notes = notes.map(fn(note) if note.id == id { changed } else { note })
-          resume(Ok(Some(changed)))
+          Some(changed)
         }
       }
     }
 
     Store.remove(id) => {
       match notes.find(fn(note) note.id == id) {
-        None => resume(Ok(None))
+        None => None
         Some(old) => {
           notes = notes.filter(fn(note) note.id != id)
-          resume(Ok(Some(old)))
+          Some(old)
         }
       }
     }
@@ -138,9 +138,8 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
 /// A change waits under a lock while another one is writing, so two requests at the same time do
 /// not lose a note. The file itself is replaced as a whole.
 ///
-/// A change that cannot be saved is given back to the code that asked for it, with
-/// `resume(outcome)`. With a `?` here, the failure would go to where this handler stands, around the
-/// server, and end the service for everybody.
+/// The failure of a change that cannot be saved goes to the code that asked for it, so it ends one request
+/// and not the service.
 ///
 /// When a program has `Files` and `Async`, file operations wait, so two requests can interleave.
 pub fn in_folder[T, E](
@@ -156,8 +155,8 @@ pub fn in_folder[T, E](
   let saving = Lock.new()
 
   handle body() {
-    Store.all() => resume(notes)
-    Store.find(id) => resume(notes.find(fn(note) note.id == id))
+    Store.all() => notes
+    Store.find(id) => notes.find(fn(note) note.id == id)
 
     Store.create(title, text) => {
       let outcome: Result[Note, FileError] = saving.run {
@@ -169,12 +168,12 @@ pub fn in_folder[T, E](
         note
       }
 
-      resume(outcome)
+      outcome?
     }
 
     Store.create_many(items) => {
       if items.is_empty() {
-        resume(Ok([]))
+        []
       } else {
         let outcome: Result[Array[Note], FileError] = saving.run {
           let mut created: Array[Note] = []
@@ -194,7 +193,7 @@ pub fn in_folder[T, E](
           created
         }
 
-        resume(outcome)
+        outcome?
       }
     }
 
@@ -214,7 +213,7 @@ pub fn in_folder[T, E](
         }
       }
 
-      resume(outcome)
+      outcome?
     }
 
     Store.remove(id) => {
@@ -230,7 +229,7 @@ pub fn in_folder[T, E](
         }
       }
 
-      resume(outcome)
+      outcome?
     }
   }
 }

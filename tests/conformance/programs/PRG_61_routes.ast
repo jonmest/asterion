@@ -35,7 +35,7 @@ fn orders() -> Array[Route[Orders]] {
 
 fn in_memory[T, E](body: fn() -> T does (Orders, E)) -> T does E {
   handle body() {
-    Orders.find(id) => resume(if id == 7 { Some("tea") } else { None })
+    Orders.find(id) => if id == 7 { Some("tea") } else { None }
   }
 }
 

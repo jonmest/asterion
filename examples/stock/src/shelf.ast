@@ -9,12 +9,12 @@ pub type Row = { item: String, count: i32 } deriving (Eq, Debug)
 pub fn stock[T, E](rows: Array[Row], body: fn() -> T does (Stock, E)) -> T does E {
   let mut rows = rows
   handle body() {
-    Stock.left(item) => resume(Ok(left(rows, item)))
+    Stock.left(item) => left(rows, item)
 
     Stock.reserve(item, count) => {
       let reserved = reserve(rows, item, count)
       if let Ok(after) = reserved { rows = after }
-      resume(Ok(reserved.map(fn(after) left(after, item))))
+      reserved.map(fn(after) left(after, item))
     }
   }
 }

@@ -30,7 +30,7 @@ test "resume in a handle of a failure catches its own failure and not the failur
       done + 1
     } {
       return total => total * 2
-      Fail.raise(_) => -1
+      Fail.raise(_) => stop -1
     }
   }
   assert(own == 22)
@@ -40,7 +40,7 @@ test "resume in a handle of a failure catches its own failure and not the failur
       let checked = check(10, x)?
       resume(checked)
     } {
-      Fail.raise(_) => -1
+      Fail.raise(_) => stop -1
     }
   }
   assert(before == -1)
@@ -51,7 +51,7 @@ test "resume in a handle of a failure catches its own failure and not the failur
       let rest = resume(0 - checked)
       check(10, rest)?
     } {
-      Fail.raise(_) => 99
+      Fail.raise(_) => stop 99
     }
   }
   assert(after == 99)
@@ -66,7 +66,7 @@ test "resume in a handle of a failure catches its own failure and not the failur
         let checked = check(100, x)?
         resume(0 - checked)
       } {
-        Fail.raise(_) => -1
+        Fail.raise(_) => stop -1
       }
     }
   }
@@ -81,10 +81,10 @@ test "resume in a handle of a failure catches its own failure and not the failur
       let checked = check(100, x)?
       resume(0 - checked)
     } {
-      Fail.raise(_) => -1
+      Fail.raise(_) => stop -1
     }
 
-    Fail.raise(error) => 100 - error
+    Fail.raise(error) => stop 100 - error
   }
 
   assert(handled == 105)
@@ -114,7 +114,7 @@ test "resume in a handle runs its own clause and gives the result of the handled
       Log.note("return ${x}")
       x + 1
     } {
-      Log.note(_) => resume(())
+      Log.note(_) => ()
       return value => resume(value * 2)
     }
   }
@@ -137,13 +137,13 @@ test "resume in a handle in the clause of another handle" {
           let rest = resume(())
           rest + 1
         } {
-          Fail.raise(_) => 99
+          Fail.raise(_) => stop 99
         }
       }
 
       resume(inner + 10)
     } {
-      Fail.raise(_) => -1
+      Fail.raise(_) => stop -1
     }
   }
 
@@ -155,24 +155,23 @@ test "resume in nested handles inside match and if and loop" {
   let result = handle { Ask.ask(3) } {
     Ask.ask(x) => handle {
       let checked = check(10, x)?
-      let inner = match checked {
+      match checked {
         3 => if x == 3 {
-          handle {
+          let inner = handle {
             Log.note("m ${x}")
             resume(checked * 2)
           } {
-            Log.note(_) => resume(())
+            Log.note(_) => ()
           }
+          inner + 1
         } else {
-          -1
+          Fail.raise(x)
         }
 
-        _ => -2
+        _ => Fail.raise(x)
       }
-
-      inner + 1
     } {
-      Fail.raise(_) => -1
+      Fail.raise(_) => stop -1
     }
   }
   assert(result == 7)
@@ -189,7 +188,7 @@ test "resume in nested handles inside match and if and loop" {
       }
       sum
     } {
-      Fail.raise(_) => -1
+      Fail.raise(_) => stop -1
     }
   }
   assert(looped == 15)
@@ -201,10 +200,10 @@ test "resume in nested handles inside match and if and loop" {
         let same = check(10, checked + 1)?
         resume(same * 3)
       } {
-        Fail.raise(_) => -2
+        Fail.raise(_) => stop -2
       }
     } {
-      Fail.raise(_) => -1
+      Fail.raise(_) => stop -1
     }
   }
 
@@ -217,7 +216,7 @@ test "resume in a handle with question mark" {
       let checked = parse(x)?
       resume(checked * 5)
     } {
-      Fail.raise(_) => -1
+      Fail.raise(_) => stop -1
     }
   }
   assert(ok == 20)
@@ -227,7 +226,7 @@ test "resume in a handle with question mark" {
       let checked = parse(x)?
       resume(checked * 5)
     } {
-      Fail.raise(error) => 0 - error
+      Fail.raise(error) => stop 0 - error
     }
   }
   assert(failed == -1)
@@ -238,7 +237,7 @@ test "resume in a handle with question mark" {
       let rest = resume(0 - checked)
       parse(rest)?
     } {
-      Fail.raise(error) => 0 - error
+      Fail.raise(error) => stop 0 - error
     }
   }
 
@@ -264,7 +263,7 @@ test "defer around resume runs in order" {
           steps = steps.push("after resume ${rest}")
           rest
         } {
-          Fail.raise(_) => -1
+          Fail.raise(_) => stop -1
         }
 
         steps = steps.push("clause end ${value}")
@@ -303,7 +302,7 @@ test "defer order around resume while waiting" {
           let checked = check(10, x)?
           resume(checked * 2)
         } {
-          Fail.raise(_) => -1
+          Fail.raise(_) => stop -1
         }
 
         steps = steps.push("end")
@@ -326,7 +325,7 @@ test "waiting handle catches its own failure and not the failure of the continue
           let checked = check(10, x)?
           resume(checked)
         } {
-          Fail.raise(_) => -7
+          Fail.raise(_) => stop -7
         }
       }
     }
@@ -343,7 +342,7 @@ test "waiting handle catches its own failure and not the failure of the continue
           let rest = resume(0 - checked)
           check(10, rest)?
         } {
-          Fail.raise(_) => 88
+          Fail.raise(_) => stop 88
         }
       }
     }
@@ -367,11 +366,10 @@ test "resume in two handles in a clause of a waiting handler without sleeping th
         } {
           Log.note(text) => {
             notes = notes.push(text)
-            resume(())
           }
         }
       } {
-        Fail.raise(_) => -1
+        Fail.raise(_) => stop -1
       }
     }
   })
@@ -408,7 +406,7 @@ test "resume in waiting clauses and nested handles inside async.simulated" {
           steps = steps.push("ok ${value}")
           value + 1
         }
-        Fail.raise(_) => -1
+        Fail.raise(_) => stop -1
       }
     }
   })
@@ -430,7 +428,7 @@ test "resume in waiting clauses and nested handles inside async.simulated" {
             resume(0 - checked)
           } {
             return value => value + 100
-            Fail.raise(_) => -1
+            Fail.raise(_) => stop -1
           }
         }
       }
@@ -473,7 +471,7 @@ fn checked_db[E](code: fn() -> i32 does (Db, E)) -> i32 does E {
         resume(Err(Bad(x)))
       }
     } {
-      Fail.raise(_) => -100
+      Fail.raise(_) => stop -100
     }
   }
 }
@@ -512,14 +510,14 @@ fn keep_store[E](
       if key == "bad" { Fail.raise(1) }
       resume(())
     } {
-      Fail.raise(_) => None
+      Fail.raise(_) => stop None
     }
 
     Store.pick(items) => handle {
       if items.len() == 99 { Fail.raise(1) }
       resume(items.first())
     } {
-      Fail.raise(_) => None
+      Fail.raise(_) => stop None
     }
   }
 
@@ -536,7 +534,7 @@ fn slow_store() -> (Option[String], Array[String]) does Async {
         if key == "bad" { Fail.raise(1) }
         resume(())
       } {
-        Fail.raise(_) => None
+        Fail.raise(_) => stop None
       }
     }
 
@@ -546,7 +544,7 @@ fn slow_store() -> (Option[String], Array[String]) does Async {
         if items.len() == 99 { Fail.raise(1) }
         resume(items.first())
       } {
-        Fail.raise(_) => None
+        Fail.raise(_) => stop None
       }
     }
   }

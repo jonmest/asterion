@@ -17,9 +17,9 @@ pub(pkg) let no_rest: Rest = Rest { bytes: [], at: 0 }
 /// The bytes that come from a server.
 effect Incoming {
   /// The next line without its end.
-  fn line() -> Array[u8]
+  fn line() -> Array[u8] does Fail[WireError]
   /// The next `count` bytes, and after them the end of a line, which is left out.
-  fn exactly(count: usize) -> Array[u8]
+  fn exactly(count: usize) -> Array[u8] does Fail[WireError]
 }
 
 /// How deep replies can be inside of each other.
@@ -89,7 +89,7 @@ pub(pkg) fn replies[E](
 
       let line = buffer.slice(at, end)
       at = end + 1
-      resume(if line.last() == Some(13) { line.take(line.len() - 1) } else { line })
+      if line.last() == Some(13) { line.take(line.len() - 1) } else { line }
     }
 
     Incoming.exactly(wanted) => {
@@ -115,7 +115,7 @@ pub(pkg) fn replies[E](
         Fail.raise(Broken("text with a wrong length"))
       }
 
-      resume(bytes)
+      bytes
     }
 
     return found => (found, Rest { bytes: buffer, at })
@@ -124,7 +124,7 @@ pub(pkg) fn replies[E](
 
 /// Reads one reply.
 fn one_reply(depth: usize) -> Reply does Incoming, Fail[WireError] {
-  let line = Incoming.line()
+  let line = Incoming.line()?
   let rest = line.skip(1)
 
   match line.first() {
@@ -134,7 +134,7 @@ fn one_reply(depth: usize) -> Reply does Incoming, Fail[WireError] {
     Some(58) => Count(number(rest)?)
 
     Some(36) => match length(rest)? {
-      Some(count) => Data(Incoming.exactly(count))
+      Some(count) => Data(Incoming.exactly(count)?)
       None => Nothing
     }
 

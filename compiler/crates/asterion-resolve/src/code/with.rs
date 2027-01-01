@@ -115,6 +115,7 @@ impl BodyLowering<'_> {
             | ast::Expr::WhileExpr(_)
             | ast::Expr::ClosureExpr(_)
             | ast::Expr::ReturnExpr(_)
+            | ast::Expr::StopExpr(_)
             | ast::Expr::BreakExpr(_)
             | ast::Expr::ContinueExpr(_)
             | ast::Expr::PipeExpr(_)

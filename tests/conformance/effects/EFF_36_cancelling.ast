@@ -14,7 +14,6 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
   (value, events)
@@ -220,9 +219,9 @@ test "waiting task is cancelled at once without waiting for its sleep" {
   assert(events == ["cancelled-at-10", "clock-20"])
 }
 
-// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
-// |   effects/EFF_36_cancelling.ast:227 in a function in test "a handler stopping a defer of a cancelled task panics"
-// |   effects/EFF_36_cancelling.ast:227 in test "a handler stopping a defer of a cancelled task panics"
+// panics: `stop` in a clause ended the code of a `defer`, which always has to run to its end
+// |   effects/EFF_36_cancelling.ast:226 in a function in test "a handler stopping a defer of a cancelled task panics"
+// |   effects/EFF_36_cancelling.ast:226 in test "a handler stopping a defer of a cancelled task panics"
 test "a handler stopping a defer of a cancelled task panics" {
   let _ = handle async.simulated(fn() {
     async.timeout(Duration.millis(10), fn() {
@@ -231,14 +230,14 @@ test "a handler stopping a defer of a cancelled task panics" {
       1
     })
   }) {
-    Abort.stop() => None
+    Abort.stop() => stop None
   }
   ()
 }
 
-// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
-// |   effects/EFF_36_cancelling.ast:244 in a function in test "a handler stopping a defer during sibling failure panics even inside attempt"
-// |   effects/EFF_36_cancelling.ast:243 in test "a handler stopping a defer during sibling failure panics even inside attempt"
+// panics: `stop` in a clause ended the code of a `defer`, which always has to run to its end
+// |   effects/EFF_36_cancelling.ast:243 in a function in test "a handler stopping a defer during sibling failure panics even inside attempt"
+// |   effects/EFF_36_cancelling.ast:242 in test "a handler stopping a defer during sibling failure panics even inside attempt"
 test "a handler stopping a defer during sibling failure panics even inside attempt" {
   let _ = handle async.simulated(fn() {
     let _: Result[Unit, String] = async.scope(fn(s) {
@@ -255,7 +254,7 @@ test "a handler stopping a defer during sibling failure panics even inside attem
 
     true
   }) {
-    Abort.stop() => false
+    Abort.stop() => stop false
   }
 
   ()

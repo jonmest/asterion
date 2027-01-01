@@ -20,7 +20,7 @@ fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> String does E {
 /// Catches the failure of `f`, and leaves out what it puts.
 fn quiet[X: Display, Y, E](f: fn() -> i32 does (Fail[X], Put[Y], E)) -> String does E {
   let result = handle f() {
-    Put.put(_) => resume(())
+    Put.put(_) => ()
   }
   match result {
     Ok(value) => value.display()
@@ -56,7 +56,6 @@ test "other effects go on with the variable" {
   let text = handle serve(logged) {
     Log.write(_) => {
       lines = lines + 1
-      resume(())
     }
   }
   assert(text == "failed: 3")

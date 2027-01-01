@@ -600,8 +600,8 @@ fn load[T: Codec](
 /// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does Http, E {
 ///   let service = remote.service(remote.api("/api/guests", version: "1", reads: ["names"]), address)
 ///   handle body() {
-///     Guests.names() => resume(service.call("names").send())
-///     Guests.changes() => resume(service.call("changes").send_feed())
+///     Guests.names() => service.call("names").send()?
+///     Guests.changes() => service.call("changes").send_feed()?
 ///   }
 /// }
 ///
@@ -980,7 +980,7 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 /// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does Http, E {
 ///   let service = remote.service(remote.api("/api/guests", version: "1"), address)
 ///   handle body() {
-///     Guests.sign(name) => resume(service.call("sign").argument("name", name).send_result())
+///     Guests.sign(name) => service.call("sign").argument("name", name).send_result()?
 ///   }
 /// }
 ///

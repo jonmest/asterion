@@ -208,7 +208,7 @@ impl Lowering<'_, '_> {
             self.let_go_of(stop)?;
         }
         let message = self.context.text(
-            "a clause without `resume` stopped the code of a `defer`, which always has to run to \
+            "`stop` in a clause ended the code of a `defer`, which always has to run to \
              its end",
         )?;
         let message = self.local_value("message", Class::Object, Value::Static(message))?;

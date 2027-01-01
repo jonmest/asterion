@@ -13,8 +13,8 @@ let api: Api = remote.api("/api/notes", version: "1")
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.list(query) => resume(service.call("list").argument("query", query).send())
-    Notes.add(title) => resume(service.call("add").argument("title", title).send_result())
+    Notes.list(query) => service.call("list").argument("query", query).send()?
+    Notes.add(title) => service.call("add").argument("title", title).send_result()?
   }
 }
 
@@ -31,9 +31,8 @@ fn answer(request: Request) -> Response does Notes {
 /// The service: its real code handles `Notes`.
 fn notes[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
-    Notes.list(query) => resume(Ok(titles.filter(fn(title) title.contains(query))))
-    Notes.add(title) =>
-      resume(Ok(if title.is_empty() { Err("a note needs a title") } else { Ok(()) }))
+    Notes.list(query) => titles.filter(fn(title) title.contains(query))
+    Notes.add(title) => if title.is_empty() { Err("a note needs a title") } else { Ok(()) }
   }
 }
 

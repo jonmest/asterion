@@ -17,6 +17,6 @@ fn main() {
     print_line(directions("Emma"))
     print_line(directions("Margites"))
   } {
-    Catalogue.shelf(title) => resume(books.get(title))
+    Catalogue.shelf(title) => books.get(title)
   }
 }

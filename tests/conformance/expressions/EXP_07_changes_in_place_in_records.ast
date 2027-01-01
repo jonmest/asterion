@@ -166,7 +166,6 @@ test "a handler clause collects into the record" {
   handle emitted(4) {
     Emit.item(n) => {
       state = { ..state, items: state.items.push(n), count: state.count + 1 }
-      resume(())
     }
   }
 
@@ -185,7 +184,7 @@ test "a clause changes the record while a change waits" {
   } {
     Ask.number() => {
       state.items[0] = 20
-      resume(7)
+      7
     }
   }
 

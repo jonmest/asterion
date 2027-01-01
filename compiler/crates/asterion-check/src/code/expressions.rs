@@ -144,6 +144,7 @@ impl Checker<'_, '_> {
             | E::Break
             | E::Continue
             | E::Return(_)
+            | E::Stop(_)
             | E::Assign { .. } => self.control(id, n),
             E::Binary {
                 operator,

@@ -70,7 +70,7 @@ test "each value is calculated once, and what follows a false one never" {
   } {
     Count.next() => {
       count += 1
-      resume(count)
+      count
     }
   }
   assert(count == 2)

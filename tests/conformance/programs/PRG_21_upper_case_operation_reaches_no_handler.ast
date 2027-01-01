@@ -29,7 +29,6 @@ fn post(path: String, body: String) -> (Response, Array[String]) {
   let response = handle answer(request) {
     Shop.small(_) => {
       reached = reached.push("small")
-      resume(Ok(()))
     }
   }
   (response, reached)

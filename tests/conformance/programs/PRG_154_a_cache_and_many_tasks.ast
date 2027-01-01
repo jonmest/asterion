@@ -99,26 +99,24 @@ fn seeing(body: fn() -> Unit does Seen) -> Unit {
   let mut count = 0
 
   handle body() {
-    Seen.removals(key) => resume(removals.get_or(key, 0))
-    Seen.values() => resume(count)
+    Seen.removals(key) => removals.get_or(key, 0)
+    Seen.values() => count
 
     Seen.removed(keys) => {
       for key in keys {
         removals = removals.insert(key, removals.get_or(key, 0) + 1)
       }
-      resume(())
     }
 
     Seen.begin(key, after) => {
       assert(!open.contains((key, after)))
       open = open.insert((key, after))
       count += 1
-      resume(count)
+      count
     }
 
     Seen.end(key, after) => {
       open = open.remove((key, after))
-      resume(())
     }
   }
 

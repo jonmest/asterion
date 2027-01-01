@@ -37,7 +37,7 @@ fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Console, E {
   handle body() {
     Ask.text(question) => {
       print("${question} ")
-      resume(Console.read_line().unwrap_or("").trim())
+      Console.read_line().unwrap_or("").trim()
     }
   }
 }
@@ -50,7 +50,7 @@ fn main() {
 /// Runs `share` with these answers, and gives its result.
 fn answered(total: String, people: String) -> Result[Decimal, Mistake] {
   handle share() {
-    Ask.text(question) => resume(if question == "Total?" { total } else { people })
+    Ask.text(question) => if question == "Total?" { total } else { people }
   }
 }
 

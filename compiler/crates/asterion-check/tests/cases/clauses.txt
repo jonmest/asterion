@@ -1,0 +1,72 @@
+type Wrong = { text: String }
+effect Stock { fn left(item: String) -> i32; fn take(item: String) -> i32 does Fail[String]; fn note() -> Unit; fn close() -> Never }
+fn read() -> i32 does Fail[Wrong] { 1 }
+fn save() -> i32 does Fail[String] { 1 }
+fn cannot_fail() -> i32 { handle Stock.left("a") { Stock.left(_) => read()?, Stock.take(_) => 1, Stock.note() => (), Stock.close() => stop 1 } }
+fn cannot_raise() -> i32 { handle Stock.left("a") { Stock.left(_) => Fail.raise(1), Stock.take(_) => 1, Stock.note() => (), Stock.close() => stop 1 } }
+fn around_can() -> i32 does Fail[Wrong] {
+  handle Stock.left("a") { Stock.left(_) => read()?, Stock.take(_) => read()?, Stock.note() => (), Stock.close() => { let _ = read()?; stop 1 } }
+}
+fn raises() -> i32 does Fail[Wrong] {
+  handle Stock.left("a") {
+    Stock.left(_) => Fail.raise(Wrong { text: "a" })
+    Stock.take(_) => stop Fail.raise(Wrong { text: "a" })
+    Stock.note() => { save()?; () }
+    Stock.close() => stop read()?
+  }
+}
+fn never() -> i32 {
+  handle Stock.left("a") { Stock.left(_) => 1, Stock.take(_) => save()?, Stock.note() => (), Stock.close() => 7 }
+}
+fn forgotten() -> i32 {
+  handle Stock.left("a") { Stock.left(_) => 1, Stock.take(_) => { let n = save(); n + 1 }, Stock.note() => (), Stock.close() => stop 1 }
+}
+fn types() -> i32 {
+  handle Stock.left("a") { Stock.left(_) => "a", Stock.take(_) => stop "b", Stock.note() => { return 1 }, Stock.close() => stop }
+}
+----
+effect Ask { fn ask(x: i32) -> i32; fn number() -> i32 does Fail[String]; fn done() -> Unit }
+fn work() -> i32 does Ask { Ask.done(); Ask.ask(Ask.number().unwrap_or(1)) }
+fn last() -> i32 {
+  handle work() {
+    Ask.ask(x) => resume(x + 1)
+    Ask.number() => if true { resume(Ok(1)) } else { resume(Err("no")) }
+    Ask.done() => { let _ = 1; resume(()) }
+  }
+}
+fn on_some_paths(way: i32) -> i32 {
+  handle work() {
+    Ask.ask(x) => if x == 1 { resume(x) + 1 } else { 7 }
+    Ask.number() => match way { 0 => resume(Ok(1)) + 1, 1 => 5, 2 => stop 6, _ => panic("no") }
+    Ask.done() => { if way == 1 { let _ = resume(()) }; 1 }
+  }
+}
+fn right(way: i32) -> i32 {
+  handle work() {
+    Ask.ask(x) => { let rest = resume(x); if rest == 1 { stop 2 } else { rest } }
+    Ask.number() => if way == 1 { stop 4 } else { resume(Err("no")) + 1 }
+    Ask.done() => way
+  }
+}
+fn fails() -> i32 does Fail[String] {
+  handle work() {
+    Ask.ask(x) => { let rest = resume(x); if rest == 1 { Fail.raise("one") }; rest }
+    Ask.number() => { let n = save()?; resume(Ok(n)) + 1 }
+    Ask.done() => { if true { stop 1 }; resume(()) + 1 }
+  }
+}
+fn save() -> i32 does Fail[String] { 1 }
+fn later() -> i32 { handle work() { Ask.ask(x) => { defer { save_later() }; resume(x) }, Ask.number() => 1, Ask.done() => () } }
+fn save_later() -> Unit { }
+fn early() -> i32 { handle work() { Ask.ask(x) => x, Ask.number() => 1, Ask.done() => { if true { stop 1 }; resume(()) + 1 } } }
+----
+effect Ask { fn ask(x: i32) -> i32 }
+fn inner() -> i32 {
+  handle Ask.ask(1) {
+    Ask.ask(x) => {
+      let found = handle Some(x) { Ask.ask(_) => stop None }
+      let other = handle Some(Ask.ask(x)) { Ask.ask(_) => stop 1 }
+      handle { if x == 1 { stop "a" }; x } { Ask.ask(_) => 1 }
+    }
+  }
+}

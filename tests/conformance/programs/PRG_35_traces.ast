@@ -70,14 +70,14 @@ fn dropped[T, E](body: fn() -> T does (Trace, E)) -> T does E {
   }
 
   handle body() {
-    Trace.current() => resume(None)
+    Trace.current() => None
     Trace.begin(parent) => {
       let start = Time.from_unix_millis(0)
-      resume(if parent.is_none() {
+      if parent.is_none() {
         Some((context, start, Duration.zero()))
       } else {
         None
-      })
+      }
     }
     Trace.end(_) => panic("nobody keeps this span")
   }

@@ -158,15 +158,15 @@ fn answering[T, E](bias: i32, body: fn() -> T does (Ask, E)) -> T does Tell, E {
   handle body() {
     Ask.ask(n) => {
       asked = (asked + n) % 97
-      resume(asked)
+      asked
     }
     Ask.find(n) => {
       Tell.tell("find ${n}")
-      resume(if n % 2 == 0 { Ok("w${n}") } else { Err("no ${n}") })
+      if n % 2 == 0 { "w${n}" } else { Fail.raise("no ${n}") }
     }
     Ask.keep(value, n) => {
       Tell.tell("keep ${value.debug()} ${n}")
-      resume(value)
+      value
     }
   }
 }
@@ -220,12 +220,11 @@ fn reports[T: Report](items: Array[T], n: i32) -> i32 does Ask, Tell {
     let before = handle Report.swapped(item, extra) {
       names.Keep[T.Extra].kept() => {
         Tell.tell("kept ${sum}")
-        resume(kept)
+        kept
       }
       names.Keep[T.Extra].keep(value) => {
         kept = value
         sum = (sum + Ask.ask(sum)) % 1009
-        resume(())
       }
     }
     let _ = (before, kept)
@@ -256,25 +255,23 @@ fn by_names(n: i32, crate: Crate) -> i32 does Ask, Tell {
       handle {
         twice_named(n % 4, crate)
       } {
-        names.Ask.first() => resume("first")
-        names.Ask.ask(text, n) => resume("${text}${n}")
+        names.Ask.first() => "first"
+        names.Ask.ask(text, n) => "${text}${n}"
         names.Tell.tell(n) => {
           sum = (sum + n) % 1009
-          resume(sum)
+          sum
         }
       }
     } {
-      names.Keep[Crate].kept() => resume(own)
+      names.Keep[Crate].kept() => own
       names.Keep[Crate].keep(value) => {
         own = value
-        resume(())
       }
     }
   } {
-    names.Keep[names.Crate].kept() => resume(other)
+    names.Keep[names.Crate].kept() => other
     names.Keep[names.Crate].keep(value) => {
       other = value
-      resume(())
     }
   }
 }

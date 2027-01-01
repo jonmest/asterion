@@ -69,28 +69,25 @@ fn world[T](body: fn() -> T does All) -> T {
       )
       body()
     }) {
-      Clock.now() => resume(now)
-      Clock.elapsed() => resume(Duration.zero())
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.now() => now
+      Clock.elapsed() => Duration.zero()
+      Clock.zone() => Zone.utc()
 
       World.pass(time) => {
         now = now.plus(time)
-        resume(())
       }
 
       World.note(found) => {
         last = found
-        resume(())
       }
 
-      World.last() => resume(last)
+      World.last() => last
 
       World.swap(path, answer) => {
         answers = answers.insert(path, answer)
-        resume(())
       }
 
-      World.swapped(path) => resume(answers.get(path))
+      World.swapped(path) => answers.get(path)
 
       Random.bytes(count) => {
         let mut bytes: Array[u8] = []
@@ -98,7 +95,7 @@ fn world[T](body: fn() -> T does All) -> T {
           next = next.wrapping_add(1)
           bytes = bytes.push(next)
         }
-        resume(bytes)
+        bytes
       }
     }
   }

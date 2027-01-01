@@ -16,7 +16,7 @@ mod values;
 use std::fmt::Write as _;
 
 use super::numbers::Random;
-use parts::{Scope, Signature, Tasks, Type, Writer};
+use parts::{Scope, Signature, Tasks, Type, TypeParameter, Writer};
 
 /// The types, effects, and functions that every such program has.
 const LIBRARY: &str = include_str!("library.txt");
@@ -46,7 +46,7 @@ pub(crate) fn generate(seed: u64) -> String {
 
 /// A function that can call the ones before it, and sometimes itself.
 fn function(writer: &mut Writer, position: usize) -> String {
-    writer.is_generic = writer.below(3) == 0;
+    writer.pick_type_parameter();
     let result = Type::any(writer);
     let calls_itself = writer.below(3) == 0;
     let mut scope = Scope::of_function(result);
@@ -57,7 +57,7 @@ fn function(writer: &mut Writer, position: usize) -> String {
         parameters.push("rounds: i32".to_owned());
         types.push(Type::Int);
     }
-    if writer.is_generic {
+    if writer.is_generic() {
         scope.add("own", Type::Own);
         parameters.push("own: T".to_owned());
         types.push(Type::Own);
@@ -84,7 +84,7 @@ fn function(writer: &mut Writer, position: usize) -> String {
     }
     body.push_str(&writer.statements(&mut scope, 6));
     // A type parameter that changes from call to call would never end in code for one type.
-    let own = writer.is_generic.then_some(Type::Own);
+    let own = writer.is_generic().then_some(Type::Own);
     let last = if calls_itself && writer.below(2) == 0 {
         writer.call(&scope, &signature, "rounds - 1", own)
     } else if calls_itself {
@@ -97,7 +97,7 @@ fn function(writer: &mut Writer, position: usize) -> String {
         writer.value(&scope, result, 2)
     };
     writer.functions.push(signature);
-    let is_generic = writer.is_generic.then_some("[T: Weigh + Ord + Debug]");
+    let is_generic = writer.is_generic().then_some("[T: Weigh + Ord + Debug]");
     let bounds = is_generic.unwrap_or_default();
     let effects = effects(writer);
     format!(
@@ -118,7 +118,7 @@ fn effects(writer: &Writer) -> &'static str {
 
 /// Calls each function twice, and prints everything that they tell.
 fn main(writer: &mut Writer) -> String {
-    writer.is_generic = false;
+    writer.type_parameter = TypeParameter::Absent;
     let scope = Scope::empty();
     let mut calls = String::new();
     for signature in writer.functions.clone() {
@@ -151,6 +151,6 @@ fn main(writer: &mut Writer) -> String {
     };
     format!(
         "fn main() -> Unit does Console {{\nhandle {{\n{calls}}} {{\n\
-         Tell.tell(text) => {{\nprint_line(text)\nresume(())\n}}\n}}\n}}\n"
+         Tell.tell(text) => print_line(text)\n}}\n}}\n"
     )
 }

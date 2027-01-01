@@ -38,10 +38,10 @@ let api: Api = remote.api("/api/notes", version: "1", reads: ["all", "one", "who
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.all() => resume(service.call("all").send())
-    Notes.one(id) => resume(service.call("one").argument("id", id).send())
-    Notes.who() => resume(service.call("who").send())
-    Notes.forget() => resume(service.call("forget").send())
+    Notes.all() => service.call("all").send()?
+    Notes.one(id) => service.call("one").argument("id", id).send()?
+    Notes.who() => service.call("who").send()?
+    Notes.forget() => service.call("forget").send()?
   }
 }
 
@@ -112,9 +112,9 @@ fn first(app: Array[PageRoute], request: Request) -> Response {
   let serve = fn(call: Request) -> Response {
     let who = call.cookie("who").unwrap_or("nobody")
     handle answer(call) {
-      Notes.all() => resume(Ok(["Tea", "</script><b>"]))
-      Notes.one(id) => resume(Ok(if id == 1 { Some("Tea") } else { None }))
-      Notes.who() => resume(Ok(who))
+      Notes.all() => ["Tea", "</script><b>"]
+      Notes.one(id) => if id == 1 { Some("Tea") } else { None }
+      Notes.who() => who
       Notes.forget() => panic("a page that is loaded changes nothing")
     }
   }
@@ -239,9 +239,9 @@ test "a service that is one function answers with the same pages and files" {
 
     with http.without_server
     let serve = fn(call: Request) handle answer(call) {
-      Notes.all() => resume(Ok(["Tea"]))
-      Notes.one(id) => resume(Ok(if id == 1 { Some("Tea") } else { None }))
-      Notes.who() => resume(Ok("nobody"))
+      Notes.all() => ["Tea"]
+      Notes.one(id) => if id == 1 { Some("Tea") } else { None }
+      Notes.who() => "nobody"
       Notes.forget() => panic("a page that is loaded changes nothing")
     }
 

@@ -40,25 +40,23 @@ pub(pkg) fn collected[T, E](
 ) -> (T, Array[Message]) does Async, Clock, Log, E {
   let memory = Memory.new(given, twice)
   let result = handle body() {
-    Kafka.keep(messages) => resume(memory.keep(messages))
-    Kafka.join(membership) => resume(Ok(memory.join(membership)))
-    Kafka.next(member) => resume(Ok(memory.next(member)))
-    Kafka.next_batch(member, most, wait) => resume(Ok(memory.next_batch(member, most, wait)))
-    Kafka.done(member, place, _, _) => resume(memory.done(member, place))
-    Kafka.again(member, messages, wait) => resume(memory.again(member, messages, wait))
-    Kafka.age(member, place) => resume(memory.age(member, place))
-    Kafka.leave(member) => resume(memory.leave(member))
+    Kafka.keep(messages) => memory.keep(messages)?
+    Kafka.join(membership) => memory.join(membership)
+    Kafka.next(member) => memory.next(member)
+    Kafka.next_batch(member, most, wait) => memory.next_batch(member, most, wait)
+    Kafka.done(member, place, _, _) => memory.done(member, place)
+    Kafka.again(member, messages, wait) => memory.again(member, messages, wait)
+    Kafka.age(member, place) => memory.age(member, place)
+    Kafka.leave(member) => memory.leave(member)
 
-    Kafka.open_reader(topic, from, is_endless) => {
-      resume(Ok(memory.open_reader(topic, from, is_endless)))
-    }
+    Kafka.open_reader(topic, from, is_endless) => memory.open_reader(topic, from, is_endless)
 
-    Kafka.next_read(reader) => resume(Ok(memory.next_read(reader)))
-    Kafka.close_reader(reader) => resume(memory.close_reader(reader))
-    Kafka.say(_, entry) => resume(Log.write(entry))
-    Kafka.trouble() => resume(memory.trouble())
-    Kafka.lag() => resume(memory.lag())
-    Kafka.changes() => resume([])
+    Kafka.next_read(reader) => memory.next_read(reader)
+    Kafka.close_reader(reader) => memory.close_reader(reader)
+    Kafka.say(_, entry) => Log.write(entry)
+    Kafka.trouble() => memory.trouble()
+    Kafka.lag() => memory.lag()
+    Kafka.changes() => []
   }
 
   (result, memory.sent())

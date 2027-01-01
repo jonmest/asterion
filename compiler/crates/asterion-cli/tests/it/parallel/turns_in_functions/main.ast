@@ -14,12 +14,12 @@ fn with_async[T, E](
   send: fn(i32) -> i32 does (Async, E),
   body: fn() -> T does (Ask, Async, E),
 ) -> T does Async, E {
-  handle body() { Ask.ask(number) => resume(send(number)) }
+  handle body() { Ask.ask(number) => send(number) }
 }
 
 /// Only whoever gives the function knows whether it can wait.
 fn with_row[T, E](send: fn(i32) -> i32 does E, body: fn() -> T does (Ask, E)) -> T does E {
-  handle body() { Ask.ask(number) => resume(send(number)) }
+  handle body() { Ask.ask(number) => send(number) }
 }
 
 fn ask_often() -> Unit does Ask, Async {

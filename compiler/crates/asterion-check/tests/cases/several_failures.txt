@@ -18,7 +18,7 @@ fn both(n: i32) -> i32 does Fail[A], Fail[B] { if n == 0 { Fail.raise(A1) } else
 fn shown(found: Result[i32, A]) -> String { found.debug() }
 fn a(n: i32) -> String does Fail[B] { shown(both(n)?) }
 fn b(n: i32) -> Result[i32, A] does Fail[B] { both(n)? }
-fn c(n: i32) -> i32 does Fail[B] { (handle Shop.buy(n) { Shop.buy(n) => resume(both(n)?) }).unwrap_or(1) }
+fn c(n: i32) -> i32 does Fail[B] { (handle Shop.buy(n) { Shop.buy(n) => both(n)? }).unwrap_or(1) }
 fn d(n: i32) -> Result[i32, A] does Fail[B] { let kept: Result[i32, A] = { both(n)? }; kept }
 fn e(n: i32) -> Result[i32, A] does Fail[B] { let kept: Result[i32, A] = both(n)?; kept }
 ----

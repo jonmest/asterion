@@ -13,7 +13,6 @@ fn counted(code: fn() -> Unit does Count) -> i64 {
   handle code() {
     Count.add(n) => {
       total = total + n
-      resume(())
     }
   }
   total
@@ -24,7 +23,6 @@ fn counted_with[E](code: fn() -> Unit does (Count, E)) -> i64 does E {
   handle code() {
     Count.add(n) => {
       total = total + n
-      resume(())
     }
   }
   total

@@ -52,14 +52,14 @@ fn away_at_first[T, E](body: fn() -> T does (Logs, E)) -> T does Logs, E {
   handle body() {
     Logs.add(events) => {
       is_away = !is_away
-      resume(if is_away {
-        Err(LogsError.Unavailable("restarting"))
+      if is_away {
+        Fail.raise(LogsError.Unavailable("restarting"))
       } else {
-        Logs.add(events)
-      })
+        Logs.add(events)?
+      }
     }
 
-    Logs.read(logs) => resume(Logs.read(logs))
+    Logs.read(logs) => Logs.read(logs)?
   }
 }
 

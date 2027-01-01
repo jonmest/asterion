@@ -38,11 +38,11 @@ fn both(count: i32) -> String does paper.Log[paper.Entry], stone.Log[stone.Entry
 fn main() {
   let text = handle {
     handle both(2) {
-      paper.Log.write(entry, times) => resume(entry.line.byte_len().to_i32() * times)
+      paper.Log.write(entry, times) => entry.line.byte_len().to_i32() * times
     }
   } {
-    stone.Log.first() => resume(7)
-    stone.Log.write(entry) => resume(\"${entry.depth + entry.width}\")
+    stone.Log.first() => 7
+    stone.Log.write(entry) => \"${entry.depth + entry.width}\"
   }
   print(text)
 }

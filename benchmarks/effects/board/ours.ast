@@ -28,7 +28,7 @@ fn ways(size: i64, columns: i64, queens: List[i64]) -> i64 {
       check(row, queens, 1)
       ways(size, columns - 1, [row, ..queens])
     } {
-      Search.give_up() => 0
+      Search.give_up() => stop 0
     }
   }
 

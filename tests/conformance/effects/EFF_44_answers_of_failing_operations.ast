@@ -15,16 +15,16 @@ fn seconds(result: Result[i32, Problem]) -> i32 {
 fn run(table: i32) -> i32 does Fail[Problem] {
   handle Db.query(table)? {
     Db.query(t) => match t {
-      1 => resume(Ok(10))
-      3 => resume(Err(NoTable))
-      4 => resume(Err(Busy { seconds: 4 }))
-      _ => -1
+      1 => 10
+      3 => Fail.raise(NoTable)
+      4 => Fail.raise(Busy { seconds: 4 })
+      _ => stop -1
     }
   }
 }
 
 fn both() -> i32 does Fail[Problem] {
-  handle sum()? { Db.query(t) => resume(Ok(t * 10)) }
+  handle sum()? { Db.query(t) => t * 10 }
 }
 
 test "values and failures" {

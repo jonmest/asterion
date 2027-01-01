@@ -17,16 +17,22 @@ const ROW: u64 = 48;
 
 /// Runs a step in a variable of its own and in one that a closure shares. Neither makes more in a round than this.
 fn assert_step(name: &str, start: &str, step: &str, objects: u64, bytes: u64) {
-    let own = format!(
+    assert_step_within(name, start, step, (objects, bytes), (objects, bytes));
+}
+
+/// The same, with a limit for each way.
+fn assert_step_within(name: &str, start: &str, step: &str, own: (u64, u64), shared: (u64, u64)) {
+    let own_code = format!(
         "  let mut {start}
   for n in 0..ROUNDS {{ {step} }}"
     );
-    let shared = format!(
+    let shared_code = format!(
         "  let mut {start}
   let run = fn(n: usize) {{ {step} }}
   for n in 0..ROUNDS {{ run(n) }}"
     );
-    for (kind, main) in [("own", own), ("shared", shared)] {
+    for (kind, main, (objects, bytes)) in [("own", own_code, own), ("shared", shared_code, shared)]
+    {
         let made = waste::each_round(&format!("step_{name}_{kind}"), TYPES, &main);
         assert!(
             made.objects <= objects && made.bytes <= bytes,
@@ -58,6 +64,19 @@ fn a_step_on_a_field_makes_no_new_record() {
     assert_step("update", maps, update, 0, 0);
     let groups = "maps.groups = maps.groups.update(n % 2, fn(old) old.unwrap_or([]).push(n))";
     assert_step("groups", maps, groups, 0, ELEMENT);
+    // What the function of `update` adds comes from another record. The closure that shares the variables is
+    // called and not put in its place, so the record in the variable and what the map changes are new each
+    // time. The array in the map is not copied.
+    let start = format!("{maps}\n  let given = Array.repeat(row(), 3)");
+    let beside = "let other = given[n % 3]; maps.groups = \
+                  maps.groups.update(n % 2, fn(old) old.unwrap_or([]).push(other.count))";
+    assert_step_within(
+        "beside",
+        &start,
+        beside,
+        (0, ELEMENT),
+        (2, ELEMENT + 2 * ROW),
+    );
 }
 
 // [EXP-07]

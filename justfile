@@ -10,7 +10,7 @@ default: check
 check: quick lint test
     @# What got cheaper passes in `just test`, so that nobody turns the tests red for others with something good. Before a
     @# release, the file has to say so.
-    @if [ -s target/tmp/cheaper.txt ]; then echo "tests/abstractions/costs.txt has old numbers: run just costs-write"; exit 1; fi
+    @if [ -s target/tmp/cheaper.txt ] || [ -s target/tmp/cheaper-with-a-server.txt ]; then echo "tests/abstractions/costs.txt has old numbers: run just costs-write"; exit 1; fi
 
 # Writes what each abstraction costs today into `tests/abstractions/costs.txt` (decision 0137).
 costs-write: runtime
@@ -40,7 +40,7 @@ lint:
 # The browser test passes without a browser, those of Kafka without its start programs, and those with a
 # real Postgres, Redis, or server for files without its address, so the last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/cheaper.txt target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/strace-tests.txt target/tmp/h2spec.txt
+    rm -f target/tmp/cheaper.txt target/tmp/cheaper-with-a-server.txt target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/strace-tests.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -60,7 +60,7 @@ test: runtime
     @cat target/tmp/sign-in-tests.txt 2>/dev/null || echo "the tests with a real Keycloak did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
     @cat target/tmp/strace-tests.txt 2>/dev/null || echo "the tests that count calls of the system did not run: they wrote no report"
-    @if [ -s target/tmp/cheaper.txt ]; then echo "these cost less than tests/abstractions/costs.txt says:"; cat target/tmp/cheaper.txt; fi
+    @if [ -s target/tmp/cheaper.txt ] || [ -s target/tmp/cheaper-with-a-server.txt ]; then echo "these cost less than tests/abstractions/costs.txt says:"; cat target/tmp/cheaper.txt target/tmp/cheaper-with-a-server.txt; fi
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
 
 # How many instructions a call from compiled code into the runtime library takes, for each of its functions, against

@@ -14,8 +14,8 @@ let api: Api = remote.api("/api/notes", version: "1", reads: ["mine", "count"])
 fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
   let service = remote.service(api, address)
   handle body() {
-    Notes.mine() => resume(service.call("mine").send())
-    Notes.count() => resume(service.call("count").send())
+    Notes.mine() => service.call("mine").send()?
+    Notes.count() => service.call("count").send()?
   }
 }
 
@@ -31,18 +31,18 @@ fn answer(request: Request) -> Response does Notes {
 /// The service. Everybody may count the notes, and only Ada has some.
 fn service(request: Request) -> Response does Fail[Refusal] {
   handle answer(request) {
-    Notes.count() => resume(Ok(1))
+    Notes.count() => 1
 
     Notes.mine() => match request.cookie("session") {
-      Some("ada") => resume(Ok("tea"))
-      Some("away") => Fail.raise(
+      Some("ada") => "tea"
+      Some("away") => stop Fail.raise(
         http.refusal(503, "try again in a moment")
           .with_header("retry-after", "2")
           .with_cause("no connection to db.example.com"),
       )
-      Some("wrong") => Fail.raise(http.refusal(422, "no"))
-      Some(name) => Fail.raise(http.refusal(403, "${name} has no notes"))
-      None => Fail.raise(http.refusal(401, "nobody is signed in"))
+      Some("wrong") => stop Fail.raise(http.refusal(422, "no"))
+      Some(name) => stop Fail.raise(http.refusal(403, "${name} has no notes"))
+      None => stop Fail.raise(http.refusal(401, "nobody is signed in"))
     }
   }
 }

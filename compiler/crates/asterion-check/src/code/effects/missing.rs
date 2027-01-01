@@ -40,8 +40,6 @@ pub(crate) struct Missing {
     through: NodeId,
     /// The effects of the signature.
     declared: TyId,
-    /// Where else a failure can go, if the code is in a clause.
-    advice: Option<String>,
 }
 
 impl Missing {
@@ -63,10 +61,7 @@ impl Checker<'_, '_> {
                 continue;
             }
             let source = self.source(&need.performed, *effect);
-            let error = self.error_of(*effect);
-            let advice = error.and_then(|error| self.advice_for_failure(error));
             self.found.missing.push(Missing {
-                advice,
                 effect: *effect,
                 source,
                 through: need.performed.node,
@@ -126,18 +121,13 @@ impl Checker<'_, '_> {
         {
             report = report.hint(hint);
         }
-        let of_clause = first.advice.as_ref().filter(|_| is_one);
-        report = if let Some(advice) = of_clause {
-            report.note(format!("leave out `?`: {advice}"))
-        } else {
-            let mut advice = self.advice_for_signature(&effects, &shown);
-            if is_one && self.is_of_tests(first.effect) {
-                let function = self.text(self.item.name);
-                advice = format!("if only tests call `{function}`: {advice}");
-            }
-            let report = self.with_tag_advice(report.note(advice), first.source.node);
-            self.with_effects_to_add(report, &effects)
-        };
+        let mut advice = self.advice_for_signature(&effects, &shown);
+        if is_one && self.is_of_tests(first.effect) {
+            let function = self.text(self.item.name);
+            advice = format!("if only tests call `{function}`: {advice}");
+        }
+        report = self.with_tag_advice(report.note(advice), first.source.node);
+        report = self.with_effects_to_add(report, &effects);
         let is_main = self.text(self.item.name) == asterion_resolve::MAIN;
         self.report(if is_main {
             self.with_advice_for_main(report)

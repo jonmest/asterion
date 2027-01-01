@@ -24,7 +24,6 @@ fn call(request: Request) -> (Response, Array[String]) {
   let response = handle answer(request) {
     Shop.small(_) => {
       reached = reached.push("small")
-      resume(Ok(()))
     }
   }
   (response, reached)

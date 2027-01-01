@@ -195,13 +195,13 @@ fn at_a_free_port[E](
       if let Ok(server) = server {
         let _ = started.send_now("${scheme}://${server.address()}")
       }
-      resume(server)
+      server?
     }
 
-    HttpServer.next_request(server) => resume(HttpServer.next_request(server))
-    HttpServer.read_request(arrival, count) => resume(HttpServer.read_request(arrival, count))
-    HttpServer.send_answer(arrival, response) => resume(HttpServer.send_answer(arrival, response))
-    HttpServer.stop_server(server) => resume(HttpServer.stop_server(server))
+    HttpServer.next_request(server) => HttpServer.next_request(server)?
+    HttpServer.read_request(arrival, count) => HttpServer.read_request(arrival, count)?
+    HttpServer.send_answer(arrival, response) => HttpServer.send_answer(arrival, response)?
+    HttpServer.stop_server(server) => HttpServer.stop_server(server)
   }
 }
 

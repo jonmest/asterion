@@ -83,19 +83,19 @@ test "a function `handle` can be called" {
 
 test "`handle` with a value in parentheses still handles" {
   let answer = handle (Ask.handle(1) + Ask.handle(2)) {
-    Ask.handle(local) => resume(local * 10)
+    Ask.handle(local) => local * 10
   }
   assert(answer == 30)
 
   let all = handle [1, 2].map(fn(n) Ask.handle(n)) {
-    Ask.handle(local) => resume(local * 10)
+    Ask.handle(local) => local * 10
   }
   assert(all == [10, 20])
 
   let block = handle (with_block(1) { Ask.handle(1) }) {
     Ask.handle(_) => {
       let event = event_of(resume: 5)
-      event.resume
+      stop event.resume
     }
   }
 

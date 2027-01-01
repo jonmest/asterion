@@ -32,7 +32,6 @@ test "no task outlives its scope" {
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 

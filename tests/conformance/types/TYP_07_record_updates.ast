@@ -34,7 +34,7 @@ test "the base is evaluated once and before the fields" {
   } {
     Next.next() => {
       calls = calls + 1
-      resume(calls)
+      calls
     }
   }
 

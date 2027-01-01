@@ -15,11 +15,10 @@ fn counted(work: fn() -> Unit does (Async, Tally)) -> (i32, i32) does Async {
   let total = handle work() {
     Tally.add(amount) => {
       count = count + amount
-      resume(())
     }
     Tally.read() => {
       reads = reads + 1
-      resume(count)
+      count
     }
     return () => count
   }
@@ -60,9 +59,8 @@ test "a clause that waits gives up its turn, so another clause can run in betwee
         Async.sleep(Duration.millis(1))
         stock = stock + amount
         log = log.push("${before}->${stock}")
-        resume(())
       }
-      Tally.read() => resume(stock)
+      Tally.read() => stock
     }
   }
 
@@ -80,9 +78,8 @@ test "code that cannot run tasks may use the variable of a clause" {
   } {
     Tally.add(amount) => {
       count = count + amount
-      resume(())
     }
-    Tally.read() => resume(count)
+    Tally.read() => count
   }
 
   assert(seen == 2)

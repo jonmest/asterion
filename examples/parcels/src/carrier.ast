@@ -47,9 +47,9 @@ pub fn book_in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
   handle body() {
     Book.add(_) => {
       last += 1
-      resume(last)
+      last
     }
-    Book.has(id) => resume(id > 0 && id <= last)
+    Book.has(id) => id > 0 && id <= last
   }
 }
 
@@ -67,18 +67,16 @@ fn step(kind: StepKind) -> Step does Clock, Async {
 pub fn parcels[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, Async, E {
   with scope = async.scope
   handle body() {
-    Parcels.send(parcel) => resume(
-      attempt {
-        let price = price(parcel)?
-        { ..Receipt.empty(), id: Book.add(parcel), price: price }
-      },
-    )
+    Parcels.send(parcel) => {
+      let price = price(parcel)?
+      { ..Receipt.empty(), id: Book.add(parcel), price: price }
+    }
 
-    Parcels.track(request) => resume(if Book.has(request.id) {
+    Parcels.track(request) => if Book.has(request.id) {
       let kinds = Stream.from_items([StepKind.Taken, StepKind.OnTheWay, StepKind.Delivered])
       grpc.messages(scope, kinds.map(step))
     } else {
       grpc.failed(Status.new(NotFound, "no parcel ${request.id}"))
-    })
+    }
   }
 }

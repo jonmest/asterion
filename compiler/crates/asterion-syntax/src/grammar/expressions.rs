@@ -104,10 +104,13 @@ pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
         }
         let jump = p.start();
         if p.eat(SyntaxKind::ReturnKw) {
-            if !p.at_any(RETURN_END) && !p.at_new_statement() {
-                expr(p);
-            }
+            value_of_jump(p);
             return Some(other(jump.complete(p, SyntaxKind::ReturnExpr)));
+        }
+        if p.at_stop() {
+            p.bump_as(SyntaxKind::StopKw);
+            value_of_jump(p);
+            return Some(other(jump.complete(p, SyntaxKind::StopExpr)));
         }
         if p.eat(SyntaxKind::BreakKw) {
             return Some(other(jump.complete(p, SyntaxKind::BreakExpr)));
@@ -117,6 +120,13 @@ pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
         }
         pipeline(p)
     })
+}
+
+/// Reads the value of a `return` or a `stop`, if there is one.
+fn value_of_jump(p: &mut Parser<'_>) {
+    if !p.at_any(RETURN_END) && !p.at_new_statement() {
+        expr(p);
+    }
 }
 
 /// Like [`expr`], where the value itself does not matter.

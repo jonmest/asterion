@@ -5,7 +5,7 @@ use std::mem;
 use asterion_check::{Ty, TyId};
 use asterion_core::{Effects, Expr, Return, VariableId};
 use asterion_diag::ErrorReported;
-use asterion_resolve::{Argument, Clause, ExprId, ReturnClause};
+use asterion_resolve::{Argument, Clause, ClauseForm, ExprId, ReturnClause};
 use asterion_span::{ItemId, NodeId, Symbol};
 
 use crate::code::effects::failures::Parts;
@@ -68,7 +68,11 @@ impl Lowering<'_, '_> {
         handled
     }
 
-    fn handled(&mut self, effects: &[TyId], node: NodeId) -> Result<Effects, ErrorReported> {
+    pub(crate) fn handled(
+        &mut self,
+        effects: &[TyId],
+        node: NodeId,
+    ) -> Result<Effects, ErrorReported> {
         let mut row = Vec::new();
         let mut handlers = Vec::new();
         for effect in effects {
@@ -101,7 +105,7 @@ impl Lowering<'_, '_> {
         };
         let mut performed = self.performed(row, ok, operation, node)?;
         performed.own = self.own_types(operation.id)?;
-        if self.code.checked.caught.get(&id).is_some() {
+        if self.code.checked.caught.get(&id).is_some() || self.answering.operation == Some(id) {
             // The answer of the handler is the `Result` (EFF-44).
             performed.failure = None;
         }
@@ -267,6 +271,21 @@ impl Lowering<'_, '_> {
 
     fn clause(&mut self, clause: &Clause) -> Result<asterion_core::Clause, ErrorReported> {
         let Parameters { variables, steps } = self.parameters(clause.parameters.iter().copied())?;
+        let is_answer = clause.form == ClauseForm::Answers
+            && self.code.checked.handled.get(&clause.value).is_some();
+        let value = if is_answer {
+            let value = self.answer(clause)?;
+            self.place(clause.value, value);
+            if steps.is_empty() {
+                value
+            } else {
+                let steps = steps.into();
+                self.expressions.alloc(Expr::Block { steps, value })
+            }
+        } else {
+            self.stops_of(clause.value);
+            self.after_steps(steps, clause.value)?
+        };
         let found = self.clause_evidence(clause.node);
         let evidence: Vec<_> = found.iter().map(|need| need.0).collect();
         let traits: Vec<_> = found.iter().map(|need| need.1).collect();
@@ -279,7 +298,7 @@ impl Lowering<'_, '_> {
             owners: owners.into(),
             fixed: self.clause_fixed(clause.node),
             parameters: variables.into(),
-            value: self.after_steps(steps, clause.value)?,
+            value,
         })
     }
 

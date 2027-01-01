@@ -57,8 +57,6 @@ pub(pkg) fn logged[T, E](
           }
         }
       }
-
-      resume(())
     }
   }
 }
@@ -126,8 +124,6 @@ pub(pkg) fn measured[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Met
           }
         }
       }
-
-      resume(())
     }
   }
 }
@@ -144,17 +140,24 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace
         Field.new("db.system.name", "redis"),
         Field.new("db.query.text", shown(commands)),
       ]
-      resume(
-        trace.span_of("redis ${name_of(commands)}", Client, fields, Trace.current()) {
-          let ended = Redis.send_commands(commands, wait)
-          (ended, about(ended))
-        },
-      )
+
+      let name = "redis ${name_of(commands)}"
+      let answers: Result[Answers, RedisError] = trace.span_of(
+        name,
+        Client,
+        fields,
+        Trace.current(),
+      ) {
+        let ended = Redis.send_commands(commands, wait)
+        (ended, about(ended))
+      }
+
+      answers?
     }
 
-    Redis.subscribe(topics) => resume(Redis.subscribe(topics))
-    Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
-    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    Redis.subscribe(topics) => Redis.subscribe(topics)?
+    Redis.next_messages(subscription) => Redis.next_messages(subscription)?
+    Redis.unsubscribe(subscription) => Redis.unsubscribe(subscription)
   }
 }
 
@@ -195,7 +198,7 @@ fn watched[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Clock, Seen, 
       let start = Clock.elapsed()
       let ended: Result[Answers, RedisError] = Redis.send_commands(commands, wait)
       Seen.see(commands, wait, since(start), ended)
-      resume(ended)
+      ended?
     }
 
     Redis.subscribe(topics) => {
@@ -204,7 +207,7 @@ fn watched[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Clock, Seen, 
       if let Err(error) = ended {
         Seen.see([], Duration.zero(), since(start), Err(error))
       }
-      resume(ended)
+      ended?
     }
 
     Redis.next_messages(subscription) => {
@@ -213,10 +216,10 @@ fn watched[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Clock, Seen, 
       if let Err(error) = ended {
         Seen.see([], Duration.zero(), since(start), Err(error))
       }
-      resume(ended)
+      ended?
     }
 
-    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    Redis.unsubscribe(subscription) => Redis.unsubscribe(subscription)
   }
 }
 

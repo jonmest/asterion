@@ -158,7 +158,7 @@ function $check(number, $handlers) {
 }
 ```
 
-A `handle` creates handlers, and so does a call whose failure becomes a `Result`. With `?` directly after it, a call creates none: the failure goes to the handler that is there already. This is `handle code() { Ask.ask(x) => resume(x * 10) }`:
+A `handle` creates handlers, and so does a call whose failure becomes a `Result`. With `?` directly after it, a call creates none: the failure goes to the handler that is there already. This is `handle code() { Ask.ask(x) => x * 10 }`:
 
 ```js
 $.handle(
@@ -173,7 +173,7 @@ $.handle(
 )
 ```
 
-What a clause returns is the answer. A clause without `resume` calls `$stop` instead, which leaves the code in the `handle`. A clause that does something after `resume` is written with `$pause`. It becomes a **generator**, and continues when the code in the `handle` is done.
+What a clause returns is the answer. `stop` in a clause becomes a call of `$stop`, which leaves the code in the `handle`. A clause that does something after `resume` is written with `$pause`. It becomes a **generator**, and continues when the code in the `handle` is done.
 
 The handlers for the effects of `main` are part of `runtime.js`. The last line of a program passes them on, so `print_line("hello")` ends up in `console.log`:
 
@@ -355,6 +355,8 @@ Who wants to know that a file comes from this repository, and from which commit,
 
 ### What costs nothing, and what does
 Clean code should cost what the same thing costs by hand. `tests/abstractions/` compares both, in instructions and objects for one element, and `costs.txt` there has all numbers (decision [0137](../design/decisions/0137-the-clean-form-costs-what-it-costs-by-hand.md)). Much depends on whether a function is put in the place of its call, as small ones are. One that is long or calls itself is not.
+
+Each line there has the numbers of two programs: one without a server, and one with one, where a panic ends only the request and each call can be stopped. The table is about the first.
 
 | | Costs nothing | Costs something |
 |---|---|---|

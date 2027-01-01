@@ -18,10 +18,9 @@ pub fn opened[T, E](body: fn() -> T does (Browser, E)) -> T does E {
   let mut last = Request.new(Get, "/")
   handle body() {
     Browser.with_cookies(request) =>
-      resume(request.with_header("cookie", last.header("cookie").unwrap_or("")))
+      request.with_header("cookie", last.header("cookie").unwrap_or(""))
     Browser.keep(answer) => {
       last = with_cookies_of(last, answer)
-      resume(())
     }
   }
 }

@@ -15,7 +15,7 @@ use crate::code::calls::unfinished::Todo;
 use crate::code::closures::{Held, Later, Shares, Sharing};
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::operations::Within;
-use crate::code::effects::resume::Resume;
+use crate::code::effects::resume::{Resume, Stop};
 use crate::code::effects::scopes::{Limit, Need, Performed, Scope};
 use crate::code::literals::{Calculation, Number, ZeroDivision};
 use crate::code::methods::named_fields::WithoutRecord;
@@ -61,6 +61,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) deferred: Vec<Performed>,
     /// Whether `resume` can be called.
     pub(crate) resume: Resume,
+    /// The clauses around the code, the innermost last.
+    pub(crate) stops: Vec<Stop>,
     /// The variables that can be used right now.
     pub(crate) visible: Vec<LocalId>,
     pub(crate) todos: Vec<Todo>,
@@ -356,6 +358,7 @@ impl<'program> Checker<'program, '_> {
         self.settle_associated_types();
         self.settle_effects(When::Last);
         self.check_open_calls();
+        self.check_failures_of_clauses();
         self.check_effects_of_test();
         self.check_effects_of_main();
         self.check_deferred();
@@ -373,7 +376,6 @@ impl<'program> Checker<'program, '_> {
         self.check_numbers();
         self.check_zero_divisions();
         self.check_calculations();
-        self.warn_about_stopping();
         self.warn_about_nested();
         self.check_evidence();
         self.note_placed_calls();

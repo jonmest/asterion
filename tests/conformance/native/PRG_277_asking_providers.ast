@@ -99,40 +99,36 @@ fn world[T](body: fn() -> T does (All, Http, OAuth, Fail[OAuthError])) -> T {
       with oauth.client
       body()?
     }) {
-      Clock.now() => resume(now)
-      Clock.elapsed() => resume(now.since(Time.from_unix_seconds(0)))
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.now() => now
+      Clock.elapsed() => now.since(Time.from_unix_seconds(0))
+      Clock.zone() => Zone.utc()
 
       World.pass(time) => {
         now = now.plus(time)
-        resume(())
       }
 
       World.note(line) => {
         lines = lines.push(line)
-        resume(())
       }
 
       World.notes() => {
         let noted = lines
         lines = []
-        resume(noted)
+        noted
       }
 
       World.set_key(name) => {
         key = name
-        resume(())
       }
 
-      World.key_name() => resume(key)
+      World.key_name() => key
 
       World.set_away(is_away) => {
         away = is_away
-        resume(())
       }
 
-      World.is_away() => resume(away)
-      Random.bytes(count) => resume("7".repeat(count).to_bytes())
+      World.is_away() => away
+      Random.bytes(count) => "7".repeat(count).to_bytes()
     }
   }
 

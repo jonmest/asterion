@@ -113,11 +113,11 @@ fn lossy[T, E](
 
   handle body() {
     Clearing.hold(order, trader, side, symbol, price, quantity) =>
-      resume(with_luck { Clearing.hold(order, trader, side, symbol, price, quantity)? })
-    Clearing.settle(trade) => resume(with_luck { Clearing.settle(trade)? })
-    Clearing.release(order) => resume(with_luck { Clearing.release(order)? })
-    Clearing.account(trader) => resume(Clearing.account(trader))
-    Clearing.ledger() => resume(Clearing.ledger())
+      with_luck { Clearing.hold(order, trader, side, symbol, price, quantity)? }?
+    Clearing.settle(trade) => with_luck { Clearing.settle(trade)? }?
+    Clearing.release(order) => with_luck { Clearing.release(order)? }?
+    Clearing.account(trader) => Clearing.account(trader)?
+    Clearing.ledger() => Clearing.ledger()?
   }
 }
 
@@ -240,7 +240,7 @@ fn until_killed[E](
             saves += 1
             if luck != Full && (saves < last || is_kept) { file = Some(next) }
             if saves == last { panic("killed") }
-            resume(if luck == Kept { Ok(()) } else { Err("the test fails this save") })
+            if luck == Kept { () } else { Fail.raise("the test fails this save") }
           }
         }
       })
@@ -397,7 +397,7 @@ fn saved_if[T, E](
   body: fn() -> T does (EngineJournal, E),
 ) -> T does E {
   handle body() {
-    EngineJournal.save(_) => resume(if can_save() { Ok(()) } else { Err("full") })
+    EngineJournal.save(_) => if can_save() { () } else { Fail.raise("full") }
   }
 }
 
@@ -409,20 +409,20 @@ fn counting[T, E](
   handle body() {
     Clearing.hold(order, trader, side, symbol, price, quantity) => {
       count()
-      resume(Clearing.hold(order, trader, side, symbol, price, quantity))
+      Clearing.hold(order, trader, side, symbol, price, quantity)?
     }
 
     Clearing.settle(trade) => {
       count()
-      resume(Clearing.settle(trade))
+      Clearing.settle(trade)?
     }
 
     Clearing.release(order) => {
       count()
-      resume(Clearing.release(order))
+      Clearing.release(order)?
     }
 
-    Clearing.account(trader) => resume(Clearing.account(trader))
-    Clearing.ledger() => resume(Clearing.ledger())
+    Clearing.account(trader) => Clearing.account(trader)?
+    Clearing.ledger() => Clearing.ledger()?
   }
 }

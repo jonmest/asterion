@@ -191,10 +191,15 @@ impl Checker<'_, '_> {
         while let Some(index) = end.checked_sub(1) {
             end = index;
             match self.scopes.get(index)? {
-                Scope::Handler { handled, .. } => {
+                Scope::Handler {
+                    handled, is_clause, ..
+                } => {
                     let handled = handled.iter().filter(|handled| handled.effect == effect);
                     for handled in handled {
                         versions.push(handled.version?);
+                    }
+                    if *is_clause && self.context.fail() == Some(effect) {
+                        return Some(versions);
                     }
                 }
                 Scope::Function { row, limit, .. } => {

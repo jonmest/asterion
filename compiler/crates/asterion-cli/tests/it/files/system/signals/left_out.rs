@@ -32,7 +32,6 @@ fn counted(order: Order, limit: i32) -> i32 {
   } {
     Count.add(n) => {
       sum += n
-      resume(())
     }
   }
   sum
@@ -132,7 +131,7 @@ fn kept(count: i32) -> Array[Order] does Count {
 }
 
 fn main() -> Unit does Console, Files, Inspect, Fail[InspectError], Fail[FileError] {
-  let all = handle kept(200000) { Count.add(_) => resume(()) }
+  let all = handle kept(200000) { Count.add(_) => () }
   files.write_bytes("memory.pb.gz", Inspect.memory_profile())?
   print_line("${all.len()} ${counted(all[3], 2)}")
 }

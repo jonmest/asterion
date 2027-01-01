@@ -6,3 +6,4 @@ mod shared;
 pub(crate) mod tree;
 
 pub(crate) use check::HandledCode;
+pub use tree::parts;

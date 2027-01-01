@@ -99,7 +99,7 @@ test "they run deferred code and leave `handle`" {
       break
     } {
       return value => Ok(value)
-      Fail.raise(error) => Err(error)
+      Fail.raise(error) => stop Err(error)
     }
 
     log = match result { Err(text) => "${log}${text}" }

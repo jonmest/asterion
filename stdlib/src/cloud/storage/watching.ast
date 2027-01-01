@@ -30,22 +30,21 @@ fn seen[T](
 /// Runs `body`, and tells `Watching` of all that it does. An object that is read ends when it is closed.
 pub(pkg) fn watched[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Watching, E {
   handle body() {
-    Storage.put_object(key, bytes, about, only) => resume(
-      seen("put", key.text(), bytes.len().to_u64()) { Storage.put_object(key, bytes, about, only) },
-    )
+    Storage.put_object(key, bytes, about, only) =>
+      seen("put", key.text(), bytes.len().to_u64()) { Storage.put_object(key, bytes, about, only) }?
 
     Storage.open_object(key, range) => {
       let began = Watching.began("get", key.text())
-      resume(match Storage.open_object(key, range) {
+      match Storage.open_object(key, range) {
         Ok(open) => {
           let reading = Cell { value: Reading { began, bytes: 0, failure: None } }
-          Ok(opened(open.info(), open.sum(), Watched(open, reading)))
+          opened(open.info(), open.sum(), Watched(open, reading))
         }
         Err(error) => {
           Watching.ended(began, 0, Some(error))
-          Err(error)
+          Fail.raise(error)
         }
-      })
+      }
     }
 
     Storage.next_bytes(open) => {
@@ -58,7 +57,7 @@ pub(pkg) fn watched[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, 
         },
         (),
       ))
-      resume(answer)
+      answer?
     }
 
     Storage.close_object(open) => {
@@ -66,40 +65,41 @@ pub(pkg) fn watched[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, 
       Storage.close_object(open)
       let { began, bytes, failure } = reading.now()
       Watching.ended(began, bytes, failure)
-      resume(())
     }
 
-    Storage.object_info(key) => resume(seen("info", key.text(), 0) { Storage.object_info(key) })
-    Storage.remove_object(key) =>
-      resume(seen("remove", key.text(), 0) { Storage.remove_object(key) })
-    Storage.list_page(search) =>
-      resume(seen("list", search.prefix, 0) { Storage.list_page(search) })
+    Storage.object_info(key) => seen("info", key.text(), 0) { Storage.object_info(key) }?
+    Storage.remove_object(key) => seen("remove", key.text(), 0) { Storage.remove_object(key) }?
+    Storage.list_page(search) => seen("list", search.prefix, 0) { Storage.list_page(search) }?
     Storage.copy_object(from, to, about) =>
-      resume(seen("copy", to.text(), 0) { Storage.copy_object(from, to, about) })
+      seen("copy", to.text(), 0) { Storage.copy_object(from, to, about) }?
 
     // Making a link asks nobody.
-    Storage.make_link(purpose, lives) => resume(Storage.make_link(purpose, lives))
+    Storage.make_link(purpose, lives) => Storage.make_link(purpose, lives)?
 
     Storage.begin_upload(key, about, has_sums) =>
-      resume(seen("begin upload", key.text(), 0) { Storage.begin_upload(key, about, has_sums) })
+      seen("begin upload", key.text(), 0) { Storage.begin_upload(key, about, has_sums) }?
 
-    Storage.write_part(upload, number, bytes) => resume(
-      seen("put part", upload.key.text(), bytes.len().to_u64()) {
-        Storage.write_part(upload, number, bytes)
-      },
-    )
+    Storage.write_part(upload, number, bytes) => seen(
+      "put part",
+      upload.key.text(),
+      bytes.len().to_u64(),
+    ) {
+      Storage.write_part(upload, number, bytes)
+    }?
 
     Storage.list_parts(upload) =>
-      resume(seen("list parts", upload.key.text(), 0) { Storage.list_parts(upload) })
+      seen("list parts", upload.key.text(), 0) { Storage.list_parts(upload) }?
 
-    Storage.finish_upload(upload, parts, only, crc32) => resume(
-      seen("finish upload", upload.key.text(), 0) {
-        Storage.finish_upload(upload, parts, only, crc32)
-      },
-    )
+    Storage.finish_upload(upload, parts, only, crc32) => seen(
+      "finish upload",
+      upload.key.text(),
+      0,
+    ) {
+      Storage.finish_upload(upload, parts, only, crc32)
+    }?
 
     Storage.cancel_upload(upload) =>
-      resume(seen("cancel upload", upload.key.text(), 0) { Storage.cancel_upload(upload) })
+      seen("cancel upload", upload.key.text(), 0) { Storage.cancel_upload(upload) }?
   }
 }
 

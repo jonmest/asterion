@@ -18,7 +18,7 @@ fn product(numbers: local List[i64], otherwise: i64) -> i64 does Stop {
 }
 
 fn whole(numbers: local List[i64], otherwise: i64) -> i64 {
-  handle product(numbers, otherwise) { Stop.now(result) => result }
+  handle product(numbers, otherwise) { Stop.now(result) => stop result }
 }
 
 fn main() {

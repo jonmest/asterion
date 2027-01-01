@@ -74,16 +74,16 @@ effect Give { fn give(tx: local Tx) -> i32 }
 effect Take { fn take() -> Tx }
 fn kept_in_clause() -> fn() -> i32 {
   let mut saved = fn() 0
-  let _ = handle Ask.ask(fn() 1) { Ask.ask(make) => { saved = make; resume(make()) } }
+  let _ = handle Ask.ask(fn() 1) { Ask.ask(make) => { saved = make; make() } }
   saved
 }
-fn used_in_clause() -> i32 { handle Ask.ask(fn() 1) { Ask.ask(make) => resume(make()) } }
-fn clause_value() -> Tx { handle { let _ = Give.give(Tx { id: 1 }); Tx { id: 2 } } { Give.give(tx) => tx } }
-fn clause_reads() -> i32 { handle Give.give(Tx { id: 1 }) { Give.give(tx) => resume(tx.id) } }
-fn answer_is_local(tx: local Tx) -> i32 { handle Take.take().id { Take.take() => resume(tx) } }
-fn value_is_local(make: fn() -> i32) -> fn() -> i32 { handle { let _ = Take.take(); make } { Take.take() => make } }
+fn used_in_clause() -> i32 { handle Ask.ask(fn() 1) { Ask.ask(make) => make() } }
+fn clause_value() -> Tx { handle { let _ = Give.give(Tx { id: 1 }); Tx { id: 2 } } { Give.give(tx) => stop tx } }
+fn clause_reads() -> i32 { handle Give.give(Tx { id: 1 }) { Give.give(tx) => tx.id } }
+fn answer_is_local(tx: local Tx) -> i32 { handle Take.take().id { Take.take() => tx } }
+fn value_is_local(make: fn() -> i32) -> fn() -> i32 { handle { let _ = Take.take(); make } { Take.take() => stop make } }
 fn value_through_return(tx: local Tx) -> Tx {
-  handle { let _ = Take.take(); tx } { Take.take() => resume(Tx { id: 1 }), return value => value }
+  handle { let _ = Take.take(); tx } { Take.take() => Tx { id: 1 }, return value => value }
 }
 ----
 import std/core/list (List)
@@ -124,19 +124,19 @@ type Alias = local Tx
 effect Ask { fn ask(body: fn() -> i32) -> Unit }
 fn work() -> i32 does Ask { let mut x = 1; Ask.ask(fn() x); 0 }
 fn after() -> i32 { handle work() { Ask.ask(body) => { let _ = resume(()); body() } } }
-fn deferred() -> i32 { handle work() { Ask.ask(body) => { defer { let _ = body() }; resume(()) } } }
+fn deferred() -> i32 { handle work() { Ask.ask(body) => { defer { let _ = body() } } } }
 fn in_closure() -> i32 { handle work() { Ask.ask(body) => { let later = fn() body(); let _ = resume(()); later() } } }
 fn in_one_branch(first: Bool) -> i32 { handle work() { Ask.ask(body) => { if first { let _ = resume(()) }; body() } } }
 fn in_one_arm(first: Option[i32]) -> i32 { handle work() { Ask.ask(body) => { match first { Some(_) => { let _ = resume(()) }, None => () }; body() } } }
 fn before() -> i32 { handle work() { Ask.ask(body) => { let n = body(); resume(()) + n } } }
-fn either(first: Bool) -> i32 { handle work() { Ask.ask(body) => if first { resume(()) } else { body() } } }
+fn either(first: Bool) -> i32 { handle work() { Ask.ask(body) => if first { () } else { stop body() } } }
 ----
 type Tx = { id: i32 }
 effect Two { fn a() -> i32; fn b() -> i32 }
-fn through_resume(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); tx } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => Tx { id: 3 } }; leaked }
-fn through_clause(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); Tx { id: 1 } } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => tx }; leaked }
-fn through_return(tx: local Tx) -> Tx { handle Two.a() { Two.a() => resume(1), Two.b() => resume(2), return _ => tx } }
-fn fine(tx: local Tx) -> i32 { let found = handle { let _ = Two.a(); tx } { Two.a() => resume(1), Two.b() => resume(2) }; found.id }
+fn through_resume(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); tx } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => stop Tx { id: 3 } }; leaked }
+fn through_clause(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); Tx { id: 1 } } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => stop tx }; leaked }
+fn through_return(tx: local Tx) -> Tx { handle Two.a() { Two.a() => 1, Two.b() => 2, return _ => tx } }
+fn fine(tx: local Tx) -> i32 { let found = handle { let _ = Two.a(); tx } { Two.a() => 1, Two.b() => 2 }; found.id }
 ----
 type Tx = { id: i32 }
 type State = | A | B
@@ -322,7 +322,7 @@ fn through_another_clause() -> i32 {
       let mut saved = fn(n) n + count
       let _ = handle { run_inner(); fn(n) n + count } {
         Inner.a() => { saved = resume(()); fn(n) n + count }
-        Inner.b() => body
+        Inner.b() => stop body
       }
       let _ = resume(0)
       saved(1)
@@ -332,8 +332,8 @@ fn through_another_clause() -> i32 {
 fn outer_parameter_is_fine() -> i32 {
   handle run_outer() {
     Outer.outer(f) => {
-      let found = handle work() { Ask.ask(g) => { let mut x = g; let one = x(1); x = f; resume(one + x(2)) } }
-      resume(found)
+      let found = handle work() { Ask.ask(g) => { let mut x = g; let one = x(1); x = f; one + x(2) } }
+      found
     }
   }
 }
@@ -361,8 +361,8 @@ fn outer_parameter_leaves() -> i32 {
     Outer.outer(f) => {
       let mut count = 0
       let leaked = handle { run_inner(); fn(n) n + count } {
-        Inner.a() => { let mut x = fn(n) n + count; x = f; x }
-        Inner.b() => fn(n) n + count
+        Inner.a() => { let mut x = fn(n) n + count; x = f; stop x }
+        Inner.b() => stop fn(n) n + count
       }
       let _ = resume(0)
       leaked(1)
@@ -373,7 +373,7 @@ type Shelf = { items: Array[i32] }
 effect Fill { fn fill(shelf: local Shelf) -> i32 }
 fn fills() -> i32 does Fill { Fill.fill(Shelf { items: [1, 2] }) }
 fn index_in_a_field_after() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[first(resume(0))] = 9; 0 } } }
-fn index_in_a_field_before() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[0] = 9; resume(0) } } }
+fn index_in_a_field_before() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[0] = 9; 0 } } }
 ----
 trait Reader { fn read(local self) -> fn() -> i32 }
 impl Reader for fn() -> i32 { fn read(local self) -> fn() -> i32 { self } }

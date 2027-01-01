@@ -150,7 +150,7 @@ fn counted[T](body: fn() -> T does Random) -> T {
         next = next.wrapping_add(1)
         bytes = bytes.push(next)
       }
-      resume(bytes)
+      bytes
     }
   }
 }

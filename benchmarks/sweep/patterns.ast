@@ -115,7 +115,6 @@ fn of_handlers() -> Array[Case] {
       handle count_all(items) {
         Counter.add(number) => {
           sum += number
-          resume(())
         }
       }
       sum
@@ -125,7 +124,6 @@ fn of_handlers() -> Array[Case] {
       handle count_all(items) {
         Counter.add(number) => {
           all = all.push(number)
-          resume(())
         }
       }
       all
@@ -135,7 +133,6 @@ fn of_handlers() -> Array[Case] {
       handle count_all(items) {
         Counter.add(number) => {
           all = all.insert(number, number)
-          resume(())
         }
       }
       all

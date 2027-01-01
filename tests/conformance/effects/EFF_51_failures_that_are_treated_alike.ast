@@ -15,7 +15,7 @@ fn on[X: Display, Y: Display, E](
   Route {
     answer: fn() {
       handle answer()? {
-        Fail[Refusal].raise(refusal) => refusal.status
+        Fail[Refusal].raise(refusal) => stop refusal.status
         Fail[X].raise(problem) => Fail.raise("${problem}")
         Fail[Y].raise(problem) => Fail.raise("${problem}")
       }
@@ -39,7 +39,7 @@ fn three(at: i32) -> i32 does Log, Fail[i64], Fail[Refusal], Fail[Bool] {
 
 fn asked(route: Route[Log]) -> Result[i32, String] {
   handle (route.answer)() {
-    Log.write(_) => resume(())
+    Log.write(_) => ()
   }
 }
 

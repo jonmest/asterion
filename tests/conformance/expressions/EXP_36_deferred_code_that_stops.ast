@@ -7,34 +7,33 @@ fn work() -> i32 does Log {
   2
 }
 
-// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
+// panics: `stop` in a clause ended the code of a `defer`, which always has to run to its end
 // |   expressions/EXP_36_deferred_code_that_stops.ast:13 in test "a handler around the block"
 test "a handler around the block" {
-  assert(handle work() { Log.write(_) => 3 } == 3)
+  assert(handle work() { Log.write(_) => stop 3 } == 3)
 }
 
-// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
+// panics: `stop` in a clause ended the code of a `defer`, which always has to run to its end
 // |   expressions/EXP_36_deferred_code_that_stops.ast:20 in test "a handler further out"
 test "a handler further out" {
   let _: Result[i32, Bool] = attempt {
     handle work() {
       Log.write(_) => {
-        Fail.raise(true)
-        resume(())
+        stop Fail.raise(true)
       }
     }
   }
 }
 
 // panics: first
-// |   expressions/EXP_36_deferred_code_that_stops.ast:33 in test "a panic does not run deferred code"
+// |   expressions/EXP_36_deferred_code_that_stops.ast:32 in test "a panic does not run deferred code"
 test "a panic does not run deferred code" {
   defer panic("second")
   panic("first")
 }
 
 // panics: second
-// |   expressions/EXP_36_deferred_code_that_stops.ast:40 in test "the code that was deferred last panics first"
+// |   expressions/EXP_36_deferred_code_that_stops.ast:39 in test "the code that was deferred last panics first"
 test "the code that was deferred last panics first" {
   defer panic("first")
   defer panic("second")

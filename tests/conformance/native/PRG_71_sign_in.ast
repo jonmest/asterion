@@ -42,9 +42,9 @@ fn still[T, E](body: fn() -> T does (Clock, Random, Async, E)) -> T does E {
   let mut next: u8 = 0
   async.simulated {
     handle body() {
-      Clock.now() => resume(Time.from_unix_millis(1800000000000))
-      Clock.elapsed() => resume(Duration.zero())
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.now() => Time.from_unix_millis(1800000000000)
+      Clock.elapsed() => Duration.zero()
+      Clock.zone() => Zone.utc()
 
       Random.bytes(count) => {
         let mut bytes: Array[u8] = []
@@ -52,7 +52,7 @@ fn still[T, E](body: fn() -> T does (Clock, Random, Async, E)) -> T does E {
           next = next.wrapping_add(1)
           bytes = bytes.push(next)
         }
-        resume(bytes)
+        bytes
       }
     }
   }

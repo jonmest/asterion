@@ -22,7 +22,7 @@ pub fn counter[T, E](body: fn() -> T does (Counter, E)) -> T does E {
   handle body() {
     Counter.next() => {
       count += 1
-      resume(count)
+      count
     }
   }
 }

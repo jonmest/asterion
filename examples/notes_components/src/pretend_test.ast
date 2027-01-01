@@ -19,7 +19,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
       requests += 1
       let found = stored.filter(fn(note) note.title.contains(query) || note.text.contains(query))
       let value = found.sort_by(fn(note) note.id, descending: true)
-      resume(Ok(Versioned { version: 0, value }))
+      Versioned { version: 0, value }
     }
 
     // The title and the text were checked when the call was read.
@@ -31,30 +31,30 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
         created_ms: 1000.0,
       }
       stored = stored.push(note)
-      resume(Ok(Ok(note)))
+      Ok(note)
     }
 
     Notes.change(id, input) => match stored.position(fn(note) note.id == id) {
       Some(at) => {
         let changed = { ..stored[at], title: "${input.title}", text: "${input.text}" }
         stored = stored.set(at, changed)
-        resume(Ok(Ok(changed)))
+        Ok(changed)
       }
-      None => resume(Ok(Err(NoNote { id })))
+      None => Err(NoNote { id })
     }
 
     Notes.remove(id) => match stored.position(fn(note) note.id == id) {
       Some(at) => {
         let gone = stored[at]
         stored = stored.filter(fn(note) note.id != id)
-        resume(Ok(Ok(gone)))
+        Ok(gone)
       }
-      None => resume(Ok(Err(NoNote { id })))
+      None => Err(NoNote { id })
     }
 
     Notes.stats() => {
       requests += 1
-      resume(Ok(Versioned { version: 0, value: Stats { notes: stored.len(), requests } }))
+      Versioned { version: 0, value: Stats { notes: stored.len(), requests } }
     }
 
     Notes.changes() => panic("the pretend service sends no changes")

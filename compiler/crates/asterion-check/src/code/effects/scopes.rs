@@ -34,6 +34,9 @@ pub(crate) enum Scope {
         /// Whether this is the code of a `defer`, which catches nothing but cannot be stopped
         /// (EXP-36).
         is_deferred: bool,
+        /// Whether this is a clause that answers. A failure in it goes to whoever called the operation, and to nobody
+        /// further out (EFF-12).
+        is_clause: bool,
     },
 }
 

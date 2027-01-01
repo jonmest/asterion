@@ -7,7 +7,7 @@ test "an omitted return clause passes the normal value through" {
     Ask.ask()
     5
   } {
-    Ask.ask() => resume(())
+    Ask.ask() => ()
   }
   assert(value == 5)
 
@@ -15,7 +15,7 @@ test "an omitted return clause passes the normal value through" {
     Ask.ask()
     Box { value: 9 }
   } {
-    Ask.ask() => resume(())
+    Ask.ask() => ()
   }
   assert(boxed == Box { value: 9 })
 
@@ -23,7 +23,7 @@ test "an omitted return clause passes the normal value through" {
     Ask.ask()
     5
   } {
-    Ask.ask() => resume(())
+    Ask.ask() => ()
     return value => value * 2
   }
   assert(modified == 10)
@@ -32,7 +32,7 @@ test "an omitted return clause passes the normal value through" {
     Ask.ask()
     5
   } {
-    Ask.ask() => 100
+    Ask.ask() => stop 100
   }
 
   assert(stopped == 100)

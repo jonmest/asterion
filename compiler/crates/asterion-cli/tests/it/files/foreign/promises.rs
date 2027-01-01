@@ -238,7 +238,7 @@ extern "js" from "./page.js" {
 
 fn main() -> Unit does IO, Async, Console {
   handle call_while_pending(fn() { let _ = Counter.next() }) {
-    Counter.next() => resume(1)
+    Counter.next() => 1
   }
   print_line("not reached")
 }

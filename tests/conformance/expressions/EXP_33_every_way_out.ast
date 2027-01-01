@@ -41,7 +41,6 @@ fn logged(run: fn() -> Unit does Log) -> String {
   handle run() {
     Log.write(text) => {
       lines = "${lines}${text};"
-      resume(())
     }
   }
   lines
@@ -103,7 +102,7 @@ test "failure" {
 
 test "a clause that stops" {
   let text = logged(fn() {
-    let r = handle stopped() { Ask.ask() => 7 }
+    let r = handle stopped() { Ask.ask() => stop 7 }
     assert(r == 7)
   })
   assert(text == "stopped cleanup;")
@@ -117,8 +116,8 @@ fn stops_cleanup() -> i32 does Ask {
   2
 }
 
-// panics: a clause without `resume` stopped the code of a `defer`, which always has to run to its end
-// |   expressions/EXP_33_every_way_out.ast:123 in test "a handler cannot stop deferred code"
+// panics: `stop` in a clause ended the code of a `defer`, which always has to run to its end
+// |   expressions/EXP_33_every_way_out.ast:122 in test "a handler cannot stop deferred code"
 test "a handler cannot stop deferred code" {
-  let _ = handle stops_cleanup() { Ask.ask() => 0 }
+  let _ = handle stops_cleanup() { Ask.ask() => stop 0 }
 }

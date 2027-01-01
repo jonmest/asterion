@@ -78,6 +78,7 @@ impl Checker<'_, '_> {
                 | Because::Branch(_)
                 | Because::NoElse
                 | Because::Handled
+                | Because::Stopped(_)
                 | Because::Loop
                 | Because::For
         );

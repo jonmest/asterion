@@ -24,9 +24,8 @@ fn counted[T, E](body: fn() -> T does (Asked, E)) -> T does E {
   handle body() {
     Asked.one_more() => {
       count += 1
-      resume(())
     }
-    Asked.count() => resume(count)
+    Asked.count() => count
   }
 }
 
@@ -64,11 +63,11 @@ fn far_away[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Async, E {
   handle body() {
     Redis.send_commands(commands, wait) => {
       Async.sleep(duration"300ms")
-      resume(Redis.send_commands(commands, wait))
+      Redis.send_commands(commands, wait)?
     }
-    Redis.subscribe(topics) => resume(Redis.subscribe(topics))
-    Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
-    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    Redis.subscribe(topics) => Redis.subscribe(topics)?
+    Redis.next_messages(subscription) => Redis.next_messages(subscription)?
+    Redis.unsubscribe(subscription) => Redis.unsubscribe(subscription)
   }
 }
 

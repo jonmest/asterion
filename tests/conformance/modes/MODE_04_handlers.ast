@@ -11,7 +11,7 @@ test "a clause uses what it gets before `resume`" {
   let result = handle work() {
     Ask.ask(body) => {
       let found = body()
-      resume(found * 2)
+      found * 2
     }
   }
   assert(result == 24)
@@ -19,7 +19,7 @@ test "a clause uses what it gets before `resume`" {
 
 fn answer(is_resumed: Bool) -> i32 {
   handle work() {
-    Ask.ask(body) => if is_resumed { resume(body()) } else { body() + 100 }
+    Ask.ask(body) => if is_resumed { body() } else { stop body() + 100 }
   }
 }
 
@@ -37,7 +37,7 @@ fn read(tx: local Tx) -> i32 {
     let _ = step
     tx
   } {
-    Next.next() => resume(tx.id)
+    Next.next() => tx.id
   }
   found.id
 }

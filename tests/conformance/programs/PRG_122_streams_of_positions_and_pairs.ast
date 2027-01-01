@@ -10,7 +10,6 @@ fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
   handle body() {
     Log.note(text) => {
       notes = notes.push(text)
-      resume(())
     }
     return _ => notes
   }
@@ -65,7 +64,7 @@ fn patient[T](stream: Stream[T, (Luck, Fail[String])]) -> Array[T] {
   handle all_of(stream) {
     Luck.is_out() => {
       asked += 1
-      resume(asked % 5 == 1)
+      asked % 5 == 1
     }
   }
 }

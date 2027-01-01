@@ -114,7 +114,7 @@ impl<'random> Functions<'random> {
             _ => writeln!(
                 text,
                 "  let {name} = handle {{\n    if n % 3 == 1 {{ Leave.leave(n) }}\n    {call}\n  }} {{\n    \
-                 Leave.leave(m) => {}\n  }}\n{}",
+                 Leave.leave(m) => stop {}\n  }}\n{}",
                 kind.new_value(self.rng, "m", "\"left\""),
                 kind.opened(&name)
             ),

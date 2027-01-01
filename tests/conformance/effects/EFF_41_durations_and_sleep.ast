@@ -44,7 +44,6 @@ test "sleep waits between retries" {
   }) {
     Async.sleep(duration) => {
       slept = slept.push(duration.to_millis())
-      resume(())
     }
   }
 

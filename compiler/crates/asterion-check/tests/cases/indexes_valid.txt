@@ -25,7 +25,7 @@ import std/shapes/draw (Draw)
 import std/shapes/shape (Shape)
 pub(pkg) fn drawn(shape: Shape) -> Unit does Draw { Draw.line(shape.side) }
 pub(pkg) fn on_paper[T, E](body: fn() -> T does (Draw, E)) -> T does E {
-  handle body() { Draw.line(_) => resume(()) }
+  handle body() { Draw.line(_) => () }
 }
 //! file: std/shapes
 pub import std/shapes/shape (Shape, Hidden, square, hide)

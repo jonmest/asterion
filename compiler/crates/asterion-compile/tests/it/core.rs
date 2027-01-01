@@ -186,13 +186,13 @@ effect Db { fn query(table: i32) -> i32 does Fail[Bool] }
 fn update() -> Unit does Store { Store.save(total: Store.load(1), id: 2) }
 fn answer() -> Bool {
   handle update() {
-    Store.load(id) => resume(id)
+    Store.load(id) => id
     Store.save(_, total) => { let rest = resume(()); rest && total == 1 }
     return () => true
   }
 }
 fn query() -> i32 does Db, Fail[Bool] { Db.query(1)? }
-fn caught() -> Result[i32, Bool] { attempt { handle query()? { Db.query(_) => resume(Err(false)) } } }
+fn caught() -> Result[i32, Bool] { attempt { handle query()? { Db.query(_) => Fail.raise(false) } } }
 fn passed() -> fn(i32) -> i32 does Store { Store.load }
 "
     ));
@@ -502,7 +502,6 @@ fn collected(body: fn() -> Unit does Emit) -> Array[i32] {
     Emit.item(n) => {
       items = items.push(n)
       items[0] = items[0] + n
-      resume(())
     }
   }
   items
@@ -557,7 +556,6 @@ fn collected(body: fn() -> Unit does Emit) -> Array[i32] {
   handle body() {
     Emit.item(n) => {
       state = { ..state, items: state.items.push(n) }
-      resume(())
     }
   }
   state.items
@@ -709,7 +707,7 @@ fn apply(body: fn(local Tx) -> i32) -> i32 { body(Tx { id: 1 }) }
 fn call_kept(body: kept fn() -> i32) -> i32 { body() }
 fn run(tx: local Tx) -> i32 {
   let read = fn() tx.id
-  handle Give.give(tx) { Give.give(given) => resume(given.id) } + load(tx) + bump(2)
+  handle Give.give(tx) { Give.give(given) => given.id } + load(tx) + bump(2)
     + apply(fn(inner) inner.id) + read() + call_kept(fn() 3)
 }
 ";
@@ -724,7 +722,7 @@ fn apply(body: fn(Tx) -> i32) -> i32 { body(Tx { id: 1 }) }
 fn call_kept(body: fn() -> i32) -> i32 { body() }
 fn run(tx: Tx) -> i32 {
   let read = fn() tx.id
-  handle Give.give(tx) { Give.give(given) => resume(given.id) } + load(tx) + bump(2)
+  handle Give.give(tx) { Give.give(given) => given.id } + load(tx) + bump(2)
     + apply(fn(inner) inner.id) + read() + call_kept(fn() 3)
 }
 ";
@@ -766,13 +764,11 @@ fn stacked(body: fn() -> Unit does Page) -> Array[i32] {
     Page.text(n) => {
       let last = stack.len() - 1
       stack[last] = { ..stack[last], children: stack[last].children.push(n), count: n + 1 }
-      resume(())
     }
     Page.close() => {
       let done = stack[stack.len() - 1]
       stack = stack.take(stack.len() - 1)
       stack[0].children = stack[0].children.push(done.count)
-      resume(())
     }
   }
   let name = stack[0].name
@@ -829,7 +825,7 @@ effect Store[K] {
 effect Choose { fn pick[T](items: Array[T]) -> Option[T] }
 fn picked(items: Array[Bool]) -> Option[Bool] does Choose { Choose.pick(items) }
 fn handled[A](items: Array[A]) -> Option[A] {
-  handle Choose.pick(items) { Choose.pick(all) => resume(all.get(0)) }
+  handle Choose.pick(items) { Choose.pick(all) => all.get(0) }
 }
 ";
 

@@ -57,7 +57,7 @@ pub(pkg) fn in_memory[T, E](
   }
 
   handle body() {
-    SessionStore.find(id) => resume(Ok(kept.all.get(id)))
+    SessionStore.find(id) => kept.all.get(id)
 
     SessionStore.add(id, session) => {
       if kept.all.len() >= most {
@@ -66,7 +66,6 @@ pub(pkg) fn in_memory[T, E](
         }
       }
       kept = with_one(kept, id, session)
-      resume(Ok(()))
     }
 
     SessionStore.change(id, before, after) => {
@@ -74,27 +73,22 @@ pub(pkg) fn in_memory[T, E](
       if let Some(session) = found {
         kept = { ..kept, all: kept.all.insert(id, { ..session, value: after }) }
       }
-      resume(Ok(found.is_some()))
+      found.is_some()
     }
 
     SessionStore.renew(id, used, ends) => {
       if let Some(session) = kept.all.get(id) {
         kept = with_one(kept, id, { ..session, used, ends })
       }
-      resume(Ok(()))
     }
 
-    SessionStore.remove(id) => {
-      kept = without(kept, id)
-      resume(Ok(()))
-    }
+    SessionStore.remove(id) => kept = without(kept, id)
 
     SessionStore.remove_all(person) => {
       let theirs = kept.of_people.to_array().filter(fn((_, id)) {
         kept.all.get(id).and_then(fn(session) session.person) == Some(person)
       })
       for (_, id) in theirs { kept = without(kept, id) }
-      resume(Ok(()))
     }
   }
 }

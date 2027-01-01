@@ -51,8 +51,8 @@ type SwitchRow = {
 /// Runs `body` with the logs in the database.
 pub(pkg) fn in_postgres[T, E](body: fn() -> T does (Logs, E)) -> T does Database, E {
   handle body() {
-    Logs.add(events) => resume(add(events).map_err(for_logs))
-    Logs.read(logs) => resume(read(logs).map_err(for_logs))
+    Logs.add(events) => add(events).map_err(for_logs)?
+    Logs.read(logs) => read(logs).map_err(for_logs)?
   }
 }
 

@@ -57,7 +57,6 @@ fn main() {
     Log.write(entry) => {
       Async.sleep(duration"1s")
       print_line("written ${entry.message}")
-      resume(())
     }
   }
 }

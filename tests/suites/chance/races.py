@@ -27,7 +27,7 @@ TASKS = 4
 def head(name):
     """An effect, and every way to handle it with a function that somebody gives."""
     low = name.lower()
-    clause = "%s.add(n) => { note(n); resume(()) }" % name
+    clause = "%s.add(n) => { note(n) }" % name
     row = "fn() -> T does (%s, E)" % name
     return f"""
 effect {name} {{ fn add(n: i32) -> Unit }}
@@ -41,13 +41,13 @@ fn through_{low}[T, E](body: {row}, note: fn(i32) -> Unit does E) -> T does E {{
   with_{low}(again, fn() body())
 }}
 fn known_{low}[N: Note, T, E](note: local N, body: {row}) -> T does E {{
-  handle body() {{ {name}.add(n) => {{ note.note(n); resume(()) }} }}
+  handle body() {{ {name}.add(n) => {{ note.note(n) }} }}
 }}
 impl Around{name} for One {{
   fn around_{low}[T, E](self, note: fn(i32) -> Unit does E, body: {row}) -> T does E {{ with_{low}(note, body) }}
 }}
 fn hooks_{low}[T](body: fn() -> T does (Hook{name}, {"B" if name == "A" else "A"}, Async)) -> T does {"B" if name == "A" else "A"}, Async {{
-  handle body() {{ Hook{name}.run(note, body) => {{ with_{low}(note, body); resume(()) }} }}
+  handle body() {{ Hook{name}.run(note, body) => {{ with_{low}(note, body) }} }}
 }}
 """
 
@@ -76,7 +76,7 @@ def inner(effects, has_tasks, beside):
 def handled(way, name, note, code, is_last):
     low = name.lower()
     if way == "inline":
-        return "handle {\n%s\n} { %s.add(n) => { (%s)(n); resume(()) } }" % (code, name, note)
+        return "handle {\n%s\n} { %s.add(n) => { (%s)(n) } }" % (code, name, note)
     if way == "call":
         return "with_%s(%s) {\n%s\n}" % (low, note, code)
     if way == "swapped":

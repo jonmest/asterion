@@ -67,7 +67,7 @@ pub fn logged[T, E](
   body: fn() -> T does (Storage, E),
 ) -> T does Storage, Log, Clock, E {
   handle watched(body) {
-    Watching.began(operation, key) => resume(began_now(operation, key))
+    Watching.began(operation, key) => began_now(operation, key)
 
     Watching.ended(began, bytes, failure) => {
       let took = Clock.elapsed() - began.at
@@ -85,8 +85,6 @@ pub fn logged[T, E](
         )
         _ => if took > longest { log.warning("slow storage", fields:) }
       }
-
-      resume(())
     }
   }
 }
@@ -135,14 +133,13 @@ let failures: Counter = Counter.new(
 /// | `storage_failures_total` | What failed, by `operation` and `failure`, such as `TimedOut` |
 pub fn measured[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Metrics, Clock, E {
   handle watched(body) {
-    Watching.began(operation, key) => resume(began_now(operation, key))
+    Watching.began(operation, key) => began_now(operation, key)
     Watching.ended({ operation, at, .. }, bytes, failure) => {
       times.observe((Clock.elapsed() - at).to_seconds_f64(), labels: [operation])
       if bytes > 0 { sizes.count(by: bytes.to_f64(), labels: [operation]) }
       if let Some(error) = failure {
         failures.count(labels: [operation, kind_of(error)])
       }
-      resume(())
     }
   }
 }
@@ -173,7 +170,7 @@ pub fn traced[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Trace,
   handle watched(body) {
     Watching.began(operation, key) => {
       let parent = Trace.current()
-      resume(match Trace.begin(parent) {
+      match Trace.begin(parent) {
         Some((context, start, at)) if context.is_kept => Began {
           operation,
           key,
@@ -181,7 +178,7 @@ pub fn traced[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Trace,
           span: Some(BegunSpan { context, parent, start }),
         }
         _ => Began { operation, key, at: Duration.zero(), span: None }
-      })
+      }
     }
 
     Watching.ended(began, bytes, failure) => {
@@ -203,8 +200,6 @@ pub fn traced[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Trace,
           has_failed: problem.is_some(),
         })
       }
-
-      resume(())
     }
   }
 }

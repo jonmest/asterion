@@ -34,9 +34,9 @@ pub(pkg) fn tried[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + Can
 
     let ended = async.timeout(within) {
       handle once()? {
-        Fail[X].raise(error) => problem(error)
-        Fail[Y].raise(error) => problem(error)
-        Fail[Z].raise(error) => problem(error)
+        Fail[X].raise(error) => stop problem(error)
+        Fail[Y].raise(error) => stop problem(error)
+        Fail[Z].raise(error) => stop problem(error)
       }
     }
 

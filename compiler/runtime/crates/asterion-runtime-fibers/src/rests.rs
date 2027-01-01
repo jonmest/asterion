@@ -31,15 +31,15 @@ pub enum CannotWait {
 
 /// The message of the panic for a task that uses a `handle` around its scope.
 pub const OUTSIDE_THE_TASK: &str = "a task used an operation of a `handle` around its scope whose clauses go on after \
-    `resume`. Put that `handle` inside the function of the task, or end its clauses with `resume`";
+    `resume`. Put that `handle` inside the function of the task, or answer with the values of its clauses";
 
 /// The message of the panic for one call too many of an operation such as `Ask.ask`. JavaScript has the same.
 #[must_use]
 pub fn too_many(operation: &str) -> String {
     format!(
         "`{operation}` was called too often: its clause has code after `resume`, which only runs when the code in the \
-        `handle` has ended, and a `handle` allows {MOST} such calls. Write `resume` last in the clause, and collect \
-        the result in a `mut` variable before it: `total += x; resume(x)`"
+        `handle` has ended, and a `handle` allows {MOST} such calls. End the clause with its answer in place of `resume`, and collect \
+        the result in a `mut` variable before it: `total += x; x`"
     )
 }
 

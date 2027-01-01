@@ -25,7 +25,6 @@ fn rounds() -> i32 does Async {
   } {
     Counter.add() => {
       count += 1
-      resume(())
     }
     return _ => count
   }

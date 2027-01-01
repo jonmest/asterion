@@ -19,11 +19,11 @@ test "a person signs, and sees the name" {
 fn guests_in_memory[T, E](names: Array[String], body: fn() -> T does (Guests, E)) -> T does E {
   let mut names = names
   handle body() {
-    Guests.all() => resume(Ok(names))
+    Guests.all() => names
     Guests.sign(name) => {
       let checked = guests_api.checked(name)
       if let Ok(name) = checked { names = names.push(name) }
-      resume(Ok(checked.map(fn(_) ())))
+      checked.map(fn(_) ())
     }
   }
 }

@@ -82,13 +82,13 @@ fn write_left(notices: local Notices) -> Unit does Log {
   while let Some(notice) = next_now(notices) { write(notice) }
 }
 
-/// Writes a notice, always inside of a `defer`. So nobody can cut it off, except a handler that does not go on.
+/// Writes a notice, always inside of a `defer`. So nobody can cut it off, except a handler that ends its `handle` with `stop`.
 fn write(notice: Notice) -> Unit does Log {
   let { level, message, fields, .. } = notice
   let mut is_written = false
 
   defer if !is_written {
-    panic("a handler of `Log` did not call `resume` for the entry `${message}`")
+    panic("a handler of `Log` ended its `handle` with `stop` at the entry `${message}`, and it has to answer")
   }
 
   Log.write(LogEntry {

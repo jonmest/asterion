@@ -26,7 +26,6 @@ test "and so does a handler of the program" {
   handle async.sleep_about(Duration.seconds(3)) {
     Async.sleep(duration) => {
       waits = waits.push(duration)
-      resume(())
     }
   }
   assert(waits == [Duration.seconds(3)])
@@ -38,7 +37,6 @@ test "a length that hardly fits a number" {
   handle async.sleep_about(longest) {
     Async.sleep(duration) => {
       waits = waits.push(duration)
-      resume(())
     }
   }
   assert(waits == [longest])

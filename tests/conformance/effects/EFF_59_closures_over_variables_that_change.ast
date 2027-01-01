@@ -80,7 +80,7 @@ fn numbered() -> i32 {
   handle Next.next() * 100 + Next.next() {
     Next.next() => {
       each([1, 2], fn(item) { asked += item })
-      resume(asked)
+      asked
     }
   }
 }
@@ -109,7 +109,7 @@ test "a closure that says its other effects" {
   let mut asked = 0
   let ask = fn(n: i32) -> Unit does Next { asked += n * Next.next() }
   handle each([1, 2], ask) {
-    Next.next() => resume(10)
+    Next.next() => 10
   }
   assert(asked == 30)
 }

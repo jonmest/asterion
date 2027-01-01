@@ -14,6 +14,7 @@ People should write clean code and not pay for it: a chain of functions, an effe
 - **What costs more today is a debt.** Its line in `costs.txt` has the numbers and says why. It may only get smaller. So the test is green from the first day and tells the truth.
 - **What gets cheaper passes everywhere,** so that nobody turns the tests red for others with something good. `just test` shows it, and `just check`, which runs before a release, asks for new numbers: `just costs-write`.
 - **A new abstraction of the language or the library gets a pair.**
+- **The same holds in a program with a server.** There a panic ends only a request, so every call can be stopped, and more has to be kept for it. Compiled code differs in all functions, so each line has the numbers of both kinds of program, with the same rule for both.
 
 **Instructions, because they are the same each time.** The processor stops after each one, and a small tool counts (`asterion-steps`). So a number does not depend on how fast or how busy a machine is. It works where a system refuses `perf`. A program says with a mark where a count begins and ends, and runs at full speed elsewhere.
 

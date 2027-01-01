@@ -195,7 +195,7 @@ fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Console, E {
   handle body() {
     Ask.text(question) => {
       print("${question} ")
-      resume(Console.read_line().unwrap_or("").trim())
+      Console.read_line().unwrap_or("").trim()
     }
   }
 }
@@ -208,7 +208,7 @@ fn main() {
 /// Runs `share` with these answers, and gives its result.
 fn answered(total: String, people: String) -> Result[Decimal, Mistake] {
   handle share() {
-    Ask.text(question) => resume(if question == "Total?" { total } else { people })
+    Ask.text(question) => if question == "Total?" { total } else { people }
   }
 }
 
@@ -237,7 +237,7 @@ error: `us` is not a number of people
 The part to look at is the first line of each function:
 
 - `share() -> Decimal does Ask, Fail[Mistake]` gives an amount, asks questions, and can fail with a `Mistake`. It can do nothing else: no files, no network, no clock. If you call `print_line` in it, the compiler asks you to add `Console` to its type.
-- `effect Ask` says what can be asked for, and not how. Who calls `share` decides that with a **handler**: `handle code { ... }` has a clause for each operation, and `resume(x)` goes on where the operation was called, with `x` as its result.
+- `effect Ask` says what can be asked for, and not how. Who calls `share` decides that with a **handler**: `handle code { ... }` has a clause for each operation, and the value of the clause is the answer: the code goes on where the operation was called, with this value as its result.
 - `asking` is the handler of the real program, which uses the terminal. `answered` is the one of the tests, which knows the answers already. `share` is the same code in both, so the test needs no terminal and no mocks.
 - `asterion build bill` says what the whole program can do: `the program uses Console`. `Ask` is not in that list, because `asking` handled it.
 
@@ -400,11 +400,11 @@ import guests_api (Guests)
 fn guests_in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
   let mut names: Array[String] = []
   handle body() {
-    Guests.all() => resume(Ok(names))
+    Guests.all() => names
     Guests.sign(text) => {
       let checked = guests_api.checked(text)
       if let Ok(name) = checked { names = names.push(name) }
-      resume(Ok(checked.map(fn(_) ())))
+      checked.map(fn(_) ())
     }
   }
 }
@@ -461,11 +461,11 @@ test "a person signs, and sees the name" {
 fn guests_in_memory[T, E](names: Array[String], body: fn() -> T does (Guests, E)) -> T does E {
   let mut names = names
   handle body() {
-    Guests.all() => resume(Ok(names))
+    Guests.all() => names
     Guests.sign(name) => {
       let checked = guests_api.checked(name)
       if let Ok(name) = checked { names = names.push(name) }
-      resume(Ok(checked.map(fn(_) ())))
+      checked.map(fn(_) ())
     }
   }
 }

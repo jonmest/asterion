@@ -131,7 +131,7 @@ fn main() {
 /// Runs `body` in a test, with a storage in memory and the same random bytes each time.
 fn in_test[T, E](body: fn() -> T does (Storage, Random, E)) -> T does E {
   with storage.in_memory
-  handle body() { Random.bytes(count) => resume("0".repeat(count).to_bytes()) }
+  handle body() { Random.bytes(count) => "0".repeat(count).to_bytes() }
 }
 
 fn ask(kind: String, size: u64) -> Response does Storage, Random, Fail[HttpError] {

@@ -9,8 +9,8 @@ import shop (OrderApi)
 pub(pkg) fn at[T, E](address: String, body: fn() -> T does (OrderApi, E)) -> T does Http, E {
   let service = remote.service(shop.api, address)
   handle body() {
-    OrderApi.place(order) => resume(service.call("place").argument("order", order).send_result())
-    OrderApi.status(id) => resume(service.call("status").argument("id", id).send_result())
+    OrderApi.place(order) => service.call("place").argument("order", order).send_result()?
+    OrderApi.status(id) => service.call("status").argument("id", id).send_result()?
   }
 }
 

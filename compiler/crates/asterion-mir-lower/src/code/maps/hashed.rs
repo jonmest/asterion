@@ -1,6 +1,8 @@
 //! Lowers what only a `Map` or a `Set` has, whose keys are found by their hashes (TYP-91, decision 0115).
 
-use asterion_abi::{GREATER, Kind, ORD_COMPARE, ORD_HASH, Order, RuntimeFunction};
+use std::iter;
+
+use asterion_abi::{GREATER, Kind, MAP_FIELDS, ORD_COMPARE, ORD_HASH, Order, RuntimeFunction};
 use asterion_core::{Expr, ExprId, Integer, Ty};
 use asterion_mir::{LocalId, Static, StaticField, StaticId, TypeBit, Value};
 
@@ -249,10 +251,13 @@ impl Context<'_> {
             tag: 0,
             fields: vec![nothing; 2],
         })?;
+        let others = (1..MAP_FIELDS).map(|_| nothing);
         self.add_static(Static::Object {
             kind: Kind::Fields,
             tag: 0,
-            fields: vec![StaticField::Static(root), nothing, nothing, nothing],
+            fields: iter::once(StaticField::Static(root))
+                .chain(others)
+                .collect(),
         })
     }
 }
