@@ -51,9 +51,7 @@ impl Cache {
             for (key, entry) in &self.entries {
                 let is_better = match &chosen {
                     None => true,
-                    Some(old) => {
-                        entry.used < chosen_used || entry.used == chosen_used && key < old
-                    }
+                    Some(old) => entry.used < chosen_used || entry.used == chosen_used && key < old,
                 };
                 if is_better {
                     chosen = Some(key.clone());
