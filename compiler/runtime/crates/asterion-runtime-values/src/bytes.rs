@@ -6,6 +6,7 @@ use crate::arrays;
 
 /// A new array of `u8` with these bytes.
 #[must_use]
+#[inline]
 pub fn array(bytes: &[u8]) -> u64 {
     arrays::of_numbers(bytes.iter().map(|byte| u64::from(*byte)))
 }

@@ -12,6 +12,9 @@ use crate::{arrays, bytes};
 #[must_use]
 pub fn char_count(text: u64) -> u64 {
     let bytes = base::bytes(text);
+    if bytes.is_ascii() {
+        return u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    }
     let count = bytes.iter().filter(|byte| (**byte & 0xc0) != 0x80).count();
     u64::try_from(count).unwrap_or(u64::MAX)
 }
@@ -19,27 +22,38 @@ pub fn char_count(text: u64) -> u64 {
 /// The first `count` Unicode scalar values of the text.
 #[must_use]
 pub fn take(text: u64, count: u64) -> u64 {
-    let source = base::as_str(text);
+    let bytes = base::bytes(text);
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let end = after_characters(source, count);
-    if end == source.len() {
+    if count >= bytes.len() {
         return base::shared(text);
     }
-    let taken = source.get(..end).unwrap_or_default();
-    base::new(taken)
+    let end = if bytes.get(..count).is_some_and(<[u8]>::is_ascii) {
+        count
+    } else {
+        after_characters(base::as_str(text), count)
+    };
+    if end == bytes.len() {
+        return base::shared(text);
+    }
+    base::from_bytes(bytes.get(..end).unwrap_or_default())
 }
 
 /// The text without its first `count` Unicode scalar values.
 #[must_use]
 pub fn skip(text: u64, count: u64) -> u64 {
-    let source = base::as_str(text);
+    let bytes = base::bytes(text);
     let count = usize::try_from(count).unwrap_or(usize::MAX);
-    let at = after_characters(source, count);
-    if at == 0 {
+    if count == 0 {
         return base::shared(text);
     }
-    let rest = source.get(at..).unwrap_or_default();
-    base::new(rest)
+    let at = if count >= bytes.len() {
+        bytes.len()
+    } else if bytes.get(..count).is_some_and(<[u8]>::is_ascii) {
+        count
+    } else {
+        after_characters(base::as_str(text), count)
+    };
+    base::from_bytes(bytes.get(at..).unwrap_or_default())
 }
 
 /// Where the text is after `count` characters, or its end if it has fewer.

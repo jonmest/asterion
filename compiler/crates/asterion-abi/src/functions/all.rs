@@ -225,6 +225,12 @@ macro_rules! with_runtime_functions {
             fn ast_text_starts_with(text, part) -> Word = TextStartsWith;
             /// One if the text ends with a part, otherwise zero.
             fn ast_text_ends_with(text, part) -> Word = TextEndsWith;
+            /// Where a part first appears in a text, in its units, or -1 if it does not. An empty
+            /// part appears at the start.
+            fn ast_text_find(text, part) -> Word = TextFind;
+            /// Where a part last appears in a text, in its units, or -1 if it does not. An empty
+            /// part appears at the end.
+            fn ast_text_rfind(text, part) -> Word = TextRFind;
             /// The text with every part, which is not empty, changed to another text, from the
             /// left, as new text.
             fn ast_text_replace(text, part, by) -> Word = TextReplace;

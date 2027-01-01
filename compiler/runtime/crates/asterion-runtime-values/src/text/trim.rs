@@ -5,19 +5,66 @@ use crate::text::base;
 /// The text without white space at the start, which is what Unicode calls so.
 #[must_use]
 pub fn trim_start(text: u64) -> u64 {
-    trimmed(text, base::as_str(text).trim_start())
+    let bytes = base::bytes(text);
+    let mut start = 0usize;
+    while let Some(byte) = bytes.get(start) {
+        if byte.is_ascii_whitespace() {
+            start = start.saturating_add(1);
+        } else {
+            break;
+        }
+    }
+    if bytes.get(start).is_some_and(|byte| !byte.is_ascii()) {
+        return trimmed(text, base::as_str(text).trim_start());
+    }
+    part_of(text, bytes, start, bytes.len())
 }
 
 /// The text without white space at the end.
 #[must_use]
 pub fn trim_end(text: u64) -> u64 {
-    trimmed(text, base::as_str(text).trim_end())
+    let bytes = base::bytes(text);
+    let mut end = bytes.len();
+    while end > 0
+        && bytes
+            .get(end - 1)
+            .is_some_and(|byte| byte.is_ascii_whitespace())
+    {
+        end = end.saturating_sub(1);
+    }
+    if end > 0 && bytes.get(end - 1).is_some_and(|byte| !byte.is_ascii()) {
+        return trimmed(text, base::as_str(text).trim_end());
+    }
+    part_of(text, bytes, 0, end)
 }
 
 /// The text without white space at both ends.
 #[must_use]
 pub fn trim(text: u64) -> u64 {
-    trimmed(text, base::as_str(text).trim())
+    let bytes = base::bytes(text);
+    let mut start = 0usize;
+    while let Some(byte) = bytes.get(start) {
+        if byte.is_ascii_whitespace() {
+            start = start.saturating_add(1);
+        } else {
+            break;
+        }
+    }
+    let mut end = bytes.len();
+    while end > 0
+        && bytes
+            .get(end - 1)
+            .is_some_and(|byte| byte.is_ascii_whitespace())
+    {
+        end = end.saturating_sub(1);
+    }
+    let start = start.min(end);
+    if bytes.get(start).is_some_and(|byte| !byte.is_ascii())
+        || end > start && bytes.get(end - 1).is_some_and(|byte| !byte.is_ascii())
+    {
+        return trimmed(text, base::as_str(text).trim());
+    }
+    part_of(text, bytes, start, end)
 }
 
 /// A part of a text as a new one, or the text itself if the part is all of it.
@@ -27,6 +74,15 @@ fn trimmed(text: u64, part: &str) -> u64 {
     } else {
         base::new(part)
     }
+}
+
+/// The units from `start` to `end` of a text, or the text itself if they are all of it.
+fn part_of(text: u64, bytes: &[u8], start: usize, end: usize) -> u64 {
+    if start == 0 && end == bytes.len() {
+        return base::shared(text);
+    }
+    let part = bytes.get(start..end).unwrap_or_default();
+    base::from_bytes(part)
 }
 
 /// The text without its first units, as many as `start` has.

@@ -117,8 +117,10 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
 
   // Browsers take a `\` for a `/`, and any number of them before the server.
   if is_web {
-    while source.unit(start) == 47 || source.unit(start) == 92 {
+    let mut code = source.unit(start)
+    while code == 47 || code == 92 {
       start += 1
+      code = source.unit(start)
     }
   }
 
@@ -126,21 +128,33 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
   let mut hash = total
   let mut question = start
   let mut found_question = false
+  let mut slash = total
+  let mut backslash_in_path = false
+  let mut bad_character = false
   let mut scanning = start
 
   while scanning < total {
-    let found = source.until(scanning, "#?")
+    let found = source.until(scanning, " #?/\\\u{7f}")
     if found >= total { break }
 
     let code = source.unit(found)
-    if code == 35 {
-      hash = found
-      break
-    }
-
-    if code == 63 && !found_question {
-      question = found
-      found_question = true
+    if code <= 32 || code == 127 {
+      bad_character = true
+    } else if code == 35 {
+      if hash == total { hash = found }
+    } else if code == 63 {
+      if !found_question && hash == total {
+        question = found
+        found_question = true
+      }
+    } else if code == 47 || is_web && code == 92 {
+      if !found_question && hash == total {
+        if slash == total {
+          slash = found
+        } else if code == 92 {
+          backslash_in_path = true
+        }
+      }
     }
 
     scanning = found + 1
@@ -148,25 +162,26 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
 
   if !found_question { question = hash }
 
-  let slash = parsing.find_slash(source, start, question, is_web)
+  let slash = if slash < question { slash } else { question }
+
   let path = if slash == question {
     "/"
   } else {
-    parsing.path_of(source, slash, question, is_web)
+    let path = source.part(slash, question)
+    if is_web && backslash_in_path {
+      path.replace("\\", "/")
+    } else {
+      path
+    }
   }
   if scheme.byte_len() == 4 && scheme == "file" { Fail.raise(NoHost) }
 
   let (host, port) = place(source, start, slash, is_web)?
-  let port = port.filter(fn(port) port.to_u32() != usual)
-  if parsing.has_space(path) { Fail.raise(BadCharacter) }
-
-  if question < hash && parsing.has_space_in(source, question + 1, hash) {
-    Fail.raise(BadCharacter)
+  let port = match port {
+    Some(port) => if port.to_u32() != usual { Some(port) } else { None }
+    None => None
   }
-
-  if hash < total && parsing.has_space_in(source, hash + 1, total) {
-    Fail.raise(BadCharacter)
-  }
+  if bad_character { Fail.raise(BadCharacter) }
 
   let of_query = if is_web { signs_of_web_query } else { signs_of_query }
   let query = if question < hash {
@@ -392,7 +407,7 @@ fn place(
   let mut colon = to
 
   while at < to {
-    let found = text.until(at, " @:]\u{7f}")
+    let found = text.until(at, " #/?@:]\\\u{7f}")
     if found >= to { break }
 
     let code = text.unit(found)
@@ -428,7 +443,7 @@ fn place(
 
   let name = text.part(from, name_end)
   let host = if is_web { hosts.host(name) } else { hosts.other_host(name) }
-  let host = host.ok_or(BadHost)?
+  if host.is_empty() { return Fail.raise(BadHost) }
   if port_from == to { return (host, None) }
 
   let mut at = port_from

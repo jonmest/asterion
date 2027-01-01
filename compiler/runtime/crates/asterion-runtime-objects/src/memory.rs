@@ -62,6 +62,14 @@ pub fn bytes<'object>(object: u64, offset: i32, length: usize) -> &'object [u8] 
     unsafe { slice::from_raw_parts(start, length) }
 }
 
+/// The bytes from `offset` after `object`, `length` of them, which the caller may change.
+#[must_use]
+pub fn bytes_mut<'object>(object: u64, offset: i32, length: usize) -> &'object mut [u8] {
+    let start = pointer::<u8>(shifted(object, offset));
+    // SAFETY: `object` is a new text that nothing else reaches, and the caller fills these bytes once.
+    unsafe { slice::from_raw_parts_mut(start, length) }
+}
+
 /// `length` words from an address in an object, which the caller only reads.
 #[must_use]
 pub fn words<'object>(address: u64, length: usize) -> &'object [u64] {

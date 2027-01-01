@@ -93,46 +93,46 @@ fn checked_host(text: local Source) -> u32 {
 /// The name in small letters, or the address in its one form. `None` if it is neither. A name with
 /// letters outside of English is not taken: which ones are the same is in tables that are larger than
 /// most programs, so it has to come as it is looked up, such as `xn--bcher-kva.de` for `bücher.de`.
-pub(pkg) fn host(text: String) -> Option[String] {
+pub(pkg) fn host(text: String) -> String {
   let source = Source.new(text)
   let length = source.units()
-  if length == 0 { return None }
+  if length == 0 { return "" }
 
   if source.unit(0) == 91 {
     let rest = text.skip(1)
-    let groups = rest.strip_suffix("]").and_then(addresses.groups)
-    return groups.map(fn(groups) "[${addresses.shown(groups)}]")
+    let Some(groups) = rest.strip_suffix("]").and_then(addresses.groups) else { return "" }
+    return "[${addresses.shown(groups)}]"
   }
 
   // A host is ASCII. Its forbidden signs and controls end the scan.
-  if text.byte_len() != text.char_len() { return None }
+  if text.byte_len() != text.char_len() { return "" }
 
   let code_at = source.until(0, " #%/:<>?@[\\]^|\u{7f}")
   let has_code = code_at < length && source.unit(code_at) == 37
-  if code_at < length && !has_code { return None }
+  if code_at < length && !has_code { return "" }
 
   let mut name = text
   if has_code {
     name = decoded(text, 43)
-    if checked_host(Source.new(name)) == 0 { return None }
+    if checked_host(Source.new(name)) == 0 { return "" }
   }
 
   let name = name.to_lower()
   if is_number_name(name) {
     let parts = name.split(".")
     let parts = if name.ends_with(".") { parts.skip_last(1) } else { parts }
-    old_address(parts)
+    old_address(parts).unwrap_or("")
   } else {
-    Some(name)
+    name
   }
 }
 
 /// The host of a URL whose scheme browsers do not know, such as `redis://`. It stays as it is written, and letters
 /// outside of English become `%` codes.
-pub(pkg) fn other_host(text: String) -> Option[String] {
+pub(pkg) fn other_host(text: String) -> String {
   let source = Source.new(text)
   let length = source.units()
-  if length == 0 { return None }
+  if length == 0 { return "" }
   if source.unit(0) == 91 { return host(text) }
 
   let mut at = 0
@@ -140,15 +140,15 @@ pub(pkg) fn other_host(text: String) -> Option[String] {
 
   while at < length {
     let code = source.unit(at)
-    if code != 37 && is_forbidden(code) { return None }
+    if code != 37 && is_forbidden(code) { return "" }
     if code <= 32 || code >= 127 { needs_code = true }
     at += 1
   }
 
   if needs_code {
-    Some(encoded(text, all_signs))
+    encoded(text, all_signs)
   } else {
-    Some(text)
+    text
   }
 }
 

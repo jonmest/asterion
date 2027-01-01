@@ -64,6 +64,20 @@ pub(crate) extern "C" fn ast_text_ends_with(text: u64, part: u64) -> u64 {
     u64::from(text::bytes(text).ends_with(text::bytes(part)))
 }
 
+pub(crate) extern "C" fn ast_text_find(text: u64, part: u64) -> u64 {
+    match text::find(text::as_str(text), text::as_str(part)) {
+        Some(at) => u64::try_from(at).unwrap_or(u64::MAX),
+        None => u64::MAX,
+    }
+}
+
+pub(crate) extern "C" fn ast_text_rfind(text: u64, part: u64) -> u64 {
+    match text::rfind(text::as_str(text), text::as_str(part)) {
+        Some(at) => u64::try_from(at).unwrap_or(u64::MAX),
+        None => u64::MAX,
+    }
+}
+
 pub(crate) extern "C" fn ast_text_replace(text: u64, part: u64, by: u64) -> u64 {
     text::replace(text, part, by)
 }
