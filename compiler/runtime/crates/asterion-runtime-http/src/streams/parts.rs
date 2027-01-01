@@ -11,7 +11,7 @@ pub(super) enum Part {
 }
 
 /// How many bytes of the body of a request a program reads at once in parts. If it wants more, it wants the whole body.
-const PART: usize = 64 * 1024;
+pub(super) const PART: usize = 64 * 1024;
 
 /// Parts of a body that wait for the rest of it. They are put together once, in the array of the program.
 #[derive(Default)]
@@ -22,7 +22,7 @@ pub(super) struct Parts {
     whole: Vec<Bytes>,
     /// Bytes of small parts that came after those.
     small: Vec<u8>,
-    length: usize,
+    pub(super) length: usize,
 }
 
 impl Parts {
