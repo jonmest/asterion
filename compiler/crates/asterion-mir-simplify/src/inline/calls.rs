@@ -1,6 +1,6 @@
 //! Puts the code of a function in the place of a call.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
 use asterion_mir::change;
@@ -28,6 +28,8 @@ pub(crate) struct Inliner<'program> {
     pub(crate) statics: &'program [Static],
     /// What a panic can end.
     pub(crate) panics: Panics,
+    /// The functions that variables of loops hold: these come also if they are larger than others.
+    pub(crate) steps: BTreeSet<FunctionId>,
 }
 
 impl Inliner<'_> {
@@ -146,6 +148,7 @@ impl Caller<'_, '_> {
         // A panic in a request runs the deferred code of the caller, which only a call says.
         if is_checked && body.panics > 0 && self.inliner.panics == Panics::EndRequest
             || self.size > LARGE
+            || body.is_large && !self.inliner.steps.contains(&function)
             || body.parameters.len() != arguments.len()
             || body.loops > 0 && cause.is_none() && !self.gets_something_known(function, arguments)
         {

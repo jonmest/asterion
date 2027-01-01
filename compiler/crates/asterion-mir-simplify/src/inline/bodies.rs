@@ -13,6 +13,9 @@ use crate::uses::Uses;
 /// How many statements a function can have to come to each of its calls.
 pub(super) const SMALL: usize = 48;
 
+/// How many it can have to come where a variable of a loop holds it (`loops/held.rs`).
+const STEP: usize = 200;
+
 /// A function that can come to the place of its calls.
 pub(crate) struct Body {
     pub(super) parameters: Vec<LocalId>,
@@ -22,9 +25,18 @@ pub(crate) struct Body {
     pub(super) handed_over: Vec<bool>,
     /// How many panics it has, each of which stops all that is around it.
     pub(super) panics: usize,
+    /// Whether it is larger than others, and comes only where a variable of a loop holds it.
+    pub(super) is_large: bool,
     pub(crate) loops: usize,
     /// The variable with the array that it fills in a loop and gives back.
     pub(crate) fills: Option<LocalId>,
+}
+
+/// Whether functions call each other in a circle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Circle {
+    Alone,
+    WithOthers,
 }
 
 /// The functions whose code can come to a call.
@@ -41,10 +53,16 @@ impl Bodies<'_> {
     }
 }
 
-/// What a function is for its callers, if its code can come to them.
-pub(crate) fn body_of(function: &Function, id: FunctionId) -> Option<Body> {
+/// What a function is for its callers, if its code can come to them. A step of a loop makes the next one, so it is in a
+/// circle with others or with itself.
+pub(crate) fn body_of(function: &Function, id: FunctionId, circle: Circle) -> Option<Body> {
     let Block(statements) = &function.body;
-    if function.convention == Convention::Entry || fresh::size(statements, SMALL) > SMALL {
+    let most = match circle {
+        Circle::Alone => SMALL,
+        Circle::WithOthers => STEP,
+    };
+    let size = fresh::size(statements, most);
+    if function.convention == Convention::Entry || size > most {
         return None;
     }
     let (mut panics, mut loops) = (0, 0);
@@ -69,6 +87,7 @@ pub(crate) fn body_of(function: &Function, id: FunctionId) -> Option<Body> {
             .map(|parameter| uses.of_local(*parameter).is_handed_over)
             .collect(),
         panics,
+        is_large: size > SMALL,
         loops,
         fills: if loops > 0 {
             wanted::given_back(function)
