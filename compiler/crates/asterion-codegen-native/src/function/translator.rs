@@ -239,6 +239,12 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         self.builder.set_srcloc(number);
     }
 
+    /// Whether the code is for a debugger, which shows every variable and keeps the calls of the
+    /// runtime library where they are.
+    pub(crate) fn is_watched(&self) -> bool {
+        self.watch.is_some()
+    }
+
     /// Whether the current block has ended, so that code after it is never reached.
     pub(super) fn is_ended(&self) -> bool {
         let Some(block) = self.builder.current_block() else {
@@ -421,7 +427,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         self.builder.seal_block(block);
     }
 
-    pub(super) fn new_block(&mut self) -> Block {
+    pub(crate) fn new_block(&mut self) -> Block {
         self.builder.create_block()
     }
 

@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod arm64;
 #[cfg(test)]
+mod cells;
+#[cfg(test)]
 mod floats;
 #[cfg(test)]
 mod loops;

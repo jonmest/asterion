@@ -23,7 +23,12 @@ impl Translator<'_, '_> {
             return self.call_counted(local, RuntimeFunction::Retain);
         }
         let object = self.get(local)?;
-        let Some(after) = self.counted(local)? else {
+        self.retain_value(object, local)
+    }
+
+    /// Adds a reference to `object`, which is of the class of the local `like`.
+    pub(crate) fn retain_value(&mut self, object: Value, like: LocalId) -> Made<()> {
+        let Some(after) = self.counted(like)? else {
             return Ok(());
         };
         let count = self
@@ -134,7 +139,7 @@ impl Translator<'_, '_> {
     }
 
     /// Lets go of a reference to `object`, which is of the class of the local `like`.
-    fn drop_value(&mut self, object: Value, like: LocalId) -> Made<()> {
+    pub(crate) fn drop_value(&mut self, object: Value, like: LocalId) -> Made<()> {
         let Some(after) = self.counted(like)? else {
             return Ok(());
         };

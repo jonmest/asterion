@@ -55,6 +55,10 @@ the result.
   an element that is an object, they keep a reference to the new one and let go of the old one as
   `ast_array_with_owned` and `ast_array_push_owned` do. They give 1 when they changed the array and
   0 otherwise, and then the MIR `If` calls the runtime function for the copy or the growth.
+- **Cells (`cells.rs`).** A read, swap, or checked replace of a cell whose count is positive
+  reads or writes field 0 plainly and keeps the counts of the value with the same inline code as
+  `Dup` and `Drop`. A shared or static cell, code that is rarely run, and a program for a
+  debugger call the runtime library instead, where the shared steps are atomic.
 - **Symbols and image (`symbols.rs`, `image/`).** Code refers to functions,
   static objects, the runtime function table, and globals by symbols. The image lays them out,
   resolves supported relocations, and records fixups for addresses that need the loaded image

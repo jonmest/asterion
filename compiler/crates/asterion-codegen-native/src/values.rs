@@ -144,6 +144,9 @@ impl Translator<'_, '_> {
         function: RuntimeFunction,
         arguments: &[LocalId],
     ) -> Made<Value> {
+        if let Some(value) = self.cell_value(local, function, arguments)? {
+            return Ok(value);
+        }
         let arguments = self.all(arguments)?;
         if let (RuntimeFunction::TextUnit, [text, position]) = (function, arguments.as_slice()) {
             return Ok(self.text_unit(*text, *position));
