@@ -163,6 +163,14 @@ pub(super) fn change_file(
     let Some(file) = file_of(file) else {
         return failure::raised(CLOSED);
     };
+    change_open(file, work)
+}
+
+/// The same for work that changes a file whose handle the caller found already.
+pub(super) fn change_open(
+    file: Arc<Mutex<OpenFile>>,
+    work: impl FnOnce(&mut OpenFile) -> Result<(), Failed> + Send + 'static,
+) -> Pair {
     let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
     problems::change(work, |()| results::ok_number(0))
 }

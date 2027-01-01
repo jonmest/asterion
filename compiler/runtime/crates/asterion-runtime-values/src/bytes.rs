@@ -30,6 +30,16 @@ pub fn len(array: u64) -> usize {
     usize::try_from(arrays::length(array)).unwrap_or(usize::MAX)
 }
 
+/// Appends the bytes of an array of `u8` to `out`.
+pub fn append_to_vec(array: u64, out: &mut Vec<u8>) {
+    out.extend(arrays::words(array).iter().map(low_byte));
+}
+
+fn low_byte(word: &u64) -> u8 {
+    let [low, ..] = word.to_le_bytes();
+    low
+}
+
 /// A new array of `u8` with the bytes that `fill` writes into uninitialized room of at most `room`
 /// bytes. `fill` gives how many bytes it wrote, from the start, and `None` if it wrote none.
 ///
@@ -86,11 +96,9 @@ pub fn secret(bytes: &[u8]) -> u64 {
 /// The bytes of an array of `u8`.
 #[must_use]
 pub fn to_vec(array: u64) -> Vec<u8> {
-    let bytes = arrays::words(array).iter().map(|word| {
-        let [low, ..] = word.to_le_bytes();
-        low
-    });
-    bytes.collect()
+    let mut bytes = Vec::with_capacity(len(array));
+    append_to_vec(array, &mut bytes);
+    bytes
 }
 
 #[cfg(test)]
@@ -99,12 +107,15 @@ mod tests {
 
     use asterion_runtime_objects::objects;
 
-    use super::{array, joined, len, read_with, to_vec};
+    use super::{append_to_vec, array, joined, len, read_with, to_vec};
 
     #[test]
     fn bytes_go_into_an_array_and_come_back() {
         let made = array(&[0, 7, 255]);
         assert_eq!(to_vec(made), vec![0, 7, 255]);
+        let mut appended = vec![9];
+        append_to_vec(made, &mut appended);
+        assert_eq!(appended, vec![9, 0, 7, 255]);
         objects::release(made);
         let made = joined(&[&[1, 2][..], &[], &[3]]);
         assert_eq!(to_vec(made), vec![1, 2, 3]);
