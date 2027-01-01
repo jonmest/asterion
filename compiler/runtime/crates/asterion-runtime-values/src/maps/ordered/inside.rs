@@ -111,8 +111,8 @@ pub(crate) fn place_in(root: u64, key: u64, order: &mut impl Compares) -> u64 {
     find::place_in(root, key, order).word()
 }
 
-pub(crate) fn value_in(root: u64, place: u64, objects: u64) -> u64 {
-    find::value_in(root, Place::new(place), objects)
+pub(crate) fn value_in(root: u64, place: u64) -> u64 {
+    find::value_in(root, Place::new(place))
 }
 
 pub(crate) fn key_in(root: u64, place: u64) -> u64 {

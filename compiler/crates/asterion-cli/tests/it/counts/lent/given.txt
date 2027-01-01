@@ -1,0 +1,16 @@
+item 3 3, item 3 1003
+item 2 1, item 9 36, nothing
+item 4 6
+item 5 10, 0
+315, item 6 15
+18, item 1 0
+item 3 3, item 3 1003
+item 3 3, item 3 1003
+item 2 1, item 9 36, nothing
+item 4 6
+item 5 10, 0
+315, item 6 15
+1470150, item 1 0
+item 3 3, item 3 1003
+item 3 3, item 8 28
+31200

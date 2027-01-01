@@ -65,6 +65,10 @@ fn rest() {
         queue.rests.store(true, Ordering::SeqCst);
         queues::give_away(queue);
     }
+    if queues::FOR_ALL.waiting() > 0 {
+        // This thread may have been the one that was about to run it.
+        rounds::call_another();
+    }
     RESTING.fetch_add(1, Ordering::SeqCst);
     let mut called = CALLED.lock().unwrap_or_else(PoisonError::into_inner);
     while *called == 0 {
