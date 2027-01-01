@@ -101,10 +101,10 @@ pub(pkg) fn answer_of(refusal: Refusal) -> Response {
   }
 }
 
-/// The answer to a request whose route failed, which says nothing about why. It is the same for
-/// every request, so it is made once.
 let failed_answer_value: Response = answer_of(refusal(500, "the server could not answer this request"))
 
+/// The answer to a request whose route failed, which says nothing about why. It is the same for
+/// every request, so it is made once.
 pub(pkg) fn failed_answer() -> Response { failed_answer_value }
 
 /// The answer to a request whose route failed with `failure`: 503 if the same can work later, and otherwise 500. It
