@@ -180,9 +180,9 @@ usual! {
     ArrayConcatOwned => vec![three(), numbers(&[5, 6, 7]), 0];
     ArrayInsertOwned => vec![three(), 1, 7, 0];
     ArrayRemoveOwned => vec![three(), 1];
-    ArrayTakeOwned => vec![three(), 2];
+    ArrayTakeOwned => vec![three(), 2, 0];
     ArrayReverse => vec![three()];
-    ArraySlice => vec![three(), 1, 3];
+    ArraySliceOwned => vec![three(), 1, 3, 0];
     EmptyPlace => {
         let object = values::fields(0, &[three()], 0b1);
         vec![object, PlaceStep::path(&[PlaceStep::Field(0)]).unwrap(), 0]

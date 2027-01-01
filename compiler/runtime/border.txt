@@ -28,8 +28,8 @@ ast_rested 14
 
 ## reads what a place names
 ast_text_unit 20
-ast_map_key 97
-ast_map_value 100
+ast_map_key 65
+ast_map_value 66
 ast_map_leaf -
 ast_map_next_leaf -
 
@@ -40,15 +40,15 @@ ast_array_with_owned 23
 ast_array_take_owned 43
 ast_empty_place 191
 ast_text_append_owned 84
-ast_map_take 93
+ast_map_take 99
 
 ## moves many elements
 # Most of the work is the loop over the elements.
 ast_array_concat_owned 374
 ast_array_insert_owned 147
 ast_array_remove_owned 89
-ast_array_reverse 114
-ast_array_slice 113
+ast_array_reverse 121
+ast_array_slice_owned 201
 ast_array_from_list -
 
 ## compares and looks at the start
