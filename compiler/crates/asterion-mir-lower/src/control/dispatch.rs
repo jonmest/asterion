@@ -173,7 +173,6 @@ impl Lowering<'_, '_> {
             )))),
             (Ty::String, _) => Ok(Some(SubjectKind::Text)),
             (Ty::Bool | Ty::Char, _) => Ok(Some(SubjectKind::Word(Compared::Word))),
-            _ if self.immediate_option(ty)?.is_some() => Ok(None),
             (Ty::Named { id, .. }, _) => {
                 let declaration = self.context.declaration(*id)?;
                 let is_sum = matches!(&declaration.definition, Definition::Sum(_));
