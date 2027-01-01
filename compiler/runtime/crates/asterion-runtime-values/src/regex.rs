@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 use std::mem;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
+use asterion_abi::Kind;
+use asterion_runtime_objects::objects::{self, Own};
 use regex::{Regex, RegexBuilder};
 
-use crate::{arrays, text, values};
+use crate::{arrays, places, text, values};
 
 /// How many compiled patterns are kept that have [`SMALL`] bytes at most, as nearly all have.
 const KEPT: usize = 256;
@@ -84,17 +86,74 @@ fn compiled(pattern: &str) -> Result<Arc<Regex>, regex::Error> {
     Ok(regex)
 }
 
+/// The empty text, shared by every use: it never changes, so it has no reference count.
+fn empty_text() -> u64 {
+    static EMPTY: OnceLock<u64> = OnceLock::new();
+    *EMPTY.get_or_init(|| {
+        let empty = text::new("");
+        objects::make_static(empty);
+        empty
+    })
+}
+
+/// An empty array of objects, shared by every use like [`empty_text`].
+fn empty_objects() -> u64 {
+    static EMPTY: OnceLock<u64> = OnceLock::new();
+    *EMPTY.get_or_init(|| {
+        let empty = Own::new(0, Kind::Objects).done();
+        objects::make_static(empty);
+        empty
+    })
+}
+
+/// A pattern that is one exact text, perhaps between `^` and `$`, so that it needs no automaton.
+enum Exact<'pattern> {
+    /// The text somewhere in the source.
+    Anywhere(&'pattern str),
+    /// The whole source, which is the text.
+    Whole(&'pattern str),
+}
+
+/// Whether `character` means something in a pattern outside of a class.
+fn is_pattern_sign(character: char) -> bool {
+    matches!(
+        character,
+        '\\' | '.' | '+' | '*' | '?' | '(' | ')' | '|' | '[' | ']' | '{' | '}' | '^' | '$'
+    )
+}
+
+/// Whether `text` is only characters that stand for themselves.
+fn is_literal(text: &str) -> bool {
+    text.chars()
+        .all(|character| !character.is_control() && !is_pattern_sign(character))
+}
+
+/// The exact pattern that `pattern` is, if it is one.
+fn exact(pattern: &str) -> Option<Exact<'_>> {
+    if !pattern.is_empty() && is_literal(pattern) {
+        return Some(Exact::Anywhere(pattern));
+    }
+    let inside = pattern.strip_prefix('^')?.strip_suffix('$')?;
+    if inside.is_empty() || is_literal(inside) {
+        return Some(Exact::Whole(inside));
+    }
+    None
+}
+
 /// A new array of whole numbers.
-fn numbers(values: &[i64]) -> u64 {
-    arrays::of_numbers(values.iter().map(|value| value.cast_unsigned()))
+fn numbers(values: &[u64]) -> u64 {
+    arrays::of_numbers(values.iter().copied())
 }
 
 /// Why a pattern is not valid, or empty text if it is.
 #[must_use]
 pub fn valid(pattern: u64) -> u64 {
-    let pattern = text::string(pattern);
-    match compiled(&pattern) {
-        Ok(_) => text::new(""),
+    let pattern = text::as_str(pattern);
+    if exact(pattern).is_some() {
+        return empty_text();
+    }
+    match compiled(pattern) {
+        Ok(_) => empty_text(),
         Err(error) => text::new(&error.to_string()),
     }
 }
@@ -103,7 +162,12 @@ pub fn valid(pattern: u64) -> u64 {
 #[must_use]
 pub fn is_match(pattern: u64, source: u64) -> bool {
     let source = text::as_str(source);
-    compiled(text::as_str(pattern)).is_ok_and(|regex| regex.is_match(source))
+    let pattern = text::as_str(pattern);
+    match exact(pattern) {
+        Some(Exact::Anywhere(literal)) => text::find(source, literal).is_some(),
+        Some(Exact::Whole(literal)) => source == literal,
+        None => compiled(pattern).is_ok_and(|regex| regex.is_match(source)),
+    }
 }
 
 /// The matches of a pattern, `most` of them at most, as a pair of two arrays. The first has the places
@@ -113,18 +177,60 @@ pub fn is_match(pattern: u64, source: u64) -> bool {
 #[must_use]
 pub fn matches(pattern: u64, source: u64, most: u64) -> u64 {
     let most = usize::try_from(most).unwrap_or(usize::MAX);
-    let mut found = Matches::new(text::as_str(source));
-    let Ok(regex) = compiled(text::as_str(pattern)) else {
-        return found.finish();
+    let source_text = text::as_str(source);
+    let pattern = text::as_str(pattern);
+    if let Some(exact) = exact(pattern) {
+        return exact_matches(exact, source, source_text, most);
+    }
+    let Ok(regex) = compiled(pattern) else {
+        return Matches::new(source, source_text).finish();
     };
+    let mut found = Matches::new(source, source_text);
     // Finding the groups takes longer, so a pattern without them is not asked for them.
     if regex.captures_len() == 1 {
-        for one in regex.find_iter(found.source).take(most) {
-            found.add([Some(one.range())].into_iter());
+        for one in regex.find_iter(source_text).take(most) {
+            found.add_one(one.range());
         }
     } else {
-        for one in regex.captures_iter(found.source).take(most) {
+        for one in regex.captures_iter(source_text).take(most) {
             found.add(one.iter().map(|group| group.map(|group| group.range())));
+        }
+    }
+    found.finish()
+}
+
+/// The matches of a pattern that is one exact text, without an automaton.
+fn exact_matches(exact: Exact<'_>, source: u64, source_text: &str, most: usize) -> u64 {
+    let mut found = Matches::new(source, source_text);
+    if most == 0 {
+        return found.finish();
+    }
+    match exact {
+        Exact::Anywhere(literal) => {
+            let mut at = 0usize;
+            let mut taken = 0usize;
+            while taken < most {
+                let Some(rest) = source_text.get(at..) else {
+                    break;
+                };
+                let Some(offset) = text::find(rest, literal) else {
+                    break;
+                };
+                let Some(start) = at.checked_add(offset) else {
+                    break;
+                };
+                let Some(end) = start.checked_add(literal.len()) else {
+                    break;
+                };
+                found.add_one(start..end);
+                at = end;
+                taken = taken.saturating_add(1);
+            }
+        }
+        Exact::Whole(literal) => {
+            if source_text == literal {
+                found.add_one(0..source_text.len());
+            }
         }
     }
     found.finish()
@@ -133,23 +239,30 @@ pub fn matches(pattern: u64, source: u64, most: u64) -> u64 {
 /// The matches that were found so far.
 struct Matches<'text> {
     source: &'text str,
+    source_object: u64,
     /// Where the last match ends, in bytes.
     end: usize,
     /// The same in characters.
     count: usize,
-    places: Vec<i64>,
+    places: Vec<u64>,
     pieces: Vec<u64>,
 }
 
 impl<'text> Matches<'text> {
-    fn new(source: &'text str) -> Self {
+    fn new(source_object: u64, source: &'text str) -> Self {
         Self {
             source,
+            source_object,
             end: 0,
             count: 0,
             places: Vec::new(),
             pieces: Vec::new(),
         }
+    }
+
+    /// Adds a match with only its whole range.
+    fn add_one(&mut self, whole: Range<usize>) {
+        self.add([Some(whole)].into_iter());
     }
 
     /// Adds a match, by where its groups are in bytes. The first group is the whole match, and the others
@@ -158,28 +271,36 @@ impl<'text> Matches<'text> {
         let Some(whole) = groups.next().flatten() else {
             return;
         };
-        self.pieces.push(self.piece(self.end..whole.start));
-        let start = self.count + self.characters(self.end..whole.start);
-        self.add_group(Some(whole.clone()), &whole, start);
+        let (whole_start, whole_end) = (whole.start, whole.end);
+        self.pieces.push(self.piece(self.end..whole_start));
+        let start = self.count + self.characters(self.end..whole_start);
+        let whole_characters = self.characters(whole_start..whole_end);
+        self.push_group(Some(whole), start, start + whole_characters);
         for group in groups {
-            self.add_group(group, &whole, start);
+            match group {
+                Some(group) => {
+                    let from = start + self.characters(whole_start..group.start);
+                    let to = from + self.characters(group.clone());
+                    self.push_group(Some(group), from, to);
+                }
+                None => self.push_group(None, 0, 0),
+            }
         }
-        self.end = whole.end;
-        self.count = start + self.characters(whole);
+        self.end = whole_end;
+        self.count = start + whole_characters;
     }
 
-    /// Adds a group of the match `whole`, which begins after `start` characters.
-    fn add_group(&mut self, group: Option<Range<usize>>, whole: &Range<usize>, start: usize) {
-        let Some(group) = group else {
-            self.places.extend([-1, -1]);
-            self.pieces.push(text::new(""));
+    /// Adds a group of the match, with its places in characters and its text.
+    fn push_group(&mut self, group: Option<Range<usize>>, from: usize, to: usize) {
+        let Some(range) = group else {
+            self.places.extend([(-1_i64).cast_unsigned(); 2]);
+            self.pieces.push(empty_text());
             return;
         };
-        let from = start + self.characters(whole.start..group.start);
-        let to = from + self.characters(group.clone());
-        self.places
-            .extend([from, to].map(|place| i64::try_from(place).unwrap_or(i64::MAX)));
-        self.pieces.push(self.piece(group));
+        self.places.extend(
+            [from, to].map(|place| i64::try_from(place).unwrap_or(i64::MAX).cast_unsigned()),
+        );
+        self.pieces.push(self.piece(range));
     }
 
     fn part(&self, range: Range<usize>) -> &'text str {
@@ -187,36 +308,270 @@ impl<'text> Matches<'text> {
     }
 
     fn piece(&self, range: Range<usize>) -> u64 {
-        text::new(self.part(range))
+        if range.is_empty() {
+            return empty_text();
+        }
+        if range.start == 0 && range.end == self.source.len() {
+            objects::retain(self.source_object);
+            return self.source_object;
+        }
+        let part = self.part(range);
+        if part.is_empty() {
+            empty_text()
+        } else {
+            text::new(part)
+        }
     }
 
     fn characters(&self, range: Range<usize>) -> usize {
-        self.part(range).chars().count()
+        count_characters(self.part(range))
     }
 
     fn finish(mut self) -> u64 {
         self.pieces.push(self.piece(self.end..self.source.len()));
+        let places = if self.places.is_empty() {
+            places::nothing()
+        } else {
+            numbers(&self.places)
+        };
         let pieces = values::object_array(&self.pieces);
-        values::fields(0, &[numbers(&self.places), pieces], 0b11)
+        values::fields(0, &[places, pieces], 0b11)
     }
+}
+
+/// The number of characters of valid UTF-8 text, fast for ASCII.
+fn count_characters(text: &str) -> usize {
+    if text.is_ascii() {
+        return text.len();
+    }
+    text.as_bytes()
+        .iter()
+        .filter(|byte| (**byte & 0xc0) != 0x80)
+        .count()
 }
 
 /// The names of the capture groups after the whole match, in order, or empty text for one without
 /// a name.
 #[must_use]
 pub fn group_names(pattern: u64) -> u64 {
-    let pattern = text::string(pattern);
-    let names = compiled(&pattern).map(|regex| {
-        let names = regex.capture_names().skip(1);
-        names.map(|name| text::new(name.unwrap_or(""))).collect()
-    });
-    let names: Vec<u64> = names.unwrap_or_default();
-    values::object_array(&names)
+    let pattern = text::as_str(pattern);
+    if exact(pattern).is_some() {
+        return empty_objects();
+    }
+    let Ok(regex) = compiled(pattern) else {
+        return empty_objects();
+    };
+    let count = regex.captures_len().saturating_sub(1);
+    if count == 0 {
+        return empty_objects();
+    }
+    let Ok(count) = u64::try_from(count) else {
+        return empty_objects();
+    };
+    let mut names = Own::new(count, Kind::Objects);
+    for position in 0..count {
+        names.set(position, empty_text());
+    }
+    for (position, name) in (0..).zip(regex.capture_names().skip(1)) {
+        if position >= count {
+            break;
+        }
+        if let Some(name) = name {
+            names.set(position, text::new(name));
+        }
+    }
+    names.done()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn output(pattern: &str, source: &str, most: u64) -> (Vec<i64>, Vec<String>) {
+        let pattern_object = text::new(pattern);
+        let source_object = text::new(source);
+        let result = matches(pattern_object, source_object, most);
+        let places_object = objects::field(result, 0);
+        let pieces_object = objects::field(result, 1);
+        let places = arrays::words(places_object)
+            .iter()
+            .map(|place| place.cast_signed())
+            .collect();
+        let pieces = (0..arrays::length(pieces_object))
+            .map(|at| text::string(arrays::element(pieces_object, at)))
+            .collect();
+        objects::release(result);
+        objects::release(pattern_object);
+        objects::release(source_object);
+        (places, pieces)
+    }
+
+    fn expected(regex: &Regex, source: &str, most: usize) -> (Vec<i64>, Vec<String>) {
+        let groups = regex.captures_len();
+        let (mut places, mut pieces) = (Vec::new(), Vec::new());
+        let (mut end, mut count) = (0usize, 0usize);
+        for found in regex.captures_iter(source).take(most) {
+            let Some(whole) = found.get(0) else {
+                continue;
+            };
+            let between = source.get(end..whole.start()).unwrap_or_default();
+            pieces.push(between.to_owned());
+            let start = count + between.chars().count();
+            for group in 0..groups {
+                match found.get(group) {
+                    Some(group) => {
+                        let before = source
+                            .get(whole.start()..group.start())
+                            .unwrap_or_default()
+                            .chars()
+                            .count();
+                        let from = start + before;
+                        let to = from + group.as_str().chars().count();
+                        places.extend([
+                            i64::try_from(from).unwrap_or(i64::MAX),
+                            i64::try_from(to).unwrap_or(i64::MAX),
+                        ]);
+                        pieces.push(group.as_str().to_owned());
+                    }
+                    None => {
+                        places.extend([-1, -1]);
+                        pieces.push(String::new());
+                    }
+                }
+            }
+            end = whole.end();
+            count = start + whole.as_str().chars().count();
+        }
+        pieces.push(source.get(end..).unwrap_or_default().to_owned());
+        (places, pieces)
+    }
+
+    // [PRG-51]
+    #[test]
+    fn exact_and_compiled_patterns_give_the_same_matches_as_the_crate() {
+        let patterns = [
+            "a",
+            "ab",
+            "é😀",
+            "^a$",
+            "^ab$",
+            "^$",
+            "^é😀$",
+            "(a)|b",
+            "\\d+",
+            ".*",
+            "(?<word>[a-z]+)-(\\d+)?",
+        ];
+        let sources = [
+            "",
+            "a",
+            "ab",
+            "xaby",
+            "é😀",
+            "a\n",
+            "\na",
+            "é😀xé😀",
+            "123",
+            "abc-12",
+        ];
+        for pattern in patterns {
+            let regex = Regex::new(pattern).unwrap();
+            let pattern_object = text::new(pattern);
+            let problem = valid(pattern_object);
+            assert!(text::string(problem).is_empty(), "{pattern:?}");
+            objects::release(problem);
+            let names_object = group_names(pattern_object);
+            let names: Vec<String> = (0..arrays::length(names_object))
+                .map(|at| text::string(arrays::element(names_object, at)))
+                .collect();
+            let expected_names: Vec<String> = regex
+                .capture_names()
+                .skip(1)
+                .map(|name| name.unwrap_or("").to_owned())
+                .collect();
+            assert_eq!(names, expected_names, "{pattern:?}");
+            objects::release(names_object);
+            for source in sources {
+                let source_object = text::new(source);
+                assert_eq!(
+                    is_match(pattern_object, source_object),
+                    regex.is_match(source),
+                    "{pattern:?} on {source:?}"
+                );
+                objects::release(source_object);
+                for most in [0_u64, 1, 2, 100] {
+                    assert_eq!(
+                        output(pattern, source, most),
+                        expected(&regex, source, usize::try_from(most).unwrap()),
+                        "{pattern:?} on {source:?}, {most} at most"
+                    );
+                }
+            }
+            objects::release(pattern_object);
+        }
+        let invalid = text::new("(");
+        assert!(!text::string(valid(invalid)).is_empty());
+        objects::release(invalid);
+    }
+
+    // [PRG-51]
+    #[test]
+    fn shared_empty_and_whole_texts_keep_their_counts_and_are_reused() {
+        assert_eq!(empty_text(), empty_text());
+        assert_eq!(empty_objects(), empty_objects());
+        let pattern = text::new("^abc$");
+        let source = text::new("abc");
+        assert_eq!(is_match(pattern, source), true);
+        let result = matches(pattern, source, 1);
+        assert_eq!(objects::count(source), 2);
+        assert_eq!(arrays::words(objects::field(result, 0)), &[0, 3]);
+        objects::release(result);
+        assert_eq!(objects::count(source), 1);
+        let absent = text::new("zzz");
+        let result = matches(absent, source, 1);
+        assert_eq!(objects::count(source), 2);
+        objects::release(result);
+        assert_eq!(objects::count(source), 1);
+        for object in [pattern, source, absent] {
+            objects::release(object);
+        }
+    }
+
+    // [PRG-51]
+    #[test]
+    fn exact_patterns_need_no_compiled_one_and_empty_names_are_shared() {
+        let pattern = "literal-for-this-test";
+        let pattern_object = text::new(pattern);
+        let source = text::new("x literal-for-this-test y");
+        let problem = valid(pattern_object);
+        assert!(text::string(problem).is_empty());
+        objects::release(problem);
+        assert!(!COMPILED.read().unwrap().contains_key(pattern));
+        assert!(is_match(pattern_object, source));
+        assert!(!COMPILED.read().unwrap().contains_key(pattern));
+        let result = matches(pattern_object, source, 1);
+        objects::release(result);
+        assert!(!COMPILED.read().unwrap().contains_key(pattern));
+        let names = group_names(pattern_object);
+        assert_eq!(names, empty_objects());
+        objects::release(names);
+        for object in [pattern_object, source] {
+            objects::release(object);
+        }
+        let plus = text::new("a+");
+        let names = group_names(plus);
+        assert_eq!(names, empty_objects());
+        objects::release(names);
+        objects::release(plus);
+        let groups = text::new("(a)(b)");
+        let names = group_names(groups);
+        assert_eq!(arrays::length(names), 2);
+        for at in 0..2 {
+            assert_eq!(arrays::element(names, at), empty_text());
+        }
+        objects::release(names);
+        objects::release(groups);
+    }
 
     // [PRG-51]
     #[test]
