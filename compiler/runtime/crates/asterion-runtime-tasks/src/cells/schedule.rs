@@ -8,25 +8,17 @@ use super::Woken;
 
 /// Gives tasks that were woken to their schedulers, when the table is not locked.
 pub(crate) fn schedule(woken: impl IntoIterator<Item = Woken>) {
-    let mut first = None;
-    let mut others = Vec::new();
     for task in woken {
         match task.cell.clock {
             Clock::Real => run_real(task),
             Clock::Simulated => {
-                if first.is_none() {
-                    first = Some(task);
-                } else {
-                    others.push(task);
+                let place = task.place;
+                let scheduler = task.cell.scheduler;
+                match scheduler::line_up_here(scheduler, task.cell, place) {
+                    Ok(()) => {}
+                    Err(cell) => with(|world| scheduler::line_up(world, scheduler, cell, place)),
                 }
             }
-        }
-    }
-    if let Some(first) = first {
-        if others.is_empty() {
-            with(|world| schedule_in(world, Some(first)));
-        } else {
-            with(|world| schedule_in(world, Some(first).into_iter().chain(others)));
         }
     }
 }
@@ -37,8 +29,9 @@ pub(crate) fn schedule_in(world: &mut World, woken: impl IntoIterator<Item = Wok
         match task.cell.clock {
             Clock::Real => run_real(task),
             Clock::Simulated => {
-                let cell = &task.cell;
-                scheduler::line_up(world, cell.scheduler, cell.id, task.place);
+                let place = task.place;
+                let scheduler = task.cell.scheduler;
+                scheduler::line_up(world, scheduler, task.cell, place);
             }
         }
     }

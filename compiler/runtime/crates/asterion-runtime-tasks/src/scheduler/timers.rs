@@ -37,28 +37,47 @@ pub(crate) enum Timer {
 
 /// Sets a timer that is due after `micros` microseconds.
 pub(crate) fn set_timer(world: &mut World, scheduler: Id, micros: i64, timer: Timer) -> TimerKey {
-    let due = time(world, scheduler).saturating_add(micros.max(0));
-    set_timer_due(world, scheduler, due, timer)
+    let Some(found) = world.schedulers.get_mut(&scheduler) else {
+        failure::panic("a timer of a scheduler that has ended")
+    };
+    let now = now_of(found);
+    let due = now.saturating_add(micros.max(0));
+    let (key, armed) = set_in(found, scheduler, due, now, timer);
+    world.after.extend(armed);
+    key
 }
 
 /// Sets a timer that is due when the clock of the scheduler shows `due`.
 pub(crate) fn set_timer_due(world: &mut World, scheduler: Id, due: i64, timer: Timer) -> TimerKey {
-    let id = scheduler;
-    let now = time(world, scheduler);
-    let Some(scheduler) = world.schedulers.get_mut(&scheduler) else {
+    let Some(found) = world.schedulers.get_mut(&scheduler) else {
         failure::panic("a timer of a scheduler that has ended")
     };
+    let now = now_of(found);
+    let (key, armed) = set_in(found, scheduler, due, now, timer);
+    world.after.extend(armed);
+    key
+}
+
+/// Adds the timer to its scheduler, and gives back what Tokio has to wait for.
+fn set_in(
+    found: &mut Scheduler,
+    scheduler: Id,
+    due: i64,
+    now: i64,
+    timer: Timer,
+) -> (TimerKey, Option<After>) {
     let key = TimerKey {
         due,
-        set: scheduler.set,
+        set: found.set,
     };
-    scheduler.set += 1;
-    scheduler.timers.insert(key, timer);
-    if scheduler.clock == Clock::Real {
-        let armed = arm(scheduler, id, key, now);
-        world.after.extend(armed);
-    }
-    key
+    found.set += 1;
+    found.timers.insert(key, timer);
+    let armed = if found.clock == Clock::Real {
+        arm(found, scheduler, key, now)
+    } else {
+        None
+    };
+    (key, armed)
 }
 
 /// What lets Tokio wait for `key`, unless it waits for one that is due before it or with it: `rearm`
@@ -89,10 +108,10 @@ fn arm(scheduler: &mut Scheduler, id: Id, key: TimerKey, now: i64) -> Option<Aft
 /// A timer that was taken away keeps what Tokio waits for until then, so that most timers of
 /// `async.timeout`, which end before they are due, never reach Tokio.
 pub(super) fn rearm(world: &mut World, scheduler: Id, ended: TimerKey) {
-    let now = time(world, scheduler);
     let Some(found) = world.schedulers.get_mut(&scheduler) else {
         return;
     };
+    let now = now_of(found);
     found.armed.retain(|armed| *armed != ended);
     if let Some(key) = found.timers.keys().next().copied() {
         let armed = arm(found, scheduler, key, now);
@@ -112,6 +131,11 @@ pub(crate) fn time(world: &World, scheduler: Id) -> i64 {
     let Some(scheduler) = world.schedulers.get(&scheduler) else {
         return 0;
     };
+    now_of(scheduler)
+}
+
+/// The time of a scheduler that is at hand.
+fn now_of(scheduler: &Scheduler) -> i64 {
     match scheduler.clock {
         Clock::Simulated => scheduler.now,
         Clock::Real => real_now(scheduler.counts.started),

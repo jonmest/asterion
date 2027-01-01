@@ -9,7 +9,7 @@ use asterion_runtime_objects::pair::Pair;
 
 use super::super::cells::{self, Cell, Stops};
 use super::super::scheduler::{self, Place};
-use super::super::scopes::{Cancel, Closure, Code, Outcome, Reason, Scope, State, Timeout, finish};
+use super::super::scopes::{Cancel, Code, Outcome, Reason, Scope, State, Timeout, finish};
 use super::super::waking::wake;
 use super::super::{Id, World, cancelled, locks, registry};
 
@@ -25,6 +25,7 @@ pub(crate) fn time_up(world: &mut World, scope: Id) {
         let mut details = found.details();
         details.timeout = Timeout::Up;
         details.suspended = true;
+        found.time_limit_armed();
     }
     cancel_scope(world, &found);
 }
@@ -80,7 +81,15 @@ fn cancel_all(world: &mut World, tasks: Vec<Id>) {
 /// Cancels a task (EFF-36): one that waits stops at once, one that runs at its next operation of
 /// `Async`, and one that has not started never does.
 pub(crate) fn cancel_task(world: &mut World, task: Id) {
-    cancel_all(world, vec![task]);
+    let Some(child) = cancel_one(world, task) else {
+        return;
+    };
+    let mut left = begin_cancel(world, &child);
+    while let Some(task) = left.pop() {
+        if let Some(child) = cancel_one(world, task) {
+            left.extend(begin_cancel(world, &child));
+        }
+    }
 }
 
 /// Cancels a task alone, and gives back the scope that it waits for, which is cancelled next.
@@ -153,7 +162,10 @@ fn stop_ready(world: &mut World, cell: &Arc<Cell>) {
             let code = mem::replace(&mut hot.code, Code::Ended);
             drop(hot);
             if let Code::Closure(closure) = code {
-                world.released.extend(closure.parts());
+                world.released.push(closure.function);
+                if closure.argument != 0 {
+                    world.released.push(closure.argument);
+                }
             }
             finish(world, cell, Outcome::Cancelled);
         }
@@ -176,17 +188,6 @@ fn stop_ready(world: &mut World, cell: &Arc<Cell>) {
             }
         }
         State::Waiting(_) | State::Running | State::Done => {}
-    }
-}
-
-impl Closure {
-    /// What the task holds, to let go of when it never runs.
-    fn parts(self) -> Vec<u64> {
-        let mut parts = vec![self.function];
-        if self.argument != 0 {
-            parts.push(self.argument);
-        }
-        parts
     }
 }
 

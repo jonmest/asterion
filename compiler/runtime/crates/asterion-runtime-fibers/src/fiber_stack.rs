@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::mem::ManuallyDrop;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::{ptr, slice};
 
 use asterion_runtime_objects::dumps;
@@ -73,6 +73,9 @@ thread_local! {
 
 /// Takes the newest stack of this length, which one of another length may have come after.
 fn take(kept: &mut Vec<Mapping>, length: usize) -> Option<Mapping> {
+    if kept.last().is_some_and(|kept| kept.length == length) {
+        return kept.pop();
+    }
     let found = kept.iter().rposition(|kept| kept.length == length)?;
     Some(kept.swap_remove(found))
 }
@@ -296,13 +299,18 @@ fn most_mappings() -> Option<usize> {
 
 /// The size of a page of memory.
 fn page_size() -> usize {
-    // SAFETY: `sysconf` only reads a value of the system.
-    let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    usize::try_from(size)
-        .ok()
-        .filter(|size| size.is_power_of_two())
-        .unwrap_or(4096)
+    *PAGE_SIZE.get_or_init(|| {
+        // SAFETY: `sysconf` only reads a value of the system.
+        let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+        usize::try_from(size)
+            .ok()
+            .filter(|size| size.is_power_of_two())
+            .unwrap_or(4096)
+    })
 }
+
+/// The size of a page of memory, which never changes for the program.
+static PAGE_SIZE: OnceLock<usize> = OnceLock::new();
 
 #[cfg(test)]
 mod tests {

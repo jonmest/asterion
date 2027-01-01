@@ -13,7 +13,7 @@ use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_panics::{caught, failure};
 use asterion_runtime_values::{text, values};
 
-use super::cells::Cell;
+use super::cells::{self, Cell};
 use super::channels::{self, Channel, Done, Received, STUCK};
 use super::locking::{self, Guarded};
 use super::locks::{Lock, Without};
@@ -186,7 +186,12 @@ pub extern "C" fn ast_async_check(handlers: u64, key: u64) -> Pair {
     if let Some(stop) = running.cell.stop_if_cancelled() {
         return stop;
     }
-    with(|world| scopes::take_turns(world, running.task));
+    if running.cell.clock == Clock::Real {
+        let woken = scopes::take_turns_cell(&running.cell);
+        cells::schedule(woken);
+    } else {
+        with(|world| scopes::take_turns(world, &running.cell));
+    }
     suspend(&running)
 }
 
@@ -337,7 +342,7 @@ fn with_task<T>(
 fn waiting(channel: &Channel) -> Option<Running> {
     let running = current_of(channel.scheduler)?;
     if channel.clock == Clock::Simulated {
-        scopes::suspended(running.task);
+        scopes::suspended_cell(&running.cell);
     }
     Some(running)
 }

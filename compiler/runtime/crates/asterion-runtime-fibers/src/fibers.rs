@@ -436,10 +436,23 @@ fn call_request(request: u64) -> Pair {
     objects::retain(request);
     let clause = objects::field(request, 0);
     let count = objects::field_count(request);
-    let arguments: Vec<u64> = (1..count)
-        .map(|field| objects::field(request, field))
-        .collect();
-    let result = calls::call(clause, 0, &arguments);
+    let mut arguments = [0_u64; 8];
+    let mut fitted = 0_usize;
+    for (position, field) in (1..count).enumerate() {
+        let value = objects::field(request, field);
+        if let Some(slot) = arguments.get_mut(position) {
+            *slot = value;
+            fitted += 1;
+        } else {
+            let arguments: Vec<u64> = (1..count)
+                .map(|field| objects::field(request, field))
+                .collect();
+            let result = calls::call(clause, 0, &arguments);
+            objects::release(request);
+            return result;
+        }
+    }
+    let result = calls::call(clause, 0, arguments.get(..fitted).unwrap_or(&[]));
     objects::release(request);
     result
 }

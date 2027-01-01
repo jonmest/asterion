@@ -5,6 +5,7 @@
 //! operation of `Async`, and otherwise it stops then. A cancel between two steps stops the task at once.
 
 use std::ptr;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 
@@ -16,6 +17,27 @@ use super::super::running::cancelled;
 use super::super::scopes::State;
 use super::outside::Abort;
 
+/// The states of a slot for one wait. The work waits for something itself:
+const WAITS: u8 = 0;
+/// A step of it runs.
+const RUNS: u8 = 1;
+/// A step of it runs, and the task was cancelled meanwhile.
+const RUNS_LAST: u8 = 2;
+/// The task was cancelled, so nothing takes a result.
+const CANCELLED: u8 = 3;
+/// The result of the work is there for the task to take.
+const DONE: u8 = 4;
+
+/// How a pending step ended.
+enum Finish {
+    /// It waits for more.
+    Waits,
+    /// The task was cancelled in it, and is woken to stop (not with a result).
+    Woken,
+    /// Nothing more to do.
+    Over,
+}
+
 /// Work outside of the program that a task waits for, whatever it gives.
 pub(crate) trait Outside: Send + Sync {
     /// Takes a task that is cancelled away from the work, and stops the work. Gives back `false` if the result came
@@ -24,82 +46,178 @@ pub(crate) trait Outside: Send + Sync {
 }
 
 /// What the work and the task that waits for it share.
-pub(crate) struct Slot<T>(Mutex<Shared<T>>);
+pub(crate) struct Slot<T> {
+    phase: AtomicU8,
+    inner: Mutex<Inner<T>>,
+}
 
-struct Shared<T> {
+struct Inner<T> {
     result: Option<T>,
     /// Stops the work, once `start` gave it and until the result came.
     abort: Option<Abort>,
-    phase: Phase,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    /// The work waits for something itself.
-    Waits,
-    /// A step of it runs.
-    Runs,
-    /// A step of it runs, and the task was cancelled meanwhile.
-    RunsLast,
-    /// The task was cancelled, so nothing takes a result.
-    Cancelled,
 }
 
 impl<T> Slot<T> {
     pub(crate) fn new() -> Arc<Slot<T>> {
-        Arc::new(Slot(Mutex::new(Shared {
-            result: None,
-            abort: None,
-            phase: Phase::Waits,
-        })))
+        Arc::new(Slot {
+            phase: AtomicU8::new(WAITS),
+            inner: Mutex::new(Inner {
+                result: None,
+                abort: None,
+            }),
+        })
     }
 
-    fn lock(&self) -> MutexGuard<'_, Shared<T>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, Inner<T>> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn take_result(&self) -> Option<T> {
         self.lock().result.take()
     }
 
+    /// Whether the work gave its result or stopped, so the task may already be ready.
+    pub(super) fn may_have_woken(&self) -> bool {
+        matches!(self.phase.load(Ordering::Acquire), DONE | CANCELLED)
+    }
+
+    /// Notes that a step runs, unless the work is over or the task was cancelled.
+    pub(super) fn begin_step(&self) -> bool {
+        let mut phase = self.phase.load(Ordering::Acquire);
+        loop {
+            if phase != WAITS {
+                return false;
+            }
+            match self
+                .phase
+                .compare_exchange(WAITS, RUNS, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => return true,
+                Err(now) => phase = now,
+            }
+        }
+    }
+
     /// Keeps what stops the work, unless the result came or the task was cancelled meanwhile: then it
     /// is not needed, or the work stops now.
     pub(super) fn keep_abort(&self, abort: Abort) {
-        let late = {
-            let mut shared = self.lock();
-            if shared.phase == Phase::Cancelled {
-                Some(abort)
-            } else {
-                if shared.result.is_none() {
-                    shared.abort = Some(abort);
+        let mut abort = Some(abort);
+        let stop_now = {
+            let mut inner = self.lock();
+            match self.phase.load(Ordering::Acquire) {
+                CANCELLED => true,
+                DONE => false,
+                _ => {
+                    inner.abort = abort.take();
+                    false
                 }
-                None
             }
         };
-        if let Some(abort) = late {
+        if stop_now && let Some(abort) = abort {
             abort();
+        }
+    }
+
+    /// Publishes the result, unless the task was cancelled first. Gives back whether to wake it
+    /// with the result.
+    fn finish_with_result(&self, result: T) -> bool {
+        let mut phase = self.phase.load(Ordering::Acquire);
+        loop {
+            match phase {
+                CANCELLED | DONE => return false,
+                _ => match self.phase.compare_exchange(
+                    phase,
+                    DONE,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                ) {
+                    Ok(_) => break,
+                    Err(now) => phase = now,
+                },
+            }
+        }
+        let abort = {
+            let mut inner = self.lock();
+            inner.result = Some(result);
+            inner.abort.take()
+        };
+        drop(abort);
+        true
+    }
+
+    /// Notes that the step waits for more, unless the task was cancelled in it: gives back whether
+    /// to wake the task to stop.
+    fn finish_pending(&self) -> Finish {
+        let mut phase = self.phase.load(Ordering::Acquire);
+        loop {
+            match phase {
+                RUNS => match self.phase.compare_exchange(
+                    RUNS,
+                    WAITS,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                ) {
+                    Ok(_) => return Finish::Waits,
+                    Err(now) => phase = now,
+                },
+                RUNS_LAST => match self.phase.compare_exchange(
+                    RUNS_LAST,
+                    CANCELLED,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                ) {
+                    Ok(_) => {
+                        let abort = {
+                            let mut inner = self.lock();
+                            inner.abort.take()
+                        };
+                        drop(abort);
+                        return Finish::Woken;
+                    }
+                    Err(now) => phase = now,
+                },
+                _ => return Finish::Over,
+            }
         }
     }
 }
 
 impl<T: Send> Outside for Slot<T> {
     fn cancel(&self) -> bool {
-        let abort = {
-            let mut shared = self.lock();
-            if shared.result.is_some() {
-                return false;
+        let mut phase = self.phase.load(Ordering::Acquire);
+        loop {
+            match phase {
+                WAITS => match self.phase.compare_exchange(
+                    WAITS,
+                    CANCELLED,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                ) {
+                    Ok(_) => {
+                        let abort = {
+                            let mut inner = self.lock();
+                            inner.abort.take()
+                        };
+                        if let Some(abort) = abort {
+                            abort();
+                        }
+                        return true;
+                    }
+                    Err(now) => phase = now,
+                },
+                CANCELLED => return true,
+                RUNS => match self.phase.compare_exchange(
+                    RUNS,
+                    RUNS_LAST,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                ) {
+                    Ok(_) => return false,
+                    Err(now) => phase = now,
+                },
+                _ => return false,
             }
-            if matches!(shared.phase, Phase::Runs | Phase::RunsLast) {
-                shared.phase = Phase::RunsLast;
-                return false;
-            }
-            shared.phase = Phase::Cancelled;
-            shared.abort.take()
-        };
-        if let Some(abort) = abort {
-            abort();
         }
-        true
     }
 }
 
@@ -121,12 +239,8 @@ impl<T> Deliver<T> {
     /// task was cancelled: then there is nobody to work for, and no step runs. A cancel cannot come between the step
     /// and its result, or what the step took would be lost.
     pub fn step(&self, step: impl FnOnce() -> Poll<T>) -> Poll<()> {
-        {
-            let mut shared = self.slot.lock();
-            if shared.phase == Phase::Cancelled {
-                return Poll::Ready(());
-            }
-            shared.phase = Phase::Runs;
+        if !self.slot.begin_step() {
+            return Poll::Ready(());
         }
         self.end(step())
     }
@@ -139,26 +253,18 @@ impl<T> Deliver<T> {
     /// Ends a step, and wakes the task if it still waits for this work and got the result, or if it was cancelled in
     /// the step and got none.
     fn end(&self, step: Poll<T>) -> Poll<()> {
-        let has_result = {
-            let mut shared = self.slot.lock();
-            match step {
-                _ if shared.phase == Phase::Cancelled => return Poll::Ready(()),
-                Poll::Ready(result) => {
-                    shared.abort = None;
-                    shared.result = Some(result);
-                    shared.phase = Phase::Waits;
-                    true
+        let has_result = match step {
+            Poll::Ready(result) => {
+                if !self.slot.finish_with_result(result) {
+                    return Poll::Ready(());
                 }
-                Poll::Pending if shared.phase == Phase::RunsLast => {
-                    shared.abort = None;
-                    shared.phase = Phase::Cancelled;
-                    false
-                }
-                Poll::Pending => {
-                    shared.phase = Phase::Waits;
-                    return Poll::Pending;
-                }
+                true
             }
+            Poll::Pending => match self.slot.finish_pending() {
+                Finish::Waits => return Poll::Pending,
+                Finish::Over => return Poll::Ready(()),
+                Finish::Woken => false,
+            },
         };
         let woken: Option<Woken> = self.cell.wake_if(|hot| {
             let on = hot.outside.as_ref();
@@ -187,7 +293,7 @@ mod tests {
     use asterion_runtime_fibers::frames::Frame;
 
     use super::super::super::cells::{Cell, Counts, NewTask, Origin, Thread};
-    use super::super::super::outside::Work;
+    use super::super::super::outside::{Abort, Work};
     use super::super::super::scopes::{Code, Reason, State};
     use super::super::super::{Clock, registry};
     use super::{Deliver, Outside, Slot};
@@ -228,6 +334,25 @@ mod tests {
             assert!(last.is_ready());
         }
         took
+    }
+
+    // [EFF-36]
+    #[test]
+    fn a_stop_of_the_work_runs_without_the_slot_locked() {
+        let slot = Slot::<u32>::new();
+        let inside = Arc::clone(&slot);
+        let abort: Abort = Box::new(move || {
+            let _ = inside.take_result();
+        });
+        slot.keep_abort(abort);
+        assert!(slot.cancel());
+
+        let late = Slot::<u32>::new();
+        assert!(late.cancel());
+        let inside = Arc::clone(&late);
+        late.keep_abort(Box::new(move || {
+            let _ = inside.take_result();
+        }));
     }
 
     // [EFF-36]

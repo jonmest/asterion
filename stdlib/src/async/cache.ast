@@ -60,6 +60,8 @@ type Outcome[V, X] =
 type Found[V, X] =
   | There(V)
   | Joined { making: Making[V, X], before: Option[V] }
+  /// No task makes the value yet: a `Lock` is made and `joined` runs again.
+  | NeedsLock { before: Option[V] }
 
 /// A cache for at most `most` values, each for as long as `lives` after it was made. When it is
 /// full, one that nobody used for a long time goes. Panics if `most` is zero.
@@ -94,12 +96,20 @@ pub fn get_if[K: Ord, V, X, E](
   if let Some(value) = cache.kept(key, is_good) { return value }
 
   let now = Clock.elapsed()
-  let lock = Lock.new()
-  let found = cache.state.change(fn(state) cache.joined(state, key, now, is_good, lock))
+  let found = cache.state.change(fn(state) cache.joined(state, key, now, is_good, None))
+
+  let found = match found {
+    NeedsLock { .. } => {
+      let lock = Lock.new()
+      cache.state.change(fn(state) cache.joined(state, key, now, is_good, Some(lock)))
+    }
+    other => other
+  }
 
   let (making, before) = match found {
     There(value) => return value
     Joined { making, before } => (making, before)
+    NeedsLock { .. } => return cache.get_if(key, is_good, make)?
   }
 
   let shared = {
@@ -163,14 +173,15 @@ fn fresh[K: Ord, V, X](
   state.kept.get(key).filter(fn(kept) since(kept.value.made, now) < cache.lives)
 }
 
-/// Joins the tasks that want a value, unless one was made since the look before.
+/// Joins the tasks that want a value, unless one was made since the look before. With no `lock`,
+/// says that one has to be made first unless another task did so meanwhile.
 fn joined[K: Ord, V, X](
   cache: Cache[K, V, X],
   state: State[K, V, X],
   key: K,
   now: Duration,
   is_good: fn(V) -> Bool,
-  lock: Lock,
+  lock: Option[Lock],
 ) -> (State[K, V, X], Found[V, X]) {
   let before = cache.fresh(state, key, now).map(fn(kept) kept.value.value)
   if let Some(value) = before.filter(is_good) {
@@ -178,16 +189,26 @@ fn joined[K: Ord, V, X](
   }
 
   let number = state.next
-  let making = state.made.get(key).unwrap_or_else(fn() Making {
-    number,
-    tasks: 0,
-    lock,
-    outcome: Cell { value: Nothing },
-  })
-
-  let making = { ..making, tasks: making.tasks + 1 }
-  let after = { ..state, made: state.made.insert(key, making), next: number + 1 }
-  (after, Joined { making, before })
+  match state.made.get(key) {
+    Some(existing) => {
+      let making = { ..existing, tasks: existing.tasks + 1 }
+      let after = { ..state, made: state.made.insert(key, making), next: number + 1 }
+      (after, Joined { making, before })
+    }
+    None => match lock {
+      Some(lock) => {
+        let making = Making {
+          number,
+          tasks: 1,
+          lock,
+          outcome: Cell { value: Nothing },
+        }
+        let after = { ..state, made: state.made.insert(key, making), next: number + 1 }
+        (after, Joined { making, before })
+      }
+      None => (state, NeedsLock { before })
+    }
+  }
 }
 
 /// Makes the value for all tasks that want it.

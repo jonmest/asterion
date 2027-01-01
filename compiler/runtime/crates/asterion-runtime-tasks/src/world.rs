@@ -7,6 +7,7 @@
 //! changes more than one task at once: waiting for another task, a failure, cancelling, the end of
 //! a scope. Such code still takes the lock of each task and scope that it changes.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::mem;
 use std::sync::mpsc::SyncSender;
@@ -107,21 +108,53 @@ pub(super) fn hand_over(clock: Clock, value: u64, results: Results) {
 
 static WORLD: Mutex<World> = Mutex::new(World::new());
 
+thread_local! {
+    /// The buffers that a `with` used, to use again in the next one on this thread. A release can
+    /// call into the table again, so this is a stack.
+    static SCRATCH: RefCell<Vec<(Vec<u64>, Vec<After>)>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Does something with the table, and then does what it put aside: lets go of objects, and starts
 /// tasks and timers of `main`.
 pub(super) fn with<R>(change: impl FnOnce(&mut World) -> R) -> R {
-    let (result, released, after) = {
+    let (mut released, mut after) = SCRATCH
+        .with(|scratch| scratch.borrow_mut().pop())
+        .unwrap_or_default();
+    let result = {
         let mut world = WORLD.lock().unwrap_or_else(PoisonError::into_inner);
+        let before_released = mem::replace(&mut world.released, released);
+        let before_after = mem::replace(&mut world.after, after);
         let result = change(&mut world);
-        let released = mem::take(&mut world.released);
-        let after = mem::take(&mut world.after);
-        (result, released, after)
+        released = mem::replace(&mut world.released, before_released);
+        after = mem::replace(&mut world.after, before_after);
+        result
     };
-    for object in released {
+    for object in released.drain(..) {
         objects::release(object);
     }
-    for action in after {
+    for action in after.drain(..) {
         scheduler::after(action);
     }
+    SCRATCH.with(|scratch| scratch.borrow_mut().push((released, after)));
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SCRATCH, with};
+
+    // [EFF-32]
+    #[test]
+    fn a_with_keeps_the_capacity_of_the_buffers_of_the_one_before() {
+        let mut reserved = 0;
+        with(|world| {
+            world.released.reserve(8);
+            reserved = world.released.capacity();
+        });
+        let mut again = 0;
+        with(|world| again = world.released.capacity());
+        assert!(reserved >= 8);
+        assert_eq!(again, reserved);
+        SCRATCH.with(|scratch| assert!(!scratch.borrow().is_empty()));
+    }
 }

@@ -50,6 +50,9 @@ pub(crate) struct Scope {
     /// Whether it is an `async.timeout`, which reads its time limit under `details` when a task
     /// waits.
     pub(crate) timed: bool,
+    /// Whether the time limit of an `async.timeout` still has to be set, so that a wait in it needs
+    /// no lock of `details` once it is set.
+    timer_pending: AtomicBool,
     /// For a body on the fiber of the task that opened the scope: that task, which gets the fiber
     /// back when the body ended.
     pub(crate) on_fiber_of: Option<Arc<Cell>>,
@@ -152,6 +155,7 @@ impl Scope {
             left: AtomicU64::new(0),
             cancelling: AtomicBool::new(false),
             timed: !matches!(timeout, Timeout::None),
+            timer_pending: AtomicBool::new(matches!(timeout, Timeout::Waiting(_))),
             on_fiber_of,
             opener: opening.opener,
             details: Mutex::new(Details {
@@ -167,6 +171,11 @@ impl Scope {
     /// Locks what else changes.
     pub(crate) fn details(&self) -> MutexGuard<'_, Details> {
         self.details.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Notes that the time limit does not wait to be set any more.
+    pub(crate) fn time_limit_armed(&self) {
+        self.timer_pending.store(false, Ordering::Release);
     }
 }
 
@@ -352,7 +361,7 @@ pub(crate) fn set_waiting_timers(task: &Cell) {
     while let Some(scope) = &task.scope
         && let Some(parent) = task.on_fiber_of()
     {
-        if scope.timed && matches!(scope.details().timeout, Timeout::Waiting(_)) {
+        if scope.timed && scope.timer_pending.load(Ordering::Acquire) {
             with(|world| {
                 let mut details = scope.details();
                 if let Timeout::Waiting(due) = details.timeout {
@@ -360,6 +369,7 @@ pub(crate) fn set_waiting_timers(task: &Cell) {
                     let key = scheduler::set_timer_due(world, scope.origin.scheduler, due, timer);
                     details.timeout = Timeout::Running(Some(key));
                 }
+                scope.timer_pending.store(false, Ordering::Release);
             });
         }
         task = parent;

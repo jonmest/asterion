@@ -87,8 +87,14 @@ pub fn take(rate: Rate, key: String) -> Unit does Async, Clock, Fail[TooMany] {
 /// turn in the order in which they came.
 /// also: throttle, until_ready
 pub fn wait(rate: Rate, key: String) -> Unit does Async, Clock {
-  let lock = Lock.new()
-  let line = rate.state.change(fn(state) joined(state, key, lock))
+  let existing = rate.state.change(fn(state) joined_existing(state, key))
+  let line = match existing {
+    Some(lock) => lock
+    None => {
+      let lock = Lock.new()
+      rate.state.change(fn(state) joined(state, key, lock))
+    }
+  }
   defer rate.state.change(fn(state) (left(state, key), ()))
 
   with line.run
@@ -145,6 +151,17 @@ fn put(times: Times, place: usize, time: Duration) -> Times {
   }
 
   { ..times, rows }
+}
+
+/// Joins the tasks in the line for `key`, if there is one, and gives back its lock.
+fn joined_existing(state: State, key: String) -> (State, Option[Lock]) {
+  match state.lines.get(key) {
+    Some(line) => {
+      let line = { ..line, tasks: line.tasks + 1 }
+      ({ ..state, lines: state.lines.insert(key, line) }, Some(line.lock))
+    }
+    None => (state, None)
+  }
 }
 
 /// Puts a task into the line for `key`, which begins with `lock`.

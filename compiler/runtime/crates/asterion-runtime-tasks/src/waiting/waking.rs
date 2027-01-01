@@ -13,13 +13,6 @@ use super::super::scopes::{Cancel, Outcome, Reason, State};
 use super::super::{Clock, Id, Running, World, answer, cancelled, registry};
 
 /// Notes that a task waits, and that its scope had a task that waited.
-pub(crate) fn waits(task: Id, reason: Reason) {
-    if let Some(found) = registry::task(task) {
-        waits_cell(&found, reason);
-    }
-}
-
-/// The same, when the caller has the task at hand.
 pub(crate) fn waits_cell(found: &Cell, reason: Reason) {
     found.waits(reason);
     suspended_cell(found);
@@ -27,13 +20,6 @@ pub(crate) fn waits_cell(found: &Cell, reason: Reason) {
 
 /// Notes that the scope of a task of a simulation had a task that waited, so that the task that
 /// opened it goes on after the others. Tasks of `main` run in no fixed order anyway.
-pub(crate) fn suspended(task: Id) {
-    if let Some(found) = registry::task(task) {
-        suspended_cell(&found);
-    }
-}
-
-/// The same, when the caller has the task at hand.
 pub(crate) fn suspended_cell(found: &Cell) {
     if found.clock == Clock::Real {
         return;
@@ -44,20 +30,20 @@ pub(crate) fn suspended_cell(found: &Cell) {
 }
 
 /// `async.check()`: the task lets the tasks that are ready run first.
-pub(crate) fn take_turns(world: &mut World, task: Id) {
-    let Some(cell) = registry::task(task) else {
-        return;
-    };
-    let woken = {
-        let mut hot = cell.hot();
-        hot.state = State::Ready;
-        // The answer that it got before is gone, and `cancel_task` must not let go of it again.
-        hot.answer = answer(0);
-        hot.answer_results = Results::Numbers;
-        cell.queue(&mut hot, Place::Back)
-    };
-    suspended(task);
+pub(crate) fn take_turns(world: &mut World, cell: &Arc<Cell>) {
+    let woken = take_turns_cell(cell);
+    suspended_cell(cell);
     cells::schedule_in(world, woken);
+}
+
+/// The same for the cell of the task, outside of the table.
+pub(crate) fn take_turns_cell(cell: &Arc<Cell>) -> Option<Woken> {
+    let mut hot = cell.hot();
+    hot.state = State::Ready;
+    // The answer that it got before is gone, and `cancel_task` must not let go of it again.
+    hot.answer = answer(0);
+    hot.answer_results = Results::Numbers;
+    cell.queue(&mut hot, Place::Back)
 }
 
 /// Makes a task that waits ready, with an answer.

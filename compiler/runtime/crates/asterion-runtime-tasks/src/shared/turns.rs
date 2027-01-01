@@ -30,6 +30,7 @@ use std::collections::VecDeque;
 use std::hint;
 use std::iter;
 use std::mem;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -75,13 +76,13 @@ pub(crate) struct Line {
 }
 
 /// A task that waits for a turn.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Waiter {
-    /// The task whose clause gets the turn. It is another one than `task` if the clause opened a scope
+    /// The task whose clause gets the turn. It is another one than `wakes` if the clause opened a scope
     /// whose body, on the same fiber, waited.
     holder: Id,
     /// The task that goes on with it.
-    task: Id,
+    wakes: Arc<Cell>,
     since: Instant,
 }
 
@@ -226,11 +227,17 @@ pub(crate) fn give_all(cell: &Cell) -> Vec<Given> {
     }
     // The list of the innermost task is with the thread, and those of the others are in their cells.
     if running::here() == cell.id {
-        cell.turns.store(running::last_turn(), Ordering::Relaxed);
+        let last = running::last_turn();
+        if last != 0 {
+            cell.turns.store(last, Ordering::Relaxed);
+        }
         running::set_last_turn(0);
     }
     for cell in on_one_fiber(cell) {
-        let turn = cell.turns.swap(0, Ordering::Relaxed);
+        let turn = cell.turns.load(Ordering::Relaxed);
+        if turn != 0 {
+            cell.turns.store(0, Ordering::Relaxed);
+        }
         give_chain(turn, cell.id, &mut given);
     }
     given
@@ -240,7 +247,11 @@ pub(crate) fn give_all(cell: &Cell) -> Vec<Given> {
 fn give_chain(mut turn: u64, holder: Id, given: &mut Vec<Given>) {
     while turn != 0 {
         let next = word(turn, NEXT).load(Ordering::Relaxed);
-        let inner = word(turn, INNER).swap(0, Ordering::Relaxed);
+        let place = word(turn, INNER);
+        let inner = place.load(Ordering::Relaxed);
+        if inner != 0 {
+            place.store(0, Ordering::Relaxed);
+        }
         given.push(Given {
             turn,
             holder,
@@ -260,7 +271,9 @@ pub(crate) fn take_back(running: &Running, given: &[Given]) {
     } in given.iter().rev().copied()
     {
         take(running, turn, holder);
-        word(turn, INNER).store(inner, Ordering::Relaxed);
+        if inner != 0 {
+            word(turn, INNER).store(inner, Ordering::Relaxed);
+        }
         let cell = on_one_fiber(&running.cell).find(|cell| cell.id == holder);
         note(cell.unwrap_or(&running.cell), turn);
     }
@@ -300,13 +313,16 @@ fn take(running: &Running, turn: u64, holder: Id) {
     // A value that a channel handed to the task is not for one that waits for a turn: a cancel would
     // give it back to the channel.
     let handed = mem::replace(&mut running.cell.hot().handed, 0);
-    let waiter = Waiter {
-        holder,
-        task: running.task,
-        since: Instant::now(),
-    };
+    let since = Instant::now();
     let mut place = Place::Back;
-    while with(|world| waits(world, turn, waiter, place)) {
+    while with(|world| {
+        let waiter = Waiter {
+            holder,
+            wakes: Arc::clone(&running.cell),
+            since,
+        };
+        waits(world, turn, waiter, place)
+    }) {
         // The answer is a stop signal if the task was cancelled since then. It stops at its next operation
         // of `Async` in any case, and not in the middle of a clause that did not begin to wait.
         put_aside(running);
@@ -340,7 +356,9 @@ fn waits(world: &mut World, turn: u64, waiter: Waiter, place: Place) -> bool {
         Place::Front => line.waiting.push_front(waiter),
         Place::Back => line.waiting.push_back(waiter),
     }
-    scopes::waits(waiter.task, Reason::Turn);
+    if let Some(last) = line.waiting.back() {
+        scopes::waits_cell(&last.wakes, Reason::Turn);
+    }
     true
 }
 
@@ -396,9 +414,9 @@ fn pass_on(world: &mut World, id: Id, state: &AtomicU64) {
             line.went_directly = Some(Instant::now());
         }
         let has = if gets_it { next.holder } else { ASKS_AGAIN };
-        Some((next.task, has, line.waiting.is_empty()))
+        Some((next.wakes, has, line.waiting.is_empty()))
     });
-    let Some((task, has, is_last)) = next else {
+    let Some((wakes, has, is_last)) = next else {
         state.store(0, Ordering::Release);
         return;
     };
@@ -407,7 +425,7 @@ fn pass_on(world: &mut World, id: Id, state: &AtomicU64) {
     }
     let waiters = if is_last { 0 } else { WAITERS };
     state.store(has | waiters, Ordering::Release);
-    scopes::wake(world, task, answer(0), Results::Numbers, Place::Back);
+    scopes::wake_cell(world, wakes, answer(0), Results::Numbers, Place::Back);
 }
 
 /// Gives the turns of a task that panicked to the tasks that wait for them, because its clauses
@@ -488,10 +506,10 @@ mod tests {
     }
 
     /// Lets a task that has waited since `since` wait for the turn.
-    fn waits_since(turn: u64, task: &Cell, since: Instant, place: Place) {
+    fn waits_since(turn: u64, task: &Arc<Cell>, since: Instant, place: Place) {
         let waiter = Waiter {
             holder: task.id,
-            task: task.id,
+            wakes: Arc::clone(task),
             since,
         };
         assert!(with(|world| waits(world, turn, waiter, place)));

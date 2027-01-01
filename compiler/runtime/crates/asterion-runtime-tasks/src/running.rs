@@ -65,11 +65,21 @@ thread_local! {
 /// Another task is the innermost one of this thread from now on.
 fn change(from: Option<&Running>, to: Option<&Running>) {
     if let Some(from) = from {
-        from.cell.turns.store(LAST_TURN.get(), Ordering::Relaxed);
+        let turn = LAST_TURN.get();
+        if turn != 0 {
+            from.cell.turns.store(turn, Ordering::Relaxed);
+        }
     }
     let real = to.filter(|to| to.clock == Clock::Real);
     HERE.set(real.map_or(0, |to| to.task));
-    LAST_TURN.set(to.map_or(0, |to| to.cell.turns.swap(0, Ordering::Relaxed)));
+    let turn = to.map_or(0, |to| {
+        let turn = to.cell.turns.load(Ordering::Relaxed);
+        if turn != 0 {
+            to.cell.turns.store(0, Ordering::Relaxed);
+        }
+        turn
+    });
+    LAST_TURN.set(turn);
     threads::runs(to.map_or(0, |to| to.task));
 }
 

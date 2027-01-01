@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_objects::objects;
 
-use super::super::cells::Cell;
+use super::super::cells::{Cell, KEEPS, STARTED_OTHERS};
 use super::super::running::{look, running_cell};
 
 /// What a task of a server answers.
@@ -63,7 +63,11 @@ pub fn keep(kept: Option<Kept>) -> Option<Kept> {
         let mut outside = OUTSIDE.lock().unwrap_or_else(PoisonError::into_inner);
         return mem::replace(&mut *outside, kept);
     };
-    cell.keeps.store(kept.is_some(), Ordering::Relaxed);
+    if kept.is_some() {
+        let _ = cell.keeps.fetch_or(KEEPS, Ordering::Relaxed);
+    } else {
+        let _ = cell.keeps.fetch_and(!KEEPS, Ordering::Relaxed);
+    }
     let keeping = &mut cell.hot().kept;
     // A task that started others may have tasks that look here from other threads.
     let shared = keeping.started_others;
@@ -98,7 +102,7 @@ pub fn find_kept(take: impl FnOnce(&mut Kept) -> bool) -> Option<u64> {
 pub(crate) fn kept_by_new() -> Option<Arc<Cell>> {
     look(|running| {
         let cell = &running?.cell;
-        if cell.keeps.load(Ordering::Relaxed) {
+        if cell.keeps.load(Ordering::Relaxed) & KEEPS != 0 {
             return Some(Arc::clone(cell));
         }
         cell.kept_by.clone()
@@ -111,14 +115,22 @@ pub(crate) fn kept_by_new() -> Option<Arc<Cell>> {
 pub(crate) fn spread(task: &Cell) {
     let mut above = task.kept_by.clone();
     while let Some(cell) = above.take() {
+        // Once a task below it started, this task and all above it are shared already.
+        if cell.keeps.load(Ordering::Acquire) & STARTED_OTHERS != 0 {
+            break;
+        }
         {
-            let keeping = &mut cell.hot().kept;
-            keeping.started_others = true;
-            if let Some(place) = &mut keeping.place
-                && !place.shared
-            {
-                objects::share(place.kept.value);
-                place.shared = true;
+            let mut hot = cell.hot();
+            let keeping = &mut hot.kept;
+            if !keeping.started_others {
+                keeping.started_others = true;
+                if let Some(place) = &mut keeping.place
+                    && !place.shared
+                {
+                    objects::share(place.kept.value);
+                    place.shared = true;
+                }
+                let _ = cell.keeps.fetch_or(STARTED_OTHERS, Ordering::Release);
             }
         }
         above.clone_from(&cell.kept_by);
@@ -210,6 +222,48 @@ mod tests {
             )]
         });
         assert_eq!(shown, ["None true true false true true true true"]);
+    }
+
+    // [PRG-19]
+    #[test]
+    fn a_kept_value_is_shared_again_after_a_task_started_below() {
+        let shown = in_main(|| {
+            let first = objects::new_array(0, Kind::Objects);
+            keep(Some(Kept {
+                answers: Answers::Request,
+                value: first,
+                handlers: 0,
+                flag: false,
+            }));
+            let below = made_below();
+            if let Some(cell) = &below {
+                spread(cell);
+            }
+            let first_shared = objects::count(first) < 0;
+            let before = keep(None);
+            objects::release(first);
+            let second = objects::new_array(0, Kind::Objects);
+            keep(Some(Kept {
+                answers: Answers::Request,
+                value: second,
+                handlers: 0,
+                flag: false,
+            }));
+            let second_shared = objects::count(second) < 0;
+            let below = made_below();
+            if let Some(cell) = &below {
+                spread(cell);
+            }
+            let still_shared = objects::count(second) < 0;
+            let after = keep(None);
+            objects::release(second);
+            vec![format!(
+                "{first_shared} {second_shared} {still_shared} {} {}",
+                before.is_some_and(|before| before.value == first),
+                after.is_some_and(|after| after.value == second)
+            )]
+        });
+        assert_eq!(shown, ["true true true true true"]);
     }
 
     // [PRG-19]
