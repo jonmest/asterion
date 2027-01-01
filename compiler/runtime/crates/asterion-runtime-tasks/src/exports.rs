@@ -342,7 +342,7 @@ fn with_task<T>(
 fn waiting(channel: &Channel) -> Option<Running> {
     let running = current_of(channel.scheduler)?;
     if channel.clock == Clock::Simulated {
-        scopes::suspended(running.task);
+        scopes::suspended_cell(&running.cell);
     }
     Some(running)
 }

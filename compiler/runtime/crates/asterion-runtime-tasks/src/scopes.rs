@@ -10,10 +10,9 @@ mod scope;
 mod task;
 
 pub(crate) use super::waking::{
-    suspended, suspended_cell, take_turns, take_turns_cell, value_of_ended, wait_for,
-    wait_for_alone,
+    suspended_cell, take_turns, take_turns_cell, value_of_ended, wait_for, wait_for_alone,
 };
-pub(crate) use super::waking::{waits, waits_cell, wake};
+pub(crate) use super::waking::{waits_cell, wake, wake_cell};
 pub(crate) use cancel::{cancel_task, time_up};
 pub use deferred::{
     Asked, ast_defer_enter, ast_defer_leave, ast_stop_replaced, defers_now, restore_defers,

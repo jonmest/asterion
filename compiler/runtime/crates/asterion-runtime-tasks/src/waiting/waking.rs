@@ -13,13 +13,6 @@ use super::super::scopes::{Cancel, Outcome, Reason, State};
 use super::super::{Clock, Id, Running, World, answer, cancelled, registry};
 
 /// Notes that a task waits, and that its scope had a task that waited.
-pub(crate) fn waits(task: Id, reason: Reason) {
-    if let Some(found) = registry::task(task) {
-        waits_cell(&found, reason);
-    }
-}
-
-/// The same, when the caller has the task at hand.
 pub(crate) fn waits_cell(found: &Cell, reason: Reason) {
     found.waits(reason);
     suspended_cell(found);
@@ -27,13 +20,6 @@ pub(crate) fn waits_cell(found: &Cell, reason: Reason) {
 
 /// Notes that the scope of a task of a simulation had a task that waited, so that the task that
 /// opened it goes on after the others. Tasks of `main` run in no fixed order anyway.
-pub(crate) fn suspended(task: Id) {
-    if let Some(found) = registry::task(task) {
-        suspended_cell(&found);
-    }
-}
-
-/// The same, when the caller has the task at hand.
 pub(crate) fn suspended_cell(found: &Cell) {
     if found.clock == Clock::Real {
         return;
