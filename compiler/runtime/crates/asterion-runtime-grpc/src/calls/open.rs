@@ -9,7 +9,9 @@ use asterion_runtime_io::handles::{Handle, HasHandle};
 use asterion_runtime_io::places::Busy;
 use asterion_runtime_io::race::{self, Cancel, Stopper};
 use http::HeaderMap;
-use tokio::sync::{Mutex as Lock, mpsc};
+use tokio::sync::Mutex as Lock;
+use tokio::sync::mpsc;
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::{self, Instant};
 
 use crate::calls::coming::{Came, Reader};
@@ -142,6 +144,16 @@ impl Call {
     pub(crate) async fn send(&self, part: Part) -> bool {
         let sent = self.in_time(self.parts.send(part)).await;
         sent.is_ok_and(|sent| sent.is_ok())
+    }
+
+    /// Sends a part if there is room now. `Err` gives the part back when the one before is still
+    /// there to be sent.
+    pub(crate) fn try_send(&self, part: Part) -> Result<bool, Part> {
+        match self.parts.try_send(part) {
+            Ok(()) => Ok(true),
+            Err(TrySendError::Closed(_)) => Ok(false),
+            Err(TrySendError::Full(part)) => Err(part),
+        }
     }
 
     /// Adds headers to the end of the answer.

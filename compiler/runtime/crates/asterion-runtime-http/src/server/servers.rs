@@ -375,7 +375,7 @@ pub fn stop(server: u64) -> Pair {
         .unwrap_or_else(PoisonError::into_inner)
         .take();
     if let Some(taking) = taking {
-        reactor::wait(Work::Request, async move { taking.await.is_ok() });
+        drop(reactor::wait_unpin(Work::Request, taking));
     }
     results::unit()
 }

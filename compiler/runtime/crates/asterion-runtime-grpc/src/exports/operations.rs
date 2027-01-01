@@ -95,7 +95,7 @@ pub fn stop_server(server: u64) -> Pair {
     };
     match server::stop(&server) {
         // The address is free again when this gives back.
-        Some(taking) => results::answer(reactor::wait(Work::Request, taking), |_| 0),
+        Some(taking) => results::answer(reactor::wait_unpin(Work::Request, taking), |_| 0),
         None => results::unit(),
     }
 }
@@ -155,6 +155,13 @@ pub fn send(link: u64, message: u64, is_small: u64) -> Pair {
 fn part(link: u64, part: Part) -> Pair {
     let Some(call) = call_of(link) else {
         return at_once(0);
+    };
+    if let Some(stop) = reactor::stops() {
+        return stop;
+    }
+    let part = match call.try_send(part) {
+        Ok(sent) => return at_once(u64::from(sent)),
+        Err(part) => part,
     };
     let sent = reactor::wait(Work::Call, async move { call.send(part).await });
     results::answer(sent, u64::from)
