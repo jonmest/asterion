@@ -96,16 +96,22 @@ impl Drop for Leaving {
 /// Does something with what this thread keeps of a class in the lists that count now. None after the
 /// thread let go of them, as its last destructors run.
 fn with_kept<R>(class: usize, work: impl FnOnce(&mut Kept) -> R) -> Option<R> {
-    LEAVING.try_with(|_| ()).ok()?;
-    let lists = if checks::is_off() {
-        QUICK.with(UnsafeCell::get)
-    } else {
-        ASIDE.with(UnsafeCell::get)
-    };
-    // SAFETY: only this thread reaches its lists, and only in calls that do not call each other or
-    // allocate: no other reference to them exists while this one does.
-    let lists = unsafe { &mut *lists };
-    lists.get_mut(class).map(work)
+    LEAVING
+        .try_with(|_| {
+            let lists = if checks::is_off() {
+                QUICK.with(UnsafeCell::get)
+            } else {
+                ASIDE.with(UnsafeCell::get)
+            };
+            // SAFETY: only this thread reaches its lists, and only in calls that do not call each other or
+            // allocate: no other reference to them exists while this one does.
+            let lists = unsafe { &mut *lists };
+            // SAFETY: `class` is below `CLASSES`, the number of places of `lists`.
+            let place = unsafe { lists.as_mut_ptr().add(class) };
+            // SAFETY: `place` points to one `Kept` of `lists`, which only this thread reaches.
+            work(unsafe { &mut *place })
+        })
+        .ok()
 }
 
 /// Gives all that this thread keeps to the others.
@@ -177,9 +183,10 @@ fn take_from(class: usize) -> *mut u8 {
     QUICK.with(|lists| {
         // SAFETY: as in `with_kept`.
         let lists = unsafe { &mut *lists.get() };
-        let Some(kept) = lists.get_mut(class) else {
-            return ptr::null_mut();
-        };
+        // SAFETY: `class` is below `CLASSES`, the number of places of `lists`.
+        let place = unsafe { lists.as_mut_ptr().add(class) };
+        // SAFETY: `place` points to one `Kept` of `lists`, which only this thread reaches.
+        let kept = unsafe { &mut *place };
         let block = kept.first;
         if !block.is_null() {
             kept.first = next_of(block);
@@ -197,11 +204,10 @@ fn take_from_offset(offset: usize) -> *mut u8 {
     QUICK.with(|lists| {
         // SAFETY: as in `with_kept`.
         let lists = unsafe { &mut *lists.get() };
-        let class = offset / KEPT_BYTES;
-        // SAFETY: `offset` is one of `SMALL_OFFSETS`, so `class` is a valid class of `lists`.
-        let kept_place = unsafe { lists.as_mut_ptr().add(class) };
-        // SAFETY: `kept_place` points to one `Kept` of `lists`, which only this thread reaches.
-        let kept = unsafe { &mut *kept_place };
+        // SAFETY: `offset` is one of `SMALL_OFFSETS`, so it is a place inside of `lists`.
+        let place = unsafe { lists.as_mut_ptr().cast::<u8>().add(offset).cast::<Kept>() };
+        // SAFETY: `place` points to one `Kept` of `lists`, which only this thread reaches.
+        let kept = unsafe { &mut *place };
         let block = kept.first;
         if !block.is_null() {
             kept.first = next_of(block);
@@ -219,13 +225,14 @@ fn put_in(class: usize, block: *mut u8) -> bool {
     QUICK.with(|lists| {
         // SAFETY: as in `with_kept`.
         let lists = unsafe { &mut *lists.get() };
-        let Some(kept) = lists.get_mut(class) else {
+        // SAFETY: `class` is below `CLASSES`, the number of places of `lists`.
+        let place = unsafe { lists.as_mut_ptr().add(class) };
+        // SAFETY: `place` points to one `Kept` of `lists`, which only this thread reaches.
+        let kept = unsafe { &mut *place };
+        if kept.room == 0 {
             return false;
-        };
-        let Some(room) = kept.room.checked_sub(1) else {
-            return false;
-        };
-        kept.room = room;
+        }
+        kept.room -= 1;
         set_next(block, kept.first);
         kept.first = block;
         true
@@ -254,7 +261,10 @@ pub(crate) fn put(block: *mut u8) -> bool {
     if cfg!(miri) {
         return false;
     }
-    slabs::class_of(block).is_some_and(|class| put_in(class, block))
+    let Some(class) = slabs::class_of(block) else {
+        return false;
+    };
+    put_in(class, block)
 }
 
 /// Memory for at least `bytes` bytes, aligned to 8. Null if there is none.

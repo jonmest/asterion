@@ -200,7 +200,8 @@ fn reserve() -> usize {
 pub(crate) fn class_of(block: *mut u8) -> Option<usize> {
     let offset = block.addr().wrapping_sub(BASE.load(Ordering::Relaxed));
     let noted = CLASS_OF.get(offset / SLAB)?.load(Ordering::Relaxed);
-    usize::from(noted).checked_sub(1)
+    let class = usize::from(noted).checked_sub(1)?;
+    (class < CLASSES).then_some(class)
 }
 
 /// A new slab for a class: its first byte and the byte after it. None when the region is used up
