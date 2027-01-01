@@ -49,7 +49,7 @@ pub(crate) enum Counted {
 enum Coming {
     Open(Reader),
     /// The end came, and stays, with the first headers of an answer.
-    Over(HeaderMap, Status),
+    Over(HeaderMap, Arc<Status>),
 }
 
 /// How a new call is counted and watched.
@@ -104,10 +104,10 @@ impl Call {
 
     /// The end of a call that the other side broke off because its time is up, which can be a
     /// moment before it is up here.
-    fn or_late(&self, status: Status) -> Status {
+    fn or_late(&self, status: Arc<Status>) -> Arc<Status> {
         let is_late = |deadline: Instant| Instant::now() + EARLY >= deadline;
         if status.code == status::CANCELLED && self.deadline.is_some_and(is_late) {
-            Status::late()
+            Arc::new(Status::late())
         } else {
             status
         }
@@ -119,15 +119,17 @@ impl Call {
         let reader = match &*coming {
             Coming::Open(reader) => reader,
             // A second loop would find nothing without a word.
-            Coming::Over(_, status) if status.code == 0 => return Came::End(Status::read_before()),
-            Coming::Over(_, status) => return Came::End(status.clone()),
+            Coming::Over(_, status) if status.code == 0 => {
+                return Came::End(Arc::new(Status::read_before()));
+            }
+            Coming::Over(_, status) => return Came::End(Arc::clone(status)),
         };
         let status = match self.in_time(reader.next()).await {
             Ok(Came::Message(message)) => return Came::Message(message),
             Ok(Came::End(status)) => self.or_late(status),
-            Err(status) => status,
+            Err(status) => Arc::new(status),
         };
-        *coming = Coming::Over(reader.take_head(), status.clone());
+        *coming = Coming::Over(reader.take_head(), Arc::clone(&status));
         Came::End(status)
     }
 

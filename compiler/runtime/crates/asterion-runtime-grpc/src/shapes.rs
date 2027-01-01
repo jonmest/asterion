@@ -269,6 +269,8 @@ pub(crate) fn failure(status: &Status) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use asterion_runtime_objects::objects;
     use asterion_runtime_values::{text, values};
 
@@ -332,8 +334,8 @@ mod tests {
     // [PRG-75]
     #[test]
     fn empty_texts_and_arrays_are_the_same_static_objects() {
-        let first = came(Came::End(Status::new(0, "")));
-        let second = came(Came::End(Status::new(0, "")));
+        let first = came(Came::End(Arc::new(Status::new(0, ""))));
+        let second = came(Came::End(Arc::new(Status::new(0, ""))));
         let (message, trailers) = (objects::field(first, 1), objects::field(first, 2));
         assert_eq!(message, objects::field(second, 1));
         assert_eq!(trailers, objects::field(second, 2));

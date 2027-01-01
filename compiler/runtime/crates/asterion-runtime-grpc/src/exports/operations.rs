@@ -139,7 +139,7 @@ pub(crate) fn call_of(link: u64) -> Option<Arc<Call>> {
 #[must_use]
 pub fn receive(link: u64) -> Pair {
     let Some(call) = call_of(link) else {
-        return at_once(shapes::came(Came::End(Status::over())));
+        return at_once(shapes::came(Came::End(Arc::new(Status::over()))));
     };
     let came = reactor::wait(Work::Call, async move { call.receive().await });
     results::answer(came, shapes::came)
