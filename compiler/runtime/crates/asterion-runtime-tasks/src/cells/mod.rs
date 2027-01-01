@@ -9,7 +9,7 @@
 //! takes another lock while it holds the lock of a task, except a part of `registry`.
 
 use std::mem;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -26,6 +26,11 @@ use super::{Clock, Id, answer, cancelled};
 
 mod schedule;
 pub(crate) use schedule::{schedule, schedule_in};
+
+/// The bit of `Cell::keeps` that says that the task keeps something for the tasks below it.
+pub(super) const KEEPS: u8 = 1;
+/// The bit of `Cell::keeps` that says that a task below it may look at what it keeps on another thread.
+pub(super) const STARTED_OTHERS: u8 = 2;
 
 /// A task.
 pub(super) struct Cell {
@@ -48,8 +53,10 @@ pub(super) struct Cell {
     asked: AtomicBool,
     /// The nearest task above it that kept something for the tasks below it when it was made.
     pub(super) kept_by: Option<Arc<Cell>>,
-    /// Whether it keeps something for the tasks below it (`kept`). Only the task itself says so and asks for it.
-    pub(super) keeps: AtomicBool,
+    /// Whether it keeps something for the tasks below it (`kept`), and whether a task below it
+    /// may look at what it keeps on another thread. Only the task itself says whether it keeps
+    /// something; this is an atomic word so that the fast check needs no lock.
+    pub(super) keeps: AtomicU8,
     /// The turn that its code took last, or 0 (EFF-33), while another task is the innermost one of the thread or none is.
     /// Only the task itself uses it.
     pub(super) turns: AtomicU64,
@@ -215,7 +222,7 @@ impl Cell {
             caught: new.caught,
             asked: AtomicBool::new(false),
             kept_by: kept::kept_by_new(),
-            keeps: AtomicBool::new(false),
+            keeps: AtomicU8::new(0),
             turns: AtomicU64::new(0),
             hot: Mutex::new(Hot {
                 state: State::Ready,
