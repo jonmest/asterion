@@ -34,12 +34,19 @@ impl TooMuch {
     }
 }
 
+/// What the clean form takes too much of, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Reason {
+    pub(super) too_much: TooMuch,
+    pub(super) text: String,
+}
+
 /// What is kept of a pair for one kind of program.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Kept {
     pub(super) cost: Cost,
     /// What the clean form takes too much of, and why.
-    pub(super) reason: Option<(TooMuch, String)>,
+    pub(super) reason: Option<Reason>,
 }
 
 /// Reads the file.
@@ -61,7 +68,10 @@ pub(super) fn parsed(text: &str) -> BTreeMap<String, [Kept; 2]> {
                     .find_map(|too_much| Some((at, too_much, line.strip_prefix(too_much.word())?)))
             });
             let (at, too_much, reason) = found.expect(line);
-            kept[at].reason = Some((too_much, reason.to_owned()));
+            kept[at].reason = Some(Reason {
+                too_much,
+                text: reason.to_owned(),
+            });
             continue;
         }
         let (title, numbers) = line.split_once(' ').unwrap();
@@ -99,10 +109,17 @@ pub(super) fn lines_of(title: &str, costs: [Cost; 2], kept: Option<&[Kept; 2]>) 
         .zip(costs)
         .zip(kept.into_iter().flatten())
     {
-        if let Some((too_much, reason)) = &kept.reason
-            && self::too_much(cost) == Some(*too_much)
+        if let Some(reason) = &kept.reason
+            && too_much(cost) == Some(reason.too_much)
         {
-            lines += &["  ", kind.word(), too_much.word(), reason, "\n"].concat();
+            lines += &[
+                "  ",
+                kind.word(),
+                reason.too_much.word(),
+                &reason.text,
+                "\n",
+            ]
+            .concat();
         }
     }
     lines
@@ -136,7 +153,7 @@ pub(super) fn is_cheaper(now: Cost, kept: &Kept) -> bool {
 
 /// What is wrong with a pair, if something is.
 pub(super) fn problem(now: Cost, kept: &Kept, is_optimized: bool) -> Option<&'static str> {
-    let reason = kept.reason.as_ref().map(|(too_much, _)| *too_much);
+    let reason = kept.reason.as_ref().map(|reason| reason.too_much);
     match (reason, too_much(now)) {
         (_, None) => None,
         (kept_for, too_much) if kept_for != too_much => Some(match too_much {

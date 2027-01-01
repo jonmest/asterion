@@ -4,7 +4,7 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-use super::costs::{self, Cost, Kept, TooMuch};
+use super::costs::{self, Cost, Kept, Reason, TooMuch};
 use super::measured;
 use super::program::{self, Kind};
 
@@ -104,7 +104,10 @@ fn a_debt_may_shrink_and_not_grow() {
     };
     let line = |too_much: Option<TooMuch>| Kept {
         cost: cost(100.0, 1.0),
-        reason: too_much.map(|too_much| (too_much, "a reason".to_owned())),
+        reason: too_much.map(|too_much| Reason {
+            too_much,
+            text: "a reason".to_owned(),
+        }),
     };
     let [free, debt, objects] = [None, Some(TooMuch::Debt), Some(TooMuch::Objects)].map(line);
     let is_wrong =
@@ -137,8 +140,20 @@ fn a_reason_belongs_to_its_kind_of_program() {
 ";
     let kept = costs::parsed(text);
     let [plain, server] = &kept["a/b"];
-    assert_eq!(plain.reason, Some((TooMuch::Debt, "one".to_owned())));
-    assert_eq!(server.reason, Some((TooMuch::Objects, "two".to_owned())));
+    assert_eq!(
+        plain.reason,
+        Some(Reason {
+            too_much: TooMuch::Debt,
+            text: "one".to_owned(),
+        })
+    );
+    assert_eq!(
+        server.reason,
+        Some(Reason {
+            too_much: TooMuch::Objects,
+            text: "two".to_owned(),
+        })
+    );
     let costs = [plain.cost, server.cost];
     assert_eq!(costs::lines_of("a/b", costs, Some(&kept["a/b"])), text);
     // A reason that is not needed any more goes away.
