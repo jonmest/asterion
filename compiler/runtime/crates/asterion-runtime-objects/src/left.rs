@@ -2,7 +2,7 @@
 
 use std::mem::MaybeUninit;
 
-use asterion_abi::{HANDLERS, HEADER, HEADER_MASKED, MASKED, MOST_REFERENCES, Shape};
+use asterion_abi::{HANDLERS, HEADER_MASKED, MASKED, MOST_REFERENCES, Shape};
 
 use crate::objects::header;
 use crate::{checks, memory, objects};
@@ -106,7 +106,7 @@ pub(crate) fn visit_fields_header(
         let Some(offset) = asterion_abi::mask_offset(fields, start) else {
             continue;
         };
-        let mut mask = memory::read(object, offset) & first_mask(remaining);
+        let mut mask = memory::read_atomic(object, offset) & first_mask(remaining);
         while mask != 0 {
             let field = start + mask.trailing_zeros();
             let inner = objects::field(object, field);
@@ -126,7 +126,7 @@ pub(crate) fn visit_objects(object: u64, shape: Shape, mut visit: impl FnMut(u64
         asterion_abi::Kind::Fields | asterion_abi::Kind::Closure => {
             let fields = shape.fields;
             let head_fields = fields.min(HEADER_MASKED);
-            let head = memory::read(object, HEADER);
+            let head = memory::read_header(object);
             let bits = u32::try_from((head >> 28) & 0xf).unwrap_or(0);
             let mut mask = u64::from(bits & ((1_u32 << head_fields) - 1));
             while mask != 0 {
@@ -144,7 +144,7 @@ pub(crate) fn visit_objects(object: u64, shape: Shape, mut visit: impl FnMut(u64
                 let Some(offset) = asterion_abi::mask_offset(fields, start) else {
                     continue;
                 };
-                let mut mask = memory::read(object, offset) & first_mask(remaining);
+                let mut mask = memory::read_atomic(object, offset) & first_mask(remaining);
                 while mask != 0 {
                     let field = start + mask.trailing_zeros();
                     let inner = objects::field(object, field);
@@ -157,7 +157,11 @@ pub(crate) fn visit_objects(object: u64, shape: Shape, mut visit: impl FnMut(u64
         }
         // Also an array of numbers can hold an object: a part of another one holds that one.
         asterion_abi::Kind::Objects | asterion_abi::Kind::Numbers => {
-            objects::each_held(object, visit);
+            objects::each_held(object, |inner| {
+                if inner != 0 {
+                    visit(inner);
+                }
+            });
         }
         asterion_abi::Kind::Text | asterion_abi::Kind::Native => {}
     }

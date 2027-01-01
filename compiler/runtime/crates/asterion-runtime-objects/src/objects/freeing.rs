@@ -2,7 +2,7 @@
 
 use std::mem::MaybeUninit;
 
-use asterion_abi::{HEADER, HEADER_MASKED, Kind, MASKED, Shape};
+use asterion_abi::{HEADER_MASKED, Kind, MASKED, Shape};
 
 use crate::left;
 use crate::memory;
@@ -97,7 +97,7 @@ fn first_mask(fields: u32) -> u64 {
 #[cold]
 #[inline(never)]
 fn let_go_wide(object: u64, head_mask: u32, stack: &mut Stack) {
-    let Some(shape) = Shape::from_legacy(memory::read(object, -8)) else {
+    let Some(shape) = Shape::from_legacy(memory::read_atomic(object, -8)) else {
         return;
     };
     let kind = shape.kind;
@@ -122,7 +122,7 @@ fn let_go_wide(object: u64, head_mask: u32, stack: &mut Stack) {
                     let Some(offset) = asterion_abi::mask_offset(shape.fields, start) else {
                         continue;
                     };
-                    let mut mask = memory::read(object, offset) & first_mask(remaining);
+                    let mut mask = memory::read_atomic(object, offset) & first_mask(remaining);
                     while mask != 0 {
                         let position = start + mask.trailing_zeros();
                         mask &= mask - 1;
@@ -195,7 +195,7 @@ fn let_go_many_fields(object: u64, header: u64, fields: u32, stack: &mut Stack) 
         let Some(offset) = asterion_abi::mask_offset(fields, start) else {
             continue;
         };
-        let mut mask = memory::read(object, offset) & first_mask(remaining);
+        let mut mask = memory::read_atomic(object, offset) & first_mask(remaining);
         while mask != 0 {
             let position = start + mask.trailing_zeros();
             mask &= mask - 1;
@@ -255,7 +255,7 @@ pub(super) fn release_unchecked_last<F: Fn(*mut u8)>(object: u64, header: u64, f
 /// What happens to an object before its memory is freed. `let_go` gets each object that it has a reference to.
 #[inline]
 pub(super) fn let_go_of_held(object: u64, let_go: impl FnMut(u64)) {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     let_go_of_held_header(object, header, let_go);
 }
 
@@ -278,7 +278,7 @@ fn let_go_of_held_header(object: u64, header: u64, mut let_go: impl FnMut(u64)) 
         }
         6 => native_freed(object),
         7 => {
-            let Some(shape) = Shape::from_legacy(memory::read(object, -8)) else {
+            let Some(shape) = Shape::from_legacy(memory::read_atomic(object, -8)) else {
                 return;
             };
             let kind = shape.kind;

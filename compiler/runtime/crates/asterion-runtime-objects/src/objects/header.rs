@@ -18,7 +18,7 @@ fn mask_after_fields(fields: u32) -> i32 {
 #[must_use]
 #[inline]
 pub fn shape(object: u64) -> Option<Shape> {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     let code = header & 7;
     match code {
         1 | 2 | 6 => compact_shape(header, code),
@@ -43,7 +43,7 @@ fn compact_shape(header: u64, code: u64) -> Option<Shape> {
 #[inline(never)]
 fn shape_slow(object: u64, code: u64) -> Option<Shape> {
     let offset = if code == 7 { -8 } else { SHAPE };
-    Shape::from_legacy(memory::read(object, offset))
+    Shape::from_legacy(memory::read_atomic(object, offset))
 }
 
 /// The kind of an object.
@@ -57,7 +57,7 @@ pub fn kind(object: u64) -> Option<Kind> {
 #[must_use]
 #[inline]
 pub fn tag(object: u64) -> u16 {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     match header & 7 {
         1 | 2 | 6 => asterion_abi::header_tag(header),
         code => tag_slow(object, code),
@@ -69,14 +69,14 @@ pub fn tag(object: u64) -> u16 {
 #[inline(never)]
 fn tag_slow(object: u64, code: u64) -> u16 {
     let offset = if code == 7 { -8 } else { SHAPE };
-    Shape::from_legacy(memory::read(object, offset)).map_or(0, |shape| shape.tag)
+    Shape::from_legacy(memory::read_atomic(object, offset)).map_or(0, |shape| shape.tag)
 }
 
 /// The number of fields of an object, or the room of text or an array.
 #[must_use]
 #[inline]
 pub(crate) fn fields(object: u64) -> u32 {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     match header & 7 {
         1 | 2 | 6 => asterion_abi::header_fields(header),
         code => fields_slow(object, code),
@@ -88,7 +88,7 @@ pub(crate) fn fields(object: u64) -> u32 {
 #[inline(never)]
 fn fields_slow(object: u64, code: u64) -> u32 {
     let offset = if code == 7 { -8 } else { SHAPE };
-    Shape::from_legacy(memory::read(object, offset)).map_or(0, |shape| shape.fields)
+    Shape::from_legacy(memory::read_atomic(object, offset)).map_or(0, |shape| shape.fields)
 }
 
 /// Whether field `field` is marked as holding an object, in the mask of an object with `fields`
@@ -97,7 +97,7 @@ fn fields_slow(object: u64, code: u64) -> u32 {
 #[inline]
 pub fn is_marked(object: u64, fields: u32, field: u32) -> bool {
     asterion_abi::mask_offset(fields, field).is_some_and(|offset| {
-        memory::read(object, offset) & (1 << asterion_abi::mask_bit(field)) != 0
+        memory::read_atomic(object, offset) & (1 << asterion_abi::mask_bit(field)) != 0
     })
 }
 
@@ -149,7 +149,9 @@ fn write_wide(object: u64, shape: Shape, mask: u64) {
 fn write_extra_masks(object: u64, fields: u32, mask: u64) {
     for group in 0..asterion_abi::mask_words(fields) {
         let start = HEADER_MASKED + group * MASKED;
-        let offset = asterion_abi::mask_offset(fields, start).unwrap_or(HEADER);
+        let Some(offset) = asterion_abi::mask_offset(fields, start) else {
+            continue;
+        };
         let word = if group == 0 { mask } else { 0 };
         memory::write(object, offset, word);
     }
@@ -164,7 +166,7 @@ pub fn write_plain_header(object: u64, kind: Kind, count: i64) {
 /// Changes the kind in the header of an array or text object, keeping its count.
 #[inline]
 pub fn set_kind(object: u64, kind: Kind) {
-    let word = memory::read(object, HEADER);
+    let word = memory::read_header(object);
     memory::write(object, HEADER, (word & !0x7) | kind.code());
 }
 
@@ -172,7 +174,7 @@ pub fn set_kind(object: u64, kind: Kind) {
 #[must_use]
 #[inline]
 pub fn is_fields_with(object: u64, fields: u32) -> bool {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     header & 7 == Kind::Fields.code() && asterion_abi::header_fields(header) == fields
 }
 
@@ -180,14 +182,14 @@ pub fn is_fields_with(object: u64, fields: u32) -> bool {
 #[must_use]
 #[inline]
 pub fn compact_tag(object: u64) -> u16 {
-    asterion_abi::header_tag(memory::read(object, HEADER))
+    asterion_abi::header_tag(memory::read_header(object))
 }
 
 /// Changes the variant in the header of an object that keeps its shape there, keeping its other
 /// bits.
 #[inline]
 pub fn set_compact_tag(object: u64, tag: u16) {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     let bits = u64::from(tag) << 3;
     memory::write(object, HEADER, (header & !(0xffff_u64 << 3)) | bits);
 }
@@ -196,18 +198,18 @@ pub fn set_compact_tag(object: u64, tag: u16) {
 #[must_use]
 #[inline]
 pub fn mask_of_fields(object: u64, fields: u32) -> u64 {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     let low = u64::from(asterion_abi::header_mask(header));
     if fields <= HEADER_MASKED {
         return low & ((1_u64 << fields) - 1);
     }
-    low | memory::read(object, mask_after_fields(fields)).wrapping_shl(HEADER_MASKED)
+    low | memory::read_atomic(object, mask_after_fields(fields)).wrapping_shl(HEADER_MASKED)
 }
 
 /// Writes the mask of a compact object with `fields` fields, where bit `i` stands for field `i`.
 #[inline]
 pub fn set_mask_of_fields(object: u64, fields: u32, mask: u64) {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     let low = mask & ((1_u64 << HEADER_MASKED) - 1);
     memory::write(object, HEADER, (header & !(0xf_u64 << 28)) | (low << 28));
     if fields <= HEADER_MASKED {
@@ -226,10 +228,10 @@ pub fn set_mask_of_fields(object: u64, fields: u32, mask: u64) {
 #[inline]
 pub fn is_marked_of_fields(object: u64, fields: u32, field: u32) -> bool {
     if field < HEADER_MASKED {
-        return asterion_abi::header_mask(memory::read(object, HEADER)) >> field & 1 != 0;
+        return asterion_abi::header_mask(memory::read_header(object)) >> field & 1 != 0;
     }
     if field < HEADER_MASKED + MASKED {
-        let word = memory::read(object, mask_after_fields(fields));
+        let word = memory::read_atomic(object, mask_after_fields(fields));
         return word >> (field - HEADER_MASKED) & 1 != 0;
     }
     is_marked(object, fields, field)
@@ -258,7 +260,7 @@ pub fn set_mark_compact(object: u64, field: u32) -> bool {
     let offset = mask_after_fields(fields);
     let bit = 1_u64 << (field - HEADER_MASKED);
     if asterion_abi::header_count(word) > 0 {
-        memory::write(object, offset, memory::read(object, offset) | bit);
+        memory::write(object, offset, memory::read_atomic(object, offset) | bit);
     } else {
         set_mark_shared(object, offset, bit);
     }
@@ -270,7 +272,7 @@ pub fn set_mark_compact(object: u64, field: u32) -> bool {
 #[must_use]
 #[inline]
 pub(crate) fn block_start(object: u64) -> u64 {
-    if asterion_abi::header_kind(memory::read(object, HEADER)) == 7 {
+    if asterion_abi::header_kind(memory::read_header(object)) == 7 {
         object.wrapping_sub(8)
     } else {
         object
@@ -289,7 +291,7 @@ pub(crate) fn is_marked_any_with(object: u64, header: u64, fields: u32) -> bool 
         return true;
     }
     if fields <= HEADER_MASKED + MASKED {
-        return memory::read(object, mask_after_fields(fields)) != 0;
+        return memory::read_atomic(object, mask_after_fields(fields)) != 0;
     }
     is_marked_many(object, fields)
 }
@@ -301,7 +303,7 @@ fn is_marked_many(object: u64, fields: u32) -> bool {
     for group in 0..asterion_abi::mask_words(fields) {
         let start = HEADER_MASKED + group * MASKED;
         if let Some(offset) = asterion_abi::mask_offset(fields, start)
-            && memory::read(object, offset) != 0
+            && memory::read_atomic(object, offset) != 0
         {
             return true;
         }
@@ -314,7 +316,7 @@ fn is_marked_many(object: u64, fields: u32) -> bool {
 #[must_use]
 #[inline]
 pub fn mask(object: u64) -> u64 {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     match header & 7 {
         1 | 2 | 6 => mask_of_header(object, header),
         _ => mask_slow(object, header),
@@ -329,7 +331,7 @@ fn mask_of_header(object: u64, header: u64) -> u64 {
     if fields <= HEADER_MASKED {
         return low & ((1_u64 << fields) - 1);
     }
-    low | memory::read(object, mask_after_fields(fields)).wrapping_shl(HEADER_MASKED)
+    low | memory::read_atomic(object, mask_after_fields(fields)).wrapping_shl(HEADER_MASKED)
 }
 
 /// The mask of text, an array, or a wide object, whose fields are in the shape word beside the
@@ -342,15 +344,17 @@ fn mask_slow(object: u64, header: u64) -> u64 {
     if fields <= HEADER_MASKED {
         return low & ((1_u64 << fields) - 1);
     }
-    let offset = asterion_abi::mask_offset(fields, HEADER_MASKED).unwrap_or(HEADER);
-    low | memory::read(object, offset).wrapping_shl(HEADER_MASKED)
+    let Some(offset) = asterion_abi::mask_offset(fields, HEADER_MASKED) else {
+        return low;
+    };
+    low | memory::read_atomic(object, offset).wrapping_shl(HEADER_MASKED)
 }
 
 /// Writes the mask of an object as one number over its first 64 fields, where bit `i` stands for
 /// field `i`.
 #[inline]
 pub fn set_mask(object: u64, mask: u64) {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     match header & 7 {
         1 | 2 | 6 => {
             let fields = asterion_abi::header_fields(header);
@@ -373,7 +377,7 @@ pub fn set_mask(object: u64, mask: u64) {
 #[cold]
 #[inline(never)]
 fn set_mask_slow(object: u64, mask: u64) {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     let fields = fields_from_legacy(object, header & 7);
     let low = mask & ((1_u64 << HEADER_MASKED) - 1);
     memory::write(object, HEADER, (header & !(0xf_u64 << 28)) | (low << 28));
@@ -391,13 +395,13 @@ fn set_mask_slow(object: u64, mask: u64) {
 /// The number of fields of an object whose kind is not one that keeps them in the header.
 fn fields_from_legacy(object: u64, code: u64) -> u32 {
     let offset = if code == 7 { -8 } else { SHAPE };
-    Shape::from_legacy(memory::read(object, offset)).map_or(0, |shape| shape.fields)
+    Shape::from_legacy(memory::read_atomic(object, offset)).map_or(0, |shape| shape.fields)
 }
 
 /// Changes the shape of an object with the same fields, keeping its count and its mask.
 #[inline]
 pub fn set_shape(object: u64, shape: Shape) {
-    let header = memory::read(object, HEADER);
+    let header = memory::read_header(object);
     let mask = asterion_abi::header_mask(header);
     if shape.fields > MAX_FIELDS {
         set_shape_wide(object, header, shape, mask);
@@ -419,14 +423,8 @@ fn set_shape_wide(object: u64, header: u64, shape: Shape, mask: u32) {
 /// The offset and bit of the mask of field `field` in an object with `fields` fields.
 #[inline]
 fn mark_place(fields: u32, field: u32) -> Option<(i32, u64)> {
-    if field < HEADER_MASKED {
-        return Some((HEADER, 1_u64 << (28 + field)));
-    }
-    let rest = field - HEADER_MASKED;
-    let group = rest / MASKED;
-    let word = 1_u32.checked_add(fields)?.checked_add(group)?;
-    let offset = i32::try_from(word).ok()?.checked_mul(WORD)?;
-    Some((offset, 1_u64 << (rest % MASKED)))
+    let offset = asterion_abi::mask_offset(fields, field)?;
+    Some((offset, 1_u64 << asterion_abi::mask_bit(field)))
 }
 
 /// Sets the bit of field `field` in the mask of an object with `fields` fields, keeping its count
@@ -442,7 +440,7 @@ pub fn set_mark(object: u64, fields: u32, field: u32) {
         if offset == HEADER {
             memory::write(object, HEADER, word | bit);
         } else {
-            memory::write(object, offset, memory::read(object, offset) | bit);
+            memory::write(object, offset, memory::read_atomic(object, offset) | bit);
         }
         return;
     }

@@ -35,6 +35,22 @@ pub fn write(object: u64, offset: i32, word: u64) {
     unsafe { place.write(word) }
 }
 
+/// The word at `offset` bytes after `object`, read as an atomic number. A word that tasks change
+/// at the same time is read this way even when the reader expects only to look at it.
+#[must_use]
+#[inline]
+pub fn read_atomic(object: u64, offset: i32) -> u64 {
+    atomic_word(object, offset).load(Ordering::Relaxed)
+}
+
+/// The header word of `object`, read as an atomic number. Shared objects change it with atomic
+/// operations, so readers use the same kind of access.
+#[must_use]
+#[inline]
+pub fn read_header(object: u64) -> u64 {
+    read_atomic(object, HEADER)
+}
+
 /// The header word of `object`, with its count and the low word of its shape, as an atomic
 /// number.
 #[must_use]

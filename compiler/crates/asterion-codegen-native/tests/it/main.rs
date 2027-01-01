@@ -11,6 +11,8 @@ mod loops;
 #[cfg(test)]
 mod numbers;
 #[cfg(test)]
+mod objects;
+#[cfg(test)]
 mod placement;
 #[cfg(test)]
 mod refused;

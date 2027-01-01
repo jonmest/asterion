@@ -336,6 +336,9 @@ impl RuntimeFunction {
                 | Self::CellSwap
                 | Self::CellRead
                 | Self::CellReplace
+                | Self::CellSwapWord
+                | Self::CellReadWord
+                | Self::CellReplaceWord
                 | Self::MakeStatic
         );
         !is_short && matches!(self.runs(), Runs::Program)

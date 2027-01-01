@@ -95,6 +95,10 @@ ast_callee_handlers 65
 ast_cell_swap 59
 ast_cell_read 62
 ast_cell_replace 141
+# Cells of numbers do not retain or release values, and no usual program has one.
+ast_cell_swap_word -
+ast_cell_read_word -
+ast_cell_replace_word -
 
 ## a few steps on a number
 # Most of these are operations of MIR and have no function here. A hash is seldom made outside of the runtime library, and

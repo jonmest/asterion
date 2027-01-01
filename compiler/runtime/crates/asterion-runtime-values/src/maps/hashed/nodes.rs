@@ -79,10 +79,11 @@ pub(super) fn kind_of(tag: u32) -> NodeKind {
 /// Writes a word into a field and marks whether it is an object. What tasks share stays shared.
 #[inline]
 pub(super) fn store(node: u64, field: u32, word: u64, class: Class) {
-    objects::set_field(node, field, word);
-    if class == Class::Object && objects::set_mark_compact(node, field) {
+    let shared = class == Class::Object && objects::set_mark_compact(node, field);
+    if shared {
         objects::share(word);
     }
+    objects::set_field(node, field, word);
 }
 
 /// Lets go of a node whose fields went to others.

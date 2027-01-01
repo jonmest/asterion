@@ -3,7 +3,7 @@
 //! share, or an object that is static, still goes to the runtime library.
 
 use asterion_abi::{COUNT, FIELDS, RuntimeFunction};
-use asterion_mir::LocalId;
+use asterion_mir::{Class, LocalId};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::{I32, I64};
 use cranelift_codegen::ir::{Block, InstBuilder, Value};
@@ -20,16 +20,78 @@ impl Translator<'_, '_> {
         function: RuntimeFunction,
         arguments: &[LocalId],
     ) -> Made<Option<Value>> {
-        if self.cold || self.is_watched() {
+        if !matches!(
+            function,
+            RuntimeFunction::CellRead | RuntimeFunction::CellSwap | RuntimeFunction::CellReplace
+        ) {
             return Ok(None);
         }
+        let class = self.cell_class(local, function, arguments)?;
+        if self.cold || self.is_watched() {
+            let values = self.all(arguments)?;
+            return self.cell_call(function, &values, class).map(Some);
+        }
         match (function, arguments) {
-            (RuntimeFunction::CellRead, [cell]) => self.read_cell(local, *cell).map(Some),
-            (RuntimeFunction::CellSwap, [cell, value]) => self.swap_cell(*cell, *value).map(Some),
+            (RuntimeFunction::CellRead, [cell]) => self.read_cell(local, *cell, class).map(Some),
+            (RuntimeFunction::CellSwap, [cell, value]) => {
+                self.swap_cell(*cell, *value, class).map(Some)
+            }
             (RuntimeFunction::CellReplace, [cell, before, after]) => {
-                self.replace_cell(*cell, *before, *after).map(Some)
+                self.replace_cell(*cell, *before, *after, class).map(Some)
             }
             _ => Ok(None),
+        }
+    }
+
+    /// The class of the values that a cell operation holds.
+    fn cell_class(
+        &self,
+        local: LocalId,
+        function: RuntimeFunction,
+        arguments: &[LocalId],
+    ) -> Made<Class> {
+        if function == RuntimeFunction::CellReplace {
+            let before = arguments
+                .get(1)
+                .copied()
+                .ok_or(Problem::Broken("a cell replace without a value"))?;
+            return self.class(before);
+        }
+        self.class(local)
+    }
+
+    /// Calls the runtime function for a cell, which holds objects or numbers, or both when a
+    /// type parameter decides.
+    fn cell_call(
+        &mut self,
+        function: RuntimeFunction,
+        arguments: &[Value],
+        class: Class,
+    ) -> Made<Value> {
+        let word = match function {
+            RuntimeFunction::CellSwap => RuntimeFunction::CellSwapWord,
+            RuntimeFunction::CellRead => RuntimeFunction::CellReadWord,
+            RuntimeFunction::CellReplace => RuntimeFunction::CellReplaceWord,
+            _ => return Err(Problem::Broken("a cell operation with another function")),
+        };
+        match class {
+            Class::Object => self.runtime(function, arguments),
+            Class::Number => self.runtime(word, arguments),
+            Class::Unknown { .. } => {
+                let is_object = self.is_object_of(class)?;
+                let (objects, words, after) =
+                    (self.new_block(), self.new_block(), self.new_block());
+                self.builder.append_block_param(after, I64);
+                self.builder.ins().brif(is_object, objects, &[], words, &[]);
+                self.enter(objects);
+                let value = self.runtime(function, arguments)?;
+                self.builder.ins().jump(after, &[value.into()]);
+                self.enter(words);
+                let value = self.runtime(word, arguments)?;
+                self.builder.ins().jump(after, &[value.into()]);
+                self.enter(after);
+                self.result_of(after)
+            }
         }
     }
 
@@ -52,7 +114,7 @@ impl Translator<'_, '_> {
     }
 
     /// The value that is in a cell now, with a reference of its own.
-    fn read_cell(&mut self, local: LocalId, cell: LocalId) -> Made<Value> {
+    fn read_cell(&mut self, local: LocalId, cell: LocalId, class: Class) -> Made<Value> {
         let cell = self.get(cell)?;
         let (owned, shared, after) = (self.new_block(), self.new_block(), self.new_block());
         self.builder.append_block_param(after, I64);
@@ -64,14 +126,14 @@ impl Translator<'_, '_> {
         self.builder.ins().jump(after, &[now.into()]);
         self.builder.set_cold_block(shared);
         self.enter(shared);
-        let fallback = self.runtime(RuntimeFunction::CellRead, &[cell])?;
+        let fallback = self.cell_call(RuntimeFunction::CellRead, &[cell], class)?;
         self.builder.ins().jump(after, &[fallback.into()]);
         self.enter(after);
         self.result_of(after)
     }
 
     /// Puts a value into a cell and gives back the value that was there.
-    fn swap_cell(&mut self, cell: LocalId, value: LocalId) -> Made<Value> {
+    fn swap_cell(&mut self, cell: LocalId, value: LocalId, class: Class) -> Made<Value> {
         let cell = self.get(cell)?;
         let new = self.get(value)?;
         let (owned, shared, after) = (self.new_block(), self.new_block(), self.new_block());
@@ -87,14 +149,20 @@ impl Translator<'_, '_> {
         self.builder.ins().jump(after, &[before.into()]);
         self.builder.set_cold_block(shared);
         self.enter(shared);
-        let fallback = self.runtime(RuntimeFunction::CellSwap, &[cell, new])?;
+        let fallback = self.cell_call(RuntimeFunction::CellSwap, &[cell, new], class)?;
         self.builder.ins().jump(after, &[fallback.into()]);
         self.enter(after);
         self.result_of(after)
     }
 
     /// Puts `after` into the cell if `before` is still there, and lets go of `before` if it did.
-    fn replace_cell(&mut self, cell: LocalId, before: LocalId, after: LocalId) -> Made<Value> {
+    fn replace_cell(
+        &mut self,
+        cell: LocalId,
+        before: LocalId,
+        after: LocalId,
+        class: Class,
+    ) -> Made<Value> {
         let cell = self.get(cell)?;
         let old = self.get(before)?;
         let new = self.get(after)?;
@@ -126,7 +194,7 @@ impl Translator<'_, '_> {
         self.builder.ins().jump(done, &[yes.into()]);
         self.builder.set_cold_block(shared);
         self.enter(shared);
-        let fallback = self.runtime(RuntimeFunction::CellReplace, &[cell, old, new])?;
+        let fallback = self.cell_call(RuntimeFunction::CellReplace, &[cell, old, new], class)?;
         self.builder.ins().jump(done, &[fallback.into()]);
         self.enter(done);
         self.result_of(done)

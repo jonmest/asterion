@@ -12,7 +12,7 @@ Values never change, so arrays could always share elements. For that, an array h
 ## Choice
 **The object of an array has the address of its first element**, in the word after its length. For now, the elements are always right behind that word. Everything that reads or writes an element goes through the address: compiled code, the runtime library (`objects::element` and `arrays::words` to read, `Own` to write), and the scripts of the debugger.
 
-- **The address does not change while a function has the array.** So compiled code marks the read of it as one that may be done once, before a loop.
+- **The address does not change while a function has the array, except when a part that only its caller has becomes shorter in place** (`less_of`). Compiled code reads the address again after a call that can change an array; it marks the read as one that may be done once only for static arrays.
 - **The object of a loop over a `Map` has such an address as well**, because compiled code reads its entries as it reads elements.
 
 ## What we looked at
