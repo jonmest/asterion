@@ -7686,29 +7686,31 @@ fn size_in(#0 text: Source, #1 start: usize, #2 base: u32) does Fail[NumberError
     true => perform Fail[NumberError].raise(NumberError.NotANumber { })
     false => ()
   }
-  let mut #3 size: u64 = 0u64
-  let mut #4 has_room: Bool = true
+  let #3 radix: u64 = convert_u32_to_u64(#2)
+  let #4 first: usize = wrapping_add_usize(#1, 12usize)
+  let mut #5 size: u64 = 0u64
+  let mut #6 has_room: Bool = true
   {
-    let #5 items: Range[usize] = range[usize] by {impl Step for usize}(#1, units(#0))
-    let mut #6 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#5)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#5, #6) {
-      Some{_0: (#8 at: usize, #7 next: Option[usize])} => {
-        #6 = #7
+    let #7 items: Range[usize] = range[usize] by {impl Step for usize}(#1, units(#0))
+    let mut #8 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#7)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#7, #8) {
+      Some{_0: (#10 at: usize, #9 next: Option[usize])} => {
+        #8 = #9
         {
-          let #9 value: u32 = value_of_digit(unit(#0, #8))
-          match u32.greater_or_equal(#9, #2) {
+          let #11 value: u32 = value_of_digit(unit(#0, #10))
+          match u32.greater_or_equal(#11, #2) {
             true => perform Fail[NumberError].raise(NumberError.NotANumber { })
             false => ()
           }
-          match usize.less(usize.subtract(#8, #1), 12usize) {
+          match usize.less(#10, #4) {
             true => {
-              #3 = u64.add(u64.multiply(#3, convert_u32_to_u64(#2)), convert_u32_to_u64(#9))
+              #5 = wrapping_add_u64(wrapping_mul_u64(#5, #3), convert_u32_to_u64(#11))
               ()
             }
-            false => match #4 {
-              true => match and_then[u64, u64, ()](impl Integer for u64.try_mul(#3, convert_u32_to_u64(#2)), fn(#10 size: u64) impl Integer for u64.try_add(#10, convert_u32_to_u64(#9))) {
-                Some{_0: #11 more: u64} => #3 = #11
-                None{} => #4 = false
+            false => match #6 {
+              true => match and_then[u64, u64, ()](impl Integer for u64.try_mul(#5, #3), fn(#12 size: u64) impl Integer for u64.try_add(#12, convert_u32_to_u64(#11))) {
+                Some{_0: #13 more: u64} => #5 = #13
+                None{} => #6 = false
               }
               false => ()
             }
@@ -7718,27 +7720,19 @@ fn size_in(#0 text: Source, #1 start: usize, #2 base: u32) does Fail[NumberError
       _ => break loop0
     }
   }
-  match not(#4) {
+  match not(#6) {
     true => perform Fail[NumberError].raise(NumberError.OutOfRange { })
     false => ()
   }
-  #3
+  #5
 }
-fn value_of_digit(#0 code: u32) match match u32.greater_or_equal(#0, 48u32) {
-  true => u32.less_or_equal(#0, 57u32)
-  false => false
-} {
-  true => u32.subtract(#0, 48u32)
-  false => match match u32.greater_or_equal(#0, 97u32) {
-    true => u32.less_or_equal(#0, 122u32)
-    false => false
-  } {
-    true => u32.subtract(#0, 87u32)
-    false => match match u32.greater_or_equal(#0, 65u32) {
-      true => u32.less_or_equal(#0, 90u32)
-      false => false
-    } {
-      true => u32.subtract(#0, 55u32)
+fn value_of_digit(#0 code: u32) {
+  let #1 digit: u32 = wrapping_sub_u32(#0, 48u32)
+  let #2 letter: u32 = wrapping_sub_u32(bit_or_u32(#0, 32u32), 97u32)
+  match u32.less(#1, 10u32) {
+    true => #1
+    false => match u32.less(#2, 26u32) {
+      true => u32.add(#2, 10u32)
       false => 36u32
     }
   }
@@ -60173,6 +60167,9 @@ fn unsigned_abs(#0 number: i64) match i64.less(#0, 0i64) {
 }
 fn impl Numeric for usize.to_i64(#0 self: usize) convert_usize_to_i64(#0)
 fn impl Numeric for u32.to_u64(#0 self: u32) convert_u32_to_u64(#0)
+fn impl Integer for usize.wrapping_add(#0 self: usize, #1 other: usize) wrapping_add_usize(#0, #1)
+fn impl Integer for u64.wrapping_mul(#0 self: u64, #1 other: u64) wrapping_mul_u64(#0, #1)
+fn impl Integer for u64.wrapping_add(#0 self: u64, #1 other: u64) wrapping_add_u64(#0, #1)
 fn impl Integer for u64.try_mul(#0 self: u64, #1 other: u64) {
   match match u64.equal(#0, 0u64) {
     true => true
@@ -60206,6 +60203,8 @@ fn impl Integer for u64.try_add(#0 self: u64, #1 other: u64) {
     false => Option[u64].None { }
   }
 }
+fn impl Integer for u32.wrapping_sub(#0 self: u32, #1 other: u32) wrapping_sub_u32(#0, #1)
+fn impl Integer for u32.bit_or(#0 self: u32, #1 other: u32) bit_or_u32(#0, #1)
 fn impl Iter for List[T].fold[T, R, E](#0 self: List[T], #1 start: R, #2 combine: fn(R, T) -> R does E) does E {
   let mut #3 result: R = #1
   {
@@ -61496,10 +61495,8 @@ fn impl Eq for (A,B).eq(#0 self: (usize, i64), #1 other: (usize, i64)) match usi
 }
 fn contains[V](#0 map: Map[usize, V], #1 key: usize) is_there(map_find(#0, #1, impl Ord for usize.compare))
 fn impl Numeric for u64.largest() 18446744073709551615u64
-fn impl Integer for u64.wrapping_add(#0 self: u64, #1 other: u64) wrapping_add_u64(#0, #1)
 fn impl Integer for u64.bit_and(#0 self: u64, #1 other: u64) bit_and_u64(#0, #1)
 fn impl Integer for u64.bit_xor(#0 self: u64, #1 other: u64) bit_xor_u64(#0, #1)
-fn impl Integer for u64.wrapping_mul(#0 self: u64, #1 other: u64) wrapping_mul_u64(#0, #1)
 fn impl Eq for Option[T].eq(#0 self: Option[i64], #1 other: Option[i64]) match #0 {
   Some{_0: #2 left_0: i64} => match #1 {
     Some{_0: #3 right_0: i64} => i64.equal(#2, #3)
@@ -61511,7 +61508,6 @@ fn impl Eq for Option[T].eq(#0 self: Option[i64], #1 other: Option[i64]) match #
   }
 }
 fn impl Integer for u32.bit_and(#0 self: u32, #1 other: u32) bit_and_u32(#0, #1)
-fn impl Integer for u32.bit_or(#0 self: u32, #1 other: u32) bit_or_u32(#0, #1)
 fn impl Integer for u64.try_sub(#0 self: u64, #1 other: u64) {
   let #2 fits: Bool = match u64.less(#1, 0u64) {
     true => u64.less_or_equal(#0, u64.add(impl Numeric for u64.largest(), #1))

@@ -369,6 +369,8 @@ pub(pkg) fn unsigned_abs[N: Integer](number: N) -> u64 {
 fn size_in(text: local Source, start: usize, base: u32) -> u64 does Fail[NumberError] {
   if text.units() == start { Fail.raise(NumberError.NotANumber) }
 
+  let radix = base.to_u64()
+  let first = start.wrapping_add(12)
   let mut size: u64 = 0
   let mut has_room = true
 
@@ -376,11 +378,12 @@ fn size_in(text: local Source, start: usize, base: u32) -> u64 does Fail[NumberE
     let value = value_of_digit(text.unit(at))
     if value >= base { Fail.raise(NumberError.NotANumber) }
 
-    // 12 digits fit in each base. The digits behind one for which there is no room are still looked at.
-    if at - start < 12 {
-      size = size * base.to_u64() + value.to_u64()
+    // 12 digits fit in each base: 36 to the power of 12 is less than the largest `u64`. The digits
+    // behind one for which there is no room are still looked at.
+    if at < first {
+      size = size.wrapping_mul(radix).wrapping_add(value.to_u64())
     } else if has_room {
-      match size.try_mul(base.to_u64()).and_then(fn(size) size.try_add(value.to_u64())) {
+      match size.try_mul(radix).and_then(fn(size) size.try_add(value.to_u64())) {
         Some(more) => size = more
         None => has_room = false
       }
@@ -393,12 +396,12 @@ fn size_in(text: local Source, start: usize, base: u32) -> u64 does Fail[NumberE
 
 /// The value of a digit from `0` to `9` or a letter of English, and 36 for everything else.
 fn value_of_digit(code: u32) -> u32 {
-  if code >= 48 && code <= 57 {
-    code - 48
-  } else if code >= 97 && code <= 122 {
-    code - 87
-  } else if code >= 65 && code <= 90 {
-    code - 55
+  let digit = code.wrapping_sub(48)
+  let letter = code.bit_or(32).wrapping_sub(97)
+  if digit < 10 {
+    digit
+  } else if letter < 26 {
+    letter + 10
   } else {
     36
   }
