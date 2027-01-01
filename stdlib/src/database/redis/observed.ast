@@ -32,18 +32,20 @@ pub(pkg) fn logged[T, E](
 ) -> T does Redis, Log, Clock, E {
   handle watched(body) {
     Seen.see(commands, wait, millis, ended) => {
-      let command = Field.new("command", shown(commands))
       match ended {
         Err(error) => log.warning("Redis failed", fields: [
           Field.new("millis", millis),
           Field.new("failure", "${error}"),
-          command,
+          Field.new("command", shown(commands)),
         ])
 
         Ok({ waited, replies }) => {
           for reply in replies {
             if let Some(code) = reply.code() {
-              log.warning("Redis refused a command", fields: [Field.new("failure", code), command])
+              log.warning("Redis refused a command", fields: [
+                Field.new("failure", code),
+                Field.new("command", shown(commands)),
+              ])
             }
           }
 
@@ -52,7 +54,7 @@ pub(pkg) fn logged[T, E](
             log.warning("slow command", fields: [
               Field.new("millis", ran),
               Field.new("waited_millis", in_millis(waited)),
-              command,
+              Field.new("command", shown(commands)),
             ])
           }
         }
@@ -245,7 +247,7 @@ fn shown(commands: local Array[RedisCommand]) -> String {
 fn name_of(commands: local Array[RedisCommand]) -> String {
   match commands {
     [] => "listen"
-    [command] => command.text().split(" ").first().unwrap_or("").to_lower()
+    [command] => command.name()
     _ => "several"
   }
 }

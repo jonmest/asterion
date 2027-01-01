@@ -70,6 +70,18 @@ pub(pkg) fn parts(command: local RedisCommand) -> Array[Array[u8]] {
   command.parts
 }
 
+/// The first word of the command as it is shown, in small letters, without writing the whole text.
+pub(pkg) fn name(command: local RedisCommand) -> String {
+  for (index, piece) in command.template.enumerate() {
+    let rendered = if index == 0 { piece } else { "$${index}${piece}" }
+    let spaced = if rendered.contains("\n") { rendered.replace("\n", " ") } else { rendered }
+    if let Some(word) = spaced.split(" ").find(fn(word) !word.is_empty()) {
+      return word.to_lower()
+    }
+  }
+  ""
+}
+
 /// Types whose values can stand in a `${}` of `cmd`, each for one part or for several.
 pub(pkg) trait ToParts {
   /// The parts that `self` stands for.
@@ -155,11 +167,10 @@ pub(pkg) fn check(command: local RedisCommand) -> Unit does Fail[RedisError] {
 /// Whether a command changes nothing, so that asking again is the same as asking once. It says so only
 /// of those that it knows.
 pub(pkg) fn only_reads(command: local RedisCommand) -> Bool {
-  readers().contains(word(command, 0))
+  reads.contains(word(command, 0))
 }
 
-fn readers() -> Array[String] {
-  """
+let reads: Array[String] = """
   get mget strlen getrange exists type ttl pttl expiretime pexpiretime scan keys dbsize randomkey
   dump lcs getbit bitcount bitpos pfcount ping echo time info memory object
   hget hmget hgetall hexists hlen hkeys hvals hstrlen hscan hrandfield httl hpttl
@@ -170,7 +181,6 @@ fn readers() -> Array[String] {
   xlen xrange xrevrange xread xinfo xpending
   geopos geodist geosearch geohash eval_ro evalsha_ro fcall_ro json.get json.mget
   """.replace("\n", " ").split(" ")
-}
 
 /// What the server said against a command, without the values of the command that it repeats. The first
 /// part is the name of the command, and none if the server does not know it.
