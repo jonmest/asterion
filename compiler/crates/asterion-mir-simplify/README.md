@@ -11,7 +11,7 @@ through the functions, first those that others call (`src/order.rs`). Several pr
 a function begins when all that it calls is done, and functions that call each other in a circle are done one after
 the other, in one group. For each function, two steps go round until nothing changes, or until a limit (`src/rounds.rs`):
 
-1. **`inline.rs`** puts the code of small functions in the place of their calls. The place of the code goes along
+1. **`src/inline/`** puts the code of small functions in the place of their calls. The place of the code goes along
    (`sites.rs`), so that a panic lists the same calls. A new place gets a number of its group at first, and its last
    one at the end, so that no number depends on which processor was faster.
 2. The small passes in `src/passes/`, each of which gives the others something to do:
@@ -31,6 +31,7 @@ without this, because they may know more about its arrays.
 
 | File | What it does |
 |---|---|
+| `held.rs`, `held/trial.rs`, `held/sources.rs`, `held/steady.rs` | Knows which function a variable of a loop holds, as a stream does, and takes apart what it calls |
 | `join/pass.rs`, `join/region.rs` | Joins loops of which one only adds to an array and the next one only reads it. The array goes away |
 | `join/scan.rs` | Says what a loop does, and so whether another one may run between its rounds |
 | `join/again.rs`, `join/quiet.rs`, `join/limits.rs` | Lets a joined loop that would panic jump out, so that the loops run again as they were and panic as before |
@@ -81,8 +82,8 @@ share.
   which passes its one reference on. `known.rs` says when an object can stand for one.
 - **What a joined loop may do** is in `join/scan.rs`. It says no to everything that it does not know. A new value or
   statement of MIR belongs there only if nobody can see that it ran more often, earlier, or not at all.
-- The limits (`SMALL` and `LARGE` in `inline.rs`, `ROUNDS` in `rounds.rs`, `PASSES` in `passes/run.rs`) keep the programs small and the
-  compiler fast. They are not chosen for one program: decision 0109 has the numbers.
+- The limits (`SMALL`, `STEP`, and `LARGE` in `src/inline/`, `ROUNDS`, `ASSUMED`, and `LONGER` in `rounds.rs`, and `PASSES` in `passes/run.rs`)
+  keep the programs small and the compiler fast. They are not chosen for one program: decision 0109 has the numbers.
 
 ## Tests
 

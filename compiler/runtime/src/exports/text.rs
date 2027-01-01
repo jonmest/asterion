@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
+use asterion_runtime_values::codes::Alphabet;
 use asterion_runtime_values::text;
 
 pub(crate) extern "C" fn ast_text_join(left: u64, right: u64) -> u64 {
@@ -197,6 +198,47 @@ pub(crate) extern "C" fn ast_text_bytes(text: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_text_from_bytes(bytes: u64) -> u64 {
     text::from_bytes_array(bytes)
+}
+
+pub(crate) extern "C" fn ast_bytes_to_base64(bytes: u64, for_url: u64) -> u64 {
+    let alphabet = if for_url == 1 {
+        Alphabet::OfUrl
+    } else {
+        Alphabet::Usual
+    };
+    text::to_base64(bytes, alphabet)
+}
+
+pub(crate) extern "C" fn ast_bytes_from_base64(text: u64) -> u64 {
+    text::from_base64(text)
+}
+
+pub(crate) extern "C" fn ast_bytes_to_hex(bytes: u64) -> u64 {
+    text::to_hex(bytes)
+}
+
+pub(crate) extern "C" fn ast_bytes_from_hex(text: u64) -> u64 {
+    text::from_hex(text)
+}
+
+pub(crate) extern "C" fn ast_text_to_percent(text: u64, signs: u64) -> u64 {
+    text::to_percent(text, signs)
+}
+
+pub(crate) extern "C" fn ast_text_from_percent(text: u64, plus: u64) -> u64 {
+    text::from_percent(text, plus)
+}
+
+pub(crate) extern "C" fn ast_text_from_percent_exactly(text: u64) -> u64 {
+    text::from_percent_exactly(text)
+}
+
+pub(crate) extern "C" fn ast_text_to_html(text: u64) -> u64 {
+    text::to_html(text)
+}
+
+pub(crate) extern "C" fn ast_digits_in_base(number: u64, base: u64) -> u64 {
+    text::in_base(number, base)
 }
 
 pub(crate) extern "C" fn ast_char_is_letter(code: u64) -> u64 {

@@ -3,9 +3,9 @@
 #[cfg(test)]
 mod cores;
 #[cfg(test)]
-mod joined;
-#[cfg(test)]
 mod known;
+#[cfg(test)]
+mod loops;
 #[cfg(test)]
 mod made;
 #[cfg(test)]
@@ -16,8 +16,6 @@ mod opened;
 mod passes;
 #[cfg(test)]
 mod results;
-#[cfg(test)]
-mod room;
 #[cfg(test)]
 mod turns;
 #[cfg(test)]
