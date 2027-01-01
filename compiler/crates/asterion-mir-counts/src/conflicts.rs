@@ -22,9 +22,7 @@ impl Counter<'_> {
                 .filter_map(|lent| self.about.read_from_cell(lent));
             self.conflicts.extend(from_cells);
         }
-        if ownership::empties_place(value)
-            && let Some(object) = ownership::changes_argument(value)
-        {
+        if let Some(object) = ownership::changed_inside(value) {
             self.changes(object, live);
         }
     }
@@ -37,6 +35,17 @@ impl Counter<'_> {
         let borrowers: Vec<LocalId> = borrowers.collect();
         self.conflicts.extend(borrowers.iter().copied());
         !borrowers.is_empty()
+    }
+
+    /// Notes a borrowed local that a call takes over, if nobody needs any more what it was read from. `live` is what is
+    /// needed after the call.
+    pub(crate) fn note_alone(&mut self, local: LocalId, statement: &Statement, live: &Live) {
+        let can_change = matches!(statement, Statement::Let(_, value) if ownership::runs_code(value)
+            || ownership::changes_argument(value).is_some());
+        let ends = |lender| self.about.is_owner(lender) && !live.needs(lender);
+        if can_change && self.about.lenders(local).any(ends) {
+            self.alone.insert(local);
+        }
     }
 
     /// A local gets another value, or its object changes: what borrows from it has to be an owner.

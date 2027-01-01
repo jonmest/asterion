@@ -12,7 +12,7 @@ use crate::maps::hashed::tests::keys::{self, Keys};
 use crate::maps::hashed::tests::looks;
 use crate::{arrays, text};
 
-const COUNTS: [u64; 9] = [0, 1, 16, 17, 29, 30, 500, 5_000, 70_000];
+const COUNTS: [u64; 12] = [0, 1, 16, 17, 28, 29, 30, 56, 57, 500, 5_000, 70_000];
 
 // [TYP-91]
 #[test]
@@ -87,6 +87,9 @@ fn tasks_that_walk_at_the_same_time_get_the_same() {
                     objects::retain(map);
                     let found = looks::walked(map);
                     assert!(found.is_sorted() && found.len() > 2_999);
+                    // One of them writes the entries next to each other, and others are reading them then.
+                    let again = [(); 3].map(|()| looks::walked(map));
+                    assert!(again.iter().all(|again| *again == found));
                     // It copies what the others may be finding out.
                     let place = looks::place_of(map, 0, 2, 0);
                     let other = hashed::put_owned(map, place, 0, 9, 2);
@@ -120,7 +123,6 @@ fn a_map_with_other_values_has_the_same_keys() {
             for (key, text) in right.iter().step_by(97) {
                 let found = hashed::value(other, looks::place_of(other, *key, order, 0b10));
                 assert_eq!(found, *text);
-                objects::release(found);
             }
 
             // Without values, and with some again.

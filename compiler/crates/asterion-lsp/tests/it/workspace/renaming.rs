@@ -37,8 +37,8 @@ impl Titled for Row {
 
 pub fn serve[T, E](body: fn() -> T does (Board, E)) -> T does E {
   handle body() {
-    Board.add(title) => resume(Task { id: 1, title })
-    Board.close(_) => resume(())
+    Board.add(title) => Task { id: 1, title }
+    Board.close(_) => ()
   }
 }
 
@@ -76,8 +76,8 @@ import lib (Board, untitled)
 
 test \"an API can be pretended\" {
   let task = handle { Board.add(\"tea\") } {
-    Board.add(_) => resume(untitled(2))
-    Board.close(_) => resume(())
+    Board.add(_) => untitled(2)
+    Board.close(_) => ()
   }
   assert(task.id == 2)
 }
@@ -105,7 +105,7 @@ fn renamed(marked: &str, new_name: &str) -> World {
 fn an_operation_is_renamed_in_the_clauses_that_handle_it() {
     let changed = renamed("add(title", "create");
     let service = changed.module("board_service", "lib");
-    assert!(service.contains("    Board.create(title) => resume("));
+    assert!(service.contains("    Board.create(title) => "));
     assert!(service.contains("serve { Board.create(\"tea\") }"));
     assert!(
         changed
@@ -251,7 +251,7 @@ fn a_new_name_that_changes_what_other_code_means_is_refused() {
     );
     assert_eq!(
         hidden,
-        "`double` would then stand for something else in shop/src/main.ast:3"
+        "`double` would then mean something else in shop/src/main.ast:3: choose another name"
     );
     // The variable of the closure would hide the one outside.
     let inner = refused(
@@ -283,6 +283,7 @@ fn a_foreign_function_keeps_the_name_that_it_has_there() {
     let text = "extern \"js\" from \"./page.js\" {\n  fn ^now() -> f64 does ()\n}\n\npub fn time() -> f64 { now() }\n";
     assert_eq!(
         refused(text, "today"),
-        "`now` is also the name of the function in the foreign code"
+        "`now` is also the name of the function in the foreign code, so it has to be changed there \
+         and here by hand"
     );
 }

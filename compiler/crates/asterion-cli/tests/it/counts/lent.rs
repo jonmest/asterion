@@ -69,10 +69,32 @@ fn the_handlers_of_a_clause_stay_while_a_handle_in_it_goes_on() {
     );
 }
 
+/// A map lends what it gives, and each value here is needed for longer than it is in the map.
+// [ARC-14], [TYP-91]
+#[test]
+fn a_value_stays_when_its_map_changes_or_goes() {
+    assert_eq!(written("given.ast"), include_str!("lent/given.txt"));
+}
+
+/// The scope is the only one that has the handlers, and its tasks and what they call only borrow them.
+// [ARC-14], [EFF-21], [EFF-36]
+#[test]
+fn the_handlers_of_a_scope_stay_until_its_last_task_has_ended() {
+    let line = "7 21 no more 2478: 420 true true 264\n";
+    assert_eq!(written("scopes.ast"), line.repeat(5));
+}
+
 // [TYP-91], [ARC-14]
 #[test]
 fn a_map_is_as_it_was_for_everybody_else_whatever_the_function_of_update_does() {
     assert_eq!(written("updated.ast"), include_str!("lent/updated.txt"));
+}
+
+/// The map is in a field, in an element, or in a variable that a closure or a clause shares.
+// [TYP-91], [ARC-14]
+#[test]
+fn a_map_in_a_state_is_as_it_was_for_everybody_else_whatever_the_function_of_update_does() {
+    assert_eq!(written("groups.ast"), include_str!("lent/groups.txt"));
 }
 
 /// Somebody else has the old value, or a position is another one the second time.
@@ -80,6 +102,12 @@ fn a_map_is_as_it_was_for_everybody_else_whatever_the_function_of_update_does() 
 #[test]
 fn a_step_on_a_field_or_an_element_changes_nothing_that_somebody_else_has() {
     assert_eq!(written("steps.ast"), include_str!("lent/steps.txt"));
+}
+
+// [EXP-07], [ARC-19]
+#[test]
+fn a_match_after_the_change_reads_the_variable_beside_the_empty_place() {
+    assert_eq!(written("arms.ast"), include_str!("lent/arms.txt"));
 }
 
 /// The counts leave out one reference at a time that a value needs because a cell can change, or because what it is a

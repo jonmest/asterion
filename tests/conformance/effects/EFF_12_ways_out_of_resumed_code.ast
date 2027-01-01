@@ -42,7 +42,6 @@ fn logged(code: fn() -> i32 does Log) -> (i32, String) {
   let value = handle code() {
     Log.write(text) => {
       lines = "${lines}${text};"
-      resume(())
     }
   }
   (value, lines)

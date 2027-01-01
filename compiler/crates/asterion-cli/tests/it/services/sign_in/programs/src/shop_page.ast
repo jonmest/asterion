@@ -72,7 +72,7 @@ test "somebody signs in and out" {
   with browser.opened
 
   let serve = fn(request: Request) {
-    http.answer(service(app, browser.key()), request).expect("no failure")
+    http.answer(http.routed(service(app, browser.key())), request)
   }
 
   assert(browser.text(browser.get(serve, "/")).contains("Sign in with Google"))

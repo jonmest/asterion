@@ -55,7 +55,7 @@ impl[T: Step] Choosable for Range[T] {
 /// ```
 pub(pkg) fn one_of[C: Choosable[Item = T], T: Debug](items: C) -> T does Choices {
   Choices.begin(Whole)
-  let item = chosen_from(items, "`one_of` needs a value to choose")
+  let item = chosen_from(items, "`one_of` needs at least one value to choose from")
   Choices.made(fn() item.debug())
   item
 }
@@ -78,7 +78,7 @@ pub(pkg) fn array_of[C: Choosable[Item = usize], T: Debug, E](
   make: fn() -> T does (Choices, E),
 ) -> Array[T] does Choices, E {
   Choices.begin(Whole)
-  let length = chosen_from(lengths, "`array_of` needs a length to choose")
+  let length = chosen_from(lengths, "`array_of` needs at least one length to choose from")
   let items = (0..length).map(fn(_) {
     Choices.begin(Element)
     let item = make()

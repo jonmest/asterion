@@ -83,7 +83,7 @@ test "the boss signs in again before the salaries" {
   with pretend.oauth([Pretend.new(app, backs, people)])
 
   let serve = fn(request: Request) {
-    http.answer(service(app, browser.key()), request).expect("no failure")
+    http.answer(http.routed(service(app, browser.key())), request)
   }
 
   let salaries = fn() {

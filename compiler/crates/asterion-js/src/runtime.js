@@ -82,7 +82,9 @@ const $ = (() => {
 
   // Checks the result of a calculation. JavaScript has a second zero, `-0`, which becomes `0`.
   const integer = (type, smallest, largest) => (value, place) => {
-    if (value < smallest || value > largest) panicAt(`the result does not fit \`${type}\``, place);
+    if (value < smallest || value > largest) {
+      panicAt(`the result is too large or too small for \`${type}\`, which goes from ${smallest} to ${largest}`, place);
+    }
     return value === 0 ? 0 : value;
   };
 
@@ -98,6 +100,19 @@ const $ = (() => {
     }
   }
 
+  // How many clauses of one `handle` can wait after `resume`: as many as natively (`rests.rs`).
+  const MOST_WAITING = 5_000_000;
+  const wait = (waiting, clause, operation) => {
+    if (waiting.length >= MOST_WAITING) {
+      panic(
+        `\`${operation}\` was called too often: its clause has code after \`resume\`, which only runs when the code in the ` +
+          `\`handle\` has ended, and a \`handle\` allows ${MOST_WAITING} such calls. End the clause with its answer in ` +
+          "place of `resume`, and collect the result in a `mut` variable before it: `total += x; x`",
+      );
+    }
+    waiting.push(clause);
+  };
+
   // Runs code with handlers. A clause that returns a value continues the code with it, and one that
   // calls `stop` does not. A clause that does something after `resume` is a generator. It waits here
   // until the code is done, and then gets the result. If a handler further out stops the code, the
@@ -109,12 +124,12 @@ const $ = (() => {
       throw new Stop(owner, value);
     };
     const pause =
-      (clause) =>
+      (clause, operation) =>
       (...values) => {
         const running = clause(...values);
         const { value, done } = running.next();
         if (done) stop(value);
-        waiting.push(running);
+        wait(waiting, running, operation);
         return value;
       };
     const start = () => {
@@ -159,7 +174,7 @@ const $ = (() => {
   };
   const checkStop = (error, run) => {
     if (!(error instanceof Stop)) throw error;
-    if (!run[leaves]) panic("a handler stopped the code of a `defer`");
+    if (!run[leaves]) panic("`stop` in a clause ended the code of a `defer`, which always has to run to its end");
     return error;
   };
 
@@ -267,7 +282,7 @@ const $ = (() => {
     return `"${text.replace(/["\\]|\$\{|[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, escape)}"`;
   };
 
-  const FULL_STACK = "the program ran out of stack";
+  const FULL_STACK = "the program ran out of stack: too many calls are inside each other, as when a function calls itself without end";
 
   // The message of a panic that an error stands for, or `undefined` if it is not from the program.
   // A `RangeError` is a full stack, a text that is too long, or an array that is too large.
@@ -737,7 +752,7 @@ const $ = (() => {
     while (step.value === CLOSE_CHECK) step = generator.next();
     if (!step.done) {
       if (step.value instanceof TaskOp) {
-        panic("tasks cannot run under a handler for `Async` alone");
+        panic("a task cannot start here, because a `handle` around it answers the operations of `Async` itself");
       }
       panic("code waited without a handler for `Async`");
     }
@@ -809,13 +824,13 @@ const $ = (() => {
     const stop = (value) => {
       throw new Stop(owner, value);
     };
-    const pause = (clause) => {
+    const pause = (clause, operation) => {
       if (clause[waits] === undefined) {
         return (...values) => {
           const running = clause(...values);
           const { value, done } = running.next();
           if (done) stop(value);
-          waitingClauses.push(running);
+          wait(waitingClauses, running, operation);
           return value.value;
         };
       }
@@ -823,7 +838,7 @@ const $ = (() => {
         const running = clause(...values);
         const step = yield* drive(running, undefined, false, true);
         if (step.done) stop(step.value);
-        waitingClauses.push(running);
+        wait(waitingClauses, running, operation);
         return step.value;
       });
     };
@@ -861,10 +876,28 @@ const $ = (() => {
     } catch (error) {
       rethrow(error);
     } finally {
-      while (waitingClauses.length > 0 && !hasPanicked) {
-        yield* closeRunning(waitingClauses.pop());
+      if (waitingClauses.length > 0 && !hasPanicked) {
+        // This counts as deferred code: whoever stops it once more must wait until all are closed.
+        const task = currentTask ?? outsideOfTasks;
+        task.deferDepth += 1;
+        try {
+          while (waitingClauses.length > 0 && !hasPanicked) {
+            yield* closeRunning(waitingClauses.pop());
+          }
+        } finally {
+          task.deferDepth -= 1;
+        }
+        yield* stopOnceMore(task);
       }
     }
+  }
+
+  // Where deferred code of a task ends: lets whoever stopped it stop it here once more.
+  function* stopOnceMore(task) {
+    // A panic goes on, whatever else stops the task.
+    if (hasPanicked) return;
+    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
+    if (closings > 0) yield CLOSE_CHECK;
   }
 
   // Like `cleanUp`, when any deferred expression can wait. Keeps `deferDepth` on the current task
@@ -885,11 +918,8 @@ const $ = (() => {
     } finally {
       task.deferDepth -= 1;
     }
-    // A panic goes on, whatever else stops the task.
-    if (hasPanicked) return;
-    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
-    if (closings > 0) yield CLOSE_CHECK;
-    if (stop !== undefined) throw stop;
+    yield* stopOnceMore(task);
+    if (stop !== undefined && !hasPanicked) throw stop;
   }
 
   Object.assign(exported, {
@@ -1020,7 +1050,7 @@ const $ = (() => {
     };
   };
 
-  // Finds out whether the number in a text fits a type, and reads it.
+  // Finds out whether the number in a text fits a type, and reads it. What is no number of the type is 0.
   const reading = (type) => {
     const { smallest, largest, big } = integers[type];
     return {
@@ -1029,8 +1059,9 @@ const $ = (() => {
         return value >= smallest && value <= largest;
       },
       [`read_${type}`]: (text) => {
-        const value = BigInt(text);
-        return big ? value : Number(value);
+        const value = /^-?[0-9]+$/.test(text) ? BigInt(text) : 0n;
+        const fitting = value >= smallest && value <= largest ? value : 0n;
+        return big ? fitting : Number(fitting);
       },
     };
   };
@@ -1476,6 +1507,92 @@ const $ = (() => {
     text_without_start: (text, start) => text.slice(start.length),
     text_without_end: (text, end) => text.slice(0, text.length - end.length),
     compareText,
+  });
+
+  // part: coding needs: core
+  // Bytes as text and back, and the escapes of addresses and of HTML.
+  const hexDigits = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, "0"));
+
+  // The text that the `%` codes of a text stand for. A row of them is read at once, because several can stand for one
+  // character. With `fatal`, bytes that are no UTF-8 end it.
+  const withoutCodes = (text, fatal) =>
+    text.replace(/(?:%[0-9A-Fa-f]{2})+/g, (codes) => {
+      const bytes = Uint8Array.from(codes.slice(1).split("%"), (code) => Number.parseInt(code, 16));
+      return new TextDecoder("utf-8", { fatal, ignoreBOM: true }).decode(bytes);
+    });
+
+  // The six bits of a letter of either alphabet of base64.
+  const base64Bits = (code) => {
+    if (code >= 97) return code - 71;
+    if (code === 95) return 63;
+    if (code >= 65) return code - 65;
+    if (code >= 48) return code + 4;
+    return code === 47 ? 63 : 62;
+  };
+
+  Object.assign(exported, {
+    bytes_to_base64: (bytes, isForUrl) => {
+      let characters = "";
+      for (const byte of bytes) characters += String.fromCharCode(byte);
+      const text = btoa(characters);
+      if (!isForUrl) return text;
+      return text.replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+    },
+    bytes_from_base64: (text) => {
+      const fill = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
+      const length = text.length - fill;
+      if (fill > 0 && text.length % 4 !== 0) return { tag: "None" };
+      if (length % 4 === 1 || !/^(?:[A-Za-z0-9+/]*|[A-Za-z0-9_-]*)={0,2}$/.test(text)) return { tag: "None" };
+      const bytes = [];
+      let bits = 0;
+      let count = 0;
+      for (let at = 0; at < length; at += 1) {
+        bits = (bits << 6) | base64Bits(text.charCodeAt(at));
+        count += 6;
+        if (count >= 8) {
+          count -= 8;
+          bytes.push(bits >> count);
+          bits &= (1 << count) - 1;
+        }
+      }
+      // Bits at the end that no byte has are 0.
+      return bits === 0 ? { tag: "Some", _0: bytes } : { tag: "None" };
+    },
+    bytes_to_hex: (bytes) => {
+      let text = "";
+      for (const byte of bytes) text += hexDigits[byte];
+      return text;
+    },
+    bytes_from_hex: (text) => {
+      if (!/^(?:[0-9A-Fa-f]{2})*$/.test(text)) return { tag: "None" };
+      const bytes = [];
+      const value = (code) => (code < 58 ? code - 48 : (code & 31) + 9);
+      for (let at = 0; at < text.length; at += 2) {
+        bytes.push(value(text.charCodeAt(at)) * 16 + value(text.charCodeAt(at + 1)));
+      }
+      return { tag: "Some", _0: bytes };
+    },
+    text_to_percent: (text, signs) =>
+      text.replace(/[^A-Za-z0-9]/gu, (character) => {
+        if (character >= "\u0080") return encodeURIComponent(character);
+        if (signs.includes(character)) return character;
+        return `%${hexDigits[character.charCodeAt(0)].toUpperCase()}`;
+      }),
+    text_from_percent: (text, plus) =>
+      withoutCodes(plus === 43 ? text : text.replaceAll("+", String.fromCharCode(plus)), false),
+    text_from_percent_exactly: (text) => {
+      try {
+        return { tag: "Some", _0: withoutCodes(text, true) };
+      } catch {
+        return { tag: "None" };
+      }
+    },
+    text_to_html: (text) =>
+      text.replace(
+        /[&<>"']/g,
+        (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character],
+      ),
+    digits_in_base: (number, base) => number.toString(base),
   });
 
   // part: json needs: core, decimals
@@ -2517,7 +2634,7 @@ const $ = (() => {
     }
     task.nextKind = "throw";
     task.nextInput = new Panic(
-      `waited on a task that ${ended.status === "failed" ? "failed" : "was cancelled"}`,
+      `waited for a task that ${ended.status === "failed" ? "failed" : "was cancelled"}`,
     );
     task.nextIsPanic = true;
   };
@@ -2762,7 +2879,7 @@ const $ = (() => {
       case OP_SPAWN: {
         const { scope, fn } = req.data;
         if (scope.closed) {
-          finishTask(scheduler, task, "failed", new Panic("the scope has already ended"), true);
+          finishTask(scheduler, task, "failed", new Panic("this scope has already ended: use it only while the function that got it runs"), true);
           return null;
         }
         if (scope.cancelling) {
@@ -3026,7 +3143,7 @@ const $ = (() => {
           hasPanicked = true;
           reported = true;
           report({
-            panic: `the program cannot go on: every task waits, and nothing can wake one${waitLines(scheduler)}`,
+            panic: `the program is stuck: every task waits, and nothing can wake one${waitLines(scheduler)}`,
           });
         }
       } finally {
@@ -3091,12 +3208,12 @@ const $ = (() => {
   };
   function* asyncLocked(lock, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
-    if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
+    if (scheduler === undefined) panic("a task cannot start here, because a `handle` around it answers the operations of `Async` itself");
     const task = currentTask;
     if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
-      panic("tasks cannot run under a handler for `Async` alone");
+      panic("a task cannot start here, because a `handle` around it answers the operations of `Async` itself");
     }
-    if (hasPlace(lock, task)) panic("this task already holds the lock");
+    if (hasPlace(lock, task)) panic("this task already has this lock, so it would wait for itself forever");
     try {
       // A task that gets a place at once goes on without its scheduler, unless it has to stop here.
       if (task !== null && !stopsNow(task) && lock.holders.size < lock.places) {
@@ -3262,7 +3379,7 @@ const $ = (() => {
     return scheduler;
   };
 
-  const SIM_DEADLOCK = "`async.simulated` cannot go on: every task waits, and nothing can wake one";
+  const SIM_DEADLOCK = "`async.simulated` is stuck: every task waits, and nothing can wake one";
 
   const asyncSimulate = (body, handlers, asyncKey) => {
     const scheduler = startSimulation(body, handlers, asyncKey);
@@ -3272,7 +3389,7 @@ const $ = (() => {
       if (next !== undefined) {
         const forwarded = stepTask(scheduler, next);
         if (forwarded !== null) {
-          panic("code inside `async.simulated` waited on a task or handler from outside");
+          panic("code inside `async.simulated` cannot wait for a task or a handler outside of it");
         }
         continue;
       }
@@ -3467,8 +3584,8 @@ const $ = (() => {
   };
 
   const asyncChannel = (scope, capacity) => {
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
+    if (capacity < 1) panic("the capacity of a channel has to be at least 1");
+    if (scope.closed) panic("this scope has already ended: use it only while the function that got it runs");
     const { scheduler } = scope;
     scheduler.channels = (scheduler.channels ?? 0) + 1;
     const finish = () => dropChannel(channel);
@@ -3542,7 +3659,7 @@ const $ = (() => {
   // the end of the scope, also if there are values in it that nobody receives any more. The scope does
   // not know the publisher itself, which would stay in there.
   const asyncPublisher = (scope) => {
-    if (scope.closed) panic("the scope has already ended");
+    if (scope.closed) panic("this scope has already ended: use it only while the function that got it runs");
     return { scope, subscribers: new Set() };
   };
 
@@ -3623,7 +3740,7 @@ const $ = (() => {
   // part: foreign needs: core, numbers
   // Foreign code that catches a panic does not let the program go on.
   const back = () => {
-    if (hasPanicked) panic("foreign code went on after a panic");
+    if (hasPanicked) panic("foreign code caught a panic and continued, which it must not do");
   };
 
   // A function of the program that is passed to foreign code. Foreign code can call it later, from
@@ -3883,7 +4000,7 @@ const $ = (() => {
     } finally {
       passing.isRunning = false;
     }
-    if (passing.escaped !== undefined) panic("foreign code went on after a failure of the program passed through it");
+    if (passing.escaped !== undefined) panic("foreign code caught a failure of the program and continued, which it must not do");
     return returned(border, shape.result, result, did);
   };
   // A function from foreign code. What the program calls it with is passed as any other value, and
@@ -3931,7 +4048,7 @@ const $ = (() => {
         if (typeof found !== "function" || typeof name === "symbol") return found;
         return (...values) => {
           if (!passing.isRunning && !handler[lasting]) {
-            panic(`\`${key}\` has no handler: foreign code called a function after \`${passing.name}\` returned, and the handlers of the program around that call answer only while it runs`);
+            panic(`\`${key}\` has no handler any more: foreign code called this function after \`${passing.name}\` had returned`);
           }
           const operation = (handler[blocking] ?? handler)[name];
           if (operation[waits] !== true) return operation(...values);
@@ -4022,7 +4139,7 @@ const $ = (() => {
   // Only a program of the native target can hide what is typed.
   const refuseSecret = () => {
     if (globalThis.process?.stdin?.isTTY === true)
-      panic("a program for the browser cannot hide what is typed; build it for this machine");
+      panic("a program for the browser cannot hide what is typed: build it as a native program");
   };
   // Bytes for the output. Bytes of a character can come one after the other.
   const outputText = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -4180,9 +4297,9 @@ const $ = (() => {
         : systemMessage(error);
     switch (cause?.code ?? error?.code) {
       case "ECONNREFUSED":
-        return { tag: "NotConnected", _0: "nobody listens there" };
+        return { tag: "NotConnected", _0: "nothing is listening there, so the connection was refused" };
       case "EAI_AGAIN":
-        return { tag: "NotConnected", _0: "no name server says where it is" };
+        return { tag: "NotConnected", _0: "its address was not found, because no name server answered" };
       case "ENOTFOUND":
       case "EAI_NONAME":
       case "EAI_NODATA":
@@ -4335,7 +4452,7 @@ const $ = (() => {
   const isAfterAnswer = (about) => about.isElsewhere && !about.repeatable;
   const elsewhere = (what) => ({
     tag: "Other",
-    _0: `no answer came from the address that the server pointed to (${what})`,
+    _0: `the server redirected to another address, and that did not answer (${what})`,
   });
   // Ends a request that takes longer than its time: until the body was read if the program wants all of it, and
   // otherwise until the next thing comes. `signal` says that the time ran out, and not that somebody stopped it.
@@ -4433,7 +4550,7 @@ const $ = (() => {
     // An answer that points to another address, which a browser does not let a page see.
     if (response.type === "opaqueredirect") {
       limit.end();
-      const message = "it points to another address";
+      const message = "it redirects to another address";
       return httpError(about, { tag: "Other", _0: message });
     }
     lastStream = newNumber(lastStream, openStreams);
@@ -4469,7 +4586,7 @@ const $ = (() => {
   };
   const readStream = waiting(function* (stream, count) {
     const state = openStreams.get(stream.number);
-    if (state === undefined || state.closed) panic("this body was closed: it comes only once, so keep in an array what is needed twice");
+    if (state === undefined || state.closed) panic("this body was already read or closed: it can be read only once, so keep it in an array if you need it twice");
     if (count === 0) return ok([]);
     if (state.buffered.length > 0) return takeBuffered(state, count);
     if (state.ended) return ok([]);
@@ -4498,7 +4615,7 @@ const $ = (() => {
   });
   const closeStream = (stream) => {
     const state = openStreams.get(stream.number);
-    if (state === undefined) panic("this body was closed: it comes only once, so keep in an array what is needed twice");
+    if (state === undefined) panic("this body was already read or closed: it can be read only once, so keep it in an array if you need it twice");
     openStreams.delete(stream.number);
     stopStream(state);
   };
@@ -4922,7 +5039,7 @@ const $ = (() => {
     warnBeforeLeave = Boolean(warn_before_leave);
     if (isFirst) {
       if (container() === null) {
-        panic("index.html has no element with the id `app` before the script of the page, which draws it there");
+        panic("`index.html` needs an element with the id `app` before the script of the page, as in `<main id=\"app\"></main>`");
       }
       ownTitle = document.querySelector("title")?.dataset.own ?? document.title;
       listen();
@@ -4941,7 +5058,7 @@ const $ = (() => {
         obey[order.tag](order);
       } catch (error) {
         // An address that is none, or a browser that has enough of new addresses. The page goes on.
-        console.warn(`the browser refused what the page asked for: ${error.message}`);
+        console.warn(`the browser did not do what the page asked for: ${error.message}`);
       }
     }
     if (wantedFocus !== null && wantedFocus()) wantedFocus = null;
@@ -5378,7 +5495,7 @@ const $ = (() => {
       else storage()?.setItem(name, content._0);
     } catch (error) {
       // The storage is full. The page still has the value.
-      console.warn(`the browser does not keep \`${name}\`: ${error.message}`);
+      console.warn(`the browser did not save \`${name}\`: ${error.message}`);
     }
   };
 

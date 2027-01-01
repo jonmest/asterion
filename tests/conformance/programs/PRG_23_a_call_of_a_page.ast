@@ -1,0 +1,100 @@
+// The block of `load` runs until it sends its request, which does not leave the page then, and once more with the answer. It asks
+// for one thing: [PRG-23], [PRG-207].
+
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
+import std/testing (Test, assert_panics)
+import std/web/page (View, button, load, p, route, show, text)
+import std/web/page/visit
+
+effect Stock {
+  fn left(item: String) -> i32 does Fail[CallProblem]
+  fn take(item: String) -> Result[i32, String] does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+
+fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Stock.left(item) => service.call("left").argument("item", item).send()?
+    Stock.take(item) => service.call("take").argument("item", item).send_result()?
+  }
+}
+
+fn answer(request: Request) -> Response does Stock {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "left" => call.reply(Stock.left(call.argument("item")?))
+    "take" => call.reply_result(Stock.take(call.argument("item")?))
+    _ => call.unknown()
+  }
+}
+
+/// Runs `body` with a shelf that has `count` of everything, and says which requests came.
+fn shelf[T](count: i32, body: fn() -> T does Http) -> (T, Array[String]) {
+  let mut count = count
+  let mut came: Array[String] = []
+
+  let result = handle {
+    with http.answered(fn(request) {
+      came = came.push("${request.method} ${request.raw_path()}")
+      answer(request)
+    })
+    body()
+  } {
+    Stock.left(_) => count
+    Stock.take(item) => {
+      if count > 0 { count -= 1 }
+      if count > 0 { Ok(count) } else { Err("the last ${item} is gone") }
+    }
+  }
+
+  (result, came)
+}
+
+fn tea() -> Unit does View {
+  let left = load {
+    with at(remote.here)
+    Stock.left("tea")?
+  }
+  show(left, fn(left) { p { text("${left} left") } })
+  button("Take") {
+    with at(remote.here)
+    let _ = Stock.take("tea")??
+    left.reload()
+  }
+}
+
+test "a load sends one request, and code of an event sends each of its calls once" {
+  let (page, came) = shelf(3) { visit.open([route("/", tea)]).click("Take") }
+  assert(page.shows("2 left"))
+  assert(came == ["GET /api/stock/left", "POST /api/stock/take", "GET /api/stock/left"])
+}
+
+test "what the service refuses and what goes wrong on the way stand where the button is" {
+  let (page, _) = shelf(1) { visit.open([route("/", tea)]).click("Take") }
+  assert(page.shows("the last tea is gone"))
+}
+
+/// What a page says that loads with `block`.
+fn said(block: kept fn() -> i32 does (Http, Fail[CallProblem])) -> String does Test {
+  let view = fn() show(load(call: block), fn(left) { p { text("${left}") } })
+  assert_panics { shelf(3) { visit.open([route("/", view)]) } }
+}
+
+test "a block that asks for nothing, or for two things, is a mistake" {
+  assert(
+    said(fn() 1)
+      == "the block of this `load` or `changes` sends no request: call the service in it",
+  )
+
+  let two = said {
+    with at(remote.here)
+    Stock.left("tea")? + Stock.left("milk")?
+  }
+
+  assert(
+    two == "the block of this `load` sends two requests: write a second `load` for the second one",
+  )
+}

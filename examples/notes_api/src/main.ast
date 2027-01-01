@@ -1,5 +1,5 @@
-/// The notes service. Its API is the effect `Notes` of `notes_shared`, answered by `std/net/remote`;
-/// `/import` is a plain route beside it (`src/importer.ast`).
+/// The notes service. Its API is the effect `Notes` of `notes_shared`;
+/// `/import` is a plain address beside it (`src/importer.ast`).
 ///
 /// Run it with `asterion run examples/notes_api -- <folder> [<page folder>]`, or set
 /// `NOTES_DIR` and `NOTES_PAGE` instead. It listens at `127.0.0.1:8082`, or at the address in
@@ -16,9 +16,8 @@
 /// query; `POST` with the arguments in the body works for them too.
 
 import std/async (Async, Publisher)
-import std/net/http (Http, HttpError, HttpStream, Request, Response, Route)
+import std/net/http (Http, HttpStream, Refusal, Request, Response, path)
 import std/net/remote (Versioned)
-import std/net/remote/calling
 import std/observe/log
 import std/system/env (Env)
 import std/system/files (FileError, Files)
@@ -26,7 +25,7 @@ import std/time (Clock)
 import std/web/page/server
 
 import notes_components/app
-import notes_shared (Change, Notes)
+import notes_shared (Change)
 import routes (Changes, Requests)
 import storage (Store)
 
@@ -52,50 +51,30 @@ fn address() -> String does Env {
 /// The API, `/import`, and the pages of the app if the service has their folder. The first page of an
 /// address has the notes in it: its calls are answered here, by the handler that answers them over
 /// HTTP.
-pub(pkg) fn all_routes(
+pub(pkg) fn answer(
+  request: Request,
   folder: Option[String],
-) -> Array[Route[(Requests, Store, Changes, Http, HttpStream, Async, Files, Fail[FileError])]] {
-  let api = ["/api/*path", "/import"].flat_map(fn(path) {
-    [Route.get(path, routes.route), Route.post(path, routes.route)]
-  })
-
-  let pages = match folder {
-    Some(folder) => {
-      server.pages(app.app(), folder, fn(call) {
-        let _ = Requests.next()
-        calling.answer(notes_shared.api(), call, fn(call) routes.notes { Notes.serve(call) }?)?
-      })
-    }
-    None => []
+) -> Response
+  does Requests, Store, Changes, Http, HttpStream, Async, Files, Fail[Refusal], Fail[FileError]
+{
+  match (request.path()?, folder) {
+    (path"/api/notes/${..}" | path"/import", _) => routes.route(request)?
+    (_, Some(folder)) => server.page(app.app(), folder, request, routes.route)?
+    _ => http.not_found()
   }
-
-  api.concat(pages)
 }
 
 /// Writes one line about `request` and the answer that `answer` gives.
-fn logged[E](
-  request: Request,
-  answer: fn() -> Response does (Fail[HttpError], E),
-) -> Response does Clock, Console, Fail[HttpError], E {
+fn logged[E](request: Request, answer: fn() -> Response does E) -> Response does Clock, Console, E {
   let started = Clock.now().to_unix_millis()
-  let response = answer()?
+  let response = answer()
   let elapsed = Clock.now().to_unix_millis() - started
   let line =
-    "${routes.method_name(request.method)} ${request.path()} ${response.status} ${elapsed}ms"
+    "${routes.method_name(request.method)} ${request.raw_path()} ${response.status} ${elapsed}ms"
 
-  // A call names its operation, and the request-id that the page sent, by which a problem that a
-  // person reports is found here.
-  let operation = match calling.operation_of(notes_shared.api(), request) {
-    Some(operation) => " ${operation}"
-    None => ""
-  }
-
-  let id = match calling.request_id(request) {
-    Some(id) => " request ${id}"
-    None => ""
-  }
-
-  print_line("${line}${operation}${id}")
+  // By the request-id that the page sent, a problem that a person reports is found here.
+  let id = request.request_id().map(fn(id) " request ${id}").unwrap_or("")
+  print_line("${line}${id}")
   response
 }
 
@@ -103,10 +82,16 @@ fn main() {
   with log.to_standard_error
   let folder = notes_folder()?
   let page_folder = page_folder()
+
   with storage.in_folder(folder)?
   with routes.requests
   with scope = async.scope
+
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.changes(changes)
-  http.serve(address(), Route.around_all(all_routes(page_folder), logged))?
+
+  http.serve(address(), fn(request) {
+    with logged(request)
+    answer(request, page_folder)?
+  })?
 }

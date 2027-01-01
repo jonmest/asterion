@@ -2,7 +2,9 @@
 
 use asterion_abi::{Machine, NumberType};
 use asterion_mir::{Block, Class, Compared, Comparison, Convention, FloatOperator, Function};
-use asterion_mir::{Holds, LabelId, Local, LocalId, Operator, Program, Statement, Taken, Value};
+use asterion_mir::{
+    Holds, LabelId, Local, LocalId, Operator, Program, Statement, Taken, Unfit, Value,
+};
 use asterion_span::Cores;
 
 const MACHINES: [Machine; 2] = [Machine::X64, Machine::Arm64];
@@ -19,6 +21,7 @@ fn function(parameters: u32, locals: u32, body: Vec<Statement>) -> Program {
         convention: Convention::Code,
         parameters: (0..parameters).map(LocalId).collect(),
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: (0..locals).map(local).collect(),
         body: Block(body),
     };
@@ -38,7 +41,7 @@ fn a_sum_stays_in_its_register_in_a_loop() {
             number,
             left: sum,
             right: step,
-            place: None,
+            unfit: Unfit::Panics(None),
         };
         let is_less = Value::Compare {
             operator: Comparison::Less,

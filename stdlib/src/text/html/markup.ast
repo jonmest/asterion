@@ -6,6 +6,10 @@ import std/text/html/addresses (is_address, is_code, is_harmless, scheme)
 import std/text/html/places (At, is_letter, name_of)
 import std/time (Date, Duration, LocalDateTime, Time, TimeOfDay)
 
+extern "intrinsic" {
+  fn text_to_html(text: local String) -> String does ()
+}
+
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
 pub(pkg) opaque type Html = {
   /// The parts of the text, the last one first, and each shorter than the one before it in the text. What
@@ -129,12 +133,7 @@ fn text_of(part: HtmlPart) -> String {
 
 /// `text` without the characters that mean something in HTML.
 pub(pkg) fn escaped(text: String) -> String {
-  text
-    .replace("&", "&amp;")
-    .replace("<", "&lt;")
-    .replace(">", "&gt;")
-    .replace("\"", "&quot;")
-    .replace("'", "&#39;")
+  text_to_html(text)
 }
 
 /// Pieces one after the other. An array of them can also stand in a `${}`.
@@ -192,7 +191,7 @@ pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) 
   }
 
   if at.place != Content {
-    panic("the text of `html\"...\"` ends in ${name_of(at)}")
+    panic("the text of `html\"...\"` ends inside ${name_of(at)}, which has to be closed")
   }
 
   followed(before, texts.join(""))
@@ -202,11 +201,11 @@ pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart] from ToHtml) 
 fn placed(at: At, value: HtmlPart) -> String {
   let Quoted(quote) = at.place else {
     if at.place == Content { return text_of(value) }
-    return panic("a value of `html\"...\"` stands in ${name_of(at)}: it can stand in the text of an element, and in an attribute between quotes")
+    return panic("a value of `html\"...\"` cannot be in ${name_of(at)}: write it in the text of an element, or in an attribute with quotes around it")
   }
 
   if is_code(at.attribute) || scheme(at.own) == Some("javascript") {
-    return panic("a value of `html\"...\"` stands in the attribute `${at.attribute}`, whose value is code: put it into another one, such as `data-value`, and read that in the script")
+    return panic("a value of `html\"...\"` cannot be in the attribute `${at.attribute}`, because that is code: write it in another one, such as `data-value`, and read that in the script")
   }
 
   let text = text_of(value)

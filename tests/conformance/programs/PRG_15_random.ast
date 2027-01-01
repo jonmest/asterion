@@ -10,7 +10,7 @@ fn fixed[T, E](all: Array[u64], code: fn() -> T does (Random, E)) -> T does E {
       assert(count == 8)
       let number = all[calls]
       calls += 1
-      resume((0..8).to_array().map(fn(place) number.shift_right(place * 8).bit_and(255).to_u8()))
+      (0..8).to_array().map(fn(place) number.shift_right(place * 8).bit_and(255).to_u8())
     }
   }
 }

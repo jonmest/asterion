@@ -88,7 +88,8 @@ impl Checker<'_, '_> {
             let findings = shapes.map(|shapes| coverage.examine(&shapes, ty));
             checked.types = unifier.types;
             let Ok(Ok(findings)) = findings else {
-                let message = "these patterns are too complex to check";
+                let message = "these patterns are too complex to check; split this into several \
+                               `match`";
                 let place = self.place(choice.node);
                 self.report(Report::new(SpecRule::ARC_20, place, message));
                 continue;
@@ -139,6 +140,10 @@ impl Checker<'_, '_> {
                 shape.ok_or(NoShape::Mistake)?
             }
             Pattern::Or(alternatives) => Shape::Or(all(alternatives)?),
+            Pattern::Text(text) => {
+                let creator = checked.expected.get(&id).ok_or(NoShape::Mistake)?;
+                Shape::One(Head::Creator(*creator), all(&[text.steps])?)
+            }
             Pattern::Constructor { payload, .. } => {
                 let creator = checked.expected.get(&id).ok_or(NoShape::Mistake)?;
                 let parts = payload.as_deref().unwrap_or_default();
@@ -163,12 +168,13 @@ impl Checker<'_, '_> {
 
     fn describe(&self, choice: &Choice, findings: &Findings) -> Reports {
         let Findings { unused, forgotten } = findings;
+        let forgotten = &self.told(forgotten)[..];
         let mut warnings = Vec::new();
         let unused = unused.iter().filter_map(|index| choice.options.get(*index));
         let message = if choice.kind == ChoiceKind::Match {
-            "this arm is never used, because the arms before it cover it"
+            "this arm never runs, because the arms before it already cover its values"
         } else {
-            "this pattern never fits"
+            "this pattern never matches"
         };
         for Candidate { node, .. } in unused {
             warnings.push(Report::new(SpecRule::EXP_15, self.place(*node), message));
@@ -176,18 +182,19 @@ impl Checker<'_, '_> {
         let place = self.place(choice.node);
         let error = match choice.kind {
             ChoiceKind::IfLet if forgotten.is_empty() => {
-                let message = "this pattern always fits; write `let` instead of `if let`";
+                let message = "this pattern always matches, so write `let` instead of `if let`";
                 warnings.push(Report::new(SpecRule::EXP_15, place, message));
                 None
             }
             ChoiceKind::WhileLet if forgotten.is_empty() => {
-                let message = "this pattern always fits, so the condition never ends the loop";
+                let message = "this pattern always matches, so the condition never ends this loop; \
+                               write `while true`, and a `let` in its block";
                 warnings.push(Report::new(SpecRule::EXP_15, place, message));
                 None
             }
             ChoiceKind::LetElse if forgotten.is_empty() => {
-                let message = "this pattern always fits, so the block after `else` never runs; \
-                               leave the `else` out";
+                let message = "this pattern always matches, so leave out the `else`, which never \
+                               runs";
                 warnings.push(Report::new(SpecRule::EXP_53, place, message));
                 None
             }
@@ -196,31 +203,35 @@ impl Checker<'_, '_> {
                 None
             }
             ChoiceKind::Match | ChoiceKind::Let | ChoiceKind::Parameter => {
-                let examples = forgotten.iter().take(EXAMPLES);
-                let examples = examples.map(|shape| format!("`{}`", self.example(shape)));
-                let examples = examples.collect::<Vec<_>>().join(", ");
-                let report = if choice.kind == ChoiceKind::Match && forgotten.contains(&Shape::Any)
-                {
-                    let message = "this `match` does not cover all values";
-                    Report::new(SpecRule::EXP_15, place, message)
-                        .note("add an arm for the rest, as in `_ => ...`")
-                } else if choice.kind == ChoiceKind::Match {
-                    let message = format!("this `match` does not cover {examples}");
-                    Report::new(SpecRule::EXP_15, place, message)
-                } else {
-                    let message = if forgotten.contains(&Shape::Any) {
-                        "this pattern does not fit every value".to_owned()
-                    } else {
-                        format!("this pattern does not fit {examples}")
-                    };
-                    Report::new(SpecRule::EXP_04, place, message).note(instead(choice.kind))
-                };
-                let fix =
-                    (choice.kind == ChoiceKind::Match).then(|| self.arms_to_add(place, forgotten));
-                Some(fix.into_iter().fold(report, Report::fix))
+                Some(self.not_covered(choice, forgotten))
             }
         };
         Reports { warnings, error }
+    }
+
+    /// The error for a choice that forgets values.
+    fn not_covered(&self, choice: &Choice, forgotten: &[Shape]) -> Report {
+        let place = self.place(choice.node);
+        let examples = forgotten.iter().take(EXAMPLES);
+        let examples = examples.map(|shape| format!("`{}`", self.example(shape)));
+        let examples = examples.collect::<Vec<_>>().join(", ");
+        let report = if choice.kind == ChoiceKind::Match && forgotten.contains(&Shape::Any) {
+            let message = "this `match` does not cover all values";
+            Report::new(SpecRule::EXP_15, place, message)
+                .note("add an arm for the rest, as in `_ => ...`")
+        } else if choice.kind == ChoiceKind::Match {
+            let message = format!("this `match` does not cover {examples}");
+            Report::new(SpecRule::EXP_15, place, message)
+        } else {
+            let message = if forgotten.contains(&Shape::Any) {
+                "this pattern does not match every value".to_owned()
+            } else {
+                format!("this pattern does not match {examples}")
+            };
+            Report::new(SpecRule::EXP_04, place, message).note(instead(choice.kind))
+        };
+        let fix = (choice.kind == ChoiceKind::Match).then(|| self.arms_to_add(place, forgotten));
+        fix.into_iter().fold(report, Report::fix)
     }
 
     /// Adds an arm for each forgotten value.
@@ -259,6 +270,41 @@ impl Checker<'_, '_> {
         let owner = self.text(creator.variant.unwrap_or(creator.item.name));
         let names: Vec<_> = names.iter().map(|name| self.text(*name)).collect();
         Some(format!("{owner} {{ {} }}", names.join(", ")))
+    }
+
+    /// The forgotten values that a message names, each once.
+    fn told(&self, forgotten: &[Shape]) -> Vec<Shape> {
+        let mut told: Vec<Shape> = Vec::new();
+        let seen = forgotten.iter().map(|shape| self.as_seen(shape));
+        for shape in seen {
+            if !told.contains(&shape) {
+                told.push(shape);
+            }
+        }
+        told
+    }
+
+    /// A forgotten value without what is inside of an opaque type of another module, which no pattern here can name.
+    fn as_seen(&self, shape: &Shape) -> Shape {
+        match shape {
+            Shape::One(Head::Creator(creator), _)
+                if creator.variant.is_none()
+                    && !self.is_list(*creator)
+                    && !self.context.is_open(creator.item, self.item) =>
+            {
+                Shape::Any
+            }
+            Shape::One(head, parts) => {
+                Shape::One(*head, parts.iter().map(|part| self.as_seen(part)).collect())
+            }
+            Shape::Or(alternatives) => Shape::Or(
+                alternatives
+                    .iter()
+                    .map(|shape| self.as_seen(shape))
+                    .collect(),
+            ),
+            Shape::Any => Shape::Any,
+        }
     }
 
     /// Writes a forgotten value as a pattern.
@@ -314,11 +360,10 @@ impl Checker<'_, '_> {
 /// What to write instead of a pattern that does not fit every value.
 fn instead(kind: ChoiceKind) -> &'static str {
     if kind == ChoiceKind::Let {
-        "write what happens otherwise, as in `let ... = ... else { return }`, or give the value a \
-         name here, and look at it with `match`, or with `if let ... { } else { }`"
+        "add an `else` for the other values, as in `let ... = ... else { return }`, or write a \
+         `match` that covers all of them"
     } else {
-        "give the value a name here, and look at it with `match`, or with \
-         `if let ... { } else { }`"
+        "write a name here instead of the pattern, and a `match` in the code that covers all values"
     }
 }
 

@@ -144,6 +144,7 @@ impl Checker<'_, '_> {
             | E::Break
             | E::Continue
             | E::Return(_)
+            | E::Stop(_)
             | E::Assign { .. } => self.control(id, n),
             E::Binary {
                 operator,
@@ -384,8 +385,10 @@ impl Checker<'_, '_> {
             && self.unifier.unify(want.ty, unit).is_err()
         {
             let ty = self.writer().text(want.ty);
-            let message =
-                format!("without `else`, this `if` has no value, but it should be `{ty}`");
+            let message = format!(
+                "this `if` needs an `else`, because it has to give a value of type `{ty}` in both \
+                 cases"
+            );
             let location = self.place(node);
             let edit = Edit::Insert {
                 location,

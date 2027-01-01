@@ -2,27 +2,31 @@
 ///
 /// ```ml
 /// import std/encoding (Codec)
-/// import std/net/http (Refusal, Request, Response, Route)
+/// import std/net/http (Refusal, Request, Response, path)
 /// import std/observe/log
 ///
 /// type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
 ///
-/// fn find(request: Request) -> Response does Fail[Refusal] {
-///   let id: i64 = request.param("id")?
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/notes/${id}") => find(http.part(id)?)?
+///     _ => http.not_found()
+///   }
+/// }
+///
+/// fn find(id: i64) -> Response does Fail[Refusal] {
 ///   if id != 7 { http.refuse(404, "there is no note ${id}") }
 ///   http.json(Note { id, text: "tea" })
 /// }
 ///
-/// fn routes[E]() -> Array[Route[E]] { [Route.get("/notes/:id", find)] }
-///
 /// fn main() {
 ///   with log.to_standard_error
-///   http.serve("127.0.0.1:8080", routes())?
+///   http.serve("127.0.0.1:8080", answer)?
 /// }
 ///
 /// test "a note is found" {
-///   let answer = http.answer(routes(), Request.new(Get, "/notes/7"))?
-///   let note: Note = answer.read_json()?
+///   let found = http.answer(answer, Request.new(Get, "/notes/7"))
+///   let note: Note = found.read_json()?
 ///   assert(note.text == "tea")
 /// }
 /// ```
@@ -39,7 +43,7 @@
 /// }
 /// ```
 ///
-/// What goes around routes, such as a log and a limit of time, is in `std/net/http/around` and
+/// What goes around the answers of a service, such as a log and a limit of time, is in `std/net/http/around` and
 /// `std/net/http/observed`. Files, forms with files, events, and web sockets are in `static`, `upload`, `events`, and
 /// `socket` below this module.
 
@@ -48,6 +52,8 @@ pub import std/net/http/headers (Header, Method)
 
 pub import std/net/http/request (Request)
 
+pub import std/net/http/path (Path, path)
+
 pub import std/net/http/response (HttpError, HttpProblem, Response)
 
 pub import std/net/http/cookies (Cookie, SameSite)
@@ -55,7 +61,9 @@ pub import std/net/http/cookies (Cookie, SameSite)
 /// The answers of a service
 pub import std/net/http/answers (bytes, empty, html, json, media_type, redirect, text)
 
-pub import std/net/http/refusals (Refusal, refusal, refuse)
+pub import std/net/http/refusals (Refusal, or_refused, refusal, refuse)
+
+pub import std/net/http/addresses (not_found, only, part)
 
 pub import std/net/http/arrival (Arrival, HttpStream, without_server)
 
@@ -64,9 +72,9 @@ pub import std/net/http/open (HttpOpen)
 pub import std/net/http/streaming (stream_answer)
 
 /// Servers
-pub import std/net/http/route (Route)
+pub import std/net/http/route (Route, routed)
 
-pub import std/net/http/health (health)
+pub import std/net/http/health (alive, health, ready)
 
 pub import std/net/http/serving (
   ClientCertificates,

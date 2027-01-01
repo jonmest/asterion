@@ -106,7 +106,7 @@ test "`keyed` starts what is in it fresh for another key" {
 test "states that cannot be told apart are a panic that says what to do" {
   let twice = testing.assert_panics { opened(fn() { for name in ["a", "b"] { counter(name) } }) }
   assert(
-    twice.contains("made two states or loads in one place: draw the items of a list with `each`, and what a function draws twice inside of `keyed`"),
+    twice.contains("ran twice and made the same state or load again: draw the items of a list with `each`, and put other code that runs twice into `keyed`"),
   )
   let same = testing.assert_panics { opened(fn() each([1, 2, 1], fn(id) id, fn(_) ())) }
   assert(same.contains("have the key `1`: each item needs one of its own"))
@@ -210,7 +210,9 @@ test "one name with two first values is a panic" {
       let _ = query("show", 2)
     })
   }
-  assert(message.starts_with("the state `?show` has two first values on this page"))
+  assert(
+    message.starts_with("the state `?show` is made twice on this page, with different first values"),
+  )
 }
 
 test "a list is an element with rows" {

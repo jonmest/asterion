@@ -10,17 +10,15 @@ fn check() -> Unit does Store, Fail[String] {
 
 fn asked(is_there: Bool, path: String) -> (u16, String, Option[String]) {
   let routes: Array[Route[Store]] = http.health(check)
-  let answer =
-    handle http.answer(routes, http.Request.new(Get, path)) { Store.is_there() => resume(is_there) }
-
-  match answer {
-    Ok(answer) => (
-      answer.status,
-      answer.read_text().unwrap_or(""),
-      answer.header("cache-control"),
-    )
-    Err(error) => panic("${error}")
+  let answer = handle http.answer(http.routed(routes), http.Request.new(Get, path)) {
+    Store.is_there() => is_there
   }
+
+  (
+    answer.status,
+    answer.read_text().unwrap_or(""),
+    answer.header("cache-control"),
+  )
 }
 
 test "a service that answers lives, also if it is not ready" {
@@ -36,6 +34,22 @@ test "it is ready while its check returns, and nobody outside sees why it does n
 }
 
 test "a check that cannot fail is always ready" {
-  with http.answered(fn(request) http.answer(http.health(fn() ()), request)?)
+  with http.answered(fn(request) http.answer(http.routed(http.health(fn() ())), request))
   assert(http.get("http://a.test/health/ready")?.status == 200)
+}
+
+test "a service can have the two answers at addresses of its own" {
+  let ask = fn(is_there: Bool, path: String) {
+    let answer = fn(request: http.Request) match request.raw_path() {
+      "/up" => http.alive()
+      _ => http.ready(check)?
+    }
+    handle http.answer(answer, http.Request.new(Get, path)) {
+      Store.is_there() => is_there
+    }
+  }
+
+  let status = fn(is_there: Bool, path: String) ask(is_there, path).status
+  assert(status(false, "/up") == 200 && status(true, "/able") == 200)
+  assert(status(false, "/able") == 503)
 }

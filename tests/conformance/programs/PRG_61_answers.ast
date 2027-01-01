@@ -63,16 +63,16 @@ test "a cookie that browsers would throw away, or keep for another path, is a pa
   }
 
   let plain = assert_panics { Cookie.new("__Host-a", "1", https_only: false) }
-  assert(plain.contains("only if it is `https_only`"))
+  assert(plain.contains("needs `https_only: true`"))
 
   let secure = assert_panics { Cookie.new("__secure-a", "1", https_only: false) }
-  assert(secure.contains("only if it is `https_only`"))
+  assert(secure.contains("needs `https_only: true`"))
 
   let deep = assert_panics { Cookie.new("__Host-a", "1", path: "/shop") }
-  assert(deep.contains("only with the path `/`"))
+  assert(deep.contains("needs the path `/`"))
 
   let wide = assert_panics { Cookie.new("__Host-a", "1", domain: Some("example.com")) }
-  assert(wide.contains("without a domain"))
+  assert(wide.contains("and no domain"))
 
   let _ = Cookie.new("__Host-a", "1")
   let _ = Cookie.new("__Secure-a", "1", path: "/shop", domain: Some("example.com"))
@@ -114,7 +114,10 @@ test "a domain that is no host, and a cookie that is too large, are a panic, bec
 test "a refusal has one content-type, which is that of its body" {
   let refusal =
     http.refusal(409, "taken").with_header("Content-Type", "text/html").with_header("x-a", "1")
-  let answer = http.answer([Route.get("/", fn(_) Fail.raise(refusal))], Request.new(Get, "/"))?
+  let answer = http.answer(
+    http.routed([Route.get("/", fn(_) Fail.raise(refusal))]),
+    Request.new(Get, "/"),
+  )
   assert(
     answer.header_values("content-type") == ["application/problem+json"]
       && answer.header("x-a") == Some("1"),

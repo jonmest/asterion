@@ -20,20 +20,18 @@
 /// runs the deterministic scenarios without any network.
 
 import std/async (Async, Publisher)
-import std/net/http (Http, HttpError, HttpServer, HttpStream, Request, Response, Route)
+import std/net/http (Http, HttpError, HttpServer, HttpStream, Request, Response)
 import std/net/remote (Versioned)
-import std/net/remote/calling
 import std/observe/log (Log)
 import std/system/env (Env)
 import std/system/files (Files)
 import std/time (Clock)
 
 import clearing_api (Clearing)
-import clearing_client
 import clearing_files
 import clearing_room
 import engine
-import exchange_api (Change, Exchange, api)
+import exchange_api (Change, Exchange)
 import journal
 import scenarios
 
@@ -49,46 +47,16 @@ fn clearing_url() -> String does Env {
   Env.variable("CLEARING_URL").unwrap_or("http://127.0.0.1:8094")
 }
 
-/// Answers one call of `Clearing`, and 404 for any other path.
-pub fn clearing_answer(request: Request) -> Response does Clearing {
-  calling.answer(clearing_api.api(), request, Clearing.serve)
-    .unwrap_or(http.text("not found", status: 404))
-}
-
-/// Answers one call of `Exchange`, and 404 for any other path.
-pub fn exchange_answer(request: Request) -> Response does Exchange, Http, HttpStream, Async {
-  calling.answer_in_parts(api(), request, Exchange.serve)
-    .unwrap_or(http.text("not found", status: 404))
-}
-
-fn logged(request: Request, response: Response, which: String) -> Response does Console {
-  let operation = match which {
-    "clearing" => match calling.operation_of(clearing_api.api(), request) {
-      Some(operation) => " ${operation}"
-      None => ""
-    }
-    _ => match calling.operation_of(api(), request) {
-      Some(operation) => " ${operation}"
-      None => ""
-    }
-  }
-
-  let id = match calling.request_id(request) {
-    Some(id) => " request ${id}"
-    None => ""
-  }
-
-  print_line("${request.method} ${request.path()} ${response.status}${operation}${id}")
-  response
+fn logged(request: Request, answer: Response) -> Response does Console {
+  let id = request.request_id().map(fn(id) " request ${id}").unwrap_or("")
+  print_line("${request.method} ${request.raw_path()} ${answer.status}${id}")
+  answer
 }
 
 fn clearing_http() -> Unit
   does Env, Console, Clearing, Http, HttpServer, Async, Log, Fail[HttpError]
 {
-  http.serve(
-    clearing_address(),
-    [Route.all(fn(request) logged(request, clearing_answer(request), "clearing"))],
-  )?
+  http.serve(clearing_address(), fn(request) logged(request, clearing_api.answer(request)))?
 }
 
 /// Runs the clearing service. With a folder argument, the ledger is saved there after every
@@ -108,10 +76,7 @@ fn run_clearing() -> Unit
 fn exchange_http() -> Unit
   does Env, Console, Exchange, Http, HttpStream, HttpServer, Async, Log, Fail[HttpError]
 {
-  http.serve(
-    exchange_address(),
-    [Route.all(fn(request) logged(request, exchange_answer(request), "exchange"))],
-  )?
+  http.serve(exchange_address(), fn(request) logged(request, exchange_api.answer(request)))?
 }
 
 /// Runs the exchange service. With a folder argument, the engine's state is saved there and
@@ -134,7 +99,7 @@ fn run_exchange() -> Unit
 
   async.scope(fn(s) {
     let publisher: Publisher[Versioned[Change]] = s.publisher()
-    clearing_client.through_http(url, fn() {
+    clearing_api.at(url, fn() {
       match folder {
         Some(folder) => journal.in_folder(folder, fn() {
           engine.exchange(initial, publisher, fn() exchange_http()?)?
@@ -152,7 +117,7 @@ fn main() {
   match Env.arguments().first() {
     Some("clearing") => run_clearing()?
     Some("exchange") => run_exchange()?
-    Some("simulate") => scenarios.show()
+    Some("simulate") => scenarios.show()?
     _ => {
       print_line("usage: asterion run examples/exchange/exchange -- <command>")
       print_line("  clearing [folder]  the clearing service at 127.0.0.1:8094")

@@ -24,19 +24,19 @@ let some: Usage = Usage {
 /// Runs `body` in a program that always does the same.
 fn fixed[T, E](body: fn() -> T does (Inspect, E)) -> T does E {
   handle body() {
-    Inspect.tasks() => resume("no tasks")
+    Inspect.tasks() => "no tasks"
 
     Inspect.cpu_profile(time) => {
       let millis = time.to_millis()
       if millis == 0 {
-        resume(Err(InspectError.Busy))
+        Fail.raise(InspectError.Busy)
       } else {
-        resume(Ok([1, 2]))
+        [1, 2]
       }
     }
 
-    Inspect.memory_profile() => resume([])
-    Inspect.usage() => resume(some)
+    Inspect.memory_profile() => []
+    Inspect.usage() => some
   }
 }
 
@@ -65,10 +65,10 @@ test "measure puts every number on the page of the metrics" {
 
 test "one database that is open twice counts together, and one that is closed is gone" {
   let used = fn(databases: Array[DatabaseUsage]) handle inspect.measure() {
-    Inspect.tasks() => resume("")
-    Inspect.cpu_profile(_) => resume(Ok([]))
-    Inspect.memory_profile() => resume([])
-    Inspect.usage() => resume({ ..some, databases })
+    Inspect.tasks() => ""
+    Inspect.cpu_profile(_) => []
+    Inspect.memory_profile() => []
+    Inspect.usage() => { ..some, databases }
   }
 
   let of = fn(address: String, connections: usize) DatabaseUsage {
@@ -110,6 +110,6 @@ test "the reasons for no profile have a text" {
   let texts = [InspectError.Busy, InspectError.NoTimer].map(fn(error) "${error}")
   assert(texts == [
     "another profile of the processor is being made",
-    "the system gives no timer for a profile of the processor",
+    "the system did not give a timer, which a profile of the processor needs",
   ])
 }

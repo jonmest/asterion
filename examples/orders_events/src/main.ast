@@ -2,7 +2,7 @@
 
 import std/async
 import std/encoding (Codec, Encode)
-import std/net/http (HttpError, Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/net/kafka (Kafka, KafkaError, Message)
 import std/observe/log
 import std/system/env (Env)
@@ -17,8 +17,12 @@ type NewOrder = { customer: String, item: String, quantity: i32 } deriving (Eq, 
 /// What a customer gets for it: the number of the order.
 type Taken = { id: String } deriving (Codec)
 
-fn routes() -> Array[Route[(Kafka, Random)]] {
-  [Route.post("/orders", take)]
+fn answer(request: Request) -> Response does Kafka, Random, Fail[Refusal], Fail[KafkaError] {
+  match (request.method, request.path()?) {
+    (Post, path"/orders") => take(request)?
+    (_, path"/orders") => http.only(request, [Post])
+    _ => http.not_found()
+  }
 }
 
 /// An order is taken when Kafka keeps its event.
@@ -32,30 +36,29 @@ fn take(request: Request) -> Response does Kafka, Random, Fail[Refusal], Fail[Ka
 fn main() {
   with log.to_standard_error
   with kafka.client(Env.variable("KAFKA_SERVERS")?)?
-  http.serve("127.0.0.1:8085", routes())?
+  http.serve("127.0.0.1:8085", answer)?
 }
 
 /// Answers a request with topics that are only in memory, and gives the messages as well.
-fn posted[T: Encode](order: T) -> (Response, Array[Message]) does Fail[HttpError] {
-  let (answered, messages) = async.simulated {
+fn posted[T: Encode](order: T) -> (Response, Array[Message]) {
+  async.simulated {
     with log.ignored
     with kafka.collected
-    handle http.answer(routes(), Request.new(Post, "/orders").with_json(order)) {
-      Random.bytes(_) => resume([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7])
+    handle http.answer(answer, Request.new(Post, "/orders").with_json(order)) {
+      Random.bytes(_) => [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
     }
   }
-  (answered?, messages)
 }
 
 test "an order is taken with an event of its customer" {
-  let (response, messages) = posted(NewOrder { customer: "Ada", item: "tea", quantity: 2 })?
+  let (response, messages) = posted(NewOrder { customer: "Ada", item: "tea", quantity: 2 })
   assert(response.status == 202)
   assert(messages.map(fn(message) message.topic) == ["orders"])
   assert(messages.map(fn(message) message.key) == [Some("Ada".to_bytes())])
 }
 
 test "what is no order gives no event" {
-  let (response, messages) = posted(Map.from_array([("customer", "Ada")]))?
+  let (response, messages) = posted(Map.from_array([("customer", "Ada")]))
   assert(response.status == 422)
   assert(messages.is_empty())
 }

@@ -31,7 +31,7 @@ impl Ready {
     /// Runs it until it waits or ended.
     pub(super) fn run(self) {
         match self {
-            Ready::Task(cell) => run_one(&cell),
+            Ready::Task(cell) => run_one(cell),
             Ready::Work(step) => step.poll(),
         }
     }
@@ -59,7 +59,9 @@ const ALL_FIRST: u64 = 61;
 #[derive(Default)]
 pub(super) struct Queue {
     line: Mutex<Line>,
-    /// How many are in it. Whoever looks at all lines reads only this.
+    /// How many are in it. Whoever looks at all lines reads only this. It is no part of the strict order of `in_round`
+    /// and `ASLEEP`: only the thread itself puts something in, and it does so before its round ends or before one begins.
+    /// So the watcher, which reads `in_round` as well before it sleeps, misses nothing.
     waiting: AtomicUsize,
     /// Goes up when the thread begins to run something, and when that stopped: it is odd meanwhile.
     pub(super) turns: AtomicU64,
@@ -116,7 +118,7 @@ impl Queue {
             Turn::Last => Some(ready),
         };
         line.rest.extend(last);
-        self.waiting.store(line.count(), Ordering::SeqCst);
+        self.waiting.store(line.count(), Ordering::Release);
     }
 
     fn take(&self) -> Option<Ready> {
@@ -125,7 +127,7 @@ impl Queue {
         }
         let mut line = self.line();
         let taken = line.take();
-        self.waiting.store(line.count(), Ordering::SeqCst);
+        self.waiting.store(line.count(), Ordering::Release);
         taken
     }
 
@@ -138,7 +140,7 @@ impl Queue {
         let half = line.rest.len().div_ceil(2);
         let left = line.rest.split_off(half);
         let taken = mem::replace(&mut line.rest, left);
-        self.waiting.store(line.count(), Ordering::SeqCst);
+        self.waiting.store(line.count(), Ordering::Release);
         taken
     }
 
@@ -150,14 +152,14 @@ impl Queue {
         if let Some(next) = next {
             taken.push_front(next);
         }
-        self.waiting.store(0, Ordering::SeqCst);
+        self.waiting.store(0, Ordering::Release);
         taken
     }
 
     fn put_all(&self, all: VecDeque<Ready>) {
         let mut line = self.line();
         line.rest.extend(all);
-        self.waiting.store(line.count(), Ordering::SeqCst);
+        self.waiting.store(line.count(), Ordering::Release);
     }
 }
 

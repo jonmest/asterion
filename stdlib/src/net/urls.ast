@@ -62,13 +62,13 @@ impl CanRetry for UrlError {}
 impl Display for UrlError {
   fn display(self) -> String {
     match self {
-      NoScheme => "a URL starts with `https://` or `http://`"
-      NoHost => "the URL names no server"
-      BadHost => "the URL names something that is no server"
+      NoScheme => "a URL has to start with `https://` or `http://`"
+      NoHost => "the URL has no server"
+      BadHost => "the server in the URL is not a valid name or address"
       BadPort => "the port of the URL is not a number from 0 to 65535"
-      HasPassword => "a URL with a user or a password is not taken"
-      BadCharacter => "a URL has no space and no line end"
-      BadStep => "a step of a path cannot be empty, `.`, or `..`"
+      HasPassword => "a URL with a user or a password is not allowed"
+      BadCharacter => "a URL cannot contain a space or a line end"
+      BadStep => "a part of a path cannot be empty, `.`, or `..`"
     }
   }
 }
@@ -220,7 +220,7 @@ pub fn with_query(url: local Url, query: Array[(String, String)]) -> Url {
 /// `below` and a `Client` of `std/net/http` refuse them.
 /// also: escape, quote, percent_encode, encodeURIComponent
 pub fn encode(text: local String) -> String {
-  encoded(text, fn(byte) is_plain(byte) || byte == 45 || byte == 46 || byte == 95 || byte == 126)
+  encoded(text, "-._~")
 }
 
 /// The text that `%` codes stand for. Bytes that are no UTF-8 become `U+FFFD`.
@@ -285,7 +285,7 @@ pub(pkg) fn is_start(text: String) -> Bool {
 /// wrong in other ways, because a message is about one that nobody could read. A password with a `/`, a `?`, or a `#`
 /// that is not written as a `%` code ends the server too early, as in `http://ada:a/b@example.com`, and is left out too.
 /// A line end, or another sign that changes a terminal, is a space, so that a message stays in its line.
-pub(pkg) fn without_password(text: String) -> String {
+pub fn without_password(text: String) -> String {
   let is_shown = fn(one: Char) one.code() >= 32 && one.code() != 127
   let text = String.from_chars(text.chars().map(fn(one) if is_shown(one) { one } else { ' ' }))
 
@@ -384,22 +384,26 @@ fn place(server: String, is_web: Bool) -> (String, Option[u16]) does Fail[UrlErr
   }
 }
 
+/// The signs that stay as they are in each part of a URL.
+let signs_of_path: String = "!#$%&'()*+,-./:;=?@[\\]_|~"
+
+let signs_of_query: String = "!#$%&'()*+,-./:;=?@[\\]^_`{|}~"
+
+let signs_of_web_query: String = "!#$%&()*+,-./:;=?@[\\]^_`{|}~"
+
+let signs_of_fragment: String = "!#$%&'()*+,-./:;=?@[\\]^_{|}~"
+
 /// The URL whose path, query, and fragment came from outside, in the form that browsers send.
 fn made(url: local Url) -> Url does Fail[UrlError] {
   let texts = [url.path, url.query.unwrap_or(""), url.fragment.unwrap_or("")]
   if texts.any(has_space) { Fail.raise(BadCharacter) }
 
-  let stays = fn(more: String) {
-    let signs = "\"<>${more}".to_bytes()
-    fn(byte: u8) byte > 32 && byte < 127 && !signs.contains(byte)
-  }
-
-  let of_query = stays(if is_web(url.scheme) { "'" } else { "" })
+  let of_query = if is_web(url.scheme) { signs_of_web_query } else { signs_of_query }
   {
     ..url,
-    path: encoded(followed(url.path), stays("`{}^")),
+    path: encoded(followed(url.path), signs_of_path),
     query: url.query.map(fn(text) encoded(text, of_query)),
-    fragment: url.fragment.map(fn(text) encoded(text, stays("`"))),
+    fragment: url.fragment.map(fn(text) encoded(text, signs_of_fragment)),
   }
 }
 

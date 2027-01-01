@@ -67,7 +67,7 @@ test "a clause without resume" {
     } {
       Ask.ask() => {
         Log.write(1)
-        3
+        stop 3
       }
     }
     Log.write(value)
@@ -109,8 +109,7 @@ test "clauses that wait stop from the last to the first" {
         Ask.ask() => {
           defer Log.write(1)
           let rest = resume(1)
-          if rest == 2 { Fail.raise(true) }
-          rest
+          if rest == 2 { stop Fail.raise(true) } else { rest }
         }
       }
     }
@@ -129,7 +128,7 @@ test "a clause with deferred code after resume" {
     } {
       Ask.ask() => {
         defer Log.write(2)
-        resume(2)
+        2
       }
     }
     Log.write(value)

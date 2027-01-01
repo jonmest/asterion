@@ -4,8 +4,7 @@
 import std/async (Async)
 import std/core/decimal (Decimal)
 import std/encoding (Codec)
-import std/net/http (Http, Request, Response)
-import std/net/remote/calling
+import std/net/http (Http, Request)
 import std/time (Duration)
 
 import shop_api (Money, NewOrder, OrderApi, OrderError, OrderId, money, no_money, order_id)
@@ -57,7 +56,7 @@ fn placed(order: NewOrder, number: i32) -> Result[OrderId, OrderError] {
 /// Runs `body` with `Http` answered by the shop, which reads each request as a service would, and
 /// so checks every value of an order again, with the same functions as the page.
 pub fn http_answered[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  in_the_shop { http.answered(answer, body) }
+  in_the_shop { http.answered(shop_api.answer, body) }
 }
 
 /// Runs `body` with a shop that counts its orders.
@@ -66,9 +65,9 @@ fn in_the_shop[T, E](body: fn() -> T does (OrderApi, E)) -> T does E {
   handle body() {
     OrderApi.place(order) => {
       orders += 1
-      resume(placed(order, orders))
+      placed(order, orders)
     }
-    OrderApi.status(_) => resume(Err(NotFound))
+    OrderApi.status(_) => Err(NotFound)
   }
 }
 
@@ -78,17 +77,10 @@ pub fn http_answered_slowly[T, E](body: fn() -> T does (Http, E)) -> T does Asyn
   http.answered(
     fn(request) {
       Async.sleep(Duration.millis(800))
-      answer(request)
+      shop_api.answer(request)
     },
     body,
   )
-}
-
-fn answer(request: Request) -> Response does OrderApi {
-  calling.answer(shop_api.api(), request, OrderApi.serve).unwrap_or(http.text(
-    "not found",
-    status: 404,
-  ))
 }
 
 test "money is shown with two decimals" {
@@ -103,7 +95,7 @@ fn answered(order: String) -> (u16, String) {
   let request = Request.new(Post, "/api/shop/place")
     .with_body("{\"order\":${order}}".to_bytes(), "text/plain; charset=utf-8")
     .with_header("api-version", "1")
-  let response = in_the_shop { answer(request) }
+  let response = in_the_shop { shop_api.answer(request) }
   (response.status, String.from_bytes(response.body).unwrap_or(""))
 }
 

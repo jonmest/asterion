@@ -35,7 +35,7 @@ pub(pkg) fn content(app: App) -> Registered {
 /// Panics if one is empty.
 pub fn new(provider: Provider, id: String, secret: Option[Secret[String]] = None) -> App {
   if id.is_blank() {
-    panic("the id of an app is empty: the provider gives it, and calls it the client ID")
+    panic("the id of the app is empty: write the client ID that the provider gave you")
   }
 
   let proof = match secret {
@@ -57,7 +57,7 @@ pub fn new(provider: Provider, id: String, secret: Option[Secret[String]] = None
 pub fn with_key(app: App, key: TokenKey) -> App {
   let App(registered) = app
   if key.issuer() != Some(registered.id) {
-    panic("the key of an app signs for the app: its issuer is `${registered.id}`")
+    panic("the key of an app needs the id of the app as its issuer: `${registered.id}`")
   }
   if !key.can_sign() {
     panic("the key of an app has to sign: make it with `TokenKey.signing`")

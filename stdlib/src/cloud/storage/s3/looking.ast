@@ -86,7 +86,7 @@ pub(pkg) fn check_written(
     Ok(response) => mark_of(response)
     Err(NotFound(_)) => None
     Err(error) =>
-      Fail.raise(Other("nobody knows whether `${key.text()}` was written, because ${error}"))
+      Fail.raise(Other("it is not known whether `${key.text()}` was written, because ${error}"))
   }
   if mark != Some(write) { Fail.raise(Changed(key.text())) }
 }

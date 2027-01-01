@@ -61,10 +61,10 @@ test "a closure that is passed on before it is called" {
 
 test "the effects of a closure are known where it is called or passed" {
   let ask = fn(x) x.max(Ask.ask())
-  let asked = handle ask(1) { Ask.ask() => resume(10) }
+  let asked = handle ask(1) { Ask.ask() => 10 }
   assert(asked == 10)
   let passed = fn(x) x.max(Ask.ask())
-  let found = handle apply_effect(1, passed) { Ask.ask() => resume(3) }
+  let found = handle apply_effect(1, passed) { Ask.ask() => 3 }
   assert(found == 3)
 }
 

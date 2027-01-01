@@ -1,0 +1,109 @@
+/// The same abstractions where the function is not put in place, because it calls itself.
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+fn half_of(number: i64, steps: i64) -> Option[i64] {
+  if steps > 9 {
+    None
+  } else if number % 2 != 0 {
+    Some(number)
+  } else {
+    half_of(number / 2, steps + 1)
+  }
+}
+
+fn half_or(number: i64, steps: i64, otherwise: i64) -> i64 {
+  if steps > 9 {
+    otherwise
+  } else if number % 2 != 0 {
+    number
+  } else {
+    half_or(number / 2, steps + 1, otherwise)
+  }
+}
+
+pub fn option_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += half_of(item, 0).unwrap_or(1) }
+  sum
+}
+
+pub fn option_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += half_or(item, 0, 1) }
+  sum
+}
+
+type Split = { odd: i64, steps: i64, start: i64 }
+
+fn halved(split: Split) -> Split {
+  if split.odd % 2 != 0 || split.odd == 0 {
+    split
+  } else {
+    halved({ ..split, odd: split.odd / 2, steps: split.steps + 1 })
+  }
+}
+
+/// It gives one number, because by hand nothing carries more than one.
+fn halved_by_hand(odd: i64, steps: i64, start: i64) -> i64 {
+  if odd % 2 != 0 || odd == 0 {
+    odd * 3 + steps + start
+  } else {
+    halved_by_hand(odd / 2, steps + 1, start)
+  }
+}
+
+pub fn record_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    let split = halved(Split { odd: item, steps: 0, start: item })
+    sum += split.odd * 3 + split.steps + split.start
+  }
+  sum
+}
+
+pub fn record_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += halved_by_hand(item, 0, item) }
+  sum
+}
+
+effect Rate {
+  fn of(amount: i64) -> i64
+}
+
+fn rated(number: i64) -> i64 does Rate {
+  if number % 2 != 0 || number == 0 {
+    Rate.of(number)
+  } else {
+    rated(number / 2) + 1
+  }
+}
+
+fn rated_with(number: i64, rate: fn(i64) -> i64) -> i64 {
+  if number % 2 != 0 || number == 0 {
+    rate(number)
+  } else {
+    rated_with(number / 2, rate) + 1
+  }
+}
+
+pub fn effect_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  handle {
+    for item in items { sum += rated(item) }
+  } {
+    Rate.of(amount) => amount * 3 + 1
+  }
+  sum
+}
+
+pub fn effect_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    sum += rated_with(item, fn(amount) amount * 3 + 1)
+  }
+  sum
+}

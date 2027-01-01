@@ -188,7 +188,7 @@ pub(pkg) fn choice[T](
           Some(variant) => make(variant.name, given)?
           None => refuse(
             word,
-            "it is one of ${listed(variants.map(fn(variant) variant.word))}",
+            "it has to be one of ${listed(variants.map(fn(variant) variant.word))}",
           )
         }
       }

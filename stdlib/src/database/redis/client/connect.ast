@@ -61,7 +61,7 @@ pub(pkg) fn serving[T, E](
 ) -> T does Tcp, Async, Clock, E {
   let { connections, wait, within, most_bytes } = settings
   if connections == 0 {
-    panic("`redis.client` needs at least one connection")
+    panic("`connections` of `redis.client` has to be at least 1")
   }
 
   let target = match read_address(url) {
@@ -96,11 +96,11 @@ pub(pkg) fn serving[T, E](
   defer watcher.cancel()
 
   handle body() {
-    Redis.send_commands(commands, wait) => resume(send(pool, commands, wait))
-    Redis.subscribe(topics) => resume(listening.subscribe(pool, topics))
+    Redis.send_commands(commands, wait) => send(pool, commands, wait)?
+    Redis.subscribe(topics) => listening.subscribe(pool, topics)?
 
     Redis.next_messages(subscription) => match subscription.source() {
-      Server { connection, rest } => resume(listening.next_messages(pool, connection, rest))
+      Server { connection, rest } => listening.next_messages(pool, connection, rest)?
       InMemory(_) => panic("the subscription is of a server in memory")
     }
 
@@ -108,7 +108,6 @@ pub(pkg) fn serving[T, E](
       if let Server { connection, .. } = subscription.source() {
         connection.close()
       }
-      resume(())
     }
   }
 }

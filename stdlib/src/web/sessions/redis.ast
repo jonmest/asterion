@@ -36,19 +36,19 @@ fn away(error: RedisError) -> SessionError { NoStore("${error}") }
 /// ```
 pub(pkg) fn in_redis[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, E {
   handle body() {
-    SessionStore.find(id) => resume(found(id).map_err(away))
-    SessionStore.add(id, session) => resume(added(id, session).map_err(away))
+    SessionStore.find(id) => found(id).map_err(away)?
+    SessionStore.add(id, session) => added(id, session).map_err(away)?
 
     SessionStore.change(id, before, after) => {
       let changed: Result[i64, RedisError] =
         asking.script(scripts.swapping, [value_of(id)], [before, after])
-      resume(changed.map(fn(count) count == 1).map_err(away))
+      changed.map(fn(count) count == 1).map_err(away)?
     }
 
-    SessionStore.renew(id, used, ends) => resume(renewed(id, used, ends).map_err(away))
+    SessionStore.renew(id, used, ends) => renewed(id, used, ends).map_err(away)?
     SessionStore.remove(id) =>
-      resume(values.remove_all([about(id), value_of(id)]).map(fn(_) ()).map_err(away))
-    SessionStore.remove_all(person) => resume(all_removed(person).map_err(away))
+      values.remove_all([about(id), value_of(id)]).map(fn(_) ()).map_err(away)?
+    SessionStore.remove_all(person) => all_removed(person).map_err(away)?
   }
 }
 

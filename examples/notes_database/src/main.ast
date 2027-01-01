@@ -3,19 +3,22 @@
 import std/database (Database, DatabaseError)
 import std/database/sqlite
 import std/encoding (Decode)
-import std/net/http (Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/log
 import std/system/env (Env)
 import std/time (Clock, Time)
 
 import notes (NewNote, Note)
 
-fn service() -> Array[Route[(Database, Clock)]] {
-  [
-    Route.get("/notes", find),
-    Route.post("/notes", keep),
-    Route.delete("/notes/:id", remove),
-  ]
+fn answer(request: Request) -> Response does Database, Clock, Fail[Refusal], Fail[DatabaseError] {
+  match (request.method, request.path()?) {
+    (Get, path"/notes") => find(request)?
+    (Post, path"/notes") => keep(request)?
+    (Delete, path"/notes/${id}") => remove(http.part(id)?)?
+    (_, path"/notes") => http.only(request, [Get, Post])
+    (_, path"/notes/${_}") => http.only(request, [Delete])
+    _ => http.not_found()
+  }
 }
 
 type Search = { search: Option[String] } deriving (Decode)
@@ -35,8 +38,8 @@ fn keep(request: Request) -> Response does Database, Clock, Fail[Refusal], Fail[
   }
 }
 
-fn remove(request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
-  if !notes.remove(request.param("id")?)? {
+fn remove(id: i64) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
+  if !notes.remove(id)? {
     http.refuse(404, "there is no such note")
   }
   http.empty()
@@ -46,7 +49,7 @@ fn main() {
   with log.to_standard_error
   with sqlite.database(Env.arguments().first().unwrap_or("notes.db"))?
   database.migrate(notes.migrations())?
-  http.serve("127.0.0.1:8087", service())?
+  http.serve("127.0.0.1:8087", answer)?
 }
 
 /// Runs `body` with an empty database, in which SQLite does everything that it does with a file.
@@ -72,10 +75,7 @@ fn text(response: Response) -> String {
 }
 
 fn answered(request: Request) -> Response does Database, Clock {
-  match http.answer(service(), request) {
-    Ok(response) => response
-    Err(error) => panic("${error}")
-  }
+  http.answer(answer, request)
 }
 
 fn posted(text: String) -> Response does Database, Clock {

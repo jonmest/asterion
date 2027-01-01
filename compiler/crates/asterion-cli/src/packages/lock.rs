@@ -100,8 +100,8 @@ impl Display for LockError {
             ),
             Self::Content { name, checkout } => write!(
                 f,
-                "the files of `{name}` are not those that `{FILE}` was written for. The folder \
-                 {} was changed: delete it and build again",
+                "the files of `{name}` in {} were changed after they were downloaded: delete this \
+                 folder and build again (`{FILE}` has their content hash)",
                 checkout.display()
             ),
             Self::Version {
@@ -112,12 +112,12 @@ impl Display for LockError {
                 Some(version) => write!(
                     f,
                     "`{FILE}` says `{name}` has version {version}, but its `asterion.toml` says \
-                     {actual}. Run `asterion update` to write it anew"
+                     {actual}. Run `asterion update` to correct it"
                 ),
                 None => write!(
                     f,
-                    "`{FILE}` says `{name}` has no version, but its `asterion.toml` says \
-                     {actual}. Run `asterion update` to write it anew"
+                    "`{FILE}` says `{name}` has no version, but its `asterion.toml` says {actual}. \
+                     Run `asterion update` to correct it"
                 ),
             },
             Self::CaseClash {
@@ -127,7 +127,8 @@ impl Display for LockError {
             } => write!(
                 f,
                 "the package `{name}` has the files `{first}` and `{second}`, whose names differ \
-                 only in upper and lower case: not every system can hold both"
+                 only in upper and lower case, which does not work on every system: rename one of \
+                 them"
             ),
         }
     }
@@ -285,8 +286,8 @@ fn entry(package: &Value, path: &Path) -> Result<Entry, LockError> {
         && folder.is_none_or(manifest::is_inside_repository);
     if !is_possible {
         return Err(wrong(format!(
-            "the package `{name}` has a `git`, `commit`, or `path` that no `asterion.toml` can \
-             name, so `asterion` did not write this: delete the file, and run the command again"
+            "the package `{name}` has a wrong `git`, `commit`, or `path`: delete the file, and run \
+             the command again"
         )));
     }
     Ok(Entry {

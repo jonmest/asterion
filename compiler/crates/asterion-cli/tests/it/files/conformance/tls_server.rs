@@ -47,10 +47,10 @@ fn main() {
     { ..keys, key: "CERTS/root.pem" },
     { ..keys, certificate: "CERTS/root.pem" },
   ] {
-    let ended = http.serve("127.0.0.1:0", routes(), tls: Some(wrong))
+    let ended = http.serve("127.0.0.1:0", http.routed(routes()), tls: Some(wrong))
     print_line(ended.map_err(fn(error) "${error}").err().unwrap_or("it listens").replace("CERTS", "."))
   }
-  with url = http.served(fn() http.serve("127.0.0.1:0", routes(), tls: Some(keys))?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes()), tls: Some(keys))?)?
   let client = Client.new(url.replace("127.0.0.1", "localhost"))
   print_line(shown(client.get("/hello?x=1")))
   print_line(shown(client.send(Request.new(Post, "/upload").with_body("hello".to_bytes(), "text/plain"))))
@@ -65,12 +65,14 @@ fn a_server_over_tls_reads_its_keys_and_answers_its_own_client() {
     let source = OWN.replace("CERTS", certificates.to_str().unwrap());
     let ran = run_natively("tls_server_own", &source);
     let expected = "`127.0.0.1:0`: the key `./none.pem` cannot be read\n\
-         `127.0.0.1:0`: the certificate `./none.pem` cannot be read\n\
-         `127.0.0.1:0`: the key `./root.pem` cannot be read\n\
-         `127.0.0.1:0`: the key `./key.pem` does not belong to the certificate `./root.pem`\n\
-         200 Get /hello?x=1 0 bytes, host localhost\n\
-         200 Post /upload 5 bytes, host localhost\n\
-         200 data: 1\n\ndata: 2\n\n\n";
+                    `127.0.0.1:0`: the certificate `./none.pem` cannot be read\n\
+                    `127.0.0.1:0`: the key `./root.pem` cannot be read\n\
+                    `127.0.0.1:0`: the key in `./key.pem` is not the one for the certificate in \
+                    `./root.pem`\n\
+                    200 Get /hello?x=1 0 bytes, host localhost\n\
+                    200 Post /upload 5 bytes, host localhost\n\
+                    200 data: 1\n\n\
+                    data: 2\n\n\n";
     let errors = String::from_utf8_lossy(&ran.stderr);
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{errors}");
     assert!(ran.status.success(), "{errors}");
@@ -84,7 +86,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let keys = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let routes = [Route.get("/", fn(request) http.text(request.header("x-a").debug()).with_header("x-b", " 1\t"))]
-  with url = http.served(fn() http.serve("127.0.0.1:0", routes, tls: Some(keys))?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes), tls: Some(keys))?)?
   let request = Request.new(Get, "/").with_header("x-a", "\t a b ")
   let answer = Client.new(url.replace("127.0.0.1", "localhost")).send(request)?
   print_line("${answer.read_text()?} ${answer.header("x-b").debug()}")
@@ -127,7 +129,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
-  http.serve(address, routes(), tls: Some(keys))?
+  http.serve(address, http.routed(routes()), tls: Some(keys))?
 }
 "#;
 

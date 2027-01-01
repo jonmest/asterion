@@ -114,14 +114,15 @@ pub(crate) fn advice(program: Program<'_>, import: &Import, place: Location) -> 
             *module == paths::CORE || program.modules.find_in_library(module).is_some()
         });
         if module.is_some_and(|module| needs_no_import(program, module)) {
-            let note = "what it had needs no import now: leave the import out";
+            let note = "its names need no import any more: leave the import out";
             return vec![Advice::Note(note.to_owned())];
         }
         let advice = module.map(|module| {
             let line = import.written(module, program.symbols);
             replaced(place, format!("it is `{module}` now: write `{line}`"), line)
         });
-        return advice.into_iter().collect();
+        let whole = || removed(&import.path, "*", &import.path);
+        return advice.or_else(whole).into_iter().collect();
     }
     let mut needed: Vec<Needed<'_>> = Vec::new();
     let mut advice = Vec::new();
@@ -131,7 +132,7 @@ pub(crate) fn advice(program: Program<'_>, import: &Import, place: Location) -> 
             continue;
         };
         let Some(to) = to else {
-            advice.push(Advice::Note(format!("`{old}` is gone: {why}")));
+            advice.push(Advice::Note(gone(&old, why)));
             continue;
         };
         advice.extend(without_import(program, to, why).map(Advice::Note));
@@ -156,6 +157,21 @@ pub(crate) fn advice(program: Program<'_>, import: &Import, place: Location) -> 
     advice
 }
 
+/// What to say about a name that a module of the library no longer has.
+pub(crate) fn without_a_place(path: &str, name: &str) -> Option<Advice> {
+    removed(path, name, name)
+}
+
+fn removed(path: &str, name: &str, shown: &str) -> Option<Advice> {
+    let moved = find(library::MOVED, path, name)?;
+    let is_said = moved.to.is_none() && !moved.why.is_empty();
+    is_said.then(|| Advice::Note(gone(shown, moved.why)))
+}
+
+fn gone(name: &str, why: &str) -> String {
+    format!("`{name}` was removed: {why}")
+}
+
 /// Whether every module knows the name, also in the prelude itself.
 fn is_in_prelude(program: Program<'_>, to: Place<'_>) -> bool {
     let of_prelude = |prelude| program.given(prelude, program.symbols.intern(to.name));
@@ -174,7 +190,9 @@ fn can_be_imported(program: Program<'_>, to: Place<'_>) -> bool {
 fn without_import(program: Program<'_>, to: Place<'_>, why: &str) -> Option<String> {
     let name = to.name;
     if is_in_prelude(program, to) {
-        return Some(format!("every module knows `{name}`, without an import"));
+        return Some(format!(
+            "`{name}` needs no import: it can be used everywhere"
+        ));
     }
     if to.module != paths::CORE {
         program.modules.find_in_library(to.module)?;

@@ -37,7 +37,10 @@ pub(super) fn tokio() -> &'static Runtime {
         // Tokio panics if the system refuses a thread, and has no other way to say so.
         let hook = panic::take_hook();
         panic::set_hook(Box::new(|_| {
-            failure::panic("the system gives the program no more threads, and its tasks need them")
+            failure::panic(
+                "the system did not start another thread for the tasks of the program: is there a \
+                 limit, such as `ulimit -u`?",
+            )
         }));
         let workers = workers();
         let built = Builder::new_multi_thread()
@@ -149,8 +152,8 @@ pub(crate) fn after(action: After) {
 }
 
 /// Runs a task of `main` until it waits or ended.
-pub(super) fn run_one(cell: &Arc<Cell>) {
-    let cell = &step(cell);
+pub(super) fn run_one(cell: Arc<Cell>) {
+    let cell = step(cell);
     let again = {
         let mut hot = cell.hot();
         let again = matches!(hot.state, State::Ready);
@@ -158,10 +161,10 @@ pub(super) fn run_one(cell: &Arc<Cell>) {
         again
     };
     if again {
-        queues::put(Ready::Task(Arc::clone(cell)), Turn::Last);
+        queues::put(Ready::Task(cell), Turn::Last);
         return;
     }
-    if cell.counts.busy.fetch_sub(1, Ordering::AcqRel) == 1 {
+    if cell.counts().busy.fetch_sub(1, Ordering::AcqRel) == 1 {
         with(|world| check_end(world, cell.scheduler));
     }
 }
@@ -169,15 +172,15 @@ pub(super) fn run_one(cell: &Arc<Cell>) {
 /// Runs a task that is ready until it ends or waits. A wait for a scheduler further out puts this
 /// one aside as a whole. Gives back the task whose code the fiber ran last: the body of a scope
 /// that runs on the fiber of the task that opened it, or that task again once the body ended.
-pub(super) fn step(cell: &Arc<Cell>) -> Arc<Cell> {
-    let Some((fiber, answer)) = start(cell) else {
-        return Arc::clone(cell);
+pub(super) fn step(cell: Arc<Cell>) -> Arc<Cell> {
+    let Some((fiber, answer)) = start(&cell) else {
+        return cell;
     };
     let mut running = Running {
         scheduler: cell.scheduler,
         task: cell.id,
         clock: cell.clock,
-        cell: Arc::clone(cell),
+        cell,
     };
     let mut answer = answer;
     loop {
@@ -198,7 +201,8 @@ pub(super) fn step(cell: &Arc<Cell>) -> Arc<Cell> {
             Step::Waits(target) => {
                 answer = fibers::wait(target, fiber).unwrap_or_else(|| {
                     failure::panic(
-                        "code inside `async.simulated` waited on a task or handler from outside",
+                        "code inside `async.simulated` cannot wait for a task or a handler outside \
+                         of it",
                     )
                 });
             }
@@ -288,7 +292,7 @@ mod tests {
         let task = Cell::new(registry::next(), &running.cell.origin(), new);
         registry::add_task(&task);
         let woken = task.queue(&mut task.hot(), Place::Back);
-        cells::schedule(woken.into_iter().collect());
+        cells::schedule(woken);
     }
 
     /// Starts tasks that keep every other thread but the spare ones busy until the sender goes, and waits until they do.

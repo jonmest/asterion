@@ -1,15 +1,13 @@
-/// The real code behind the effect `Notes` of `notes_shared`, and the route that answers
-/// its calls. Paths, methods, status codes, and JSON are the work of `std/net/remote`.
+/// The real code behind the effect `Notes` of `notes_shared`, and the function that answers each request.
 
 import std/async (Async, Channel, Publisher)
-import std/net/http (Http, HttpStream, Method, Request, Response)
+import std/net/http (Http, HttpStream, Method, Request, Response, path)
 import std/net/remote (Feed, Versioned)
-import std/net/remote/calling
 import std/system/files (FileError)
 
 import forms
 import importer
-import notes_shared (Change, NoteProblem, NoteView, Notes, Stats, api)
+import notes_shared (Change, NoteProblem, NoteView, Notes, Stats)
 import storage (Note, Store)
 
 /// Counts the requests since the server started.
@@ -26,9 +24,9 @@ pub fn requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
   handle body() {
     Requests.next() => {
       count += 1
-      resume(count)
+      count
     }
-    Requests.last() => resume(count)
+    Requests.last() => count
   }
 }
 
@@ -62,25 +60,25 @@ pub fn changes[T, E](
 
   let put = fn(note: Note) publish(Put { note: forms.view(note), stats: current_stats() })
   handle body() {
-    Store.all() => resume(Store.all())
-    Store.find(id) => resume(Store.find(id))
+    Store.all() => Store.all()
+    Store.find(id) => Store.find(id)
 
     Store.create(title, text) => {
       let made = Store.create(title, text)
       if let Ok(note) = made { put(note) }
-      resume(made)
+      made?
     }
 
     Store.create_many(items) => {
       let made = Store.create_many(items)
       for note in made.unwrap_or([]) { put(note) }
-      resume(made)
+      made?
     }
 
     Store.update(id, title, text) => {
       let changed = Store.update(id, title, text)
       if let Ok(Some(note)) = changed { put(note) }
-      resume(changed)
+      changed?
     }
 
     Store.remove(id) => {
@@ -88,11 +86,11 @@ pub fn changes[T, E](
       if let Ok(Some(_)) = removed {
         publish(Gone { id, stats: current_stats() })
       }
-      resume(removed)
+      removed?
     }
 
-    Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
-    Changes.version() => resume(version)
+    Changes.subscribe() => changes.subscribe(waiting_changes())
+    Changes.version() => version
   }
 }
 
@@ -135,43 +133,46 @@ pub fn notes[T, E](
     // has already comes again on the stream, which a page can apply twice.
     Notes.list(query) => {
       let version = Changes.version()
-      resume(Versioned { version, value: listed(query) })
+      Versioned { version, value: listed(query) }
     }
 
     // `title` and `note_text` of `notes_shared` checked the input when the call was read.
-    Notes.add(input) => {
-      let note = Store.create("${input.title}", "${input.text}")?
-      resume(Ok(forms.view(note)))
+    Notes.add(input) => match Store.create("${input.title}", "${input.text}") {
+      Ok(note) => Ok(forms.view(note))
+      Err(error) => stop Fail.raise(error)
     }
 
-    Notes.change(id, input) => {
-      resume(found(id, Store.update(id, "${input.title}", "${input.text}")?))
+    Notes.change(id, input) => match Store.update(id, "${input.title}", "${input.text}") {
+      Ok(changed) => found(id, changed)
+      Err(error) => stop Fail.raise(error)
     }
 
-    Notes.remove(id) => resume(found(id, Store.remove(id)?))
+    Notes.remove(id) => match Store.remove(id) {
+      Ok(removed) => found(id, removed)
+      Err(error) => stop Fail.raise(error)
+    }
 
     Notes.stats() => {
       let version = Changes.version()
-      resume(Versioned { version, value: current_stats() })
+      Versioned { version, value: current_stats() }
     }
 
-    Notes.changes() => resume(Feed.new(Changes.subscribe().stream()))
+    Notes.changes() => Feed.new(Changes.subscribe().stream())
   }
 }
 
-/// Answers one request, counting it as a request served. A call of `Notes` is done by `notes`,
-/// and the changes are sent as they come; for any other path it gives `None`, and the
-/// service answers the request itself. A change that cannot be saved fails, for which the server
-/// answers with status 503 and goes on.
+/// Answers one request, and counts it. A call of `Notes` is done by `notes`. A change that cannot be saved
+/// fails, for which the server answers with status 503 and goes on.
 pub fn route(
   request: Request,
 ) -> Response does Store, Requests, Changes, Http, HttpStream, Async, Fail[FileError] {
   let _ = Requests.next()
-  match calling.answer_in_parts(api(), request, fn(call) notes { Notes.serve(call) }?)? {
-    Some(response) => response
-    None => match request.path() {
-      "/import" => importer.answer(request)?
-      _ => importer.error_response(404, "not found")
+  match request.path() {
+    Ok(path"/import") => importer.answer(request)?
+    Ok(path"/api/notes/${..}") => {
+      with notes?
+      notes_shared.answer(request)
     }
+    _ => importer.error_response(404, "not found")
   }
 }

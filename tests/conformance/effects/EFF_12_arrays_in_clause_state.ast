@@ -7,7 +7,6 @@ fn written(code: fn() -> Unit does Write) -> Array[u8] {
   handle code() {
     Write.write(bytes) => {
       stored = stored.concat(bytes)
-      resume(())
     }
     return _ => stored
   }

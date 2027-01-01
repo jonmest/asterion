@@ -49,6 +49,13 @@ struct Inner {
     is_left: bool,
 }
 
+impl Inner {
+    fn received(&self, value: Option<u64>) -> Received {
+        let results = self.results;
+        Received { value, results }
+    }
+}
+
 /// A task that waits to send a value.
 struct Sender {
     pub(super) cell: Arc<Cell>,
@@ -75,30 +82,44 @@ pub(crate) enum Done<T> {
     Stopped(Pair),
 }
 
+/// What a receive gives.
+pub(crate) struct Received {
+    /// None if the channel is closed and empty.
+    pub(crate) value: Option<u64>,
+    /// Whether the value is an object.
+    pub(crate) results: Results,
+}
+
 /// The message of the panic when a channel gets no room (EFF-23).
-pub(crate) const NO_ROOM: &str = "a channel needs room for at least one value";
+pub(crate) const NO_ROOM: &str = "the capacity of a channel has to be at least 1";
 
 /// The message of the panic when code that is not a task would have to wait (EFF-43).
-pub(crate) const STUCK: &str =
-    "the program cannot go on: every task waits, and nothing can wake one";
+pub(crate) const STUCK: &str = "the program is stuck: every task waits, and nothing can wake one";
 
 /// The message of the panic when the scope of a channel or a publisher has ended.
-pub(crate) const SCOPE_ENDED: &str = "the scope has already ended";
+pub(crate) const SCOPE_ENDED: &str = "this scope has already ended: use it only while the function \
+                                      that got it runs";
 
 /// What is left to do once the channel is no longer locked: schedule the tasks that were woken,
 /// and let go of values.
 #[derive(Default)]
 #[must_use]
 pub(crate) struct Then {
-    woken: Vec<Woken>,
+    /// The first task that was woken. Mostly it is the only one, and then no list is made.
+    woken: Option<Woken>,
+    others: Vec<Woken>,
     released: Vec<u64>,
 }
 
 impl Then {
     /// Does it, when the table is not locked.
     pub(crate) fn finish(self) {
-        let Then { woken, released } = self;
-        cells::schedule(woken);
+        let Then {
+            woken,
+            others,
+            released,
+        } = self;
+        cells::schedule(woken.into_iter().chain(others));
         for value in released {
             objects::release(value);
         }
@@ -106,12 +127,20 @@ impl Then {
 
     /// Does it, while the table is locked.
     pub(crate) fn finish_in(self, world: &mut World) {
-        cells::schedule_in(world, self.woken);
+        cells::schedule_in(world, self.woken.into_iter().chain(self.others));
         world.released.extend(self.released);
     }
 
     fn wake(&mut self, cell: &Arc<Cell>, value: u64) {
-        self.woken.extend(cell.wake(answer(value)));
+        self.schedule(cell.wake(answer(value)));
+    }
+
+    fn schedule(&mut self, woken: Option<Woken>) {
+        if self.woken.is_none() {
+            self.woken = woken;
+        } else {
+            self.others.extend(woken);
+        }
     }
 
     fn let_go(&mut self, value: u64, results: Results) {
@@ -135,11 +164,6 @@ impl Channel {
 
     pub(super) fn is_left(&self) -> bool {
         self.inner().is_left
-    }
-
-    /// Whether its values are objects.
-    pub(crate) fn results(&self) -> Results {
-        self.inner().results
     }
 
     /// Marks a value that the channel hands to another task as shared, when tasks run at the same
@@ -226,7 +250,7 @@ impl Channel {
             hot.answer = answer(value);
             hot.answer_results = inner.results;
             hot.handed = Some(self.id);
-            then.woken.extend(receiver.queue(&mut hot, Place::Back));
+            then.schedule(receiver.queue(&mut hot, Place::Back));
             return true;
         }
         false
@@ -234,7 +258,7 @@ impl Channel {
 
     /// Takes the oldest value out of the channel, gives `None` if it is closed and empty, or notes
     /// that the task waits.
-    pub(crate) fn receive(&self, task: Option<&Arc<Cell>>) -> (Done<Option<u64>>, Then) {
+    pub(crate) fn receive(&self, task: Option<&Arc<Cell>>) -> (Done<Received>, Then) {
         let mut then = Then::default();
         let mut inner = self.inner();
         if let Some(value) = inner.values.pop_front() {
@@ -242,10 +266,10 @@ impl Channel {
                 inner.values.push_back(sender.value);
                 then.wake(&sender.cell, 1);
             }
-            return (Done::Now(Some(value)), then);
+            return (Done::Now(inner.received(Some(value))), then);
         }
         if inner.phase != Phase::Open {
-            return (Done::Now(None), then);
+            return (Done::Now(inner.received(None)), then);
         }
         let Some(task) = task else {
             return (Done::Stuck, then);

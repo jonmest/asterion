@@ -1,8 +1,8 @@
-/// What goes around routes, one `with` for each, in the order in which a request meets them:
+/// What goes around the answers of a service, one `with` for each, in the order in which a request meets them:
 ///
 /// ```ml
 /// import std/async (Async)
-/// import std/net/http (HttpStream, Route)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
 /// import std/net/http/around
 /// import std/net/http/observed
 /// import std/observe/log (Log)
@@ -11,15 +11,16 @@
 ///
 /// effect App = Async, Clock, Log, Random, HttpStream
 ///
-/// fn service() -> Array[Route[App]] {
-///   let orders = [Route.get("/orders", fn(_) http.text("none"))]
-///   orders |> Route.around_all(_, fn(request, next) {
-///     with observed.logged(request)
-///     with around.secure_headers
-///     with around.compressed(request)
-///     with around.timeout(duration"20s")
-///     next()?
-///   })
+/// fn answer(request: Request) -> Response does App, Fail[Refusal] {
+///   with observed.logged(request)
+///   with around.secure_headers
+///   with around.compressed(request)
+///   with around.timeout(duration"20s")
+///
+///   match (request.method, request.path()?) {
+///     (Get, path"/orders") => http.text("none")
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 
@@ -30,7 +31,7 @@ import std/encoding/base64
 import std/net/http (Header, HttpStream, Method, Refusal, Request, Response)
 import std/net/http/headers (with_missing)
 import std/net/http/inner/conditions (is_known, of_no_body)
-import std/net/http/inner/origins (is_from_another_site, is_named)
+import std/net/http/inner/origins (is_named)
 import std/net/http/inner/packing
 import std/net/http/refusals (answer_of, or_refused)
 import std/net/http/streaming (adding_headers)
@@ -38,7 +39,7 @@ import std/time (Clock, Duration, duration)
 
 /// Lets the pages of other sites read the answers, also a refusal, and answers the question that browsers ask before a
 /// request (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
-/// belongs into `Route.around_all`, because the question comes with `Options`.
+/// goes before the `match` of a service, because the question comes with `Options`.
 ///
 /// `origins` are the addresses of the sites, such as `https://shop.example.com`, or `*` for every one, which works only
 /// without `cookies`. Without `methods`, all of them may be sent, and without `headers`, `content-type` and
@@ -56,7 +57,7 @@ pub fn cors[E](
 ) -> Response does E {
   let is_every = origins.contains("*")
   if cookies && is_every {
-    panic("a server that takes cookies has to name the sites that may ask it, instead of `*`")
+    panic("`origins` cannot be `*` together with `cookies: true`: list the sites that may send requests")
   }
 
   let origin = request.header("origin").unwrap_or("")
@@ -112,7 +113,7 @@ pub fn same_site[E](
   body: fn() -> Response does (Fail[Refusal], E),
 ) -> Response does Fail[Refusal], E {
   let only_reads = [Method.Get, Method.Head, Method.Options].contains(request.method)
-  if !only_reads && is_from_another_site(request, origins) {
+  if !only_reads && request.is_from_another_site(origins:) {
     http.refuse(403, "a page of another site cannot change anything here")
   }
   body()?
@@ -214,7 +215,7 @@ pub fn rate_limit[E](
 ) -> Response does Async, Clock, Fail[Refusal], E {
   if let Err(TooMany { wait }) = rate.take(key) {
     let seconds = (wait.to_millis() + 999) / 1000
-    let refusal = http.refusal(429, "too many requests: the next one is free in ${seconds} s")
+    let refusal = http.refusal(429, "too many requests: try again in ${seconds} s")
     Fail.raise(refusal.with_header("retry-after", "${seconds}"))
   }
   body()?

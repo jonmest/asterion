@@ -7,6 +7,7 @@ use asterion_resolve::{ExprId, PatternId, Sign, Statement};
 use asterion_span::NodeId;
 use asterion_spec::library;
 
+use crate::code::effects::answers::Ending;
 use crate::code::effects::handlers::Operation;
 use crate::code::lowering::Lowering;
 
@@ -15,6 +16,10 @@ const NO_CURRENT: &str = "the value of a place was not read before its assignmen
 
 impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
+        if let Some(position) = self.ends.iter().position(|ending| ending.of == id) {
+            let Ending { end, .. } = self.ends.swap_remove(position);
+            return self.ended(id, end);
+        }
         if let Some(variable) = self.asked.get(&id) {
             return Ok(self.expressions.alloc(Expr::Variable(*variable)));
         }
@@ -42,7 +47,7 @@ impl Lowering<'_, '_> {
 
     /// Remembers where an expression is, for warnings about the code that it becomes. The
     /// assignment or loop is the value of the block around it, if there are steps first.
-    fn place(&mut self, id: ExprId, mut value: asterion_core::ExprId) {
+    pub(crate) fn place(&mut self, id: ExprId, mut value: asterion_core::ExprId) {
         let node = self.node(id);
         self.places.insert(value, node);
         while let Expr::Block { value: inner, .. } = &self.expressions[value] {
@@ -440,6 +445,11 @@ impl Lowering<'_, '_> {
                 _ => self.optional(value)?,
             },
         };
+        let mut value = value;
+        if let Some(last) = self.steps_before_done(value) {
+            steps.extend(last.steps);
+            value = last.value;
+        }
         if steps.is_empty() {
             return Ok(self.expressions[value].clone());
         }

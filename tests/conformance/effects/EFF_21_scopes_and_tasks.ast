@@ -10,7 +10,6 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
   (value, events)
@@ -190,7 +189,6 @@ test "tasks use handlers around scope and not around spawn" {
       } {
         Log.write(entry) => {
           Log.write("inner:${entry}")
-          resume(())
         }
       }
 
@@ -216,7 +214,7 @@ test "an application effect whose handler waits works from tasks" {
         Log.write("start:${id}")
         Async.sleep(Duration.millis(id.to_i64() * 10))
         Log.write("end:${id}")
-        resume("row:${id}")
+        "row:${id}"
       }
     }
   })

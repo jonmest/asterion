@@ -4,7 +4,7 @@
 // value gets an answer instead of stopping the program.
 
 import std/async (Async)
-import std/net/http (HttpError, HttpServer, Request, Response, Route)
+import std/net/http (HttpError, HttpServer, Request, Response)
 import std/observe/log (Log)
 
 fn number(request: Request, name: String) -> i32 {
@@ -24,7 +24,7 @@ fn item(position: i32) -> Response {
 }
 
 fn answer(request: Request) -> Response {
-  match request.path() {
+  match request.raw_path() {
     "/average" => match average(number(request, "total"), number(request, "count")) {
       Some(value) => http.text("${value}")
       None => http.text("the count is 0", status: 400)
@@ -47,7 +47,7 @@ fn answer(request: Request) -> Response {
 
 /// Serves `answer`, so that its parameter is a request.
 pub fn listen() -> Unit does HttpServer, Async, Log, Fail[HttpError] {
-  http.serve("127.0.0.1:0", [Route.all(answer)])?
+  http.serve("127.0.0.1:0", answer)?
 }
 
 fn text(response: Response) -> String {

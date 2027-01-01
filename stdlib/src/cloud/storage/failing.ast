@@ -24,59 +24,68 @@ pub(pkg) fn failing[T, E](
 ) -> T does Storage, E {
   let name = key
   handle body() {
-    Storage.put_object(key, bytes, about, only) => resume(if is_it(key, name) {
-      Err(error)
+    Storage.put_object(key, bytes, about, only) => if is_it(key, name) {
+      Fail.raise(error)
     } else {
-      Storage.put_object(key, bytes, about, only)
-    })
+      Storage.put_object(key, bytes, about, only)?
+    }
 
-    Storage.open_object(key, range) => resume(if is_it(key, name) {
-      Err(error)
+    Storage.open_object(key, range) => if is_it(key, name) {
+      Fail.raise(error)
     } else {
-      Storage.open_object(key, range)
-    })
+      Storage.open_object(key, range)?
+    }
 
-    Storage.next_bytes(open) => resume(Storage.next_bytes(open))
-    Storage.close_object(open) => resume(Storage.close_object(open))
-    Storage.object_info(key) =>
-      resume(if is_it(key, name) { Err(error) } else { Storage.object_info(key) })
-    Storage.remove_object(key) =>
-      resume(if is_it(key, name) { Err(error) } else { Storage.remove_object(key) })
-    Storage.list_page(search) => resume(Storage.list_page(search))
+    Storage.next_bytes(open) => Storage.next_bytes(open)?
+    Storage.close_object(open) => Storage.close_object(open)
 
-    Storage.copy_object(from, to, about) => resume(if is_it(from, name) || is_it(to, name) {
-      Err(error)
+    Storage.object_info(key) => if is_it(key, name) {
+      Fail.raise(error)
     } else {
-      Storage.copy_object(from, to, about)
-    })
+      Storage.object_info(key)?
+    }
 
-    Storage.make_link(purpose, lives) => resume(Storage.make_link(purpose, lives))
-
-    Storage.begin_upload(key, about, has_sums) => resume(if is_it(key, name) {
-      Err(error)
+    Storage.remove_object(key) => if is_it(key, name) {
+      Fail.raise(error)
     } else {
-      Storage.begin_upload(key, about, has_sums)
-    })
+      Storage.remove_object(key)?
+    }
 
-    Storage.write_part(upload, number, bytes) => resume(if is_it(upload.key, name) {
-      Err(error)
+    Storage.list_page(search) => Storage.list_page(search)?
+
+    Storage.copy_object(from, to, about) => if is_it(from, name) || is_it(to, name) {
+      Fail.raise(error)
     } else {
-      Storage.write_part(upload, number, bytes)
-    })
+      Storage.copy_object(from, to, about)?
+    }
 
-    Storage.list_parts(upload) => resume(if is_it(upload.key, name) {
-      Err(error)
+    Storage.make_link(purpose, lives) => Storage.make_link(purpose, lives)?
+
+    Storage.begin_upload(key, about, has_sums) => if is_it(key, name) {
+      Fail.raise(error)
     } else {
-      Storage.list_parts(upload)
-    })
+      Storage.begin_upload(key, about, has_sums)?
+    }
 
-    Storage.finish_upload(upload, parts, only, crc32) => resume(if is_it(upload.key, name) {
-      Err(error)
+    Storage.write_part(upload, number, bytes) => if is_it(upload.key, name) {
+      Fail.raise(error)
     } else {
-      Storage.finish_upload(upload, parts, only, crc32)
-    })
+      Storage.write_part(upload, number, bytes)?
+    }
 
-    Storage.cancel_upload(upload) => resume(Storage.cancel_upload(upload))
+    Storage.list_parts(upload) => if is_it(upload.key, name) {
+      Fail.raise(error)
+    } else {
+      Storage.list_parts(upload)?
+    }
+
+    Storage.finish_upload(upload, parts, only, crc32) => if is_it(upload.key, name) {
+      Fail.raise(error)
+    } else {
+      Storage.finish_upload(upload, parts, only, crc32)?
+    }
+
+    Storage.cancel_upload(upload) => Storage.cancel_upload(upload)?
   }
 }
 

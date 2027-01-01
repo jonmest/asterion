@@ -100,7 +100,7 @@ pub(pkg) fn measured[T, E](
         Err(error) => failed(kind, error)
       }
 
-      resume(answer)
+      answer?
     }
 
     Database.open_rows(transaction, query) => {
@@ -110,16 +110,16 @@ pub(pkg) fn measured[T, E](
         Ok(_) => ran(kind_of(query.text()), Clock.elapsed() - start)
         Err(error) => failed(kind_of(query.text()), error)
       }
-      resume(opened)
+      opened?
     }
 
     Database.next_rows(rows) => {
       let part = Database.next_rows(rows)
       if let Err(error) = part { failed("select", error) }
-      resume(part)
+      part?
     }
 
-    Database.close_rows(rows) => resume(Database.close_rows(rows))
+    Database.close_rows(rows) => Database.close_rows(rows)
 
     Database.copy_rows(transaction, table, columns, rows) => {
       let start = Clock.elapsed()
@@ -128,10 +128,10 @@ pub(pkg) fn measured[T, E](
         Ok(_) => ran("insert", Clock.elapsed() - start)
         Err(error) => failed("insert", error)
       }
-      resume(added)
+      added?
     }
 
-    Database.apply(migrations, within) => resume(Database.apply(migrations, within))
+    Database.apply(migrations, within) => Database.apply(migrations, within)?
 
     Database.begin(transaction, isolation, read_only) => {
       let begun = Database.begin(transaction, isolation, read_only)
@@ -145,13 +145,13 @@ pub(pkg) fn measured[T, E](
         Err(error) => failed("other", error)
       }
 
-      resume(begun)
+      begun?
     }
 
     Database.commit(transaction) => {
       let kept = Database.commit(transaction)
       if let Err(error) = kept { failed("other", error) }
-      resume(kept)
+      kept?
     }
 
     Database.finish(transaction) => {
@@ -162,7 +162,6 @@ pub(pkg) fn measured[T, E](
         let open = Clock.elapsed() - start
         transaction_times().observe(open.to_seconds_f64())
       }
-      resume(())
     }
   }
 }

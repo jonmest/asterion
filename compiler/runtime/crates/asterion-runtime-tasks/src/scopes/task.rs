@@ -17,7 +17,7 @@ use super::super::kept;
 use super::super::outside::Work;
 use super::super::scheduler::{Place, TimerKey};
 use super::super::waking::wake_waiter;
-use super::super::{Clock, Id, Native, World, hand_over, native, registry, with};
+use super::super::{Clock, Id, World, hand_over, registry, task_object, with};
 use super::cancel::{cancel_scope, first_failure};
 use super::panicked;
 use super::scope::{Scope, finish_scope};
@@ -34,9 +34,11 @@ pub(crate) enum Code {
     Ended,
 }
 
-/// A closure that a task calls, with what it calls it with. The task holds all of them.
+/// A closure that a task calls, with what it calls it with. The task holds the closure and the argument.
 pub(crate) struct Closure {
     pub(crate) function: u64,
+    /// The handlers of its scope, which has them until its last task ended. So the task has no reference to them: all
+    /// tasks of a scope would change the same count.
     pub(crate) handlers: u64,
     pub(crate) argument: Option<u64>,
 }
@@ -52,7 +54,6 @@ impl Closure {
 
     pub(super) fn release(self) {
         objects::release(self.function);
-        objects::release(self.handlers);
         if let Some(argument) = self.argument {
             objects::release(argument);
         }
@@ -104,11 +105,11 @@ pub(crate) enum Outcome {
 /// Starts a task in a scope, and gives back its object. A scope whose tasks are cancelled gets a
 /// task that never starts.
 pub(crate) fn spawn(scope: &Arc<Scope>, closure: u64, results: Results) -> u64 {
-    native(Native::Task, begin(scope, closure, results))
+    task_object(begin(scope, closure, results))
 }
 
-/// Starts a task in a scope, and gives back its number.
-fn begin(scope: &Arc<Scope>, closure: u64, results: Results) -> Id {
+/// Starts a task in a scope.
+fn begin(scope: &Arc<Scope>, closure: u64, results: Results) -> Arc<Cell> {
     let task = registry::next();
     let origin = &scope.origin;
     let mut new = NewTask {
@@ -123,10 +124,9 @@ fn begin(scope: &Arc<Scope>, closure: u64, results: Results) -> Id {
         let ended = Cell::new(task, origin, new);
         never_starts(&ended);
         registry::add_task(&ended);
-        return task;
+        return ended;
     }
     objects::retain(closure);
-    objects::retain(scope.handlers);
     hand_over(origin.clock, closure, Results::Objects);
     new.code = Code::Closure(Closure {
         function: closure,
@@ -139,12 +139,12 @@ fn begin(scope: &Arc<Scope>, closure: u64, results: Results) -> Id {
     registry::add_task(&created);
     if scope.join(task) {
         let woken = created.queue(&mut created.hot(), Place::Back);
-        cells::schedule(woken.into_iter().collect());
+        cells::schedule(woken);
     } else if let Some(closure) = never_starts(&created) {
         // The scope was cancelled at the same moment, on another thread.
         closure.release();
     }
-    task
+    created
 }
 
 /// Ends a task that has not started as cancelled, and gives back its closure.
@@ -200,8 +200,8 @@ fn end_alone(task: &Cell, value: u64) -> bool {
         (hot.held, mem::take(&mut hot.waiters))
     };
     let left = scope.leave(task.id);
-    let wake = |waiter| wake_waiter(waiter, task, Outcome::Value(value));
-    cells::schedule(waiters.into_iter().filter_map(wake).collect());
+    let wake = |waiter: Arc<Cell>| wake_waiter(&waiter, task, Outcome::Value(value));
+    cells::schedule(waiters.into_iter().filter_map(wake));
     if !kept {
         registry::remove_task(task.id);
         if task.results == Results::Objects {
@@ -244,8 +244,8 @@ pub(super) fn finish_one(world: &mut World, task: &Cell, outcome: Outcome) -> Op
     if let (Some(scope), Outcome::Failed(_)) = (&task.scope, outcome) {
         cancel_scope(world, scope);
     }
-    let wake = |waiter| wake_waiter(waiter, task, outcome);
-    cells::schedule_in(world, waiters.into_iter().filter_map(wake).collect());
+    let wake = |waiter: Arc<Cell>| wake_waiter(&waiter, task, outcome);
+    cells::schedule_in(world, waiters.into_iter().filter_map(wake));
     keep(world, task, kept);
     match &task.scope {
         Some(scope) if left == Some(0) => finish_scope(world, scope),
@@ -301,10 +301,7 @@ fn keep(world: &mut World, task: &Cell, outcome: Outcome) {
 }
 
 /// The object of a task was freed. A task that ended lets go of its value.
-pub(crate) fn let_go(task: Id) {
-    let Some(found) = registry::task(task) else {
-        return;
-    };
+pub(crate) fn let_go(found: &Cell) {
     let outcome = {
         let mut hot = found.hot();
         hot.held = false;
@@ -316,7 +313,7 @@ pub(crate) fn let_go(task: Id) {
     let Some(outcome) = outcome else {
         return;
     };
-    registry::remove_task(task);
+    registry::remove_task(found.id);
     if let Outcome::Value(value) = outcome
         && found.results == Results::Objects
     {

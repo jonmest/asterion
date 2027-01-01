@@ -57,7 +57,6 @@ fn main() {
     Log.write(entry) => {
       Async.sleep(duration"1s")
       print_line("written ${entry.message}")
-      resume(())
     }
   }
 }
@@ -80,7 +79,7 @@ fn a_slow_log_holds_up_no_message_and_gets_every_entry_before_the_end() {
             text(&output.stdout),
             "read orders/0/0\n\
              read orders/0/1\n\
-             written kafka: a group has no place in a topic\n\
+             written kafka: a group has no position in a topic yet\n\
              written kafka: `consume` ends, because a message failed\n\
              ended: Ok(Err(\"stopped\"))\n"
         );

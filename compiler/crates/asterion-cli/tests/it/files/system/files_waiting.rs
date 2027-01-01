@@ -548,3 +548,86 @@ fn a_change_of_a_file_that_was_given_up_does_not_come_later() {
     let printed = String::from_utf8_lossy(&output.stdout);
     assert_eq!(printed, "true 0 0\ntrue true true\n", "{problems}");
 }
+
+const READS_FOR_EVER: &str = r#"import std/async (Async)
+import std/system/files (File, FileError, Files)
+import std/time (Clock, duration)
+
+fn read_for_ever(file: File) -> Unit does Files, Fail[FileError] {
+  while true {
+    if file.read_at(0, 4096)?.len() != 4096 { panic("the file is shorter now") }
+  }
+}
+
+fn main() {
+  files.write_text("part.txt", "x".repeat(10000))?
+  let file = files.open("part.txt", Read)?
+  with scope = async.scope
+  let reader = scope.spawn { read_for_ever(file)? }
+  let mut worst = duration"0s"
+  for _ in 0..50 {
+    let before = Clock.elapsed()
+    Async.sleep(duration"1ms")
+    let took = Clock.elapsed() - before
+    if took > worst { worst = took }
+  }
+  reader.cancel()
+  print_line("slept for at most ${worst}")
+}
+"#;
+
+// All that the reader wants is in memory, so it is never put aside for a disk. There is one thread for both tasks, and
+// no spare one that could help. The reader stops at its next read, although nothing has to wait for that either.
+// [PRG-13], [EFF-32], [EFF-36]
+#[test]
+fn a_task_that_finds_every_part_in_memory_lets_others_have_their_turn() {
+    let folder = write_program("files_read_for_ever", READS_FOR_EVER);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("run")
+        .current_dir(&folder)
+        .env("TOKIO_WORKER_THREADS", "1")
+        .env("ASTERION_SPARE_THREADS", "0")
+        .output()
+        .unwrap();
+    let problems = String::from_utf8_lossy(&output.stderr);
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert!(printed.starts_with("slept for at most "), "{problems}");
+}
+
+const READS_OFTEN: &str = r#"import std/async
+import std/system/files
+
+fn main() {
+  files.write_text("many.txt", "A".repeat(1000000))?
+  let length = async.scope(fn(_) {
+    let file = files.open("many.txt", Read)?
+    let mut length = 0
+    for _ in 0..5000 { length += file.read(100)?.len() }
+    length
+  })?
+  print_line("${length}")
+}
+"#;
+
+// A reader often has to let others go first. At the start of a program, spare threads go to rest, and one of them can
+// have been the one that was about to go on with it. One run in ten stood still for that, and only a program that has
+// just started does so, so there are many runs.
+// [PRG-13], [EFF-32]
+#[test]
+fn a_reader_goes_on_when_its_thread_goes_to_rest() {
+    let folder = write_program("files_read_and_rest", READS_OFTEN);
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("build")
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    let problems = String::from_utf8_lossy(&built.stderr);
+    assert!(built.status.success(), "{problems}");
+    for run in 0..60 {
+        let output = Command::new(folder.join("dist/main"))
+            .current_dir(&folder)
+            .output()
+            .unwrap();
+        assert_eq!(output.stdout, b"500000\n", "run {run}");
+    }
+}

@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::{floats, flows, places, program, shared};
+use super::{chains, floats, flows, keys, places, program, requests, results, shared};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -12,6 +12,8 @@ struct Options {
     count: usize,
     out: PathBuf,
     kind: Kind,
+    /// Whether each program runs in a request.
+    in_request: bool,
 }
 
 /// What the programs are about.
@@ -26,6 +28,12 @@ enum Kind {
     Places,
     /// Numbers with a point.
     Floats,
+    /// What functions give back.
+    Results,
+    /// Loops that hand their elements on in arrays.
+    Chains,
+    /// Values that are sorted, and keys of maps.
+    Keys,
 }
 
 impl Options {
@@ -34,8 +42,13 @@ impl Options {
         let mut count = None;
         let mut out = None;
         let mut kind = Kind::Values;
+        let mut in_request = false;
         let mut parts = arguments.iter();
         while let Some(flag) = parts.next() {
+            if flag == "--in-request" {
+                in_request = true;
+                continue;
+            }
             let value = parts
                 .next()
                 .ok_or_else(|| format!("{flag} needs a value"))?;
@@ -58,10 +71,13 @@ impl Options {
                         "values" => Kind::Values,
                         "flows" => Kind::Flows,
                         "shared" => Kind::Shared,
+                        "chains" => Kind::Chains,
                         "places" => Kind::Places,
                         "floats" => Kind::Floats,
+                        "results" => Kind::Results,
+                        "keys" => Kind::Keys,
                         _ => {
-                            let kinds = "`values`, `flows`, `shared`, `places`, or `floats`";
+                            let kinds = "`values`, `flows`, `shared`, `places`, `floats`, `chains`, `results`, or `keys`";
                             return Err(format!("--kind is {kinds}").into());
                         }
                     };
@@ -74,6 +90,7 @@ impl Options {
             count: count.ok_or("random-programs needs --count <k>")?,
             out: out.ok_or("random-programs needs --out <folder>")?,
             kind,
+            in_request,
         })
     }
 }
@@ -102,6 +119,14 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
         Kind::Shared => shared::generate(seed),
         Kind::Places => places::generate(seed),
         Kind::Floats => floats::generate(seed),
+        Kind::Results => results::generate(seed),
+        Kind::Chains => chains::generate(seed),
+        Kind::Keys => keys::generate(seed),
+    };
+    let program = if options.in_request {
+        requests::in_request(&program, seed)
+    } else {
+        program
     };
     files::write_file(&package.join("asterion.toml"), &manifest)?;
     files::write_file(&package.join("src/main.ast"), &program)?;

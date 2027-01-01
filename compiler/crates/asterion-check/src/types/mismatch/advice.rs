@@ -11,9 +11,9 @@ use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
 
 /// Text with values in it is not a query, because they would become a part of the SQL (PRG-215).
-const HOW_TO_WRITE_A_QUERY: &str = "a query has `sql` before its text, as in \
-     `sql\"select name from notes where id = ${id}\"`: then a value in `${}` goes to the database \
-     apart from the text, and cannot change what the statement does";
+const HOW_TO_WRITE_A_QUERY: &str = "write `sql` before the text, as in `sql\"select name from \
+                                    notes where id = ${id}\"`; then a value in `${}` is sent apart \
+                                    from the statement and cannot change what it does";
 
 impl Checker<'_, '_> {
     /// Says that numbers are not converted on their own, and which function converts.
@@ -31,11 +31,10 @@ impl Checker<'_, '_> {
             let found = self.writer().text(found);
             let to = to.name();
             return report.note(format!(
-                "`{number}` is an `{found}` here, and everything after its dot as well: for `{to}`, \
-                 write `{number}{to}`"
+                "`{number}` is an `{found}` here: for `{to}`, write `{number}{to}`"
             ));
         }
-        let report = report.note("numbers are never converted on their own");
+        let report = report.note("numbers are never converted automatically");
         match self.conversion_advice(found, want) {
             Some(advice) => report.note(advice),
             None => report,
@@ -54,7 +53,7 @@ impl Checker<'_, '_> {
             return report;
         }
         self.where_fixed(report, found, node).note(
-            "numbers are never converted on their own: write the type that they have, and convert \
+            "numbers are never converted automatically: write the type that they have, and convert \
              each one in the loop",
         )
     }
@@ -130,16 +129,15 @@ impl Checker<'_, '_> {
             (self.unifier.get(found), self.unifier.get(want))
             && self.context.module_type(names::FIELD) == Some(*item)
         {
-            let advice = "this is a field and no function: the function that reads it is \
-                          `field.get(_)`";
+            let advice = "this is a field and not a function: write `field.get(_)`";
             return Some(advice.to_owned());
         }
         if let Ty::Function(function) = self.unifier.get(want)
             && let [_] = function.parameters[..]
             && same(function.result, found)
         {
-            let advice = "this is one value, and a function is needed that gives one each time: \
-                          `fn(_) ...` always gives the same";
+            let advice = "this is a value and not a function: write `fn(_)` before it for a \
+                          function that always gives this value";
             return Some(advice.to_owned());
         }
         let advice = self.wrap_advice(want, found);
@@ -170,7 +168,7 @@ impl Checker<'_, '_> {
             "write `local` before the type of its parameter"
         };
         Some(format!(
-            "a function that may keep an argument does not fit where that argument is `local`: {how}"
+            "this function may keep its argument, but the argument is `local` here: {how}"
         ))
     }
 
@@ -195,7 +193,7 @@ impl Checker<'_, '_> {
         let name = format!("{}_{kind}", self.text(callee.name));
         let beside = (program.trees)(callee.file).named(program.symbols.intern(&name))?;
         matches!(beside.kind, ItemKind::Function)
-            .then(|| format!("`{name}` takes the {kind} as they are"))
+            .then(|| format!("write `{name}` to pass the {kind} directly"))
     }
 
     /// How something that is no array becomes one: a range and the other collections, and the bytes of a text.
@@ -205,7 +203,7 @@ impl Checker<'_, '_> {
         };
         if self.unifier.is(found, Primitive::String) {
             let are_bytes = self.unifier.is(element, Primitive::U8);
-            return are_bytes.then_some("its bytes are `text.to_bytes()`");
+            return are_bytes.then_some("for its bytes, write `text.to_bytes()`");
         }
         let Ty::Named(item, _) = self.unifier.get(found) else {
             return None;
@@ -220,7 +218,7 @@ impl Checker<'_, '_> {
             "SortedSet",
         ];
         let is_collection = collections.contains(&self.text(item.name).as_str());
-        is_collection.then_some("an array of the same values is `value.to_array()`")
+        is_collection.then_some("for an array of its values, write `value.to_array()`")
     }
 
     /// How a function gives a value that fits code with more effects, where the type of the value names only some of
@@ -235,11 +233,12 @@ impl Checker<'_, '_> {
         let text = text.replacen(&format!("{row}]"), &format!("{more}]"), 1);
         Some(match self.called_function(node) {
             Some(name) => format!(
-                "`fn {name}[E](...) -> {text}` gives a value that fits wherever there are more effects"
+                "declare it as `fn {name}[E](...) -> {text}`, so that its result can be used with \
+                 more effects"
             ),
             None => format!(
-                "the function that it comes from can leave room for more effects, as in \
-                 `fn f[E](...) -> {text}`"
+                "declare the function that it comes from with a type parameter for more effects, \
+                 as in `fn f[E](...) -> {text}`"
             ),
         })
     }
@@ -317,10 +316,10 @@ impl Checker<'_, '_> {
         node: NodeId,
     ) -> Option<&'static str> {
         if self.is_character(node) && self.unifier.is(want, Primitive::String) {
-            return Some("text has `\"` around it, also with one character, as in `\"a\"`");
+            return Some("write a text with `\"`, also if it has one character, as in `\"a\"`");
         }
         if self.unifier.is(want, Primitive::Char) && self.is_text_of_one_character(node) {
-            return Some("a character has `'` around it, as in `'a'`");
+            return Some("write a character with `'`, as in `'a'`");
         }
         if self.unifier.is(found, Primitive::String)
             && let Ty::Named(item, _) = *self.unifier.get(want)
@@ -355,7 +354,7 @@ impl Checker<'_, '_> {
             return None;
         };
         Some(format!(
-            "the texts of the elements are `items.map(fn(item) {text})`"
+            "to make a text of each element, write `items.map(fn(item) {text})`"
         ))
     }
 
@@ -379,8 +378,8 @@ impl Checker<'_, '_> {
             return None;
         }
         match self.text(name).as_str() {
-            "Ok" => Some("a function that can fail gives the value itself, without `Ok(...)`"),
-            "Err" => Some("a function fails with `Fail.raise(...)`, and not with a value"),
+            "Ok" => Some("leave out `Ok(...)`: a function that can fail gives the value itself"),
+            "Err" => Some("write `Fail.raise(...)` instead of `Err(...)` to fail"),
             _ => None,
         }
     }
@@ -396,13 +395,13 @@ impl Checker<'_, '_> {
             || self.unifier.is(ty, Primitive::String)
             || ["Map", "Set", "SortedMap", "SortedSet", "List", "Queue"].contains(&name.as_str());
         if name == "Option" {
-            "`value.is_some()` says whether there is a value, `if let Some(value) = ...` takes it \
-             out, and `value.unwrap_or(other)` gives another one if there is none"
+            "write `value.is_some()` to ask whether there is a value, or `if let Some(value) = \
+             ...` to use it as well"
         } else if name == "Result" {
-            "`value.is_ok()` says whether it went well, and `if let Ok(value) = ...` also takes the \
-             value out"
+            "write `value.is_ok()` to ask whether it worked, or `if let Ok(value) = ...` to use \
+             the value as well"
         } else if has_elements {
-            "`!value.is_empty()` says whether something is in it"
+            "write `!value.is_empty()` to ask whether something is in it"
         } else {
             "write a comparison, as in `value == 1`"
         }
@@ -415,12 +414,12 @@ impl Checker<'_, '_> {
         };
         let advice = match self.text(item.name).as_str() {
             "Option" => {
-                "the value may be missing: `.unwrap_or(...)` says what to use then, and `match` \
-                 looks at both cases"
+                "the value may be missing: write `.unwrap_or(...)` with what to use then, or a \
+                 `match` for both cases"
             }
             "Result" => {
-                "this may be an error: `?` after it gives the value or fails, and `match` looks \
-                 at both cases"
+                "this may be an error: write `?` after it to get the value or pass the failure on, \
+                 or a `match` for both cases"
             }
             _ => return None,
         };
@@ -464,7 +463,8 @@ impl Checker<'_, '_> {
         };
         let name = self.writer().text(want);
         Some(format!(
-            "a number such as this one can be a `{name}` with `{name}: {bound}`"
+            "`{name}` can be any type: write `{name}: {bound}` where it is declared, so that a \
+             number such as this one can be a `{name}`"
         ))
     }
 

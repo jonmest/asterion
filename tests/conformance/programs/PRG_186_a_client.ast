@@ -27,7 +27,7 @@ fn books[E]() -> Array[Route[E]] {
 }
 
 fn asking[T, E](body: fn() -> T does (Http, E)) -> T does E {
-  with http.answered(fn(request) http.answer(books(), request)?)
+  with http.answered(fn(request) http.answer(http.routed(books()), request))
   body()
 }
 
@@ -173,5 +173,5 @@ test "the secrets of a client are not in its text" {
 
 test "a name that a server would read as another name and a password is a panic" {
   let message = assert_panics { Client.new("https://shop.example").with_basic("ada:x", "secret") }
-  assert(message.contains("a name with a `:`") && !message.contains("secret"))
+  assert(message.contains("the name cannot contain a `:`") && !message.contains("secret"))
 }

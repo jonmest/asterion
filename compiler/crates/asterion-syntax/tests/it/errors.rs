@@ -291,7 +291,7 @@ fn declarations_after_a_mistake_are_still_found() {
 // [TYP-67]
 #[test]
 fn a_name_for_the_outside_has_one_place_and_quotes() {
-    let late = "a name for the outside comes directly after the name in the code, as in";
+    let late = "write `as \"...\"` directly after the name, as in";
     for (code, shown) in [
         (
             "type A = { user_id: u32 as \"userId\" }",
@@ -303,8 +303,8 @@ fn a_name_for_the_outside_has_one_place_and_quotes() {
         ),
         (
             "type A = { user_id as userId: u32 }",
-            "1:23 TYP-67 a name for the outside is a text in quotes, as in `user_id as \
-             \"userId\": u32`\n"
+            "1:23 TYP-67 the name after `as` is a text in quotes, as in `user_id as \"userId\": \
+             u32`\n"
                 .to_owned(),
         ),
     ] {
@@ -329,12 +329,6 @@ fn what_a_derived_trait_has_to_know_stands_after_its_function() {
         let code = format!("type A = {{ b: u32 }}\n  deriving ({derived})");
         assert_eq!(errors(Entry::File, &code), "", "{code}");
     }
-    // The operations of an effect have no such names.
-    let code = "effect A { fn b() -> u8 } deriving (Remote(names: \"camelCase\"))";
-    assert_eq!(
-        errors(Entry::File, code),
-        "1:49 GRM-21 expected `,` or `)`, found `:`\n"
-    );
 }
 
 // [TYP-39], [TYP-67], [TYP-102], [TYP-103]
@@ -343,21 +337,21 @@ fn what_a_derived_trait_has_to_know_is_named_once_and_after_its_function() {
     for (derived, shown) in [
         (
             "Codec(names: camelCase)",
-            "2:26 TYP-67 how names are written is a text in quotes, as in `names: \"camelCase\"`\n",
+            "2:26 TYP-67 the value of `names` is a text in quotes, as in `names: \"camelCase\"`\n",
         ),
         (
             "Codec(tag: kind)",
-            "2:24 TYP-102 the name of the field is a text in quotes, as in `tag: \"type\"`\n",
+            "2:24 TYP-102 the value of `tag` is a text in quotes, as in `tag: \"type\"`\n",
         ),
         (
             "Codec(\"camelCase\")",
-            "2:19 TYP-39 a text after `Codec` has a name before it, as in `Codec(tag: \"type\")` \
-             or `Codec(names: \"camelCase\")`\n",
+            "2:19 TYP-39 a text in `Codec(...)` needs a name before it, as in `Codec(tag: \
+             \"type\")` or `Codec(names: \"camelCase\")`\n",
         ),
         (
             "Codec(style: \"camelCase\")",
-            "2:19 TYP-39 `style` means nothing here; a trait can have `tag: \"type\"`, `names: \
-             \"camelCase\"`, and `unknown: Ignored`\n",
+            "2:19 TYP-39 there is no setting `style`; the settings of a trait are `tag: \"type\"`, \
+             `names: \"camelCase\"`, and `unknown: Ignored`\n",
         ),
         (
             "Codec(names: \"camelCase\", parse)",
@@ -366,16 +360,16 @@ fn what_a_derived_trait_has_to_know_is_named_once_and_after_its_function() {
         ),
         (
             "Codec(tag: \"a\", tag: \"b\")",
-            "2:29 TYP-39 `tag` is there twice\n",
+            "2:29 TYP-39 `tag` is given twice; leave one out\n",
         ),
         (
             "Decode(unknown: Refused)",
-            "2:29 TYP-103 a name that the type does not have is a mistake, or it is ignored: \
-             `unknown: Ignored`\n",
+            "2:29 TYP-103 the only value of `unknown` is `Ignored`, as in `unknown: Ignored`; \
+             without it, a name that the type does not have is an error\n",
         ),
         (
             "Decode(unknown: \"Ignored\")",
-            "2:29 TYP-103 after `unknown:` stands the word `Ignored`, as in `unknown: Ignored`\n",
+            "2:29 TYP-103 write `Ignored` after `unknown:`, as in `unknown: Ignored`\n",
         ),
         (
             "Codec()",
@@ -383,7 +377,7 @@ fn what_a_derived_trait_has_to_know_is_named_once_and_after_its_function() {
         ),
         (
             "Codec(names: \"${a}\")",
-            "2:26 GRM-21 this text has to be fixed, without `${ }`\n",
+            "2:26 GRM-21 this text cannot contain `${ }`: write it without values\n",
         ),
     ] {
         let code = format!("type A = {{ b: u32 }}\n  deriving ({derived})\n\nlet c: i32 = 1");
@@ -401,8 +395,8 @@ fn a_name_for_several_traits_has_only_their_names() {
     ] {
         assert_eq!(errors(Entry::File, code), "", "{code}");
     }
-    let two =
-        "a name for several traits stands for two or more, as in `trait Codec = Encode + Decode`";
+    let two = "a name for several traits needs at least two of them, as in `trait Codec = Encode + \
+               Decode`";
     let functions = "a name for several traits has no functions; a trait that requires others is \
                      written `trait Name: A + B { ... }`";
     for (code, shown) in [
@@ -425,8 +419,8 @@ fn a_name_for_several_traits_has_only_their_names() {
         ),
         (
             "trait A = B[Item = u8] + C\n\ntrait D = E + F",
-            "1:12 TYP-101 a name for several traits fixes no associated type; write it at the \
-             bound, as in `T: Name + Iter[Item = i32]`\n"
+            "1:12 TYP-101 a name for several traits cannot say `[Item = ...]`; write that where \
+             the name is used, as in `T: Name + Iter[Item = i32]`\n"
                 .to_owned(),
         ),
     ] {
@@ -447,8 +441,8 @@ fn all_other_names_are_taken_at_the_end_of_a_variant() {
     ] {
         assert_eq!(errors(Entry::File, code), "", "{code}");
     }
-    let only = "only a variant of a sum type has `as _`, with which it takes every name that the \
-                others do not have";
+    let only = "only a variant can have `as _`, which means every name that no other variant of \
+                the type has";
     for (code, shown) in [
         (
             "type A = B | Other as _ (String)",
@@ -546,8 +540,8 @@ fn a_block_after_a_call_in_a_header_says_what_to_write() {
 // [GRM-05]
 #[test]
 fn a_variant_with_content_needs_the_bar_when_it_is_alone() {
-    let advice = "this is another name for a type, which has no `(`; a type with one variant is \
-                  written `type A = | B(...)`";
+    let advice = "a type with only one variant needs a `|` before it, as in `type A = | B(...)`; \
+                  without it, `type A = B` makes `A` another name for the type `B`";
     assert_eq!(
         errors(Entry::File, "type A = B(i32)\n"),
         format!("1:10 GRM-05 {advice}\n")
@@ -651,8 +645,8 @@ fn keywords_cannot_be_names_in_variants_fields_patterns_imports_and_labels() {
 // [GRM-06]
 #[test]
 fn a_variable_in_a_clause_is_not_called_resume() {
-    let message = "in a clause of `handle`, `resume` goes on with the handled code: choose \
-                   another name, such as `resume_value`";
+    let message = "`resume` is a word of the language inside a `handle`: choose another name, such \
+                   as `resume_value`";
     for (clause, column) in [
         ("A.b(resume) => 1", 18),
         ("A.b() => { let resume = 1; 2 }", 29),
@@ -715,7 +709,8 @@ fn three_dots_are_read_as_two() {
 // [GRM-19]
 #[test]
 fn the_rest_of_an_array_before_other_elements_says_how_an_array_gets_one_more() {
-    let message = "`..` goes last: an array gets an element at its end with `items.push(item)`";
+    let message = "`..` has to come last in an array; to add an element at the end, write \
+                   `items.push(item)`";
     let expected = format!("1:8 GRM-19 {message}\n");
     assert_eq!(errors(Entry::Fragment, "[..rest, 1]"), expected);
 }
@@ -726,11 +721,15 @@ fn only_a_function_with_a_body_has_equals() {
     let cases = [
         (
             "effect Log {\n  fn write(entry: String) -> Unit = ()\n}",
-            "2:35 GRM-21 a function that is only declared here has no body\n",
+            "2:35 GRM-21 this function is only declared here, so leave out its body: an operation \
+             of an effect gets its code from a handler, and an `extern` function from JavaScript \
+             or C\n",
         ),
         (
             "extern \"js\" from \"./a.js\" {\n  fn now() -> i64 does Io = 1\n}",
-            "2:27 GRM-21 a function that is only declared here has no body\n",
+            "2:27 GRM-21 this function is only declared here, so leave out its body: an operation \
+             of an effect gets its code from a handler, and an `extern` function from JavaScript \
+             or C\n",
         ),
         (
             "test \"a\" = assert(true)",
@@ -764,7 +763,7 @@ fn an_assignment_after_equals_needs_a_block() {
 fn several_names_after_decode_on_a_type_are_one_function() {
     let code = "type Thing = { x: i32 }\n  deriving (Decode(a, b))";
     let expected = "2:23 MOD-21 `Decode( )` on a type takes the one function that checks the \
-                    value; only `Remote( )` on an effect takes several names\n";
+                    value\n";
     assert_eq!(errors(Entry::File, code), expected);
     let codec = "opaque type Thing = i32\n  deriving (Codec(a, b))";
     assert_eq!(errors(Entry::File, codec), expected.replace("2:23", "2:22"));
@@ -781,7 +780,7 @@ fn a_record_without_its_type_name_says_to_write_one() {
 // [EXP-54], [GRM-10]
 #[test]
 fn an_assignment_in_an_expression_gives_one_error() {
-    let inside = "an assignment is a statement of its own and has no value";
+    let inside = "an assignment has no value: write it on a line of its own";
     for code in [
         "let a = b += 1",
         "let a = b = 1",
@@ -896,4 +895,23 @@ fn names_of_fields_that_are_wrong() {
         writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
     }
     insta::assert_snapshot!(shown);
+}
+
+// [TYP-24], [PRG-25]
+#[test]
+fn nothing_can_be_derived_for_an_effect() {
+    for derived in ["(Remote)", "(Remote(list, stats))", "(Eq, Debug)", "Remote"] {
+        let code =
+            format!("effect Notes {{ fn list() -> u8 }} deriving {derived}\nfn a() -> u8 {{ 1 }}");
+        let shown = errors(Entry::File, &code);
+        assert!(
+            shown.starts_with(
+                "1:34 TYP-24 an effect cannot have `deriving`: if another program handles the effect, write \
+                 `let api: Api = remote.api(\"/api/notes\", version: \"1\")` below it and run \
+                 `asterion api write`\n"
+            ),
+            "{shown}"
+        );
+        assert_eq!(shown.lines().count(), 1, "{shown}");
+    }
 }

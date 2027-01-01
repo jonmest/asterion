@@ -80,23 +80,29 @@ test "names and numbers that Prometheus would not take are mistakes in the code"
   let rows = [
     (
       assert_panics { Counter.new("orders total", "") },
-      "`orders total` cannot name a metric",
+      "`orders total` cannot be the name of a metric",
     ),
-    (assert_panics { Counter.new("", "") }, "`` cannot name"),
+    (assert_panics { Counter.new("", "") }, "`` cannot be the name of"),
     (
       assert_panics { Counter.new("a_total", "", labels: ["2nd"]) },
       "`2nd`",
     ),
-    (assert_panics { Counter.new("orders", "") }, "ends with `_total`"),
-    (assert_panics { Gauge.new("orders_total", "") }, "is no counter"),
-    (assert_panics { Histogram.new("size_sum", "", []) }, "is no counter"),
+    (
+      assert_panics { Counter.new("orders", "") },
+      "has to end with `_total`",
+    ),
+    (assert_panics { Gauge.new("orders_total", "") }, "is not a counter"),
+    (
+      assert_panics { Histogram.new("size_sum", "", []) },
+      "is not a counter",
+    ),
     (
       assert_panics { Histogram.new("size", "", [2.0, 2.0]) },
-      "numbers that grow",
+      "numbers from the smallest to the largest",
     ),
     (
       assert_panics { Histogram.new("size", "", [1.0, 1.0 / 0.0]) },
-      "numbers that grow",
+      "numbers from the smallest to the largest",
     ),
     (
       assert_panics { Histogram.new("size", "", [1.0], labels: ["le"]) },
@@ -117,7 +123,7 @@ test "names and numbers that Prometheus would not take are mistakes in the code"
 
 test "a wrong use of a metric is a mistake too" {
   let run = fn(body: fn() -> Unit does Metrics) assert_panics { metrics.in_memory(body:) }
-  assert(run { orders.count(labels: ["tea"]) }.contains("has 2 labels and was given 1 values"))
+  assert(run { orders.count(labels: ["tea"]) }.contains("has 2 labels, but got 1 values"))
   assert(run { orders.count(by: -1.0, labels: ["tea", "no"]) }.contains("cannot go down"))
   assert(run { orders.count(by: 0.0 / 0.0, labels: ["tea", "no"]) }.contains("cannot go down"))
 

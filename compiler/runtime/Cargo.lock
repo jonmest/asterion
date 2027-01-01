@@ -61,6 +61,7 @@ dependencies = [
  "asterion-runtime-inspect",
  "asterion-runtime-io",
  "asterion-runtime-kafka",
+ "asterion-runtime-memory",
  "asterion-runtime-objects",
  "asterion-runtime-panics",
  "asterion-runtime-postgres",
@@ -197,6 +198,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterion-runtime-memory"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "libc",
+]
+
+[[package]]
 name = "asterion-runtime-mlkem"
 version = "0.1.0"
 dependencies = [
@@ -276,6 +285,13 @@ dependencies = [
  "asterion-abi",
  "asterion-runtime-objects",
  "regex",
+]
+
+[[package]]
+name = "asterion-steps"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

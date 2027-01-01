@@ -70,7 +70,6 @@ test "never more than so many in any stretch of time, whoever waits and gives up
     }) {
       Counted.note(key, time) => {
         counted = counted.push((key, time))
-        resume(())
       }
     }
 

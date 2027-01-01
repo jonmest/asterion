@@ -10,7 +10,7 @@ use crate::hints;
 use crate::host::{self, Host, Role};
 use crate::reply;
 use crate::text::{self, Encoding, Position, Range};
-use crate::typing::derived;
+use crate::typing::{derived, outward};
 use crate::uri;
 use crate::workspace::{Analyzed, Around, Workspace};
 
@@ -47,6 +47,9 @@ pub(crate) fn hover(
     }
     if parts.is_empty() {
         return Value::Null;
+    }
+    if outward::is_at(source, offset) {
+        parts.push(outward::MEANING.to_owned());
     }
     let range = text::range(source, range, around.encoding);
     hovered(&parts.join("\n\n---\n\n"), range)

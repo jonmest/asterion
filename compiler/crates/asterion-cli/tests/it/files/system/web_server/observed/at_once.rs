@@ -29,7 +29,7 @@ fn service() -> Array[Route[App]] {
   |> Route.around_all(_, fn(request, next) {
     with observed.traced(request)
     with observed.logged(request)
-    with observed.measured(request)?
+    with observed.measured(request)
     next()?
   })
 }
@@ -59,7 +59,7 @@ fn main() {
   let ((), spans) = trace.collected {
     with metrics.in_memory
     let address = "127.0.0.1:0"
-    http.served(fn() http.serve(address, service())?, fn(url) ask(url)?)?
+    http.served(fn() http.serve(address, http.routed(service()))?, fn(url) ask(url)?)?
     let counts = Metrics.text().split("\n").filter(
       fn(line) line.starts_with("http_client_request_duration_seconds_count"),
     )

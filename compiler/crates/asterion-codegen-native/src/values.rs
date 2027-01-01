@@ -1,6 +1,8 @@
 //! Translates the values that `Let` gives locals.
 
-use asterion_abi::{ELEMENTS, FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
+use asterion_abi::{
+    CLOSES, ELEMENTS, FIELDS, LENGTH, PANICKED, Returns, RuntimeFunction, SHAPE, TOKEN_MARK,
+};
 use asterion_mir::{Class, Compared, Comparison, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::immediates::{Ieee32, Ieee64};
@@ -8,10 +10,13 @@ use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
 use crate::facts::Truth;
-use crate::function::{self, Given, Kind, LastCall, RESULTS, Translator, signature};
+use crate::function::{self, AfterPanic, Given, Kind, LastCall, RESULTS, Translator, signature};
 use crate::numbers::Operands;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
+
+/// The two bits of the first type in a word about types.
+const BOTH_BITS: i64 = 1 | 1 << CLOSES;
 
 impl Translator<'_, '_> {
     /// The value for a `Let` of `local`.
@@ -26,13 +31,13 @@ impl Translator<'_, '_> {
                 number,
                 left,
                 right,
-                place,
-            } => self.arithmetic(*operator, *number, Operands::of(*left, *right), *place),
+                unfit,
+            } => self.arithmetic(*operator, *number, Operands::of(*left, *right), *unfit),
             MirValue::Negate {
                 number,
                 operand,
-                place,
-            } => self.negate(*number, *operand, *place),
+                unfit,
+            } => self.negate(*number, *operand, *unfit),
             MirValue::Compare {
                 operator,
                 compared,
@@ -46,7 +51,8 @@ impl Translator<'_, '_> {
             MirValue::Convert { .. }
             | MirValue::Wrapping { .. }
             | MirValue::Bits { .. }
-            | MirValue::Float { .. } => self.number_value(value),
+            | MirValue::Float { .. }
+            | MirValue::Count { .. } => self.number_value(value),
             MirValue::Call(function, arguments, _) => self.call(local, *function, arguments),
             MirValue::CallClosure(closure, arguments) => {
                 self.call_closure(local, *closure, arguments)
@@ -57,6 +63,7 @@ impl Translator<'_, '_> {
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
             MirValue::Closure(function, captured) => self.new_closure(*function, captured),
             MirValue::Array(elements) => self.new_array(local, elements),
+            MirValue::Further(call, position) => self.further_word(*call, *position),
             MirValue::Field(object, field) => self.field(local, *object, *field),
             MirValue::Tag(object) => {
                 let shape = self.load(*object, SHAPE)?;
@@ -127,10 +134,32 @@ impl Translator<'_, '_> {
         if let (RuntimeFunction::MapHold, [map]) = (function, arguments.as_slice()) {
             return Ok(*map);
         }
+        if let (RuntimeFunction::TurnTake | RuntimeFunction::TurnGive, [turn]) =
+            (function, arguments.as_slice())
+        {
+            return self.turn(function, *turn);
+        }
+        if let (RuntimeFunction::Rested, [value, signal]) = (function, arguments.as_slice()) {
+            let (value, signal) = (*value, *signal);
+            self.last_call = Some(LastCall {
+                local,
+                given: Given::Pair { value, signal },
+            });
+            return Ok(value);
+        }
         match function.returns() {
             Returns::Pair => self.runtime_pair(local, function, &arguments),
             Returns::Panic => {
                 let message = self.runtime(function, &arguments)?;
+                if self.after_panic == AfterPanic::LetsGo {
+                    let signal = self.builder.ins().iconst(I64, PANICKED.cast_signed());
+                    let value = message;
+                    self.last_call = Some(LastCall {
+                        local,
+                        given: Given::Pair { value, signal },
+                    });
+                    return Ok(self.builder.ins().iconst(I64, 0));
+                }
                 self.panicked(message);
                 let unreached = self.builder.create_block();
                 self.enter(unreached);
@@ -226,14 +255,27 @@ impl Translator<'_, '_> {
 
     /// The value that a call gave back. Its stop signal is kept for a `Stopped` after it.
     fn results(&mut self, local: LocalId, call: Inst) -> Made<Value> {
-        let &[value, signal] = self.builder.inst_results(call) else {
+        let [value, signal, further @ ..] = self.builder.inst_results(call) else {
             return Err(Problem::Broken("a call without a value and a signal"));
         };
+        let (value, signal, further) = (*value, *signal, further.to_vec());
+        if !further.is_empty() {
+            self.further.insert(local, further);
+        }
         self.last_call = Some(LastCall {
             local,
             given: Given::Pair { value, signal },
         });
         Ok(value)
+    }
+
+    /// A further word that a call gave back.
+    fn further_word(&self, call: LocalId, position: u32) -> Made<Value> {
+        let position = usize::try_from(position).ok();
+        let words = self.further.get(&call);
+        let word = words.zip(position).and_then(|(words, at)| words.get(at));
+        word.copied()
+            .ok_or(Problem::Broken("a further word that no call gave"))
     }
 
     /// Calls a function of the runtime library that gives back a value and a stop signal.
@@ -313,10 +355,11 @@ impl Translator<'_, '_> {
             let value = match bit {
                 TypeBit::Number => continue,
                 TypeBit::Object => self.builder.ins().iconst(I64, 1),
+                TypeBit::Closing => self.builder.ins().iconst(I64, BOTH_BITS),
                 TypeBit::From { types, bit } => {
                     let types = self.get(*types)?;
                     let shifted = self.builder.ins().ushr_imm(types, i64::from(*bit));
-                    self.builder.ins().band_imm(shifted, 1)
+                    self.builder.ins().band_imm(shifted, BOTH_BITS)
                 }
             };
             let value = self.builder.ins().ishl_imm(value, position);
@@ -355,6 +398,23 @@ pub(crate) fn field_offset(field: u32) -> Made<i32> {
         .checked_mul(8)
         .and_then(|offset| offset.checked_add(FIELDS))
         .ok_or(Problem::TooLarge)
+}
+
+/// Where the code goes after the statement at `position`, if that only panics.
+pub(crate) fn after_panic(statements: &[Statement], position: usize) -> AfterPanic {
+    let mut left = statements.iter().skip(position);
+    let Some(Statement::Let(_, MirValue::Runtime(function, _))) = left.next() else {
+        return AfterPanic::Leaves;
+    };
+    let is_count =
+        |statement: &&Statement| matches!(statement, Statement::Dup(_) | Statement::Drop(_));
+    let counts = left.clone().take_while(is_count).count();
+    let is_checked = matches!(left.nth(counts), Some(Statement::Stopped { .. }));
+    if function.returns() == Returns::Panic && counts > 0 && is_checked {
+        AfterPanic::LetsGo
+    } else {
+        AfterPanic::Leaves
+    }
 }
 
 /// Where the rarely run code of a block starts: if a block ends in a panic or leaves the function,

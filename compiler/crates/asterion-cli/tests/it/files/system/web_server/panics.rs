@@ -132,12 +132,13 @@ fn tasks() -> Route[Held] {
 /// after `resume`.
 fn handled() -> Route[Held] {
   Route.get("/handled/:by", fn(request) {
+    let by: i32 = request.param("by")?
     let mut asked = 0
     let count = handle http.json(Notes.note("asked")) {
       Notes.note(_) => {
-        asked += divided(request)?
+        asked += 100 / by
         let after = resume(())
-        after.with_header("asked", "${asked / request.param("by")?}")
+        after.with_header("asked", "${asked / by}")
       }
     }
     count
@@ -171,11 +172,10 @@ fn main() {
     ]
     let server = scope.spawn(fn() {
       let mut notes: List[String] = []
-      handle http.serve(address, routes)? {
+      handle http.serve(address, http.routed(routes))? {
         Notes.note(text) => {
           notes = [text, ..notes]
           console.print_error("- ${text}")
-          resume(())
         }
       }
     })
@@ -215,7 +215,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.get("/found/:by", fn(request) http.json(found(request)?))])?
+  http.serve(address, http.routed([Route.get("/found/:by", fn(request) http.json(found(request)?))]))?
 }
 "#;
 
@@ -238,16 +238,16 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let mut left = 10
-  handle http.serve(address, [
+  handle http.serve(address, http.routed([
     Route.get("/take/:count", fn(request) http.json(Stock.take(request.param("count")?))),
     Route.get("/deep", fn(_) {
       defer console.print_error("never written")
       http.json(deep(0))
     }),
-  ])? {
+  ]))? {
     Stock.take(count) => {
       left -= count
-      resume(halves(left))
+      halves(left)
     }
   }
 }
@@ -470,7 +470,10 @@ fn a_request_that_runs_out_of_stack_ends_the_program() {
     let (code, errors) = running.ended();
     assert_eq!(code, Some(101));
     assert!(
-        errors.starts_with("panic: the program ran out of stack\n"),
+        errors.starts_with(
+            "panic: the program ran out of stack: too many calls are inside each \
+                            other, as when a function calls itself without end\n"
+        ),
         "{errors}"
     );
     assert!(!errors.contains("never written"), "{errors}");

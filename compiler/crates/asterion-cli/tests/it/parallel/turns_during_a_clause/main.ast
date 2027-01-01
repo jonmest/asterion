@@ -1,0 +1,52 @@
+/// A clause starts tasks that use its own handler, while it runs: the code under the `handle` hands it the scope.
+
+import std/async (Async, Scope)
+
+effect Count {
+  fn add() -> Unit
+  fn start(scope: local Scope[(Count, Async)], tasks: i64) -> Unit
+}
+
+fn adds(times: i64) -> Unit does Count {
+  for _ in 0..times { Count.add() }
+}
+
+fn steps(start: i64, count: i64) -> i64 {
+  let mut number = start
+  for _ in 0..count { number = (number * 31 + 7) % 1000003 }
+  number
+}
+
+/// How much is counted, with clauses that read the variable, calculate, and write it.
+fn counted(rounds: i64) -> i64 does Async {
+  let mut total: i64 = 0
+  handle {
+    for _ in 0..rounds {
+      async.scope(fn(scope) {
+        Count.start(scope, 6)
+        adds(50)
+      })
+    }
+  } {
+    Count.add() => {
+      let before = total
+      let more = if steps(before, 3) < 0 { 2 } else { 1 }
+      total = before + more
+    }
+
+    Count.start(scope, tasks) => {
+      let before = total
+      for _ in 0..tasks { scope.spawn { adds(50) } }
+      let more = if steps(before, 3000) < 0 { 2 } else { 1 }
+      total = before + more
+    }
+  }
+
+  total
+}
+
+fn main() {
+  let rounds = 100
+  let total = counted(rounds)
+  print_line("${total} of ${rounds * (7 * 50 + 1)}")
+}

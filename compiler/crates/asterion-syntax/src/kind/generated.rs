@@ -178,6 +178,8 @@ pub enum SyntaxKind {
     PubKw,
     /// `resume`
     ResumeKw,
+    /// `stop`
+    StopKw,
     /// `test`
     TestKw,
     /// `trait`
@@ -353,11 +355,15 @@ pub enum SyntaxKind {
     /// A node.
     SourceFile,
     /// A node.
+    StopExpr,
+    /// A node.
     StringLit,
     /// A node.
     TemplateExpr,
     /// A node.
     Test,
+    /// A node.
+    TextPat,
     /// A node.
     Trait,
     /// A node.
@@ -483,6 +489,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::OpaqueKw, "`opaque`"),
     (SyntaxKind::PubKw, "`pub`"),
     (SyntaxKind::ResumeKw, "`resume`"),
+    (SyntaxKind::StopKw, "`stop`"),
     (SyntaxKind::TestKw, "`test`"),
     (SyntaxKind::TraitKw, "`trait`"),
     (SyntaxKind::TypeKw, "`type`"),
@@ -570,9 +577,11 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::SelfBound, "code"),
     (SyntaxKind::SelfParam, "code"),
     (SyntaxKind::SourceFile, "code"),
+    (SyntaxKind::StopExpr, "code"),
     (SyntaxKind::StringLit, "code"),
     (SyntaxKind::TemplateExpr, "code"),
     (SyntaxKind::Test, "code"),
+    (SyntaxKind::TextPat, "code"),
     (SyntaxKind::Trait, "code"),
     (SyntaxKind::TraitParts, "code"),
     (SyntaxKind::TupleExpr, "code"),
@@ -629,6 +638,7 @@ pub(crate) const WORDS: &[(&str, SyntaxKind)] = &[
     ("opaque", SyntaxKind::OpaqueKw),
     ("pub", SyntaxKind::PubKw),
     ("resume", SyntaxKind::ResumeKw),
+    ("stop", SyntaxKind::StopKw),
     ("test", SyntaxKind::TestKw),
     ("trait", SyntaxKind::TraitKw),
     ("type", SyntaxKind::TypeKw),

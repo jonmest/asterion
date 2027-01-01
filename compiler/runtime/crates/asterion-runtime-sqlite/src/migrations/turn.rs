@@ -56,7 +56,7 @@ impl Turn {
                 Err(error) => {
                     let path = path.display();
                     return Err(Problem::NotConnected(format!(
-                        "`{path}`, which keeps other programs out during a migration, cannot be made: {error}"
+                        "the lock file `{path}` for the migration cannot be created: {error}"
                     )));
                 }
             }

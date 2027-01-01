@@ -10,7 +10,7 @@ import std/cloud/aws
 import std/cloud/storage (About, FolderLinks, Storage, StorageError)
 import std/crypto (Key)
 import std/encoding (Codec)
-import std/net/http (HttpError, HttpServer, Refusal, Request, Response, Route)
+import std/net/http (HttpServer, Refusal, Request, Response, path)
 import std/observe/log
 import std/system/env (Env)
 import std/system/random (Random)
@@ -65,11 +65,16 @@ fn album() -> Response does Storage, Fail[StorageError] {
 }
 
 /// What the service answers, except the links that it made itself.
-pub fn routes[E]() -> Array[Route[(Storage, Random, E)]] {
-  [
-    Route.get("/", fn(_) album()?),
-    Route.post("/photos", fn(request) place(request.read_json()?)?),
-  ]
+pub fn answer(
+  request: Request,
+) -> Response does Storage, Random, Fail[Refusal], Fail[StorageError] {
+  match (request.method, request.path()?) {
+    (Get, path"/") => album()?
+    (Post, path"/photos") => place(request.read_json()?)?
+    (_, path"/") => http.only(request, [Get])
+    (_, path"/photos") => http.only(request, [Post])
+    _ => http.not_found()
+  }
 }
 
 /// The page asks the service for a link, and sends the photo there.
@@ -116,34 +121,32 @@ fn main() {
   if let Ok(address) = Env.variable("PHOTOS_ADDRESS") {
     with aws.machine_keys?
     with storage.in_s3(address, Env.variable("PHOTOS_BUCKET")?, aws.region()?)
-    http.serve("127.0.0.1:8092", routes())?
+    http.serve("127.0.0.1:8092", answer)?
   } else {
     // A folder has no server, so the service answers its links itself.
     let links = FolderLinks.new("http://localhost:8092/files", Key.new())
     with storage.in_folder("photos", links: Some(links))
-    http.serve(
-      "127.0.0.1:8092",
-      routes().concat(links.routes(most_bytes: most.to_usize())),
-    )?
+    let service = fn(request: Request) match request.path()? {
+      path"/files" => links.answer(request)?
+      _ => answer(request)?
+    }
+    http.serve("127.0.0.1:8092", service, most_bytes: most.to_usize())?
   }
 }
 
 /// Runs `body` in a test, with a storage in memory and the same random bytes each time.
 fn in_test[T, E](body: fn() -> T does (Storage, Random, E)) -> T does E {
   with storage.in_memory
-  handle body() { Random.bytes(count) => resume("0".repeat(count).to_bytes()) }
+  handle body() { Random.bytes(count) => "0".repeat(count).to_bytes() }
 }
 
-fn ask(kind: String, size: u64) -> Response does Storage, Random, Fail[HttpError] {
-  http.answer(
-    routes(),
-    Request.new(Post, "/photos").with_json(Photo { kind, size }),
-  )?
+fn ask(kind: String, size: u64) -> Response does Storage, Random {
+  http.answer(answer, Request.new(Post, "/photos").with_json(Photo { kind, size }))
 }
 
 test "a photo gets a link for its kind and size" {
   with in_test
-  let place: Place = ask("image/png", 3)?.read_json()?
+  let place: Place = ask("image/png", 3).read_json()?
   assert(place.url.contains("/photos/30303030-3030-4030-b030-303030303030"))
   assert(place.headers == [
     ("content-type", "image/png"),
@@ -154,13 +157,13 @@ test "a photo gets a link for its kind and size" {
 
 test "what is no photo gets no link" {
   with in_test
-  assert(ask("text/html", 3)?.status == 415)
-  assert(ask("image/png", 10485761)?.status == 413)
+  assert(ask("text/html", 3).status == 415)
+  assert(ask("image/png", 10485761).status == 413)
 }
 
 test "the page shows the photos" {
   with in_test
   storage.put("photos/a", [], About.new("image/png"))?
-  let page = http.answer(routes(), Request.new(Get, "/"))?.read_text()?
+  let page = http.answer(answer, Request.new(Get, "/")).read_text()?
   assert(page.contains("<img src=\"https://storage.example/photos/a?lives=3600\""))
 }

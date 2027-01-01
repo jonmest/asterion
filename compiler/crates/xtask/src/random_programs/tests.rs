@@ -214,6 +214,7 @@ fn programs_about_order_use_every_way_to_leave_code() {
         "defer {",
         "Fail.raise(",
         "= resume(",
+        "stop ",
         "attempt {",
         "counted(",
         "[T: Weigh",
@@ -228,5 +229,31 @@ fn programs_about_order_use_every_way_to_leave_code() {
             .filter(|source| source.matches(part).count() > library.matches(part).count())
             .count();
         assert!(count >= 3, "only {count} of 40 programs have `{part}`");
+    }
+}
+
+// [TST-06]
+#[test]
+fn order_programs_are_accepted() {
+    let repository = Repository::find().unwrap();
+    let folder = files::temporary_folder(&repository, "random_programs_order").unwrap();
+    let mut options = arguments(60201, 10, &folder);
+    options.extend(["--kind".to_owned(), "flows".to_owned()]);
+    command::run(&repository, &options).unwrap();
+    let binary = asterion_binary(&repository);
+    for position in 0..10 {
+        let package = folder.join(format!("p{position:03}"));
+        let output = Command::new(&binary)
+            .arg("check")
+            .arg(&package)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "check of {} failed:\n{stdout}{stderr}",
+            package.display()
+        );
     }
 }

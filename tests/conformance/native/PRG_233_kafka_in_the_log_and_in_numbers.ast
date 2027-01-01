@@ -57,7 +57,7 @@ test "what happens is in the log" {
 
   let Text(next) = field(again, "next") else { panic("what comes next is a text") }
   assert(next.starts_with("it is tried again for"))
-  assert(of("kafka: a message went well after all").level == Info)
+  assert(of("kafka: a message was handled after several tries").level == Info)
 }
 
 test "what happens is counted" {

@@ -12,7 +12,6 @@ fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
   handle body() {
     Log.note(text) => {
       notes = notes.push(text)
-      resume(())
     }
     return _ => notes
   }
@@ -125,7 +124,7 @@ fn in_a_handler() -> String does Log, Fail[String] {
       Log.note("inside")
       if number == 2 { return "returned ${number}" }
     } {
-      Log.note(_) => resume(())
+      Log.note(_) => ()
     }
   }
   "no"

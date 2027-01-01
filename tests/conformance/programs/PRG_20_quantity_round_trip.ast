@@ -2,9 +2,8 @@
 // as the same value: [PRG-20], [PRG-21], [MOD-21].
 
 import std/encoding (Decode, Encode)
-import std/net/http (Request, Response)
-import std/net/remote (Api)
-import std/net/remote/calling
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
 
 opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
 
@@ -17,15 +16,25 @@ fn quantity(count: i32) -> Quantity does Fail[String] {
 }
 
 effect Shop {
-  fn pass_quantity(q: Quantity) -> Quantity
-} deriving (Remote)
+  fn pass_quantity(q: Quantity) -> Quantity does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+let api: Api = remote.api("/api/shop", version: "1")
 
-fn route(request: Request) -> Response does Shop {
-  match calling.answer(api(), request, Shop.serve) {
-    Some(response) => response
-    None => http.text("not found", status: 404)
+/// `Shop`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Shop.pass_quantity(q) => service.call("pass_quantity").argument("q", q).send()?
+  }
+}
+
+/// The answer to a request that calls `Shop`.
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "pass_quantity" => call.reply(Shop.pass_quantity(call.argument("q")?))
+    _ => call.unknown()
   }
 }
 
@@ -34,7 +43,7 @@ fn service[T, E](body: fn() -> T does (Shop, E)) -> (T, Array[String]) does E {
   let value = handle body() {
     Shop.pass_quantity(q) => {
       seen = seen.push("${q}")
-      resume(q)
+      q
     }
   }
   (value, seen)
@@ -47,8 +56,8 @@ test "a Quantity made on the page arrives as the same Quantity" {
   }
 
   let (result, seen) = service {
-    http.answered(route) {
-      Shop.through(fn(call) calling.send(api(), "", call)?) { Shop.pass_quantity(made) }
+    http.answered(answer) {
+      at("http://service") { Shop.pass_quantity(made)? }
     }
   }
 

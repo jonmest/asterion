@@ -39,7 +39,7 @@ fn main() {
   let routes = [Route.get("/", fn(_) Fail.raise("the disk is full"))]
   handle {
     let start = Clock.elapsed()
-    with url = http.served(fn() http.serve("127.0.0.1:0", routes)?)?
+    with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes))?)?
     let numbers = Array.repeat(1, 20)
     let answers = async.map(numbers, parallel: 20, change: fn(_) http.get(url).is_err())
     assert(answers.all(fn(is_refused) is_refused))
@@ -48,7 +48,6 @@ fn main() {
     Log.write(entry) => {
       Async.sleep(duration"50ms")
       written = written.push(entry.message)
-      resume(())
     }
   }
 
@@ -75,7 +74,6 @@ fn sent[T, E](collector: String, body: fn() -> T does (Log, E)) -> T does Http, 
     Log.write(entry) => {
       let asked = Request.new(Post, collector).with_body(entry.message.to_bytes(), "text/plain")
       let _ = http.send(asked)
-      resume(())
     }
   }
 }
@@ -89,9 +87,9 @@ fn main() {
   })]
 
   let (_, around) = log.collected {
-    with collector = http.served(fn() http.serve("127.0.0.1:0", collecting)?)?
+    with collector = http.served(fn() http.serve("127.0.0.1:0", http.routed(collecting))?)?
     with sent("${collector}/")
-    with url = http.served(fn() http.serve("127.0.0.1:0", failing)?)?
+    with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(failing))?)?
     let _ = http.get(url)
   }?
   for entry in around { print_line("around: ${entry.message}") }
@@ -117,13 +115,13 @@ import std/observe/log (Log)
 
 fn logged[T, E](body: fn() -> T does (Log, E)) -> T does Fail[String], E {
   handle body() {
-    Log.write(entry) => Fail.raise("no room for: ${entry.message}")
+    Log.write(entry) => stop Fail.raise("no room for: ${entry.message}")
   }
 }
 
 fn main() {
   with logged?
-  http.serve("127.0.0.1:0", [Route.get("/", fn(_) http.empty())])?
+  http.serve("127.0.0.1:0", http.routed([Route.get("/", fn(_) http.empty())]))?
 }
 "#;
 
@@ -132,7 +130,8 @@ fn main() {
 fn a_log_that_fails_ends_the_program_and_nothing_waits_for_it() {
     let output = ran("web_log_failing", FAILING);
     let said = String::from_utf8_lossy(&output.stderr);
-    let start = "panic: a handler of `Log` did not call `resume` for the entry `listens`\n";
+    let start = "panic: a handler of `Log` ended its `handle` with `stop` at the entry `listens`, and it has to \
+                 answer\n";
     assert!(said.starts_with(start), "{said}");
     assert_eq!(output.status.code(), Some(101), "{said}");
 }
@@ -166,13 +165,13 @@ fn main() {
   with log.to_standard_error(style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [
+  http.serve(address, http.routed([
     Route.get("/alone/:how", failing),
     Route.get("/logged/:how", fn(request) {
       with observed.logged(request)
       failing(request)?
     }),
-  ])?
+  ]))?
 }
 "#;
 

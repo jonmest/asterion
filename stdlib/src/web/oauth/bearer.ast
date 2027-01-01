@@ -1,27 +1,27 @@
-/// Taking tokens as an API: a function around routes that checks the token of each request, and that answers those without
+/// Taking tokens as an API: a function that checks the token of each request, and that answers those without
 /// a good one as RFC 6750 says.
 ///
 /// ```ml
-/// import std/net/http (Route)
+/// import std/net/http (Refusal, Request, Response, path)
 /// import std/time (Clock)
 /// import std/web/oauth (OAuth, Provider)
 /// import std/web/oauth/bearer (Bearer, Guard)
 ///
-/// fn orders() -> Array[Route[Bearer]] {
-///   let all = Route.get("/orders", fn(_) {
-///     bearer.needs("orders:read")?
-///     http.text("none for ${Bearer.access().subject.unwrap_or("nobody")}")
-///   })
-///   [all]
+/// fn orders() -> Response does Bearer, Fail[Refusal] {
+///   bearer.needs("orders:read")?
+///   http.text("none for ${Bearer.access().subject.unwrap_or("nobody")}")
 /// }
 ///
-/// fn service() -> Array[Route[(OAuth, Clock)]] {
-///   let provider = Provider.openid("https://id.example.com")
-///   let guard = Guard.new(provider, "https://orders.example.com")
-///   orders() |> Route.around(_, fn(request, next) {
-///     with bearer.required(guard, request)?
-///     next()?
-///   })
+/// fn guard() -> Guard {
+///   Guard.new(Provider.openid("https://id.example.com"), "https://orders.example.com")
+/// }
+///
+/// fn answer(request: Request) -> Response does OAuth, Clock, Fail[Refusal] {
+///   with bearer.required(guard(), request)?
+///   match (request.method, request.path()?) {
+///     (Get, path"/orders") => orders()?
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 
@@ -110,7 +110,7 @@ pub fn required[E](
   body: fn() -> Response does (Bearer, E),
 ) -> Response does OAuth, Clock, Fail[Refusal], E {
   let access = access_of(guard, request)?
-  handle body() { Bearer.access() => resume(access) }
+  handle body() { Bearer.access() => access }
 }
 
 /// Refuses with 403 unless the token of the request is good for `scope`.
@@ -119,7 +119,7 @@ pub fn needs(scope: String) -> Unit does Bearer, Fail[Refusal] {
   if !Bearer.access().scopes.contains(scope) {
     let challenge = "Bearer error=\"insufficient_scope\", scope=\"${scope}\""
     Fail.raise(
-      http.refusal(403, "the token is not good for `${scope}`")
+      http.refusal(403, "the token does not have the scope `${scope}`")
         .with_header("www-authenticate", challenge),
     )
   }

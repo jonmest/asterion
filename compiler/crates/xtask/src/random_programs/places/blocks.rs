@@ -107,9 +107,9 @@ impl<'program> Blocks<'program> {
             5
         };
         let clause = match self.steps.rng.below(clauses) {
-            0 => "resume(asked + 1)".to_owned(),
-            1 => "if asked % 3 != 1 { resume(asked) }".to_owned(),
-            2 => format!("{step}; resume(asked)"),
+            0 => "asked + 1".to_owned(),
+            1 => "if asked % 3 != 1 { asked } else { stop }".to_owned(),
+            2 => format!("if asked == 7 {{ stop }}; {step}; asked"),
             3 => format!("resume(asked); {step}"),
             _ => format!("let now = {array}; resume(asked + 2); {array} = now.push(asked)"),
         };

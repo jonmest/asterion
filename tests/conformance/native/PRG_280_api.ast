@@ -37,13 +37,12 @@ fn world[T](body: fn() -> T does World) -> T {
       with pretend.oauth([there()])
       body()?
     }) {
-      Clock.now() => resume(now)
-      Clock.elapsed() => resume(now.since(Time.from_unix_seconds(0)))
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.now() => now
+      Clock.elapsed() => now.since(Time.from_unix_seconds(0))
+      Clock.zone() => Zone.utc()
 
       Later.pass(time) => {
         now = now.plus(time)
-        resume(())
       }
 
       Random.bytes(count) => {
@@ -52,7 +51,7 @@ fn world[T](body: fn() -> T does World) -> T {
           next = next.wrapping_add(1)
           bytes = bytes.push(next)
         }
-        resume(bytes)
+        bytes
       }
     }
   }
@@ -78,7 +77,7 @@ fn ask(guard: Guard, request: Request) -> Response does OAuth, Clock {
     with bearer.required(guard, request)?
     next()?
   })
-  http.answer(routes, request).expect("no failure")
+  http.answer(http.routed(routes), request)
 }
 
 fn asked_with(guard: Guard, token: String) -> Response does OAuth, Clock {
@@ -128,7 +127,7 @@ test "a token that does not hold is refused, and the answer says why" {
   world {
     let guard = Guard.new(id(), name())
     let other = pretend.token_for(there(), "7", "https://other.test", ["orders:read"])
-    assert(why(asked_with(guard, other)) == invalid("the token is for someone else"))
+    assert(why(asked_with(guard, other)) == invalid("the token is for another audience"))
 
     let good = pretend.token_for(there(), "7", name(), ["orders:read"])
     assert(why(asked_with(guard, "${good}A")) == invalid("the token is not genuine"))
@@ -138,7 +137,7 @@ test "a token that does not hold is refused, and the answer says why" {
     let claims = Claims.new("7", name(), Duration.minutes(1))
     let bound = { ..claims, more: [("cnf", Value.Object([]))] }
     let bound = asked_with(guard, jwt.sign(bound, there().signing_key()))
-    assert(why(bound) == invalid("the token is for another use"))
+    assert(why(bound) == invalid("the token is of another kind"))
     Later.pass(Duration.minutes(12))
 
     assert(
@@ -197,7 +196,7 @@ test "signing out goes to the provider and comes back" {
 
 test "a provider that does not say for whom a token is does not open an API" {
   let answer = fn(names: Array[(String, Value)]) {
-    fn(request: Request) if request.path() == "/pretend/introspect" {
+    fn(request: Request) if request.raw_path() == "/pretend/introspect" {
       Some(http.json(Value.Object(
         [("active", Value.Boolean(true)), ("sub", Value.Text("7"))].concat(names),
       )))

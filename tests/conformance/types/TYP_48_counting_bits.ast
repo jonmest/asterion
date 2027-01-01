@@ -14,3 +14,35 @@ test "a `usize` has 53 bits on every target" {
   assert(1usize.leading_zeros() == 52 && 0usize.trailing_zeros() == 53)
   assert(usize.largest().count_ones() == 53)
 }
+
+fn has_bit_alone[T: Integer](number: T, bit: usize, width: usize) -> Bool {
+  number.count_ones() == 1
+    && number.trailing_zeros() == bit
+    && number.leading_zeros() == width - 1 - bit
+}
+
+test "one bit, at each place of each type" {
+  for bit in 0..64usize {
+    assert(has_bit_alone(1u64.shift_left(bit), bit, 64))
+    assert(has_bit_alone(1i64.shift_left(bit), bit, 64))
+  }
+
+  for bit in 0..53usize {
+    assert(has_bit_alone(1usize.shift_left(bit), bit, 53))
+  }
+
+  for bit in 0..32usize {
+    assert(has_bit_alone(1u32.shift_left(bit), bit, 32))
+    assert(has_bit_alone(1i32.shift_left(bit), bit, 32))
+  }
+
+  for bit in 0..16usize {
+    assert(has_bit_alone(1u16.shift_left(bit), bit, 16))
+    assert(has_bit_alone(1i16.shift_left(bit), bit, 16))
+  }
+
+  for bit in 0..8usize {
+    assert(has_bit_alone(1u8.shift_left(bit), bit, 8))
+    assert(has_bit_alone(1i8.shift_left(bit), bit, 8))
+  }
+}

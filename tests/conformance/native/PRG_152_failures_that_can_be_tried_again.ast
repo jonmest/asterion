@@ -195,8 +195,15 @@ test "connections, calls, and logins" {
   ])
 
   let headers = [Header { name: "retry-after", value: "7" }]
-  let problem: HttpProblem =
-    HttpProblem.Status(Response { status: 429, headers, body: [], url: "", cause: None })
+  let problem: HttpProblem = HttpProblem.Status(Response {
+    status: 429,
+    headers,
+    body: [],
+    url: "",
+    cause: None,
+    named: None,
+  })
+
   let busy = HttpError { url: "https://login.example.com", problem, repeatable: false }
 
   let logins: Array[OAuthError] = [

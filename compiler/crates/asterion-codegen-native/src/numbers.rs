@@ -2,7 +2,7 @@
 //! (TYP-43, TYP-44), and the order of floating-point numbers with `NaN` (TYP-47).
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_mir::{Comparison, LocalId, Operator, StaticId};
+use asterion_mir::{Comparison, LocalId, Operator, StaticId, Unfit};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{InstBuilder, Value};
@@ -44,13 +44,13 @@ impl Translator<'_, '_> {
         operator: Operator,
         number: NumberType,
         operands: Operands<LocalId>,
-        place: Option<StaticId>,
+        unfit: Unfit,
     ) -> Made<Value> {
         match facts::family(number) {
             Family::F32 | Family::F64 => self.float_arithmetic(operator, number, operands),
             Family::Signed(..) | Family::Unsigned(_) => {
                 let (left, right) = (self.get(operands.left)?, self.get(operands.right)?);
-                self.integer_arithmetic(operator, number, Operands { left, right }, place)
+                self.integer_arithmetic(operator, number, Operands { left, right }, unfit)
             }
         }
     }
@@ -60,25 +60,25 @@ impl Translator<'_, '_> {
         operator: Operator,
         number: NumberType,
         Operands { left, right }: Operands<Value>,
-        place: Option<StaticId>,
+        unfit: Unfit,
     ) -> Made<Value> {
         let family = facts::family(number);
         if matches!(operator, Operator::Divide | Operator::Remainder) {
-            return self.division(operator, number, Operands { left, right }, place);
+            return self.division(operator, number, Operands { left, right }, unfit);
         }
         if self.current_safety().overflow_safe() {
             return self.plain_operation(operator, left, right);
         }
         if facts::fills_word(family) {
-            return self.full_word_arithmetic(operator, number, Operands { left, right }, place);
+            return self.full_word_arithmetic(operator, number, Operands { left, right }, unfit);
         }
         if matches!(operator, Operator::Multiply)
             && let Some(max) = facts::wide_unsigned_product(family)
         {
-            return self.usize_multiply(max, number, Operands { left, right }, place);
+            return self.usize_multiply(max, number, Operands { left, right }, unfit);
         }
         let result = self.plain_operation(operator, left, right)?;
-        self.check_range(family, result, number, place)?;
+        self.check_range(family, result, number, unfit)?;
         Ok(result)
     }
 
@@ -88,7 +88,7 @@ impl Translator<'_, '_> {
         operator: Operator,
         number: NumberType,
         Operands { left, right }: Operands<Value>,
-        place: Option<StaticId>,
+        unfit: Unfit,
     ) -> Made<Value> {
         if matches!(facts::family(number), Family::Signed(..)) {
             let (result, overflow) = match operator {
@@ -96,10 +96,10 @@ impl Translator<'_, '_> {
                 Operator::Subtract => self.builder.ins().ssub_overflow(left, right),
                 Operator::Multiply => self.builder.ins().smul_overflow(left, right),
                 Operator::Divide | Operator::Remainder => {
-                    return self.division(operator, number, Operands { left, right }, place);
+                    return self.division(operator, number, Operands { left, right }, unfit);
                 }
             };
-            self.fail_if(overflow, number, place)?;
+            self.fail_if(overflow, number, unfit)?;
             return Ok(result);
         }
         match operator {
@@ -109,7 +109,7 @@ impl Translator<'_, '_> {
                     .builder
                     .ins()
                     .icmp(IntCC::UnsignedLessThan, result, left);
-                self.fail_if(failed, number, place)?;
+                self.fail_if(failed, number, unfit)?;
                 Ok(result)
             }
             Operator::Subtract => {
@@ -117,16 +117,16 @@ impl Translator<'_, '_> {
                     .builder
                     .ins()
                     .icmp(IntCC::UnsignedLessThan, left, right);
-                self.fail_if(failed, number, place)?;
+                self.fail_if(failed, number, unfit)?;
                 Ok(self.builder.ins().isub(left, right))
             }
             Operator::Multiply => {
                 let (result, overflow) = self.builder.ins().umul_overflow(left, right);
-                self.fail_if(overflow, number, place)?;
+                self.fail_if(overflow, number, unfit)?;
                 Ok(result)
             }
             Operator::Divide | Operator::Remainder => {
-                self.division(operator, number, Operands { left, right }, place)
+                self.division(operator, number, Operands { left, right }, unfit)
             }
         }
     }
@@ -137,7 +137,7 @@ impl Translator<'_, '_> {
         max: u64,
         number: NumberType,
         Operands { left, right }: Operands<Value>,
-        place: Option<StaticId>,
+        unfit: Unfit,
     ) -> Made<Value> {
         let (result, overflow) = self.builder.ins().umul_overflow(left, right);
         let outside =
@@ -147,7 +147,7 @@ impl Translator<'_, '_> {
         let overflow = self.builder.ins().uextend(I64, overflow);
         let outside = self.builder.ins().uextend(I64, outside);
         let failed = self.builder.ins().bor(overflow, outside);
-        self.fail_if(failed, number, place)?;
+        self.fail_if(failed, number, unfit)?;
         Ok(result)
     }
 
@@ -171,7 +171,7 @@ impl Translator<'_, '_> {
         family: Family,
         result: Value,
         number: NumberType,
-        place: Option<StaticId>,
+        unfit: Unfit,
     ) -> Made<()> {
         let failed = match family {
             Family::Signed(min, max) => {
@@ -193,18 +193,23 @@ impl Translator<'_, '_> {
             }
             Family::F32 | Family::F64 => return Ok(()),
         };
-        self.fail_if(failed, number, place)
+        self.fail_if(failed, number, unfit)
     }
 
-    /// Panics because the result does not fit, if `failed` is not zero.
-    fn fail_if(&mut self, failed: Value, number: NumberType, place: Option<StaticId>) -> Made<()> {
+    /// Panics because the result does not fit, if `failed` is not zero, or leaves without a word if the value says so.
+    fn fail_if(&mut self, failed: Value, number: NumberType, unfit: Unfit) -> Made<()> {
         let (bad, good) = (self.builder.create_block(), self.builder.create_block());
         self.builder.ins().brif(failed, bad, &[], good, &[]);
         self.builder.set_cold_block(bad);
         self.enter(bad);
-        let code = self.builder.ins().iconst(I64, number.code().cast_signed());
-        let place = self.place(place);
-        let message = self.runtime(RuntimeFunction::Overflow, &[code, place])?;
+        let message = match unfit {
+            Unfit::Panics(place) => {
+                let code = self.builder.ins().iconst(I64, number.code().cast_signed());
+                let place = self.place(place);
+                self.runtime(RuntimeFunction::Overflow, &[code, place])?
+            }
+            Unfit::Stops => self.builder.ins().iconst(I64, 0),
+        };
         self.panicked(message);
         self.enter(good);
         Ok(())
@@ -224,7 +229,7 @@ impl Translator<'_, '_> {
         operator: Operator,
         number: NumberType,
         Operands { left, right }: Operands<Value>,
-        place: Option<StaticId>,
+        unfit: Unfit,
     ) -> Made<Value> {
         let safety = self.current_safety();
         if !safety.divisor_nonzero() {
@@ -232,15 +237,20 @@ impl Translator<'_, '_> {
             self.builder.ins().brif(right, good, &[], bad, &[]);
             self.builder.set_cold_block(bad);
             self.enter(bad);
-            let at = self.place(place);
-            let message = self.runtime(RuntimeFunction::DivisionByZero, &[at])?;
+            let message = match unfit {
+                Unfit::Panics(place) => {
+                    let at = self.place(place);
+                    self.runtime(RuntimeFunction::DivisionByZero, &[at])?
+                }
+                Unfit::Stops => self.builder.ins().iconst(I64, 0),
+            };
             self.panicked(message);
             self.enter(good);
         }
         if !matches!(facts::family(number), Family::Signed(..)) || safety.overflow_safe() {
             return Ok(self.divide_plain(operator, number, left, right));
         }
-        self.signed_division_special(operator, number, Operands { left, right }, place)
+        self.signed_division_special(operator, number, Operands { left, right }, unfit)
     }
 
     /// The machine instruction of a division whose divisor is not zero and whose result fits.
@@ -277,7 +287,7 @@ impl Translator<'_, '_> {
         operator: Operator,
         number: NumberType,
         Operands { left, right }: Operands<Value>,
-        place: Option<StaticId>,
+        unfit: Unfit,
     ) -> Made<Value> {
         let minus_one = self.builder.ins().icmp_imm(IntCC::Equal, right, -1);
         let (special, normal, after) = (
@@ -299,7 +309,7 @@ impl Translator<'_, '_> {
                     left: zero,
                     right: left,
                 };
-                self.integer_arithmetic(Operator::Subtract, number, operands, place)?
+                self.integer_arithmetic(Operator::Subtract, number, operands, unfit)?
             }
         };
         self.builder.ins().jump(after, &[negated.into()]);
@@ -319,7 +329,7 @@ impl Translator<'_, '_> {
         &mut self,
         number: NumberType,
         operand: LocalId,
-        place: Option<StaticId>,
+        unfit: Unfit,
     ) -> Made<Value> {
         match facts::family(number) {
             Family::F32 | Family::F64 => {
@@ -333,7 +343,7 @@ impl Translator<'_, '_> {
                     left: zero,
                     right: operand,
                 };
-                self.integer_arithmetic(Operator::Subtract, number, operands, place)
+                self.integer_arithmetic(Operator::Subtract, number, operands, unfit)
             }
         }
     }

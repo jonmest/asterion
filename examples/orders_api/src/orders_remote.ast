@@ -1,0 +1,29 @@
+/// Made by `asterion api write` from `orders.ast`. Change that file, and not this one.
+
+import std/net/http (Http, Request, Response)
+import std/net/remote
+
+import orders (Orders)
+
+/// `Orders`, answered by the service at `address`, which has 30 seconds for each call.
+pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Orders, E)) -> T does Http, E {
+  let service = remote.service(orders.api, address)
+  handle body() {
+    Orders.place(item, count) => service
+      .call("place")
+      .argument("item", item)
+      .argument("count", count)
+      .send_result()?
+    Orders.placed() => service.call("placed").send()?
+  }
+}
+
+/// The answer to a request that calls `Orders`.
+pub(pkg) fn answer(request: Request) -> Response does Orders {
+  with call = remote.answer(orders.api, request)
+  match call.operation() {
+    "place" => call.reply_result(Orders.place(call.argument("item")?, call.argument("count")?))
+    "placed" => call.reply(Orders.placed())
+    _ => call.unknown()
+  }
+}

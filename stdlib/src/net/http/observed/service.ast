@@ -6,7 +6,7 @@ import std/net/http (Refusal, Request, Response)
 import std/net/http/headers (request_id)
 import std/net/http/inner/panics (panic_of, told_of)
 import std/net/http/observed/names (ends)
-import std/net/http/refusals (answer_to, or_refused)
+import std/net/http/refusals (always_answered)
 import std/observe/log (Field, Log)
 import std/observe/metrics (Gauge, Histogram, Metrics)
 import std/observe/trace (Ended, SpanContext, Trace)
@@ -20,16 +20,33 @@ import std/time (Clock, Duration)
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
 /// or else a new one with 16 hexadecimal digits.
 ///
-/// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry has the text of the
-/// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
-/// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
-/// gives it one. A panic of `body` is an entry with status 500 as well, whose field `calls` says where it was, and goes
-/// on. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
+/// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry
+/// has the text of the failure in the field `failure`, so nothing writes it a second time. The field is also there for an
+/// answer that `body` made itself, if that has a cause, as `Refusal.with_cause` gives it one. A panic of `body` is an entry
+/// with status 500 as well, whose field `calls` says where it was, and goes on. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
 /// without a status.
 /// also: access_log, logger
-pub(pkg) fn logged[X: Display + CanRetry, E](
+pub(pkg) fn logged[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
   request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    Log,
+    E,
+  ),
 ) -> Response does Log, Clock, Random, E {
   let start = Clock.elapsed()
   let id = request_id(request.headers).unwrap_or_else(fn() hex.encode(Random.bytes(8)))
@@ -38,12 +55,7 @@ pub(pkg) fn logged[X: Display + CanRetry, E](
   let mut ending: Option[Response] = None
   defer write_request(request, start, ending)
 
-  let answered: Result[Response, X] = or_refused(body)
-  let response = match answered {
-    Ok(response) => response
-    Err(problem) => answer_to(problem)
-  }
-
+  let response = always_answered(body)
   ending = Some(response)
 
   // The server writes no second entry for what this one has.
@@ -58,8 +70,8 @@ fn write_request(
 ) -> Unit does Log, Clock {
   let millis = (Clock.elapsed() - start).to_micros().to_f64() / 1000.0
   let asked = [
-    Field.new("method", "${request.method}"),
-    Field.new("path", request.path()),
+    Field.new("method", "${request.sent_method()}"),
+    Field.new("path", request.raw_path()),
   ]
 
   let Some({ status, cause, .. }) = ending else {
@@ -70,11 +82,13 @@ fn write_request(
     return log.error("request", fields: asked.concat(status).concat(told_of(panic)))
   }
 
-  let fields = asked.concat([Field.new("status", status), Field.new("millis", millis)])
+  let failure = cause.map(fn(text) [Field.new("failure", text)]).unwrap_or([])
+  let fields = asked
+    .concat([Field.new("status", status), Field.new("millis", millis)])
+    .concat(failure)
 
   if status >= 500 {
-    let failure = cause.map(fn(text) [Field.new("failure", text)]).unwrap_or([])
-    log.error("request", fields: fields.concat(failure))
+    log.error("request", fields:)
   } else {
     log.info("request", fields:)
   }
@@ -94,45 +108,109 @@ let active: Gauge = Gauge.new(
   labels: ["http_request_method"],
 )
 
+/// Says which kind of request `body` answers, for the numbers of `measured` and the spans of `traced`:
+///
+/// `(Get, path"/orders/${id}") => observed.named("/orders/:id") { find(http.part(id)?)? }`
+///
+/// It is always the same text for one kind, and never the path itself, because each name is kept for as long as the program
+/// runs. In a small service inside of a large one, each says what it knows: with `named("/orders")` around it and
+/// `named("/:id")` in it, the name is `/orders/:id`. If `body` fails, the answer is the one that a server gives, so it has the
+/// name as well. What has to be taken back then, such as a transaction, goes inside.
+/// also: route, matched_path, pattern
+pub(pkg) fn named[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
+  name: String,
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
+) -> Response does E {
+  let answer = always_answered(body)
+  let whole = match answer.named {
+    None | Some("/") => name
+    Some(inner) => "${name.strip_suffix("/").unwrap_or(name)}${inner}"
+  }
+  { ..answer, named: Some(whole) }
+}
+
 /// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
 /// with the labels `http_request_method`, `http_route`, and `http_response_status_code`, whose `_count` is the number
-/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as the status
-/// that its answer gets, 500 or 503, and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
-pub(pkg) fn measured[X: CanRetry, E](
+/// of requests, and the gauge `http_server_active_requests`. `http_route` is the name that `named` gives the answer, or empty.
+/// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`. A request that is stopped, as when the
+/// caller went away, is not in the histogram.
+pub(pkg) fn measured[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
   request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
-) -> Response does Metrics, Clock, Fail[X], E {
-  let method = "${request.method}"
-  let route = request.route.unwrap_or("")
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    Metrics,
+    E,
+  ),
+) -> Response does Metrics, Clock, E {
+  let method = "${request.sent_method()}"
   let start = Clock.elapsed()
-
-  let finished = fn(status: u16) {
-    let seconds = (Clock.elapsed() - start).to_seconds_f64()
-    durations.observe(seconds, labels: [method, route, "${status}"])
-  }
-
   active.move_by(1.0, labels: [method])
   defer active.move_by(-1.0, labels: [method])
 
-  let answered: Result[Response, X] = or_refused(body)
-  match answered {
-    Ok(response) => {
-      finished(response.status)
-      response
-    }
-    Err(problem) => {
-      finished(if problem.is_temporary() { 503 } else { 500 })
-      Fail.raise(problem)
-    }
-  }
+  let answer = always_answered(body)
+  let route = answer.named.or(request.route).unwrap_or("")
+  let seconds = (Clock.elapsed() - start).to_seconds_f64()
+  durations.observe(seconds, labels: [method, route, "${answer.status}"])
+  answer
 }
 
 /// Answers a request with `body` as a span. If the request has the header `traceparent`, the span is a
 /// part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
-/// belongs to a trace. The span has failed if `body` fails, or answers with a status from 500 on.
-pub(pkg) fn traced[E](
+/// belongs to a trace. The name of the span is the method with the name that `named` gives the answer. If `body` fails, the
+/// answer has status 500, or 503 if the failure `is_temporary`. The span has failed with a status from 500 on.
+pub(pkg) fn traced[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
   request: Request,
-  body: fn() -> Response does (Trace, Log, E),
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    Trace,
+    Log,
+    E,
+  ),
 ) -> Response does Trace, Log, E {
   let state = request.header_values("tracestate").join(",")
   let parent = request.header("traceparent").and_then(
@@ -140,27 +218,20 @@ pub(pkg) fn traced[E](
   )
 
   let fields = [
-    Field.new("http.request.method", "${request.method}"),
+    Field.new("http.request.method", "${request.sent_method()}"),
     // A stranger can send a long one, and spans can wait for a while.
-    Field.new("url.path", request.path().take(1000)),
+    Field.new("url.path", request.raw_path().take(1000)),
   ]
 
-  // Never the path itself: each of them would be a name of its own.
-  let (name, fields) = match request.route {
-    Some(route) => (
-      "${request.method} ${route}",
-      fields.push(Field.new("http.route", route)),
-    )
-    None => ("${request.method}", fields)
-  }
+  let method = "${request.sent_method()}"
+  with trace.span_of(method, Server, fields, parent)
 
-  with trace.span_of(name, Server, fields, parent)
   let place = match Trace.current() {
     Some(context) => [Field.new("trace_id", context.trace)]
     None => []
   }
 
-  let response = log.fields(place, body)
+  let response = log.fields(place, fn() always_answered(body))
   let has_failed = response.status >= 500
   let mut ending = [Field.new("http.response.status_code", response.status)]
 
@@ -168,5 +239,12 @@ pub(pkg) fn traced[E](
     ending = ending.push(Field.new("error.type", "${response.status}"))
   }
 
-  (response, Ended { name: None, fields: ending, has_failed })
+  // Never the path itself: each of them would be a name of its own.
+  let route = response.named.or(request.route)
+  if let Some(route) = route {
+    ending = ending.push(Field.new("http.route", route))
+  }
+
+  let name = route.map(fn(route) "${method} ${route}")
+  (response, Ended { name, fields: ending, has_failed })
 }

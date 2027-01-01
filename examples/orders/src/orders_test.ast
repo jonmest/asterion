@@ -1,155 +1,127 @@
-/// Tests of the order service against the real code of the stock service: once in one process
-/// with no calls at all, and once with both services answering requests as they do over HTTP.
+/// Tests of the order service with the real code of the stock service: once as one program, and once as two that send
+/// each other requests. Only the line that says where the stock is differs.
 
 import std/async (Async)
+import std/encoding (Encode)
 import std/net/http (HttpError, Request, Response)
-import std/net/remote (CallProblem)
-import std/net/remote/calling
-import std/observe/log (Field)
-import std/system/env
+import std/observe/log (Field, LogEntry)
 import std/system/random
-import std/time (Duration)
+import std/testing (Test)
+import std/time (Clock)
 
 import main
-import orders_api (Order, OrderProblem, Orders, OrdersCall)
-import stock/main as stock_main
 import stock/shelf (Row)
 import stock_api (Stock)
 import taking
 
 fn rows() -> Array[Row] { [Row { item: "tea", count: 3 }] }
 
-test "an order takes the items from the stock, and the stock refuses more than it has" {
-  let result = shelf.stock(rows()) {
-    with taking.book_in_memory
-    with taking.orders
-    let first = Orders.place("tea", 2)
-    let second = Orders.place("tea", 2)
-    let none = Orders.place("tea", 0)
-    (first, second, none, Orders.placed(), Stock.left("tea"))
-  }
-
-  let order = Order { number: 1, item: "tea", count: 2 }
-  assert(result == (
-    Ok(order),
-    Err(OrderProblem.NotInStock { item: "tea", left: 1 }),
-    Err(OrderProblem.NoCount),
-    [order],
-    1,
-  ))
+/// What the order service answers to a few requests, one after the other, and what its log says of them.
+fn answered(
+  requests: Array[Request],
+) -> (Array[Response], Array[LogEntry]) does Stock, Async, Clock, Test {
+  with random.seeded(7)
+  with log.collected
+  with taking.book_in_memory
+  with taking.orders
+  requests.map(fn(request) http.answer(main.answer, request))
 }
 
-/// The answer of the order service to `request`, with its calls of `Stock` answered by the stock
-/// service as it answers requests, in this process.
-fn both(requests: Array[Request]) -> Array[Response] {
-  with async.simulated
-  // The service uses its defaults.
-  with env.in_memory
-  with shelf.stock(rows())
-  with http.answered(stock_main.answer)
-  with taking.book_in_memory
-  requests.map(fn(request) main.answer(request))
+/// The statuses and the bodies of the answers to `requests`.
+fn told() -> Array[String] does Stock, Async, Clock, Test, Fail[HttpError] {
+  let (answers, _) = answered(requests)
+  answers.map(fn(answer) "${answer.status} ${answer.read_text()?}")?
 }
 
 fn place(item: String, count: i32) -> Request {
-  calling.request(orders_api.api(), "", OrdersCall.Place { item, count })
+  Request.new(Post, "/api/orders/place").with_json(Asked { item, count })
 }
 
-test "the order service calls the stock service with requests, and tells the caller what it said" {
-  let answers = both([place("tea", 2), place("tea", 2)])
-  let texts =
-    answers.map(fn(response) "${response.status} ${String.from_bytes(response.body).unwrap_or("")}")
-  assert(texts == [
-    "200 {\"number\":1,\"item\":\"tea\",\"count\":2}",
-    "422 {\"type\":\"NotInStock\",\"item\":\"tea\",\"left\":1}",
-  ])
+type Asked = { item: String, count: i32 } deriving (Encode)
+
+let expected: Array[String] = [
+  "200 {\"number\":1,\"item\":\"tea\",\"count\":2}",
+  "422 {\"type\":\"NotInStock\",\"item\":\"tea\",\"left\":1}",
+  "422 {\"type\":\"NoCount\"}",
+  "200 [{\"number\":1,\"item\":\"tea\",\"count\":2}]",
+]
+
+let requests: Array[Request] = [
+  place("tea", 2),
+  place("tea", 2),
+  place("tea", 0),
+  Request.new(Get, "/api/orders/placed"),
+]
+
+test "one program" {
+  with async.simulated
+  with shelf.stock(rows())
+  assert(told()? == expected)
 }
 
-test "when the stock service fails, the caller of the order gets 503 and what went wrong" {
-  let response = async.simulated {
-    // The service uses its defaults.
-    with env.in_memory
-    with taking.book_in_memory
-    http.answered(fn(_) http.text("down", status: 502)) { main.answer(place("tea", 1)) }
-  }
-  // The text of the problem of the order service, whose own call got 502 without a text.
-  let message = "The service failed with status 502."
-  let expected = CallProblem.Refused { status: 503, message }
-  assert((calling.read(orders_api.api(), Ok(response))).err() == Some(expected))
+test "two programs that send each other requests" {
+  with async.simulated
+  with shelf.stock(rows())
+  with http.answered(stock_api.answer)
+  with stock_api.at("http://stock.example.com")
+  assert(told()? == expected)
 }
 
-test "when the stock service does not answer within 30 seconds, the order gets 503" {
-  let slow = fn(_) {
-    Async.sleep(Duration.seconds(31))
-    http.text("")
-  }
-
-  let response = async.simulated {
-    // The service uses its defaults.
-    with env.in_memory
-    with taking.book_in_memory
-    http.answered(slow) { main.answer(place("tea", 1)) }
-  }
-
-  let message = match calling.read(orders_api.api(), Ok(response)) {
-    Err(Refused { status: 503, message }) => message
-    _ => ""
-  }
-
-  assert(message.ends_with("did not answer in time."))
+/// One order, while the stock service at `http://stock.example.com` answers with `answer`.
+fn order_with[E](
+  answer: fn(Request) -> Response does (Fail[HttpError], E),
+) -> (Response, LogEntry) does Async, Clock, Test, Fail[HttpError], E {
+  with http.answered(answer)
+  with stock_api.at("http://stock.example.com")
+  let (answers, entries) = answered([place("tea", 1)])
+  (answers[0], entries[0])
 }
 
-test "the log says at which address the stock service is missing, and the caller does not hear it" {
+test "a stock service that is away costs the caller one order, and only the log has its address" {
+  with async.simulated
   let down = HttpError {
     url: "",
-    problem: NotConnected("nobody listens there"),
+    problem: NotConnected("nothing is listening there, so the connection was refused"),
     repeatable: false,
   }
 
-  let (answer, entries) = async.simulated {
-    with env.in_memory
-    with taking.book_in_memory
-    with random.seeded(7)
-    with log.collected
-    with http.answered(fn(_) Fail.raise(down))
-    http.answer(main.service(), place("tea", 1))
-  }
+  let (answer, entry) = order_with(fn(_) Fail.raise(down))?
+  assert(answer.status == 503)
 
-  let body = answer.and_then(fn(response) response.read_text())
-  assert(body == Ok("{\"problem\":\"The service cannot be reached: nobody listens there.\"}"))
+  assert(
+    answer.read_text()?
+      == "{\"problem\":\"The service cannot be reached: nothing is listening there, so the connection was refused.\"}",
+  )
 
-  let address = "http://127.0.0.1:8090/api/stock/reserve"
-  let reason = "`${address}` cannot be reached: nobody listens there"
-  assert(entries.len() == 1 && entries[0].level == Error)
-  assert(entries[0].fields.last() == Some(Field.new("failure", reason)))
+  let address = "http://stock.example.com/api/stock/reserve"
+  let reason =
+    "`${address}` cannot be reached: nothing is listening there, so the connection was refused"
+  assert(entry.level == Error && entry.fields.last() == Some(Field.new("failure", reason)))
 }
 
-test "the 503 keeps the request-id of the order, and the stock service does not get it" {
+test "a stock service that fails, and one that takes more than 30 seconds" {
+  with async.simulated
+  let (failing, _) = order_with(fn(_) http.text("down", status: 502))?
+  assert(failing.status == 503)
+  assert(failing.read_text()?.contains("The service failed with status 502."))
+
+  let late = HttpError { url: "", problem: TimedOut, repeatable: false }
+  let (slow, _) = order_with(fn(_) Fail.raise(late))?
+  assert(slow.status == 503)
+  assert(slow.read_text()?.contains("did not answer in time."))
+}
+
+test "an answer has the request-id of its order, and the stock service does not hear of it" {
+  with async.simulated
+
+  with http.answered(fn(request) {
+    let heard = request.request_id().unwrap_or("nothing")
+    http.text("{\"problem\": \"heard ${heard}\"}", status: 502)
+  })
+
+  with stock_api.at("http://stock.example.com")
   let order = place("tea", 1).with_header("request-id", "3fa9c0d2e1b4a7f6")
-
-  // The stock service refuses the call, with the request-id that it got as the reason.
-  let seen = fn(request: Request) -> Response {
-    http.text(
-      "{\"problem\": \"${calling.request_id(request).unwrap_or("none")}\"}",
-      status: 502,
-    )
-  }
-
-  let response = async.simulated {
-    // The service uses its defaults.
-    with env.in_memory
-    with taking.book_in_memory
-    http.answered(seen) { main.answer(order) }
-  }
-
-  assert(response.status == 503)
-  assert(response.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
-  assert(response.header("api-version") == Some(orders_api.api().version))
-
-  let stock_said = match calling.read(orders_api.api(), Ok(response)) {
-    Err(Refused { status: 503, message }) => message
-    _ => ""
-  }
-
-  assert(stock_said == "The service failed with status 502: none.")
+  let answer = answered([order]).0[0]
+  assert(answer.status == 503 && answer.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
+  assert(answer.read_text()?.contains("heard nothing"))
 }

@@ -13,6 +13,7 @@ import std/encoding/base64
 import std/encoding/json
 import std/net/http (Header, HttpStream, Refusal, Request, Response, Route)
 import std/net/http/inner/conditions (is_known, wanted)
+import std/net/http/request (sent_method)
 import std/net/urls (Url, is_start)
 import std/time (Clock, Duration, Time)
 
@@ -81,7 +82,25 @@ pub fn routes[E](
   ]
 }
 
-fn answer(
+/// Answers a request for the address of the links, for a service that is a function. A link that this program did not make,
+/// or whose time is over, gets the status 403, as from a server.
+///
+/// ```ml
+/// import std/cloud/storage (FolderLinks, Storage, StorageError)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
+/// import std/time (Clock)
+///
+/// fn answer(
+///   request: Request,
+///   links: FolderLinks,
+/// ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
+///   match request.path()? {
+///     path"/files" => links.answer(request)?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+pub fn answer(
   links: FolderLinks,
   request: Request,
 ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
@@ -110,11 +129,11 @@ fn done(
   request: Request,
   purpose: LinkPurpose,
 ) -> Response does Storage, HttpStream, Fail[Refusal], Fail[StorageError] {
-  let refuse = fn() http.refuse(403, "the request is another one than the link is for")
+  let refuse = fn() http.refuse(403, "this link is for another request")
 
   match purpose {
     ToRead { key, save_as } => {
-      if request.method != Get { refuse() }
+      if request.sent_method() != Get { refuse() }
       read(request, key.text(), save_as)?
     }
 
@@ -167,7 +186,7 @@ fn read(
     All => (200, 0, info.size)
     From(first, last) => (206, first, last - first + 1)
     Outside => {
-      let refusal = http.refusal(416, "the object does not have these bytes")
+      let refusal = http.refusal(416, "the object is shorter than the part that was asked for")
       return Fail.raise(refusal.with_header("content-range", "bytes */${info.size}"))
     }
   }

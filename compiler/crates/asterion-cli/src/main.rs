@@ -133,8 +133,8 @@ fn build_image(path: &Path, target: Option<Target>) -> io::Result<ExitCode> {
         Some(Target::Browser) => {
             writeln!(
                 text::errors(),
-                "error: an image holds an executable, not a page: leave out `--target`, or name a \
-                 machine, such as `--target linux-x64`"
+                "error: a page cannot be a container image, only an executable: leave out \
+                 `--target`, or name a machine, such as `--target linux-x64`"
             )?;
             return Ok(ExitCode::FAILURE);
         }
@@ -205,18 +205,15 @@ fn test_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
     Ok(ExitCode::FAILURE)
 }
 
-/// Runs `asterion api describe`, `check`, or `accept` (PRG-25, PRG-26).
+/// Runs `asterion api write` or `check` (PRG-25, PRG-26).
 fn api(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let (out, err) = (&mut text::output(), &mut text::errors());
     match arguments.subcommand() {
-        Some(("describe", arguments)) => {
-            changes::api::describe(&command_line::package_path(arguments)?, out, err)
+        Some(("write", arguments)) => {
+            changes::api::write(&command_line::package_path(arguments)?, out, err)
         }
         Some(("check", arguments)) => {
             changes::api::check(&command_line::package_path(arguments)?, out, err)
-        }
-        Some(("accept", arguments)) => {
-            changes::api::accept(&command_line::package_path(arguments)?, out, err)
         }
         _ => {
             write!(err, "{}", command_line::api_command().render_help())?;

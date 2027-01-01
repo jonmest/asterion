@@ -65,14 +65,21 @@ struct Exits<'function> {
 impl Exits<'_> {
     fn block(&mut self, Block(statements): Block) -> Block {
         let unchecked: Vec<bool> = (0..statements.len())
-            .map(|position| is_unchecked(&statements, position))
+            .map(|position| ownership::is_unchecked(&statements, position))
             .collect();
         let mut output = Vec::new();
         for (statement, unchecked) in statements.into_iter().zip(unchecked) {
             if let Statement::Let(_, Value::Runtime(RuntimeFunction::TurnTake, turn)) = &statement {
                 self.turn = self.turn.or_else(|| turn.first().copied());
             }
-            output.push(self.inside(statement));
+            let is_quiet = matches!(&statement, Statement::Stopped { .. })
+                && matches!(output.last(), Some(Statement::Let(_, value)) if ownership::stops_quietly(value));
+            output.push(if is_quiet {
+                // It is no panic, and has no message to pass on.
+                statement
+            } else {
+                self.inside(statement)
+            });
             if unchecked && let Some(check) = self.check() {
                 output.push(check);
             }
@@ -120,6 +127,7 @@ impl Exits<'_> {
             | Statement::Declare(_)
             | Statement::Set(..)
             | Statement::SetGlobal(..)
+            | Statement::Further(_)
             | Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
@@ -198,38 +206,4 @@ fn passes_on(statements: &[Statement]) -> bool {
                 | Statement::Let(_, Value::Runtime(RuntimeFunction::TurnGive, _))
         )
     })
-}
-
-/// Whether the statement at `position` is the `Let` of a value that gives a stop signal, and no
-/// `Stopped` after it checks the signal. Only `Let`s of other values, `Dup`, and `Drop` may come
-/// between the two.
-fn is_unchecked(statements: &[Statement], position: usize) -> bool {
-    let Some(Statement::Let(_, value)) = statements.get(position) else {
-        return false;
-    };
-    if !ownership::gives_signal(value) {
-        return false;
-    }
-    for statement in statements.iter().skip(position + 1) {
-        match statement {
-            Statement::Stopped { .. } => return false,
-            Statement::Let(_, value) if !ownership::gives_signal(value) => {}
-            Statement::Dup(_) | Statement::Drop(_) => {}
-            Statement::Let(..)
-            | Statement::Declare(_)
-            | Statement::Set(..)
-            | Statement::SetGlobal(..)
-            | Statement::If { .. }
-            | Statement::Switch { .. }
-            | Statement::Loop(..)
-            | Statement::Labeled(..)
-            | Statement::Break(_)
-            | Statement::Continue(_)
-            | Statement::Return(_)
-            | Statement::Unwind { .. }
-            | Statement::SetField { .. }
-            | Statement::Panic(..) => return true,
-        }
-    }
-    true
 }

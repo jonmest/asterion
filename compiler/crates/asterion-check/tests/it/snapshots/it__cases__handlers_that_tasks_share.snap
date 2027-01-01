@@ -10,10 +10,10 @@ fn counted() -> i32 does Async {
     s.spawn(fn() { Counter.inc() })
     count
   }) {
-    Counter.inc() => { count = count + 1; resume(()) }
+    Counter.inc() => { count = count + 1 }
   }
 }
-=> main:7 error[EFF-33] `count`: the code under this `handle` uses `count`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 9: the clause uses it here] [line 5: this `handle`]
+=> main:7 error[EFF-33] `count`: the code in this `handle` uses `count`, and so does a clause of the `handle`; with tasks, both could run at the same time (use `count` only after the `handle`, or in its `return` clause; to read it earlier, add an operation to the effect that gives its value) [line 9: the clause uses it here] [line 5: this `handle`]
 
 import std/async (Async)
 effect Counter { fn inc() -> Unit }
@@ -24,10 +24,10 @@ fn through_a_closure() -> i32 does Async {
     s.spawn(fn() { Counter.inc() })
     peek()
   }) {
-    Counter.inc() => { count = count + 1; resume(()) }
+    Counter.inc() => { count = count + 1 }
   }
 }
-=> main:8 error[EFF-33] `peek`: the code under this `handle` uses `count` through `peek`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 10: the clause uses it here] [line 6: this `handle`]
+=> main:8 error[EFF-33] `peek`: the code in this `handle` uses `count` through `peek`, and so does a clause of the `handle`; with tasks, both could run at the same time (use `count` only after the `handle`, or in its `return` clause; to read it earlier, add an operation to the effect that gives its value) [line 10: the clause uses it here] [line 6: this `handle`]
 
 import std/async (Async)
 effect Counter { fn inc() -> Unit }
@@ -38,19 +38,19 @@ fn changed_through_a_closure() -> Unit does Async {
     s.spawn(fn() { Counter.inc() })
     count = 5
   }) {
-    Counter.inc() => { bump(); resume(()) }
+    Counter.inc() => { bump() }
   }
 }
-=> main:8 error[EFF-33] `count`: the code under this `handle` uses `count`, and a clause of the `handle` uses it through `bump`; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 10: the clause uses it here] [line 6: this `handle`]
+=> main:8 error[EFF-33] `count`: the code in this `handle` uses `count`, and so does a clause of the `handle` through `bump`; with tasks, both could run at the same time (use `count` only after the `handle`, or in its `return` clause; to read it earlier, add an operation to the effect that gives its value) [line 10: the clause uses it here] [line 6: this `handle`]
 
 effect Counter { fn inc() -> Unit }
 fn generic[E](work: fn() -> Unit does (Counter, E)) -> i32 does E {
   let mut count = 0
   handle { work(); count } {
-    Counter.inc() => { count = count + 1; resume(()) }
+    Counter.inc() => { count = count + 1 }
   }
 }
-=> main:4 error[EFF-33] `count`: the code under this `handle` uses `count`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 5: the clause uses it here] [line 4: this `handle`]
+=> main:4 error[EFF-33] `count`: the code in this `handle` uses `count`, and so does a clause of the `handle`; with tasks, both could run at the same time (use `count` only after the `handle`, or in its `return` clause; to read it earlier, add an operation to the effect that gives its value) [line 5: the clause uses it here] [line 4: this `handle`]
 
 import std/async (Async)
 effect Counter { fn inc() -> Unit }
@@ -63,11 +63,11 @@ fn through_a_parameter() -> i32 does Async {
   let mut count = 0
   apply(fn(given) {
     handle given() {
-      Counter.inc() => { count = count + 1; resume(()) }
+      Counter.inc() => { count = count + 1 }
     }
   })
 }
-=> main:11 error[EFF-33] `given`: the code under this `handle` uses `count` through `given`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 12: the clause uses it here] [line 11: this `handle`]
+=> main:11 error[EFF-33] `given`: the code in this `handle` uses `count` through `given`, and so does a clause of the `handle`; with tasks, both could run at the same time (use `count` only after the `handle`, or in its `return` clause; to read it earlier, add an operation to the effect that gives its value) [line 12: the clause uses it here] [line 11: this `handle`]
 
 import std/async (Async)
 effect Collect { fn item(value: i32) -> Unit }
@@ -77,10 +77,10 @@ fn array_changed_in_place() -> usize does Async {
     s.spawn(fn() { Collect.item(1) })
     items.len()
   }) {
-    Collect.item(value) => { items = items.push(value); resume(()) }
+    Collect.item(value) => { items = items.push(value) }
   }
 }
-=> main:7 error[EFF-33] `items`: the code under this `handle` uses `items`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `items` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 9: the clause uses it here] [line 5: this `handle`]
+=> main:7 error[EFF-33] `items`: the code in this `handle` uses `items`, and so does a clause of the `handle`; with tasks, both could run at the same time (use `items` only after the `handle`, or in its `return` clause; to read it earlier, add an operation to the effect that gives its value) [line 9: the clause uses it here] [line 5: this `handle`]
 
 import std/async (Async)
 fn a() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { 1 }; () }) }
@@ -94,8 +94,8 @@ fn e() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { may() }; tasks
 => main:3 error[TYP-15] `tasks.spawn { () }`: this should be `Unit`, but is `Task[Unit]` [line 3: because of this type]
 => main:5 error[TYP-15] `tasks.spawn { () }`: `value` of `keep` should be `Unit`, but is `Task[Unit]`
 => main:6 error[EXP-19] `tasks.spawn { 1 }`: this should be `Unit`, but is `Task[i32]` (the block of a loop has no value)
-=> main:8 error[EXP-63] `tasks.spawn { may() }`: nobody looks at the `Result` of this task, so its failure would be lost (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
-=> main:8 error[EXP-63] `tasks.spawn { may() }`: nobody looks at the `Result` of this task, so its failure would be lost (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
+=> main:8 error[EXP-63] `tasks.spawn { may() }`: this task can fail, but the code ignores its `Result` (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
+=> main:8 error[EXP-63] `tasks.spawn { may() }`: this task can fail, but the code ignores its `Result` (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
 
 import std/async (Async)
 fn beside_an_effect() -> Unit does Async {
@@ -104,5 +104,5 @@ fn beside_an_effect() -> Unit does Async {
   Async.cancel(task)
 }
 => main:3 error[MOD-24] `spawn`: the effect `Async` has no operation called `spawn` (`spawn` needs no import: it is called on a value, as in `value.spawn(...)`, or on its type, as in `Type.spawn(...)`)
-=> main:4 error[MOD-24] `cancel`: `async` does not declare `cancel` (`cancel` needs no import: it is called on a value, as in `value.cancel(...)`, or on its type, as in `Type.cancel(...)`)
+=> main:4 error[MOD-24] `cancel`: the module `async` has nothing called `cancel` (`cancel` needs no import: it is called on a value, as in `value.cancel(...)`, or on its type, as in `Type.cancel(...)`)
 => main:5 error[MOD-24] `cancel`: the effect `Async` has no operation called `cancel` (`cancel` needs no import: it is called on a value, as in `value.cancel(...)`, or on its type, as in `Type.cancel(...)`)

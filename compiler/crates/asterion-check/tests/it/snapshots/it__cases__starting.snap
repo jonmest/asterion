@@ -3,7 +3,7 @@ source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/starting.txt\"))"
 ---
 fn main(count: i32) -> Unit { let _ = count }
-=> main:1 error[PRG-02] `main`: `main` cannot have parameters (what the program was given is `Env.arguments()` of `std/system/env`)
+=> main:1 error[PRG-02] `main`: `main` cannot have parameters (for the arguments of the program, write `Env.arguments()`, with `import std/system/env (Env)`)
 
 fn main[T]() -> Unit {}
 => main:1 error[PRG-02] `main`: `main` cannot have type parameters
@@ -15,18 +15,18 @@ fn main() -> i32 { 0 }
 type Code = i32
 
 fn main(count: i32) -> Code does Console { print_line("a"); count }
-=> main:4 error[PRG-02] `main`: `main` cannot have parameters (what the program was given is `Env.arguments()` of `std/system/env`)
+=> main:4 error[PRG-02] `main`: `main` cannot have parameters (for the arguments of the program, write `Env.arguments()`, with `import std/system/env (Env)`)
 => main:4 error[PRG-02] `Code`: `main` returns `Unit`, and not `i32`
 
 effect Store { fn load() -> i32 }
 
 fn main() -> Unit does Store { let _ = Store.load() }
-=> main:3 error[PRG-03] `Store`: nothing handles `Store` outside of `main` (the system only handles effects of the standard library, such as `Files` from `std/system/files`)
+=> main:3 error[PRG-03] `Store`: `main` cannot have the effect `Store`, because nothing handles it (write a `handle` for it in `main`; only effects of the standard library, such as `Files` from `std/system/files`, need none)
 
 effect Console { fn print_line(text: String) -> Unit }
 
 fn main() -> Unit does Console { Console.print_line("not the one of the system") }
-=> main:3 error[PRG-03] `Console`: nothing handles `Console` outside of `main` (the system only handles effects of the standard library, such as `Files` from `std/system/files`)
+=> main:3 error[PRG-03] `Console`: `main` cannot have the effect `Console`, because nothing handles it (write a `handle` for it in `main`; only effects of the standard library, such as `Files` from `std/system/files`, need none)
 
 
 type Problem = | Missing | Broken
@@ -53,21 +53,21 @@ fn main() {
   print_line("fine")
   with passing
   let _ = work()?
-  handle print_line(work()?) { Store.load() => resume(1), Fail[Odd].raise(_) => (), Fail[String].raise(_) => () }
+  handle print_line(work()?) { Store.load() => 1, Fail[Odd].raise(_) => stop, Fail[String].raise(_) => stop }
 }
-=> main:8 error[PRG-03] `work()`: `work` can fail with `Odd`, which cannot end the program, because `Odd` does not implement `Display` (look at it: `let found: Result[i32, Odd] = work()?`, or write `impl Display for Odd`) [line 7: this call passes it on]
-=> main:8 error[PRG-03] `work()`: `work` can use the effect `Store`, but nothing here handles it (put a `handle` with the operations of `Store` around it, or a function that has one; the system handles only effects of the standard library, such as `Console`) [line 7: this call passes it on]
+=> main:8 error[PRG-03] `work()`: `work` can fail with `Odd`, which cannot end the program, because `Odd` does not implement `Display` (keep it as a value: `let found: Result[i32, Odd] = work()?`, or write `impl Display for Odd`) [line 7: this call passes it on]
+=> main:8 error[PRG-03] `work()`: `work` can use the effect `Store`, but nothing handles that effect (put a `handle` around this code with a clause for each operation of `Store`, or call a function that has one; only effects of the standard library, such as `Console`, need none) [line 7: this call passes it on]
 
 fn other() -> Unit does Console { main() }
 test "a" { main() }
 fn main() { let again = main }
-=> main:1 error[PRG-78] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
-=> main:2 error[PRG-78] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
-=> main:3 warning[ARC-21] `again`: `again` is never used; write `_` if that is on purpose
-=> main:3 error[PRG-78] `main`: nothing can call `main`, because it does not say what it can do (put this code into a function of its own, with its effects after `does`, and call that one)
+=> main:1 error[PRG-78] `main`: `main` cannot be called, because its type does not say its effects (put this code into a function of its own, with its effects after `does`, and call that one)
+=> main:2 error[PRG-78] `main`: `main` cannot be called, because its type does not say its effects (put this code into a function of its own, with its effects after `does`, and call that one)
+=> main:3 warning[ARC-21] `again`: `again` is never used; if that is on purpose, call it `_again`
+=> main:3 error[PRG-78] `main`: `main` cannot be called, because its type does not say its effects (put this code into a function of its own, with its effects after `does`, and call that one)
 
 fn main() { 3 }
-=> main:1 error[TYP-15] `3`: this should be `Unit`, but is `i32` (`main` gives `Unit`, unless it says another result, as in `fn main() -> ExitCode`)
+=> main:1 error[TYP-15] `3`: this should be `Unit`, but is `i32` (`main` has no result unless its type says so, as in `fn main() -> ExitCode`)
 
 fn main() -> ExitCode { print_line("a") }
 => main:1 error[TYP-15] `print_line("a")`: this should be `ExitCode`, but is `Unit` [line 1: the type of the result]

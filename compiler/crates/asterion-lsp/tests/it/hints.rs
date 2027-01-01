@@ -95,7 +95,7 @@ test "a test block gets no hints" {
 const ZERO: &str =
     "pub fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
 
-const REQUEST: &str = r#"import std/net/http (Request, Response, Route)
+const REQUEST: &str = r#"import std/net/http (Request, Response)
 import std/observe/log
 
 fn answer(request: Request) -> Response {
@@ -105,7 +105,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.all(answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 "#;
 
@@ -163,12 +163,12 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "value.clamp(low, high)",
         "clamp",
-        "stops the program when low is above high; `try_clamp` gives `None` instead",
+        "stops the program when `low` is larger than `high`; `try_clamp` gives `None` instead",
     ),
     (
         "random.between(low, high)",
         "between",
-        "stops the program when low is above high",
+        "stops the program when `low` is larger than `high`",
     ),
     (
         "random.text(length, characters)",
@@ -178,7 +178,7 @@ const EXPECTED: [(&str, &str, &str); 14] = [
     (
         "i32.clamp(value, low, high)",
         "clamp",
-        "stops the program when low is above high; `try_clamp` gives `None` instead",
+        "stops the program when `low` is larger than `high`; `try_clamp` gives `None` instead",
     ),
     (
         "String.split(text, separator)",

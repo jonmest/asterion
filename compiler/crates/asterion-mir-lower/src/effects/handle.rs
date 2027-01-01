@@ -5,6 +5,7 @@ mod cells;
 mod clauses;
 mod later;
 mod leaving;
+mod rest;
 mod turns;
 
 pub(crate) use cells::shared_variables;

@@ -5,22 +5,16 @@
 /// the page, does the loads that the draw wants, and keeps open the streams that the loads follow.
 
 import std/async (Async, Scope, Task)
-import std/net/http (HttpError, Request, Response)
-import std/net/http/sending (exchange, failed, usual_ways)
-import std/net/remote/calling
+import std/net/http/sending (exchange, usual_ways)
 import std/system/random (Random)
 import std/time (Duration)
 import std/web/page/inner/draw (Appears)
-import std/web/page/inner/effects (Event)
+import std/web/page/inner/effects (Event, Listened)
 import std/web/page/inner/flow (Flow, Now, Story)
+import std/web/page/inner/sent (identified)
 import std/web/page/inner/session (Session)
 import std/web/page/inner/shared (Shared)
 import std/web/page/inner/window (Browser, Runs, event, happening, screen)
-
-extern "intrinsic" {
-  /// Writes a line into the console of the browser.
-  fn write_note(text: local String) -> Unit does ()
-}
 
 /// Something that the last draw wants to run: the load at a place with what it asks for, the code of
 /// a part that appeared, or the stream with a key.
@@ -113,48 +107,31 @@ fn heard(scope: local Scope[Runs], loop: Loop, event: Event) -> Loop does Runs, 
 
 /// Runs a story with the session that all share.
 fn told(shared: Shared, story: Story) -> Unit does Runs, Async {
-  handle story() {
-    Now.session() => resume(shared.now())
-    Flow.keep(next) => resume(keep(shared, next))
-    Flow.call(request) => resume(called(request))
-    Flow.bytes_of(file) => resume(Browser.bytes_of(file))
+  handle identified(story) {
+    Now.session() => shared.now()
+    Flow.keep(next) => keep(shared, next)
+    Flow.call(request) => identified { exchange(request, usual_ways()) }
+    Flow.bytes_of(file) => Browser.bytes_of(file)
     // The loop starts it, because a task can start others only in a scope of its own.
-    Flow.begin(run) => {
-      resume(Browser.post(happening(Act { key: "", overlap: Beside, run })))
-    }
+    Flow.begin(run) => Browser.post(happening(Act { key: "", overlap: Beside, run }))
   }
 
   // A field whose change was not taken over shows its state again.
   keep(shared, { ..shared.now(), is_changed: true })
 }
 
-/// How long the page waits for the answer to a call.
-fn longest() -> Duration { Duration.seconds(30) }
-
-/// Sends the request of a call with a `request-id`, so that a problem that a person reports can be
-/// found in the log of the service.
-fn called(request: Request) -> Result[Response, HttpError] does Runs, Async {
-  let id = random_id()
-  match async.timeout(
-    longest(),
-    fn() exchange(request.add_header("request-id", id), usual_ways()),
-  ) {
-    Some(result) => result.map_err(noted)
-    None => {
-      let text = "no answer within ${longest().to_seconds()}s, request ${id}"
-      Err(noted(failed(request, Other(text))))
-    }
+/// Tells the loop what is heard on a stream, until it ends or breaks.
+fn hear(key: String, stream: Listened) -> Unit does Runs, Async {
+  let told = fn(heard) Browser.post(happening(Streamed { stream: key, heard }))
+  let ended = attempt {
+    let values = (stream.open)()?
+    told(Opened)
+    for change in values? { told(Next(change)) }
   }
-}
-
-/// Writes a failure into the console of the browser, with the address that the page does not show.
-fn noted(error: HttpError) -> HttpError {
-  write_note("${error}")
-  error
-}
-
-fn random_id() -> String does Random {
-  random.text(16, "0123456789abcdef")
+  told(match ended {
+    Ok(_) => Ended
+    Err(problem) => Lost(problem)
+  })
 }
 
 /// Starts and stops what the last draw wants and no longer wants.
@@ -169,18 +146,7 @@ fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does R
   })
 
   let streams = session.streams(now).map(fn(open) {
-    let hear = fn(event) {
-      if let calling.Event.Broken(error) = event { let _ = noted(error) }
-      Browser.post(happening(Streamed { stream: open.key, heard: (open.stream.heard)(event) }))
-    }
-
-    let request = open.stream.request
-    (
-      Heard(open.key),
-      fn() {
-        calling.follow(request.add_header("request-id", random_id()), hear)
-      },
-    )
+    (Heard(open.key), fn() identified { hear(open.key, open.stream) })
   })
 
   let wanted = loads.concat(parts).concat(streams)

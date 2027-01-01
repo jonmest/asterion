@@ -62,6 +62,8 @@ pub(crate) enum Because {
     Answer(Symbol),
     /// It is the result of a `handle`.
     Handled,
+    /// It is the value of a `stop`, which is that of this `handle`.
+    Stopped(NodeId),
     /// It is the code of a `defer`.
     Deferred,
     /// It is the block of a loop.
@@ -248,6 +250,7 @@ impl Checker<'_, '_> {
             | Because::Statement
             | Because::Answer(_)
             | Because::Handled
+            | Because::Stopped(_)
             | Because::Deferred
             | Because::Loop
             | Because::For
@@ -292,13 +295,14 @@ impl Checker<'_, '_> {
                 )
             }
             Mismatch::TooLarge => {
-                let message = "the types here are too large to compare";
+                let message = "the types here are too large to compare; write a type of your own \
+                               for a part of them";
                 return Report::new(SpecRule::ARC_20, place, message);
             }
             Mismatch::Unclear => {
                 let message = format!(
-                    "{subject} is `{actual}`, and it is not clear which of its effects is which \
-                     one in `{expected}`"
+                    "{subject} should be `{expected}`, but is `{actual}`, which has the same \
+                     effect several times"
                 );
                 return self.unclear(Report::new(SpecRule::EFF_03, place, message), found, want);
             }
@@ -327,9 +331,6 @@ impl Checker<'_, '_> {
         }
         if let Some(report) = self.with_field_for_text(&report, want.ty, node) {
             return report;
-        }
-        if let Some(advice) = self.advice_for_answer(found, want.ty) {
-            return report.note(advice);
         }
         // What follows is for the code at `node`, and not for each value of it.
         if let Because::Item(_) = want.because {
@@ -381,7 +382,8 @@ impl Checker<'_, '_> {
             | Because::Loop
             | Because::For
             | Because::Assigned(_)
-            | Because::Handled => "this".to_owned(),
+            | Because::Handled
+            | Because::Stopped(_) => "this".to_owned(),
         }
     }
 
@@ -389,7 +391,7 @@ impl Checker<'_, '_> {
         match want.because {
             // Only `main` can leave out the type of its result (PRG-78).
             Because::Result(NodeId::ROOT) => report.note(
-                "`main` gives `Unit`, unless it says another result, as in `fn main() -> ExitCode`",
+                "`main` has no result unless its type says so, as in `fn main() -> ExitCode`",
             ),
             Because::Result(node) => report.label(self.place(node), "the type of the result"),
             Because::Annotation(node) | Because::Item(node) => {
@@ -406,7 +408,7 @@ impl Checker<'_, '_> {
                 report.label(self.place(self.node(id)), message)
             }
             Because::Rest => report.note(
-                "`..` adds the elements of a list; an array gets more with `items.push(item)` and \
+                "`..` works only with a `List`; for an array, write `items.push(item)` or \
                  `items.concat(others)`",
             ),
             Because::Left(id) | Because::Assigned(id) => {
@@ -418,25 +420,17 @@ impl Checker<'_, '_> {
             }
             Because::NoElse => report.note("an `if` without `else` has no value"),
             Because::Statement => {
-                report.note("this branch belongs to a statement, which has no value")
+                report.note("the value of this branch is not used, so it has to be `()`")
             }
             Because::Test => report.note("a test has no result"),
             Because::Handled => report.note("this is the result of the whole `handle`"),
+            Because::Stopped(handle) => report.label(
+                self.place(handle),
+                "`stop` ends this `handle`, and this is its value",
+            ),
             Because::Deferred => report.note("the code of a `defer` has no value"),
             Because::Loop | Because::For => report.note("the block of a loop has no value"),
-            Because::ClosureResult(ClosureForm::Fn) => {
-                report.note("this is the result of the closure")
-            }
-            Because::ClosureResult(ClosureForm::BlockAfterCall) => {
-                report.note("this is the value of the block after the call")
-            }
-            Because::ClosureResult(ClosureForm::With) => {
-                report.note("this is the value of the code after `with`")
-            }
-            Because::ClosureResult(ClosureForm::Gap) => report.note(
-                "`_` makes a function that gives what the call gives; to do more with that, write \
-                     a closure, as in `fn(value) f(value, 1)?`",
-            ),
+            Because::ClosureResult(form) => report.note(result_of(form)),
             Because::Condition | Because::Logic => report.note(self.advice_for_condition(found)),
             Because::Argument { .. }
             | Because::ClosureParameter
@@ -453,6 +447,19 @@ impl Checker<'_, '_> {
             None => {
                 matches!(self.unifier.get(ty), Ty::Primitive(primitive) if primitive.is_number())
             }
+        }
+    }
+}
+
+/// What the result of a closure is, as a note.
+fn result_of(form: ClosureForm) -> &'static str {
+    match form {
+        ClosureForm::Fn => "this is the result of the closure",
+        ClosureForm::BlockAfterCall => "this is the value of the block after the call",
+        ClosureForm::With => "this is the value of the code after `with`",
+        ClosureForm::Gap => {
+            "`_` makes a function with the result of this call; to change that result, write a \
+             closure, as in `fn(value) f(value, 1)?`"
         }
     }
 }
@@ -475,6 +482,7 @@ fn rule(because: Because) -> SpecRule {
         | Because::Element(_)
         | Because::Rest
         | Because::Handled
+        | Because::Stopped(_)
         | Because::Branch(_) => SpecRule::TYP_15,
         Because::Position => SpecRule::EXP_42,
         Because::Answer(_) => SpecRule::EFF_12,

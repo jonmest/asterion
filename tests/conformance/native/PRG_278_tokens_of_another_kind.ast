@@ -92,7 +92,7 @@ test "a provider that calls every token good does not open an API to an ID token
     )
 
     world(
-      fn(request) if request.path() == "/pretend/introspect" {
+      fn(request) if request.raw_path() == "/pretend/introspect" {
         Some(http.json(told))
       } else {
         None
@@ -115,7 +115,7 @@ test "a provider that calls every token good does not open an API to an ID token
     [name("token_type", "Bearer"), name("token_use", "refresh_token")],
     [name("nonce", "n")],
   ] {
-    assert(say(more) == "401 the token is for another use")
+    assert(say(more) == "401 the token is of another kind")
   }
 }
 
@@ -126,7 +126,7 @@ test "two issuers can have their keys at one address" {
     ("jwks_uri", Value.Text("https://id.test/keys")),
   ]))
 
-  let answer = fn(request: Request) match request.path() {
+  let answer = fn(request: Request) match request.raw_path() {
     "/one/.well-known/openid-configuration" => Some(told("one"))
     "/two/.well-known/openid-configuration" => Some(told("two"))
     "/keys" => Some(http.json(jwt.TokenKey.to_json([there().signing_key()])))
@@ -149,15 +149,15 @@ test "two issuers can have their keys at one address" {
     assert(let_in("one", "one") == "7 ")
     assert(let_in("two", "two") == "7 ")
     assert(let_in("one", "one") == "7 ")
-    assert(let_in("one", "two") == "401 the token is from someone else")
-    assert(let_in("two", "one") == "401 the token is from someone else")
+    assert(let_in("one", "two") == "401 the token is from another issuer")
+    assert(let_in("two", "one") == "401 the token is from another issuer")
   }
 }
 
 test "that an address for e-mail was checked counts only for this address" {
   with random.seeded(7)
   let seen = fn(told: Array[(String, Value)]) {
-    let answer = fn(request: Request) if request.path() == "/pretend/user" {
+    let answer = fn(request: Request) if request.raw_path() == "/pretend/user" {
       Some(http.json(Value.Object([name("sub", "7")].concat(told))))
     } else {
       None
@@ -176,8 +176,8 @@ test "that an address for e-mail was checked counts only for this address" {
         Err(error) => http.text("${error}")
       })
 
-      let started = http.answer(routes, Request.new(Get, "/in")).expect("a start")
-      let back = http.answer(routes, pretend.agree(started, "7")).expect("an end")
+      let started = http.answer(http.routed(routes), Request.new(Get, "/in"))
+      let back = http.answer(http.routed(routes), pretend.agree(started, "7"))
       back.read_text().unwrap_or("")
     }
   }

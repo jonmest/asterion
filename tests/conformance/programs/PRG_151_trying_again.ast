@@ -53,7 +53,7 @@ fn with_shop[T](
         let answer = answers[asked.len()]
         let now = Clock.elapsed().to_millis()
         asked = asked.push(now)
-        resume(answer)
+        answer?
       }
       return value => (value, asked)
     }
@@ -106,7 +106,7 @@ test "settings" {
   assert(with_shop([away, away, away], long) == (Err(Away), [0, 5000, 10000]))
 
   let none = assert_panics { with_shop([], fn() async.retry(tries: 0) { Shop.sell("tea")? }) }
-  assert(none.contains("at least one try"))
+  assert(none.contains("has to be at least 1"))
 }
 
 fn buy(money: i32) -> i32 does Shop, Async, Fail[ShopError], Fail[NotEnough] {
@@ -186,7 +186,6 @@ test "each try cleans up before the next one" {
   }) {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
 

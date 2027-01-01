@@ -77,11 +77,10 @@ fn run(
       Notes.tried(number) => {
         let before = tries.get_or(number, 0)
         tries = tries.insert(number, before + 1)
-        resume(before)
+        before
       }
       Notes.handled(number) => {
         handled = handled.push(number)
-        resume(())
       }
     }
   }

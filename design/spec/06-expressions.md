@@ -22,7 +22,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-07]** Assignment has type `Unit` and requires its leftmost variable to be declared `mut`. `[GRM-10]` defines where it may appear.
   - `x = v` replaces the value of `x`.
   - `x.f = v` means `x = { ..x, f: v }`, and `x[i] = v` replaces `x` with an array that has `v` at index `i`. Other holders of the old value SHALL NOT see the change. The compiler MAY change the value in place if nobody can tell the difference.
-  - **Changes that copy:** A change of an array that the compiler cannot change in place gets a warning if it is in a loop (`for`, `while`, `while let`) or in a clause of a handler, and the variable is declared outside of that loop or handler. The changes are `x = x.push(v)`, `x = x.concat(v)`, `x = x.set(i, v)`, `x = x.insert(i, v)`, `x = x.remove(i)`, `x = x.take(n)`, and `x[i] = v`, also through fields and elements, as in `x.f = x.f.push(v)` and `x[i].f = x[i].f.push(v)`, and `x = f(x, v)` where `f` is a function of the program that makes such a change of its parameter, directly or through another one. The warning says that each step copies the whole array, so that the time grows with the square of its length. It says in one sentence why this change is not in place, such as when the position can change during the step, that the array is inside a variant, that a function makes the change, which cannot know that nobody else needs the old array, or that the value comes from a call that can change `x`, and what to do about it, such as keeping the position in a `let` before the change. It is about time only: the program means the same either way. A function that calls itself other than at its end with the array that it changed, and gives the array back, as in `visit(right, visit(left, all).push(value))` over a tree, gets the warning as well, unless it needs the old array for another call. There is no warning for a change that is in neither a loop, a clause, nor such a function, for an array that the loop or handler makes new in each round, for an array that the same loop or handler also makes shorter or replaces, as a stack does, for the code of a `test` or of a test file (`[MOD-03]`), for the code of other packages, or if the compiler has no reason to give. Loops that run a few times get no exception, because a change that copies in such a loop is rare. A native program changes more in place than one for the browser, because it knows while it runs whether somebody else needs the array. So the warning is about the targets of the module (`[PKG-03]`), or about the target that a command builds, and about native programs if neither says one. If a module is for both and only a page copies, the warning says that it is so in the browser.
+  - **Changes that copy:** A change of an array that the compiler cannot change in place gets a warning if it is in a loop (`for`, `while`, `while let`) or in a clause of a handler, and the variable is declared outside of that loop or handler. The changes are `x = x.push(v)`, `x = x.concat(v)`, `x = x.set(i, v)`, `x = x.insert(i, v)`, `x = x.remove(i)`, `x = x.take(n)`, and `x[i] = v`, also through fields and elements, as in `x.f = x.f.push(v)` and `x[i].f = x[i].f.push(v)`, and `x = f(x, v)` where `f` is a function of the program that makes such a change of its parameter, directly or through another one. The warning says that each step copies the whole array, so that the time grows with the square of its length. It says in one sentence why this change is not in place, such as when the position can change during the step, that the array is inside a variant, that a function makes the change, which cannot know that nobody else needs the old array, or that the value comes from a call that can change `x`, and what to do about it, such as keeping the position in a `let` before the change. It is about time only: the program means the same either way. A function that calls itself other than at its end with the array that it changed, and gives the array back, as in `visit(right, visit(left, all).push(value))` over a tree, gets the warning as well, unless it needs the old array for another call. There is no warning for a change that is in neither a loop, a clause, nor such a function, for an array that the loop or handler makes new in each round, for an array that the same loop or handler also makes shorter or replaces, as a stack does, for the code of a `test` or of a test file (`[MOD-03]`), for the code of other packages, or if the compiler has no reason to give. Loops that run a few times get no exception, because a change that copies in such a loop is rare. A native program changes more in place than one for the browser, because it knows while it runs whether somebody else needs the array, and its `push` and `concat` share the elements with the old array, so they get no warning there unless something in the elements is closed as soon as nobody uses it, as a file is, which the warning then says. So the warning is about the targets of the module (`[PKG-03]`), or about the target that a command builds, and about native programs if neither says one. If a module is for both and only a page copies, the warning says that it is so in the browser.
 - **[EXP-54]** **Assignment with an operator:** `a += b` means `a = a + b`, and `-=`, `*=`, `/=`, and `%=` mean the same with their operator. The place `a` is worked out once, so in `counts[next()] += 1`, `next` is called once. Everything else follows `[EXP-07]` and the operator (`[TYP-23]`): the variable is declared `mut`, other holders of the old value do not see the change, the old value of the place is read before `b` is evaluated, and `a` and `b` have one type, whose trait does the calculation. There is no `++`, `--`, `&&=`, or `||=`: the message says what to write instead.
   ```ml
   state.count += 1
@@ -109,7 +109,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     with storage.in_folder(folder)
     with routes.requests
     with scope = async.scope
-    http.serve(address(), routes())?
+    http.serve(address(), answer)?
   }
   // means
   fn main() {
@@ -117,7 +117,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
       storage.in_folder(folder) {
         routes.requests {
           async.scope(fn(scope) {
-            http.serve(address(), routes())?
+            http.serve(address(), answer)?
           })?
         }?
       }?
@@ -142,9 +142,25 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - Lists and arrays (`[]`, `[a, b]`, `[first, ..]`, `[first, ..rest]`), per `[EXP-49]`.
   - Or-patterns (`Pending | Retrying => ...`); every alternative in an or-pattern SHALL bind the exact same set of variable names with identical types and modes.
   - As-patterns (`x @ Some(_)`), binding the whole matched value alongside inner destructuring.
+  - Texts with a tag (`path"/orders/${id}"`), per `[EXP-68]`.
 - **[EXP-49]** **Lists and arrays:** `[a, b]` creates a `List` where one is expected, and otherwise an `Array`. `[a, ..rest]` creates a `List` that starts with `a` and continues with the list `rest`.
-  - In a pattern, `[a, b]` fits exactly two elements, and `[a, ..]` fits one or more. `[a, ..rest]` fits a `List` with one or more, and `rest` is the list without the first one.
-  - `..rest` SHALL NOT be used with an `Array`, because it would copy all elements.
+  - In a pattern, `[a, b]` fits exactly two elements, and `[a, ..]` fits one or more. `[a, ..rest]` fits a `List` or an `Array` with one or more elements, and `rest` is the same without the first one.
+- **[EXP-68]** **A text with a tag as a pattern:** Where a tag (`[EXP-29]`) makes steps, such as the path of an address, the same text takes them apart again:
+  ```ml
+  match (request.method, request.path()?) {
+    (Get, path"/orgs/${org}/apps") => active_apps(org)?
+    (Get, path"/files/${..}") => file(request)?
+    _ => http.not_found()
+  }
+  ```
+  - The tag is a function, found as for an expression. Its result SHALL be an `opaque` type around an `Array[String]` that has the trait `Steps` of `std/core/steps`, and the value has that type. `Steps` has no functions: it says that the tag puts each value into one step of its own.
+  - The text begins with `/`, and is cut at each `/`. A step of it is a fixed text, which the step of the value has to equal, or one `${ }` alone, with a new name for the whole step, a `String`; with `_`; or, as the last one, with `..` for all steps that are left, also none. `/` alone has no steps.
+  - `..` MAY have a new name after it, as in `path"/orders/${..rest}"`. `rest` has the type of the whole value, with the steps that are left, so the same tag takes it apart again. For `/orders`, it is `/`.
+  - The pattern means the same as `[ ]` with these elements (`[EXP-49]`), also for `[EXP-15]`.
+  - **For a tag with such a result, in a pattern and in an expression,** these are compile-time errors: a text that does not begin with `/`, an empty step, a `/` at the end, a step `.` or `..`, a `?` or a `#`, and a `${ }` that is not a whole step.
+  - The compiler SHALL warn about a fixed step that looks like a name in another language, as `:org`, `*rest`, `$org`, `{org}`, and `<org>`; about a `%` with two hexadecimal digits after it, because the text is written without codes; and about a name in a pattern that a variable there has already.
+  - In an expression, `${ }` SHALL NOT have a `..`.
+  - A text without a tag SHALL NOT have a `${ }` in a pattern.
 - **[EXP-14]** Arms MAY carry boolean guards (`pat if cond => expr`). Guards SHALL be pure.
 - **[EXP-15]** Every `match` expression SHALL be statically checked for **exhaustiveness** (all reachable values covered) and **redundancy** (unreachable arms emit a warning).
 - **[EXP-16]** Guarded arms (`if cond`) are NOT assumed exhaustive by the compiler unless an unguarded fallback covers the remaining cases.
@@ -179,7 +195,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   - A stream that the program goes through with `next` itself is closed with `close`.
 - **[EXP-20]** `while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`.
 - **[EXP-21]** `break` exits the innermost enclosing loop; `continue` advances to the next iteration; both have type `Never` and run pending `defer` expressions per `[EXP-33]`.
-- **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body, but `return`, `break`, and `continue` SHALL NOT leave a handler clause. `break` and `continue` SHALL NOT leave a closure.
+- **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body. In a clause of a `handle`, it answers the operation (`[EFF-12]`), and `break` and `continue` SHALL NOT leave the clause. `break` and `continue` SHALL NOT leave a closure.
 
 ## 6. Record Updates & Field Access
 - **[EXP-23]** `{ ..base, f1: v1, f2: v2 }` constructs a new record of the same type as `base`, overriding only the specified fields; all specified fields SHALL exist on the record type and match their declared types. As in a record creation, a field without a value takes the variable of its name: `{ ..base, total }` means `{ ..base, total: total }`.
@@ -272,7 +288,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     files.read_text(path)        // error: write `files.read_text(path)`
     files.remove(path)           // error: write `Files.remove(path)`
     ```
-    The messages for the last two SHALL say what to write. Only what `deriving (Remote)` writes for an effect is named after it (`[PRG-20]`).
+    The messages for the last two SHALL say what to write.
 - **[EXP-41]** To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`.
 - **[EXP-42]** `items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead.
 - **[EXP-52]** **A position that is not in the array in the code:** `[1, 2, 3][3]`, an array written in the code with an index that is a number written in the code and is not less than the number of its elements, always panics (`[EXP-42]`). The compiler gives a warning at it (`[ARC-21]`), which says how many elements the array has and names `get` as the function that gives `None`. It is a warning and not an error, because the program is valid.

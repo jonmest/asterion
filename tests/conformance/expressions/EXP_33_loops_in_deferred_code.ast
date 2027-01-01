@@ -20,7 +20,6 @@ test "a loop in deferred code" {
   let found = handle [one(true), one(false)] {
     Log.write(number) => {
       seen = seen.push(number)
-      resume(())
     }
   }
   assert(found == [1, 2] && seen == [6, 6])
@@ -46,7 +45,6 @@ test "deferred code with a loop that is put into its place" {
   let found = handle [other(true), other(false)] {
     Log.write(number) => {
       seen = seen.push(number)
-      resume(())
     }
   }
   assert(found == [1, 2] && seen == [6, 6])

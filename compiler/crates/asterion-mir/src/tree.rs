@@ -2,7 +2,7 @@
 //! control flow is structured: `if`, `switch`, `loop`, and blocks with labels, but no free jumps
 //! (ARC-11). Every value is one word: a number, or the address of an object.
 
-use asterion_abi::Kind;
+use asterion_abi::{Kind, RESULT_WORDS};
 
 use crate::names::Names;
 use crate::values::{Taken, Value};
@@ -196,8 +196,20 @@ pub struct Function {
     pub taken: Taken,
     /// All its locals. A [`LocalId`] is a position in this list.
     pub locals: Vec<Local>,
+    /// The classes of the words that it gives back besides the one of `Return` (`Further`). A class that is known only
+    /// at run time names a parameter with the word of types. Only calls that name the function can know of them, so a
+    /// function whose address is a value has none.
+    pub further: Vec<Class>,
     /// Its code, which ends with `Return` on every path that does not stop the program.
     pub body: Block,
+}
+
+impl Function {
+    /// Whether it gives back more words than each machine has registers for.
+    #[must_use]
+    pub fn gives_too_many(&self) -> bool {
+        self.further.len() >= RESULT_WORDS
+    }
 }
 
 /// A local variable.
@@ -226,6 +238,9 @@ pub enum Holds {
     Handler(EffectId),
     /// The closure for a function of a trait, from the object of an implementation.
     Member(MemberId),
+    /// An object that the caller keeps until the function ends, or a part of one. So the local has no count and is of the
+    /// class of a number, and what is read from the object stays, also when the local gets another one.
+    Kept,
 }
 
 /// Whether a local holds objects, which have reference counts.
@@ -297,6 +312,9 @@ pub enum Statement {
     Continue(LabelId),
     /// Ends the function with a value, which it takes over.
     Return(LocalId),
+    /// Comes right before a `Return`: the function also gives back these, which it takes over. There are as many as
+    /// `Function::further` says.
+    Further(Vec<LocalId>),
     /// Comes right after the `Let` of a call that can be stopped (ARC-26). If the call gave back a
     /// stop signal, the local of the call gets zero, `value` and `signal` get what the call gave
     /// back, and the block runs, which leaves. `value` is the result of the `handle` that `signal`

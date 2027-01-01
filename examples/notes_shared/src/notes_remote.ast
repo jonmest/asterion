@@ -1,0 +1,40 @@
+/// Made by `asterion api write` from `notes.ast`. Change that file, and not this one.
+
+import std/async (Async)
+import std/net/http (Http, HttpStream, Request, Response)
+import std/net/remote
+
+import notes (Notes)
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(notes.api, address)
+  handle body() {
+    Notes.list(query) => service.call("list").argument("query", query).send()?
+    Notes.add(input) => service.call("add").argument("input", input).send_result()?
+
+    Notes.change(id, input) => service
+      .call("change")
+      .argument("id", id)
+      .argument("input", input)
+      .send_result()?
+
+    Notes.remove(id) => service.call("remove").argument("id", id).send_result()?
+    Notes.stats() => service.call("stats").send()?
+    Notes.changes() => service.call("changes").send_feed()?
+  }
+}
+
+/// The answer to a request that calls `Notes`.
+pub(pkg) fn answer(request: Request) -> Response does Notes, Http, HttpStream, Async {
+  with call = remote.answer(notes.api, request)
+  match call.operation() {
+    "list" => call.reply(Notes.list(call.argument("query")?))
+    "add" => call.reply_result(Notes.add(call.argument("input")?))
+    "change" => call.reply_result(Notes.change(call.argument("id")?, call.argument("input")?))
+    "remove" => call.reply_result(Notes.remove(call.argument("id")?))
+    "stats" => call.reply(Notes.stats())
+    "changes" => call.reply_feed(Notes.changes())
+    _ => call.unknown()
+  }
+}

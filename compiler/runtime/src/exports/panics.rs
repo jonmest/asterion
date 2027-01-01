@@ -22,8 +22,16 @@ pub(crate) extern "C" fn ast_failed_in_test(text: u64) -> u64 {
 }
 
 pub(crate) extern "C" fn ast_overflow(number: u64, place: u64) -> u64 {
-    let name = NumberType::from_code(number).map_or("?", NumberType::name);
-    failure::raise_at(&format!("the result does not fit `{name}`"), place)
+    let number = NumberType::from_code(number);
+    let name = number.map_or("?", NumberType::name);
+    let (smallest, largest) = number.and_then(NumberType::range).unwrap_or_default();
+    // The code does not say on which side the result is, so the message has both.
+    failure::raise_at(
+        &format!(
+            "the result is too large or too small for `{name}`, which goes from {smallest} to {largest}"
+        ),
+        place,
+    )
 }
 
 pub(crate) extern "C" fn ast_division_by_zero(place: u64) -> u64 {

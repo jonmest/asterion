@@ -52,7 +52,7 @@ test "mapping map values passes values in key order" {
   let ordered = handle map.map_values(fn(value) "${Order.next()}:${value}") {
     Order.next() => {
       step = step + 1
-      resume(step)
+      step
     }
   }
 
@@ -80,7 +80,7 @@ test "filtering a map visits entries in key order" {
   }) {
     Order.next() => {
       step = step + 1
-      resume(step)
+      step
     }
   }
 
@@ -104,7 +104,7 @@ test "folding a map combines entries in key order" {
   ) {
     Order.next() => {
       step = step + 1
-      resume(step)
+      step
     }
   }
   assert(with_effect == "1(1=a)2(2=b)3(3=c)")
@@ -219,7 +219,7 @@ test "filtering and folding a set visit elements in order" {
   }) {
     Order.next() => {
       step = step + 1
-      resume(step)
+      step
     }
   }
 
@@ -230,7 +230,7 @@ test "filtering and folding a set visit elements in order" {
   let folded = handle set.fold("", fn(acc, item) "${acc}${Order.next()}:${item};") {
     Order.next() => {
       fold_step = fold_step + 1
-      resume(fold_step)
+      fold_step
     }
   }
   assert(folded == "1:1;2:2;3:3;4:4;")
@@ -413,7 +413,7 @@ test "getting a value with a fallback function" {
     calls = calls + 1
     Order.next()
   }) {
-    Order.next() => resume(99)
+    Order.next() => 99
   }
   assert(found == 30 && calls == 0)
 
@@ -421,7 +421,7 @@ test "getting a value with a fallback function" {
     calls = calls + 1
     Order.next()
   }) {
-    Order.next() => resume(99)
+    Order.next() => 99
   }
   assert(missing == 99 && calls == 1)
 
@@ -453,7 +453,7 @@ test "updating a map entry" {
   }) {
     Order.next() => {
       step = step + 1
-      resume(step * 10)
+      step * 10
     }
   }
   assert(with_effect.to_array() == [("a", 2), ("b", 10)])
@@ -488,7 +488,7 @@ test "merging maps with a combining function" {
   }) {
     Order.next() => {
       step = step + 1
-      resume(step)
+      step
     }
   }
 
@@ -553,7 +553,7 @@ test "mapping a set visits elements in order and keeps every result" {
   }) {
     Order.next() => {
       step = step + 1
-      resume(step)
+      step
     }
   }
 

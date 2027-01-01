@@ -142,6 +142,7 @@ impl Checker<'_, '_> {
             | Because::Statement
             | Because::Answer(_)
             | Because::Handled
+            | Because::Stopped(_)
             | Because::Deferred
             | Because::Loop
             | Because::For
@@ -186,10 +187,10 @@ impl Checker<'_, '_> {
         match &generics[..] {
             [] => None,
             [only] => Some(format!(
-                "`_` stands for the type parameter {only}, which is not known here"
+                "`_` is the type parameter {only}, which is not known here"
             )),
             [_, _, ..] => Some(format!(
-                "each `_` stands for one of the type parameters {}, which are not known here",
+                "each `_` is one of the type parameters {}, which are not known here",
                 listed(&generics)
             )),
         }
@@ -235,11 +236,11 @@ pub(crate) fn needed_here(
         && compared.found.iter().all(|found| !found.path.is_empty())
     {
         let sentence = headline.sentence(first, expected) + &more(rest.len());
-        let message = format!("the trait needs another type here: {sentence}");
+        let message = format!("the trait has another type here: {sentence}");
         return Report::new(SpecRule::TYP_19, place, message).difference(difference);
     }
     let (found, expected) = writer.both(found, expected);
-    let message = format!("the trait needs `{expected}` here, and not `{found}`");
+    let message = format!("the trait has the type `{expected}` here, and not `{found}`");
     Report::new(SpecRule::TYP_19, place, message)
 }
 
@@ -265,7 +266,7 @@ pub(crate) fn needed_function(
         [first, rest @ ..] => headline.sentence(first, expected) + &more(rest.len()),
         [] => format!("{name} should have another type"),
     };
-    let message = format!("the trait needs another type here: {sentence}");
+    let message = format!("the trait has another type here: {sentence}");
     let difference = Difference::new(compared.part, None);
     Report::new(SpecRule::TYP_19, place, message).difference(difference)
 }
@@ -292,7 +293,7 @@ impl Headline<'_, '_, '_> {
             return format!("`{text}`");
         }
         match self.writer.types.get(ty) {
-            Ty::Tuple(values) => format!("a group of {}", count(values.len(), "value")),
+            Ty::Tuple(values) => format!("a tuple of {}", count(values.len(), "value")),
             Ty::Function(_)
             | Ty::Array(_)
             | Ty::Named(..)
@@ -320,14 +321,14 @@ impl Headline<'_, '_, '_> {
                 if let [before @ .., Step::Result] = path {
                     let noun = self.noun(before, &What::new("function"), whole);
                     return format!(
-                        "{noun} returns a group of {values}, but one of {expected} is needed"
+                        "{noun} returns a tuple of {values}, but should have {expected}"
                     );
                 }
                 let noun = match path {
                     [] => self.subject.to_owned(),
                     [_, ..] => self.noun(path, &What::new("group"), whole),
                 };
-                format!("{noun} is a group of {values}, but one of {expected} is needed")
+                format!("{noun} is a tuple of {values}, but should have {expected}")
             }
             Kind::Parameters { expected, actual } => {
                 let noun = self.noun(path, &What::new("function"), whole);
@@ -359,7 +360,7 @@ impl Headline<'_, '_, '_> {
                 );
             }
             let noun = self.noun(before, &what, whole);
-            format!("{noun} should hold `{expected}`, but holds `{actual}`")
+            format!("{noun} should contain `{expected}`, but contains `{actual}`")
         };
         match *last {
             Step::Result => {

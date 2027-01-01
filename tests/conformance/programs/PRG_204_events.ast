@@ -231,7 +231,7 @@ test "a key is heard around the focus, and the focus goes to the nearest field" 
     assert(typed.click("Edit", in_row: "a").shows("bee;"))
 
     let unheard = testing.assert_panics { rows.press("Escape") }
-    assert(unheard.starts_with("nothing hears the key `Escape`: nothing has the focus"))
+    assert(unheard.starts_with("no code handles the key `Escape`: nothing has the focus"))
 
     let twice = testing.assert_panics { rows.click("Edit") }
     assert(
@@ -266,7 +266,7 @@ test "a key is heard with the focus nowhere, but not for the items of a list" {
   visit.without_calls {
     assert(page.press("n").shows("new"))
     let message = testing.assert_panics { page.press("Delete") }
-    assert(message.starts_with("nothing hears the key `Delete`: nothing has the focus"))
+    assert(message.starts_with("no code handles the key `Delete`: nothing has the focus"))
     let in_row = page.click("Open", in_row: "b")
     assert(in_row.press("Delete").shows("without b") && in_row.press("n").shows("new"))
   }
@@ -328,7 +328,10 @@ test "classes add up, and any other attribute is there once" {
       },
       "`p` has `on_click` twice",
     ),
-    (fn() element("br") { text("x") }, "`br` cannot have anything in it"),
+    (
+      fn() element("br") { text("x") },
+      "the element `br` cannot contain anything",
+    ),
     (
       fn() attribute("lang", "en"),
       "the attribute `lang` is not inside of an element",
@@ -357,7 +360,7 @@ test "what has the effect of the program around it is drawn as well" {
 effect Me { fn name() -> String }
 
 fn named[E](name: String, body: fn() -> Unit does (Me, E)) -> Unit does E {
-  handle body() { Me.name() => resume(name) }
+  handle body() { Me.name() => name }
 }
 
 fn greeting() -> Unit does View, Me {

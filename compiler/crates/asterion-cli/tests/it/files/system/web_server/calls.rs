@@ -3,28 +3,23 @@
 
 use super::basics::{self, Client, Server};
 
-/// The API of the tests, its two handlers, and the real code of the service in memory.
+/// The API of the tests, its two functions, and the real code of the service in memory.
 const BRIDGE: &str = r#"
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn add(title: String) -> i32 does Fail[NoteProblem]
-  fn count() -> usize
+  fn add(title: String) -> Result[i32, NoteProblem] does Fail[CallProblem]
+  fn count() -> usize does Fail[CallProblem]
 }
 
-type NotesCall =
-  | Add { title: String }
-  | Count
-  deriving (Eq, Debug, Codec(tag: "type"))
+let api: Api = remote.api("/api/notes", version: "1")
 
-impl calling.Call for NotesCall {}
-
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
-
-fn serve(call: NotesCall) -> Answer does Notes {
-  match call {
-    Add { title } => calling.reply_failing(fn() Notes.add(title)?)
-    Count => calling.reply(Notes.count())
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "add" => call.reply_result(Notes.add(call.argument("title")?))
+    "count" => call.reply(Notes.count())
+    _ => call.unknown()
   }
 }
 
@@ -32,69 +27,49 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
   let mut total: usize = 0
   handle body() {
     Notes.add(title) => if title.is_empty() {
-      resume(Err(NoteProblem { reason: "a note needs a title" }))
+      Err(NoteProblem { reason: "a note needs a title" })
     } else {
       total = total + 1
-      resume(Ok(total.try_to_i32().unwrap_or(0)))
+      Ok(total.try_to_i32().unwrap_or(0))
     }
-    Notes.count() => resume(total)
-  }
-}
-
-fn answer(request: Request) -> Response does Notes {
-  match calling.answer(api(), request, serve) {
-    Some(response) => response
-    None => http.text("not found", status: 404)
+    Notes.count() => total
   }
 }
 "#;
 
-/// The side of the caller, which the program that only answers does not have.
-const THROUGH: &str = r"
-fn through[T, E](
-  send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
-  body: fn() -> T does (Notes, E),
-) -> T does Fail[CallProblem], E {
-  handle body() {
-    Notes.add(title) => resume(calling.outcome(send(Add { title })?)?)
-    Notes.count() => resume(calling.value(send(Count)?)?)
-  }
-}
-";
-
 const CALLER: &str = r#"import std/encoding (Codec)
-import std/net/http (Http, Request, Response, Route)
+import std/net/http (Http, Request, Response)
 import std/net/remote (Api, CallProblem)
-import std/net/remote/calling (Answer)
 import std/observe/log
 
-fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
-  let first = Notes.add("tea")
-  let refused = Notes.add("")
-  (first, refused, Notes.count())
+fn at[T, E](api: Api, address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.add(title) => service.call("add").argument("title", title).send_result()?
+    Notes.count() => service.call("count").send()?
+  }
 }
 
 fn calls(api: Api, address: String) -> String does Http {
-  let result = through(fn(call) calling.send(api, address, call)?, work)
+  let result = at(api, address) { (Notes.add("tea")?, Notes.add("")?, Notes.count()?) }
   result.debug()
 }
 
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = in_memory {
-    with address = http.served(fn() http.serve("127.0.0.1:0", [Route.all(answer)])?)?
-    print_line(calls(api(), address))
-    print_line(calls(Api { path: "/api/notes", version: "0" }, address))
+    with address = http.served(fn() http.serve("127.0.0.1:0", answer)?)?
+    print_line(calls(api, address))
+    print_line(calls(remote.api("/api/notes", version: "0"), address))
     address
   }?
-  print_line(calls(api(), address))
+  print_line(calls(api, address))
 }
 "#;
 
 const SERVICE: &str = r"import std/encoding (Codec)
-import std/net/http (Request, Response, Route)
-import std/net/remote (Api)
-import std/net/remote/calling (Answer)
+import std/net/http (Request, Response)
+import std/net/remote (Api, CallProblem)
 import std/net/tcp
 import std/observe/log
 
@@ -102,14 +77,14 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  in_memory { http.serve(address, [Route.all(answer)])? }?
+  in_memory { http.serve(address, answer)? }?
 }
 ";
 
 // [PRG-20], [PRG-21]
 #[test]
 fn a_program_calls_its_own_service_over_a_connection() {
-    let source = format!("{CALLER}{THROUGH}{BRIDGE}");
+    let source = format!("{CALLER}{BRIDGE}");
     let output = basics::run("system_remote_calls", &source);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     let stdout = String::from_utf8(output.stdout).unwrap();

@@ -66,11 +66,10 @@ pub(crate) fn command() -> Command {
                 .value_parser(value_parser!(u16))
                 .help("The port for a page; otherwise 8080, or the next free one"),
         )
-        .arg(
-            Arg::new("api")
-                .long("api")
-                .help("A server for what no file of a page answers, such as http://127.0.0.1:8082"),
-        )
+        .arg(Arg::new("api").long("api").help(
+            "A server that gets every request for which the page has no file, such as \
+             http://127.0.0.1:8082",
+        ))
         .arg(command_line::passed_arguments())
 }
 
@@ -121,7 +120,7 @@ impl Display for DevError {
             ),
             Self::Arguments(path) => write!(
                 f,
-                "{}: this is a page, which gets no arguments",
+                "{}: this is a page, and a page has no arguments: leave out what is after `--`",
                 path.display()
             ),
             Self::Workspace(path) => write!(
@@ -136,7 +135,10 @@ impl Display for DevError {
                 "{}: this app has a service of its own, so `--api` cannot name another one",
                 path.display()
             ),
-            Self::Taken(port) => write!(f, "the port {port} is taken: choose another one"),
+            Self::Taken(port) => write!(
+                f,
+                "another program uses the port {port}: choose another one with `--port`"
+            ),
             Self::Api(error) => write!(f, "{error}"),
         }
     }

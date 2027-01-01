@@ -150,7 +150,7 @@ fn main() {
     }),
   )
 
-  with address = http.served(fn() http.serve("127.0.0.1:0", [route])?)?
+  with address = http.served(fn() http.serve("127.0.0.1:0", http.routed([route]))?)?
   let news = events.listen(Client.new(address), "/")
   for { name, id, data } in news? { print_line("${name.debug()} ${id.debug()} ${data.debug()}") }
 }

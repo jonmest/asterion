@@ -15,6 +15,10 @@ pub(crate) extern "C" fn ast_array_new(length: u64, objects: u64) -> u64 {
     objects::new_array(length, kind)
 }
 
+pub(crate) extern "C" fn ast_array_with_room(count: u64) -> u64 {
+    arrays::empty(count)
+}
+
 pub(crate) extern "C" fn ast_array_from_list(list: u64, link: u64, objects: u64) -> u64 {
     lists::to_array(list, link, objects)
 }
@@ -35,12 +39,17 @@ pub(crate) extern "C" fn ast_array_reverse(array: u64) -> u64 {
     arrays::reverse(array)
 }
 
-pub(crate) extern "C" fn ast_array_slice(array: u64, from: u64, to: u64) -> u64 {
-    arrays::slice(array, from, to)
+pub(crate) extern "C" fn ast_array_slice_owned(
+    array: u64,
+    from: u64,
+    to: u64,
+    objects: u64,
+) -> u64 {
+    arrays::slice_owned(array, from, to, objects)
 }
 
-pub(crate) extern "C" fn ast_array_take_owned(array: u64, count: u64) -> u64 {
-    arrays::take_owned(array, count)
+pub(crate) extern "C" fn ast_array_take_owned(array: u64, count: u64, objects: u64) -> u64 {
+    arrays::take_owned(array, count, objects)
 }
 
 pub(crate) extern "C" fn ast_array_insert_owned(
@@ -77,8 +86,8 @@ pub(crate) extern "C" fn ast_map_find(map: u64, key: u64, compare: u64, how: u64
     maps::find(map, key, compare, how)
 }
 
-pub(crate) extern "C" fn ast_map_value(map: u64, place: u64, objects: u64) -> u64 {
-    maps::value(map, place, objects)
+pub(crate) extern "C" fn ast_map_value(map: u64, place: u64, _objects: u64) -> u64 {
+    maps::value(map, place)
 }
 
 pub(crate) extern "C" fn ast_map_hold(map: u64) -> u64 {

@@ -15,7 +15,7 @@ import std/time (Clock)
 /// so an editor can open it, and a file that somebody puts there is an object. What is said about them is in the
 /// folder `.objects` in it. One program at a time uses a folder.
 ///
-/// The program answers links itself, with `links.routes()`, and without `links` there are none.
+/// The program answers links itself, with `links.answer(request)`, and without `links` there are none.
 ///
 /// ```ml
 /// import std/cloud/storage (About, FolderLinks)
@@ -30,7 +30,7 @@ import std/time (Clock)
 ///   with storage.in_folder("photos", links: Some(links))
 ///   storage.put_file("tea.png", "tea.png", About.new("image/png"))?
 ///   print_line(storage.download_link("tea.png", duration"1h")?)
-///   http.serve("127.0.0.1:8080", links.routes())?
+///   http.serve("127.0.0.1:8080", fn(request) links.answer(request)?)?
 /// }
 /// ```
 pub(pkg) fn in_folder[T, E](
@@ -57,45 +57,43 @@ pub(pkg) fn in_folder[T, E](
 
   handle body() {
     Storage.put_object(key, bytes, about, only) =>
-      resume(failing { writing_files.put(folder, key, bytes, about, only)? })
+      failing { writing_files.put(folder, key, bytes, about, only)? }?
 
-    Storage.open_object(key, range) => resume(failing { reading_files.open(folder, key, range)? })
+    Storage.open_object(key, range) => failing { reading_files.open(folder, key, range)? }?
 
     Storage.next_bytes(open) => match open.source() {
-      OnDisk(file, place) => resume(failing { reading_files.next(open, file, place)? })
-      _ => panic("this object is of another storage")
+      OnDisk(file, place) => failing { reading_files.next(open, file, place)? }?
+      _ => panic("this object is from another storage than the one of the `with` around this code")
     }
 
     Storage.close_object(open) => {
       if let OnDisk(file, _) = open.source() { file.close() }
-      resume(())
     }
 
-    Storage.object_info(key) => resume(failing { reading_files.info(folder, key)? })
-    Storage.remove_object(key) => resume(failing { writing_files.remove(folder, key)? })
-    Storage.list_page(search) => resume(failing { reading_files.page(folder, search)? })
+    Storage.object_info(key) => failing { reading_files.info(folder, key)? }?
+    Storage.remove_object(key) => failing { writing_files.remove(folder, key)? }?
+    Storage.list_page(search) => failing { reading_files.page(folder, search)? }?
 
     Storage.copy_object(from, to, about) =>
-      resume(failing { writing_files.copy(folder, from, to, about)? })
+      failing { writing_files.copy(folder, from, to, about)? }?
 
-    Storage.make_link(purpose, lives) => resume(match links {
-      Some(links) => Ok(links.make(purpose, lives))
-      None =>
-        Err(Invalid("this storage has no links, because `storage.in_folder` was given no `links`"))
-    })
+    Storage.make_link(purpose, lives) => match links {
+      Some(links) => links.make(purpose, lives)
+      None => Fail.raise(Invalid("this storage has no links: give `links` to `storage.in_folder`"))
+    }
 
     Storage.begin_upload(key, about, has_sums) =>
-      resume(failing { writing_files.begin(folder, key, about, has_sums)? })
+      failing { writing_files.begin(folder, key, about, has_sums)? }?
 
     Storage.write_part(upload, number, bytes) =>
-      resume(failing { writing_files.put_part(folder, upload, number, bytes)? })
+      failing { writing_files.put_part(folder, upload, number, bytes)? }?
 
-    Storage.list_parts(upload) => resume(failing { writing_files.list_parts(folder, upload)? })
+    Storage.list_parts(upload) => failing { writing_files.list_parts(folder, upload)? }?
 
     Storage.finish_upload(upload, parts, only, _) =>
-      resume(failing { writing_files.finish(folder, upload, parts, only)? })
+      failing { writing_files.finish(folder, upload, parts, only)? }?
 
-    Storage.cancel_upload(upload) => resume(failing { writing_files.cancel(folder, upload)? })
+    Storage.cancel_upload(upload) => failing { writing_files.cancel(folder, upload)? }?
   }
 }
 

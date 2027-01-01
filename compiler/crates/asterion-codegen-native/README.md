@@ -26,7 +26,8 @@ the result.
 
 - **Translate functions (`function/`, `values.rs`).** Each MIR local becomes a Cranelift
   variable, each statement and value becomes Cranelift IR, and each function returns a value and
-  a stop signal as two words. Calls, closures, fields, arrays, globals, and runtime calls follow
+  a stop signal as two words. A value that only panics goes on to the statements before its check,
+  so that they let go of what they hold. Calls, closures, fields, arrays, globals, and runtime calls follow
   the layout in `asterion-abi`.
 - **Numbers (`numbers.rs`, `conversions.rs`).** Arithmetic checks overflow and division by zero
   and panics through the runtime. A check is left out when local facts (`facts/`) from constants,
@@ -57,6 +58,10 @@ the result.
 - **Errors (`problem.rs`).** `Problem` is for failures inside the compiler: Cranelift refusing
   code, a broken MIR invariant, an unsupported relocation, or a program too large. Unsupported
   language features are refused earlier, by `asterion-mir-lower`, with `Problem::NotYet`.
+
+- **Further words (`Function::further`).** A function can give back more words after the value and the stop signal. It then
+  has the convention `Tail` of Cranelift, whose calls have more registers for results (`Machine::result_registers`); all others have `SystemV`. Nothing
+  but code from here calls such a function.
 
 ## Heads-up when changing it
 

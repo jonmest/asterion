@@ -20,7 +20,6 @@ fn seen(
     handle kafka.collected(given: given, twice: twice, body: body) {
       Seen.add(text) => {
         seen = seen.push(text)
-        resume(())
       }
     }
   }?
@@ -174,7 +173,7 @@ test "what makes no sense is a panic" {
   assert(run(fn() kafka.consume("a", ["b"], within: duration"2h", each: each)?).contains("an hour"))
   assert(
     run(fn() kafka.consume("a", ["b"], set_aside: Some("b"), each: each)?)
-      .contains("again and again"),
+      .contains("use another topic"),
   )
 }
 

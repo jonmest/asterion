@@ -25,11 +25,11 @@ fn lines[E](
       Clock.now() => {
         let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
         seconds = seconds + 1
-        resume(time)
+        time
       }
 
-      Clock.elapsed() => resume(Duration.seconds(seconds))
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.elapsed() => Duration.seconds(seconds)
+      Clock.zone() => Zone.utc()
     }
   }
 
@@ -172,7 +172,7 @@ test "a setting can be a level" {
 
   assert(
     read("loud")
-      == Err("line 1, column 10: level: this is no level: there are debug, info, warning, and error"),
+      == Err("line 1, column 10: level: this is not a level: write debug, info, warning, or error"),
   )
 
   assert(attempt { LogLevel.parse("")? }.is_err())

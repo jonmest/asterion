@@ -23,24 +23,20 @@ pub(pkg) effect Begun[T] {
 pub(pkg) fn remembered[T, R, E](body: fn() -> R does (Begun[T], E)) -> R does E {
   let mut all: Map[Key, T] = Map.new()
   handle body() {
-    Begun[T].keep(key, value) => {
-      all = all.insert(key, value)
-      resume(())
-    }
+    Begun[T].keep(key, value) => all = all.insert(key, value)
 
     Begun[T].change(key, change) => {
       if let Some(value) = all.get(key) {
         all = all.insert(key, change(value))
       }
-      resume(())
     }
 
-    Begun[T].look(key) => resume(all.get(key))
+    Begun[T].look(key) => all.get(key)
 
     Begun[T].end(key) => {
       let value = all.get(key)
       all = all.remove(key)
-      resume(value)
+      value
     }
   }
 }

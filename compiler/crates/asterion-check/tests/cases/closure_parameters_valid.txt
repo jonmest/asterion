@@ -38,9 +38,9 @@ fn c() -> Array[fn(i32) -> i32] { [fn(x) x.max(1)] }
 effect Take { fn take(v: i32) -> i32 }
 effect Ask { fn ask() -> i32 }
 fn apply_to[A, B, E](a: A, f: fn(A) -> B does E) -> B does E { f(a) }
-fn a() -> i32 { handle Take.take(2) { Take.take(x) => resume(x.max(5)) } }
-fn b() -> i32 { let f = fn(x) x.max(Ask.ask()); handle f(1) { Ask.ask() => resume(2) } }
-fn c() -> i32 { let f = fn(x) x.max(Ask.ask()); handle apply_to(1, f) { Ask.ask() => resume(2) } }
+fn a() -> i32 { handle Take.take(2) { Take.take(x) => x.max(5) } }
+fn b() -> i32 { let f = fn(x) x.max(Ask.ask()); handle f(1) { Ask.ask() => 2 } }
+fn c() -> i32 { let f = fn(x) x.max(Ask.ask()); handle apply_to(1, f) { Ask.ask() => 2 } }
 ----
 type Problem = Missing | Taken deriving (Eq)
 type Failure = { problem: Problem }

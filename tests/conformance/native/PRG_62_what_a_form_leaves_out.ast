@@ -33,7 +33,7 @@ fn answered(path: String, body: String) -> String does Random {
   with http.without_server
   let request = Request.new(Post, path)
     .with_body(body.to_bytes(), "multipart/form-data; boundary=b")
-  let answer = http.answer(routes(), request).expect("an answer")
+  let answer = http.answer(http.routed(routes()), request)
   let left = files.list("/photos").expect("the folder").len()
   "${answer.status} ${answer.read_text().unwrap_or("")} ${left}"
 }
@@ -70,5 +70,5 @@ test "the content of a part is there until the next part is asked for" {
       "${part("name=\"a\"", "1")}${part("name=\"b\"", "2")}--b--\r\n",
     )
   }
-  assert(late.contains("the content of `a` is read after the next part was asked for"))
+  assert(late.contains("the content of `a` has to be read before the next part"))
 }

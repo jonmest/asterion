@@ -26,11 +26,10 @@ fn run(code: fn() -> i32 does App) -> String {
   let sum = handle code() {
     Log.write(text) => {
       written = "${written}${text};"
-      resume(())
     }
     Count.next() => {
       count = count + 1
-      resume(count)
+      count
     }
   }
 

@@ -59,11 +59,9 @@ pub(pkg) type Pretended = {
 pub(pkg) fn ran(page: Pretended, story: kept Story) -> Pretended does Http {
   let beside = begun(story, None, page.time, page.seed)
   let next = { ..page, seed: page.seed + 1 }
-  went_on(next, beside, None, story, fn(request) Some(exchange(request, usual_ways()))).0
+  let answer = fn(request: Request) Some(exchange(request, usual_ways()))
+  went_on(next, beside, None, answer).0
 }
-
-/// Ends the code at a call without an answer.
-effect Halt { fn here() -> Never }
 
 /// The page after `story` ran until it waits for a call that has none of `answers`, which are given
 /// to its calls one after the other, and the request of that call.
@@ -82,20 +80,8 @@ pub(pkg) fn ran_until_call(
     answer
   }
 
-  // Code can also call a service with `Http`, which has the same answers.
-  let code = fn() {
-    http.answered(
-      fn(request) match answer(request) {
-        Some(Ok(response)) => response
-        Some(Err(problem)) => Fail.raise(problem)
-        None => Halt.here()
-      },
-      story,
-    )
-  }
-
   let beside = begun(story, None, page.time, page.seed)
-  let (after, _) = went_on({ ..page, seed: page.seed + 1 }, beside, None, code, answer)
+  let (after, _) = went_on({ ..page, seed: page.seed + 1 }, beside, None, answer)
   (after, waiting)
 }
 
@@ -107,7 +93,7 @@ pub(pkg) fn waited(page: Pretended, limit: Duration) -> Pretended does Http {
 
   for beside in page.beside {
     let answer = fn(request: Request) Some(exchange(request, usual_ways()))
-    let (next, left) = went_on(after, beside, Some(end), beside.story, answer)
+    let (next, left) = went_on(after, beside, Some(end), answer)
     running = running.concat(next.beside)
     after = { ..next, beside: [] }
     if let Some(left) = left { running = running.push(left) }
@@ -116,13 +102,12 @@ pub(pkg) fn waited(page: Pretended, limit: Duration) -> Pretended does Http {
   { ..after, time: end, beside: running }
 }
 
-/// The page after `beside`, which runs `code`, went on from where it was until `end`, or to its end
+/// The page after `beside` went on from where it was until `end`, or to its end
 /// without one. Gives what still runs as well. A call without an `answer` ends the code.
 fn went_on[E](
   page: Pretended,
   beside: Beside,
   end: Option[Time],
-  code: fn() -> Unit does (Now, Flow, Halt, async.Async, Clock, random.Random, E),
   answer: fn(Request) -> Option[Result[Response, HttpError]] does E,
 ) -> (Pretended, Option[Beside]) does E {
   let mut after = page
@@ -150,20 +135,22 @@ fn went_on[E](
 
   let run = fn() -> Bool does async.Async, Clock, random.Random, E {
     handle {
-      code()
+      // Its calls are calls of the page, whose answers are kept, so that code that runs again up to
+      // where it was does not send them again.
+      http.answered(fn(request) Flow.call(request)?, beside.story)
       true
     } {
       Now.session() => {
         session_count += 1
         if session_count <= sessions.len() {
-          resume(sessions[session_count - 1])
+          sessions[session_count - 1]
         } else {
           let now = Clock.now()
           if !is_stopped(now) {
             looked(now)
             sessions = sessions.push(after.now)
           }
-          resume(after.now)
+          after.now
         }
       }
 
@@ -172,13 +159,12 @@ fn went_on[E](
           keep_count += 1
           if keep_count > beside.kept { after = { ..after, now: next } }
         }
-        resume(())
       }
 
       Flow.call(request) => {
         call_count += 1
         if call_count <= calls.len() {
-          resume(calls[call_count - 1])
+          calls[call_count - 1]
         } else {
           match answer(request) {
             Some(answer) => {
@@ -187,23 +173,18 @@ fn went_on[E](
                 after = { ..after, now: session.drawn(after.now) }
               }
               calls = calls.push(answer)
-              resume(answer)
+              answer
             }
 
             None => {
               is_halted = true
-              false
+              stop false
             }
           }
         }
       }
 
-      Halt.here() => {
-        is_halted = true
-        false
-      }
-
-      Flow.bytes_of(file) => resume(after.files.get(file.try_to_usize().unwrap_or(0)))
+      Flow.bytes_of(file) => after.files.get(file.try_to_usize().unwrap_or(0))
 
       Flow.begin(run) => {
         begin_count += 1
@@ -211,7 +192,6 @@ fn went_on[E](
           let other = begun(flow.of_code(run), beside.part, Clock.now(), after.seed)
           after = { ..after, beside: after.beside.push(other), seed: after.seed + 1 }
         }
-        resume(())
       }
     }
   }

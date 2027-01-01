@@ -1,6 +1,8 @@
 //! Lowers what only a `Map` or a `Set` has, whose keys are found by their hashes (TYP-91, decision 0115).
 
-use asterion_abi::{GREATER, Kind, ORD_COMPARE, ORD_HASH, Order, RuntimeFunction};
+use std::iter;
+
+use asterion_abi::{GREATER, Kind, MAP_FIELDS, ORD_COMPARE, ORD_HASH, Order, RuntimeFunction};
 use asterion_core::{Expr, ExprId, Integer, Ty};
 use asterion_mir::{LocalId, Static, StaticField, StaticId, TypeBit, Value};
 
@@ -16,11 +18,11 @@ impl Lowering<'_, '_> {
         matches!(ty, Ty::Named { id, .. } if [known.map, known.set].contains(&Some(*id)))
     }
 
-    /// The order of the keys of a map: the tag of an `Order` if the runtime library knows it, or else the
-    /// evidence for `Ord`, which is the last argument of the operation.
+    /// The order of the keys of a map: one that the runtime library can follow, or else the evidence for `Ord`,
+    /// which is the last argument of the operation.
     pub(crate) fn order_of_keys(&mut self, key: &Ty, order: &[ExprId]) -> Lowered<LocalId> {
-        if let Some(order) = statics::order_of(key) {
-            return Ok(self.number(Ty::Unit, u64::from(order.tag()))?.local);
+        if let Some(order) = self.known_order(key)? {
+            return Ok(order);
         }
         let body = self.body;
         let [order] = order else {
@@ -34,6 +36,17 @@ impl Lowering<'_, '_> {
         };
         self.context.check_order_of_keys()?;
         self.evidence(evidence)
+    }
+
+    /// The local with the order of a type, if the runtime library can follow it (decision 0129).
+    pub(crate) fn known_order(&mut self, ty: &Ty) -> Lowered<Option<LocalId>> {
+        let value = match self.context.known_order(ty)? {
+            None => return Ok(None),
+            Some(StaticField::Number(tag)) => Value::Number(tag),
+            Some(StaticField::Static(order)) => Value::Static(order),
+            Some(StaticField::Code(_)) => return Err(Problem::Broken("an order that is code")),
+        };
+        Ok(Some(self.assign("order", Ty::Unit, value)?.local))
     }
 
     /// What the keys and values of a map are, as `ast_map_find` gets it.
@@ -181,7 +194,8 @@ impl Lowering<'_, '_> {
             Some(Order::Signed | Order::Unsigned) => RuntimeFunction::HashWord,
             Some(Order::Double) => RuntimeFunction::HashDouble,
             Some(Order::Text) => RuntimeFunction::HashText,
-            Some(Order::Called) | None => {
+            // The library hashes an `f32` as an `f64`.
+            Some(Order::Called | Order::Single) | None => {
                 return Err(Problem::Broken("the hash of something without one"));
             }
         };
@@ -237,10 +251,13 @@ impl Context<'_> {
             tag: 0,
             fields: vec![nothing; 2],
         })?;
+        let others = (1..MAP_FIELDS).map(|_| nothing);
         self.add_static(Static::Object {
             kind: Kind::Fields,
             tag: 0,
-            fields: vec![StaticField::Static(root), nothing, nothing, nothing],
+            fields: iter::once(StaticField::Static(root))
+                .chain(others)
+                .collect(),
         })
     }
 }

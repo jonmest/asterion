@@ -203,6 +203,7 @@ fn makes_number(value: &Value) -> bool {
         | Value::Wrapping { .. }
         | Value::Bits { .. }
         | Value::Float { .. }
+        | Value::Count { .. }
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Types(_)
@@ -211,6 +212,7 @@ fn makes_number(value: &Value) -> bool {
         | Value::Static(_)
         | Value::Global(_)
         | Value::Call(..)
+        | Value::Further(..)
         | Value::CallClosure(..)
         | Value::Runtime(..)
         | Value::New { .. }
@@ -365,7 +367,9 @@ impl<'program> Own<'program> {
                 let known = values.function_of_closure(program, *closure);
                 let of_trait = match values.holds(*closure) {
                     Some(Holds::Member(member)) => members.get(&member),
-                    Some(Holds::Value | Holds::Cell | Holds::Handler(_)) | None => None,
+                    Some(Holds::Value | Holds::Cell | Holds::Handler(_) | Holds::Kept) | None => {
+                        None
+                    }
                 };
                 for called in known.iter().chain(of_trait.into_iter().flatten()) {
                     own.call(&values, *called, &all);

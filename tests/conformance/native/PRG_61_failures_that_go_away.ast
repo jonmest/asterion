@@ -4,7 +4,7 @@
 import std/async (CanRetry)
 import std/database (sql)
 import std/database/sqlite
-import std/net/http (Client, Http, HttpError, HttpProblem, Request, Response, Route)
+import std/net/http (Client, Http, HttpError, Request, Response, Route)
 import std/net/http/observed
 import std/observe/log
 import std/system/random
@@ -59,7 +59,7 @@ fn refused(client: Client, path: String) -> (Option[u16], Option[String], String
 }
 
 test "a program that is asked without a network gets the same" {
-  with http.answered(fn(request) http.answer(routes(), request)?)
+  with http.answered(fn(request) http.answer(http.routed(routes()), request))
   let client = Client.new("http://shop")
   assert(refused(client, "/trouble?why=asks").0 == Some(503))
   assert(refused(client, "/trouble?why=asks").1 == Some("2"))
@@ -101,20 +101,15 @@ test "what a transaction around the routes began is taken back" {
     next()?
   })
 
-  let answer: Result[Response, HttpError] = http.answer(routes, Request.new(Get, "/write"))
-  assert(answer.is_err())
+  assert(http.answer(http.routed(routes), Request.new(Get, "/write")).status == 503)
 
   let count: i64 = database.query_one(sql"select count(*) from seen")?
   assert(count == 0)
 }
 
-test "a failure of the function says that another try can help" {
-  let answer: Result[Response, HttpError] =
-    http.answer(routes(), Request.new(Get, "/trouble?why=asks"))
-  let Err(error) = answer else { return panic("it did not fail") }
-  assert(
-    error.is_temporary() && !error.can_retry() && error.retry_after() == Some(duration"1200ms"),
-  )
-  let expected = HttpProblem.Away { reason: "the secret reason", retry_after: error.retry_after() }
-  assert(error.problem == expected && "${error}" == "the secret reason")
+test "the answer says that another try can help, and only its cause says why" {
+  let answer = http.answer(http.routed(routes()), Request.new(Get, "/trouble?why=asks"))
+  assert(answer.status == 503 && answer.header("retry-after") == Some("2"))
+  assert(answer.cause == Some("the secret reason"))
+  assert(!answer.read_text()?.contains("secret"))
 }

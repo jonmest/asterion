@@ -154,7 +154,7 @@ fn report() -> i32 does Report { Report.seen(firsts([4, 5])) }
 
 test "an operation that takes such a record" {
   let found = handle report() {
-    Report.seen(of) => resume(total(of) + 1)
+    Report.seen(of) => total(of) + 1
   }
   assert(found == 10)
 }

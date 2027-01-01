@@ -12,6 +12,7 @@
 ///   has what the trades of the tape gave and took.
 
 import std/core/decimal (Decimal)
+import std/net/remote (CallProblem)
 
 import clearing_api (Clearing)
 import exchange_api (
@@ -40,18 +41,18 @@ pub type Snapshot = {
 } deriving (Eq, Debug)
 
 /// Reads a snapshot through the public effects.
-pub fn gather() -> Snapshot does Exchange, Clearing {
+pub fn gather() -> Snapshot does Exchange, Clearing, Fail[CallProblem] {
   let mut books: Array[BookView] = []
   for symbol in known_symbols() {
-    books = books.push(Exchange.book(symbol).value)
+    books = books.push(Exchange.book(symbol)?.value)
   }
 
-  let accounts: Array[AccountView] = Clearing.ledger().unwrap_or([])
+  let accounts: Array[AccountView] = Clearing.ledger()?.unwrap_or([])
 
   Snapshot {
     books,
-    orders: Exchange.orders().value,
-    tape: Exchange.tape().value,
+    orders: Exchange.orders()?.value,
+    tape: Exchange.tape()?.value,
     accounts,
   }
 }

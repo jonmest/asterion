@@ -55,13 +55,13 @@ fn settings() -> SessionSettings {
 
 fn in_store(request: Request) -> Response does World {
   sessions.in_store(settings(), request) {
-    http.answer(routes(), request).expect("no failure")
+    http.answer(http.routed(routes()), request)
   }
 }
 
 fn in_cookie(request: Request) -> Response does World {
   sessions.in_cookie(settings(), request) {
-    http.answer(routes(), request).expect("no failure")
+    http.answer(http.routed(routes()), request)
   }
 }
 
@@ -70,27 +70,27 @@ fn far_away[T, E](body: fn() -> T does (SessionStore, E)) -> T does SessionStore
   handle body() {
     SessionStore.find(id) => {
       Async.sleep(Duration.millis(20))
-      resume(SessionStore.find(id))
+      SessionStore.find(id)?
     }
 
     SessionStore.add(id, session) => {
       Async.sleep(Duration.millis(20))
-      resume(SessionStore.add(id, session))
+      SessionStore.add(id, session)?
     }
 
     SessionStore.change(id, before, after) => {
       Async.sleep(Duration.millis(20))
-      resume(SessionStore.change(id, before, after))
+      SessionStore.change(id, before, after)?
     }
 
-    SessionStore.renew(id, used, ends) => resume(SessionStore.renew(id, used, ends))
+    SessionStore.renew(id, used, ends) => SessionStore.renew(id, used, ends)?
 
     SessionStore.remove(id) => {
       Async.sleep(Duration.millis(20))
-      resume(SessionStore.remove(id))
+      SessionStore.remove(id)?
     }
 
-    SessionStore.remove_all(person) => resume(SessionStore.remove_all(person))
+    SessionStore.remove_all(person) => SessionStore.remove_all(person)?
   }
 }
 

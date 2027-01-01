@@ -30,7 +30,7 @@ fn history() -> Array[Event] {
 fn answer(path: String) -> String does Fail[HttpError] {
   with logs.in_memory
   Logs.add(history()).expect("memory is always there")
-  http.answer(web.routes(), Request.new(Get, path))?.read_text()?
+  http.answer(web.answer, Request.new(Get, path)).read_text()?
 }
 
 test "an organization has a list of the apps that it can use" {

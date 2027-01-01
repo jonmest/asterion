@@ -16,11 +16,12 @@ use std::time::Instant;
 use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_panics::failure;
 
 use super::kept::{self, Keeping};
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
-use super::waiting::deliver::Slot;
+use super::waiting::deliver::Outside;
 use super::{Clock, Id, World, answer, cancelled, with};
 
 /// A task.
@@ -28,8 +29,8 @@ pub(super) struct Cell {
     pub(super) id: Id,
     pub(super) scheduler: Id,
     pub(super) clock: Clock,
-    /// What the tasks of its scheduler count together.
-    pub(super) counts: Arc<Counts>,
+    /// What the tasks of its scheduler count together, if it has no scope, which has them as well.
+    own_counts: Option<Arc<Counts>>,
     /// The scope that it belongs to; none for the first task of a scheduler.
     pub(super) scope: Option<Arc<Scope>>,
     /// Its number for the message of EFF-43: 0 for the first task, which the body of a scope
@@ -44,7 +45,10 @@ pub(super) struct Cell {
     asked: AtomicBool,
     /// The nearest task above it that kept something for the tasks below it when it was made.
     pub(super) kept_by: Option<Arc<Cell>>,
-    /// The turn that its code took last, or 0 (EFF-33). Only the task itself uses it.
+    /// Whether it keeps something for the tasks below it (`kept`). Only the task itself says so and asks for it.
+    pub(super) keeps: AtomicBool,
+    /// The turn that its code took last, or 0 (EFF-33), while another task is the innermost one of the thread or none is.
+    /// Only the task itself uses it.
     pub(super) turns: AtomicU64,
     hot: Mutex<Hot>,
 }
@@ -133,13 +137,13 @@ pub(super) struct Hot {
     /// The scope that it waits for.
     pub(super) child: Option<Id>,
     /// The tasks that wait for it.
-    pub(super) waiters: Vec<Id>,
+    pub(super) waiters: Vec<Arc<Cell>>,
     /// How it ended, while an object of the program refers to it.
     pub(super) outcome: Option<Outcome>,
     /// Whether an object of the program refers to it.
     pub(super) held: bool,
     /// The work outside of the program that it waits for.
-    pub(super) outside: Option<Arc<Slot>>,
+    pub(super) outside: Option<Arc<dyn Outside>>,
     /// What the runtime library keeps with it (`kept`).
     pub(super) kept: Keeping,
 }
@@ -159,8 +163,8 @@ impl Pending {
     pub(super) fn message(self) -> Option<&'static str> {
         match self {
             Pending::No => None,
-            Pending::WaitedOnCancelled => Some("waited on a task that was cancelled"),
-            Pending::WaitedOnFailed => Some("waited on a task that failed"),
+            Pending::WaitedOnCancelled => Some("waited for a task that was cancelled"),
+            Pending::WaitedOnFailed => Some("waited for a task that failed"),
         }
     }
 }
@@ -201,13 +205,14 @@ impl Cell {
             id,
             scheduler: origin.scheduler,
             clock: origin.clock,
-            counts: Arc::clone(&origin.counts),
+            own_counts: new.scope.is_none().then(|| Arc::clone(&origin.counts)),
             scope: new.scope,
             number: new.number,
             results: new.results,
             caught: new.caught,
             asked: AtomicBool::new(false),
             kept_by: kept::kept_by_new(),
+            keeps: AtomicBool::new(false),
             turns: AtomicU64::new(0),
             hot: Mutex::new(Hot {
                 state: State::Ready,
@@ -231,12 +236,20 @@ impl Cell {
         })
     }
 
+    /// What the tasks of its scheduler count together.
+    pub(super) fn counts(&self) -> &Arc<Counts> {
+        let of_scope = self.scope.as_ref().map(|scope| &scope.origin.counts);
+        of_scope
+            .or(self.own_counts.as_ref())
+            .unwrap_or_else(|| failure::panic("a task without a scheduler"))
+    }
+
     /// The call that waits until it ends, for the calls that a panic lists (MODE-42): the one that
     /// opened its scope, or that started its scheduler.
     pub(super) fn opener(&self) -> Frame {
         match &self.scope {
             Some(scope) => scope.opener,
-            None => self.counts.opener,
+            None => self.counts().opener,
         }
     }
 
@@ -253,7 +266,7 @@ impl Cell {
         Origin {
             scheduler: self.scheduler,
             clock: self.clock,
-            counts: Arc::clone(&self.counts),
+            counts: Arc::clone(self.counts()),
         }
     }
 
@@ -376,23 +389,35 @@ impl Cell {
         Ok(())
     }
 
-    /// After the task got its answer: notes whether it is its stop signal, and gives back a panic
-    /// that it has to raise instead.
-    pub(super) fn answered(&self, answer: Pair) -> Option<&'static str> {
+    /// After the task got its answer: notes whether it is its stop signal. It waits for nothing any more. The task has the value of a channel now, so a
+    /// cancel no longer gives it back.
+    pub(super) fn answered(&self, answer: Pair) -> Answered {
         let mut hot = self.hot();
         if answer.status != 0 && answer.status == hot.fiber {
             hot.cancel = Cancel::Unwinding;
         }
-        mem::replace(&mut hot.pending, Pending::No).message()
+        hot.outside = None;
+        Answered {
+            message: mem::replace(&mut hot.pending, Pending::No).message(),
+            handed: hot.handed.take().map(|_| hot.answer_results),
+        }
     }
 }
 
+/// What a task learns with its answer.
+pub(super) struct Answered {
+    /// A panic that it has to raise instead.
+    pub(super) message: Option<&'static str>,
+    /// If a channel handed it the answer: whether that is an object.
+    pub(super) handed: Option<Results>,
+}
+
 /// Gives tasks that were woken to their schedulers, when the table is not locked.
-pub(super) fn schedule(woken: Vec<Woken>) {
+pub(super) fn schedule(woken: impl IntoIterator<Item = Woken>) {
     let mut simulated = Vec::new();
     for task in woken {
         match task.cell.clock {
-            Clock::Real => run_real(&task),
+            Clock::Real => run_real(task),
             Clock::Simulated => simulated.push(task),
         }
     }
@@ -402,10 +427,10 @@ pub(super) fn schedule(woken: Vec<Woken>) {
 }
 
 /// Gives tasks that were woken to their schedulers, while the table is locked.
-pub(super) fn schedule_in(world: &mut World, woken: Vec<Woken>) {
+pub(super) fn schedule_in(world: &mut World, woken: impl IntoIterator<Item = Woken>) {
     for task in woken {
         match task.cell.clock {
-            Clock::Real => run_real(&task),
+            Clock::Real => run_real(task),
             Clock::Simulated => {
                 let cell = &task.cell;
                 scheduler::line_up(world, cell.scheduler, cell.id, task.place);
@@ -415,7 +440,7 @@ pub(super) fn schedule_in(world: &mut World, woken: Vec<Woken>) {
 }
 
 /// Hands a task of `main` that was queued to a thread.
-fn run_real(task: &Woken) {
-    task.cell.counts.busy.fetch_add(1, Ordering::AcqRel);
-    scheduler::hand_on(Arc::clone(&task.cell), task.place);
+fn run_real(task: Woken) {
+    task.cell.counts().busy.fetch_add(1, Ordering::AcqRel);
+    scheduler::hand_on(task.cell, task.place);
 }

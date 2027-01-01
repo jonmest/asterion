@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::check::{Reporter, Unchecked};
 use crate::mistake::{Place, What};
+use asterion_mir::Unfit;
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
@@ -79,13 +80,13 @@ impl Names<'_, '_> {
             }
             self.statement(statement, place);
             let signal = signal_after(statement);
-            if let (Some(call), Signal::Given | Signal::Gone, false) =
+            if let (Some(call), Signal::Given(_) | Signal::Gone, false) =
                 (after_call, &signal, is_check)
             {
                 self.unchecked(call);
             }
             after_call = match signal {
-                Signal::Given => Some(place),
+                Signal::Given(needs) => Some(UncheckedSignal { call: place, needs }),
                 Signal::Kept => after_call,
                 Signal::Gone => None,
             };
@@ -97,8 +98,10 @@ impl Names<'_, '_> {
 
     /// A value at `call` gives a stop signal that no `Stopped` checks: once the counts are added, a
     /// panic there would not let go of what the function owns.
-    fn unchecked(&mut self, call: Place) {
-        if self.unchecked == Unchecked::Mistake {
+    ///
+    /// A calculation that says nothing if its result does not fit always needs the check.
+    fn unchecked(&mut self, UncheckedSignal { call, needs }: UncheckedSignal) {
+        if needs == Needs::Always || self.unchecked == Unchecked::Mistake {
             self.reporter.about(None, Some(call), What::UncheckedSignal);
         }
     }
@@ -156,6 +159,7 @@ impl Names<'_, '_> {
                 self.block(then);
             }
             Statement::Set(..)
+            | Statement::Further(_)
             | Statement::SetField { .. }
             | Statement::Unwind { .. }
             | Statement::Return(_)
@@ -168,9 +172,10 @@ impl Names<'_, '_> {
     fn value(&mut self, value: &Value, place: Place) {
         let statics: Vec<StaticId> = match value {
             Value::Static(id) => vec![*id],
-            Value::Arithmetic { place, .. } | Value::Negate { place, .. } => {
-                place.iter().copied().collect()
-            }
+            Value::Arithmetic { unfit, .. } | Value::Negate { unfit, .. } => match unfit {
+                Unfit::Panics(text) => text.iter().copied().collect(),
+                Unfit::Stops => Vec::new(),
+            },
             Value::Global(global) => {
                 self.reporter.global(*global, place);
                 Vec::new()
@@ -192,11 +197,13 @@ impl Names<'_, '_> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::CallClosure(..)
             | Value::Runtime(..)
             | Value::New { .. }
             | Value::Array(_)
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)
@@ -261,23 +268,42 @@ impl Names<'_, '_> {
 
 /// What a statement does with the stop signal that a `Stopped` after it checks.
 enum Signal {
-    /// It is the `Let` of a call that gives one.
-    Given,
+    /// It is the `Let` of a value that gives one.
+    Given(Needs),
     /// It leaves the signal of an earlier call as it is.
     Kept,
     /// Nothing after it can check the signal of an earlier call.
     Gone,
 }
 
+/// A value whose stop signal nobody checked yet.
+#[derive(Debug, Clone, Copy)]
+struct UncheckedSignal {
+    call: Place,
+    needs: Needs,
+}
+
+/// When a stop signal needs a check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Needs {
+    /// Where a panic can come back.
+    ForPanics,
+    Always,
+}
+
 /// What a statement does with the stop signal: a `Let` of another value, `Dup`, and `Drop` leave
 /// it as it is.
 fn signal_after(statement: &Statement) -> Signal {
     match statement {
-        Statement::Let(_, value) if ownership::gives_signal(value) => Signal::Given,
+        Statement::Let(_, value) if ownership::stops_quietly(value) => Signal::Given(Needs::Always),
+        Statement::Let(_, value) if ownership::gives_signal(value) => {
+            Signal::Given(Needs::ForPanics)
+        }
         Statement::Let(..) | Statement::Dup(_) | Statement::Drop(_) => Signal::Kept,
         Statement::Declare(_)
         | Statement::Set(..)
         | Statement::SetGlobal(..)
+        | Statement::Further(_)
         | Statement::SetField { .. }
         | Statement::If { .. }
         | Statement::Switch { .. }

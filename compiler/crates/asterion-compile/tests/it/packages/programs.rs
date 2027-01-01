@@ -61,6 +61,7 @@ pub(super) fn packages(text: &str) -> Vec<Package> {
             layers: Vec::new(),
             targets: PackageTargets::default(),
             offers: Vec::new(),
+            is_fetched: false,
         }
     });
     packages.collect()
@@ -212,10 +213,13 @@ fn only_pub_declarations_leave_a_package() {
     assert_eq!(
         problems,
         [
-            "shop/main.ast:1 error[PKG-06] `hidden` can only be used inside of its package",
+            "shop/main.ast:1 error[PKG-06] `hidden` can be used only in the package that declares \
+             it",
             "shop/main.ast:1 error[MOD-10] `private` is private to its module",
-            "shop/main.ast:2 error[PKG-06] `hidden` can only be used inside of its package",
-            "shop/main.ast:2 error[EXP-39] `cents` can only be used inside of the package of `Coin`",
+            "shop/main.ast:2 error[PKG-06] `hidden` can be used only in the package that declares \
+             it",
+            "shop/main.ast:2 error[EXP-39] `cents` can be used only in the package that declares \
+             `Coin`",
         ]
     );
 }
@@ -269,7 +273,7 @@ fn a_name_for_several_traits_of_another_package_stands_for_them() {
     assert_eq!(
         problems(&format!("{bad}{base}")),
         [
-            "shop/main.ast:1 error[MOD-08] `base` does not declare `Inner`",
+            "shop/main.ast:1 error[MOD-08] the module `base` has nothing called `Inner`",
             "shop/main.ast:4 error[TYP-20] `Order` does not implement `Encode`",
             "shop/main.ast:4 error[TYP-20] `Order` does not implement `Decode`",
             "shop/main.ast:5 error[TYP-101] `Kept` is a name for several traits, and a type \

@@ -1,0 +1,121 @@
+/// Tasks use handlers that nobody has but their scope, and end in every way: with their value, cancelled before they start
+/// and while they wait, with a failure, and in deferred code that waits after all others have ended.
+
+import std/async (Async, Channel)
+import std/time (Duration)
+
+effect Note {
+  fn note(text: String) -> i64
+}
+
+effect Ask {
+  fn ask(number: i64) -> i64
+}
+
+/// Its handler has a new text and a new array, so an object that is gone is found.
+fn noted[T](name: String, body: fn() -> T does (Note, Async)) -> (T, i64) does Async {
+  let mut notes: Array[String] = []
+  let result = handle body() {
+    Note.note(text) => {
+      notes = notes.push("${name} ${text}")
+      notes.len().to_i64()
+    }
+  }
+  (result, notes.map(fn(note) note.byte_len().to_i64()).sum())
+}
+
+/// One more handler, so that the tasks of its scope get an object of handlers that is made for them.
+fn asked[T](add: i64, body: fn() -> T does (Ask, Note, Async)) -> T does (Note, Async) {
+  let texts = [0, 1, 2].map(fn(number) "${add + number}")
+  handle body() {
+    Ask.ask(number) => {
+      let _ = Note.note(texts[(number % 3).to_usize()])
+      number + add
+    }
+  }
+}
+
+fn slow(number: i64) -> i64 does (Ask, Note, Async) {
+  defer {
+    Async.sleep(Duration.millis(2))
+    let _ = Note.note("end")
+  }
+  Async.sleep(Duration.millis(number))
+  Ask.ask(number)
+}
+
+/// The tasks go on after the code of the scope has given its value.
+fn left_behind() -> i64 does (Note, Async) {
+  asked(10) {
+    with s = async.scope
+    for number in 0..20 { s.spawn { let _ = slow(number % 3) } }
+    7
+  }
+}
+
+fn cancelled() -> i64 does (Note, Async) {
+  asked(20) {
+    with s = async.scope
+    let waiting = (0..20).map(fn(_) s.spawn { slow(10_000) })
+    Async.sleep(Duration.millis(3))
+    for task in waiting { task.cancel() }
+    let never = s.spawn { slow(10_000) }
+    never.cancel()
+    s.spawn { slow(1) }.wait()
+  }
+}
+
+/// One fails while the others wait, and all of these run their deferred code with the handlers.
+fn failed() -> String does (Note, Async) {
+  let result = asked(30) {
+    attempt {
+      with s = async.scope
+      for _ in 0..10 { s.spawn { let _ = slow(10_000) } }
+      s.spawn {
+        let _ = slow(2)
+        Fail.raise("no more")
+      }
+      let _ = slow(10_000)
+      0
+    }
+  }
+
+  match result {
+    Ok(number) => "${number}"
+    Err(message) => message
+  }
+}
+
+/// A task has a scope of its own with a handler of its own, and hands a function on that uses the handlers further out.
+fn nested() -> i64 does (Note, Async) {
+  asked(40) {
+    with s = async.scope
+    let works: Channel[fn() -> i64 does (Ask, Note, Async)] = s.channel(2)
+
+    let sums = (0..4).map(
+      fn(_) s.spawn {
+        let mut sum = 0
+        for work in works { sum += asked(100) { work() } }
+        sum
+      },
+    )
+
+    let _ = attempt {
+      for number in 0..12 { works.send(fn() Ask.ask(number) + Ask.ask(1))? }
+    }
+
+    works.close()
+    sums.map(fn(sum) sum.wait()).sum()
+  }
+}
+
+fn main() {
+  for round in 0..5 {
+    let (first, one) = noted("round ${round}", left_behind)
+    let (second, two) = noted("round ${round}", cancelled)
+    let (third, three) = noted("round ${round}", failed)
+    let (fourth, four) = noted("round ${round}", nested)
+    // How many tasks have started before they are cancelled is not certain, so `two` and `three` are not either.
+    print_line("${first} ${second} ${third} ${fourth}: ${one} ${two > 0} ${three > 0} ${four}")
+  }
+}

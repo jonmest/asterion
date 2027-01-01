@@ -37,9 +37,10 @@ pub(super) fn start(workers: usize) {
     let started = started.spawn(move || watch(workers));
     match started {
         Ok(started) => drop(THREAD.set(started.thread().clone())),
-        Err(_) => {
-            failure::panic("the system gives the program no more threads, and its tasks need them")
-        }
+        Err(_) => failure::panic(
+            "the system did not start another thread for the tasks of the program: is there a \
+             limit, such as `ulimit -u`?",
+        ),
     }
 }
 

@@ -26,15 +26,15 @@
 import std/encoding (Encode)
 import std/net/http (Http, HttpError, Request, Response)
 import std/net/remote (CallProblem, Versioned)
-import std/net/remote/calling (Heard)
 import std/time (Duration)
 import std/web/page/data (Changes, listened)
 import std/web/page/inner/attention (Attention)
 import std/web/page/inner/draw (Appears)
-import std/web/page/inner/effects (Event, key_of)
+import std/web/page/inner/effects (Event, Heard, key_of)
 import std/web/page/inner/find (Spot)
 import std/web/page/inner/flow
 import std/web/page/inner/keys
+import std/web/page/inner/live
 import std/web/page/inner/paths
 import std/web/page/inner/pretend (Pretended)
 import std/web/page/inner/session (Order, Session)
@@ -98,7 +98,7 @@ fn settled(visit: Visit) -> Visit does Http {
   while let Some(next) = session.pending(page.now).first() {
     count += 1
     if count > most_loads() {
-      panic("the page wants more than ${most_loads()} loads in a row")
+      panic("the page started more than ${most_loads()} loads, each after the one before")
     }
     let after = pretend.ran(page, flow.of_load(next))
     page = { ..after, now: session.drawn(after.now) }
@@ -326,7 +326,7 @@ pub fn press(page: Visit, key: String) -> Visit does Http {
 
     _ => {
       let place = page.focused().map(fn(label) "the focus is on `${label}`")
-      panic("nothing hears the key `${key}`: ${place.unwrap_or("nothing has the focus")}")
+      panic("no code handles the key `${key}`: ${place.unwrap_or("nothing has the focus")}")
     }
   }
 }
@@ -373,7 +373,7 @@ pub fn hears[C: Encode](
   let stream = key_of(listened(changes).request)
   session.expect_heard(page.page.now, stream)
   let now = session.heard(page.page.now, stream, fn(load) {
-    let version = calling.shown(load.versions).unwrap_or(0) + 1 + skipped
+    let version = live.shown(load.versions).unwrap_or(0) + 1 + skipped
     Next(Versioned { version, value: change.encode() })
   })
   settled(with_session(page, now))

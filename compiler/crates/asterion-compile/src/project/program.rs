@@ -67,6 +67,7 @@ pub(crate) struct Link {
     pub(crate) layers: Vec<Layer>,
     pub(crate) targets: PackageTargets,
     pub(crate) offers: Vec<Offer>,
+    pub(crate) is_fetched: bool,
 }
 
 /// What a project without errors becomes.
@@ -338,15 +339,6 @@ impl Project<'_> {
     /// The module of the standard library in the file `id`, if the program does not reach it.
     fn left_out(&self, id: FileId) -> Option<&LeftOut> {
         self.left_out.iter().find(|module| module.id == id)
-    }
-
-    /// Whether an import of the program names a module that is only there for messages.
-    pub(crate) fn imports_left_out(&self) -> bool {
-        let mut imports = self.others.iter().flat_map(|file| &file.tree.imports);
-        imports.any(|import| {
-            let mut left_out = self.left_out.iter();
-            left_out.any(|module| module.module == import.path)
-        })
     }
 
     /// What a file declares and imports.

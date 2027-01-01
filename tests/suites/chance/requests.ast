@@ -1,10 +1,9 @@
 // Sends requests by chance to a real server on this machine and to its routes without a network, and writes what
 // came back from both.
 
-import std/async
 import std/encoding (Codec)
 import std/encoding/json
-import std/net/http (Client, Header, Http, HttpError, Method, Refusal, Request, Response, Route)
+import std/net/http (Client, Header, Http, HttpError, Method, Refusal, Request, Response, path)
 import std/observe/log
 import std/system/env (Env)
 import std/system/files
@@ -53,7 +52,7 @@ fn seen(request: Request) -> String {
     "connection",
     "transfer-encoding",
   ])
-  "${request.method} ${request.path()} [${shown}] ${request.body.len()} ${request.params.debug()} ${request.query("a").debug()} ${request.header("X-b").debug()}"
+  "${request.method} ${request.raw_path()} [${shown}] ${request.body.len()} ${request.query("a").debug()} ${request.header("X-b").debug()}"
 }
 
 fn answer(cases: Array[Case]) -> fn(Request) -> Response does Fail[Refusal] {
@@ -76,15 +75,19 @@ fn answer(cases: Array[Case]) -> fn(Request) -> Response does Fail[Refusal] {
   }
 }
 
-fn routes(cases: Array[Case]) -> Array[Route[()]] {
-  [
-    Route.get("/a", answer(cases)),
-    Route.post("/a", answer(cases)),
-    Route.put("/b/:name", answer(cases)),
-    Route.delete("/b/:name/c", answer(cases)),
-    Route.get("/all/*rest", answer(cases)),
-    Route.patch("/all/*rest", answer(cases)),
-  ]
+fn service(cases: Array[Case]) -> fn(Request) -> Response does Fail[Refusal] {
+  let answer = answer(cases)
+  fn(request) match (request.method, request.path()?) {
+    (Get | Post, path"/a") => answer(request)?
+    (Put, path"/b/${_}") => answer(request)?
+    (Delete, path"/b/${_}/c") => answer(request)?
+    (Get | Patch, path"/all/${..}") => answer(request)?
+    (_, path"/a") => http.only(request, [Get, Post])
+    (_, path"/b/${_}") => http.only(request, [Put])
+    (_, path"/b/${_}/c") => http.only(request, [Delete])
+    (_, path"/all/${..}") => http.only(request, [Get, Patch])
+    _ => http.not_found()
+  }
 }
 
 fn told(answer: Result[Response, HttpError]) -> String {
@@ -127,12 +130,12 @@ fn main() {
     json.decode(files.read_text(Env.arguments().first().ok_or("name the cases")?)?)?
 
   let real = {
-    with url = http.served(fn() http.serve("127.0.0.1:0", routes(cases))?)?
+    with url = http.served(fn() http.serve("127.0.0.1:0", service(cases))?)?
     ask(Client.new(url, follows_redirects: false), cases)
   }
 
   let without = {
-    with http.answered(fn(request) http.answer(routes(cases), request)?)
+    with http.answered(fn(request) http.answer(service(cases), request))
     ask(Client.new("http://127.0.0.1:80", follows_redirects: false), cases)
   }
 

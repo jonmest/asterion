@@ -17,7 +17,7 @@ use super::same;
 /// A web server that says where it listens, with a `defer` outside of the scope of `serve`.
 const SERVER: &str = r#"import std/observe/log
 import std/time (Duration)
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/tcp
 
 fn handler(request: Request) -> Response {
@@ -30,13 +30,13 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   defer print_line("closed")
   print_line(address)
-  http.serve(address, [Route.all(handler)], idle: Duration.seconds(5))?
+  http.serve(address, handler, idle: Duration.seconds(5))?
 }
 "#;
 
 /// A web server whose request function waits, and says when it ends and whether it finished.
 const WAITING: &str = r#"import std/async (Async)
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration)
@@ -52,13 +52,13 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
 
 /// A web server whose request function waits, and prints nothing.
 const QUIET: &str = r"import std/async (Async)
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 import std/time (Duration)
@@ -72,7 +72,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 ";
 

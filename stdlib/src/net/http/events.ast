@@ -3,11 +3,17 @@
 ///
 /// ```ml
 /// import std/async (Async, Publisher)
-/// import std/net/http (HttpStream, Route)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
 /// import std/net/http/events (Event)
 ///
-/// fn routes(news: Publisher[String]) -> Array[Route[(HttpStream, Async)]] {
-///   [Route.get("/news", fn(_) events.answer(news.subscribe(8).stream().map(Event.text)))]
+/// fn answer(
+///   request: Request,
+///   news: Publisher[String],
+/// ) -> Response does HttpStream, Async, Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/news") => events.answer(news.subscribe(8).stream().map(Event.text))
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 
@@ -172,8 +178,9 @@ pub fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[Even
   })
 }
 
-/// The events in the body of an answer.
-pub(pkg) fn from_body[E](
+/// The events in the body of an answer, for a request that `listen` does not make, such as one with `Post`:
+/// `events.from_body(client.open(request)?.body)`.
+pub fn from_body[E](
   body: Stream[Array[u8], (Http, Fail[HttpError])],
 ) -> Stream[Event, (Http, Fail[EventError], E)] {
   let body: Stream[Array[u8], (Http, Fail[EventError], E)] =

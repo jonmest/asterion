@@ -3,8 +3,7 @@
 
 import std/encoding (Codec)
 import std/net/http (Http, Request, Response)
-import std/net/remote (Api, Feed, Versioned)
-import std/net/remote/calling
+import std/net/remote (Api, CallProblem, Feed, Versioned)
 import std/testing
 import std/time (Duration)
 import std/web/page (
@@ -37,19 +36,37 @@ type Change =
   deriving (Eq, Debug, Codec(tag: "type"))
 
 effect Notes {
-  fn list(words: String) -> Versioned[Array[Note]]
-  fn one(id: i32) -> Note
-  fn changes() -> Feed[Versioned[Change]]
-} deriving (Remote(list, one))
+  fn list(words: String) -> Versioned[Array[Note]] does Fail[CallProblem]
+  fn one(id: i32) -> Note does Fail[CallProblem]
+  fn changes() -> Feed[Versioned[Change]] does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+let api: Api = remote.api("/api/notes", version: "1", reads: ["list", "one"])
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.list(words) => service.call("list").argument("words", words).send()?
+    Notes.one(id) => service.call("one").argument("id", id).send()?
+    Notes.changes() => service.call("changes").send_feed()?
+  }
+}
+
+/// The answer to a request that calls `Notes`, without a feed, which only a native program can send.
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "list" => call.reply(Notes.list(call.argument("words")?))
+    "one" => call.reply(Notes.one(call.argument("id")?))
+    "changes" => panic("a test says itself what the page hears")
+    _ => call.unknown()
+  }
+}
 
 /// A service with two notes that counts how often each list was asked for.
 fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
   let mut count = 0
-  let answer = fn(request: Request) {
-    calling.answer(api(), request, Notes.serve).unwrap_or(http.text("nothing here", status: 404))
-  }
 
   handle http.answered(answer, body) {
     Notes.list(words) => {
@@ -58,9 +75,9 @@ fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
         Note { id: 1, title: "Tea ${count}" },
         Note { id: 2, title: "Cake ${count}" },
       ]
-      resume(Versioned { version: 4, value: all.filter(fn(note) note.title.contains(words)) })
+      Versioned { version: 4, value: all.filter(fn(note) note.title.contains(words)) }
     }
-    Notes.one(id) => resume(Note { id, title: "Note ${id}" })
+    Notes.one(id) => Note { id, title: "Note ${id}" }
     Notes.changes() => panic("a test says itself what the page hears")
   }
 }
@@ -73,7 +90,12 @@ fn down[T, E](body: fn() -> T does (Http, E)) -> T does E {
 fn one_note(keeps: Bool) -> Unit does View {
   let number = state(1)
   let id = number.get()
-  let note = load(Notes.exchange) { Notes.one(id) }
+
+  let note = load {
+    with at(remote.here)
+    Notes.one(id)?
+  }
+
   button("Next") { number.update(fn(old) old + 1) }
   button("Again") { note.reload() }
   show(note, keeps: keeps, body: fn(note) { p { text("shown ${note.title};") } })
@@ -122,7 +144,10 @@ test "a load that fails says why and tries again, and keeps what was there" {
 }
 
 fn news() -> Changes[Change] {
-  changes(Notes.listen) { Notes.changes() }
+  changes {
+    with at(remote.here)
+    Notes.changes()?
+  }
 }
 
 fn after(notes: Array[Note], change: Change) -> Option[Array[Note]] {
@@ -137,7 +162,12 @@ fn list() -> Unit does View {
   let words = state("")
   let wanted = words.get()
   field("Search", words)
-  let notes = live(Notes.exchange, news(), after) { Notes.list(wanted) }
+
+  let notes = live(news(), after) {
+    with at(remote.here)
+    Notes.list(wanted)?
+  }
+
   show(notes, fn(notes) {
     ul {
       each(notes, fn(note) note.id, fn(note) li { text("${note.title};") })
@@ -229,15 +259,22 @@ test "a page whose loads never end fails its test" {
   let endless = fn() {
     let count = state(0)
     let _ = count
-    let note = load(Notes.exchange) { Notes.one(1) }
+    let note = load {
+      with at(remote.here)
+      Notes.one(1)?
+    }
     if let Loaded(_) = note.get() { each([1], fn(id) id, fn(_) more(1)) }
   }
+
   let message = testing.assert_panics { served { visit.open(app(endless)) } }
-  assert(message.starts_with("the page wants more than 64 loads in a row"))
+  assert(message.starts_with("the page started more than 64 loads, each after the one before"))
 }
 
 fn more(id: i32) -> Unit does View {
-  let note = load(Notes.exchange) { Notes.one(id) }
+  let note = load {
+    with at(remote.here)
+    Notes.one(id)?
+  }
   if let Loaded(_) = note.get() {
     each([1], fn(id) id, fn(_) more(id + 1))
   }

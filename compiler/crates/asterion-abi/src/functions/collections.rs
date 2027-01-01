@@ -10,6 +10,9 @@ macro_rules! with_collection_functions {
             $($others)*
             /// A new array that the caller fills in. `objects` is one if the elements are objects.
             fn ast_array_new(length, objects) -> Word = ArrayNew;
+            /// A new array without elements that has room for `count`, so that it need not move while a loop adds
+            /// them. The room for a very large number of elements comes as they are added.
+            fn ast_array_with_room(count) -> Word = ArrayWithRoom;
             /// An array with the elements of a list, whose links are the variant at position
             /// `link`. `objects` is one if the elements are objects.
             fn ast_array_from_list(list, link, objects) -> Word = ArrayFromList;
@@ -24,10 +27,11 @@ macro_rules! with_collection_functions {
             fn ast_array_with_owned(array, position, item) -> Word = ArrayWithOwned;
             /// A copy of an array with its elements in the opposite order.
             fn ast_array_reverse(array) -> Word = ArrayReverse;
-            /// The elements from `from` up to, but not including, `to`, as a new array.
-            fn ast_array_slice(array, from, to) -> Word = ArraySlice;
-            /// The first `count` elements, or all if there are fewer. Takes the array, as `ast_array_push_owned`.
-            fn ast_array_take_owned(array, count) -> Word = ArrayTakeOwned;
+            /// The elements from `from` up to, but not including, `to`. `objects` is as for `ast_array_push_owned`, which
+            /// takes the array as well. The result can share its elements with it (decision 0121).
+            fn ast_array_slice_owned(array, from, to, objects) -> Word = ArraySliceOwned;
+            /// The first `count` elements, or all if there are fewer, as `ast_array_slice_owned`.
+            fn ast_array_take_owned(array, count, objects) -> Word = ArrayTakeOwned;
             /// An array with an element before the one at a position, which is at most the length (TYP-90).
             /// `objects` is 1 if elements are objects. Takes the array, as `ast_array_push_owned`.
             fn ast_array_insert_owned(array, position, item, objects) -> Word = ArrayInsertOwned;
@@ -42,8 +46,9 @@ macro_rules! with_collection_functions {
             /// is the order of its keys: the tag of an `Order`, or the evidence for `Ord`. Then bit 0 of `how` says
             /// whether keys are objects, bit 1 whether values are, and bit 2 whether all values are `Unit`.
             fn ast_map_find(map, key, order, how) -> Pair = MapFind;
-            /// The value at a place where a key is. `objects` is 1 if values are objects.
-            fn ast_map_value(map, place, objects) -> Word = MapValue;
+            /// The value at a place where a key is, which belongs to the map. `objects` is as for
+            /// `ast_map_take`, which stands in its place where the value is changed.
+            fn ast_map_value(map, place, objects) -> Lent = MapValue;
             /// The same map, whose reference it takes. Compiled code does this without a call. Whoever needs the map
             /// afterwards has to have a reference of its own, so `ast_map_take` can tell.
             fn ast_map_hold(map) -> Word = MapHold;
@@ -76,9 +81,9 @@ macro_rules! with_collection_functions {
             fn ast_map_picked(map, from, kinds) -> Word = MapPicked;
             /// The same in an order that means nothing.
             fn ast_map_unsorted(map, kinds) -> Pair = MapUnsorted;
-            /// The key of a `Map` at a place where one is, which can look different from the one that was
-            /// looked for.
-            fn ast_map_key(map, place) -> Word = MapKey;
+            /// The key of a `Map` at a place where one is, which belongs to the map. It can look different from the
+            /// one that was looked for.
+            fn ast_map_key(map, place) -> Lent = MapKey;
             /// A `Map` with keys that another one has and the values at the same positions of an array.
             /// `kinds` is as for `ast_map_find`, for the new map.
             fn ast_map_like(map, keys, values, kinds) -> Pair = MapLike;

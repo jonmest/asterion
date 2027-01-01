@@ -1,12 +1,14 @@
 //! JSON as text (TYP-26): the escapes of a string of JSON, and a whole `Value` of `std/encoding`
-//! written into one buffer.
+//! written where it stays.
 
 use asterion_abi::{NumberType, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
 use super::base;
+use super::written::Written;
 use crate::arrays;
 use crate::bytes;
+use crate::codes::{self, Alphabet};
 use crate::numbers;
 
 /// The tags of the variants of `Value`, in the order of their declaration in `std/encoding/value`.
@@ -39,14 +41,14 @@ pub fn json_escaped(text: u64) -> u64 {
         objects::retain(text);
         return text;
     }
-    let mut escaped = Vec::with_capacity(bytes.len() + 8);
+    let mut escaped = Written::with_room(bytes.len() + 8);
     escape_into(&mut escaped, bytes);
-    base::from_bytes(&escaped)
+    escaped.done()
 }
 
 /// Adds `bytes`, which are UTF-8, with the escapes of a string of JSON.
-fn escape_into(out: &mut Vec<u8>, bytes: &[u8]) {
-    escape_json(bytes, |part| out.extend_from_slice(part));
+fn escape_into(out: &mut Written, bytes: &[u8]) {
+    escape_json(bytes, |part| out.add(part));
 }
 
 /// Gives `bytes`, which are UTF-8, to `add` with the escapes of a string of JSON, part by part.
@@ -88,31 +90,31 @@ enum Step {
     Bytes(&'static [u8]),
 }
 
-/// `json_text(value)`: the value as text without spaces, written into one buffer: the fields of an
+/// `json_text(value)`: the value as text without spaces, written into the object where it stays: the fields of an
 /// object in their order, a number with the digits that it has, and bytes in base64. Lists and objects inside each other are written without recursion, however deep they are.
 #[must_use]
 pub fn json_text(json: u64) -> u64 {
-    let mut out = Vec::with_capacity(64);
+    let mut out = Written::new();
     let mut steps = vec![Step::Value(json)];
     while let Some(step) = steps.pop() {
         match step {
-            Step::Bytes(bytes) => out.extend_from_slice(bytes),
+            Step::Bytes(bytes) => out.add(bytes),
             Step::Field(field) => {
-                out.push(b'"');
+                out.add(b"\"");
                 escape_into(&mut out, base::bytes(objects::field(field, 0)));
-                out.extend_from_slice(b"\":");
+                out.add(b"\":");
                 steps.push(Step::Value(objects::field(field, 1)));
             }
             Step::Value(value) => match tag(value) {
-                NULL => out.extend_from_slice(b"null"),
-                BOOLEAN if objects::field(value, 0) != 0 => out.extend_from_slice(b"true"),
-                BOOLEAN => out.extend_from_slice(b"false"),
+                NULL => out.add(b"null"),
+                BOOLEAN if objects::field(value, 0) != 0 => out.add(b"true"),
+                BOOLEAN => out.add(b"false"),
                 NUMBER => number_into(&mut out, objects::field(value, 0)),
                 BYTES => base64_into(&mut out, objects::field(value, 0)),
                 TEXT | MOMENT => {
-                    out.push(b'"');
+                    out.add(b"\"");
                     escape_into(&mut out, base::bytes(objects::field(value, 0)));
-                    out.push(b'"');
+                    out.add(b"\"");
                 }
                 LIST => {
                     let items = objects::field(value, 0);
@@ -126,36 +128,36 @@ pub fn json_text(json: u64) -> u64 {
             },
         }
     }
-    base::from_bytes(&out)
+    out.done()
 }
 
 /// What opens and what closes a list or an object.
 #[derive(Clone, Copy)]
 struct Marks {
-    open: u8,
+    open: &'static [u8],
     close: &'static [u8],
 }
 
 const LIST_MARKS: Marks = Marks {
-    open: b'[',
+    open: b"[",
     close: b"]",
 };
 
 const OBJECT_MARKS: Marks = Marks {
-    open: b'{',
+    open: b"{",
     close: b"}",
 };
 
 /// Opens a list or an object of the elements of `array`, and notes its elements, with `,` between
 /// them, and its end as what comes next.
 fn inside(
-    out: &mut Vec<u8>,
+    out: &mut Written,
     steps: &mut Vec<Step>,
     array: u64,
     marks: Marks,
     step: fn(u64) -> Step,
 ) {
-    out.push(marks.open);
+    out.add(marks.open);
     steps.push(Step::Bytes(marks.close));
     for position in (0..arrays::length(array)).rev() {
         steps.push(step(arrays::element(array, position)));
@@ -167,41 +169,38 @@ fn inside(
 
 /// Adds a `Number`: its digits, or one of the texts `"NaN"`, `"Infinity"`, and `"-Infinity"`, for
 /// which JSON has no numbers.
-fn number_into(out: &mut Vec<u8>, number: u64) {
+fn number_into(out: &mut Written, number: u64) {
     let content = objects::field(number, 0);
     let is_float = matches!(tag(number), WHOLE | BINARY);
     if !is_float {
-        out.extend_from_slice(base::bytes(content));
+        out.add(base::bytes(content));
         return;
     }
     let value = f64::from_bits(content);
     if tag(number) == WHOLE {
-        out.extend_from_slice(format!("{value:.0}").as_bytes());
+        out.add(format!("{value:.0}").as_bytes());
     } else if value.is_finite() {
-        out.extend_from_slice(numbers::float_text(content, NumberType::F64.code()).as_bytes());
+        out.add(
+            numbers::float_text(content, NumberType::F64.code())
+                .as_str()
+                .as_bytes(),
+        );
     } else {
-        out.push(b'"');
-        out.extend_from_slice(numbers::float_text(content, NumberType::F64.code()).as_bytes());
-        out.push(b'"');
+        out.add(b"\"");
+        out.add(
+            numbers::float_text(content, NumberType::F64.code())
+                .as_str()
+                .as_bytes(),
+        );
+        out.add(b"\"");
     }
 }
 
-const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-/// Adds an array of `u8` as a text in base64 (RFC 4648).
-fn base64_into(out: &mut Vec<u8>, array: u64) {
-    let bytes = bytes::to_vec(array);
-    out.push(b'"');
-    for part in bytes.chunks(3) {
-        let at = |position: usize| part.get(position).copied().map_or(0, u32::from);
-        let bits = at(0) << 16 | at(1) << 8 | at(2);
-        for (position, shift) in [18, 12, 6, 0].into_iter().enumerate() {
-            let letter = usize::try_from(bits >> shift & 63).unwrap_or(0);
-            let letter = LETTERS.get(letter).filter(|_| position <= part.len());
-            out.push(letter.copied().unwrap_or(b'='));
-        }
-    }
-    out.push(b'"');
+/// Adds an array of `u8` as a text in base64.
+fn base64_into(out: &mut Written, array: u64) {
+    out.add(b"\"");
+    out.add(&codes::to_base64(&bytes::to_vec(array), Alphabet::Usual));
+    out.add(b"\"");
 }
 
 /// The variant of an object.

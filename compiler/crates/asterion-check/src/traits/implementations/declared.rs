@@ -195,8 +195,8 @@ impl<'state> Check<'_, 'state> {
             types: &*unifier,
         };
         let message = format!(
-            "`{}` has one effect several times, and nothing says which of them is which: a type \
-             that has them with different type arguments cannot use this implementation",
+            "`{}` has the same effect several times, so this implementation cannot be used for a \
+             type in which their type arguments differ",
             writer.text(target)
         );
         let node = self.signature.types[self.implementation.target].node;
@@ -237,8 +237,8 @@ impl<'state> Check<'_, 'state> {
             if !is_mentioned && !has_namesake(generic, &signature.generics) {
                 let name = self.context.text(generic.name);
                 let message = format!(
-                    "nothing says what `{name}` is, because the type of this implementation does \
-                     not mention it"
+                    "`{name}` is not used in the type of this `impl`, so nothing can decide what \
+                     it is; leave it out"
                 );
                 self.report(SpecRule::TYP_41, generic.node, message);
             }
@@ -256,9 +256,9 @@ impl<'state> Check<'_, 'state> {
             let name = self.context.text(of.name);
             let message = format!("only the types of numbers of the language implement `{name}`");
             let place = self.place(self.implementation.node);
-            let note = "code for any type of number can write numbers such as `2`, which have to fit \
-                        every type that it is used with; implement `Zero`, `One`, `Add`, and the \
-                        other traits of operators for your own type";
+            let note = "code that works for every number can contain numbers such as `2`, and only \
+                        the types of the language can be made from them; implement `Zero`, `One`, \
+                        `Add`, and the other traits of operators for your own type";
             let report = Report::new(SpecRule::TYP_73, place, message);
             self.diagnostics.error(report.note(note));
         }
@@ -289,8 +289,8 @@ impl<'state> Check<'_, 'state> {
         let name = self.context.text(of.name);
         let message = format!("`{name}` and this type both belong to other packages");
         let report = Report::new(SpecRule::TYP_21, place, message);
-        let note = "two packages could do this in different ways; put the value into a type of \
-                    your own, and implement the trait for that type";
+        let note = "put the value into a type of your own, as in `type Mine = { value: ... }`, and \
+                    implement the trait for that type";
         self.diagnostics.error(report.note(note));
     }
 
@@ -316,7 +316,7 @@ impl<'state> Check<'_, 'state> {
         let mut report = Report::new(SpecRule::TYP_22, place, message);
         if let Some(other) = self.context.implementation(*other) {
             let first = Location::node(other.item, other.implementation.node);
-            report = report.label(first, "the other implementation");
+            report = report.label(first, "the other implementation is here");
         }
         self.diagnostics.error(report);
     }
@@ -347,7 +347,7 @@ impl<'state> Check<'_, 'state> {
                 types: &*unifier,
             };
             let message = format!(
-                "this also needs an implementation of `{}` for `{}`",
+                "this trait requires another one: write `impl {} for {}` as well",
                 self.context.text(of.name),
                 writer.text(ty)
             );

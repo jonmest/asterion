@@ -18,7 +18,7 @@ fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {
         next = next.wrapping_add(1)
         bytes = bytes.push(next)
       }
-      resume(bytes)
+      bytes
     }
   }
 }
@@ -61,7 +61,7 @@ test "a sealed text is AES-256-GCM as others have it" {
   let key = Key.from_bytes(secret).expect("a key")
   let nonce = bytes("4da5bf8dfd5852c1ea12379d")
 
-  let sealed = handle key.seal([]) { Random.bytes(_) => resume(nonce) }
+  let sealed = handle key.seal([]) { Random.bytes(_) => nonce }
   assert(sealed == [1].concat(nonce).concat(bytes("4771a7c404a472966cea8f73c8bfe17a")))
 }
 
@@ -112,16 +112,16 @@ test "a key is read in each form of base64, and another text says what is wrong"
     assert(config.key.to_bytes() == bytes)
   }
 
-  assert(why(base64.encode(bytes.take(24))) == "this is 24 bytes, and a key has 32")
-  assert(why("AA==") == "this is 1 byte, and a key has 32")
-  assert(why("") == "this is 0 bytes, and a key has 32")
+  assert(why(base64.encode(bytes.take(24))) == "a key needs 32 bytes, but this has 24 bytes")
+  assert(why("AA==") == "a key needs 32 bytes, but this has 1 byte")
+  assert(why("") == "a key needs 32 bytes, but this has 0 bytes")
   assert(why("not a key") == "this is not base64: a key is 32 bytes in base64")
   assert(why("${written[0]}=") == "this is not base64: a key is 32 bytes in base64")
 
   let wrong: Result[Config, DecodeError] = json.decode("{\"key\":\"c2VjcmV0\"}")
   assert(
     wrong.map_err(fn(error) "${error}").err()
-      == Some("line 1, column 8: key: this is 6 bytes, and a key has 32"),
+      == Some("line 1, column 8: key: a key needs 32 bytes, but this has 6 bytes"),
   )
 }
 

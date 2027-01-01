@@ -170,7 +170,7 @@ d4 = 07:32:00
 test "things that are not TOML fail with a line and a column" {
   let one = failure("a = 1\nb = \"open\n")
   check(one.starts_with("line 2, column "), one)
-  assert(failure("a = 01").contains("no `0` in front"))
+  assert(failure("a = 01").contains("cannot start with `0`"))
   assert(failure("a = 0x").contains("not a number"))
   assert(failure("a = \"\\q\"").contains("escape"))
   assert(failure("a = 1979-02-29").contains("date or time"))
@@ -189,7 +189,9 @@ test "a number that is larger than an `i64` is kept, and refused where it does n
   let large = parsed("a = 9223372036854775808")
   assert(large.read(["a"])? == 9223372036854775808u64)
   let small: Result[i64, DecodeError] = large.read(["a"])
-  assert(small.map_err(fn(error) "${error}") == Err("a: the number does not fit `i64`"))
+  assert(
+    small.map_err(fn(error) "${error}") == Err("a: the number is too large or too small for `i64`"),
+  )
 }
 
 type Settings = {
@@ -256,7 +258,7 @@ test "writing TOML and reading it again" {
       .map_err(fn(error) "${error}")
       .err()
       .expect("no table")
-      .contains("an object with names"),
+      .contains("a record or a map"),
   )
 }
 

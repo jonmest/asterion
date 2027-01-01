@@ -77,7 +77,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, routes())?
+  http.serve(address, http.routed(routes()), most_bytes: 3000000)?
 }
 "#;
 

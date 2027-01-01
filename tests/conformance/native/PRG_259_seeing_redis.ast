@@ -25,11 +25,11 @@ fn slow_server[T, E](body: fn() -> T does (Redis, E)) -> T does Async, E {
     Redis.send_commands(commands, _) => {
       let replies: Result[Array[Reply], RedisError] =
         attempt { commands.map(fn(command) answer(command)?)? }
-      resume(replies.map(fn(replies) Answers { replies, waited: Duration.millis(30) }))
+      replies.map(fn(replies) Answers { replies, waited: Duration.millis(30) })?
     }
-    Redis.subscribe(_) => resume(Err(NotConnected("no")))
-    Redis.next_messages(_) => resume(Ok([]))
-    Redis.unsubscribe(_) => resume(())
+    Redis.subscribe(_) => Fail.raise(NotConnected("no"))
+    Redis.next_messages(_) => []
+    Redis.unsubscribe(_) => ()
   }
 }
 
@@ -61,7 +61,7 @@ test "the log has what was slow and what failed, and no value" {
   assert(entries.map(shown) == [
     "slow command: millis=170.0 waited_millis=30.0 command=\"get 200 $1\"",
     "Redis refused a command: failure=WRONGTYPE command=\"incr $1\"",
-    "Redis failed: millis=0.0 failure=\"nobody knows whether Redis did it: gone\" command=\"set $1 1\"",
+    "Redis failed: millis=0.0 failure=\"it is not known whether Redis did it: gone\" command=\"set $1 1\"",
   ])
 }
 
@@ -134,11 +134,11 @@ test "whoever is signed out everywhere is not signed in under a session that beg
       if commands.any(fn(command) command.text().starts_with("zrem")) {
         sessions.in_redis { SessionStore.add("second", record) }.expect("no failure")
       }
-      resume(Redis.send_commands(commands, wait))
+      Redis.send_commands(commands, wait)?
     }
-    Redis.subscribe(topics) => resume(Redis.subscribe(topics))
-    Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
-    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+    Redis.subscribe(topics) => Redis.subscribe(topics)?
+    Redis.next_messages(subscription) => Redis.next_messages(subscription)?
+    Redis.unsubscribe(subscription) => Redis.unsubscribe(subscription)
   }
   assert(result.is_ok())
 

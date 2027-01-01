@@ -47,7 +47,9 @@ fn held_by(function: &Function, LocalId(local): LocalId) -> Holds {
     let local = position.and_then(|position| function.locals.get(position));
     match local.map(|local| local.holds) {
         Some(Holds::Cell) => Holds::Cell,
-        Some(Holds::Value | Holds::Handler(_) | Holds::Member(_)) | None => Holds::Value,
+        Some(Holds::Value | Holds::Handler(_) | Holds::Member(_) | Holds::Kept) | None => {
+            Holds::Value
+        }
     }
 }
 
@@ -115,6 +117,7 @@ impl Marks<'_, '_> {
             | Statement::Return(value)
             | Statement::Unwind { value, .. }
             | Statement::Panic(value, _) => self.none(&[*value], place),
+            Statement::Further(values) => self.none(values, place),
             Statement::Declare(_)
             | Statement::If { .. }
             | Statement::Switch { .. }
@@ -168,7 +171,9 @@ impl Marks<'_, '_> {
             | Value::Wrapping { .. }
             | Value::Bits { .. }
             | Value::Float { .. }
+            | Value::Count { .. }
             | Value::Field(..)
+            | Value::Further(..)
             | Value::Tag(_)
             | Value::Length(_)
             | Value::Element(..)

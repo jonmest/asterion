@@ -109,14 +109,29 @@ impl Server {
         receiver
     }
 
+    /// Asks the program to end, as a machine does, and gives what it wrote to the standard error. No request waits for
+    /// the log, so a program that is killed after an answer can lose the entry about it.
     pub(super) fn stop(mut self) -> String {
-        kill_group(&mut self.child);
-        self.stopped = true;
-        let mut errors = String::new();
-        if let Some(mut stderr) = self.stderr.take() {
-            drop(stderr.read_to_string(&mut errors));
+        let stderr = self.stderr.take();
+        let errors = thread::spawn(move || {
+            let mut errors = String::new();
+            if let Some(mut stderr) = stderr {
+                drop(stderr.read_to_string(&mut errors));
+            }
+            errors
+        });
+        signal_group(&self.child, "-TERM");
+        let mut looks = 0;
+        while self.child.try_wait().unwrap().is_none() {
+            if looks == LOOKS {
+                kill_group(&mut self.child);
+                break;
+            }
+            looks += 1;
+            sleep(LOOK);
         }
-        errors
+        self.stopped = true;
+        errors.join().unwrap()
     }
 }
 
@@ -142,12 +157,20 @@ fn forward(stdout: BufReader<ChildStdout>, sender: &mpsc::Sender<String>) {
     }
 }
 
+/// How often it is looked at whether a program that was asked to end did so, and how many times: for five seconds. A
+/// request that runs on purpose could take longer.
+const LOOK: Time = Time::from_millis(5);
+const LOOKS: u32 = 1000;
+
+fn signal_group(child: &Child, signal: &str) {
+    let group = format!("-{}", child.id());
+    let sent = Command::new("kill").args([signal, "--", &group]).output();
+    // It fails if the program ended on its own.
+    drop(sent);
+}
+
 fn kill_group(child: &mut Child) {
-    drop(
-        Command::new("kill")
-            .args(["-KILL", "--", &format!("-{}", child.id())])
-            .status(),
-    );
+    signal_group(child, "-KILL");
     drop(child.wait());
 }
 
@@ -291,7 +314,7 @@ impl Client {
     }
 }
 
-const SIMPLE_SERVER: &str = r#"import std/net/http (Request, Response, Route)
+const SIMPLE_SERVER: &str = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -300,14 +323,14 @@ fn handler(request: Request) -> Response {
     Some(name) => name
     None => "none"
   }
-  http.text("path=${request.path()} name=${name}")
+  http.text("path=${request.raw_path()} name=${name}")
 }
 
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
 
@@ -337,7 +360,7 @@ fn a_post_of_one_megabyte_is_echoed_back_and_compared() {
     let body: Vec<u8> = (0..SIZE)
         .map(|index| u8::try_from((index * 31 + 7) % 256).unwrap())
         .collect();
-    let source = r#"import std/net/http (Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -349,7 +372,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_post", source);
@@ -370,7 +393,7 @@ fn main() {
 // [PRG-18]
 #[test]
 fn headers_go_both_ways() {
-    let source = r#"import std/net/http (Header, Request, Response, Route)
+    let source = r#"import std/net/http (Header, Request, Response)
 import std/net/tcp
 import std/observe/log
 
@@ -386,14 +409,14 @@ fn handler(request: Request) -> Response {
       Header { name: "Content-Type", value: "text/plain" },
     ],
     body: "headers".to_bytes(),
-    url: "", cause: None }
+    url: "", cause: None, named: None }
 }
 
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_headers", source);
@@ -414,7 +437,7 @@ fn twenty_slow_requests_run_at_once_and_end_together() {
     let source = r#"import std/async (Async)
 import std/observe/log
 import std/time (Duration)
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/net/tcp
 
 fn handler(request: Request) -> Response does Async {
@@ -427,7 +450,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_parallel", source);
@@ -457,19 +480,19 @@ fn main() {
 // [PRG-18]
 #[test]
 fn two_requests_share_one_connection_that_stays_open() {
-    let source = r#"import std/net/http (Request, Response, Route)
+    let source = r#"import std/net/http (Request, Response)
 import std/net/tcp
 import std/observe/log
 
 fn handler(request: Request) -> Response {
-  http.text("one:${request.path()}")
+  http.text("one:${request.raw_path()}")
 }
 
 fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(handler)])?
+  http.serve(address, handler)?
 }
 "#;
     let server = Server::start("system_web_keep_alive", source);

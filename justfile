@@ -8,6 +8,13 @@ default: check
 
 # Fast checks first, so mistakes show up early.
 check: quick lint test
+    @# What got cheaper passes in `just test`, so that nobody turns the tests red for others with something good. Before a
+    @# release, the file has to say so.
+    @if [ -s target/tmp/cheaper.txt ] || [ -s target/tmp/cheaper-with-a-server.txt ]; then echo "tests/abstractions/costs.txt has old numbers: run just costs-write"; exit 1; fi
+
+# Writes what each abstraction costs today into `tests/abstractions/costs.txt` (decision 0137).
+costs-write: runtime
+    ASTERION_COSTS_WRITE=1 cargo test --quiet --locked --package asterion-cli --test it an_abstraction_costs_what_it_costs_by_hand
 
 # Formatting, patterns, spelling, and the repository's own rules. Run this before every commit.
 quick:
@@ -33,7 +40,7 @@ lint:
 # The browser test passes without a browser, those of Kafka without its start programs, and those with a
 # real Postgres, Redis, or server for files without its address, so the last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/strace-tests.txt target/tmp/h2spec.txt
+    rm -f target/tmp/cheaper.txt target/tmp/cheaper-with-a-server.txt target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/strace-tests.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -53,7 +60,18 @@ test: runtime
     @cat target/tmp/sign-in-tests.txt 2>/dev/null || echo "the tests with a real Keycloak did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
     @cat target/tmp/strace-tests.txt 2>/dev/null || echo "the tests that count calls of the system did not run: they wrote no report"
+    @if [ -s target/tmp/cheaper.txt ] || [ -s target/tmp/cheaper-with-a-server.txt ]; then echo "these cost less than tests/abstractions/costs.txt says:"; cat target/tmp/cheaper.txt target/tmp/cheaper-with-a-server.txt; fi
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
+
+# How many instructions a call from compiled code into the runtime library takes, for each of its functions, against
+# `runtime/border.txt` (decision 0127). It counts in the optimized runtime library, on x86-64. `just check` leaves it out,
+# because it builds that library once more: GitHub runs it, and so does whoever changes such a function.
+border:
+    cd runtime && cargo test --release --locked --target {{musl}} --no-default-features --package asterion-runtime border --quiet
+
+# Writes the numbers of today into `runtime/border.txt`.
+border-write:
+    ASTERION_BORDER_WRITE=1 just border
 
 fmt:
     cargo fmt
@@ -73,6 +91,9 @@ runtime:
     cd runtime && cargo build --release --target {{musl}}
     cp runtime/target/{{musl}}/release/asterion-start target/debug/
     cp runtime/target/{{musl}}/release/asterion-start target/release/
+    @# A tool for one test, which no release has (decision 0137).
+    cd runtime && cargo build --release --target {{musl}} --package asterion-steps
+    cp runtime/target/{{musl}}/release/asterion-steps target/debug/
 
 # The runtime library for the other machine, `linux-arm64` or `linux-x64`, for `asterion build
 # --target` with that name (decision 0031). It goes next to the `asterion` in each of the folders.
@@ -330,15 +351,20 @@ autobahn:
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
 
-# Runs the tests of the memory of objects in Miri, with `seeds` different orders of the threads. It finds an order of
-# memory that is too weak, which x86-64 hides and arm64 does not. Left out is what Miri cannot run or see: tasks on their
-# own stacks, the reserved region, which freed block comes next, and an object that is never freed on purpose. The compiler of the project has no Miri, so this needs
+# Runs the tests of the memory of objects, of the lists of free blocks, and of a cancel beside the last step of work in
+# Miri, with `seeds` different orders of the threads. It finds an order of memory that is too weak, which x86-64 hides and
+# arm64 does not. Left out is what Miri cannot run or see: tasks on their own stacks, which freed block comes next, and an
+# object that is never freed on purpose. The compiler of the project has no Miri, so this needs
 # `rustup toolchain install nightly-2026-02-23 --component miri,rust-src`.
 miri toolchain="nightly-2026-02-23" seeds="64":
     cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
         MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
-        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- objects:: \
+        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- \
+        objects:: memory:: blocks_that_threads_pass_on a_thread_that_ends \
         --skip is_overwritten_when_it_is_freed --skip in_the_same_order --skip as_the_inline_code_does
+    cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
+        MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
+        cargo +{{toolchain}} miri test --locked --package asterion-runtime-tasks --lib -- waiting::deliver
 
 # Comparisons by chance that take longer than a test may (tests/suites/chance): both targets with each other for every
 # function, changes in place with a reader that copies everything, dates and streams with Python, the formats that the
@@ -359,6 +385,7 @@ chance seed="1":
     python3 ../tests/suites/chance/requests.py $PWD/target/debug/asterion target/tmp/chance/requests {{seed}} 5000
     python3 ../tests/suites/chance/connections.py $PWD/target/debug/asterion target/tmp/chance/connections {{seed}} 5000
     python3 ../tests/suites/chance/races.py $PWD/target/debug/asterion target/tmp/chance/races {{seed}} 90
+    python3 ../tests/suites/chance/tasks.py $PWD/target/debug/asterion target/tmp/chance/tasks {{seed}} 300
     python3 ../tests/suites/chance/editor.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 200 ../tests/conformance/programs/PRG_1[6-8]*.ast
     python3 ../tests/suites/chance/renamed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast
     python3 ../tests/suites/chance/fixed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast
@@ -440,6 +467,6 @@ install:
 website:
     node ../website/build.mjs
 
-# Installs the tools that the other commands need.
+# Installs the tools that the other commands need, but for `clang`, which comes with the system.
 tools:
     cargo install --locked ast-grep@0.51.4 cargo-deny@0.19.4 cargo-insta cargo-machete@0.9.2 cargo-nextest@0.9.128 typos-cli@1.45.1

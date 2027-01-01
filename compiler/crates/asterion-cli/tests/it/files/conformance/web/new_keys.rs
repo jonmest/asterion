@@ -19,7 +19,7 @@ fn main() {
   let keys = Tls { certificate: "KEYS/cert.pem", key: "KEYS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.all(fn(request) http.text(request.url))], tls: Some(keys))?
+  http.serve(address, fn(request) http.text(request.url), tls: Some(keys))?
 }
 "#;
 
@@ -112,8 +112,9 @@ fn a_server_takes_new_keys_without_a_restart() {
              localhost.pem\n"
     );
     let expected = format!(
-        "ERROR the new keys of a server cannot be used, and it goes on with those that it has \
-         certificate={folder}/cert.pem reason=\"the certificate `{folder}/cert.pem` cannot be read\"\n"
+        "ERROR the new certificate of a server cannot be used, so it keeps the old one \
+         certificate={folder}/cert.pem reason=\"the certificate `{folder}/cert.pem` cannot be \
+         read\"\n"
     );
     assert_eq!(
         program::without_times_of_entries(&server.problems()),
@@ -132,7 +133,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let routes = [Route.all(fn(request) http.text(request.url))]
-  http.serve(address, routes, tls: Some(keys), clients: Optional("KEYS/roots.pem"))?
+  http.serve(address, http.routed(routes), tls: Some(keys), clients: Optional("KEYS/roots.pem"))?
 }
 "#;
 
@@ -211,8 +212,9 @@ fn a_server_does_not_take_a_file_that_is_not_whole() {
     assert_eq!(printed, "old old old old old old old new\n");
     let line = |file: &str| {
         format!(
-            "ERROR the new keys of a server cannot be used, and it goes on with those that it has \
-             certificate={folder}/cert.pem reason=\"the certificate `{folder}/{file}` cannot be read\"\n"
+            "ERROR the new certificate of a server cannot be used, so it keeps the old one \
+             certificate={folder}/cert.pem reason=\"the certificate `{folder}/{file}` cannot be \
+             read\"\n"
         )
     };
     let expected = format!("{}{}", line("cert.pem").repeat(3), line("roots.pem"));

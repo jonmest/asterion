@@ -54,7 +54,7 @@ fn main() {
       let links = FolderLinks.new("http://127.0.0.1:${port}/files", Key.new())
       with storage.in_folder(path, links: Some(links))
       with tasks = async.scope
-      let serving = tasks.spawn { http.serve("127.0.0.1:${port}", links.routes()) }
+      let serving = tasks.spawn { http.serve("127.0.0.1:${port}", http.routed(links.routes())) }
       defer serving.cancel()
       run(true)?
     }

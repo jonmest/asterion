@@ -1,0 +1,41 @@
+/// A call that a page keeps as a value: its request before it is sent, and what its answer says later.
+
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/remote (CallProblem)
+
+/// Code that asks a service for one thing, as `with notes_api.at(remote.here); Notes.list("")?`. It can do nothing else,
+/// so it can run at each draw for its request, and once more for its answer.
+pub(pkg) type Call[T] = kept fn() -> T does (Http, Fail[CallProblem])
+
+/// Ends the code at its first request.
+effect Stopped { fn at(request: Request) -> Never }
+
+/// The request that `call` sends, which does not leave the page.
+pub(pkg) fn request_of[T](call: Call[T]) -> Request {
+  handle http.answered(fn(request) Stopped.at(request), call) {
+    Stopped.at(request) => stop request
+    return ended => match ended {
+      Ok(_) =>
+        panic("the block of this `load` or `changes` sends no request: call the service in it")
+      Err(problem) => panic("this request cannot be sent: ${problem.cause()}")
+    }
+  }
+}
+
+/// What `call` gives once its request has this answer.
+pub(pkg) fn result_of[T](
+  call: Call[T],
+  answer: Result[Response, HttpError],
+) -> Result[T, CallProblem] {
+  let mut count = 0
+  http.answered(
+    fn(_) {
+      count += 1
+      if count > 1 {
+        panic("the block of this `load` sends two requests: write a second `load` for the second one")
+      }
+      answer?
+    },
+    call,
+  )
+}

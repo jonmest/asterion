@@ -29,7 +29,7 @@ fn main() {
     ("stranger", "localhost", Some("no such file.pem")),
   ] {
     let keys = Tls { certificate: "${folder}/${name}.pem", key: "${folder}/key.pem" }
-    http.served(fn() http.serve("127.0.0.1:0", [], tls: Some(keys))?, fn(url) {
+    http.served(fn() http.serve("127.0.0.1:0", http.routed([]), tls: Some(keys))?, fn(url) {
       let port = url.split(":").last().unwrap_or("")
       let ended: Result[Unit, KafkaError] = connected("${host}:${port}", roots)
       if let Err(error) = ended {

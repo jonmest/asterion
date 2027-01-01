@@ -4,8 +4,8 @@
 import std/async (Async)
 import std/crypto (Key)
 import std/encoding/hex
-import std/net/http (Http, HttpError, HttpStream, Request, Response)
-import std/net/remote (Problem)
+import std/net/http (Request)
+import std/net/remote (CallProblem)
 import std/system/random (Random)
 import std/time (Clock, Duration, Time, Zone)
 import std/web/sessions (SessionSettings, SessionStore)
@@ -15,61 +15,64 @@ import elsewhere
 import routes
 import store (Store)
 
-fn whole[T, E](body: fn() -> T does (Http, HttpStream, E)) -> T does E {
-  with http.answered(fn(_) panic("the service asks nobody"))
-  with http.without_server
-  body()
-}
-
 fn board[T](
-  body: kept fn() -> T does (Store, Clock, Random, Http, HttpStream, Async, Fail[String]),
+  body: kept fn() -> T does (Store, Clock, Random, Async, Fail[String]),
 ) -> T does Fail[String] {
   async.simulated {
     async.scope(fn(scope) {
       let mut count = 0
       with store.in_memory(store.nothing(), fn(_) (), scope.publisher())
 
-      whole {
-        handle body()? {
-          Clock.now() => resume(Time.from_unix_millis(1000))
-          Clock.elapsed() => resume(Duration.zero())
-          Clock.zone() => resume(Ok(Zone.utc()))
+      handle body()? {
+        Clock.now() => Time.from_unix_millis(1000)
+        Clock.elapsed() => Duration.zero()
+        Clock.zone() => Zone.utc()
 
-          Random.bytes(length) => {
-            let mut bytes: Array[u8] = []
-            while bytes.len() < length {
-              count = (count + 1) % 251
-              bytes = bytes.push(count.to_u8())
-            }
-            resume(bytes)
+        Random.bytes(length) => {
+          let mut bytes: Array[u8] = []
+          while bytes.len() < length {
+            count = (count + 1) % 251
+            bytes = bytes.push(count.to_u8())
           }
+          bytes
         }
-      }?
+      }
     })?
   }?
 }
 
-type Called[T, X] = { result: Result[T, Problem[X]], cookie: String }
+/// What a call of the page gives, and the cookie that the browser has after it.
+type Called[T] = { result: Result[T, CallProblem], cookie: String }
 
-fn called[T, X](
+/// Runs the call of a page whose browser has `cookie`.
+fn called[T](
   cookie: String,
-  exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
-) -> Called[T, X] does Store, Clock, Random, Http, HttpStream, Async, Fail[String] {
-  let (request, read) = exchange
-  let request = request.with_header("cookie", cookie)
+  call: fn() -> T does (Board, Fail[CallProblem], Store, Clock, Random, Async),
+) -> Called[T] does Store, Clock, Random, Async {
+  let mut cookie = cookie
 
-  let response = {
+  let service = fn(request: Request) {
+    let request = request.with_header("cookie", cookie)
+    with http.answered(fn(_) panic("the service asks nobody"))
     with store.session_store
     with elsewhere.named(None)
     with sessions.in_store(SessionSettings.new(key()), request)
-    routes.answer(request).expect("no failure").expect("an answer")
+    http.answer(routes.answer, request)
   }
 
-  let set = response.header("set-cookie").map(fn(set) {
-    set.split_once(";").map(fn(split) split.0).unwrap_or("")
-  })
+  let result = {
+    with http.answered(fn(request) {
+      let response = service(request)
+      if let Some(set) = response.header("set-cookie") {
+        cookie = set.split_once(";").map(fn(split) split.0).unwrap_or("")
+      }
+      response
+    })
+    with board_api.at("https://board.example.com")
+    call()
+  }
 
-  Called { result: read(Ok(response)), cookie: set.unwrap_or(cookie) }
+  Called { result, cookie }
 }
 
 fn key() -> Key {
@@ -88,16 +91,13 @@ fn account(
   prefix: String,
   text: String,
   secret: String,
-) -> Called[Unit, board_api.AccountProblem]
-  does Store, Clock, Random, Http, HttpStream, Async, Fail[String]
-{
-  let sign_up = fn() Board.sign_up(name(text), password(secret))?
-  called(prefix, Board.exchange(sign_up, fn(result) result))?
+) -> Called[Result[Unit, board_api.AccountProblem]] does Store, Clock, Random, Async {
+  called(prefix, fn() Board.sign_up(name(text), password(secret))?)
 }
 
 test "a session is kept as a hash, not as the token of the cookie" {
   board {
-    let made = account("", "Ada", "correct horse")?
+    let made = account("", "Ada", "correct horse")
     let token = made.cookie.strip_prefix("__Host-session=").unwrap_or("")
     assert(!token.is_empty())
     let entry = Store.now().value.sessions.first().expect("a session")
@@ -114,41 +114,38 @@ fn hashed(token: String) -> String {
 
 fn enter_ada(
   secret: String,
-) -> Called[Unit, board_api.AccountProblem]
-  does Store, Clock, Random, Http, HttpStream, Async, Fail[String]
-{
-  let sign_in = fn() Board.sign_in(name("Ada"), password(secret))?
-  called("", Board.exchange(sign_in, fn(result) result))?
+) -> Called[Result[Unit, board_api.AccountProblem]] does Store, Clock, Random, Async {
+  called("", fn() Board.sign_in(name("Ada"), password(secret))?)
 }
 
 test "an old hash is made again at the next sign in" {
   board {
-    let _ = account("", "Ada", "correct horse")?
+    let _ = account("", "Ada", "correct horse")
     let old = "$pbkdf2-sha512$i=210000,l=64$AAECAwQFBgcICQoLDA0ODw$l4pqr0UVqxiWEnbGDBV//hzeVcB7ZgsFnr5Z+SZYIYjhXWCECCVC/oKM2WWMwBzQGCBfe2yb+20zK3Rr1rkPjg"
     let hashes = fn() Store.now().value.accounts.map(fn(account) account.password)
     Store.change(fn(stored) {
       (store.with_new_hash(stored, "Ada", old), ())
     })?
-    assert(enter_ada("wrong password")?.result.is_err() && hashes() == [Some(old)])
-    assert(enter_ada("correct horse")?.result.is_ok() && hashes() != [Some(old)])
-    assert(enter_ada("correct horse")?.result.is_ok())
+    assert(enter_ada("wrong password").result == Ok(Err(WrongPassword)) && hashes() == [Some(old)])
+    assert(enter_ada("correct horse").result == Ok(Ok(())) && hashes() != [Some(old)])
+    assert(enter_ada("correct horse").result == Ok(Ok(())))
   }?
 }
 
 test "a name cannot try passwords without end" {
   board {
-    let made: Called[Unit, board_api.AccountProblem] = account("", "Ada", "correct horse")?
-    assert(made.result.is_ok())
+    let made: Called[Result[Unit, board_api.AccountProblem]] = account("", "Ada", "correct horse")
+    assert(made.result == Ok(Ok(())))
     for _ in 0..5 {
-      assert(enter_ada("wrong horse")?.result == Err(Failed(WrongPassword)))
+      assert(enter_ada("wrong horse").result == Ok(Err(WrongPassword)))
     }
-    assert(enter_ada("correct horse")?.result == Err(Failed(WrongPassword)))
+    assert(enter_ada("correct horse").result == Ok(Err(WrongPassword)))
   }?
 }
 
 test "a stream of changes ends when its session ends" {
   board {
-    let made = account("", "Ada", "correct horse")?
+    let made = account("", "Ada", "correct horse")
     let token = made.cookie.strip_prefix("__Host-session=").unwrap_or("")
     let channel = Store.subscribe(hashed(token))
     assert(store.session_store(fn() SessionStore.remove(hashed(token))) == Ok(()))

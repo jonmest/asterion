@@ -16,15 +16,17 @@ use crate::program;
 const FEW: u64 = 100;
 const MANY: u64 = 1_100;
 
-/// The objects that a program made, and their bytes.
+/// The objects that a program made, and their bytes, and the blocks that the runtime library took for itself.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Made {
     pub(super) objects: u64,
     pub(super) bytes: u64,
+    /// The bytes that the runtime library took for itself.
+    pub(super) aside: u64,
 }
 
 /// The program `main` with these declarations before it, in a file of its own.
-fn written(name: &str, declarations: &str, main: &str) -> PathBuf {
+pub(super) fn written(name: &str, declarations: &str, main: &str) -> PathBuf {
     let file = folder::empty(&format!("waste_{name}")).join("main.ast");
     folder::write(
         &file,
@@ -34,7 +36,7 @@ fn written(name: &str, declarations: &str, main: &str) -> PathBuf {
 }
 
 /// Runs a program natively. It has to write `expected`, and every object has to be gone at its end.
-fn made(file: &Path, expected: Option<&str>) -> Made {
+pub(super) fn made(file: &Path, expected: Option<&str>) -> Made {
     let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
         .args(["run", "--target", "native", file.to_str().unwrap()])
         .env("ASTERION_CHECK_OBJECTS", "1")
@@ -44,20 +46,23 @@ fn made(file: &Path, expected: Option<&str>) -> Made {
     if let Some(expected) = expected {
         assert_eq!(ran.output, expected);
     }
-    let line = ran
-        .errors
-        .lines()
-        .find_map(|line| line.strip_prefix("objects made: "));
-    let line = line.unwrap_or_else(|| panic!("no count in {}", ran.errors));
-    let (objects, bytes) = line.split_once(", with ").unwrap();
+    let count = |what: &str| -> [u64; 2] {
+        let line = ran.errors.lines().find_map(|line| line.strip_prefix(what));
+        let line = line.unwrap_or_else(|| panic!("no count in {}", ran.errors));
+        let (count, bytes) = line.split_once(", with ").unwrap();
+        [count, bytes.trim_end_matches(" bytes")].map(|number| number.parse().unwrap())
+    };
+    let [objects, bytes] = count("objects made: ");
+    let [_, aside] = count("blocks made: ");
     Made {
-        objects: objects.parse().unwrap(),
-        bytes: bytes.trim_end_matches(" bytes").parse().unwrap(),
+        objects,
+        bytes,
+        aside,
     }
 }
 
-/// How many objects each round of a loop makes, and how many bytes. `main` has `ROUNDS` where the number of its
-/// rounds is.
+/// How many objects each round of a loop makes, and how many bytes of objects and of blocks of the runtime library.
+/// `main` has `ROUNDS` where the number of its rounds is.
 pub(super) fn each_round(name: &str, declarations: &str, main: &str) -> Made {
     let [few, many] = [FEW, MANY].map(|rounds| {
         let main = main.replace("ROUNDS", &rounds.to_string());
@@ -67,10 +72,11 @@ pub(super) fn each_round(name: &str, declarations: &str, main: &str) -> Made {
     Made {
         objects: (many.objects - few.objects) / rounds,
         bytes: (many.bytes - few.bytes) / rounds,
+        aside: many.aside.saturating_sub(few.aside) / rounds,
     }
 }
 
-fn assert_makes_nothing(name: &str, declarations: &str, main: &str) {
+pub(super) fn assert_makes_nothing(name: &str, declarations: &str, main: &str) {
     let made = each_round(name, declarations, main);
     assert_eq!((made.objects, made.bytes), (0, 0), "{name}");
 }
@@ -109,6 +115,35 @@ fn both(n: i64) -> (i64, i64) { (n + 1, n * 2) }";
     assert_makes_nothing("opened", half, main);
 }
 
+/// Each round makes one array, of 100 numbers, at its place for good: 32 bytes for the array, and 8 for each number.
+// [ARC-11], [TYP-60]
+#[test]
+fn an_array_whose_length_is_known_never_moves() {
+    let loops = [
+        ("mapped", "numbers.map(fn(n) n + round)"),
+        ("counted", "(0..100).map(fn(n) n + round)"),
+        ("later", "(5..=104).map(fn(n) n + round)"),
+        (
+            "backwards",
+            "(0..200).step_by(2).reverse().map(fn(n) n + round)",
+        ),
+        ("repeated", "Array.repeat(round, 100)"),
+    ];
+    for (name, made) in loops {
+        let main = format!(
+            "  let numbers: Array[i64] = (0..100).to_array()
+  let mut sum: i64 = 0
+  for round in 0..ROUNDS {{
+    let made = {made}
+    sum += made[0] + made[99]
+  }}
+  print_line(\"${{sum}}\")"
+        );
+        let made = each_round(&format!("room_{name}"), "", &main);
+        assert_eq!((made.objects, made.bytes), (1, 832), "{name}");
+    }
+}
+
 /// The usual form of code that writes a format: a trait says how each type is written, and a function runs a block between
 /// two operations. What it writes goes through all of that to one `handle`.
 // [ARC-11], [EFF-08]
@@ -130,9 +165,9 @@ fn all(lines: Array[Line], rounds: i64) -> Unit does Writing {
 }";
     let main = "  let mut sum: i64 = 0
   handle all([Line { count: 1, price: 2 }, Line { count: 3, price: 4 }], ROUNDS) {
-    Writing.starts() => { sum += 1; resume(()) }
-    Writing.number(n) => { sum += n; resume(()) }
-    Writing.ends() => { sum += 1; resume(()) }
+    Writing.starts() => sum += 1
+    Writing.number(n) => sum += n
+    Writing.ends() => sum += 1
   }
   print_line(\"${sum}\")";
     assert_makes_nothing("blocks", declarations, main);
@@ -287,10 +322,11 @@ fn work(n: i32) -> i32 does Log {
   defer Log.write(\"end ${n}\")
   match half(n) { Some(m) => { Log.write(\"some\"); m }, None => { Log.write(\"none\"); 0 } }
 }";
-    let main = "  let sum = handle { work(4) + work(3) } { Log.write(text) => { print_line(text); resume(()) } }
+    let main =
+        "  let sum = handle { work(4) + work(3) } { Log.write(text) => { print_line(text) } }
   print_line(\"${sum}\")
   let stopped = handle { let first = work(6); first + work(8) } {
-    Log.write(text) => if text == \"end 6\" { -1 } else { print_line(text); resume(()) }
+    Log.write(text) => if text == \"end 6\" { stop -1 } else { print_line(text) }
   }
   print_line(\"${stopped}\")";
     let file = written("order", declarations, main);
@@ -323,4 +359,130 @@ fn below(x: f64) -> f64 { if x != 0.0 { return x }; 1.0 / x }";
     let main = "  print_line(\"${above(-0.0)} ${above(0.0)} ${below(-0.0)} ${below(0.0)}\")";
     let expected = "-Infinity Infinity -Infinity Infinity\n";
     assert_writes("sign", declarations, main, expected);
+}
+
+/// An array in a map is pushed to and put back. The map has it meanwhile, and only the first push of several copies.
+// [EXP-07], [TYP-60]
+#[test]
+fn a_push_to_an_array_that_others_have_copies_no_elements() {
+    let types = "type Tree = { name: String, below: Array[Tree] }
+type Named[T] = { name: String, inside: Option[T] }
+
+fn grown[T](of: fn(i64) -> T, rounds: i64) -> usize {
+  let mut all: Map[i64, Array[T]] = Map.from_array([(1, []), (2, [])])
+  for n in 0..rounds { all = all.insert(1, all.get(1).expect(\"one\").push(of(n))) }
+  all.get(1).expect(\"one\").len()
+}";
+    let elements = [
+        ("number", "n"),
+        ("text", "\"${n}\""),
+        ("tree", "Tree { name: \"${n}\", below: [] }"),
+        ("named", "Named { name: \"${n}\", inside: Some(\"a\") }"),
+        ("pair", "(n, [\"${n}\"])"),
+    ];
+    for (name, element) in elements {
+        let main = format!("  print_line(\"${{grown(fn(n) {element}, ROUNDS)}}\")");
+        let made = each_round(&format!("shared_{name}"), types, &main);
+        // Some thousand bytes if each push copied. A part has 40, and the rest is the element and the node of the map.
+        assert!(made.bytes < 400, "{name}: {made:?}");
+    }
+}
+
+/// What the runtime library counts as closed when nobody has it any more. It stops the program if the compiler puts
+/// one of these behind an array that others have (decision 0121).
+// [EXP-07], [EFF-32]
+#[test]
+fn locks_and_channels_never_share_the_room_of_an_array() {
+    let main = "import std/async (Async, Channel, Lock)
+
+trait Source {
+  type Item
+  fn one(self) -> Self.Item does Async
+}
+
+type Locks = { name: String }
+
+impl Source for Locks {
+  type Item = Lock
+  fn one(self) -> Lock does Async { Lock.new() }
+}
+
+fn chosen[S: Source](source: S) -> usize does Async {
+  let all = grown(source.one(), source.one(), source.one())
+  all.push(source.one()).len() + all.len()
+}
+
+fn longer[T](all: Array[T], more: T) -> usize { all.push(more).len() }
+
+fn grown[T](first: T, second: T, third: T) -> Array[T] {
+  let mut all = [first]
+  all = all.push(second)
+  all.push(third)
+}
+
+fn main() -> Unit does Console, Async {
+  let locks = grown(Lock.new(), Lock.new(), Lock.new())
+  let pairs = grown((1, Lock.new()), (2, Lock.new()), (3, Lock.new()))
+  let open = async.scope(fn(s) {
+    let channels: Array[Channel[i64]] = grown(s.channel(1), s.channel(1), s.channel(1))
+    longer(channels, s.channel(1)) + channels.len()
+  })
+  print_line(\"${longer(locks, Lock.new())} ${longer(pairs, (4, Lock.new()))} ${open}\")
+  print_line(\"${locks.push(Lock.new()).len()} ${locks.len()} ${pairs.len()}\")
+  print_line(chosen(Locks { name: \"a\" }))
+}
+";
+    let file = folder::empty("waste_locks").join("main.ast");
+    folder::write(&file, main);
+    let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", file.to_str().unwrap()])
+        .env("ASTERION_CHECK_OBJECTS", "2")
+        .output();
+    let ran = commands::outcome(&ran.unwrap());
+    assert_eq!(ran.output, "4 4 7\n4 3 3\n7\n", "{}", ran.errors);
+}
+
+/// The candidates that do not fit end early, and nobody looks at an `Option` that is only asked for.
+// [ARC-11]
+#[test]
+fn an_object_for_a_branch_that_is_not_taken_is_never_made() {
+    let declarations = "type Three = { a: i64, b: i64, c: i64 }
+effect Skip { fn this() -> Never }
+effect Found { fn three(three: Three) -> Unit }
+fn check(three: Three, sum: i64) -> Unit does Skip, Found {
+  if three.a + three.b + three.c != sum { Skip.this() }
+  Found.three(three)
+}";
+    let main = "  let mut found: i64 = 0
+  handle {
+    for n in 0..ROUNDS {
+      handle check(Three { a: n, b: 1, c: 2 }, 7) { Skip.this() => stop }
+    }
+  } {
+    Found.three(three) => found += three.a
+  }
+  print_line(\"${found}\")";
+    assert_makes_nothing("branch", declarations, main);
+}
+
+/// Each call goes through a loop of ten rounds, and its handler and its closure are the same in each of them.
+// [ARC-11]
+#[test]
+fn a_handler_and_a_closure_that_stay_the_same_in_a_loop_are_made_once() {
+    let declarations = "effect Skip { fn this() -> Never }
+fn check(n: i64, limit: i64) -> i64 does Skip {
+  if n == 0 { 1 } else if n > limit { Skip.this() } else { 1 + check(n - 1, limit) }
+}
+fn sum(limit: i64) -> i64 {
+  let mut sum: i64 = 0
+  for n in 0..10 {
+    sum += handle check(n, limit) { Skip.this() => stop 0 }
+  }
+  sum
+}";
+    let main = "  let mut all: i64 = 0
+  for n in 0..ROUNDS { all += sum(n % 7) }
+  print_line(\"${all}\")";
+    let made = each_round("once", declarations, main);
+    assert!(made.objects <= 4, "{} objects for ten rounds", made.objects);
 }

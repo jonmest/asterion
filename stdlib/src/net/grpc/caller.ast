@@ -44,12 +44,12 @@ pub(pkg) fn called_with[T, E](
 ) -> T does E {
   let arrived = headers.map(fn(header) ({ ..header, name: header.name.to_lower() }))
   handle body() {
-    GrpcCaller.method() => resume("/test/Test")
-    GrpcCaller.headers() => resume(arrived)
-    GrpcCaller.address() => resume("127.0.0.1:1")
-    GrpcCaller.name() => resume(None)
-    GrpcCaller.send_headers(_) => resume(())
-    GrpcCaller.add_trailers(_) => resume(())
-    GrpcCaller.panicked() => resume(None)
+    GrpcCaller.method() => "/test/Test"
+    GrpcCaller.headers() => arrived
+    GrpcCaller.address() => "127.0.0.1:1"
+    GrpcCaller.name() => None
+    GrpcCaller.send_headers(_) => ()
+    GrpcCaller.add_trailers(_) => ()
+    GrpcCaller.panicked() => None
   }
 }

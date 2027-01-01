@@ -121,8 +121,11 @@ fn stack_overflow_skips_ordinary_defer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: the program ran out of stack\n  src/main.ast:5 in deep_defer\n  ... the same call \
-         many more times\n  src/main.ast:10 in main\n"
+        "panic: the program ran out of stack: too many calls are inside each other, as when a \
+         function calls itself without end\n  \
+         src/main.ast:5 in deep_defer\n  \
+         ... the same call many more times\n  \
+         src/main.ast:10 in main\n"
     );
 }
 
@@ -134,9 +137,60 @@ fn stack_overflow_skips_waiting_defer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: the program ran out of stack\n  src/main.ast:11 in deep_defer\n  ... the same call \
-         many more times\n  src/main.ast:19 in main\n"
+        "panic: the program ran out of stack: too many calls are inside each other, as when a \
+         function calls itself without end\n  \
+         src/main.ast:11 in deep_defer\n  \
+         ... the same call many more times\n  \
+         src/main.ast:19 in main\n"
     );
+}
+
+/// Each clause waits for the ones after it, one more of them than can wait.
+const MANY_CLAUSES: &str = r#"effect Ask { fn ask(x: i64) -> i64 }
+
+fn count(n: i64) -> i64 does Ask {
+  let mut sum: i64 = 0
+  for i in 0..n { sum += Ask.ask(i) }
+  sum
+}
+
+fn main() -> Unit does Console {
+  let sum = handle count(5000001) {
+    Ask.ask(x) => resume(x) + 1
+  }
+  print_line("${sum}")
+}
+"#;
+
+const TOO_MANY_CLAUSES: &str = "panic: `Ask.ask` was called too often: its clause has code after \
+    `resume`, which only runs when the code in the `handle` has ended, and a `handle` allows 5000000 such calls. \
+    End the clause with its answer in place of `resume`, and collect the result in a `mut` variable before it: \
+    `total += x; x`\n  src/main.ast:5 in count\n  src/main.ast:10 in main\n";
+
+// [EFF-12]
+#[test]
+fn native_only_so_many_clauses_can_wait() {
+    let folder = folder::empty("clauses_that_wait");
+    fs::write(folder.join("src/main.ast"), MANY_CLAUSES).unwrap();
+    let output = program::asterion(&["run", folder.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), TOO_MANY_CLAUSES);
+    assert_eq!(output.status.code(), Some(101));
+}
+
+/// So many generators need more than a gigabyte, so this gives JavaScript a smaller limit.
+// [EFF-12]
+#[test]
+fn only_so_many_clauses_can_wait_in_javascript() {
+    let source = MANY_CLAUSES.replace("5000001", "1001");
+    let folder = build_with_page("clauses_that_wait_in_js", &source, "");
+    let file = folder.join("dist/main.js");
+    let js = fs::read_to_string(&file).unwrap();
+    assert_eq!(js.matches("5_000_000").count(), 1);
+    fs::write(&file, js.replace("5_000_000", "1_000")).unwrap();
+    let output = Command::new("node").arg(&file).output().unwrap();
+    let expected = TOO_MANY_CLAUSES.replace("5000000", "1000");
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), expected);
+    assert_eq!(output.status.code(), Some(101));
 }
 
 const LATE_PANIC: &str = r#"import std/async (Async)
@@ -313,8 +367,8 @@ fn a_program_says_what_the_system_does_not_give_it() {
         )
     };
     let (code, said) = under("-v 400000");
-    let expected =
-        "error: the system gives the program no thread with a stack of 1 GiB of addresses: ";
+    let expected = "error: the system did not start the main thread, which needs 1 GiB of \
+                    addresses for its stack: is there a limit, such as `ulimit -v`?: ";
     assert!(code == Some(70) && said.starts_with(expected), "{said}");
     let (code, said) = under("-n 5");
     let expected = "panic: the threads for tasks could not start: ";

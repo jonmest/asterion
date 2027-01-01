@@ -11,16 +11,26 @@ import std/net/inner/addresses (without_port)
 /// handlers: HttpStream
 pub(pkg) opaque type Arrival = {
   number: i32,
+
   /// Where it came from: the address of the client, also with its port.
   address: String,
+
   /// The name in the certificate that the client presented.
   certificate: Option[String],
-  /// How many bytes its body may have, if the route says so and reads it itself.
+
+  /// How many bytes its body may have.
   most_bytes: Option[usize],
+
   /// What goes around the route adds these headers, also to an answer in parts.
   added: Cell[Added],
   held: Held,
+
+  /// `None` if the body was read to its end before the function began. Otherwise its first bytes.
+  begun: Option[Cell[Begun]],
 }
+
+/// The bytes of a body that were read before the function began, until somebody takes them.
+type Begun = { bytes: Array[u8] }
 
 /// Headers that wait for the answer.
 pub(pkg) type Added = { headers: Array[Header] }
@@ -54,6 +64,25 @@ pub(pkg) fn most_bytes(arrival: Arrival) -> Option[usize] {
 
 pub(pkg) fn with_most_bytes(arrival: Arrival, most_bytes: Option[usize]) -> Arrival {
   { ..arrival, most_bytes }
+}
+
+/// Says that only `bytes` of the body were read, and that all of it may have `most_bytes`.
+pub(pkg) fn with_a_part(arrival: Arrival, bytes: Array[u8], most_bytes: usize) -> Arrival {
+  let begun: Cell[Begun] = Cell { value: Begun { bytes } }
+  { ..arrival, begun: Some(begun), most_bytes: Some(most_bytes) }
+}
+
+/// Whether bytes of the body are still to be read.
+pub(pkg) fn is_partly_read(arrival: Arrival) -> Bool {
+  arrival.begun.is_some()
+}
+
+/// The bytes of the body that were read before the function began, only the first time.
+pub(pkg) fn take_begun(arrival: Arrival) -> Array[u8] {
+  match arrival.begun {
+    Some(begun) => begun.swap(Begun { bytes: [] }).bytes
+    None => []
+  }
 }
 
 pub(pkg) fn from_address(arrival: Arrival, address: String) -> Arrival {
@@ -96,21 +125,22 @@ pub(pkg) effect HttpStream {
   fn leave(out: HttpOpen) -> Unit
 }
 
-let there_is_one: String = "`http.without_server` is around a server, whose bodies in parts it cannot send: put it into the test"
+let there_is_one: String = "`http.without_server` cannot be around a server, because it cannot send bodies in parts: use it only in a test"
 
-/// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
+/// For a test of a service with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
 ///
 /// ```ml
-/// import std/net/http (HttpStream, Request, Route)
+/// import std/net/http (HttpStream, Request, Response)
 ///
-/// let numbers: Array[Route[HttpStream]] = [Route.get("/numbers", fn(_) {
+/// fn numbers(_request: Request) -> Response does HttpStream {
 ///   http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}\n") })
-/// })]
+/// }
+///
 /// let answer = {
 ///   with http.without_server
-///   http.answer(numbers, Request.new(Get, "/numbers"))
+///   http.answer(numbers, Request.new(Get, "/"))
 /// }
-/// assert(answer.map(fn(answer) answer.body.len()) == Ok(6))
+/// assert(answer.body.len() == 6)
 /// ```
 ///
 /// Around a real server it is a mistake, whose answers in parts would be empty: they panic.
@@ -120,8 +150,8 @@ pub(pkg) fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does
     // Only the request of a server has an `Arrival`.
     HttpStream.next_part(_, _) => panic(there_is_one)
     HttpStream.begin(_, _, _) => panic(there_is_one)
-    HttpStream.send_part(_, _) => resume(Err(no))
-    HttpStream.finish(_) => resume(Err(no))
-    HttpStream.leave(_) => resume(())
+    HttpStream.send_part(_, _) => Fail.raise(no)
+    HttpStream.finish(_) => Fail.raise(no)
+    HttpStream.leave(_) => ()
   }
 }

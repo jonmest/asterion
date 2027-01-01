@@ -13,22 +13,33 @@ objects. Every other crate of the runtime library uses it; it uses only `asterio
   them), and counts their references. A count above zero
   belongs to one task and changes with plain writes; a count of `-n` means `n` references of
   objects that tasks share, which change atomically; `STATIC` (0) is never freed. Freeing an
-  object lets go of the objects in its fields.
+  object lets go of the objects in its fields. Those that nobody else has are a list through their
+  counts until they are freed (`Gone`), so this takes no memory, also for a long chain.
 - **`objects/arrays.rs`** has the memory of arrays, and `Own`, without which nobody can write into one.
   `Own::of` is the one place that says whether an array may change (decision 0121).
+- **`objects/parts.rs`** has the arrays that are a part of another one, which has the elements. `Behind::of` gives
+  the free places behind an array that others have too to the first one who asks, `some_of` a part of an array for
+  `slice` and `take`, and `less_of` lets a part that nobody else has begin later.
+- **`objects/natives.rs`** makes the objects that only the runtime library knows from inside, such as an open file,
+  from the list of them in `asterion-abi`.
 - **`entries.rs`** makes the entry of each runtime function, through which the program calls it:
   it notes the call for the thread, so that a signal handler finds the calls of the program from
-  anywhere in the runtime library (PRG-55, PRG-56).
-- **`left.rs`** is the list of objects that are left to visit while an object is freed or shared, and
-  says which objects one leads to: those in its fields, and for handlers also those around them.
+  anywhere in the runtime library (PRG-55, PRG-56). It also asks for room on the stack, so that no stack ends while a
+  lock is taken (EXP-48).
+- **`left.rs`** says which objects one leads to: those in its fields, and for handlers also those around
+  them. It also shares objects and makes them static, and has the lists of those that are left to visit
+  meanwhile.
 - **`samples.rs`** keeps a few of the objects that live, with the calls that made them, for the
   profile of the memory (PRG-57). Only a program that can make one asks for it (`objects::sample`).
 - **`reuse/`** is the memory of all objects, and with `Allocator`, which the start program installs as
   the global allocator, that of the Rust code. The `malloc` of musl has one lock for the process, so
-  each thread keeps the blocks that it freed for the next ones that it needs (`blocks.rs`). Blocks of up
+  each thread keeps the blocks that it freed for the next ones that it needs (`blocks.rs`). `take` and
+  `put` are the usual case of that, a few instructions without a question (decision 0128). Blocks of up
   to 32 KiB are cut from slabs, which each have blocks of one size (`slabs.rs`). Larger ones come from
   `malloc`, and the eight that were freed last wait for the next request of about their size
   (`large.rs`), because it takes ten times as long to fill new pages as to copy an array.
+  What nobody used for some seconds goes back to the system (decision 0135): `idle.rs` looks for it,
+  `pages.rs` knows which pages are gone, and `aside.rs` has the free blocks of threads that rest.
 - **`dumps.rs`** leaves memory that is only reserved out of the file that the system writes after a
   crash, which would otherwise take minutes.
 - **`pair.rs`** is the result of a function that can stop: a value and a stop signal, in two

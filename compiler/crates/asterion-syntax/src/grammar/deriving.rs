@@ -1,4 +1,4 @@
-//! `deriving` after a type or an effect (section 2).
+//! `deriving` after a type (section 2).
 
 use asterion_spec::SpecRule;
 
@@ -6,16 +6,6 @@ use super::{atoms, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
 use crate::parser::Parser;
-
-/// What a derived name may have in `( )` after it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Named {
-    /// A function and what the trait has to know, as in `Decode(parse, tag: "kind")` of a type
-    /// (MOD-21, TYP-39).
-    One,
-    /// Operations, as in `Remote(list, stats)` of an effect (PRG-21).
-    Several,
-}
 
 /// What a derived trait of a type can have to know (TYP-39).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +47,7 @@ impl Setting {
     }
 }
 
-pub(super) fn deriving(p: &mut Parser<'_>, named: Named) {
+pub(super) fn deriving(p: &mut Parser<'_>) {
     if !p.at(SyntaxKind::DerivingKw) {
         return;
     }
@@ -71,13 +61,7 @@ pub(super) fn deriving(p: &mut Parser<'_>, named: Named) {
             if p.at(SyntaxKind::LParen) {
                 let trait_name = p.previous_text().to_owned();
                 p.bump();
-                ok = match named {
-                    Named::One => function_and_settings(p, &trait_name),
-                    Named::Several => {
-                        p.list(SyntaxKind::RParen, operation);
-                        true
-                    }
-                };
+                ok = function_and_settings(p, &trait_name);
             }
             let kind = if ok {
                 SyntaxKind::DerivedTrait
@@ -90,9 +74,26 @@ pub(super) fn deriving(p: &mut Parser<'_>, named: Named) {
     deriving.complete(p, SyntaxKind::DerivingClause);
 }
 
-/// One of the names in `Remote(list, stats)`.
-fn operation(p: &mut Parser<'_>) {
-    p.expect(SyntaxKind::LowerIdent);
+/// Nothing can be derived for an effect.
+pub(super) fn nothing_for_an_effect(p: &mut Parser<'_>) {
+    if !p.at(SyntaxKind::DerivingKw) {
+        return;
+    }
+    p.error(
+        SpecRule::TYP_24,
+        "an effect cannot have `deriving`: if another program handles the effect, write \
+         `let api: Api = remote.api(\"/api/notes\", version: \"1\")` below it and run \
+         `asterion api write`",
+    );
+    let deriving = p.start();
+    p.bump();
+    if p.eat(SyntaxKind::LParen) {
+        p.skip_until(TokenSet::new(&[SyntaxKind::RParen]));
+        p.eat(SyntaxKind::RParen);
+    } else {
+        p.eat(SyntaxKind::UpperIdent);
+    }
+    deriving.complete(p, SyntaxKind::Error);
 }
 
 /// What stands after `(` of a derived trait of a type, and the `)` after it: the function, and then what
@@ -112,8 +113,8 @@ fn function_and_settings(p: &mut Parser<'_>, trait_name: &str) -> bool {
             p.error(
                 SpecRule::TYP_39,
                 format!(
-                    "a text after `{trait_name}` has a name before it, as in `{trait_name}(tag: \
-                     \"type\")` or `{trait_name}(names: \"camelCase\")`"
+                    "a text in `{trait_name}(...)` needs a name before it, as in \
+                     `{trait_name}(tag: \"type\")` or `{trait_name}(names: \"camelCase\")`"
                 ),
             );
             p.skip_until(ENDS);
@@ -121,8 +122,7 @@ fn function_and_settings(p: &mut Parser<'_>, trait_name: &str) -> bool {
         } else if has_function && p.at(SyntaxKind::LowerIdent) {
             p.error(
                 SpecRule::MOD_21,
-                "`Decode( )` on a type takes the one function that checks the value; only \
-                 `Remote( )` on an effect takes several names",
+                "`Decode( )` on a type takes the one function that checks the value",
             );
             p.skip_until(ENDS);
             ok = false;
@@ -156,7 +156,8 @@ fn setting(p: &mut Parser<'_>, seen: &mut Vec<Setting>) -> bool {
     let Some(found) = found else {
         let [tag, names, unknown] = Setting::ALL.map(Setting::example);
         let message = format!(
-            "`{}` means nothing here; a trait can have `{tag}`, `{names}`, and `{unknown}`",
+            "there is no setting `{}`; the settings of a trait are `{tag}`, `{names}`, and \
+             `{unknown}`",
             p.current_text()
         );
         p.error(SpecRule::TYP_39, message);
@@ -164,7 +165,7 @@ fn setting(p: &mut Parser<'_>, seen: &mut Vec<Setting>) -> bool {
         return false;
     };
     if seen.contains(&found) {
-        let message = format!("`{}` is there twice", found.label());
+        let message = format!("`{}` is given twice; leave one out", found.label());
         p.error(SpecRule::TYP_39, message);
         p.skip_until(ENDS);
         return false;
@@ -186,9 +187,9 @@ fn value(p: &mut Parser<'_>, of: Setting) {
     match of {
         Setting::Names | Setting::Tag if is_word => {
             let what = if of == Setting::Tag {
-                "the name of the field"
+                "the value of `tag`"
             } else {
-                "how names are written"
+                "the value of `names`"
             };
             let message = format!("{what} is a text in quotes, as in `{example}`");
             p.error(of.rule(), message);
@@ -200,8 +201,8 @@ fn value(p: &mut Parser<'_>, of: Setting) {
             p.error(
                 of.rule(),
                 format!(
-                    "a name that the type does not have is a mistake, or it is ignored: \
-                     `{example}`"
+                    "the only value of `unknown` is `Ignored`, as in `{example}`; without it, a \
+                     name that the type does not have is an error"
                 ),
             );
             p.skip_token();
@@ -209,7 +210,7 @@ fn value(p: &mut Parser<'_>, of: Setting) {
         Setting::Unknown => {
             p.error(
                 of.rule(),
-                format!("after `unknown:` stands the word `Ignored`, as in `{example}`"),
+                format!("write `Ignored` after `unknown:`, as in `{example}`"),
             );
             if is_text {
                 let text = p.start();

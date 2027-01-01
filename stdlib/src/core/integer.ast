@@ -18,6 +18,8 @@
 /// assert(200u8.try_add(100) == None && 200u8.saturating_add(100) == 255)
 /// ```
 
+import std/core/units (Source)
+
 extern "intrinsic" {
   /// A whole number from -128 to 127. It has the functions of `Integer` and of `Numeric`.
   pub(pkg) type i8
@@ -47,6 +49,7 @@ extern "intrinsic" {
   pub(pkg) type usize
 
   fn is_whole_number(text: local String) -> Bool does ()
+  fn digits_in_base(number: u64, base: u32) -> String does ()
   fn number_text_fits[N](text: local String, like: N) -> Bool does ()
   fn number_from_text[N](text: local String) -> N does ()
   fn number_wrapping_add[N](number: N, other: N) -> N does ()
@@ -291,17 +294,8 @@ pub(pkg) trait Integer: Numeric + Step {
   fn to_base(self, base: u32) -> String {
     check_base(base)
 
-    let digits = "0123456789abcdefghijklmnopqrstuvwxyz".chars()
-    let mut found: Array[Char] = []
-    let mut left = unsigned_abs(self)
-
-    while left > 0 || found.is_empty() {
-      found = found.push(digits[(left % base.to_u64()).to_usize()])
-      left /= base.to_u64()
-    }
-
-    if self < 0 { found = found.push('-') }
-    String.from_chars(found.reverse())
+    let digits = digits_in_base(unsigned_abs(self), base)
+    if self < 0 { "-${digits}" } else { digits }
   }
 
   /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -312,11 +306,15 @@ pub(pkg) trait Integer: Numeric + Step {
   /// assert(u8.parse("256") == Err(OutOfRange) && u8.parse("1 ") == Err(NotANumber))
   /// ```
   fn parse(text: local String) -> Self does Fail[NumberError] {
-    if !is_whole_number(text) { Fail.raise(NumberError.NotANumber) }
-    if !number_text_fits(text, Self.zero()) {
-      Fail.raise(NumberError.OutOfRange)
+    let number: Self = number_from_text(text)
+    // It is 0 also if the text is no number of this type.
+    if number == 0 {
+      if !is_whole_number(text) { Fail.raise(NumberError.NotANumber) }
+      if !number_text_fits(text, number) {
+        Fail.raise(NumberError.OutOfRange)
+      }
     }
-    number_from_text(text)
+    number
   }
 
   /// Reads a whole number in another base, from 2 to 36, whose digits after 9 are small or capital
@@ -327,7 +325,11 @@ pub(pkg) trait Integer: Numeric + Step {
   /// assert(i32.parse_base("-FF", 16) == Ok(-255))
   /// ```
   fn parse_base(text: local String, base: u32) -> Self does Fail[NumberError] {
-    let (is_below_zero, size) = digits_in(text, base)?
+    check_base(base)
+
+    let source = units.new("${text}")
+    let is_below_zero = source.unit(0) == 45
+    let size = size_in(source, if is_below_zero { 1 } else { 0 }, base)?
     let largest = Self.largest().to_u64()
 
     if !is_below_zero || size == 0 {
@@ -363,27 +365,47 @@ pub(pkg) fn unsigned_abs[N: Integer](number: N) -> u64 {
   }
 }
 
-/// Whether a text begins with `-`, and the number that its digits in this base are.
-fn digits_in(text: local String, base: u32) -> (Bool, u64) does Fail[NumberError] {
-  check_base(base)
+/// The number without its sign that the digits of a text in this base are, from `start` on.
+fn size_in(text: local Source, start: usize, base: u32) -> u64 does Fail[NumberError] {
+  if text.units() == start { Fail.raise(NumberError.NotANumber) }
 
-  let characters = text.chars()
-  let is_below_zero = characters.first() == Some('-')
-  let digits = if is_below_zero { characters.skip(1) } else { characters }
-  if digits.is_empty() { Fail.raise(NumberError.NotANumber) }
+  let mut size: u64 = 0
+  let mut has_room = true
 
-  let mut size = Some(0u64)
-  for digit in digits {
-    let Some(value) = digit.to_digit(base: base) else { Fail.raise(NumberError.NotANumber) }
-    size = size.and_then(fn(size) size.try_mul(base.to_u64()))
-    size = size.and_then(fn(size) size.try_add(value.to_u64()))
+  for at in start..text.units() {
+    let value = value_of_digit(text.unit(at))
+    if value >= base { Fail.raise(NumberError.NotANumber) }
+
+    // 12 digits fit in each base. The digits behind one for which there is no room are still looked at.
+    if at - start < 12 {
+      size = size * base.to_u64() + value.to_u64()
+    } else if has_room {
+      match size.try_mul(base.to_u64()).and_then(fn(size) size.try_add(value.to_u64())) {
+        Some(more) => size = more
+        None => has_room = false
+      }
+    }
   }
 
-  (is_below_zero, size.ok_or(NumberError.OutOfRange)?)
+  if !has_room { Fail.raise(NumberError.OutOfRange) }
+  size
+}
+
+/// The value of a digit from `0` to `9` or a letter of English, and 36 for everything else.
+fn value_of_digit(code: u32) -> u32 {
+  if code >= 48 && code <= 57 {
+    code - 48
+  } else if code >= 97 && code <= 122 {
+    code - 87
+  } else if code >= 65 && code <= 90 {
+    code - 55
+  } else {
+    36
+  }
 }
 
 fn check_base(base: u32) -> Unit {
   if base < 2 || base > 36 {
-    panic("a base is a number from 2 to 36, and not ${base}")
+    panic("${base} is not a base for numbers, which goes from 2 to 36")
   }
 }

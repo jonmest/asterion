@@ -62,9 +62,10 @@ pub fn with_cause(refusal: Refusal, cause: String) -> Refusal {
   { ..refusal, cause: Some(cause) }
 }
 
-/// The refusal of values that do not fit.
-pub(pkg) fn unfit(status: u16, message: String, error: DecodeError) -> Refusal {
-  { ..refusal(status, message), mistakes: error.mistakes }
+/// The refusal of values that cannot be read. `what` says which part of which request it is, and how it was read, as
+/// "the body of `POST /orders` cannot be read from JSON". The mistakes say where and why.
+pub(pkg) fn unfit(status: u16, what: String, error: DecodeError) -> Refusal {
+  { ..refusal(status, what), mistakes: error.mistakes }
 }
 
 /// The answer that a refusal is: `{"title", "status", "detail", "mistakes"}`, where each mistake has its
@@ -96,6 +97,7 @@ pub(pkg) fn answer_of(refusal: Refusal) -> Response {
     body: json.encode(Value.Object(told)).to_bytes(),
     url: "",
     cause: refusal.cause.or(if refusal.status >= 500 { Some(refusal.message) } else { None }),
+    named: None,
   }
 }
 
@@ -120,10 +122,43 @@ pub(pkg) fn answer_to[X: Display + CanRetry](failure: X) -> Response {
   })
 }
 
-/// Runs `body`, and turns a refusal into its answer.
+/// Runs `body`, and makes the answer of a refusal, for a function that looks at every answer, such as a log of your own.
+/// also: recover, catch
 pub(pkg) fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E {
   let answered: Result[Response, Refusal] = body()
   answered.unwrap_or_else(answer_of)
+}
+
+/// Runs `body`, and makes the answer of a refusal and of each other failure, as a server does.
+pub(pkg) fn always_answered[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
+) -> Response does E {
+  handle body()? {
+    Fail[Refusal].raise(refusal) => stop answer_of(refusal)
+    Fail[X1].raise(failure) => stop answer_to(failure)
+    Fail[X2].raise(failure) => stop answer_to(failure)
+    Fail[X3].raise(failure) => stop answer_to(failure)
+    Fail[X4].raise(failure) => stop answer_to(failure)
+    Fail[X5].raise(failure) => stop answer_to(failure)
+    Fail[X6].raise(failure) => stop answer_to(failure)
+  }
 }
 
 /// The words that HTTP has for a status, such as `Not Found` for 404.

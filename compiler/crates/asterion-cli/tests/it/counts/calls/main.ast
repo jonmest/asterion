@@ -1,10 +1,15 @@
-/// Does one everyday operation as many times as the second argument says. The first one names it.
+/// Does one everyday operation as many times as the second argument says. The first one names it, and the third says
+/// where: a file, a database, a folder with certificates, or a server.
 
 import std/async (Async, Channel, Closed, Lock)
-import std/net/http (HttpServer, Request, Response, Route)
+import std/database (Database, DatabaseError, sql)
+import std/database/postgres
+import std/database/sqlite
+import std/net/http (HttpServer, Refusal, Request, Response, path)
 import std/net/tcp
 import std/observe/log
 import std/system/env (Env)
+import std/system/files (FileError, Files)
 
 /// Two tasks that send a number to each other, and always wait for the answer.
 fn values(count: i64) -> i64 does Async, Fail[Closed] {
@@ -40,37 +45,155 @@ fn tasks(count: i64) -> i64 does Async {
   sum
 }
 
+/// Reads parts that the system has in memory.
+fn parts(path: String, count: i64) -> usize does Files, Fail[FileError] {
+  let file = files.open(path, Read)?
+  let mut sum = 0
+  for _ in 0..count { sum += file.read(1024)?.len() }
+  sum
+}
+
+fn parts_at(path: String, count: i64) -> usize does Files, Fail[FileError] {
+  let file = files.open(path, Read)?
+  let mut sum = 0
+  for _ in 0..count { sum += file.read_at(0, 1024)?.len() }
+  sum
+}
+
+fn lines(path: String, count: i64) -> usize does Files, Fail[FileError] {
+  let file = files.open(path, Read)?
+  let mut sum = 0
+  for _ in 0..count {
+    sum += file.read_line()?.expect("another line").byte_len()
+  }
+  sum
+}
+
+fn writes(path: String, count: i64) -> usize does Files, Fail[FileError] {
+  let file = files.open(path, Write)?
+  let part = Array.repeat(65, 512)
+  for _ in 0..count { file.write(part)? }
+  part.len()
+}
+
+fn echo(connection: tcp.Connection) -> Unit does tcp.Tcp, Fail[tcp.TcpError] {
+  while true {
+    let bytes = connection.read()?
+    if bytes.is_empty() { return }
+    connection.write(bytes)?
+  }
+}
+
+/// Sends bytes to a server in this program and waits until they are back, so each round is two reads and two writes.
+fn rounds(count: i64) -> usize does Async, log.Log, tcp.Tcp, Fail[tcp.TcpError] {
+  tcp.served(echo, fn(address) {
+    with connection = tcp.connect(address)?
+    let part = Array.repeat(65, 16)
+    let mut sum = 0
+    for _ in 0..count {
+      connection.write(part)?
+      sum += connection.read()?.len()
+    }
+    sum
+  })?
+}
+
+fn query(number: i64) -> i64 does Database, Fail[DatabaseError] {
+  let text = "a text for the database"
+  let found: (
+    i64,
+    String,
+  ) = database.query_one(sql"select cast(${number} as bigint) as number, cast(${text} as text) as text")?
+  found.0
+}
+
+fn queries(count: i64) -> i64 does Database, Fail[DatabaseError] {
+  let mut sum: i64 = 0
+  for number in 0..count { sum += query(number)? }
+  sum
+}
+
+/// The same for the server of the tests, which knows only this statement.
+fn orders(count: i64) -> i64 does Database, Fail[DatabaseError] {
+  let mut sum: i64 = 0
+  for _ in 0..count {
+    let found: (i32, String, Option[String]) =
+      database.query_one(sql"select * from orders where customer = ${"Ada"}")?
+    sum += found.0.to_i64()
+  }
+  sum
+}
+
 /// Answers requests until one asks for `/end`.
-fn requests() -> Unit does Async, Console, HttpServer, log.Log, tcp.Tcp {
+fn requests(
+  tls: Option[http.Tls],
+) -> Unit does Async, Console, Database, HttpServer, log.Log, tcp.Tcp {
   let address = tcp.served(fn(_) (), fn(address) address).expect("a port that is free")
   print_line(address)
 
   with scope = async.scope
   let ends: Channel[Unit] = scope.channel(1)
 
-  let end = fn(_request: Request) -> Response {
-    let _ = ends.send_now(())
-    http.text("/end")
+  let answer = fn(request: Request) -> Response does Fail[Refusal], Async, Database {
+    match (request.method, request.path()?) {
+      (Get, path"/short") => http.text("/short")
+      (Post, path"/body") => http.text(request.read_text().expect("a text"))
+      (Get, path"/query") => http.text(
+        if query(7).expect("a row") == 7 { "/query" } else { "" },
+      )
+      (Get, path"/end") => {
+        let _ = ends.send_now(())
+        http.text("/end")
+      }
+      _ => http.not_found()
+    }
   }
 
-  let routes = [
-    Route.get("/short", fn(_) http.text("/short")),
-    Route.get("/end", end),
-  ]
-
-  let server = scope.spawn { http.serve(address, routes).expect("the server listens") }
+  let server = scope.spawn { http.serve(address, answer, tls: tls).expect("the server listens") }
   let _ = ends.receive()
   server.cancel()
 }
 
+/// Sends requests to a server with TLS, all on one connection, and then the one that ends it.
+fn ask(url: String, count: i64) -> usize does http.Http {
+  let mut sum = 0
+  for _ in 0..count {
+    sum += http.get("${url}/short")
+      .expect("an answer")
+      .read_text()
+      .expect("a text")
+      .byte_len()
+  }
+  let _ = http.get("${url}/end")
+  sum
+}
+
 fn main() {
   with log.ignored
-  let [operation, times] = Env.arguments() else { panic("an operation and a number") }
+  let [operation, times, place] = Env.arguments() else {
+    panic("an operation, a number, and a place")
+  }
+
   let count = i64.parse(times).expect("a whole number")
   match operation {
     "values" => print_line("${values(count)?}")
     "locks" => print_line("${async.scope(fn(_) locks(count))}")
     "tasks" => print_line("${tasks(count)}")
-    _ => requests()
+    "parts" => async.scope(fn(_) print_line("${parts(place, count)?}"))?
+    "parts_at" => async.scope(fn(_) print_line("${parts_at(place, count)?}"))?
+    "lines" => async.scope(fn(_) print_line("${lines(place, count)?}"))?
+    "writes" => async.scope(fn(_) print_line("${writes(place, count)?}"))?
+    "rounds" => print_line("${rounds(count)?}")
+    "queries" => async.scope(fn(_) sqlite.database(place, fn() print_line("${queries(count)?}"))?)?
+    "orders" => async.scope(fn(_) postgres.database(place, fn() print_line("${orders(count)?}"))?)?
+    "ask" => print_line("${ask(place, count)}")
+
+    "encrypted" => {
+      let tls = http.Tls { certificate: "${place}/localhost.pem", key: "${place}/key.pem" }
+      with sqlite.in_memory
+      requests(Some(tls))
+    }
+
+    _ => sqlite.database(place, fn() requests(None))?
   }
 }

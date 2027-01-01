@@ -3,10 +3,20 @@
 import std/core/stream (Stream)
 import std/encoding (Decode, DecodeError, Encode)
 import std/encoding/json
-import std/net/http/arrival (Arrival, HttpStream, address, certificate, most_bytes)
+import std/net/http/arrival (
+  Arrival,
+  HttpStream,
+  address,
+  certificate,
+  is_partly_read,
+  most_bytes,
+  take_begun,
+)
 import std/net/http/cookies (sent)
-import std/net/http/headers (Header, Method, added, all, found, kind_of, length_of, replaced)
+import std/net/http/headers (Header, Method, added, all, found, kind_of, replaced)
 import std/net/http/inner/multipart
+import std/net/http/inner/origins as sites
+import std/net/http/path (Path, read_path) as paths
 import std/net/http/refusals (Refusal, refusal, refuse, unfit)
 import std/net/inner/fields
 import std/net/urls (decode_query, encode_query)
@@ -18,6 +28,9 @@ pub(pkg) type Request = {
   /// The whole URL, or for a request that came to a server, the path with the query.
   url: String,
   headers: Array[Header],
+
+  /// The body, if it has at most 2 MiB. A larger one comes only to a server with a larger `most_bytes`: this is empty
+  /// then, and `body_stream` gives it.
   body: Array[u8],
 
   /// The parts of the path that the route of a server names, with their texts: `param` reads one.
@@ -30,7 +43,19 @@ pub(pkg) type Request = {
 
   /// What the server knows of the request that came. `None` for one that a program made.
   arrival: Option[Arrival],
+
+  /// Whether the client sent `Head`, so that only the headers of the answer go out. `method` is `Get` then. The server
+  /// leaves the body out by itself; this is for a function that can save work.
+  only_head: Bool,
 } deriving (Eq, Debug)
+
+/// How many bytes of a body are read before the function of a service begins: 2 MiB.
+pub(pkg) let most_read_before: usize = 2097152
+
+/// The method that the client sent.
+pub(pkg) fn sent_method(request: local Request) -> Method {
+  if request.only_head { Head } else { request.method }
+}
 
 /// A request without headers and a body.
 pub fn new(method: Method, url: String) -> Request {
@@ -42,6 +67,7 @@ pub fn new(method: Method, url: String) -> Request {
     params: [],
     route: None,
     arrival: None,
+    only_head: false,
   }
 }
 
@@ -84,10 +110,53 @@ pub fn add_header(request: Request, name: String, value: String) -> Request {
   { ..request, headers: added(request.headers, name, value) }
 }
 
-/// The path, before the `?`, with its `%` codes as they came.
-/// also: pathname
-pub fn path(request: local Request) -> String {
-  let before = request.url.split("?")[0].split("#")[0]
+/// The header `request-id`, which a page sends with each call, so that a problem that a person reports can be found in the
+/// log. `None` for one that has more than 64 characters or others than letters of English, digits, `-`, and `_`, so that
+/// it can be written into a log as it is.
+pub fn request_id(request: local Request) -> Option[String] {
+  headers.request_id(request.headers)
+}
+
+/// Whether a browser says that a page of another site sent the request. `origins` are sites that count as this one, such as
+/// `https://shop.example.com`. A program that is no browser says nothing, and is not from another site.
+/// also: csrf, same_origin
+pub fn is_from_another_site(request: Request, origins: Array[String] = []) -> Bool {
+  sites.is_from_another_site(request.headers, origins)
+}
+
+/// The path in steps, without `%` codes, for a `match`: `path"/orders/${id}"` takes it apart. A `/` at the end says nothing.
+///
+/// What cannot be a path is refused with 404: one with an empty step or with `.` or `..`, also after a `/` or a `\` that a
+/// `%` code stands for, one with a code that is not UTF-8, and one with a step that is only `U+FFFD`, which stands for a text
+/// that could not be a step where the link was made.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response, path)
+///
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/") => http.text("welcome")
+///     (Get, path"/shops/${name}") => http.text("the shop ${name}")
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+/// also: segments, path_segments, pathname
+pub fn path(request: local Request) -> Path does Fail[Refusal] {
+  match read_path(request.raw_path()) {
+    Read(path) => path
+    Nothing(why) => refuse(404, "there is nothing at this address: ${why}")
+    NoStep => {
+      let why = "the link to it was made with an empty text, `.`, or `..` for a step"
+      Fail.raise(refusal(404, "there is nothing at this address").with_cause(why))
+    }
+  }
+}
+
+/// The path as it came, before the `?`, with its `%` codes. It is for a log or for sending it on: two texts can be the same
+/// path, so a program that decides by it can be led around. `path` is for that.
+pub fn raw_path(request: local Request) -> String {
+  let before = until(until(request.url, "?"), "#")
   if before.starts_with("/") { return before }
   match before.split_once("://") {
     Some((scheme, rest)) if !scheme.contains("/") => match rest.split_once("/") {
@@ -98,6 +167,12 @@ pub fn path(request: local Request) -> String {
   }
 }
 
+/// What is before the first `sign`, or the whole text without one.
+fn until(text: String, sign: String) -> String {
+  if !text.contains(sign) { return text }
+  text.split_once(sign).map(fn(pieces) pieces.0).unwrap_or(text)
+}
+
 /// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
 /// request.param("id")?`. Every type with `Decode` that is a text or a number in JSON fits, also an own one
 /// with a check. A part that does not fit gives 404, because there is nothing at such an address. Panics if the route has
@@ -105,7 +180,7 @@ pub fn path(request: local Request) -> String {
 /// also: path_value, part
 pub fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal] {
   let Some((_, text)) = request.params.find(fn(param) param.0 == name) else {
-    return panic("the route of `${request.path()}` has no part `:${name}`")
+    return panic("the route of `${request.raw_path()}` has no part `:${name}`")
   }
   let read: Result[T, DecodeError] = fields.read_one(text)
   read.map_err(fn(error) {
@@ -137,7 +212,11 @@ pub fn cookie(request: local Request, name: String) -> Option[String] {
 /// `Decode(unknown: Ignored)`, because they add names of their own, such as `utm_source`. A query that does not
 /// fit gives 400, with every mistake. A record in a field is a panic, because a query has no place for one.
 pub fn read_query[T: Decode](request: Request) -> T does Fail[Refusal] {
-  read_pairs(400, "the query does not fit", pairs_of_query(request))?
+  read_pairs(
+    400,
+    "the query of ${request.in_words()} cannot be read",
+    pairs_of_query(request),
+  )?
 }
 
 /// The fields of a form of a page as a record, in the same way as `read_query`. The files of a form are
@@ -151,7 +230,12 @@ pub fn read_form[T: Decode](request: Request) -> T does Fail[Refusal] {
     refuse_packed(request)?
     multipart.texts(request.header("content-type").unwrap_or(""), request.body)?
   }
-  read_pairs(422, "the form does not fit", pairs)?
+  read_pairs(422, "the form of ${request.in_words()} cannot be read", pairs)?
+}
+
+/// The request in a message about it, as `POST /orders`.
+pub(pkg) fn in_words(request: local Request) -> String {
+  "`${request.sent_method()} ${request.raw_path()}`"
 }
 
 /// How many fields a query or a form can have.
@@ -183,8 +267,17 @@ pub fn read_json[T: Decode](request: Request) -> T does Fail[Refusal] {
   }
 
   let text = request.read_text()?
-  let value = json.parse(text).map_err(fn(error) unfit(400, "the body is not JSON", error))?
-  T.decode(value).map_err(fn(error) unfit(422, "the body does not fit", error))?
+  let value = json.parse(text).map_err(
+    fn(error) unfit(400, "the body of ${request.in_words()} is not JSON", error),
+  )?
+
+  T.decode(value).map_err(
+    fn(error) unfit(
+      422,
+      "the body of ${request.in_words()} cannot be read from JSON",
+      error,
+    ),
+  )?
 }
 
 /// Refuses a body that is packed, with 415 and the header that says so (RFC 9110, 15.5.16): what it would be unpacked
@@ -199,31 +292,31 @@ fn refuse_packed(request: Request) -> Unit does Fail[Refusal] {
   if packed != "identity" {
     let refusal = refusal(
       415,
-      "the body is in the form `${packed}`, and only plain ones are taken here",
+      "the body is compressed with `${packed}`, which is not accepted here",
     )
     Fail.raise(refusal.with_header("accept-encoding", "identity"))
   }
 }
 
-/// The body as text in UTF-8. Another one gives 400. Panics in a route with `streamed`, where nobody has read the body, if
-/// its length is known.
+/// The body as text in UTF-8. Another one gives 400, and one with more than 2 MiB 413.
 /// also: text
 pub fn read_text(request: Request) -> String does Fail[Refusal] {
   refuse_packed(request)?
-  // Otherwise the body of a request would be lost without a word.
-  if request.body.is_empty()
-    && request.arrival.is_some()
-    && length_of(request.headers).unwrap_or(0) > 0 {
-    panic("the route of `${request.path()}` is `streamed`, so its body is only in `request.body_stream()`")
+  let is_large = request.arrival.map(is_partly_read).unwrap_or(false)
+  if is_large || request.body.len() > most_read_before {
+    let refusal = refusal(413, "the body has more than ${most_read_before} bytes")
+    Fail.raise(
+      refusal.with_cause("no body with more than ${most_read_before} bytes is read at once: read it with `request.body_stream()`"),
+    )
   }
   String.from_bytes(request.body).ok_or(refusal(400, "the body is not text in UTF-8"))?
 }
 
-/// The body in parts, so that it is never all in memory. It is for a route with `streamed`, whose body can
-/// be as long as the program allows. A body that was read already comes in one part.
+/// The body in parts, so that it is never all in memory. It can have as many bytes as `most_bytes` of `http.serve` allows. One
+/// with at most 2 MiB was read already, and comes in one part.
 /// also: body_reader, chunks
 pub fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal], E)] {
-  let Some(arrival) = request.arrival.filter(fn(_) request.body.is_empty()) else {
+  let Some(arrival) = request.arrival.filter(is_partly_read) else {
     return Stream.from_items([request.body].filter(fn(part) !part.is_empty()))
   }
 
@@ -231,11 +324,18 @@ pub fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[R
   let too_large = fn(most: usize) refusal(413, "the body has more than ${most} bytes")
 
   let next = fn(before: usize) {
-    let part = HttpStream.next_part(arrival, 65536)
+    let begun = arrival.take_begun()
+    let part = if !begun.is_empty() {
+      Ok(begun)
+    } else {
+      HttpStream.next_part(arrival, 65536)
+    }
+
+    let part = part
       .map_err(fn(error) match error.problem {
         // It was read to its end already, which is no mistake of the client.
         Other(why) => panic(why)
-        _ => refusal(400, "the connection was lost before the body was whole")
+        _ => refusal(400, "the connection was lost before the whole body came")
       })?
     if part.is_empty() { return None }
 

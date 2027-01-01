@@ -1,9 +1,12 @@
 //! Runs the compiled program: first the values outside of functions, then `main` or the tests.
 
-use std::thread;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, Thread};
 
 use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_io::machine::clock;
+use asterion_runtime_objects::reuse;
 use asterion_runtime_objects::upward::{self, Upward};
 use asterion_runtime_panics::notes::{self, Level};
 use asterion_runtime_panics::{console, failure};
@@ -11,7 +14,6 @@ use asterion_runtime_panics::{console, failure};
 use crate::coverage;
 use crate::freeing;
 use crate::load::{self, Image};
-use crate::processor;
 use crate::stopping::{self, Interrupts};
 use crate::tests;
 
@@ -31,10 +33,6 @@ pub(crate) fn run() -> ! {
     clock::start();
     stopping::end_with_asterion();
     coverage::open();
-    if let Some(problem) = processor::problem() {
-        console::print_error_line(format!("error: {problem}").as_bytes());
-        failure::end(70)
-    }
     let image = match load::load() {
         Ok(image) => image,
         Err(problem) => {
@@ -51,18 +49,41 @@ pub(crate) fn run() -> ! {
     if image.header.main != 0 {
         stopping::install(interrupts);
     }
-    let program = thread::Builder::new()
-        .stack_size(STACK)
-        .spawn(move || run_image(&image));
+    let has_ended = Arc::new(AtomicBool::new(false));
+    let ending = Ending {
+        waiting: thread::current(),
+        has_ended: Arc::clone(&has_ended),
+    };
+    let program = thread::Builder::new().stack_size(STACK).spawn(move || {
+        let _ending = ending;
+        run_image(&image)
+    });
+    if program.is_ok() {
+        // This thread has nothing else to do while the program runs.
+        reuse::give_back_until(&has_ended);
+    }
     match program.map(thread::JoinHandle::join) {
         Ok(Ok(code)) => failure::end(code),
         Ok(Err(_)) => failure::end(70),
         Err(problem) => {
-            let said =
-                "error: the system gives the program no thread with a stack of 1 GiB of addresses";
+            let said = "error: the system did not start the main thread, which needs 1 GiB of \
+                        addresses for its stack: is there a limit, such as `ulimit -v`?";
             console::print_error_line(format!("{said}: {problem}").as_bytes());
             failure::end(70)
         }
+    }
+}
+
+/// Wakes the first thread when the one of the program ends, also after a panic of the runtime library.
+struct Ending {
+    waiting: Thread,
+    has_ended: Arc<AtomicBool>,
+}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        self.has_ended.store(true, Ordering::Release);
+        self.waiting.unpark();
     }
 }
 
@@ -92,6 +113,7 @@ fn run_image(image: &Image) -> i32 {
         console::print_error_line(message.as_bytes());
         return failure::OBJECTS_LEFT;
     }
+    failure::note_texts();
     if let Some(message) = failure::objects_made() {
         console::print_error_line(message.as_bytes());
     }

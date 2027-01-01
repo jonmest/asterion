@@ -111,11 +111,25 @@ const NO_FORMAT: &str = "a value in a text has no format after a `:`; two decima
                          `${value.display().pad_start(8, fill: ' ')}`";
 
 /// The error for a `?` where an expression begins.
-const NO_HOLE: &str = "`?` stands after a call that can fail; for code that is not written yet, write \
-                       `todo()`, whose warning says which type is needed";
+const NO_HOLE: &str = "`?` is written after a call that can fail; for code that is not written \
+                       yet, write `todo()`, whose warning says which type is needed";
 
 /// Reads a string. If its end is missing, the lexer has already said so.
 pub(super) fn string(p: &mut Parser<'_>) -> Completed {
+    string_with(p, |p| {
+        if p.at(SyntaxKind::DotDot) {
+            p.error(
+                SpecRule::EXP_68,
+                "`..` in the `${ }` of a text is only for a pattern",
+            );
+            p.bump();
+        }
+        p.within(Context::BLOCK, expressions::any_expr);
+    })
+}
+
+/// Reads a string in which `inside` reads what is in each `${ }`.
+pub(super) fn string_with(p: &mut Parser<'_>, inside: impl Fn(&mut Parser<'_>)) -> Completed {
     let string = p.start();
     let quote = p.current();
     p.bump();
@@ -123,7 +137,7 @@ pub(super) fn string(p: &mut Parser<'_>) -> Completed {
         if p.at(SyntaxKind::InterpolationStart) {
             let interpolation = p.start();
             p.bump();
-            p.within(Context::BLOCK, expressions::any_expr);
+            inside(p);
             if !p.eat(SyntaxKind::InterpolationEnd) {
                 if p.at(SyntaxKind::Colon) {
                     p.error(SpecRule::GRM_21, NO_FORMAT);
@@ -152,7 +166,7 @@ pub(super) fn expect_string(p: &mut Parser<'_>) {
     if p.nth(1) == SyntaxKind::InterpolationStart || p.nth(2) == SyntaxKind::InterpolationStart {
         p.error(
             SpecRule::GRM_21,
-            "this text has to be fixed, without `${ }`",
+            "this text cannot contain `${ }`: write it without values",
         );
     }
     string(p);
@@ -172,8 +186,8 @@ fn question(p: &mut Parser<'_>) -> Completed {
 /// Reads `.title` or `.pool.size`, which names a field of a record (EXP-67).
 fn named_field(p: &mut Parser<'_>) -> Completed {
     let named = p.start();
-    let mut upper = "a variant is written by its name alone, and the name of a field starts with a lowercase \
-                     letter";
+    let mut upper = "a variant is written without the dot, as in `Paid`; after a dot, write a \
+                     field, which starts with a lowercase letter, as in `.title`";
     loop {
         if let Some(message) = wrong_name(p.nth(1), upper) {
             p.error(SpecRule::EXP_67, message);
@@ -240,7 +254,7 @@ fn element_or_rest(p: &mut Parser<'_>) {
     patterns::expect_last(
         p,
         SyntaxKind::RBracket,
-        "`..` goes last: an array gets an element at its end with `items.push(item)`",
+        "`..` has to come last in an array; to add an element at the end, write `items.push(item)`",
     );
 }
 

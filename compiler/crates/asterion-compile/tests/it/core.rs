@@ -186,13 +186,13 @@ effect Db { fn query(table: i32) -> i32 does Fail[Bool] }
 fn update() -> Unit does Store { Store.save(total: Store.load(1), id: 2) }
 fn answer() -> Bool {
   handle update() {
-    Store.load(id) => resume(id)
+    Store.load(id) => id
     Store.save(_, total) => { let rest = resume(()); rest && total == 1 }
     return () => true
   }
 }
 fn query() -> i32 does Db, Fail[Bool] { Db.query(1)? }
-fn caught() -> Result[i32, Bool] { attempt { handle query()? { Db.query(_) => resume(Err(false)) } } }
+fn caught() -> Result[i32, Bool] { attempt { handle query()? { Db.query(_) => Fail.raise(false) } } }
 fn passed() -> fn(i32) -> i32 does Store { Store.load }
 "
     ));
@@ -339,12 +339,11 @@ pub fn name(around: Around[i32]) -> String { around.name }
     assert_each_changes_in_place(types, &functions);
 }
 
-/// `update` takes the value out of the map of a variable, so that an array in it can grow in place. A field, or a
-/// variable that a closure shares, has the map while the function calculates, so the value stays in it. Everywhere, the
-/// map itself changes in place.
+/// A step with the code of `update` in it changes the map in place on every target, wherever the map is, and only reads the
+/// value. A native program finds out later where the value can leave the map.
 // [TYP-91], [EXP-07]
 #[test]
-fn a_value_leaves_only_the_map_of_a_variable_that_nobody_shares() {
+fn update_in_a_step_changes_the_map_in_place_and_reads_the_value() {
     let code = core(
         "
 pub type Kept = { map: Map[i32, String], count: i32 }
@@ -372,21 +371,18 @@ pub fn shared(start: Map[i32, String]) -> usize {
 ",
     );
     let declarations = declarations(&code);
-    for (name, takes) in [
-        ("own", true),
-        ("with_another", true),
-        ("field", false),
-        ("shared", false),
-    ] {
+    for name in ["own", "with_another", "field", "shared"] {
         let start = format!("fn {name}(");
-        let text = declarations
-            .iter()
-            .find(|text| text.starts_with(&start))
-            .unwrap();
-        assert!(text.contains("map_put_owned("), "{text}");
-        assert_eq!(text.contains("map_take("), takes, "{text}");
-        assert_eq!(text.contains("map_hold("), takes, "{text}");
-        assert_eq!(text.contains("map_value("), !takes, "{text}");
+        let text = declarations.iter().find(|text| text.starts_with(&start));
+        let text = text.unwrap();
+        assert!(
+            text.contains("map_put_owned(") && text.contains("map_value("),
+            "{text}"
+        );
+        assert!(
+            !text.contains("map_take(") && !text.contains("map_hold("),
+            "{text}"
+        );
     }
 }
 
@@ -506,7 +502,6 @@ fn collected(body: fn() -> Unit does Emit) -> Array[i32] {
     Emit.item(n) => {
       items = items.push(n)
       items[0] = items[0] + n
-      resume(())
     }
   }
   items
@@ -561,7 +556,6 @@ fn collected(body: fn() -> Unit does Emit) -> Array[i32] {
   handle body() {
     Emit.item(n) => {
       state = { ..state, items: state.items.push(n) }
-      resume(())
     }
   }
   state.items
@@ -713,7 +707,7 @@ fn apply(body: fn(local Tx) -> i32) -> i32 { body(Tx { id: 1 }) }
 fn call_kept(body: kept fn() -> i32) -> i32 { body() }
 fn run(tx: local Tx) -> i32 {
   let read = fn() tx.id
-  handle Give.give(tx) { Give.give(given) => resume(given.id) } + load(tx) + bump(2)
+  handle Give.give(tx) { Give.give(given) => given.id } + load(tx) + bump(2)
     + apply(fn(inner) inner.id) + read() + call_kept(fn() 3)
 }
 ";
@@ -728,7 +722,7 @@ fn apply(body: fn(Tx) -> i32) -> i32 { body(Tx { id: 1 }) }
 fn call_kept(body: fn() -> i32) -> i32 { body() }
 fn run(tx: Tx) -> i32 {
   let read = fn() tx.id
-  handle Give.give(tx) { Give.give(given) => resume(given.id) } + load(tx) + bump(2)
+  handle Give.give(tx) { Give.give(given) => given.id } + load(tx) + bump(2)
     + apply(fn(inner) inner.id) + read() + call_kept(fn() 3)
 }
 ";
@@ -770,13 +764,11 @@ fn stacked(body: fn() -> Unit does Page) -> Array[i32] {
     Page.text(n) => {
       let last = stack.len() - 1
       stack[last] = { ..stack[last], children: stack[last].children.push(n), count: n + 1 }
-      resume(())
     }
     Page.close() => {
       let done = stack[stack.len() - 1]
       stack = stack.take(stack.len() - 1)
       stack[0].children = stack[0].children.push(done.count)
-      resume(())
     }
   }
   let name = stack[0].name
@@ -833,7 +825,7 @@ effect Store[K] {
 effect Choose { fn pick[T](items: Array[T]) -> Option[T] }
 fn picked(items: Array[Bool]) -> Option[Bool] does Choose { Choose.pick(items) }
 fn handled[A](items: Array[A]) -> Option[A] {
-  handle Choose.pick(items) { Choose.pick(all) => resume(all.get(0)) }
+  handle Choose.pick(items) { Choose.pick(all) => all.get(0) }
 }
 ";
 

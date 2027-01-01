@@ -3,8 +3,7 @@
 
 import std/encoding (Codec, Decode, Encode)
 import std/net/http (Request, Response)
-import std/net/remote (Api)
-import std/net/remote/calling
+import std/net/remote (Api, CallProblem)
 
 type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec)
 
@@ -21,23 +20,33 @@ fn quantity(count: i32) -> Quantity does Fail[String] {
 }
 
 effect Shop {
-  fn small(n: u8) -> Unit
-  fn whole(n: i32) -> Unit
-  fn big(n: i64) -> Unit
-  fn title(text: String) -> Unit
-  fn letter(ch: Char) -> Unit
-  fn item(item: Item) -> Unit
-  fn status(status: Status) -> Unit
-  fn quantity(q: Quantity) -> Unit
-  fn list(values: Array[i32]) -> Unit
-} deriving (Remote)
+  fn small(n: u8) -> Unit does Fail[CallProblem]
+  fn whole(n: i32) -> Unit does Fail[CallProblem]
+  fn big(n: i64) -> Unit does Fail[CallProblem]
+  fn title(text: String) -> Unit does Fail[CallProblem]
+  fn letter(ch: Char) -> Unit does Fail[CallProblem]
+  fn item(item: Item) -> Unit does Fail[CallProblem]
+  fn status(status: Status) -> Unit does Fail[CallProblem]
+  fn quantity(q: Quantity) -> Unit does Fail[CallProblem]
+  fn list(values: Array[i32]) -> Unit does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/borders", version: "1" } }
+let api: Api = remote.api("/api/borders", version: "1")
 
-fn route(request: Request) -> Response does Shop {
-  match calling.answer(api(), request, Shop.serve) {
-    Some(response) => response
-    None => http.text("not found", status: 404)
+/// The answer to a request that calls `Shop`.
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "small" => call.reply(Shop.small(call.argument("n")?))
+    "whole" => call.reply(Shop.whole(call.argument("n")?))
+    "big" => call.reply(Shop.big(call.argument("n")?))
+    "title" => call.reply(Shop.title(call.argument("text")?))
+    "letter" => call.reply(Shop.letter(call.argument("ch")?))
+    "item" => call.reply(Shop.item(call.argument("item")?))
+    "status" => call.reply(Shop.status(call.argument("status")?))
+    "quantity" => call.reply(Shop.quantity(call.argument("q")?))
+    "list" => call.reply(Shop.list(call.argument("values")?))
+    _ => call.unknown()
   }
 }
 
@@ -47,7 +56,7 @@ fn post(path: String, body: String) -> Response {
     "text/plain; charset=utf-8",
   )
 
-  handle route(request) {
+  handle answer(request) {
     Shop.small(_) => panic("small was reached")
     Shop.whole(_) => panic("whole was reached")
     Shop.big(_) => panic("big was reached")
@@ -76,7 +85,7 @@ test "a body that is not a JSON object is refused before the service" {
       == "{\"problem\":\"line 1, column 2: expected the name of a field in `\\\"`\"}",
   )
   assert(text(refused("small", "[1]")) == "{\"problem\":\"the arguments are not a JSON object\"}")
-  assert(text(refused("small", "{}")) == "{\"problem\":\"n: the field is missing\"}")
+  assert(text(refused("small", "{}")) == "{\"problem\":\"n: the argument is missing\"}")
 }
 
 test "a parameter of the wrong type, or a bad Char, is refused" {
@@ -108,13 +117,14 @@ test "a parameter of the wrong type, or a bad Char, is refused" {
 
 test "a number that does not fit its type is refused" {
   assert(
-    text(refused("small", "{\"n\":300}")) == "{\"problem\":\"n: the number does not fit `u8`\"}",
+    text(refused("small", "{\"n\":300}"))
+      == "{\"problem\":\"n: the number is too large or too small for `u8`\"}",
   )
   assert(
     text(refused("whole", "{\"n\":1.5}"))
       == "{\"problem\":\"n: expected a whole number, found one with a fraction\"}",
   )
-  let huge = "{\"problem\":\"n: the number does not fit `i64`\"}"
+  let huge = "{\"problem\":\"n: the number is too large or too small for `i64`\"}"
   assert(text(refused("big", "{\"n\":9223372036854775808}")) == huge)
 }
 
@@ -164,7 +174,7 @@ test "deep nesting and duplicate keys are refused before the service" {
   let nested = refused("list", "{\"values\":${deep}}")
   assert(
     text(nested)
-      == "{\"problem\":\"line 1, column 138: lists and objects are more than 128 deep\"}",
+      == "{\"problem\":\"line 1, column 138: more than 128 lists and objects are inside each other\"}",
   )
   let repeated = refused("whole", "{\"n\":1,\"n\":2}")
   assert(text(repeated) == "{\"problem\":\"line 1, column 8: the field `n` is there twice\"}")

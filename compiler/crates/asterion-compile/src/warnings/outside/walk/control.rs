@@ -3,11 +3,12 @@
 
 use std::mem;
 
-use asterion_resolve::{Arm, Clause, Expr, ExprId, LocalId, ReturnClause, Statement};
+use asterion_resolve::{Arm, Clause, ClauseForm, Expr, ExprId, LocalId, ReturnClause, Statement};
 
+use crate::warnings::outside::found::{Asked, Way};
 use crate::warnings::outside::possible::{Condition, Facts, Seen};
-use crate::warnings::outside::taint::{Doubt, Step, Taint};
-use crate::warnings::outside::walk::follow::{self, Change, Walk};
+use crate::warnings::outside::taint::{Doubt, Root, Step, Taint};
+use crate::warnings::outside::walk::follow::{Change, Walk};
 
 /// One of the ways that the code can take.
 struct Branch {
@@ -56,9 +57,8 @@ impl Walk<'_, '_> {
         {
             return self.handle(*value, clauses, on_return.as_ref());
         }
-        if let Expr::Return(value) = content {
-            let value = value.map(|value| self.expr(value)).unwrap_or_default();
-            self.leave(value);
+        if let Expr::Return(_) | Expr::Stop(_) = content {
+            self.left(content);
             return Taint::default();
         }
         if let Expr::Break = content
@@ -72,6 +72,23 @@ impl Walk<'_, '_> {
         }
         self.repeated(content);
         Taint::default()
+    }
+
+    /// `return value` and `stop value`.
+    fn left(&mut self, content: &Expr) {
+        let (Expr::Return(value) | Expr::Stop(value)) = content else {
+            return;
+        };
+        let value = value.map(|value| self.expr(value)).unwrap_or_default();
+        if let Expr::Stop(_) = content {
+            self.stopped = mem::take(&mut self.stopped).with(&value);
+            self.facts.end();
+        } else if let (true, Some(asked)) = (self.is_answering, self.clause) {
+            self.meet_operation(asked, Way::Out, &value.whole());
+            self.facts.end();
+        } else {
+            self.leave(value);
+        }
     }
 
     /// Loops.
@@ -270,8 +287,7 @@ impl Walk<'_, '_> {
         self.meet(branches)
     }
 
-    /// A handler. The clauses for an effect whose calls come from a request get the arguments of
-    /// the request.
+    /// A handler. A clause gets values from outside if some code gives them to its operation.
     fn handle(
         &mut self,
         value: ExprId,
@@ -284,23 +300,40 @@ impl Walk<'_, '_> {
             self.bind(clause.pattern, &result);
             result = self.expr(clause.value);
         }
-        let received = self.known.handlers.get(&self.code.item);
         let mut ends = Facts::ended();
         for clause in clauses {
-            let effect = clause.effect.as_ref().ok().map(|effect| effect.effect);
-            let is_received =
-                effect.is_some_and(|effect| received.is_some_and(|all| all.contains(&effect)));
+            let effect = clause.effect.as_ref().ok();
+            let asked = effect.map(|effect| Asked {
+                effect: effect.effect,
+                name: clause.operation,
+            });
+            let known = self.known;
+            let source = asked.and_then(|asked| known.operations.source(asked, Way::In));
+            let around = mem::replace(&mut self.clause, asked);
+            let is_answer = clause.form == ClauseForm::Answers;
+            let answering = mem::replace(&mut self.is_answering, is_answer);
+            let stopped = mem::take(&mut self.stopped);
             let branch = self.branch(before.clone(), |walk| {
                 for parameter in &clause.parameters {
-                    walk.bind(*parameter, &Taint::default());
-                }
-                let from_outside = clause.parameters.iter().filter(|_| is_received);
-                for parameter in from_outside {
-                    let taint = follow::from_request(&mut walk.origins);
+                    let taint = match source {
+                        Some(source) => walk.origins.root(Root::Source(source)),
+                        None => Taint::default(),
+                    };
                     walk.bind(*parameter, &taint);
                 }
-                walk.expr(clause.value)
+                let value = walk.expr(clause.value);
+                match asked.filter(|_| is_answer) {
+                    Some(asked) => {
+                        walk.meet_operation(asked, Way::Out, &value.whole());
+                        Taint::default()
+                    }
+                    None => value,
+                }
             });
+            self.clause = around;
+            self.is_answering = answering;
+            let stopped = mem::replace(&mut self.stopped, stopped);
+            result = result.with(&stopped);
             result = result.with(&branch.value);
             ends = ends.or(&branch.facts);
             for (local, _) in branch.changed {

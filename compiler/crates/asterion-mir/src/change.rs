@@ -23,6 +23,7 @@ pub fn inner_blocks(statement: &mut Statement) -> Vec<&mut Block> {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
+        | Statement::Further(_)
         | Statement::Panic(..)
         | Statement::Dup(_)
         | Statement::Drop(_) => Vec::new(),
@@ -43,6 +44,7 @@ pub fn locals_used(statement: &mut Statement) -> Vec<&mut LocalId> {
         | Statement::Switch { value, .. }
         | Statement::Return(value)
         | Statement::Panic(value, _) => vec![value],
+        Statement::Further(locals) => locals.iter_mut().collect(),
         Statement::SetField { object, value, .. } => vec![object, value],
         Statement::Unwind { value, signal } => vec![value, signal],
         Statement::Declare(_)
@@ -75,6 +77,7 @@ pub fn locals_given(statement: &mut Statement) -> Vec<&mut LocalId> {
         | Statement::Break(_)
         | Statement::Continue(_)
         | Statement::Return(_)
+        | Statement::Further(_)
         | Statement::Unwind { .. }
         | Statement::Panic(..) => Vec::new(),
     }
@@ -89,8 +92,10 @@ pub fn locals_read(value: &mut Value) -> Vec<&mut LocalId> {
         | Value::Negate { operand: local, .. }
         | Value::Convert { operand: local, .. }
         | Value::Float { operand: local, .. }
+        | Value::Count { operand: local, .. }
         | Value::Field(local, _)
         | Value::Tag(local)
+        | Value::Further(local, _)
         | Value::Length(local)
         | Value::Token(Class::Unknown { types: local, .. }) => vec![local],
         Value::Arithmetic { left, right, .. }
@@ -109,7 +114,7 @@ pub fn locals_read(value: &mut Value) -> Vec<&mut LocalId> {
         Value::Types(bits) => {
             let from = bits.iter_mut().filter_map(|bit| match bit {
                 TypeBit::From { types, .. } => Some(types),
-                TypeBit::Number | TypeBit::Object => None,
+                TypeBit::Number | TypeBit::Object | TypeBit::Closing => None,
             });
             from.collect()
         }

@@ -23,11 +23,11 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [
+  http.serve(address, http.routed([
     Route.post("/small", fn(request) http.text("${request.body.len()}")).at_most(1000),
     Route.post("/refused", fn(_) http.text("not for you", status: 403)).streamed(),
     Route.post("/half", half),
-  ])?
+  ]), most_bytes: 100000000)?
 }
 "#;
 

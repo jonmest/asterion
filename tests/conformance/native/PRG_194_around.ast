@@ -22,13 +22,13 @@ fn mine() -> Array[Route[(Session, HttpStream)]] {
 fn signed_in() -> Array[Route[HttpStream]] {
   Route.around(mine(), fn(request, next) {
     let name = request.cookie("session").ok_or(sign_in_first())?
-    handle next()? { Session.name() => resume(name) }
+    handle next()? { Session.name() => name }
   })
 }
 
 fn ask(routes: Array[Route[HttpStream]], request: Request) -> Response does Fail[HttpError] {
   with http.without_server
-  http.answer(routes, request)?
+  http.answer(http.routed(routes), request)
 }
 
 fn sign_in_first() -> Refusal {
@@ -142,8 +142,8 @@ test "a slow answer is given up, and its work is cancelled" {
     http.empty()
   })]
   let limited = Route.around(slow, fn(_, next) around.timeout(Duration.seconds(2), next)?)
-  let answered = async.simulated { http.answer(limited, Request.new(Get, "/")) }
-  assert(answered.map(fn(response) response.status) == Ok(503))
+  let answered = async.simulated { http.answer(http.routed(limited), Request.new(Get, "/")) }
+  assert(answered.status == 503)
 }
 
 test "a bearer is read from its header" {

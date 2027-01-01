@@ -32,7 +32,7 @@ fn world[T](
   let mut count = 0
 
   let answer = fn(request: Request) -> Option[Response] does Asked {
-    if request.path() != "/pretend/tokens" { return None }
+    if request.raw_path() != "/pretend/tokens" { return None }
     let token = ("access_token", Value.Text("a ${Asked.one_more()}"))
     let end = ends.map(fn(ends) [("expires_in", ends)]).unwrap_or([])
     Some(http.json(Value.Object([token].concat(end))))
@@ -46,9 +46,9 @@ fn world[T](
   }) {
     Asked.one_more() => {
       count += 1
-      resume(count)
+      count
     }
-    Asked.count() => resume(count)
+    Asked.count() => count
   }
 }
 
@@ -114,5 +114,8 @@ test "a token that no header can have is none" {
 
   let service = TokenService.new(App.new(provider, "shop"), "https://parcels.test")
   with pretend.oauth([], instead: Some(answer))
-  assert(service.token() == Err(Unreadable("its token cannot stand in a header")))
+
+  assert(
+    service.token() == Err(Unreadable("its token has characters that are not allowed in a header")),
+  )
 }

@@ -12,25 +12,23 @@
 ///   people open, such as `https://board.example.com`. The provider has to have that address with
 ///   `/sign-in/back` in its list.
 
-import std/async (Async, Publisher)
+import std/async (Publisher)
 import std/crypto (Key)
 import std/encoding/json
-import std/net/http (Http, HttpStream, Request, Response, Route, Tls)
+import std/net/http (Request, Tls, path)
 import std/net/http/observed
 import std/net/http/static
 import std/net/remote (Versioned)
-import std/observe/log (Log)
+import std/observe/log
 import std/system/env (Env)
 import std/system/files (Files)
-import std/system/random (Random)
-import std/time (Clock)
-import std/web/oauth (OAuth)
-import std/web/sessions (Session, SessionSettings, SessionStore)
+import std/web/oauth
+import std/web/sessions (SessionSettings)
 
-import board_api (Change, api)
-import elsewhere (Elsewhere)
+import board_api (Change)
+import elsewhere
 import routes
-import store (Store, Stored)
+import store (Stored)
 
 /// The keys for TLS, if the environment names their files. Only one of the two is a mistake: the passwords of everybody
 /// would be sent as they are.
@@ -43,21 +41,12 @@ fn keys() -> Option[Tls] does Env, Fail[String] {
   }
 }
 
-/// The answer to a call of the API.
-fn answer(request: Request) -> Response does App, Fail[String] {
-  routes.answer(request)?.unwrap_or(http.text("there is no such call", status: 404))
-}
-
 /// Writes everything to the file at `path`. It has the hashes of the passwords, so nobody else may
 /// read it.
 fn save(path: String, stored: Stored) -> Unit does Files, Fail[String] {
   let saved = files.write_text(path, json.encode(stored), private: true)
   saved.map_err(fn(error) "${error}")?
 }
-
-/// What a route of the board can do.
-effect App = Store, Log, Clock, Random, Files, Http, HttpStream, Async, OAuth, Session[Unit],
-  SessionStore, Elsewhere
 
 fn main() {
   with log.to_standard_error
@@ -89,19 +78,16 @@ fn main() {
   print_line("the board is at ${scheme}://${address}")
 
   // The page is the folder that `asterion build` made, or the one of the page while `asterion dev` runs.
-  let calls = "${api().path}/*call"
-  let own = [
-    Route.get(calls, answer),
-    Route.post(calls, answer),
-    static.files("/", folder),
-  ]
-
-  let board = own.concat(elsewhere.routes(entrance.map(fn(entrance) entrance.plan)))
-  let board = Route.around_all(board, fn(request, next) {
+  let plan = entrance.map(fn(entrance) entrance.plan)
+  let board = fn(request: Request) {
     with observed.logged(request)
     with sessions.in_store(settings, request)
-    next()?
-  })
+    match (request.path()?, plan) {
+      (path"/api/board/${..}", _) => routes.answer(request)?
+      (path"/sign-in/${..}", Some(plan)) => elsewhere.answer(request, plan)?
+      (path"/${..rest}", _) => static.file(request, folder, rest.steps())?
+    }
+  }
 
   http.serve(address, board, tls:)?
 }

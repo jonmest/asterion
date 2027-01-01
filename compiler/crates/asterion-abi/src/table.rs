@@ -3,7 +3,7 @@
 
 use crate::generated::SHAPES;
 use crate::image::{HEADER_SIZE, IMAGE_MAGIC};
-use crate::processor::X64_NEEDS;
+use crate::machine::X64_NEEDS;
 
 /// What a function of the runtime library gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,7 +156,7 @@ macro_rules! declare {
 
             /// What it gives back.
             #[must_use]
-            pub fn returns(self) -> Returns {
+            pub const fn returns(self) -> Returns {
                 match self {
                     $(RuntimeFunction::$variant => Returns::$returns,)*
                 }
@@ -179,6 +179,14 @@ impl RuntimeFunction {
     pub fn takes_object(self, position: usize) -> bool {
         let name = self.parameter_names().get(position);
         name.is_some_and(|name| OBJECTS.contains(name))
+    }
+
+    /// Whether it gets handlers that it can give to a task: it has a parameter with that name, and does more than look
+    /// one up or run code with them right here. Nothing else can make two tasks use one handler.
+    #[must_use]
+    pub fn hands_on_handlers(self) -> bool {
+        let is_here = matches!(self, Self::FiberStart | Self::RestsRun | Self::CatchPanic);
+        self.parameter_names().contains(&"handlers") && !self.is_lookup() && !is_here
     }
 
     /// Its position in the table.
@@ -219,7 +227,7 @@ pub enum Runs {
 impl RuntimeFunction {
     /// What it does with the reference of its first argument.
     #[must_use]
-    pub fn first(self) -> First {
+    pub const fn first(self) -> First {
         if matches!(self, Self::DeferLeave | Self::StopReplaced) {
             First::Stop
         } else if self.takes_first() {
@@ -231,12 +239,13 @@ impl RuntimeFunction {
         }
     }
 
-    fn takes_first(self) -> bool {
+    const fn takes_first(self) -> bool {
         matches!(
             self,
             Self::ArrayPushOwned
                 | Self::ArrayConcatOwned
                 | Self::ArrayWithOwned
+                | Self::ArraySliceOwned
                 | Self::ArrayTakeOwned
                 | Self::ArrayInsertOwned
                 | Self::ArrayRemoveOwned
@@ -248,18 +257,49 @@ impl RuntimeFunction {
         )
     }
 
+    /// Whether it gives something that its first argument is or keeps, without a reference to it. It does nothing else.
+    #[must_use]
+    pub const fn lends(self) -> bool {
+        matches!(self.returns(), Returns::Lent)
+    }
+
     /// Whether it only looks a handler up in an object of handlers. It gives the same each time.
     #[must_use]
-    pub fn is_lookup(self) -> bool {
-        self.returns() == Returns::Lent
+    pub const fn is_lookup(self) -> bool {
+        matches!(
+            self,
+            Self::Handler | Self::RowHandlers | Self::CalleeHandlers
+        )
+    }
+
+    /// Whether it asks for room on the stack before it begins. A stack that ends inside of a function leaves its locks
+    /// taken for ever, and other tasks wait for them. The functions that make, keep, and free an object, and those that
+    /// change an array or a map in place, are too short to ask each time: they take locks only in their rare ways, which
+    /// ask themselves.
+    #[must_use]
+    pub const fn needs_room(self) -> bool {
+        let is_short = matches!(
+            self,
+            Self::Alloc
+                | Self::Release
+                | Self::Retain
+                | Self::Drop
+                | Self::RetainShared
+                | Self::Share
+                | Self::CellSwap
+                | Self::CellRead
+                | Self::CellReplace
+                | Self::MakeStatic
+        );
+        !is_short && matches!(self.runs(), Runs::Program)
     }
 
     /// What can run while it does.
     #[must_use]
-    pub fn runs(self) -> Runs {
+    pub const fn runs(self) -> Runs {
         match self.first() {
             First::Changed | First::Taken => Runs::Nothing,
-            First::Borrowed if self.is_lookup() => Runs::Nothing,
+            First::Borrowed if self.lends() || matches!(self, Self::ArrayWithRoom) => Runs::Nothing,
             First::Borrowed | First::Stop => Runs::Program,
         }
     }
@@ -300,6 +340,7 @@ mod tests {
         "algorithm",
         "arrival",
         "at",
+        "base",
         "before",
         "bits",
         "bound",
@@ -327,9 +368,12 @@ mod tests {
         "end",
         "errors",
         "fiber",
+        "fifth",
         "file",
         "fill",
         "first",
+        "for_url",
+        "fourth",
         "from",
         "group",
         "handler",
@@ -380,6 +424,7 @@ mod tests {
         "notices",
         "number",
         "objects",
+        "one",
         "order",
         "other",
         "others",
@@ -394,6 +439,7 @@ mod tests {
         "permissions",
         "place",
         "places",
+        "plus",
         "point",
         "pool",
         "position",
@@ -409,6 +455,7 @@ mod tests {
         "readers",
         "request",
         "response",
+        "rests",
         "right",
         "rows",
         "salt",
@@ -422,6 +469,8 @@ mod tests {
         "settings",
         "signal",
         "signature",
+        "signs",
+        "sixth",
         "size",
         "start",
         "status",
@@ -434,6 +483,7 @@ mod tests {
         "trailers",
         "transaction",
         "turn",
+        "two",
         "upload",
         "url",
         "user",

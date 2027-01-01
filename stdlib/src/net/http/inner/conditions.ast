@@ -37,7 +37,8 @@ pub(pkg) fn wanted(request: Request, tag: String, size: u64) -> Wanted {
   let is_this = request.header("if-range").map(fn(tag_of_range) tag_of_range.trim() == tag)
   let text = request.header("range").and_then(fn(text) text.trim().strip_prefix("bytes="))
 
-  let Some(text) = text.filter(fn(_) request.method == Get && is_this.unwrap_or(true)) else {
+  let is_get = request.method == Get && !request.only_head
+  let Some(text) = text.filter(fn(_) is_get && is_this.unwrap_or(true)) else {
     return All
   }
 

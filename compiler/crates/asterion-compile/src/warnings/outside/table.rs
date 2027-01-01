@@ -99,9 +99,12 @@ const RESPONSE: &[&str] = &[paths::HTTP_RESPONSE];
 const SENDING: &[&str] = &[paths::HTTP_SENDING];
 const CLIENT: &[&str] = &[paths::HTTP_CLIENT];
 const ROUTE: &[&str] = &[paths::HTTP_ROUTE];
+const NET_PATH: &[&str] = &[paths::NET_PATH];
+const ADDRESSES: &[&str] = &[paths::HTTP_ADDRESSES];
 const URLS: &[&str] = &[paths::URLS];
 const JSON: &[&str] = &[paths::JSON_READ];
-const REMOTE: &[&str] = &[paths::REMOTE_CALLING];
+const REMOTE_IN: &[&str] = &[paths::REMOTE_INCOMING];
+const REMOTE_OUT: &[&str] = &[paths::REMOTE_SERVICE];
 const STRING: &[&str] = &[paths::STRING];
 const ARRAY: &[&str] = &[paths::ARRAY];
 const RANDOM: &[&str] = &[paths::RANDOM];
@@ -140,6 +143,9 @@ const ROWS: &[Row] = &[
         "HttpServer.next_request",
         Does::Gives(Source::Request),
     ),
+    row(HTTP, "serve", Does::Calls(1, Source::Request)),
+    row(HTTP, "answer", Does::Calls(0, Source::Request)),
+    row(HTTP, "answered", Does::Calls(0, Source::Request)),
     row(ROUTE, "get", Does::Calls(1, Source::Request)),
     row(ROUTE, "post", Does::Calls(1, Source::Request)),
     row(ROUTE, "put", Does::Calls(1, Source::Request)),
@@ -148,6 +154,9 @@ const ROWS: &[Row] = &[
     row(ROUTE, "on", Does::Calls(2, Source::Request)),
     row(ROUTE, "all", Does::Calls(0, Source::Request)),
     row(REQUEST, "path", Does::Takes(0)),
+    row(REQUEST, "raw_path", Does::Takes(0)),
+    row(NET_PATH, "steps", Does::Takes(0)),
+    row(ADDRESSES, "part", Does::Takes(0)),
     row(REQUEST, "query", Does::Takes(0)),
     row(REQUEST, "param", Does::Takes(0)),
     row(REQUEST, "read_query", Does::Takes(0)),
@@ -167,7 +176,10 @@ const ROWS: &[Row] = &[
     row(URLS, "decode_query", Does::Takes(0)),
     row(JSON, "decode", Does::Takes(0)),
     row(JSON, "parse", Does::Takes(0)),
-    row(REMOTE, "call_of", Does::Takes(1)),
+    row(REMOTE_IN, "argument", Does::Gives(Source::Request)),
+    row(REMOTE_OUT, "send", Does::Gives(Source::Answer)),
+    row(REMOTE_OUT, "send_result", Does::Gives(Source::Answer)),
+    row(REMOTE_OUT, "send_feed", Does::Gives(Source::Answer)),
     row(INTEGER, "Integer.parse", Does::Keeps(0)),
     row(INTEGER, "Integer.parse_base", Does::Keeps(0)),
     row(FLOAT, "Float.parse", Does::Keeps(0)),

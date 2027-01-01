@@ -2,7 +2,7 @@
 //! of the whole machine.
 
 import std/encoding (Decode)
-import std/net/http (HttpStream, Refusal, Request, Route)
+import std/net/http (HttpStream, Method, Refusal, Request, Route)
 import std/net/http/static
 import std/net/http/upload (SavedForm)
 import std/system/files (FileError, Files)
@@ -31,7 +31,8 @@ test "an empty folder ends the program when the route is made" {
   assert(files.contains("the folder with the files to send is empty"))
 
   let pages = assert_panics {
-    let _: Array[Route[(Files, HttpStream)]] = server.pages([page.route("/", home)], "", fn(_) None)
+    let _: Array[Route[(Files, HttpStream)]] =
+      server.pages([page.route("/", home)], "", fn(_) http.empty(status: 404))
   }
   assert(pages.contains("the folder with the files to send is empty"))
 }
@@ -41,16 +42,15 @@ test "no other folder leads to the root of the machine" {
   for folder in [".", "web", "./web", "nowhere"] {
     let answer = machine {
       let routes: Array[Route[(Files, HttpStream)]] = [static.files("/", folder)]
-      http.answer(routes, Request.new(Get, "/etc/secret"))
+      http.answer(http.routed(routes), Request.new(Get, "/etc/secret"))
     }
-    assert(answer.map(fn(answer) answer.status) == Ok(404))
+    assert(answer.status == 404)
 
     // The log says why everything is 404.
-    let cause = answer.ok().and_then(fn(answer) answer.cause)
     assert(
-      cause
+      answer.cause
         == if folder == "nowhere" {
-          Some("the folder `nowhere` is not there")
+          Some("the folder `nowhere` does not exist")
         } else {
           None
         },
@@ -86,7 +86,39 @@ test "nobody looks for the folder of a file that is there" {
       Ok(())
     })
     let routes: Array[Route[(Files, HttpStream)]] = [static.files("/", "web")]
-    http.answer(routes, Request.new(Get, "/index.html")).map(fn(answer) answer.status)
+    http.answer(http.routed(routes), Request.new(Get, "/index.html")).status
   }
-  assert(status == Ok(200) && looks.contains("web/index.html") && !looks.contains("web"))
+  assert(status == 200 && looks.contains("web/index.html") && !looks.contains("web"))
+}
+
+// [PRG-185]
+test "one file is sent by its steps, and no step leads out of the folder" {
+  let ask = fn(method: Method, url: String, steps: Array[String]) {
+    with files.in_memory(contents: [("web/a/b.txt", "b"), ("web/a/index.html", "a"), ("key", "k")])
+    with http.without_server
+    let service = fn(request: Request) static.file(request, "web", steps)?
+    http.answer(service, Request.new(method, url)).status
+  }
+
+  assert(ask(Get, "/x", ["a", "b.txt"]) == 200 && ask(Head, "/x", ["a", "b.txt"]) == 200)
+  assert(ask(Get, "/a/", ["a"]) == 200 && ask(Get, "/a", ["a"]) == 404)
+  assert(ask(Get, "/", []) == 404 && ask(Post, "/x", ["a", "b.txt"]) == 405)
+
+  for steps in [
+    ["..", "key"],
+    ["a/b.txt"],
+    ["a", "..", "a", "b.txt"],
+    ["", "a", "b.txt"],
+    ["a\\b.txt"],
+  ] {
+    assert(ask(Get, "/x", steps) == 404)
+  }
+
+  let why = assert_panics {
+    let _ = machine {
+      http.answer(fn(request) static.file(request, "", [])?, Request.new(Get, "/"))
+    }
+  }
+
+  assert(why.contains("the folder with the files to send is empty"))
 }

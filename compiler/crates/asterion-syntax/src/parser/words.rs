@@ -221,6 +221,11 @@ impl Parser<'_> {
         self.clauses > 0 && self.at_keyword(SyntaxKind::ResumeKw)
     }
 
+    /// Whether `stop` ends the `handle` here, because a clause is around it.
+    pub(crate) fn at_stop(&self) -> bool {
+        self.clauses > 0 && self.at_keyword(SyntaxKind::StopKw)
+    }
+
     /// Runs `parse` for a clause of a `handle`.
     pub(crate) fn within_clause(&mut self, parse: impl FnOnce(&mut Self)) {
         self.clauses += 1;
@@ -228,13 +233,19 @@ impl Parser<'_> {
         self.clauses -= 1;
     }
 
-    /// Reports a variable that has the name `resume` in a clause.
+    /// Reports a variable in a clause that has a name which is a word there.
     pub(crate) fn check_bound_name(&mut self) {
         if self.at_resume() {
             self.error(
                 SpecRule::GRM_06,
-                "in a clause of `handle`, `resume` goes on with the handled code: choose another \
-                 name, such as `resume_value`",
+                "`resume` is a word of the language inside a `handle`: choose another name, such \
+                 as `resume_value`",
+            );
+        } else if self.at_stop() {
+            self.error(
+                SpecRule::GRM_06,
+                "in a clause of `handle`, `stop` ends the `handle`: choose another name, such as \
+                 `stop_value`",
             );
         }
     }

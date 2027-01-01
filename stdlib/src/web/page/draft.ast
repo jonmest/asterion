@@ -4,7 +4,7 @@ import std/core/record (FieldOf)
 import std/encoding (Codec, Decode, Encode, Mistake, Shape, Value, outside_names)
 import std/encoding/inner/one_text (more_than_a_text, texts_in)
 import std/net/inner/fields
-import std/net/remote (CallProblem, Problem)
+import std/net/remote (CallProblem)
 import std/web/page/controls
 import std/web/page/inner/effects (Acting, Action, Drawing, Reading, Remembered, View, wish)
 import std/web/page/state (State)
@@ -78,7 +78,7 @@ fn is_text(shape: Shape) -> Bool {
 
 fn made[T: Codec](at: String, value: Value) -> Draft[T] does View {
   let Fields { fields: shape, .. } = T.shape() else {
-    return panic("a draft is one of a record, whose fields have names")
+    return panic("a draft works only for a record whose fields have names")
   }
 
   let shape = shape()
@@ -165,7 +165,7 @@ fn state_of[T: Decode, V, S: Codec](
   }
 
   if !fits(shape) {
-    panic("`.${field}` has a value that this kind of field cannot show")
+    panic("this kind of field cannot show the value of `.${field}`")
   }
 
   let is_text = is_text(shape)
@@ -340,19 +340,27 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
 ///
 /// ```ml
 /// import std/encoding (Codec)
-/// import std/net/remote (Api)
-/// import std/web/page (Draft, Run, View, ask, draft, field, form, submit)
+/// import std/net/http (Http)
+/// import std/net/remote (CallProblem)
+/// import std/web/page (Draft, Run, View, draft, field, form, submit)
 ///
 /// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///
-/// effect Guests { fn sign(name: Name) -> i32 } deriving (Remote)
+/// effect Guests { fn sign(name: Name) -> Result[i32, String] does Fail[CallProblem] }
 ///
-/// fn api() -> Api { Api { path: "/api/guests", version: "1" } }
+/// /// As `asterion api write` makes it for the API of `Guests`.
+/// fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does Http, E {
+///   let service = remote.service(remote.api("/api/guests", version: "1"), address)
+///   handle body() {
+///     Guests.sign(name) => service.call("sign").argument("name", name).send_result()?
+///   }
+/// }
 ///
 /// fn sign_form(on_signed: Run) -> Unit does View {
 ///   let guest: Draft[Name] = draft()
 ///   let sign = fn() {
-///     if let Some(_) = guest.send(fn(name) ask(Guests.exchange) { Guests.sign(name) }) {
+///     with at(remote.here)
+///     if let Some(_) = guest.send(fn(name) Guests.sign(name)??) {
 ///       guest.clear()
 ///       on_signed()
 ///     }
@@ -363,25 +371,28 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
 ///   }
 /// }
 /// ```
-pub fn send[T: Decode, R, X: Display](
+pub fn send[T: Decode, R, X: Display, E](
   draft: Draft[T],
-  call: fn(T) -> Result[R, Problem[X]] does Action,
-) -> Option[R] does Action {
+  call: fn(T) -> R does (Fail[CallProblem], Fail[X], E),
+) -> Option[R] does Action, E {
   let Some(record) = read(draft) else { return None }
-  match call(record) {
-    Ok(answer) => Some(answer)
-    Err(problem) => {
+  handle Some(call(record)?) {
+    Fail[CallProblem].raise(problem) => {
       refuse(draft, problem)
-      None
+      stop None
+    }
+    Fail[X].raise(problem) => {
+      change(draft, fn(old) { ..old, reasons: [], other: Some("${problem}") })
+      stop None
     }
   }
 }
 
-/// Shows why a call with the record failed: beside each field that the service refused, and the rest
+/// Shows why a call with the record did not work: beside each field that the service refused, and the rest
 /// below the form.
-pub fn refuse[T, X: Display](draft: Draft[T], problem: Problem[X]) -> Unit does Action {
+pub fn refuse[T](draft: Draft[T], problem: CallProblem) -> Unit does Action {
   let mistakes = match problem {
-    OnTheWay(Invalid(mistakes)) => mistakes
+    Invalid(mistakes) => mistakes
     _ => []
   }
 

@@ -82,11 +82,11 @@ fn something_else_after_the_sign_of_a_pipeline_says_what_to_write() {
         "x |> parse?.abs()",
         "1:1 GRM-16 a pipeline before `.abs` needs parentheses: write `(x |> parse?).abs`",
     );
-    let one = "after `|>` stands a name, one call, or code in parentheses, as in `x |> (f(y)(z))`";
+    let one = "write a name, one call, or code in parentheses after `|>`, as in `x |> (f(y)(z))`";
     for (code, column) in [("x |> f(y)(z)", 10), ("x |> fs[0]", 8), ("x |> pair.0", 10)] {
         says(code, &format!("1:{column} GRM-16 {one}"));
     }
-    let function = "a function stands after `|>`: a name, a call with `_` for the value, or code in \
+    let function = "write a function after `|>`: a name, a call with `_` for the value, or code in \
                     parentheses, as in `x |> f`, `x |> f(_, y)`, or `x |> (fn(n) n + 1)`";
     for code in ["x |> 1", "x |> _", "x |>"] {
         let shown = errors(Entry::Fragment, code);
@@ -98,7 +98,7 @@ fn something_else_after_the_sign_of_a_pipeline_says_what_to_write() {
 // [EXP-11], [GRM-16]
 #[test]
 fn a_gap_in_another_place_says_what_to_write() {
-    let call = "`_` stands only for a whole argument of a call, as in `f(_, 1)`;";
+    let call = "`_` can only be a whole argument of a call, as in `f(_, 1)`;";
     let closure = "elsewhere, write a closure, as in `fn(value) value + 1`";
     for (code, column) in [
         ("f(_ + 1)", 3),

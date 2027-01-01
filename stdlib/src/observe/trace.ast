@@ -146,9 +146,9 @@ pub(pkg) fn span_of[T, E](
 /// Runs `body` at a place of a trace.
 fn at[T, E](context: SpanContext, body: fn() -> T does (Trace, E)) -> T does Trace, E {
   handle body() {
-    Trace.current() => resume(Some(context))
-    Trace.begin(parent) => resume(Trace.begin(parent))
-    Trace.end(span) => resume(Trace.end(span))
+    Trace.current() => Some(context)
+    Trace.begin(parent) => Trace.begin(parent)
+    Trace.end(span) => Trace.end(span)
   }
 }
 
@@ -157,9 +157,9 @@ fn at[T, E](context: SpanContext, body: fn() -> T does (Trace, E)) -> T does Tra
 /// also: disabled, noop
 pub fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E {
   handle body() {
-    Trace.current() => resume(None)
-    Trace.begin(_) => resume(None)
-    Trace.end(_) => resume(())
+    Trace.current() => None
+    Trace.begin(_) => None
+    Trace.end(_) => ()
   }
 }
 
@@ -170,7 +170,7 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
   let mut last: u64 = 0
 
   let result = handle body() {
-    Trace.current() => resume(None)
+    Trace.current() => None
 
     Trace.begin(parent) => {
       last += 1
@@ -181,13 +181,10 @@ pub fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does
         state: "",
       }
       let context = { ..parent.unwrap_or(new), span: "${last}".pad_start(16, fill: '0') }
-      resume(Some((context, Time.from_unix_millis(0), Duration.zero())))
+      Some((context, Time.from_unix_millis(0), Duration.zero()))
     }
 
-    Trace.end(span) => {
-      spans = spans.push(span)
-      resume(())
-    }
+    Trace.end(span) => spans = spans.push(span)
   }
 
   (result, spans)
@@ -243,7 +240,7 @@ fn first_entries(state: String) -> String {
 }
 
 let no_context: String =
-  "this is not `00-`, 32 digits of a trace, `-`, 16 of a span, `-`, and 2 more"
+  "this is not a `traceparent`, such as `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`"
 
 fn is_hex(text: String, length: usize) -> Bool {
   let characters = text.chars()

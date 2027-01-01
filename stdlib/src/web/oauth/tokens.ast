@@ -102,7 +102,7 @@ pub(pkg) fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail
 
   let access = text("access_token").ok_or(Unreadable("it has no `access_token`"))?
   if access.to_bytes().any(fn(byte) byte < 32 || byte > 126) {
-    Fail.raise(Unreadable("its token cannot stand in a header"))
+    Fail.raise(Unreadable("its token has characters that are not allowed in a header"))
   }
 
   if text("token_type").unwrap_or("bearer").to_lower() != "bearer" {
@@ -175,24 +175,24 @@ pub fn sent_to[T, E](
   body: fn() -> T does (Http, E),
 ) -> T does Http, OAuth, Clock, E {
   handle body() {
-    Http.ask(call) => resume(if needs_token(service, call) {
-      opened(service, call)
+    Http.ask(call) => if needs_token(service, call) {
+      opened(service, call)?
     } else {
-      Http.ask(call)
-    })
+      Http.ask(call)?
+    }
 
     // A body in parts cannot be sent again with a newer token.
-    Http.begin_call(call) => resume(if needs_token(service, call) {
-      begun(service, call)
+    Http.begin_call(call) => if needs_token(service, call) {
+      begun(service, call)?
     } else {
-      Http.begin_call(call)
-    })
+      Http.begin_call(call)?
+    }
 
-    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
-    Http.reply(upload) => resume(Http.reply(upload))
-    Http.drop_call(upload) => resume(Http.drop_call(upload))
-    Http.download(incoming, count) => resume(Http.download(incoming, count))
-    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+    Http.upload(upload, bytes) => Http.upload(upload, bytes)?
+    Http.reply(upload) => Http.reply(upload)?
+    Http.drop_call(upload) => Http.drop_call(upload)
+    Http.download(incoming, count) => Http.download(incoming, count)?
+    Http.drop_answer(incoming) => Http.drop_answer(incoming)
   }
 }
 

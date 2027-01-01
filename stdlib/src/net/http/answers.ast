@@ -4,7 +4,7 @@ import std/encoding (Encode)
 import std/encoding/json as values
 import std/net/http/headers (Header, checked)
 import std/net/http/response (Response)
-import std/net/inner/codes (encoded)
+import std/net/inner/codes (all_signs, encoded)
 import std/text/html (Html) as markup
 
 /// An answer with `value` in JSON: `http.json(order, status: 201)`.
@@ -46,20 +46,21 @@ fn of_type(body: Array[u8], content_type: String, status: u16) -> Response {
     body,
     url: "",
     cause: None,
+    named: None,
   }
 }
 
 /// An answer without a body, for something that is done.
 /// also: no_content
 pub(pkg) fn empty(status: u16 = 204) -> Response {
-  Response { status, headers: [], body: [], url: "", cause: None }
+  Response { status, headers: [], body: [], url: "", cause: None, named: None }
 }
 
 /// An answer that sends the browser to another address. 303 is right after a form, 302 and 307 for an address
 /// that is elsewhere for now, and 308 for one that moved for good. What an address cannot have, such as a
 /// line end, becomes `%` codes.
 pub(pkg) fn redirect(location: String, status: u16 = 303) -> Response {
-  let location = encoded(location, fn(byte) byte > 32 && byte < 127)
+  let location = encoded(location, all_signs)
   empty(status:).with_header("location", location)
 }
 

@@ -1,0 +1,25 @@
+/// Made by `asterion api write` from `guests.ast`. Change that file, and not this one.
+
+import std/net/http (Http, Request, Response)
+import std/net/remote
+
+import guests (Guests)
+
+/// `Guests`, answered by the service at `address`, which has 30 seconds for each call.
+pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Guests, E)) -> T does Http, E {
+  let service = remote.service(guests.api, address)
+  handle body() {
+    Guests.all() => service.call("all").send()?
+    Guests.sign(name) => service.call("sign").argument("name", name).send_result()?
+  }
+}
+
+/// The answer to a request that calls `Guests`.
+pub(pkg) fn answer(request: Request) -> Response does Guests {
+  with call = remote.answer(guests.api, request)
+  match call.operation() {
+    "all" => call.reply(Guests.all())
+    "sign" => call.reply_result(Guests.sign(call.argument("name")?))
+    _ => call.unknown()
+  }
+}

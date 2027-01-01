@@ -48,7 +48,7 @@ test "the body is one expression" {
   assert(double(4) == 8 && triple(2) == 6 && max(3, 9) == 9 && max("b", "a") == "b")
   assert(Area { width: 2.0, height: 3.0 }.area() == 6.0)
   let written = handle shown(Paid("paid")) {
-    Log.write(_) => resume(())
+    Log.write(_) => ()
   }
   assert(written == "paid")
 }

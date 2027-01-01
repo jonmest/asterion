@@ -97,6 +97,7 @@ impl BodyLowering<'_> {
             | ast::Expr::ForExpr(_)
             | ast::Expr::WhileExpr(_)
             | ast::Expr::ReturnExpr(_)
+            | ast::Expr::StopExpr(_)
             | ast::Expr::BreakExpr(_)
             | ast::Expr::ContinueExpr(_) => self.control(expr, node),
         };
@@ -192,7 +193,8 @@ impl BodyLowering<'_> {
             };
             let follows_label = lowered.last().is_some_and(|last| last.label.is_some());
             if label.is_none() && follows_label {
-                let message = "after an argument with a name, all others need one too";
+                let message = "this argument needs a name, as in `name: value`, because the one \
+                               before it has a name";
                 self.base.error(SpecRule::EXP_08, node, message);
             }
             lowered.push(Argument {
@@ -213,7 +215,7 @@ impl BodyLowering<'_> {
                 continue;
             };
             if seen.contains(&label) {
-                let message = format!("`{}` is given twice", self.base.text(label));
+                let message = format!("the argument `{}` is given twice", self.base.text(label));
                 self.base.error(SpecRule::EXP_08, argument.node, message);
             }
             seen.push(label);

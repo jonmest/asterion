@@ -28,14 +28,15 @@ pub(super) struct Absent {
 const DERIVED_FOR_CALLS: [Known; 3] = [names::ARBITRARY, names::DECODE, names::ENCODE];
 
 /// A secret has no text for people and no JSON on purpose (PRG-33).
-const HOW_TO_WRITE_A_SECRET: &str = "a secret is never written without being asked for: \
-     `secret.reveal()` gives the value for the one place that needs it, a field of a log shows \
-     `***` in its place, and for all others, leave the field out";
+const HOW_TO_WRITE_A_SECRET: &str = "a `Secret` is not written by accident: write \
+                                     `secret.reveal()` where the value is really needed, and leave \
+                                     the field out everywhere else; a log shows `***` for it";
 
 /// A database takes no array where one value stands (PRG-215).
-pub(super) const HOW_TO_ASK_WITH_AN_ARRAY: &str = "a query has a value for each item with \
-     `Query.list(items)`, as in `where id in (${Query.list(ids)})`, and all of them as one value, \
-     an array of Postgres, with `Query.array(items)`";
+pub(super) const HOW_TO_ASK_WITH_AN_ARRAY: &str = "to put an array into a query, write \
+                                                   `Query.list(items)`, as in `where id in \
+                                                   (${Query.list(ids)})`, or `Query.array(items)` \
+                                                   for one value that is an array of Postgres";
 
 impl Checker<'_, '_> {
     /// What to write in place of what needs the trait `of`, which the type `item` of the library does
@@ -47,23 +48,23 @@ impl Checker<'_, '_> {
         } else if self.is_ready(of) && self.is_of_this_package(item) {
             let (of, name) = (self.text(of.name), self.text(item.name));
             return Some(format!(
-                "write `impl {of} for {name} {{}}`, which gives it what the trait says, or write \
-                 the functions that are different for it"
+                "write `impl {of} for {name} {{}}`, which uses the functions that the trait \
+                 already has, or write your own in the braces"
             ));
         } else if self.context.prelude_trait("Iter") != Some(of) {
             return None;
         } else if self.context.is_stream(item) {
-            "only `for` itself goes through a stream, which can wait and fail: `stream.to_array()` \
-             gives its values together"
+            "a stream can be used only in a `for`; for an array of all its values, write \
+             `stream.to_array()`"
         } else if is(names::FEED) {
-            "go through its values: `for value in feed.values()? { ... }`"
+            "write `for value in feed.values()? { ... }`"
         } else if self.context.option() == Some(item) {
             "take out what is in it first, as in `if let Some(items) = found { ... }`"
         } else if self.is_of_this_package(item) {
             let name = self.text(item.name);
             return Some(format!(
-                "go through an array in it, or write `impl Iter for {name}` with `start` and `next`, \
-                 which `asterion doc Iter` shows"
+                "write an array in it after `in`, or write `impl Iter for {name}` with `start` and \
+                 `next`, which `asterion doc Iter` shows"
             ));
         } else {
             return None;
@@ -89,10 +90,9 @@ impl Checker<'_, '_> {
     /// Reports the traits that are missing. A type parameter that several traits are missing for
     /// gets one report, which shows all of them, and whose fix asks for all of them.
     pub(super) fn report_absent(&mut self, absent: &[Absent]) {
-        // What `deriving (Remote)` wrote is reported once for each type at its effect (PRG-20), and
-        // what `Decode` needs in the function that reads, not in `shape` as well.
+        // What `Decode` needs is reported in the function that reads, not in `shape` as well.
         let own = self.context.program().item(self.item);
-        if own.is_some_and(|item| item.written_for.is_some() || item.is_further_derived()) {
+        if own.is_some_and(Item::is_further_derived) {
             return;
         }
         let parameters: Vec<_> = absent.iter().map(|one| self.parameter_of(one)).collect();
@@ -226,7 +226,8 @@ impl Checker<'_, '_> {
         }
         let name = self.text(item.name);
         report.note(format!(
-            "then `.debug()` gives its text for developers; for people, write `impl Display for {name}`"
+            "then `.debug()` shows it to developers; to show it to people, write `impl Display for \
+             {name}`"
         ))
     }
 

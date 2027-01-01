@@ -51,9 +51,9 @@ test "a trade that could not be saved is not settled, and its number loses no la
     is_full = true
     let refused = sim.submit(buys("first"))
     Async.sleep(Duration.seconds(1))
-    assert(Exchange.tape().value == [])
+    assert(Exchange.tape()?.value == [])
     refused
-  }
+  }?
   assert(refused.is_err())
 
   is_full = false
@@ -61,8 +61,8 @@ test "a trade that could not be saved is not settled, and its number loses no la
   let problems = from_file {
     assert(sim.submit(buys("second")).is_ok())
     Async.sleep(Duration.seconds(1))
-    checks.problems(checks.gather())
-  }
+    checks.problems(checks.gather()?)
+  }?
 
   assert(problems == [])
 }

@@ -11,7 +11,7 @@ fn f(x: Strings) -> Lisst[i32] { f(x) }
 => main:1 error[MOD-24] `Lisst`: there is no type called `Lisst` here (did you mean `List`?)
 
 fn f() -> i32 { let x = x; x }
-=> main:1 error[MOD-24] `x`: there is no name called `x` here (`x` is there only after its `let`)
+=> main:1 error[MOD-24] `x`: there is no name called `x` here (`x` can be used only after the `let` that declares it)
 
 fn f() -> i32 { if true { let y = 1 } ; y }
 => main:1 error[MOD-24] `y`: there is no name called `y` here
@@ -22,21 +22,21 @@ type A = i32
 fn f(a: i32, a: i32) -> i32 { a }
 fn g[T, T](a: T) -> T { a }
 effect E { fn op() -> i32, fn op() -> i32 }
-=> main:1 error[MOD-29] `x`: there are two fields called `x` [main:1: the first one]
-=> main:2 error[MOD-29] `X`: there are two variants called `X` [main:2: the first one]
-=> main:3 error[MOD-29] `A`: this module already has something called `A` [main:1: the first one]
-=> main:4 error[MOD-29] `a`: there are two parameters called `a` [main:4: the first one]
-=> main:5 error[MOD-29] `T`: there are two type parameters called `T` [main:5: the first one]
-=> main:6 error[MOD-29] `op`: there are two operations called `op` [main:6: the first one]
+=> main:1 error[MOD-29] `x`: there are two fields called `x` [main:1: the first one is here]
+=> main:2 error[MOD-29] `X`: there are two variants called `X` [main:2: the first one is here]
+=> main:3 error[MOD-29] `A`: this module already has something called `A` [main:1: the first one is here]
+=> main:4 error[MOD-29] `a`: there are two parameters called `a` [main:4: the first one is here]
+=> main:5 error[MOD-29] `T`: there are two type parameters called `T` [main:5: the first one is here]
+=> main:6 error[MOD-29] `op`: there are two operations called `op` [main:6: the first one is here]
 
 fn f(x: Option[i32]) -> i32 { match x { (a, a) => a, Other(b) => b, Option.Some(c) => c } }
 => main:1 error[MOD-29] `a`: this pattern already has a variable called `a`
 
 fn f(x: i32[String], y: Show, z: Fail[i32], w: Self) -> i32 { x }
 => main:1 error[TYP-14] `i32[String]`: this type has no type parameters
-=> main:1 error[TYP-33] `Show`: this is a trait; use it as a bound, as in `[T: Show]`
-=> main:1 error[EFF-04] `Fail[i32]`: this is an effect; effects go after `does`
-=> main:1 error[TYP-19] `Self`: `Self` has a meaning only in traits and implementations
+=> main:1 error[TYP-33] `Show`: this is a trait and not a type; write a type parameter that has the trait, as in `fn show[T: Display](value: T)`
+=> main:1 error[EFF-04] `Fail[i32]`: this is an effect and not a type; write effects after `does`, as in `fn f() -> i32 does Console`
+=> main:1 error[TYP-19] `Self`: `Self` can be used only in a `trait` or an `impl`; write the name of the type
 
 fn f() -> i32 does Missing, Show { 1 }
 fn g() -> i32 does Fail { 1 }
@@ -47,20 +47,20 @@ fn k[E]() -> i32 does E[i32] { 1 }
 => main:1 error[MOD-24] `Missing`: there is no effect called `Missing` here
 => main:1 error[MOD-24] `Show`: this is not an effect
 => main:3 error[MOD-24] `E`: there is no effect called `E` here
-=> main:4 error[EFF-08] `Fail[i32]`: the type parameter for effects comes last, and a row has only one
-=> main:5 error[EFF-08] `F`: the type parameter for effects comes last, and a row has only one
-=> main:6 error[TYP-14] `E[i32]`: a type parameter for effects has no type arguments
+=> main:4 error[EFF-08] `Fail[i32]`: only one type parameter can be in a list of effects, and it has to come last, as in `does Console, E`
+=> main:5 error[EFF-08] `F`: only one type parameter can be in a list of effects, and it has to come last, as in `does Console, E`
+=> main:6 error[TYP-14] `E[i32]`: this type parameter means effects, so leave out the `[...]` after it
 
 fn f[T: Option](x: T, y: Option.Some) -> T { x }
 => main:1 error[TYP-20] `Option`: this is not a trait
-=> main:1 error[TYP-10] `Some`: a variant is not a type; write the type it belongs to
+=> main:1 error[TYP-10] `Some`: a variant is not a type; write the type that has this variant
 
 fn f() -> i32 { self }
 fn g(self) -> i32 { 1 }
 fn h() -> i32 { Self.new() }
 => main:1 error[TYP-19] `self`: only functions with a `self` parameter can use `self`
 => main:2 error[TYP-19] `self`: only functions in traits and implementations have `self`
-=> main:3 error[TYP-19] `Self`: `Self` has a meaning only in traits and implementations
+=> main:3 error[TYP-19] `Self`: `Self` can be used only in a `trait` or an `impl`; write the name of the type
 
 fn f() -> i32 { List.size() }
 fn g() -> i32 { Fail.rise() }

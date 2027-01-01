@@ -93,7 +93,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_i8(number) {
       number_to_i8(number)
     } else {
-      does_not_fit(place, number, "i8")
+      does_not_fit(place, number, "`i8`, which goes from -128 to 127")
     }
   }
 
@@ -110,7 +110,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_i16(number) {
       number_to_i16(number)
     } else {
-      does_not_fit(place, number, "i16")
+      does_not_fit(place, number, "`i16`, which goes from -32768 to 32767")
     }
   }
 
@@ -127,7 +127,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_i32(number) {
       number_to_i32(number)
     } else {
-      does_not_fit(place, number, "i32")
+      does_not_fit(place, number, "`i32`, which goes from -2147483648 to 2147483647")
     }
   }
 
@@ -144,7 +144,11 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_i64(number) {
       number_to_i64(number)
     } else {
-      does_not_fit(place, number, "i64")
+      does_not_fit(
+        place,
+        number,
+        "`i64`, which goes from -9223372036854775808 to 9223372036854775807",
+      )
     }
   }
 
@@ -161,7 +165,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_u8(number) {
       number_to_u8(number)
     } else {
-      does_not_fit(place, number, "u8")
+      does_not_fit(place, number, "`u8`, which goes from 0 to 255")
     }
   }
 
@@ -178,7 +182,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_u16(number) {
       number_to_u16(number)
     } else {
-      does_not_fit(place, number, "u16")
+      does_not_fit(place, number, "`u16`, which goes from 0 to 65535")
     }
   }
 
@@ -195,7 +199,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_u32(number) {
       number_to_u32(number)
     } else {
-      does_not_fit(place, number, "u32")
+      does_not_fit(place, number, "`u32`, which goes from 0 to 4294967295")
     }
   }
 
@@ -212,7 +216,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_u64(number) {
       number_to_u64(number)
     } else {
-      does_not_fit(place, number, "u64")
+      does_not_fit(place, number, "`u64`, which goes from 0 to 18446744073709551615")
     }
   }
 
@@ -233,7 +237,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
     if number_fits_usize(number) {
       number_to_usize(number)
     } else {
-      does_not_fit(place, number, "usize")
+      does_not_fit(place, number, "`usize`, which goes from 0 to 9007199254740991")
     }
   }
 
@@ -246,7 +250,7 @@ pub(pkg) trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Deb
 }
 
 fn does_not_fit[N: Display](place: local String, number: N, name: local String) -> Never {
-  panic_at(place, "${number} does not fit `${name}`")
+  panic_at(place, "${number} cannot be converted to ${name}")
 }
 
 impl Numeric for i8 {}

@@ -166,7 +166,7 @@ test "a handler that changes the variable while a change waits" {
   } {
     Ask.number() => {
       items[1] = 20
-      resume(7)
+      7
     }
   }
 

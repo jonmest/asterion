@@ -40,15 +40,12 @@ effect Running {
 fn running[T, E](body: fn() -> T does (Running, E)) -> T does E {
   let mut calls: Map[i32, Began] = Map.new()
   handle body() {
-    Running.keep(number, began) => {
-      calls = calls.insert(number, began)
-      resume(())
-    }
+    Running.keep(number, began) => calls = calls.insert(number, began)
 
     Running.end(number) => {
       let found = calls.get(number)
       calls = calls.remove(number)
-      resume(found)
+      found
     }
   }
 }
@@ -65,19 +62,19 @@ fn watched[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Seen, E {
         Ok(link) => Running.keep(link.number(), began)
         Err(status) => Seen.ends(began, Some(status))
       }
-      resume(link)
+      link?
     }
 
     Grpc.ended(link, status) => {
       if let Some(began) = Running.end(link.number()) {
         Seen.ends(began, status)
       }
-      resume(Grpc.ended(link, status))
+      Grpc.ended(link, status)
     }
 
-    Grpc.listen(address, settings) => resume(Grpc.listen(address, settings))
-    Grpc.next(server) => resume(Grpc.next(server))
-    Grpc.stop(server) => resume(Grpc.stop(server))
+    Grpc.listen(address, settings) => Grpc.listen(address, settings)?
+    Grpc.next(server) => Grpc.next(server)?
+    Grpc.stop(server) => Grpc.stop(server)
   }
 }
 
@@ -112,7 +109,7 @@ pub(pkg) fn calls_logged[T, E](
   body: fn() -> T does (Grpc, E),
 ) -> T does Grpc, Log, Clock, E {
   handle watched(body) {
-    Seen.begins(call) => resume((began_now(call), []))
+    Seen.begins(call) => (began_now(call), [])
 
     Seen.ends(began, status) => {
       let took = Clock.elapsed() - began.at
@@ -130,8 +127,6 @@ pub(pkg) fn calls_logged[T, E](
         )
         _ => if took > longest { log.warning("slow call", fields:) }
       }
-
-      resume(())
     }
   }
 }
@@ -154,7 +149,7 @@ let durations: Histogram = Histogram.new(
 /// as `OK` or `UNAVAILABLE`. A call whose answer is a stream is measured until it has begun.
 pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Metrics, Clock, E {
   handle watched(body) {
-    Seen.begins(call) => resume((began_now(call), []))
+    Seen.begins(call) => (began_now(call), [])
 
     Seen.ends(began, status) => {
       let (name, port) = server_of(began.url).unwrap_or(("", ""))
@@ -165,7 +160,6 @@ pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc,
         port,
         code_of(status),
       ])
-      resume(())
     }
   }
 }
@@ -191,14 +185,13 @@ pub(pkg) fn calls_traced[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, T
       let place = begun.map(fn(begun) begun.0).or(parent)
       let at = begun.map(fn(begun) begun.2).unwrap_or(Duration.zero())
       let began = Began { method: method_of(call.method), url: call.url, at, span }
-      resume((began, place.map(headers_of).unwrap_or([])))
+      (began, place.map(headers_of).unwrap_or([]))
     }
 
     Seen.ends(began, status) => {
       if let Some(span) = began.span {
         Trace.end(span_of(began, span, status))
       }
-      resume(())
     }
   }
 }

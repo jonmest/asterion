@@ -7,12 +7,13 @@
 //! thread: until then its counts change without atomic operations.
 
 use std::mem;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_objects::objects;
 
 use super::super::cells::Cell;
-use super::super::running::running_cell;
+use super::super::running::{look, running_cell};
 
 /// What a task of a server answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +62,7 @@ pub fn keep(kept: Option<Kept>) -> Option<Kept> {
         let mut outside = OUTSIDE.lock().unwrap_or_else(PoisonError::into_inner);
         return mem::replace(&mut *outside, kept);
     };
+    cell.keeps.store(kept.is_some(), Ordering::Relaxed);
     let keeping = &mut cell.hot().kept;
     // A task that started others may have tasks that look here from other threads.
     let shared = keeping.started_others;
@@ -93,11 +95,13 @@ pub fn find_kept(take: impl FnOnce(&mut Kept) -> bool) -> Option<u64> {
 /// The task that a new task made now on this thread looks at for what is kept: the task that
 /// runs, if it keeps something, or else the one that it looks at.
 pub(crate) fn kept_by_new() -> Option<Arc<Cell>> {
-    let cell = running_cell()?;
-    if cell.hot().kept.place.is_some() {
-        return Some(cell);
-    }
-    cell.kept_by.clone()
+    look(|running| {
+        let cell = &running?.cell;
+        if cell.keeps.load(Ordering::Relaxed) {
+            return Some(Arc::clone(cell));
+        }
+        cell.kept_by.clone()
+    })
 }
 
 /// A task that may run on another thread starts below `task`: what the tasks above it keep is

@@ -17,7 +17,7 @@ fn summed() -> i32 does Tick {
       if i == 99 { Fail.raise("no") }
       sum = sum + i
     } {
-      Fail.raise(_) => ()
+      Fail.raise(_) => stop
     }
   }
 
@@ -25,5 +25,5 @@ fn summed() -> i32 does Tick {
 }
 
 test "the loop goes on and ends inside of handle" {
-  assert(handle summed() { Tick.tick(_) => resume(()) } == 4)
+  assert(handle summed() { Tick.tick(_) => () } == 4)
 }

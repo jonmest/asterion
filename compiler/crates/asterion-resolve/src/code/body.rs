@@ -8,7 +8,7 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{
-    Body, Expr, ExprId, Local, LocalId, Located, Mutability, PatternId, Piped,
+    Body, ClauseForm, Expr, ExprId, Local, LocalId, Located, Mutability, PatternId, Piped,
 };
 use crate::derive;
 use crate::lowering::Lowering;
@@ -87,7 +87,7 @@ fn has_body(function: &ast::Fn, parent: &Parent) -> bool {
     }
 }
 
-/// Code that `return`, `break`, `continue`, or `resume` can refer to or must not leave.
+/// Code that `return`, `break`, `continue`, `stop`, or `resume` can refer to or must not leave.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Surrounding {
     Loop,
@@ -96,8 +96,9 @@ pub(crate) enum Surrounding {
     BlockAfterCall,
     /// The code after `with` (EXP-51), which they cannot leave either.
     With,
-    Clause,
-    /// The `return` clause of a `handle`. It is a handler clause without `resume`.
+    /// A clause of a `handle`.
+    Clause(ClauseForm),
+    /// The `return` clause of a `handle`. The handled code has ended there, so it has no `resume`.
     ReturnClause,
     Defer,
     /// A value outside of functions, which has nothing to return from.
@@ -163,6 +164,12 @@ impl BodyLowering<'_> {
         self.patterns.alloc(Located { content, node })
     }
 
+    /// The variable with this name that code here would use.
+    pub(crate) fn visible_local(&self, name: Symbol) -> Option<LocalId> {
+        let mut visible = self.visible.iter().copied();
+        visible.rfind(|local| self.locals[*local].name == name)
+    }
+
     /// Finds a variable and remembers that it is used.
     pub(crate) fn local(&mut self, name: Symbol) -> Option<LocalId> {
         let mut visible = self.visible.iter();
@@ -211,18 +218,18 @@ impl BodyLowering<'_> {
                 continue;
             }
             let message = if self.written.contains(&id) {
-                format!("`{name}` gets values, but they are never used")
+                format!("`{name}` is assigned but never read")
             } else {
-                format!("`{name}` is never used; write `_` if that is on purpose")
+                format!("`{name}` is never used; if that is on purpose, call it `_{name}`")
             };
             let place = self.base.place(local.node);
             let report = Report::new(SpecRule::ARC_21, place, message);
             let edit = Edit::Rename {
                 location: place,
                 to: format!("_{name}"),
-                from: name,
+                from: name.clone(),
             };
-            let fix = Fix::new("say with `_` that it is not used", edit);
+            let fix = Fix::new(format!("change it to `_{name}`"), edit);
             self.base.diagnostics.warning(report.fix(fix));
         }
     }

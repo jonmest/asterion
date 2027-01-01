@@ -16,7 +16,7 @@ fn came(plan: SignIn, request: Request) -> Came does Work {
     Notes.note(found)
     http.empty()
   })
-  let answer = http.answer(routes, request).expect("no failure")
+  let answer = http.answer(http.routed(routes), request)
   Came { found: Notes.last(), answer }
 }
 
@@ -30,9 +30,8 @@ fn noted[T, E](body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
     Notes.note(found) => {
       last = Some(found)
-      resume(())
     }
-    Notes.last() => resume(last)
+    Notes.last() => last
   }
 }
 

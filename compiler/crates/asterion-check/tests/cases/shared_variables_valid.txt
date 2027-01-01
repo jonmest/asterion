@@ -52,7 +52,7 @@ fn numbered() -> i32 {
   handle Next.next() + Next.next() {
     Next.next() => {
       each([1, 2], fn(item) { asked += item })
-      resume(asked)
+      asked
     }
   }
 }
@@ -71,6 +71,6 @@ effect Next { fn next() -> Unit }
 fn twice(count: fn(i32) -> i32) -> i32 { count(1) + count(1) }
 fn after_a_handler() -> i32 {
   let mut asked = 0
-  handle Next.next() { Next.next() => { asked += 1; resume(()) } }
+  handle Next.next() { Next.next() => { asked += 1 } }
   twice(fn(number) number + asked)
 }

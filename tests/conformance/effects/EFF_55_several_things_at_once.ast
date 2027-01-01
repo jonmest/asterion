@@ -26,7 +26,6 @@ fn logged[T](body: fn() -> T does (Async, Clock, Log)) -> (T, Array[String]) {
   let value = handle async.simulated(body) {
     Log.write(text) => {
       lines = lines.push(text)
-      resume(())
     }
   }
   (value, lines)
@@ -96,11 +95,10 @@ fn queued[T](body: fn() -> T does (Async, Clock, Queue)) -> (T, i64, i64, i64) {
     Queue.take() => {
       taken += 1
       most = most.max(taken - done)
-      resume(taken)
+      taken
     }
     Queue.done(_) => {
       done += 1
-      resume(())
     }
   }
 

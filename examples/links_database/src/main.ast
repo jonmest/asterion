@@ -2,7 +2,7 @@
 
 import std/cloud/aws
 import std/encoding (Decode)
-import std/net/http (HttpError, Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/net/urls
 import std/observe/log
 import std/system/env (Env)
@@ -12,19 +12,24 @@ import dynamodb (Answer, Dynamo, DynamoError, key)
 
 import links (Link, NewLink)
 
-fn routes() -> Array[Route[(Dynamo, Clock)]] {
-  [
-    Route.post("/links", keep),
-    Route.get("/links", fn(request) {
+fn answer(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[DynamoError] {
+  match (request.method, request.path()?) {
+    (Post, path"/links") => keep(request)?
+
+    (Get, path"/links") => {
       let of: Search = request.read_query()?
       http.json(links.of_owner(of.owner, of.after)?)
-    }),
-    Route.get("/:code", fn(request) {
-      let url =
-        links.visit(request.param("code")?)?.ok_or(http.refusal(404, "there is no such link"))?
+    }
+
+    (Get, path"/${code}") => {
+      let url = links.visit(code)?.ok_or(http.refusal(404, "there is no such link"))?
       http.redirect(url, status: 302)
-    }),
-  ]
+    }
+
+    (_, path"/links") => http.only(request, [Get, Post])
+    (_, path"/${_}") => http.only(request, [Get])
+    _ => http.not_found()
+  }
 }
 
 /// The query of `GET /links?owner=<name>`.
@@ -57,7 +62,7 @@ fn main() {
   if dynamodb.create_table(links.table())? {
     print_line("made the table `links`")
   }
-  http.serve("127.0.0.1:8085", routes())?
+  http.serve("127.0.0.1:8085", answer)?
 }
 
 /// Answers as a table would in which only the code `tea` is taken.
@@ -85,32 +90,32 @@ fn small_table(request: dynamodb.Request) -> Answer does Fail[DynamoError] {
 }
 
 /// What the service answers at the start of 1970.
-fn answered(request: Request) -> Response does Fail[HttpError] {
+fn answered(request: Request) -> Response {
   with time.clock_at(Time.from_unix_millis(0))
-  dynamodb.answered(small_table, fn() http.answer(routes(), request)?)?
+  dynamodb.answered(small_table, fn() http.answer(answer, request))
 }
 
 test "a link is kept, or refused with the reason" {
   let posted = fn(code: String, days: i64) {
     let link = NewLink { code, url: "https://example.com", owner: "ada", days }
-    answered(Request.new(Post, "/links").with_json(link))?
+    answered(Request.new(Post, "/links").with_json(link))
   }
-  assert(posted("milk & tea", 7)?.status == 201)
-  assert(posted("milk & tea", 7)?.read_text()? == "/milk%20%26%20tea")
-  assert(posted("tea", 7)?.status == 409)
-  assert(posted("milk", 0)?.status == 422)
-  assert(answered(Request.new(Post, "/links").with_json(()))?.status == 422)
+  assert(posted("milk & tea", 7).status == 201)
+  assert(posted("milk & tea", 7).read_text()? == "/milk%20%26%20tea")
+  assert(posted("tea", 7).status == 409)
+  assert(posted("milk", 0).status == 422)
+  assert(answered(Request.new(Post, "/links").with_json(())).status == 422)
 }
 
 test "a link leads to its URL, and one that is not there to a 404" {
-  let found = answered(Request.new(Get, "/tea"))?
+  let found = answered(Request.new(Get, "/tea"))
   assert(found.status == 302 && found.header("location") == Some("https://example.com"))
-  assert(answered(Request.new(Get, "/milk"))?.status == 404)
+  assert(answered(Request.new(Get, "/milk")).status == 404)
 }
 
 test "the links of an owner say where the next ones begin" {
   assert(
-    answered(Request.new(Get, "/links?owner=ada"))?.read_text()?
+    answered(Request.new(Get, "/links?owner=ada")).read_text()?
       == "{\"links\":[{\"code\":\"tea\",\"url\":\"https://example.com\",\"owner\":\"ada\",\"visits\":1,\"ends\":99}],\"after\":\"tea\"}",
   )
 }

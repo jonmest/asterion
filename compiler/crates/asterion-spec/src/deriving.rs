@@ -2,14 +2,6 @@
 
 use crate::library::{Known, paths};
 
-/// The modules that the code of `deriving (Remote)` needs, also if the module of the effect does not import
-/// them. Every other name after `deriving` is imported, which brings what its code needs.
-pub const FOR_REMOTE: &[&str] = &[paths::ASYNC, paths::HTTP, paths::REMOTE];
-
-const fn derived(name: &'static str, module: &'static str) -> Known {
-    Known { module, name }
-}
-
 /// What the code that `deriving` writes names in each module.
 pub const WRITTEN: &[Written] = &[
     Written {
@@ -24,10 +16,6 @@ pub const WRITTEN: &[Written] = &[
             "unknown",
             "variant",
         ],
-    },
-    Written {
-        module: paths::ASYNC,
-        names: &["Async"],
     },
     Written {
         module: paths::COMPARE,
@@ -79,43 +67,8 @@ pub const WRITTEN: &[Written] = &[
         ],
     },
     Written {
-        module: paths::HTTP,
-        names: &["Http", "HttpError", "HttpStream", "Request", "Response"],
-    },
-    Written {
         module: paths::TESTING_ARBITRARY,
         names: &["Choices", "made", "variant"],
-    },
-    Written {
-        module: paths::REMOTE,
-        names: &[
-            "Api",
-            "CallProblem",
-            "Caller",
-            "Feed",
-            "Problem",
-            "answered",
-            "route",
-        ],
-    },
-    Written {
-        module: paths::REMOTE_CALLING,
-        names: &[
-            "Answer",
-            "Call",
-            "Event",
-            "Heard",
-            "exchange",
-            "feed",
-            "listen",
-            "outcome",
-            "reply",
-            "reply_failing",
-            "reply_feed",
-            "send_within",
-            "value",
-            "waiting_time",
-        ],
     },
 ];
 
@@ -140,12 +93,3 @@ pub fn written(module: &str, name: &str) -> Option<Known> {
         name,
     })
 }
-
-/// The modules of the library that the code of `deriving (Remote)` names, with the names that stand
-/// for them there.
-pub const NAMED_BY_REMOTE: &[Known] = &[
-    derived("remote", paths::REMOTE),
-    derived("calling", paths::REMOTE_CALLING),
-    derived("http", paths::HTTP),
-    derived("async", paths::ASYNC),
-];

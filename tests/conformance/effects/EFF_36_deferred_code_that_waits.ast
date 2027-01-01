@@ -11,7 +11,6 @@ fn logged(code: fn() -> Unit does (Log, Async)) -> Array[String] {
   handle async.simulated(code) {
     Log.write(entry) => {
       lines = lines.push(entry)
-      resume(())
     }
   }
   lines

@@ -336,7 +336,7 @@ impl Reading {
                 .with("seconds", time.as_secs())
                 .with(
                     "next",
-                    "whoever sends it has to end it, and the messages behind it wait",
+                    "the program that began it has to end it, and the messages after it wait",
                 );
             context.notices.say(notice);
         }

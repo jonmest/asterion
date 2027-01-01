@@ -16,7 +16,7 @@ import std/time (Duration, duration)
 /// If `each` fails because of something that can go away (`is_temporary`), or takes longer than
 /// `within`, the message is tried again for `retry_for`. A message that is wrong goes to the topic
 /// `set_aside` with the reason in its headers, but at most ten in a row. Without `set_aside`, `consume`
-/// ends with the failure of `each`, and the message comes again after the next start.
+/// ends with the failure of `each`, and the message is read again after the next start.
 /// also: subscribe, consumer, worker
 ///
 /// ```ml
@@ -46,7 +46,7 @@ pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + C
   each: kept fn(Received) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
 ) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E {
   if parallel == 0 {
-    panic("`parallel` is how many messages are in work together: at least 1")
+    panic("`parallel`, which says how many messages are handled at the same time, has to be at least 1")
   }
 
   let work = handling.begin(group, topics, start, within, retry_for, set_aside)?

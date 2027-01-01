@@ -19,7 +19,11 @@ fn main() {
   with log.to_standard_error(least: Warning)
   Files.create_folder("photos")?
 
-  let serve = fn() http.serve("127.0.0.1:0", routes(), proxies: ["127.0.0.1", "10.0.0.0/8"])?
+  let serve = fn() http.serve("127.0.0.1:0", http.routed(routes()), most_bytes: 100000000, proxies: [
+    "127.0.0.1",
+    "10.0.0.0/8",
+  ])?
+
   with url = http.served(serve)?
   let address = url.replace("http://", "")
   form_can_come_in_small_parts_that_cut_everywhere(address)?

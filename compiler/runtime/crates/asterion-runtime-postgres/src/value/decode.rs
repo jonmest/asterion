@@ -1,6 +1,7 @@
 //! Values that the server sends, in its binary form.
 
 use asterion_runtime_database::Value;
+use asterion_runtime_values::text::HeldText;
 
 use super::types::{Form, Type};
 use super::{arrays, numeric, times};
@@ -15,7 +16,7 @@ pub(crate) fn value(ty: &Type, raw: &[u8]) -> Option<Value> {
         Form::Oid => Value::Whole(u32::from_be_bytes(raw.try_into().ok()?).into()),
         Form::Float4 => Value::Float(f32::from_be_bytes(raw.try_into().ok()?).into()),
         Form::Float8 => Value::Float(f64::from_be_bytes(raw.try_into().ok()?)),
-        Form::Numeric => Value::Exact(numeric::digits(raw)?),
+        Form::Numeric => Value::Exact(numeric::digits(raw)?.into()),
         Form::Text | Form::Enum | Form::Other => Value::Text(text(raw)?),
         Form::Moment => times::moment(i64::from_be_bytes(raw.try_into().ok()?)),
         Form::Day => times::day(i32::from_be_bytes(raw.try_into().ok()?)),
@@ -33,8 +34,8 @@ pub(crate) fn value(ty: &Type, raw: &[u8]) -> Option<Value> {
 }
 
 /// Text, if it is one: a database without an encoding can hold any bytes.
-pub(crate) fn text(raw: &[u8]) -> Option<String> {
-    str::from_utf8(raw).ok().map(str::to_owned)
+pub(crate) fn text(raw: &[u8]) -> Option<HeldText> {
+    HeldText::from_bytes(raw)
 }
 
 /// The digits of a `uuid` with `-` between the groups.

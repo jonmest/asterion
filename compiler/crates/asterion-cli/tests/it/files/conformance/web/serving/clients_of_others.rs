@@ -35,7 +35,7 @@ fn main() {
   let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, routes(), tls: Some(tls))?
+  http.serve(address, http.routed(routes()), tls: Some(tls), most_bytes: 3000000)?
 }
 "#;
 
@@ -106,7 +106,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.get("/late/:millis", late)])?
+  http.serve(address, http.routed([Route.get("/late/:millis", late)]))?
 }
 "#;
 
@@ -148,7 +148,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.post("/count", count).streamed()])?
+  http.serve(address, http.routed([Route.post("/count", count).streamed()]))?
 }
 "#;
 
@@ -212,7 +212,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.get("/talk", talk)])?
+  http.serve(address, http.routed([Route.get("/talk", talk)]))?
 }
 "#;
 
@@ -282,6 +282,6 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let count = Route.post("/count", fn(request) http.text("${request.body.len()} bytes"))
-  http.serve(address, [count])?
+  http.serve(address, http.routed([count]))?
 }
 "#;

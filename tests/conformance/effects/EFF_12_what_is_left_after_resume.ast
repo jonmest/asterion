@@ -1,0 +1,345 @@
+// What a clause has left to do after `resume` runs once the code of its `handle` ended, the last clause first. It has
+// all that the clause had, uses the handlers further out, waits, fails, and runs its deferred code, also when a stop
+// leaves the `handle`.
+
+import std/async (Async)
+import std/time (Duration)
+
+effect Ask { fn ask(x: i64) -> i64 }
+effect Log { fn write(text: String) -> Unit }
+effect Keep[T] { fn keep(value: T) -> T }
+
+/// The lines that `code` writes, with its value.
+fn logged[T, E](code: fn() -> T does (Log, E)) -> (T, Array[String]) does E {
+  let mut lines: Array[String] = []
+  let value = handle code() {
+    Log.write(text) => {
+      lines = lines.push(text)
+    }
+  }
+  (value, lines)
+}
+
+/// The same with a handler that goes on after `resume` as well: each line comes once more when all is done.
+fn echoed[T, E](code: fn() -> T does (Log, E)) -> (T, Array[String]) does E {
+  let mut lines: Array[String] = []
+  let value = handle code() {
+    Log.write(text) => {
+      lines = lines.push(text)
+      let result = resume(())
+      lines = lines.push("and ${text}")
+      result
+    }
+  }
+  (value, lines)
+}
+
+fn three() -> i64 does Ask { Ask.ask(1) + Ask.ask(2) * Ask.ask(3) }
+
+test "what is left has more than two numbers, texts, arrays, and variables that change" {
+  let (result, lines) = logged(fn() {
+    handle three() {
+      Ask.ask(x) => {
+        let (a, b, c) = (x * 3, x * 5, x * 7)
+        let name = "clause ${x}"
+        let items = [a, b, c].map(fn(item) item + 1)
+        let mut count = x
+        let mut seen = [name]
+        count += 10
+
+        let rest = resume(a + b)
+        count += rest
+        seen = seen.push("${a} ${b} ${c} ${items.sum()} ${count}")
+        for line in seen { Log.write(line) }
+        count
+      }
+    }
+  })
+  assert(result == 428)
+
+  assert(lines == [
+    "clause 3",
+    "9 15 21 48 405",
+    "clause 2",
+    "6 10 14 33 417",
+    "clause 1",
+    "3 5 7 18 428",
+  ])
+}
+
+fn kept_twice[T: Debug](first: T, second: T) -> T does Keep[T], Log {
+  let one = Keep.keep(first)
+  Log.write("between ${one.debug()}")
+  Keep.keep(second)
+}
+
+/// `T` is a number in one call and a text in the other.
+fn keeping[T: Debug](first: T, second: T) -> String does Log {
+  handle kept_twice(first, second) {
+    Keep.keep(value) => {
+      let rest = resume(value)
+      "${value.debug()} then ${rest}"
+    }
+    return value => "end ${value.debug()}"
+  }
+}
+
+test "a value whose type is not known goes along" {
+  let (numbers, _) = logged(fn() keeping(1, 2))
+  assert(numbers == "1 then 2 then end 2")
+  let (texts, lines) = logged(fn() keeping("a", "b"))
+  assert(texts == "\"a\" then \"b\" then end \"b\"")
+  assert(lines == ["between \"a\""])
+}
+
+test "each branch has something else left to do" {
+  let answer = fn(last: i64) {
+    handle Ask.ask(1) + Ask.ask(2) + Ask.ask(3) + Ask.ask(last) {
+      Ask.ask(x) => if x == 4 {
+        stop 1000
+      } else {
+        let factor = if x == 1 {
+          resume(10) * 2
+        } else {
+          let part = match x {
+            2 => resume(20) + 1
+            _ => {
+              let rest = resume(30)
+              if rest > 500 { rest - 500 } else { 0 - rest }
+            }
+          }
+          part * 3
+        }
+
+        factor + x
+      }
+    }
+  }
+
+  assert(answer(4) == 9029)
+  assert(answer(5) == 4799)
+}
+
+test "an operation in what is left goes to the handler further out, which can wait for its end as well" {
+  let (result, lines) = echoed(fn() {
+    handle three() {
+      Ask.ask(x) => {
+        Log.write("asked ${x}")
+        let rest = resume(x)
+        Log.write("left ${x}")
+        rest + 1
+      }
+    }
+  })
+  assert(result == 10)
+
+  assert(lines == [
+    "asked 1",
+    "asked 2",
+    "asked 3",
+    "left 3",
+    "left 2",
+    "left 1",
+    "and left 1",
+    "and left 2",
+    "and left 3",
+    "and asked 3",
+    "and asked 2",
+    "and asked 1",
+  ])
+}
+
+test "deferred code of the clause and of the code around the operation" {
+  let (result, lines) = logged(fn() {
+    handle {
+      defer Log.write("code ends")
+      three()
+    } {
+      Ask.ask(x) => {
+        defer Log.write("clause ${x} ends")
+        let rest = resume(x)
+        Log.write("left ${x}")
+        rest
+      }
+    }
+  })
+  assert(result == 7)
+
+  assert(lines == [
+    "code ends",
+    "left 3",
+    "clause 3 ends",
+    "left 2",
+    "clause 2 ends",
+    "left 1",
+    "clause 1 ends",
+  ])
+}
+
+test "a clause that stops gives its value to those that wait, and deferred code can still ask" {
+  let (result, lines) = logged(fn() {
+    handle {
+      defer {
+        let answer = Ask.ask(100)
+        Log.write("deferred ${answer}")
+      }
+      three()
+    } {
+      Ask.ask(x) => if x == 3 {
+        Log.write("stop")
+        stop 500
+      } else {
+        let rest = resume(x)
+        Log.write("left ${x} of ${rest}")
+        rest + 1
+      }
+    }
+  })
+  assert(result == 503)
+
+  assert(lines == [
+    "stop",
+    "deferred 100",
+    "left 100 of 500",
+    "left 2 of 501",
+    "left 1 of 502",
+  ])
+}
+
+test "a failure in what is left leaves the others with their deferred code" {
+  let (result, lines) = logged(fn() {
+    let result: Result[i64, String] = attempt {
+      handle three() {
+        Ask.ask(x) => {
+          defer Log.write("ends ${x}")
+          let rest = resume(x)
+          if x == 2 {
+            stop Fail.raise("at ${x} with ${rest}")
+          } else {
+            Log.write("left ${x}")
+            rest
+          }
+        }
+      }
+    }
+
+    result
+  })
+
+  assert(result == Err("at 2 with 7"))
+  assert(lines == ["left 3", "ends 3", "ends 2", "ends 1"])
+}
+
+test "a failure of the code leaves all of them" {
+  let (result, lines) = logged(fn() {
+    let result: Result[i64, String] = attempt {
+      handle {
+        let sum = three()
+        if sum == 7 { Fail.raise("sum ${sum}") }
+        sum
+      } {
+        Ask.ask(x) => {
+          defer Log.write("ends ${x}")
+          let rest = resume(x)
+          Log.write("left ${x}")
+          rest
+        }
+      }
+    }
+
+    result
+  })
+
+  assert(result == Err("sum 7"))
+  assert(lines == ["ends 3", "ends 2", "ends 1"])
+}
+
+/// What `code` does until it has to stop after 5 milliseconds.
+fn cut_off(code: fn() -> i64 does (Ask, Async, Log)) -> (Option[i64], Array[String]) {
+  logged(fn() {
+    async.simulated(fn() {
+      async.timeout(Duration.millis(5), fn() {
+        handle code() {
+          Ask.ask(x) => {
+            defer {
+              Async.sleep(Duration.millis(1))
+              Log.write("ends ${x}")
+            }
+            Async.sleep(Duration.millis(1))
+            let rest = resume(x)
+            Log.write("waits ${x}")
+            Async.sleep(Duration.millis(2))
+            Log.write("left ${x}")
+            rest
+          }
+        }
+      })
+    })
+  })
+}
+
+test "a task that is cancelled in the code, or in what is left" {
+  let (result, lines) = cut_off(fn() {
+    let sum = three()
+    Async.sleep(Duration.millis(9))
+    sum
+  })
+  assert(result == None)
+  assert(lines == ["ends 3", "ends 2", "ends 1"])
+
+  let (later, more) = cut_off(three)
+  assert(later == None)
+  assert(more == ["waits 3", "ends 3", "ends 2", "ends 1"])
+}
+
+test "tasks each have a handler that goes on after resume" {
+  let sums = async.simulated(fn() {
+    async.map((1..=20).map(fn(n: i64) n), parallel: 5, change: fn(n) {
+      handle {
+        Async.sleep(Duration.millis(n % 3))
+        let first = Ask.ask(n)
+        Async.sleep(Duration.millis(n % 2))
+        first + Ask.ask(1)
+      } {
+        Ask.ask(x) => {
+          let rest = resume(x)
+          Async.sleep(Duration.millis(x % 4))
+          rest * 2 + n
+        }
+      }
+    })
+  })
+
+  assert(sums == (1..=20).map(fn(n: i64) (n + 1) * 4 + n * 3))
+}
+
+fn count(n: i64) -> i64 does Ask {
+  let mut sum: i64 = 0
+  for i in 0..n { sum += Ask.ask(i % 7) }
+  sum
+}
+
+test "a million clauses wait" {
+  let result = handle count(1000000) {
+    Ask.ask(x) => {
+      let rest = resume(x)
+      (rest * 31 + x) % 1000003
+    }
+  }
+  assert(result == 398526)
+}
+
+fn divided(a: i64, b: i64) -> i64 { a / b }
+
+// panics: division by zero
+// |   effects/EFF_12_what_is_left_after_resume.ast:332 in EFF_12_what_is_left_after_resume.divided
+// |   effects/EFF_12_what_is_left_after_resume.ast:341 in a handler in test "a panic in what is left"
+test "a panic in what is left" {
+  let result = handle three() {
+    Ask.ask(x) => {
+      let rest = resume(x)
+      divided(rest, x - 2)
+    }
+  }
+  assert(result == 0)
+}

@@ -122,7 +122,7 @@ fn main() {
         certificate: "${folder}/localhost.pem",
         key: "${folder}/key.pem",
       })
-      http.serve(address, routes(), tls:)?
+      http.serve(address, http.routed(routes()), tls:)?
     }
     (Some("ask"), Some(url)) => ask(url, arguments.get(2))
     _ => print_line("serve <address> [<folder of certificates>], or ask <url> [<root certificate>]")

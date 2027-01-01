@@ -78,6 +78,52 @@ fn a_task_that_runs_out_of_stack_on_another_thread_panics() {
     same_in_every_run("deep");
 }
 
+/// The calls that a panic about a full stack lists, however its message explains it.
+fn calls_of_full_stack(errors: &str) -> &str {
+    let (message, calls) = errors.split_once('\n').unwrap_or_default();
+    assert!(
+        message.starts_with("panic: the program ran out of stack"),
+        "{errors}"
+    );
+    calls
+}
+
+/// JavaScript finds keys by their order, which needs no stack, so this is only about the native target.
+// [EXP-48], [TYP-91]
+#[test]
+fn a_key_that_is_too_deep_for_the_stack_of_its_task_panics() {
+    let output = Command::new(build("deep_keys"))
+        .env("ASTERION_CHECK_OBJECTS", "2")
+        .output()
+        .unwrap();
+    let printed = vec!["compared: true".to_owned()];
+    assert_eq!(seen(&output), (printed, Some(101)));
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let calls = "  main.ast:4 in Chain._hash\n  ... the same call many more times\n  main.ast:6 in \
+                 Named._hash\n  main.ast:21 in a function in main\n";
+    assert!(calls_of_full_stack(&errors).starts_with(calls), "{errors}");
+}
+
+/// The lock of the output must be free then. JavaScript has another number of calls until its stack is full.
+// [EFF-35], [EXP-48]
+#[test]
+fn other_tasks_print_after_one_ran_out_of_stack_while_it_printed() {
+    let executable = build("prints_until_full");
+    for check in ["0", "2"] {
+        let output = Command::new(&executable)
+            .env("ASTERION_CHECK_OBJECTS", check)
+            .output()
+            .unwrap();
+        let (mut lines, code) = seen(&output);
+        lines.retain(|line| line != "deep");
+        let cleaned: Vec<_> = (0..10).map(|n| format!("cleaned {n}")).collect();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!((lines, code), (cleaned, Some(101)), "{errors}");
+        let calls = calls_of_full_stack(&errors);
+        assert!(calls.starts_with("  main.ast:7 in deeper\n"), "{errors}");
+    }
+}
+
 // [EFF-33]
 #[test]
 fn clauses_that_tasks_on_all_cores_share_take_turns() {
@@ -100,6 +146,23 @@ fn a_task_that_takes_turns_without_a_pause_keeps_out_no_other_one() {
     }
 }
 
+/// Nobody can have the handler when the code of the `handle` begins. A clause then starts tasks that have it, because it
+/// got the scope, and they run its other clause before the first one ends.
+// [EFF-33]
+#[test]
+fn a_clause_that_starts_tasks_with_its_own_handler_keeps_its_turn() {
+    same_in_every_run("turns_during_a_clause");
+    let executable = build("turns_during_a_clause");
+    for run in 0..RUNS {
+        let output = Command::new(&executable)
+            .env("TOKIO_WORKER_THREADS", "2")
+            .output()
+            .unwrap();
+        let expected = (vec!["35100 of 35100".to_owned()], Some(0));
+        assert_eq!(seen(&output), expected, "run {run}");
+    }
+}
+
 // [EFF-33]
 #[test]
 fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {
@@ -110,6 +173,24 @@ fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {
 #[test]
 fn a_clause_that_calls_a_function_behind_a_trait_has_a_turn() {
     same_in_every_run("turns_in_traits");
+}
+
+/// The task of a clause waits, or a scope or a simulation runs on its fiber. JavaScript has no files, so this knows what
+/// comes out.
+// [EFF-33]
+#[test]
+fn a_turn_goes_with_its_task_wherever_that_is_put_aside() {
+    let executable = build("turns_put_aside");
+    let notes = [0, 8000, 0, 0, 0, 0].into_iter().enumerate();
+    let expected: Vec<String> = notes
+        .map(|(way, notes)| format!("{way}: 10000 {notes}"))
+        .collect();
+    for _ in 0..RUNS {
+        let mut run = Command::new(&executable);
+        let output = run.env("ASTERION_CHECK_OBJECTS", "2").output().unwrap();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(seen(&output), (expected.clone(), Some(0)), "{errors}");
+    }
 }
 
 // [EFF-33]

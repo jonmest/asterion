@@ -1,9 +1,8 @@
 import std/encoding (Codec, Mistake)
-import std/net/remote (Problem)
+import std/net/remote (CallProblem)
 import std/web/page (
   PageRoute,
   View,
-  ask,
   button,
   div,
   each,
@@ -195,7 +194,8 @@ fn cart_page() -> Unit does View {
         Err(problems) => send(Refused { problems })
         Ok(order) => {
           send(Sent)
-          send(outcome(lines, ask(OrderApi.exchange) { OrderApi.place(order)? }))
+          with shop_api.at(remote.here)
+          send(outcome(lines, OrderApi.place(order)))
         }
       }
     }
@@ -205,11 +205,14 @@ fn cart_page() -> Unit does View {
 }
 
 /// What the answer of the shop to the order of `lines` does to the cart.
-fn outcome(lines: Array[Line], answer: Result[OrderId, Problem[OrderError]]) -> Change {
+fn outcome(lines: Array[Line], answer: Result[Result[OrderId, OrderError], CallProblem]) -> Change {
   match answer {
-    Ok(id) => Taken { id }
+    Ok(Ok(id)) => Taken { id }
+    Ok(Err(NoItems)) => Stopped { reason: "Your cart is empty." }
+    Ok(Err(AlreadyPaid)) => Stopped { reason: "This order is paid already." }
+    Ok(Err(NotFound)) => Stopped { reason: "The shop does not know this order." }
 
-    Err(OnTheWay(Invalid(mistakes))) => {
+    Err(Invalid(mistakes)) => {
       let of_lines = mistakes.filter_map(fn(mistake) {
         line_at(lines, mistake.path).map(fn(line) {
           LineProblem { product: line.product.name, reason: mistake.problem }
@@ -224,10 +227,7 @@ fn outcome(lines: Array[Line], answer: Result[OrderId, Problem[OrderError]]) -> 
       }
     }
 
-    Err(OnTheWay(problem)) => Stopped { reason: "The order did not reach the shop. ${problem}" }
-    Err(Failed(NoItems)) => Stopped { reason: "Your cart is empty." }
-    Err(Failed(AlreadyPaid)) => Stopped { reason: "This order is paid already." }
-    Err(Failed(NotFound)) => Stopped { reason: "The shop does not know this order." }
+    Err(problem) => Stopped { reason: "The order did not reach the shop. ${problem}" }
   }
 }
 
@@ -314,7 +314,7 @@ test "a line that the shop would not take says why beside it, and Pay sends noth
 }
 
 /// The answer of a shop that refuses the value at `at`.
-fn invalid(at: Array[String], reason: String) -> Result[OrderId, Problem[OrderError]] {
+fn invalid(at: Array[String], reason: String) -> Result[Result[OrderId, OrderError], CallProblem] {
   let mistake = Mistake {
     path: at,
     line: None,
@@ -323,7 +323,7 @@ fn invalid(at: Array[String], reason: String) -> Result[OrderId, Problem[OrderEr
     by_check: true,
     in_name: false,
   }
-  Err(OnTheWay(Invalid([mistake])))
+  Err(Invalid([mistake]))
 }
 
 test "a value that the shop refuses goes beside its line" {
@@ -339,7 +339,7 @@ test "a value that the shop refuses goes beside its line" {
 
 test "a refused order keeps the cart" {
   let filled = changed(empty, Add { product: tea })
-  let failed = changed(changed(filled, Sent), outcome(filled.lines, Err(Failed(NoItems))))
+  let failed = changed(changed(filled, Sent), outcome(filled.lines, Ok(Err(NoItems))))
   assert(failed.order == Failed { reason: "Your cart is empty." })
   assert(failed.lines == filled.lines)
 }

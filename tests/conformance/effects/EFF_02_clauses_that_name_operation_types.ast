@@ -30,10 +30,8 @@ fn shown_all(code: fn() -> Unit does Store) -> Array[String] {
       } {
         Keep.keep(stored) => {
           seen = seen.push("${key} ${stored.debug()}")
-          resume(())
         }
       }
-      resume(())
     }
   }
 
@@ -48,7 +46,6 @@ fn shown_after(code: fn() -> Unit does Store) -> Array[String] {
       handle keep_any(value) {
         Keep.keep(stored) => {
           seen = seen.push("${key} ${stored.debug()}")
-          resume(())
         }
       }
     }

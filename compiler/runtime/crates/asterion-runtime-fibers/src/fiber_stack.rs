@@ -2,8 +2,9 @@
 //! take memory, with a guard page at its low end that `stack.rs` turns into the panic of a full
 //! stack.
 //!
-//! A stack that is let go of is kept for the next fiber, up to `KEPT` of them, so that a server,
-//! which starts a task for each request, does not map and unmap memory for each. If its fiber went deep, all below
+//! A stack that is let go of is kept for the next fiber, so that a server, which starts a task for each request, does
+//! not map and unmap memory for each. A thread keeps `OWN` of them for itself, as most tasks end where others start,
+//! and all threads together keep up to `KEPT` more. If its fiber went deep, all below
 //! the first `SHALLOW` bytes goes back to the system then. Otherwise each stack would keep the memory of the deepest
 //! call that it ever had: one deep request on each of 256 stacks took 675 MB for as long as the program ran.
 //!
@@ -11,6 +12,7 @@
 //! without its default features: they bring `windows-sys` in a version that `tokio` does not
 //! use, which the check of dependencies refuses (decision 0029).
 
+use std::cell::RefCell;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::mem::ManuallyDrop;
@@ -21,8 +23,11 @@ use asterion_runtime_objects::dumps;
 use corosensei::stack::valgrind::ValgrindStackRegistration;
 use corosensei::stack::{Stack, StackPointer};
 
-/// How many stacks that were let go of are kept.
+/// How many stacks that were let go of are kept for all threads.
 const KEPT: usize = 256;
+
+/// How many a thread keeps for itself. Taking one of them needs no lock.
+const OWN: usize = 4;
 
 /// How much of a stack that is kept stays in memory. Nearly all tasks need less.
 const SHALLOW: usize = 64 * 1024;
@@ -38,8 +43,82 @@ struct Mapping {
     length: usize,
 }
 
-/// The stacks that were let go of, for new fibers.
+impl Mapping {
+    /// Gives the memory and its addresses back to the system.
+    fn unmap(self) {
+        // SAFETY: `low` and `length` are those of a mapping that `FiberStack::new` made, and no fiber runs on it: a
+        // `Mapping` is only of a stack that was dropped.
+        unsafe { libc::munmap(ptr::without_provenance_mut(self.low), self.length) };
+    }
+}
+
+/// The stacks that were let go of, for the new fibers of all threads.
 static KEPT_STACKS: Mutex<Vec<Mapping>> = Mutex::new(Vec::new());
+
+/// The same of one thread.
+struct Own(Vec<Mapping>);
+
+impl Drop for Own {
+    /// A thread that ends gives its stacks to the others.
+    fn drop(&mut self) {
+        for mapping in self.0.drain(..) {
+            keep_for_all(mapping);
+        }
+    }
+}
+
+thread_local! {
+    static OWN_STACKS: RefCell<Own> = const { RefCell::new(Own(Vec::new())) };
+}
+
+/// Takes the newest stack of this length, which one of another length may have come after.
+fn take(kept: &mut Vec<Mapping>, length: usize) -> Option<Mapping> {
+    let found = kept.iter().rposition(|kept| kept.length == length)?;
+    Some(kept.swap_remove(found))
+}
+
+/// A stack of this length that was let go of, if there is one. A fiber can end on another thread than the one where
+/// it began, so this is never inlined: it reads what belongs to the thread anew.
+#[inline(never)]
+fn take_kept(length: usize) -> Option<Mapping> {
+    // A thread that ends has let go of its own already.
+    let own = OWN_STACKS.try_with(|own| take(&mut own.borrow_mut().0, length));
+    own.ok().flatten().or_else(|| {
+        let mut kept = KEPT_STACKS.lock().unwrap_or_else(PoisonError::into_inner);
+        take(&mut kept, length)
+    })
+}
+
+/// Keeps a stack for this thread, or for all if it has enough.
+#[inline(never)]
+fn keep(mapping: Mapping) {
+    let mut left = Some(mapping);
+    let _had_own = OWN_STACKS.try_with(|own| {
+        let own = &mut own.borrow_mut().0;
+        if own.len() < OWN {
+            own.extend(left.take());
+        }
+    });
+    if let Some(mapping) = left {
+        keep_for_all(mapping);
+    }
+}
+
+/// Keeps a stack for all threads, or lets go of it if they have enough.
+fn keep_for_all(mapping: Mapping) {
+    let too_many = {
+        let mut kept = KEPT_STACKS.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.len() < KEPT {
+            kept.push(mapping);
+            None
+        } else {
+            Some(mapping)
+        }
+    };
+    if let Some(mapping) = too_many {
+        mapping.unmap();
+    }
+}
 
 /// The stack of a fiber.
 pub struct FiberStack {
@@ -63,13 +142,7 @@ impl FiberStack {
             .checked_add(page.saturating_mul(2).saturating_sub(1))
             .ok_or_else(|| io::Error::from(io::ErrorKind::OutOfMemory))?
             & !(page - 1);
-        let kept = {
-            let mut kept = KEPT_STACKS.lock().unwrap_or_else(PoisonError::into_inner);
-            // The newest one of the length, which a stack of another length may have come after.
-            let found = kept.iter().rposition(|kept| kept.length == length);
-            found.map(|position| kept.swap_remove(position))
-        };
-        if let Some(kept) = kept {
+        if let Some(kept) = take_kept(length) {
             return FiberStack::of(ptr::without_provenance_mut(kept.low), length);
         }
         // SAFETY: a new anonymous private mapping, which touches no memory that exists.
@@ -156,21 +229,12 @@ impl Drop for FiberStack {
         // SAFETY: the registration is dropped once, here, before the memory goes away.
         unsafe { ManuallyDrop::drop(&mut self.valgrind) };
         let low = self.base.get() - self.length;
-        let kept = || KEPT_STACKS.lock().unwrap_or_else(PoisonError::into_inner);
-        // The lock is let go of meanwhile, because giving memory back takes a while. So a few more can be kept.
-        let is_kept = kept().len() < KEPT;
-        if is_kept {
-            give_back_depth(low, self.base.get());
-            let mut kept = kept();
-            kept.push(Mapping {
-                low,
-                length: self.length,
-            });
-            return;
-        }
-        // SAFETY: `low` and `length` are those of the mapping that `new` made, and no fiber runs
-        // on the stack any more when it is dropped.
-        unsafe { libc::munmap(ptr::without_provenance_mut(low), self.length) };
+        // This takes a while, so nobody waits for a lock meanwhile.
+        give_back_depth(low, self.base.get());
+        keep(Mapping {
+            low,
+            length: self.length,
+        });
     }
 }
 
@@ -242,11 +306,12 @@ fn page_size() -> usize {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, ptr};
+    use std::collections::BTreeSet;
+    use std::{fs, ptr, thread};
 
     use corosensei::stack::Stack;
 
-    use super::{FiberStack, SHALLOW, mappings, most_mappings, reason};
+    use super::{FiberStack, KEPT_STACKS, Mapping, OWN, SHALLOW, mappings, most_mappings, reason};
 
     #[test]
     fn a_stack_has_its_size_and_a_guard_page() {
@@ -265,6 +330,32 @@ mod tests {
         drop(first);
         let second = FiberStack::new(SIZE).unwrap();
         assert_eq!(second.base().get(), base);
+    }
+
+    // A size that no other test has.
+    #[test]
+    fn a_thread_keeps_a_few_stacks_and_gives_them_to_others_when_it_ends() {
+        const SIZE: usize = 76 * 1024;
+        let bases = |stacks: &[FiberStack]| -> BTreeSet<usize> {
+            stacks.iter().map(|stack| stack.base().get()).collect()
+        };
+        let new = |count: usize| -> Vec<FiberStack> {
+            (0..count).map(|_| FiberStack::new(SIZE).unwrap()).collect()
+        };
+        let ended = thread::spawn(move || {
+            let stacks = new(OWN + 2);
+            let bases = bases(&stacks);
+            drop(stacks);
+            let is_kept = |mapping: &&Mapping| bases.contains(&(mapping.low + mapping.length));
+            // The others have those that the thread has no place for.
+            let count = KEPT_STACKS.lock().unwrap().iter().filter(is_kept).count();
+            assert_eq!(count, 2);
+            let own = new(OWN);
+            assert!(own.iter().all(|stack| bases.contains(&stack.base().get())));
+            bases
+        });
+        let first = ended.join().unwrap();
+        assert_eq!(bases(&new(OWN + 2)), first);
     }
 
     /// Writes a word into every 256 bytes from the start of the stack down to `depth`, as calls do.

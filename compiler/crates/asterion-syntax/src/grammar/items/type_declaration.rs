@@ -3,7 +3,7 @@
 use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
-use crate::grammar::deriving::{self, Named};
+use crate::grammar::deriving;
 use crate::grammar::items::declarations::generics;
 use crate::grammar::{atoms, types};
 use crate::parser::{Marker, NameCase, Parser};
@@ -35,7 +35,7 @@ pub(super) fn type_declaration(p: &mut Parser<'_>, item: Marker) {
         }
     }
     outside_name(p);
-    deriving::deriving(p, Named::One);
+    deriving::deriving(p);
     item.complete(p, SyntaxKind::TypeDecl);
 }
 
@@ -44,8 +44,8 @@ pub(super) fn type_declaration(p: &mut Parser<'_>, item: Marker) {
 fn alias_with_content(p: &mut Parser<'_>) {
     p.error(
         SpecRule::GRM_05,
-        "this is another name for a type, which has no `(`; a type with one variant is written \
-         `type A = | B(...)`",
+        "a type with only one variant needs a `|` before it, as in `type A = | B(...)`; without \
+         it, `type A = B` makes `A` another name for the type `B`",
     );
     variant(p);
 }
@@ -117,14 +117,14 @@ fn outside_name(p: &mut Parser<'_>) {
     if matches!(p.current(), SyntaxKind::LowerIdent | SyntaxKind::UpperIdent) {
         p.error(
             SpecRule::TYP_67,
-            "a name for the outside is a text in quotes, as in `user_id as \"userId\": u32`",
+            "the name after `as` is a text in quotes, as in `user_id as \"userId\": u32`",
         );
         p.skip_token();
     } else if p.at(SyntaxKind::Underscore) {
         p.error(
             SpecRule::TYP_80,
-            "only a variant of a sum type has `as _`, with which it takes every name that the \
-             others do not have",
+            "only a variant can have `as _`, which means every name that no other variant of the \
+             type has",
         );
         p.skip_token();
     } else {
@@ -140,7 +140,7 @@ fn late_outside_name(p: &mut Parser<'_>, form: &str) {
     }
     p.error(
         SpecRule::TYP_67,
-        format!("a name for the outside comes directly after the name in the code, as in {form}"),
+        format!("write `as \"...\"` directly after the name, as in {form}"),
     );
     outside_name(p);
 }

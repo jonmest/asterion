@@ -15,23 +15,32 @@ files = "PACKAGE_UPPER_FILES"
 assets = ["style.css"]
 "#;
 
-/// The package that both the page and the service use.
-const API: &str = r#"/// What the page can ask of the service.
+/// What others see of the package that both the page and the service use.
+const API: &str = "/// What the page can ask of the service.
 
-import std/net/remote (Api)
+pub import tasks (Tasks, checked)
+pub import tasks_remote (answer, at)
+";
 
-pub effect Tasks {
+/// The effect between the page and the service.
+const TASKS: &str = r#"/// What the page can ask of the service.
+
+import std/net/remote (Api, CallProblem)
+
+pub(pkg) effect Tasks {
   /// The titles of all tasks, the first one first.
-  fn all() -> Array[String]
-  /// Adds a task. Fails with the reason if the title is none.
-  fn add(title: String) -> Unit does Fail[String]
-} deriving (Remote(all))
+  fn all() -> Array[String] does Fail[CallProblem]
 
-/// Where the service answers calls of `Tasks`.
-pub fn api() -> Api { Api { path: "/api/tasks", version: "1" } }
+  /// Adds a task. Fails with the reason if the title is none.
+  fn add(title: String) -> Result[Unit, String] does Fail[CallProblem]
+}
+
+/// Where the service answers. After a change of `Tasks`, `asterion api write` writes the functions
+/// that send and answer its calls into `tasks_remote.ast` again.
+pub(pkg) let api: Api = remote.api("/api/tasks", version: "1", reads: ["all"])
 
 /// The title in `text`, without spaces around it. The service checks with it, and a page can too.
-pub fn checked(text: String) -> String does Fail[String] {
+pub(pkg) fn checked(text: String) -> String does Fail[String] {
   let title = text.trim()
   if title.is_empty() { Fail.raise("Write what there is to do.") }
   title
@@ -43,14 +52,49 @@ test "a task needs a title" {
 }
 "#;
 
+/// What `asterion api write` makes from it.
+const TASKS_REMOTE: &str = r#"/// Made by `asterion api write` from `tasks.ast`. Change that file, and not this one.
+
+import std/net/http (Http, Request, Response)
+import std/net/remote
+
+import tasks (Tasks)
+
+/// `Tasks`, answered by the service at `address`, which has 30 seconds for each call.
+pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Tasks, E)) -> T does Http, E {
+  let service = remote.service(tasks.api, address)
+  handle body() {
+    Tasks.all() => service.call("all").send()?
+    Tasks.add(title) => service.call("add").argument("title", title).send_result()?
+  }
+}
+
+/// The answer to a request that calls `Tasks`.
+pub(pkg) fn answer(request: Request) -> Response does Tasks {
+  with call = remote.answer(tasks.api, request)
+  match call.operation() {
+    "all" => call.reply(Tasks.all())
+    "add" => call.reply_result(Tasks.add(call.argument("title")?))
+    _ => call.unknown()
+  }
+}
+"#;
+
+/// What `asterion api check` compares with it.
+const TASKS_LOCK: &str = r#"# Written by `asterion api write`. `asterion api check` compares the APIs with it.
+api lib.Tasks at "/api/tasks" version "1"
+  call add(title: String) -> Unit fails String
+  read all() -> Array[String]
+"#;
+
 /// The page: the tasks of the service, and a form that adds one.
 const PAGE: &str = r#"/// The page: the tasks of the service, and a form that adds one.
 
 import PACKAGE_NAME_api (Tasks)
+import std/net/remote
 import std/web/page (
   PageRoute,
   View,
-  ask,
   field,
   form,
   h1,
@@ -66,13 +110,17 @@ import std/web/page (
 import std/web/page/browser
 
 fn tasks_page() -> Unit does View {
-  let tasks = load(Tasks.exchange) { Tasks.all() }
+  let tasks = load {
+    with PACKAGE_NAME_api.at(remote.here)
+    Tasks.all()?
+  }
   let title = state("")
 
   // If the service refuses the title, the form says why.
   let add = fn() {
     let written = title.get()
-    ask(Tasks.exchange) { Tasks.add(written)? }?
+    with PACKAGE_NAME_api.at(remote.here)
+    Tasks.add(written)??
     title.set("")
     tasks.reload()
   }
@@ -101,22 +149,26 @@ const PAGE_TEST: &str = r#"/// The page as a person uses it, with a service that
 import PACKAGE_NAME_api (Tasks)
 import main
 import std/async
+import std/net/http
 import std/web/page/visit
 
 test "Enter adds a task, and a task without a title says why" {
-  let mut titles = ["Buy tea"]
   with async.simulated
+  with tasks(["Buy tea"])
+  with http.answered(PACKAGE_NAME_api.answer)
+  let page = visit.open(main.app()).type_into("New task", "Drink it").press("Enter")
+  assert(page.shows("Buy tea") && page.shows("Drink it"))
+  assert(page.click("Add").shows("Write what there is to do."))
+}
 
-  handle Tasks.answered(fn(call) call(), fn() {
-    let page = visit.open(main.app()).type_into("New task", "Drink it").press("Enter")
-    assert(page.shows("Buy tea") && page.shows("Drink it"))
-    assert(page.click("Add").shows("Write what there is to do."))
-  }) {
-    Tasks.all() => resume(titles)
+fn tasks[T, E](titles: Array[String], body: fn() -> T does (Tasks, E)) -> T does E {
+  let mut titles = titles
+  handle body() {
+    Tasks.all() => titles
     Tasks.add(text) => {
       let checked = PACKAGE_NAME_api.checked(text)
       if let Ok(title) = checked { titles = titles.push(title) }
-      resume(checked.map(fn(_) ()))
+      checked.map(fn(_) ())
     }
   }
 }
@@ -150,7 +202,7 @@ button { font: inherit; margin: 0.5rem 0; padding: 0.25rem 1rem; }
 const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sends the files of the page.
 
 import PACKAGE_NAME_api (Tasks)
-import std/net/http
+import std/net/http (path)
 import std/net/http/static
 import std/observe/log
 import std/system/env (Env)
@@ -159,11 +211,11 @@ import std/system/env (Env)
 fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
   let mut titles: Array[String] = []
   handle body() {
-    Tasks.all() => resume(titles)
+    Tasks.all() => titles
     Tasks.add(text) => {
       let checked = PACKAGE_NAME_api.checked(text)
       if let Ok(title) = checked { titles = titles.push(title) }
-      resume(checked.map(fn(_) ()))
+      checked.map(fn(_) ())
     }
   }
 }
@@ -172,27 +224,23 @@ fn main() {
   with log.to_standard_error
   let folder = Env.variable("PACKAGE_UPPER_FILES")?
   with in_memory
-  http.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, [
-    // The tasks are around the whole server, so the route only asks for them.
-    Tasks.route(fn(call) call()),
-    static.files("/", folder),
-  ])?
+  http.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, fn(request) match request.path()? {
+    path"/api/tasks/${..}" => PACKAGE_NAME_api.answer(request)
+    path"/${..rest}" => static.file(request, folder, rest.steps())?
+  })?
 }
 
 test "a task that was added is in the list" {
-  let titles = in_memory {
-    let _ = Tasks.add(" Buy tea ")
-    let _ = Tasks.add("")
-    Tasks.all()
-  }
-  assert(titles == ["Buy tea"])
+  with in_memory
+  assert(Tasks.add(" Buy tea ")?.is_ok() && Tasks.add("")?.is_err())
+  assert(Tasks.all()? == ["Buy tea"])
 }
 "#;
 
 /// The manifest of a package of the app that uses its API, which may do what is in `allows`.
 fn manifest(package: &str, api: &str, allows: &str) -> String {
     format!(
-        "{}\n[dependencies]\n{api} = {{ path = \"../{api}\", allows = [{allows}] }}\n",
+        "{}\n[dependencies]\n{api} = {{ path = \"../{api}\"{allows} }}\n",
         package_table(package)
     )
 }
@@ -208,50 +256,31 @@ pub(super) fn files(name: &str) -> Vec<File> {
     let api = format!("{name}_api");
     let page = format!("{name}_page");
     let service = format!("{name}_service");
-    vec![
-        File {
-            path: "asterion.toml".to_owned(),
-            text: fill(WORKSPACE),
-        },
-        File {
-            path: ".gitignore".to_owned(),
-            text: "dist/\n".to_owned(),
-        },
-        File {
-            path: format!("{api}/asterion.toml"),
-            text: package_table(&api),
-        },
-        File {
-            path: format!("{api}/src/lib.ast"),
-            text: fill(API),
-        },
-        File {
-            path: format!("{page}/asterion.toml"),
-            text: manifest(&page, &api, "\"Async\""),
-        },
-        File {
-            path: format!("{page}/index.html"),
-            text: fill(INDEX),
-        },
-        File {
-            path: format!("{page}/src/main.ast"),
-            text: fill(PAGE),
-        },
-        File {
-            path: format!("{page}/src/main_test.ast"),
-            text: fill(PAGE_TEST),
-        },
-        File {
-            path: format!("{page}/style.css"),
-            text: STYLE.to_owned(),
-        },
-        File {
-            path: format!("{service}/asterion.toml"),
-            text: manifest(&service, &api, "\"Async\", \"Http\", \"HttpStream\""),
-        },
-        File {
-            path: format!("{service}/src/main.ast"),
-            text: fill(SERVICE),
-        },
-    ]
+    let files = [
+        ("asterion.toml".to_owned(), fill(WORKSPACE)),
+        (".gitignore".to_owned(), "dist/\n".to_owned()),
+        (format!("{api}/asterion.toml"), package_table(&api)),
+        (format!("{api}/src/lib.ast"), fill(API)),
+        (format!("{api}/src/tasks.ast"), TASKS.to_owned()),
+        (
+            format!("{api}/src/tasks_remote.ast"),
+            TASKS_REMOTE.to_owned(),
+        ),
+        (format!("{api}/api.lock"), TASKS_LOCK.to_owned()),
+        (
+            format!("{page}/asterion.toml"),
+            manifest(&page, &api, ", allows = [\"Http\"]"),
+        ),
+        (format!("{page}/index.html"), fill(INDEX)),
+        (format!("{page}/src/main.ast"), fill(PAGE)),
+        (format!("{page}/src/main_test.ast"), fill(PAGE_TEST)),
+        (format!("{page}/style.css"), STYLE.to_owned()),
+        (
+            format!("{service}/asterion.toml"),
+            manifest(&service, &api, ""),
+        ),
+        (format!("{service}/src/main.ast"), fill(SERVICE)),
+    ];
+    let files = files.into_iter();
+    files.map(|(path, text)| File { path, text }).collect()
 }

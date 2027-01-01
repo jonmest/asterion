@@ -99,14 +99,16 @@ pub(pkg) fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
   repeatable: Bool = false,
   body: fn() -> T does (Async, Fail[X], Fail[Y], Fail[Z], E),
 ) -> T does (Async, Fail[X], Fail[Y], Fail[Z], E) {
-  if tries == 0 { panic("`async.retry` needs at least one try") }
+  if tries == 0 {
+    panic("`tries` of `async.retry` has to be at least 1")
+  }
 
   let mut pause = first.min(longest)
   for _ in 1..tries {
     let ended = handle Done(body()?) {
-      Fail[X].raise(problem) => One(problem)
-      Fail[Y].raise(problem) => Two(problem)
-      Fail[Z].raise(problem) => Three(problem)
+      Fail[X].raise(problem) => stop One(problem)
+      Fail[Y].raise(problem) => stop Two(problem)
+      Fail[Z].raise(problem) => stop Three(problem)
     }
 
     match ended {

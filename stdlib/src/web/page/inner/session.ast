@@ -6,12 +6,12 @@
 
 import std/encoding (Value)
 import std/net/remote (CallProblem, Versioned)
-import std/net/remote/calling (Heard)
 import std/text/html/addresses
 import std/web/page/inner/cell (Cell)
 import std/web/page/inner/draw (Around, Drawn)
 import std/web/page/inner/effects (
   Got,
+  Heard,
   LinkTarget,
   Listened,
   LoadState,
@@ -193,12 +193,12 @@ pub(pkg) fn drawn(session: Session) -> Session {
 /// Runs a draw that reads `session`.
 fn with_session[T](session: Session, body: fn() -> T does Reading) -> T {
   handle body() {
-    Reading.cell(place) => resume(session.cells.get(place))
-    Reading.outside(place) => resume(outside(session, place))
-    Reading.slot(place) => resume(session.loads.get(place).map(slot))
-    Reading.hears(stream) => resume(updates(session, stream))
-    Reading.is_online() => resume(session.is_online)
-    Reading.is_visible() => resume(session.is_visible)
+    Reading.cell(place) => session.cells.get(place)
+    Reading.outside(place) => outside(session, place)
+    Reading.slot(place) => session.loads.get(place).map(slot)
+    Reading.hears(stream) => updates(session, stream)
+    Reading.is_online() => session.is_online
+    Reading.is_visible() => session.is_visible
   }
 }
 

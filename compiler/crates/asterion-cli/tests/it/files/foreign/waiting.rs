@@ -33,12 +33,14 @@ fn a_test_waits_for_its_timers() {
     let page = "export const later = (time, run) => {\n  setTimeout(run, time);\n};\n";
     fs::write(folder.join("src/page.js"), page).unwrap();
     let output = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
-    let expected = "failed main: a timer of the test fails: an assertion does not hold\n  \
-                    src/main.ast:6: assert(false)\n  src/main.ast:6 in a function in test \"a timer of the \
-                    test fails\"\nok main: the next test has its own timers\n\
-                    failed main: nothing runs after a panic: an assertion does not hold\n  \
-                    src/main.ast:16: assert(false)\n  src/main.ast:16 in test \"nothing runs after a \
-                    panic\"\n1 of 3 tests passed\n";
+    let expected = "failed main: a timer of the test fails: an assertion failed\n  \
+                    src/main.ast:6: assert(false)\n  \
+                    src/main.ast:6 in a function in test \"a timer of the test fails\"\n\
+                    ok main: the next test has its own timers\n\
+                    failed main: nothing runs after a panic: an assertion failed\n  \
+                    src/main.ast:16: assert(false)\n  \
+                    src/main.ast:16 in test \"nothing runs after a panic\"\n\
+                    1 of 3 tests passed\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
     assert_eq!(output.status.code(), Some(1));
 }
@@ -65,10 +67,12 @@ fn a_test_waits_for_promises_that_are_ready() {
                 null;\n  run();\n};\n";
     fs::write(folder.join("src/page.js"), page).unwrap();
     let output = program::asterion(&["test", "--target", "browser", folder.to_str().unwrap()]);
-    let expected = "failed main: a function that waits for a promise fails: an assertion does \
-                    not hold\n  src/main.ast:6: assert(false)\n  src/main.ast:6 in a function in \
-                    test \"a function that waits for a promise fails\"\nok main: the next test passes\n1 \
-                    of 2 tests passed\n";
+    let expected = "failed main: a function that waits for a promise fails: an assertion failed\n  \
+                    src/main.ast:6: assert(false)\n  \
+                    src/main.ast:6 in a function in test \"a function that waits for a promise \
+                    fails\"\n\
+                    ok main: the next test passes\n\
+                    1 of 2 tests passed\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
 }
 
@@ -125,17 +129,16 @@ fn main() -> Unit does IO { take_pure(wait) }
 "#;
     let outcome = page::run_with_page("foreign_async", main, "");
     assert_eq!(outcome.code, Some(1));
-    let waits = "error[FFI-27]: foreign code cannot call a function that waits, because the \
-                 function would go on after foreign code got its result, outside of every \
-                 `async.scope`";
+    let waits = "error[FFI-27]: foreign code cannot call a function that waits, because it needs \
+                 the result at once; leave `Async` out of this function";
     assert_eq!(
         outcome.errors.matches(waits).count(),
         3,
         "{}",
         outcome.errors
     );
-    let not_in_row = "error[FFI-27]: foreign code can call this function while the function that \
-                      gets it runs, so the row of that function needs every effect of this one";
+    let not_in_row = "error[FFI-27]: foreign code can call this function, so the function that it \
+                      is passed to needs every effect of it after its own `does`";
     assert_eq!(
         outcome.errors.matches(not_in_row).count(),
         1,

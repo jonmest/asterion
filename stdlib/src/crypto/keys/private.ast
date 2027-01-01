@@ -39,7 +39,7 @@ pub fn new(kind: KeyKind) -> PrivateKey does Random {
   let length = match kind {
     Ed25519 | P256 => 32
     P384 => 48
-    Rsa => panic("a new RSA key comes from `openssl genpkey -algorithm RSA`, and `PrivateKey.from_pem` reads it")
+    Rsa => panic("this cannot make an RSA key: make one with `openssl genpkey -algorithm RSA`, and read it with `PrivateKey.from_pem`")
   }
 
   // On the curves of NIST, a few of all numbers are not keys.
@@ -76,7 +76,7 @@ pub fn sign(
   })
   match made {
     Some(signature) => signature
-    None => panic("a key of the kind `${kind.debug()}` does not sign with `${scheme.debug()}`")
+    None => panic("a key of the kind `${kind.debug()}` cannot sign with `${scheme.debug()}`")
   }
 }
 

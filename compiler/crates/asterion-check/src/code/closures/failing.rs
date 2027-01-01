@@ -56,7 +56,8 @@ impl Checker<'_, '_> {
         };
         let (function, inner) = (self.text(function), self.called_text(call));
         let message = format!(
-            "`{inner}` can fail, and its failure would only be a value inside of what `{function}` gives"
+            "`{inner}` can fail, but this code neither passes the failure on nor stops: \
+             `{function}` would only get it as a value"
         );
         let report = Report::new(SpecRule::EFF_60, self.place(self.node(call)), message);
         let written = self.with_names(call);
@@ -177,6 +178,7 @@ impl Checker<'_, '_> {
             | Pattern::Record { .. }
             | Pattern::Tuple(_)
             | Pattern::List { .. }
+            | Pattern::Text(_)
             | Pattern::Or(_) => None,
         }
     }

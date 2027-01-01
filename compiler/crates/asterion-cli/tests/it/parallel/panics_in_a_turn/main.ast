@@ -28,7 +28,7 @@ fn main() -> Unit does (Console, Async) {
     Counter.add(n) => {
       if n < 0 { panic("in a clause") }
       count = count + n
-      resume(count)
+      count
     }
   }
 }

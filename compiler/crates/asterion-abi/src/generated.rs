@@ -65,7 +65,8 @@ net/grpc/network Settings { most : usize , most_calls : usize , most_bytes : usi
 net/grpc/status Code | Cancelled | Unknown | InvalidArgument | DeadlineExceeded | NotFound | AlreadyExists | PermissionDenied | ResourceExhausted | FailedPrecondition | Aborted | OutOfRange | Unimplemented | Internal | Unavailable | DataLoss | Unauthenticated
 net/grpc/status Status { code : Code , message : String , details : Array [ Any ] , trailers : Array [ Header ] , repeatable : Bool , cause : Option [ String ] , }
 net/http/arrival Added { headers : Array [ Header ] }
-net/http/arrival Arrival { number : i32 , address : String , certificate : Option [ String ] , most_bytes : Option [ usize ] , added : Cell [ Added ] , held : Held , }
+net/http/arrival Arrival { number : i32 , address : String , certificate : Option [ String ] , most_bytes : Option [ usize ] , added : Cell [ Added ] , held : Held , begun : Option [ Cell [ Begun ] ] , }
+net/http/arrival Begun { bytes : Array [ u8 ] }
 net/http/arrival Held { number : i32 }
 net/http/arrival HttpStream { fn next_part ( arrival : local Arrival , count : usize ) -> Array [ u8 ] does Fail [ HttpError ] fn begin ( arrival : Arrival , status : u16 , headers : Array [ Header ] ) -> HttpOpen does Fail [ HttpError ] fn send_part ( out : local HttpOpen , bytes : Array [ u8 ] ) -> Unit does Fail [ HttpError ] fn finish ( out : local HttpOpen ) -> Unit does Fail [ HttpError ] fn leave ( out : HttpOpen ) -> Unit }
 net/http/headers Header { name : String , value : String }
@@ -73,10 +74,10 @@ net/http/headers Method | Get | Head | Post | Put | Patch | Delete | Options
 net/http/inner/panics Panic { message : String , calls : Array [ String ] }
 net/http/open Held { number : i32 }
 net/http/open HttpOpen { number : i32 , status : u16 , headers : Array [ Header ] , address : String , held : Held , }
-net/http/request Request { method : Method , url : String , headers : Array [ Header ] , body : Array [ u8 ] , params : Array [ ( String , String ) ] , route : Option [ String ] , arrival : Option [ Arrival ] , }
+net/http/request Request { method : Method , url : String , headers : Array [ Header ] , body : Array [ u8 ] , params : Array [ ( String , String ) ] , route : Option [ String ] , arrival : Option [ Arrival ] , only_head : Bool , }
 net/http/response HttpError { url : String , problem : HttpProblem , repeatable : Bool , }
 net/http/response HttpProblem | NotConnected ( String ) | ConnectionLost ( String ) | TimedOut | Status ( Response ) | BadUrl | TooLarge { most_bytes : usize } | NotText | Unreadable ( DecodeError ) | NotAllowed | InUse | Other ( String ) | Failed ( String ) | Away { reason : String , retry_after : Option [ Duration ] }
-net/http/response Response { status : u16 , headers : Array [ Header ] , body : Array [ u8 ] , url : String , cause : Option [ String ] , }
+net/http/response Response { status : u16 , headers : Array [ Header ] , body : Array [ u8 ] , url : String , cause : Option [ String ] , named : Option [ String ] , }
 net/http/sending Http { fn ask ( call : HttpCall ) -> HttpOpen does Fail [ HttpError ] fn begin_call ( call : HttpCall ) -> HttpOpen does Fail [ HttpError ] fn upload ( upload : local HttpOpen , bytes : Array [ u8 ] ) -> Unit does Fail [ HttpError ] fn reply ( upload : local HttpOpen ) -> HttpOpen does Fail [ HttpError ] fn drop_call ( upload : HttpOpen ) -> Unit fn download ( incoming : local HttpOpen , count : usize ) -> Array [ u8 ] does Fail [ HttpError ] fn drop_answer ( incoming : HttpOpen ) -> Unit }
 net/http/sending HttpCall { method : Method , url : String , headers : Array [ Header ] , body : Array [ u8 ] , within : u64 , is_whole : Bool , follows_redirects : Bool , certificate : Option [ Tls ] , roots : Option [ String ] , proxy : Option [ String ] , }
 net/http/sending Tls { certificate : String , key : String }

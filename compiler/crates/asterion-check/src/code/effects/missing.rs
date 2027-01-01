@@ -40,8 +40,6 @@ pub(crate) struct Missing {
     through: NodeId,
     /// The effects of the signature.
     declared: TyId,
-    /// Where else a failure can go, if the code is in a clause.
-    advice: Option<String>,
 }
 
 impl Missing {
@@ -63,10 +61,7 @@ impl Checker<'_, '_> {
                 continue;
             }
             let source = self.source(&need.performed, *effect);
-            let error = self.error_of(*effect);
-            let advice = error.and_then(|error| self.advice_for_failure(error));
             self.found.missing.push(Missing {
-                advice,
                 effect: *effect,
                 source,
                 through: need.performed.node,
@@ -126,18 +121,13 @@ impl Checker<'_, '_> {
         {
             report = report.hint(hint);
         }
-        let of_clause = first.advice.as_ref().filter(|_| is_one);
-        report = if let Some(advice) = of_clause {
-            report.note(format!("leave out `?`: {advice}"))
-        } else {
-            let mut advice = self.advice_for_signature(&effects, &shown);
-            if is_one && self.is_of_tests(first.effect) {
-                let function = self.text(self.item.name);
-                advice = format!("if only tests call `{function}`: {advice}");
-            }
-            let report = self.with_tag_advice(report.note(advice), first.source.node);
-            self.with_effects_to_add(report, &effects)
-        };
+        let mut advice = self.advice_for_signature(&effects, &shown);
+        if is_one && self.is_of_tests(first.effect) {
+            let function = self.text(self.item.name);
+            advice = format!("if only tests call `{function}`: {advice}");
+        }
+        report = self.with_tag_advice(report.note(advice), first.source.node);
+        report = self.with_effects_to_add(report, &effects);
         let is_main = self.text(self.item.name) == asterion_resolve::MAIN;
         self.report(if is_main {
             self.with_advice_for_main(report)
@@ -371,7 +361,8 @@ impl Checker<'_, '_> {
         let errors: Vec<_> = errors.collect();
         (is_passed && errors.len() > 1).then(|| {
             format!(
-                "only {} fit here: make one failure of two with `map_err`, or look at one of them",
+                "this code can fail only with {}: turn one failure into another with `map_err`, or \
+                 handle one of them",
                 self.quoted(&errors)
             )
         })
@@ -390,32 +381,32 @@ impl Checker<'_, '_> {
             }
             Limit::Closure => (
                 SpecRule::EFF_06,
-                "this closure should not".to_owned(),
+                "this closure must not".to_owned(),
                 self.advice_for_closure(effect, handle),
             ),
             Limit::BlockAfterCall => (
                 SpecRule::EFF_06,
-                "the block after the call should not".to_owned(),
+                "the block after the call must not".to_owned(),
                 self.advice_for_closure(effect, handle),
             ),
             Limit::With => (
                 SpecRule::EFF_06,
-                "the code after `with` should not".to_owned(),
+                "the code after `with` must not".to_owned(),
                 handle.to_owned(),
             ),
             Limit::Value => (
                 SpecRule::EFF_09,
-                "it should not here".to_owned(),
+                "a function that can do that is not allowed here".to_owned(),
                 format!("{handle}, in a closure"),
             ),
             Limit::Constant => (
                 SpecRule::EFF_06,
-                "a value outside of functions cannot".to_owned(),
+                "a `let` outside of functions must not".to_owned(),
                 self.advice_for_constant(handle, &self.writer().text(effect)),
             ),
             Limit::Guard => (
                 SpecRule::EXP_14,
-                "the condition of an arm should not".to_owned(),
+                "the condition of an arm must not".to_owned(),
                 handle.to_owned(),
             ),
             Limit::Test => (

@@ -63,31 +63,31 @@ fn world[T](body: fn() -> T does All) -> T {
 
   async.simulated {
     handle ({
-      with pretend.oauth([there()], instead: Some(fn(request) World.swapped(request.path())))
+      with pretend.oauth(
+        [there()],
+        instead: Some(fn(request) World.swapped(request.raw_path())),
+      )
       body()
     }) {
-      Clock.now() => resume(now)
-      Clock.elapsed() => resume(Duration.zero())
-      Clock.zone() => resume(Ok(Zone.utc()))
+      Clock.now() => now
+      Clock.elapsed() => Duration.zero()
+      Clock.zone() => Zone.utc()
 
       World.pass(time) => {
         now = now.plus(time)
-        resume(())
       }
 
       World.note(found) => {
         last = found
-        resume(())
       }
 
-      World.last() => resume(last)
+      World.last() => last
 
       World.swap(path, answer) => {
         answers = answers.insert(path, answer)
-        resume(())
       }
 
-      World.swapped(path) => resume(answers.get(path))
+      World.swapped(path) => answers.get(path)
 
       Random.bytes(count) => {
         let mut bytes: Array[u8] = []
@@ -95,7 +95,7 @@ fn world[T](body: fn() -> T does All) -> T {
           next = next.wrapping_add(1)
           bytes = bytes.push(next)
         }
-        resume(bytes)
+        bytes
       }
     }
   }
@@ -107,7 +107,7 @@ fn answered(plan: SignIn, request: Request) -> Response does All {
     World.note(found)
     http.empty()
   })
-  http.answer(routes, request).expect("no failure")
+  http.answer(http.routed(routes), request)
 }
 
 fn started_for(plan: SignIn, to: String) -> Response does All {

@@ -83,11 +83,10 @@ pub import std/web/page/state (state, query, stored, is_online, is_visible, each
 pub import std/web/page/draft (draft, draft_from, Draft)
 
 /// Data of a service
-pub import std/web/page/data (load, live, show, load_from, changes, Data, Load, Changes, Streams)
+pub import std/web/page/data (load, live, show, load_from, changes, Data, Load, Changes)
 
 /// What the code of an event does
 pub import std/web/page/action (
-  ask,
   go,
   copy,
   download,
@@ -97,7 +96,6 @@ pub import std/web/page/action (
   on_change,
   on_disappear,
   warn_before_leave,
-  Calls,
   PageFile,
 )
 

@@ -3,7 +3,7 @@
 use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
-use crate::grammar::deriving::{self, Named};
+use crate::grammar::deriving;
 use crate::grammar::items::imports;
 use crate::grammar::items::traits;
 use crate::grammar::items::type_declaration::type_declaration;
@@ -137,7 +137,8 @@ pub(crate) fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
         if body == Body::Forbidden {
             p.error(
                 SpecRule::GRM_21,
-                "a function that is only declared here has no body",
+                "this function is only declared here, so leave out its body: an operation of an \
+                 effect gets its code from a handler, and an `extern` function from JavaScript or C",
             );
         }
         statements::function_body(p);
@@ -171,12 +172,14 @@ fn param(p: &mut Parser<'_>) {
     if p.mode().is_some() {
         return p.error(
             SpecRule::MODE_36,
-            "modes go before the type, as in `items: local Items`",
+            "write `local` or `kept` before the type and not before the name, as in `items: local \
+             Items`",
         );
     }
     let name = p.current_text().to_owned();
     let is_named = if p.current() == SyntaxKind::Underscore {
-        let message = "a parameter needs a name, which begins with `_` if nothing uses it";
+        let message = "`_` is not a name for a parameter; if nothing uses it, write a name that \
+                       starts with `_`, such as `_unused`";
         p.error_meant(SpecRule::GRM_21, message.to_owned(), "_unused");
         p.bump_as(SyntaxKind::LowerIdent);
         true
@@ -266,7 +269,7 @@ fn effect(p: &mut Parser<'_>, item: Marker) {
         types::row(p, types::Effects::Listed);
     } else {
         signatures(p);
-        deriving::deriving(p, Named::Several);
+        deriving::nothing_for_an_effect(p);
     }
     item.complete(p, SyntaxKind::Effect);
 }

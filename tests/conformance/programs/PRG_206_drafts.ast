@@ -2,16 +2,14 @@
 
 import std/core/decimal (Decimal)
 import std/encoding (Codec, Decode, Encode)
-import std/net/http (Http, Request)
-import std/net/remote (Api)
-import std/net/remote/calling
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
 import std/testing
 import std/time (Date)
 import std/web/page (
   Draft,
   PageRoute,
   View,
-  ask,
   button,
   checkbox,
   choice,
@@ -61,17 +59,35 @@ type Problem = | Full deriving (Eq, Debug, Codec)
 impl Display for Problem { fn display(self) -> String { "No more notes fit." } }
 
 effect Notes {
-  fn add(note: NewNote) -> i32 does Fail[Problem]
-} deriving (Remote)
+  fn add(note: NewNote) -> Result[i32, Problem] does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.add(note) => service.call("add").argument("note", note).send_result()?
+  }
+}
+
+/// The answer to a request that calls `Notes`.
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "add" => call.reply_result(Notes.add(call.argument("note")?))
+    _ => call.unknown()
+  }
+}
 
 fn note_form() -> Unit does View {
   let note: Draft[NewNote] = draft()
   let sent: page.State[Array[i32]] = state([])
 
   let add = fn() {
-    if let Some(id) = note.send(fn(new) ask(Notes.exchange) { Notes.add(new)? }) {
+    with at(remote.here)
+    if let Some(id) = note.send(fn(new) Notes.add(new)??) {
       note.clear()
       sent.update(fn(old) old.push(id))
     }
@@ -96,13 +112,10 @@ fn app() -> Array[PageRoute] { [route("/", note_form)] }
 /// A service that takes three notes.
 fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
   let mut count = 0
-  let answer = fn(request: Request) {
-    calling.answer(api(), request, Notes.serve).unwrap_or(http.text("", status: 404))
-  }
   handle http.answered(answer, body) {
     Notes.add(_) => {
       count += 1
-      resume(if count > 3 { Err(Full) } else { Ok(count) })
+      if count > 3 { Err(Full) } else { Ok(count) }
     }
   }
 }
@@ -324,9 +337,9 @@ test "what a draft cannot show is a panic at the first draw" {
     panic_of(fn(around) field("Title", around.text(.note.title)))
       == "`.note.title` is inside of another field: a draft has only the fields of its own record",
   )
-  let other = "has a value that this kind of field cannot show"
-  assert(panic_of(fn(around) field("Note", around.text(.note))) == "`.note` ${other}")
-  assert(panic_of(fn(around) checkbox("Count", around.ticked(.count))) == "`.count` ${other}")
+  let other = "this kind of field cannot show the value of"
+  assert(panic_of(fn(around) field("Note", around.text(.note))) == "${other} `.note`")
+  assert(panic_of(fn(around) checkbox("Count", around.ticked(.count))) == "${other} `.count`")
 }
 
 type Named = { full_name: String } deriving (Codec(names: "camelCase"))

@@ -26,33 +26,32 @@ fn scripted[T](
           Some(parts) => {
             opened = opened + 1
             waiting = parts
-            resume(Tcp.open_plain(address, millis))
+            Tcp.open_plain(address, millis)?
           }
-          None => resume(Err(TcpError { address, problem: Refused }))
+          None => Fail.raise(TcpError { address, problem: Refused })
         }
       }
 
       Tcp.write_all(_, bytes) => {
         let text = String.from_bytes(bytes).unwrap_or("?").replace("\r\n", " ").trim()
         written = written.push(text)
-        resume(Ok(()))
       }
 
       Tcp.read_some(_, _) => {
         let part = waiting.first().unwrap_or("")
         waiting = waiting.skip(1)
-        resume(Ok(part.to_bytes()))
+        part.to_bytes()
       }
 
       Tcp.close_open(open) => {
         written = written.push("close ${opened}")
-        resume(Tcp.close_open(open))
+        Tcp.close_open(open)
       }
 
-      Tcp.open_tls(address, _) => resume(Err(TcpError { address, problem: Refused }))
-      Tcp.listen(address, _) => resume(Err(TcpError { address, problem: NotAllowed }))
-      Tcp.accept_next(_) => resume(Err(TcpError { address: "", problem: NotAllowed }))
-      Tcp.stop(_) => resume(())
+      Tcp.open_tls(address, _) => Fail.raise(TcpError { address, problem: Refused })
+      Tcp.listen(address, _) => Fail.raise(TcpError { address, problem: NotAllowed })
+      Tcp.accept_next(_) => Fail.raise(TcpError { address: "", problem: NotAllowed })
+      Tcp.stop(_) => ()
     }
   }
 
@@ -142,7 +141,11 @@ test "a wrong password fails at once, and a server that is away is waited for" {
   assert(!wrong.can_retry())
 
   let (nobody, written) = scripted([], asked)
-  assert(nobody == Err(NotConnected("`cache:6379` refused the connection")))
+  assert(
+    nobody
+      == Err(NotConnected("nothing is listening at `cache:6379`, so the connection was refused")),
+  )
+
   assert(written.len() > 5)
 }
 
@@ -170,14 +173,14 @@ fn problem(url: String) -> String {
     }
 
     let ended = handle connected() {
-      Tcp.open_plain(address, _) => resume(Err(TcpError { address, problem: Refused }))
-      Tcp.open_tls(address, _) => resume(Err(TcpError { address, problem: Refused }))
-      Tcp.write_all(_, _) => resume(Ok(()))
-      Tcp.read_some(_, _) => resume(Ok([]))
-      Tcp.close_open(_) => resume(())
-      Tcp.listen(address, _) => resume(Err(TcpError { address, problem: NotAllowed }))
-      Tcp.accept_next(_) => resume(Err(TcpError { address: "", problem: NotAllowed }))
-      Tcp.stop(_) => resume(())
+      Tcp.open_plain(address, _) => Fail.raise(TcpError { address, problem: Refused })
+      Tcp.open_tls(address, _) => Fail.raise(TcpError { address, problem: Refused })
+      Tcp.write_all(_, _) => ()
+      Tcp.read_some(_, _) => []
+      Tcp.close_open(_) => ()
+      Tcp.listen(address, _) => Fail.raise(TcpError { address, problem: NotAllowed })
+      Tcp.accept_next(_) => Fail.raise(TcpError { address: "", problem: NotAllowed })
+      Tcp.stop(_) => ()
     }
 
     (ended, 0)
@@ -190,7 +193,8 @@ fn problem(url: String) -> String {
 }
 
 test "an address says what is wrong with it, and never its password" {
-  let refused = "no connection to Redis: `cache:6379` refused the connection"
+  let refused =
+    "no connection to Redis: nothing is listening at `cache:6379`, so the connection was refused"
   let good = [
     "redis://cache",
     "valkeys://cache/0",
@@ -199,7 +203,10 @@ test "an address says what is wrong with it, and never its password" {
   ]
 
   for url in good { assert(problem(url) == refused) }
-  assert(problem("redis://[::1]:7") == "no connection to Redis: `[::1]:7` refused the connection")
+  assert(
+    problem("redis://[::1]:7")
+      == "no connection to Redis: nothing is listening at `[::1]:7`, so the connection was refused",
+  )
 
   let bad = [
     ("cache:6379", "looks like"),

@@ -64,10 +64,9 @@ pub(pkg) fn health_at[T, E](
   body: fn() -> T does (Health, E),
 ) -> T does grpc.Grpc, Async, E {
   handle body() {
-    Health.check(request) => resume(stubs.ask(target, "/grpc.health.v1.Health/Check", request))
-    Health.list(request) => resume(stubs.ask(target, "/grpc.health.v1.Health/List", request))
-    Health.watch(request) =>
-      resume(stubs.ask_for_many(target, "/grpc.health.v1.Health/Watch", request))
+    Health.check(request) => stubs.ask(target, "/grpc.health.v1.Health/Check", request)?
+    Health.list(request) => stubs.ask(target, "/grpc.health.v1.Health/List", request)?
+    Health.watch(request) => stubs.ask_for_many(target, "/grpc.health.v1.Health/Watch", request)
   }
 }
 

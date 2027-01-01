@@ -325,6 +325,7 @@ pub(crate) fn compile_found(
             layers: package.layers,
             targets: package.targets.or_asked(asked),
             offers,
+            is_fetched: package.is_fetched,
             sources,
             excerpts,
         });
@@ -413,8 +414,8 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
         && disk::is_file(path)
         && !disk::is_source(path)
     {
-        let message = "this is not an `.ast` file or the folder of a program, which comes first: \
-                       what the program gets comes after it, as in `asterion run . file.txt`";
+        let message = "this is not an `.ast` file or the folder of a program: write the program \
+                       first, and its arguments after it, as in `asterion run . file.txt`";
         writeln!(err, "{}: {message}", path.display())?;
         return Ok(None);
     }

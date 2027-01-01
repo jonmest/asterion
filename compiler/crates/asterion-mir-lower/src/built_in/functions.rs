@@ -1,5 +1,7 @@
 //! Lowers the functions that every target has itself, and the text of values.
 
+use std::mem;
+
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_core::{
     BuiltIn, CellOperation, ExprId, Integer, RegexOperation, TestOperation, TextOperation, Ty,
@@ -48,6 +50,7 @@ impl Lowering<'_, '_> {
             (BuiltIn::Crypto(operation), _) => self.crypto(operation, &values),
             (BuiltIn::Regex(operation), _) => self.regex_built_in(operation, &values),
             (BuiltIn::Sqlite(operation), _) => self.sqlite(operation, &values),
+            (BuiltIn::Coding(operation), _) => self.coding(operation, &values),
             (BuiltIn::Compress(operation), _) => self.compress(operation, &values),
             (BuiltIn::Grpc(operation), _) => self.grpc(operation, &values),
             (function, _) if is_of_system(function) => self.of_system(function, &values),
@@ -220,18 +223,11 @@ impl Lowering<'_, '_> {
         match (function, values) {
             (BuiltIn::CharCode, [character]) => {
                 let ty = Ty::Integer(Integer::U32);
-                let value = Value::Runtime(RuntimeFunction::CharCode, vec![character.local]);
-                self.assign("code", ty, value)
+                // A character is its number.
+                self.assign("code", ty, Value::Copy(character.local))
             }
-            (BuiltIn::CharFromCode, [code]) => {
-                let ty = self.option_type(Ty::Char)?;
-                let value = Value::Runtime(RuntimeFunction::CharFromCode, vec![code.local]);
-                self.assign("character", ty, value)
-            }
-            (BuiltIn::CharIsLetter, [character]) => {
-                let value = Value::Runtime(RuntimeFunction::CharIsLetter, vec![character.local]);
-                self.assign("letter", Ty::Bool, value)
-            }
+            (BuiltIn::CharFromCode, [code]) => self.char_from_code(code.local),
+            (BuiltIn::CharIsLetter, [character]) => self.is_letter(character.local),
             (BuiltIn::Chars, [text]) => {
                 let ty = Ty::Array(Box::new(Ty::Char));
                 let value = Value::Runtime(RuntimeFunction::TextChars, vec![text.local]);
@@ -371,37 +367,45 @@ impl Lowering<'_, '_> {
         })
     }
 
-    /// Texts after each other. Three at a time where it can, because each text between copies
-    /// all that came before it.
+    /// Texts after each other. Up to six at a time, because each text between is made only to be
+    /// copied again.
     pub(crate) fn join(&mut self, parts: &[ExprId]) -> Lowered<Valued> {
-        let mut joined: Option<Valued> = None;
-        let mut waiting: Option<Valued> = None;
+        let mut waiting: Vec<LocalId> = Vec::new();
         for part in parts {
-            let part = self.expression(*part)?;
-            joined = match (joined, waiting.take()) {
-                (None, _) => Some(part),
-                (Some(before), None) => {
-                    waiting = Some(part);
-                    Some(before)
-                }
-                (Some(before), Some(middle)) => {
-                    let arguments = vec![before.local, middle.local, part.local];
-                    let value = Value::Runtime(RuntimeFunction::TextJoinThree, arguments);
-                    Some(self.assign("joined", Ty::String, value)?)
-                }
-            };
-        }
-        match (joined, waiting) {
-            (Some(before), Some(last)) => {
-                let arguments = vec![before.local, last.local];
-                let value = Value::Runtime(RuntimeFunction::TextJoin, arguments);
-                self.assign("joined", Ty::String, value)
+            if waiting.len() == MOST_JOINED {
+                let joined = self.join_all(mem::take(&mut waiting))?;
+                waiting.push(joined.local);
             }
-            (Some(joined), None) => Ok(joined),
-            (None, _) => {
-                let empty = self.context.text("")?;
-                self.assign("text", Ty::String, Value::Static(empty))
-            }
+            waiting.push(self.expression(*part)?.local);
         }
+        self.join_all(waiting)
+    }
+
+    /// At most [`MOST_JOINED`] texts after each other.
+    fn join_all(&mut self, mut texts: Vec<LocalId>) -> Lowered<Valued> {
+        let runtime = match *texts.as_slice() {
+            [] => return self.empty_text(),
+            [local] => {
+                return Ok(Valued {
+                    local,
+                    ty: Ty::String,
+                });
+            }
+            [_, _] => RuntimeFunction::TextJoin,
+            [_, _, _] => RuntimeFunction::TextJoinThree,
+            _ => RuntimeFunction::TextJoinSix,
+        };
+        while runtime == RuntimeFunction::TextJoinSix && texts.len() < MOST_JOINED {
+            texts.push(self.empty_text()?.local);
+        }
+        self.assign("joined", Ty::String, Value::Runtime(runtime, texts))
+    }
+
+    fn empty_text(&mut self) -> Lowered<Valued> {
+        let empty = self.context.text("")?;
+        self.assign("text", Ty::String, Value::Static(empty))
     }
 }
+
+/// How many texts one function of the runtime library puts together.
+const MOST_JOINED: usize = 6;

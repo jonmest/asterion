@@ -1,30 +1,29 @@
 // The method, the operation name, the version, and the path of a call are checked before the code
 // of the service runs: [PRG-21].
 
-import std/async
 import std/net/http (Request, Response)
 import std/net/remote (Api, CallProblem)
-import std/net/remote/calling
 
 effect Shop {
-  fn small(n: u8) -> Unit
-} deriving (Remote)
+  fn small(n: u8) -> Unit does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/borders", version: "1" } }
+let api: Api = remote.api("/api/borders", version: "1")
 
-fn route(request: Request) -> Response does Shop {
-  match calling.answer(api(), request, Shop.serve) {
-    Some(response) => response
-    None => http.text("not found", status: 404)
+/// The answer to a request that calls `Shop`.
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "small" => call.reply(Shop.small(call.argument("n")?))
+    _ => call.unknown()
   }
 }
 
 fn call(request: Request) -> (Response, Array[String]) {
   let mut reached: Array[String] = []
-  let response = handle route(request) {
+  let response = handle answer(request) {
     Shop.small(_) => {
       reached = reached.push("small")
-      resume(())
     }
   }
   (response, reached)
@@ -42,16 +41,14 @@ test "a slash at the end of the path of the API or of the address of the service
     ("/api/borders", "http://shop.test/"),
     ("/api/borders/", "http://shop.test/"),
   ] {
-    let api = Api { path, version: "1" }
-    let done: Result[Unit, CallProblem] = async.simulated {
+    let api = remote.api(path, version: "1")
+    let done: Result[Unit, CallProblem] = {
       with http.answered(fn(request) {
         asked = asked.push(request.url)
-        handle calling.answer(api, request, Shop.serve).unwrap_or(http.empty(status: 404)) {
-          Shop.small(_) => resume(())
-        }
+        with call = remote.answer(api, request)
+        call.reply(Ok(()))
       })
-      with Shop.through(fn(call) calling.send(api, address, call)?)?
-      Shop.small(1)
+      remote.service(api, address).call("small").argument("n", 1).send()
     }
 
     assert(done == Ok(()))
@@ -63,7 +60,7 @@ test "a slash at the end of the path of the API or of the address of the service
 test "a method other than POST is answered 405 and reaches no handler" {
   let (response, reached) = call(Request.new(Get, "/api/borders/small"))
   assert(response.status == 405)
-  assert(text(response) == "{\"problem\":\"a call is sent with POST\"}")
+  assert(text(response) == "{\"problem\":\"send `small` with POST\"}")
   assert(response.header("allow") == Some("POST"))
   assert(reached.is_empty())
 }
@@ -81,11 +78,15 @@ test "another version is answered 409 and reaches no handler" {
   let request = Request.new(Post, "/api/borders/small")
     .with_body("{\"n\":1}".to_bytes(), "text/plain; charset=utf-8")
     .with_header("api-version", "0")
+
   let (response, reached) = call(request)
   assert(response.status == 409)
+
   assert(
-    text(response) == "{\"problem\":\"the caller has version 0 of the API and the service 1\"}",
+    text(response)
+      == "{\"problem\":\"the caller has version 0 of the API, but the service has version 1\"}",
   )
+
   assert(response.header("api-version") == Some("1"))
   assert(reached.is_empty())
 }
@@ -96,7 +97,9 @@ test "a trailing slash or an extra segment is not a call and reaches no handler"
       Request.new(Post, path).with_body("{\"n\":1}".to_bytes(), "text/plain; charset=utf-8")
     let (response, reached) = call(request)
     assert(response.status == 404)
-    assert(text(response) == "not found")
+    assert(
+      text(response) == "{\"problem\":\"this service only answers calls under `/api/borders/`\"}",
+    )
     assert(reached.is_empty())
   }
 }

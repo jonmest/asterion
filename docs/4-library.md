@@ -128,7 +128,8 @@ fn reverse[T](items: local Array[T]) -> Array[T]
 /// Also known as `truncate`, `limit`.
 fn take[T](items: local Array[T], count: usize) -> Array[T]
 
-/// The elements without the first `count`, or none if there are fewer.
+/// The elements without the first `count`, or none if there are fewer. A native program copies them only if they are less
+/// than about a quarter of the array, so a loop can go on with `rest = rest.skip(1)`.
 ///
 /// Also known as `drop`, `offset`, `slice_from`, `tail`.
 fn skip[T](items: local Array[T], count: usize) -> Array[T]
@@ -510,9 +511,9 @@ fn insert_with[K: Ord, V, E](
 ) -> Map[K, V] does E
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
-/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
-/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
-/// each time: `group_by` makes groups at once.
+/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place in a
+/// native program if nobody else has the map, also if it is a field, as in `state.groups`. In a browser, it is copied each
+/// time, and so it is if a closure shares the variable and the function calls others: `group_by` makes groups at once.
 ///
 /// ```ml
 /// let counts = Map.from_array([("a", 2)])
@@ -2744,7 +2745,7 @@ fn in_s3[T, E](
 /// so an editor can open it, and a file that somebody puts there is an object. What is said about them is in the
 /// folder `.objects` in it. One program at a time uses a folder.
 ///
-/// The program answers links itself, with `links.routes()`, and without `links` there are none.
+/// The program answers links itself, with `links.answer(request)`, and without `links` there are none.
 ///
 /// ```ml
 /// import std/cloud/storage (About, FolderLinks)
@@ -2759,7 +2760,7 @@ fn in_s3[T, E](
 ///   with storage.in_folder("photos", links: Some(links))
 ///   storage.put_file("tea.png", "tea.png", About.new("image/png"))?
 ///   print_line(storage.download_link("tea.png", duration"1h")?)
-///   http.serve("127.0.0.1:8080", links.routes())?
+///   http.serve("127.0.0.1:8080", fn(request) links.answer(request)?)?
 /// }
 /// ```
 fn in_folder[T, E](
@@ -3278,6 +3279,29 @@ fn routes[E](
   links: FolderLinks,
   most_bytes: usize = 16777216,
 ) -> Array[Route[(Storage, Clock, HttpStream, E)]]
+
+/// Answers a request for the address of the links, for a service that is a function. A link that this program did not make,
+/// or whose time is over, gets the status 403, as from a server.
+///
+/// ```ml
+/// import std/cloud/storage (FolderLinks, Storage, StorageError)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
+/// import std/time (Clock)
+///
+/// fn answer(
+///   request: Request,
+///   links: FolderLinks,
+/// ) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
+///   match request.path()? {
+///     path"/files" => links.answer(request)?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+fn answer(
+  links: FolderLinks,
+  request: Request,
+) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError]
 ```
 
 ### Functions of `StoredObject`
@@ -3297,20 +3321,20 @@ import std/cloud/storage (About, Storage, StorageError)
 fn only_reading[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, E {
   let no = StorageError.NotAllowed("this program only reads")
   handle body() {
-    Storage.open_object(key, range) => resume(Storage.open_object(key, range))
-    Storage.next_bytes(open) => resume(Storage.next_bytes(open))
-    Storage.close_object(open) => resume(Storage.close_object(open))
-    Storage.object_info(key) => resume(Storage.object_info(key))
-    Storage.list_page(search) => resume(Storage.list_page(search))
-    Storage.make_link(_, _) => resume(Err(no))
-    Storage.put_object(_, _, _, _) => resume(Err(no))
-    Storage.copy_object(_, _, _) => resume(Err(no))
-    Storage.remove_object(_) => resume(Err(no))
-    Storage.begin_upload(_, _, _) => resume(Err(no))
-    Storage.write_part(_, _, _) => resume(Err(no))
-    Storage.list_parts(_) => resume(Err(no))
-    Storage.finish_upload(_, _, _, _) => resume(Err(no))
-    Storage.cancel_upload(_) => resume(Err(no))
+    Storage.open_object(key, range) => Storage.open_object(key, range)?
+    Storage.next_bytes(open) => Storage.next_bytes(open)?
+    Storage.close_object(open) => Storage.close_object(open)
+    Storage.object_info(key) => Storage.object_info(key)?
+    Storage.list_page(search) => Storage.list_page(search)?
+    Storage.make_link(_, _) => Fail.raise(no)
+    Storage.put_object(_, _, _, _) => Fail.raise(no)
+    Storage.copy_object(_, _, _) => Fail.raise(no)
+    Storage.remove_object(_) => Fail.raise(no)
+    Storage.begin_upload(_, _, _) => Fail.raise(no)
+    Storage.write_part(_, _, _) => Fail.raise(no)
+    Storage.list_parts(_) => Fail.raise(no)
+    Storage.finish_upload(_, _, _, _) => Fail.raise(no)
+    Storage.cancel_upload(_) => Fail.raise(no)
   }
 }
 
@@ -3434,19 +3458,20 @@ fn main() {
 ```ml
 import std/cloud/storage (Storage)
 import std/cloud/storage/observed as files
-import std/net/http (Route)
+import std/net/http (Refusal, Request, Response)
 import std/net/http/observed
 import std/observe/log (Log)
 import std/observe/trace (Trace)
 
 effect App = Storage, Log, Trace
 
-fn service(photos: Array[Route[App]]) -> Array[Route[App]] {
-  photos |> Route.around_all(_, fn(request, next) {
-    with observed.traced(request)
-    with files.traced
-    next()?
-  })
+fn answer(request: Request) -> Response does App, Fail[Refusal] {
+  with observed.traced(request)
+  with files.traced
+  match (request.method, request.path()?) {
+    // What the service answers.
+    _ => http.not_found()
+  }
 }
 ```
 
@@ -3827,9 +3852,9 @@ fn insert_with[K: Ord, V, E](
 ) -> SortedMap[K, V] does E
 
 /// The map with what `change` gives for the value of `key`, which is `None` if the key is not there.
-/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place if only this
-/// variable has the map. In a browser, in a field, or if a closure shares the variable, it is copied
-/// each time: `group_by` makes groups at once.
+/// In `map = map.update(key, fn(old) old.unwrap_or([]).push(item))`, the array grows in place in a
+/// native program if nobody else has the map, also if it is a field, as in `state.groups`. In a browser, it is copied each
+/// time, and so it is if a closure shares the variable and the function calls others: `group_by` makes groups at once.
 ///
 /// Also known as `upsert`, `modify`, `alter`, `entry`.
 fn update[K: Ord, V, E](
@@ -3984,6 +4009,43 @@ fn is_subset[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool
 
 /// Whether no element is in both sets.
 fn is_disjoint[T: Ord](set: local SortedSet[T], other: local SortedSet[T]) -> Bool
+```
+
+## `std/core/steps`
+Values that are steps, such as the path of an address, and the texts that write them.
+
+```ml
+import std/core/steps (Steps)
+
+/// The key of a file in a storage: `key"/photos/${person}/${number}"`.
+opaque type Key = Array[String]
+
+impl Steps for Key {}
+
+fn key(text: Array[String], values: Array[String] from Display) -> Key {
+  Key(steps.put_together(text, values))
+}
+
+fn owner(key: Key) -> Option[String] {
+  match key {
+    key"/photos/${person}/${_}" => Some(person)
+    _ => None
+  }
+}
+
+assert(owner(key"/photos/ada/${7}") == Some("ada"))
+```
+
+```ml
+/// An opaque type around an `Array[String]` whose tag puts each value into one step of its own. The same text with the tag
+/// then takes such a value apart in a pattern, where each `${name}` is one step.
+pub trait Steps {}
+```
+
+```ml
+/// The steps that a text with a tag writes, for the function of the tag. The fixed text is cut at each `/`, and each value is
+/// one step, whatever is in it.
+fn put_together(text: Array[String], values: Array[String]) -> Array[String]
 ```
 
 ## `std/core/stream`
@@ -5541,19 +5603,20 @@ fn main() {
 ```ml
 import std/database (Database)
 import std/database/observed as statements
-import std/net/http (Route)
+import std/net/http (Refusal, Request, Response)
 import std/net/http/observed
 import std/observe/log (Log)
 import std/observe/trace (Trace)
 
 effect App = Database, Log, Trace
 
-fn service(orders: Array[Route[App]]) -> Array[Route[App]] {
-  orders |> Route.around_all(_, fn(request, next) {
-    with observed.traced(request)
-    with statements.traced
-    next()?
-  })
+fn answer(request: Request) -> Response does App, Fail[Refusal] {
+  with observed.traced(request)
+  with statements.traced
+  match (request.method, request.path()?) {
+    // What the service answers.
+    _ => http.not_found()
+  }
 }
 ```
 
@@ -9012,27 +9075,31 @@ HTTP: services that answer requests, and requests to other services.
 
 ```ml
 import std/encoding (Codec)
-import std/net/http (Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/log
 
 type Note = { id: i64, text: String } deriving (Eq, Debug, Codec)
 
-fn find(request: Request) -> Response does Fail[Refusal] {
-  let id: i64 = request.param("id")?
+fn answer(request: Request) -> Response does Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Get, path"/notes/${id}") => find(http.part(id)?)?
+    _ => http.not_found()
+  }
+}
+
+fn find(id: i64) -> Response does Fail[Refusal] {
   if id != 7 { http.refuse(404, "there is no note ${id}") }
   http.json(Note { id, text: "tea" })
 }
 
-fn routes[E]() -> Array[Route[E]] { [Route.get("/notes/:id", find)] }
-
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", routes())?
+  http.serve("127.0.0.1:8080", answer)?
 }
 
 test "a note is found" {
-  let answer = http.answer(routes(), Request.new(Get, "/notes/7"))?
-  let note: Note = answer.read_json()?
+  let found = http.answer(answer, Request.new(Get, "/notes/7"))
+  let note: Note = found.read_json()?
   assert(note.text == "tea")
 }
 ```
@@ -9049,7 +9116,7 @@ fn main() {
 }
 ```
 
-What goes around routes, such as a log and a limit of time, is in `std/net/http/around` and
+What goes around the answers of a service, such as a log and a limit of time, is in `std/net/http/around` and
 `std/net/http/observed`. Files, forms with files, events, and web sockets are in `static`, `upload`, `events`, and
 `socket` below this module.
 
@@ -9057,6 +9124,7 @@ What goes around routes, such as a log and a limit of time, is in `std/net/http/
 
 ### Requests and answers
 
+- `Path`, an opaque type. The path of an address, such as `/orders/7`, as its steps. `path"/orders/${id}"` makes one, and takes one apart in a pattern, where `id` is a whole step. In a pattern, `path"/shop/${..rest}"` gives all that is left as a `Path` again, so that another function can take that apart. `request.path()` of a server gives one. Its text has `%` codes for what a step cannot have as it is, so a value from outside is always one step and never leads elsewhere. Traits: `Eq`, `Display`, `Debug`, `Steps`.
 - `Cookie`, an opaque type. A cookie that an answer sets. Traits: `Eq`, `Debug`.
 
 ```ml
@@ -9087,6 +9155,9 @@ pub type Request = {
   /// The whole URL, or for a request that came to a server, the path with the query.
   url: String,
   headers: Array[Header],
+
+  /// The body, if it has at most 2 MiB. A larger one comes only to a server with a larger `most_bytes`: this is empty
+  /// then, and `body_stream` gives it.
   body: Array[u8],
 
   /// The parts of the path that the route of a server names, with their texts: `param` reads one.
@@ -9099,6 +9170,10 @@ pub type Request = {
 
   /// What the server knows of the request that came. `None` for one that a program made.
   arrival: Option[Arrival],
+
+  /// Whether the client sent `Head`, so that only the headers of the answer go out. `method` is `Get` then. The server
+  /// leaves the body out by itself; this is for a function that can save work.
+  only_head: Bool,
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -9163,6 +9238,9 @@ pub type Response = {
   url: String,
   /// Why a service could not answer, for its own log, as `with_cause` keeps it. Nobody else gets it.
   cause: Option[String],
+  /// What kind of request this answers, such as `/orders/:id`, as `observed.named` keeps it for numbers and spans. Nobody else
+  /// gets it.
+  named: Option[String],
 } deriving (Eq)
 // Traits: Eq, Debug
 
@@ -9176,6 +9254,14 @@ pub type SameSite =
   | Anywhere
   deriving (Eq, Debug)
 // Traits: Eq, Debug
+```
+
+```ml
+/// The tag of `path"/orders/${id}"`. A value is anything with a text, and one step.
+///
+/// An empty text, `.`, and `..` cannot be a step in any form, because browsers and proxies leave them out or follow them. For
+/// each of them, the step is the character `U+FFFD`, so that the address leads to nothing.
+fn path(text: Array[String], values: Array[String] from Display) -> Path
 ```
 
 ### The answers of a service
@@ -9261,6 +9347,11 @@ fn redirect(location: String, status: u16 = 303) -> Response
 /// An answer with a text. Use `refuse` to say why a request is refused.
 fn text(text: String, status: u16 = 200) -> Response
 
+/// Runs `body`, and makes the answer of a refusal, for a function that looks at every answer, such as a log of your own.
+///
+/// Also known as `recover`, `catch`.
+fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E
+
 /// A refusal, as in `orders.find(id).ok_or(http.refusal(404, "there is no such order"))?`.
 fn refusal(status: u16, message: String) -> Refusal
 
@@ -9269,19 +9360,65 @@ fn refusal(status: u16, message: String) -> Refusal
 /// Also known as `abort`, `error`, `throw`.
 fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
 
-/// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
+/// Refuses a request with 404: there is nothing at its address.
 ///
 /// ```ml
-/// import std/net/http (HttpStream, Request, Route)
+/// import std/net/http (Refusal, Request, Response, path)
 ///
-/// let numbers: Array[Route[HttpStream]] = [Route.get("/numbers", fn(_) {
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/hours") => http.text("from 8 to 18")
+///     (_, path"/hours") => http.only(request, [Get])
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `fallback`.
+fn not_found() -> Never does Fail[Refusal]
+
+/// The answer to a request whose address has only these `methods`: 405, or 204 for `Options`, which asks for them. Both have
+/// the header `allow`. It comes after the arms for the methods that are there. Panics if `methods` is empty.
+///
+/// Also known as `method_not_allowed`, `allow`.
+fn only(request: Request, methods: Array[Method]) -> Response
+
+/// A step of a path as the type that is asked for: `let id: u32 = http.part(id)?`. Every type with `Decode` that is a text or
+/// a number in JSON can be read, also an own one with a check. Any other text is refused with 404, because there is nothing at
+/// such an address.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response, path)
+///
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/orders/${id}") => {
+///       let id: u32 = http.part(id)?
+///       http.text("order ${id}")
+///     }
+///     (_, path"/orders/${_}") => http.only(request, [Get])
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `param`, `path_value`.
+fn part[T: Decode](step: String) -> T does Fail[Refusal]
+
+/// For a test of a service with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
+///
+/// ```ml
+/// import std/net/http (HttpStream, Request, Response)
+///
+/// fn numbers(_request: Request) -> Response does HttpStream {
 ///   http.stream_answer("text/plain", fn(out) for one in 1..=3 { out.write_text("${one}\n") })
-/// })]
+/// }
+///
 /// let answer = {
 ///   with http.without_server
-///   http.answer(numbers, Request.new(Get, "/numbers"))
+///   http.answer(numbers, Request.new(Get, "/"))
 /// }
-/// assert(answer.map(fn(answer) answer.body.len()) == Ok(6))
+/// assert(answer.body.len() == 6)
 /// ```
 ///
 /// Around a real server it is a mistake, whose answers in parts would be empty: they panic.
@@ -9312,7 +9449,7 @@ fn stream_answer[E](
 
 ### Servers
 
-- `Route[E]`, an opaque type. One kind of request that a server answers, and the function that answers it. An array of them is all that a server is. A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.param("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`. `E` are the effects of its function, and those of one array are the same. An app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`. Also known as `Router`, `Handler`, `Endpoint`.
+- `Route[E]`, an opaque type. One kind of request that a server answers, and the function that answers it. An array of them is a service function, which `http.routed` makes. A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.param("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`. `E` are the effects of its function, and those of one array are the same. An app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`. Also known as `Router`, `Handler`, `Endpoint`.
 - `HttpSettings`, an opaque type. For a handler of `HttpServer`: how a server listens. Lengths of time are in milliseconds.
 
 ```ml
@@ -9351,6 +9488,29 @@ pub effect HttpServer {
 ```
 
 ```ml
+/// The routes as the function of a service, which `http.serve` takes. Panics if two of them answer the same requests.
+fn routed[E](
+  routes: Array[Route[E]],
+) -> fn(Request) -> Response does (Fail[HttpError], E)
+
+/// The answer that a service is alive: 200, which no cache keeps. What does not give it is started again.
+///
+/// ```ml
+/// import std/database (Database, sql)
+/// import std/net/http (Refusal, Request, Response, path)
+///
+/// fn answer(request: Request) -> Response does Database, Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/health/live") => http.alive()
+///     (Get, path"/health/ready") => http.ready { let _ = database.execute(sql"select 1")? }?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `liveness`, `healthz`, `livez`.
+fn alive() -> Response
+
 /// The routes `/health/live`, which answers 200 as long as the service answers at all, and `/health/ready`, which
 /// answers 200 if `check` returns, and 503 if it fails. What is not alive is started again, and what is not ready gets
 /// no requests until it is. So `check` asks for what the requests need, such as the database, and not for what the
@@ -9370,37 +9530,68 @@ pub effect HttpServer {
 /// Also known as `liveness`, `readiness`, `healthz`, `probe`.
 fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]]
 
-/// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
-/// routes with `HttpStream`, `with http.without_server` comes before it. Panics if two routes answer the same
-/// requests, as a server does when it starts.
+/// The answer whether a service is ready for requests: 200 if `check` returns, and 503 if it fails. No cache keeps it, and
+/// only the log says why it failed. `check` asks for what the requests need, such as the database, and not for what the
+/// service can do without.
+///
+/// Also known as `readiness`, `readyz`, `probe`.
+fn ready[X: Display, E](
+  check: fn() -> Unit does (Fail[X], E),
+) -> Response does Fail[Refusal], E
+
+/// The answer of `answer` to `request` as a server gives it, but without one: what a test calls. A failure of `answer` is a
+/// 500, or a 503 if it `is_temporary`, with its reason as `cause`. For a function with `HttpStream`,
+/// `with http.without_server` comes before it.
 ///
 /// ```ml
-/// import std/net/http (Request, Route)
+/// import std/net/http (Request, Response, path)
 ///
-/// let routes = [Route.get("/hello/:name", fn(request) {
-///   let name: String = request.param("name")?
-///   http.text("hello ${name}")
-/// })]
-/// let answer = http.answer(routes, Request.new(Get, "/hello/ada"))?
-/// assert(answer.read_text()? == "hello ada")
+/// fn hello(request: Request) -> Response does Fail[http.Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/hello/${name}") => http.text("hello ${name}")
+///     _ => http.not_found()
+///   }
+/// }
+///
+/// assert(http.answer(hello, Request.new(Get, "/hello/ada")).read_text()? == "hello ada")
+/// assert(http.answer(hello, Request.new(Get, "/")).status == 404)
 /// ```
 ///
 /// Also known as `oneshot`, `inject`, `handle`.
-fn answer[E](
-  routes: Array[Route[E]],
+fn answer[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
+  answer: kept fn(Request) -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
   request: Request,
-) -> Response does Fail[HttpError], E
+  most_bytes: usize = 2097152,
+) -> Response does E
 
-/// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with the route for it, in a task of its
-/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The log
-/// says why, and the server goes on. Panics if two routes answer the same requests.
+/// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with `answer`, in a task of its own. A
+/// `Refusal` of `answer` is its answer. Each other failure gives that request a 500, or a 503 if it `is_temporary`, and a
+/// panic a 500. The log says why, and the server goes on. `answer` can fail with up to six kinds of them.
 ///
-/// What it has to say are entries of `Log`: that it `listens`, each failure of a route, and what is wrong with
+/// What it has to say are entries of `Log`: that it `listens`, each failure of a request, and what is wrong with
 /// connections. So `with log.to_standard_error` stands before it, or `with log.ignored`. A slow log holds up nobody.
 ///
-/// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
-/// `Head` is answered by the route for `Get`, and `Options` with `allow`.
+/// A request with `Head` comes to `answer` as one with `Get`, and only the headers of the answer go out.
 ///
+/// - `most_bytes` is how many bytes the body of a request can have. A larger one gets 413. Up to 2 MiB of it are read before
+///   `answer` begins, and `request.body_stream()` and `upload.save` read what is larger.
 /// - `tls` is for `https`, with HTTP/2, and `clients` says whether clients have to present a certificate, which needs
 ///   `tls`.
 /// - `most` is how many connections are open at once. More wait until one closes.
@@ -9411,9 +9602,27 @@ fn answer[E](
 ///   `10.0.0.0/8`, so that `client_address` is that of a person. Everybody else could write anything there.
 ///
 /// Also known as `listen`, `run`.
-fn serve[E](
+fn serve[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
   address: String,
-  routes: Array[Route[E]],
+  answer: kept fn(Request) -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
+  most_bytes: usize = 2097152,
   tls: Option[Tls] = None,
   clients: ClientCertificates = NotAsked,
   most: usize = 10000,
@@ -9427,13 +9636,12 @@ fn serve[E](
 /// address `serve` names, so it can be the function that the real program calls.
 ///
 /// ```ml
-/// import std/net/http (Route)
+/// import std/net/http
 /// import std/observe/log
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   let routes = [Route.get("/hello", fn(_) http.text("hello"))]
-///   with url = http.served(fn() http.serve("0.0.0.0:8080", routes)?)?
+///   with url = http.served(fn() http.serve("0.0.0.0:8080", fn(_) http.text("hello"))?)?
 ///   assert(http.get("${url}/hello")?.read_text()? == "hello")
 /// }
 /// ```
@@ -9507,10 +9715,10 @@ fn post[T: Encode](url: String, value: T) -> Response does Http, Fail[HttpError]
 fn send(request: Request) -> Response does Http, Fail[HttpError]
 
 /// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
-/// network: a client in a test against the routes of a service, as in
-/// `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the
-/// request fails with it, as if the network did. The failure of a route is the answer that a server gives, with
-/// status 503 or 500, and any other failure one with 500. An answer that points elsewhere is not followed, and
+/// network: a client in a test against a service, as in
+/// `with http.answered(fn(request) http.answer(service, request))`. If `answer` fails with an `HttpError`, the
+/// request fails with it, as if the network did. A failure of `answer` that is not an `HttpError` gets the answer that
+/// a server gives, with status 503 or 500. An answer that points elsewhere is not followed, and
 /// nobody waits for a limit of time: `Fail.raise(HttpError { url: "", problem: TimedOut, repeatable: false })`
 /// plays a service that is too slow.
 ///
@@ -9524,7 +9732,7 @@ fn send(request: Request) -> Response does Http, Fail[HttpError]
 /// }
 ///
 /// let found = {
-///   with http.answered(fn(request) http.text("asked for ${request.path()}"))
+///   with http.answered(fn(request) http.text("asked for ${request.raw_path()}"))
 ///   title(7)
 /// }
 /// assert(found == "asked for /books/7")
@@ -9567,10 +9775,41 @@ fn with_header(request: Request, name: String, value: String) -> Request
 /// The request with one more header, also if it has one with this name already. Panics as `with_header` does.
 fn add_header(request: Request, name: String, value: String) -> Request
 
-/// The path, before the `?`, with its `%` codes as they came.
+/// The header `request-id`, which a page sends with each call, so that a problem that a person reports can be found in the
+/// log. `None` for one that has more than 64 characters or others than letters of English, digits, `-`, and `_`, so that
+/// it can be written into a log as it is.
+fn request_id(request: local Request) -> Option[String]
+
+/// Whether a browser says that a page of another site sent the request. `origins` are sites that count as this one, such as
+/// `https://shop.example.com`. A program that is no browser says nothing, and is not from another site.
 ///
-/// Also known as `pathname`.
-fn path(request: local Request) -> String
+/// Also known as `csrf`, `same_origin`.
+fn is_from_another_site(request: Request, origins: Array[String] = []) -> Bool
+
+/// The path in steps, without `%` codes, for a `match`: `path"/orders/${id}"` takes it apart. A `/` at the end says nothing.
+///
+/// What cannot be a path is refused with 404: one with an empty step or with `.` or `..`, also after a `/` or a `\` that a
+/// `%` code stands for, one with a code that is not UTF-8, and one with a step that is only `U+FFFD`, which stands for a text
+/// that could not be a step where the link was made.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response, path)
+///
+/// fn answer(request: Request) -> Response does Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/") => http.text("welcome")
+///     (Get, path"/shops/${name}") => http.text("the shop ${name}")
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `segments`, `path_segments`, `pathname`.
+fn path(request: local Request) -> Path does Fail[Refusal]
+
+/// The path as it came, before the `?`, with its `%` codes. It is for a log or for sending it on: two texts can be the same
+/// path, so a program that decides by it can be led around. `path` is for that.
+fn raw_path(request: local Request) -> String
 
 /// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
 /// request.param("id")?`. Every type with `Decode` that is a text or a number in JSON fits, also an own one
@@ -9605,14 +9844,13 @@ fn read_form[T: Decode](request: Request) -> T does Fail[Refusal]
 /// Also known as `json`, `body`, `bind`.
 fn read_json[T: Decode](request: Request) -> T does Fail[Refusal]
 
-/// The body as text in UTF-8. Another one gives 400. Panics in a route with `streamed`, where nobody has read the body, if
-/// its length is known.
+/// The body as text in UTF-8. Another one gives 400, and one with more than 2 MiB 413.
 ///
 /// Also known as `text`.
 fn read_text(request: Request) -> String does Fail[Refusal]
 
-/// The body in parts, so that it is never all in memory. It is for a route with `streamed`, whose body can
-/// be as long as the program allows. A body that was read already comes in one part.
+/// The body in parts, so that it is never all in memory. It can have as many bytes as `most_bytes` of `http.serve` allows. One
+/// with at most 2 MiB was read already, and comes in one part.
 ///
 /// Also known as `body_reader`, `chunks`.
 fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal], E)]
@@ -9631,6 +9869,28 @@ fn client_address(request: local Request) -> Option[String]
 ///
 /// Also known as `common_name`, `peer_certificate`.
 fn certificate_name(request: local Request) -> Option[String]
+```
+
+### Functions of `Path`
+
+```ml
+/// The texts between the `/`, without `%` codes: `["orders", "7"]` for `path"/orders/7"`. None of them is empty.
+///
+/// Also known as `segments`, `split`.
+fn steps(path: Path) -> Array[String]
+
+/// The path with the steps of `rest` after its own. So a part of a service that does not know its own address makes a link
+/// from the path that it was given: `at.join(path"/items/${id}")`.
+///
+/// ```ml
+/// import std/net/http (path)
+///
+/// let at = path"/shop"
+/// assert("${at.join(path"/items/${7}")}" == "/shop/items/7")
+/// ```
+///
+/// Also known as `append`, `concat`, `mount`.
+fn join(path: Path, rest: Path) -> Path
 ```
 
 ### Functions of `Response`
@@ -9684,6 +9944,10 @@ fn read_text(response: Response) -> String does Fail[HttpError]
 ```ml
 /// The status of the answer, if the failure is about it: `Err(error) if error.status() == Some(404) => None`.
 fn status(error: HttpError) -> Option[u16]
+
+/// What went wrong with a request, as the end of a sentence about the service that was asked. It has no
+/// address, because a person who used a page reads it.
+fn reason(error: HttpError) -> String
 ```
 
 ### Functions of `Cookie`
@@ -9769,6 +10033,15 @@ fn on[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
 ///
 /// Also known as `fallback`, `not_found`, `any`.
 fn all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
+) -> Route[E]
+
+/// Answers every method at `path`, as the function that answers the calls of an API needs it:
+/// `Route.at("/api/stock/*call", stock_api.answer)`.
+///
+/// Also known as `any`, `mount`.
+fn at[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
@@ -9921,11 +10194,11 @@ fn header(download: Download, name: String) -> Option[String]
 ```
 
 ## `std/net/http/around`
-What goes around routes, one `with` for each, in the order in which a request meets them:
+What goes around the answers of a service, one `with` for each, in the order in which a request meets them:
 
 ```ml
 import std/async (Async)
-import std/net/http (HttpStream, Route)
+import std/net/http (HttpStream, Refusal, Request, Response, path)
 import std/net/http/around
 import std/net/http/observed
 import std/observe/log (Log)
@@ -9934,15 +10207,16 @@ import std/time (Clock, duration)
 
 effect App = Async, Clock, Log, Random, HttpStream
 
-fn service() -> Array[Route[App]] {
-  let orders = [Route.get("/orders", fn(_) http.text("none"))]
-  orders |> Route.around_all(_, fn(request, next) {
-    with observed.logged(request)
-    with around.secure_headers
-    with around.compressed(request)
-    with around.timeout(duration"20s")
-    next()?
-  })
+fn answer(request: Request) -> Response does App, Fail[Refusal] {
+  with observed.logged(request)
+  with around.secure_headers
+  with around.compressed(request)
+  with around.timeout(duration"20s")
+
+  match (request.method, request.path()?) {
+    (Get, path"/orders") => http.text("none")
+    _ => http.not_found()
+  }
 }
 ```
 
@@ -9951,7 +10225,7 @@ Works only in native programs.
 ```ml
 /// Lets the pages of other sites read the answers, also a refusal, and answers the question that browsers ask before a
 /// request (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
-/// belongs into `Route.around_all`, because the question comes with `Options`.
+/// goes before the `match` of a service, because the question comes with `Options`.
 ///
 /// `origins` are the addresses of the sites, such as `https://shop.example.com`, or `*` for every one, which works only
 /// without `cookies`. Without `methods`, all of them may be sent, and without `headers`, `content-type` and
@@ -10045,11 +10319,17 @@ or another service with `listen`.
 
 ```ml
 import std/async (Async, Publisher)
-import std/net/http (HttpStream, Route)
+import std/net/http (HttpStream, Refusal, Request, Response, path)
 import std/net/http/events (Event)
 
-fn routes(news: Publisher[String]) -> Array[Route[(HttpStream, Async)]] {
-  [Route.get("/news", fn(_) events.answer(news.subscribe(8).stream().map(Event.text)))]
+fn answer(
+  request: Request,
+  news: Publisher[String],
+) -> Response does HttpStream, Async, Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Get, path"/news") => events.answer(news.subscribe(8).stream().map(Event.text))
+    _ => http.not_found()
+  }
 }
 ```
 
@@ -10099,6 +10379,12 @@ fn answer[E](
 ///
 /// Also known as `subscribe`, `EventSource`.
 fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventError], E)]
+
+/// The events in the body of an answer, for a request that `listen` does not make, such as one with `Post`:
+/// `events.from_body(client.open(request)?.body)`.
+fn from_body[E](
+  body: Stream[Array[u8], (Http, Fail[HttpError])],
+) -> Stream[Event, (Http, Fail[EventError], E)]
 ```
 
 ## `std/net/http/observed`
@@ -10106,7 +10392,7 @@ What HTTP does, seen in logs, numbers, and traces.
 
 ```ml
 import std/time (Clock)
-import std/net/http (Http, Route)
+import std/net/http (Http, Refusal, Request, Response, path)
 import std/net/http/observed
 import std/observe/log (Log)
 import std/observe/metrics (Metrics)
@@ -10115,19 +10401,20 @@ import std/system/random (Random)
 
 effect App = Clock, Http, Log, Metrics, Random, Trace
 
-fn service() -> Array[Route[App]] {
-  let orders = [Route.get("/orders", fn(_) http.text("none"))]
-  orders |> Route.around_all(_, fn(request, next) {
-    with observed.traced(request)
-    with observed.logged(request)
-    with observed.measured(request)?
-    with observed.calls_traced
-    next()?
-  })
+fn answer(request: Request) -> Response does App, Fail[Refusal] {
+  with observed.traced(request)
+  with observed.logged(request)
+  with observed.measured(request)
+  with observed.calls_traced
+
+  match (request.method, request.path()?) {
+    (Get, path"/orders") => observed.named("/orders") { http.text("none") }
+    _ => http.not_found()
+  }
 }
 ```
 
-`traced` stands first, so that the entries of the other two have the trace, and `calls_traced` after it
+`named` says which kind of request this is, and `traced` and `measured` have it. `traced` stands first, so that the entries of the other two have the trace, and `calls_traced` after it
 and not in `main`, where nothing says which request a call belongs to. The names of numbers and spans
 are those of OpenTelemetry, so tools know them.
 
@@ -10141,34 +10428,122 @@ are those of OpenTelemetry, so tools know them.
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
 /// or else a new one with 16 hexadecimal digits.
 ///
-/// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry has the text of the
-/// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
-/// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
-/// gives it one. A panic of `body` is an entry with status 500 as well, whose field `calls` says where it was, and goes
-/// on. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
+/// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry
+/// has the text of the failure in the field `failure`, so nothing writes it a second time. The field is also there for an
+/// answer that `body` made itself, if that has a cause, as `Refusal.with_cause` gives it one. A panic of `body` is an entry
+/// with status 500 as well, whose field `calls` says where it was, and goes on. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
 /// without a status.
 ///
 /// Also known as `access_log`, `logger`.
-fn logged[X: Display + CanRetry, E](
+fn logged[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
   request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    Log,
+    E,
+  ),
 ) -> Response does Log, Clock, Random, E
 
 /// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
 /// with the labels `http_request_method`, `http_route`, and `http_response_status_code`, whose `_count` is the number
-/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as the status
-/// that its answer gets, 500 or 503, and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
-fn measured[X: CanRetry, E](
+/// of requests, and the gauge `http_server_active_requests`. `http_route` is the name that `named` gives the answer, or empty.
+/// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`. A request that is stopped, as when the
+/// caller went away, is not in the histogram.
+fn measured[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
   request: Request,
-  body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
-) -> Response does Metrics, Clock, Fail[X], E
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    Metrics,
+    E,
+  ),
+) -> Response does Metrics, Clock, E
+
+/// Says which kind of request `body` answers, for the numbers of `measured` and the spans of `traced`:
+///
+/// `(Get, path"/orders/${id}") => observed.named("/orders/:id") { find(http.part(id)?)? }`
+///
+/// It is always the same text for one kind, and never the path itself, because each name is kept for as long as the program
+/// runs. In a small service inside of a large one, each says what it knows: with `named("/orders")` around it and
+/// `named("/:id")` in it, the name is `/orders/:id`. If `body` fails, the answer is the one that a server gives, so it has the
+/// name as well. What has to be taken back then, such as a transaction, goes inside.
+///
+/// Also known as `route`, `matched_path`, `pattern`.
+fn named[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
+  name: String,
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    E,
+  ),
+) -> Response does E
 
 /// Answers a request with `body` as a span. If the request has the header `traceparent`, the span is a
 /// part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
-/// belongs to a trace. The span has failed if `body` fails, or answers with a status from 500 on.
-fn traced[E](
+/// belongs to a trace. The name of the span is the method with the name that `named` gives the answer. If `body` fails, the
+/// answer has status 500, or 503 if the failure `is_temporary`. The span has failed with a status from 500 on.
+fn traced[
+  X1: Display + CanRetry,
+  X2: Display + CanRetry,
+  X3: Display + CanRetry,
+  X4: Display + CanRetry,
+  X5: Display + CanRetry,
+  X6: Display + CanRetry,
+  E,
+](
   request: Request,
-  body: fn() -> Response does (Trace, Log, E),
+  body: fn() -> Response does (
+    Fail[Refusal],
+    Fail[X1],
+    Fail[X2],
+    Fail[X3],
+    Fail[X4],
+    Fail[X5],
+    Fail[X6],
+    Trace,
+    Log,
+    E,
+  ),
 ) -> Response does Trace, Log, E
 ```
 
@@ -10222,14 +10597,16 @@ Web sockets (RFC 6455): a connection on which both sides send messages whenever 
 
 ```ml
 import std/async (Async)
-import std/net/http (HttpStream, Route)
+import std/net/http (HttpStream, Refusal, Request, Response, path)
 import std/net/http/socket
-
-fn echo() -> Route[(HttpStream, Async)] {
-  Route.get("/echo", fn(request) {
-    with chat = socket.accept(request)?
-    for message in chat.messages()? { chat.send(message)? }
-  })
+fn answer(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Get, path"/echo") => {
+      with chat = socket.accept(request)?
+      for message in chat.messages()? { chat.send(message)? }
+    }
+    _ => http.not_found()
+  }
 }
 ```
 
@@ -10328,12 +10705,17 @@ fn collected[E](
 Answering with the files of a folder, such as the pictures and scripts of a site.
 
 ```ml
-import std/system/files (Files)
-import std/net/http (HttpStream, Route)
+import std/net/http (HttpStream, Refusal, Request, Response, path)
 import std/net/http/static
+import std/system/files (FileError, Files)
 
-fn routes() -> Array[Route[(Files, HttpStream)]] {
-  [static.files("/", "public"), static.files("/photos", "/srv/photos")]
+fn answer(
+  request: Request,
+) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+  match request.path()? {
+    path"/photos/${..rest}" => static.file(request, "/srv/photos", rest.steps())?
+    path"/${..rest}" => static.file(request, "public", rest.steps())?
+  }
 }
 ```
 
@@ -10352,6 +10734,33 @@ Works only in native programs.
 ///
 /// Also known as `serve_dir`, `public`, `file_server`.
 fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)]
+
+/// Answers with the file of `folder` that `steps` name, in the same way as `files`, or refuses with 404. No step, and a path
+/// of the request that ends with `/`, mean the file `index.html` there. Other methods than `Get` and `Head` get 405.
+///
+/// Panics for an empty `folder`, as from a variable that is not set: `.` is the current one.
+///
+/// ```ml
+/// import std/net/http (HttpStream, Refusal, Request, Response)
+/// import std/net/http/static
+/// import std/system/files (FileError, Files)
+///
+/// fn answer(
+///   request: Request,
+/// ) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError] {
+///   match request.raw_path() {
+///     "/logo" => static.file(request, "public", ["pictures", "logo.svg"])?
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+///
+/// Also known as `serve_file`, `send_file`.
+fn file(
+  request: Request,
+  folder: String,
+  steps: Array[String],
+) -> Response does Files, HttpStream, Fail[Refusal], Fail[FileError]
 ```
 
 ## `std/net/http/upload`
@@ -10359,7 +10768,8 @@ Forms with files, as a page sends them (`multipart/form-data`).
 
 ```ml
 import std/encoding (Decode)
-import std/net/http (HttpStream, Refusal, Request, Response, Route)
+import std/net/http (HttpStream, Refusal, Request, Response, path)
+import std/observe/log
 import std/net/http/upload
 import std/system/files (FileError, Files)
 import std/system/random (Random)
@@ -10374,8 +10784,18 @@ fn add(
   http.text("${files.len()} photos for ${about.title}", status: 201)
 }
 
-fn routes() -> Array[Route[(HttpStream, Files, Random)]] {
-  [Route.post("/photos", add).streamed()]
+fn answer(
+  request: Request,
+) -> Response does HttpStream, Files, Random, Fail[Refusal], Fail[FileError] {
+  match (request.method, request.path()?) {
+    (Post, path"/photos") => add(request)?
+    _ => http.not_found()
+  }
+}
+
+fn main() {
+  with log.to_standard_error
+  http.serve("127.0.0.1:8080", answer, most_bytes: 67108864)?
 }
 ```
 
@@ -10423,7 +10843,7 @@ pub type FormPart = {
 ///
 /// It takes `most` parts at most, `most_text_bytes` for a field, `most_file_bytes` for a file, and `most_bytes` for all of
 /// them. A form with more gives 413, one that cannot be read 400, one of another kind 415, and fields that do not fit 422.
-/// The route needs `streamed`, or the server reads the form before, and at most 2 MiB of it.
+/// The server lets no more through than `most_bytes` of `http.serve`, which are 2 MiB unless it says another number.
 ///
 /// Also known as `multer`, `form_data`.
 fn save[T: Decode](
@@ -10695,7 +11115,7 @@ pub type Received = {
 /// If `each` fails because of something that can go away (`is_temporary`), or takes longer than
 /// `within`, the message is tried again for `retry_for`. A message that is wrong goes to the topic
 /// `set_aside` with the reason in its headers, but at most ten in a row. Without `set_aside`, `consume`
-/// ends with the failure of `each`, and the message comes again after the next start.
+/// ends with the failure of `each`, and the message is read again after the next start.
 ///
 /// ```ml
 /// import std/async (Async)
@@ -11046,46 +11466,55 @@ fn forward(received: Received, topic: String) -> Message
 
 ## `std/net/remote`
 An API that is an effect: one program performs it, and another one answers it, over HTTP with JSON.
-Both have the package that declares the effect with `deriving (Remote)`.
+
+Both have the package that declares the effect. Every operation says that a call can fail, and beside the effect
+stands where a service answers:
 
 ```ml
-import std/async (Async)
-import std/net/http (Http)
-import std/net/remote (Api, CallProblem, Caller)
+import std/net/remote (Api, CallProblem)
 
 pub effect Notes {
-  fn add(text: String) -> u32
-} deriving (Remote)
-
-/// Another version when older callers cannot use the effect any more.
-pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
-
-/// What a service does: `http.serve(address, [Notes.route(serving)])?`.
-fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
-  if Caller.request().cookie("session").is_none() { Caller.sign_in() }
-  handle body() { Notes.add(_) => resume(1) }
+  fn add(text: String) -> u32 does Fail[CallProblem]
 }
 
-/// What another program does.
-fn add(text: String) -> u32 does Http, Async, Fail[CallProblem] {
-  with Notes.at("https://notes.example.com")?
-  Notes.add(text)
+/// Another version when older callers cannot use the effect any more.
+pub let api: Api = remote.api("/api/notes", version: "1")
+```
+
+If this is the file `notes.ast`, `asterion api write` writes two functions into `notes_remote.ast` beside it, which
+everybody can read. This module is what they are made of:
+
+```ml
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
+
+effect Notes { fn add(text: String) -> u32 does Fail[CallProblem] }
+
+fn api() -> Api { remote.api("/api/notes", version: "1") }
+
+/// `Notes`, answered by the service at `address`: `with notes_api.at("https://notes.example.com")` in a `main`.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api(), address)
+  handle body() {
+    Notes.add(text) => service.call("add").argument("text", text).send()?
+  }
+}
+
+/// The answer to a request that calls `Notes`: `Route.all(notes_api.answer)` in a service.
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api(), request)
+  match call.operation() {
+    "add" => call.reply(Notes.add(call.argument("text")?))
+    _ => call.unknown()
+  }
 }
 ```
 
 ### The API
 
-```ml
-/// Where a service answers the calls of an API, and the version of the API. Both programs use the
-/// same value, from the package that declares the effect.
-pub type Api = {
-  /// The start of the path of every call, such as `/api/notes`.
-  path: String,
-  /// A text that changes when the effect changes in a way that older callers cannot use.
-  version: String,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
+- `Api`, an opaque type. Where a service answers the calls of an API, and what both programs have to know of it. It stands beside the effect: `let api: Api = remote.api("/api/notes", version: "1", reads: ["list"])`. Traits: `Eq`, `Debug`.
 
+```ml
 /// Why a call gave no result that the caller can use. The failures that an operation declares are
 /// not here: they are part of its result.
 pub type CallProblem =
@@ -11115,17 +11544,6 @@ pub type CallProblem =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
-/// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
-/// operation declares. For an operation that declares none, `X` is `Never`.
-pub type Problem[X] =
-  /// The call itself did not work: it did not get through, the service did not take it or one of
-  /// its values, or its answer could not be read.
-  | OnTheWay(CallProblem)
-  /// The operation failed, for the reason that it declares with `Fail[X]`.
-  | Failed(X)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
 /// A value with the version of the service when it was made: the number of changes that the
 /// service had made then, so that each change has the version one higher than the one before. A
 /// page that loads a value and listens to its changes puts them together with `std/web/page`, because the
@@ -11137,80 +11555,67 @@ pub type Versioned[T] = {
 // Traits: Eq, Debug, Encode, Decode
 ```
 
-### Values over time
-
-- `Feed[T]`, an opaque type. What an operation gives that has many values over time, as `fn changes() -> Feed[Change]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes().values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
-
-### The service
-
 ```ml
-/// Who makes the call that the code of the service answers. It is handled around each call, so the API
-/// itself says nothing about HTTP.
+/// An API whose calls have paths below `path`, such as `/api/notes`.
 ///
-/// Also known as `context`, `session`, `user`.
-pub effect Caller {
-  /// The request of the call, for its headers and cookies: `Caller.request().cookie("session")`.
-  fn request() -> Request
-
-  /// Ends the call, because nobody is signed in. The caller gets `SignedOut`, so a page can ask the
-  /// person to sign in.
-  fn sign_in() -> Never
-
-  /// Ends the call with the answer that this caller may not make it, with the reason.
-  fn deny(reason: String) -> Never
-
-  /// Ends the call because the service cannot answer it now, as when its database is away:
-  /// `Caller.refuse(http.refusal(503, "try again in a moment").with_cause("${error}"))`. The caller
-  /// gets `Refused` with the status and the message, and only the log of the service gets the cause.
-  /// Status 422 belongs to the failures that an operation declares, so 400 takes its place.
-  /// also: unavailable, abort
-  fn refuse(refusal: Refusal) -> Never
-}
+/// - `version` is a text that changes when the effect changes in a way that older callers cannot use:
+///   `asterion api write` says when.
+/// - `reads` are the operations that only read. They are sent with `GET`, so that anybody can send them
+///   again, and no other operation is ever answered to a link.
+/// - `most_bytes` is how large the arguments of a call may be together.
+fn api(
+  path: String,
+  version: String,
+  reads: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Api
 ```
 
-```ml
-/// Runs `body` with `Http` answered by `serve` in this process, as `answer_in_parts` answers the
-/// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
-/// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
-/// the side of the service too.
-fn answered[C: Decode + Call, T, E](
-  api: Api,
-  serve: fn(C) -> Answer does (Caller, E),
-  body: fn() -> T does (Http, E),
-) -> T does Async, E
+### Values over time
 
-/// The route of a server that answers the calls of `api` with `serve`, the values of a `Feed` as events:
-/// `http.serve(address, [Notes.route(serving), static.files("/", folder)])`. `deriving (Remote)` writes
-/// `Notes.route`, which is this for the API of `Notes`.
+- `Feed[T]`, an opaque type. What an operation gives that has many values over time, as `fn changes() -> Feed[Change] does Fail[CallProblem]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes()?.values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
+
+### The side that calls
+
+- `CalledService`, an opaque type. A service that answers the calls of an API.
+- `OutgoingCall`, an opaque type. A call before it is sent.
+- `here: String`, a value. The address of the service that a page came from: `with notes_api.at(remote.here)`.
+
+```ml
+/// The service at `address`, such as `https://notes.example.com`, which answers the calls of `api`.
+fn service(api: Api, address: String) -> CalledService
+```
+
+### The side that answers
+
+- `IncomingCall`, an opaque type. A call that came to the service and may run.
+
+```ml
+/// `request` as if it came from a page of this service, if it comes from one of `origins`, such as
+/// `https://app.example.com`: `notes_api.answer(remote.allowing(request, origins: [app]))`. Without it, a page of another
+/// site can call only what reads.
 ///
-/// A browser says from which site a call comes, and one of another site that changes something is
-/// refused, unless `origins` has it, as `https://app.example.com`. A body of more than `most_bytes` is
-/// refused before it is read.
-///
-/// `serve` can fail in the ways that the function of a route can (`Route.get`), and then this one call fails: with 503
-/// if the failure `is_temporary`, and otherwise with 500.
-fn route[
-  C: Decode + Call,
-  X: Display + CanRetry,
-  Y: Display + CanRetry,
-  Z: Display + CanRetry,
-  E,
-](
+/// Also known as `cors`, `csrf`, `trusted`.
+fn allowing(request: Request, origins: Array[String]) -> Request
+
+/// The answer to `request`, if it is a call of `api` that the service may take: `body` runs the operation of the call and
+/// gives its answer with `reply`. Every other request is refused before `body` runs, with a reason in
+/// `{"problem": ".."}`: one that is no call of `api`, comes from a caller with another version or from a page of another
+/// site, or has more bytes than `api` allows.
+fn answer[E](
   api: Api,
-  serve: kept fn(C) -> Answer does (
-    Caller,
-    Http,
-    HttpStream,
-    Async,
-    Fail[Refusal],
-    Fail[X],
-    Fail[Y],
-    Fail[Z],
-    E,
-  ),
-  origins: Array[String] = [],
-  most_bytes: usize = 1048576,
-) -> Route[(Http, HttpStream, Async, E)]
+  request: Request,
+  body: fn(IncomingCall) -> Response does (Fail[CallProblem], E),
+) -> Response does E
+```
+
+### Functions of `Api`
+
+```ml
+/// What the path of every call begins with, without a `/` at its end.
+fn path(api: Api) -> String
+
+fn version(api: Api) -> String
 ```
 
 ### Functions of `CallProblem`
@@ -11229,278 +11634,66 @@ fn cause(problem: CallProblem) -> String
 /// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
 fn new[T](values: Stream[T, Async]) -> Feed[T]
 
-/// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of
-/// the first one is a panic, so go on with the stream that `next` gives beside each value. Reading fails with `Unreachable` when the connection breaks,
-/// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
-/// the caller go away.
+/// The values as a stream, which waits for each. Those of another service come once: a second loop after the end of the
+/// first one is a panic. Whoever reads by hand goes on with the stream that `next` gives beside each value. Reading fails
+/// with `Unreachable` when the connection breaks, and with `Unreadable` for a value that the API does not know. When the
+/// loop ends, the service sees the caller go away.
 fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)]
 ```
 
-## `std/net/remote/calling`
-What the code that `deriving (Remote)` writes calls, and what a program needs that sends the calls of
-an API itself, such as a page that keeps its requests as values. Programs use `std/net/remote`.
+### Functions of `CalledService`
 
 ```ml
-import std/net/http
-import std/net/remote (Api)
-import std/net/remote/calling (Answer)
-
-let api = Api { path: "/api/notes", version: "1" }
-let answer = calling.read(api, Ok(http.json(7))).ok().unwrap_or(Answer.Value(Null))
-assert(calling.value(answer) == Ok(7))
+/// A call of `operation`. Its arguments follow with `argument`, and `send` sends it.
+fn call(service: CalledService, operation: String) -> OutgoingCall
 ```
 
-### The side that calls
+### Functions of `OutgoingCall`
 
 ```ml
-/// What the response of the service to a call says, or why the caller cannot use it.
-fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem]
+/// The call with one more argument.
+fn argument[T: Encode](call: OutgoingCall, name: String, value: T) -> OutgoingCall
 
-/// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
-/// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
-/// reads. `address` is empty for a page that calls the service it came from.
-fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request
+/// Sends the call, and gives the result of the operation. The whole answer has 30 seconds and 16 MiB.
+fn send[T: Decode](call: OutgoingCall) -> T does Http, Fail[CallProblem]
 
-/// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
-/// `Feed`, the answer has the feed, whose values are read as they come.
-fn send[C: Encode + Call](
-  api: Api,
-  address: String,
-  call: C,
-) -> Answer does Http, Fail[CallProblem]
+/// Sends a call of an operation whose result is a `Result`: what the service says is `Ok` or `Err`, and a call that did
+/// not work is the failure of this function.
+fn send_result[T: Decode, X: Decode](
+  call: OutgoingCall,
+) -> Result[T, X] does Http, Fail[CallProblem]
 
-/// `send`, waiting at most `within` for the answer. A service that does not answer in time is
-/// `Unreachable`. For an operation that gives a `Feed`, that time is for the start of the answer, not for
-/// its values.
-fn send_within[C: Encode + Call](
-  api: Api,
-  address: String,
-  within: Duration,
-  call: C,
-) -> Answer does Http, Async, Fail[CallProblem]
-
-/// How long a call that `at` sends waits for its answer, unless `send_within` is given another
-/// limit: 30 seconds, as a page waits.
-fn waiting_time() -> Duration
+/// Sends a call of an operation that gives a `Feed`, whose values are read as they come. The service has 30 seconds to
+/// begin, and then has to be heard of every 30 seconds.
+fn send_feed[T: Decode](call: OutgoingCall) -> Feed[T] does Http, Fail[CallProblem]
 ```
 
-### The side that answers
+### Functions of `IncomingCall`
 
 ```ml
-/// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with `Caller`
-/// handled for this request, and writes what it gave. `None` for another path. A call of an operation
-/// that gives a `Feed` gets 501 before `serve` runs, because its values are sent by `route`.
-fn answer[C: Decode + Call, E](
-  api: Api,
-  request: Request,
-  serve: fn(C) -> Answer does (Caller, E),
-  origins: Array[String] = [],
-  most_bytes: usize = 1048576,
-) -> Option[Response] does E
+/// The name of the operation.
+fn operation(call: IncomingCall) -> String
 
-/// The call that `request` asks for, if it is a call of `api` that the service would accept.
-fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
+/// The argument `name`. One that is missing is `None` for an `Option`.
+fn argument[T: Decode](call: IncomingCall, name: String) -> T does Fail[CallProblem]
 
-/// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
-/// service has such an operation, so that the log of a service names each call without reading
-/// paths. Its status says whether the service took the call.
-fn operation_of(api: Api, request: Request) -> Option[String]
+/// The answer with the result of the operation, or that the service cannot give one now.
+fn reply[T: Encode](_call: IncomingCall, result: Result[T, CallProblem]) -> Response
 
-/// The header `request-id` of a request, which a page sends with each call so that a
-/// problem that a person reports can be found in the log of the service. `None` without one, or
-/// for one that has more than 64 characters or others than letters of English, digits, `-`, and
-/// `_`, so that it can be written into a log as it is.
-fn request_id(request: Request) -> Option[String]
+/// The answer with the result of an operation whose result is a `Result`.
+fn reply_result[T: Encode, X: Encode](
+  _call: IncomingCall,
+  result: Result[Result[T, X], CallProblem],
+) -> Response
 
-/// The answer of a service of `api` to `request` when its own call of another service did not
-/// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
-/// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
-/// of the service has. So one service that cannot be reached costs one request, and the service
-/// goes on. The address of the other service is not in the answer, but in the log.
-fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response
+/// Sends the values of the feed as they come, until it ends or the caller goes away.
+fn reply_feed[T: Encode](
+  call: IncomingCall,
+  result: Result[Feed[T], CallProblem],
+) -> Response does Http, HttpStream, Async
 
-/// `answer` for a server that has one function for all requests: it also sends the values of a feed as
-/// events, as `route` does. `None` for a request that is no call of `api`.
-fn answer_in_parts[C: Decode + Call, E](
-  api: Api,
-  request: Request,
-  serve: fn(C) -> Answer does (Caller, E),
-  origins: Array[String] = [],
-  most_bytes: usize = 1048576,
-) -> Option[Response] does Http, HttpStream, Async, E
-```
-
-### Answers
-
-```ml
-/// What the code of the service gave for one call: the result of the operation, the failure that
-/// its type declares, or the values of an operation that gives a `Feed`.
-pub type Answer =
-  | Value(Value)
-  | Refusal(Value)
-  | Values(Feed[Value])
-  deriving (Debug)
-// Traits: Eq, Debug
-
-/// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
-/// `answer` the calls of an operation that gives a `Feed` before the code of the service runs,
-/// and which operations only read.
-pub trait Call {
-  /// Whether the operation of the call gives a `Feed`.
-  fn gives_stream(local self) -> Bool
-  /// Whether the operation with this name on the way only reads, so that it is sent with `GET`.
-  fn reads(operation: String) -> Bool
-}
-
-/// A call that `exchange` found in the body that it was given.
-pub type Sent[C] = { call: C }
-```
-
-```ml
-/// The feed in the answer to an operation that gives a `Feed`.
-fn feed[T: Decode](answer: Answer) -> Feed[T] does Fail[CallProblem]
-
-/// The result or the failure in the answer to an operation that can fail.
-fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem]
-
-/// The answer with the result of an operation that cannot fail.
-fn reply[T: Encode](value: T) -> Answer
-
-/// The answer with the result of `body`, or with the failure that it raised.
-fn reply_failing[T: Encode, X: Encode, E](
-  body: fn() -> T does (Fail[X], E),
-) -> Answer does E
-
-/// The answer with the values of `feed`, for an operation that gives a `Feed`.
-fn reply_feed[T: Encode](feed: Feed[T]) -> Answer
-
-/// The result in the answer to an operation that cannot fail.
-fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
-```
-
-### Pages
-
-- `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
-
-```ml
-/// Counts the calls that the body of `exchange` makes. What is sent for a call gets it from the handler
-/// around, because its type was written before there was anything to count.
-pub effect CallNumber {
-  /// The number of this call, from 1.
-  fn next() -> i32
-}
-
-/// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
-/// message.
-pub type Event =
-  /// The service answered: with status 200 and `text/event-stream` the stream is open, and
-  /// otherwise this is the whole answer that refused the call.
-  | Answered(Response)
-
-  /// The data of the next event, which is one value in JSON.
-  | Data(String)
-
-  /// The service ended the stream.
-  | End
-
-  /// The request failed, or the connection broke.
-  | Broken(HttpError)
-
-  /// An event could not be read, and nothing more comes: it was longer than a stream may send,
-  /// 1 MiB, or the body ended in the middle of it. The text says which.
-  | Garbled(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a page learns about a stream that it listens to.
-pub type Heard[T] =
-  /// The service took the call. What happens from now on comes through the stream.
-  | Opened
-  /// The next value.
-  | Next(T)
-  /// The service ended the stream.
-  | Ended
-  /// The stream did not open, or it broke. Nothing more comes.
-  | Lost(CallProblem)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a page does with a value that it loaded.
-pub type Load[C] =
-  /// Show the value, and then apply these changes to it, which came after it was made.
-  | Fresh(Array[C])
-  /// Keep what the page shows: the value is older than it, or misses changes that the stream did
-  /// not give, as a value that was made before the stream opened. A newer value comes.
-  | Stale
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// The request for the one call that `ask` makes, and the function that makes a message of its
-/// response, for a page that keeps its requests as values. `through` is the handler of
-/// the API that turns an operation into a call. The message gets the result of the operation, or
-/// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
-///
-/// `ask` runs once to find the call, which stops it, and once more with the answer, which gives
-/// its result. One that makes no call is a panic; a second call gets `Unreadable`.
-fn exchange[C: Encode + Call, T, X, R, Msg](
-  api: Api,
-  through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
-    fn() -> Result[T, X] does R,
-  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]], CallNumber),
-  ask: kept fn() -> T does (Fail[X], R),
-  message: kept fn(Result[T, Problem[X]]) -> Msg,
-) -> (Request, fn(Result[Response, HttpError]) -> Msg)
-
-/// Sends `request`, and gives `each` what comes back, until the stream ends or breaks: first the
-/// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
-/// stream is given whole, and nothing comes after it.
-fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E
-
-/// The request for the stream that `ask` asks for, and the function that makes a message of each
-/// thing that a page hears on it, for a page that keeps what it sends as values.
-/// `through` is the handler of the API that turns an operation into a call. `follow` reads the
-/// stream and gives what it hears to the function.
-///
-/// `ask` runs once to find the call, which stops it, and once more to learn how a value of the
-/// stream is read. One that makes no call is a panic.
-fn listen[C: Encode + Call, T, R, Msg](
-  api: Api,
-  through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Feed[T] does R,
-  ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  ask: kept fn() -> Feed[T] does R,
-  message: kept fn(Heard[T]) -> Msg,
-) -> (Request, fn(Event) -> Msg)
-
-/// The changes that the page applies now for `change` of the stream: none if what it shows has the
-/// change already, and none before the first value or after a change that did not come, because
-/// the change then waits for a value that has those.
-fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C])
-
-/// Whether a value made at `version` is as new as what the page shows, as for a value that is
-/// loaded apart from the one that the changes change.
-fn is_current[C](live: Live[C], version: u64) -> Bool
-
-/// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
-/// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
-/// a service that started again counts its versions from the start.
-fn live[C]() -> Live[C]
-
-/// What the page does with a value that was loaded at `version`: show it with the changes that
-/// came after it, or keep what it shows.
-fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C])
-
-/// Whether a change before the last one did not come, though what the page shows needs it. Then it starts again with
-/// `live()`, gives it the change that came, and loads the value once more. A service can lose one when its copies tell
-/// each other what they change, as with `redis.publish`.
-fn misses[C](live: Live[C]) -> Bool
-
-/// The version of what the page shows, if it shows something.
-fn shown[C](live: Live[C]) -> Option[u64]
+/// The answer to a call of an operation that the service does not have.
+fn unknown(call: IncomingCall) -> Response
 ```
 
 ## `std/net/tcp`
@@ -11816,6 +12009,12 @@ fn decode_query(text: String) -> Array[(String, String)]
 /// The fields of a record as a query: `None` is left out, and an array is its name several times. Panics for a
 /// value that is no record and no map, and for one with a record in a field, which has no text.
 fn pairs[T: Encode](value: T) -> Array[(String, String)]
+
+/// The text of a URL for a message or a log, with `***` in place of a name and a password before the server. It may be
+/// wrong in other ways, because a message is about one that nobody could read. A password with a `/`, a `?`, or a `#`
+/// that is not written as a `%` code ends the server too early, as in `http://ada:a/b@example.com`, and is left out too.
+/// A line end, or another sign that changes a terminal, is a space, so that a message stays in its line.
+fn without_password(text: String) -> String
 ```
 
 ## `std/observe/inspect`
@@ -15869,7 +16068,7 @@ the provider knows it, and `client`, which asks providers and keeps what they sa
 ```ml
 import std/core/secret (Secret)
 import std/crypto (Key)
-import std/net/http
+import std/net/http (path)
 import std/observe/log
 import std/web/oauth (App, Provider)
 import std/web/oauth/sign_in (SignIn)
@@ -15879,10 +16078,15 @@ fn main() {
   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
   let google = SignIn.new(app, "https://shop.example.com/sign-in/back", Key.new())
   with oauth.client
-  http.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
-    Ok(found) => http.text("hello ${found.person.name.unwrap_or("you")}")
-    Err(problem) => Fail.raise(sign_in.refusal(problem))
-  }))?
+  http.serve("127.0.0.1:8080", fn(request) match (request.method, request.path()?) {
+    (Get, path"/sign-in") => sign_in.start(google, request)?
+    (Get, path"/sign-in/back") => {
+      with found = sign_in.finish(google, request)
+      let person = found.map_err(sign_in.refusal)?.person
+      http.text("hello ${person.name.unwrap_or("you")}")
+    }
+    _ => http.not_found()
+  })?
 }
 ```
 
@@ -16032,15 +16236,16 @@ pub effect OAuth {
 /// that is away is not noticed for hours.
 ///
 /// ```ml
-/// import std/net/http (Route)
+/// import std/net/http (Request, Response)
 /// import std/observe/log
 /// import std/web/oauth (OAuth)
 ///
+/// fn answer(_request: Request) -> Response does OAuth { http.text("hello") }
+///
 /// fn main() {
 ///   with log.to_standard_error
-///   let routes: Array[Route[OAuth]] = []
 ///   with oauth.client
-///   http.serve("127.0.0.1:8080", routes)?
+///   http.serve("127.0.0.1:8080", answer)?
 /// }
 /// ```
 ///
@@ -16049,30 +16254,30 @@ fn client[T, E](body: fn() -> T does (OAuth, E)) -> T does Http, Async, Clock, R
 ```
 
 ## `std/web/oauth/bearer`
-Taking tokens as an API: a function around routes that checks the token of each request, and that answers those without
+Taking tokens as an API: a function that checks the token of each request, and that answers those without
 a good one as RFC 6750 says.
 
 ```ml
-import std/net/http (Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/time (Clock)
 import std/web/oauth (OAuth, Provider)
 import std/web/oauth/bearer (Bearer, Guard)
 
-fn orders() -> Array[Route[Bearer]] {
-  let all = Route.get("/orders", fn(_) {
-    bearer.needs("orders:read")?
-    http.text("none for ${Bearer.access().subject.unwrap_or("nobody")}")
-  })
-  [all]
+fn orders() -> Response does Bearer, Fail[Refusal] {
+  bearer.needs("orders:read")?
+  http.text("none for ${Bearer.access().subject.unwrap_or("nobody")}")
 }
 
-fn service() -> Array[Route[(OAuth, Clock)]] {
-  let provider = Provider.openid("https://id.example.com")
-  let guard = Guard.new(provider, "https://orders.example.com")
-  orders() |> Route.around(_, fn(request, next) {
-    with bearer.required(guard, request)?
-    next()?
-  })
+fn guard() -> Guard {
+  Guard.new(Provider.openid("https://id.example.com"), "https://orders.example.com")
+}
+
+fn answer(request: Request) -> Response does OAuth, Clock, Fail[Refusal] {
+  with bearer.required(guard(), request)?
+  match (request.method, request.path()?) {
+    (Get, path"/orders") => orders()?
+    _ => http.not_found()
+  }
 }
 ```
 
@@ -16149,7 +16354,7 @@ real one checks. It takes the place of any `Provider`, at the same addresses.
 import std/async
 import std/core/secret (Secret)
 import std/crypto (Key)
-import std/net/http (Request)
+import std/net/http (Request, path)
 import std/system/random
 import std/web/oauth (App, Provider)
 import std/web/oauth/pretend (Pretend)
@@ -16162,15 +16367,20 @@ test "somebody signs in" {
   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("a secret")))
   let back = "https://shop.test/in/back"
   let google = SignIn.new(app, back, Key.new())
-  let routes = sign_in.routes(google, "/in", fn(_, found) match found {
-    Ok(found) => http.text("hello ${found.person.name.unwrap_or("you")}")
-    Err(problem) => Fail.raise(sign_in.refusal(problem))
-  })
+  let service = fn(request: Request) match (request.method, request.path()?) {
+    (Get, path"/in") => sign_in.start(google, request)?
+    (Get, path"/in/back") => {
+      with found = sign_in.finish(google, request)
+      let person = found.map_err(sign_in.refusal)?.person
+      http.text("hello ${person.name.unwrap_or("you")}")
+    }
+    _ => http.not_found()
+  }
 
   let ada = pretend.person("7", "Ada", "ada@shop.test")
   with pretend.oauth([Pretend.new(app, [back], [ada])])
-  let started = http.answer(routes, Request.new(Get, "/in"))?
-  let answer = http.answer(routes, pretend.agree(started, "7"))?
+  let started = http.answer(service, Request.new(Get, "/in"))
+  let answer = http.answer(service, pretend.agree(started, "7"))
   assert(answer.read_text()? == "hello Ada")
 }
 ```
@@ -16249,24 +16459,37 @@ Signing people in with their account at a provider (OpenID Connect, and OAuth 2 
 ```ml
 import std/core/secret (Secret)
 import std/crypto (Key)
-import std/net/http (Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/system/random (Random)
 import std/time (Clock)
 import std/web/oauth (App, OAuth, Provider)
 import std/web/oauth/sign_in (SignIn)
 import std/web/sessions (Session)
 
-fn service(key: Key, secret: Secret[String]) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
+fn google(key: Key, secret: Secret[String]) -> SignIn {
   let app = App.new(Provider.google(), "id", secret: Some(secret))
-  let google = SignIn.new(app, "https://shop.example.com/sign-in/google/back", key)
-  sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
-    Ok(found) => {
-      Session.start(found.person.key())
-      http.redirect(found.to)
+  SignIn.new(app, "https://shop.example.com/sign-in/google/back", key)
+}
+
+fn answer(
+  request: Request,
+  google: SignIn,
+) -> Response does OAuth, Clock, Random, Session[Unit], Fail[Refusal] {
+  match request.path()? {
+    path"/sign-in/google" => sign_in.start(google, request).map_err(sign_in.refusal)?
+    path"/sign-in/google/back" => {
+      with found = sign_in.finish(google, request)
+      match found {
+        Ok(found) => {
+          Session.start(found.person.key())
+          http.redirect(found.to)
+        }
+        Err(Cancelled) => http.redirect("/")
+        Err(problem) => Fail.raise(sign_in.refusal(problem))
+      }
     }
-    Err(Cancelled) => http.redirect("/")
-    Err(problem) => Fail.raise(sign_in.refusal(problem))
-  })
+    _ => http.not_found()
+  }
 }
 ```
 
@@ -16373,6 +16596,15 @@ fn check(
 /// Also known as `user_info`, `me`.
 fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError]
 
+/// Answers the browser that comes back from the provider with `body`, which gets the person, or why there is none. It is for
+/// the path of the address that `SignIn.new` has, and for the method that the provider uses: `Post` for Apple, and `Get` for
+/// all others. Another method gets 405.
+fn finish[E](
+  sign_in: SignIn,
+  request: Request,
+  body: fn(Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], E),
+) -> Response does OAuth, Clock, Random, E
+
 /// What the browser of somebody gets for a failed sign-in: 502 if nobody can sign in at the moment, and otherwise 403, or
 /// 400 for `NotStarted`. Nothing in it is from the provider: what went wrong is for the log of the service, as
 /// `Refusal.with_cause` says.
@@ -16405,6 +16637,38 @@ fn sign_out(
   id: Option[Secret[String]],
   to: String,
 ) -> Response does OAuth, Fail[OAuthError]
+
+/// Sends the browser to the provider, from where it comes back to the address of the sign-in, which `finish` answers. Where
+/// the person wanted to go is `to` in the query of the request, as in a link to `/sign-in/google?to=/orders`.
+///
+/// ```ml
+/// import std/net/http (Refusal, Request, Response, path)
+/// import std/system/random (Random)
+/// import std/time (Clock)
+/// import std/web/oauth (OAuth)
+/// import std/web/oauth/sign_in (SignIn)
+/// import std/web/sessions (Session)
+///
+/// fn answer(
+///   request: Request,
+///   google: SignIn,
+/// ) -> Response does OAuth, Clock, Random, Session[Unit], Fail[Refusal] {
+///   match request.path()? {
+///     path"/sign-in" => sign_in.start(google, request).map_err(sign_in.refusal)?
+///     path"/sign-in/back" => {
+///       with found = sign_in.finish(google, request)
+///       let found = found.map_err(sign_in.refusal)?
+///       Session.start(found.person.key())
+///       http.redirect(found.to)
+///     }
+///     _ => http.not_found()
+///   }
+/// }
+/// ```
+fn start(
+  sign_in: SignIn,
+  request: Request,
+) -> Response does OAuth, Clock, Random, Fail[OAuthError]
 ```
 
 ## `std/web/oauth/tokens`
@@ -16530,29 +16794,29 @@ What a service remembers of a browser: who is signed in, and what belongs to the
 
 ```ml
 import std/crypto (Key)
-import std/net/http (Request, Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/system/random (Random)
 import std/time (Clock)
 import std/web/sessions (Session, SessionSettings)
 
-fn me(_request: Request) -> Response does Session[Unit] {
+fn me() -> Response does Session[Unit] {
   match Session.current() {
     Some(found) => http.text("you are ${found.person}")
     None => http.redirect("/sign-in")
   }
 }
 
-fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-  let settings = SessionSettings.new(key)
-  [Route.get("/me", me)] |> Route.around(_, fn(request, next) {
-    with sessions.in_cookie(settings, request)
-    next()?
-  })
+fn answer(request: Request, key: Key) -> Response does Clock, Random, Fail[Refusal] {
+  with sessions.in_cookie(SessionSettings.new(key), request)
+  match (request.method, request.path()?) {
+    (Get, path"/me") => me()
+    _ => http.not_found()
+  }
 }
 ```
 
 `in_cookie` needs nothing else. `in_store` keeps sessions where the program says, with one of these in
-`main`, and the routes stay as they are:
+`main`, and the rest of the service stays as it is:
 
 | In `main` | Where they are |
 |---|---|
@@ -16569,7 +16833,7 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 
 Works only in native programs.
 
-### Around the routes
+### Around the answers
 
 - `SessionSettings`, an opaque type. How long sessions live, and what their cookie is like. Traits: `Debug`.
 
@@ -16607,7 +16871,7 @@ fn in_store[T: Codec, E](
 ) -> Response does SessionStore, Clock, Random, E
 ```
 
-### In the code of a route
+### In the code that answers
 
 ```ml
 /// The session of the browser that sent the request. `T` is what the program keeps with it, such as a basket, or

@@ -36,7 +36,7 @@ fn follow(
   let request = Request.new(link.method, link.url.replace("http://localhost", ""))
   let request = { ..request, headers: link.headers, body: body.to_bytes() }
   let request = more.fold(request, fn(request, header) request.with_header(header.0, header.1))
-  http.answer(ours().routes(), request).expect("an answer")
+  http.answer(http.routed(ours().routes()), request)
 }
 
 fn to_read(url: String) -> UploadLink {
@@ -167,6 +167,18 @@ test "a folder without links says so" {
       .map_err(fn(error) "${error}")
       .err()
       .unwrap_or("")
-      .contains("was given no `links`"),
+      .contains("this storage has no links"),
   )
+}
+
+test "a function that answers every request takes the same links" {
+  in_test {
+    storage.put("a", "tea".to_bytes(), About.new("text/plain"))?
+    let url = storage.download_link("a", duration"1m")?.replace("http://localhost", "")
+    let service = fn(request: Request) ours().answer(request)?
+    let status = fn(url: String) {
+      http.answer(service, Request.new(Get, url)).status
+    }
+    assert(status(url) == 200 && status("${url}x") == 403)
+  }?
 }

@@ -43,9 +43,8 @@ impl Checker<'_, '_> {
         if !callable.has_defaults() {
             return;
         }
-        let message = "a function with default values can only be called, because a value of it \
-                       would need every argument; write a closure that calls it, as in \
-                       `fn(x) f(x)`";
+        let message = "a function with default values cannot be passed as a value; write a closure \
+                       that calls it, as in `fn(x) f(x)`";
         self.fail(SpecRule::EXP_08, node, message);
     }
 
@@ -80,7 +79,8 @@ impl Checker<'_, '_> {
             let ty = self.writer().text(ty);
             let message = match default.value {
                 DefaultValue::Variant(name) => format!(
-                    "`{}` is not a variant without fields of `{ty}`",
+                    "`{}` cannot be the default value here: it has to be a variant of `{ty}` \
+                     without fields",
                     self.text(name)
                 ),
                 DefaultValue::Caller => {
@@ -94,7 +94,7 @@ impl Checker<'_, '_> {
                 | DefaultValue::Constant(_)
                 | DefaultValue::Tagged { .. }
                 | DefaultValue::Error(_) => {
-                    format!("this default value is not a value of `{ty}`")
+                    format!("this default value does not have the type `{ty}`")
                 }
             };
             self.fail(SpecRule::EXP_08, default.node, message);
@@ -124,7 +124,9 @@ impl Checker<'_, '_> {
         };
         if self.unifier.error_in(found).is_none() && self.unifier.unify(ty, found).is_err() {
             let (ty, found) = self.writer().both(ty, found);
-            let message = format!("this default value is a `{found}`, and not a value of `{ty}`");
+            let message = format!(
+                "this default value has the type `{found}`, but the parameter has the type `{ty}`"
+            );
             self.fail(SpecRule::EXP_65, node, message);
         }
     }
@@ -145,9 +147,9 @@ impl Checker<'_, '_> {
             if self.is_array_of_text(*text) && matches!(self.unifier.get(*values), Ty::Array(_)));
         if !is_plain || !takes_text {
             let message = format!(
-                "`{}` cannot be the tag of a default value: its function has to be one without \
-                 effects and type parameters, as `fn date(text: Array[String], values: \
-                 Array[Never]) -> Date` is",
+                "`{}` cannot be the tag of a default value: the function of the tag must have no \
+                 effects and no type parameters, as in `fn date(text: Array[String], values: \
+                 Array[Never]) -> Date`",
                 self.text(tag.name)
             );
             self.fail(SpecRule::EXP_65, node, message);

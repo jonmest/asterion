@@ -17,7 +17,7 @@ const MANIFEST: &str = "[workspace]\npackages = [\"shared\", \"page\", \"service
 
 const SERVICE: &str = r#"import shared
 import std/async (Async)
-import std/net/http (HttpStream, Request, Response, Route)
+import std/net/http (HttpStream, Request, Response)
 import std/observe/log
 import std/system/env (Env)
 import std/time (Duration)
@@ -25,7 +25,7 @@ import std/time (Duration)
 fn endless(count: i64) -> i64 { 1 + endless(count + 1) }
 
 fn answer(files: String, request: Request) -> Response does Async, HttpStream {
-  match request.path() {
+  match request.raw_path() {
     "/api/word" => http.text("${shared.word()}, ${files}")
     "/about" => http.text("<p>about</p></body>").with_header("content-type", "text/html")
     "/api/stream" => http.stream_answer("text/plain", fn(out) {
@@ -41,7 +41,7 @@ fn answer(files: String, request: Request) -> Response does Async, HttpStream {
 fn main() {
   with log.to_standard_error(least: Warning)
   let files = Env.variable("APP_FILES")?
-  http.serve(Env.variable("APP_ADDRESS")?, [Route.all(fn(request) answer(files, request))])?
+  http.serve(Env.variable("APP_ADDRESS")?, fn(request) answer(files, request))?
 }
 "#;
 
@@ -263,7 +263,7 @@ fn a_service_goes_on_if_it_is_the_same_program_and_ends_before_asterion_dev() {
     let commented = format!("{SERVICE}// A comment at the end.\n");
     write(&folder, "service/src/main.ast", &commented);
     assert_eq!(events.next().0, "reload");
-    assert!(dev.prints("the service is the same program, which goes on"));
+    assert!(dev.prints("the change does not affect the service, which keeps running"));
     assert!(dev.prints("service/src/main.ast\n"), "{}", dev.printed());
     assert_eq!(service_port(&dev), port);
     let id = dev.child.id().to_string();

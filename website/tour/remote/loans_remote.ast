@@ -1,0 +1,23 @@
+/// Made by `asterion api write` from `loans.ast`. Change that file, and not this one.
+
+import std/net/http (Http, Request, Response)
+import std/net/remote
+
+import loans (Loans)
+
+/// `Loans`, answered by the service at `address`, which has 30 seconds for each call.
+pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Loans, E)) -> T does Http, E {
+  let service = remote.service(loans.api, address)
+  handle body() {
+    Loans.lend(title) => service.call("lend").argument("title", title).send_result()?
+  }
+}
+
+/// The answer to a request that calls `Loans`.
+pub(pkg) fn answer(request: Request) -> Response does Loans {
+  with call = remote.answer(loans.api, request)
+  match call.operation() {
+    "lend" => call.reply_result(Loans.lend(call.argument("title")?))
+    _ => call.unknown()
+  }
+}

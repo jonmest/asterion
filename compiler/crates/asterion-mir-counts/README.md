@@ -11,16 +11,22 @@ one by one, it finds four things out about all of them:
 
 1. **The ways out of a panic** (`src/panics.rs`). Inside `catch_panic` a panic does not end the program:
    the function of the runtime library gives back the message, and each function on the way leaves
-   with the stop signal `PANICKED`, letting go of what it owns and running no deferred code. This
-   adds a `Stopped` check after every value that gives a signal and has none. A program that
-   never calls `catch_panic` gets nothing from it (`asterion_mir::ends::panics`).
+   with the stop signal `PANICKED`, letting go of what it owns and running no deferred code. A
+   program that answers requests (PRG-100) has the same checks, and its deferred code runs on the
+   way out. This adds a `Stopped` check after every value that gives a signal and has none. A
+   program that neither calls `catch_panic` nor answers requests gets nothing from it
+   (`asterion_mir::ends::panics`).
 2. **What a debugger shows** (`src/kept.rs`): such a variable is read at the end of its block, so it
    keeps its value until then.
 3. **The classes of arguments** (`src/classes.rs`) of functions that stand for others as values, whose locals
    hold any word.
-4. **Which parameters a function takes over** (`src/takes.rs`). It takes one over if it hands it on or changes it.
+4. **Which parameters a function takes over** (`src/lent/takes.rs`). It takes one over if it hands it on or changes it.
    Then its caller gives its own reference away if it does not need the value any more. A function whose address is a
    value borrows all of its parameters, because whoever calls it does not know which one it is.
+
+A variable that only walks through a parameter that the caller keeps, as a loop along a list does, becomes a local
+without counts (`src/lent/walks.rs`), unless a debugger may show it. So do the handlers that a function got from its caller, where they
+only go into the object of handlers for another function (`src/lent/rows.rs`).
 
 Then each function is walked once from its end to its start (`Counter`). At every statement it is known which locals
 are still needed (`src/live.rs`): what reads a value last also lets go of it, or gives its reference to the new
@@ -43,7 +49,7 @@ tests can show that the check and the object checks of the runtime library find 
 - A value that nobody else has is changed in place, also through several functions, because nobody keeps a
   reference longer than it is needed.
 - Several processors share the functions, for the ways out of a panic and for the counts themselves. What a
-  function takes over (`src/takes.rs`) is found for all of them together, on one processor, between these.
+  function takes over (`src/lent/takes.rs`) is found for all of them together, on one processor, between these.
 - Nothing here reads files, prints, or decides memory layout.
 
 ## Tests
@@ -52,7 +58,11 @@ The tests of the counts and of the check live here, because most of them test th
 the check to judge them:
 
 - `tests/it/counts.rs`: expected `Dup` and `Drop` on hand-written functions.
-- `tests/it/takes.rs`: which parameters a function takes over.
+- `tests/it/borrowed/takes.rs`: which parameters a function takes over.
+- `tests/it/borrowed/loops.rs`: when a value that a loop reads and may keep gets its count.
+- `tests/it/borrowed/maps.rs`: when a value of a map needs a count.
+- `tests/it/borrowed/rows.rs`: which handlers go into an object of handlers without a count.
+- `tests/it/borrowed/walks.rs`: which variables walk through a parameter without counts, and which cannot.
 - `tests/it/cells.rs`: variables that other code can change while a function reads their value.
 - `tests/it/stops.rs`: counts and checks around calls that can be stopped, cells, and parameters.
 - `tests/it/panics.rs`: the ways out of a panic.

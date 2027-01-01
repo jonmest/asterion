@@ -126,11 +126,6 @@ pub(crate) fn build<'program>(
     let declarations = declarations.iter();
     let wanted = declarations.filter(|declaration| wanted.contains(&declaration.item.file));
     for declaration in wanted {
-        // What `deriving (Remote)` wrote has no places of its own in the file (PRG-20).
-        let item = project.item(declaration.item);
-        if item.is_some_and(|item| item.written_for.is_some()) {
-            continue;
-        }
         let file = project.file(declaration.item.file);
         let declared = Declared {
             file,

@@ -2,7 +2,7 @@
 source: crates/asterion-compile/tests/it/outside.rs
 expression: report
 ---
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 fn answer(request: Request) -> Response {
@@ -13,7 +13,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 => 7 `100 / count` warning[TYP-65] a request can cause a panic here
   7 `count`: `count` comes from the request and can be 0
@@ -56,20 +56,20 @@ fn main() -> Unit does Console, Env {
   6 `columns`: `columns` comes from an environment variable and can be 0
   note: `try_rem` gives `None` instead
 
-import std/net/http (Route)
+import std/net/http
 import std/observe/log
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
+  http.serve("127.0.0.1:8080", fn(request) {
     let separator = request.query("by").unwrap_or(",")
     let parts = "a,b,c".split(separator)
     http.text("${parts.len()}")
-  })])?
+  })?
 }
 => 8 `"a,b,c".split(separator)` warning[TYP-65] a request can cause a panic here
   8 `separator`: `separator` comes from the request and can be empty
-  note: ask `is_empty()` first
+  note: check it with `is_empty()` first
 
 import std/system/files (FileError, Files)
 
@@ -85,8 +85,8 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   6 `to`: `to` comes from a file and can be outside the array
   note: compare it with `len()` first
 => 9 `"ab".repeat(times)` warning[TYP-65] the standard input can stop the program here
-  9 `times`: `times` comes from the standard input and can be so large that the text is too long
-  note: compare it with a limit first
+  9 `times`: `times` comes from the standard input and can be so large that the text would be too long for the memory
+  note: check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`
 
 import std/system/env (Env)
 import std/system/random (Random)
@@ -103,7 +103,7 @@ fn main() -> Unit does Console, Env, Random {
   note: `try_clamp` gives `None` instead
 => 8 `random.between(0, bound)` warning[TYP-65] a command-line argument can stop the program here
   8 `bound`: `bound` comes from a command-line argument and can be smaller than `low`
-  note: compare it with a limit first
+  note: check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`
 => 8 `1.shift_left(shift)` warning[TYP-65] a command-line argument can stop the program here
   8 `shift`: `shift` comes from a command-line argument and can be as large as the number of bits of the type
   note: `try_shift_left` gives `None` instead
@@ -111,7 +111,7 @@ fn main() -> Unit does Console, Env, Random {
   9 `arguments.len()`: this number comes from a command-line argument and can be 0
   note: `try_div` gives `None` instead
 
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { total / count }
@@ -127,14 +127,14 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
+  http.serve("127.0.0.1:8080", fn(request) answer(request))?
 }
 => 4 `total / count` warning[TYP-65] a request can cause a panic here
   4 `count`: `count` can be 0
   note: it comes from the request through the call of `average` in `answer`
   note: `try_div` gives `None` instead
 
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 type Page = { size: usize, number: usize }
@@ -148,7 +148,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 => 10 `1000 / first.size` warning[TYP-65] a request can cause a panic here
   10 `first.size`: this number comes from the request and can be 0
@@ -157,30 +157,78 @@ fn main() {
   10 `request.body.len()`: this number comes from the request and can be 0
   note: `try_div` gives `None` instead
 
-import std/async (Async)
-import std/net/http (Http, HttpError, HttpServer, HttpStream)
-import std/net/remote (Api)
+import std/net/http (Request, Response)
+import std/net/remote (Api, CallProblem)
 import std/observe/log
-import std/time (Clock)
 
 effect Shop {
-  fn share(total: i32, people: i32) -> i32
-} deriving (Remote)
+  fn share(total: i32, people: i32) -> i32 does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+let api: Api = remote.api("/api/shop", version: "1")
 
-fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
-  handle body() {
-    Shop.share(total, people) => resume(total / people)
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "share" => call.reply(Shop.share(call.argument("total")?, call.argument("people")?))
+    _ => call.unknown()
   }
 }
 
-fn main() -> Unit does Console, Clock, Http, HttpServer, HttpStream, Async, Fail[HttpError] {
-  with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Shop.route(serving)])?
+fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
+  handle body() {
+    Shop.share(total, people) => total / people
+  }
 }
-=> 15 `total / people` warning[TYP-65] a request can cause a panic here
-  15 `people`: `people` comes from the request and can be 0
+
+fn main() {
+  with log.to_standard_error
+  with serving
+  http.serve("127.0.0.1:8080", answer)?
+}
+=> 21 `total / people` warning[TYP-65] a request can cause a panic here
+  21 `people`: `people` comes from the request and can be 0
+  note: `try_div` gives `None` instead
+
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem)
+
+effect Shop {
+  fn share(total: i32, people: i32) -> i32 does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/shop", version: "1")
+
+fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Shop.share(total, people) => service.call("share").argument("total", total).argument("people", people).send()?
+  }
+}
+
+fn main() {
+  with at("http://127.0.0.1:8080")
+  print_line("${100 / Shop.share(7, 2)?}")
+}
+=> 19 `100 / Shop.share(7, 2)?` warning[TYP-65] the answer of another server can stop the program here
+  19 `Shop.share(7, 2)?`: this number comes from the answer of another server and can be 0
+  note: `try_div` gives `None` instead
+
+import std/system/env (Env)
+
+effect Settings { fn width() -> i32 }
+
+fn from_arguments[T, E](body: fn() -> T does (Settings, E)) -> T does Env, E {
+  let width = i32.parse(Env.arguments().first().unwrap_or("7")).unwrap_or(7)
+  handle body() { Settings.width() => width }
+}
+
+fn main() {
+  with from_arguments
+  print_line("${100 / Settings.width()}")
+}
+=> 12 `100 / Settings.width()` warning[TYP-65] a command-line argument can stop the program here
+  12 `Settings.width()`: this number comes from a command-line argument and can be 0
   note: `try_div` gives `None` instead
 
 import std/net/http (Http, HttpError)
@@ -206,16 +254,16 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
 fn main() -> Unit {}
 => 7 `"a-b".replace(line, "+")` warning[TYP-65] data from the network can stop the program here
   7 `line`: `line` comes from the network and can be empty
-  note: ask `is_empty()` first
+  note: check it with `is_empty()` first
 => 8 `random.text(4, line)` warning[TYP-65] data from the network can stop the program here
   8 `line`: `line` comes from the network and can be empty
-  note: ask `is_empty()` first
+  note: check it with `is_empty()` first
 => 9 `"a-b".split_once(line)` warning[TYP-65] data from the network can stop the program here
   9 `line`: `line` comes from the network and can be empty
-  note: ask `is_empty()` first
+  note: check it with `is_empty()` first
 => 17 `"ab".pad_start(width)` warning[TYP-65] the answer of another server can stop the program here
-  17 `width`: `width` comes from the answer of another server and can be so large that the text is too long
-  note: compare it with a limit first
+  17 `width`: `width` comes from the answer of another server and can be so large that the text would be too long for the memory
+  note: check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`
 => 18 `[1, 2, 3].set(width, 0)` warning[TYP-65] the answer of another server can stop the program here
   18 `width`: `width` comes from the answer of another server and can be outside the array
   note: compare it with `len()` first
@@ -223,20 +271,49 @@ fn main() -> Unit {}
   18 `width`: `width` comes from the answer of another server and can be as large as the number of bits of the type
   note: `try_shift_right` gives `None` instead
 
-import std/net/http (Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/log
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
-  let count: i32 = request.param("count")?
-  http.text("${100 / count}")
+  match (request.method, request.path()?) {
+    (Post, path"/share/${count}") => {
+      let count: i32 = http.part(count)?
+      http.text("${100 / count}")
+    }
+    _ => http.not_found()
+  }
 }
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
-=> 6 `100 / count` warning[TYP-65] a request can cause a panic here
-  6 `count`: `count` comes from the request and can be 0
+=> 8 `100 / count` warning[TYP-65] a request can cause a panic here
+  8 `count`: `count` comes from the request and can be 0
+  note: it is compared before this, but that does not rule this case out
+  note: `try_div` gives `None` instead
+
+import std/net/http (Path, Refusal, Response, path)
+import std/observe/log
+
+fn shares(path: Path) -> Response does Fail[Refusal] {
+  match path {
+    path"/${count}" => http.text("${100i32 / http.part(count)?}")
+    _ => http.not_found()
+  }
+}
+
+fn main() {
+  with log.to_standard_error
+  http.serve("127.0.0.1:8080", fn(request) match request.path()? {
+    path"/share/${..rest}" => shares(rest)?
+    _ => http.not_found()
+  })?
+}
+=> 6 `100i32 / http.part(count)?` warning[TYP-65] a request can cause a panic here
+  6 `http.part(count)?`: this number can be 0
+  note: it comes from the request through the call of `shares` in `main`
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -252,23 +329,23 @@ fn main() -> Unit does Console, Env {
 }
 => 6 `1000 / libraries` warning[TYP-65] a command-line argument can stop the program here
   6 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 7 `1001 / libraries` warning[TYP-65] a command-line argument can stop the program here
   7 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 8 `1002 / libraries` warning[TYP-65] a command-line argument can stop the program here
   8 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 9 `1003 / libraries` warning[TYP-65] a command-line argument can stop the program here
   9 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 10 `1004 / libraries` warning[TYP-65] a command-line argument can stop the program here
   10 `libraries`: `libraries` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -291,31 +368,31 @@ fn main() -> Unit does Console, Env {
 }
 => 5 `100 / (count - 1)` warning[TYP-65] a command-line argument can stop the program here
   5 `count - 1`: this number comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 5 `200 / (count / 2)` warning[TYP-65] a command-line argument can stop the program here
   5 `count / 2`: this number comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 5 `300 / count.min(0)` warning[TYP-65] a command-line argument can stop the program here
   5 `count.min(0)`: this number comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 7 `400 / count` warning[TYP-65] a command-line argument can stop the program here
   7 `count`: `count` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 11 `500 / other` warning[TYP-65] a command-line argument can stop the program here
   11 `other`: `other` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 15 `600 / divisor` warning[TYP-65] a command-line argument can stop the program here
   15 `divisor`: `divisor` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 16 `700 / count` warning[TYP-65] a command-line argument can stop the program here
   16 `count`: `count` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -349,18 +426,18 @@ fn main() -> Unit does Console, Env, Fail[String] {
 => 14 `100 / count` warning[TYP-65] a command-line argument can stop the program here
   14 `count`: `count` can be 0
   note: it comes from a command-line argument through the call of `share` in `main`
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 20 `100 / one` warning[TYP-65] a command-line argument can stop the program here
   20 `one`: `one` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 23 `200 / two` warning[TYP-65] a command-line argument can stop the program here
   23 `two`: `two` comes from a command-line argument and can be 0
   note: `try_div` gives `None` instead
 => 25 `300 / three` warning[TYP-65] a command-line argument can stop the program here
   25 `three`: `three` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -380,31 +457,31 @@ fn main() -> Unit does Console, Env {
 }
 => 7 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   7 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 8 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   8 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 9 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   9 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 10 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   10 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 11 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   11 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 13 `three[position]` warning[TYP-65] a command-line argument can stop the program here
   13 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 => 14 `three[position]` warning[TYP-65] a command-line argument can stop the program here
   14 `position`: `position` comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead
 
 import std/system/env (Env)
@@ -420,20 +497,20 @@ fn main() -> Unit does Console, Env {
   print_line("${100 / i32.parse(text).unwrap_or(1)}")
 }
 => 5 `number.to_u8()` warning[TYP-65] a command-line argument can stop the program here
-  5 `number`: `number` comes from a command-line argument and can be a number that the other type does not have
-  note: no comparison on the way here excludes that
+  5 `number`: `number` comes from a command-line argument and can be too large or too small for the other type
+  note: it is compared before this, but that does not rule this case out
   note: `try_to_u8` gives `None` instead
 => 6 `1.shift_left(number.to_usize())` warning[TYP-65] a command-line argument can stop the program here
   6 `number.to_usize()`: this number comes from a command-line argument and can be as large as the number of bits of the type
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_shift_left` gives `None` instead
 => 8 `"ab".repeat(times)` warning[TYP-65] a command-line argument can stop the program here
-  8 `times`: `times` comes from a command-line argument and can be so large that the text is too long
-  note: no comparison on the way here excludes that
-  note: compare it with a limit first
+  8 `times`: `times` comes from a command-line argument and can be so large that the text would be too long for the memory
+  note: it is compared before this, but that does not rule this case out
+  note: check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`
 => 11 `100 / i32.parse(text).unwrap_or(1)` warning[TYP-65] a command-line argument can stop the program here
   11 `i32.parse(text).unwrap_or(1)`: this number comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/observe/log
@@ -449,11 +526,11 @@ fn main() {
 }
 => 8 `item / count` warning[TYP-65] a command-line argument can stop the program here
   8 `count`: `count` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 => 9 `100 / count` warning[TYP-65] a command-line argument can stop the program here
   9 `count`: `count` comes from a command-line argument and can be 0
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `try_div` gives `None` instead
 
 import std/system/env (Env)
@@ -468,5 +545,5 @@ fn main() {
   note: `get` gives `None` instead
 => 6 `arguments[arguments.len() - 3]` warning[TYP-65] a command-line argument can stop the program here
   6 `arguments.len() - 3`: this number comes from a command-line argument and can be outside the array
-  note: no comparison on the way here excludes that
+  note: it is compared before this, but that does not rule this case out
   note: `get` gives `None` instead

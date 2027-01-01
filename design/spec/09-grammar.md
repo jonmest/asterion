@@ -44,8 +44,7 @@ trait       = "trait" Upper [ ":" bounds ] "{" { "type" Upper | signature [ bloc
             | "trait" Upper "=" type_name "+" type_name { "+" type_name } ;
 impl        = "impl" [ generics ] type_name "for" type "{" { "type" Upper "=" type | function } "}" ;
 effect      = "effect" Upper "=" row
-            | "effect" Upper [ generics ] "{" { signature } "}"
-              [ "deriving" "(" "Remote" [ "(" list(lower) ")" ] ")" ] ;
+            | "effect" Upper [ generics ] "{" { signature } "}" ;
 constant    = "let" lower ":" type "=" expr ;
 test        = "test" string block ;
 extern      = "extern" string [ "from" string ] "{" { [ visibility ] ( signature | "type" name [ generics ] ) } "}" ;
@@ -59,6 +58,7 @@ Every function has a `->` with the type of its result, except a `main` that leav
   - `local`, `kept`, `unique`, and `once` stand before a type, before `self`, or before a type parameter: `items: local Items`, but also `local: i32`.
   - `handle` begins an expression when a value follows it on its line. Before `(` and `[`, where a call of a function `handle` or an element of an array looks the same, it does so only if the `{ }` with the clauses follows as well. So `handle(request)`, `handle.close()`, and `if handle { ... }` use a name.
   - `resume` goes on with the handled code everywhere in the clauses of a `handle`, except after a `.` and as the name of a field or an argument. A variable declared there SHALL NOT have this name.
+  - `stop` ends the `handle` in the same places (`[EFF-13]`), and follows the same rules.
 
 ## 3. Types
 ```ebnf
@@ -92,7 +92,7 @@ assignment  = lower { "." lower | "." digits | "[" expr "]" }
 ## 5. Expressions
 ```ebnf
 expr        = closure
-            | "return" [ expr ] | "break" | "continue"
+            | "return" [ expr ] | "stop" [ expr ] | "break" | "continue"
             | pipeline ;
 closure     = "fn" "(" list(closure_param) ")"
               ( body | "->" type [ "does" row ] block ) ;
@@ -132,7 +132,7 @@ while       = "while" ( "let" pattern "=" header | header ) block ;
 header      = expr ;
 ```
 - **[GRM-11]** **Precedence**, from loosest to tightest: `|>`, `||`, `&&`, comparisons, ranges, `+ -`, `* / %`, unary `-` and `!`, then `.`, calls, indexing, and `?`. Binary operators group to the left. Comparisons and ranges do not chain: `a < b < c` is a compile-time error.
-- **[GRM-12]** A closure, `return`, and everything after them extend as far right as possible. To use a closure as an operand, put it in parentheses.
+- **[GRM-12]** A closure, `return`, `stop`, and everything after them extend as far right as possible. To use a closure as an operand, put it in parentheses.
 - **[GRM-13]** **Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) or a block after a call (`[EXP-50]`) unless it is inside parentheses or brackets. The first `{` after the expression therefore always belongs to the `if`, `match`, `handle`, `for`, or `while`. When the block that this `{` starts has no `=>` of its own and ends on a line where another `{`, a comparison, `&&`, or `||` follows it, as in `match f(a) { ... } {` and `if f(a) { ... } == b {`, a person meant a block after a call: the error says so, and says to put the call in parentheses, `match (f(a) { ... }) {`, or to give its value a name with `let` first.
 - **[GRM-23]** **A block after a call** (`call`, `[EXP-50]`) starts on the line where the call ends, and only one block follows a call. A block without `arguments` follows only a `lower` name, alone or after `.`. After an `Upper` name, `{` starts a record creation instead. A `stage` of a pipeline has no block.
 - **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.
@@ -149,7 +149,8 @@ pattern_atom = "_" | literal | lower [ "@" pattern_atom ]
              | type_name [ "(" list(pattern) ")" | field_pats ]
              | field_pats
              | "(" list(pattern) ")"
-             | "[" list(pattern | ".." [ lower ]) "]" ;
+             | "[" list(pattern | ".." [ lower ]) "]"
+             | lower string ;            (* each `${ }` has a lower, `_`, or `..` [ lower ] *)
 field_pats   = "{" list(lower [ ":" pattern ] | "..") "}" ;
 ```
 - **[GRM-19]** `..` may appear once in a record pattern or between `[ ]`, as the last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed.

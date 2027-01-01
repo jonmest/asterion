@@ -65,36 +65,30 @@ pub(pkg) fn in_s3[T, E](
   }
 
   handle body() {
-    Storage.put_object(key, bytes, about, only) =>
-      resume(writing.put(bucket, key, bytes, about, only))
-    Storage.open_object(key, range) => resume(reading.open(bucket, key, range))
+    Storage.put_object(key, bytes, about, only) => writing.put(bucket, key, bytes, about, only)?
+    Storage.open_object(key, range) => reading.open(bucket, key, range)?
 
     Storage.next_bytes(open) => match open.source() {
-      OnServer(transfer) => resume(
-        attempt {
-          reading.next(bucket, checked_key(open.info().key)?, open.info().version, transfer)?
-        },
-      )
-      _ => panic("this object is of another storage")
+      OnServer(transfer) => {
+        reading.next(bucket, checked_key(open.info().key)?, open.info().version, transfer)?
+      }
+      _ => panic("this object is from another storage than the one of the `with` around this code")
     }
 
     Storage.close_object(open) => {
       if let OnServer(transfer) = open.source() { reading.close(transfer) }
-      resume(())
     }
 
-    Storage.object_info(key) => resume(looking.info(bucket, key))
-    Storage.remove_object(key) => resume(writing.remove(bucket, key))
-    Storage.list_page(search) => resume(list(bucket, search))
-    Storage.copy_object(from, to, about) => resume(writing.copy(bucket, from, to, about))
-    Storage.make_link(purpose, lives) => resume(link(bucket, purpose, lives))
-    Storage.begin_upload(key, about, has_sums) =>
-      resume(uploads.begin(bucket, key, about, has_sums))
-    Storage.write_part(upload, number, bytes) =>
-      resume(uploads.put_part(bucket, upload, number, bytes))
-    Storage.list_parts(upload) => resume(uploads.list(bucket, upload))
+    Storage.object_info(key) => looking.info(bucket, key)?
+    Storage.remove_object(key) => writing.remove(bucket, key)?
+    Storage.list_page(search) => list(bucket, search)?
+    Storage.copy_object(from, to, about) => writing.copy(bucket, from, to, about)?
+    Storage.make_link(purpose, lives) => link(bucket, purpose, lives)?
+    Storage.begin_upload(key, about, has_sums) => uploads.begin(bucket, key, about, has_sums)?
+    Storage.write_part(upload, number, bytes) => uploads.put_part(bucket, upload, number, bytes)?
+    Storage.list_parts(upload) => uploads.list(bucket, upload)?
     Storage.finish_upload(upload, parts, only, crc32) =>
-      resume(uploads.finish(bucket, upload, parts, only, crc32))
-    Storage.cancel_upload(upload) => resume(uploads.cancel(bucket, upload))
+      uploads.finish(bucket, upload, parts, only, crc32)?
+    Storage.cancel_upload(upload) => uploads.cancel(bucket, upload)?
   }
 }

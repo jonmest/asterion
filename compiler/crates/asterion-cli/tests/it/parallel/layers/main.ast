@@ -19,12 +19,11 @@ fn keeping[T, E](body: fn() -> T does (Links, E)) -> (T, usize) does E {
     Links.next() => {
       let link = free.last()
       free = free.take(free.len().max(1) - 1)
-      resume(link)
+      link
     }
     Links.give(link) => {
       count = count + 1
       free = free.push(link)
-      resume(())
     }
     return value => (value, count)
   }
@@ -37,7 +36,7 @@ fn asked(n: i32) -> usize does Links {
 }
 
 fn asking[T, E](body: fn() -> T does (Ask, E)) -> T does Links, E {
-  handle body() { Ask.ask(n) => resume(asked(n)) }
+  handle body() { Ask.ask(n) => asked(n) }
 }
 
 fn run() -> usize does Ask, Async {
@@ -57,7 +56,7 @@ fn main() -> Unit does (Console, Async) {
   let (sum, count) = keeping(fn() asking(run))
   print_line("${sum} and ${count}")
   let (sum, count) = keeping {
-    handle run() { Ask.ask(n) => resume(asked(n)) }
+    handle run() { Ask.ask(n) => asked(n) }
   }
   print_line("${sum} and ${count}")
 }

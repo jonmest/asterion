@@ -129,7 +129,7 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
             stops = matches!(hot.state, State::Waiting(_)) && hot.defers == 0;
             stops.then(|| (cancelled(hot.fiber), Results::Numbers))
         });
-        cells::schedule_in(world, woken.into_iter().collect());
+        cells::schedule_in(world, woken);
         if stops {
             return;
         }
@@ -180,7 +180,7 @@ fn stop_ready(world: &mut World, cell: &Arc<Cell>) {
 impl Closure {
     /// What the task holds, to let go of when it never runs.
     fn parts(self) -> Vec<u64> {
-        let mut parts = vec![self.function, self.handlers];
+        let mut parts = vec![self.function];
         parts.extend(self.argument);
         parts
     }
@@ -224,7 +224,7 @@ fn unhook(world: &mut World, task: &Cell, reason: Reason) -> bool {
         Reason::Timer(key) => scheduler::remove_timer(world, task.scheduler, key),
         Reason::Task(target) => {
             if let Some(target) = registry::task(target) {
-                target.hot().waiters.retain(|waiter| *waiter != task.id);
+                target.hot().waiters.retain(|waiter| waiter.id != task.id);
             }
         }
         Reason::Scope | Reason::Turn => {}

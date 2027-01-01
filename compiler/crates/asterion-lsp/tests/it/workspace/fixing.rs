@@ -34,7 +34,7 @@ fn fixed(text: &str, title: &str) -> String {
     let main = changed.module("shop", "main").to_owned();
     if main.contains("todo()") {
         let is_open = |problem: &String| {
-            problem.contains("still has to be written") || problem.contains("is never used")
+            problem.contains("is not written yet") || problem.contains("is never used")
         };
         problems.retain(|problem| !is_open(problem));
     }
@@ -162,13 +162,13 @@ pub effect Board {
 
 pub fn run(body: fn() -> i32 does Board) -> i32 {
   ^handle body() {
-    Board.count() => resume(1)
+    Board.count() => 1
   }
 }
 ";
     let changed = chosen(&World::file(text), "Add the missing clauses");
     let main = changed.module("shop", "main");
-    let clauses = "    Board.count() => resume(1)\n    Board.add(title, count) => todo()\n    Board.close(id) => todo()\n  }\n";
+    let clauses = "    Board.count() => 1\n    Board.add(title, count) => todo()\n    Board.close(id) => todo()\n  }\n";
     assert!(main.contains(clauses), "{main}");
     let problems = changed.problems();
     assert!(
@@ -392,11 +392,10 @@ fn what_is_not_used_is_removed_or_says_so() {
         all.starts_with("import std/core/list\nimport std/time (Time)\n\n"),
         "{all}"
     );
-    let title = "Say with `_` that it is not used";
     let variable = "pub fn one() -> i32 {\n  let ^two = 2\n  1\n}\n";
-    assert!(fixed(variable, title).contains("let _two = 2"));
+    assert!(fixed(variable, "Change it to `_two`").contains("let _two = 2"));
     let field = "pub type User = { name: String }\n\npub fn one(user: User) -> i32 {\n  let User { ^name } = user\n  1\n}\n";
-    assert!(fixed(field, title).contains("User { name: _name }"));
+    assert!(fixed(field, "Change it to `_name`").contains("User { name: _name }"));
 }
 
 // [PKG-24], [TYP-15], [TYP-17]
@@ -458,10 +457,10 @@ fn a_value_gets_the_type_that_is_needed() {
 #[test]
 fn traits_that_are_missing_are_asked_for_or_derived() {
     let bound = "pub fn largest[T](a: T, b: T) -> T { if ^a > b { a } else { b } }\n";
-    assert!(fixed(bound, "Ask for `T: Ord`").contains("fn largest[T: Ord](a: T, b: T)"));
+    assert!(fixed(bound, "Add the bound `T: Ord`").contains("fn largest[T: Ord](a: T, b: T)"));
     let second =
         "pub fn show[T: Eq](a: T, b: T) -> String {\n  if a == b { \"\" } else { \"${^a}\" }\n}\n";
-    assert!(fixed(second, "Ask for `T: Display`").contains("[T: Eq + Display]"));
+    assert!(fixed(second, "Add the bound `T: Display`").contains("[T: Eq + Display]"));
     // The type is in another module of the package.
     let main = "import user (User)\n\npub fn is_same(a: User, b: User) -> Bool { ^a == b }\n";
     for (declared, wanted) in [
@@ -526,7 +525,7 @@ fn small_words_that_are_missing_are_written() {
     assert!(fixed(ignored, "Ignore it with `let _ = `").contains("  let _ = [1].len()\n"));
     let array =
         "pub fn two() -> Array[i32] {\n  let mut items = [1]\n  ^items.push(2)\n  items\n}\n";
-    let main = fixed(array, "Give the new array to `items`");
+    let main = fixed(array, "Write the new array back to `items`");
     assert!(main.contains("  items = items.push(2)\n"), "{main}");
     let without = "pub fn two(n: i32) -> i32 { ^if n > 1 { 2 } }\n";
     assert!(fixed(without, "Add an `else`").contains("{ 2 } else { todo() }"));
@@ -562,4 +561,38 @@ fn an_import_has_a_short_name_in_the_menu() {
             "Import `std/net/http/observed`"
         ]
     );
+}
+
+// [PKG-24], [EFF-14]
+#[test]
+fn a_resume_at_the_end_of_a_clause_becomes_the_value() {
+    let code = |clause: &str| {
+        format!(
+            "pub effect Stock {{\n  fn take(item: String) -> i32 does Fail[String]\n}}\n\n\
+             fn found(item: String) -> Result[i32, String] {{ Ok(item.byte_len().to_i32()) }}\n\n\
+             pub fn stock[T, E](body: fn() -> T does (Stock, E)) -> T does E {{\n  \
+               handle body() {{\n    Stock.take(item) => {clause}\n  }}\n}}\n"
+        )
+    };
+    for (before, after) in [
+        (
+            "^resume(Ok(item.byte_len().to_i32()))",
+            "item.byte_len().to_i32()",
+        ),
+        ("^resume(found(item))", "found(item)?"),
+        (
+            "if item == \"\" { ^resume(Err(\"empty\")) } else { resume(found(item)) }",
+            "if item == \"\" { Fail.raise(\"empty\") } else { found(item)? }",
+        ),
+    ] {
+        let changed = chosen(&World::file(&code(before)), "Write the value alone");
+        let main = changed.module("shop", "main");
+        assert!(
+            main.contains(&format!("Stock.take(item) => {after}\n")),
+            "{main}"
+        );
+        let left = changed.problems();
+        let is_left = left.iter().any(|problem| problem.contains("resume"));
+        assert!(!is_left, "{left:?}");
+    }
 }

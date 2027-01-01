@@ -92,7 +92,7 @@ impl Checker<'_, '_> {
     }
 
     /// Checks a value that is compared with patterns. A `Result` that is compared with something
-    /// other than `Ok` and `Err` is reported.
+    /// other than `Ok` and `Err` is reported, and so is one that has the `Result` in it which the patterns are for.
     pub(crate) fn compared_value(&mut self, value: ExprId, patterns: &[PatternId]) -> TyId {
         let is_result = |pattern: &PatternId| self.fits_only_result(*pattern);
         if self.is_question(value) && patterns.iter().any(is_result) {
@@ -114,7 +114,16 @@ impl Checker<'_, '_> {
         }
         let ty = self.expr(value, None);
         let is_other = patterns.iter().any(|pattern| self.fits_no_result(*pattern));
-        if is_other { self.plain(value, ty) } else { ty }
+        if is_other {
+            return self.plain(value, ty);
+        }
+        match self.parts_of_result(ty) {
+            Some((ok, error)) if self.are_for_inner(patterns, ok, error) => {
+                self.report_forgotten(value, ok, error);
+                ok
+            }
+            Some(_) | None => ty,
+        }
     }
 
     /// Whether a pattern is `Ok(...)` or `Err(...)`.
@@ -150,7 +159,8 @@ impl Checker<'_, '_> {
                 constructor: None, ..
             }
             | Pattern::Tuple(_)
-            | Pattern::List { .. } => true,
+            | Pattern::List { .. }
+            | Pattern::Text(_) => true,
         }
     }
 
@@ -254,18 +264,20 @@ impl Checker<'_, '_> {
         let (ok, failure) = (self.writer().text(ok), self.writer().text(error));
         let message = if origin.can_fail {
             let called = self.called_text(origin.of);
-            format!("`{called}` can fail, so this is a `Result`, and the `{ok}` in it is needed")
+            format!(
+                "`{called}` can fail, so this is a `Result`, but the code needs the `{ok}` in it"
+            )
         } else {
-            format!("this is a `Result`, and the `{ok}` in it is needed")
+            format!("this is a `Result`, but the code needs the `{ok}` in it")
         };
         let mut report = Report::new(SpecRule::EFF_19, self.place(node), message);
         if origin.of != id {
-            report = report.label(self.place(self.node(id)), format!("needed as `{ok}` here"));
+            report = report.label(self.place(self.node(id)), format!("this should be `{ok}`"));
         }
         if self.is_undecided(error) {
-            let how = "nothing says yet what can go wrong, so it has to be in a type. If nothing can, \
-                       that is `Never`, as in `let prices: Cache[String, i32, Never] = ...`, and then \
-                       this is no `Result`";
+            let how = "the type of the failure is not known here, so write it. If nothing can \
+                       fail, write `Never`, as in `let prices: Cache[String, i32, Never] = ...`, \
+                       and this is no `Result` any more";
             self.report(report.note(how));
             return;
         }
@@ -297,9 +309,9 @@ impl Checker<'_, '_> {
         let is_kept = self.found.kept.contains(&id);
         let called = self.called_text(id);
         let message = if is_kept {
-            format!("`{called}` can fail, and nobody looks at its `Result`")
+            format!("`{called}` can fail, but this code ignores its `Result`")
         } else {
-            "nobody looks at this `Result`, which can be a failure".to_owned()
+            "this `Result` can be a failure, but the code ignores it".to_owned()
         };
         let place = self.place(self.node(id));
         let is_unit = self.unifier.is(ok, Primitive::Unit) || self.unifier.is(ok, Primitive::Never);

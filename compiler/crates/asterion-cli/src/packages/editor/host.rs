@@ -167,7 +167,7 @@ fn package_of(path: &Path) -> Result<PathBuf, Unreadable> {
     match workspace::at(&folder) {
         Ok(None) => Ok(folder),
         Ok(Some(_)) => Err(Unreadable::Packages(format!(
-            "{}: this file belongs to no package of the workspace in {}",
+            "{}: this file is not in any package of the workspace in {}",
             path.display(),
             folder.display()
         ))),
@@ -207,6 +207,7 @@ fn read(root: &Path, err: &mut Vec<u8>) -> io::Result<Option<Vec<Package>>> {
             layers: package.layers,
             targets: package.targets.package,
             offers,
+            is_fetched: package.is_fetched,
             sources,
             excerpts: Vec::new(),
         });

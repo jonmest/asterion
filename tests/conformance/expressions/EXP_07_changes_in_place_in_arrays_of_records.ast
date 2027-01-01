@@ -51,13 +51,11 @@ fn closed() -> (Array[Open], Array[usize]) {
   handle page() {
     Page.open(name) => {
       stack = stack.push(open(name))
-      resume(())
     }
 
     Page.text(value) => {
       let last = stack.len() - 1
       stack[last] = { ..stack[last], children: stack[last].children.push(value) }
-      resume(())
     }
 
     Page.close() => {
@@ -67,7 +65,6 @@ fn closed() -> (Array[Open], Array[usize]) {
       let last = stack.len() - 1
       stack[last] = { ..stack[last], children: stack[last].children.push(top.children[0]) }
       done = done.push(top)
-      resume(())
     }
   }
 

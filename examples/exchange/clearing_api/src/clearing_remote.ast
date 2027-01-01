@@ -1,0 +1,48 @@
+/// Made by `asterion api write` from `clearing.ast`. Change that file, and not this one.
+
+import std/net/http (Http, Request, Response)
+import std/net/remote
+
+import clearing (Clearing)
+
+/// `Clearing`, answered by the service at `address`, which has 30 seconds for each call.
+pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Clearing, E)) -> T does Http, E {
+  let service = remote.service(clearing.api, address)
+  handle body() {
+    Clearing.hold(order, trader, side, symbol, price, quantity) => service
+      .call("hold")
+      .argument("order", order)
+      .argument("trader", trader)
+      .argument("side", side)
+      .argument("symbol", symbol)
+      .argument("price", price)
+      .argument("quantity", quantity)
+      .send_result()?
+
+    Clearing.settle(trade) => service.call("settle").argument("trade", trade).send_result()?
+    Clearing.release(order) => service.call("release").argument("order", order).send_result()?
+    Clearing.account(trader) => service.call("account").argument("trader", trader).send_result()?
+    Clearing.ledger() => service.call("ledger").send_result()?
+  }
+}
+
+/// The answer to a request that calls `Clearing`.
+pub(pkg) fn answer(request: Request) -> Response does Clearing {
+  with call = remote.answer(clearing.api, request)
+  match call.operation() {
+    "hold" => call.reply_result(Clearing.hold(
+      call.argument("order")?,
+      call.argument("trader")?,
+      call.argument("side")?,
+      call.argument("symbol")?,
+      call.argument("price")?,
+      call.argument("quantity")?,
+    ))
+
+    "settle" => call.reply_result(Clearing.settle(call.argument("trade")?))
+    "release" => call.reply_result(Clearing.release(call.argument("order")?))
+    "account" => call.reply_result(Clearing.account(call.argument("trader")?))
+    "ledger" => call.reply_result(Clearing.ledger())
+    _ => call.unknown()
+  }
+}

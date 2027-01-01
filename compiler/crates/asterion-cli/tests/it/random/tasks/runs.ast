@@ -241,9 +241,8 @@ fn simulated(line: String) -> String {
   }) {
     Saw.say(id, mark) => {
       said = said.push("${id}${mark}")
-      resume(())
     }
-    Saw.leave(_) => resume(())
+    Saw.leave(_) => ()
   }
 
   said.join(" ")
@@ -282,14 +281,11 @@ fn at_once(line: String) -> String does Async, Clock {
         }
         got = got.push(mark)
       }
-
-      resume(())
     }
 
     Saw.leave(id) => {
       let lock = place(numbers, id + 1)
       places = places.set(lock, places[lock] - 1)
-      resume(())
     }
 
     return is_free => {

@@ -530,8 +530,8 @@ Only the type of a `let` does this, so the line with the `?` says which failure 
 ```ml
 fn told(lines: i32) -> String {
   handle "it costs ${place(lines)?}" {
-    Fail[OrderError].raise(error) => "we cannot do that: ${error.debug()}"
-    Fail[String].raise(why) => "try again later: ${why}"
+    Fail[OrderError].raise(error) => stop "we cannot do that: ${error.debug()}"
+    Fail[String].raise(why) => stop "try again later: ${why}"
   }
 }
 
@@ -611,19 +611,26 @@ Whoever calls `apply_discount` has to provide a `Store`, with a **handler**. Thi
 test "a discount is saved" {
   let mut saved = 0
   handle apply_discount(1) {
-    Store.load(id) => resume(Order { id, total: 20 })
-    Store.save(order) => {
-      saved = order.total
-      resume(())
-    }
+    Store.load(id) => Order { id, total: 20 }
+    Store.save(order) => saved = order.total
   }
   assert(saved == 15)
 }
 ```
 
-Each operation has a clause. `resume(x)` goes back to where the operation was called and goes on there with `x`. A program uses another handler, which asks a database, and `apply_discount` stays the same. So there are no mocks and nothing to inject.
+Each operation has a clause, and **the value of the clause is the answer**: the code that called the operation goes on with it. A clause is like a function with the parameters and the result of its operation, so `return` answers early. A program uses another handler, which asks a database, and `apply_discount` stays the same. So there are no mocks and nothing to inject.
 
-A clause can call `resume` once. If it ends without it, the rest of the code under `handle` is left out, and the value of the clause is that of the whole `handle`. Give a value such as `false` there: a clause that ends with `()` gets a warning, because it looks as if `resume` was forgotten.
+A clause can do two more things, and each has its own word:
+
+| To | Write |
+|---|---|
+| answer the operation | the value |
+| end the `handle`, so that the rest of the code under it does not run | `stop value`. The value is that of the whole `handle` |
+| do something after the code under the `handle` | `resume(value)` for the answer, and then the rest, as [below](#code-after-the-answer) |
+
+In Koka, OCaml, and Effekt, a clause says each time how the code goes on, with `resume` or `continue`. Here it goes on with the value of the clause, and `stop` is the word for the other case.
+
+**A clause does not call itself.** An operation that a clause uses goes to the next handler further out, also the one of its own name. So `Http.ask(call) => Http.ask(call)?` passes a request on, and a clause can write it down or change it first.
 
 ### Handlers as Functions
 A handler that is used more than once is a function that takes the code as a block. `E` stands for everything else that the code does:
@@ -634,11 +641,8 @@ A handler that is used more than once is a function that takes the code as a blo
 fn orders_in_memory[T, E](orders: Map[i32, Order], body: fn() -> T does (Store, E)) -> T does E {
   let mut orders = orders
   handle body() {
-    Store.load(id) => resume(orders.get_or(id, Order { id, total: 0 }))
-    Store.save(order) => {
-      orders = orders.insert(order.id, order)
-      resume(())
-    }
+    Store.load(id) => orders.get_or(id, Order { id, total: 0 })
+    Store.save(order) => orders = orders.insert(order.id, order)
   }
 }
 
@@ -656,7 +660,7 @@ test "a discount is kept" {
 
 A name before `=` is a parameter of that block: `with scope = async.scope` means `async.scope(fn(scope) { the rest })`.
 
-An operation can fail. The clause then resumes with a `Result`. An operation has at most one `Fail`, so use one type with several variants for several problems:
+An operation can fail. In its clause, `Fail.raise` and `?` give the failure to the code that called the operation, as in a function. An operation has at most one `Fail`, so use one type with several variants for several problems:
 
 ```ml
 effect Shop {
@@ -665,18 +669,48 @@ effect Shop {
 
 fn shop[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   handle body() {
-    Shop.buy(item) => resume(if item == "tea" { Ok(4) } else { Err("we have no ${item}") })
+    Shop.buy(item) => if item == "tea" { 4 } else { Fail.raise("we have no ${item}") }
   }
 }
 
 shop { Shop.buy("cake") }   // Err("we have no cake")
 ```
 
-If the work of a clause can fail itself, write `resume(save(order))`, which gives the `Result` to the code that called the operation. With `save(order)?`, the failure goes to where the handler stands and ends all code under it.
+If the work of a clause can fail itself, write `save(order)?`. If the operation cannot fail, or only in another way, that is an error: look at the `Result` in the clause, turn the failure into the other one with `map_err`, or end the `handle` with `stop`.
+
+The value of a `stop` is that of the `handle`, so a failure in it goes to the code around the `handle`. This clause has both kinds. A book that nobody has is a failure of the one call, and without a card, everything ends:
+
+```ml
+effect Loans {
+  fn borrow(title: String) -> i32 does Fail[String]
+}
+
+type LoanError = | NoCard
+
+fn shelf_of(title: String) -> i32 does Fail[String] {
+  if title == "Emma" { 3 } else { Fail.raise("we have no ${title}") }
+}
+
+fn loans[T, E](
+  card: Option[i32],
+  body: fn() -> T does (Loans, E),
+) -> T does Fail[LoanError], E {
+  handle body() {
+    Loans.borrow(title) => {
+      let number = match card {
+        Some(number) => number
+        None => stop Fail.raise(NoCard)   // ends the `handle`
+      }
+      number * 100 + shelf_of(title)?     // goes to whoever called `Loans.borrow`
+    }
+  }
+}
+```
 
 `effect App = Store, Shop` gives several effects one name, for functions that need all of them.
 
-`resume(x)` has a value: that of the code under `handle`, once it is done. A clause can go on with it, so code after `resume` runs at the end. Of several calls, the last one is the first to go on:
+### Code after the Answer
+`resume(x)` answers with `x` and has a value: that of the code under `handle`, once it is done. A clause goes on with it, so code after `resume` runs at the end. Of several calls, the last one is the first to go on:
 
 ```ml
 effect Step {
@@ -697,7 +731,7 @@ fn steps_of(body: fn() -> Unit does Step) -> Array[String] {
 steps_of { Step.step("mix"); Step.step("bake") }   // ["mix", "bake"]
 ```
 
-Most handlers end with `resume`. A task cannot use a handler around its scope that goes on after it ([part 7](#7-waiting-and-tasks)).
+The last value of such a clause is the result of the `handle`. Few handlers need this: if nothing comes after the answer, write the value alone. What a clause defers runs before its answer, and with `resume` after the rest of the code. A task cannot use a handler around its scope that goes on after it ([part 7](#7-waiting-and-tasks)).
 
 ### `main`
 A program starts at `main` in `src/main.ast`. It is the only function that may leave out its effects, because nothing calls it. `asterion build` says what they are, as in `the program uses Console, Files`. If you write them, as in `fn main() -> Unit does Console`, everything else is an error. That is good for a program that must never open a connection.
@@ -813,7 +847,7 @@ A failure shows the values and how to run only this case. `random_cases` looks f
 ```text
 failed main: reversing changes nothing: a case of `random_cases` fails with these values:
     [1, 0]
-  an assertion does not hold
+  an assertion failed
   main.ast:6: assert(items.reverse() == items)
     left:  [0, 1]
     right: [1, 0]
@@ -862,7 +896,7 @@ fn main() -> ExitCode {
 
 ```text
 error: there is no option `--sise`: did you mean `--size`?
-`shrink --help` shows what can be given
+`shrink --help` lists the options
 ```
 
 A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `command` says something about the options of one:
@@ -1270,7 +1304,7 @@ test "two pages at once" {
     handle fetch_two() {
       Pages.load(name) => {
         Async.sleep(Duration.seconds(1))
-        resume("<h1>${name}</h1>")
+        "<h1>${name}</h1>"
       }
     }
   }
@@ -1295,9 +1329,9 @@ fn count() -> i32 does Async {
 ```
 
 ```text
-error[EFF-31]: the block after the call shares the variable `total`, so it cannot run as a task
+error[EFF-31]: the block after the call uses the variable `total`, which can change, so it cannot run as a task
   = note: to use the value that `total` has now, copy it first, as in `let now = total`
-  = note: a task gives what it found as its result, and tasks change one thing together through a handler around their scope
+  = note: give what the task found as its result; for a value that several tasks change, write a `handle` around their scope
 ```
 
 Let each task give its result, which `wait` returns. If the tasks have to change one thing together, put it into a handler around the scope. A handler deals with one operation at a time:
@@ -1315,10 +1349,7 @@ fn count_visits() -> i32 does Async {
     scope.spawn { Counter.add(1) }
     scope.spawn { Counter.add(1) }
   }) {
-    Counter.add(amount) => {
-      count += amount
-      resume(())
-    }
+    Counter.add(amount) => count += amount
   }
 
   count
@@ -1557,7 +1588,7 @@ fn new_task(tasks: State[Array[NewTask]]) -> Unit does View {
 }
 ```
 
-`task.text(.days)` is what people type, which need not be a number yet. `task.field(.days)` is the value of the field, for a `choice` or a `checkbox`. `task.send(fn(new) ask(Tasks.exchange) { Tasks.add(new)? })` also gives the record to a service.
+`task.text(.days)` is what people type, which need not be a number yet. `task.field(.days)` is the value of the field, for a `choice` or a `checkbox`. `task.send(fn(new) Tasks.add(new)??)` also gives the record to a service.
 
 The code of an event may wait, which takes no time in a test. A button is busy until its code ends, so what comes later goes into `start`, which runs beside it:
 
@@ -1579,64 +1610,69 @@ fn save_button(message: State[String]) -> Unit does View {
 
 `query("show", All)` is a state that is kept in the address, for a filter that a person can send to somebody, and `stored("name", "")` one that the browser keeps for the next visit.
 
-A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `calling.answer` gives each request to it. The page gets a request and a function that reads its answer from `calling.exchange`, and the answer is the result of the operation or a `Problem` that says what went wrong. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
+A page and its service talk through an effect. A package that both depend on declares what the page can ask. Every operation says `Fail[CallProblem]`, because a call to another program may not get through; what the service says if it does is the result, so an operation that can be refused gives a `Result`. Beside the effect stands `api`, with the path, a version that a person changes when an older page can no longer use the effect, and the operations that only read.
+
+`asterion api write` makes two functions from it, in a file that everybody can read. `at` sends each operation to the service at an address, and `answer` answers a request with the handler around it. Nothing else connects the two programs. Here all of it stands in one file, with a test that runs the calls against the service's code in one process, without a network:
 
 <!-- file: tests/conformance/programs/PRG_20_a_page_and_its_service.ast -->
 ```ml
-import std/net/http (HttpError, Request, Response)
-import std/net/remote (Api, Problem)
-import std/net/remote/calling
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
 
 /// What the page can ask of the service, in the package that both use.
-pub effect Notes {
-  fn list(query: String) -> Array[String]
-  fn add(title: String) -> Unit does Fail[String]
-} deriving (Remote)
+effect Notes {
+  fn list(query: String) -> Array[String] does Fail[CallProblem]
+  fn add(title: String) -> Result[Unit, String] does Fail[CallProblem]
+}
 
-pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.list(query) => service.call("list").argument("query", query).send()?
+    Notes.add(title) => service.call("add").argument("title", title).send_result()?
+  }
+}
+
+/// The answer to a request that calls `Notes`.
+fn answer(request: Request) -> Response does Notes {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "list" => call.reply(Notes.list(call.argument("query")?))
+    "add" => call.reply_result(Notes.add(call.argument("title")?))
+    _ => call.unknown()
+  }
+}
 
 /// The service: its real code handles `Notes`.
 fn notes[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
   handle body() {
-    Notes.list(query) => resume(titles.filter(fn(title) title.contains(query)))
-    Notes.add(title) => resume(if title.is_empty() { Err("a note needs a title") } else { Ok(()) })
+    Notes.list(query) => titles.filter(fn(title) title.contains(query))
+    Notes.add(title) => if title.is_empty() { Err("a note needs a title") } else { Ok(()) }
   }
 }
 
-/// The service answers each call with it.
-fn route(request: Request) -> Response does Notes {
-  calling.answer(api(), request, Notes.serve).unwrap_or(http.text("not found", status: 404))
-}
-
-/// The page: the request for a call, and what reads its answer.
-type Call[T, X] = (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
-
-fn load(query: String) -> Call[Array[String], Never] {
-  calling.exchange(api(), Notes.through, fn() Notes.list(query), fn(result) result)
-}
-
-fn save(title: String) -> Call[Unit, String] {
-  calling.exchange(api(), Notes.through, fn() Notes.add(title)?, fn(result) result)
-}
-
 test "the page's calls are answered by the service's code in this process" {
-  let (request, answer) = load("t")
-  let response = notes(["tea", "cake", "toast"]) { route(request) }
-  assert(answer(Ok(response)) == Ok(["tea", "toast"]))
-  let (request, answer) = save("")
-  assert(answer(Ok(notes([]) { route(request) })) == Err(Failed("a note needs a title")))
+  with notes(["tea", "cake", "toast"])
+  with http.answered(answer)
+  with at("")
+  assert(Notes.list("t")? == ["tea", "toast"])
+  assert(Notes.add("")? == Err("a note needs a title"))
 }
 ```
 
-A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/net/remote`, so the answer is one `Result`, and the body of the call has a `?` after the operation, as every call has that passes a failure on. For an operation that cannot fail, as `list`, its type says `Problem[Never]`.
+So `Notes.list("t")?` is the list, or the call did not get through. `Notes.add("")?` is what the service said, and `Notes.add("")??` passes that on as well. A `CallProblem` says what went wrong on the way: a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place). It implements `Display` with words for the person at the page, such as "The service was updated. Load the page again." for `OtherVersion`.
 
-Next to `api`, `deriving (Remote)` also writes `Notes.exchange(ask, answer)`, which is `calling.exchange` with `api()` and `Notes.through` filled in. In a page, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
+In a page, `with notes_shared.at(remote.here)` stands before a call: `remote.here` is the service that the page came from. From `examples/notes_components/src/app.ast`:
 
 <!-- from: examples/notes_components/src/app.ast -->
 ```ml
 let note: Draft[NoteInput] = draft()
 let add = fn() {
-  let added = note.send(fn(input) ask(Notes.exchange) { Notes.add(input)? })
+  with notes_shared.at(remote.here)
+  let added = note.send(fn(input) Notes.add(input)??)
   if added.is_some() {
     note.clear()
     focus("Title")
@@ -1645,7 +1681,40 @@ let add = fn() {
 }
 ```
 
-A `Problem` implements `Display` with words for the person at the page, such as "The service was updated. Load the page again." for `OtherVersion`. `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `calling.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/net/remote`. From the root of the repository, to run the example and open the page:
+Data that is on the page is loaded with `load`, or with `live`, which also follows the changes of others. Both take the call as a block, which **runs more than once**: at each draw up to its request, which does not leave the page then and only says whether it is another one than before, and once more with the answer. So a block has one call, and nothing that takes long:
+
+<!-- from: examples/projects_board/board_page/src/app.ast -->
+```ml
+let me = load {
+  with board_api.at(remote.here)
+  Board.me()?
+}
+```
+
+The line says where a call goes. A page with many calls gives it a name once, in a function of its own, and then writes `with service` before each call. If the calls move to another address one day, one line changes. With `import board_api (at)`:
+
+<!-- with
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem)
+
+effect Board { fn me() -> Option[String] does Fail[CallProblem] }
+
+fn api() -> Api { remote.api("/api/board", version: "1") }
+
+fn at[T, E](address: String, body: fn() -> T does (Board, E)) -> T does Http, E {
+  let board = remote.service(api(), address)
+  handle body() { Board.me() => board.call("me").send()? }
+}
+-->
+```ml
+/// Calls the service that this page came from.
+fn service[T, E](body: fn() -> T does (Board, E)) -> T does Http, E {
+  with at(remote.here)
+  body()
+}
+```
+
+`examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes`, and the service handles `Notes` with the stored notes. Everything else that the service answers is another arm of the function that answers requests, beside `path"/api/notes/${..}"`, such as `path"/import"`. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/net/remote`. From the root of the repository, to run the example and open the page:
 
 ```sh
 asterion build examples/notes_components
@@ -1655,7 +1724,7 @@ open http://127.0.0.1:8082/
 
 With `asterion dev` instead of `asterion run`, the service starts again when you change it. The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address.
 
-`list` and `stats` only read, so the shared package names them after `Remote`: `} deriving (Remote(list, stats))`. A page sends them with `GET`, with each argument as JSON in the query, so they can be linked and sent again, and the service refuses `GET` for every other operation, so neither a link nor a browser that loads a page ahead ever changes a note. The same calls with `curl`, as a program that is not a page would write them, with what the service answered:
+`list` and `stats` only read, so `api` names them: `reads: ["list", "stats"]`. A page sends them with `GET`, with each argument as JSON in the query, so they can be linked and sent again, and the service refuses `GET` for every other operation, so neither a link nor a browser that loads a page ahead ever changes a note. The same calls with `curl`, as a program that is not a page would write them, with what the service answered:
 
 ```sh
 curl -s -X POST http://127.0.0.1:8082/api/notes/add -d '{"input":{"title":"Tea","text":"green"}}'
@@ -1665,22 +1734,22 @@ curl -s 'http://127.0.0.1:8082/api/notes/list?query=%22tea%22'
 curl -s http://127.0.0.1:8082/api/notes/stats
 # {"version":1,"value":{"notes":1,"requests":3}}
 curl -s http://127.0.0.1:8082/api/notes/add
-# {"problem":"a call is sent with POST"}
+# {"problem":"send `add` with POST: only `list` and `stats` can be sent with GET"}
 ```
 
 A text in the query has its quotes, `%22`, because each value is its JSON; `curl -G --data-urlencode 'query="tea"'` writes them. A read with `POST` and the arguments in the body works as well.
 
-A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives `OnTheWay(Unreachable { .. })`, as a service that is not running does, and the notes page says, after 30.2 seconds:
+A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives `Unreachable`, as a service that is not running does, and the notes page says, after 30.2 seconds:
 
 ```text
 The service cannot be reached: no answer within 30s, request bdb96a53f2a8e71f.
 ```
 
-In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. Nothing is sent again by itself. Data that was loaded is asked for again with `reload`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
+In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms request bdb96a53f2a8e71f`. Nothing is sent again by itself. Data that was loaded is asked for again with `reload`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
 
-A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
+A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api write examples/notes_shared` writes `api.lock`, unless such a change has no new version, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
-An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.route(serving)` gives each call to `serving`, the handler of `Notes`, which can fail as the function of any route, and sends a feed as `text/event-stream`, one JSON value for each change:
+An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]] does Fail[CallProblem]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `answer` sends a feed as `text/event-stream`, one JSON value for each change:
 
 <!-- from: examples/notes_api/src/routes.ast -->
 ```ml
@@ -1697,40 +1766,45 @@ handle body() {
     if let Ok(Some(_)) = removed {
       publish(Gone { id, stats: current_stats() })
     }
-    resume(removed)
+    removed?
   }
 
-  Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
-  Changes.version() => resume(version)
+  Changes.subscribe() => changes.subscribe(waiting_changes())
+  Changes.version() => version
 }
 ```
 
-A change that cannot be saved, as on a full disk, is an `Err` in `removed`. `resume` gives it to the call that wanted the change, which gets status 503, because it can work later, and nobody hears of a change that did not happen. A `?` here would give it to where this handler stands, around the server, and end the service for everybody.
+A change that cannot be saved, as on a full disk, is an `Err` in `removed`. `removed?` gives it to the call that wanted the change, which gets status 503, because it can work later, and nobody hears of a change that did not happen.
 
-The handler of `Notes` answers `Notes.changes()` with `resume(Feed.new(Changes.subscribe().stream()))`. A program that is no page goes through the changes with `for change in Notes.changes().values()? { ... }`.
+The handler of `Notes` answers `Notes.changes()` with `Feed.new(Changes.subscribe().stream())`. A program that is no page goes through the changes with `for change in Notes.changes()?.values()? { ... }`.
 
 The page says which stream its data follows where it loads the data, with `live`, and says in one function what a change does to what it shows. The runner of the page opens the stream while a component wants it, and closes it when none does:
 
 <!-- from: examples/notes_components/src/app.ast -->
 ```ml
 let after = fn(notes, change) listed_after(notes, change, words)
-let list = live(Notes.exchange, news(), after) { Notes.list(words) }
+
+let list = live(news(), after) {
+  with notes_shared.at(remote.here)
+  Notes.list(words)?
+}
 ```
 
 A change puts a note into the list or takes it out. The list comes with the version at which the service made it, so `live` drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. When the stream ends, `show` says so, and the page listens again a second later, and more seldom while the service stays away. It then loads the list again, so it misses nothing. A subscriber that reads too slowly is dropped, and recovers in the same way. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
 
 ### The first page comes from the server
-A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it draws the page's own components, answers their first loads itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The service has the pages of the app among its routes, in `examples/notes_api/src/main.ast`:
+A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it draws the page's own components, answers their first loads itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The function that answers every request has the pages of the app as an arm, in `examples/notes_api/src/main.ast`:
 
 <!-- from: examples/notes_api/src/main.ast -->
 ```ml
-server.pages(app.app(), folder, fn(call) {
-  let _ = Requests.next()
-  calling.answer(notes_shared.api(), call, fn(call) routes.notes { Notes.serve(call) }?)?
-})
+match (request.path()?, folder) {
+  (path"/api/notes/${..}" | path"/import", _) => routes.route(request)?
+  (_, Some(folder)) => server.page(app.app(), folder, request, routes.route)?
+  _ => http.not_found()
+}
 ```
 
-`server.pages` of `std/web/page/server` gives a route for each page of the app, and one for the files in `folder`. For a page, it draws what is at the address and does the loads that the draw wants: each request goes to the function, and the page is drawn again with its answer, until no load is left. A stream and a call that changes something (only `GET` is answered) are left for the page. Here the API being an effect pays off: `routes.notes`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. Each call has the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page. An address without a page gets status 404.
+`server.page` of `std/web/page/server` answers with the page of the app at an address, or with the file in `folder` there. For a page, it draws what is at the address and does the loads that the draw wants: each request goes to the function, and the page is drawn again with its answer, until no load is left. A stream and a call that changes something (only `GET` is answered) are left for the page. Here `routes.route`, the function that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. Each call has the cookies of the request for the page, so a function that looks who calls sees the person who asked for the page. An address without a page gets status 404.
 
 The last draw goes into the element `app` of `index.html`. The answers that were used go after it, as JSON in `<script type="application/json" id="page-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, the script draws the same first page with these answers, and takes over the elements that the server wrote, one by one: an element keeps its place, its focus, and what a person typed, ticked, or chose in it before the script ran, and the page hears that as if it happened now. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
 
@@ -1766,99 +1840,85 @@ The example also shows accounts. `passwords.hash` of `std/crypto/passwords` make
 ### A service that calls another service
 `examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:
 
-<!-- from: examples/stock_api/src/lib.ast -->
+<!-- from: examples/stock_api/src/stock.ast -->
 ```ml
 /// What the stock service can do.
-pub effect Stock {
+pub(pkg) effect Stock {
   /// How many of `item` are on the shelf, 0 for an item that it does not have.
-  fn left(item: String) -> i32
+  fn left(item: String) -> i32 does Fail[CallProblem]
   /// Takes `count` of `item` from the shelf, and gives how many are left.
-  fn reserve(item: String, count: i32) -> i32 does Fail[StockProblem]
-} deriving (Remote(left))
+  fn reserve(item: String, count: i32) -> Result[i32, StockProblem] does Fail[CallProblem]
+}
 
 /// Where the stock service answers calls of `Stock`.
-pub fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
 ```
 
 The real code of the order service is an ordinary handler of `Orders`. It uses `Stock` as it would use any other effect, and does not know that the stock is in another program:
 
 <!-- from: examples/orders/src/taking.ast -->
 ```ml
-fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem] {
-  if count < 1 { Fail.raise(NoCount) }
-  match Stock.reserve(item, count) {
-    Ok(_) => Book.keep(item, count)
-    Err(problem) => Fail.raise(refused(problem))
+fn place(
+  item: String,
+  count: i32,
+) -> Result[Order, OrderProblem] does Stock, Book, Fail[CallProblem] {
+  if count < 1 { return Err(NoCount) }
+  match Stock.reserve(item, count)? {
+    Ok(_) => Ok(Book.keep(item, count))
+    Err(problem) => Err(refused(problem))
   }
 }
 
 pub fn orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
   handle body() {
-    Orders.place(item, count) => resume(place(item, count))
-    Orders.placed() => resume(Book.all())
+    Orders.place(item, count) => place(item, count)?
+    Orders.placed() => Book.all()
   }
 }
 ```
 
-Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, `Orders.route(orders)` is the route of a server that answers `Orders` with the function `orders`, and `Orders.answered(orders) { ... }` answers the calls of a test in the same process. A module has one `api()`, so a second effect that others can call goes into a module of its own. This service puts something around each call, so it asks `calling.answer` itself, which gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `observed.logged` of `std/net/http/observed` writes a line for it:
+`asterion api write examples/stock_api` made `stock_remote.ast` with `at` and `answer`, which `stock_api` passes on. An effect with an `api` has a file of its own, because what is made imports it. `main` says once where the stock is, and `observed.logged` of `std/net/http/observed` writes a line for each request:
 
 <!-- from: examples/orders/src/main.ast -->
 ```ml
-
 fn main() {
   print_line("the stock service is asked at ${stock_url()}")
   with log.to_standard_error
+  // Where the stock is. With `shelf.stock(shelf.first_rows())` of `examples/stock` in its place, both are one program.
+  with stock_api.at(stock_url())
   with taking.book_in_memory
-  http.serve(address(), service())?
+  with taking.orders
+  http.serve(address(), answer)?
 }
 
-pub fn service() -> Array[Route[App]] {
-  Route.around_all([Route.all(answer)], fn(request, next) {
-    with observed.logged(request)
-    next()?
-  })
-}
-
-pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
-  let answered = Stock.at(stock_url()) {
-    calling.answer(orders_api.api(), request, fn(call) taking.orders { Orders.serve(call) })
-  }
-  match answered {
-    Ok(Some(response)) => response
-    Ok(None) => http.text("not found", status: 404)
-    Err(problem) => calling.unavailable(orders_api.api(), request, problem)
-  }
+pub fn answer(request: Request) -> Response does Orders, Log, Clock, Random {
+  with observed.logged(request)
+  orders_api.answer(request)
 }
 ```
 
-`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `calling.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) calling.send_within(stock_api.api(), address, limit, call)) { ... }`.
+`stock_api.at` stands around the whole server. A call that does not reach the stock service gives its `CallProblem` where it is made, so it ends one order: `place(item, count)?` hands it to `answer`, which says 503 with the reason. The next order asks again. `at` waits at most 30 seconds for each answer, and sends nothing twice.
 
-A test runs `place` against the real code of the stock service in one process, with no calls at all, because without `at` the effect is handled by the shelf directly:
+One line decides whether both are one program or two, and the tests run the same orders both ways. Without `at`, the shelf handles the effect directly, and no request is made:
 
 <!-- from: examples/orders/src/orders_test.ast -->
 ```ml
-test "an order takes the items from the stock, and the stock refuses more than it has" {
-  let result = shelf.stock(rows()) {
-    with taking.book_in_memory
-    with taking.orders
-    let first = Orders.place("tea", 2)
-    let second = Orders.place("tea", 2)
-    let none = Orders.place("tea", 0)
-    (first, second, none, Orders.placed(), Stock.left("tea"))
-  }
+test "one program" {
+  with async.simulated
+  with shelf.stock(rows())
+  assert(told()? == expected)
+}
 
-  let order = Order { number: 1, item: "tea", count: 2 }
-  assert(result == (
-    Ok(order),
-    Err(OrderProblem.NotInStock { item: "tea", left: 1 }),
-    Err(OrderProblem.NoCount),
-    [order],
-    1,
-  ))
+test "two programs that send each other requests" {
+  with async.simulated
+  with shelf.stock(rows())
+  with http.answered(stock_api.answer)
+  with stock_api.at("http://stock.example.com")
+  assert(told()? == expected)
 }
 ```
 
-Another test of `examples/orders` answers requests of the order service with `Http` answered by the `answer` of the stock service, with `http.answered`, so that both services are run as they are over HTTP. With both programs running, from the root of the repository:
+With both programs running, from the root of the repository:
 
 ```sh
 asterion run examples/stock &
@@ -1878,42 +1938,51 @@ Each service writes a line for each call. The first order is in the log of the o
 When the stock service is stopped, an order gets 503, and the order service goes on answering. Whoever placed the order reads why, without an address that is of no use to them:
 
 ```text
-{"problem":"The service cannot be reached: nobody listens there."}
+{"problem":"The service cannot be reached: nothing is listening there, so the connection was refused."}
 ```
 
 The log has the address, for the people who run the service:
 
 ```text
-2026-12-24T14:14:33.603194Z ERROR request request_id=a856c996bf6b58c5 method=POST path=/api/orders/place status=503 millis=0.362 failure="`http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nobody listens there"
+2026-12-24T14:14:33.603194Z ERROR request request_id=a856c996bf6b58c5 method=POST path=/api/orders/place status=503 millis=0.362 failure="`http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nothing is listening there, so the connection was refused"
 ```
 
-A service that answers people asks `Caller` who calls, which has the request with its headers and cookies. `Caller.sign_in()` ends the call with `SignedOut`, so that the page shows its form for signing in, and `Caller.deny(reason)` with `Denied`:
+A service that answers people has to know who calls. The effect says nothing about it. The function that answers has the request, so it looks at it and gives the handler what it finds, or refuses: status 401 is `SignedOut` for the caller, so that the page shows its form for signing in, and 403 is `Denied` with the reason:
 
 ```ml
-import std/async
-import std/net/remote (Api, CallProblem, Caller)
+import std/net/http (Http, Refusal, Request, Response)
+import std/net/remote (Api, CallProblem)
 
-effect Cart {
-  fn count() -> i32
-} deriving (Remote)
+effect Cart { fn count() -> i32 does Fail[CallProblem] }
 
-fn api() -> Api { Api { path: "/api/cart", version: "1" } }
+let api: Api = remote.api("/api/cart", version: "1", reads: ["count"])
 
-/// What the service does: `http.serve(address, [Cart.route(cart)])`.
-fn cart[T, E](body: fn() -> T does (Cart, E)) -> T does Caller, E {
-  let Some(person) = Caller.request().cookie("session") else { Caller.sign_in() }
-  handle body() {
-    Cart.count() => resume(if person == "ada" { 3 } else { 0 })
+/// These two are what `asterion api write` makes.
+fn at[T, E](address: String, body: fn() -> T does (Cart, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() { Cart.count() => service.call("count").send()? }
+}
+
+fn answer(request: Request) -> Response does Cart {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "count" => call.reply(Cart.count())
+    _ => call.unknown()
+  }
+}
+
+/// What the service does: `http.serve(address, cart)`.
+fn cart(request: Request) -> Response does Fail[Refusal] {
+  let person = request.cookie("session").ok_or(http.refusal(401, "nobody is signed in"))?
+  handle answer(request) {
+    Cart.count() => if person == "ada" { 3 } else { 0 }
   }
 }
 
 test "who is not signed in has no cart" {
-  let answer: Result[i32, CallProblem] = async.simulated {
-    with Cart.answered(cart)
-    with Cart.at("http://shop")?
-    Cart.count()
-  }
-  assert(answer == Err(SignedOut))
+  with http.answered(fn(request) http.answer(cart, request))
+  with at("http://shop")
+  assert(Cart.count() == Err(SignedOut))
 }
 ```
 
@@ -2094,7 +2163,7 @@ fn total() -> i32 {
 ```
 
 ```text
-error[EFF-59]: this closure changes `sum`, and `twice` takes only functions without effects
+error[EFF-59]: this closure changes `sum`, but `twice` takes only functions without effects
   = note: write `fn twice[E](count: fn(i32) -> i32 does E) -> i32 does E`
 ```
 

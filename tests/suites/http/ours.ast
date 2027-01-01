@@ -2,7 +2,7 @@
 //! first argument that answers with what it was asked. With two more, the paths of a certificate and its
 //! key, it speaks TLS.
 
-import std/net/http (Request, Response, Route, Tls)
+import std/net/http (Request, Response, Tls, path)
 import std/observe/log
 import std/system/env (Env)
 
@@ -14,14 +14,13 @@ fn main() {
     _ => panic("the address to listen at is missing")
   }
 
-  http.serve(
-    address,
-    [Route.get("/routed", fn(_) http.text("routed")), Route.all(answer)],
-    tls:,
-  )?
+  http.serve(address, answer, tls:)?
 }
 
 fn answer(request: Request) -> Response {
+  if request.method == Get && request.path() == Ok(path"/routed") {
+    return http.text("routed")
+  }
   let body = String.from_bytes(request.body).unwrap_or("bytes")
   http.text("${request.method} ${request.url} [${body}]")
 }

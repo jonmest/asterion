@@ -1,0 +1,46 @@
+/// The requests that a page in a browser sends to the service that it came from.
+
+import std/net/http (Http, HttpError)
+import std/net/http/response (is_of_page)
+import std/net/http/sending (url_of, with_call_header)
+import std/system/random (Random)
+
+extern "intrinsic" {
+  /// Writes a line into the console of the browser.
+  fn write_note(text: local String) -> Unit does ()
+}
+
+/// Runs `body` with a `request-id` for each request that it sends to this service, so that a problem that a person
+/// reports can be found in the log of the service. Another service gets none, because a browser would ask it first
+/// whether it takes such a header. The console of the browser gets each failure with its address, also
+/// one in the middle of an answer, as when the service stops while a page listens to it.
+pub(pkg) fn identified[T, E](body: fn() -> T does (Http, E)) -> T does Http, Random, E {
+  handle body() {
+    Http.ask(call) => {
+      if !is_of_page(call.url_of()) {
+        Http.ask(call).map_err(noted)?
+      } else {
+        let id = random.text(16, "0123456789abcdef")
+        let answer = Http.ask(call.with_call_header("request-id", id))
+        answer.map_err(
+          fn(error) noted(match error.problem {
+            TimedOut => { ..error, problem: Other("no answer within 30s, request ${id}") }
+            _ => error
+          }),
+        )?
+      }
+    }
+
+    Http.begin_call(call) => Http.begin_call(call).map_err(noted)?
+    Http.upload(upload, bytes) => Http.upload(upload, bytes).map_err(noted)?
+    Http.reply(upload) => Http.reply(upload).map_err(noted)?
+    Http.drop_call(upload) => Http.drop_call(upload)
+    Http.download(incoming, count) => Http.download(incoming, count).map_err(noted)?
+    Http.drop_answer(incoming) => Http.drop_answer(incoming)
+  }
+}
+
+fn noted(error: HttpError) -> HttpError {
+  write_note("${error}")
+  error
+}

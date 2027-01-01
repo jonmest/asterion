@@ -1,0 +1,131 @@
+// An API whose two functions are written by hand, as `asterion api write` writes them: the same calls run in one
+// process and over HTTP, and a service that is away costs one call: [PRG-20], [PRG-21].
+
+import std/encoding (Codec)
+import std/net/http (Http, HttpError, Request, Response)
+import std/net/remote (Api, CallProblem)
+
+type Problem =
+  | NoSuchItem
+  | TooFew { left: u32 }
+  deriving (Eq, Debug, Codec(tag: "type"))
+
+effect Stock {
+  /// How many of `item` are left.
+  fn left(item: String) -> u32 does Fail[CallProblem]
+
+  /// Takes `count` of `item`, and gives how many are left.
+  fn take(item: String, count: u32) -> Result[u32, Problem] does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
+
+/// `Stock`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Stock.left(item) => service.call("left").argument("item", item).send()?
+    Stock.take(item, count) => service
+      .call("take")
+      .argument("item", item)
+      .argument("count", count)
+      .send_result()?
+  }
+}
+
+/// The answer to a request that calls `Stock`.
+fn answer(request: Request) -> Response does Stock {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "left" => call.reply(Stock.left(call.argument("item")?))
+    "take" => call.reply_result(Stock.take(call.argument("item")?, call.argument("count")?))
+    _ => call.unknown()
+  }
+}
+
+fn stock_in_memory[T, E](shelf: Map[String, u32], body: fn() -> T does (Stock, E)) -> T does E {
+  let mut shelf = shelf
+  handle body() {
+    Stock.left(item) => shelf.get(item).unwrap_or(0)
+
+    Stock.take(item, count) => {
+      let taken = take(shelf, item, count)
+      if let Ok(left) = taken { shelf = shelf.insert(item, left) }
+      taken
+    }
+  }
+}
+
+fn take(shelf: Map[String, u32], item: String, count: u32) -> u32 does Fail[Problem] {
+  let left = shelf.get(item).ok_or(NoSuchItem)?
+  left.try_sub(count).ok_or(TooFew { left })?
+}
+
+fn order(item: String, count: u32) -> String does Stock, Fail[CallProblem] {
+  match Stock.take(item, count)? {
+    Ok(left) => "${count} ${item} sold, ${left} left"
+    Err(NoSuchItem) => "we never had ${item}"
+    Err(TooFew { left }) => "only ${left} ${item} left"
+  }
+}
+
+fn orders() -> Array[String] does Stock, Fail[CallProblem] {
+  [
+    order("tea", 2)?,
+    order("tea", 9)?,
+    order("cake", 1)?,
+    "${Stock.left("tea")?}",
+  ]
+}
+
+let expected: Array[String] = ["2 tea sold, 3 left", "only 3 tea left", "we never had cake", "3"]
+
+test "in one process" {
+  with stock_in_memory(Map.from_array([("tea", 5)]))
+  assert(orders()? == expected)
+}
+
+test "the same over HTTP" {
+  with stock_in_memory(Map.from_array([("tea", 5)]))
+  with http.answered(answer)
+  with at("http://stock")
+  assert(orders()? == expected)
+}
+
+test "a service that is away costs one call" {
+  let away = HttpError {
+    url: "",
+    problem: NotConnected("nothing is listening there, so the connection was refused"),
+    repeatable: false,
+  }
+
+  let mut calls = 0
+  with stock_in_memory(Map.from_array([("tea", 5)]))
+
+  with http.answered(fn(request) {
+    calls += 1
+    if calls == 1 { Fail.raise(away) }
+    answer(request)
+  })
+
+  with at("http://stock")
+  let problem = CallProblem.Unreachable {
+    address: "http://stock/api/stock/take",
+    reason: "nothing is listening there, so the connection was refused",
+    repeatable: true,
+  }
+
+  assert(order("tea", 1) == Err(problem))
+  assert(order("tea", 1)? == "1 tea sold, 4 left")
+}
+
+test "an address without a scheme" {
+  with stock_in_memory(Map.new())
+  with http.answered(answer)
+  with at("stock:8090")
+  let said = Stock.left("tea").map_err(fn(problem) "${problem}")
+  assert(
+    said
+      == Err("The service cannot be reached: its address must start with `http://` or `https://`."),
+  )
+}

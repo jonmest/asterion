@@ -43,7 +43,7 @@ test "other effects of the function still go through the row variable" {
   let result = handle guard(counted) {
     Count.next() => {
       count = count + 1
-      resume(count)
+      count
     }
   }
   assert(result == Ok(3))

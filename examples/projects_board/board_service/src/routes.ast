@@ -2,23 +2,19 @@
 
 import std/async (Async)
 import std/crypto/passwords
-import std/net/http (Http, HttpStream, Request, Response)
-import std/net/remote (Caller, Feed, Versioned)
-import std/net/remote/calling
+import std/net/http (Http, HttpStream, Refusal, Request, Response)
+import std/net/remote (Feed, Versioned)
 import std/system/random (Random)
 import std/time (Clock)
 import std/web/sessions (Session, SignedIn)
 
-import board_api (AccountProblem, Board, api)
+import board_api (AccountProblem, Board)
 import elsewhere (Elsewhere)
 import store (Account, Store)
 
-/// The session of the caller. The call is denied if nobody is signed in.
-fn signed_in() -> SignedIn does Session[Unit], Caller {
-  match Session.current() {
-    Some(found) => found
-    None => Caller.sign_in()
-  }
+/// The session of the caller. The call is refused if nobody is signed in, and the page asks for the password then.
+fn signed_in() -> SignedIn does Session[Unit], Fail[Refusal] {
+  Session.current().ok_or(http.refusal(401, "nobody is signed in"))?
 }
 
 fn sign_up(
@@ -66,56 +62,99 @@ fn sign_in(
 /// Runs `body` with `Board` done by what is stored, for one caller.
 fn board[T, E](
   body: fn() -> T does (Board, E),
-) -> T does Store, Clock, Random, Session[Unit], Elsewhere, Caller, Async, Fail[String], E {
+) -> T
+  does (Store, Clock, Random, Session[Unit], Elsewhere, Async, Fail[Refusal], Fail[String], E)
+{
   handle body() {
-    Board.me() => resume(Session.current().map(fn(found) found.person))
-    Board.provider() => resume(Elsewhere.name())
+    Board.me() => Session.current().map(fn(found) found.person)
+    Board.provider() => Elsewhere.name()
 
-    // The page hears an `AccountProblem`. What goes wrong in the store ends the call.
+    // The page hears an `AccountProblem`. What goes wrong in the store ends the request.
     Board.sign_up(name, password) => {
-      let made: Result[Unit, AccountProblem] = sign_up("${name}", board_api.secret(password))?
-      resume(made)
+      let signed_up = attempt {
+        let made: Result[Unit, AccountProblem] = sign_up("${name}", board_api.secret(password))?
+        made
+      }
+      match signed_up {
+        Ok(made) => made
+        Err(error) => stop Fail.raise(error)
+      }
     }
 
     Board.sign_in(name, password) => {
-      let found: Result[Unit, AccountProblem] = sign_in("${name}", board_api.secret(password))?
-      resume(found)
+      let signed_in = attempt {
+        let found: Result[Unit, AccountProblem] = sign_in("${name}", board_api.secret(password))?
+        found
+      }
+      match signed_in {
+        Ok(found) => found
+        Err(error) => stop Fail.raise(error)
+      }
     }
 
-    Board.sign_out() => resume(Session.stop())
+    Board.sign_out() => Session.stop()
 
-    Board.projects() => {
-      let _ = signed_in()
-      let { version, value } = Store.now()
-      resume(Versioned { version, value: value.projects })
+    // Without a session, the request ends with status 401.
+    Board.projects() => match signed_in() {
+      Ok(_) => {
+        let { version, value } = Store.now()
+        Versioned { version, value: value.projects }
+      }
+      Err(refusal) => stop Fail.raise(refusal)
     }
 
     Board.add(title) => {
-      let owner = signed_in().person
-      resume(Store.change(fn(stored) store.with_project(stored, "${title}", owner))?)
+      let owner = match signed_in() {
+        Ok(session) => session.person
+        Err(refusal) => stop Fail.raise(refusal)
+      }
+      match Store.change(fn(stored) store.with_project(stored, "${title}", owner)) {
+        Ok(added) => added
+        Err(error) => stop Fail.raise(error)
+      }
     }
 
     Board.move_to(id, stage) => {
-      let _ = signed_in()
-      let moved = Store.change(fn(stored) store.moved(stored, id, stage))?
-      resume(moved.ok_or(NoProject { id }))
+      if let Err(refusal) = signed_in() { stop Fail.raise(refusal) }
+      match Store.change(fn(stored) store.moved(stored, id, stage)) {
+        Ok(moved) => moved.ok_or(NoProject { id })
+        Err(error) => stop Fail.raise(error)
+      }
     }
 
     Board.delete(id) => {
-      let _ = signed_in()
-      let was_there = Store.change(fn(stored) store.deleted(stored, id))?
-      resume(if was_there { Ok(()) } else { Err(NoProject { id }) })
+      if let Err(refusal) = signed_in() { stop Fail.raise(refusal) }
+      match Store.change(fn(stored) store.deleted(stored, id)) {
+        Ok(true) => Ok(())
+        Ok(false) => Err(NoProject { id })
+        Err(error) => stop Fail.raise(error)
+      }
     }
 
-    Board.changes() => resume(Feed.new(Store.subscribe(signed_in().id).stream()))
+    Board.changes() => match signed_in() {
+      Ok(session) => Feed.new(Store.subscribe(session.id).stream())
+      Err(refusal) => stop Fail.raise(refusal)
+    }
   }
 }
 
-/// The answer to a call of the API, or `None` for another request.
+/// The answer to a call of the API.
 pub fn answer(
   request: Request,
-) -> Option[Response]
-  does (Store, Clock, Random, Session[Unit], Elsewhere, Http, HttpStream, Async, Fail[String])
+) -> Response
+  does (
+    Store,
+    Clock,
+    Random,
+    Session[Unit],
+    Elsewhere,
+    Http,
+    HttpStream,
+    Async,
+    Fail[Refusal],
+    Fail[String],
+  )
 {
-  calling.answer_in_parts(api(), request, fn(call) board { Board.serve(call) }?)?
+  with board?
+  board_api.answer(request)
 }

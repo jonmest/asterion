@@ -10,7 +10,7 @@ fn order() -> Order {
   Order { id: 1, name: "Ada", items: [1, 2, 3, 4, 5, 6].map(item), sign: '"' }
 }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_differences_of_long_values.ast:37: assert(one == other)
 // |     left (-) and right (+):
 // |       Order {
@@ -37,7 +37,7 @@ test "only the lines near a difference are shown" {
   assert(one == other)
 }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_differences_of_long_values.ast:52: assert(items == items.take(1).concat(items.skip(2)))
 // |     left (-) and right (+):
 // |       [
@@ -52,7 +52,7 @@ test "an element that is missing is one line" {
   assert(items == items.take(1).concat(items.skip(2)))
 }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_differences_of_long_values.ast:66: assert(text == text.replace("third", "last"))
 // |     left (-) and right (+):
 // |       "the first line of the text\n
@@ -66,7 +66,7 @@ test "a long text is compared line by line" {
   assert(text == text.replace("third", "last"))
 }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_differences_of_long_values.ast:78: assert(text == "${text}!")
 // |     left (-) and right (+):
 // |     - ...01234567890123456789"
@@ -78,7 +78,7 @@ test "a long line is cut" {
   assert(text == "${text}!")
 }
 
-// panics: an assertion does not hold
+// panics: an assertion failed
 // |   modules/MOD_23_differences_of_long_values.ast:112: assert(items != items)
 // |     left:
 // |       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]

@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 
 use tokio::sync::oneshot::{self, Receiver};
+use tokio::task::coop;
 
 use super::queues::{self, Ready, Turn};
 
@@ -65,7 +66,11 @@ impl Step {
             drop(work);
             return;
         }
-        let waits = self.change(RUNS, WAITS);
+        // Work that has read and written as often as Tokio lets it in one go stops as well, and is not done. Tokio keeps
+        // its waker in a list of this thread then, and looks there before the thread sleeps. A thread that goes to rest
+        // (`spares.rs`) does not come to that, so the work goes back into the line by itself.
+        let has_turns = coop::has_budget_remaining();
+        let waits = has_turns && self.change(RUNS, WAITS);
         if !waits {
             self.state.store(READY, Ordering::SeqCst);
             queues::put(Ready::Work(self), Turn::Last);
@@ -151,15 +156,32 @@ impl<T> Future for Begun<T> {
 
 /// Begins a piece of work, whose result nobody waits for.
 pub fn begin<T>(work: impl Future<Output = T> + Send + 'static) -> Stop {
-    let step = Step::new(async move { drop(work.await) });
+    // In a place of its own: the block would hold it twice, as it got it and as it waits for it, for as long as it runs,
+    // and the work of a connection has thousands of bytes.
+    let work = Box::pin(work);
+    begin_step(async move { drop(work.await) })
+}
+
+fn begin_step(work: impl Future<Output = ()> + Send + 'static) -> Stop {
+    let step = Step::new(work);
     queues::put(Ready::Work(Arc::clone(&step)), Turn::Next);
+    Stop(step)
+}
+
+/// Begins a piece of work with its first step on this thread, which has asked already and knows that the work has to
+/// wait. So whatever it waits for wakes it from then on, without a turn through the line only to say so.
+pub fn begin_here(work: impl Future<Output = ()> + Send + 'static) -> Stop {
+    let step = Step::new(work);
+    Arc::clone(&step).poll();
     Stop(step)
 }
 
 /// Begins a piece of work whose result somebody waits for.
 pub fn begin_for<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Begun<T> {
     let (sender, result) = oneshot::channel();
-    let stop = begin(async move {
+    // As in `begin`.
+    let work = Box::pin(work);
+    let stop = begin_step(async move {
         sender.send(work.await).ok();
     });
     Begun { stop, result }

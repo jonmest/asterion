@@ -31,13 +31,13 @@ fn dev(folder: &Path, passed: &[&str]) -> Watch {
 /// A service at the address of its first argument, which answers with a word.
 fn service(word: &str) -> String {
     format!(
-        "import std/system/env (Env)\nimport std/net/http (HttpServer, Route)\n\
+        "import std/system/env (Env)\nimport std/net/http (HttpServer)\n\
          import std/observe/log\n\n\
          fn main() {{\n  \
          with log.to_standard_error(least: Warning)\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
-         http.serve(Env.arguments().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"
+         http.serve(Env.arguments().join(\"\"), fn(_) http.text(\"{word}\"))?\n}}\n"
     )
 }
 
@@ -95,7 +95,7 @@ fn a_service_starts_again_at_its_port_after_each_change() {
 
     // A mistake: the service from before goes on.
     folder::write(&main, "fn main( {\n");
-    watch.until("the program from before goes on");
+    watch.until("the program from before the change keeps running");
     assert_eq!(answer(port), "two");
 
     // Not one start for each of these, but one.
@@ -121,7 +121,7 @@ fn the_same_program_goes_on() {
     watch.until("one starts");
     let commented = format!("{}// A comment at the end.\n", service("one"));
     folder::write(&folder.join("src/main.ast"), &commented);
-    let lines = watch.until("it is the same program, which goes on");
+    let lines = watch.until("nothing changed in the program, which keeps running");
     assert!(!lines.iter().any(|line| line == "one ends"), "{lines:#?}");
     assert_eq!(answer(port), "one");
     let status = end_by(&mut watch, "TERM");
@@ -221,7 +221,7 @@ fn a_program_that_becomes_a_page_needs_another_asterion_dev() {
     watch.until(WAITS);
     let page = "[package]\nname = \"shop\"\ntargets = [\"browser\"]\n";
     folder::write(&folder.join("asterion.toml"), page);
-    watch.until("this is a page now: end this `asterion dev`, and start another one");
+    watch.until("this is a page now: stop this `asterion dev` with Ctrl-C and start it again");
 }
 
 // [CMD-08]
@@ -240,9 +240,7 @@ fn a_program_that_does_not_end_is_ended_by_force() {
         "fn main() -> Unit does Console { print_line(\"two starts\") }\n",
     );
     let lines = watch.until("two starts");
-    let is_said = lines
-        .iter()
-        .any(|line| line.ends_with("was ended by force"));
+    let is_said = lines.iter().any(|line| line.ends_with("so it was killed"));
     assert!(is_said, "{lines:#?}");
 }
 

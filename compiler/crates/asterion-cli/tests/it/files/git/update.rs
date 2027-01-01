@@ -90,7 +90,7 @@ fn a_function_that_a_new_version_brings_never_takes_the_place_of_one_of_a_trait(
     );
     let problem = world.problem();
     for part in [
-        "error[EXP-39]: `Order` has a function `total` itself, and so has the trait `Priced`\n",
+        "error[EXP-39]: both the type `Order` and the trait `Priced` have a function `total`\n",
         "shop/src/main.ast:7:24\n",
         "for that of the type, write `Order.total(value)`\n",
         "for that of the trait, write `Priced.total(value)`\n",
@@ -143,8 +143,9 @@ fn update_stops_when_a_new_version_does_more_than_its_line_allows() {
     assert_eq!(update.status.code(), Some(1));
     let errors = String::from_utf8(update.stderr).unwrap();
     assert!(
-        errors.starts_with("error[PKG-11]: `json` uses `Files`, which its line does not allow\n")
-            && errors.contains(", allows = [\"Files\"] }`\n")
+        errors.starts_with(
+            "error[PKG-11]: `json` uses `Files`, which `allows` in `asterion.toml` does not list\n"
+        ) && errors.contains(", allows = [\"Files\"] }`\n")
             && errors.ends_with(
                 "\nnothing was updated. If this is right, change `asterion.toml` as it says, and \
                  run `asterion update` again\n"
@@ -280,9 +281,8 @@ fn moving_back_reports_the_changes_in_the_order_of_the_move() {
     );
     assert_eq!(
         String::from_utf8(update.stderr).unwrap(),
-        "`json` moves back from 1.0.1 to 1.0.0, and the changes on the way can break your \
-         code. Nothing was updated. If your code works with the changes, run `asterion update \
-         --accept json`\n"
+        "`json` goes back from 1.0.1 to 1.0.0, and that can break your code. Nothing was updated. \
+         If your code works with the changes, run `asterion update --accept json`\n"
     );
 }
 
@@ -306,7 +306,7 @@ fn moving_back_to_new_foreign_code_is_not_accepted_silently() {
     );
     let stderr = String::from_utf8(update.stderr).unwrap();
     assert!(
-        stderr.starts_with("`json` moves back from 1.0.1 to 1.0.0"),
+        stderr.starts_with("`json` goes back from 1.0.1 to 1.0.0"),
         "{stderr}"
     );
     let accepted = world.asterion_with("update", &["--accept", "json"]);
@@ -328,8 +328,9 @@ fn an_update_does_not_compare_with_a_changed_copy_of_the_earlier_commit() {
     assert_eq!(update.status.code(), Some(1));
     let problem = String::from_utf8(update.stderr).unwrap();
     assert!(
-        problem
-            .starts_with("the files of `json` are not those that `asterion.lock` was written for"),
+        problem.contains(
+            "were changed after they were downloaded: delete this folder and build again"
+        ),
         "{problem}"
     );
     assert!(world.lock().contains(&first));
@@ -366,7 +367,10 @@ fn an_update_to_a_commit_with_a_path_dependency_outside_its_commit_fails() {
     assert_eq!(update.status.code(), Some(1));
     let errors = String::from_utf8(update.stderr).unwrap();
     assert!(
-        errors.contains("the dependency `sub` of a package from Git has to stay inside its commit"),
+        errors.contains(
+            "the `path` of the dependency `sub` points outside of the Git repository of this \
+             package"
+        ),
         "{errors}"
     );
 }

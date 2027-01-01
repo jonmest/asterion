@@ -22,19 +22,20 @@
 /// ```ml
 /// import std/database (Database)
 /// import std/database/observed as statements
-/// import std/net/http (Route)
+/// import std/net/http (Refusal, Request, Response)
 /// import std/net/http/observed
 /// import std/observe/log (Log)
 /// import std/observe/trace (Trace)
 ///
 /// effect App = Database, Log, Trace
 ///
-/// fn service(orders: Array[Route[App]]) -> Array[Route[App]] {
-///   orders |> Route.around_all(_, fn(request, next) {
-///     with observed.traced(request)
-///     with statements.traced
-///     next()?
-///   })
+/// fn answer(request: Request) -> Response does App, Fail[Refusal] {
+///   with observed.traced(request)
+///   with statements.traced
+///   match (request.method, request.path()?) {
+///     // What the service answers.
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 ///

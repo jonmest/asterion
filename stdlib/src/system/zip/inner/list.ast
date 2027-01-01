@@ -42,7 +42,7 @@ pub(pkg) fn read_list[E](
   // where its size says, counted from the end, and not where the end says it is.
   let counted = end.at.try_sub(end.size).unwrap_or(end.at)
   let starts = if counted == end.list { [counted] } else { [end.list, counted] }
-  let lost = ZipError.NotZip("its list is not where its end says")
+  let lost = ZipError.NotZip("its list of files is not at the position that its end says")
   let mut wrong: Option[ZipError] = None
   let mut found: Option[(u64, Array[Place])] = None
 
@@ -52,7 +52,7 @@ pub(pkg) fn read_list[E](
       let bytes = read_at(start, (end.at - start).to_usize())
       match counted_places(bytes, end) {
         // Another program could take the other one.
-        Ok(_) if found.is_some() => Fail.raise(ZipError.NotZip("it has two lists"))
+        Ok(_) if found.is_some() => Fail.raise(ZipError.NotZip("it has two lists of files"))
         Ok(places) => found = Some((start, places))
         Err(error) => wrong = wrong.or(Some(error))
       }
@@ -75,7 +75,9 @@ pub(pkg) fn read_list[E](
 fn counted_places(list: Array[u8], end: End) -> Array[Place] does Fail[ZipError] {
   let (places, found) = places_in(list)?
   if found != end.count && (end.is_large || found % 65536 != end.count) {
-    Fail.raise(ZipError.NotZip("its end says ${end.count} files, and its list has ${found}"))
+    Fail.raise(
+      ZipError.NotZip("its end says that it has ${end.count} files, but its list has ${found}"),
+    )
   }
   places
 }
@@ -137,7 +139,10 @@ fn end_of[E](size: u64, read_at: fn(u64, usize) -> Array[u8] does E) -> End does
 }
 
 fn lost_place(place: Place) -> ZipError {
-  ZipError.Damaged { name: place.entry.name, reason: "it is not where the list says" }
+  ZipError.Damaged {
+    name: place.entry.name,
+    reason: "it is not at the position that the list of files says",
+  }
 }
 
 /// Two files in the same bytes are how a few bytes become many: each one alone is within a limit.
@@ -151,7 +156,7 @@ fn refuse_overlaps(places: Array[Place], list: u64) -> Unit does Fail[ZipError] 
       .ok_or(lost_place(place))?
     let next = ordered.get(position + 1).map(fn(next) next.start).unwrap_or(list)
     if end > next {
-      Fail.raise(ZipError.Damaged { name, reason: "its bytes are not its own" })
+      Fail.raise(ZipError.Damaged { name, reason: "its bytes are also used by another file" })
     }
   }
 }
@@ -167,7 +172,7 @@ fn places_in(list: local Array[u8]) -> (Array[Place], u64) does Fail[ZipError] {
   let is_after = fn(at: usize) [84233040, 101075792].contains(number(list, at, 4))
   while at < list.len() && !is_after(at) {
     if number(list, at, 4) != 33639248 {
-      Fail.raise(ZipError.NotZip("its list is broken"))
+      Fail.raise(ZipError.NotZip("its list of files is damaged"))
     }
 
     let name_end = at + 46 + length(list, at + 28)
@@ -175,7 +180,7 @@ fn places_in(list: local Array[u8]) -> (Array[Place], u64) does Fail[ZipError] {
     let next = extra_end + length(list, at + 32)
 
     if next > list.len() {
-      Fail.raise(ZipError.NotZip("its list is not whole"))
+      Fail.raise(ZipError.NotZip("its list of files is not complete"))
     }
 
     let written = list.slice(at + 46, name_end)
@@ -331,7 +336,10 @@ fn name_of(written: Array[u8], extra: local Array[u8]) -> String does Fail[ZipEr
   match (String.from_bytes(written), second) {
     // Info-ZIP writes `#U4e2d` for a letter that its system does not have.
     (Some(name), Some(second)) if second != name && !name.contains("#U") => {
-      Fail.raise(ZipError.Damaged { name, reason: "it has a second name, `${second}`" })
+      Fail.raise(ZipError.Damaged {
+        name,
+        reason: "it has two names, and the other one is `${second}`",
+      })
     }
     (_, Some(second)) => second
     (Some(name), None) => name

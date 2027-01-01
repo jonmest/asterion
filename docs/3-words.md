@@ -23,6 +23,7 @@ Every technical word we use, sorted by where you meet it.
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Gap** | The `_` in a call such as `f(_, 5)`, which makes a function that waits for this argument |
 | **Field by its name** | `.total` with nothing before the dot: the field `total` of a record as a value, which a function can take. Its type is `FieldOf[Order, i32]`, a field of an `Order` with an `i32` in it. `.pool.size` is a **path** |
+| **Tag** (of a text) | The name directly before a text, as in `sql"..."` and `path"..."`. It is a function that gets the fixed text and the values one by one, so a value is never taken for a part of the text |
 | **Pipeline** | Steps from left to right with `\|>`: `text \|> parse \|> check` is `check(parse(text))` |
 | **Range** | Whole numbers in a row: `0..3` is 0, 1, and 2 |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.run { ... }` |
@@ -41,11 +42,10 @@ Every technical word we use, sorted by where you meet it.
 | **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |
 | **API** | What one program can ask of another, such as what a page can ask of its service. In Asterion it is an effect |
 | **Call** | One use of an operation of an API by another program, sent as a request |
-| **Long form**, **short form** (of an API) | The long form joins the parts of `std/net/remote` by hand, as `Stock.through(fn(call) calling.send(api, address, call)) { ... }`. A short form says the same in one phrase, as `Stock.at(address) { ... }`, which `deriving (Remote)` writes next to `api` |
-| **Read** (an operation that only reads) | An operation that changes nothing, so that sending it again does no harm, as `list`. It is named after `Remote`, and sent with `GET` |
+| **Read** (an operation that only reads) | An operation that changes nothing, so that sending it again does no harm, as `list`. `reads` of the `api` names it, and it is sent with `GET` |
 | **Request ID** | A random text that a page sends with each request in the header `request-id`, which the answer and the log of the service show, so that a problem that a person reports can be found |
 | **Time limit** | How long a caller waits for an answer before it stops, as the 30 seconds of a command of a page |
-| **Accepted API** | The description of the APIs of a package in its file `api.lock`: what another program sees of them, as it was when a person last accepted it with `asterion api accept`. `asterion api check` compares the APIs with it |
+| **Accepted API** | The description of the APIs of a package in its file `api.lock`: what another program sees of them, as `asterion api write` wrote it last. A change that older callers cannot use does not get into it without another version |
 | **Older caller**, **newer caller** | A program that was built with an earlier state of an API than the service that it calls, such as a page that stayed open while the service was updated; or with a later one, such as a page that was loaded while a copy of the service was not updated yet |
 | **UTC** | The time of the zero line of longitude, without summer time. Times of the library are in UTC |
 | **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004000Z`. RFC 3339 is the smaller one |
@@ -60,7 +60,9 @@ Every technical word we use, sorted by where you meet it.
 | **Row** | The list of effects in a function's type, after `does`: `does Store, Clock` |
 | **Row variable** | "And whatever else": the `E` in `does Store, E` |
 | **Handler** | The code that answers the operations of an effect |
-| **Resume** | Continue the code that was waiting for an answer |
+| **Answer** | What an operation gives to the code that called it: the value of the clause |
+| **Stop** | End a `handle` from one of its clauses, so that the rest of its code does not run |
+| **Resume** | Continue the code that was waiting for an answer, to do something after it |
 | **Clause** | The part of a handler that answers one operation |
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. A call of one gives a `Result`, and `?` after it passes the failure on |
@@ -71,7 +73,7 @@ Every technical word we use, sorted by where you meet it.
 | **Scheduler** | The part of the runtime library that decides which task runs next |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
 | **Lock** | A value that lets only one task at a time run a piece of code, or as many as it has places. A lock on a *file* does this for several programs |
-| **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
+| **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it ends, calls `resume`, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
 | **Simulation** | A run of code that waits, in a test, where the clock jumps to the next moment at which something happens: `async.simulated { ... }` |
 | **Trying again**, **`CanRetry`** | Doing something once more after it failed. A failure with `CanRetry` says whether that is safe and can help |
@@ -181,6 +183,7 @@ Every technical word we use, sorted by where you meet it.
 | **Stub** (of gRPC) | The code that makes a call to another program look like a call of a function, which `asterion proto` writes with `std/net/grpc/stubs` |
 | **Reflection** (of gRPC) | A service that tells tools which other services a server has, and what their messages are |
 | **SASL**, **SCRAM** | The ways in which a program says who it is to a server such as Kafka. With SCRAM, the server never gets the password itself |
+| **LLVM libc** | The C library of LLVM. A native program has its functions that copy, fill, and compare memory, and everything else of musl |
 | **rustls**, **ring**, **mlkem-native** | A Rust library for TLS, the library of cryptography in Rust, C, and assembly under it, and the code in C that adds ML-KEM |
 | **Values over time**, **feed**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Feed[T]` of `std/net/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
@@ -192,9 +195,9 @@ Every technical word we use, sorted by where you meet it.
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
 | **Session** (of a page) | Everything that the components of a page keep, as one value: their states, the data that came, and the history. All code of the page shares it |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/web/page`, loaded again when its request changes. Live data also follows a stream of changes |
-| **Route** (of a server) | Which requests a function answers, as a value: `Route.get("/orders/:id", find)`. An array of routes is a server |
-| **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
-| **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
+| **Path**, **step** (of a path) | The part of an address after the server, and what is between two `/` of it: `/orders/7` has the steps `orders` and `7`. `path"/orders/${id}"` writes one, and reads one in a pattern |
+| **Around** (of answers) | What a service does for several answers in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
+| **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function that answers |
 | **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |
 | **Web socket** | A connection between a page or a program and a server on which both sides send messages whenever they want |
 | **Route** (of a page), **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
@@ -238,7 +241,7 @@ Every technical word we use, sorted by where you meet it.
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: machine code, which `asterion.toml` calls `native`, or JavaScript for the `browser` |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
-| **Stop signal** | The second of the two words that a function of machine code gives back: zero for a normal result, or the mark of what stopped its code, such as a failure, a handler, or a panic inside `catch_panic` or a request |
+| **Stop signal** | The second word that a function of machine code gives back, after its value: zero for a normal result, or the mark of what stopped its code, such as a failure, a handler, or a panic inside `catch_panic` or a request |
 | **`Dup`, `Drop`** | The two steps of a reference count in MIR: `Dup` says that one more owner holds a value, and `Drop` says that one owner lets go of it |
 | **Runtime** | The JavaScript that the compiler adds to a program, such as the checks of arithmetic and the handlers of system effects. A program gets only the parts of it that it uses. On machine code, the **runtime library**: Rust code built once by us for each kind of machine and joined to every program |
 | **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |

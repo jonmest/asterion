@@ -1,0 +1,29 @@
+/// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.
+
+import std/net/http (Http, Request, Response)
+import std/net/remote
+
+import stock (Stock)
+
+/// `Stock`, answered by the service at `address`, which has 30 seconds for each call.
+pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
+  let service = remote.service(stock.api, address)
+  handle body() {
+    Stock.left(item) => service.call("left").argument("item", item).send()?
+    Stock.take(item, count) => service
+      .call("take")
+      .argument("item", item)
+      .argument("count", count)
+      .send_result()?
+  }
+}
+
+/// The answer to a request that calls `Stock`.
+pub(pkg) fn answer(request: Request) -> Response does Stock {
+  with call = remote.answer(stock.api, request)
+  match call.operation() {
+    "left" => call.reply(Stock.left(call.argument("item")?))
+    "take" => call.reply_result(Stock.take(call.argument("item")?, call.argument("count")?))
+    _ => call.unknown()
+  }
+}

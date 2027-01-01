@@ -74,7 +74,7 @@ fn check_start(text: local Source, at: usize, in_flow: Bool) -> Unit does Fail[W
   if (code == 45 || code == 63 || code == 58) && is_alone {
     fail(
       at,
-      "`${text.part(at, at + 1)}` cannot stand here: use quotes if it is a text",
+      "`${text.part(at, at + 1)}` is not allowed here: use quotes if it is a text",
     )
   }
 

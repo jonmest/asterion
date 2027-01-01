@@ -1,5 +1,6 @@
 //! Repository checks and code generation. Run it with `cargo xtask <command>`.
 
+mod clauses;
 mod codegen;
 mod coverage;
 mod examples;
@@ -9,6 +10,7 @@ mod layers;
 mod layout;
 mod library;
 mod licenses;
+mod messages;
 mod random_programs;
 mod ratchet;
 #[cfg(feature = "rename")]
@@ -42,6 +44,8 @@ Usage: cargo xtask <command>
   parts          print the packages and libraries inside a release as CycloneDX
   rename         write programs anew after names of the library changed; it needs the compiler:
                  `cargo run -p xtask --features rename -- rename --help`
+  clauses <folder>...
+                 write the clauses of `handle` in programs of earlier versions anew
   random-programs --seed <n> --count <k> --out <folder>
                  write random test programs into a folder
 ";
@@ -77,6 +81,10 @@ fn main() -> Result<ExitCode> {
             let arguments: Vec<String> = env::args().skip(2).collect();
             rename::run(&arguments, &mut out)?;
         }
+        "clauses" => {
+            let arguments: Vec<String> = env::args().skip(2).collect();
+            clauses::run(&repository, &arguments, &mut out)?;
+        }
         "random-programs" => {
             let arguments: Vec<String> = env::args().skip(2).collect();
             random_programs::run(&repository, &arguments)?;
@@ -98,6 +106,7 @@ fn check(repository: &Repository, out: &mut impl Write) -> Result<ExitCode> {
         library::check(repository)?,
         library::check_sentences(repository)?,
         licenses::check(repository)?,
+        messages::check(repository)?,
         sizes::check(repository)?,
         exceptions::check(repository)?,
         ratchet::check(repository)?,

@@ -73,6 +73,21 @@ macro_rules! with_runtime_functions {
             fn ast_fiber_suspend(fiber, request) -> Pair = FiberSuspend;
             /// Frees a fiber after its `handle` ended.
             fn ast_fiber_free(fiber) -> Nothing = FiberFree;
+            /// A new list for a `handle` whose clauses go on after `resume`, for what each of them has
+            /// left to do (EFF-12). Its address is the stop signal of the `handle`.
+            fn ast_rests_new() -> Word = RestsNew;
+            /// Runs the closure `body` with `handlers`, then the rests that wait in the list, the last
+            /// one first, and gives back the result of the `handle`. `objects` is 1 if its results are
+            /// objects.
+            fn ast_rests_run(rests, body, handlers, objects) -> Pair = RestsRun;
+            /// Puts the rest of a clause into the list: a closure, which the list keeps, and two
+            /// numbers for it. It is called with what the code gave, its value and its stop signal,
+            /// and then the two numbers. A panic if there are too many. `text` is the operation, for its message.
+            fn ast_rests_add(rests, closure, one, two, text) -> Pair = RestsAdd;
+            /// Frees a list after its `handle` ended.
+            fn ast_rests_free(rests) -> Nothing = RestsFree;
+            /// A value and a stop signal as one result: what `resume` gives in the rest of a clause.
+            fn ast_rested(value, signal) -> Pair = Rested;
             /// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
             /// the closure of the clause, which says whose scheduler it is.
             fn ast_async_sleep(closure, micros) -> Pair = AsyncSleep;
@@ -186,9 +201,11 @@ macro_rules! with_runtime_functions {
             /// `ast_text_join`, but in place if nothing else refers to the first text (TYP-92). Takes the first
             /// text, and may give back the same object.
             fn ast_text_append_owned(text, more) -> Word = TextAppendOwned;
-            /// Three texts after each other, as new text: a template of more parts needs fewer
-            /// steps between, which each copy what came before.
+            /// Three texts after each other, as new text.
             fn ast_text_join_three(first, second, third) -> Word = TextJoinThree;
+            /// Six texts after each other, as new text: a template of more parts needs fewer steps
+            /// between, which each make a text and copy what came before.
+            fn ast_text_join_six(first, second, third, fourth, fifth, sixth) -> Word = TextJoinSix;
             /// The text of a whole number of the type `number` (TYP-50).
             fn ast_integer_text(value, number) -> Word = IntegerText;
             /// The text of a floating-point number of the type `number`, given by its bits (TYP-50).
@@ -271,10 +288,24 @@ macro_rules! with_runtime_functions {
             fn ast_text_bytes(text) -> Word = TextBytes;
             /// The text that the bytes are in UTF-8, if they are one.
             fn ast_text_from_bytes(bytes) -> Word = TextFromBytes;
-            /// The Unicode scalar value of a character.
-            fn ast_char_code(code) -> Word = CharCode;
-            /// The character with a Unicode scalar value, if there is one.
-            fn ast_char_from_code(code) -> Word = CharFromCode;
+            /// Bytes in base64, with the letters for addresses if `for_url` is 1.
+            fn ast_bytes_to_base64(bytes, for_url) -> Word = BytesToBase64;
+            /// The bytes of a text in either alphabet of base64, as an `Option`.
+            fn ast_bytes_from_base64(text) -> Word = BytesFromBase64;
+            /// Bytes as digits of base 16 in small letters.
+            fn ast_bytes_to_hex(bytes) -> Word = BytesToHex;
+            /// The bytes that such digits stand for, as an `Option`.
+            fn ast_bytes_from_hex(text) -> Word = BytesFromHex;
+            /// The text with `%` codes for everything but letters of English, digits, and `signs`.
+            fn ast_text_to_percent(text, signs) -> Word = TextToPercent;
+            /// The text that `%` codes stand for, with the byte `plus` for each `+`.
+            fn ast_text_from_percent(text, plus) -> Word = TextFromPercent;
+            /// The same with each `+` as it is, as an `Option`: none if the bytes are no UTF-8.
+            fn ast_text_from_percent_exactly(text) -> Word = TextFromPercentExactly;
+            /// The text without the characters that mean something in HTML.
+            fn ast_text_to_html(text) -> Word = TextToHtml;
+            /// The digits of a `u64` in a base from 2 to 36, with small letters.
+            fn ast_digits_in_base(number, base) -> Word = DigitsInBase;
             /// Whether a character is a letter in Unicode.
             fn ast_char_is_letter(code) -> Word = CharIsLetter;
             /// Whether text is an optional `-` and at least one of the digits `0` to `9`.
@@ -396,11 +427,6 @@ macro_rules! with_runtime_functions {
             fn ast_read_integer(text, number) -> Word = ReadInteger;
             /// The floating-point number of the type `number` nearest to the text (TYP-53).
             fn ast_read_float(text, number) -> Word = ReadFloat;
-            /// The bits of a floating-point number as a whole number, or back: the same word, which
-            /// only its type tells apart.
-            fn ast_float_bits(word) -> Word = FloatBits;
-            /// The nearest whole number, with a half going away from zero (TYP-47).
-            fn ast_float_round(value, number) -> Word = FloatRound;
             /// A number raised to a power (TYP-47).
             fn ast_float_pow(value, power, number) -> Word = FloatPow;
             /// The sine of an angle in radians (TYP-47).
@@ -427,12 +453,6 @@ macro_rules! with_runtime_functions {
             fn ast_float_atan2(y, x, number) -> Word = FloatAtan2;
             /// The length of the longest side of a triangle with a right angle (TYP-47).
             fn ast_float_hypot(value, other, number) -> Word = FloatHypot;
-            /// How many bits of a whole number are 1 (TYP-48).
-            fn ast_count_ones(value, number) -> Word = CountOnes;
-            /// How many bits of a whole number are 0 before the first 1 (TYP-48).
-            fn ast_leading_zeros(value, number) -> Word = LeadingZeros;
-            /// How many bits of a whole number are 0 after the last 1 (TYP-48).
-            fn ast_trailing_zeros(value, number) -> Word = TrailingZeros;
             /// A panic because a shift is by the width of its type or more (TYP-48).
             fn ast_shift_too_wide(count, number) -> Panic = ShiftTooWide;
         }

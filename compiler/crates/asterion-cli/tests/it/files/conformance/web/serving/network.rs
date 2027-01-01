@@ -21,6 +21,12 @@ fn a_service_keeps_its_limits_whatever_a_client_sends() {
     holds("network_service", include_str!("../programs/service.ast"));
 }
 
+// [PRG-18], [PRG-19]
+#[test]
+fn a_small_body_is_read_before_the_function_and_a_large_one_by_it() {
+    holds("network_bodies", include_str!("../programs/bodies.ast"));
+}
+
 // [PRG-186], [PRG-187], [PRG-188]
 #[test]
 fn a_client_keeps_connections_and_goes_through_proxies() {

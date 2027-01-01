@@ -1,22 +1,19 @@
 //! Web servers: listening, taking requests in order, and stopping (PRG-18). Each connection runs
 //! on the threads of the reactor with hyper, and keeps itself alive between requests.
 
-use std::collections::BTreeMap;
 use std::future::{self, Future};
 use std::net::SocketAddr;
-use std::pin::pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use asterion_runtime_io::addresses;
 use asterion_runtime_io::ending;
-use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::handles::{self, Handle, HasHandle};
 use asterion_runtime_io::places::{AFTER_A_REFUSAL, Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::reactor::Begun;
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_io::told;
-use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
@@ -30,7 +27,7 @@ use tokio::sync::Mutex as Lock;
 use tokio::sync::mpsc;
 use tokio::time;
 
-use super::answers::{self, Waiting};
+use super::answers::{Asked, Waiting};
 use super::arrived::{self, Arrival, Arrived, Peer};
 use super::ending::finishing::{Finishing, Open};
 use super::limits::busy;
@@ -42,8 +39,8 @@ use crate::io::Io;
 use crate::io::upgraded::Running;
 use crate::outgoing::Broken;
 use crate::problems::{self, HttpProblem};
-use crate::shapes::{self, Came, Settings};
-use crate::streams::{self, OfRequest};
+use crate::shapes::{self, Settings};
+use crate::streams::{OfRequest, RequestBody};
 use crate::timer;
 
 /// A server that listens.
@@ -68,8 +65,17 @@ pub(super) const MOST_OF_HEAD_HTTP2: u32 = 64 * 1024;
 /// How many headers a request may have. One with more gets 431.
 const MOST_HEADERS: usize = 100;
 
-/// The servers that listen, by their number.
-static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
+impl HasHandle for Server {
+    const HANDLE: Handle = Handle::Server;
+    const FIELD: u32 = 4;
+}
+
+/// The ends of the servers that listen, for when the program ends.
+static LISTENING: Mutex<Vec<Arc<Finishing>>> = Mutex::new(Vec::new());
+
+fn all() -> MutexGuard<'static, Vec<Arc<Finishing>>> {
+    LISTENING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// `HttpServer.listen_at(address, settings)`. Reads the keys, if there are any, before.
 #[must_use]
@@ -132,10 +138,8 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
     let taking = reactor::begin_for(taking);
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
     told::ready();
-    let number = handles::number(Handle::Server);
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.insert(number, server);
-    shapes::server(number, &address)
+    all().push(Arc::clone(&server.finishing));
+    shapes::server(handles::opened(server), &address)
 }
 
 /// What a connection has of its server: its place, and the end of the server.
@@ -250,7 +254,7 @@ where
     let of_reading = Arc::clone(&seat);
     let of_answers = Arc::clone(&finishing);
     let service = service_fn(move |request| {
-        let answer = arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival));
+        let answer = arrived::arrived(request, Arc::clone(&peer), &arrival);
         let answer = busy::counted(&of_service, answer);
         let finishing = Arc::clone(&of_answers);
         let seat = Arc::clone(&of_service);
@@ -273,8 +277,9 @@ where
         .max_headers(MOST_HEADERS)
         .serve_connection(Io(Patient::new(stream, Some(of_reading), unread)), service)
         .with_upgrades();
+    // In a place of its own: what waits for it would hold it twice, as it got it and as it runs it.
+    let mut connection = Box::pin(connection);
     async move {
-        let mut connection = pin!(connection);
         let asked = finishing
             .end()
             .asked_on(|| (!seat.is_busy()).then(|| seat.idle()));
@@ -295,21 +300,9 @@ where
 /// `HttpServer.next_request(server)`: waits for the next request.
 #[must_use]
 pub fn next(server: u64) -> Pair {
-    let Some(found) = server_of(server) else {
+    let Some(found) = handles::find::<Server>(server) else {
         return failure::raised(STOPPED);
     };
-    // Under load a request has often arrived already, and then nothing waits.
-    let arrived = found
-        .queue
-        .try_lock()
-        .ok()
-        .and_then(|mut queue| queue.try_recv().ok());
-    if let Some(arrived) = arrived {
-        return results::answer(Waited::Done(()), |()| {
-            results::ok_object(request_of(arrived))
-        });
-    }
-    let address = found.address.clone();
     let waited = reactor::wait(Work::Request, async move {
         let stopped = found.stopped.stopped();
         let taking = async {
@@ -321,63 +314,51 @@ pub fn next(server: u64) -> Pair {
         };
         race::unless(taking, stopped).await
     });
-    results::answer(waited, |arrived| match arrived {
-        Some(arrived) => results::ok_object(request_of(arrived)),
-        None => HttpProblem::Other(STOPPED.to_owned()).failure_at(&address),
+    let stopped = || {
+        let problem = HttpProblem::Other(STOPPED.to_owned());
+        problem.failure_at(text::as_str(shapes::address_of(server)))
+    };
+    results::answer(waited, |arrived| {
+        arrived.map_or_else(stopped, |arrived| results::ok_object(request_of(arrived)))
     })
 }
 
 /// The `Request` of a request that arrived, which then waits for its answer.
 fn request_of(arrived: Arrived) -> u64 {
-    let number = handles::number(Handle::Asked);
     let gone = Arc::clone(&arrived.gone);
-    let came = Came {
-        method: arrived.request.method,
-        url: &arrived.in_parts.url,
-        headers: arrived.request.take(),
-    };
-    let request = shapes::arrived_request(number, &came, &arrived.peer);
-    let of_request = OfRequest {
-        gone,
-        unread: arrived.peer.unread.clone(),
-    };
-    streams::keep_request(
-        number,
-        &arrived.in_parts.url,
-        arrived.in_parts.body,
-        of_request,
-    );
+    let body = arrived.in_parts.map_or_else(RequestBody::nothing, |body| {
+        let of_request = OfRequest {
+            gone,
+            unread: arrived.peer.unread.clone(),
+        };
+        RequestBody::new(body.url, body.body, of_request)
+    });
+    let peer = Arc::clone(&arrived.peer);
     let waiting = Waiting::new(arrived.answer, arrived.gone, arrived.peer, arrived.upgrade);
-    answers::waits(number, waiting);
-    request
+    let opened = handles::opened(Arc::new(Asked::new(waiting, body)));
+    shapes::arrived_request(opened, &arrived.request.take(), &peer)
 }
 
 /// The ends of the servers that listen.
 pub(super) fn finishing() -> Vec<Arc<Finishing>> {
-    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.values()
-        .map(|server| Arc::clone(&server.finishing))
-        .collect()
+    all().clone()
 }
 
 /// The message of the panic for the use of a server that was stopped.
 const STOPPED: &str = "the server was stopped";
 
-/// The server of an `HttpOpen`, or `None` for one that was stopped.
-fn server_of(server: u64) -> Option<Arc<Server>> {
-    let number = objects::field(server, 0);
-    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    open.get(&number).map(Arc::clone)
+/// Stops the server of a `Held` if it listens, when the last reference to that went.
+pub(crate) fn unused(held: u64) {
+    if let Some(found) = handles::take_back::<Server>(held) {
+        found.stop();
+    }
 }
 
-/// Stops the server `number` if it listens, when the last reference to it went.
-pub(crate) fn unused(number: u64) {
-    let removed = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number);
-    if let Some(found) = removed {
-        found.stopped.stop();
+impl Server {
+    /// Takes no more connections, and ends those that are open.
+    fn stop(&self) {
+        all().retain(|open| !Arc::ptr_eq(open, &self.finishing));
+        self.stopped.stop();
     }
 }
 
@@ -385,15 +366,10 @@ pub(crate) fn unused(number: u64) {
 /// was stopped is a panic.
 #[must_use]
 pub fn stop(server: u64) -> Pair {
-    let number = objects::field(server, 0);
-    let removed = OPEN
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&number);
-    let Some(found) = removed else {
+    let Some(found) = handles::close::<Server>(server) else {
         return failure::raised(STOPPED);
     };
-    found.stopped.stop();
+    found.stop();
     // The address is free again when `stop` gives back, as on JavaScript: the task that owns the
     // socket may run on another thread.
     let taking = found

@@ -318,7 +318,8 @@ impl<'program> Context<'program> {
     }
 
     /// The type of the call of a function that can fail (EFF-19).
-    pub(crate) fn result(&self) -> Option<ItemId> {
+    #[must_use]
+    pub fn result(&self) -> Option<ItemId> {
         if let Definition::Type(item) = self.in_prelude("Result")? {
             return Some(item);
         }
@@ -361,6 +362,15 @@ impl<'program> Context<'program> {
     pub(crate) fn is_open(&self, item: ItemId, from: ItemId) -> bool {
         let found = self.names.program.item(item);
         found.is_some_and(|item| item.is_open_to(from.file))
+    }
+
+    /// Whether patterns in the file of `from` can look into a type. A text with its tag looks into an opaque type
+    /// everywhere (EXP-68).
+    pub(crate) fn has_patterns(&self, item: ItemId, from: ItemId) -> bool {
+        let declared = self.declared(item);
+        let is_wrapper = declared
+            .is_some_and(|declared| matches!(declared.definition, TypeDefinition::Wrapper(_)));
+        is_wrapper || self.is_open(item, from)
     }
 
     pub(crate) fn is_sum(&self, item: ItemId) -> bool {

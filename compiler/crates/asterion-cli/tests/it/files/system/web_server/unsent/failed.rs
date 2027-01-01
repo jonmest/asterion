@@ -18,7 +18,6 @@ fn routes() -> Array[Route[(Async, HttpStream)]] {
   [
     Route.get("/fail", fn(_) -> Response { Fail.raise("the disk is away") }),
     Route.get("/panic", fn(request) http.text("${[1][request.url.byte_len()]}")),
-    Route.post("/unread", fn(request) http.text("got ${request.read_text()?}")).streamed(),
     Route.post("/read", fn(request) http.text("got ${request.read_text()?}")),
     Route.get("/late", fn(_) {
       Async.sleep(duration"60s")
@@ -38,7 +37,7 @@ fn main() {
     with around.cors(request, origins: ["https://a.example"])
     next()?
   })
-  http.serve(address, all)?
+  http.serve(address, http.routed(all), most_bytes: 3000000)?
 }
 "#;
 
@@ -89,23 +88,24 @@ fn an_answer_that_is_shorter_than_it_says_is_broken_off_after_what_was_written()
 
 // [PRG-61]
 #[test]
-fn a_body_that_nobody_read_is_a_panic_and_no_empty_text() {
+fn a_body_that_is_too_large_for_a_text_is_refused_and_no_empty_text() {
     let server = Server::start("system_web_failed_unread", PROGRAM);
+    let large = "a".repeat(2_097_153);
+    let too_large = "the body has more than 2097152 bytes";
     for (path, body, status, told) in [
-        ("/unread", "tea", 500, "could not answer"),
-        ("/unread", "", 200, "got "),
+        ("/read", large.as_str(), 413, too_large),
         ("/read", "tea", 200, "got tea"),
         ("/read", "", 200, "got "),
     ] {
-        // The server ends a connection whose body nobody read, and says so in the answer, unless all of the body was
-        // there already. So each request has its own.
+        // The server can end a connection whose body nobody read. So each request has its own.
         let mut client = Client::connect(server.address);
         client.request("POST", path, &[], body.as_bytes());
         let reply = client.reply();
-        assert_eq!(reply.status, status, "{path} {body:?}");
+        assert_eq!(reply.status, status, "{path} {}", body.len());
         let text = String::from_utf8(reply.body).unwrap();
-        assert!(text.contains(told), "{path} {body:?}: {text}");
+        assert!(text.contains(told), "{path} {}: {text}", body.len());
     }
-    let errors = server.stop();
-    assert!(errors.contains("`request.body_stream()`"), "{errors}");
+    // A client that sent too much is no failure of the server.
+    let told = server.stop();
+    assert!(!told.contains("request failed"), "{told}");
 }

@@ -92,7 +92,7 @@ test "a step that fails or panics leaves the array as it was" {
   let message = assert_panics {
     state = { ..state, items: state.items.push(5), count: state.count + most }
   }
-  assert(message.contains("does not fit") && state.items == [1, 3])
+  assert(message.contains("is too large or too small for") && state.items == [1, 3])
 
   let missing = assert_panics { state.items[state.items.len()] = 1 }
   assert(missing.contains("no element") && state.items == [1, 3])

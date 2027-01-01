@@ -16,7 +16,7 @@ use crate::code::effects;
 use crate::code::effects::failures::Nested;
 use crate::code::effects::failures::streams::Through;
 use crate::code::effects::missing::Missing;
-use crate::code::effects::resume::Stopping;
+use crate::code::effects::resume::Answering;
 use crate::code::effects::sources::InClosure;
 use crate::code::effects::tasks::HandledCode;
 use crate::program::start;
@@ -125,7 +125,7 @@ pub(crate) struct Found {
     pub(crate) closing: UnorderedMap<ExprId, ItemId>,
     /// What the `for` goes through whose items are checked now (EXP-60).
     pub(crate) through: Option<Through>,
-    /// For each `handle`, the effect of each clause.
+    /// For each `handle`, the effect of each clause, and for the code of each, what `Checked` says.
     pub(crate) handled: Vec<TypesAt>,
     /// For each `handle`, the effects of the code that it handles (EFF-33).
     pub(crate) handlers: Vec<HandledCode>,
@@ -135,8 +135,8 @@ pub(crate) struct Found {
     pub(crate) of_main: Vec<effects::scopes::Performed>,
     /// The effects that the function has and its signature does not say, for one message at the end.
     pub(crate) missing: Vec<Missing>,
-    /// The clauses that end without `resume` (EFF-13).
-    pub(crate) stopping: Vec<Stopping>,
+    /// The clauses whose failures go to whoever called their operations (EFF-12).
+    pub(crate) answering: Vec<Answering>,
     /// The calls with a `?` after them (EFF-18).
     pub(crate) marked: UnorderedSet<ExprId>,
     /// Those of them, and others without a `Result`, whose failures go on.
@@ -493,7 +493,8 @@ impl Checker<'_, '_> {
     }
 
     fn too_large(&mut self, _: Mismatch, node: NodeId) -> ErrorReported {
-        let message = "the type of this is too large";
+        let message = "the type of this code is too large; give parts of it a type of their own, \
+                       as in `type Part = { ... }`";
         self.report(Report::new(SpecRule::ARC_20, self.place(node), message))
     }
 }

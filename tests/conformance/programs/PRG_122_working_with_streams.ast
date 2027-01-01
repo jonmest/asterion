@@ -10,7 +10,6 @@ fn logged[E](body: fn() -> Unit does (Log, E)) -> Array[String] does E {
   handle body() {
     Log.note(text) => {
       notes = notes.push(text)
-      resume(())
     }
     return _ => notes
   }
@@ -59,7 +58,7 @@ test "the functions of a stream" {
     let _ = Stream.from_items(1..=3).chunks(0)
   }
 
-  assert(message.contains("a part of a stream has at least one value"))
+  assert(message.contains("`size` of `chunks` has to be at least 1"))
 }
 
 type Problem = | Short(String) deriving (Eq, Debug)

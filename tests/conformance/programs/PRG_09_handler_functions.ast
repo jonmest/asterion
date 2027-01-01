@@ -6,7 +6,7 @@ effect Db { fn load(id: i32) -> i32 does Fail[Problem] }
 
 fn memory_db[T, E](body: fn() -> T does (Db, E)) -> T does Fail[Problem], E {
   handle body() {
-    Db.load(id) => if id == 1 { resume(Ok(10)) } else { resume(Err(Missing)) }
+    Db.load(id) => if id == 1 { 10 } else { Fail.raise(Missing) }
   }
 }
 
@@ -14,7 +14,7 @@ fn logged_db[T, E](body: fn() -> T does (Db, E)) -> T does Console, E {
   handle body() {
     Db.load(id) => {
       print_line("load")
-      resume(Ok(id * 2))
+      id * 2
     }
   }
 }
@@ -34,7 +34,7 @@ test "a handler function connects an effect and may use another" {
       let loaded = memory_db(fn() Db.load(1)?)?
       logged_db(fn() loaded + Db.load(2)?)?
     } {
-      Fail.raise(Missing) => -1
+      Fail.raise(Missing) => stop -1
     }
   }
 

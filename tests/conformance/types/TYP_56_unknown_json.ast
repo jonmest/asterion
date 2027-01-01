@@ -69,5 +69,5 @@ test "bytes" {
   let read: Result[Line, DecodeError] = json.decode_bytes("{\"count\":3}".to_bytes())
   assert(read.debug() == "Ok(Line { count: 3 })")
   let wrong: Result[Line, DecodeError] = json.decode_bytes([123, 255])
-  assert(wrong.map_err(fn(error) "${error}").debug() == "Err(\"the bytes are no text in UTF-8\")")
+  assert(wrong.map_err(fn(error) "${error}").debug() == "Err(\"the bytes are not text in UTF-8\")")
 }

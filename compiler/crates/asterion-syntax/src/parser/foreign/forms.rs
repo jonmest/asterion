@@ -65,8 +65,8 @@ impl Parser<'_> {
         if self.at(SyntaxKind::LBrace) {
             self.error(
                 SpecRule::GRM_21,
-                "the names of an import stand in parentheses after its module, as in \
-                 `import std/time (Time, Duration)`",
+                "write the names of an import in parentheses after its module, as in `import \
+                 std/time (Time, Duration)`",
             );
         }
     }
@@ -94,9 +94,8 @@ impl Parser<'_> {
         } else {
             format!("{before} ({list}){alias}")
         };
-        let message = format!(
-            "the names of an import stand in parentheses after its module: write `{shown}`"
-        );
+        let message =
+            format!("the names of an import go in parentheses after its module: write `{shown}`");
         let end = self.input.range(self.position.saturating_sub(1)).end();
         let written = TextRange::new(module.end(), end);
         let old = self.input.slice(written);

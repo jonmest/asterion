@@ -102,10 +102,10 @@ pub(pkg) fn failure_of[W: Display, X: Display, Y: Display, Z: Display, E](
     body()?
     None
   } {
-    Fail[W].raise(error) => Some("it failed with ${error}")
-    Fail[X].raise(error) => Some("it failed with ${error}")
-    Fail[Y].raise(error) => Some("it failed with ${error}")
-    Fail[Z].raise(error) => Some("it failed with ${error}")
+    Fail[W].raise(error) => stop Some("it failed with ${error}")
+    Fail[X].raise(error) => stop Some("it failed with ${error}")
+    Fail[Y].raise(error) => stop Some("it failed with ${error}")
+    Fail[Z].raise(error) => stop Some("it failed with ${error}")
   }
 }
 
@@ -123,29 +123,23 @@ pub(pkg) fn run[E](
     let failure = handle body() {
       // Without another number there is nothing to choose.
       Choices.choose(most) => if most == 0 {
-        resume(0)
+        0
       } else if now.place >= most_choices {
         end = TooLong
-        None
+        stop None
       } else {
         let value = choose(Asked { place: now.place, since: now.since, most }).min(most)
         now = with_number(now, Number { value, most })
-        resume(value)
+        value
       }
 
-      Choices.begin(part) => {
-        now = with_begin(now, part)
-        resume(())
-      }
+      Choices.begin(part) => now = with_begin(now, part)
 
-      Choices.made(text) => {
-        now = with_made(now, text)
-        resume(())
-      }
+      Choices.made(text) => now = with_made(now, text)
 
       Choices.give_up() => {
         end = DidNotCount
-        None
+        stop None
       }
     }
 

@@ -110,7 +110,7 @@ test "a URL that somebody without keys can use" {
   assert(of("test.txt#a?b", day) == url && of("a?b=c#d", day) == of("a?b=c", day))
 
   for lives in [Duration.zero(), Duration.seconds(604801)] {
-    assert(assert_panics { of("test.txt", lives) }.contains("at most 7 days"))
+    assert(assert_panics { of("test.txt", lives) }.contains("1 second to 7 days"))
   }
 }
 
@@ -127,7 +127,6 @@ fn collected(body: fn() -> Unit does Sent) -> Array[u8] {
   handle body() {
     Sent.send(bytes) => {
       sent = sent.concat(bytes)
-      resume(())
     }
   }
   sent

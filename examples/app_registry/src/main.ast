@@ -27,6 +27,6 @@ fn main() {
   // If one of the two ends, so does the program.
   async.first([
     fn() inbox.run()?,
-    fn() http.serve(config.address, web.routes())?,
+    fn() http.serve(config.address, web.answer)?,
   ])?
 }

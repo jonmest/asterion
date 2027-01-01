@@ -192,7 +192,7 @@ pub fn arguments[T](settings: Settings[T]) -> Settings[T] does Env {
     position += 1
 
     if !option.starts_with("--") {
-      let problem = "argument ${position} is no setting, which begins with `--`"
+      let problem = "argument ${position} is not a setting: a setting begins with `--`"
       problems = problems.push(SettingsProblem { source: "command line", place: "", problem })
       continue
     }

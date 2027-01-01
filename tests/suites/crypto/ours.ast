@@ -41,7 +41,7 @@ fn main() {
 /// What a key makes with a nonce that the case has, without the version and the nonce in front.
 fn sealed(key: Array[u8], nonce: Array[u8], bound: String, message: Array[u8]) -> String {
   let key = Key.from_bytes(key).expect("a key of 32 bytes")
-  let made = handle key.seal(message, bound:) { Random.bytes(_) => resume(nonce) }
+  let made = handle key.seal(message, bound:) { Random.bytes(_) => nonce }
   cases.hex(made.skip(1 + nonce.len()))
 }
 

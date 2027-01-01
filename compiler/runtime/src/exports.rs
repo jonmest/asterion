@@ -17,11 +17,12 @@ mod text;
 pub(crate) use arrays::{
     ast_array_concat_owned, ast_array_from_list, ast_array_insert_owned, ast_array_new,
     ast_array_places, ast_array_push_owned, ast_array_remove_owned, ast_array_reverse,
-    ast_array_slice, ast_array_sort_by, ast_array_take_owned, ast_array_with_owned,
-    ast_empty_place, ast_hash_both, ast_hash_double, ast_hash_text, ast_hash_word, ast_map_collect,
-    ast_map_entries, ast_map_find, ast_map_hold, ast_map_key, ast_map_leaf, ast_map_like,
-    ast_map_next_leaf, ast_map_picked, ast_map_put_owned, ast_map_revalued, ast_map_take,
-    ast_map_unsorted, ast_map_value, ast_map_walk, ast_map_walk_on, ast_map_without_owned,
+    ast_array_slice_owned, ast_array_sort_by, ast_array_take_owned, ast_array_with_owned,
+    ast_array_with_room, ast_empty_place, ast_hash_both, ast_hash_double, ast_hash_text,
+    ast_hash_word, ast_map_collect, ast_map_entries, ast_map_find, ast_map_hold, ast_map_key,
+    ast_map_leaf, ast_map_like, ast_map_next_leaf, ast_map_picked, ast_map_put_owned,
+    ast_map_revalued, ast_map_take, ast_map_unsorted, ast_map_value, ast_map_walk, ast_map_walk_on,
+    ast_map_without_owned,
 };
 pub(crate) use asterion_runtime_tasks::{
     ast_async_answer, ast_async_cancel, ast_async_chance, ast_async_channel, ast_async_check,
@@ -57,7 +58,7 @@ pub(crate) use crypto::{
 };
 pub(crate) use fibers::{
     ast_catch_panic, ast_fiber_free, ast_fiber_new, ast_fiber_resume, ast_fiber_start,
-    ast_fiber_suspend,
+    ast_fiber_suspend, ast_rested, ast_rests_add, ast_rests_free, ast_rests_new, ast_rests_run,
 };
 pub(crate) use http::{
     ast_http_answer, ast_http_answering, ast_http_ask, ast_http_asked, ast_http_begin,
@@ -67,11 +68,10 @@ pub(crate) use http::{
     ast_notices_forget, ast_notices_next, ast_notices_next_now, ast_notices_say,
 };
 pub(crate) use numbers::{
-    ast_count_ones, ast_fits, ast_float_acos, ast_float_asin, ast_float_atan, ast_float_atan2,
-    ast_float_bits, ast_float_cos, ast_float_exp, ast_float_hypot, ast_float_ln, ast_float_log2,
-    ast_float_log10, ast_float_pow, ast_float_remainder, ast_float_round, ast_float_sin,
-    ast_float_tan, ast_float_text, ast_integer_text, ast_leading_zeros, ast_read_float,
-    ast_read_integer, ast_shift_too_wide, ast_trailing_zeros,
+    ast_fits, ast_float_acos, ast_float_asin, ast_float_atan, ast_float_atan2, ast_float_cos,
+    ast_float_exp, ast_float_hypot, ast_float_ln, ast_float_log2, ast_float_log10, ast_float_pow,
+    ast_float_remainder, ast_float_sin, ast_float_tan, ast_float_text, ast_integer_text,
+    ast_read_float, ast_read_integer, ast_shift_too_wide,
 };
 pub(crate) use objects::{
     ast_alloc, ast_callee_handlers, ast_cell_read, ast_cell_replace, ast_cell_swap, ast_drop,
@@ -106,14 +106,16 @@ pub(crate) use system::{
     ast_zone_is_known, ast_zone_names, ast_zone_offset,
 };
 pub(crate) use text::{
-    ast_char_code, ast_char_from_code, ast_char_is_letter, ast_char_text, ast_is_decimal_number,
+    ast_bytes_from_base64, ast_bytes_from_hex, ast_bytes_to_base64, ast_bytes_to_hex,
+    ast_char_is_letter, ast_char_text, ast_digits_in_base, ast_is_decimal_number,
     ast_is_whole_number, ast_json_text, ast_quote, ast_quote_character, ast_text_append_owned,
     ast_text_bytes, ast_text_char_count, ast_text_chars, ast_text_compare, ast_text_contains,
-    ast_text_ends_with, ast_text_equal, ast_text_from_bytes, ast_text_from_chars, ast_text_join,
-    ast_text_join_parts, ast_text_join_three, ast_text_json_escaped, ast_text_lines,
+    ast_text_ends_with, ast_text_equal, ast_text_from_bytes, ast_text_from_chars,
+    ast_text_from_percent, ast_text_from_percent_exactly, ast_text_join, ast_text_join_parts,
+    ast_text_join_six, ast_text_join_three, ast_text_json_escaped, ast_text_lines,
     ast_text_pad_end, ast_text_pad_start, ast_text_part, ast_text_repeat, ast_text_replace,
     ast_text_skip, ast_text_split, ast_text_split_first, ast_text_split_last, ast_text_stands_at,
-    ast_text_starts_with, ast_text_take, ast_text_to_lower, ast_text_to_upper, ast_text_trim_end,
-    ast_text_trim_start, ast_text_unit, ast_text_until, ast_text_without_end,
-    ast_text_without_start, ast_text_words,
+    ast_text_starts_with, ast_text_take, ast_text_to_html, ast_text_to_lower, ast_text_to_percent,
+    ast_text_to_upper, ast_text_trim_end, ast_text_trim_start, ast_text_unit, ast_text_until,
+    ast_text_without_end, ast_text_without_start, ast_text_words,
 };

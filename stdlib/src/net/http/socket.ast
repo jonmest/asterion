@@ -2,14 +2,16 @@
 ///
 /// ```ml
 /// import std/async (Async)
-/// import std/net/http (HttpStream, Route)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
 /// import std/net/http/socket
-///
-/// fn echo() -> Route[(HttpStream, Async)] {
-///   Route.get("/echo", fn(request) {
-///     with chat = socket.accept(request)?
-///     for message in chat.messages()? { chat.send(message)? }
-///   })
+/// fn answer(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
+///   match (request.method, request.path()?) {
+///     (Get, path"/echo") => {
+///       with chat = socket.accept(request)?
+///       for message in chat.messages()? { chat.send(message)? }
+///     }
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 
@@ -28,7 +30,6 @@ import std/net/http/inner/frames (
   mask_of,
   read_frame,
 )
-import std/net/http/inner/origins (is_from_another_site)
 import std/net/http/inner/upgrade (accepted, asking, not_asked_for, over_http)
 import std/net/http/sending (failed, prepared_call, usual_ways)
 import std/net/http/streaming (go_on)
@@ -81,8 +82,8 @@ impl CanRetry for SocketError {
 impl Display for SocketError {
   fn display(self) -> String {
     match self {
-      NoAnswer(error) => "the web socket was not taken: ${error}"
-      Closed => "the other side of the web socket is gone"
+      NoAnswer(error) => "the web socket was refused: ${error}"
+      Closed => "the other side closed the web socket"
       Wrong(reason) => "the other side of the web socket made a mistake: ${reason}"
       TooLarge { most_bytes } =>
         "the other side of the web socket sent a message with more than ${most_bytes} bytes"
@@ -145,7 +146,7 @@ pub fn accept[E](
     Fail.raise(refusal)
   }
 
-  if is_from_another_site(request, origins) {
+  if request.is_from_another_site(origins:) {
     http.refuse(403, "a page of another site cannot connect here")
   }
 
@@ -219,6 +220,7 @@ pub fn connect[T, E](
     body: [],
     url: address,
     cause: None,
+    named: None,
   }
 
   if answer.status != 101 || answer.header("sec-websocket-accept") != Some(accepted(key)) {

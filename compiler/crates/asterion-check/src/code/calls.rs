@@ -5,8 +5,9 @@ mod callables;
 mod compared;
 mod defaults;
 mod forgotten;
+mod inner;
 mod owners;
-mod questions;
+pub(crate) mod questions;
 pub(crate) mod unfinished;
 mod written;
 

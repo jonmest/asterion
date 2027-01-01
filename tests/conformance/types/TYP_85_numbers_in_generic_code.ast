@@ -24,7 +24,7 @@ fn below_zero[N: Integer](number: N) -> N { 0 - number }
 
 test "a result that does not fit" {
   assert(below_zero(5) == -5 && below_zero(-128i64) == 128)
-  assert(assert_panics { below_zero(5u8) }.contains("does not fit `u8`"))
+  assert(assert_panics { below_zero(5u8) }.contains("is too large or too small for `u8`"))
 }
 
 fn celsius[F: Float](fahrenheit: F) -> F {

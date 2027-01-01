@@ -62,6 +62,7 @@ pub(crate) fn function(
         convention: Convention::Code,
         parameters: (0..parameters).map(LocalId).collect(),
         taken: Taken::NOTHING,
+        further: Vec::new(),
         locals: locals.collect(),
         body: Block(body),
     }
@@ -97,7 +98,7 @@ pub(crate) fn check(program: &Program) {
     assert!(lines.is_empty(), "{}\n{program}", lines.join("\n"));
 }
 
-fn main_of(program: &Program) -> String {
+pub(crate) fn main_of(program: &Program) -> String {
     program.functions.first().unwrap().to_string()
 }
 
@@ -242,6 +243,51 @@ fn a_function_that_calls_itself_is_not_copied_without_end() {
     };
     let text = main_of(&simplified(vec![main, round]));
     assert_eq!(text.matches("call").count(), 1, "{text}");
+}
+
+/// A function that keeps the key of an effect in a closure, and one that calls it with the key in a local without counts,
+/// as each caller has it.
+fn keeps_a_key(key: Option<Value>) -> String {
+    let main = function(
+        "main",
+        1,
+        "given key kept*",
+        vec![
+            define(1, key.unwrap_or(Value::Copy(l(0)))),
+            define(2, call(1, &[1])),
+            Statement::Return(l(2)),
+        ],
+    );
+    let keeps = function(
+        "keeps",
+        1,
+        "key* closure*",
+        vec![
+            define(1, Value::Closure(FunctionId(2), vec![l(0)])),
+            Statement::Return(l(1)),
+        ],
+    );
+    let kept = function("kept", 1, "closure*", vec![Statement::Return(l(0))]);
+    main_of(&simplified(vec![main, keeps, kept]))
+}
+
+// [ARC-11], [EFF-38]
+#[test]
+fn a_function_that_keeps_the_key_of_an_effect_comes_to_its_call() {
+    let text = keeps_a_key(Some(Value::Static(StaticId(0))));
+    assert!(!text.contains("call"), "{text}");
+    assert!(
+        text.contains("static s0") && text.contains("closure f"),
+        "{text}"
+    );
+}
+
+// [ARC-11]
+#[test]
+fn a_function_that_counts_what_the_caller_does_not_stays_where_it_is() {
+    // Nobody knows whether this one is a part of the program, so a second count could be missing.
+    let text = keeps_a_key(None);
+    assert!(text.contains("call f1"), "{text}");
 }
 
 // [EXP-07]

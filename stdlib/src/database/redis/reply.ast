@@ -87,7 +87,10 @@ fn whole(reply: Reply) -> i64 does Fail[RedisError] {
 fn fitting[T](number: Option[T], reply: local Reply) -> T does Fail[RedisError] {
   match number {
     Some(number) => number
-    None => unfit(reply, "a whole number that fits the type")
+    None => unfit(
+      reply,
+      "a whole number that is not too large or too small for the type",
+    )
   }
 }
 
@@ -207,6 +210,6 @@ pub(pkg) fn pairs(reply: Reply) -> Array[(Reply, Reply)] does Fail[RedisError] {
   match reply {
     Several(items) if items.len() % 2 == 0 =>
       (0..items.len() / 2).map(fn(place) (items[place * 2], items[place * 2 + 1]))
-    _ => unfit(reply, "values in twos")
+    _ => unfit(reply, "pairs of values")
   }
 }

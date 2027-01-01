@@ -62,7 +62,7 @@ fn shown(request: Request, names: Array[String]) -> String does Http {
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with base = http.served(fn() http.serve("127.0.0.1:0", routes())?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes()))?)?
   let asking = fn(range: String) {
     let request = Request.new(Get, "${base}/files/text.txt").with_header("range", range)
     print_line(shown(request, ["content-range", "accept-ranges"]))
@@ -106,7 +106,7 @@ fn routes_answer_requests_over_a_network() {
         "206 bytes 7-9/10 bytes 789",
         "206 bytes 8-9/10 bytes 89",
         "200 - bytes 0123456789",
-        r#"416 bytes */10 - {"title":"Range Not Satisfiable","status":416,"detail":"the file does not have these bytes"}"#,
+        r#"416 bytes */10 - {"title":"Range Not Satisfiable","status":416,"detail":"the file is shorter than the part that was asked for"}"#,
         "200  0123456789",
         "200 10 ",
         r#"200  [["title",null,3],["photo","a.png",600000]]"#,
@@ -162,7 +162,7 @@ fn routes() -> Array[Route[(Async, Files, HttpStream)]] {
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with base = http.served(fn() http.serve("127.0.0.1:0", routes())?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes()))?)?
   let sent = fn(method: Method, path: String) {
     let connection = tcp.open(base.strip_prefix("http://").unwrap_or(""))?
     defer connection.close()
@@ -255,8 +255,8 @@ fn second(first: String) -> Array[Route[(Http, HttpStream)]] {
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with first = http.served(fn() http.serve("127.0.0.1:0", first())?)?
-  with url = http.served(fn() http.serve("127.0.0.1:0", second(first))?)?
+  with first = http.served(fn() http.serve("127.0.0.1:0", http.routed(first()))?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed(second(first)))?)?
   let connection = tcp.open(url.strip_prefix("http://").unwrap_or(""))?
   defer connection.close()
   for path in ["same", "shorter", "wrong", "chunks", "known", "early", "last"] {

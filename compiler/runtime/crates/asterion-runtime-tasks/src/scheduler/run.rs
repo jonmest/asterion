@@ -11,6 +11,7 @@ use asterion_abi::PANICKED;
 use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_objects::reuse;
 use asterion_runtime_panics::{caught, failure};
 use tokio::sync::watch;
 
@@ -150,7 +151,10 @@ pub(crate) fn run(clock: Clock, opener: Frame, root: Box<dyn FnOnce() -> Pair + 
 
 /// Waits until the first task of a scheduler of `main` ended on the threads of Tokio.
 fn wait_for_threads(scheduler: Id, receiver: &Receiver<Finish>) {
-    match receiver.recv() {
+    reuse::rests();
+    let finish = receiver.recv();
+    reuse::goes_on();
+    match finish {
         Ok(Finish::Ended) => {}
         Ok(Finish::Stuck) | Err(_) => failure::panic_of_all(&lines::stuck(scheduler, With::Calls)),
     }
@@ -169,7 +173,7 @@ fn run_here(scheduler: Id) -> Option<String> {
         });
         if let Some(cell) = next {
             if let Some(cell) = cell {
-                step(&cell);
+                drop(step(cell));
             }
             continue;
         }
@@ -243,7 +247,7 @@ fn end(world: &mut World, scheduler: Id) -> Pair {
 /// Schedules a task that is new and ready.
 pub(crate) fn ready(world: &mut World, cell: &Arc<Cell>, place: Place) {
     let woken = cell.queue(&mut cell.hot(), place);
-    cells::schedule_in(world, woken.into_iter().collect());
+    cells::schedule_in(world, woken);
 }
 
 /// Puts a task of a simulation into the line of those that are ready.

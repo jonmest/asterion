@@ -32,7 +32,6 @@ fn scenario() -> Array[String] {
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 
@@ -80,7 +79,6 @@ test "simulate inside simulate has its own independent clock" {
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 
@@ -104,13 +102,11 @@ test "simulate inside simulate works with a waiting outer handler" {
         Log.write("outer-wait-start:${label}")
         Async.sleep(Duration.millis(5))
         Log.write("outer-wait-end:${label}")
-        resume(())
       }
     }
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 
@@ -138,14 +134,12 @@ test "simulate with a waiting outer handler runs inner defer when cancelled" {
       }) {
         OuterWait.pause(_) => {
           Async.sleep(Duration.millis(50))
-          resume(())
         }
       }
     })
   }) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
 
@@ -174,13 +168,13 @@ effect Slot {
   fn get() -> Task[Unit]
 }
 
-// panics: `async.simulated` cannot go on: every task waits, and nothing can wake one
+// panics: `async.simulated` is stuck: every task waits, and nothing can wake one
 // |   the body of `async.simulated` waits for task 1
-// |     effects/EFF_24_simulate.ast:193 in a function in test "simulate panics when tasks deadlock"
+// |     effects/EFF_24_simulate.ast:187 in a function in test "simulate panics when tasks deadlock"
 // |   task 1 waits for task 1
-// |     effects/EFF_24_simulate.ast:190 in a function in test "simulate panics when tasks deadlock"
-// |   effects/EFF_24_simulate.ast:186 in a function in test "simulate panics when tasks deadlock"
-// |   effects/EFF_24_simulate.ast:186 in test "simulate panics when tasks deadlock"
+// |     effects/EFF_24_simulate.ast:184 in a function in test "simulate panics when tasks deadlock"
+// |   effects/EFF_24_simulate.ast:180 in a function in test "simulate panics when tasks deadlock"
+// |   effects/EFF_24_simulate.ast:180 in test "simulate panics when tasks deadlock"
 test "simulate panics when tasks deadlock" {
   let mut saved: Option[Task[Unit]] = None
   handle async.simulated(fn() {
@@ -195,10 +189,9 @@ test "simulate panics when tasks deadlock" {
   }) {
     Slot.put(task) => {
       saved = Some(task)
-      resume(())
     }
     Slot.get() => match saved {
-      Some(task) => resume(task)
+      Some(task) => task
       None => panic("missing task")
     }
   }

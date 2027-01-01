@@ -5,6 +5,7 @@
 /// until the clearing house works again, and that settling twice moves nothing twice.
 
 import std/core/decimal (Decimal)
+import std/net/remote (CallProblem)
 
 import clearing_api (Clearing, ClearingProblem)
 import exchange_api (TradeView, Trader, known_traders)
@@ -29,34 +30,34 @@ pub fn in_memory_with_failures[T, E](
       match current.hold(order, trader, side, symbol, price, quantity) {
         Ok(next) => {
           current = next
-          resume(Ok(()))
+          Ok(())
         }
-        Err(problem) => resume(Err(problem))
+        Err(problem) => Err(problem)
       }
     }
 
     Clearing.settle(trade) => {
       if failing > 0 {
         failing -= 1
-        resume(Err(simulated_outage(trade)))
+        Err(simulated_outage(trade))
       } else {
         match current.settle(trade) {
           Ok(next) => {
             current = next
-            resume(Ok(()))
+            Ok(())
           }
-          Err(problem) => resume(Err(problem))
+          Err(problem) => Err(problem)
         }
       }
     }
 
     Clearing.release(order) => {
       current = current.release(order)
-      resume(Ok(()))
+      Ok(())
     }
 
-    Clearing.account(trader) => resume(Ok(current.account_view(trader)))
-    Clearing.ledger() => resume(Ok(current.views()))
+    Clearing.account(trader) => Ok(current.account_view(trader))
+    Clearing.ledger() => Ok(current.views())
   }
 }
 
@@ -71,13 +72,13 @@ pub fn simulated_outage(trade: TradeView) -> ClearingProblem {
 
 test "the memory clearing house starts every known trader with cash and all the symbols" {
   in_memory(fn() {
-    let account = match Clearing.account(first_trader()) {
+    let account = match Clearing.account(first_trader())? {
       Ok(account) => account
       Err(problem) => panic("the memory clearing house should have the account: ${problem}")
     }
     assert(account.cash == Decimal.new(100000))
     assert(account.positions.len() == 3)
-  })
+  })?
 }
 
 fn first_trader() -> Trader {
@@ -87,15 +88,16 @@ fn first_trader() -> Trader {
   }
 }
 
-/// Runs `body` with every clearing operation failing as if the clearing house were down. A test
-/// uses it to see the exchange refuse orders cleanly and leave its book alone.
+/// Runs `body` with every call failing as if the clearing house were down. A test uses it to see the exchange
+/// refuse orders cleanly and leave its book alone.
 pub fn unreachable[T, E](body: fn() -> T does (Clearing, E)) -> T does E {
+  let reason = "the clearing house is not running"
+  let down = CallProblem.Unreachable { address: "", reason, repeatable: true }
   handle body() {
-    Clearing.hold(_, _, _, _, _, _) =>
-      resume(Err(Unreachable { reason: "the clearing house is not running" }))
-    Clearing.settle(_) => resume(Err(Unreachable { reason: "the clearing house is not running" }))
-    Clearing.release(_) => resume(Err(Unreachable { reason: "the clearing house is not running" }))
-    Clearing.account(_) => resume(Err(Unreachable { reason: "the clearing house is not running" }))
-    Clearing.ledger() => resume(Err(Unreachable { reason: "the clearing house is not running" }))
+    Clearing.hold(_, _, _, _, _, _) => Fail.raise(down)
+    Clearing.settle(_) => Fail.raise(down)
+    Clearing.release(_) => Fail.raise(down)
+    Clearing.account(_) => Fail.raise(down)
+    Clearing.ledger() => Fail.raise(down)
   }
 }

@@ -21,6 +21,7 @@ pub(crate) fn take(map: u64, place: u64) -> u64 {
     {
         let field = leaf.value_field(at.position());
         if leaf.has.has_values() && leaf.holds_object(field) {
+            // `put_owned` comes next, and lets the map forget what it keeps of its entries.
             let taken = objects::field(leaf.node, field);
             objects::set_field(leaf.node, field, 0);
             let mask = memory::read(leaf.node, MASK);
@@ -28,7 +29,9 @@ pub(crate) fn take(map: u64, place: u64) -> u64 {
             return taken;
         }
     }
-    find::value(map, place)
+    let value = find::value(map, place);
+    at.kinds().values().retain(value);
+    value
 }
 
 /// The leaf of a place, if nothing else reaches the map, the leaf, and all between them.

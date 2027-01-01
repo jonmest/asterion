@@ -4,7 +4,7 @@
 /// failed.
 
 import std/async (Async, Publisher)
-import std/net/remote (Versioned)
+import std/net/remote (CallProblem, Versioned)
 import std/testing (Arbitrary, Choices, Test, any, assert_panics, one_of, random_cases)
 import std/time (Clock, Duration)
 
@@ -84,9 +84,16 @@ fn lossy[T, E](
 ) -> T does (Clearing, Clock, E) {
   let evening = Clock.now().plus(Duration.minutes(1))
   let mut calls: usize = 0
-  let away: Result[Unit, ClearingProblem] = Err(Unreachable { reason: "the test loses this" })
 
-  let with_luck = fn(call: fn() -> Result[Unit, ClearingProblem] does Clearing) {
+  let lost = CallProblem.Unreachable {
+    address: "",
+    reason: "the test loses this",
+    repeatable: false,
+  }
+
+  let with_luck = fn(
+    call: fn() -> Result[Unit, ClearingProblem] does (Clearing, Fail[CallProblem]),
+  ) {
     let luck = if Clock.now() < evening {
       plan.get(calls).unwrap_or(Fine)
     } else {
@@ -95,28 +102,28 @@ fn lossy[T, E](
     calls += 1
 
     match luck {
-      Fine => call()
-      CallLost => away
+      Fine => call()?
+      CallLost => Fail.raise(lost)
       AnswerLost => {
-        let _ = call()
-        away
+        let _ = call()?
+        Fail.raise(lost)
       }
     }
   }
 
   handle body() {
     Clearing.hold(order, trader, side, symbol, price, quantity) =>
-      resume(with_luck { Clearing.hold(order, trader, side, symbol, price, quantity) })
-    Clearing.settle(trade) => resume(with_luck { Clearing.settle(trade) })
-    Clearing.release(order) => resume(with_luck { Clearing.release(order) })
-    Clearing.account(trader) => resume(Clearing.account(trader))
-    Clearing.ledger() => resume(Clearing.ledger())
+      with_luck { Clearing.hold(order, trader, side, symbol, price, quantity)? }?
+    Clearing.settle(trade) => with_luck { Clearing.settle(trade)? }?
+    Clearing.release(order) => with_luck { Clearing.release(order)? }?
+    Clearing.account(trader) => Clearing.account(trader)?
+    Clearing.ledger() => Clearing.ledger()?
   }
 }
 
 /// What is wrong at a moment at which everything should have settled.
-fn wrong() -> Array[String] does Exchange, Clearing {
-  let now = checks.gather()
+fn wrong() -> Array[String] does Exchange, Clearing, Fail[CallProblem] {
+  let now = checks.gather()?
   let unsettled = now.tape.filter(fn(trade) !trade.settled)
   checks.problems(now).concat(unsettled.map(fn(trade) "trade ${trade.id} never settled"))
 }
@@ -144,9 +151,9 @@ test "every invariant holds after a bad day of the clearing house, and every tra
     let (problems, unsettled) = on_a_bad_day(plan) {
       do_steps("c", steps)
       Async.sleep(Duration.minutes(5))
-      let after = checks.gather()
+      let after = checks.gather()?
       (checks.problems(after), after.tape.filter(fn(trade) !trade.settled))
-    }
+    }?
     assert(problems == [])
     assert(unsettled == [])
   }
@@ -173,9 +180,9 @@ test "an order whose hold got no answer can be sent again with all of the cash" 
     (
       sim.submit(order).is_ok(),
       sim.submit(order).is_ok(),
-      checks.problems(checks.gather()),
+      checks.problems(checks.gather()?),
     )
-  }
+  }?
   assert(answers == (false, true, []))
 }
 
@@ -189,13 +196,13 @@ test "a cancelled order keeps its hold until its trades have settled" {
     let cancelled = sim.cancel(1).is_ok()
     Async.sleep(Duration.seconds(1))
 
-    let after = checks.gather()
+    let after = checks.gather()?
     (
       cancelled,
       after.tape.filter(fn(trade) !trade.settled),
       checks.problems(after),
     )
-  }
+  }?
 
   assert(cancelled && unsettled == [] && problems == [])
 }
@@ -233,7 +240,7 @@ fn until_killed[E](
             saves += 1
             if luck != Full && (saves < last || is_kept) { file = Some(next) }
             if saves == last { panic("killed") }
-            resume(if luck == Kept { Ok(()) } else { Err("the test fails this save") })
+            if luck == Kept { () } else { Fail.raise("the test fails this save") }
           }
         }
       })
@@ -254,7 +261,7 @@ fn after_a_kill(
   last: usize,
   is_kept: Bool,
   later: Array[Step],
-) -> (Array[String], Bool) does Test {
+) -> (Array[String], Bool) does Test, Fail[CallProblem] {
   let mut problems: Array[String] = []
   let mut has_file = false
 
@@ -268,9 +275,9 @@ fn after_a_kill(
     let _ = until_killed(file, [], 1_000_000, true) {
       do_steps("after", later)
       Async.sleep(Duration.minutes(5))
-      problems = wrong()
-    }
-  }
+      problems = wrong()?
+    }?
+  }?
 
   (problems, has_file)
 }
@@ -283,7 +290,7 @@ test "every invariant holds after the engine was killed at any save and came bac
     let last = one_of(1..=16)
     let is_kept: Bool = any()
     let later: Array[Step] = any()
-    let (problems, has_file) = after_a_kill(steps, [], last, is_kept, later)
+    let (problems, has_file) = after_a_kill(steps, [], last, is_kept, later)?
     if has_file { times_with_a_file += 1 }
     assert(problems == [])
   }
@@ -298,7 +305,7 @@ test "every invariant holds after saves failed and the engine was killed" {
     let last = one_of(1..=16)
     let is_kept: Bool = any()
     let later: Array[Step] = any()
-    let (problems, _) = after_a_kill(steps, disk, last, is_kept, later)
+    let (problems, _) = after_a_kill(steps, disk, last, is_kept, later)?
     assert(problems == [])
   }
 }
@@ -306,7 +313,9 @@ test "every invariant holds after saves failed and the engine was killed" {
 /// An engine takes a sell of ada, and then a buy of ben that is sent twice at once, whose saves go
 /// as `disk` says. A second later it is gone, and the next one begins from its file. Gives whether
 /// the buy was taken each time, the trades that were on the tape then, and what is wrong in the end.
-fn buy_with(disk: Array[Disk]) -> ((Bool, Bool), usize, Array[String]) does Test {
+fn buy_with(
+  disk: Array[Disk],
+) -> ((Bool, Bool), usize, Array[String]) does Test, Fail[CallProblem] {
   let mut taken = (false, false)
   let mut trades: usize = 0
   let mut problems: Array[String] = []
@@ -319,29 +328,29 @@ fn buy_with(disk: Array[Disk]) -> ((Bool, Bool), usize, Array[String]) does Test
       assert(sim.submit(sell).is_ok())
       taken = (sim.submit(buy).is_ok(), sim.submit(buy).is_ok())
       Async.sleep(Duration.seconds(1))
-      trades = Exchange.tape().value.len()
-    }
+      trades = Exchange.tape()?.value.len()
+    }?
 
     let _ = until_killed(file, [], 1_000_000, true) {
       assert(sim.submit(buy).is_ok())
       Async.sleep(Duration.seconds(1))
-      problems = wrong()
-    }
-  }
+      problems = wrong()?
+    }?
+  }?
 
   (taken, trades, problems)
 }
 
 test "an order whose trades cannot be saved is refused, whether its file is there or not" {
   let rest = Array.repeat(Full, 100)
-  assert(buy_with([Full].concat(rest)) == ((false, false), 0, []))
-  assert(buy_with([Kept, Full].concat(rest)) == ((false, false), 0, []))
+  assert(buy_with([Full].concat(rest))? == ((false, false), 0, []))
+  assert(buy_with([Kept, Full].concat(rest))? == ((false, false), 0, []))
   // The file says that ben has bought. So the hold must not be released before the next save.
-  assert(buy_with([Kept, KeptAndFailed].concat(rest)) == ((false, false), 0, []))
+  assert(buy_with([Kept, KeptAndFailed].concat(rest))? == ((false, false), 0, []))
   // The trade is saved, and only that it settled is not.
-  assert(buy_with([Kept, Kept].concat(rest)) == ((true, true), 1, []))
+  assert(buy_with([Kept, Kept].concat(rest))? == ((true, true), 1, []))
   // The disk is full for one save.
-  assert(buy_with([Kept, Full]) == ((false, true), 1, []))
+  assert(buy_with([Kept, Full])? == ((false, true), 1, []))
 }
 
 test "orders and cancels are refused while saves fail, and go on afterwards" {
@@ -370,13 +379,13 @@ test "orders and cancels are refused while saves fail, and go on afterwards" {
 
         is_full = false
 
-        let still_open = Exchange.orders().value.map(fn(order) order.status)
+        let still_open = Exchange.orders()?.value.map(fn(order) order.status)
         let bought = sim.submit(buy).map(fn(order) order.filled)
         Async.sleep(Duration.seconds(1))
-        (refused, still_open, bought, wrong())
-      }
-    })
-  }
+        (refused, still_open, bought, wrong()?)
+      }?
+    })?
+  }?
 
   assert(refused == (Err(NotSaved { reason: "full" }), Err(NotSaved { reason: "full" })))
   assert(still_open == [Open] && bought == Ok(2) && problems == [])
@@ -388,7 +397,7 @@ fn saved_if[T, E](
   body: fn() -> T does (EngineJournal, E),
 ) -> T does E {
   handle body() {
-    EngineJournal.save(_) => resume(if can_save() { Ok(()) } else { Err("full") })
+    EngineJournal.save(_) => if can_save() { () } else { Fail.raise("full") }
   }
 }
 
@@ -400,20 +409,20 @@ fn counting[T, E](
   handle body() {
     Clearing.hold(order, trader, side, symbol, price, quantity) => {
       count()
-      resume(Clearing.hold(order, trader, side, symbol, price, quantity))
+      Clearing.hold(order, trader, side, symbol, price, quantity)?
     }
 
     Clearing.settle(trade) => {
       count()
-      resume(Clearing.settle(trade))
+      Clearing.settle(trade)?
     }
 
     Clearing.release(order) => {
       count()
-      resume(Clearing.release(order))
+      Clearing.release(order)?
     }
 
-    Clearing.account(trader) => resume(Clearing.account(trader))
-    Clearing.ledger() => resume(Clearing.ledger())
+    Clearing.account(trader) => Clearing.account(trader)?
+    Clearing.ledger() => Clearing.ledger()?
   }
 }

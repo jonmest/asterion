@@ -6,35 +6,61 @@ from `asterion-mir-lower` and gives one back that does the same, before `asterio
 
 ## How it works
 
-`simplify` goes through the functions, first those that others call (`src/order.rs`). Several processors share them:
+First `whole/turns.rs` takes the turns of handlers out of a program that has no tasks (decision 0125). Then `simplify` goes
+through the functions, first those that others call (`src/order.rs`). Several processors share them:
 a function begins when all that it calls is done, and functions that call each other in a circle are done one after
 the other, in one group. For each function, two steps go round until nothing changes, or until a limit (`src/rounds.rs`):
 
-1. **`inline.rs`** puts the code of small functions in the place of their calls. The place of the code goes along
+1. **`src/inline/`** puts the code of small functions in the place of their calls. The place of the code goes along
    (`sites.rs`), so that a panic lists the same calls. A new place gets a number of its group at first, and its last
-   one at the end, so that no number depends on which processor was faster.
+   one at the end, so that no number depends on which processor was faster. A check after a call that only passes
+   a stop on gets no way to it: what stops in the code of the call leaves the function by itself (`checks.rs`). In
+   a program that answers requests, a panic goes on to the check of the call, and a panic that only a `handle` could
+   catch passes the check without a question (`ends.rs`).
 2. The small passes in `src/passes/`, each of which gives the others something to do:
 
 | File | What it does |
 |---|---|
 | `known.rs`, `simpler.rs` | Replaces what is known: a copy, a field or the variant of an object that the function made, a call of a closure that it made, a handler that it made, an `if` whose condition is known |
+| `masks.rs` | Writes the remainder of a number without a sign by a power of two as its lowest bits, which cannot panic |
 | `tidy.rs` | Takes labels and `Break`s away that are not needed, and moves code after a block into the only branch that goes on |
 | `place.rs` | Lets a local begin where it gets its value |
 | `thread.rs` | Moves a `match` into the branches that say which variant they give |
+| `made/later.rs` | Makes an object in the one branch that uses it, if nothing on the way there can tell |
 | `groups.rs`, `scalars.rs` | Takes objects apart that never leave the function: their fields become locals. A step that takes an array out of such an object takes it out of the local |
 | `unused.rs` | Takes out values that nobody reads, if calculating them changes nothing |
 
+After that come the loops that fill an array, in `src/loops/` (decision 0124). The callers of a function get its code
+without this, because they may know more about its arrays.
+
+| File | What it does |
+|---|---|
+| `held.rs`, `held/trial.rs`, `held/sources.rs`, `held/steady.rs` | Knows which function a variable of a loop holds, as a stream does, and takes apart what it calls |
+| `join/pass.rs`, `join/region.rs` | Joins loops of which one only adds to an array and the next one only reads it. The array goes away |
+| `join/scan.rs` | Says what a loop does, and so whether another one may run between its rounds |
+| `join/again.rs`, `join/quiet.rs`, `join/limits.rs` | Lets a joined loop that would panic jump out, so that the loops run again as they were and panic as before |
+| `join/lengths.rs` | Makes a number that counts of an array of which only the length is read |
+| `wanted.rs` | Brings a function with a loop to its call if an array goes away for it: `sum` goes through one, `zip` fills one |
+| `room.rs` | Gives an array its room before the loop that fills it, if the loop adds one element in each round and says how often it runs |
+| `counted.rs` | Knows the loops whose rounds are counted before they begin |
+
 Then two steps look at all functions at once (decision 0120):
 
-- **`opened.rs`** gives a function the fields of an object in its place, if it only reads them and some caller makes the
+- **`whole/results/`** lets a function give back the variant and the fields of an object in its place, as further words, if it always
+  makes the object itself. `find.rs` finds such functions, `layout.rs` is the list of words, `open.rs` finds the words
+  where a function returns, and `made.rs` makes an object of them where a caller needs one. A caller that only opens the
+  result gets the words themselves (`direct.rs`).
+- **`whole/opened.rs`** gives a function the fields of an object in its place, if it only reads them and some caller makes the
   object right there.
 - **`unread.rs`** finds which arguments and captured values nobody reads. A call passes zero for them.
 
 The functions that changed go through the small passes once more, so that nobody makes what was passed.
 
-At the end of both times, `emptied.rs` reads what a step still needs of a variable before the step takes an array out
-of it, and `early.rs` reads the fields of an object before something takes one of them over. `reached.rs` takes out the
-functions, static objects, and locals that nothing names any more. `uses.rs` and `fresh.rs` are what the passes
+At the end of both times, and after loops became one, `first/taken.rs` lets a value leave its map before `update` changes it.
+`first/emptied.rs` reads what a step still needs of a variable before the step takes an array out of it, `first/early.rs` reads the
+fields of an object before something takes one of them over, and `made/once.rs` makes a closure or a handler before a loop
+if each round would make the same one. `reached.rs` takes out the functions, static objects, and locals that nothing names
+any more. `uses.rs` and `fresh.rs` are what the passes
 share.
 
 ## What callers rely on
@@ -43,7 +69,8 @@ share.
 - **A call is never joined with another one, moved, or left out**, also if its type has no effects: a function value can
   change a variable outside of it, and a stream, a cache, or a cell gives something else each time.
 - No pass knows a function of the standard library or of the runtime library by its name, but for the lookups of
-  handlers and for the one that takes an array out of its place before a change, which are parts of the language.
+  handlers and for those that take an array out of its place before a change, add an element to one, make an empty one
+  with room, and find, read, and change the value of a key, which are parts of the language.
 - The result is the same with one processor and with many, also in the numbers of the places.
 - A program for a debugger does not come here, because it shows each variable.
 
@@ -57,14 +84,18 @@ share.
   processors.
 - A local without counts (`Class::Number`) can hold an object: the handlers of a function, and the value of a stop,
   which passes its one reference on. `known.rs` says when an object can stand for one.
-- The limits (`SMALL` and `LARGE` in `inline.rs`, `ROUNDS` in `rounds.rs`, `PASSES` in `passes/run.rs`) keep the programs small and the
-  compiler fast. They are not chosen for one program: decision 0109 has the numbers.
+- **What a joined loop may do** is in `join/scan.rs`. It says no to everything that it does not know. A new value or
+  statement of MIR belongs there only if nobody can see that it ran more often, earlier, or not at all.
+- The limits (`SMALL`, `STEP`, and `LARGE` in `src/inline/`, `ROUNDS`, `ASSUMED`, and `LONGER` in `rounds.rs`, and `PASSES` in `passes/run.rs`)
+  keep the programs small and the compiler fast. They are not chosen for one program: decision 0109 has the numbers.
 
 ## Tests
 
 `tests/it/` has small functions written by hand, with what is left of them, and the check of MIR after each.
-`cores.rs` there compares one processor with many. What whole
-programs make is counted in `asterion-cli/tests/it/counts/waste.rs`, together with programs where these steps must not happen.
+`requests.rs` there checks what happens to a panic in a program that answers requests. `cores.rs` there compares one processor with many. What whole
+programs make is counted in `asterion-cli/tests/it/counts/waste.rs`, together with programs where these steps must not happen, and
+`chains.rs` beside it compares joined loops with the same program for a debugger. Random programs with such loops are
+made by `cargo xtask random-programs --kind chains`.
 
 ```text
 cargo nextest run -p asterion-mir-simplify --locked

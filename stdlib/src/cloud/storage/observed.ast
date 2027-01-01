@@ -18,19 +18,20 @@
 /// ```ml
 /// import std/cloud/storage (Storage)
 /// import std/cloud/storage/observed as files
-/// import std/net/http (Route)
+/// import std/net/http (Refusal, Request, Response)
 /// import std/net/http/observed
 /// import std/observe/log (Log)
 /// import std/observe/trace (Trace)
 ///
 /// effect App = Storage, Log, Trace
 ///
-/// fn service(photos: Array[Route[App]]) -> Array[Route[App]] {
-///   photos |> Route.around_all(_, fn(request, next) {
-///     with observed.traced(request)
-///     with files.traced
-///     next()?
-///   })
+/// fn answer(request: Request) -> Response does App, Fail[Refusal] {
+///   with observed.traced(request)
+///   with files.traced
+///   match (request.method, request.path()?) {
+///     // What the service answers.
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 ///
@@ -67,7 +68,7 @@ pub fn logged[T, E](
   body: fn() -> T does (Storage, E),
 ) -> T does Storage, Log, Clock, E {
   handle watched(body) {
-    Watching.began(operation, key) => resume(began_now(operation, key))
+    Watching.began(operation, key) => began_now(operation, key)
 
     Watching.ended(began, bytes, failure) => {
       let took = Clock.elapsed() - began.at
@@ -85,8 +86,6 @@ pub fn logged[T, E](
         )
         _ => if took > longest { log.warning("slow storage", fields:) }
       }
-
-      resume(())
     }
   }
 }
@@ -135,14 +134,13 @@ let failures: Counter = Counter.new(
 /// | `storage_failures_total` | What failed, by `operation` and `failure`, such as `TimedOut` |
 pub fn measured[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Metrics, Clock, E {
   handle watched(body) {
-    Watching.began(operation, key) => resume(began_now(operation, key))
+    Watching.began(operation, key) => began_now(operation, key)
     Watching.ended({ operation, at, .. }, bytes, failure) => {
       times.observe((Clock.elapsed() - at).to_seconds_f64(), labels: [operation])
       if bytes > 0 { sizes.count(by: bytes.to_f64(), labels: [operation]) }
       if let Some(error) = failure {
         failures.count(labels: [operation, kind_of(error)])
       }
-      resume(())
     }
   }
 }
@@ -173,7 +171,7 @@ pub fn traced[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Trace,
   handle watched(body) {
     Watching.began(operation, key) => {
       let parent = Trace.current()
-      resume(match Trace.begin(parent) {
+      match Trace.begin(parent) {
         Some((context, start, at)) if context.is_kept => Began {
           operation,
           key,
@@ -181,7 +179,7 @@ pub fn traced[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Trace,
           span: Some(BegunSpan { context, parent, start }),
         }
         _ => Began { operation, key, at: Duration.zero(), span: None }
-      })
+      }
     }
 
     Watching.ended(began, bytes, failure) => {
@@ -203,8 +201,6 @@ pub fn traced[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Trace,
           has_failed: problem.is_some(),
         })
       }
-
-      resume(())
     }
   }
 }

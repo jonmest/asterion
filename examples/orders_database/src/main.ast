@@ -9,7 +9,7 @@ import std/database/observed as statements
 import std/database/postgres
 import std/database/redis (Redis)
 import std/encoding (Codec)
-import std/net/http (Http, Refusal, Request, Response, Route)
+import std/net/http (Http, Refusal, Request, Response, path)
 import std/net/http/observed
 import std/observe/log (Field, Log, LogEntry)
 import std/observe/metrics (Counter, Metrics)
@@ -28,30 +28,32 @@ effect App = Database, Redis, SessionStore, Random, Log, Metrics, Trace, Clock
 
 /// The orders, with an entry in the log, a measurement, and a span for every request, and what
 /// Prometheus reads.
-fn service(settings: SessionSettings) -> Array[Route[App]] {
-  let orders = Route.around_all(orders_routes(settings), fn(request, next) {
-    with observed.traced(request)
-    with observed.logged(request)
-    with observed.measured(request)?
-    with statements.traced
-    with redis.traced
-    next()?
-  })
+fn answer(request: Request, settings: SessionSettings) -> Response does App {
+  if request.method == Get && request.path() == Ok(path"/metrics") {
+    return http.text(Metrics.text())
+  }
 
-  orders.push(Route.get("/metrics", fn(_) http.text(Metrics.text())))
+  with observed.traced(request)
+  with observed.logged(request)
+  with observed.measured(request)
+  with statements.traced
+  with redis.traced
+  answer_orders(request, settings)?
 }
 
-fn orders_routes(settings: SessionSettings) -> Array[Route[App]] {
-  let all = [
-    Route.post("/sessions", sign_in),
-    Route.post("/orders", place),
-    Route.get("/orders/:id", find),
-  ]
-
-  Route.around(all, fn(request, next) {
-    with sessions.in_store(settings, request)
-    next()?
-  })
+fn answer_orders(
+  request: Request,
+  settings: SessionSettings,
+) -> Response does App, Fail[Refusal], Fail[DatabaseError] {
+  with sessions.in_store(settings, request)
+  match (request.method, request.path()?) {
+    (Post, path"/sessions") => observed.named("/sessions") { sign_in(request)? }
+    (Post, path"/orders") => observed.named("/orders") { place(request)? }
+    (Get, path"/orders/${id}") => observed.named("/orders/:id") { find(http.part(id)?)? }
+    (_, path"/sessions" | path"/orders") => http.only(request, [Post])
+    (_, path"/orders/${_}") => http.only(request, [Get])
+    _ => http.not_found()
+  }
 }
 
 type Visitor = { customer: String } deriving (Codec)
@@ -89,8 +91,7 @@ fn refused(problem: OrderError) -> Refusal {
 }
 
 /// An order never changes, so Redis has it for a while after somebody looked at it.
-fn find(request: Request) -> Response does App, Fail[Refusal], Fail[DatabaseError] {
-  let id: i64 = request.param("id")?
+fn find(id: i64) -> Response does App, Fail[Refusal], Fail[DatabaseError] {
   let found: Option[Order] =
     redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
   http.json(found.ok_or(http.refusal(404, "there is no order ${id}"))?)
@@ -122,7 +123,7 @@ fn main() {
 
   with statements.logged
   database.migrate(tables.migrations())?
-  http.serve(config.address, service(settings))?
+  http.serve(config.address, fn(request) answer(request, settings))?
 }
 
 /// Answers as a database would that has 10 of each item and no order.
@@ -159,10 +160,10 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
         .with_header("content-type", "application/json")
         .with_header("cookie", cookie)
 
-      let response = match http.answer(orders_routes(SessionSettings.new(key)), request) {
-        Ok(response) => response
-        Err(error) => panic("${error}")
-      }
+      let response = http.answer(
+        fn(request) answer_orders(request, SessionSettings.new(key))?,
+        request,
+      )
 
       if let Some(set) = response.header("set-cookie") {
         cookie = set.split(";")[0]
@@ -179,7 +180,7 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[LogEntry]) {
   handle run() {
     Random.bytes(count) => {
       last += 1
-      resume(Array.repeat(last, count))
+      Array.repeat(last, count)
     }
   }
 }

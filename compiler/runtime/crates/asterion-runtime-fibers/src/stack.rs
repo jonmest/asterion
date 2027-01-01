@@ -17,7 +17,8 @@ use asterion_runtime_objects::{dumps, upward};
 use crate::{frames, readable};
 
 /// The message of the panic, the same as in the JavaScript target.
-const MESSAGE: &[u8] = b"the program ran out of stack";
+const MESSAGE: &[u8] = b"the program ran out of stack: too many calls are inside each other, as \
+                         when a function calls itself without end";
 
 /// The size of the stack that the handler runs on.
 const SIGNAL_STACK: usize = 64 * 1024;

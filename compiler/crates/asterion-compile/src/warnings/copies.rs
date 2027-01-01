@@ -3,11 +3,15 @@
 //! A native program changes more of them in place than JavaScript, so what is said depends on the targets of the module
 //! (PKG-03). Where nobody says them, as for a single file that is only checked, the program is a native one.
 
-use asterion_core::{Expr, ExprId, Function, Holds, InPlace, Natively, Reason, Refusal, Repeat};
+use asterion_core::{
+    Closing, Declarations, Expr, ExprId, Function, Holds, InPlace, Natively, Reason, Refusal,
+    Repeat, Ty,
+};
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{Modules, PackageTarget};
 use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
+use asterion_spec::library::HELD;
 
 use crate::code::lowering::Places;
 use crate::project::Project;
@@ -21,6 +25,17 @@ pub(crate) fn warnings(
     modules: &Modules,
 ) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
+    let mut types = UnorderedMap::default();
+    if !changed.refusals.is_empty() {
+        for ty in &changed.program.declared.types {
+            types.insert(ty.id, ty);
+        }
+    }
+    let declarations = Declarations {
+        types: &types,
+        is_library: &|file| modules.is_in_library(file),
+        held: HELD,
+    };
     for refusal in &changed.refusals {
         let item = refusal.function;
         let is_looked_at = project.file(item.file).package == project.looked_at.package();
@@ -33,11 +48,12 @@ pub(crate) fn warnings(
         if !refusal.is_worth_saying() || !is_looked_at || modules.is_test_file(item.file) {
             continue;
         }
-        let Some(copied) = copied_in(refusal, modules.targets_with(item.file)) else {
+        let copied = copied_in(refusal, modules.targets_with(item.file), &declarations);
+        let Some(copied) = copied else {
             continue;
         };
         if let (Some(function), Some(places)) = (function, places.get(&item))
-            && let Some(report) = report(functions, function, places, refusal, copied)
+            && let Some(report) = report(functions, function, places, refusal, &copied)
         {
             diagnostics.warning(report);
         }
@@ -46,24 +62,39 @@ pub(crate) fn warnings(
 }
 
 /// The programs in which a change copies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Where {
     /// All that the module is for.
     Everywhere,
+    /// All that the module is for. A native program only copies because this in the elements can be closed.
+    Closing(Closing),
     /// Only pages, and the module is also for native programs.
     InPages,
 }
 
 /// Where a change copies, in a module with these targets. `None` if it does nowhere.
-fn copied_in(refusal: &Refusal, targets: Option<Vec<PackageTarget>>) -> Option<Where> {
+fn copied_in(
+    refusal: &Refusal,
+    targets: Option<Vec<PackageTarget>>,
+    declarations: &Declarations<'_>,
+) -> Option<Where> {
     let targets = targets.unwrap_or_else(|| vec![PackageTarget::Native]);
-    if refusal.natively == Natively::Copies {
-        return Some(Where::Everywhere);
+    let is_native = targets.contains(&PackageTarget::Native);
+    match &refusal.natively {
+        Natively::Copies => return Some(Where::Everywhere),
+        // A type parameter that is the element itself: only who calls the function knows what it stands for.
+        Natively::Shares(Ty::Parameter(_)) | Natively::InPlace => {}
+        Natively::Shares(element) => {
+            let closing = declarations.closing(element).filter(|_| is_native);
+            if let Some(closing) = closing {
+                return Some(Where::Closing(closing));
+            }
+        }
     }
     if !targets.contains(&PackageTarget::Browser) {
         return None;
     }
-    if targets.contains(&PackageTarget::Native) {
+    if is_native {
         Some(Where::InPages)
     } else {
         Some(Where::Everywhere)
@@ -75,7 +106,7 @@ fn report(
     function: &Function,
     places: &Places,
     refusal: &Refusal,
-    copied: Where,
+    copied: &Where,
 ) -> Option<Report> {
     let item = function.id;
     let at = |expr: ExprId| -> Option<Location> {
@@ -103,16 +134,17 @@ fn report(
         found.map_or_else(String::new, |function| function.name.clone())
     };
     let cause = cause(refusal.reason, function, array, &name, &called);
-    let pages = match copied {
-        Where::Everywhere => "",
-        Where::InPages => "in the browser, ",
+    let (pages, closed) = match copied {
+        Where::Everywhere => ("", String::new()),
+        Where::Closing(closing) => ("", format!(", and {}", is_closed(closing))),
+        Where::InPages => ("in the browser, ", String::new()),
     };
-    let message = format!("{pages}{what} `{array}`, because {}", cause.because);
+    let message = format!("{pages}{what} `{array}`, because {}{closed}", cause.because);
     let mut report = Report::new(SpecRule::EXP_07, changed, message);
     if let Reason::GivenAway(read) = refusal.reason
         && let Some(place) = at(read)
     {
-        report = report.label(place, "the array is given away here");
+        report = report.label(place, "the whole array is used here");
     }
     if let Reason::CallsItself(call) = refusal.reason
         && let Some(place) = at(call)
@@ -131,6 +163,19 @@ fn report(
     Some(report.note(cause.fix))
 }
 
+/// Why the new array cannot share the elements with the old one.
+fn is_closed(closing: &Closing) -> String {
+    let what = match closing {
+        Closing::Library(name) => format!("a value of the type `{name}` in it is"),
+        Closing::Function => "a function in it can use a file, which is".to_owned(),
+        Closing::Parameter(name) => {
+            format!("a value of the type `{name}` in it can be a file, which is")
+        }
+        Closing::Unknown => "a value in it can be a file, which is".to_owned(),
+    };
+    format!("{what} closed as soon as nobody uses it")
+}
+
 /// The state of a `fold` is a variable of the library, which nobody can move or give another type.
 fn is_state(function: &Function, refusal: &Refusal) -> bool {
     let holds = function.body.variables[refusal.variable].holds;
@@ -139,8 +184,9 @@ fn is_state(function: &Function, refusal: &Refusal) -> bool {
 
 /// What to do in a function that calls itself: a closure that changes the variable of who calls it makes the change
 /// in place.
-const WITH_A_CLOSURE: &str = "give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep \
-     `let mut all` where the first call is";
+const WITH_A_CLOSURE: &str = "pass a closure to the function instead of the array, such as \
+                              `fn(item) { all = all.push(item) }`, and write `let mut all` before \
+                              the first call";
 
 /// Why the change copies, and what to do about it.
 struct Cause {
@@ -157,7 +203,7 @@ fn cause(
 ) -> Cause {
     let (because, fix) = match reason {
         Reason::Untracked => (
-            format!("the compiler cannot see every read and change of `{array}`"),
+            format!("other code may still use `{array}`"),
             "keep the array in a `let mut` variable of its own, and change only that",
         ),
         Reason::InVariant => (
@@ -170,7 +216,7 @@ fn cause(
         ),
         Reason::PositionChanges(position) => (
             format!("the position {} can change during the step", name(position)),
-            "keep the position in a `let` before the change",
+            "copy the position before the change, as in `let position = ...`",
         ),
         Reason::PositionComputed => (
             "the position is calculated in the change".to_owned(),
@@ -194,13 +240,13 @@ fn cause(
             "calculate the other fields with `let` before the change",
         ),
         Reason::GivenAway(_) => (
-            "the array is given away in each round, so the next change has to copy it".to_owned(),
-            "give the array away after the loop, or keep a `List`",
+            "the whole array is used in each round, so the next change has to copy it".to_owned(),
+            "use the whole array only after the loop, or keep a `List`",
         ),
         Reason::InFunction(function) => return in_function(function, around, called),
         Reason::CallsItself(_) => return calls_itself(&around.name),
         Reason::Other => (
-            "the compiler cannot show that nothing else holds the array".to_owned(),
+            "other code may still use the array".to_owned(),
             "keep the array in its own `mut` variable, or use a `List`",
         ),
     };
@@ -211,9 +257,7 @@ fn cause(
 fn in_function(function: ItemId, around: &Function, called: &dyn Fn(ItemId) -> String) -> Cause {
     let name = called(function);
     Cause {
-        because: format!(
-            "`{name}` makes the change, and cannot know that nobody else needs the old one"
-        ),
+        because: format!("`{name}` makes the change, and other code may still use the old array"),
         fix: if function == around.id {
             WITH_A_CLOSURE
         } else {
@@ -225,7 +269,7 @@ fn in_function(function: ItemId, around: &Function, called: &dyn Fn(ItemId) -> S
 fn calls_itself(name: &str) -> Cause {
     Cause {
         because: format!(
-            "`{name}` calls itself with the changed array, and cannot know that nobody else needs the old one"
+            "`{name}` calls itself with the changed array, and other code may still use the old one"
         ),
         fix: WITH_A_CLOSURE,
     }

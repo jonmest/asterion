@@ -34,6 +34,7 @@ module.exports = grammar({
     $._raw_string_content,
     $._raw_string_end,
     $._no_newline,
+    $._value_follows,
   ],
 
   word: ($) => $._ident_token,
@@ -64,6 +65,7 @@ module.exports = grammar({
     [$.block, $.match_expression],
     // `handle(a)` is a call until clauses follow (GRM-06).
     [$.identifier, $.handle_expression],
+    // `stop` is a name outside of clauses (GRM-06).
   ],
 
   rules: {
@@ -500,6 +502,7 @@ module.exports = grammar({
       choice(
         $.closure_expression,
         $.return_expression,
+        $.stop_expression,
         $.break_expression,
         $.continue_expression,
         $.pipeline_expression,
@@ -543,6 +546,13 @@ module.exports = grammar({
 
     return_expression: ($) =>
       prec.right(PREC.CLOSURE, seq('return', optional($._expression))),
+
+    // `stop value` in a clause ends the `handle` (EFF-13). `stop` alone and `stop(a)` look like names.
+    stop_expression: ($) =>
+      prec.right(
+        PREC.CLOSURE,
+        prec.dynamic(1, seq('stop', $._value_follows, field('value', $._expression))),
+      ),
 
     break_expression: (_) => 'break',
     continue_expression: (_) => 'continue',
@@ -836,6 +846,7 @@ module.exports = grammar({
         $.char_literal,
         $.string_literal,
         $.boolean_literal,
+        $.tagged_text_pattern,
         $.binding_pattern,
         $.constructor_pattern,
         $.record_pattern,
@@ -995,6 +1006,40 @@ module.exports = grammar({
         ),
       ),
 
+    // `path"/orders/${id}"`, which takes a value apart (EXP-68).
+    tagged_text_pattern: ($) =>
+      seq(
+        field('tag', $.identifier),
+        choice(
+          seq(
+            alias(token.immediate('"""'), '"""'),
+            repeat(
+              choice(
+                $.raw_escape_sequence,
+                $.pattern_interpolation,
+                alias($._raw_string_content, $.string_content),
+              ),
+            ),
+            alias($._raw_string_end, '"""'),
+          ),
+          seq(
+            alias(token.immediate('"'), '"'),
+            repeat(
+              choice(
+                $.escape_sequence,
+                alias($._backslash, $.string_content),
+                $.pattern_interpolation,
+                alias($._string_content, $.string_content),
+              ),
+            ),
+            '"',
+          ),
+        ),
+      ),
+
+    pattern_interpolation: ($) =>
+      seq('${', choice($.wildcard, $.identifier, $.rest_pattern), '}'),
+
     self: (_) => 'self',
     self_type: (_) => 'Self',
     wildcard: (_) => '_',
@@ -1020,6 +1065,7 @@ module.exports = grammar({
         'unique',
         'once',
         'handle',
+        'stop',
         'names',
         'tag',
         'unknown',

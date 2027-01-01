@@ -15,12 +15,11 @@ test "an effect of the program is not the one of the library with its name" {
   let mut entries: Array[String] = []
   let sum = handle {
     handle deep(3) {
-      journal.Log.write(line, times) => resume(line.byte_len().to_i32() * times)
+      journal.Log.write(line, times) => line.byte_len().to_i32() * times
     }
   } {
     log.Log.write(entry) => {
       entries = entries.push(entry.message)
-      resume(())
     }
   }
 
@@ -37,11 +36,11 @@ fn both(count: i32) -> String does journal.Log, ledger.Log {
 test "two modules have an effect with the same name" {
   let text = handle {
     handle both(2) {
-      journal.Log.write(line, times) => resume(line.byte_len().to_i32() * times)
+      journal.Log.write(line, times) => line.byte_len().to_i32() * times
     }
   } {
-    ledger.Log.first() => resume("<")
-    ledger.Log.write(entry) => resume("[${entry}]")
+    ledger.Log.first() => "<"
+    ledger.Log.write(entry) => "[${entry}]"
   }
   assert(text == "24<[1][2];12<[1];")
 }
@@ -58,8 +57,8 @@ fn in_two_ways(way: i32) -> i32 does Fail[journal.Problem], Fail[ledger.Problem]
 
 fn way(way: i32) -> String {
   handle "${in_two_ways(way)?}" {
-    Fail[journal.Problem].raise(problem) => "journal ${problem.line}"
-    Fail[ledger.Problem].raise(problem) => "ledger ${problem.code + problem.count}"
+    Fail[journal.Problem].raise(problem) => stop "journal ${problem.line}"
+    Fail[ledger.Problem].raise(problem) => stop "ledger ${problem.code + problem.count}"
   }
 }
 
@@ -85,17 +84,15 @@ test "the types inside of an effect tell its versions apart" {
 
   let text = handle {
     handle stored() {
-      journal.Store[journal.Problem].get() => resume(line)
+      journal.Store[journal.Problem].get() => line
       journal.Store[journal.Problem].put(value) => {
         line = value
-        resume(())
       }
     }
   } {
-    journal.Store[ledger.Problem].get() => resume(code)
+    journal.Store[ledger.Problem].get() => code
     journal.Store[ledger.Problem].put(value) => {
       code = value
-      resume(())
     }
   }
 
@@ -104,8 +101,8 @@ test "the types inside of an effect tell its versions apart" {
 
 test "only the `Fail` of the library is never asked with `Never`" {
   let count = handle journal.count_twice() {
-    journal.Fail.raise(_) => resume(0)
-    journal.Fail.count() => resume(5)
+    journal.Fail.raise(_) => 0
+    journal.Fail.count() => 5
   }
   assert(count == 12)
 }
@@ -124,7 +121,7 @@ fn added(times: i32) -> i32 does async.Async {
   }) {
     journal.Async.sleep(count) => {
       total += count
-      resume(total)
+      total
     }
   }
 

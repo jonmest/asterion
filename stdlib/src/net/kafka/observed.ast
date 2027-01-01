@@ -124,7 +124,7 @@ pub(pkg) fn measured[T, E](
           sending.observe(took, labels: [topic])
         }
 
-        resume(kept)
+        kept?
       }
 
       Kafka.done(member, place, count, is_handled) => {
@@ -136,7 +136,7 @@ pub(pkg) fn measured[T, E](
         } else {
           aside.count(labels:)
         }
-        resume(took)
+        took
       }
 
       Kafka.again(member, messages, wait) => {
@@ -146,22 +146,21 @@ pub(pkg) fn measured[T, E](
             retries.count(labels: [member_group(member), place.topic])
           }
         }
-        resume(Kafka.again(member, messages, wait))
+        Kafka.again(member, messages, wait)
       }
 
-      Kafka.join(membership) => resume(Kafka.join(membership))
-      Kafka.next(member) => resume(Kafka.next(member))
-      Kafka.next_batch(member, most, wait) => resume(Kafka.next_batch(member, most, wait))
-      Kafka.age(member, place) => resume(Kafka.age(member, place))
-      Kafka.leave(member) => resume(Kafka.leave(member))
-      Kafka.open_reader(topic, from, is_endless) =>
-        resume(Kafka.open_reader(topic, from, is_endless))
-      Kafka.next_read(reader) => resume(Kafka.next_read(reader))
-      Kafka.close_reader(reader) => resume(Kafka.close_reader(reader))
-      Kafka.say(about, entry) => resume(Kafka.say(about, entry))
-      Kafka.trouble() => resume(Kafka.trouble())
-      Kafka.lag() => resume(Kafka.lag())
-      Kafka.changes() => resume(Kafka.changes())
+      Kafka.join(membership) => Kafka.join(membership)?
+      Kafka.next(member) => Kafka.next(member)?
+      Kafka.next_batch(member, most, wait) => Kafka.next_batch(member, most, wait)?
+      Kafka.age(member, place) => Kafka.age(member, place)
+      Kafka.leave(member) => Kafka.leave(member)
+      Kafka.open_reader(topic, from, is_endless) => Kafka.open_reader(topic, from, is_endless)?
+      Kafka.next_read(reader) => Kafka.next_read(reader)?
+      Kafka.close_reader(reader) => Kafka.close_reader(reader)
+      Kafka.say(about, entry) => Kafka.say(about, entry)
+      Kafka.trouble() => Kafka.trouble()
+      Kafka.lag() => Kafka.lag()
+      Kafka.changes() => Kafka.changes()
     }
   })
 }

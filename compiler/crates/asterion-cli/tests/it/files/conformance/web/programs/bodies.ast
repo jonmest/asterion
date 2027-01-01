@@ -1,0 +1,79 @@
+// A service is one function, so the server reads a small body before it, and leaves a large one to it.
+
+import std/async (Async)
+import std/net/http (Client, Http, HttpStream, Refusal, Request, Response, path)
+import std/observe/log
+
+let most: usize = 3000000
+
+fn counted(request: Request) -> Response does HttpStream, Fail[Refusal] {
+  let mut total: usize = 0
+  for part in request.body_stream()? { total += part.len() }
+  http.text("${request.body.len()} ${total}")
+}
+
+fn answer(request: Request) -> Response does HttpStream, Fail[Refusal] {
+  match (request.method, request.path()?) {
+    (Post, path"/counted") => counted(request)?
+    (Post, path"/text") => http.text("${request.read_text()?.byte_len()}")
+    (Post, path"/unread") => http.refuse(401, "sign in first")
+    (Post, path"/half") => {
+      let mut has_some = false
+      for part in request.body_stream()? {
+        has_some = !part.is_empty()
+        break
+      }
+      http.text("${has_some}")
+    }
+    (Get, path"/") => http.text("whole ${request.only_head}")
+    (Get, path"/parts") => http.stream_answer("text/plain", fn(out) out.write_text("parts"))
+    _ => http.not_found()
+  }
+}
+
+/// The status and the body of the answer to a body with `size` bytes, which says its length first or does not.
+fn sent(url: String, size: usize, says_length: Bool) -> (u16, String) does Http, Async {
+  let body = Array.repeat(120u8, size)
+  let answer = if says_length {
+    http.send({ ..Request.new(Post, url), body })
+  } else {
+    Client.new(url).send_stream(Request.new(Post, ""), fn(out) {
+      for part in body.chunks(65536) { out.write(part)? }
+    })
+  }
+
+  match answer {
+    Ok(answer) => (answer.status, answer.read_text().unwrap_or("?"))
+    Err({ problem: Status(answer), .. }) => (answer.status, "")
+    Err(error) => (0, "${error}")
+  }
+}
+
+fn main() {
+  with log.ignored
+  with url = http.served(fn() http.serve("127.0.0.1:0", answer, most_bytes: most)?)?
+
+  for says_length in [true, false] {
+    let ask = fn(path: String, size: usize) sent("${url}${path}", size, says_length)
+    assert(ask("/counted", 0) == (200, "0 0"))
+    assert(ask("/counted", 5) == (200, "5 5"))
+    assert(ask("/counted", 2097152) == (200, "2097152 2097152"))
+    assert(ask("/counted", 2097153) == (200, "0 2097153"))
+    assert(ask("/counted", most) == (200, "0 ${most}"))
+    assert(ask("/counted", most + 1).0 == 413)
+    assert(ask("/text", 2097152) == (200, "2097152"))
+    assert(ask("/text", 2097153).0 == 413)
+    assert(ask("/unread", most).0 == 401)
+    assert(ask("/half", most) == (200, "true"))
+    assert(ask("/half", 1) == (200, "true"))
+  }
+
+  // A request with `Head` is one with `Get`, whose body stays here.
+  let whole = http.send(Request.new(Head, "${url}/"))?
+  assert(whole.status == 200 && whole.header("content-length") == Some("10") && whole.body == [])
+
+  let parts = http.send(Request.new(Head, "${url}/parts"))?
+  assert(parts.status == 200 && parts.body == [])
+  assert(http.get("${url}/")?.read_text()? == "whole false")
+  print_line("all of it holds")
+}

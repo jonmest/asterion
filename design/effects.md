@@ -22,8 +22,9 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | A name for several effects: `effect App = Db, Log` | `EFF-37` | done | The name has no type parameters |
 | Types with effects as parameters: `Job[Net]` | `EFF-38` | done | An effect cannot have effects as a parameter, because no rule allows it (`EFF-02` gives effects only types) |
 | `handle` and which handler is used | `EFF-11`, `EFF-16`, `EFF-30`, `EFF-39` | done | |
-| `resume` | `EFF-12`, `EFF-14` | done | |
-| Stopping code from a handler | `EFF-13` | done | |
+| Answering with the value of a clause | `EFF-12` | done | |
+| Ending a `handle` with `stop` | `EFF-13`, `EFF-61` | done | |
+| Doing something after the answer: `resume` | `EFF-14` | done | |
 | Saving `resume` for later | `EFF-27`, `EFF-28` | deferred | Tasks (`later/tasks.md`) |
 | `Fail`, `?`, `attempt` | `EFF-17` to `EFF-19`, `EFF-40`, `EFF-49` | done | |
 | `defer` | `EXP-32` to `EXP-36` | done | |
@@ -132,7 +133,6 @@ These are ordinary effects. A handler function connects them to a system effect 
 | Effect | Purpose | Source | Status | Waits for |
 |---|---|---|---|---|
 | `Fail` | Failures | `EFF-17` | done | |
-| `Caller` | What the service knows about the caller of a call of an API: its request, asking it to sign in, and refusing it | `PRG-22` | done | |
 | `Log` | Messages about what a program does | `examples/shop_backend` | deferred | A decision on levels and fields |
 
 ## 6. Open Questions

@@ -67,9 +67,6 @@ pub(crate) fn widen<'core>(
     let mut all: Vec<_> = (0..own)
         .map(|bit| TypeBit::From { types: bits, bit })
         .collect();
-    if all.len() + wanted.len() > 64 {
-        return Err(Problem::NotYet(Feature::ManyTypeParameters));
-    }
     let scope = TypeScope::default();
     let traits: Vec<_> = needs.iter().map(|need| need.of).collect();
     let given = Given {
@@ -130,9 +127,6 @@ impl Lowering<'_, '_> {
             all.push(self.scope.bit(position)?);
         }
         self.scope.sources.clone_from(&all);
-        if all.len() + wanted.len() > 64 {
-            return Err(Problem::NotYet(Feature::ManyTypeParameters));
-        }
         let scope = TypeScope::default();
         let evidence = self.evidence.clone();
         let needs = self.needs.clone();

@@ -207,9 +207,10 @@ impl Lowering<'_, '_> {
         if self.context.answers_requests() {
             self.let_go_of(stop)?;
         }
-        let message = self
-            .context
-            .text("a handler stopped the code of a `defer`")?;
+        let message = self.context.text(
+            "`stop` in a clause ended the code of a `defer`, which always has to run to \
+             its end",
+        )?;
         let message = self.local_value("message", Class::Object, Value::Static(message))?;
         if self.context.answers_requests() {
             return self.raise(message, position + 1);
@@ -307,9 +308,9 @@ impl Lowering<'_, '_> {
 
 /// Whether a statement belongs to the call before it, whose check comes after it.
 fn is_part_of_call(statement: &Statement) -> bool {
-    use RuntimeFunction::{FiberFree, TurnTake};
+    use RuntimeFunction::{FiberFree, RestsFree, TurnTake};
     matches!(
         statement,
-        Statement::Let(_, Value::Runtime(TurnTake | FiberFree, _))
+        Statement::Let(_, Value::Runtime(TurnTake | FiberFree | RestsFree, _))
     )
 }

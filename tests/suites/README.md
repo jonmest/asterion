@@ -62,7 +62,7 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 ## Comparing with another program
 `compare.py` makes values by chance with a seed, and shows the smallest ones that our library and PyYAML, `tomllib`, or `csv` of Python see differently: `python3 tests/suites/compare.py yaml 2000 1`, after the tests of the suite ran once. `compare.py store` wrote `yaml/python.json`, which the tests read, so that they need no Python.
 
-`just chance` runs the programs in `chance/`, which need more time than a test has, with a seed. Each prints what differs, and fails then. They run every night with another seed:
+`just chance` runs the programs in `chance/`, which need more time than a test has, with a seed. Each prints what differs, and fails then. `races.py`, `tasks.py`, and `mutants.py` run programs that can ask for any amount of memory, so `memory.py` lets each of the three and all that it starts use 8 GiB together. It limits memory and not addresses, as the allocator of a native program reserves 64 GiB of those. They run every night with another seed:
 
 | Program | What it compares |
 |---|---|
@@ -78,6 +78,7 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 | `connections.py` | A connection of this machine with one of `tcp.answered`, step by step |
 | `long.py` | Functions of 10,000 and 100,000 lines: the time of the compiler grows with the lines and not with their square, and the programs do what they say. `just long` runs it, each night |
 | `races.py` | Programs in which tasks, handlers, and the code around them use the same variables, with what the compiler has to say to each: it refuses those with a race, and takes the others, which run with the right result |
+| `tasks.py` | Trees of functions with handlers, scopes, and tasks that end in every way, with what they have to print: with their value, with nobody who waits, cancelled, or stopped by a failure, and in deferred code that waits. The objects are checked |
 | `editor.py` | A file after hundreds of changes in an editor with the same text opened anew, for all that the language server says |
 | `renamed.py` | A program before and after something in it got another name in an editor |
 | `fixed.py` | Programs with a mistake, and what an editor offers for it: afterwards an error is gone, and nothing new is written wrong |

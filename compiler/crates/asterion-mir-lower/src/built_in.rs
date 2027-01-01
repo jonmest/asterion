@@ -1,6 +1,8 @@
 //! Lowers the functions that every target has itself: text, characters, and numbers, and the
 //! operations of the system effects that the runtime library does.
 
+mod characters;
+mod coding;
 mod compress;
 mod crypto;
 mod functions;

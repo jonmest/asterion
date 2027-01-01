@@ -23,13 +23,14 @@ mod types;
 pub use code::body::body;
 pub use code::literals::plain_text;
 pub use code::operators::{BinaryOperator, UnaryOperator};
-pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Sign};
+pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Shadowed, Sign, TextPattern};
+pub use code::patterns::steps::{NoSteps, Step, code_in, foreign_name, steps_of};
 pub use code::tree::{
-    Argument, Arm, Body, Clause, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue,
-    FunctionOwner, Literal, Local, LocalId, Located, Mutability, NamedField, NamedPart, PatternId,
-    Piped, ReturnClause, Statement, TextPart,
+    Argument, Arm, Body, Clause, ClauseForm, Closure, ClosureForm, ClosureParameter, Expr, ExprId,
+    FieldValue, FunctionOwner, Literal, Local, LocalId, Located, Mutability, NamedField, NamedPart,
+    PatternId, Piped, ReturnClause, Statement, TextPart,
 };
-pub use constructors::unknown_variant;
+pub use constructors::{opaque_type, unknown_variant};
 pub use defaults::{DefaultValue, ParameterDefault};
 pub use derive::signature::AfterDeriving;
 pub use modules::checks::cycles::import_cycles;
@@ -50,14 +51,15 @@ pub use modules::packages::{Modules, Offer, OnlyForTests, PackageId};
 pub use modules::passed_on::Given;
 pub use modules::suggest::{Listing, did_you_mean, either, nearest, similar, with_names};
 pub use modules::targets::{PackageTarget, PackageTargets, TargetDenial};
-pub use operations::{Operation, Sent};
+pub use operations::Operation;
 pub use signature::{
     AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic, Head,
     Implementation, Parameter, Payload, Signature, SignatureKind, Signatures, Takes, Trait,
     TypeDefinition, ValuesFrom, Variant, owner_of, signature,
 };
 pub use source_map::{
-    Author, Declaration, Member, SourceMap, declarations, declarations_with, places_of_imports,
+    Author, Declaration, Member, SourceMap, declarations, declarations_with, imported_paths,
+    places_of_imports,
 };
 pub use types::{
     Declared, EffectNames, EffectRef, FunctionType, MAIN, Mode, NameStyle, Outside, PUBLIC_MAIN,

@@ -45,14 +45,14 @@ fn main() -> Unit does Console {
   print_line("a,b".split(",").len().display())
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { if count == 0 { 0 } else { total / count } }
 
 fn answer(request: Request) -> Response {
   let count = i32.parse(request.query("count").unwrap_or("1")).unwrap_or(1)
-  match request.path() {
+  match request.raw_path() {
     "/average" => http.text("${average(100, count)}")
     _ => http.text("not found", status: 404)
   }
@@ -60,10 +60,10 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 fn down(total: i32, count: i32) -> i32 { if total > 100 { up(total, count) } else { total / count } }
@@ -77,10 +77,10 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 type Page = { size: usize, number: usize }
@@ -94,7 +94,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
 import std/net/http (Request)
@@ -372,4 +372,58 @@ fn main() {
   let arguments = Env.arguments()
   if arguments.len() < 2 { return print_line("too few") }
   print_line("${arguments[arguments.len() - 1]} ${arguments[arguments.len() - 2]}")
+}
+----
+import std/net/http (Request, Response)
+import std/net/remote (Api, CallProblem)
+import std/observe/log
+
+effect Shop {
+  fn share(total: i32, people: i32) -> i32 does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/shop", version: "1")
+
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "share" => call.reply(Shop.share(call.argument("total")?, call.argument("people")?))
+    _ => call.unknown()
+  }
+}
+
+/// It looks at the number that a call brings.
+fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
+  handle body() {
+    Shop.share(total, people) => if people > 0 { total / people } else { 0 }
+  }
+}
+
+fn main() {
+  with log.to_standard_error
+  with serving
+  http.serve("127.0.0.1:8080", answer)?
+}
+----
+import std/system/env (Env)
+
+effect Settings { fn width() -> i32 }
+
+/// The handler looks at it, so nobody else has to.
+fn from_arguments[T, E](body: fn() -> T does (Settings, E)) -> T does Env, E {
+  let width = i32.parse(Env.arguments().first().unwrap_or("7")).unwrap_or(7)
+  let width = if width > 0 { width } else { 7 }
+  handle body() { Settings.width() => width }
+}
+
+effect Parts { fn share(people: i32) -> i32 }
+
+fn parts[T, E](body: fn() -> T does (Parts, E)) -> T does E {
+  handle body() { Parts.share(people) => 100 / people }
+}
+
+fn main() {
+  with from_arguments
+  with parts
+  print_line("${100 / Settings.width()} ${Parts.share(2)}")
 }

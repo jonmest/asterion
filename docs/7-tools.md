@@ -49,7 +49,7 @@ For a page, `ast dev` shows its address and loads it again in the browser. In th
 ```text
 $ ast test shop --watch
 changed: shop/src/cart.ast
-12 tests passed before, and the change does not reach them
+12 tests were not run again: they passed before, and the change does not affect them
 ok cart: a total
 1 of 1 tests passed
 waiting for a change, until Ctrl-C
@@ -238,7 +238,7 @@ This adds `import std/core/decimal (Decimal)`, or the name to the import of `std
 **It renames everything or nothing.** A new name reaches every use in all packages of the workspace: the clauses of `handle` for an operation, fields that are written as one name with a variable, and tests. The name of a module in an `import` renames its file as well, and a file that you move changes the imports. If other code would mean something else, or would have an error, nothing changes and the answer says where:
 
 ```text
-`total` would then stand for something else in shop/src/main.ast:12
+`total` would then mean something else in shop/src/main.ast:12: choose another name
 ```
 
 **It shows what the code does not say.** An editor can write it in grey beside the code: the type of a `let`, the effects of a function without `does`, and what each `with` handles:

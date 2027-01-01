@@ -30,12 +30,12 @@ impl Lowering<'_> {
         let text = literals::plain_text(&text).unwrap_or_default();
         let message = if !self.is_one_of(syntax, derived, Derivable::is_tagged) {
             format!(
-                "`{}` writes no field with the name of a variant, so `tag` has no meaning here; it \
-                 stands after `Encode`, `Decode`, or `Codec`",
+                "`tag` has no effect on `{}`; write it at `Encode`, `Decode`, or `Codec`",
                 settings::name_in(syntax)
             )
         } else if item.variants().next().is_none() {
-            "`tag` is the field with the name of the variant, and this type has no variants"
+            "`tag` is the name of the field that says which variant it is, and this type has no \
+             variants"
                 .to_owned()
         } else if text.is_empty() || text.contains(char::is_control) {
             "the name after `tag:` is empty or has a character that cannot be shown, such as the \
@@ -67,14 +67,14 @@ impl Lowering<'_> {
         let has_fields = item.fields().is_some() || !form::is_a_name(item, syntax);
         let message = if !self.is_one_of(syntax, derived, is_read) {
             format!(
-                "`{}` meets no names that the type does not have, so `unknown` has no meaning \
-                 here; it stands after `Decode` or `Codec`",
+                "`unknown` has no effect on `{}`; write it at `Decode` or `Codec`",
                 settings::name_in(syntax)
             )
         } else if has_fields {
             return true;
         } else {
-            "a value of this type is no object outside, so it has no names that could be ignored"
+            "a value of this type is not written as an object with fields, so there are no unknown \
+             fields to ignore"
                 .to_owned()
         };
         let node = self.node(unknown.syntax().clone());
@@ -109,8 +109,8 @@ impl Lowering<'_> {
             NoForm::NamelessValue { variant, example } => (
                 SpecRule::TYP_26,
                 format!(
-                    "`{variant}` holds a value without a name, and no other program could know \
-                     what it is called outside; give it a name, as in `{example}`"
+                    "the value in `{variant}` needs a name, because it becomes a field in JSON; \
+                     give it one, as in `{example}`"
                 ),
             ),
             NoForm::NoTag { variant } => {
@@ -119,9 +119,9 @@ impl Lowering<'_> {
                 (
                     SpecRule::TYP_102,
                     format!(
-                        "a value of `{name}` is an object outside, because `{variant}` holds \
-                         something, and the name of the variant needs a field there; write what \
-                         this field is called, as in `{}`",
+                        "`{variant}` has fields, so a value of `{name}` becomes an object in JSON, \
+                         and one field of it has to say which variant it is; write the name of \
+                         that field, as in `{}`",
                         self.with_a_tag(derived, first)
                     ),
                 )
@@ -129,8 +129,8 @@ impl Lowering<'_> {
             NoForm::TagIsAField { variant } => (
                 SpecRule::TYP_102,
                 format!(
-                    "the name of the variant stands in the field `{}`, so `{variant}` cannot have \
-                     a field with this name outside; give one of the two another name",
+                    "the field `{}` already says which variant it is, so `{variant}` cannot have a \
+                     field with that name in JSON; give one of the two another name",
                     first
                         .outside
                         .tag

@@ -23,7 +23,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let echo = Route.all(fn(request) http.text("${request.read_text()?}${request.url}"))
-  http.serve(address, [echo], most: 2, idle: Duration.seconds(5))?
+  http.serve(address, http.routed([echo]), most: 2, idle: Duration.seconds(5))?
 }
 "#;
 
@@ -71,7 +71,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, routes())?
+  http.serve(address, http.routed(routes()))?
 }
 "#;
 
@@ -111,7 +111,7 @@ fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  http.serve(address, [Route.get("/parts", parts)])?
+  http.serve(address, http.routed([Route.get("/parts", parts)]))?
 }
 "#;
 
@@ -225,7 +225,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
   let route = if PARTS { Route.all(size).streamed() } else { Route.all(size) }
-  http.serve(address, [route], tls:, most: 5, idle: Duration.seconds(10))?
+  http.serve(address, http.routed([route]), tls:, most_bytes: 3000000, most: 5, idle: Duration.seconds(10))?
 }
 "#;
 
@@ -275,16 +275,18 @@ const answered = (socket) =>
   });
 const head = (path, size) =>
   `POST ${path} HTTP/1.1\r\nhost: a\r\nconnection: close\r\ncontent-length: ${size}\r\n\r\n`;
+// A function that reads a body in parts begins before it only if the body is said to be large.
+const long = (size) => (PARTS ? 3000000 : size);
 (async () => {
   const silent = await patiently();
   start = Date.now();
   const results = [PARTS ? closed(silent, 4500, 8000) : closed(silent)];
   const half = secure();
-  half.write(`${head("/half", 5)}he`);
+  half.write(`${head("/half", long(5))}he`);
   results.push(closed(half));
   const session = http2.connect(`https://localhost:${port}`, { ca });
   session.on("error", () => {});
-  const stream = session.request({ ":path": "/stream", ":method": "POST" });
+  const stream = session.request({ ":path": "/stream", ":method": "POST", "content-length": long(5) });
   stream.write("he");
   results.push(closed(stream));
   const steady = secure();
@@ -292,9 +294,9 @@ const head = (path, size) =>
   results.push(answered(steady));
   for (let turn = 0; turn < 7; turn += 1) setTimeout(() => steady.write("a".repeat(600)), turn * 1900);
   const pause = secure();
-  pause.write(head("/pause", 4));
+  pause.write(head("/pause", long(4)));
   results.push(answered(pause));
-  setTimeout(() => pause.write("rest"), PARTS ? 11500 : 100);
+  setTimeout(() => pause.write("a".repeat(long(4))), PARTS ? 11500 : 100);
   await wait(500);
   const last = secure();
   last.write(head("/last", 0));
@@ -309,7 +311,8 @@ fn stops(parts: &str) -> Vec<String> {
     let name = format!("slow_stops_{parts}");
     let server = serving(&name, &SIZES.replace("PARTS", parts));
     let printed = by_node(&STOPS.replace("PARTS", parts), &server.port);
-    assert_eq!(printed, "closed closed closed 4200 4 0\n");
+    let paused = if parts == "true" { "3000000" } else { "4" };
+    assert_eq!(printed, format!("closed closed closed 4200 {paused} 0\n"));
     server.printed()
 }
 

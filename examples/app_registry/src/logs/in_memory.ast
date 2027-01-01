@@ -15,10 +15,8 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Logs, E)) -> T does E {
           if known.contains(event) { known } else { known.push(event) }
         })
       }
-
-      resume(Ok(()))
     }
 
-    Logs.read(wanted) => resume(Ok(wanted.flat_map(fn(log) logs.get(log).unwrap_or([]))))
+    Logs.read(wanted) => wanted.flat_map(fn(log) logs.get(log).unwrap_or([]))
   }
 }

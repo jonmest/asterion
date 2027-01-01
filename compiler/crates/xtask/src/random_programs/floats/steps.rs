@@ -29,6 +29,7 @@ pub(super) fn step(rng: &mut Random, text: &mut String, depth: u32) {
             let other = numbers::number(rng, width, 1);
             writeln!(text, "  i0 = (i0 + {function}({value}, {other})) % 100")
         }
+        6 if rng.below(2) == 0 => writeln!(text, "  i0 = mixed(i0 + pair.count) % 100"),
         6 => writeln!(
             text,
             "  i0 = match ({value}).try_to_i32() {{ Some(n) => n.to_i64() % 100, None => -1 }}"
@@ -100,10 +101,10 @@ fn asked(rng: &mut Random, text: &mut String, width: Width) -> fmt::Result {
         text,
         "  {variable} = handle {function}({start}, {rounds}) {{"
     )?;
-    writeln!(text, "    Ask.wide(x) => {{ w1 = x; resume(x + {wide}) }}")?;
+    writeln!(text, "    Ask.wide(x) => {{ w1 = x; x + {wide} }}")?;
     writeln!(
         text,
-        "    Ask.narrow(x) => {{ n1 = x; resume(x - {narrow}) }}\n  }}"
+        "    Ask.narrow(x) => {{ n1 = x; x - {narrow} }}\n  }}"
     )
 }
 
@@ -128,7 +129,7 @@ fn left(rng: &mut Random, text: &mut String, depth: u32) -> fmt::Result {
     writeln!(text, "  {}\n  }} {{", result(rng, Width::Wide))?;
     writeln!(
         text,
-        "  LeaveWide.wide(x) => x + {}\n  }}",
+        "  LeaveWide.wide(x) => stop x + {}\n  }}",
         result(rng, Width::Wide)
     )?;
     if rng.below(2) == 0 {
@@ -137,10 +138,13 @@ fn left(rng: &mut Random, text: &mut String, depth: u32) -> fmt::Result {
     writeln!(text, "  {}\n  }} {{", result(rng, Width::Narrow))?;
     writeln!(
         text,
-        "  LeaveNarrow.narrow(x) => x * {}\n  }}",
+        "  LeaveNarrow.narrow(x) => stop x * {}\n  }}",
         result(rng, Width::Narrow)
     )?;
-    writeln!(text, "  \"whole\"\n  }} {{\n  LeaveText.text(x) => x\n  }}")?;
+    writeln!(
+        text,
+        "  \"whole\"\n  }} {{\n  LeaveText.text(x) => stop x\n  }}"
+    )?;
     writeln!(text, "  print_line(said)")
 }
 

@@ -3,12 +3,14 @@
 use std::cmp::Ordering;
 use std::mem;
 
-use asterion_abi::{FIELDS, GREATER, LAST_ORDER_TAG, ORD_COMPARE, ORD_HASH, Order, SHAPE, Shape};
+use asterion_abi::{
+    FIELDS, GREATER, LAST_ORDER_TAG, ORD_COMPARE, ORD_HASH, ORDER_ITSELF, Order, SHAPE, Shape,
+};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{entries, memory, objects};
 
 use crate::maps::hashes;
-use crate::orders::{bytes, merge};
+use crate::orders::{bytes, described, merge};
 use crate::text;
 
 /// The function of a closure without effects, with the closure, its handlers, and two arguments.
@@ -80,16 +82,19 @@ pub(crate) trait Compares {
 }
 
 /// Numbers whose words are compared as signed ones.
-struct Signed;
+pub(super) struct Signed;
 
 /// Numbers whose words are compared as they are, characters, and `Bool`.
-struct Unsigned;
+pub(super) struct Unsigned;
 
 /// `f64`, in the order in which `NaN` is the largest and both zeros are equal (TYP-47).
-struct Double;
+pub(super) struct Double;
+
+/// `f32`, whose order and hash are those of the same number as `f64`.
+pub(super) struct Single;
 
 /// Texts, by their bytes, which is the order of their characters (TYP-49).
-struct Texts;
+pub(super) struct Texts;
 
 /// A function of the program.
 struct Called {
@@ -175,6 +180,22 @@ impl Compares for Double {
             }
         });
     }
+}
+
+impl Compares for Single {
+    fn hash(&mut self, value: u64) -> u64 {
+        Double.hash(as_double(value))
+    }
+
+    fn order(&mut self, left: u64, right: u64) -> Ordering {
+        Double.order(as_double(left), as_double(right))
+    }
+}
+
+/// The word of an `f64` that is the number of an `f32` in a word.
+fn as_double(word: u64) -> u64 {
+    let [one, two, three, four, ..] = word.to_le_bytes();
+    f64::from(f32::from_le_bytes([one, two, three, four])).to_bits()
 }
 
 impl Compares for Texts {
@@ -302,9 +323,18 @@ pub(crate) trait WithOrder {
 }
 
 /// Does something with the order that `compare` gives. Bits 0 to 15 of `how` are the position of the variant
-/// `Greater` of `Ordering`. If the bits above are 0, `compare` is a closure, and otherwise evidence for
-/// `Ord`, with the closure of its function `compare` at this position, counted from 1.
+/// `Greater` of `Ordering`. If the bits above are 0, `compare` is a closure. If they are `ORDER_ITSELF`, it
+/// describes the order. Otherwise it is evidence for `Ord`, with the closure of its function `compare` at this
+/// position, counted from 1.
 pub(crate) fn with_order<W: WithOrder>(compare: u64, how: u64, does: W) -> W::Result {
+    if how >> 16 == ORDER_ITSELF {
+        return with_keys(compare, does);
+    }
+    if how >> 16 != 0
+        && let Some(order) = described::order_in(compare)
+    {
+        return with_keys(order, does);
+    }
     let position = u32::try_from(how >> 16).unwrap_or(0);
     let (function, evidence) = match position.checked_sub(1) {
         Some(position) => (objects::field(compare, position), compare),
@@ -314,6 +344,7 @@ pub(crate) fn with_order<W: WithOrder>(compare: u64, how: u64, does: W) -> W::Re
         Order::Signed => does.with(&mut Signed),
         Order::Unsigned => does.with(&mut Unsigned),
         Order::Double => does.with(&mut Double),
+        Order::Single => does.with(&mut Single),
         Order::Text => does.with(&mut Texts),
         Order::Called => does.with(&mut Called {
             function,
@@ -334,28 +365,34 @@ fn beginning(bytes: &[u8]) -> u64 {
     u64::from_be_bytes(first)
 }
 
-/// The order of the keys of a map as it keeps it: the tag of an [`Order`] if the runtime library compares
-/// them itself, or else the evidence for `Ord`. It gets one of the two.
+/// The order of the keys of a map as it keeps it: the tag of an [`Order`] or an object that describes it if the
+/// runtime library compares them itself, or else the evidence for `Ord`. It gets one of these, or evidence that
+/// has the order.
 pub(crate) fn order_of_keys(order: u64) -> u64 {
     if order <= LAST_ORDER_TAG {
         return order;
     }
-    let compare = objects::field(order, ORD_COMPARE);
-    match Order::from_tag(Shape::tag_of(memory::read(compare, SHAPE))) {
-        Order::Called => order,
-        known @ (Order::Signed | Order::Unsigned | Order::Double | Order::Text) => {
-            u64::from(known.tag())
-        }
-    }
+    described::order_in(order).unwrap_or(order)
+}
+
+/// Whether only code of the program can compare keys with this order, as `order_of_keys` gives it.
+pub(crate) fn is_called(order: u64) -> bool {
+    order > LAST_ORDER_TAG && described::described(order).is_none()
 }
 
 /// Does something with the order of the keys of a map, which is as `order_of_keys` gives it.
 #[inline]
 pub(crate) fn with_keys<W: WithOrder>(order: u64, does: W) -> W::Result {
+    if order > LAST_ORDER_TAG
+        && let Some(mut described) = described::described(order)
+    {
+        return does.with(&mut described);
+    }
     match Order::from_tag(order) {
         Order::Signed => does.with(&mut Signed),
         Order::Unsigned => does.with(&mut Unsigned),
         Order::Double => does.with(&mut Double),
+        Order::Single => does.with(&mut Single),
         Order::Text => does.with(&mut Texts),
         Order::Called => does.with(&mut Called {
             function: objects::field(order, ORD_COMPARE),

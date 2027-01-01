@@ -178,7 +178,7 @@ pub(super) fn after_answer(
 ) -> Result<Response<Incoming>, HttpProblem> {
     let elsewhere = |what: String| {
         HttpProblem::Other(format!(
-            "no answer came from the address that the server pointed to ({what})"
+            "the server redirected to another address, and that did not answer ({what})"
         ))
     };
     match answered {
@@ -202,13 +202,15 @@ pub(super) fn next(
     let Some(location) = response.headers().get(LOCATION) else {
         return Ok(None);
     };
-    let invalid = || HttpProblem::Other("it points to an address that cannot be read".into());
+    let invalid =
+        || HttpProblem::Other("it redirects to an address that is not a valid URL".into());
     let location = readable(location.as_bytes());
     let url = resolve(&asked.url, &location).ok_or_else(invalid)?;
     let mut next = match target(&url) {
         Ok(next) => next,
         Err(HttpProblem::BadUrl) if has_scheme(&url) && !is_http(&url) => {
-            let message = "it points to an address that is not one of the web";
+            let message = "it redirects to an address that does not start with `https://` or \
+                           `http://`";
             return Err(HttpProblem::Other(message.into()));
         }
         Err(HttpProblem::BadUrl) => return Err(invalid()),
@@ -223,7 +225,7 @@ pub(super) fn next(
             .headers
             .retain(|header| !is_one_of(header, &OF_BODIES));
     } else if matches!(asked.body, Sent::Parts(_)) {
-        let message = "it points to another address, and a body in parts cannot be sent twice";
+        let message = "it redirects to another address, and a body in parts cannot be sent twice";
         return Err(HttpProblem::Other(message.into()));
     }
     next.proxy = proxies::of(&next, asked.proxy.as_deref())?;

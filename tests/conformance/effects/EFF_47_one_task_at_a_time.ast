@@ -10,7 +10,6 @@ fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
   let value = handle async.simulated(body) {
     Log.write(entry) => {
       events = events.push(entry)
-      resume(())
     }
   }
   (value, events)
@@ -201,10 +200,10 @@ test "a lock is an ordinary value and different locks can be nested" {
   assert(events == ["outer", "inner-first-start", "inner-first-end", "inner-second"])
 }
 
-// panics: this task already holds the lock
-// |   effects/EFF_47_one_task_at_a_time.ast:211 in a function in test "taking the same lock again inside alone panics"
-// |   effects/EFF_47_one_task_at_a_time.ast:211 in a function in test "taking the same lock again inside alone panics"
-// |   effects/EFF_47_one_task_at_a_time.ast:209 in test "taking the same lock again inside alone panics"
+// panics: this task already has this lock, so it would wait for itself forever
+// |   effects/EFF_47_one_task_at_a_time.ast:210 in a function in test "taking the same lock again inside alone panics"
+// |   effects/EFF_47_one_task_at_a_time.ast:210 in a function in test "taking the same lock again inside alone panics"
+// |   effects/EFF_47_one_task_at_a_time.ast:208 in test "taking the same lock again inside alone panics"
 test "taking the same lock again inside alone panics" {
   let _ = async.simulated(fn() {
     let lock = Lock.new()
@@ -216,10 +215,10 @@ test "taking the same lock again inside alone panics" {
 }
 
 // panics: boom
-// |   effects/EFF_47_one_task_at_a_time.ast:230 in a function in test "a panic in alone is passed on"
-// |   effects/EFF_47_one_task_at_a_time.ast:227 in a function in test "a panic in alone is passed on"
+// |   effects/EFF_47_one_task_at_a_time.ast:229 in a function in test "a panic in alone is passed on"
 // |   effects/EFF_47_one_task_at_a_time.ast:226 in a function in test "a panic in alone is passed on"
-// |   effects/EFF_47_one_task_at_a_time.ast:224 in test "a panic in alone is passed on"
+// |   effects/EFF_47_one_task_at_a_time.ast:225 in a function in test "a panic in alone is passed on"
+// |   effects/EFF_47_one_task_at_a_time.ast:223 in test "a panic in alone is passed on"
 test "a panic in alone is passed on" {
   let _ = async.simulated(fn() {
     let lock = Lock.new()

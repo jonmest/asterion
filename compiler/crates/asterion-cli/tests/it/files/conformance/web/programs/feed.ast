@@ -1,0 +1,107 @@
+// An operation that gives values over time, answered by a real server: the values come one after the other, and the
+// service sees that the caller went away: [PRG-24]. The calls of a server to another one stand around it, and one
+// that is away costs one call and not the server: [PRG-20].
+
+import std/async (Async, Publisher)
+import std/net/http (Http, HttpStream, Request, Response)
+import std/net/remote (Api, CallProblem, Feed)
+import std/observe/log
+import std/time (Duration)
+
+effect News {
+  fn tell(title: String) -> Unit does Fail[CallProblem]
+  fn titles() -> Feed[String] does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/news", version: "1")
+
+fn at[T, E](address: String, body: fn() -> T does (News, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    News.tell(title) => service.call("tell").argument("title", title).send()?
+    News.titles() => service.call("titles").send_feed()?
+  }
+}
+
+fn answer(request: Request) -> Response does News, Http, HttpStream, Async {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "tell" => call.reply(News.tell(call.argument("title")?))
+    "titles" => call.reply_feed(News.titles())
+    _ => call.unknown()
+  }
+}
+
+fn news[T, E](news: Publisher[String], body: fn() -> T does (News, E)) -> T does Async, E {
+  handle body() {
+    News.tell(title) => news.publish(title)
+    News.titles() => Feed.new(news.subscribe(8).stream())
+  }
+}
+
+/// Tells one title after the other, each once the one before it came.
+fn told() -> Array[String] does News, Http, Async, Fail[CallProblem] {
+  let titles = News.titles()?.values()
+  let mut heard: Array[String] = []
+  News.tell("tea")?
+  for title in titles? {
+    heard = heard.push(title)
+    if title == "cake" { break }
+    News.tell("cake")?
+  }
+  heard
+}
+
+/// Waits until `is_so`, at most five seconds.
+fn becomes(is_so: fn() -> Bool does Async) -> Bool does Async {
+  for _ in 0..500 {
+    if is_so() { return true }
+    Async.sleep(Duration.millis(10))
+  }
+  false
+}
+
+fn main() {
+  with log.to_standard_error(least: Error)
+  with scope = async.scope
+
+  let publisher: Publisher[String] = scope.publisher()
+
+  with address = http.served(fn() {
+    with news(publisher)
+    http.serve("127.0.0.1:0", answer)?
+  })?
+
+  {
+    with at(address)
+    print_line(told()?.join(" "))
+  }
+
+  assert(becomes(fn() publisher.subscribers() == 0))
+
+  // A second server that passes on what the first one gives, and what it does not get from one that is away.
+  with second = http.served(fn() {
+    with at(address)
+    http.serve("127.0.0.1:0", answer)?
+  })?
+
+  {
+    with at(second)
+    print_line(told()?.join(" "))
+  }
+
+  with third = http.served(fn() {
+    with at("http://127.0.0.1:1")
+    http.serve("127.0.0.1:0", answer)?
+  })?
+
+  with at(third)
+  for _ in 0..2 {
+    match News.tell("tea") {
+      Err(Refused { status, message }) if message.starts_with("The service cannot be reached:") => {
+        print_line(status)
+      }
+      other => print_line(other.debug())
+    }
+  }
+}

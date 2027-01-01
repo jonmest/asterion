@@ -1,7 +1,11 @@
 //! What `ASTERION_CHECK_OBJECTS` asks for, and how many objects there are while it is set.
 
 use std::env;
+use std::ffi::CStr;
+use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering};
+
+use crate::reuse;
 
 /// How many objects are alive: made, and not freed or made static. Only counted while objects are
 /// checked: every thread that makes or frees an object would change these words.
@@ -13,6 +17,38 @@ static MADE: AtomicI64 = AtomicI64::new(0);
 /// How many bytes the objects have that were made, while objects are checked.
 static BYTES: AtomicU64 = AtomicU64::new(0);
 
+/// How many blocks of memory the code of the runtime library took for itself, and how many bytes it asked for, while
+/// objects are checked. Nearly every copy that it makes ends in such a block or in an object.
+static BLOCKS: AtomicU64 = AtomicU64::new(0);
+static BLOCK_BYTES: AtomicU64 = AtomicU64::new(0);
+
+/// The number of blocks that the runtime library took for itself, and their bytes, while objects are checked.
+#[must_use]
+pub fn blocks_made() -> (u64, u64) {
+    let of = |count: &AtomicU64| count.load(Ordering::Relaxed);
+    (of(&BLOCKS), of(&BLOCK_BYTES))
+}
+
+/// Counts a block for the runtime library itself, while objects are checked. It does not read the variable: that takes
+/// memory, and this is called for all memory. So it counts from the first object on.
+pub(crate) fn count_block(bytes: usize) {
+    /// The smallest code of `CHECKING` that counts, and the largest.
+    const COUNTS: RangeInclusive<u8> = 2..=3;
+    if COUNTS.contains(&CHECKING.load(Ordering::Relaxed)) {
+        BLOCKS.fetch_add(1, Ordering::Relaxed);
+        BLOCK_BYTES.fetch_add(u64::try_from(bytes).unwrap_or(u64::MAX), Ordering::Relaxed);
+    }
+}
+
+/// How many texts were freed while objects are checked, by their length: those with at most as many bytes as
+/// [`TEXT_LENGTHS`] says, each counted once, and then the longer ones.
+static TEXTS: [AtomicU64; TEXT_LENGTHS.len() + 1] =
+    [const { AtomicU64::new(0) }; TEXT_LENGTHS.len() + 1];
+
+/// The lengths by which texts are counted: what fits into a word beside its length, what a part of a longer text would
+/// take as well, and twice that.
+const TEXT_LENGTHS: [u64; 3] = [7, 16, 32];
+
 /// The number of objects that are alive, and the number that were made, while objects are checked.
 pub fn alive() -> (i64, i64) {
     (ALIVE.load(Ordering::Relaxed), MADE.load(Ordering::Relaxed))
@@ -22,6 +58,20 @@ pub fn alive() -> (i64, i64) {
 /// what it has at each step shows here, however fast the machine is.
 pub fn bytes_made() -> u64 {
     BYTES.load(Ordering::Relaxed)
+}
+
+/// How many texts of the program were freed, by their length: at most 7 bytes, 8 to 16, 17 to 32, and more. Only while
+/// objects are checked. What the program is written with is never freed.
+pub fn texts() -> [u64; 4] {
+    TEXTS.each_ref().map(|count| count.load(Ordering::Relaxed))
+}
+
+/// Counts a text that is freed, while objects are checked.
+pub(crate) fn count_text(length: u64) {
+    let place = TEXT_LENGTHS.partition_point(|most| *most < length);
+    if let Some(count) = TEXTS.get(place) {
+        count.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 /// What `ASTERION_CHECK_OBJECTS` asks for.
@@ -60,6 +110,22 @@ pub(crate) fn checking() -> Checking {
     }
 }
 
+/// Whether nothing is done with objects. Unlike `checking`, it never reads the environment, which
+/// allocates: before somebody did, the answer is no.
+#[inline]
+pub(crate) fn is_off() -> bool {
+    CHECKING.load(Ordering::Relaxed) == 1
+}
+
+/// Whether `ASTERION_CHECK_OBJECTS` asks for a check, for the allocator: it cannot make a `String` for that.
+pub(crate) fn is_asked_for() -> bool {
+    // SAFETY: the name ends with a zero byte. What is found stays as it is while it is read: nothing in a program changes
+    // its environment.
+    let value = unsafe { libc::getenv(c"ASTERION_CHECK_OBJECTS".as_ptr()) };
+    // SAFETY: a variable that is found is a text that ends with a zero byte.
+    !value.is_null() && unsafe { CStr::from_ptr(value) } != c"0"
+}
+
 fn set_checking(checking: Checking) {
     let code = match checking {
         Checking::No => 1,
@@ -71,10 +137,11 @@ fn set_checking(checking: Checking) {
 }
 
 /// Takes samples of the objects from now on (`samples`), unless they are checked: a checked object
-/// is where its marks are.
+/// is where its marks are. No other thread may run yet: it would keep what it has for the usual case.
 pub fn sample() {
     if checking() == Checking::No {
         set_checking(Checking::Sampled);
+        reuse::give_all_back();
     }
 }
 

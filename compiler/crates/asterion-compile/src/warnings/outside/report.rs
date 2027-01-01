@@ -32,7 +32,7 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
             )),
     };
     if warning.is_compared {
-        report = report.note("no comparison on the way here excludes that");
+        report = report.note("it is compared before this, but that does not rule this case out");
     }
     report.note(match &sink.safe {
         Some(safe) => format!("`{safe}` gives `None` instead"),
@@ -44,9 +44,9 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
 fn first(danger: Danger) -> &'static str {
     match danger {
         Danger::Position | Danger::End => "compare it with `len()` first",
-        Danger::Empty => "ask `is_empty()` first",
+        Danger::Empty => "check it with `is_empty()` first",
         Danger::Zero | Danger::Large | Danger::Low | Danger::High | Danger::Width | Danger::Fit => {
-            "compare it with a limit first"
+            "check that it is between two limits first, as in `if n > 0 && n < 100 { ... }`"
         }
     }
 }
@@ -90,11 +90,11 @@ fn can(danger: Danger) -> &'static str {
         Danger::Zero => "can be 0",
         Danger::Position | Danger::End => "can be outside the array",
         Danger::Empty => "can be empty",
-        Danger::Large => "can be so large that the text is too long",
+        Danger::Large => "can be so large that the text would be too long for the memory",
         Danger::Low => "can be larger than `high`",
         Danger::High => "can be smaller than `low`",
         Danger::Width => "can be as large as the number of bits of the type",
-        Danger::Fit => "can be a number that the other type does not have",
+        Danger::Fit => "can be too large or too small for the other type",
     }
 }
 

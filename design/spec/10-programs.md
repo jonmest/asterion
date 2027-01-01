@@ -81,7 +81,7 @@
     let pool = Pool.open(url)?    // can fail: no database, no program
     defer pool.close()
     handle body() {
-      Db.query(query) => resume(pool.run(query))
+      Db.query(query) => pool.run(query)?
     }
   }
 
@@ -738,17 +738,17 @@ import std/system/args (Arguments)
   - Failures are a `TcpError` with the address and one of `BadAddress`, `InUse`, `Refused`, `NotAllowed`, `TimedOut`, `Closed`, `TooLong`, `NotText`, and `Other`. Using a connection after `close` fails with `Closed`, because another task may have closed it, and closing it again does nothing. After the other side has ended its sending, it can still be written to.
   - `peer` of a client with IPv4 is its address with IPv4, also at a server that listens for both kinds.
   - The operations wait (`[EFF-20]`), and cancelling a task ends its wait. What is open when `main` ends is closed (`[PRG-05]`), and also when the last reference to it goes, as files are (`[PRG-13]`).
-- **[PRG-18]** **A web server:** `http.serve(address, routes)` listens at `address`, written as for `[PRG-17]`, and answers each request with the route for it (`[PRG-61]`), in a task of its own (`[EFF-21]`). One that calculates for long holds up no other while a processor core is free, also if it waited for something before:
+- **[PRG-18]** **A web server:** `http.serve(address, answer)` listens at `address`, written as for `[PRG-17]`, and answers each request with the function `answer` (`[PRG-61]`), in a task of its own (`[EFF-21]`). One that calculates for long holds up no other while a processor core is free, also if it waited for something before:
   ```ml
   fn main() {
     with log.to_standard_error
-    http.serve("127.0.0.1:8080", [Route.get("/hello", fn(_) http.text("hello"))])?
+    http.serve("127.0.0.1:8080", fn(_) http.text("hello"))?
   }
   ```
   - **Its log:** What a server has to say are entries of `Log` (`[PRG-299]`): `listens` with the field `address` when it takes connections, `listens no more` when it stops to, and the failures of this rule.
   - `HttpServer` is a system effect that only native programs have (`[PKG-03]`). Its operations may change. `serve` ends only by being cancelled or when it cannot listen: `InUse` if the port is taken, `NotAllowed` if the program may not listen there, `BadUrl` if the address cannot be read, and `Other` with a message for the rest.
-  - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`, also if the first line had a whole address. `path` is the part before the `?` as it came, with its `%` codes. `query(name)` is the first value with that name, without `%` codes.
-  - **Failures:** If the function of a route fails, the request is answered with status 500 as `application/problem+json`, or with 503 if the failure `is_temporary` (`[PRG-150]`), as when a database is away. A failure with a `retry_after` gives the header `retry-after`, in whole seconds and never less than it says. The answer says nothing about why. An entry `request failed` with the level `Error` has the fields `method`, `path` without the query, `status`, and `failure` with the text of the failure. There is one for each answer from status 500 on that has a cause (`[PRG-61]`), unless `logged` of `std/net/http/observed` had it in its own (`[PRG-174]`). A failure after an answer in parts has begun, which is broken off then, is the entry `answer broken off` without a status, unless the client went away. An answer that cannot be sent, because its status is none or below 200, or because a header has a character that no header can have, is the entry `answer not sent` with the name of the header and not its value, and the client gets a 500. The server goes on, and also after most panics (`[PRG-100]`).
+  - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`, also if the first line had a whole address. `path` is the part before the `?` in steps (`[PRG-300]`), and `raw_path` the same as it came, with its `%` codes. `query(name)` is the first value with that name, without `%` codes.
+  - **Failures:** If the function fails, the request is answered with status 500 as `application/problem+json`, or with 503 if the failure `is_temporary` (`[PRG-150]`), as when a database is away. A failure with a `retry_after` gives the header `retry-after`, in whole seconds and never less than it says. The answer says nothing about why. An entry `request failed` with the level `Error` has the fields `method`, `path` without the query, `status`, and `failure` with the text of the failure. There is one for each answer from status 500 on that has a cause (`[PRG-61]`), unless `logged` of `std/net/http/observed` had it in its own (`[PRG-174]`). A failure after an answer in parts has begun, which is broken off then, is the entry `answer broken off` without a status, unless the client went away. An answer that cannot be sent, because its status is none or below 200, or because a header has a character that no header can have, is the entry `answer not sent` with the name of the header and not its value, and the client gets a 500. The server goes on, and also after most panics (`[PRG-100]`).
   - **Answers:** `http.json(value)`, `http.text(text)`, `http.html(page)` (`[PRG-101]`), and `http.bytes(content, content_type)` have the status 200, `http.empty()` 204, and `http.redirect(location)` 303, each unless `status` says another one. They set the `content-type`. In `location`, what an address cannot have becomes `%` codes. The server says itself how long a whole answer is, whatever the program has in `content-length` and `transfer-encoding`, so an answer that came from another service can be sent with another body. An answer with status 204, 205, or 304 has no body, whatever the program gives it, because programs of others fail for one. A `content-length` of the program counts only for `Head`, whose answer has no body, and for an answer in parts (`[PRG-19]`), whose connection ends if less comes.
   - **Cookies:** `Cookie.new(name, value)` is for every path of the host until the browser is closed, with `SameSite=Lax`, `Secure`, and `HttpOnly`; `path`, `domain`, `lives`, `same_site`, `https_only`, and `hidden_from_scripts` change this. `SameSite=None` is always sent with `Secure`. The value is written with `%` codes, which `request.cookie(name)` reads, so nothing in it can add an attribute; a name, a path, or a domain that could is a panic. So is what browsers leave out or throw away without a word: a path that does not begin with `/`, a domain with anything but the letters, digits, `.`, `-`, and `_` of a host, a name that begins with `__Host-` or `__Secure-` for a cookie that such a name does not allow, and a name and a value of more than 4096 bytes together, as they are sent. A part of a second in `lives` counts as a whole one, because a browser forgets a cookie that lives for 0 seconds. `response.with_cookie(cookie)` sends one, and `without_cookie(name)` lets the browser forget it, also over `http`, where a browser takes no notice of a cookie with `Secure`: only a name that needs `Secure` has it then.
   - **TLS:** `tls: Some(Tls { certificate, key })` has the paths of two PEM files: the certificate of the server, followed by the certificates that lead from it to a root, and its private key. The server speaks TLS 1.2 and 1.3, and HTTP/2 or HTTP/1.1, whichever the client chooses. A file that cannot be used is a failure of `serve` that names it, before it listens. A connection whose handshake has not ended after 10 seconds is closed, and so is one that does not speak TLS; neither reaches the program.
@@ -768,7 +768,7 @@ import std/system/args (Arguments)
     - The panic comes from a task that a scope around the server started, or from anything else that is not part of a request.
   - A request that panicked may have done a part of its work: what it changed outside of a transaction stays, such as a file that is half written, or the first of two operations of a handler. What belongs together SHOULD be one operation, or one transaction.
   - This is for the requests of `http.serve`, and for the calls of a server of gRPC (`[PRG-237]`). In a test, a panic ends the test.
-- **[PRG-19]** **Bodies in parts:** A route can read the body of its request in parts and send its answer in parts, and a client can do both as well. So a large file, a long answer, or events over time are never in memory at once:
+- **[PRG-19]** **Bodies in parts:** A service can read the body of its request in parts and send its answer in parts, and a client can do both as well. So a large file, a long answer, or events over time are never in memory at once:
   ```ml
   fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
     let mut total: usize = 0
@@ -781,27 +781,40 @@ import std/system/args (Arguments)
     for number in 1..=1000 { out.write_text("${number}\n") }
   }
 
+  fn answer(request: Request) -> Response does HttpStream, Fail[Refusal] {
+    match (request.method, request.path()?) {
+      (Post, path"/count") => count(request)?
+      (Get, path"/numbers") => numbers(request)
+      _ => http.not_found()
+    }
+  }
+
   fn main() {
     with log.to_standard_error
-    http.serve("127.0.0.1:8080", [Route.post("/count", count).streamed(), Route.get("/numbers", numbers)])?
+    http.serve("127.0.0.1:8080", answer, most_bytes: 1000000000)?
   }
   ```
-  - A route that does this has the system effect `HttpStream`, which only native programs have (`[PKG-03]`). Its operations may change.
-  - `request.body_stream()` is a `Stream` (`[PRG-120]`) of the body of a route with `streamed`, whose body has no limit but that of the program or of `at_most`. Reading slowly makes the client wait. A body that was read already comes in one part.
-  - `http.stream_answer(content_type, body)` sends the status and the headers at once, runs `body` with a `Writer` (`[PRG-123]`) in the same task, and ends the answer when `body` returns. It is what the route gives in the end. A client that reads slowly makes `body` wait, and does not fill the memory. Without a `content-length`, the body is sent in chunks. A body that is shorter than its `content-length` is broken off, after what was written of it. Nothing of a body is written for `Head`.
+  - A function that does this has the system effect `HttpStream`, which only native programs have (`[PKG-03]`). Its operations may change.
+  - `request.body_stream()` is a `Stream` (`[PRG-120]`) of the body, which can have as many bytes as `most_bytes` of the server says. A larger one refuses with 413 where that is read. Reading slowly makes the client wait. A body with at most 2 MiB was read before the function began (`[PRG-61]`), and comes in one part each time. A larger one comes only once.
+  - `http.stream_answer(content_type, body)` sends the status and the headers at once, runs `body` with a `Writer` (`[PRG-123]`) in the same task, and ends the answer when `body` returns. It is what the function gives in the end. A client that reads slowly makes `body` wait, and does not fill the memory. Without a `content-length`, the body is sent in chunks. A body that is shorter than its `content-length` is broken off, after what was written of it. Nothing of a body is written for `Head`.
   - If `body` fails or panics, or its task is cancelled, the answer is broken off, so the client sees that it is not whole. What was written before that goes out first, if the client takes it at once: a proxy that gets nothing at all can have the request sent again.
   - If the client goes away before the answer is whole, the task of the request is cancelled (`[EFF-21]`), so its `defer` expressions run. This holds for every request of `http.serve`. A client that only ended its own side of the connection after a whole request can still take the answer, and looks the same as one that went away until something is written to it. So it counts as one that went away when no byte of the answer was sent for a tenth of a second.
   - `stream_answer` works in the task of the request, or in one that it started, and panics if the request is answered already. Where there is no server, as in a test, it gives the whole answer, and panics for one of more than 16 MiB.
   - `client.send_stream(request, body)` sends a request whose body `body` writes in parts, and gives the whole answer. The time of the client begins when the body has ended. `client.open(request)` gives a `Download` as soon as the answer begins, whose `body` is a `Stream` that closes the connection if it is closed before its end; the time of the client is for the start and for each part. A page in a browser has `open`, and fails for `send_stream`, because not every browser can send a body in parts.
 
-- **[PRG-61]** **Routes:** A `Route[E]` says which requests a function answers, and `E` are the effects of the function. An array of them is a server, for `http.serve` and for a test:
+- **[PRG-61]** **Answering requests:** A service is a function `fn(Request) -> Response`, for `http.serve` and for a test. It looks at the method and the path with `match` (`[PRG-300]`):
   ```ml
-  fn routes() -> Array[Route[Orders]] {
-    [Route.get("/orders/:id", find), Route.post("/orders", place)]
+  fn answer(request: Request) -> Response does Orders, Fail[Refusal] {
+    match (request.method, request.path()?) {
+      (Get, path"/orders/${id}") => find(http.part(id)?)?
+      (Post, path"/orders") => place(request)?
+      (_, path"/orders") => http.only(request, [Post])
+      (_, path"/orders/${_}") => http.only(request, [Get])
+      _ => http.not_found()
+    }
   }
 
-  fn find(request: Request) -> Response does Orders, Fail[Refusal] {
-    let id: i64 = request.param("id")?
+  fn find(id: i64) -> Response does Orders, Fail[Refusal] {
     http.json(Orders.find(id).ok_or(http.refusal(404, "there is no order ${id}"))?)
   }
 
@@ -810,13 +823,40 @@ import std/system/args (Arguments)
     http.json(Orders.place(order), status: 201)
   }
   ```
+  - **Addresses and methods that are not there:** `http.not_found()` refuses with 404. `http.only(request, methods)` answers `Options` with 204 and everything else with 405, both with the header `allow`. In `allow`, `HEAD` is there where `GET` is, and `OPTIONS` always. No `methods` are a panic. The server answers `OPTIONS *` itself with 204.
+  - **`Head`:** A request with `Head` comes as `Get`, with `only_head` as `true`. Its answer goes out without the body and with its `content-length`. A log and measurements have the method that was sent.
+  - **Routes:** Beside this, a `Route[E]` says which requests a function answers, and `E` are the effects of the function. `http.routed(routes)` makes the function of a service from an array of them, as in `http.serve(address, http.routed([Route.get("/orders/:id", find)]))`. The next points about paths and what goes around routes are for them.
   - **Paths:** A path starts with `/`. `:name` between two `/` is a part that is not empty, and `*name` at the end is all that is left, also nothing. A path that is not written so, and two routes for the same requests, are a panic when the routes are made, the server starts, or `http.answer` asks them. If several routes fit, the one that says more at the first step where they differ answers: a text says more than a part, and a part more than all that is left. The order of the array says nothing. A `/` at the end counts. `Route.group(path, routes)` puts a path in front, whose last `/` is the one that the path of a route begins with, and in which the route `/` is the group itself, and `Route.list(routes)` gives the method and the path of each as text. `request.route` is the path of the route that answers, as it was written and with those of its groups, such as `/orders/:id`, or `None` if no route has the path and the method.
-  - **What a server answers on its own:** 404 for a path that no route has, 405 with the header `allow` for a method that the path does not have, and 204 with `allow` for `Options`. The route for `Get` also answers `Head`, without the body and with its `content-length`. `Route.all` answers all that no other route answers, instead of this.
-  - **Refusals:** A failure with a `Refusal` is the answer that it says: its status, its headers, and the JSON `{"title", "status", "detail", "mistakes"}` of the kind `application/problem+json` (RFC 9457). Each of `mistakes`, which are left out if there are none, has the place as `at`, as in `[PRG-142]`, and the `problem`. A function can fail in up to three other ways, each with a `Display` and a `CanRetry`, which are failures of the server (`[PRG-18]`), and nobody who sent a request sees their texts. `with_cause` of a `Refusal` and of a `Response` keeps why the service could not answer, such as the failure of a database behind a 503, for the log of the service (`[PRG-174]`). Whoever asked never gets it. A refusal from status 500 on without a cause has its message as one.
+  - **What routes answer on their own:** 404 for a path that no route has, 405 with the header `allow` for a method that the path does not have, and 204 with `allow` for `Options`. `Route.all` answers all that no other route answers, instead of this.
+  - **Refusals:** A failure with a `Refusal` is the answer that it says: its status, its headers, and the JSON `{"title", "status", "detail", "mistakes"}` of the kind `application/problem+json` (RFC 9457). Each of `mistakes`, which are left out if there are none, has the place as `at`, as in `[PRG-142]`, and the `problem`. A function can fail in up to six other ways, and that of a route in three, each with a `Display` and a `CanRetry`, which are failures of the server (`[PRG-18]`), and nobody who sent a request sees their texts. `with_cause` of a `Refusal` and of a `Response` keeps why the service could not answer, such as the failure of a database behind a 503, for the log of the service (`[PRG-174]`). Whoever asked never gets it. A refusal from status 500 on without a cause has its message as one. `http.or_refused(body)` runs `body` and makes the answer of its refusal, for a function that looks at every answer.
   - **Reading:** Each function reads the type that is asked for, and refuses what does not fit, with every mistake (`[TYP-39]`). `param` gives a part of the path, or 404. `read_query` gives a record or 400. `read_json` needs the header `content-type: application/json`, or one that ends in `+json`, which a form of another site cannot send, and otherwise refuses with 415; text that is no JSON is 400, and JSON that does not fit 422. `read_form` reads a form of a page, also the texts of one with files, with 415 and 422 in the same way. More than 1000 fields are 413. A body with a `content-encoding` is 415 for all three. `read_text` refuses a body that is not UTF-8 with 400, and `bearer_token` a request without `authorization: Bearer <token>` with 401. If the header `authorization` is there twice, `bearer_token`, `around.basic_auth`, and `bearer.required` (`[PRG-280]`) refuse with 400. All lines of the header `cookie` count together, as HTTP/2 sends them. If one name of a cookie is there several times, which is no mistake of a browser that got it for two paths, `cookie` gives the first one, which is the one for the longest path. A page of a subdomain can set one for all of a site, and no server can tell, unless the name begins with `__Host-`, as those of the library do. A query and a form have no place for a record, a map, or a variant with values in a field: a type with one is a panic of the functions that read and write them, which says to send it as JSON.
-  - **Texts as values:** In a path, a query, and a form everything is text. The type of a field says what its text is: a number, `true` or `false`, a variant without values by its name, or a text with a form of its own. A box in a form that is ticked sends `on`, which is `true`. A name that comes several times is an array. For a field that takes one value it is a mistake that names the field, `it is there 2 times, and can be there once`, as in JSON (`[PRG-140]`), because a proxy or a page may have looked at the other value; `request.query(name)` alone gives the first one. A name that the type does not have is a mistake, unless the type takes no notice of others (`[TYP-103]`), as that of a page does to which other sites link with names of their own. If a field does not come, an `Option` is `None`, an array is empty, and a `Bool` is `false`, as for a box in a form that is not ticked. An empty text is `None` for a number that may be missing.
-  - **Bodies:** The body is read before the function runs, at most 2 MiB (2,097,152 bytes); a larger one gets 413 without reaching the function. `at_most` sets another limit for a route. With `streamed`, the function reads the body itself (`[PRG-19]`). `read_text`, `read_json`, and a form without files are a panic there for a body whose length the request says, because it would be lost. The rest of a body that is refused is read and left out, up to 16 MiB, so that a client that first sends all of it sees the answer. If the body is said to be larger, the answer comes at once, and what still comes is left out as `[PRG-183]` says. A request with the header `expect` is answered at once.
+  - **Texts as values:** In a path, a query, and a form everything is text. The type of a field says what its text is: a number, `true` or `false`, a variant without values by its name, or a text with a form of its own. A box in a form that is ticked sends `on`, which is `true`. A name that comes several times is an array. For a field that takes one value it is a mistake that names the field, `it is there 2 times, but only once is allowed`, as in JSON (`[PRG-140]`), because a proxy or a page may have looked at the other value; `request.query(name)` alone gives the first one. A name that the type does not have is a mistake, unless the type takes no notice of others (`[TYP-103]`), as that of a page does to which other sites link with names of their own. If a field does not come, an `Option` is `None`, an array is empty, and a `Bool` is `false`, as for a box in a form that is not ticked. An empty text is `None` for a number that may be missing.
+  - **Bodies:** The body can have at most `most_bytes` of `http.serve`, which are 2 MiB (2,097,152 bytes) unless a program says another number. A larger one gets 413 without reaching the function, or while the function reads it if nobody said how long it is, and an entry `body too large` with the level `Warning` says so. A body with at most 2 MiB is read before the function begins. Of a larger one, the function reads all with `body_stream` (`[PRG-19]`) or `upload` (`[PRG-62]`), and `body` is empty. If the client says at once that it is larger, nothing is read before the function begins, so a function that refuses the request does not wait for the body. `read_text`, `read_json`, and a form without files refuse it with 413. For a route, `at_most` sets a lower limit, and `streamed` says that its function reads a larger body. The rest of a body that is refused is read and left out, up to 16 MiB, so that a client that first sends all of it sees the answer. If the body is said to be larger, the answer comes at once, and what still comes is left out as `[PRG-183]` says. A request with the header `expect` is answered at once.
   - **Around routes:** `Route.around(routes, wrap)` puts a function around that of each route. It gets the request and `next`, which answers it, so it can do something before and after, refuse, answer itself, or handle an effect of the routes, as one that says who is signed in. A failure of the inner function comes out of `next` as an `HttpError` with the problem `Failed`, which has its text, or `Away` if it `is_temporary`, so that a transaction around the routes is taken back in both cases. `Route.around_all` is also around the answers that the server gives on its own.
+- **[PRG-300]** **Paths:** `Path` of `std/net/http` is the path of an address in steps. `path"/orgs/${org}"` makes one, and takes one apart in a pattern (`[EXP-68]`). A program imports both, as in `import std/net/http (Request, Response, path)`:
+  ```ml
+  fn answer(request: Request) -> Response does Orders, Fail[Refusal] {
+    match (request.method, request.path()?) {
+      (Get, path"/orders/${id}") => find(http.part(id)?)?
+      (Post, path"/orders") => place(request)?
+      _ => http.not_found()
+    }
+  }
+  ```
+  - A value in a `${ }` is of any type with `Display`, and is one step, whatever is in it. The text of a `Path` (`Display`) has `%` codes for what a step cannot have as it is, also for a `/`. So what one side writes, the other one reads: with `a/b` in `org`, the text is `/orgs/a%2Fb`, and it gives back `a/b`.
+  - Three texts cannot be a step in any form, because browsers and proxies leave them out or follow them: an empty one, `.`, and `..`. For each of them the step is the character U+FFFD, so the address leads to nothing, and never elsewhere.
+  - `request.path()` cuts the path of a request at each `/` and reads the codes of each step after that. A `/` at the end says nothing. A path with an empty step, with `.` or `..`, also after a `/` or a `\` that a code stands for, or with a code that is not UTF-8 is refused with 404. So is one with a step that is only U+FFFD, with a `cause` that says how such a link was made.
+  - **Several small services in one:** A function that takes the `Path` that is left answers for a part of the addresses, and does not know where that part is:
+    ```ml
+    fn answer(request: Request) -> Response does Orders, Fail[Refusal] {
+      match request.path()? {
+        path"/orders/${..rest}" => orders.answer(request, rest)?
+        _ => http.not_found()
+      }
+    }
+    ```
+    What it refuses is the answer of the whole service, and no other arm is tried after it. For a link to itself it gets the path where it is, and `at.join(path"/${id}")` puts another one behind that.
+  - `path.steps()` gives the steps as an array. `http.part(text)` reads one as the type that is asked for, as `request.param` does, or refuses with 404.
 - **[PRG-101]** **HTML that a service writes:** `std/text/html` has the type `Html` and the tag `html"..."` that makes it (`[EXP-29]`). What stands in a `${}` never changes what is around it, as with `sql"..."` (`[PRG-28]`):
   ```ml
   fn hello(who: String, notes: Array[String]) -> Response {
@@ -873,15 +913,15 @@ import std/system/args (Arguments)
   | A body that the program did not read when its answer is sent | 30 seconds, and 5 without a byte | With HTTP/1.1, the server ends only its own side of the connection, and drops what still comes, so that the answer reaches a client that is still sending (RFC 9112, 9.6) |
   | The head of a request | 64 KiB, 100 headers | 431. A URL that is too long gets 414 if the whole head is there when the server looks at it, and else 431 as well |
   | A head that comes slowly | 10 seconds from its first byte | The connection is closed |
-  | A body | 2 MiB (`Route.at_most`) | 413 (`[PRG-61]`). Until it is here whole, it takes no more memory than its bytes, and eight times that as an `Array[u8]` for its route |
+  | A body | 2 MiB (`most_bytes`) | 413 (`[PRG-61]`). Until it is here whole, it takes no more memory than its bytes, and eight times that as an `Array[u8]` for the function |
   | A body that comes slowly | 10 seconds without a byte, or fewer than 240 bytes in a second after the first 10 | The client counts as one that went away. Time in which the program does not read does not count |
   | An answer that nobody takes | 60 seconds without a byte | The connection is closed. If other requests on a connection of HTTP/2 go on, only the request ends, as for a client that went away |
   | Requests at once on a connection of HTTP/2 | 100 | More wait |
   | A body that comes over HTTP/2 before the program reads it | 256 KiB for each request | The client waits with the rest, and not with those of its other requests |
-  - A route has no limit of time of its own: `around.timeout` sets one (`[PRG-194]`).
+  - A function has no limit of time of its own: `around.timeout` sets one (`[PRG-194]`).
   - The time that it takes to read a body, a form, a message, an event, or a URL grows with its size and not faster, however many small parts it is cut into.
 - **[PRG-184]** **Requests that two programs read in two ways:** A proxy and a server that read the same bytes as different requests let somebody pass a check of the proxy. So a request of HTTP/1.1 never reaches the program, and its connection is closed, if it has no header `host`, two of them, or one that is not the name of a server, or if its path does not start with `/` (400); or if a body comes with a `transfer-encoding` other than `chunked` (501, or 400 if its last one is not `chunked`, because nobody knows then where the body ends). If a length and chunks come together, the chunks count, the program does not see the length, and the connection is closed after the answer. A method that `Method` does not have is 501. If the first line has a whole address, the server in it is the header `host` that the program sees.
-- **[PRG-185]** **The same and parts of it:** `static.files(path, folder)` of `std/net/http/static` answers with the files of a folder, and reads them in parts. An empty `folder` is a panic when the route is made, because each path of a request would begin at the root of the machine. If the folder is not there, each 404 has that as its `cause`, for the log:
+- **[PRG-185]** **The same and parts of it:** `static.files(path, folder)` of `std/net/http/static` answers with the files of a folder, and reads them in parts. An empty `folder` is a panic when the route is made, because each path of a request would begin at the root of the machine. If the folder is not there, each 404 has that as its `cause`, for the log. `static.file(request, folder, steps)` answers one request in the same way with the file that `steps` lead to: `index.html` of the folder for none, or if the path of the request ends with `/`. Other methods than `Get` and `Head` get 405. A file that cannot be read is a failure with the `FileError`:
   - The path is split at `/` and each step has its `%` codes read. A step that is empty or starts with a dot, or has a `/`, a `\`, or a character U+0000, gives 404, and so does one that is a link, so nothing outside of the folder can be read. A path that ends with `/` is the file `index.html` there.
   - A file has `content-type` from its extension (`http.media_type`), `content-length`, `cache-control: no-cache`, `accept-ranges: bytes`, `last-modified`, and an `etag` from its size and time of change. A time before 2001 says nothing about a file: images (`[PKG-31]`) and packages that come out the same in each build give all files a fixed one, such as the start of 1970, so a new version can have the size and time of the old one. Such a file has no `last-modified`, and its `etag` comes from what is in it if it has at most 4 MiB. A larger one has no `etag`, so all of it is sent each time.
   - `if-none-match`, or without it `if-modified-since`, gives 304 without a body if the client has this version. Dates are read in the three forms of RFC 9110. `around.cached` does the same for other answers.
@@ -902,14 +942,14 @@ import std/system/args (Arguments)
   - `certificate: Some(Tls { certificate, key })` is shown to a service that asks for one. The files are read again for each request, so new ones are used at once. `roots` is a PEM file with the roots that the certificate of the service has to lead to, in place of those of the system. Nothing turns the check of certificates off.
   - `proxy` is the address of a proxy, as in `http://ada:secret@proxy.example.com:3128`. Without it, the variables `https_proxy`, `http_proxy`, `all_proxy`, and `no_proxy` count, as for `curl`; `HTTP_PROXY` does not, because a server that starts a program for each request puts a header of the client there. This machine is always asked without a proxy. A request to `http` goes to the proxy with its whole URL, and for `https` the proxy is asked for a connection to the server, so it sees only its name. gRPC goes through the same proxies. `Debug` of a `Client` does not show the proxy.
 - **[PRG-188]** **Services without a network:**
-  - `http.answer(routes, request)` gives the answer of the routes to a request. A failure of the route goes on as an `HttpError` with the problem `Failed` or `Away`. For routes with `HttpStream`, `http.without_server` goes around it. Around a real server it is a mistake, and an answer in parts panics.
-  - `http.answered(answer, body)` runs `body` with each of its requests answered by the function `answer`, as in `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the request fails with it, as if the network did. `Away` is an answer with status 503, and `Failed` and every other failure one with 500. An address or a header that a client refuses fails here too, `url` has the `%` codes with which a server gets it, a header or a status that no server can send gives the answer with status 500 that a server sends then, and an answer to `Head` or with status 204, 205, or 304 has no body. Answers in parts and uploads work as with a server. An answer that points elsewhere is not followed.
+  - `http.answer(answer, request)` gives the answer of a service to a request as a server gives it. A failure is the answer with status 500 or 503, whose `cause` has the text of the failure. It takes `most_bytes` as `http.serve` does. For a function with `HttpStream`, `http.without_server` goes around it. Around a real server it is a mistake, and an answer in parts panics.
+  - `http.answered(answer, body)` runs `body` with each of its requests answered by the function `answer`, as in `with http.answered(fn(request) http.answer(answer, request))`. If `answer` fails with an `HttpError`, the request fails with it, as if the network did. `Away` is an answer with status 503, and `Failed` and every other failure one with 500. An address or a header that a client refuses fails here too, `url` has the `%` codes with which a server gets it, a header or a status that no server can send gives the answer with status 500 that a server sends then, and an answer to `Head` or with status 204, 205, or 304 has no body. Answers in parts and uploads work as with a server. An answer that points elsewhere is not followed.
   - With a network: `http.served(serve, body)` runs `body` with the URL of the server that the function `serve` starts, at a free port of this machine, whatever address `serve` names, and stops it then. `tcp.served` and `tcp.answered` are the same for `[PRG-17]`, the second one in memory.
 - **[PRG-189]** **The address of a person behind proxies:** `request.client_address()` is the address of the other side of the connection, without its port. Behind a proxy that is the proxy, so `serve` takes `proxies`, as addresses or ranges such as `10.0.0.0/8`. The header `x-forwarded-for` counts only from them: going from the last address in it to the first one, the person is the first that is not one of the `proxies`. Everybody else can write anything there. An address of IPv4 in the form `::ffff:192.0.2.7`, as a server or a proxy for both kinds gets it, is given as `192.0.2.7`. A text that is no address of `proxies` is a failure of `serve`.
 - **[PRG-190]** **The end of a web socket:** The other side hears 1000 when `body` returns, or the code that it closed with itself, and 1001 if `body` was stopped, as when the program ends. A frame that breaks the rules is closed with 1002: one with bits that nobody agreed on, a wrong mask, a length with more bytes than it needs, parts of messages that are mixed, or a code that nobody may send. A text or a reason that is not UTF-8 is closed with 1007, and a message that is too large with 1009. The program gets `Wrong` or `TooLarge`.
 - **[PRG-191]** **The end of a server:** When the system asks the program to stop (`[PRG-05]`), its servers take no more connections, and their addresses are free. The requests that run have up to 10 seconds to end (`ends_within`), and the program does all that it did before meanwhile, so they get their answers whole. A connection that had no request for 400 milliseconds is closed after 100 milliseconds, and a client of HTTP/2 hears first that no more requests are taken. One whose last answer was sent less than 400 milliseconds ago has the rest of this time for its next request, because it can be on its way: a proxy keeps its connections and sends no `POST` a second time. A connection that the system took before the stop is no exception: one that waits for its turn is still served, and one that began less than 400 milliseconds ago has the rest of this time for TLS and its first request. Each of these answers says that the connection ends (`connection: close`). Its client would otherwise wait for nothing and not know whether its request was read. The address is free before any connection ends. Then `main` is stopped, and what still runs is cancelled with it. If this takes longer than half a second, each server says for how many `connections` it waits, in an entry with the level `Info`. Web sockets and events over time (`[PRG-63]`) have no end of their own, so they are cancelled at once: their clients connect again, and find a server that is still there. If the system gave the program a socket in the variable `NOTIFY_SOCKET`, as systemd does for a unit with `Type=notify`, the program says there that it is ready when its first server of HTTP or gRPC listens, and that it stops when it was asked to.
 - **[PRG-192]** **Secrets in headers:** `Debug` shows `***` in place of the value of a header that can carry a secret, so that no log and no failed test has one: `authorization`, `cookie`, `set-cookie`, and every name with a word such as `token`, `secret`, `key`, `auth`, `session`, or `signature` in it. So it does in a `Request`, a `Response`, a `Client`, and an `HttpError`. `Debug` of an `HttpError` and of a `Response`, and the message of an `HttpError`, show `***` in place of a name and a password before the server of its URL, which is refused (`[PRG-180]`), also if the password has a `/`, a `?`, or a `#` that is not written as a `%` code. No failure of a connection, a database, Redis, Kafka, storage, or a call shows a password of an address either, and no span and no entry of a log that the library writes. The value of a `Cookie` is `***` as well.
-- **[PRG-193]** **How a service is:** `http.health(check)` are two routes for a load balancer or Kubernetes. `/health/live` is 200 as long as the service answers. `/health/ready` is 200 if `check` returns and 503 if it fails, and says nothing about why. Neither is kept by a cache.
+- **[PRG-193]** **How a service is:** `http.health(check)` are two routes for a load balancer or Kubernetes. `/health/live` is 200 as long as the service answers. `/health/ready` is 200 if `check` returns and 503 if it fails, and says nothing about why. Neither is kept by a cache. `http.alive()` and `http.ready(check)` are the two answers alone, for a service that has them at other addresses.
 - **[PRG-194]** **What goes around routes:** `std/net/http/around` has what is often put around routes (`[PRG-61]`), each to be written with `with`:
   - `cors` lets pages of other sites read the answers, and answers the question of browsers before a request. The sites that a program names, here and as `origins` elsewhere, can have a `/` at the end, capital letters, or the usual port, which a browser leaves out. `same_site` refuses with 403 a change that a page of another site asks for. `secure_headers` sets `x-content-type-options`, `x-frame-options`, and `referrer-policy`. `basic_auth` asks for a name and a password with 401.
   - `timeout` answers with 503 and cancels the route after a time. `rate_limit` refuses with 429 and `retry-after` what a `Rate` (`[PRG-153]`) does not allow.
@@ -918,315 +958,200 @@ import std/system/args (Arguments)
   - Headers that something around a route adds are also in an answer in parts, whose headers are sent before the route returns. So are they in the answers to a refusal of what stands inside of it, and to a route that fails, panics, or is stopped by `timeout`, but for `set-cookie`: without those of `cors`, a page of another site could not see the status. Those that the answer has already stay, except that `vary` and `set-cookie` are added to them.
 
 ## 6. Calls Between Programs
-- **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/net/remote` carries each operation from one to the other over HTTP with JSON. Next to the effect, the package declares five things, which turn the operations into data and back. `deriving (Remote)` after the effect writes four of them, and a person writes the fifth, `api`:
+- **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/net/remote` carries each call from one to the other over HTTP with JSON. Beside the effect stands `api`, which says where the service answers:
   ```ml
-  import std/net/remote (Api)
+  /// What is on the shelves of a shop.
 
-  pub effect Notes {
-    fn list(query: String) -> Array[NoteView]
-    fn add(input: NoteInput) -> NoteView does Fail[NoteProblem]
-  } deriving (Remote)
+  import std/net/remote (Api, CallProblem)
 
-  pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+  pub(pkg) type Problem =
+    | NoSuchItem
+    | TooFew { left: u32 }
+    deriving (Eq, Debug, Codec(tag: "type"))
+
+  pub(pkg) effect Stock {
+    /// How many of `item` are left.
+    fn left(item: String) -> u32 does Fail[CallProblem]
+
+    /// Takes `count` of `item`, and gives how many are left.
+    fn take(item: String, count: u32) -> Result[u32, Problem] does Fail[CallProblem]
+  }
+
+  /// Where a service answers, and what only reads.
+  pub(pkg) let api: Api = remote.api("/api/stock", version: "1", reads: ["left"])
   ```
-  `deriving (Remote)` is the same as writing these declarations next to the effect, where `CallProblem` is that of `std/net/remote`, and `Answer` and `Call` those of `std/net/remote/calling`, which has what written code calls and what a program needs that sends calls itself:
-  <!-- with
-import std/encoding (Codec)
--->
-```ml
-  pub type NotesCall =
-    | List { query: String }
-    | Add { input: NoteInput }
-    deriving (Eq, Debug, Codec(tag: "type", unknown: Ignored))
+  - **Every operation declares `Fail[CallProblem]`,** also for a handler in the same program, because any call can fail to get through. So `Stock.left("tea")?` stands where it is called, a handler of the caller is around the whole program, and moving the service to another program changes one line of `main`. What the service says if the call does get through is the result: one that can fail gives a `Result`, and `Stock.take("tea", 2)??` passes both on.
+  - `asterion api write` (`[PRG-25]`) writes two functions into a file beside that of the effect, `stock_remote.ast` for `stock.ast`. It is code as everybody can write it, and nothing else connects the two programs:
+  ```ml
+  /// Made by `asterion api write` from `stock.ast`. Change that file, and not this one.
 
-  impl Call for NotesCall {}
+  import std/net/http (Http, Request, Response)
+  import std/net/remote
 
-  pub fn through[T, E](
-    send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
-    body: fn() -> T does (Notes, E),
-  ) -> T does Fail[CallProblem], E {
+  import stock (Stock)
+
+  /// `Stock`, answered by the service at `address`, which has 30 seconds for each call.
+  pub(pkg) fn at[T, E](address: String, body: fn() -> T does (Stock, E)) -> T does Http, E {
+    let service = remote.service(stock.api, address)
     handle body() {
-      Notes.list(query) => resume(calling.value(send(NotesCall.List { query })?)?)
-      Notes.add(input) => resume(calling.outcome(send(NotesCall.Add { input })?)?)
+      Stock.left(item) => service.call("left").argument("item", item).send()?
+      Stock.take(item, count) => service
+          .call("take")
+          .argument("item", item)
+          .argument("count", count)
+          .send_result()?
     }
   }
 
-  pub fn serve(call: NotesCall) -> Answer does Notes {
-    match call {
-      NotesCall.List { query } => calling.reply(Notes.list(query))
-      NotesCall.Add { input } => calling.reply_failing(fn() Notes.add(input)?)
+  /// The answer to a request that calls `Stock`.
+  pub(pkg) fn answer(request: Request) -> Response does Stock {
+    with call = remote.answer(stock.api, request)
+    match call.operation() {
+      "left" => call.reply(Stock.left(call.argument("item")?))
+      "take" => call.reply_result(Stock.take(call.argument("item")?, call.argument("count")?))
+      _ => call.unknown()
     }
   }
   ```
-  - What `deriving (Remote)` writes differs from this text in three ways only. Its functions are named after the effect, as `Notes.through` and `Notes.serve`, and are called so, so that two effects of a module can both have them. In its code, `remote`, `calling`, `http`, and `async` are always `std/net/remote`, `std/net/remote/calling`, `std/net/http`, and `std/async`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the five declarations by hand instead; the program is the same.
-  - The trait `Call` has two functions, which are `false` unless an implementation says otherwise. `gives_stream(self) -> Bool` tells `calling.answer` which calls give a `Stream` (`[PRG-24]`), before the code of the service runs. `reads(operation: String) -> Bool` says whether the operation with this name on the way only reads (`[PRG-21]`).
-  - The type of the calls is called like the effect with `Call` after it. It has one variant for each operation, with the name of the operation in upper camel case, as `AddMany` for `add_many`, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. Every type of a parameter implements `Eq` and `Debug` as well, which the type of the calls derives, so that a test can compare calls. The type of the calls takes no notice of other names (`[TYP-103]`), so that an older service answers a newer caller that sends one argument more. The types of the parameters and results say it themselves where the two programs are not updated together. The effect and its operations have no type parameters.
-  - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter, one whose type is a function, or one called `type`, which is the `tag` of the type of the calls (`[TYP-102]`), effects other than one `Fail[X]`, or the name of a function that `deriving (Remote)` writes: `through`, `serve`, `at`, `route`, `answered`, `exchange`, or `listen`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
-  - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use. `deriving (Remote)` does not write it: a person decides when it changes, and `asterion api check` says which changes need another one (`[PRG-26]`).
-  - `through` is a handler function (`[PRG-09]`). Each clause makes the call of its operation with `send`, and reads the answer with `calling.value`, or with `calling.outcome` for an operation that can fail (`[EFF-44]`). `serve` performs the operation of a call, and gives its result with `calling.reply`, or with `calling.reply_failing` for an operation that can fail. `[EFF-39]` and the check of `match` make sure that neither forgets an operation.
-  - A failure that the operation declares reaches the caller as the failure of that one call, as it would without a network. A problem on the way, such as a service that cannot be reached, is a `CallProblem`, which `through` raises: it ends the code under `through`, and the operation that was called does not get it. `CallProblem` is the same type for every API: `Unreachable { address, reason, repeatable }`, of which `Display` shows only the reason, because a person reads it, and `problem.cause()` the address as well, for the log of a service, and whose `repeatable` says whether the call can be made again without being done twice, `OtherVersion { caller, service }`, `SignedOut` when the operation is only for people who are signed in, `Denied(reason)`, `Invalid(mistakes)` when the functions that check opaque types (`[MOD-21]`) refused values of the arguments, `Refused { status, message }` when the service did not accept the call for another reason or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. Each of the `mistakes` is a `Mistake` of `std/encoding`: its `path` is the place of the value as `[TYP-56]` gives it, starting with the name of the parameter, as `["input", "title"]`, and its `problem` is the text of the error of the function, so that a page can show all of them at once, each beside the field that holds the value, also when the page did not check the value itself, or checked it with an older function than the service. It implements `Display`.
-  - The `send` of `through` decides how a call travels. `calling.send(api, address, call)` sends it over HTTP (`[PRG-21]`), and `calling.send_within(api, address, within, call)` as well, waiting at most `within` for the answer; a service that does not answer in time is `Unreachable`, and for an operation that gives a stream (`[PRG-24]`) the limit is for the start of the answer. `fn(call) serve(call)` gives it to the handler of the service in the same process, with each call encoded and decoded on the way. And without `through`, the code of the caller runs against the handler of the service directly, as in a test.
-  - **One phrase for each side:** Next to a function `fn api() -> Api` of the module of the effect, the one that `asterion api describe` reads (`[PRG-25]`), `deriving (Remote)` writes five more functions. Each is the long form above with `api()` and the handlers of the effect filled in, so that a program says in one phrase that an effect is answered by a service at an address, or that a server answers its own effect:
-    ```ml
-    pub fn at[T, E](
-      address: String,
-      body: fn() -> T does (Notes, E),
-    ) -> T does Http, Async, Fail[CallProblem], E {
-      Notes.through(fn(call) calling.send_within(api(), address, calling.waiting_time(), call)?, body)?
-    }
-
-    pub fn route[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
-      code: kept fn(fn() -> Answer does Notes) -> Answer
-        does (Caller, Http, HttpStream, Async, Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
-      origins: Array[String] = [],
-      most_bytes: usize = 1048576,
-    ) -> Route[(Http, HttpStream, Async, E)] {
-      let serve = fn(call) code(fn() Notes.serve(call))?
-      remote.route(api(), serve, origins: origins, most_bytes: most_bytes)
-    }
-
-    pub fn answered[T, E](
-      code: fn(fn() -> Answer does Notes) -> Answer does (Caller, E),
-      body: fn() -> T does (Http, E),
-    ) -> T does Async, E {
-      remote.answered(api(), fn(call) code(fn() Notes.serve(call)), body)
-    }
-
-    pub fn exchange[T, X, Msg](
-      body: kept fn() -> T does (Notes, Fail[X]),
-      message: kept fn(Result[T, Problem[X]]) -> Msg,
-    ) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
-      calling.exchange(api(), Notes.through, body, message)
-    }
-
-    pub fn listen[T, Msg](
-      body: kept fn() -> Feed[T] does Notes,
-      message: kept fn(Heard[T]) -> Msg,
-    ) -> (Request, fn(Event) -> Msg) {
-      calling.listen(api(), Notes.through, body, message)
-    }
-    ```
-    - `Notes.at(address) { body }` runs `body` with each operation sent to the service at `address` over HTTP, and waits at most `calling.waiting_time()`, 30 seconds, for each answer. A program that wants another limit writes the long form with `calling.send_within`.
-    - `Notes.route(code)` is the route of a server (`[PRG-61]`) that answers the calls of `api()`, each operation done under `code`, the handler of the service: `http.serve(address, [Notes.route(serving), ..])`. The handler is passed as a value. One that is around the whole server, because it keeps what the service knows, is given as `fn(call) call()`. If the handler fails in a way of its own, that is a failure of the route (`[PRG-18]`): it SHALL end only this call, with 503 or 500, and the caller gets `Refused` with a text that says nothing about why. `origins` and `most_bytes` are as in `[PRG-21]` and `[PRG-22]`.
-    - `Notes.answered(code) { body }` answers `Http` in `body` with `code` in the same process, each call made to JSON and back (`[PRG-24]`), so that a test runs a caller against the real service.
-    - `exchange` and `listen` are for a page (`[PRG-23]`, `[PRG-24]`). `listen` is written also for an API without a stream, so that all five are there whenever `api` is.
-    - Without such a function, the five are not written, and a use of one, as `Notes.at`, is an error that says to declare `api` in the module of the effect. The long form stays the same program, for an API whose `api` is elsewhere, and for a call that needs something that the short forms do not say. Two effects of one module have the same `api`, and so the same path, and a server takes only one of them (`[PRG-61]`): each effect that a server answers with `route` has a module of its own.
-    - **A service that calls another service** puts `at` around the code of one request, and not around `http.serve`: a problem on the way then ends that one request, and the service goes on. Around `http.serve`, it would end the server. `calling.unavailable(api, request, problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }`, and with the headers `api-version` and `request-id` that every other answer of `api` to `request` has (`[PRG-21]`). The text has no address; the cause of the answer has the one of the other service:
-      ```ml
-      let routes = [Orders.route(orders)] |> Route.around(_, fn(request, next) {
-        let answered = Stock.at(stock_url()) { next()? }
-        match answered {
-          Ok(response) => response
-          Err(problem) => calling.unavailable(orders_api.api(), request, problem)
-        }
-      })
-      ```
+  - The index of the package passes both on, as `pub import stock_remote (answer, at)`. A caller then has `with stock_api.at("https://stock.example.com")` in its `main`, where a program that does everything itself has a handler of its own, and the service answers with `stock_api.answer(request)` under its handler of `Stock`, or with `path"/api/stock/${..}" => stock_api.answer(request)` beside other arms of the function that answers requests. A package with several APIs passes on their modules or functions around them, because `at` can be one name only once.
+  - `api` is a value of the type `Api`, made with `remote.api(path, version:, reads: [], most_bytes: 1048576)`. The `path` begins with `/`, and stands before the name of every operation. The `version` is changed with every change of the effect or of its types that an older caller cannot use, which a person decides and `asterion api write` asks for (`[PRG-26]`). `reads` names the operations that only read (`[PRG-21]`). `most_bytes` is how large the arguments of a call may be together, 1 MiB without it.
+  - The address is that of the service, such as `https://stock.example.com`, with or without a `/` at its end. `remote.here` is the one that a page came from. With another one that does not begin with `http://` or `https://`, each call fails, and says so. `at` itself cannot fail.
+  - Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent.
+  - `CallProblem` is the same type for every API: `Unreachable { address, reason, repeatable }`, of which `Display` shows only the reason, because a person reads it, and `problem.cause()` the address as well, for the log of a service, and whose `repeatable` says whether the call can be made again without being done twice, `OtherVersion { caller, service }`, `SignedOut` when the call is only for people who are signed in, `Denied(reason)`, `Invalid(mistakes)` when the functions that check opaque types (`[MOD-21]`) refused values of the arguments, `Refused { status, message }` when the service did not accept the call for another reason or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. Each of the `mistakes` is a `Mistake` of `std/encoding`: its `path` is the place of the value as `[TYP-56]` gives it, starting with the name of the parameter, as `["input", "title"]`, and its `problem` is the text of the error of the function, so that a page can show it beside the field that holds the value, also when the page did not check the value itself, or checked it with an older function than the service. It implements `Display`.
+  - **A service that calls another service** has `at` around its server. A handler whose own call failed gives the problem to its caller, with `?` or `Fail.raise(problem)` in its clause. `reply` answers such a call with status 503 and the text of the problem, whatever it is: whoever asked cannot help it if this service is not signed in at another one. Only the log gets the address.
+  - **Nothing of this needs a right that a package does not have.** `std/net/remote` uses only what the library has for everybody, so another package can take its place, for another form of calls. *A test runs an API with a copy of it as an ordinary package.*
 
   | Function | Type |
   |---|---|
-  | `reply[T: Encode]` | `fn(T) -> Answer` |
-  | `reply_failing[T: Encode, X: Encode, E]` | `fn(fn() -> T does (Fail[X], E)) -> Answer does E` |
-  | `value[T: Decode]` | `fn(Answer) -> T does Fail[CallProblem]` |
-  | `outcome[T: Decode, X: Decode]` | `fn(Answer) -> Result[T, X] does Fail[CallProblem]` |
-  | `send[C: Encode + Call]` | `fn(Api, String, C) -> Answer does (Http, Fail[CallProblem])` |
-  | `send_within[C: Encode + Call]` | `fn(Api, String, Duration, C) -> Answer does (Http, Async, Fail[CallProblem])` |
-  | `waiting_time` | `fn() -> Duration`: 30 seconds |
-  | `unavailable` | `fn(Api, Request, CallProblem) -> Response`: status 503 with the text of the problem, and the headers of `[PRG-21]` |
-  | `service[T, E]` | `fn(fn(Request) -> Response does E, fn() -> T does (Http, E)) -> T does E`: answers every request of `Http` in the body with the function, in the same process, as a test of a caller against the real service does |
+  | `remote.service` | `fn(Api, String) -> CalledService` |
+  | `service.call` | `fn(CalledService, String) -> OutgoingCall` |
+  | `call.argument[T: Encode]` | `fn(OutgoingCall, String, T) -> OutgoingCall` |
+  | `call.send[T: Decode]` | `fn(OutgoingCall) -> T does (Http, Fail[CallProblem])` |
+  | `call.send_result[T: Decode, X: Decode]` | `fn(OutgoingCall) -> Result[T, X] does (Http, Fail[CallProblem])` |
+  | `call.send_feed[T: Decode]` | `fn(OutgoingCall) -> Feed[T] does (Http, Fail[CallProblem])` |
+  | `remote.answer[E]` | `fn(Api, Request, fn(IncomingCall) -> Response does (Fail[CallProblem], E)) -> Response does E` |
+  | `call.operation` | `fn(IncomingCall) -> String` |
+  | `call.argument[T: Decode]` | `fn(IncomingCall, String) -> T does Fail[CallProblem]` |
+  | `call.reply[T: Encode]` | `fn(IncomingCall, Result[T, CallProblem]) -> Response` |
+  | `call.reply_result[T: Encode, X: Encode]` | `fn(IncomingCall, Result[Result[T, X], CallProblem]) -> Response` |
+  | `call.reply_feed[T: Encode]` | `fn(IncomingCall, Result[Feed[T], CallProblem]) -> Response does (Http, HttpStream, Async)` |
+  | `call.unknown` | `fn(IncomingCall) -> Response` |
 
-- **[PRG-21]** **Calls over HTTP:** A call is a request `POST <address><path>/<operation>`, with the name of the operation in lower case with `_` between its words, and the arguments as a JSON object by the names of the parameters, `{}` for none. The request has the headers `content-type: application/json` and `api-version` with the version of the `Api`. So a call can be written by hand:
+- **[PRG-21]** **Calls over HTTP:** A call is a request `POST <address><path>/<operation>`, with the name of the operation as the effect has it, and the arguments as a JSON object by the names of the parameters, `{}` for none. The request has the headers `content-type: application/json` and `api-version` with the version of the `Api`. So a call can be written by hand:
   ```sh
-  curl -X POST http://127.0.0.1:8083/api/notes/add -d '{"input":{"title":"Tea","text":""}}'
+  curl -X POST http://127.0.0.1:8090/api/stock/take -d '{"item":"tea","count":2}'
   ```
-  - **Operations that only read:** The names in `( )` after `Remote` are the operations that only read, which neither change what the service keeps nor do anything else that a second call would do again: `} deriving (Remote(list, stats))`. Each name is an operation of the effect, once; another name is an error at it. Such a call is a request `GET <address><path>/<operation>`, with each argument in the query by the name of its parameter, as its JSON with `%` codes, and no query for none: `GET /api/notes/list?query=%22tea%22`. So a link, a browser, and a proxy can send it again without changing anything, and it can be written by hand as `curl 'http://127.0.0.1:8083/api/notes/list?query=%22tea%22'`. A call whose URL would have more than 8,000 bytes is sent with `POST`, as servers refuse longer ones. The code that `deriving (Remote)` writes implements `reads` of `Call` with the names: `fn reads(operation: String) -> Bool { operation == "list" || operation == "stats" }`. An operation that gives a stream (`[PRG-24]`) MAY be named; it is not a read without its name.
-  A `/` at the end of the path of the `Api` or of the address changes nothing. `calling.answer(api, request, serve)` answers a request whose path starts with the path of `api`, and gives `None` for another one, which the service can then answer in another way. A body has at most `most_bytes`, 1 MiB (1,048,576 bytes) unless the call says another. `remote.route(api, serve)` is the same as a route of a server (`[PRG-61]`), and also sends the values of a feed (`[PRG-24]`). It reads the call, runs `serve` with it, and answers:
+  - **Operations that only read** are those that `reads` of `api` names: they neither change what the service keeps nor do anything else that a second call would do again. Such a call is a request `GET <address><path>/<operation>`, with each argument in the query by the name of its parameter, as its JSON with `%` codes, and no query for none: `GET /api/stock/left?item=%22tea%22`. So a link, a browser, and a proxy can send it again without changing anything, and it can be written by hand as `curl 'http://127.0.0.1:8090/api/stock/left?item=%22tea%22'`. A call whose path and query would have more than 8,000 bytes is sent with `POST`, as servers refuse longer ones. An operation that gives a feed (`[PRG-24]`) MAY be named; it is not a read without its name.
+  - `remote.answer(api, request)` answers a request, and runs its block only for a call that the service may take:
 
   | Status | When | Body |
   |---|---|---|
-  | 200 | The operation gave a result | Its JSON |
-  | 422 | The operation failed with the failure that it declares | The JSON of the failure |
-  | 400 | The body is not a JSON object with the arguments of the operation | `{"problem": "<why>"}`, and when only functions that check opaque types refused values, also `"invalid": [{"at": [...], "reason": "<why>"}, ...]` with each of them |
-  | 401 | `serve` found nobody signed in (`[PRG-22]`) | `{"problem": "nobody is signed in"}` |
-  | 403 | `serve` denied the call (`[PRG-22]`) | `{"problem": "<reason>"}` |
-  | The one of the refusal | `serve` refused the call (`[PRG-22]`) | `{"problem": "<message>"}` |
-  | 404 | There is no operation with this name; a name that is not in lower case, such as `Small`, names none | `{"problem": "<why>"}` |
+  | 200 | The operation gave a result, or `Ok` | Its JSON |
+  | 422 | The operation gave `Err` | The JSON of what is in it |
+  | 400 | The body is not a JSON object, or has not the arguments of the operation | `{"problem": "<why>"}`, and when only functions that check opaque types refused values, also `"invalid": [{"at": [...], "reason": "<why>"}, ...]` with each of them |
+  | 403 | A page of another site sent it (`[PRG-22]`) | `{"problem": "<why>"}` |
+  | 404 | The path is not below that of `api`, or there is no operation with this name | `{"problem": "<why>"}` |
   | 405 | The method is not `POST`, or for an operation that only reads, neither `GET` nor `POST`; the header `allow` names the methods | `{"problem": "<why>"}` |
   | 409 | The request has an `api-version` that is not the version of the service | `{"problem": "<why>"}` |
-  | 413 | The body is larger than its limit, 1 MiB unless `most_bytes` says another | `{"problem": "<why>"}` |
+  | 413 | The body is larger than `most_bytes` of `api` | `{"problem": "<why>"}` |
   | 415 | A browser sent a call with a body whose media type is not `application/json` | `{"problem": "<why>"}` |
+  | 503 | The code of the service gave a `CallProblem` | `{"problem": "<why>"}` |
 
-  - Every answer has the header `api-version` with the version of the service. A request without the header, as from `curl`, is not checked. The version is checked before the method, so an older caller that sends `GET` for an operation that no longer only reads gets 409. The code of the service runs only for a call that could be read.
-  - `answer` takes every operation with `POST`, and an operation that only reads with `GET` as well, with the same answers. A `GET` of another operation is 405, so neither a link nor a browser that loads a page ahead ever changes anything. In the query, `+` is a space, and a value that is not JSON is 400, as is an argument that is there twice. An answer to a `GET` has the header `cache-control: no-store`, so that no copy of it is kept on the way: a page that puts an answer together with the changes of a stream (`[PRG-24]`) needs the newest one.
-  - **Request IDs:** A request MAY have the header `request-id`, as each request of a page has (`[PRG-23]`). An answer that is not a stream has the same header with the same value, if it has 1 to 64 characters, each a letter of English, a digit, `-`, or `_`, so that a log can show it as it is; `calling.request_id(message)` gives it then. `calling.operation_of(api, request)` gives the name of the operation in the path of a call of `api`, whether or not the service has one, so that the log of a service names each call without reading paths:
-    ```text
-    GET /api/notes/list 200 1ms list request 9a192a3e668c5079
-    ```
-  - `calling.request(api, address, call)` makes the request for a call, and `calling.read(api, response)` reads the response of the service: 200 and 422 give the `Answer`, a failed request gives `Unreachable`, whose `repeatable` says what `can_retry` of the `HttpError` does, and is true for an operation that only reads, 409 with another version in the header gives `OtherVersion`, 401 gives `SignedOut`, 403 gives `Denied`, 400 with `invalid` gives `Invalid` with its `at` and `reason`, a body of 200 or 422 that is not JSON gives `Unreadable`, and any other status gives `Refused` with the text of `problem`, or `the service answered <status>` without one; the text of such a `Refused` (its `Display`) then names the status once. `problem` keeps the whole text with the place, as in `"order.items[0].quantity: the quantity must be 1 to 99"`, so that a caller that does not know `invalid` reads the same `Refused` as before. `calling.send` is both, around `http.send`. `calling.call_of(api, request)` gives the call of a request, if the service would accept it, as a test compares it.
+  - Every such answer has the header `api-version` with the version of the service. A request without the header, as from `curl`, is not checked. The version is checked before the method, so an older caller that sends `GET` for an operation that no longer only reads gets 409. What is around `answer`, such as a sign-in, refuses in its own way (`[PRG-61]`).
+  - A `GET` of an operation that does not only read is 405, so neither a link nor a browser that loads a page ahead ever changes anything. In the query, `+` is a space, and a value that is not JSON is 400, as is an argument that is there twice. An answer to a `GET` has the header `cache-control: no-store`, so that no copy of it is kept on the way: a page that puts an answer together with the changes of a feed (`[PRG-24]`) needs the newest one.
+  - The arguments are read one after the other, and the answer names what is wrong with the first that is wrong. An argument that is missing is `None` for an `Option`. One that the operation does not have is ignored, so that an older service answers a newer caller.
+  - **Request IDs:** A request MAY have the header `request-id`, as each request of a page has (`[PRG-23]`). An answer that is not a feed has the same header with the same value, if it has 1 to 64 characters, each a letter of English, a digit, `-`, or `_`, so that a log can show it as it is; `request.request_id()` gives it then.
+  - **What the caller learns:** 200 gives the result, and 422 the `Err` of an operation whose result is a `Result`. 401 gives `SignedOut`, 403 `Denied`, 400 with `invalid` gives `Invalid`, 409 with another version in the header gives `OtherVersion`, and any other status `Refused`, with the text of `problem`, or of `detail` as `http.refuse` sends it, or `the service answered <status>` without one. So has 422 in the form of `http.refuse`, because it does not come from the operation. A body that is not what the operation gives is `Unreadable`. A request without an answer is `Unreachable`, whose `repeatable` says what `can_retry` of the `HttpError` does, and is true for an operation that only reads. The whole answer has 30 seconds.
 
-- **[PRG-22]** **Who calls:** The effect of an API says nothing about HTTP. `calling.answer` handles the effect `Caller` of `std/net/remote` around `serve` for each request, so the code of the service can ask who calls:
+- **[PRG-22]** **Who calls:** The effect of an API says nothing about HTTP. The function that answers has the request, so it can look at it before, and give the handler of the API what it finds. It refuses with `Fail[Refusal]` (`[PRG-61]`), as every route does: status 401 is `SignedOut` for the caller, so that a page can ask the person to sign in, and 403 is `Denied` with the reason:
   ```ml
-  pub effect Caller {
-    fn request() -> Request
-    fn sign_in() -> Never
-    fn deny(reason: String) -> Never
-    fn refuse(refusal: Refusal) -> Never
+  fn answer(request: Request) -> Response does Sessions, Database, Fail[Refusal] {
+    let person = Sessions.person(request).ok_or(http.refusal(401, "nobody is signed in"))?
+    with carts.of(person)
+    cart_api.answer(request)
   }
   ```
-  `request` gives the request of the call, so that `Caller.request().header("authorization")` and `Caller.request().cookie("session")` are those of `[PRG-16]`. `sign_in` ends the call because nobody is signed in: the caller gets status 401, which `read` gives as `SignedOut`, so that a page can ask the person to sign in. `deny` ends it because this caller may not make it: the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. `refuse` ends it with the status, the message, and the headers of a `Refusal` (`[PRG-61]`), for a service that cannot answer now, as when its database is away: the caller gets `Refused { status, message }`, and the cause of the refusal is only in the log of the service. A refusal with status 422, which stands for a failure that the operation declares, gets 400. A handler of the API that uses `Caller` is installed for each call, as in `Notes.route(signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
-  - **Calls of other sites:** A call that changes something is refused with status 403 before its code runs when `sec-fetch-site` is there and is neither `same-origin` nor `none`, or when `origin` is there and its host and port are not those of `host`. A call with a body that a browser sends must have the media type `application/json`, or it is refused with status 415. A program without a browser sends none of these headers and still works. A service that wants calls from other origins names them in code, as in `Notes.route(serving, origins: ["https://app.example.com"])`.
+  A handler can also refuse in the clause of one operation. That ends the answer, so the handler stands around one request then, and not around the server. What only the operation knows, such as that a note belongs to somebody else, is a variant of its own failure.
+  - **Calls of other sites:** A call that changes something is refused with status 403 before its code runs when `sec-fetch-site` is there and is neither `same-origin` nor `none`, or when `origin` is there and its host and port are not those of `host`. `request.is_from_another_site()` says the same to any other code. A call with a body that a browser sends must have the media type `application/json`, or it is refused with status 415. A program without a browser sends none of these headers and still works. A service that wants calls from other sites names them in code: `cart_api.answer(remote.allowing(request, origins: ["https://app.example.com"]))`.
 
-- **[PRG-23]** **A call as a value:** A page that keeps what it sends as values, so that a test can compare them, needs the request of a call and the function that reads its response. `calling.exchange` makes both from the code of one call, and `Notes.exchange` (`[PRG-20]`) is it for one API. In a page (`[PRG-204]`), `ask` sends the request and waits for what the function gives:
+- **[PRG-23]** **A call of a page:** A page calls its service as every other program does, with `with stock_api.at(remote.here)` around the call. In the code of an event (`[PRG-204]`) nothing else is needed, because `Http` is a part of `Action`. For data that is on the page (`[PRG-207]`), `load` takes the block:
   ```ml
-  let added = ask(Notes.exchange) { Notes.add(draft)? }?
+  let left = load {
+    with stock_api.at(remote.here)
+    Stock.left(item.get())?
+  }
   ```
-  ```ml
-  pub type Problem[X] =
-    | OnTheWay(CallProblem)
-    | Failed(X)
-    deriving (Eq, Debug)
-  ```
-  ```ml
-  fn exchange[C: Encode, T, X, R, Msg](
-    api: Api,
-    through: kept fn(
-      fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-      fn() -> Result[T, X] does R,
-    ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
-    body: kept fn() -> T does (Fail[X], R),
-    message: kept fn(Result[T, Problem[X]]) -> Msg,
-  ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
-  ```
-  - `exchange` runs `body` under `through` until its first call, which it stops; that call becomes the request, with the address of the page. `answer` reads the response, and runs `body` once more, with the answer as the result of the call. `body` is therefore a function without other effects that makes one call.
-  - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/net/remote`, which is `OnTheWay` with a `CallProblem`, or `Failed` with the failure that the operation declares, as `Fail[X]` of the operation names it. `OnTheWay` is everything that kept the call itself from working, so a value that the check of the service refused is `OnTheWay(Invalid(mistakes))` too, and a page that knows the place shows the reason beside the field. `exchange` catches that failure itself, so the body passes it on with `?`. For an operation that declares no failure, `X` is `Never` (`[TYP-41]`), and the type of the message says `Problem[Never]`. `Problem[X]` implements `Display` when `X` does, with the text of its part.
-  - A body that makes no call is a panic. If it makes a second call, the message gets `OnTheWay(Unreadable(reason))`.
-  - A test compares `calling.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.
-  - **A time limit:** A page of `std/web/page` waits at most 30 seconds for the whole answer to a request. Then the request is stopped, and the function gets an `HttpError` with the text `no answer within 30s`, which `read` gives as `Unreachable`, as for a service that cannot be reached: so a service that takes the connection and never answers does not leave the page waiting. A stream (`[PRG-24]`) has no time limit, because it is open as long as the page listens. Code that is not a page and waits, with `Async`, uses `at`, which waits at most `calling.waiting_time()` for each answer, or the long form with `calling.send_within` for another limit (`[PRG-20]`).
-  - **Request IDs:** In a browser, each request of a page, and each request that opens a stream, gets the header `request-id` with 16 random hex digits when it is sent, which `answer` sends back and the log of a service shows (`[PRG-21]`). The text of a request that took too long names it, as in `no answer within 30s, request 9a192a3e668c5079`, so that a person who reports what the page shows gives what finds the call in the log. The pages of a test (`[PRG-213]`) add none, so a test sees the same requests in every run. The console of the browser gets the whole text of each request without an answer, with its address.
-  - **No call is sent again by itself.** A page that wants to try a read again after `OnTheWay` asks for its data again with `reload`. A call that changes something is not sent again by the page, because a call without an answer may have been done by the service: the page shows the problem, and a person decides.
+  - A load needs its request as a value, to know whether it is the one that the page asked before. So `load` runs the block at each draw until it sends its request, which it stops, and once more with the answer when that is there. The block can do nothing but `Http` and `Fail[CallProblem]`, so nothing outside changes twice. A block that sends no request, or a second one, is a panic that says so.
+  - **A time limit:** A call of a page waits at most 30 seconds for the whole answer, as every call does. A feed (`[PRG-24]`) has no limit as long as the service is heard of.
+  - **Request IDs:** In a browser, each request of a page, and each request that opens a feed, gets the header `request-id` with 16 random hex digits when it is sent, which `answer` sends back and the log of a service shows (`[PRG-21]`). The text of a request that took too long names it, so that a person who reports what the page shows gives what finds the call in the log. The pages of a test (`[PRG-213]`) add none, so a test sees the same requests in every run. The console of the browser gets the whole text of each request without an answer, with its address.
+  - **No call is sent again by itself.** A page that wants to try a read again asks for its data again with `reload`. A call that changes something is not sent again by the page, because a call without an answer may have been done by the service: the page shows the problem, and a person decides.
 
 - **[PRG-24]** **Values over time:** An operation of an API MAY give many values over time instead of one, as for a list that a page keeps live while the service changes it. Its result is then a `Feed[T]` of `std/net/remote`. The service sends each value when it has it, and the caller reads the values as they come, all in one long response:
   ```ml
-  import std/net/remote (Api, Feed)
-
-  pub effect Notes {
-    fn list(query: String) -> Array[NoteView]
-    fn changes() -> Feed[Change]
-  } deriving (Remote)
-  ```
-  For such an operation, the `through` and the `serve` of `[PRG-20]` read the answer with `calling.feed` and give it with `calling.reply_feed`, and the implementation of `Call` says that its calls give a stream. `deriving (Remote)` is the same as writing:
-  <!-- with
-import std/encoding (Codec)
--->
-```ml
-  pub type NotesCall =
-    | List { query: String }
-    | Changes
-    deriving (Eq, Debug, Codec(tag: "type", unknown: Ignored))
-
-  impl Call for NotesCall {
-    fn gives_stream(local self) -> Bool {
-      match self {
-        NotesCall.List { query: _ } => false
-        NotesCall.Changes => true
-      }
-    }
-  }
-
-  pub fn through[T, E](
-    send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
-    body: fn() -> T does (Notes, E),
-  ) -> T does Fail[CallProblem], E {
-    handle body() {
-      Notes.list(query) => resume(calling.value(send(NotesCall.List { query })?)?)
-      Notes.changes() => resume(calling.feed(send(NotesCall.Changes)?)?)
-    }
-  }
-
-  pub fn serve(call: NotesCall) -> Answer does Notes {
-    match call {
-      NotesCall.List { query } => calling.reply(Notes.list(query))
-      NotesCall.Changes => calling.reply_feed(Notes.changes())
-    }
+  pub(pkg) effect Notes {
+    fn list(query: String) -> Array[NoteView] does Fail[CallProblem]
+    fn changes() -> Feed[Change] does Fail[CallProblem]
   }
   ```
+  In the file of `[PRG-25]`, `at` sends such an operation with `service.call("changes").send_feed()`, and `answer` gives it with `call.reply_feed(Notes.changes())` and has `Http`, `HttpStream`, and `Async` besides `Notes`.
 
   | Function | Type |
   |---|---|
   | `Feed.new[T]` | `fn(Stream[T, Async]) -> Feed[T]` |
   | `values[T]` | `fn(Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]` |
-  | `reply_feed[T: Encode]` | `fn(Feed[T]) -> Answer` |
-  | `feed[T: Decode]` | `fn(Answer) -> Feed[T] does Fail[CallProblem]` |
-  | `follow[E]` | `fn(Request, fn(Event) -> Unit does E) -> Unit does (Http, E)` |
-  | `answered[C: Decode, T, E]` | `fn(Api, fn(C) -> Answer does (Caller, E), fn() -> T does (Http, E)) -> T does (Async, E)` |
-  | `live[C]` | `fn() -> Live[C]` |
-  | `changed[C]` | `fn(Live[C], Versioned[C]) -> (Live[C], Array[C])` |
-  | `loaded[C]` | `fn(Live[C], u64) -> (Live[C], Load[C])` |
-  | `misses[C]` | `fn(Live[C]) -> Bool` |
-  | `is_current[C]` | `fn(Live[C], u64) -> Bool` |
 
   ```ml
   // The service: each caller gets a channel of its own.
-  fn serving[T, E](changes: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
+  fn notes[T, E](changes: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
     handle body() {
-      Notes.list(query) => resume(listed(query))
-      Notes.changes() => resume(Feed.new(changes.subscribe(16).stream()))
+      Notes.list(query) => listed(query)
+      Notes.changes() => Feed.new(changes.subscribe(16).stream())
     }
   }
 
   // A caller that is not a page.
-  for change in Notes.changes().values()? { show(change) }
+  for change in Notes.changes()?.values()? { show(change) }
   ```
-  - The handler of the operation gives a feed of a stream (`[PRG-120]`), often of a channel that is the subscription to a `Publisher` (`[EFF-48]`): the values that tasks put into the channel, in their order, until it is closed and empty. When the caller goes away, the service closes the stream. That closes the channel, so a task that sends into it gets `Closed`, and a subscription ends.
-  - On the way, the call is a request as in `[PRG-21]`. If the service takes it, the answer has status 200, the headers `content-type: text/event-stream`, `cache-control: no-cache`, and `api-version`, and a body that goes on as long as the stream: each value is an event, a line `data: ` with its JSON and an empty line. So `curl -N` and the tools of a browser show the values as they come, and a proxy knows not to wait for the end of the body. Where no value came for 15 seconds, the service sends a comment, a line `:` and an empty line, so that a proxy does not close the connection as idle, and so that writing it shows that a caller went away without closing the connection. The end of the body ends the stream. The caller reads what has arrived of the body, however it is cut into parts on the way; a line may end with `\r\n`, and a last event whose lines end is a value also without its empty line. A body that ends in the middle of a line cannot be read, since the service did not end the stream between events. An event whose data has more than 1 MiB (1,048,576 bytes) cannot be read, so that a service that never ends a line cannot fill the memory of its caller. A call that the service does not take, as with a wrong version or `deny` (`[PRG-22]`), is answered as in `[PRG-21]`, with a whole body.
-  - `remote.route` sends the values of a feed as they come. `calling.answer` cannot, because it has no `HttpStream`, and answers the call of an operation that gives a stream with status 501, which `read` gives as `Refused`. `calling.answer_in_parts` is `answer` for a server that has one function for all requests, and sends them as well. `answer` finds such a call with `Call`, before `serve` runs, so the code of the service does not run for it, and nothing subscribes.
-  - `calling.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `feed.values()` gives them as a stream, which ends once the service has ended it. Those of another service come once: `next` gives the stream that goes on, and a second loop after the end is a panic. Reading a value raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the feed, is longer than 1 MiB, or is cut by the end of the body. When the loop ends before that, the service sees the caller go away (`[EXP-61]`). Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. The operation gives a `Feed` and not a `Stream`, because the effects of reading differ: the service waits for a channel, and the caller asks `Http` and can fail. A feed is a connection or a channel, not a value, so neither `Feed` nor `Answer` implements `Eq`.
-  - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
-  - What cannot be derived, in addition to `[PRG-20]`: a `Feed` in the type of a parameter, a `Feed` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
-  - A page that keeps what it sends as values (`[PRG-23]`) listens to a stream with `calling.listen(api, through, ask, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`. `Notes.listen(body, message)` is `calling.listen` for one API (`[PRG-20]`), and `changes(Notes.listen) { Notes.changes() }` of `std/web/page` is the stream that `live` follows (`[PRG-207]`).
-    ```ml
-    fn listen[C: Encode, T, R, Msg](
-      api: Api,
-      through: kept fn(
-        fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-        fn() -> Feed[T] does R,
-      ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
-      body: kept fn() -> Feed[T] does R,
-      message: kept fn(Heard[T]) -> Msg,
-    ) -> (Request, fn(Event) -> Msg)
-    ```
-  - `remote.answered(api, serve) { body }`, and `Notes.answered(code) { body }` for one API, answer `Http` in `body` in the same process, as `route` would over HTTP, with the values of a stream as they come, so that a test runs a page against the real service. A request that is not a call of `api` gets 404. Closing the stream of an answer ends the stream at the service.
-  - **A value that a page keeps live:** The answer of the load after `Opened` and the changes of the stream come on two connections, so a change that the service made after the answer can come first, and the answer would then hide it. So the service gives the value and each change as a `Versioned[T]` of `std/net/remote`, `{ version: u64, value: T }`, where the version is the number of changes that the service had made: the version of a value is read before the value, and each change has the version one higher than the one before. The page keeps a `Live[C]`, starting with `calling.live()` and again at `Opened`, `Ended`, and `Lost`. `changed(live, change)` gives the changes to apply now: none that the page has, and none before the first value after `Opened` or after a change that did not come, which then wait. `loaded(live, version)` gives `Fresh(changes)`, the changes that came after the value, to apply on top of it, or `Stale` for a value that is older than what the page shows or misses changes that the stream did not give, which the page drops because a newer one comes. `misses(live)` says after a change that one before it did not come, as when a copy of the service did not hear of it. Then the page SHALL start again with `calling.live()`, give it that change, and load the value once more: no other change would repair what it shows. `is_current(live, version)` says whether another value, such as a count, is as new as what the page shows. A change can come twice, once in the value and once on the stream, so it says how a thing is now, not what to add.
+  - The handler of the operation gives a feed of a stream (`[PRG-120]`), often of a channel that is the subscription to a `Publisher` (`[EFF-48]`): the values that tasks put into the channel, in their order, until it is closed and empty. When the caller goes away, the service closes the stream. That closes the channel, so a task that sends into it gets `Closed`, and a subscription ends. A service can also pass on the feed that it got from another one.
+  - On the way, the call is a request as in `[PRG-21]`. If the service takes it, the answer has status 200, the headers `content-type: text/event-stream`, `cache-control: no-cache`, and `api-version`, and a body that goes on as long as the stream: each value is an event, a line `data: ` with its JSON and an empty line. So `curl -N` and the tools of a browser show the values as they come, and a proxy knows not to wait for the end of the body. Where no value came for 15 seconds, the service sends a comment, a line `:` and an empty line, so that a proxy does not close the connection as idle, and so that writing it shows that a caller went away without closing the connection. The end of the body ends the stream. The caller reads what has arrived of the body, however it is cut into parts on the way; a line may end with `\r\n`, and a last event whose lines end is a value also without its empty line. A body that ends in the middle of a line cannot be read, since the service did not end the stream between events. An event whose data has more than 1 MiB (1,048,576 bytes) cannot be read, so that a service that never ends a line cannot fill the memory of its caller. A call that the service does not take, as with a wrong version, is answered as in `[PRG-21]`, with a whole body.
+  - The call gives the feed as soon as an answer opens one, without waiting for its body. `feed.values()` gives them as a stream, which ends once the service has ended it. Those of another service come once: `next` gives the stream that goes on, and a second loop after the end is a panic. Reading a value raises `Unreachable` when the connection breaks, or when the service was not heard of for 30 seconds, and `Unreadable` for an event that is not a value of the feed, is longer than 1 MiB, or is cut by the end of the body. When the loop ends before that, the service sees the caller go away (`[EXP-61]`). The operation gives a `Feed` and not a `Stream`, because the effects of reading differ: the service waits for a channel, and the caller asks `Http` and can fail. A feed is a connection or a channel, not a value, so `Feed` does not implement `Eq`.
+  - An operation that gives a feed has no `Result` around it. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
+  - A page follows a feed with `changes` of `std/web/page` (`[PRG-207]`): `changes { with notes_api.at(remote.here) Notes.changes()? }`.
+  - **A value that a page keeps live:** The answer of the load after the feed opened and the changes of the feed come on two connections, so a change that the service made after the answer can come first, and the answer would then hide it. So the service gives the value and each change as a `Versioned[T]` of `std/net/remote`, `{ version: u64, value: T }`, where the version is the number of changes that the service had made: the version of a value is read before the value, and each change has the version one higher than the one before. `live` of `std/web/page` puts them together: a change that the value has already is not applied twice, one that comes before the value waits for it, and a value that is older than what the page shows is dropped, because a newer one comes. If the versions say that a change did not come, as when a copy of the service did not hear of it, the value SHALL be loaded once more, because no other change would repair what the page shows. A change can come twice, once in the value and once on the feed, so it says how a thing is now, not what to add.
     <!-- with
 import std/encoding (Codec)
 -->
 ```ml
     pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
-    pub type Load[C] = | Fresh(Array[C]) | Stale deriving (Eq, Debug)
     ```
-  - A browser opens at most six connections to one address over HTTP/1.1, and each open stream keeps one of them, also in the background. So a page SHOULD listen to at most one stream of each API, which `screen.run` keeps open once however many components follow it. With six tabs of one page open, every connection to the address keeps a stream, and the calls of every tab, and the page of a seventh, wait until a tab closes. Over HTTP/2, all requests to an address share one connection, which has no such limit.
-- **[PRG-240]** **The size of an answer:** `calling.send`, and so `Notes.at`, reads at most 16 MiB of the answer to a call. A longer one fails with `Unreadable`, and the rest is not read, so that a service cannot fill the memory of its caller. The values of a feed have no such limit together, and each at most 1 MiB (`[PRG-24]`).
+  - A browser opens at most six connections to one address over HTTP/1.1, and each open feed keeps one of them, also in the background. So a page SHOULD listen to at most one feed of each API, which the page keeps open once however many components follow it. With six tabs of one page open, every connection to the address keeps a feed, and the calls of every tab, and the page of a seventh, wait until a tab closes. Over HTTP/2, all requests to an address share one connection, which has no such limit.
+- **[PRG-240]** **The size of an answer:** The caller reads at most 16 MiB of an answer. A longer one fails with `Unreadable`, and the rest is not read, so that a service cannot fill the memory of its caller. The values of a feed have no such limit together, and each at most 1 MiB (`[PRG-24]`).
 
 ## 7. Changes of an API
-- **[PRG-25]** **The description of an API:** `asterion api describe [<folder>]` writes on the standard output what of each effect with `deriving (Remote)` (`[PRG-20]`) of the package reaches the other program: the names, the types, and the JSON that `[PRG-21]` and `[PRG-298]` make of them, and nothing else. It is text that a person reads in a diff:
+- **[PRG-25]** **The file between two programs:** `asterion api write [<folder>]` writes the file of `[PRG-20]` beside each file that has an effect and `let api: Api`: `src/stock_remote.ast` for `src/stock.ast`. It begins with ``/// Made by `asterion api write` from `stock.ast`.``, which tells the command that the file is its own. The file is kept in the repository, so that everybody can read it and a review shows what changes between the two programs.
+  - It is made from the code of the effect alone: the names, and whether a result is a `Result` or a `Feed`, as it is written there. So the command also works while the package does not compile, as right after a change of the effect. The path, the version, and `reads` stand in the call of `remote.api` as texts, because nothing is run to read them.
+  - **What no file is made for:** Each of these is an error where it is written, which says what to write instead: an operation without `Fail[CallProblem]`, or with another failure or effect; type parameters of the effect or of an operation; a parameter that is `local`, a function, or a feed; a feed inside of another type; a name in `reads` that is no operation; two effects beside one `api`, or none; a file `lib.ast` or `main.ast`, because it imports what is made, which imports the effect; and a file that is called like one of the modules `async`, `http`, and `remote`, which the made file uses.
+  - A file that a person wrote where one has to be made is an error too, and stays as it is. A made file whose effect is gone is removed. If the index beside the file does not pass on what is made, the command says which line it needs.
+  - `asterion fmt` changes nothing in the file.
+- **[PRG-265]** **The description of an API:** After the files, `asterion api write` writes to `api.lock`, next to `asterion.toml`, what of each API of the package reaches the other program: the names, the types, and the JSON that `[PRG-21]` and `[PRG-298]` make of them, and nothing else. It is text that a person reads in a diff, after one line `#` that names the command:
   ```text
-  api lib.Notes at "/api/notes" version "1"
-    call add(input: lib.NoteInput) -> lib.NoteView fails lib.NoteProblem
-    call changes() -> stream lib.Change
-    read list(query: String) -> Array[lib.NoteView]
-    type lib.Change = tag "kind" | Gone { id: i32, stats: lib.Stats } | Put { note: lib.NoteView, stats: lib.Stats }
-    type lib.NoteInput = { text: String, title: String }
-    type lib.NoteProblem = tag "problem" | NoNote { id: i32 } | NoTitle
-    type lib.NoteView = unknown ignored { id: i32, title: String }
-    type lib.Quantity = i32 checked by lib.quantity b04db032dced7fe0
+  api notes.Notes at "/api/notes" version "1"
+    call add(input: notes.NoteInput) -> notes.NoteView fails notes.NoteProblem
+    call changes() -> stream notes.Change
+    read list(query: String) -> Array[notes.NoteView]
+    type notes.Change = tag "kind" | Gone { id: i32, stats: notes.Stats } | Put { note: notes.NoteView, stats: notes.Stats }
+    type notes.NoteInput = { text: String, title: String }
+    type notes.NoteProblem = tag "problem" | NoNote { id: i32 } | NoTitle
+    type notes.NoteView = unknown ignored { id: i32, title: String }
+    type notes.Quantity = i32 checked by notes.quantity b04db032dced7fe0
   ```
   - Each effect has a line `api <effect> at "<path>" version "<version>"`, and under it one line for each operation, `read` for one that only reads (`[PRG-21]`) and `call` for another, and one for each type of the package or of another package that the operations reach, however deep, `type`. These lines are indented by two spaces, the operations sorted by their names before the types sorted by theirs. Effects are sorted by their names, with an empty line between two of them. Effects in test files (`[MOD-03]`) are not described.
-  - A call has the name of the operation on the way (`[PRG-21]`), its parameters, then `-> ` and its result, or `-> stream ` and the type of its values (`[PRG-24]`), then ` fails ` and its failure if it declares one.
-  - A type of the package or of another package is named with its module, as in `[PKG-14]`: `lib.NoteView`, `@shop_api.Item`. A type of the standard library is named by its name alone, as `String`, `Option[String]`, `Decimal`, or `Value`, and has no line, because its JSON is fixed (`[PRG-298]`). A type with type parameters has `[_, _]` after its name, and they are `#0`, `#1`, ... inside.
+  - A call has the name of the operation, its parameters, then `-> ` and its result, or `-> stream ` and the type of its values (`[PRG-24]`). Of a `Result`, the result is the type of `Ok`, and ` fails ` and the type of `Err` come after it. That a call can fail to get through is so for all, and is not said.
+  - A type of the package or of another package is named with its module, as in `[PKG-14]`: `notes.NoteView`, `@shop_api.Item`. A type of the standard library is named by its name alone, as `String`, `Option[String]`, `Decimal`, or `Value`, and has no line, because its JSON is fixed (`[PRG-298]`). A type with type parameters has `[_, _]` after its name, and they are `#0`, `#1`, ... inside.
   - A record is `{ ... }` with its fields sorted by their names, because JSON finds a field by its name. Names are those for the outside (`[TYP-67]`), in `"` if they are not one word, so a change of a name in the code alone changes nothing here. A sum type is its variants sorted by their names, each after `| `; a variant has its name, and then `{ ... }` with its fields, or nothing. Before the first one stands `tag` and the field that has the name, if the values are objects (`[TYP-102]`). The variant for everything else (`[TYP-80]`) is `*`, after all others. A field or a parameter whose type is `Option`, `Unit`, or `Value` has `?` after its name, because decoding reads one that is missing as `null` (`[TYP-39]`). `unknown ignored` in front says that the type takes no notice of fields that it does not declare (`[TYP-103]`).
   - An alias is the type that it stands for. An `opaque` type is what it consists of, then ` checked by ` with the function of `Decode(...)` (`[MOD-21]`) and the hash of that function. A type whose `Encode` or `Decode` is written by hand is `written by hand` and the hash of the implementations that are written by hand, because the description cannot know their JSON.
   - The hash is FNV-1a with 64 bits, written as 16 hex digits, of the tokens of the function after its name, or of the whole implementations, separated by one space, without comments. So formatting and comments do not change it, and every other change of the function does. The functions that it calls are not part of it.
-  - The path and the version are those of the function `api` of the module of the effect (`[PRG-20]`), if its body is only `Api { path: "<text>", version: "<text>" }`, with texts without `${ }`. Otherwise both are `?`, and the command says why on the standard error: a path or a version that the program computes cannot be read without running it.
-- **[PRG-26]** **The accepted API:** `asterion api accept [<folder>]` writes the description to the file `api.lock` next to `asterion.toml`, after one line `#` that names the command. The file is kept in the repository, as `asterion.lock` is (`[PKG-08]`). `asterion api check [<folder>]` compares the description with it, for two programs that were built at different times and meet:
+- **[PRG-26]** **An API that changes:** `asterion api write` and `asterion api check [<folder>]` compare the API with the one in `api.lock`, for two programs that were built at different times and meet:
   - an **older caller**, such as a page that stayed open, calls the service after it was updated;
   - a **newer caller**, such as a page that was loaded after the update, calls a copy of the service that is not updated yet.
 
@@ -1236,7 +1161,7 @@ import std/encoding (Codec)
   |---|---|---|
   | An operation is added | works | `Refused`: the service has no such operation |
   | An operation is removed | `Refused` | works |
-  | A parameter is added | works if it may be missing; otherwise `Refused` | works: the service ignores it |
+  | A parameter is added | works if it may be missing; otherwise `Refused` | look at it: the service takes no notice of it |
   | A parameter is removed | works: the service ignores it | works if it may be missing; otherwise `Refused` |
   | A field of a type that the caller sends is added | works if it may be missing; otherwise `Refused` | works if the type of the service has `unknown: Ignored` (`[TYP-103]`); otherwise `Refused` |
   | A field of a type that the caller sends is removed | works if the type of the service has `unknown: Ignored`; otherwise `Refused` | works if it may be missing; otherwise `Refused` |
@@ -1262,18 +1187,25 @@ import std/encoding (Codec)
   | The path changes | `Refused` | `Refused` |
   | The function that checks an `opaque` type changes, a checked type is new in the description, as when a `String` becomes such a type, or the code of a type whose JSON is written by hand changes | look at it | look at it |
 
-  A change that an older caller cannot use needs another version in `api`, so that the older caller gets `OtherVersion` and loads the page again (`[PRG-21]`). A change that only a newer caller cannot use needs none: it lasts only until every copy of the service is updated, so a service is updated before its callers. A function that checks a type can accept less after any change of its code, which the description cannot see, so its change asks a person to look: if it accepts less, the version changes.
+  A change that an older caller cannot use needs another version in `api`, so that the older caller gets `OtherVersion` and loads the page again (`[PRG-21]`). A change that only a newer caller cannot use needs none: it lasts only until every copy of the service is updated, so a service is updated before its callers. A parameter that an older service does not know is such a change also if the call works, because nobody is told that the service took no notice of it: with `discount`, the price would be wrong. A function that checks a type can accept less after any change of its code, which the description cannot see, so its change asks a person to look: if it accepts less, the version changes.
 
-  | `check` finds | It says | Exit code |
+  | The API | `asterion api write` | `asterion api check` |
   |---|---|---|
-  | No `api.lock` | that `asterion api accept` writes it | 1 |
-  | No difference | that the API is the accepted one | 0 |
-  | Differences that an older caller can use | each difference, the changes that a newer caller cannot use with the advice to update the service first, each changed function that checks a type, and to run `asterion api accept` | 1 |
-  | Changes that an older caller cannot use, and the same version, or one that cannot be read | an error with each change and why an older caller cannot use it, and to change the version in `api` | 1 |
-  | Changes that an older caller cannot use, and another version | each difference, that older callers get `OtherVersion`, and to run `asterion api accept` | 1 |
+  | A file of `[PRG-25]` is not what its effect says | writes it | names it, exit code 1 |
+  | There is no `api.lock` | writes it | says so, exit code 1 |
+  | No difference | says so, or that the files were written | says so, exit code 0 |
+  | Differences that an older caller can use, or another version | says each difference, and what only a newer caller cannot use, with the advice to update the service first, and writes `api.lock` | says the same, exit code 1 |
+  | Changes that an older caller cannot use, and the same version | writes the files, and leaves `api.lock`; an error with each change and why an older caller cannot use it, which asks for another version in `api`, exit code 1 | the same error, exit code 1 |
 
-  So `check` fails until `api.lock` is the API as it is, and an accepted API that is out of date is noticed where `check` runs. `accept` writes `api.lock` in every case except the fourth, which it refuses with the same error. An effect that is gone can be used by no caller, which no version helps: `accept` refuses it too, and a person removes its lines from `api.lock` when no caller is left. A package without an effect with `deriving (Remote)` has nothing to accept, which is an error of `accept`; without `api.lock` as well, `check` says so and passes.
-- **[PRG-27]** **The check during work:** When a package has an `api.lock`, `asterion build` and `asterion test` compare its API with it after a compilation without errors, and write a warning on the standard error for each change that an older caller cannot use while the version stayed the same, as `check` would. They say nothing about other differences, and their exit code stays the same, so work that is not finished is not stopped, and a change that needs a new version is heard about at the first build. `asterion api check` is the command that fails, for a release and for the checks of a repository.
+  So `check` writes nothing, and fails until everything is as the effects say, which is for the checks of a repository. `write` has the exit code 0 in all other cases. If the package does not compile, it writes the files, shows the errors, and leaves `api.lock`, exit code 1. An effect that is gone can be used by no caller, which no version helps: that is the error of the last row too, and a person removes its lines from `api.lock` when no caller is left. A package without an API has nothing to write, which is an error of `write`; without `api.lock` as well, `check` says so and passes.
+- **[PRG-27]** **An old file does not compile:** `asterion check`, `build`, `test`, and the editor make each file of `[PRG-25]` again in memory. One that says something else is an error, which names the first difference and the command, and the only one that is shown for this file:
+  ```text
+  error[PRG-27]: `stock_remote.ast` is out of date: `take` now has the parameter `number`, but the file still sends `count`
+    = help: run `asterion api write`
+  ```
+  - It is an error and not a warning, because the old file can compile: with another name of a parameter, both programs would run and not understand each other.
+  - How the lines of the file are laid out does not matter. A package that came from elsewhere (`[PKG-06]`) is not compared, because nobody here can change it.
+  - When a package has an `api.lock`, `asterion build` and `asterion test` also compare its API with it after a compilation without errors, and write a warning on the standard error for each change that an older caller cannot use while the version stayed the same (`[PRG-26]`). They say nothing about other differences, and their exit code stays the same, so a change that needs a new version is heard about at the first build, and work that is not finished goes on.
 - **[PRG-28]** **Databases:** `std/database` has the application effect `Database`, which code that asks a database in SQL performs. It is the same for every database: `postgres.database` (`[PRG-224]`) and `sqlite.database` (`[PRG-70]`) handle it with a system effect of their own, and a test uses `sqlite.in_memory`, `postgres.in_test`, or a function that answers.
   <!-- with
 import std/database (FromRow)
@@ -1505,8 +1437,8 @@ import std/encoding (Codec)
   - **Not as on real servers:** Every topic is there, no server is ever away, no partition moves, and nothing is deleted.
 - **[PRG-130]** **What a program says about Kafka:** Servers, groups, and partitions change without the code of a program, so `client` writes entries into the log (`[PRG-232]`) whose message begins with `kafka: `, and which say what to do, if something can be done:
   ```text
-  WARNING kafka: a server is away server=10.0.0.7:9093 seconds=10 reason="connection refused, because nothing listens there" next="it is tried again without an end"
-  WARNING kafka: a group has no place in a topic group=biling topic=orders messages=1204332 begins="with the oldest of them" next="if the group is not new, its name is wrong, or it was away for so long that the servers forgot it"
+  WARNING kafka: a server does not answer server=10.0.0.7:9093 seconds=10 reason="nothing is listening there, so the connection was refused" next="it is tried again until it answers"
+  WARNING kafka: a group has no position in a topic yet group=biling topic=orders messages=1204332 begins="with the oldest message" next="if the group is not new, its name is wrong, or it did not read for so long that the servers forgot its position"
   INFO kafka: this member reads partitions group=billing members=3 count=2 partitions=["orders/0","orders/3"] messages=18
   ```
   - **Connections:** no server answers for 2 seconds while the program connects; a server is away for 10 seconds, with the reason; it answers again.
@@ -1580,19 +1512,19 @@ import std/encoding (Codec)
 - **[PRG-172]** **A log never holds up the program:** A mistake can come thousands of times in a second, and whoever reads the log can be slow or gone.
   - **The same again and again:** Of the entries with the level `Warning` or `Error` and the same message, `to_standard_error` writes `most` in a second. An entry below `Warning` counts as the same only if its fields are those of the last one with its message too, so what a service says of each request is not left out. Only its entries about requests with status 500 and more are errors, of which `most` are written in a second, because a service whose database is gone has nothing else to say. When the second is over, the next entry, or the end of the body, comes after one with the level of those that were left out, the message `the same came too often`, and the fields `message` and `left_out`, their number.
   - **The end of a program** is a line of plain text on the standard error: a panic, or a failure of `main` (`[PRG-05]`). Once the program has written an entry as JSON, it is such an entry too, with its level, all of its lines in `message`, and no fields, so that a program that reads the log can read every line. The same holds for the line about texts that were lost.
-  - **Nobody reads it:** Text for the standard error that cannot be written, because it is closed or its disk is full, is lost, and the program goes on (`[PRG-11]`). If it is a pipe or a connection whose reader stops or is slow, one text waits for at most one second, and what is left of it is lost. From then on text is lost without waiting, until there is room again: then a line `nobody read the standard error for a while: 912 texts are lost` comes first. A terminal that a person stopped with Ctrl-S holds the program, as it holds every command.
+  - **Nobody reads it:** Text for the standard error that cannot be written, because it is closed or its disk is full, is lost, and the program goes on (`[PRG-11]`). If it is a pipe or a connection whose reader stops or is slow, one text waits for at most one second, and what is left of it is lost. From then on text is lost without waiting, until there is room again: then a line `the standard error was not read for a while: 912 texts are lost` comes first. A terminal that a person stopped with Ctrl-S holds the program, as it holds every command.
 - **[PRG-299]** **What the library has to say:** The type of a function says all that it does, so no part of the library writes to the standard output or the standard error by itself. What it has to say is an entry of `Log`, and `main` says once where the log goes:
   ```ml
   fn main() {
     with log.to_standard_error
     with kafka.client("one.example.com:9093")?
-    http.serve("0.0.0.0:8080", [Route.get("/lag", lag)])?
+    http.serve("0.0.0.0:8080", lag)?
   }
   ```
   - **Who says something:** `http.serve` (`[PRG-18]`, `[PRG-100]`), `grpc.serve` (`[PRG-237]`), `tcp.serve` (`[PRG-182]`), `kafka.client` (`[PRG-130]`), and `postgres.database` (`[PRG-128]`). So they have `Log` in their type, and a program that wants to hear nothing says `with log.ignored`.
   - **Nobody waits for the log:** Requests, connections, and messages go on while a handler of `Log` is slow, because a task of its own writes what a server or Kafka has to say, one entry after the other. Up to 1,000 entries with 4 MB together wait for it. What comes then is left out, and a warning `entries were left out` says how many. `logged` of a module `observed` is different: it is a part of the request, and waits with it.
   - **The end:** What was said before the function ends is written before it ends, also if it fails or is cancelled. So the last entry of a server is `listens no more`, and that of Kafka can be about messages that were not kept (`[PRG-134]`). The program waits for the handler, as for a `defer` expression (`[PRG-05]`).
-  - **A handler that does not go on:** Entries are also written while a server ends, so a handler cannot stop it (`[EXP-36]`). One that does not call `resume`, such as one that fails, ends the program with a panic that names the entry. A handler that cannot write handles that itself, as by writing to the standard error.
+  - **A handler that does not go on:** Entries are also written while a server ends, so a handler cannot stop it (`[EXP-36]`). One that ends the `handle` with `stop` ends the program with a panic that names the entry. A handler that cannot write handles that itself, as by writing to the standard error.
   - **A handler that uses the network:** A clause runs outside of its `handle`. So what it says itself, as a handler that sends each entry with Kafka does, goes to the log around it, and never back to itself.
   - **What else is on the standard error** comes from the program, or is why it ended: what it writes with `Console`, `echo`, and `to_standard_error`; a panic that ends it, or a failure of `main` (`[PRG-05]`); that its output cannot be written (`[PRG-11]`), or that texts were lost because nobody read them (`[PRG-172]`); and what a person asks for with `SIGQUIT` (`[PRG-55]`).
 - **[PRG-297]** **Work again and again:** `std/observe/jobs` runs a block for as long as its task is not cancelled:
@@ -1611,7 +1543,7 @@ import std/encoding (Codec)
   let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
   fn answer(request: Request) -> Response does Metrics {
-    if request.path() == "/metrics" { return http.text(Metrics.text()) }
+    if request.raw_path() == "/metrics" { return http.text(Metrics.text()) }
     orders.count(labels: ["tea"])
     http.text("placed", status: 201)
   }
@@ -1650,15 +1582,17 @@ import std/encoding (Codec)
   - A span is a part of the span around it, also in a task. It has failed if a failure or a cancelled task leaves it. `Trace.current()` gives the place in the trace, as for a message that goes to another program in a way that the library does not know.
   - A handler of `Trace` can say that a trace is not kept. Then its spans go to nobody, and `Trace.current()` still gives the place, whose `is_kept` is `false`, so that other services do not keep it either.
 - **[PRG-174]** **What is observed:** A module `observed` beside a part of the library shows what that part does, with the same three names everywhere: `logged` writes entries, `measured` counts and measures, and `traced` makes spans. Kafka has no `logged`, because `kafka.client` writes its entries (`[PRG-232]`). Each is written with `with` around the code that it is about. The names of the numbers and of the fields of a span are those of the semantic conventions of OpenTelemetry, those of the numbers in the form of Prometheus. Nothing that a stranger can choose freely is a label or the name of a span.
-  - **`std/net/http/observed`, for the requests of a service:** The three functions take the `Request` and go around the function of a route. `traced` stands first, so that the entries of the others have the trace:
+  - **`std/net/http/observed`, for the requests of a service:** The three functions take the `Request` and go around what answers it. `traced` stands first, so that the entries of the others have the trace:
 
     | Function | What it does |
     |---|---|
-    | `logged` | Writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. This entry and all of the body have the field `request_id`, which is the ID of the request (`[PRG-21]`) or else 16 random hexadecimal digits. If the body fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why, and the text of the failure is in the field `failure`, so that nothing writes it a second time. The field is there for each answer from status 500 on that has a cause (`[PRG-61]`). A panic of the body is such an entry too, with status 500, its message as `failure`, and its calls as `calls` (`[PRG-100]`). So one failure is one entry: the answer that `logged` gives back has no cause any more, and the server writes no other. A request whose task is cancelled gives the entry `request stopped`, without a status |
-    | `measured` | Keeps the histogram `http_server_request_duration_seconds` with the labels `http_request_method`, `http_route`, which is `request.route` (`[PRG-61]`) or empty, and `http_response_status_code`, and the gauge `http_server_active_requests` with the first one. A failure counts as the status of its answer, 500 or 503. A request whose task is cancelled is not in the histogram |
-    | `traced` | Makes a span of the kind `Server`, whose name is the method and `request.route`, as in `GET /orders/:id`, or only the method for a request without a route, because each path would be a name of its own. It has the route as `http.route`, and is a part of the one that the headers `traceparent` and `tracestate` name. Without them, or if their form is wrong, it starts a trace. Its field `url.path` has at most 1000 characters. All entries of the body have the field `trace_id`. The span has failed from status 500 on, and then has the status as `error.type` too |
+    | `logged` | Writes one entry `request` with the fields `method`, `path` without the query, `status`, and `millis`, measured with `elapsed` and with three digits after the point, with the level `Error` from status 500 on and `Info` below. This entry and all of the body have the field `request_id`, which is the ID of the request (`[PRG-21]`) or else 16 random hexadecimal digits. If the body fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why, and the text of the failure is in the field `failure`, so that nothing writes it a second time. The field is there for each answer that has a cause (`[PRG-61]`), as for a link that was made wrong (`[PRG-300]`). A panic of the body is such an entry too, with status 500, its message as `failure`, and its calls as `calls` (`[PRG-100]`). So one failure is one entry: the answer that `logged` gives back has no cause any more, and the server writes no other. A request whose task is cancelled gives the entry `request stopped`, without a status |
+    | `measured` | Keeps the histogram `http_server_request_duration_seconds` with the labels `http_request_method`, `http_route`, which is the name of the answer or empty, and `http_response_status_code`, and the gauge `http_server_active_requests` with the first one. A request whose task is cancelled is not in the histogram |
+    | `traced` | Makes a span of the kind `Server`, whose name is the method and the name of the answer, as in `GET /orders/:id`, or only the method for an answer without a name, because each path would be a name of its own. It has that name as `http.route`, and is a part of the one that the headers `traceparent` and `tracestate` name. Without them, or if their form is wrong, it starts a trace. Its field `url.path` has at most 1000 characters. All entries of the body have the field `trace_id`. The span has failed from status 500 on, and then has the status as `error.type` too |
 
-    A `Refusal` of the body is an answer for all three (`[PRG-61]`). Any other failure is an answer after `logged`, and goes on after the other two.
+    `observed.named(name, body)` gives the answer of its body a name, such as `/orders/:id`, which says what kind of request it was. It is a text of the program, and never the path itself. A name inside of another one goes behind it: with `named("/orders")` around `named("/:id")`, the name is `/orders/:id`, and `/` inside adds nothing. So a small service in a large one says only what it knows. An answer of `http.routed` has the path of its route as the name unless it says another one.
+
+    A failure of the body is an answer for all four, as for a server: a `Refusal` is what it says, and any other one has the status 500, or 503 if it `is_temporary`.
   - **For the requests that a program sends:** `with observed.calls_traced` makes a span of the kind `Client` of each request of its body with `Http`, up to the head of the answer, and gives the request the headers `traceparent` and `tracestate`. It has failed without an answer and from status 400 on, and has the address without its query and without a password, also in the text of a failure. A request whose body is written in parts gets the headers too, but no span of its own. Its span is a part of the one around `calls_traced` and not of one inside of the body, because a handler runs where it stands. So it stands after `traced`: in `main`, each call would begin a trace of its own. `with observed.calls_measured` keeps the histogram `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`, which is empty for one below 400. What went wrong, `error.type` in a span, is the status, or without an answer the name of the variant of `HttpProblem`, such as `TimedOut`.
   - **`std/net/grpc/observed`, for the calls that a service answers:** `Service.around(services, wrap)` of `std/net/grpc` puts code around the answer to each call, as `route.around` does for requests. A call for a service that the server does not have never gets there. `logged`, `measured`, and `traced` stand in it, with `traced` first:
 
@@ -1701,7 +1635,7 @@ import std/encoding (Codec)
 - **[PRG-56]** **Where the processor time goes:** `Inspect.cpu_profile(time)` waits for `time` and gives a profile of what the program did meanwhile, as a file in the format of pprof, which `go tool pprof` and speedscope read:
   ```ml
   fn answer(request: Request) -> Response does Inspect {
-    match (request.path(), is_operator(request)) {
+    match (request.raw_path(), is_operator(request)) {
       ("/inspect/tasks", true) => http.text(Inspect.tasks())
       ("/inspect/processor", true) => match Inspect.cpu_profile(Duration.seconds(10)) {
         Ok(profile) => file(profile)
@@ -1884,7 +1818,7 @@ import std/encoding (Codec)
   - A list goes through the files once for all of its pages: one that follows another within ten seconds can leave out what somebody else put into the folder meanwhile, and not what the program itself wrote before.
   - An object is written beside its place and moved there, so nobody sees a half one, also after a crash.
   - A key can have what no name of a file can, and be the beginning of another one, as `a` and `a/b`. Such characters and names are written with `%` in the name of the file. A step of more than 240 bytes is several folders inside of each other, whose names end with `%+`.
-  - The program answers links itself: `FolderLinks.new(address, key)` signs them, and `links.routes(most_bytes: usize = 16777216)` are the routes for the address. The address is one with `http` or `https` and without a query, and another one is a panic. Without `links`, making a link fails with `Invalid`. As a server, the routes refuse a request that says more to the storage than its link, such as another `x-amz-meta-` header. An answer never lets a browser run what somebody else wrote: it has `content-security-policy: script-src 'none'` and `x-content-type-options: nosniff`.
+  - The program answers links itself: `FolderLinks.new(address, key)` signs them, and `links.routes(most_bytes: usize = 16777216)` are the routes for the address, and `links.answer(request)` answers one request for it. The address is one with `http` or `https` and without a query, and another one is a panic. Without `links`, making a link fails with `Invalid`. As a server, the routes refuse a request that says more to the storage than its link, such as another `x-amz-meta-` header. An answer never lets a browser run what somebody else wrote: it has `content-security-policy: script-src 'none'` and `x-content-type-options: nosniff`.
 - **[PRG-293]** **A storage for tests:** `in_memory` handles `Storage` without another effect. It is empty at the beginning, and takes and refuses what a server does. The first object is written at the start of 2026, and each other one a second later, so a test gets the same each time. Its links lead nowhere. `failing(key, error)` stands inside of any storage, and lets everything about one object fail.
 - **[PRG-294]** **Seeing what happens with a storage:** Three functions in `std/cloud/storage/observed` handle `Storage` with the one around them. `logged(longest: Duration = duration"2s")` writes what fails and what is slow into the log. `measured` has the measurements `storage_operation_duration_seconds`, `storage_bytes_total`, and `storage_failures_total`, with the operation and the failure and never a key, of which there are too many. `traced` makes a span of each operation. None of them has bytes, metadata, or a link, because whoever has a link can use it. That there is no object, and that somebody else wrote it, is no failure for them.
 - **[PRG-250]** **Redis:** `std/database/redis` has the application effect `Redis`, which code performs that uses a server of Redis from version 6.2 on, or Valkey. `client` handles it with `Tcp`:
@@ -2228,21 +2162,21 @@ import std/encoding (Decode)
   - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. For a mistake of a whole record whose fields come from several sources, that is `settings`. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` (`[PRG-33]`).
 
 ## 11. Accounts
-- **[PRG-72]** **Sessions:** `std/web/sessions` says what a service remembers of a browser: who is signed in, and what belongs to the visit. Code performs the application effect `Session[T]`, where `T` is what the program keeps, and a function around the routes handles it. The rules from `[PRG-270]` to `[PRG-275]` say the rest:
+- **[PRG-72]** **Sessions:** `std/web/sessions` says what a service remembers of a browser: who is signed in, and what belongs to the visit. Code performs the application effect `Session[T]`, where `T` is what the program keeps, and a function around the answers handles it. The rules from `[PRG-270]` to `[PRG-275]` say the rest:
   ```ml
-  fn me(_request: Request) -> Response does Session[Unit] {
+  fn me() -> Response does Session[Unit] {
     match Session.current() {
       Some(found) => http.text("you are ${found.person}")
       None => http.redirect("/in")
     }
   }
 
-  fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-    let settings = SessionSettings.new(key)
-    [Route.get("/me", me)] |> Route.around(_, fn(request, next) {
-      with sessions.in_cookie(settings, request)
-      next()?
-    })
+  fn answer(request: Request, key: Key) -> Response does Clock, Random, Fail[Refusal] {
+    with sessions.in_cookie(SessionSettings.new(key), request)
+    match (request.method, request.path()?) {
+      (Get, path"/me") => me()
+      _ => http.not_found()
+    }
   }
   ```
 
@@ -2285,14 +2219,20 @@ import std/encoding (Decode)
     SignIn.new(app, "https://shop.example.com/in/back", key)
   }
 
-  fn routes(google: SignIn) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
-    sign_in.routes(google, "/in", fn(_, found) match found {
-      Ok(found) => {
+  fn answer(
+    request: Request,
+    google: SignIn,
+  ) -> Response does OAuth, Clock, Random, Session[Unit], Fail[Refusal] {
+    match request.path()? {
+      path"/in" => sign_in.start(google, request).map_err(sign_in.refusal)?
+      path"/in/back" => {
+        with found = sign_in.finish(google, request)
+        let found = found.map_err(sign_in.refusal)?
         Session.start(found.person.key())
         http.redirect(found.to)
       }
-      Err(problem) => Fail.raise(sign_in.refusal(problem))
-    })
+      _ => http.not_found()
+    }
   }
   ```
 
@@ -2306,6 +2246,7 @@ import std/encoding (Decode)
   | `oauth.client[T, E]` | `fn(fn() -> T does (OAuth, E)) -> T does (Http, Async, Clock, Random, E)`, the handler of `OAuth` |
   | `SignIn.new` | `fn(App, String, Key, scopes: Array[String] = [], more: Array[(String, String)] = [], renewing: Bool = false, lives: Duration = duration"10m", pushed: Bool = false) -> SignIn` |
   | `sign_in.routes[X: Display, E]` | `fn(SignIn, String, kept fn(Request, Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], Fail[X], E)) -> Array[Route[(OAuth, Clock, Random, E)]]` |
+  | `sign_in.start`, `finish[E]` | `fn(SignIn, Request) -> Response does (OAuth, Clock, Random, Fail[OAuthError])`, and `fn(SignIn, Request, fn(Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], E)) -> Response does (OAuth, Clock, Random, E)`: the two requests of a sign-in alone, for a function that answers every request |
   | `sign_in.refusal`, `sign_out` | `fn(OAuthError) -> Refusal`, and `fn(App, Option[Secret[String]], String) -> Response` with the ID token and the address to go to |
   | `sign_in.check`, `person_of` | `fn(App, Secret[String], nonce: Option[String] = None) -> Person` for an ID token that somebody else asked for, and `fn(App, Tokens) -> Person`, which asks the provider |
   | `Guard.new`, `Guard.asking` | `fn(Provider, String, leeway: Duration = duration"60s") -> Guard` and `fn(App, String, lives: Duration = duration"30s") -> Guard`, with the name of the API |
@@ -2325,7 +2266,7 @@ import std/encoding (Decode)
   - **A provider that is away** is asked again every 10 seconds. Its addresses go on for seven days, and its keys for one.
   - **A key that is not known** is asked for at once, at most every 10 seconds, so a provider can change its keys at any time, and somebody who makes up names does not make us ask each time. A key checks only the tokens of its issuer, also where several issuers have their keys at one address. Within these 10 seconds, a token with a key that is not known is refused. If the provider cannot be asked then, nobody knows whether the token holds, and that is no refusal of the token.
   - **Limits:** A request to a provider takes at most 10 seconds, its answer has at most 1 MiB, and it goes to no other address than the one that was asked. Every address starts with `https://`, or with `http://` on this machine. The issuer that a provider tells of itself is the one that was asked, letter by letter; only for Microsoft it is the one that it tells, where `{tenantid}` stands for the claim `tid`.
-- **[PRG-278]** **The way of a sign-in:** `Get` at the path leads to the provider with `state`, `nonce`, and a challenge of PKCE (`S256`), and the route of the address to come back to finishes it. The function that `routes` gets hears of every failure, also of the first route. What has to be known between the two is sealed in a cookie for 10 minutes, so the service keeps nothing. Each sign-in has its own one, whose name is `__Host-oauth-`, 8 digits for the provider, `-`, and 8 digits for the sign-in, so tabs that start at the same moment do not end each other. A start leaves the last 4 in the browser. Each works once, also while the key of the service is changed.
+- **[PRG-278]** **The way of a sign-in:** `Get` at the path leads to the provider with `state`, `nonce`, and a challenge of PKCE (`S256`), and the route of the address to come back to finishes it. The function that `routes` gets hears of every failure, also of the first route. The browser comes back with `Post` from a provider that sends a form, as Apple, and with `Get` from all others, and `finish` answers another method with 405. What has to be known between the two is sealed in a cookie for 10 minutes, so the service keeps nothing. Each sign-in has its own one, whose name is `__Host-oauth-`, 8 digits for the provider, `-`, and 8 digits for the sign-in, so tabs that start at the same moment do not end each other. A start leaves the last 4 in the browser. Each works once, also while the key of the service is changed.
   - **What is refused:** an answer in another browser, a second time, or too late is `NotStarted`, and so is one that brings something twice. An answer that names another issuer, or none though the provider says that it always does (RFC 9207), is `WrongIssuer`. An ID token has to be signed with a key of the provider, and to have its issuer, this app as `aud`, no other `azp` than this app or one that `sign_in.check` got in `asked_by`, an end that is not over, by a clock that may differ by a minute, and the `nonce` of this sign-in. When it was made (`iat`) decides nothing (`[PRG-41]`). `none` and algorithms with a shared secret are never taken. A token that says that it is for requests to an API, with a `typ` other than `ID` or with `scp`, is no ID token. A person that the provider tells when it is asked has to be the one of the ID token.
   - **Where people go afterwards:** `to` of `/in?to=/orders` comes back as `found.to`. A text that is not a path of this service, that has more than 400 bytes, a space, or a `\`, counts as `/`.
   - **Who it is:** `person.key()` is the subject and the issuer, and the only thing that stays the same. `has_checked_email` says whether the provider checked the address for e-mail, and counts only for the address in the same answer. It is always `false` for Microsoft, whatever a token says, because everybody can have an organization there that says what they like.
@@ -2444,7 +2385,7 @@ import std/encoding (Decode)
   - `is_online()` is whether the browser has a network connection now, read in a draw and in the code of an event alike. A service that writes a first page assumes `true`. When the browser goes offline or comes back online, the page draws again.
   - `is_visible()` is whether the tab of the page is shown now, read in a draw and in the code of an event alike. A service that writes a first page assumes `true`. When the tab is hidden or shown again, the page draws again.
 - **[PRG-203]** **Nothing on a page is code of others:** What `text` and `attribute` write is text. An address in an attribute such as `href` or `src` that is code, such as `javascript:`, becomes `about:invalid`, and a link or `go` to it does nothing. An attribute whose value is code, such as `onclick` or `srcdoc`, is a panic, and so are the elements `script`, `style`, and `base`, and a name that no attribute or element can have.
-- **[PRG-204]** **Events:** The code of an event has the effect `Action`: it reads and changes states, calls a service with `ask`, goes to an address, moves the focus, waits with `Async`, and uses `Http`, `Clock`, and `Random`. Nothing else is in it, so a test can answer all of it.
+- **[PRG-204]** **Events:** The code of an event has the effect `Action`: it reads and changes states, calls a service (`[PRG-23]`), goes to an address, moves the focus, waits with `Async`, and uses `Http`, `Clock`, and `Random`. Nothing else is in it, so a test can answer all of it.
   - The code of a button, a form, a key, or a click runs once at a time: while it waits, another press does nothing. The button then has `aria-disabled` and `aria-busy` and keeps the focus, also when its label changes meanwhile. The code of a field runs for each change.
   - The code of a button and of a form can fail. The reason stands after the button, or at the end of the form, until the next press.
   - `start` runs code beside that of the event. `on_appear` runs code when a part appears, and stops it when the part goes. `on_change(value, run)` runs `run(value)` when the part appears and each time `value` changes, stopping the earlier run first. `on_disappear` runs code once when a part that was drawn goes away.
@@ -2478,8 +2419,9 @@ import std/encoding (Decode)
 - **[PRG-209]** **Dialogs, and what is read aloud:** `dialog(label, state)` stands in front of the page while `state` is true. Nothing behind it can be used, Escape closes it, and the focus goes back to where it was. `problem` is an `alert`, which is read aloud when it appears, and `notice` a `status`, whose changes are read aloud.
 - **[PRG-210]** **Files:** `file_field(label, run: ..)` gives `run` the files that a person chose, each with its `name`, `media_type`, and `size`. `bytes` reads one whole. `download(name, bytes)` gives the person a file, and `copy(text)` puts text into the clipboard.
 - **[PRG-211]** **The first page:** `server.pages(app, folder, answer)` gives the routes of a service that writes the pages of an app. An empty `folder` is a panic, as in `[PRG-185]`. Each is `index.html` of `folder` with the page of the address in its element with the id `app`, its title, and the answers to the calls that it needs to begin.
-  - `answer` answers those calls in the same process, each with the headers `cookie` and `authorization` of whoever asks. Only a call with the method `GET` is answered, because loading a page changes nothing. The others are left for the script. The header `set-cookie` of such an answer is not in the page, because a script could read there what the browser hides from it.
+  - `answer` answers those calls in the same process, each with the headers `cookie` and `authorization` of whoever asks. Only a call with the method `GET` is answered, because loading a page changes nothing. The others are left for the script, and so is one that gets status 404. The header `set-cookie` of such an answer is not in the page, because a script could read there what the browser hides from it.
   - If `answer` fails, the page is a failure of its route (`[PRG-18]`), and the server goes on.
+  - `server.page(app, folder, request, answer)` answers one request in the same way, with the page or the file of its address. Other methods than `Get` and `Head` get 405.
   - The status is 404 for a page that is not found. The answer has `cache-control: no-store`, because it holds what this person may see.
 - **[PRG-212]** **A page in the browser:** The script takes over the elements that a service wrote, with the answers beside them, so nothing is drawn or asked for twice. What a person typed, took away, ticked, or chose before the script ran is kept, and the page hears it. If `index.html` has no element with the id `app` before the script, the page ends with a panic that says so.
   - A browser can translate the texts of a page while it runs. What the page changes later is in its own language, and nothing of the translation stays beside it.

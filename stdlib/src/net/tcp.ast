@@ -79,7 +79,7 @@ pub fn serve[X: Display, E](
   most: usize = 10000,
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
 ) -> Unit does Tcp, Async, Log, Fail[TcpError], E {
-  if most == 0 { panic("`tcp.serve` needs room for a connection") }
+  if most == 0 { panic("`most` of `tcp.serve` has to be at least 1") }
   with notices = told
   let listener = Tcp.listen(address, Some(notices))?
   let place = [Field.new("address", listener.address)]
@@ -148,12 +148,12 @@ fn treated[X: Display, E](
     handler(connection)?
     None
   } {
-    Fail[TcpError].raise(error) => if error.address == peer && error.problem == Closed {
+    Fail[TcpError].raise(error) => stop if error.address == peer && error.problem == Closed {
       None
     } else {
       Some("${error}")
     }
-    Fail[X].raise(problem) => Some("${problem}")
+    Fail[X].raise(problem) => stop Some("${problem}")
   }
 }
 
@@ -272,10 +272,10 @@ fn in_memory[T, E](
 
   let nothing = fn(address: String) TcpError { address, problem: NotAllowed }
   handle body() {
-    Tcp.open_plain(address, _) => resume(Ok(opened(address)))
-    Tcp.open_tls(address, _) => resume(Ok(opened(address)))
-    Tcp.read_some(open, count) => resume(read(open, count))
-    Tcp.write_all(open, bytes) => resume(write(open, bytes))
+    Tcp.open_plain(address, _) => opened(address)
+    Tcp.open_tls(address, _) => opened(address)
+    Tcp.read_some(open, count) => read(open, count)?
+    Tcp.write_all(open, bytes) => write(open, bytes)?
 
     Tcp.close_open(open) => {
       if let Ok(end) = end_of(ends, open) { end.shut() }
@@ -286,12 +286,11 @@ fn in_memory[T, E](
           (),
         )
       })
-      resume(())
     }
 
-    Tcp.listen(address, _) => resume(Err(nothing(address)))
-    Tcp.accept_next(listener) => resume(Err(nothing(listener.address)))
-    Tcp.stop(_) => resume(())
+    Tcp.listen(address, _) => Fail.raise(nothing(address))
+    Tcp.accept_next(listener) => Fail.raise(nothing(listener.address))
+    Tcp.stop(_) => ()
 
     // What was not closed ends here, so that the tasks of the other sides do.
     return value => {
@@ -366,7 +365,9 @@ pub fn read(
   connection: Connection,
   most_bytes: usize = 65536,
 ) -> Array[u8] does Tcp, Fail[TcpError] {
-  if most_bytes == 0 { panic("`read` needs room for a byte") }
+  if most_bytes == 0 {
+    panic("`most_bytes` of `read` has to be at least 1")
+  }
   let Unread { part, at } = taken(connection)
   if at == part.len() {
     return Tcp.read_some(connection.open, most_bytes)?

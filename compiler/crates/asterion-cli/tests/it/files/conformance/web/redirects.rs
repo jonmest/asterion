@@ -21,7 +21,7 @@ fn routes(address: String) -> Array[Route[Console]] {
       http.text("{}")
     }),
     Route.all(fn(request: Request) {
-      let status: u16 = if request.path().starts_with("/302") { 302 } else { 307 }
+      let status: u16 = if request.raw_path().starts_with("/302") { 302 } else { 307 }
       http.redirect("http://${address}/other", status: status)
     }),
   ]
@@ -31,7 +31,7 @@ fn main() {
   with log.to_standard_error(least: Warning)
   let address = tcp.served(fn(_) (), fn(address) address)?
   with tasks = async.scope
-  let serving = tasks.spawn { http.serve(address, routes(address))? }
+  let serving = tasks.spawn { http.serve(address, http.routed(routes(address)))? }
   Async.sleep(Duration.millis(300))
   ask("http://${address}/302")?
   ask("http://${address}/307")?
@@ -98,7 +98,7 @@ import std/net/http (Request, Response, Route)
 import std/net/tcp
 
 fn answer(request: Request) -> Response {
-  let status = u16.parse(request.path().skip(1)).unwrap_or(200)
+  let status = u16.parse(request.raw_path().skip(1)).unwrap_or(200)
   let answer = http.text("${request.method}", status: status)
   let answer = match request.query("to") {
     Some(to) => answer.with_header("location", to)
@@ -113,7 +113,7 @@ fn answer(request: Request) -> Response {
 fn main() {
   with log.to_standard_error(least: Warning)
   let nobody = tcp.served(fn(_) (), fn(address) address)?
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(answer)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", answer)?)?
   print_line(url.replace("http://", ""))
   print_line(nobody)
   Async.sleep(Duration.days(9))
@@ -133,7 +133,7 @@ fn shown(request: Request) -> String does Http {
       let what = match error.problem {
         Status(response) => "${response.status}"
         NotConnected(_) => "refused"
-        Other(text) if text.contains("the server pointed to") => "elsewhere"
+        Other(text) if text.contains("the server redirected to") => "elsewhere"
         other => other.debug()
       }
       "${what}: ${error.can_retry()} ${error.is_temporary()}"
@@ -198,13 +198,13 @@ import std/net/http (Request, Route)
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(fn(request: Request) {
+  with url = http.served(fn() http.serve("127.0.0.1:0", fn(request: Request) {
     let answer = http.text("${request.method} ${request.url}", status: 200)
     match request.query("to") {
       Some(to) => { ..answer, status: 307 }.with_header("location", to)
       None => answer
     }
-  })])?)?
+  })?)?
   print_line(url)
   Async.sleep(Duration.days(9))
 }

@@ -1,4 +1,4 @@
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 fn answer(request: Request) -> Response {
@@ -9,7 +9,7 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
 import std/system/env (Env)
@@ -40,16 +40,16 @@ fn main() -> Unit does Console, Env {
   print_line("${1000u32 % columns}")
 }
 ----
-import std/net/http (Route)
+import std/net/http
 import std/observe/log
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", fn(request) {
+  http.serve("127.0.0.1:8080", fn(request) {
     let separator = request.query("by").unwrap_or(",")
     let parts = "a,b,c".split(separator)
     http.text("${parts.len()}")
-  })])?
+  })?
 }
 ----
 import std/system/files (FileError, Files)
@@ -74,7 +74,7 @@ fn main() -> Unit does Console, Env, Random {
   print_line("${100 / arguments.len()}")
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 fn average(total: i32, count: i32) -> i32 { total / count }
@@ -90,10 +90,10 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", fn(request) answer(request))])?
+  http.serve("127.0.0.1:8080", fn(request) answer(request))?
 }
 ----
-import std/net/http (Request, Response, Route)
+import std/net/http (Request, Response)
 import std/observe/log
 
 type Page = { size: usize, number: usize }
@@ -107,30 +107,72 @@ fn answer(request: Request) -> Response {
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.get("/", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
 }
 ----
-import std/async (Async)
-import std/net/http (Http, HttpError, HttpServer, HttpStream)
-import std/net/remote (Api)
+import std/net/http (Request, Response)
+import std/net/remote (Api, CallProblem)
 import std/observe/log
-import std/time (Clock)
 
 effect Shop {
-  fn share(total: i32, people: i32) -> i32
-} deriving (Remote)
+  fn share(total: i32, people: i32) -> i32 does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+let api: Api = remote.api("/api/shop", version: "1")
 
-fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
-  handle body() {
-    Shop.share(total, people) => resume(total / people)
+fn answer(request: Request) -> Response does Shop {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "share" => call.reply(Shop.share(call.argument("total")?, call.argument("people")?))
+    _ => call.unknown()
   }
 }
 
-fn main() -> Unit does Console, Clock, Http, HttpServer, HttpStream, Async, Fail[HttpError] {
+fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
+  handle body() {
+    Shop.share(total, people) => total / people
+  }
+}
+
+fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Shop.route(serving)])?
+  with serving
+  http.serve("127.0.0.1:8080", answer)?
+}
+----
+import std/net/http (Http)
+import std/net/remote (Api, CallProblem)
+
+effect Shop {
+  fn share(total: i32, people: i32) -> i32 does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/shop", version: "1")
+
+fn at[T, E](address: String, body: fn() -> T does (Shop, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Shop.share(total, people) => service.call("share").argument("total", total).argument("people", people).send()?
+  }
+}
+
+fn main() {
+  with at("http://127.0.0.1:8080")
+  print_line("${100 / Shop.share(7, 2)?}")
+}
+----
+import std/system/env (Env)
+
+effect Settings { fn width() -> i32 }
+
+fn from_arguments[T, E](body: fn() -> T does (Settings, E)) -> T does Env, E {
+  let width = i32.parse(Env.arguments().first().unwrap_or("7")).unwrap_or(7)
+  handle body() { Settings.width() => width }
+}
+
+fn main() {
+  with from_arguments
+  print_line("${100 / Settings.width()}")
 }
 ----
 import std/net/http (Http, HttpError)
@@ -155,17 +197,40 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
 
 fn main() -> Unit {}
 ----
-import std/net/http (Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/log
 
 fn answer(request: Request) -> Response does Fail[Refusal] {
-  let count: i32 = request.param("count")?
-  http.text("${100 / count}")
+  match (request.method, request.path()?) {
+    (Post, path"/share/${count}") => {
+      let count: i32 = http.part(count)?
+      http.text("${100 / count}")
+    }
+    _ => http.not_found()
+  }
 }
 
 fn main() {
   with log.to_standard_error
-  http.serve("127.0.0.1:8080", [Route.post("/:count", answer)])?
+  http.serve("127.0.0.1:8080", answer)?
+}
+----
+import std/net/http (Path, Refusal, Response, path)
+import std/observe/log
+
+fn shares(path: Path) -> Response does Fail[Refusal] {
+  match path {
+    path"/${count}" => http.text("${100i32 / http.part(count)?}")
+    _ => http.not_found()
+  }
+}
+
+fn main() {
+  with log.to_standard_error
+  http.serve("127.0.0.1:8080", fn(request) match request.path()? {
+    path"/share/${..rest}" => shares(rest)?
+    _ => http.not_found()
+  })?
 }
 ----
 import std/system/env (Env)

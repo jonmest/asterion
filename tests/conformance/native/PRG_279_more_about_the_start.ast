@@ -43,7 +43,7 @@ fn world[T](
 
   let there = Pretend.new(app(), [back()], [ada])
   let instead = fn(request: Request) match broken {
-    Some(broken) if request.path() == "/pretend/tokens" => Some(broken(request))
+    Some(broken) if request.raw_path() == "/pretend/tokens" => Some(broken(request))
     _ => None
   }
 
@@ -62,7 +62,7 @@ fn answered(plan: SignIn, request: Request) -> Response does World {
       http.text("${refusal.status}: ${error}", status: refusal.status)
     }
   })
-  http.answer(routes, request).expect("no failure")
+  http.answer(http.routed(routes), request)
 }
 
 fn text(answer: Response) -> String {
@@ -143,7 +143,7 @@ test "a browser that brings something else is not signed in" {
   with random.seeded(7)
   world {
     let plan = SignIn.new(app(), back(), key("board"))
-    let over = "400: this browser started no sign-in here, or it is over already"
+    let over = "400: this browser did not start this sign-in here, or it is already over"
     let started = answered(plan, start())
     let returned = pretend.agree(started, "7")
 
@@ -199,7 +199,7 @@ test "an answer of the provider is not shown to the person, and the log gets no 
     )
   })
 
-  let answer = http.answer(routes, returned).expect("no failure")
+  let answer = http.answer(http.routed(routes), returned)
   let words = "${text(answer)} ${plan.debug()} ${returned.debug()}"
   assert(answer.status == 502 && words.contains("https://id.test/pretend/tokens"))
   assert(!words.contains("a-token") && !words.contains("code_verifier"))
@@ -230,5 +230,5 @@ test "a provider without an address and an app without an id are found when the 
     }
   }
 
-  assert(assert_panics { App.new(Provider.google(), "") }.contains("the id of an app is empty"))
+  assert(assert_panics { App.new(Provider.google(), "") }.contains("the id of the app is empty"))
 }

@@ -19,11 +19,11 @@
 /// - A cancelled order leaves the book at once. Its hold is released when its trades have settled.
 ///
 /// The clearing house is an effect (`Clearing`). In the live service it is answered over HTTP by
-/// `clearing_client.through_http`; in the simulation it is answered in memory by
+/// `clearing_api.at`; in the simulation it is answered in memory by
 /// `clearing_room.in_memory`. The engine does not know the difference.
 
 import std/async (Async, Channel, Publisher)
-import std/net/remote (Feed, Versioned)
+import std/net/remote (CallProblem, Feed, Versioned)
 import std/time (Clock, Duration)
 
 import book
@@ -111,6 +111,17 @@ fn announce_all(
   next
 }
 
+/// What the clearing house said, or that a call did not get through. For the engine, both leave a trade
+/// unsettled for the next message to try again.
+fn reached[T](
+  answer: Result[Result[T, ClearingProblem], CallProblem],
+) -> Result[T, ClearingProblem] {
+  match answer {
+    Ok(said) => said
+    Err(problem) => Err(Unreachable { reason: "${problem}" })
+  }
+}
+
 fn do_hold(
   order: i32,
   trader: Trader,
@@ -119,23 +130,20 @@ fn do_hold(
   price: Price,
   quantity: Quantity,
 ) -> Result[Unit, ClearingProblem] does Clearing {
-  Clearing.hold(order, trader, side, symbol, price, quantity)
+  reached(Clearing.hold(order, trader, side, symbol, price, quantity))
 }
 
 fn do_release(order: i32) -> Result[Unit, ClearingProblem] does Clearing {
-  Clearing.release(order)
+  reached(Clearing.release(order))
 }
 
 fn do_account(trader: Trader) -> Result[AccountView, ClearingProblem] does Clearing {
-  Clearing.account(trader)
+  reached(Clearing.account(trader))
 }
 
 /// Tries to settle one trade. A failure leaves the trade unsettled for a later message.
 fn settles(trade: TradeView) -> Bool does Clearing {
-  match Clearing.settle(trade) {
-    Ok(_) => true
-    Err(_) => false
-  }
+  reached(Clearing.settle(trade)).is_ok()
 }
 
 /// Tries to settle every trade that is not settled yet. Settling twice moves nothing, because
@@ -556,7 +564,7 @@ pub fn exchange[T, E](
           Some(result) => result
           None => Err(ClearingUnavailable { reason: "the matching engine has stopped" })
         }
-        resume(result)
+        result
       }
 
       Exchange.cancel(id) => {
@@ -565,7 +573,7 @@ pub fn exchange[T, E](
           None =>
             Err(CancelProblem.ClearingUnavailable { reason: "the matching engine has stopped" })
         }
-        resume(result)
+        result
       }
 
       Exchange.book(symbol) => {
@@ -573,7 +581,7 @@ pub fn exchange[T, E](
           Some(view) => view
           None => Versioned { version: 0, value: engine_plan.view_of(Map.new(), symbol) }
         }
-        resume(view)
+        view
       }
 
       Exchange.orders() => {
@@ -581,7 +589,7 @@ pub fn exchange[T, E](
           Some(all) => all
           None => Versioned { version: 0, value: [] }
         }
-        resume(all)
+        all
       }
 
       Exchange.tape() => {
@@ -589,7 +597,7 @@ pub fn exchange[T, E](
           Some(all) => all
           None => Versioned { version: 0, value: [] }
         }
-        resume(all)
+        all
       }
 
       Exchange.stats() => {
@@ -600,7 +608,7 @@ pub fn exchange[T, E](
             value: Stats { orders: 0, open_orders: 0, trades: 0, accounts: 0 },
           }
         }
-        resume(value)
+        value
       }
 
       Exchange.account(trader) => {
@@ -608,10 +616,10 @@ pub fn exchange[T, E](
           Some(account) => account
           None => Versioned { version: 0, value: empty_account(trader) }
         }
-        resume(account)
+        account
       }
 
-      Exchange.changes() => resume(Feed.new(publisher.subscribe(64).stream()))
+      Exchange.changes() => Feed.new(publisher.subscribe(64).stream())
     }
   })
 }

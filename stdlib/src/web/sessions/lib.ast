@@ -2,29 +2,29 @@
 ///
 /// ```ml
 /// import std/crypto (Key)
-/// import std/net/http (Request, Response, Route)
+/// import std/net/http (Refusal, Request, Response, path)
 /// import std/system/random (Random)
 /// import std/time (Clock)
 /// import std/web/sessions (Session, SessionSettings)
 ///
-/// fn me(_request: Request) -> Response does Session[Unit] {
+/// fn me() -> Response does Session[Unit] {
 ///   match Session.current() {
 ///     Some(found) => http.text("you are ${found.person}")
 ///     None => http.redirect("/sign-in")
 ///   }
 /// }
 ///
-/// fn service(key: Key) -> Array[Route[(Clock, Random)]] {
-///   let settings = SessionSettings.new(key)
-///   [Route.get("/me", me)] |> Route.around(_, fn(request, next) {
-///     with sessions.in_cookie(settings, request)
-///     next()?
-///   })
+/// fn answer(request: Request, key: Key) -> Response does Clock, Random, Fail[Refusal] {
+///   with sessions.in_cookie(SessionSettings.new(key), request)
+///   match (request.method, request.path()?) {
+///     (Get, path"/me") => me()
+///     _ => http.not_found()
+///   }
 /// }
 /// ```
 ///
 /// `in_cookie` needs nothing else. `in_store` keeps sessions where the program says, with one of these in
-/// `main`, and the routes stay as they are:
+/// `main`, and the rest of the service stays as it is:
 ///
 /// | In `main` | Where they are |
 /// |---|---|
@@ -39,14 +39,14 @@
 /// | Signing out everywhere | `since`, with a time in the account | `SessionStore.remove_all(person)` |
 /// | Two requests at the same time | The answer that comes last wins | `update` loses nothing |
 
-/// Around the routes
+/// Around the answers
 pub import std/web/sessions/in_cookie (in_cookie)
 
 pub import std/web/sessions/in_store (in_store)
 
 pub import std/web/sessions/settings (SessionSettings)
 
-/// In the code of a route
+/// In the code that answers
 pub import std/web/sessions/session (Session, SignedIn, check_form)
 
 /// Where `in_store` keeps them

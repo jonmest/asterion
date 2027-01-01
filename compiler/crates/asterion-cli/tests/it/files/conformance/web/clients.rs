@@ -20,7 +20,7 @@ fn answer(request: Request) -> Response {
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
   let tls = Some(Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" })
-  let serve = fn(clients) http.serve("127.0.0.1:0", [Route.all(answer)], tls:, clients:)?
+  let serve = fn(clients) http.serve("127.0.0.1:0", answer, tls:, clients:)?
   with url = http.served(fn() serve(CLIENTS("CERTS/clients.pem"))?)?
   let missing: Result[Unit, HttpError] = serve(CLIENTS("none.pem"))
   match missing.map_err(fn(error) error.problem) {
@@ -113,13 +113,13 @@ fn a_server_knows_its_clients_by_their_certificates() {
              client=127.0.0.1 reason=\"{reason}\"\n"
         )
     };
-    let stranger = "it leads to none of those in `clients`";
+    let stranger = "it is not signed by a certificate in `clients`";
     let wanted = line(&optional.port, stranger);
     assert_eq!(
         program::without_times_of_entries(&optional.problems()),
         wanted
     );
-    let missing = line(&required.port, "it presented none");
+    let missing = line(&required.port, "it sent none");
     let both = format!("{missing}{}", line(&required.port, stranger));
     assert_eq!(
         program::without_times_of_entries(&required.problems()),
@@ -174,14 +174,14 @@ fn said(request: Request) -> String { request.header("x-name").unwrap_or("none")
 
 fn main() {
   with log.to_standard_error(least: Warning, style: Readable)
-  with address = http.served(fn() http.serve("127.0.0.1:0", [
+  with address = http.served(fn() http.serve("127.0.0.1:0", http.routed([
     Route.get("/whole", fn(request) Response.text(said(request)).with_header("x-back", said(request))),
     Route.get("/parts", fn(request) {
       let headers = Response.text("").with_header("x-back", said(request)).headers
       with out = http.stream_answer("text/plain", headers:)
       out.write_text(said(request))
     }),
-  ])?)?
+  ]))?)?
   print_line(address)
   async.scope(fn(tasks) {
     let never: async.Channel[Unit] = tasks.channel(1)

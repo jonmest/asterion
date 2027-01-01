@@ -1,10 +1,8 @@
 //! What a file imports and declares, without the content of functions (PAT-02).
 
-use std::iter;
-
 use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable, UnorderedMap};
 use asterion_syntax::ast::{self, AstNode};
-use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
+use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 use crate::code::literals;
 use crate::derive::signature::DerivedFunction;
@@ -12,7 +10,7 @@ use crate::modules::checks::imports;
 use crate::modules::names::BuiltIn;
 use crate::modules::other_names::{self, OtherName};
 use crate::source_map;
-use crate::source_map::{Declaration, Numbers, Parent};
+use crate::source_map::{Declaration, Numbers, Parent, imported};
 
 /// The imports and declarations of a file. Edits inside functions do not change it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,8 +100,6 @@ pub struct Item {
     /// Which function it is, if the compiler writes it because of `deriving` (TYP-24). The
     /// implementation around it counts as the first one.
     pub(crate) derived: Option<DerivedFunction>,
-    /// The effect whose `deriving (Remote)` wrote it, if one did (PRG-20).
-    pub written_for: Option<ItemId>,
 }
 
 /// Who can use a declaration (MOD-11). Sorted from few to many.
@@ -254,10 +250,6 @@ impl Item {
     /// Whether code can refer to this declaration by its name alone.
     #[must_use]
     pub fn has_own_name(&self) -> bool {
-        // `Notes.through` is found only through its effect (EXP-40).
-        if self.written_for.is_some() && self.kind == ItemKind::Function {
-            return false;
-        }
         match self.kind {
             ItemKind::Impl
             | ItemKind::TraitFunction { .. }
@@ -325,19 +317,15 @@ pub fn item_tree_with(
 }
 
 fn lower_import(import: &ast::Import, numbers: &Numbers, symbols: &SymbolTable) -> Import {
-    let alias = alias(import);
-    let parts: Vec<_> = import
-        .path()
-        .filter(|part| Some(part) != alias.as_ref() && !is_as(part, alias.as_ref()))
-        .collect();
+    let alias = imported::alias(import);
+    let parts = imported::parts(import, alias.as_ref());
     let visibility = visibility(import.visibility().as_ref());
     let last = parts.last().filter(|_| visibility == Visibility::Private);
     let binding = alias.as_ref().or(last);
-    let path: Vec<_> = parts.iter().map(SyntaxToken::text).collect();
     let names = import.names().into_iter().flat_map(|list| list.names());
     Import {
         visibility,
-        path: path.join("/"),
+        path: imported::joined(&parts),
         binding: binding.map(|name| symbols.intern(name.text())),
         names: names
             .filter_map(|name| name.lower().or(name.upper()))
@@ -348,27 +336,6 @@ fn lower_import(import: &ast::Import, numbers: &Numbers, symbols: &SymbolTable) 
             .collect(),
         node: numbers.of(import.syntax().clone()),
     }
-}
-
-/// The name after `as`. It is the only name in an import that follows another one directly.
-fn alias(import: &ast::Import) -> Option<SyntaxToken> {
-    let mut tokens =
-        asterion_syntax::child_tokens(import.syntax()).filter(|token| !token.kind().is_trivia());
-    let mut previous = SyntaxKind::Slash;
-    let is_name = |kind| kind == SyntaxKind::LowerIdent;
-    tokens.find(|token| {
-        let follows_name = is_name(previous) && is_name(token.kind());
-        previous = token.kind();
-        follows_name
-    })?;
-    tokens.find(|token| is_name(token.kind()))
-}
-
-/// Whether `part` is the word `as` before `alias`.
-fn is_as(part: &SyntaxToken, alias: Option<&SyntaxToken>) -> bool {
-    let Some(alias) = alias else { return false };
-    let mut before = iter::successors(alias.prev_token(), SyntaxToken::prev_token);
-    before.find(|token| !token.kind().is_trivia()).as_ref() == Some(part)
 }
 
 fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
@@ -406,7 +373,6 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
             (None, None, None) => NodeId::ROOT,
         },
         derived: derived.map(|derivation| derivation.function),
-        written_for: declaration.origin.as_ref().map(|origin| origin.effect),
     }
 }
 

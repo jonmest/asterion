@@ -2,7 +2,8 @@
 ///
 /// ```ml
 /// import std/encoding (Decode)
-/// import std/net/http (HttpStream, Refusal, Request, Response, Route)
+/// import std/net/http (HttpStream, Refusal, Request, Response, path)
+/// import std/observe/log
 /// import std/net/http/upload
 /// import std/system/files (FileError, Files)
 /// import std/system/random (Random)
@@ -17,8 +18,18 @@
 ///   http.text("${files.len()} photos for ${about.title}", status: 201)
 /// }
 ///
-/// fn routes() -> Array[Route[(HttpStream, Files, Random)]] {
-///   [Route.post("/photos", add).streamed()]
+/// fn answer(
+///   request: Request,
+/// ) -> Response does HttpStream, Files, Random, Fail[Refusal], Fail[FileError] {
+///   match (request.method, request.path()?) {
+///     (Post, path"/photos") => add(request)?
+///     _ => http.not_found()
+///   }
+/// }
+///
+/// fn main() {
+///   with log.to_standard_error
+///   http.serve("127.0.0.1:8080", answer, most_bytes: 67108864)?
 /// }
 /// ```
 
@@ -78,7 +89,7 @@ pub type FormPart = {
 ///
 /// It takes `most` parts at most, `most_text_bytes` for a field, `most_file_bytes` for a file, and `most_bytes` for all of
 /// them. A form with more gives 413, one that cannot be read 400, one of another kind 415, and fields that do not fit 422.
-/// The route needs `streamed`, or the server reads the form before, and at most 2 MiB of it.
+/// The server lets no more through than `most_bytes` of `http.serve`, which are 2 MiB unless it says another number.
 /// also: multer, form_data
 pub fn save[T: Decode](
   request: Request,
@@ -127,7 +138,8 @@ pub fn save[T: Decode](
   }
 
   let fields: Result[T, DecodeError] = records.read(texts)
-  let fields = fields.map_err(fn(error) unfit(422, "the form does not fit", error))?
+  let fields =
+    fields.map_err(fn(error) unfit(422, "the form of ${request.in_words()} cannot be read", error))?
   is_done = true
   SavedForm { fields, files }
 }
@@ -183,7 +195,7 @@ pub fn parts[E](
       let number = form.part_now()
       let content = fn(form: Form[HttpStream]) {
         if form.part_now() != number {
-          panic("the content of `${name}` is read after the next part was asked for, and is gone")
+          panic("the content of `${name}` has to be read before the next part")
         }
         let bytes = next_content(form)?
         if bytes.is_empty() { None } else { Some(bytes) }

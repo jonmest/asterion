@@ -22,7 +22,7 @@ fn show(result: Result[Response, HttpError]) -> String {
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with base = http.served(fn() http.serve("127.0.0.1:0", [static.files("/", "public")])?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", http.routed([static.files("/", "public")]))?)?
   let client = Client.new(base)
   let tag = client.get("/")?.header("etag").unwrap_or("")
   let ask = fn(request: Request) print_line(show(client.send(request)))
@@ -116,7 +116,7 @@ fn answer_of(result: Result[Response, HttpError]) -> Response does Fail[HttpErro
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with base = http.served(fn() http.serve("127.0.0.1:0", [static.files("/", "public")])?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", http.routed([static.files("/", "public")]))?)?
   let client = Client.new(base)
   let before = client.get("/before.css")?.header("etag").unwrap_or("none")
   for path in ["/before.css", "/after.css", "/large.bin", "/larger.bin"] {

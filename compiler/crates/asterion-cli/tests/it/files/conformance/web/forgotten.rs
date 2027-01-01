@@ -67,7 +67,7 @@ fn forgotten_listeners() -> usize does Tcp, Fail[TcpError] {
 
 fn forgotten_answers() -> usize does Async, Http, HttpServer, Log, Fail[HttpError] {
   let text = "x".repeat(300000)
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.get("/", fn(_) http.text(text))])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", http.routed([Route.get("/", fn(_) http.text(text))]))?)?
   let mut answered: usize = 0
   for _ in 0..200 { if first_part(url).map(fn(size) size > 0) == Ok(true) { answered += 1 } }
   answered

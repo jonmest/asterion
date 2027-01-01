@@ -38,11 +38,13 @@ fn check_operation(
     };
     let message = "an operation can have only the effect `Fail`";
     let report = Report::new(SpecRule::EFF_44, Location::node(item, node), message);
-    diagnostics.error(report.note("what it needs to do its work belongs to its handler"));
+    diagnostics.error(report.note(
+        "leave out the other effects here, and write them at the function with the `handle`",
+    ));
 }
 
-/// The report about an operation that can fail in several ways. `resume` could not say which one
-/// `Err(error)` means (EFF-44).
+/// The report about an operation that can fail in several ways. `Err(error)` after
+/// `resume` could not say which one it means (EFF-44).
 fn several_failures(
     item: ItemId,
     operation: &Operation,

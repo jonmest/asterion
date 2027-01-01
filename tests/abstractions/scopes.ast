@@ -1,0 +1,65 @@
+/// `with`, `defer`, and a default value, against the same steps one after the other.
+
+pub fn numbers(count: usize) -> Array[i64] {
+  (0..count).map(fn(at) (at * 7919 % 1009).to_i64())
+}
+
+fn doubled[T, E](number: i64, body: fn(i64) -> T does E) -> T does E {
+  body(number * 2)
+}
+
+pub fn with_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items {
+    sum += {
+      with twice = doubled(item)
+      twice + 1
+    }
+  }
+  sum
+}
+
+pub fn with_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += item * 2 + 1 }
+  sum
+}
+
+pub fn defer_clean(items: Array[i64]) -> i64 {
+  let mut open = 0i64
+  let mut sum = 0i64
+  for item in items {
+    open += 1
+    defer { open -= 1 }
+    if item % 3 == 0 { continue }
+    sum += item * open
+  }
+  sum + open
+}
+
+pub fn defer_by_hand(items: Array[i64]) -> i64 {
+  let mut open = 0i64
+  let mut sum = 0i64
+  for item in items {
+    open += 1
+    if item % 3 != 0 { sum += item * open }
+    open -= 1
+  }
+  sum + open
+}
+
+fn scaled(number: i64, by: i64 = 3, plus: i64 = 1) -> i64 {
+  number * by + plus
+}
+
+pub fn default_clean(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += scaled(item) + scaled(item, by: 5) }
+  sum
+}
+
+pub fn default_by_hand(items: Array[i64]) -> i64 {
+  let mut sum = 0i64
+  for item in items { sum += item * 3 + 1 + (item * 5 + 1) }
+  sum
+}

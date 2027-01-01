@@ -1,0 +1,71 @@
+// `stop` and `resume` belong to the innermost clause that they are written in, and in the handled code of a `handle` in a
+// clause to the clause around it.
+
+effect Store { fn load(id: i32) -> String }
+
+effect Log { fn write(line: String) -> Unit }
+
+fn read(id: i32) -> String does Fail[i32] {
+  if id > 2 { Fail.raise(id) }
+  "note ${id}"
+}
+
+fn load(id: i32) -> String {
+  handle "found ${Store.load(id)}" {
+    Store.load(id) => {
+      let found = handle Some(read(id)?) { Fail.raise(_) => stop None }
+      match found {
+        Some(note) => note
+        None => stop "note ${id} is lost"
+      }
+    }
+  }
+}
+
+test "each stop ends its own handle" {
+  assert(load(1) == "found note 1" && load(3) == "note 3 is lost")
+}
+
+fn from_inside(id: i32) -> (String, Array[String]) {
+  let mut lines: Array[String] = []
+  let result = handle "found ${Store.load(id)}" {
+    Store.load(id) => {
+      handle {
+        defer Log.write("left")
+        if id == 1 { stop "stopped" }
+        if id == 2 { return "answered" }
+        if id == 3 { stop "failed with ${read(id).is_err()}" }
+        Log.write("not left")
+      } {
+        Log.write(line) => lines = lines.push(line)
+      }
+      "whole"
+    }
+  }
+
+  (result, lines)
+}
+
+test "the handled code belongs to the clause around it" {
+  assert(from_inside(1) == ("stopped", ["left"]))
+  assert(from_inside(2) == ("found answered", ["left"]))
+  assert(from_inside(3) == ("failed with true", ["left"]))
+  assert(from_inside(4) == ("found whole", ["not left", "left"]))
+}
+
+test "the value of a stop fails outside of all of them" {
+  let result: Result[String, i32] = attempt {
+    handle Store.load(5) {
+      Store.load(id) => {
+        handle {
+          if id == 5 { stop read(id)? }
+          read(id)?
+        } {
+          Fail.raise(_) => stop "caught inside"
+        }
+      }
+    }
+  }
+
+  assert(result == Err(5))
+}

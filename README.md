@@ -11,7 +11,7 @@ The web service below is complete, and everything it imports is in the standard 
 import std/database (Database, DatabaseError, FromRow, sql)
 import std/database/postgres
 import std/encoding (Encode)
-import std/net/http (Response, Route)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/log
 import std/system/env (Env)
 
@@ -32,15 +32,19 @@ pub fn loans(search: Search) -> Response does Database, Fail[DatabaseError] {
   http.json(found)
 }
 
+fn answer(request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
+  match (request.method, request.path()?) {
+    (Get, path"/loans") => loans(All)?
+    (Get, path"/loans/late") => loans(Late)?
+    (Get, path"/loans/${reader}") => loans(Reader(reader))?
+    _ => http.not_found()
+  }
+}
+
 fn main() {
   with log.to_standard_error
   with postgres.database(Env.variable("DATABASE_URL").ok_or("set DATABASE_URL")?)?
-  let routes = [
-    Route.get("/loans", fn(_) loans(All)?),
-    Route.get("/loans/late", fn(_) loans(Late)?),
-    Route.get("/loans/:reader", fn(request) loans(Reader(request.param("reader")?))?),
-  ]
-  http.serve("0.0.0.0:8080", routes)?
+  http.serve("0.0.0.0:8080", answer)?
 }
 ```
 
@@ -67,7 +71,7 @@ The parts that are hard to get right come from established Rust and C libraries,
 The same command that builds a program also [runs its tests and measures coverage](docs/7-tools.md#see-what-the-tests-miss), formats code, [generates documentation](docs/7-tools.md#read-the-documentation), and provides a [debugger](docs/7-tools.md#step-through-a-program) and a [language server](docs/7-tools.md#in-your-editor).
 
 ## Install
-There is no release yet, so Asterion must be built from source on Linux, which requires a C compiler alongside [Rust](https://rustup.rs) and [just](https://just.systems).
+There is no release yet, so Asterion must be built from source on Linux, which requires a C compiler and clang++ alongside [Rust](https://rustup.rs) and [just](https://just.systems).
 
 ```text
 git clone https://github.com/jonmest/asterion

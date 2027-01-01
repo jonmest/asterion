@@ -967,3 +967,112 @@ trait Iter {
       (type_name
         (self_type)
         (type_identifier)))))
+
+================================================================================
+The word that ends a `handle`, which is a name elsewhere
+================================================================================
+
+fn f(stop: i32) -> Unit {
+  let a = stop
+  stop(a)
+  handle work() {
+    Fail.raise(_) => stop None
+    Shelf.take(item) => {
+      if item { stop 1 }
+      item
+    }
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (primitive_type))))
+      (type_name
+        (type_identifier)))
+    (block
+      (let_statement
+        (identifier)
+        (identifier))
+      (call_expression
+        (identifier)
+        (arguments
+          (argument
+            (identifier))))
+      (handle_expression
+        (call_expression
+          (identifier)
+          (arguments))
+        (handle_clause
+          (effect_ref
+            (type_name
+              (type_identifier)))
+          (identifier)
+          (wildcard)
+          (stop_expression
+            (type_identifier)))
+        (handle_clause
+          (effect_ref
+            (type_name
+              (type_identifier)))
+          (identifier)
+          (identifier)
+          (block
+            (if_expression
+              (identifier)
+              (block
+                (stop_expression
+                  (integer_literal))))
+            (identifier)))))))
+
+================================================================================
+A text with a tag as a pattern
+================================================================================
+
+fn f(p: Path) -> String {
+  match p {
+    path"/orders/${id}" => id
+    path"/files/${_}/${..}" => ""
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (type_identifier))))
+      (type_name
+        (type_identifier)))
+    (block
+      (match_expression
+        (identifier)
+        (match_arm
+          (tagged_text_pattern
+            (identifier)
+            (string_content)
+            (pattern_interpolation
+              (identifier)))
+          (identifier))
+        (match_arm
+          (tagged_text_pattern
+            (identifier)
+            (string_content)
+            (pattern_interpolation
+              (wildcard))
+            (string_content)
+            (pattern_interpolation
+              (rest_pattern)))
+          (string_literal))))))

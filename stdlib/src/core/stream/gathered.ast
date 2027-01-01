@@ -5,7 +5,7 @@ import std/core/stream/stream (Stream)
 /// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero.
 /// also: batch, window, buffer
 pub(pkg) fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E] {
-  if size == 0 { panic("a part of a stream has at least one value") }
+  if size == 0 { panic("`size` of `chunks` has to be at least 1") }
   in_chunks(stream, size, [])
 }
 

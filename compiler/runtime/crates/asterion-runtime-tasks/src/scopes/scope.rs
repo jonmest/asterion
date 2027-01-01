@@ -18,6 +18,7 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
 
 use super::super::cells::{Cell, NewTask, Origin, Thread};
+use super::super::registry::Table;
 use super::super::scheduler::{self, Place, Timer, TimerKey};
 use super::super::waking::wake_cell;
 use super::super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
@@ -41,7 +42,7 @@ pub(crate) struct Scope {
     /// What a panic ends where it was opened, and so in its tasks.
     pub(crate) caught: Caught,
     /// The numbers of its tasks that have not ended, in parts.
-    tasks: [Mutex<BTreeSet<Id>>; 8],
+    tasks: [Mutex<Table<()>>; 8],
     /// How many tasks it has that have not ended.
     left: AtomicU64,
     /// Whether its tasks are cancelled: then no task starts in it any more.
@@ -79,7 +80,7 @@ pub(crate) enum Timeout {
 
 impl Scope {
     /// The part of its tasks that the task belongs in, locked.
-    fn part(&self, task: Id) -> MutexGuard<'_, BTreeSet<Id>> {
+    fn part(&self, task: Id) -> MutexGuard<'_, Table<()>> {
         let index = usize::try_from(task % PARTS).unwrap_or_default();
         match self.tasks.get(index) {
             Some(part) => part.lock().unwrap_or_else(PoisonError::into_inner),
@@ -94,7 +95,7 @@ impl Scope {
         if self.cancelling.load(Ordering::SeqCst) {
             return false;
         }
-        part.insert(task);
+        part.add(task, ());
         self.left.fetch_add(1, Ordering::SeqCst);
         true
     }
@@ -103,9 +104,7 @@ impl Scope {
     /// the task that leaves the last one ends the scope.
     pub(crate) fn leave(&self, task: Id) -> Option<u64> {
         let mut part = self.part(task);
-        if !part.remove(&task) {
-            return None;
-        }
+        part.remove(task)?;
         Some(self.left.fetch_sub(1, Ordering::SeqCst).saturating_sub(1))
     }
 
@@ -113,7 +112,8 @@ impl Scope {
     pub(crate) fn tasks(&self) -> Vec<Id> {
         let mut tasks = Vec::new();
         for part in &self.tasks {
-            tasks.extend(part.lock().unwrap_or_else(PoisonError::into_inner).iter());
+            let part = part.lock().unwrap_or_else(PoisonError::into_inner);
+            tasks.extend(part.all().map(|(task, ())| task));
         }
         tasks.sort_unstable();
         tasks
@@ -145,7 +145,7 @@ impl Scope {
             body,
             results: opening.results,
             caught: caught::now(),
-            tasks: [const { Mutex::new(BTreeSet::new()) }; 8],
+            tasks: [const { Mutex::new(Table::new()) }; 8],
             left: AtomicU64::new(0),
             cancelling: AtomicBool::new(false),
             on_fiber_of,
@@ -222,7 +222,7 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
     let closure = closure(running, opening, ids.0, Fiber::Parent);
     let timeout = match opening.limit {
         Some(micros) => Timeout::Waiting(
-            scheduler::real_now(running.cell.counts.started).saturating_add(micros.max(0)),
+            scheduler::real_now(running.cell.counts().started).saturating_add(micros.max(0)),
         ),
         None => Timeout::None,
     };
@@ -267,10 +267,11 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
             mem::replace(&mut hot.answer, answer(0))
         }
     };
-    match running.cell.answered(reply) {
-        Some(message) => failure::raised(message),
-        None => reply,
-    }
+    running
+        .cell
+        .answered(reply)
+        .message
+        .map_or(reply, failure::raised)
 }
 
 /// Lets a parent wait for a scope whose body is about to run on its fiber. A cancel finds the body running
@@ -372,12 +373,15 @@ enum Fiber {
 /// What the body of the scope `scope` calls, with what it calls it with.
 fn closure(running: &Running, opening: &Opening, scope: Id, fiber: Fiber) -> Closure {
     objects::retain(opening.body);
-    objects::retain(opening.handlers);
+    // For the scope. Its tasks borrow them, and its body is the first of these.
     objects::retain(opening.handlers);
     if fiber == Fiber::Own {
         hand_over(running.clock, opening.body, Results::Objects);
     }
-    // The tasks that the body of `async.scope` starts get its handlers, also on other threads.
+    // The tasks that the body of `async.scope` starts get its handlers, also on other threads. This has to be here, before
+    // the body has the scope, and not where a task starts: the clauses of a handler that is not shared take no turn
+    // (`turn` in `counts.rs` of `asterion-codegen-native`), and a clause that got the scope can start a task that has the
+    // handler while it runs (EFF-33, decision 0125).
     if fiber == Fiber::Own || opening.limit.is_none() {
         hand_over(running.clock, opening.handlers, Results::Objects);
     }

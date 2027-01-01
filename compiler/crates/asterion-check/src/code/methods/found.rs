@@ -185,7 +185,8 @@ impl Checker<'_, '_> {
         };
         let function = self.text(name);
         Some(format!(
-            "the function gives back a new {kind}; write `{variable} = {variable}.{function}(...)`"
+            "this function does not change the {kind}, but gives a new one; write `{variable} = \
+             {variable}.{function}(...)`"
         ))
     }
 
@@ -238,8 +239,9 @@ impl Checker<'_, '_> {
         };
         if !fits {
             self.check_alone(arguments);
-            let message = "the function before a text takes the pieces of text and the values, as \
-                           in `fn sql(text: Array[String], values: Array[SqlValue])`";
+            let message = "a function that is the tag of a text takes the parts of the text and \
+                           the values in it, as in `fn sql(text: Array[String], values: \
+                           Array[SqlValue])`";
             return self.fail(SpecRule::EXP_29, node, message);
         }
         if let Some(problem) = self.tag_problem(&callable, arguments) {
@@ -256,6 +258,9 @@ impl Checker<'_, '_> {
         let around = mem::replace(&mut self.makes_values, makes_values);
         let ty = self.finish_call(call, &callable);
         self.makes_values = around;
+        if let Some(fragments) = arguments.first() {
+            self.steps_in_text(fragments.value, function, ty, self.node(id));
+        }
         ty
     }
 
@@ -339,11 +344,11 @@ pub(super) fn conversion(from: Primitive, name: &str) -> Option<String> {
     let always_fits = always_fits(from, to);
     let to = to.name();
     Some(if always_fits {
-        format!("the conversion is `to_{to}()`")
+        format!("to convert it, write `to_{to}()`")
     } else {
         format!(
-            "the conversion is `to_{to}()`, which stops the program if the number does not fit; \
-             `try_to_{to}()` gives `None` there"
+            "to convert it, write `to_{to}()`, which stops the program if the number is too large \
+             or too small for `{to}`, or `try_to_{to}()`, which gives `None` then"
         )
     })
 }

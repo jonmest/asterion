@@ -79,6 +79,8 @@ impl PackageTargets {
 pub struct TargetDenial {
     /// What it is, as a message says it, such as `` `std/system/files` ``.
     what: String,
+    /// The call that needs it, if the module does not name it itself.
+    called: Option<String>,
     /// The targets that have it.
     has: Vec<PackageTarget>,
     /// The targets of the module that uses it.
@@ -100,20 +102,31 @@ struct OtherPackage {
 }
 
 impl TargetDenial {
+    /// What is wrong, in one sentence.
+    fn message(&self) -> String {
+        let Some(called) = &self.called else {
+            return format!(
+                "{} works only in {}, and this module is for {}",
+                self.what,
+                list(&self.has),
+                list(&self.needed)
+            );
+        };
+        let also = if self.needed.len() > 1 { " also" } else { "" };
+        let place = match self.has.as_slice() {
+            [PackageTarget::Browser] => "as a native program",
+            _ => "for the browser",
+        };
+        format!(
+            "this program is{also} built {place}, which has no {}, and `{called}` needs it",
+            self.what
+        )
+    }
+
     /// The error about it.
     #[must_use]
     pub fn report(&self, place: Location) -> Report {
-        let list = |targets: &[PackageTarget]| {
-            let targets: Vec<_> = targets.iter().map(|target| target.programs()).collect();
-            targets.join(" and ")
-        };
-        let message = format!(
-            "{} works only in {}, and this module is for {}",
-            self.what,
-            list(&self.has),
-            list(&self.needed)
-        );
-        let report = Report::new(SpecRule::PKG_03, place, message);
+        let report = Report::new(SpecRule::PKG_03, place, self.message());
         let [only] = self.has.as_slice() else {
             return report;
         };
@@ -130,9 +143,24 @@ impl TargetDenial {
                     "leave out `--target browser` to run it as a native program".to_owned()
                 }
                 PackageTarget::Browser => "code without an `asterion.toml` is for native programs \
-                                           unless `--target browser` is there"
+                                           unless you give `--target browser`"
                     .to_owned(),
             });
+        }
+        if let Some(called) = &self.called {
+            let kind = match only {
+                PackageTarget::Native => "a native program",
+                PackageTarget::Browser => "a page",
+            };
+            return report
+                .note(format!(
+                    "if it is only {kind}, write `targets = [\"{target}\"]` under `[package]` in its \
+                     `asterion.toml`"
+                ))
+                .note(format!(
+                    "otherwise put a handler of {} around `{called}`",
+                    self.what
+                ));
         }
         let report = report.note(format!(
             "if this package is only for {}, write `targets = [\"{target}\"]` under `[package]` in \
@@ -148,6 +176,12 @@ impl TargetDenial {
             self.module
         ))
     }
+}
+
+/// The programs of some targets, as in `native programs and the browser`.
+fn list(targets: &[PackageTarget]) -> String {
+    let targets: Vec<_> = targets.iter().map(|target| target.programs()).collect();
+    targets.join(" and ")
 }
 
 impl OtherPackage {
@@ -247,9 +281,25 @@ impl Modules {
         self.without_target(from, format!("`{path}`"), has)
     }
 
-    /// Why the module in `from` cannot use the effect `name` of the module in `file`.
+    /// Why the module in `from` cannot use the effect `name` of the module in `file`. A module for both
+    /// targets can use what one of them has, because whoever calls it says where the effect comes from.
     #[must_use]
     pub fn effect_without_target(
+        &self,
+        from: FileId,
+        file: FileId,
+        name: &str,
+    ) -> Option<TargetDenial> {
+        let denial = self.effect_not_everywhere(from, file, name)?;
+        let is_nowhere = !denial
+            .needed
+            .iter()
+            .any(|target| denial.has.contains(target));
+        is_nowhere.then_some(denial)
+    }
+
+    /// The denial if a target of the module in `from` does not have the effect `name` of the module in `file`.
+    fn effect_not_everywhere(
         &self,
         from: FileId,
         file: FileId,
@@ -261,7 +311,8 @@ impl Modules {
         self.without_target(from, format!("`{name}`"), only_on(module, Some(name)))
     }
 
-    /// Why the module in `from` cannot call a function that uses the effect `name` of the module in `file`.
+    /// Why `main` in the module `from` cannot call a function that uses the effect `name` of the module in `file`:
+    /// the system has to handle it on every target.
     /// `called` is the function as the code writes it.
     #[must_use]
     pub fn call_without_target(
@@ -271,9 +322,9 @@ impl Modules {
         name: &str,
         called: &str,
     ) -> Option<TargetDenial> {
-        let denial = self.effect_without_target(from, file, name)?;
+        let denial = self.effect_not_everywhere(from, file, name)?;
         Some(TargetDenial {
-            what: format!("`{called}`"),
+            called: Some(called.to_owned()),
             ..denial
         })
     }
@@ -298,6 +349,7 @@ impl Modules {
         }
         Some(TargetDenial {
             what,
+            called: None,
             has,
             needed,
             is_named: self.names.contains_key(&self.package_of(from)),

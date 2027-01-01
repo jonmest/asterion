@@ -29,11 +29,9 @@ fn watched[T](body: fn() -> T does (Work, Async)) -> (T, i32, i32) {
         began += 1
         running += 1
         most = most.max(running)
-        resume(())
       }
       Work.end(_) => {
         running -= 1
-        resume(())
       }
     }
   }
@@ -87,7 +85,7 @@ test "a failure that comes first goes on" {
 
 test "nothing to run at once is a panic" {
   let none = assert_panics { let _ = watched(fn() async.map([1], parallel: 0, change: work)) }
-  assert(none.contains("at least one task"))
+  assert(none.contains("has to be at least 1"))
   let empty: Array[fn() -> i32 does Async] = []
-  assert(assert_panics { async.simulated { async.first(empty) } }.contains("at least one body"))
+  assert(assert_panics { async.simulated { async.first(empty) } }.contains("at least one function"))
 }

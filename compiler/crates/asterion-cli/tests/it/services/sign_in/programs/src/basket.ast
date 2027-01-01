@@ -76,7 +76,7 @@ test "a visitor fills a basket in three tabs, signs in, and orders" {
   with browser.opened
 
   let settings = SessionSettings.new(browser.key())
-  let serve = fn(request: Request) http.answer(service(settings), request).expect("no failure")
+  let serve = fn(request: Request) http.answer(http.routed(service(settings)), request)
 
   let _ = browser.post(serve, "/add/tea")
   let tabs = ["/add/tea", "/add/cup", "/add/pot"].map(fn(path) {

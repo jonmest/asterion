@@ -47,7 +47,7 @@ pub(pkg) type FieldKind =
 /// `Save` to `Saving...`. With `disabled`, it cannot be pressed.
 ///
 /// If `run` fails, the reason stands after the button until it is pressed again:
-/// `button("Delete") { ask(Notes.exchange) { Notes.delete(id)? }? }`.
+/// `button("Delete") { with notes_api.at(remote.here); Notes.delete(id)?? }`.
 pub(pkg) fn button[X: Display, Y: Display](
   label: String,
   kind: ButtonKind = Plain,
@@ -74,8 +74,8 @@ fn event_of[X: Display, Y: Display](
     run: fn() {
       Acting.end_code(key, None)
       handle run()? {
-        Fail[X].raise(problem) => Acting.end_code(key, Some("${problem}"))
-        Fail[Y].raise(problem) => Acting.end_code(key, Some("${problem}"))
+        Fail[X].raise(problem) => stop Acting.end_code(key, Some("${problem}"))
+        Fail[Y].raise(problem) => stop Acting.end_code(key, Some("${problem}"))
       }
     },
   }
@@ -139,7 +139,7 @@ pub(pkg) fn form[X: Display, Y: Display, E](
 
     let before = Drawing.count_draft_fields()
     handle body() {
-      Form.is_sending() => resume(is_running)
+      Form.is_sending() => is_running
     }
 
     for reason in Drawing.unsaid(before) {

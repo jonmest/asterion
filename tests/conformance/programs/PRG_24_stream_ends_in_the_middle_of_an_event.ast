@@ -3,17 +3,24 @@
 
 import std/async
 import std/encoding (Codec)
-import std/net/http (Header, Response)
+import std/net/http (Header, Http, Response)
 import std/net/remote (Api, CallProblem, Feed)
-import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
 effect Notes {
-  fn changes() -> Feed[Change]
-} deriving (Remote)
+  fn changes() -> Feed[Change] does Fail[CallProblem]
+}
 
-fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+let api: Api = remote.api("/api/notes", version: "1")
+
+/// `Notes`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Notes, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Notes.changes() => service.call("changes").send_feed()?
+  }
+}
 
 fn stream_response(body: String) -> Response {
   Response {
@@ -25,14 +32,15 @@ fn stream_response(body: String) -> Response {
     body: body.to_bytes(),
     url: "",
     cause: None,
+    named: None,
   }
 }
 
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
     async.simulated(fn() {
-      Notes.through(fn(call) calling.send(api(), "", call)?) {
-        Notes.changes().values().next()?.map(fn(found) found.0)
+      at("http://service") {
+        Notes.changes()?.values().next()?.map(fn(found) found.0)
       }
     })
   }

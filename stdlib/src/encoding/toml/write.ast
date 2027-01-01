@@ -46,7 +46,7 @@ pub(pkg) fn encode[T: Encode](value: T) -> String does Fail[EncodeError] {
     Object(fields) => table(fields, "", [])?
     other => Fail.raise(EncodeError {
       path: [],
-      problem: "TOML needs an object with names at the top, and not ${other.kind()}",
+      problem: "TOML has to be made of a record or a map, and not of ${other.kind()}",
     })
   }
 }

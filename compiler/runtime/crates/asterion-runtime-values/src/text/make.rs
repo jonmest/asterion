@@ -29,11 +29,6 @@ fn object(tag: u16, values: &[u64], mask: u64) -> u64 {
     object
 }
 
-/// `Some(value)` for a value that is a number.
-pub(crate) fn some_number(value: u64) -> u64 {
-    object(0, &[value], 0)
-}
-
 /// `Some(value)` for a value that is an object.
 #[must_use]
 pub fn some_object(value: u64) -> u64 {
@@ -62,24 +57,22 @@ mod tests {
     use asterion_abi::{LENGTH, SHAPE, Shape};
     use asterion_runtime_objects::{memory, objects};
 
-    use super::{none, object_array, some_number, some_object};
+    use super::{none, object_array, some_object};
     use crate::text::base;
 
     // [TYP-30]
     #[test]
     fn runtime_objects_have_the_shape_that_release_expects() {
-        let some = some_number(7);
+        let text = base::new("a");
+        let some = some_object(text);
         let shape = Shape::from_word(memory::read(some, SHAPE));
         assert_eq!(shape.map(|shape| (shape.tag, shape.fields)), Some((0, 1)));
-        assert_eq!(memory::read(some, objects::field_offset(0)), 7);
-        objects::release(some);
+        assert_eq!(memory::read(some, objects::field_offset(0)), text);
         let none = none();
         let shape = Shape::from_word(memory::read(none, SHAPE));
         assert_eq!(shape.map(|shape| shape.tag), Some(1));
         objects::release(none);
-        let text = base::new("a");
-        let some_text = some_object(text);
-        let array = object_array(&[some_text]);
+        let array = object_array(&[some]);
         assert_eq!(memory::read(array, LENGTH), 1);
         objects::release(array);
     }

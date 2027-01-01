@@ -92,7 +92,7 @@ impl Checker<'_, '_> {
             Fix::new(title, edit)
         };
         let variable = self.changed_variable(value, ty).map(|(name, kind)| {
-            let title = format!("give the new {kind} to `{name}`");
+            let title = format!("write the new {kind} back to `{name}`");
             before(title, format!("{name} = "))
         });
         let ignored = before(
@@ -132,10 +132,10 @@ impl Checker<'_, '_> {
         }
         if !self.never_ends(otherwise) && !matches!(self.unifier.get(found), Ty::Error(_)) {
             let place = self.place(self.node(otherwise));
-            let message =
-                "the code after this block would run without the variables of the pattern";
-            let advice = "end the block with something that leaves: `return`, `break` or `continue` \
-                          in a loop, a failure such as `Fail.raise(...)`, or `panic(...)`";
+            let message = "this block has to leave the code around it, because the variables of \
+                           the pattern have no value after it";
+            let advice = "end the block with `return`, `break` or `continue` in a loop, a failure \
+                          such as `Fail.raise(...)`, or `panic(...)`";
             self.report(Report::new(SpecRule::EXP_53, place, message).note(advice));
         }
         self.pattern(pattern, ty);
@@ -185,6 +185,9 @@ impl Checker<'_, '_> {
         }
         if let Expr::Return(value) = *content {
             self.return_(value, node);
+        }
+        if let Expr::Stop(value) = *content {
+            self.stop(value, node);
         }
         if let Expr::For {
             pattern,

@@ -16,6 +16,6 @@ test "a handler cannot catch a panic" {
     let _ = Ask.ask()
     panic("boom")
   } {
-    Ask.ask() => resume(0)
+    Ask.ask() => 0
   }
 }

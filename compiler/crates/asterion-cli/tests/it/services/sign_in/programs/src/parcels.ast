@@ -61,11 +61,11 @@ test "the shop knows where a parcel is" {
       if !request.url.starts_with(address) { return None }
       // It asks the provider for its keys by itself.
       with pretend.oauth([there])
-      Some(http.answer(parcels(), request).expect("no failure"))
+      Some(http.answer(http.routed(parcels()), request))
     }),
   )
 
-  let answer = http.answer(shop(app), Request.new(Get, "/orders/7"))?
+  let answer = http.answer(http.routed(shop(app)), Request.new(Get, "/orders/7"))
   assert(answer.read_text()? == "order 7 is in Oslo, for shop")
 
   // Without a token, nobody is told anything.

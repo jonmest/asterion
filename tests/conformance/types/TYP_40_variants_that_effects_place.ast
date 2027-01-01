@@ -30,11 +30,9 @@ fn collect[M, E](body: fn() -> Unit does (Page[M], E)) -> Array[M] does E {
   handle body() {
     Page.click(message) => {
       found = found.push(message)
-      resume(())
     }
     Page.typed(make) => {
       found = found.push(make("ab"))
-      resume(())
     }
   }
 
@@ -69,7 +67,6 @@ fn in_a_clause() -> Unit does Page[Msg] {
   handle ticks() {
     Tick.tick() => {
       Page.click(Add(5))
-      resume(())
     }
   }
 }
@@ -100,7 +97,6 @@ test "each effect of a row decides the type of its own variants" {
   let shown = handle collect(two_effects) {
     Note[Level].note(level) => {
       levels = levels.push(messages.level(level))
-      resume(())
     }
   }
   assert(shown.map(messages.value) == [0])
@@ -112,9 +108,8 @@ test "a handler with written type arguments says which type is meant" {
   handle Page.click(Go) {
     Page[Msg].click(message) => {
       found = found.push(messages.value(message))
-      resume(())
     }
-    Page[Msg].typed(_) => resume(())
+    Page[Msg].typed(_) => ()
   }
   assert(found == [1])
 }

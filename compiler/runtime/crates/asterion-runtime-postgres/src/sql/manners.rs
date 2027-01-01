@@ -21,8 +21,8 @@ impl Manners {
     pub(crate) fn alone(self) -> Option<Problem> {
         (self == Manners::Temporary).then(|| {
             refused(
-                "what is temporary is gone before the next statement, which may get another \
-                 connection: use it in the same `database.transaction`",
+                "a temporary table or view is gone after this statement, because the next one may \
+                 get another connection: make it and use it in one `database.transaction`",
             )
         })
     }
@@ -50,8 +50,8 @@ pub(crate) fn manners(text: &str) -> Result<Manners, Problem> {
         match word.as_str() {
             "stdin" | "stdout" if first == "copy" => {
                 return Err(refused(
-                    "`copy` with the rows of the program is not sent as a statement: \
-                     `database.insert_all` and `database.query_stream` use what is fastest",
+                    "`copy` cannot be sent as a statement: write `database.insert_all` or \
+                     `database.query_stream`, which are as fast",
                 ));
             }
             "pg_advisory_lock"
@@ -59,8 +59,8 @@ pub(crate) fn manners(text: &str) -> Result<Manners, Problem> {
             | "pg_try_advisory_lock"
             | "pg_try_advisory_lock_shared" => {
                 return Err(refused(&format!(
-                    "`{word}` holds a lock on a connection that the next statement may not get; \
-                     `{}` in a transaction holds it until its end",
+                    "`{word}` locks for one connection, and the next statement may get another \
+                     one: write `{}` in a transaction, which locks until its end",
                     word.replace("advisory", "advisory_xact")
                 )));
             }
@@ -81,15 +81,15 @@ fn check_first(word: &str) -> Result<(), Problem> {
     Err(refused(&match word {
         "begin" | "start" | "commit" | "end" | "rollback" | "abort" | "savepoint" | "release" => {
             format!(
-                "`{word}` is not sent as a statement: `database.transaction` begins a transaction, \
-                 keeps it, and takes it back"
+                "`{word}` cannot be sent as a statement: write `database.transaction {{ ... }}`, \
+                 which begins a transaction and ends it"
             )
         }
-        "prepare" => "`prepare` is not needed: the next statement may get another connection, and \
+        "prepare" => "leave out `prepare`: the next statement may get another connection, and \
                       values are given with `${}`"
             .to_owned(),
-        "listen" => "`listen` is not sent as a statement: `postgres.listen` has a connection of \
-                     its own"
+        "listen" => "`listen` cannot be sent as a statement: write `postgres.listen`, which has a \
+                     connection of its own"
             .to_owned(),
         _ => return Ok(()),
     }))
@@ -101,9 +101,9 @@ fn check_setting(word: &str) -> Result<(), Problem> {
         return Ok(());
     }
     Err(refused(
-        "`set` would stay on a connection that others use next: `select set_config('app.tenant', \
-         ${id}, true)` in a transaction ends with it, and `options=-c%20search_path%3Dshop` in the \
-         address is for every connection",
+        "`set` would change a connection that other code uses next: write `select \
+         set_config('app.tenant', ${id}, true)` in a transaction, or \
+         `options=-c%20search_path%3Dshop` in the address for every connection",
     ))
 }
 

@@ -85,14 +85,14 @@ mean",
 fn a_single_line_stays_with_the_long_let_that_it_uses() {
     comes_back(
         "let own = handle ask(1) {
-  Ask.ask(x) => resume(x)
-  Ask.name() => resume(name)
+  Ask.ask(x) => x
+  Ask.name() => name
 }
 assert(own == 22)
 
 let other = handle ask(2) {
-  Ask.ask(x) => resume(x)
-  Ask.name() => resume(name)
+  Ask.ask(x) => x
+  Ask.name() => name
 }
 
 assert(other == 23)
@@ -145,8 +145,8 @@ serve(settings)",
 fn long_arms_are_apart_and_short_ones_together() {
     comes_back(
         "handle body() {
-  Store.all() => resume(all)
-  Store.find(id) => resume(all.get(id))
+  Store.all() => all
+  Store.find(id) => all.get(id)
 
   Store.add(note) => {
     all = all.push(note)
@@ -154,10 +154,10 @@ fn long_arms_are_apart_and_short_ones_together() {
   }
 
   // It is gone after this.
-  Store.remove(id) => resume(())
-  Store.count() => resume(all.len())
-  Store.name() => resume(name)
-  Store.size() => resume(size)
+  Store.remove(id) => ()
+  Store.count() => all.len()
+  Store.name() => name
+  Store.size() => size
 }",
     );
 }

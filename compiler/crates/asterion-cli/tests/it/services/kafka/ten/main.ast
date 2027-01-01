@@ -9,7 +9,7 @@ import std/database/sqlite
 import std/encoding (Codec, Decode, DecodeError)
 import std/encoding/hex
 import std/encoding/json
-import std/net/http (HttpError, Refusal, Request, Response, Route)
+import std/net/http (Refusal, Request, Response, Route)
 import std/net/kafka (Kafka, KafkaError)
 import std/observe/log (Field)
 import std/observe/metrics (Metrics)
@@ -145,11 +145,8 @@ fn routes() -> Array[Route[(Kafka, Metrics)]] {
 
 /// The status and the text of an answer.
 fn ask(request: Request) -> (u16, String) does Kafka, Metrics {
-  let answered: Result[Response, HttpError] = http.answer(routes(), request)
-  match answered {
-    Ok(response) => (response.status, String.from_bytes(response.body).unwrap_or("?"))
-    Err(problem) => (500, "${problem}")
-  }
+  let answered = http.answer(http.routed(routes()), request)
+  (answered.status, String.from_bytes(answered.body).unwrap_or("?"))
 }
 
 fn count(query: database.Query) -> i64 does Database, Fail[DatabaseError] {
@@ -263,7 +260,7 @@ fn main() {
     })
   }
 
-  let is_new = has("kafka: a group has no place in a topic", [
+  let is_new = has("kafka: a group has no position in a topic yet", [
     Field.new("group", "billing"),
     Field.new("topic", "orders"),
   ])

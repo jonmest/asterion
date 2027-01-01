@@ -1,6 +1,6 @@
 //! `handle` and `resume`: what a clause may do with what it gets (MODE-04).
 
-use asterion_resolve::{Clause, Expr, ExprId, LocalId};
+use asterion_resolve::{Clause, ClauseForm, Expr, ExprId, LocalId};
 use asterion_span::NodeId;
 
 use crate::modes::values;
@@ -69,6 +69,8 @@ pub(super) struct Resumable {
     result: Option<Limit>,
     /// The scope of the clause. A value with this limit, or a later one, ends inside of it.
     scope: usize,
+    /// The limit of what the clause gives with `stop`.
+    stopped: Option<Limit>,
 }
 
 impl Values<'_> {
@@ -109,18 +111,38 @@ impl Values<'_> {
                     is_resumed: false,
                     result,
                     scope: values.scope(),
+                    stopped: None,
                 });
                 let ends = values.this_clause();
                 for parameter in &clause.parameters {
                     values.parameter_of(*parameter, ends);
                 }
-                let answer = values.value(clause.value);
-                values.resumable.pop();
-                answer
+                let given = match clause.form {
+                    ClauseForm::Answers => {
+                        values.keep(clause.value, Use::Answered);
+                        None
+                    }
+                    ClauseForm::GoesOn => values.value(clause.value),
+                };
+                let stopped = values.resumable.pop().and_then(|clause| clause.stopped);
+                values::shorter(given, stopped)
             });
             limit = values::shorter(limit, answer);
         }
         limit
+    }
+
+    /// `stop value`, which leaves the clause with the value.
+    pub(super) fn stop(&mut self, value: Option<ExprId>) -> Option<Limit> {
+        let limit = self.value(value?)?;
+        let clause = self.resumable.last_mut()?;
+        if limit.scope >= clause.scope {
+            let how = Use::Leaves;
+            self.problems.push(Problem { limit, how });
+        } else {
+            clause.stopped = values::shorter(clause.stopped, Some(limit));
+        }
+        None
     }
 
     /// A call of `resume`. Its result is as `local` as the value of the `handle`.

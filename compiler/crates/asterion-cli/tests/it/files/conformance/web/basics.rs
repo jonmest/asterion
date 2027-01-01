@@ -21,7 +21,7 @@ fn routes() -> Array[Route[HttpStream]] {
     Route.get("/fail", fn(_) Fail.raise("the disk is full")),
     Route.all(fn(request) {
       let agent = request.header("x-test").unwrap_or("none")
-      let text = "no ${request.path()} for ${agent} with ${request.body.len()} bytes"
+      let text = "no ${request.raw_path()} for ${agent} with ${request.body.len()} bytes"
       http.text(text, status: 404)
     }),
   ]
@@ -40,7 +40,7 @@ fn shown(result: Result[Response, HttpError]) -> String {
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with base = http.served(fn() http.serve("127.0.0.1:0", routes())?)?
+  with base = http.served(fn() http.serve("127.0.0.1:0", http.routed(routes()))?)?
   let client = Client.new(base)
   print_line(shown(client.get("/missing")))
   let asked = Request.new(Post, "/x").with_body("hello".to_bytes(), "text/plain").with_header("x-test", "yes")
@@ -67,8 +67,9 @@ fn a_web_server_answers_the_client_of_its_own_program() {
          404 text/plain; charset=utf-8 no /x for yes with 5 bytes\n\
          200 text/plain; charset=utf-8 read 8 bytes in parts\n\
          201 text/plain one two\n\
-         500 application/problem+json {\"title\":\"Internal Server Error\",\"status\":500,\"detail\":\"the server could not answer this request\"}\n\
-         NotConnected(\"nobody listens there\")\n\
+         500 application/problem+json {\"title\":\"Internal Server \
+         Error\",\"status\":500,\"detail\":\"the server could not answer this request\"}\n\
+         NotConnected(\"nothing is listening there, so the connection was refused\")\n\
          BadUrl\n\
          Other(\"a GET request has no body\")\n"
     );
@@ -82,10 +83,10 @@ import std/time (Duration)
 import std/net/http (Request, Response, Route)
 
 fn slow(request: Request) -> Response does Async, Console {
-  if request.path() == "/ready" {
+  if request.raw_path() == "/ready" {
     return http.text("ready")
   }
-  defer print_line("the function of ${request.path()} ended")
+  defer print_line("the function of ${request.raw_path()} ended")
   Async.sleep(Duration.millis(2000))
   print_line("the function went on")
   http.text("late")
@@ -93,7 +94,7 @@ fn slow(request: Request) -> Response does Async, Console {
 
 fn main() {
   with log.to_standard_error(least: Warning)
-  with url = http.served(fn() http.serve("127.0.0.1:0", [Route.all(slow)])?)?
+  with url = http.served(fn() http.serve("127.0.0.1:0", slow)?)?
   let _ = http.get("${url}/ready")?
   let answer = async.timeout(Duration.millis(300), fn() http.get("${url}/left"))
   print_line("the client left: ${answer.is_none()}")

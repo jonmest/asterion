@@ -81,7 +81,7 @@ fn patterns_find_capture_replace_and_split_with_character_offsets() {
 const VALUES: &str = r#"
 import std/text/regex (Regex)
 
-test "a text from outside stands for itself" {
+test "a text from outside is declared with itself" {
   let exactly = fn(name: String) regex"^${name}$"
   for name in [
     ".*",
