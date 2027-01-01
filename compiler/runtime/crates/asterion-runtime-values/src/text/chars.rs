@@ -3,7 +3,7 @@
 use std::str;
 
 use asterion_abi::Kind;
-use asterion_runtime_objects::objects::Own;
+use asterion_runtime_objects::objects::{self, Own};
 
 use crate::text::{base, make};
 use crate::{arrays, bytes};
@@ -70,10 +70,9 @@ pub fn chars(text: u64) -> u64 {
     if bytes.is_ascii() {
         return bytes::array(bytes);
     }
-    let source = base::as_str(text);
-    let count = u64::try_from(source.chars().count()).unwrap_or(u64::MAX);
+    let count = char_count(text);
     let mut array = Own::new(count, Kind::Numbers);
-    for (word, character) in array.words().iter_mut().zip(source.chars()) {
+    for (word, character) in array.words().iter_mut().zip(base::as_str(text).chars()) {
         *word = u64::from(u32::from(character));
     }
     array.done()
@@ -82,9 +81,24 @@ pub fn chars(text: u64) -> u64 {
 /// A text with the characters whose Unicode scalar values the array holds, in order.
 #[must_use]
 pub fn from_chars(characters: u64) -> u64 {
-    let codes = arrays::words(characters).iter();
-    let text: String = codes.map(|code| base::character(*code)).collect();
-    base::new(&text)
+    let codes = arrays::words(characters);
+    let mut length = 0usize;
+    for &code in codes {
+        length = length.saturating_add(base::character(code).len_utf8());
+    }
+    base::with_bytes(length, |out| {
+        let mut at = 0usize;
+        let mut buffer = [0u8; 4];
+        for &code in codes {
+            let encoded = base::character(code).encode_utf8(&mut buffer);
+            let bytes = encoded.as_bytes();
+            let end = at.saturating_add(bytes.len());
+            if let Some(place) = out.get_mut(at..end) {
+                place.copy_from_slice(bytes);
+                at = end;
+            }
+        }
+    })
 }
 
 /// The bytes of the text in UTF-8, as an array.
@@ -97,13 +111,17 @@ pub fn text_bytes(text: u64) -> u64 {
 #[must_use]
 pub fn from_bytes_array(array: u64) -> u64 {
     let words = arrays::words(array);
-    let mut bytes = Vec::with_capacity(words.len());
-    for &word in words {
-        bytes.push(u8::try_from(word).unwrap_or(0));
-    }
-    match str::from_utf8(&bytes) {
-        Ok(text) => make::some_object(base::new(text)),
-        Err(_) => make::none(),
+    let object = base::with_bytes(words.len(), |bytes| {
+        for (target, &word) in bytes.iter_mut().zip(words) {
+            *target = u8::try_from(word).unwrap_or(0);
+        }
+    });
+    match str::from_utf8(base::bytes(object)) {
+        Ok(_) => make::some_object(object),
+        Err(_) => {
+            objects::release(object);
+            make::none()
+        }
     }
 }
 
@@ -157,6 +175,16 @@ mod tests {
         for object in [text, array, back] {
             objects::release(object);
         }
+    }
+
+    // [TYP-49]
+    #[test]
+    fn characters_that_are_no_scalar_value_are_replaced() {
+        let characters = arrays::new(&[0x61, 0x110000, 0xd800], Kind::Numbers);
+        let text = from_chars(characters);
+        assert_eq!(base::string(text), "a\u{fffd}\u{fffd}");
+        objects::release(text);
+        objects::release(characters);
     }
 
     // [TYP-49]

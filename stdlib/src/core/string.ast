@@ -219,11 +219,8 @@ fn split_once_at(
   if separator.is_empty() {
     panic_at(place, "text cannot be split at an empty separator")
   }
-  let at = text_find(text, separator)
-  if at < 0 { return None }
-  let start = at.to_usize()
-  let end = start + text_units(separator)
-  Some((text_part(text, 0, start), text_part(text, end, text_units(text))))
+  let pieces = text_split_first(text, separator)
+  if pieces.len() == 2 { Some((pieces[0], pieces[1])) } else { None }
 }
 
 /// What is before the last separator and what is after it, or `None` if there is none. Panics if the
@@ -246,11 +243,8 @@ fn split_last_at(
   if separator.is_empty() {
     panic_at(place, "text cannot be split at an empty separator")
   }
-  let at = text_rfind(text, separator)
-  if at < 0 { return None }
-  let start = at.to_usize()
-  let end = start + text_units(separator)
-  Some((text_part(text, 0, start), text_part(text, end, text_units(text))))
+  let pieces = text_split_last(text, separator)
+  if pieces.len() == 2 { Some((pieces[0], pieces[1])) } else { None }
 }
 
 /// The lines, without the `\n` or `\r\n` at their ends.

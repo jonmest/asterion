@@ -1,15 +1,17 @@
 //! Text objects: their count, shape, length in bytes, and then the bytes in UTF-8.
 
-use std::fmt::Write;
 use std::str;
+use std::sync::OnceLock;
 
 use asterion_abi::{Kind, LENGTH, SHAPE, Shape, TEXT_BYTES};
 use asterion_runtime_objects::{memory, objects, upward};
 
-/// New text with these bytes.
+use super::written;
+
+/// New text with these characters.
 #[must_use]
 pub fn new(text: &str) -> u64 {
-    from_bytes(text.as_bytes())
+    from_allocated(text.as_bytes())
 }
 
 /// New text with these bytes, which are ASCII that the caller built.
@@ -18,8 +20,26 @@ pub fn from_ascii(bytes: &[u8]) -> u64 {
     from_bytes(bytes)
 }
 
-/// New text with these bytes, which are UTF-8.
+/// New text with these bytes, which are UTF-8. Empty text is shared with every use.
 pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
+    if bytes.is_empty() {
+        return empty();
+    }
+    from_allocated(bytes)
+}
+
+/// The empty text, shared by every use: it never changes, so it has no count.
+pub(crate) fn empty() -> u64 {
+    static EMPTY: OnceLock<u64> = OnceLock::new();
+    *EMPTY.get_or_init(|| {
+        let text = from_allocated(&[]);
+        objects::make_static(text);
+        text
+    })
+}
+
+/// New text with these bytes, which are UTF-8.
+fn from_allocated(bytes: &[u8]) -> u64 {
     let Ok(length) = u64::try_from(bytes.len()) else {
         upward::panic(TOO_LONG)
     };
@@ -74,6 +94,9 @@ pub(crate) fn with_bytes(length: usize, write: impl FnOnce(&mut [u8])) -> u64 {
 
 /// A new text object with room for `length` bytes, or `None` if it cannot be made.
 pub(crate) fn try_text(length: u64) -> Option<u64> {
+    if length == 0 {
+        return Some(empty());
+    }
     let head = u64::try_from(TEXT_BYTES).ok()?;
     let object = objects::try_allocate(length.checked_add(head)?)?;
     objects::write_plain_header(object, Kind::Text, 1);
@@ -408,73 +431,7 @@ pub(crate) fn count_byte(text: &[u8], wanted: u8) -> u64 {
 /// The text with every part, which is not empty, changed to `by`, from the left.
 #[must_use]
 pub fn replace(text: u64, part: u64, by: u64) -> u64 {
-    match try_replace(text, as_str(part), bytes(by)) {
-        Some(text) => text,
-        None => upward::panic(TOO_LONG),
-    }
-}
-
-/// The same, or `None` if the text cannot be that long.
-fn try_replace(text: u64, part: &str, by: &[u8]) -> Option<u64> {
-    if part.is_empty() {
-        return Some(shared(text));
-    }
-    let source = as_str(text);
-    let mut pieces: Vec<&[u8]> = Vec::new();
-    let mut start = 0usize;
-    while let Some(found) = source.get(start..).and_then(|rest| find(rest, part)) {
-        let end = start.checked_add(found)?;
-        pieces.push(source.get(start..end)?.as_bytes());
-        pieces.push(by);
-        start = end.checked_add(part.len())?;
-    }
-    if pieces.is_empty() {
-        return Some(shared(text));
-    }
-    pieces.push(source.get(start..)?.as_bytes());
-    try_from_parts(&pieces)
-}
-
-/// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
-/// escaped, and every other control character as `\u{..}`, and so are the signs that turn text around,
-/// which code cannot have as they are (LEX-26).
-#[must_use]
-pub fn quote(text: &str) -> String {
-    format!("\"{}\"", escaped(text))
-}
-
-/// A character as it is written in code, in single quotes.
-#[must_use]
-pub fn quote_character(character: char) -> String {
-    match character {
-        '"' => "'\"'".to_owned(),
-        '\'' => "'\\''".to_owned(),
-        other => format!("'{}'", escaped(&other.to_string())),
-    }
-}
-
-fn turns_text(character: char) -> bool {
-    matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
-
-fn escaped(text: &str) -> String {
-    let mut quoted = String::with_capacity(text.len());
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
-        match character {
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            '$' if characters.peek() == Some(&'{') => quoted.push_str("\\$"),
-            control if control.is_control() || turns_text(control) => {
-                write!(quoted, "\\u{{{:x}}}", u32::from(control)).ok();
-            }
-            other => quoted.push(other),
-        }
-    }
-    quoted
+    written::replace(text, as_str(part), bytes(by))
 }
 
 #[cfg(test)]
@@ -482,8 +439,7 @@ mod tests {
     use asterion_runtime_objects::objects;
 
     use super::{
-        append_owned, as_str, bytes, character, count_byte, find, join_all, quote, quote_character,
-        replace, rfind, string,
+        append_owned, as_str, bytes, character, count_byte, find, join_all, replace, rfind, string,
     };
 
     #[test]
@@ -501,20 +457,15 @@ mod tests {
         }
     }
 
+    // [TYP-49]
     #[test]
-    fn text_is_quoted_as_it_is_written_in_code() {
-        assert_eq!(
-            quote("a\"b\\c\n${x}$y\u{1}"),
-            "\"a\\\"b\\\\c\\n\\${x}$y\\u{1}\""
-        );
-        assert_eq!(
-            quote("\u{202a}\u{202e}\u{2066}\u{2069}\u{200f}"),
-            "\"\\u{202a}\\u{202e}\\u{2066}\\u{2069}\u{200f}\""
-        );
-        assert_eq!(quote_character('\u{202e}'), "'\\u{202e}'");
-        assert_eq!(quote_character('\''), "'\\''");
-        assert_eq!(quote_character('"'), "'\"'");
-        assert_eq!(quote_character('\t'), "'\\t'");
+    fn empty_text_results_share_one_object() {
+        let text = super::new("   ");
+        let trimmed = crate::text::trim(text);
+        assert_eq!(as_str(trimmed), "");
+        assert_eq!(objects::count(trimmed), 0);
+        assert_eq!(super::from_bytes(&[]), trimmed);
+        objects::release(text);
     }
 
     #[test]
@@ -548,6 +499,22 @@ mod tests {
         assert_eq!(string(replaced), "oa");
         assert_eq!(bytes(replaced).len(), 2);
         for object in [text, part, by, replaced] {
+            objects::release(object);
+        }
+        let (text, part, by, nothing) = (
+            super::new("a-b-a"),
+            super::new("a"),
+            super::new("xy"),
+            super::new(""),
+        );
+        let all = replace(text, part, by);
+        assert_eq!(string(all), "xy-b-xy");
+        let none = replace(text, part, nothing);
+        assert_eq!(string(none), "-b-");
+        let absent = super::new("z");
+        let missing = replace(text, absent, by);
+        assert_eq!(missing, text);
+        for object in [text, part, by, nothing, all, none, absent, missing] {
             objects::release(object);
         }
     }

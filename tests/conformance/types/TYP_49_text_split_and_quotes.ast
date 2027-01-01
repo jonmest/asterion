@@ -1,0 +1,29 @@
+//! Splitting at the first and last separator, and quoting text in each format.
+
+import std/encoding (Value)
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
+
+test "split once and last find the first and last separator" {
+  assert("a:b:c:d".split_once(":") == Some(("a", "b:c:d")))
+  assert("a:b:c:d".split_last(":") == Some(("a:b:c", "d")))
+  assert(":a:".split_once(":") == Some(("", "a:")))
+  assert(":a:".split_last(":") == Some((":a", "")))
+  assert("😀x😀".split_once("😀") == Some(("", "x😀")))
+  assert("😀x😀".split_last("😀") == Some(("😀x", "")))
+  assert("abc".split_once("x") == None && "abc".split_last("x") == None)
+}
+
+test "formats keep escapes, quotes, and other characters" {
+  let sample = "a\"b\\c\n\t\u{1}\u{7f}\u{2028}\u{feff}é"
+  let back: String = match json.decode(json.encode(sample)) {
+    Ok(text) => text
+    Err(_) => ""
+  }
+  assert(back == sample)
+
+  let value: Value = Object([("text", Text(sample))])
+  assert(toml.parse(toml.encode(value)?)? == value)
+  assert(yaml.parse(yaml.encode(value))? == value)
+}

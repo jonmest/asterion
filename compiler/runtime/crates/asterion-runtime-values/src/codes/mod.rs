@@ -21,37 +21,97 @@ fn letter(letters: &[u8; 64], bits: u32) -> u8 {
     letters.get(place).copied().unwrap_or_default()
 }
 
-/// The bytes in base64.
+/// Writes bytes into a buffer that has room for them.
+fn put<const COUNT: usize>(target: &mut std::slice::IterMut<'_, u8>, bytes: [u8; COUNT]) -> usize {
+    let mut written = 0usize;
+    for byte in bytes {
+        if let Some(place) = target.next() {
+            *place = byte;
+            written = written.saturating_add(1);
+        }
+    }
+    written
+}
+
+/// How many bytes the base64 text of `count` bytes has.
 #[must_use]
-pub fn to_base64(bytes: &[u8], alphabet: Alphabet) -> Vec<u8> {
+pub fn base64_length(count: usize, alphabet: Alphabet) -> usize {
+    let full = count / 3 * 4;
+    match count % 3 {
+        0 => full,
+        1 if alphabet == Alphabet::OfUrl => full + 2,
+        1 => full + 4,
+        _ if alphabet == Alphabet::OfUrl => full + 3,
+        _ => full + 4,
+    }
+}
+
+/// Writes the base64 text of `count` bytes from `bytes` into `out`, which has room for
+/// [`base64_length`] bytes, and gives how many bytes it wrote.
+pub fn base64_into<I: Iterator<Item = u8>>(
+    mut bytes: I,
+    count: usize,
+    alphabet: Alphabet,
+    out: &mut [u8],
+) -> usize {
     let letters = match alphabet {
         Alphabet::Usual => LETTERS,
         Alphabet::OfUrl => LETTERS_OF_URL,
     };
-    let mut text = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
-    let (threes, rest) = bytes.as_chunks::<3>();
-    for [first, second, third] in threes {
-        let bits = u32::from_be_bytes([0, *first, *second, *third]);
-        text.extend_from_slice(&[18, 12, 6, 0].map(|shift| letter(letters, bits >> shift)));
+    let mut target = out.iter_mut();
+    let mut written = 0usize;
+    for _ in 0..count / 3 {
+        let first = bytes.next().unwrap_or_default();
+        let second = bytes.next().unwrap_or_default();
+        let third = bytes.next().unwrap_or_default();
+        let bits = u32::from_be_bytes([0, first, second, third]);
+        let digits = [18, 12, 6, 0].map(|shift| letter(letters, bits >> shift));
+        written = written.saturating_add(put(&mut target, digits));
     }
-    let (written, fill): (&[u8], &[u8]) = match *rest {
-        [first] => {
+    match count % 3 {
+        1 => {
+            let first = bytes.next().unwrap_or_default();
             let bits = u32::from(first) << 4;
-            (&[letter(letters, bits >> 6), letter(letters, bits)], b"==")
+            let two = [letter(letters, bits >> 6), letter(letters, bits)];
+            written = written.saturating_add(put(&mut target, two));
+            if alphabet == Alphabet::Usual {
+                written = written.saturating_add(put(&mut target, *b"=="));
+            }
         }
-        [first, second] => {
+        2 => {
+            let first = bytes.next().unwrap_or_default();
+            let second = bytes.next().unwrap_or_default();
             let bits = u32::from_be_bytes([0, 0, first, second]) << 2;
-            let last = [12, 6, 0].map(|shift| letter(letters, bits >> shift));
-            text.extend_from_slice(&last);
-            (&[], b"=")
+            let three = [12, 6, 0].map(|shift| letter(letters, bits >> shift));
+            written = written.saturating_add(put(&mut target, three));
+            if alphabet == Alphabet::Usual {
+                written = written.saturating_add(put(&mut target, *b"="));
+            }
         }
-        _ => (&[], b""),
-    };
-    text.extend_from_slice(written);
-    if alphabet == Alphabet::Usual {
-        text.extend_from_slice(fill);
+        _ => {}
     }
+    written
+}
+
+/// The bytes in base64.
+#[must_use]
+pub fn to_base64(bytes: &[u8], alphabet: Alphabet) -> Vec<u8> {
+    let length = base64_length(bytes.len(), alphabet);
+    let mut text = vec![0u8; length];
+    let _ = base64_into(bytes.iter().copied(), bytes.len(), alphabet, &mut text);
     text
+}
+
+/// Where decoded bytes go.
+pub trait BytesOut {
+    /// Adds one byte.
+    fn push(&mut self, byte: u8);
+}
+
+impl BytesOut for Vec<u8> {
+    fn push(&mut self, byte: u8) {
+        Vec::push(self, byte);
+    }
 }
 
 /// What a letter has beside its six bits if only the usual alphabet has it, and if only the other one does.
@@ -121,36 +181,81 @@ enum Kind {
 static BITS: Table = Table::new(Kind::Base64);
 static DIGITS: Table = Table::new(Kind::Digits);
 
-/// The bytes of a text in either alphabet of base64, with or without `=` at its end. `None` for every other
-/// text: one with letters of both alphabets, or with bits at its end that no byte has.
+/// How many bytes a base64 text stands for, or `None` if its fill and length cannot be right.
 #[must_use]
-pub fn from_base64(text: &[u8]) -> Option<Vec<u8>> {
+pub fn base64_decoded_length(text: &[u8]) -> Option<usize> {
     let letters = without_fill(text)?;
-    let mut bytes = Vec::with_capacity(letters.len() / 4 * 3 + 2);
-    let mut seen = 0;
+    let (fours, rest) = letters.as_chunks::<4>();
+    let extra = match rest.len() {
+        0 => 0,
+        2 => 1,
+        3 => 2,
+        _ => return None,
+    };
+    Some(fours.len() * 3 + extra)
+}
+
+/// The bytes of a text in either alphabet of base64, with or without `=` at its end. False for every
+/// other text: one with letters of both alphabets, or with bits at its end that no byte has.
+pub fn base64_decode<O: BytesOut + ?Sized>(text: &[u8], out: &mut O) -> bool {
+    let Some(letters) = without_fill(text) else {
+        return false;
+    };
+    let mut seen = 0u8;
     let (fours, rest) = letters.as_chunks::<4>();
     for four in fours {
-        let values = four.map(|letter| BITS.of(letter));
-        seen |= values.iter().fold(0, |all, value| all | value);
+        let values = four.map(|letter| {
+            let value = BITS.of(letter);
+            seen |= value;
+            value & 63
+        });
+        if seen & NEITHER == NEITHER {
+            return false;
+        }
         let [first, second, third] = joined(values);
-        bytes.extend_from_slice(&[first, second, third]);
+        out.push(first);
+        out.push(second);
+        out.push(third);
+    }
+    if rest.is_empty() {
+        return seen & NEITHER != NEITHER;
+    }
+    if rest.len() == 1 {
+        return false;
     }
     let mut last = [0; 4];
     for (place, letter) in last.iter_mut().zip(rest) {
-        *place = BITS.of(*letter);
-        seen |= *place;
+        let value = BITS.of(*letter);
+        seen |= value;
+        *place = value & 63;
+    }
+    if seen & NEITHER == NEITHER {
+        return false;
     }
     let [first, second, third] = joined(last);
     // The bits that no byte has are 0.
     let is_right = match rest.len() {
-        0 => true,
         2 => second == 0,
         3 => third == 0,
         _ => false,
     };
-    let count = rest.len().saturating_sub(1);
-    bytes.extend([first, second].into_iter().take(count));
-    (is_right && seen & NEITHER != NEITHER).then_some(bytes)
+    if !is_right {
+        return false;
+    }
+    out.push(first);
+    if rest.len() == 3 {
+        out.push(second);
+    }
+    true
+}
+
+/// The bytes of a text in either alphabet of base64, with or without `=` at its end. `None` for every other
+/// text: one with letters of both alphabets, or with bits at its end that no byte has.
+#[must_use]
+pub fn from_base64(text: &[u8]) -> Option<Vec<u8>> {
+    let length = base64_decoded_length(text)?;
+    let mut bytes = Vec::with_capacity(length);
+    base64_decode(text, &mut bytes).then_some(bytes)
 }
 
 /// The three bytes of four letters, given by their six bits.
@@ -184,30 +289,65 @@ fn digit(digits: &[u8; 16], bits: u8) -> u8 {
 const SMALL: &[u8; 16] = b"0123456789abcdef";
 const CAPITAL: &[u8; 16] = b"0123456789ABCDEF";
 
+/// How many bytes the hexadecimal text of `count` bytes has.
+#[must_use]
+pub fn hex_length(count: usize) -> usize {
+    count.saturating_mul(2)
+}
+
+/// Writes the small hexadecimal digits of `count` bytes from `bytes` into `out`, which has room for
+/// [`hex_length`] bytes, and gives how many bytes it wrote.
+pub fn hex_into<I: Iterator<Item = u8>>(mut bytes: I, count: usize, out: &mut [u8]) -> usize {
+    let mut target = out.iter_mut();
+    let mut written = 0usize;
+    for _ in 0..count {
+        let Some(byte) = bytes.next() else {
+            break;
+        };
+        let pair = [digit(SMALL, byte >> 4), digit(SMALL, byte)];
+        written = written.saturating_add(put(&mut target, pair));
+    }
+    written
+}
+
 /// The bytes as digits of base 16 in small letters, two for each.
 #[must_use]
 pub fn to_hex(bytes: &[u8]) -> Vec<u8> {
-    let mut text = Vec::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        text.extend_from_slice(&[digit(SMALL, byte >> 4), digit(SMALL, *byte)]);
-    }
+    let length = hex_length(bytes.len());
+    let mut text = vec![0u8; length];
+    let _ = hex_into(bytes.iter().copied(), bytes.len(), &mut text);
     text
+}
+
+/// How many bytes hexadecimal digits stand for, or `None` if there are not an even number of them.
+#[must_use]
+pub fn hex_decoded_length(text: &[u8]) -> Option<usize> {
+    let (twos, rest) = text.as_chunks::<2>();
+    rest.is_empty().then_some(twos.len())
+}
+
+/// Writes the bytes that hexadecimal digits stand for into `out`. False for every other text.
+pub fn hex_decode<O: BytesOut + ?Sized>(text: &[u8], out: &mut O) -> bool {
+    let (twos, rest) = text.as_chunks::<2>();
+    if !rest.is_empty() {
+        return false;
+    }
+    for two in twos {
+        let [high, low] = two.map(|letter| DIGITS.of(letter));
+        if (high | low) & NO_DIGIT != 0 {
+            return false;
+        }
+        out.push(high << 4 | low);
+    }
+    true
 }
 
 /// The bytes that such digits stand for, in small or capital letters. `None` for every other text.
 #[must_use]
 pub fn from_hex(text: &[u8]) -> Option<Vec<u8>> {
-    let (twos, []) = text.as_chunks::<2>() else {
-        return None;
-    };
-    let mut bytes = Vec::with_capacity(twos.len());
-    let mut seen = 0;
-    for two in twos {
-        let [high, low] = two.map(|letter| DIGITS.of(letter));
-        seen |= high | low;
-        bytes.push(high << 4 | low);
-    }
-    (seen & NO_DIGIT == 0).then_some(bytes)
+    let length = hex_decoded_length(text)?;
+    let mut bytes = Vec::with_capacity(length);
+    hex_decode(text, &mut bytes).then_some(bytes)
 }
 
 /// One bit for each of the characters below 128, in two halves.
@@ -383,6 +523,31 @@ mod tests {
         }
         assert_eq!(to_base64(&[255, 254], Alphabet::OfUrl), b"__4");
         assert_eq!(to_base64(&[255, 254], Alphabet::Usual), b"//4=");
+    }
+
+    // [PRG-30]
+    #[test]
+    fn the_written_length_is_the_room_that_encoders_need() {
+        for input in ["", "f", "fo", "foo", "food", "fooba", "foobar"] {
+            let bytes = input.as_bytes();
+            for alphabet in [Alphabet::Usual, Alphabet::OfUrl] {
+                let expected = to_base64(bytes, alphabet);
+                let mut out = vec![0u8; base64_length(bytes.len(), alphabet)];
+                assert_eq!(
+                    base64_into(bytes.iter().copied(), bytes.len(), alphabet, &mut out),
+                    out.len()
+                );
+                assert_eq!(out, expected);
+                assert_eq!(base64_decoded_length(&out), Some(bytes.len()));
+            }
+            let mut hex = vec![0u8; hex_length(bytes.len())];
+            assert_eq!(
+                hex_into(bytes.iter().copied(), bytes.len(), &mut hex),
+                hex.len()
+            );
+            assert_eq!(hex, to_hex(bytes));
+            assert_eq!(hex_decoded_length(&hex), Some(bytes.len()));
+        }
     }
 
     // [PRG-30]

@@ -72,7 +72,7 @@ fn trimmed(text: u64, part: &str) -> u64 {
     if part.len() == base::bytes(text).len() {
         base::shared(text)
     } else {
-        base::new(part)
+        base::from_bytes(part.as_bytes())
     }
 }
 

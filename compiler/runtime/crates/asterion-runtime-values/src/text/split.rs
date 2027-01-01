@@ -19,15 +19,6 @@ pub fn split(text: u64, separator: u64) -> u64 {
     split_text(text, base::as_str(separator))
 }
 
-/// An array of new texts.
-fn array_of(pieces: &[&str]) -> u64 {
-    let mut array = make::object_array_length(u64::try_from(pieces.len()).unwrap_or(0));
-    for (position, piece) in (0..).zip(pieces) {
-        put_piece(&mut array, position, base::new(piece));
-    }
-    array.done()
-}
-
 /// The pieces of text between the copies of a part of more than one byte.
 fn split_text(text: u64, separator: &str) -> u64 {
     let source = base::as_str(text);
@@ -35,7 +26,7 @@ fn split_text(text: u64, separator: &str) -> u64 {
         let mut array = Own::with_room(16, 0, Kind::Objects);
         let mut count = 0u64;
         for piece in source.split(separator) {
-            array = add_piece(array, count, base::new(piece));
+            array = add_piece(array, count, base::from_bytes(piece.as_bytes()));
             count = count.saturating_add(1);
         }
         array.set_length(count);
@@ -55,7 +46,7 @@ fn split_text(text: u64, separator: &str) -> u64 {
         put_piece(
             &mut array,
             position,
-            base::new(source.get(start..at).unwrap_or_default()),
+            base::from_bytes(source.get(start..at).unwrap_or_default().as_bytes()),
         );
         position = position.saturating_add(1);
         start = at.saturating_add(separator.len());
@@ -63,7 +54,7 @@ fn split_text(text: u64, separator: &str) -> u64 {
     put_piece(
         &mut array,
         position,
-        base::new(source.get(start..).unwrap_or_default()),
+        base::from_bytes(source.get(start..).unwrap_or_default().as_bytes()),
     );
     array.done()
 }
@@ -145,8 +136,8 @@ fn around(text: u64, found: Option<usize>, length: usize) -> u64 {
         && let Some(after) = source.get(after_at..)
     {
         let mut array = make::object_array_length(2);
-        put_piece(&mut array, 0, base::new(before));
-        put_piece(&mut array, 1, base::new(after));
+        put_piece(&mut array, 0, base::from_bytes(before.as_bytes()));
+        put_piece(&mut array, 1, base::from_bytes(after.as_bytes()));
         return array.done();
     }
     let mut array = make::object_array_length(1);
@@ -182,8 +173,15 @@ pub fn lines(text: u64) -> u64 {
 pub fn words(text: u64) -> u64 {
     let bytes = base::bytes(text);
     if !bytes.is_ascii() {
-        let pieces: Vec<&str> = base::as_str(text).split_whitespace().collect();
-        return array_of(&pieces);
+        let room = u64::try_from(bytes.len().min(16)).unwrap_or(16);
+        let mut array = Own::with_room(room, 0, Kind::Objects);
+        let mut count = 0u64;
+        for piece in base::as_str(text).split_whitespace() {
+            array = add_piece(array, count, base::new(piece));
+            count = count.saturating_add(1);
+        }
+        array.set_length(count);
+        return array.done();
     }
     let room = u64::try_from(bytes.len().min(16)).unwrap_or(16);
     let mut array = Own::with_room(room, 0, Kind::Objects);

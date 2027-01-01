@@ -1,5 +1,7 @@
 //! A text that is written part by part, in the object where it stays.
 
+use std::fmt;
+
 use asterion_abi::{LENGTH, SHAPE, TEXT_BYTES};
 use asterion_runtime_objects::{memory, objects, upward};
 
@@ -48,6 +50,19 @@ impl Written {
         self.length += bytes.len();
     }
 
+    /// Adds `length` bytes, which `write` fills, without a temporary slice in between.
+    pub(crate) fn add_with(&mut self, length: usize, write: impl FnOnce(&mut [u8])) {
+        if length > self.room.saturating_sub(self.length) {
+            self.grow(length);
+        }
+        let end = self.length.saturating_add(length);
+        let bytes = memory::bytes_mut(self.text, TEXT_BYTES, self.room);
+        if let Some(place) = bytes.get_mut(self.length..end) {
+            write(place);
+        }
+        self.length = end;
+    }
+
     /// Moves to a larger object, with room for `more` bytes after those that are there.
     #[cold]
     fn grow(&mut self, more: usize) {
@@ -67,6 +82,9 @@ impl Written {
 
     /// The text. It keeps the room that is left for what is added to it later, unless that is more than all the rest.
     pub(crate) fn done(self) -> u64 {
+        if self.room == 0 {
+            return self.text;
+        }
         if (self.length + HEAD) * 2 <= self.room + HEAD {
             let text = base::from_bytes(self.bytes());
             objects::release(self.text);
@@ -81,12 +99,176 @@ impl Written {
     }
 }
 
+/// The text with every copy of `part`, which is not empty, changed to `by`, from the left.
+pub(crate) fn replace(text: u64, part: &str, by: &[u8]) -> u64 {
+    if part.is_empty() {
+        return base::shared(text);
+    }
+    let source = base::as_str(text);
+    let Some(first) = base::find(source, part) else {
+        return base::shared(text);
+    };
+    let room = source
+        .len()
+        .saturating_sub(part.len())
+        .saturating_add(by.len());
+    let mut written = Written::with_room(room);
+    let bytes = source.as_bytes();
+    let mut start = 0usize;
+    let mut found = Some(first);
+    while let Some(offset) = found {
+        let end = start.saturating_add(offset);
+        if let Some(prefix) = bytes.get(start..end) {
+            written.add(prefix);
+        }
+        written.add(by);
+        start = end.saturating_add(part.len());
+        found = source.get(start..).and_then(|rest| base::find(rest, part));
+    }
+    if let Some(rest) = bytes.get(start..) {
+        written.add(rest);
+    }
+    written.done()
+}
+
+/// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
+/// escaped, and every other control character as `\u{..}`, and so are the signs that turn text around,
+/// which code cannot have as they are (LEX-26).
+#[must_use]
+pub fn quote(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len().saturating_add(2));
+    quoted.push('"');
+    escaped_into(&mut quoted, text);
+    quoted.push('"');
+    quoted
+}
+
+/// A character as it is written in code, in single quotes.
+#[must_use]
+pub fn quote_character(character: char) -> String {
+    match character {
+        '"' => "'\"'".to_owned(),
+        '\'' => "'\\''".to_owned(),
+        other => {
+            let mut buffer = [0u8; 4];
+            let mut quoted = String::with_capacity(10);
+            quoted.push('\'');
+            escaped_into(&mut quoted, other.encode_utf8(&mut buffer));
+            quoted.push('\'');
+            quoted
+        }
+    }
+}
+
+/// The text of `text`, quoted as it is written in code, in a new text.
+#[must_use]
+pub fn quote_text(text: u64) -> u64 {
+    let bytes = base::bytes(text);
+    let mut quoted = Written::with_room(bytes.len().saturating_add(2));
+    quoted.add(b"\"");
+    escape_text_into(&mut quoted, text);
+    quoted.add(b"\"");
+    quoted.done()
+}
+
+/// The text of `character`, quoted as it is written in code, in a new text.
+#[must_use]
+pub fn quote_character_text(character: char) -> u64 {
+    match character {
+        '"' => base::from_ascii(b"'\"'"),
+        '\'' => base::from_ascii(b"'\\''"),
+        other => {
+            let mut buffer = [0u8; 4];
+            let encoded = other.encode_utf8(&mut buffer);
+            let mut quoted = Written::with_room(encoded.len().saturating_add(2));
+            quoted.add(b"'");
+            escaped_into_written(&mut quoted, encoded);
+            quoted.add(b"'");
+            quoted.done()
+        }
+    }
+}
+
+fn turns_text(character: char) -> bool {
+    matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+fn escaped_into(quoted: &mut String, text: &str) {
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '$' if characters.peek() == Some(&'{') => quoted.push_str("\\$"),
+            control if control.is_control() || turns_text(control) => {
+                fmt::Write::write_fmt(quoted, format_args!("\\u{{{:x}}}", u32::from(control))).ok();
+            }
+            other => quoted.push(other),
+        }
+    }
+}
+
+/// Escapes `text`, which is UTF-8, into a text that is being written.
+fn escape_text_into(out: &mut Written, text: u64) {
+    escaped_into_written(out, base::as_str(text));
+}
+
+fn escaped_into_written(out: &mut Written, text: &str) {
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            '\n' => out.add(b"\\n"),
+            '\r' => out.add(b"\\r"),
+            '\t' => out.add(b"\\t"),
+            '"' => out.add(b"\\\""),
+            '\\' => out.add(b"\\\\"),
+            '$' if characters.peek() == Some(&'{') => out.add(b"\\$"),
+            control if control.is_control() || turns_text(control) => {
+                out.add(b"\\u{");
+                add_hex(out, u32::from(control));
+                out.add(b"}");
+            }
+            other => {
+                let mut buffer = [0u8; 4];
+                out.add(other.encode_utf8(&mut buffer).as_bytes());
+            }
+        }
+    }
+}
+
+/// Adds `code` in hexadecimal with small letters.
+fn add_hex(out: &mut Written, code: u32) {
+    let mut digits = [b'0'; 8];
+    let mut at = digits.len();
+    let mut left = code;
+    loop {
+        at -= 1;
+        let nibble = left & 15;
+        let digit = if nibble < 10 {
+            b'0' + u8::try_from(nibble).unwrap_or(0)
+        } else {
+            b'a' + u8::try_from(nibble - 10).unwrap_or(0)
+        };
+        if let Some(place) = digits.get_mut(at) {
+            *place = digit;
+        }
+        left >>= 4;
+        if left == 0 {
+            break;
+        }
+    }
+    out.add(digits.get(at..).unwrap_or_default());
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_abi::TEXT_BYTES;
     use asterion_runtime_objects::objects;
 
-    use super::{HEAD, Written};
+    use super::{HEAD, Written, quote, quote_character, quote_character_text, quote_text};
     use crate::text::{append_owned, as_str, new};
 
     // [TYP-62]
@@ -115,6 +297,36 @@ mod tests {
         let text = written.done();
         assert_eq!(as_str(text), format!("a{}", "b".repeat(3000)));
         objects::release(text);
+    }
+
+    // [LEX-26]
+    #[test]
+    fn text_is_quoted_as_it_is_written_in_code() {
+        assert_eq!(
+            quote("a\"b\\c\n${x}$y\u{1}"),
+            "\"a\\\"b\\\\c\\n\\${x}$y\\u{1}\""
+        );
+        assert_eq!(
+            quote("\u{202a}\u{202e}\u{2066}\u{2069}\u{200f}"),
+            "\"\\u{202a}\\u{202e}\\u{2066}\\u{2069}\u{200f}\""
+        );
+        assert_eq!(quote_character('\u{202e}'), "'\\u{202e}'");
+        assert_eq!(quote_character('\''), "'\\''");
+        assert_eq!(quote_character('"'), "'\"'");
+        assert_eq!(quote_character('\t'), "'\\t'");
+        for (input, quoted, character) in [
+            ("a\"b\n\u{1}", "\"a\\\"b\\n\\u{1}\"", '\u{1}'),
+            ("\u{202e}", "\"\\u{202e}\"", '\u{202e}'),
+        ] {
+            let text = new(input);
+            let made = quote_text(text);
+            assert_eq!(as_str(made), quoted);
+            let one = quote_character_text(character);
+            assert_eq!(as_str(one), quote_character(character));
+            for object in [text, made, one] {
+                objects::release(object);
+            }
+        }
     }
 
     // [TYP-92]

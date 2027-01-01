@@ -33,7 +33,9 @@ pub(pkg) fn one_line(text: local Source, at: usize) -> Characters does Fail[Wron
 
     let code = text.unit(next)
     if code == quote {
-      return Characters { text: parts.push(text.part(start, next)).join(""), end: next + 1 }
+      let last = text.part(start, next)
+      let whole = if parts.is_empty() { last } else { parts.push(last).join("") }
+      return Characters { text: whole, end: next + 1 }
     }
 
     if code == 92 {
@@ -71,7 +73,9 @@ fn several_lines(text: local Source, at: usize) -> Characters does Fail[Wrong] {
       while text.stands_at(close + 1, quotes) && close < next + 2 {
         close += 1
       }
-      return Characters { text: parts.push(text.part(start, close)).join(""), end: close + 3 }
+      let last = text.part(start, close)
+      let whole = if parts.is_empty() { last } else { parts.push(last).join("") }
+      return Characters { text: whole, end: close + 3 }
     }
 
     if code == 92 && quote == 34 {

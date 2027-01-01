@@ -103,7 +103,7 @@ fn two_digits(number: u64) -> [u8; 2] {
 }
 
 /// The decimal digits of a whole number without its sign.
-fn decimal_digits(mut left: u64) -> Digits {
+pub(super) fn decimal_digits(mut left: u64) -> Digits {
     let mut digits = Digits::new();
     // Two digits at a time, because a division takes most of the time.
     while left >= 100 {
@@ -163,16 +163,9 @@ pub fn integer_text(value: u64, number: u64) -> Digits {
 pub fn point_text(digits: i64, places: u64) -> u64 {
     let negative = digits < 0;
     let magnitude = digits.unsigned_abs();
-    let count = if magnitude == 0 {
-        1
-    } else {
-        usize::try_from(magnitude.ilog10())
-            .unwrap_or(0)
-            .saturating_add(1)
-    };
     if let Ok(places) = usize::try_from(places)
         && places <= 36
-        && let Some(digits) = point_bytes(magnitude, count, places, negative)
+        && let Some(digits) = point_bytes(magnitude, places, negative)
     {
         return text::from_ascii(digits.as_bytes());
     }
@@ -180,7 +173,10 @@ pub fn point_text(digits: i64, places: u64) -> u64 {
 }
 
 /// The bytes of `magnitude` with a point before its last `places` digits.
-fn point_bytes(magnitude: u64, count: usize, places: usize, negative: bool) -> Option<Digits> {
+fn point_bytes(magnitude: u64, places: usize, negative: bool) -> Option<Digits> {
+    let digits = decimal_digits(magnitude);
+    let source = digits.as_bytes();
+    let count = source.len();
     let point = places > 0;
     let total = if point {
         count.max(places.saturating_add(1))
@@ -194,20 +190,21 @@ fn point_bytes(magnitude: u64, count: usize, places: usize, negative: bool) -> O
     }
     let mut bytes = [0u8; MOST];
     let start = MOST - length;
-    let point_index = sign + total - places;
-    let mut position = length;
-    let mut left = magnitude;
-    for _ in 0..total {
-        position -= 1;
-        if point && position == point_index {
-            position -= 1;
+    let point_before = if point { total - places } else { 0 };
+    let leading = total - count;
+    let mut out = start + sign;
+    for position in 0..total {
+        if point && position == point_before {
+            *bytes.get_mut(out)? = b'.';
+            out = out.checked_add(1)?;
         }
-        let digit = u8::try_from(left % 10).unwrap_or(0);
-        left /= 10;
-        *bytes.get_mut(start + position)? = b'0' + digit;
-    }
-    if point {
-        *bytes.get_mut(start + point_index)? = b'.';
+        let digit = if position < leading {
+            b'0'
+        } else {
+            *source.get(position - leading).unwrap_or(&b'0')
+        };
+        *bytes.get_mut(out)? = digit;
+        out = out.checked_add(1)?;
     }
     if negative {
         *bytes.get_mut(start)? = b'-';
@@ -279,6 +276,34 @@ mod tests {
                 let digits = digits_in_base(number, u64::from(base));
                 assert_eq!(u64::from_str_radix(digits.as_str(), base), Ok(number));
             }
+        }
+    }
+
+    // [TYP-50]
+    #[test]
+    fn whole_numbers_take_a_point_before_their_last_places() {
+        let show = |value: i64, places: u64| {
+            let text = super::point_text(value, places);
+            let shown = crate::text::string(text);
+            asterion_runtime_objects::objects::release(text);
+            shown
+        };
+        for (value, places, expected) in [
+            (5, 2, "0.05"),
+            (123, 2, "1.23"),
+            (123, 5, "0.00123"),
+            (-5, 2, "-0.05"),
+            (0, 2, "0.00"),
+            (0, 0, "0"),
+            (i64::MIN, 0, "-9223372036854775808"),
+            (i64::MAX, 18, "9.223372036854775807"),
+            (7, 40, "0.0000000000000000000000000000000000000007"),
+        ] {
+            assert_eq!(
+                show(value, places),
+                expected,
+                "{value} with {places} places"
+            );
         }
     }
 

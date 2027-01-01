@@ -217,17 +217,42 @@ fn block(text: String, indent: String) -> String {
 
 /// The text in `"`, where JSON and YAML have the same escapes.
 fn quoted(text: String) -> String {
-  let parts = text.chars().map(fn(character) match character {
-    '"' => "\\\""
-    '\\' => "\\\\"
-    '\n' => "\\n"
-    '\r' => "\\r"
-    '\t' => "\\t"
-    _ if needs_escape(character.code()) => {
-      "\\u${character.code().to_base(16).pad_start(4, fill: '0')}"
-    }
-    _ => "${character}"
-  })
+  let mut out: Array[Char] = ['"']
+  for character in text.chars() {
+    let code = character.code()
+    match character {
+      '"' => {
+        out = out.push('\\').push('"')
+      }
 
-  "\"${parts.join("")}\""
+      '\\' => {
+        out = out.push('\\').push('\\')
+      }
+
+      '\n' => {
+        out = out.push('\\').push('n')
+      }
+
+      '\r' => {
+        out = out.push('\\').push('r')
+      }
+
+      '\t' => {
+        out = out.push('\\').push('t')
+      }
+
+      _ if needs_escape(code) => {
+        out = out.push('\\').push('u')
+        for digit in code.to_base(16).pad_start(4, fill: '0').chars() {
+          out = out.push(digit)
+        }
+      }
+
+      _ => {
+        out = out.push(character)
+      }
+    }
+  }
+
+  String.from_chars(out.push('"'))
 }

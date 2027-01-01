@@ -64,9 +64,10 @@ fn word_end(text: local Source, at: usize) -> usize {
 /// The number that a word is: a whole one in one of four bases, one with a point or an exponent, or
 /// `inf` or `nan`. A `_` stands only between two digits.
 fn number_of(word: String) -> Option[Number] {
-  if !has_right_marks(word) { return None }
+  let has_marks = word.contains("_")
+  if has_marks && !has_right_marks(word) { return None }
 
-  let digits = word.replace("_", "")
+  let digits = if has_marks { word.replace("_", "") } else { word }
   if digits.starts_with("0x") { return of_base(digits, 16) }
   if digits.starts_with("0o") { return of_base(digits, 8) }
   if digits.starts_with("0b") { return of_base(digits, 2) }

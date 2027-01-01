@@ -15,7 +15,9 @@ pub(pkg) fn string(text: local Source, at: usize) -> Characters does Fail[Wrong]
     return Characters { text: text.part(at, stop), end: stop + 1 }
   }
 
-  let mut parts = [text.part(at, stop)]
+  let mut parts: Array[String] = []
+  if stop > at { parts = parts.push(text.part(at, stop)) }
+
   while text.unit(stop) != 34 {
     let from = match text.unit(stop) {
       92 => {
@@ -31,7 +33,7 @@ pub(pkg) fn string(text: local Source, at: usize) -> Characters does Fail[Wrong]
     }
 
     stop = text.until(from, "\"\\")
-    parts = parts.push(text.part(from, stop))
+    if stop > from { parts = parts.push(text.part(from, stop)) }
   }
 
   Characters { text: parts.join(""), end: stop + 1 }
@@ -44,7 +46,9 @@ pub(pkg) fn fast_string(text: local Source, at: usize) -> Characters {
     return Characters { text: text.part(at, stop), end: stop + 1 }
   }
 
-  let mut parts = [text.part(at, stop)]
+  let mut parts: Array[String] = []
+  if stop > at { parts = parts.push(text.part(at, stop)) }
+
   while text.unit(stop) != 34 {
     let from = match text.unit(stop) {
       92 => match fast_escape(text, stop) {
@@ -58,7 +62,7 @@ pub(pkg) fn fast_string(text: local Source, at: usize) -> Characters {
     }
 
     stop = text.until(from, "\"\\")
-    parts = parts.push(text.part(from, stop))
+    if stop > from { parts = parts.push(text.part(from, stop)) }
   }
 
   Characters { text: parts.join(""), end: stop + 1 }

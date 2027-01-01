@@ -30,8 +30,24 @@ const BINARY: u16 = 1;
 
 /// Whether a byte of a string of JSON needs an escape.
 fn needs_escape(byte: u8) -> bool {
-    byte == b'"' || byte == b'\\' || byte < 32
+    NEEDS_ESCAPE
+        .get(usize::from(byte))
+        .copied()
+        .unwrap_or(false)
 }
+
+/// Which bytes of a string of JSON need an escape.
+const NEEDS_ESCAPE: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut rest: &mut [bool] = &mut table;
+    let mut byte = 0u8;
+    while let [place, after @ ..] = rest {
+        *place = byte < 32 || byte == b'"' || byte == b'\\';
+        rest = after;
+        byte = byte.wrapping_add(1);
+    }
+    table
+};
 
 /// The text with the escapes that a string of JSON needs: `\"`, `\\`, `\n`, `\r`, `\t`, and `\u00`
 /// with two small hex digits for each other character before the space. A text that needs none is
@@ -39,12 +55,15 @@ fn needs_escape(byte: u8) -> bool {
 #[must_use]
 pub fn json_escaped(text: u64) -> u64 {
     let bytes = base::bytes(text);
-    if !bytes.iter().any(|byte| needs_escape(*byte)) {
+    let Some(first) = bytes.iter().position(|byte| needs_escape(*byte)) else {
         objects::retain(text);
         return text;
-    }
+    };
     let mut escaped = Written::with_room(bytes.len() + 8);
-    escape_into(&mut escaped, bytes);
+    escaped.add(bytes.get(..first).unwrap_or_default());
+    escape_json(bytes.get(first..).unwrap_or_default(), |part| {
+        escaped.add(part)
+    });
     escaped.done()
 }
 
@@ -58,17 +77,30 @@ fn escape_into(out: &mut Written, bytes: &[u8]) {
 #[must_use]
 pub fn append_json_escaped(text: u64, value: u64) -> u64 {
     let bytes = base::bytes(value);
-    let mut length = 2;
-    for &byte in bytes {
-        length += match byte {
-            b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 2,
-            0..=31 => 6,
-            _ => 1,
-        };
-    }
+    let first = bytes.iter().position(|byte| needs_escape(*byte));
+    let length = match first {
+        Some(first) => {
+            let mut length = bytes.len().saturating_add(2);
+            for &byte in bytes.get(first..).unwrap_or_default() {
+                length = length.saturating_add(match byte {
+                    b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 1,
+                    0..=31 => 5,
+                    _ => 0,
+                });
+            }
+            length
+        }
+        None => bytes.len().saturating_add(2),
+    };
     let mut out = base::Appending::new(text, length, text != value);
     out.add(b"\"");
-    escape_json(bytes, |part| out.add(part));
+    match first {
+        Some(first) => {
+            out.add(bytes.get(..first).unwrap_or_default());
+            escape_json(bytes.get(first..).unwrap_or_default(), |part| out.add(part));
+        }
+        None => out.add(bytes),
+    }
     out.add(b"\"");
     out.done()
 }
@@ -277,8 +309,12 @@ fn number_into(out: &mut Written, number: u64) {
 
 /// Adds an array of `u8` as a text in base64.
 fn base64_into(out: &mut Written, array: u64) {
+    let words = arrays::words(array);
+    let length = codes::base64_length(words.len(), Alphabet::Usual);
     out.add(b"\"");
-    out.add(&codes::to_base64(&bytes::to_vec(array), Alphabet::Usual));
+    out.add_with(length, |place| {
+        let _ = codes::base64_into(bytes::of_words(words), words.len(), Alphabet::Usual, place);
+    });
     out.add(b"\"");
 }
 
@@ -322,6 +358,14 @@ mod tests_of_json {
         let escaped = json_escaped(marked);
         assert_eq!(string(escaped), "a\\\"b\\\\c\\nd\\re\\tf\\u0001g\\u001f");
         for text in [plain, same, marked, escaped] {
+            objects::release(text);
+        }
+        let edge = new("\"\u{1}z");
+        let escaped = json_escaped(edge);
+        assert_eq!(string(escaped), "\\\"\\u0001z");
+        let appended = append_json_escaped(new(""), edge);
+        assert_eq!(string(appended), "\"\\\"\\u0001z\"");
+        for text in [edge, escaped, appended] {
             objects::release(text);
         }
     }

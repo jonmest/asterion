@@ -83,14 +83,12 @@ pub(crate) extern "C" fn ast_text_replace(text: u64, part: u64, by: u64) -> u64 
 }
 
 pub(crate) extern "C" fn ast_quote(text: u64) -> u64 {
-    text::new(&text::quote(&text::string(text)))
+    text::quote_text(text)
 }
 
 pub(crate) extern "C" fn ast_quote_character(code: u64) -> u64 {
     let character = u32::try_from(code).ok().and_then(char::from_u32);
-    text::new(&text::quote_character(
-        character.unwrap_or(char::REPLACEMENT_CHARACTER),
-    ))
+    text::quote_character_text(character.unwrap_or(char::REPLACEMENT_CHARACTER))
 }
 
 pub(crate) extern "C" fn ast_text_split(text: u64, separator: u64) -> u64 {

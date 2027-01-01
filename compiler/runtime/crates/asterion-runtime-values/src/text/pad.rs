@@ -47,7 +47,8 @@ fn pad(text: u64, count: u64, fill: u64, side: Side) -> Option<u64> {
         return Some(base::shared(text));
     }
     let missing = count.checked_sub(length)?;
-    let fill = base::character(fill).to_string();
+    let mut buffer = [0u8; 4];
+    let fill = base::character(fill).encode_utf8(&mut buffer);
     let fill = fill.as_bytes();
     let per = u64::try_from(fill.len()).ok()?;
     let extra = per.checked_mul(missing)?;

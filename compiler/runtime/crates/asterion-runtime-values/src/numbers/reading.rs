@@ -1,7 +1,5 @@
 //! Reading numbers from text and checking that they fit (TYP-53).
 
-use std::str;
-
 use asterion_abi::NumberType;
 
 use super::conversions::{self, Sign};
@@ -80,28 +78,13 @@ pub fn parse_base(object: u64, base: u64) -> u64 {
     if !(2..=36).contains(&base) {
         return 0;
     }
-    let text = bytes_of(object);
-    let digits = text.strip_prefix(b"-").unwrap_or(text);
-    if digits.is_empty() {
+    let text = text::as_str(object);
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.is_empty() || digits.starts_with('+') || digits.starts_with('-') {
         return 0;
     }
-    let mut value = 0u64;
-    for &byte in digits {
-        let digit = match byte {
-            b'0'..=b'9' => u64::from(byte - b'0'),
-            b'a'..=b'z' => u64::from(byte - b'a') + 10,
-            b'A'..=b'Z' => u64::from(byte - b'A') + 10,
-            _ => return 0,
-        };
-        if digit >= base {
-            return 0;
-        }
-        let Some(next) = value.checked_mul(base).and_then(|v| v.checked_add(digit)) else {
-            return 0;
-        };
-        value = next;
-    }
-    value
+    let base = u32::try_from(base).unwrap_or(10);
+    u64::from_str_radix(digits, base).unwrap_or(0)
 }
 
 /// Rust reads five digits of an exponent, or six, and takes no notice of the others. Then the number is 0
@@ -149,7 +132,7 @@ fn shortened(text: &str) -> Option<String> {
 /// The nearest floating-point number to the text (TYP-53).
 #[must_use]
 pub fn read_float(object: u64, number: u64) -> u64 {
-    let text = str::from_utf8(text::bytes(object)).unwrap_or("");
+    let text = text::as_str(object);
     let shorter = if text.len() > LONG {
         shortened(text)
     } else {
@@ -207,6 +190,39 @@ mod tests {
         let object = text::new("1844674407370955161500000000000");
         assert_eq!(fits(object, NumberType::U64.code()), 0);
         objects::release(object);
+    }
+
+    // [TYP-53]
+    #[test]
+    fn whole_numbers_in_other_bases_are_read_to_their_magnitude() {
+        let read = |input: &str, base: u64| {
+            let object = text::new(input);
+            let value = super::parse_base(object, base);
+            objects::release(object);
+            value
+        };
+        assert_eq!(read("7f", 16), 127);
+        assert_eq!(read("7F", 16), 127);
+        assert_eq!(read("-ff", 16), 255);
+        assert_eq!(read("000000000000000000000000000001", 2), 1);
+        assert_eq!(read("z", 36), 35);
+        for (input, base) in [
+            ("", 16),
+            ("-", 16),
+            ("--1", 16),
+            ("+1", 16),
+            ("-+1", 16),
+            ("0x10", 16),
+            ("2", 2),
+            ("1_0", 10),
+            ("١", 10),
+            ("ffffff", 2),
+            ("10000000000000000", 16),
+        ] {
+            assert_eq!(read(input, base), 0, "{input} in base {base}");
+        }
+        assert_eq!(read("10", 1), 0);
+        assert_eq!(read("10", 37), 0);
     }
 
     // [TYP-53]
