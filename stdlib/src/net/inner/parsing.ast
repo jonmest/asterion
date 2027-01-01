@@ -107,4 +107,6 @@ pub(pkg) fn usual_port(scheme: String) -> u32 {
 }
 
 /// The schemes for which browsers read a `\` as a `/`.
-pub(pkg) fn is_web(scheme: String) -> Bool { usual_port(scheme) != no_port }
+pub(pkg) fn is_web(scheme: String) -> Bool {
+  usual_port(scheme) != no_port
+}

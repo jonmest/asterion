@@ -214,7 +214,12 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
 
   let (rest, fragment) = parsing.cut(to, "#")
   let (rest, query) = parsing.cut(rest, "?")
-  let rest = if parsing.is_web(url.scheme) { rest.replace("\\", "/") } else { rest }
+
+  let rest = if parsing.is_web(url.scheme) {
+    rest.replace("\\", "/")
+  } else {
+    rest
+  }
 
   if rest.starts_with("//") {
     let to = if parsing.is_web(url.scheme) { to.replace("\\", "/") } else { to }
@@ -234,7 +239,12 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
 
   checked_parts(path, query, fragment)?
 
-  let of_query = if parsing.is_web(url.scheme) { signs_of_web_query } else { signs_of_query }
+  let of_query = if parsing.is_web(url.scheme) {
+    signs_of_web_query
+  } else {
+    signs_of_query
+  }
+
   Url {
     scheme: url.scheme,
     host: url.host,

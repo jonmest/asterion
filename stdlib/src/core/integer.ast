@@ -268,6 +268,7 @@ pub(pkg) trait Integer: Numeric + Step {
     let source = units.new("${text}")
     let is_below_zero = source.unit(0) == 45
     let size = number_parse_base(text, base)
+
     if size != 0 {
       let largest = Self.largest().to_u64()
       if !is_below_zero {
@@ -282,13 +283,16 @@ pub(pkg) trait Integer: Numeric + Step {
 
     let size = size_in(source, if is_below_zero { 1 } else { 0 }, base)?
     let largest = Self.largest().to_u64()
+
     if !is_below_zero || size == 0 {
       if size > largest { Fail.raise(NumberError.OutOfRange) }
       return Self.from_u64(size)
     }
+
     if Self.smallest() == 0 || size - 1 > largest {
       Fail.raise(NumberError.OutOfRange)
     }
+
     0 - Self.from_u64(size - 1) - 1
   }
 }

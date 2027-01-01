@@ -32,8 +32,10 @@ test "objects repeat and keep their own copies" {
   let item = Item { label: "a", number: 1 }
   let none: Array[Item] = Array.repeat(item, 0)
   assert(none == [])
+
   let one = Array.repeat(item, 1)
   assert(one == [item])
+
   let many = Array.repeat(item, 1_000)
   assert(many.len() == 1_000 && many[0] == item && many[999] == item)
 
@@ -66,12 +68,14 @@ test "records and tuples of two numbers repeat" {
 
   let points = Array.repeat(point, 5)
   assert(points.len() == 5 && points[0] == point && points[4] == point)
+
   let mut changed = points
   changed[2] = Point { x: 8, y: 1 }
   assert(points[2] == point && changed[2] == Point { x: 8, y: 1 })
 
   let pairs = Array.repeat((7, 9), 4)
   assert(pairs == [(7, 9), (7, 9), (7, 9), (7, 9)])
+
   let floats = Array.repeat((1.5, 2.5), 3)
   assert(floats == [(1.5, 2.5), (1.5, 2.5), (1.5, 2.5)])
 }

@@ -35,11 +35,13 @@ let powers: Array[i64] = [
 /// The text of a finite number without an exponent: `1.5e-7` as `0.00000015`.
 pub(pkg) fn without_exponent(text: String) -> String {
   if !text.contains("e") { return text }
+
   let Some((digits, exponent)) = text.split_once("e") else { return text }
   let (sign, digits) = without_sign(digits)
   let (whole, fraction) = digits.split_once(".").unwrap_or((digits, ""))
   let fraction = if fraction == "0" { "" } else { fraction }
   let digits = "${whole}${fraction}"
+
   match exponent.strip_prefix("-") {
     // There is one digit before the `.` of a number with an exponent.
     Some(places) => "${sign}0.${"0".repeat(count_of(places) - 1)}${digits}"

@@ -75,6 +75,7 @@ pub fn parse(text: local String) -> Decimal does Fail[NumberError] {
   while at < length {
     let code = source.unit(at)
     let digit = code.wrapping_sub(48)
+
     if digit < 10 {
       digits = digits.wrapping_mul(10).wrapping_add(digit.to_i64())
       if has_point { places = places.wrapping_add(1) }
@@ -83,6 +84,7 @@ pub fn parse(text: local String) -> Decimal does Fail[NumberError] {
     } else {
       Fail.raise(NumberError.NotANumber)
     }
+
     at = at.wrapping_add(1)
   }
 
