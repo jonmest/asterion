@@ -1,9 +1,9 @@
 //! The raw operations that change an array in place when only this function can reach it.
 
-use asterion_abi::{ARRAY_LOCKED, ARRAY_WIDE, COUNT, ELEMENTS, Kind, LENGTH, SHAPE};
+use asterion_abi::{ARRAY_LOCKED, ARRAY_WIDE, COUNT, ELEMENTS, HEADER, Kind, LENGTH, SHAPE};
 use asterion_mir::{LocalId, Statement};
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::types::I64;
+use cranelift_codegen::ir::types::{I32, I64};
 use cranelift_codegen::ir::{Block, InstBuilder, Value};
 
 use crate::function::{self, Translator};
@@ -42,7 +42,7 @@ impl Translator<'_, '_> {
     fn try_set_narrow(&mut self, array_v: Value, position: LocalId, first: LocalId) -> Made<Value> {
         let position_v = self.get(position)?;
         let shape = self.word_at(array_v, SHAPE);
-        let count = self.word_at(array_v, COUNT);
+        let count = self.count_word(array_v);
         let length = self.word_at(array_v, LENGTH);
         let at_once = self.equal_one(count);
         let free = self.shape_is(shape, ARRAY_LOCKED | ARRAY_WIDE, 0)?;
@@ -82,7 +82,7 @@ impl Translator<'_, '_> {
     ) -> Made<Value> {
         let position_v = self.get(position)?;
         let shape = self.word_at(array_v, SHAPE);
-        let count = self.word_at(array_v, COUNT);
+        let count = self.count_word(array_v);
         let length = self.word_at(array_v, LENGTH);
         let at_once = self.equal_one(count);
         let free = self.shape_is(shape, ARRAY_LOCKED | ARRAY_WIDE, ARRAY_WIDE)?;
@@ -101,7 +101,7 @@ impl Translator<'_, '_> {
     fn try_push_narrow(&mut self, array_v: Value, first: LocalId, objects: LocalId) -> Made<Value> {
         let objects_v = self.get(objects)?;
         let shape = self.word_at(array_v, SHAPE);
-        let count = self.word_at(array_v, COUNT);
+        let count = self.count_word(array_v);
         let length = self.word_at(array_v, LENGTH);
         let room = self.builder.ins().ushr_imm(shape, 32);
         let at_once = self.equal_one(count);
@@ -130,6 +130,13 @@ impl Translator<'_, '_> {
         self.builder
             .ins()
             .store(function::trusted(), shape, array_v, SHAPE);
+        let header = self.load_word(array_v, HEADER);
+        let cleared = self.builder.ins().band_imm(header, !0xff_i64);
+        let code = i64::try_from(Kind::Objects.code()).map_err(|_| Problem::TooLarge)?;
+        let header = self.builder.ins().bor_imm(cleared, code);
+        self.builder
+            .ins()
+            .store(function::trusted(), header, array_v, HEADER);
         self.dup(first)?;
         let stored = self.get_stored(first)?;
         self.builder
@@ -142,7 +149,7 @@ impl Translator<'_, '_> {
 
     fn try_push_wide(&mut self, array_v: Value, first: LocalId, second: LocalId) -> Made<Value> {
         let shape = self.word_at(array_v, SHAPE);
-        let count = self.word_at(array_v, COUNT);
+        let count = self.count_word(array_v);
         let length = self.word_at(array_v, LENGTH);
         let room = self.builder.ins().ushr_imm(shape, 32);
         let at_once = self.equal_one(count);
@@ -188,6 +195,12 @@ impl Translator<'_, '_> {
 
     fn word_at(&mut self, object: Value, offset: i32) -> Value {
         self.load_word(object, offset)
+    }
+
+    fn count_word(&mut self, array: Value) -> Value {
+        self.builder
+            .ins()
+            .load(I32, function::trusted(), array, COUNT)
     }
 
     fn load_word(&mut self, place: Value, offset: i32) -> Value {

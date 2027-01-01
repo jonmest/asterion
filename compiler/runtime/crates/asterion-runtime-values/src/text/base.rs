@@ -214,7 +214,7 @@ impl Appending {
         let Some(total) = old.checked_add(added) else {
             upward::panic(TOO_LONG)
         };
-        let room = Shape::from_word(memory::read(text, SHAPE)).map_or(0, |shape| shape.fields);
+        let room = Shape::from_legacy(memory::read(text, SHAPE)).map_or(0, |shape| shape.fields);
         if reuse && objects::is_only(text) && usize::try_from(room).is_ok_and(|room| total <= room)
         {
             return Self {
