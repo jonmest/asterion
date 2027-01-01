@@ -4,6 +4,7 @@
 //! parent says before that which test still runs, and ends a child that cannot stop itself.
 
 use std::env;
+use std::ffi::OsStr;
 use std::io;
 use std::sync::{Mutex, PoisonError};
 use std::thread;
@@ -25,6 +26,9 @@ const SECONDS: u64 = 60;
 
 /// How much more time than the limit a test gets to say what it does.
 const PATIENCE: Duration = Duration::from_secs(5);
+
+/// How much stack the thread that watches one test needs: it only sleeps, formats, and writes.
+const WATCHDOG_STACK: usize = 128 * 1024;
 
 /// What the test of this process does now, or nothing.
 static NOTED: Mutex<String> = Mutex::new(String::new());
@@ -60,9 +64,7 @@ pub(super) struct Limit(Duration);
 impl Limit {
     /// The limit for the tests of this run.
     pub(super) fn given() -> Limit {
-        let given = env::var("ASTERION_TEST_LIMIT").ok();
-        let seconds = given.and_then(|seconds| seconds.parse().ok());
-        Limit(Duration::from_secs(seconds.unwrap_or(SECONDS)))
+        limit_of(env::var_os("ASTERION_TEST_LIMIT").as_deref())
     }
 
     /// When a line says that the test still runs.
@@ -76,6 +78,14 @@ impl Limit {
         let ending = if seconds == 1 { "" } else { "s" };
         format!("it did not end within {seconds} second{ending}")
     }
+}
+
+/// The limit that `ASTERION_TEST_LIMIT` names, or the usual one if it is not set or not a number.
+fn limit_of(given: Option<&OsStr>) -> Limit {
+    let seconds = given
+        .and_then(OsStr::to_str)
+        .and_then(|seconds| seconds.parse().ok());
+    Limit(Duration::from_secs(seconds.unwrap_or(SECONDS)))
 }
 
 /// A test of the program.
@@ -153,14 +163,16 @@ impl Test<'_> {
 /// The child: runs the test, and checks that it left no object alive.
 fn run_child(function: u64, report: i32, limit: Limit) -> ! {
     threads::enter();
-    let watching = thread::Builder::new().spawn(move || {
-        thread::sleep(limit.0);
-        let noted = NOTED.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let text = format!("{}{noted}{}", limit.message(), inspect::text_of_test());
-        failure::write_all(report, text.as_bytes());
-        // SAFETY: `_exit` ends the process at once.
-        unsafe { libc::_exit(failure::FAILED) }
-    });
+    let watching = thread::Builder::new()
+        .stack_size(WATCHDOG_STACK)
+        .spawn(move || {
+            thread::sleep(limit.0);
+            let noted = NOTED.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let text = format!("{}{noted}{}", limit.message(), inspect::text_of_test());
+            failure::write_all(report, text.as_bytes());
+            // SAFETY: `_exit` ends the process at once.
+            unsafe { libc::_exit(failure::FAILED) }
+        });
     drop(watching);
     let failed = failure::failed(Image::call(function));
     failure::note_texts();
@@ -232,5 +244,24 @@ fn close(file: i32) {
     // SAFETY: closing a descriptor that this process opened and no longer uses.
     unsafe {
         libc::close(file);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+    use std::time::Duration;
+
+    use super::limit_of;
+
+    // [MOD-22]
+    #[test]
+    fn a_test_limit_is_its_number_or_the_usual_one() {
+        assert_eq!(limit_of(None).0, Duration::from_secs(60));
+        assert_eq!(limit_of(Some(OsStr::new("5"))).0, Duration::from_secs(5));
+        assert_eq!(
+            limit_of(Some(OsStr::new("none"))).0,
+            Duration::from_secs(60)
+        );
     }
 }
