@@ -97,10 +97,16 @@ fn unsorted[T](set: local Set[T]) -> Array[T] {
 }
 
 /// The smallest element. `Ord.min(one, other)` is the smaller one of two sets.
-pub fn min[T: Ord](set: local Set[T]) -> Option[T] = Iter.min(set.unsorted())
+pub fn min[T: Ord](set: local Set[T]) -> Option[T] {
+  let Set(map) = set
+  map_mod.smallest_key(map)
+}
 
 /// The largest element. `Ord.max(one, other)` is the larger one of two sets.
-pub fn max[T: Ord](set: local Set[T]) -> Option[T] = Iter.max(set.unsorted())
+pub fn max[T: Ord](set: local Set[T]) -> Option[T] {
+  let Set(map) = set
+  map_mod.largest_key(map)
+}
 
 /// The elements for which `condition` is true.
 pub fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
@@ -212,6 +218,9 @@ impl[T] Iter for Set[T] {
 
   fn next(self, state: map_mod.Walk[T, Unit]) -> Option[(T, map_mod.Walk[T, Unit])] {
     let Set(map) = self
-    Iter.next(map, state).map(fn(((item, _), after)) (item, after))
+    match Iter.next(map, state) {
+      Some(((item, _), after)) => Some((item, after)),
+      None => None,
+    }
   }
 }

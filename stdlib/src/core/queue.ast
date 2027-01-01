@@ -25,6 +25,7 @@ import std/debug
 
 extern "intrinsic" {
   fn array_slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] does ()
+  fn array_concat[T](items: local Array[T], others: local Array[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
 }
 
@@ -181,14 +182,8 @@ impl[T] Iter for Queue[T] {
   }
 
   fn to_array(self) -> Array[T] {
-    let mut result: Array[T] = []
-    for position in self.front_at..self.front.len() {
-      result = array_grow(result, self.front[position])
-    }
-    for position in 0..self.back.len() {
-      result = array_grow(result, self.back[position])
-    }
-    result
+    let front = array_slice(self.front, self.front_at, self.front.len())
+    array_concat(front, self.back)
   }
 
   fn map[B, E](self, change: fn(T) -> B does E) -> Array[B] does E {
@@ -342,48 +337,48 @@ impl[T] Iter for Queue[T] {
   }
 
   fn min[Self.Item: Ord](self) -> Option[Self.Item] {
-    let mut smallest = None
-    for position in self.front_at..self.front.len() {
-      let item = self.front[position]
-      let is_better = match smallest {
-        Some(found) => item < found
-        None => true
+    if self.front_at < self.front.len() {
+      let mut best = self.front[self.front_at]
+      for position in (self.front_at + 1)..self.front.len() {
+        let item = self.front[position]
+        if item < best { best = item }
       }
-      if is_better { smallest = Some(item) }
+      for position in 0..self.back.len() {
+        let item = self.back[position]
+        if item < best { best = item }
+      }
+      return Some(best)
     }
 
-    for position in 0..self.back.len() {
+    if self.back.is_empty() { return None }
+    let mut best = self.back[0]
+    for position in 1..self.back.len() {
       let item = self.back[position]
-      let is_better = match smallest {
-        Some(found) => item < found
-        None => true
-      }
-      if is_better { smallest = Some(item) }
+      if item < best { best = item }
     }
-
-    smallest
+    Some(best)
   }
 
   fn max[Self.Item: Ord](self) -> Option[Self.Item] {
-    let mut largest = None
-    for position in self.front_at..self.front.len() {
-      let item = self.front[position]
-      let is_better = match largest {
-        Some(found) => item > found
-        None => true
+    if self.front_at < self.front.len() {
+      let mut best = self.front[self.front_at]
+      for position in (self.front_at + 1)..self.front.len() {
+        let item = self.front[position]
+        if item > best { best = item }
       }
-      if is_better { largest = Some(item) }
+      for position in 0..self.back.len() {
+        let item = self.back[position]
+        if item > best { best = item }
+      }
+      return Some(best)
     }
 
-    for position in 0..self.back.len() {
+    if self.back.is_empty() { return None }
+    let mut best = self.back[0]
+    for position in 1..self.back.len() {
       let item = self.back[position]
-      let is_better = match largest {
-        Some(found) => item > found
-        None => true
-      }
-      if is_better { largest = Some(item) }
+      if item > best { best = item }
     }
-
-    largest
+    Some(best)
   }
 }

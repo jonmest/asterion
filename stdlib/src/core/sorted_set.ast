@@ -108,6 +108,16 @@ pub fn last[T](set: local SortedSet[T]) -> Option[T] {
   map_mod.last_key(map)
 }
 
+/// The smallest element, as `Iter.min` finds it.
+pub fn min[T: Ord](set: local SortedSet[T]) -> Option[T] {
+  first(set)
+}
+
+/// The largest element, as `Iter.max` finds it.
+pub fn max[T: Ord](set: local SortedSet[T]) -> Option[T] {
+  last(set)
+}
+
 /// The elements, in their order.
 /// also: values, to_list
 pub fn to_array[T](set: local SortedSet[T]) -> Array[T] {
@@ -232,6 +242,12 @@ impl[T] Iter for SortedSet[T] {
 
   fn next(self, state: usize) -> Option[(T, usize)] {
     let SortedSet(map) = self
-    Iter.next(map, state).map(fn(((item, _), after)) (item, after))
+    match Iter.next(map, state) {
+      Some(((item, _), after)) => Some((item, after)),
+      None => None,
+    }
   }
+
+  fn min[Self.Item: Ord](self) -> Option[Self.Item] { first(self) }
+  fn max[Self.Item: Ord](self) -> Option[Self.Item] { last(self) }
 }

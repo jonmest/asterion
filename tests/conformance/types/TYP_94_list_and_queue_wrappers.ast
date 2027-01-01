@@ -64,3 +64,16 @@ test "a queue with a back that matches another's front is equal" {
   let two = Queue.from_array([2, 3])
   assert(one == two && two == one)
 }
+
+test "empty lists and queues have no smallest or largest, and both parts count" {
+  let empty: List[i32] = []
+  let none: Queue[i32] = Queue.new()
+  assert(empty.min() == None && empty.max() == None)
+  assert(none.min() == None && none.max() == None && none.to_array() == [])
+
+  let mut queue = Queue.from_array([8, 3, 10, 1, 9])
+  let Some((_, rest)) = queue.pop() else { panic("empty") }
+  queue = rest.push(7)
+  assert(queue.to_array() == [3, 10, 1, 9, 7])
+  assert(queue.min() == Some(1) && queue.max() == Some(10))
+}

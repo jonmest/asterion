@@ -160,7 +160,17 @@ pub(pkg) fn ended[A, B, E](stream: Stream[A, E]) -> Step[B, E] does E {
 /// The items of an array, a range, a map, or anything else that `for` goes through.
 /// also: from_array, of, iter
 pub fn from_items[I: Iter, E](items: I) -> Stream[I.Item, E] {
-  unfold(items.start(), fn(state) items.next(state), fn(_) ())
+  from_states(items, items.start())
+}
+
+fn from_states[I: Iter, E](items: I, state: I.State) -> Stream[I.Item, E] {
+  Stream(fn(wish) match wish {
+    GoOn => match items.next(state) {
+      Some((value, after)) => Item(value, from_states(items, after))
+      None => Over
+    }
+    End => Over
+  })
 }
 
 /// What a `for` loop asks before each round.
@@ -256,7 +266,7 @@ pub fn map[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Str
   Stream(fn(wish) match stream.asked(wish) {
     Same(value) => Same(change(value))
     Item(value, rest) => Item(change(value), map(rest, change))
-    Later(opened, rest) => Later(map(opened, change), map(rest, change))
+    Later(opened, rest) => Later(only_closed(opened), map(rest, change))
     After(over, rest) => After(map(over, change), map(rest, change))
     Over => Over
   })
@@ -283,7 +293,7 @@ pub fn filter[T, E](stream: Stream[T, E], condition: kept fn(T) -> Bool does E) 
           is_same = false
         }
 
-        Later(opened, rest) => return Later(opened, filter(rest, condition))
+        Later(opened, rest) => return Later(only_closed(opened), filter(rest, condition))
         After(over, rest) => return After(over, filter(rest, condition))
         Over => return Over
       }
@@ -303,7 +313,7 @@ pub fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E] {
     match read(stream) {
       Same(value) => Item(value, take(stream, count - 1))
       Item(value, rest) => Item(value, take(rest, count - 1))
-      Later(opened, rest) => Later(opened, take(rest, count))
+      Later(opened, rest) => Later(only_closed(opened), take(rest, count))
       After(over, rest) => After(over, take(rest, count))
       Over => Over
     }
@@ -363,7 +373,7 @@ pub fn take_while[T, E](
     } else {
       Over
     }
-    Later(opened, rest) => Later(opened, take_while(rest, condition))
+    Later(opened, rest) => Later(only_closed(opened), take_while(rest, condition))
     After(over, rest) => After(over, take_while(rest, condition))
     Over => Over
   })
