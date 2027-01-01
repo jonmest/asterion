@@ -12,8 +12,12 @@ use super::steps;
 use crate::exports;
 use crate::table::TABLE;
 
-/// The order of texts, and that keys and values are objects, as the functions of maps get them.
-const TEXT: u64 = Order::Text as u64;
+/// The order of texts, as the functions of maps get it.
+fn text_order() -> u64 {
+    u64::from(Order::Text.tag())
+}
+
+/// That keys and values are objects, as the functions of maps get them.
 const OBJECTS: u64 = 0b11;
 
 /// How many entries a map has: more than one leaf holds.
@@ -81,9 +85,9 @@ struct Found {
 impl Found {
     fn new() -> Self {
         let keys = texts(ENTRIES);
-        let inside = exports::ast_map_collect(keys, texts(ENTRIES), TEXT, OBJECTS).value;
+        let inside = exports::ast_map_collect(keys, texts(ENTRIES), text_order(), OBJECTS).value;
         let key = arrays::element(keys, 0);
-        let place = exports::ast_map_find(inside, key, TEXT, OBJECTS).value;
+        let place = exports::ast_map_find(inside, key, text_order(), OBJECTS).value;
         Self { inside, key, place }
     }
 }
@@ -190,18 +194,18 @@ usual! {
 
     MapFind => {
         let Found { inside, key, .. } = Found::new();
-        vec![inside, key, TEXT, OBJECTS]
+        vec![inside, key, text_order(), OBJECTS]
     };
     MapValue | MapTake => at_place(&[1]);
     MapKey | MapWithoutOwned => at_place(&[]);
     MapPutOwned => {
         let Found { inside, key, place } = Found::new();
-        vec![inside, place, key, text::new("new"), TEXT]
+        vec![inside, place, key, text::new("new"), text_order()]
     };
     MapHold | MapWalk => vec![map()];
     MapWalkOn => vec![exports::ast_map_walk(map()).value];
     MapEntries | MapUnsorted => vec![map(), OBJECTS];
-    MapCollect => vec![texts(ENTRIES), texts(ENTRIES), TEXT, OBJECTS];
+    MapCollect => vec![texts(ENTRIES), texts(ENTRIES), text_order(), OBJECTS];
     HashWord => vec![97];
     HashDouble => vec![1.5_f64.to_bits()];
     HashText => vec![text::new("order_17")];
