@@ -1,11 +1,17 @@
 /// How fields and lines of CSV are written.
 
+import std/core/units (Source, end)
 import std/encoding/base64
 import std/encoding/number (written)
 import std/encoding/value (Value, kind)
 
-/// How lines are written.
-pub(pkg) type Written = { separator: String, guard_formulas: Bool }
+/// How lines are written. `marks` are the quote and the separator.
+pub(pkg) type Written = {
+  separator: String,
+  separator_code: u32,
+  marks: String,
+  guard_formulas: Bool,
+}
 
 pub(pkg) fn text_field(text: String, how: Written) -> String {
   in_quotes(
@@ -40,20 +46,50 @@ pub(pkg) fn field(value: local Value, how: Written) -> String {
 }
 
 fn in_quotes(text: String, how: Written) -> String {
-  let has_mark = text.contains(how.separator) ||
-    text.contains("\"") ||
-    text.contains("\n") ||
-    text.contains("\r") ||
-    // At the start of a text, a reader takes it for a mark that belongs to no field.
-    text.starts_with("\u{feff}")
-  if has_mark { "\"${text.replace("\"", "\"\"")}\"" } else { text }
+  if needs_quotes(text, how) {
+    "\"${text.replace("\"", "\"\"")}\""
+  } else {
+    text
+  }
 }
 
-/// How a formula begins, also after space that a spreadsheet takes away, and in the wide form of East Asia,
-/// which some take for the usual one.
-let formula_starts: Array[String] = ["=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠"]
+/// Whether the text has the separator, a quote, a line end, or the mark at the start of a text that a
+/// reader takes for no field.
+fn needs_quotes(text: String, how: Written) -> Bool {
+  if text.starts_with("\u{feff}") { return true }
+
+  let source = Source.new(text)
+  let mut at: usize = 0
+
+  while true {
+    at = source.until(at, how.marks)
+    let code = source.unit(at)
+    if code == end { return false }
+    if code == 34 || code == 10 || code == 13 || code == how.separator_code {
+      return true
+    }
+    at += 1
+  }
+}
+
+/// Whether the text begins as a formula can, also after space that a spreadsheet takes away, and in
+/// the wide form of East Asia, which some take for the usual one.
+fn begins_formula(text: String) -> Bool {
+  let first = Source.new(text).unit(0)
+  if first == 61 ||
+    first == 43 ||
+    first == 45 ||
+    first == 64 ||
+    first == 9 ||
+    first == 13 ||
+    first == 10 {
+    return true
+  }
+
+  ["＝", "＋", "－", "＠"].any(fn(start) text.starts_with(start))
+}
 
 /// Whether a spreadsheet could read the text as a formula. A number is none, also a negative one.
 fn is_formula(text: String) -> Bool {
-  formula_starts.any(fn(start) text.starts_with(start)) && written(text).is_none()
+  begins_formula(text) && written(text).is_none()
 }

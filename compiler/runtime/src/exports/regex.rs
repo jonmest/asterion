@@ -28,12 +28,22 @@ pub(crate) extern "C" fn ast_regex_is_match(_pattern: u64, _text: u64) -> u64 {
 }
 
 #[cfg(feature = "regex")]
-pub(crate) extern "C" fn ast_regex_matches(pattern: u64, text: u64, most: u64) -> u64 {
-    regex::matches(pattern, text, most)
+pub(crate) extern "C" fn ast_regex_matches(
+    pattern: u64,
+    text: u64,
+    most: u64,
+    between: u64,
+) -> u64 {
+    regex::matches(pattern, text, most, between != 0)
 }
 
 #[cfg(not(feature = "regex"))]
-pub(crate) extern "C" fn ast_regex_matches(_pattern: u64, _text: u64, _most: u64) -> u64 {
+pub(crate) extern "C" fn ast_regex_matches(
+    _pattern: u64,
+    _text: u64,
+    _most: u64,
+    _between: u64,
+) -> u64 {
     missing()
 }
 

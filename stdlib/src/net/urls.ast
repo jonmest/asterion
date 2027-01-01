@@ -435,16 +435,20 @@ fn place(
   if host.is_empty() { return Fail.raise(BadHost) }
   if port_from == to { return (host, None) }
 
+  let mut port: u32 = 0
   let mut at = port_from
+
   while at < to {
     let code = text.unit(at)
     if code < 48 || code > 57 { Fail.raise(BadPort) }
+    port = port * 10 + (code - 48)
+    if port > 65535 { Fail.raise(BadPort) }
     at += 1
   }
 
-  match u16.parse(text.part(port_from, to)) {
-    Ok(port) => (host, Some(port))
-    Err(_) => Fail.raise(BadPort)
+  match port.try_to_u16() {
+    Some(port) => (host, Some(port))
+    None => Fail.raise(BadPort)
   }
 }
 
@@ -466,8 +470,7 @@ fn checked_parts(
 
 /// The path after following its steps of dots, of which each can be a `%` code.
 fn followed(path: String) -> String {
-  let source = Source.new(path)
-  if source.until(0, ".%") >= source.units() { return path }
+  if !path.contains("/.") && !path.contains("/%") { return path }
 
   let steps = path.skip(1).split("/")
 

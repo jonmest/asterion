@@ -15,7 +15,8 @@ pub fn trim_start(text: u64) -> u64 {
         }
     }
     if bytes.get(start).is_some_and(|byte| !byte.is_ascii()) {
-        return trimmed(text, base::as_str(text).trim_start());
+        let rest = base::as_str(text).get(start..).unwrap_or_default();
+        return trimmed(text, rest.trim_start());
     }
     part_of(text, bytes, start, bytes.len())
 }
@@ -33,7 +34,8 @@ pub fn trim_end(text: u64) -> u64 {
         end = end.saturating_sub(1);
     }
     if end > 0 && bytes.get(end - 1).is_some_and(|byte| !byte.is_ascii()) {
-        return trimmed(text, base::as_str(text).trim_end());
+        let start = base::as_str(text).get(..end).unwrap_or_default();
+        return trimmed(text, start.trim_end());
     }
     part_of(text, bytes, 0, end)
 }
@@ -62,7 +64,8 @@ pub fn trim(text: u64) -> u64 {
     if bytes.get(start).is_some_and(|byte| !byte.is_ascii())
         || end > start && bytes.get(end - 1).is_some_and(|byte| !byte.is_ascii())
     {
-        return trimmed(text, base::as_str(text).trim());
+        let part = base::as_str(text).get(start..end).unwrap_or_default();
+        return trimmed(text, part.trim());
     }
     part_of(text, bytes, start, end)
 }

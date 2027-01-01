@@ -6,36 +6,14 @@ use asterion_abi::Kind;
 use asterion_runtime_objects::objects::{self, Own};
 
 use crate::codes::{self, Alphabet};
+use crate::text::written::Written;
 use crate::text::{base, make};
-use crate::{arrays, bytes, numbers};
-
-/// Where the decoded bytes of an array of `u8` go.
-struct Words<'words> {
-    words: &'words mut [u64],
-}
-
-impl codes::BytesOut for Words<'_> {
-    fn push(&mut self, byte: u8) {
-        let words = std::mem::replace(&mut self.words, &mut []);
-        if let Some((place, rest)) = words.split_first_mut() {
-            *place = u64::from(byte);
-            self.words = rest;
-        }
-    }
-}
+use crate::{arrays, numbers};
 
 /// An `Option` with an array of `length` bytes that `decode` fills, or `None`.
-fn decoded_bytes<F>(length: usize, decode: F) -> u64
-where
-    F: for<'words> FnOnce(&mut Words<'words>) -> bool,
-{
+fn decoded_bytes(length: usize, decode: impl FnOnce(&mut [u64]) -> bool) -> u64 {
     let mut array = Own::new(u64::try_from(length).unwrap_or(u64::MAX), Kind::Numbers);
-    let is_right = {
-        let mut sink = Words {
-            words: array.words(),
-        };
-        decode(&mut sink)
-    };
+    let is_right = decode(array.words());
     if is_right {
         make::some_object(array.done())
     } else {
@@ -50,7 +28,7 @@ pub fn to_base64(array: u64, alphabet: Alphabet) -> u64 {
     let words = arrays::words(array);
     let length = codes::base64_length(words.len(), alphabet);
     base::with_bytes(length, |out| {
-        let _ = codes::base64_into(bytes::of_words(words), words.len(), alphabet, out);
+        let _ = codes::base64_encode_words(words, alphabet, out);
     })
 }
 
@@ -61,7 +39,7 @@ pub fn from_base64(text: u64) -> u64 {
     let Some(length) = codes::base64_decoded_length(source) else {
         return make::none();
     };
-    decoded_bytes(length, |out| codes::base64_decode(source, out))
+    decoded_bytes(length, |out| codes::base64_decode_words(source, out))
 }
 
 /// An array of `u8` as digits of base 16.
@@ -70,7 +48,7 @@ pub fn to_hex(array: u64) -> u64 {
     let words = arrays::words(array);
     let length = codes::hex_length(words.len());
     base::with_bytes(length, |out| {
-        let _ = codes::hex_into(bytes::of_words(words), words.len(), out);
+        let _ = codes::hex_encode_words(words, out);
     })
 }
 
@@ -81,44 +59,90 @@ pub fn from_hex(text: u64) -> u64 {
     let Some(length) = codes::hex_decoded_length(source) else {
         return make::none();
     };
-    decoded_bytes(length, |out| codes::hex_decode(source, out))
+    decoded_bytes(length, |out| codes::hex_decode_words(source, out))
 }
 
 /// The text with `%` codes for everything but letters of English, digits, and the signs of another text.
 #[must_use]
 pub fn to_percent(text: u64, signs: u64) -> u64 {
-    changed(
-        text,
-        codes::percent_encoded(base::bytes(text), base::bytes(signs)),
-    )
+    let bytes = base::bytes(text);
+    let mut out: Option<Written> = None;
+    let room = bytes
+        .len()
+        .saturating_add(bytes.len() / 4)
+        .saturating_add(8);
+    let mut add = |part: &[u8]| {
+        out.get_or_insert_with(|| Written::with_room(room))
+            .add(part);
+    };
+    if !codes::percent_encoded_into(bytes, base::bytes(signs), &mut add) {
+        return base::shared(text);
+    }
+    out.map_or_else(|| base::shared(text), Written::done)
+}
+
+/// Decodes the `%` codes of `text` into a new text, or gives `None` when nothing changes.
+fn percent_written(text: u64, plus: u8) -> Option<Written> {
+    let bytes = base::bytes(text);
+    let mut out: Option<Written> = None;
+    let mut add = |part: &[u8]| {
+        out.get_or_insert_with(|| Written::with_room(bytes.len()))
+            .add(part);
+    };
+    if !codes::percent_decoded_into(bytes, plus, &mut add) {
+        return None;
+    }
+    out
 }
 
 /// The text that `%` codes stand for, with `plus` for each `+`. Bytes that are no UTF-8 become `U+FFFD`.
 #[must_use]
 pub fn from_percent(text: u64, plus: u64) -> u64 {
     let plus = u8::try_from(plus).unwrap_or(b'+');
-    match codes::percent_decoded(base::bytes(text), plus) {
-        Some(bytes) => crate::text::from_bytes_lossy(&bytes),
-        None => base::shared(text),
+    let Some(written) = percent_written(text, plus) else {
+        return base::shared(text);
+    };
+    let object = written.done();
+    if str::from_utf8(base::bytes(object)).is_ok() {
+        return object;
     }
+    let lossy = crate::text::from_bytes_lossy(base::bytes(object));
+    objects::release(object);
+    lossy
 }
 
 /// The text that `%` codes stand for, with each `+` as it is, as an `Option`: none if the bytes are no UTF-8.
 #[must_use]
 pub fn from_percent_exactly(text: u64) -> u64 {
-    let Some(bytes) = codes::percent_decoded(base::bytes(text), b'+') else {
+    let Some(written) = percent_written(text, b'+') else {
         return make::some_object(base::shared(text));
     };
-    match str::from_utf8(&bytes) {
-        Ok(text) => make::some_object(base::new(text)),
-        Err(_) => make::none(),
+    let object = written.done();
+    if str::from_utf8(base::bytes(object)).is_ok() {
+        make::some_object(object)
+    } else {
+        objects::release(object);
+        make::none()
     }
 }
 
 /// The text without the characters that mean something in HTML.
 #[must_use]
 pub fn to_html(text: u64) -> u64 {
-    changed(text, codes::html_escaped(base::bytes(text)))
+    let bytes = base::bytes(text);
+    let mut out: Option<Written> = None;
+    let room = bytes
+        .len()
+        .saturating_add(bytes.len() / 4)
+        .saturating_add(16);
+    let mut add = |part: &[u8]| {
+        out.get_or_insert_with(|| Written::with_room(room))
+            .add(part);
+    };
+    if !codes::html_escaped_into(bytes, &mut add) {
+        return base::shared(text);
+    }
+    out.map_or_else(|| base::shared(text), Written::done)
 }
 
 /// What was found for the text of some static objects: its address with 1 for plain.
@@ -228,11 +252,6 @@ fn is_code_name(name: &[u8]) -> bool {
                 .all(|(letter, wanted)| (*letter | 0x20) == *wanted)
     };
     is(b"script") || is(b"style")
-}
-
-/// A new text with these bytes, which are UTF-8, or the text itself if nothing changes.
-fn changed(text: u64, bytes: Option<Vec<u8>>) -> u64 {
-    bytes.map_or_else(|| base::shared(text), |bytes| base::from_bytes(&bytes))
 }
 
 /// The digits of a number in a base from 2 to 36.

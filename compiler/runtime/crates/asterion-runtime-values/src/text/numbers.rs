@@ -9,27 +9,27 @@ use crate::text::base;
 #[must_use]
 pub fn append_i64(text: u64, value: u64) -> u64 {
     let digits = numbers::integer_text(value, NumberType::I64.code());
-    append_str(text, digits.as_str())
+    append_bytes(text, digits.as_bytes())
 }
 
 /// Adds the decimal text of a `u64` to `text`, which it takes over.
 #[must_use]
 pub fn append_u64(text: u64, value: u64) -> u64 {
     let digits = numbers::integer_text(value, NumberType::U64.code());
-    append_str(text, digits.as_str())
+    append_bytes(text, digits.as_bytes())
 }
 
 /// Adds the decimal text of an `f64`, given by its bits, to `text`, which it takes over.
 #[must_use]
 pub fn append_f64(text: u64, bits: u64) -> u64 {
     let digits = numbers::float_text(bits, NumberType::F64.code());
-    append_str(text, digits.as_str())
+    append_bytes(text, digits.as_bytes())
 }
 
-/// Adds `part`, which is UTF-8, to `text`, which it takes over.
-fn append_str(text: u64, part: &str) -> u64 {
+/// Adds ASCII bytes to `text`, which it takes over.
+fn append_bytes(text: u64, part: &[u8]) -> u64 {
     let mut out = base::Appending::new(text, part.len(), true);
-    out.add(part.as_bytes());
+    out.add(part);
     out.done()
 }
 

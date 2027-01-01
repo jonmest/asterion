@@ -28,11 +28,17 @@ pub(pkg) fn encode[T: Encode](
   header: Bool = true,
   guard_formulas: Bool = false,
 ) -> String {
-  let _ = marks(separator)
+  let mark = marks(separator)
   let shape = T.shape()
   check_type(shape)
 
-  let how = Written { separator: "${separator}", guard_formulas }
+  let how = Written {
+    separator: "${separator}",
+    separator_code: mark.separator,
+    marks: mark.of_field,
+    guard_formulas,
+  }
+
   match direct_names(shape) {
     Some((names, by_name)) => {
       let writer = new_writer(names, how, by_name)
@@ -70,11 +76,17 @@ pub(pkg) fn encode_stream[T: Encode, E](
   header: Bool = true,
   guard_formulas: Bool = false,
 ) -> Stream[Array[u8], E] {
-  let _ = marks(separator)
+  let mark = marks(separator)
   let shape = T.shape()
   check_type(shape)
 
-  let how = Written { separator: "${separator}", guard_formulas }
+  let how = Written {
+    separator: "${separator}",
+    separator_code: mark.separator,
+    marks: mark.of_field,
+    guard_formulas,
+  }
+
   match direct_names(shape) {
     Some((names, by_name)) => encode_stream_direct(records, names, by_name, header, how)
     None => encode_stream_slow(records, header, how)

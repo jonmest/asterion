@@ -22474,27 +22474,37 @@ fn field(#0 value: Value, #1 how: Written) match #0 {
   Bytes{_0: #5 bytes: Array[u8]} => encode(#5)
   (List{_0: _} | Object{_0: _}) => panic(join("a field of CSV has to be one text, and not ", kind(#0)))
 }
-fn in_quotes(#0 text: String, #1 how: Written) {
-  let #2 has_mark: Bool = match match match match contains(#0, #1.separator) {
-    true => true
-    false => contains(#0, "\"")
-  } {
-    true => true
-    false => contains(#0, "\n")
-  } {
-    true => true
-    false => contains(#0, "\r")
-  } {
-    true => true
-    false => starts_with(#0, "\u{feff}")
-  }
-  match #2 {
-    true => join("\"", replace(#0, "\"", "\"\""), "\"")
-    false => #0
-  }
+fn in_quotes(#0 text: String, #1 how: Written) match ?(#0, #1) {
+  true => join("\"", replace(#0, "\"", "\"\""), "\"")
+  false => #0
 }
-fn formula_starts() Array[String].of("=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋", "－", "＠")
-fn is_formula(#0 text: String) match impl Iter for Array[T].any[String, ()](formula_starts, fn(#1 start: String) starts_with(#0, #1)) {
+fn begins_formula(#0 text: String) {
+  let #1 first: u32 = unit(new(#0), 0usize)
+  match match match match match match match u32.equal(#1, 61u32) {
+    true => true
+    false => u32.equal(#1, 43u32)
+  } {
+    true => true
+    false => u32.equal(#1, 45u32)
+  } {
+    true => true
+    false => u32.equal(#1, 64u32)
+  } {
+    true => true
+    false => u32.equal(#1, 9u32)
+  } {
+    true => true
+    false => u32.equal(#1, 13u32)
+  } {
+    true => true
+    false => u32.equal(#1, 10u32)
+  } {
+    true => return true
+    false => ()
+  }
+  impl Iter for Array[T].any[String, ()](Array[String].of("＝", "＋", "－", "＠"), fn(#2 start: String) starts_with(#0, #2))
+}
+fn is_formula(#0 text: String) match begins_formula(#0) {
   true => is_none[Number](written(#0))
   false => false
 }
@@ -23170,27 +23180,27 @@ fn field_start(#0 text: Source, #1 from: usize, #2 marks: Marks, #3 number: usiz
   #4
 }
 fn encode[T: Encode](#0 records: Array[T], #1 separator: Char, #2 header: Bool, #3 guard_formulas: Bool) {
-  marks(#1)
-  let #4 shape: Shape = shape[T] by {#0.Shaped}()
-  check_type(#4)
-  let #5 how: Written = Written { separator: join(Char.text(#1)), guard_formulas: #3 }
-  match direct_names(#4) {
-    Some{_0: (#6 names: Array[String], #7 by_name: Bool)} => {
-      let #8 writer: CsvWriter = new_writer(#6, #5, #7)
+  let #4 mark: Marks = marks(#1)
+  let #5 shape: Shape = shape[T] by {#0.Shaped}()
+  check_type(#5)
+  let #6 how: Written = Written { separator: join(Char.text(#1)), separator_code: #4.separator, marks: #4.of_field, guard_formulas: #3 }
+  match direct_names(#5) {
+    Some{_0: (#7 names: Array[String], #8 by_name: Bool)} => {
+      let #9 writer: CsvWriter = new_writer(#7, #6, #8)
       match #2 {
-        true => append_out(#8, header_row(#6, #5))
+        true => append_out(#9, header_row(#7, #6))
         false => ()
       }
       {
-        let #9 items: Array[T] = #0
-        let mut #10 state: usize = impl Iter for Array[T].start[T](#9)
-        loop0 match impl Iter for Array[T].next[T](#9, #10) {
-          Some{_0: (#12 record: T, #11 next: usize)} => {
-            #10 = #11
+        let #10 items: Array[T] = #0
+        let mut #11 state: usize = impl Iter for Array[T].start[T](#10)
+        loop0 match impl Iter for Array[T].next[T](#10, #11) {
+          Some{_0: (#13 record: T, #12 next: usize)} => {
+            #11 = #12
             {
-              write[T, CsvWriter] by {#0, impl ValueWriter for CsvWriter}(#12, #8)
-              match failed(#8) {
-                true => return encode_slow[T] by {#0}(#0, #5, #2)
+              write[T, CsvWriter] by {#0, impl ValueWriter for CsvWriter}(#13, #9)
+              match failed(#9) {
+                true => return encode_slow[T] by {#0}(#0, #6, #2)
                 false => ()
               }
             }
@@ -23198,9 +23208,9 @@ fn encode[T: Encode](#0 records: Array[T], #1 separator: Char, #2 header: Bool, 
           _ => break loop0
         }
       }
-      finish(#8)
+      finish(#9)
     }
-    None{} => encode_slow[T] by {#0}(#0, #5, #2)
+    None{} => encode_slow[T] by {#0}(#0, #6, #2)
   }
 }
 fn encode_slow[T: Encode](#0 records: Array[T], #1 how: Written, #2 header: Bool) {
@@ -23233,13 +23243,13 @@ fn encode_slow[T: Encode](#0 records: Array[T], #1 how: Written, #2 header: Bool
   join(array_share(#6), "")
 }
 fn encode_stream[T: Encode, E](#0 records: Stream[T, E], #1 separator: Char, #2 header: Bool, #3 guard_formulas: Bool) {
-  marks(#1)
-  let #4 shape: Shape = shape[T] by {#0.Shaped}()
-  check_type(#4)
-  let #5 how: Written = Written { separator: join(Char.text(#1)), guard_formulas: #3 }
-  match direct_names(#4) {
-    Some{_0: (#6 names: Array[String], #7 by_name: Bool)} => encode_stream_direct[T, E] by {#0}(#0, #6, #7, #2, #5)
-    None{} => encode_stream_slow[T, E] by {#0}(#0, #2, #5)
+  let #4 mark: Marks = marks(#1)
+  let #5 shape: Shape = shape[T] by {#0.Shaped}()
+  check_type(#5)
+  let #6 how: Written = Written { separator: join(Char.text(#1)), separator_code: #4.separator, marks: #4.of_field, guard_formulas: #3 }
+  match direct_names(#5) {
+    Some{_0: (#7 names: Array[String], #8 by_name: Bool)} => encode_stream_direct[T, E] by {#0}(#0, #7, #8, #2, #6)
+    None{} => encode_stream_slow[T, E] by {#0}(#0, #2, #6)
   }
 }
 fn encode_stream_slow[T: Encode, E](#0 records: Stream[T, E], #1 header: Bool, #2 how: Written) from_source[T, Waiting, Array[u8], E](#0, Waiting { names: Option[Array[String]].None { }, line: Option[String].None { }, is_last: false }, fn(#3 waiting: Waiting) does E match #3 {
@@ -32376,7 +32386,10 @@ fn is_plain(#0 text: String) {
     false => not(#3)
   } {
     true => true
-    false => contains[String] by {impl Eq for String}(words, to_lower(#0))
+    false => match usize.less_or_equal(units(#1), 5usize) {
+      true => contains[String] by {impl Eq for String}(words, to_lower(#0))
+      false => false
+    }
   } {
     true => return false
     false => ()
@@ -40037,10 +40050,6 @@ fn host(#0 text: String) {
     }
     false => ()
   }
-  match usize.not_equal(byte_len(#0), char_len(#0)) {
-    true => return ""
-    false => ()
-  }
   let #5 code_at: usize = until(#1, 0usize, " #%/:<>?@[\\]^|\u{7f}")
   let #6 has_code: Bool = match usize.less(#5, #2) {
     true => u32.equal(unit(#1, #5), 37u32)
@@ -40057,24 +40066,29 @@ fn host(#0 text: String) {
   match #6 {
     true => {
       #7 = decoded(#0, 43u8)
-      match u32.equal(checked_host(new(#7)), 0u32) {
-        true => return ""
-        false => ()
-      }
+      ()
     }
     false => ()
   }
-  let #8 name: String = to_lower(#7)
-  match is_number_name(#8) {
+  let #8 state: u32 = checked_host(new(#7))
+  match u32.equal(#8, 0u32) {
+    true => return ""
+    false => ()
+  }
+  let #9 name: String = match u32.equal(#8, 3u32) {
+    true => to_lower(#7)
+    false => #7
+  }
+  match is_number_name(#9) {
     true => {
-      let #9 parts: Array[String] = split(#8, ".")
-      let #10 parts: Array[String] = match ends_with(#8, ".") {
-        true => skip_last[String](#9, 1usize)
-        false => #9
+      let #10 parts: Array[String] = split(#9, ".")
+      let #11 parts: Array[String] = match ends_with(#9, ".") {
+        true => skip_last[String](#10, 1usize)
+        false => #10
       }
-      unwrap_or[String](old_address(#10), "")
+      unwrap_or[String](old_address(#11), "")
     }
-    false => #8
+    false => #9
   }
 }
 fn other_host(#0 text: String) {
@@ -43766,25 +43780,31 @@ fn place(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) does Fa
     true => return (#13, Option[u16].None { })
     false => ()
   }
-  let mut #14 at: usize = #11
-  loop1 match usize.less(#14, #2) {
+  let mut #14 port: u32 = 0u32
+  let mut #15 at: usize = #11
+  loop1 match usize.less(#15, #2) {
     true => {
-      let #15 code: u32 = unit(#0, #14)
-      match match u32.less(#15, 48u32) {
+      let #16 code: u32 = unit(#0, #15)
+      match match u32.less(#16, 48u32) {
         true => true
-        false => u32.greater(#15, 57u32)
+        false => u32.greater(#16, 57u32)
       } {
         true => perform Fail[UrlError].raise(UrlError.BadPort { })
         false => ()
       }
-      #14 = usize.add(#14, 1usize)
+      #14 = u32.add(u32.multiply(#14, 10u32), u32.subtract(#16, 48u32))
+      match u32.greater(#14, 65535u32) {
+        true => perform Fail[UrlError].raise(UrlError.BadPort { })
+        false => ()
+      }
+      #15 = usize.add(#15, 1usize)
       ()
     }
     false => break loop1
   }
-  match try #16 handler: Fail[NumberError] impl Integer for u16.parse(part(#0, #11, #2)) with #16 {
-    Ok{_0: #17 port: u16} => (#13, Option[u16].Some { _0: #17 })
-    Err{_0: _} => perform Fail[UrlError].raise(UrlError.BadPort { })
+  match impl Numeric for u32.try_to_u16(#14) {
+    Some{_0: #17 port: u16} => (#13, Option[u16].Some { _0: #17 })
+    None{} => perform Fail[UrlError].raise(UrlError.BadPort { })
   }
 }
 fn checked_parts(#0 path: String, #1 query: Option[String], #2 fragment: Option[String]) does Fail[UrlError] {
@@ -43808,50 +43828,52 @@ fn checked_parts(#0 path: String, #1 query: Option[String], #2 fragment: Option[
   }
 }
 fn followed(#0 path: String) {
-  let #1 source: Source = new(#0)
-  match usize.greater_or_equal(until(#1, 0usize, ".%"), units(#1)) {
+  match match not(contains(#0, "/.")) {
+    true => not(contains(#0, "/%"))
+    false => false
+  } {
     true => return #0
     false => ()
   }
-  let #2 steps: Array[String] = split(skip(#0, 1usize), "/")
-  let mut #3 taken: List[String] = List[String].of()
+  let #1 steps: Array[String] = split(skip(#0, 1usize), "/")
+  let mut #2 taken: List[String] = List[String].of()
   {
-    let #4 items: Array[(usize, String)] = enumerate[String](#2)
-    let mut #5 state: usize = impl Iter for Array[T].start[(usize, String)](#4)
-    loop0 match impl Iter for Array[T].next[(usize, String)](#4, #5) {
-      Some{_0: ((#7 at: usize, #8 step: String), #6 next: usize)} => {
-        #5 = #6
+    let #3 items: Array[(usize, String)] = enumerate[String](#1)
+    let mut #4 state: usize = impl Iter for Array[T].start[(usize, String)](#3)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#3, #4) {
+      Some{_0: ((#6 at: usize, #7 step: String), #5 next: usize)} => {
+        #4 = #5
         {
-          let #9 is_last: Bool = usize.equal(usize.add(#7, 1usize), len[String](#2))
-          match replace(to_lower(#8), "%2e", ".") {
+          let #8 is_last: Bool = usize.equal(usize.add(#6, 1usize), len[String](#1))
+          match replace(to_lower(#7), "%2e", ".") {
             ".." => {
-              #3 = match #3 {
-                Link{_0: _, _1: #10 before: List[String]} => #10
+              #2 = match #2 {
+                Link{_0: _, _1: #9 before: List[String]} => #9
                 Empty{} => List[String].of()
               }
-              match #9 {
+              match #8 {
                 true => {
-                  #3 = List[String].of("").before(#3)
+                  #2 = List[String].of("").before(#2)
                   ()
                 }
                 false => ()
               }
             }
-            "." => match #9 {
+            "." => match #8 {
               true => {
-                #3 = List[String].of("").before(#3)
+                #2 = List[String].of("").before(#2)
                 ()
               }
               false => ()
             }
-            _ => #3 = List[String].of(#8).before(#3)
+            _ => #2 = List[String].of(#7).before(#2)
           }
         }
       }
       _ => break loop0
     }
   }
-  join("/", join(impl Iter for List[T].to_array[String](reverse[String](#3)), "/"))
+  join("/", join(impl Iter for List[T].to_array[String](reverse[String](#2)), "/"))
 }
 fn folder(#0 path: String) {
   let #1 steps: Array[String] = split(#0, "/")
@@ -56115,7 +56137,7 @@ fn named(#0 found: Match, #1 name: String) {
 }
 fn found(#0 pattern: Regex, #1 text: String, #2 most: usize, #3 with_between: Bool) {
   let wrapped(#4 source: String) = #0
-  let (#5 places: Array[i64], #6 pieces: Array[String]) = regex_matches(#4, #1, #2)
+  let (#5 places: Array[i64], #6 pieces: Array[String]) = regex_matches(#4, #1, #2, #3)
   let mut #7 matches: Array[Match] = Array[Match].of()
   let mut #8 between: Array[String] = Array[String].of()
   match is_empty[i64](#5) {
@@ -56201,7 +56223,7 @@ fn replace[E](#0 pattern: Regex, #1 text: String, #2 change: fn(Match) -> String
 }
 fn split(#0 pattern: Regex, #1 text: String) {
   let wrapped(#2 source: String) = #0
-  let (#3 places: Array[i64], #4 pieces: Array[String]) = regex_matches(#2, #1, all)
+  let (#3 places: Array[i64], #4 pieces: Array[String]) = regex_matches(#2, #1, all, true)
   let #5 groups: usize = usize.divide(len[i64](#3), 2usize)
   let #6 matches: usize = usize.subtract(usize.subtract(len[String](#4), #5), 1usize)
   match usize.equal(#6, 0usize) {
@@ -67870,6 +67892,10 @@ fn contains(#0 items: Array[i32], #1 item: i32) {
   false
 }
 fn impl Numeric for u16.to_u32(#0 self: u16) convert_u16_to_u32(#0)
+fn impl Numeric for u32.try_to_u16(#0 self: u32) match u32.less_or_equal(#0, 65535u32) {
+  true => Option[u16].Some { _0: narrow_u32_to_u16(#0) }
+  false => Option[u16].None { }
+}
 fn impl Eq for Array[T].eq(#0 self: Array[f64], #1 other: Array[f64]) {
   match usize.not_equal(len[f64](#0), len[f64](#1)) {
     true => return false
@@ -68881,7 +68907,6 @@ let silent
 let most_tries
 let most_aside
 let two_nulls
-let formula_starts
 let no_state
 let no_texts
 let no_columns

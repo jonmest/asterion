@@ -9,7 +9,6 @@ use asterion_runtime_objects::objects;
 use super::base;
 use super::written::Written;
 use crate::arrays;
-use crate::bytes;
 use crate::codes::{self, Alphabet};
 use crate::numbers;
 
@@ -72,26 +71,33 @@ fn escape_into(out: &mut Written, bytes: &[u8]) {
     escape_json(bytes, |part| out.add(part));
 }
 
+/// Finds the first byte of `bytes` that needs an escape, and how many more bytes the escapes add.
+fn escape_counts(bytes: &[u8]) -> (Option<usize>, usize) {
+    let mut first = None;
+    let mut extra = 0usize;
+    for (at, &byte) in bytes.iter().enumerate() {
+        if !needs_escape(byte) {
+            continue;
+        }
+        if first.is_none() {
+            first = Some(at);
+        }
+        let more = match byte {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 1,
+            _ => 5,
+        };
+        extra = extra.saturating_add(more);
+    }
+    (first, extra)
+}
+
 /// Adds to `text`, which it takes over, the text `value` in quotes, with the escapes of a string of
 /// JSON.
 #[must_use]
 pub fn append_json_escaped(text: u64, value: u64) -> u64 {
     let bytes = base::bytes(value);
-    let first = bytes.iter().position(|byte| needs_escape(*byte));
-    let length = match first {
-        Some(first) => {
-            let mut length = bytes.len().saturating_add(2);
-            for &byte in bytes.get(first..).unwrap_or_default() {
-                length = length.saturating_add(match byte {
-                    b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 1,
-                    0..=31 => 5,
-                    _ => 0,
-                });
-            }
-            length
-        }
-        None => bytes.len().saturating_add(2),
-    };
+    let (first, extra) = escape_counts(bytes);
+    let length = bytes.len().saturating_add(2).saturating_add(extra);
     let mut out = base::Appending::new(text, length, text != value);
     out.add(b"\"");
     match first {
@@ -291,18 +297,10 @@ fn number_into(out: &mut Written, number: u64) {
         write!(text, "{value:.0}").ok();
         out.add(text.as_bytes());
     } else if value.is_finite() {
-        out.add(
-            numbers::float_text(content, NumberType::F64.code())
-                .as_str()
-                .as_bytes(),
-        );
+        out.add(numbers::float_text(content, NumberType::F64.code()).as_bytes());
     } else {
         out.add(b"\"");
-        out.add(
-            numbers::float_text(content, NumberType::F64.code())
-                .as_str()
-                .as_bytes(),
-        );
+        out.add(numbers::float_text(content, NumberType::F64.code()).as_bytes());
         out.add(b"\"");
     }
 }
@@ -313,7 +311,7 @@ fn base64_into(out: &mut Written, array: u64) {
     let length = codes::base64_length(words.len(), Alphabet::Usual);
     out.add(b"\"");
     out.add_with(length, |place| {
-        let _ = codes::base64_into(bytes::of_words(words), words.len(), Alphabet::Usual, place);
+        let _ = codes::base64_encode_words(words, Alphabet::Usual, place);
     });
     out.add(b"\"");
 }
