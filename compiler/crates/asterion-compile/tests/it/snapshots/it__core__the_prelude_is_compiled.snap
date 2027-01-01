@@ -37667,8 +37667,9 @@ fn at_a_free_port[E](#0 started: Channel[String], #1 serve: fn() -> Unit does (E
     }
     next_request(#8 server: HttpOpen) => resume(perform HttpServer.next_request(#8))
     read_request(#9 arrival: Arrival, #10 count: usize) => resume(perform HttpServer.read_request(#9, #10))
-    send_answer(#11 arrival: Arrival, #12 response: Response) => resume(perform HttpServer.send_answer(#11, #12))
-    stop_server(#13 server: HttpOpen) => resume(perform HttpServer.stop_server(#13))
+    discard_request(#11 arrival: Arrival, #12 count: usize) => resume(perform HttpServer.discard_request(#11, #12))
+    send_answer(#13 arrival: Arrival, #14 response: Response) => resume(perform HttpServer.send_answer(#13, #14))
+    stop_server(#15 server: HttpOpen) => resume(perform HttpServer.stop_server(#15))
 }
 fn serve_on[E](#0 server: HttpOpen, #1 service: Service[E]) does (E, HttpServer, Fail[HttpError], Async) {
   let #2 notices: Notices = #1.notices
@@ -37837,8 +37838,8 @@ fn refused(#0 arrival: Arrival, #1 request: Request, #2 response: Response) does
     false => most_left_out
   }
   loop0 match usize.greater(#5, 0usize) {
-    true => match perform HttpServer.read_request(#0, impl Ord for usize.min(#5, 65536usize)) {
-      Ok{_0: #6 part: Array[u8]} if not(is_empty[u8](#6)) => #5 = usize.subtract(#5, len[u8](#6))
+    true => match perform HttpServer.discard_request(#0, #5) {
+      Ok{_0: #6 dropped: usize} if usize.greater(#6, 0usize) => #5 = usize.subtract(#5, #6)
       _ => break loop0
     }
     false => break loop0
