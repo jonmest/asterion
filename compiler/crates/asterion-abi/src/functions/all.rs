@@ -288,6 +288,24 @@ macro_rules! with_runtime_functions {
             fn ast_text_bytes(text) -> Word = TextBytes;
             /// The text that the bytes are in UTF-8, if they are one.
             fn ast_text_from_bytes(bytes) -> Word = TextFromBytes;
+            /// Bytes in base64, with the letters for addresses if `for_url` is 1.
+            fn ast_bytes_to_base64(bytes, for_url) -> Word = BytesToBase64;
+            /// The bytes of a text in either alphabet of base64, as an `Option`.
+            fn ast_bytes_from_base64(text) -> Word = BytesFromBase64;
+            /// Bytes as digits of base 16 in small letters.
+            fn ast_bytes_to_hex(bytes) -> Word = BytesToHex;
+            /// The bytes that such digits stand for, as an `Option`.
+            fn ast_bytes_from_hex(text) -> Word = BytesFromHex;
+            /// The text with `%` codes for everything but letters of English, digits, and `signs`.
+            fn ast_text_to_percent(text, signs) -> Word = TextToPercent;
+            /// The text that `%` codes stand for, with the byte `plus` for each `+`.
+            fn ast_text_from_percent(text, plus) -> Word = TextFromPercent;
+            /// The same with each `+` as it is, as an `Option`: none if the bytes are no UTF-8.
+            fn ast_text_from_percent_exactly(text) -> Word = TextFromPercentExactly;
+            /// The text without the characters that mean something in HTML.
+            fn ast_text_to_html(text) -> Word = TextToHtml;
+            /// The digits of a `u64` in a base from 2 to 36, with small letters.
+            fn ast_digits_in_base(number, base) -> Word = DigitsInBase;
             /// Whether a character is a letter in Unicode.
             fn ast_char_is_letter(code) -> Word = CharIsLetter;
             /// Whether text is an optional `-` and at least one of the digits `0` to `9`.

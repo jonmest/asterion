@@ -6,8 +6,8 @@ use asterion_mir::{
     Value,
 };
 
+use crate::loops::room;
 use crate::passes;
-use crate::room;
 
 /// The names of the locals of [`Loops`], by their numbers.
 const LOCALS: &str = "items* other empty* array* end zero at inside item one next made types longer* \

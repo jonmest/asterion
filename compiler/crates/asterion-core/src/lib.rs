@@ -16,10 +16,10 @@ mod ty;
 mod whole;
 
 pub use built_in::{
-    Arithmetic, AsyncOperation, BitOperation, BuiltIn, CellOperation, CollectionOperation,
-    Comparison, CompressOperation, CountOperation, CryptoOperation, FloatOperation, GrpcOperation,
-    HttpOperation, NoticeOperation, NumberOperation, RegexOperation, RunOperation, SqliteOperation,
-    TestOperation, TextOperation, WrappingOperation, ZoneOperation,
+    Arithmetic, AsyncOperation, BitOperation, BuiltIn, CellOperation, CodingOperation,
+    CollectionOperation, Comparison, CompressOperation, CountOperation, CryptoOperation,
+    FloatOperation, GrpcOperation, HttpOperation, NoticeOperation, NumberOperation, RegexOperation,
+    RunOperation, SqliteOperation, TestOperation, TextOperation, WrappingOperation, ZoneOperation,
 };
 pub use calls::{Inside, Listed, Place, Places, Point};
 pub use foreign::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};
