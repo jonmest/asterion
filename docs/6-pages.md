@@ -569,19 +569,20 @@ fn draft_from[T: Codec, V: Encode](value: V, at: String = caller) -> Draft[T] do
 
 ### Data of a service
 
-- `Data[T]`, an opaque type. Data that a part loads. `load` and `live` make it.
+- `Data[T, X]`, an opaque type. Data that a part loads. `load` and `live` make it. `X` is the failure of the service's operation.
 - `Changes[C]`, an opaque type. A stream of changes that a page listens to. `changes` makes it.
 
 ```ml
-/// What the page has of the data.
-pub type Load[T] =
+/// What the page has of the data. `Problem[X]` says whether the service failed with `X` or the call
+/// itself had a `CallProblem`.
+pub type Load[T, X] =
   /// No answer came yet to the request of this draw. `before` is the answer to the one before it, as
   /// for a search whose text changed.
   | Loading { before: Option[T] }
   | Loaded(T)
 
   /// The last load failed. `before` is what was there until then.
-  | Failed { problem: CallProblem, before: Option[T] }
+  | Failed { problem: Problem[X], before: Option[T] }
   deriving (Eq, Debug)
 ```
 
@@ -596,10 +597,11 @@ pub type Load[T] =
 /// nothing, or for a second thing, stops the page: each load asks for one thing.
 ///
 /// What `call` depends on is read before it, as in `let searched = search.get()`. `show` draws the data.
-fn load[T: Codec](
+/// `X` is the failure of the service's operation, besides `CallProblem`; pass it on with `??` in the block.
+fn load[T: Codec, X: Codec + Display](
   at: String = caller,
-  call: kept fn() -> T does (Http, Fail[CallProblem]),
-) -> Data[T] does View
+  call: kept fn() -> T does (Http, Fail[CallProblem], Fail[X]),
+) -> Data[T, X] does View
 
 /// The data that `call` asks for, as `load` gives it, kept current with a stream of changes: `apply`
 /// gives the value after a change, or `None` when only a new load can say it. A change that the
@@ -645,12 +647,12 @@ fn load[T: Codec](
 ///   })
 /// }
 /// ```
-fn live[T: Codec, C: Codec](
+fn live[T: Codec, C: Codec, X: Codec + Display](
   changes: Changes[C],
   apply: kept fn(T, C) -> Option[T],
   at: String = caller,
-  call: kept fn() -> Versioned[T] does (Http, Fail[CallProblem]),
-) -> Data[T] does View
+  call: kept fn() -> Versioned[T] does (Http, Fail[CallProblem], Fail[X]),
+) -> Data[T, X] does View
 
 /// Draws `body` with the data, and says in words that it is on its way, that it cannot be had, with a
 /// button that tries again, and that its changes are not heard for a moment:
@@ -658,15 +660,15 @@ fn live[T: Codec, C: Codec](
 ///
 /// While the answer to another request is on its way, as for a search, only the words are there. With
 /// `keeps: true`, the last answer stays until the next one comes.
-fn show[T: Decode](
-  data: Data[T],
+fn show[T: Decode, X: Decode + Display](
+  data: Data[T, X],
   keeps: Bool = false,
   at: String = caller,
   body: fn(T) -> Unit does View,
 ) -> Unit does View
 
 /// The JSON that another service answers `request` with, as `load` gives it.
-fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T] does View
+fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T, Never] does View
 
 /// The changes that a service tells, from the code that asks for them:
 ///
@@ -676,9 +678,7 @@ fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T] does Vi
 ///
 /// Each tab keeps a connection for it. Over plain `http`, a browser has six for all tabs of a server together, so with six
 /// tabs open nothing gets an answer any more. Over `https`, which is HTTP/2, there is no such end.
-fn changes[C](
-  call: kept fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem]),
-) -> Changes[C]
+fn changes[C](call: Call[Feed[Versioned[C]], Never]) -> Changes[C]
 ```
 
 ### What the code of an event does
@@ -951,6 +951,12 @@ pub effect Drawing {
   /// Ends the draw: there is no such page.
   fn no_page() -> Never
 }
+
+/// Why a load failed: the service's own failure `X`, or the call itself had a `CallProblem`.
+pub type Problem[X] =
+  | Failed(X)
+  | OnTheWay(CallProblem)
+  deriving (Eq, Debug)
 ```
 
 ### Functions of `State`
@@ -1060,13 +1066,13 @@ fn problem[T](draft: Draft[T]) -> Unit does View
 
 ```ml
 /// What the page has of the data now, for a page that says it in words of its own. Most use `show`.
-fn get[T: Decode](data: Data[T]) -> Load[T] does Reading
+fn get[T: Decode, X: Decode](data: Data[T, X]) -> Load[T, X] does Reading
 
 /// Loads the data again, from the code of an event. What is there stays until the answer comes.
-fn reload[T](data: Data[T]) -> Unit does Acting
+fn reload[T, X](data: Data[T, X]) -> Unit does Acting
 
 /// Whether the page hears the changes of the data now.
-fn updates[T](data: Data[T]) -> Updates does Reading
+fn updates[T, X](data: Data[T, X]) -> Updates does Reading
 ```
 
 ### Functions of `PageFile`

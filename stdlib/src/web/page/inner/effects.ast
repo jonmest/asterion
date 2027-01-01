@@ -301,12 +301,32 @@ pub(pkg) type Wanted =
   /// What is wrong with the whole of a draft is drawn.
   | DraftProblem(String)
 
+/// Why a load failed: the service's own failure `X`, or the call itself had a `CallProblem`.
+pub(pkg) type Problem[X] =
+  | Failed(X)
+  | OnTheWay(CallProblem)
+  deriving (Eq, Debug)
+
+impl[X: Display] Display for Problem[X] {
+  fn display(self) -> String {
+    match self {
+      Failed(error) => "${error}"
+      OnTheWay(problem) => "${problem}"
+    }
+  }
+}
+
+/// A failure kept in the session, with `X` written as JSON until the page reads `Problem[X]` again.
+pub(pkg) type StoredProblem =
+  | Failed(Value)
+  | OnTheWay(CallProblem)
+
 /// A load that a draw wants: the request, how its answer is read, and the stream whose changes it
 /// follows.
 pub(pkg) type Question = {
   place: String,
   request: Request,
-  read: fn(Result[Response, HttpError]) -> Result[Got, CallProblem],
+  read: fn(Result[Response, HttpError]) -> Result[Got, StoredProblem],
   follows: Option[Follow],
 }
 
@@ -351,7 +371,7 @@ pub(pkg) type LoadState = {
   value_of: String,
 
   /// Why the last load failed.
-  problem: Option[CallProblem],
+  problem: Option[StoredProblem],
   versions: Live[Value],
 }
 

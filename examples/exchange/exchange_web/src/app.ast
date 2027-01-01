@@ -179,7 +179,7 @@ fn market_page() -> Unit does View {
 }
 
 /// The portfolio of `ada`: cash, held cash, and every position.
-fn account_section(account: Data[AccountView]) -> Unit does View {
+fn account_section(account: Data[AccountView, Never]) -> Unit does View {
   section {
     h2 { text("Account: ada") }
     show(account, fn(account) {
@@ -248,7 +248,7 @@ fn order_section(message: State[String], refresh: Run) -> Unit does View {
 }
 
 /// The book of the selected symbol, best price first on each side.
-fn book_section(book: Data[BookView]) -> Unit does View {
+fn book_section(book: Data[BookView, Never]) -> Unit does View {
   section {
     h2 { text("Book") }
     show(book, fn(book) {
@@ -279,7 +279,7 @@ fn levels(name: String, all: Array[BookLevel]) -> Unit does View {
 }
 
 /// The tape, newest trade first.
-fn tape_section(tape: Data[Array[TradeView]]) -> Unit does View {
+fn tape_section(tape: Data[Array[TradeView], Never]) -> Unit does View {
   section {
     h2 { text("Tape") }
     show(tape, fn(trades) {
@@ -296,7 +296,7 @@ fn tape_section(tape: Data[Array[TradeView]]) -> Unit does View {
 
 /// The orders, newest first, with a cancel button on every open one.
 fn orders_section(
-  orders: Data[Array[OrderView]],
+  orders: Data[Array[OrderView], Never],
   message: State[String],
   refresh: Run,
 ) -> Unit does View {

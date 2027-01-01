@@ -235,7 +235,7 @@ test "a load of another service reads its JSON, and depends on its headers" {
   let view = fn() {
     let token = state("a")
     let request = Request.new(Get, "https://a.example/me").with_header("authorization", token.get())
-    let me: page.Data[Note] = load_from(request)
+    let me: page.Data[Note, Never] = load_from(request)
     button("Sign in") { token.set("b") }
     show(me, fn(me) { p { text("I am ${me.title}") } })
   }

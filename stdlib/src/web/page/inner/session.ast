@@ -1,11 +1,8 @@
 /// Everything that a page remembers, as one value, and the functions that give the next one.
-///
-/// A draw reads the session and gives a new one that knows what was drawn. Everything else that
-/// happens is a function from one session to the next, so whoever runs a page has nothing to keep
-/// but this value: the browser in `loop`, and a test in `std/web/page/visit`.
+/// A draw reads it and gives a new one; other events change it between draws.
 
 import std/encoding (Value)
-import std/net/remote (CallProblem, Versioned)
+import std/net/remote (Versioned)
 import std/text/html/addresses
 import std/web/page/inner/cell (Cell)
 import std/web/page/inner/draw (Around, Drawn)
@@ -18,6 +15,7 @@ import std/web/page/inner/effects (
   Question,
   Reading,
   Remembered,
+  StoredProblem,
   Updates,
   key_of,
   slot,
@@ -423,7 +421,11 @@ pub(pkg) fn again(session: Session, place: String) -> Session {
 
 /// The session after the answer to `pending` came. One that the last draw does not want any more, as
 /// for a search that was typed before the last one, is dropped.
-pub(pkg) fn answered(session: Session, pending: Pending, got: Result[Got, CallProblem]) -> Session {
+pub(pkg) fn answered(
+  session: Session,
+  pending: Pending,
+  got: Result[Got, StoredProblem],
+) -> Session {
   let place = pending.load.place
   let Some(wanted) = session.drawn.loads.find(fn(load) load.place == place) else { return session }
   if asked(session, wanted) != pending.asked { return session }

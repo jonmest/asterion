@@ -131,7 +131,7 @@ fn projects_part(on_signed_out: Run) -> Unit does View {
     Board.projects()?
   }
 
-  if let Failed { problem: Denied(_), .. } = projects.get() {
+  if let Failed { problem: OnTheWay(Denied(_)), .. } = projects.get() {
     problem("You are signed out.")
     button("Sign in again", kind: Main) { on_signed_out() }
   } else {

@@ -15,8 +15,10 @@ import std/web/page/inner/effects (
   Follow,
   Got,
   Listened,
+  Problem,
   Question,
   Reading,
+  StoredProblem,
   Updates,
   View,
   load_of,
@@ -24,8 +26,8 @@ import std/web/page/inner/effects (
 )
 import std/web/page/state (decoded)
 
-/// Data that a part loads. `load` and `live` make it.
-pub(pkg) opaque type Data[T] = {
+/// Data that a part loads. `load` and `live` make it. `X` is the failure of the service's operation.
+pub(pkg) opaque type Data[T, X] = {
   place: String,
 
   /// The key of the request of this draw.
@@ -35,19 +37,20 @@ pub(pkg) opaque type Data[T] = {
   stream: Option[String],
 }
 
-/// What the page has of the data.
-pub(pkg) type Load[T] =
+/// What the page has of the data. `Problem[X]` says whether the service failed with `X` or the call
+/// itself had a `CallProblem`.
+pub(pkg) type Load[T, X] =
   /// No answer came yet to the request of this draw. `before` is the answer to the one before it, as
   /// for a search whose text changed.
   | Loading { before: Option[T] }
   | Loaded(T)
 
   /// The last load failed. `before` is what was there until then.
-  | Failed { problem: CallProblem, before: Option[T] }
+  | Failed { problem: Problem[X], before: Option[T] }
   deriving (Eq, Debug)
 
 /// A stream of changes that a page listens to. `changes` makes it.
-pub(pkg) opaque type Changes[C] = { request: Request, call: Call[Feed[Versioned[C]]] }
+pub(pkg) opaque type Changes[C] = { request: Request, call: Call[Feed[Versioned[C]], Never] }
 
 /// The changes that a service tells, from the code that asks for them:
 ///
@@ -57,9 +60,7 @@ pub(pkg) opaque type Changes[C] = { request: Request, call: Call[Feed[Versioned[
 ///
 /// Each tab keeps a connection for it. Over plain `http`, a browser has six for all tabs of a server together, so with six
 /// tabs open nothing gets an answer any more. Over `https`, which is HTTP/2, there is no such end.
-pub(pkg) fn changes[C](
-  call: kept fn() -> Feed[Versioned[C]] does (Http, Fail[CallProblem]),
-) -> Changes[C] {
+pub(pkg) fn changes[C](call: Call[Feed[Versioned[C]], Never]) -> Changes[C] {
   Changes { request: request_of(call), call }
 }
 
@@ -73,48 +74,52 @@ pub(pkg) fn changes[C](
 /// nothing, or for a second thing, stops the page: each load asks for one thing.
 ///
 /// What `call` depends on is read before it, as in `let searched = search.get()`. `show` draws the data.
-pub(pkg) fn load[T: Codec](
+/// `X` is the failure of the service's operation, besides `CallProblem`; pass it on with `??` in the block.
+pub(pkg) fn load[T: Codec, X: Codec + Display](
   at: String = caller,
-  call: kept fn() -> T does (Http, Fail[CallProblem]),
-) -> Data[T] does View {
+  call: kept fn() -> T does (Http, Fail[CallProblem], Fail[X]),
+) -> Data[T, X] does View {
   wanted(at, request_of(call), fn(answer) {
-    result_of(call, answer).map(fn(value) Got { value: value.encode(), version: None })
+    match result_of(call, answer) {
+      Ok(value) => Ok(Got { value: value.encode(), version: None })
+      Err(problem) => Err(stored(problem))
+    }
   })
 }
 
 /// The JSON that another service answers `request` with, as `load` gives it.
-pub(pkg) fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T] does View {
+pub(pkg) fn load_from[T: Codec](request: Request, at: String = caller) -> Data[T, Never] does View {
   wanted(at, request, fn(result) {
     match result {
-      Err(error) => Err(Unreachable {
+      Err(error) => Err(StoredProblem.OnTheWay(Unreachable {
         address: error.url,
         reason: error.reason(),
         repeatable: error.can_retry(),
-      })
+      }))
 
       Ok(response) if response.status >= 400 => {
-        Err(Refused {
+        Err(StoredProblem.OnTheWay(Refused {
           status: response.status,
           message: response.read_text().unwrap_or(""),
-        })
+        }))
       }
 
       Ok(response) => {
         let value: Result[T, DecodeError] = json.decode_bytes(response.body)
         match value {
           Ok(value) => Ok(Got { value: value.encode(), version: None })
-          Err(error) => Err(Unreadable("${error}"))
+          Err(error) => Err(StoredProblem.OnTheWay(Unreadable("${error}")))
         }
       }
     }
   })
 }
 
-fn wanted[T](
+fn wanted[T, X](
   at: String,
   request: Request,
-  read: kept fn(Result[Response, HttpError]) -> Result[Got, CallProblem],
-) -> Data[T] does View {
+  read: kept fn(Result[Response, HttpError]) -> Result[Got, StoredProblem],
+) -> Data[T, X] does View {
   let place = Drawing.place(at)
   Drawing.tell(wish(Asks(Question { place, request, read, follows: None })))
   Data { place, request: effects.key_of(request), stream: None }
@@ -164,12 +169,12 @@ fn wanted[T](
 ///   })
 /// }
 /// ```
-pub(pkg) fn live[T: Codec, C: Codec](
+pub(pkg) fn live[T: Codec, C: Codec, X: Codec + Display](
   changes: Changes[C],
   apply: kept fn(T, C) -> Option[T],
   at: String = caller,
-  call: kept fn() -> Versioned[T] does (Http, Fail[CallProblem]),
-) -> Data[T] does View {
+  call: kept fn() -> Versioned[T] does (Http, Fail[CallProblem], Fail[X]),
+) -> Data[T, X] does View {
   let request = request_of(call)
   let place = Drawing.place(at)
 
@@ -180,9 +185,10 @@ pub(pkg) fn live[T: Codec, C: Codec](
   }
 
   let read = fn(answer: Result[Response, HttpError]) {
-    result_of(call, answer).map(fn(loaded) {
-      Got { value: loaded.value.encode(), version: Some(loaded.version) }
-    })
+    match result_of(call, answer) {
+      Ok(loaded) => Ok(Got { value: loaded.value.encode(), version: Some(loaded.version) })
+      Err(problem) => Err(stored(problem))
+    }
   }
 
   let follows = Some(Follow { stream: listened(changes), apply: applied })
@@ -209,13 +215,20 @@ pub(pkg) fn listened[C: Encode](changes: Changes[C]) -> Listened {
 }
 
 /// What the page has of the data now, for a page that says it in words of its own. Most use `show`.
-pub fn get[T: Decode](data: Data[T]) -> Load[T] does Reading {
+pub fn get[T: Decode, X: Decode](data: Data[T, X]) -> Load[T, X] does Reading {
   let Some(slot) = Reading.slot(data.place) else { return Loading { before: None } }
   let slot = load_of(slot)
   let before = slot.value.map(fn(json) decoded(json, data.place))
-  let is_failed = slot.problem.is_some() && is_of(slot.asked, data.request)
 
-  match (slot.problem, before) {
+  let problem = match slot.problem {
+    Some(StoredProblem.OnTheWay(problem)) => Some(Problem.OnTheWay(problem))
+    Some(StoredProblem.Failed(error)) => Some(Problem.Failed(decoded(error, data.place)))
+    None => None
+  }
+
+  let is_failed = problem.is_some() && is_of(slot.asked, data.request)
+
+  match (problem, before) {
     (Some(problem), before) if is_failed => Failed { problem, before }
     (_, Some(value)) if slot.value_of == data.request => Loaded(value)
     (_, before) => Loading { before }
@@ -228,12 +241,12 @@ fn is_of(asked: String, request: String) -> Bool {
 }
 
 /// Loads the data again, from the code of an event. What is there stays until the answer comes.
-pub fn reload[T](data: Data[T]) -> Unit does Acting {
+pub fn reload[T, X](data: Data[T, X]) -> Unit does Acting {
   Acting.load_again(data.place)
 }
 
 /// Whether the page hears the changes of the data now.
-pub fn updates[T](data: Data[T]) -> Updates does Reading {
+pub fn updates[T, X](data: Data[T, X]) -> Updates does Reading {
   match data.stream {
     Some(stream) => Reading.hears(stream)
     None => Listening
@@ -246,8 +259,8 @@ pub fn updates[T](data: Data[T]) -> Updates does Reading {
 ///
 /// While the answer to another request is on its way, as for a search, only the words are there. With
 /// `keeps: true`, the last answer stays until the next one comes.
-pub(pkg) fn show[T: Decode](
-  data: Data[T],
+pub(pkg) fn show[T: Decode, X: Decode + Display](
+  data: Data[T, X],
   keeps: Bool = false,
   at: String = caller,
   body: fn(T) -> Unit does View,
@@ -283,9 +296,17 @@ pub(pkg) fn show[T: Decode](
 }
 
 /// Whether the value that the page has is the answer to the request of this draw.
-fn is_answer[T](data: Data[T]) -> Bool does Reading {
+fn is_answer[T, X](data: Data[T, X]) -> Bool does Reading {
   match Reading.slot(data.place) {
     Some(slot) => load_of(slot).value_of == data.request
     None => false
+  }
+}
+
+/// A failure of `call` as the session keeps it, with `X` written as JSON.
+fn stored[X: Encode](problem: Problem[X]) -> StoredProblem {
+  match problem {
+    Problem.Failed(error) => StoredProblem.Failed(error.encode())
+    Problem.OnTheWay(problem) => StoredProblem.OnTheWay(problem)
   }
 }

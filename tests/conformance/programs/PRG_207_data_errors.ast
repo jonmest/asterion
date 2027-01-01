@@ -1,0 +1,98 @@
+/// Data of a service whose operation fails with its own error, besides the call's own problem.
+
+import std/encoding (Codec)
+import std/net/http (Http, Request, Response)
+import std/net/remote (Api, CallProblem)
+import std/web/page (
+  Data,
+  Load,
+  PageRoute,
+  Problem,
+  View,
+  button,
+  load,
+  p,
+  route,
+  show,
+  state,
+  text,
+)
+import std/web/page/visit
+
+type DocError = { why: String } deriving (Eq, Debug, Codec)
+
+impl Display for DocError {
+  fn display(self) -> String { self.why }
+}
+
+effect Docs {
+  fn read(id: i32) -> Result[String, DocError] does Fail[CallProblem]
+}
+
+let api: Api = remote.api("/api/docs", version: "1", reads: ["read"])
+
+/// `Docs`, answered by the service at `address`, which has 30 seconds for each call.
+fn at[T, E](address: String, body: fn() -> T does (Docs, E)) -> T does Http, E {
+  let service = remote.service(api, address)
+  handle body() {
+    Docs.read(id) => service.call("read").argument("id", id).send_result()?
+  }
+}
+
+/// The answer to a request that calls `Docs`.
+fn answer(request: Request) -> Response does Docs {
+  with call = remote.answer(api, request)
+  match call.operation() {
+    "read" => call.reply_result(Docs.read(call.argument("id")?))
+    _ => call.unknown()
+  }
+}
+
+fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  handle http.answered(answer, body) {
+    Docs.read(id) => if id == 1 { Ok("one") } else { Err(DocError { why: "no ${id}" }) }
+  }
+}
+
+fn down[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  http.answered(fn(_) http.text("down", status: 503), body)
+}
+
+fn doc_page() -> Unit does View {
+  let number = state(1)
+  let id = number.get()
+
+  let doc: Data[String, DocError] = load {
+    with at(remote.here)
+    Docs.read(id)??
+  }
+
+  button("Next") { number.update(fn(old) old + 1) }
+  show(doc, fn(value) { p { text("shown ${value}") } })
+
+  let status = match doc.get() {
+    Load.Loaded(value) => "loaded ${value}"
+    Load.Loading { .. } => "loading"
+    Load.Failed { problem: Problem.Failed(error), .. } => "refused ${error.why}"
+    Load.Failed { problem: Problem.OnTheWay(_), .. } => "way"
+  }
+
+  p { text("[${status}]") }
+}
+
+fn app() -> Array[PageRoute] { [route("/", doc_page)] }
+
+test "an operation's own failure reaches Load as Problem.Failed" {
+  let page = served { visit.open(app()) }
+  assert(page.shows("shown one") && page.shows("[loaded one]"))
+
+  let second = served { page.click("Next") }
+  assert(!second.shows("shown") && second.shows("[refused no 2]"))
+}
+
+test "a failure of the call itself stays Problem.OnTheWay" {
+  let page = served { visit.open(app()) }
+  let lost = down { page.click("Next") }
+  assert(lost.shows("[way]"))
+  assert(lost.shows("The service failed with status 503."))
+}

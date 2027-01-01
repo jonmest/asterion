@@ -114,6 +114,7 @@ pub import std/web/page/inner/effects (
   Acting,
   Detail,
   Drawing,
+  Problem,
   Remembered,
   Slot,
   Wish,

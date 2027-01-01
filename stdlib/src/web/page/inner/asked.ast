@@ -2,40 +2,59 @@
 
 import std/net/http (Http, HttpError, Request, Response)
 import std/net/remote (CallProblem)
+import std/web/page/inner/effects (Problem)
 
 /// Code that asks a service for one thing, as `with notes_api.at(remote.here); Notes.list("")?`. It can do nothing else,
-/// so it can run at each draw for its request, and once more for its answer.
-pub(pkg) type Call[T] = kept fn() -> T does (Http, Fail[CallProblem])
+/// so it can run at each draw for its request, and once more for its answer. Besides the call's own problem, it may fail
+/// with the service's failure `X`, as in `Notes.one(id)??`.
+pub(pkg) type Call[T, X] = kept fn() -> T does (Http, Fail[CallProblem], Fail[X])
 
 /// Ends the code at its first request.
 effect Stopped { fn at(request: Request) -> Never }
 
 /// The request that `call` sends, which does not leave the page.
-pub(pkg) fn request_of[T](call: Call[T]) -> Request {
-  handle http.answered(fn(request) Stopped.at(request), call) {
+pub(pkg) fn request_of[T, X: Display](call: Call[T, X]) -> Request {
+  handle {
+    let outcome: Result[Result[T, X], CallProblem] = attempt {
+      let inner: Result[T, X] = http.answered(fn(request) Stopped.at(request), call)?
+      inner
+    }
+    outcome
+  } {
     Stopped.at(request) => stop request
     return ended => match ended {
-      Ok(_) =>
+      Ok(Ok(_)) =>
         panic("the block of this `load` or `changes` sends no request: call the service in it")
+      Ok(Err(problem)) => panic("this request cannot be sent: ${problem}")
       Err(problem) => panic("this request cannot be sent: ${problem.cause()}")
     }
   }
 }
 
 /// What `call` gives once its request has this answer.
-pub(pkg) fn result_of[T](
-  call: Call[T],
+pub(pkg) fn result_of[T, X](
+  call: Call[T, X],
   answer: Result[Response, HttpError],
-) -> Result[T, CallProblem] {
+) -> Result[T, Problem[X]] {
   let mut count = 0
-  http.answered(
-    fn(_) {
-      count += 1
-      if count > 1 {
-        panic("the block of this `load` sends two requests: write a second `load` for the second one")
-      }
-      answer?
-    },
-    call,
-  )
+  let outcome: Result[Result[T, X], CallProblem] = attempt {
+    let inner: Result[T, X] = http.answered(
+      fn(_) {
+        count += 1
+        if count > 1 {
+          panic("the block of this `load` sends two requests: write a second `load` for the second one")
+        }
+        answer?
+      },
+      call,
+    )?
+
+    inner
+  }
+
+  match outcome {
+    Ok(Ok(value)) => Ok(value)
+    Ok(Err(error)) => Err(Problem.Failed(error))
+    Err(problem) => Err(Problem.OnTheWay(problem))
+  }
 }

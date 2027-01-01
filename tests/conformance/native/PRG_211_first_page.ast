@@ -181,7 +181,7 @@ test "the files of the page are sent as they are" {
 
 test "a cookie that an answer sets is not in the page, where every script could read it" {
   let view = fn() {
-    let who: Data[String] = load_from(Request.new(Get, "/api/who"))
+    let who: Data[String, Never] = load_from(Request.new(Get, "/api/who"))
     show(who, fn(who) p { text("for ${who}") })
   }
 

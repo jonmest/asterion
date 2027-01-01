@@ -118,7 +118,7 @@ fn note_page() -> Unit does View {
   })
 }
 
-fn stats_line(stats: Data[Stats]) -> Unit does View {
+fn stats_line(stats: Data[Stats, Never]) -> Unit does View {
   p(class: "stats") {
     if let Loaded(stats) = stats.get() {
       let notes = if stats.notes == 1 { "1 note" } else { "${stats.notes} notes" }

@@ -1,8 +1,8 @@
 /// What a page has of one load, and how an answer or a change makes the next of it.
 
 import std/encoding (Value)
-import std/net/remote (CallProblem, Versioned)
-import std/web/page/inner/effects (Got, Heard, LoadState, Question, Updates, key_of)
+import std/net/remote (Versioned)
+import std/web/page/inner/effects (Got, Heard, LoadState, Question, StoredProblem, Updates, key_of)
 import std/web/page/inner/live
 
 /// What there is of a load before it was asked for.
@@ -21,7 +21,7 @@ pub(pkg) fn no_load() -> LoadState {
 pub(pkg) fn after_answer(
   load: LoadState,
   wanted: Question,
-  got: Result[Got, CallProblem],
+  got: Result[Got, StoredProblem],
 ) -> LoadState {
   let got = match got {
     Ok(got) => got

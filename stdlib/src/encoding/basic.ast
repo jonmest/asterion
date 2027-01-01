@@ -316,6 +316,16 @@ impl Decode for Unit {
   }
 }
 
+impl Shaped for Never { fn shape() -> Shape { AnyValue } }
+
+impl Encode for Never { fn encode(self) -> Value { match self {} } }
+
+impl Decode for Never {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    expected("nothing", value)
+  }
+}
+
 impl Shaped for Value { fn shape() -> Shape { Nullable(fn() AnyValue) } }
 
 impl Encode for Value { fn encode(self) -> Value { self } }
