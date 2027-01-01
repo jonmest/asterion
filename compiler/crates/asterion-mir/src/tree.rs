@@ -141,7 +141,7 @@ pub struct Test {
 }
 
 /// An object that is part of the program.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Static {
     /// Text.
     Text(String),
@@ -164,7 +164,7 @@ pub enum Static {
 }
 
 /// A field of a static object.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StaticField {
     /// A number.
     Number(u64),

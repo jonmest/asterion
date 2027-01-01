@@ -41,6 +41,12 @@ fn main() {
         .flag("-fno-builtin")
         .flag("-fno-exceptions")
         .flag("-fno-rtti")
+        // Unused functions and data go into sections of their own, so the linker can leave them out.
+        .flag("-ffunction-sections")
+        .flag("-fdata-sections")
+        // A panic aborts the start program, and its calls come from frame pointers.
+        .flag("-fno-unwind-tables")
+        .flag("-fno-asynchronous-unwind-tables")
         // All of them come into the program, also those that only C calls. Otherwise the one of musl would come
         // in for it, which brings a second `memcpy` along.
         .link_lib_modifier("+whole-archive");

@@ -220,7 +220,7 @@ pub const SYSTEM_ASYNC: u16 = 0xa5;
 pub const HANDLERS: u16 = u16::MAX;
 
 /// What kind of object a shape describes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// A record, a variant, a tuple, or the functions of an implementation.
     Fields,

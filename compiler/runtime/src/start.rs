@@ -40,7 +40,10 @@ pub(crate) fn run() -> ! {
             failure::end(70)
         }
     };
-    image.install_lines();
+    if let Err(problem) = image.install_lines() {
+        console::print_error_line(format!("error: {problem}").as_bytes());
+        failure::end(70)
+    }
     let debugging = image.install_debugger();
     asterion_runtime_values::values::set_options_as_objects(debugging);
     let interrupts = if debugging {

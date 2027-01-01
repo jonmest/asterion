@@ -4,8 +4,8 @@ use std::collections::VecDeque;
 
 use asterion_abi::Order;
 use asterion_core::{
-    BuiltIn, Choice, Declarations, Definition, EffectDeclaration, Expr, FunctionType,
-    Implementation, Listed, Place, RunOperation, Trait, Ty, TypeDeclaration,
+    Choice, Declarations, Definition, EffectDeclaration, FunctionType, Implementation, Listed,
+    Place, Trait, Ty, TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
@@ -17,6 +17,7 @@ use crate::effects::{Direct, Handled, KeyNames, Texts};
 use crate::evidence::found::declared;
 use crate::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
+use crate::program;
 use crate::type_words::layout::FlatKey;
 use asterion_mir::ends::Panics;
 use asterion_mir::{Function, FunctionId, GlobalId, Site, SiteId, Static, StaticField, StaticId};
@@ -77,6 +78,8 @@ pub(crate) struct Context<'core> {
     pub(crate) output: Vec<Option<Function>>,
     /// The static objects.
     pub(crate) statics: Vec<Static>,
+    /// The static object for each value, so that equal ones are one object.
+    interned: UnorderedMap<Static, StaticId>,
     /// The static object for each variant without fields, by its position.
     variants: UnorderedMap<u16, StaticId>,
     /// The handler of `Async` of the system, once it is made.
@@ -139,12 +142,13 @@ impl<'core> Context<'core> {
             orders: UnorderedMap::default(),
             output: Vec::new(),
             statics: Vec::new(),
+            interned: UnorderedMap::default(),
             variants: UnorderedMap::default(),
             async_handler: None,
             sites: Sites::default(),
-            is_profiled: is_profiled(core, standard),
+            is_profiled: program::is_profiled(core, standard),
             handled: Handled::default(),
-            panics: panics(core),
+            panics: program::panics(core),
             naming: None,
             disabled_flats,
             boxed_records: UnorderedSet::default(),
@@ -300,9 +304,13 @@ impl<'core> Context<'core> {
         self.sites.add(site).ok_or_else(too_large)
     }
 
-    /// A static object, added to the program.
+    /// A static object, added to the program, or the one that it already has with the same value.
     pub(crate) fn add_static(&mut self, value: Static) -> Lowered<StaticId> {
+        if let Some(id) = self.interned.get(&value) {
+            return Ok(*id);
+        }
         let id = StaticId(u32::try_from(self.statics.len()).map_err(|_| too_large())?);
+        self.interned.insert(value.clone(), id);
         self.statics.push(value);
         Ok(id)
     }
@@ -372,56 +380,6 @@ impl<'core> Context<'core> {
             arguments: arguments.clone(),
             choices: &self.core.declared.choices,
         })
-    }
-}
-
-/// Whether the program can make a profile: whether code that it reaches performs `cpu_profile`
-/// or `memory_profile` of `Inspect` (PRG-56, PRG-57).
-fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
-    let bodies = core.functions.iter().map(|function| &function.body);
-    let mut all = bodies.chain(core.tests.iter().map(|test| &test.body));
-    all.any(|body| {
-        body.expressions.iter().any(|(_, expr)| {
-            let Expr::Perform {
-                operation, effects, ..
-            } = expr
-            else {
-                return false;
-            };
-            let is_inspect = |effect: &Ty| {
-                matches!(effect, Ty::Effect { id, name, .. }
-                    if name == "Inspect" && standard.contains(&id.file))
-            };
-            ["cpu_profile", "memory_profile"].contains(&operation.as_str())
-                && effects.row.parts().any(is_inspect)
-        })
-    })
-}
-
-/// What a panic can end besides the program, as far as the lowering cares: the request of a web
-/// server or a call of gRPC, if the program answers some. A test is left as every test is.
-fn panics(core: &CoreProgram) -> Panics {
-    let calls = |expression: &Expr| {
-        matches!(
-            expression,
-            Expr::BuiltIn {
-                function: BuiltIn::Run(
-                    RunOperation::HttpCallHandler | RunOperation::GrpcCallHandler
-                ),
-                ..
-            }
-        )
-    };
-    let mut bodies = core.functions.iter().map(|function| &function.body);
-    let answers = bodies.any(|body| {
-        body.expressions
-            .iter()
-            .any(|(_, expression)| calls(expression))
-    });
-    if answers && core.tests.is_empty() {
-        Panics::EndRequest
-    } else {
-        Panics::EndProgram
     }
 }
 
@@ -497,4 +455,44 @@ impl Layout<'_> {
 /// The error for a program that has more of something than fits.
 pub(crate) fn too_large() -> Problem {
     Problem::NotYet(Feature::LargeProgram)
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_abi::Kind;
+    use asterion_core::Program as CoreProgram;
+    use asterion_mir::{FunctionId, Static, StaticField, StaticId};
+    use asterion_span::UnorderedSet;
+
+    use super::Context;
+
+    // [ARC-18]
+    #[test]
+    fn equal_static_objects_are_one_object_in_the_order_they_arrive() {
+        let core = CoreProgram::default();
+        let standard = UnorderedSet::default();
+        let mut context = Context::new(&core, &standard).unwrap();
+        let object = Static::Object {
+            kind: Kind::Fields,
+            tag: 1,
+            fields: vec![StaticField::Number(7)],
+        };
+        let first = context.add_static(object.clone()).unwrap();
+        let second = context.add_static(object).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first, StaticId(0));
+        let array = Static::Array {
+            kind: Kind::Numbers,
+            elements: vec![StaticField::Number(1), StaticField::Number(2)],
+        };
+        let a = context.add_static(array.clone()).unwrap();
+        let b = context.add_static(array).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(a, StaticId(1));
+        let c = context.static_closure(FunctionId(3)).unwrap();
+        let d = context.static_closure(FunctionId(3)).unwrap();
+        assert_eq!(c, d);
+        assert_eq!(c, StaticId(2));
+        assert_eq!(context.statics.len(), 3);
+    }
 }

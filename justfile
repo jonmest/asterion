@@ -220,9 +220,9 @@ dist-programs machine:
     folder=target/dist-programs/{{machine}}
     rm -rf "$folder"
     rust=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | sed -n 's/^commit-hash: //p')
-    # These take the place of the flags in `runtime/.cargo/config.toml`, so its one is here too: without
-    # frame pointers, a panic lists no calls.
-    export RUSTFLAGS="-C force-frame-pointers=yes --remap-path-prefix=$PWD=asterion --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$rust"
+    # RUSTFLAGS replaces the flags in `runtime/.cargo/config.toml`, so take them from there.
+    flags=$(sed -n 's/^rustflags = \[\(.*\)\]$/\1/p' runtime/.cargo/config.toml | sed 's/"//g; s/,/ /g')
+    export RUSTFLAGS="$flags --remap-path-prefix=$PWD=asterion --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo --remap-path-prefix=$rust"
     just _start-programs "{{machine}}" "$folder"
     just runtime-kafka "{{machine}}" "$folder"
     start=$folder/asterion-start-kafka
