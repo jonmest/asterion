@@ -1684,7 +1684,7 @@ fn service[T, E](body: fn() -> T does (Board, E)) -> T does Http, E {
 }
 ```
 
-`examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes`, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `Route.at("/api/notes/*call", ...)`. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/net/remote`. From the root of the repository, to run the example and open the page:
+`examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes`, and the service handles `Notes` with the stored notes. Everything else that the service answers is another arm of the function that answers requests, beside `path"/api/notes/${..}"`, such as `path"/import"`. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/net/remote`. From the root of the repository, to run the example and open the page:
 
 ```sh
 asterion build examples/notes_components

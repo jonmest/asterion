@@ -958,18 +958,22 @@ It stands in `main` after `kafka.client`, whose own entries go to the log around
 `std/observe/metrics` counts and measures for Prometheus, which reads `Metrics.text()`:
 
 <!-- with
-fn _answered(request: Request) -> Response does Metrics { answer(request) }
+fn _answered(request: Request) -> Response does Metrics, Fail[Refusal] { answer(request)? }
 -->
 ```ml
-import std/net/http (Request, Response)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/metrics (Counter, Metrics)
 
 let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
-fn answer(request: Request) -> Response does Metrics {
-  if request.raw_path() == "/metrics" { return http.text(Metrics.text()) }
-  orders.count(labels: ["tea"])
-  http.text("placed", status: 201)
+fn answer(request: Request) -> Response does Metrics, Fail[Refusal] {
+  match request.path()? {
+    path"/metrics" => http.text(Metrics.text())
+    _ => {
+      orders.count(labels: ["tea"])
+      http.text("placed", status: 201)
+    }
+  }
 }
 ```
 
@@ -996,14 +1000,14 @@ All entries of its code have the trace and the number of the request, which is i
 `std/observe/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them, as at an address that only this machine can reach:
 
 ```ml
-import std/net/http (Request, Response)
+import std/net/http (Refusal, Request, Response, path)
 import std/observe/inspect (Inspect, InspectError)
 import std/time (Duration)
 
-fn look(request: Request) -> Response does Inspect, Fail[InspectError] {
-  match request.raw_path() {
-    "/inspect/processor" => file(Inspect.cpu_profile(Duration.seconds(10))?)
-    "/inspect/memory" => file(Inspect.memory_profile())
+fn look(request: Request) -> Response does Inspect, Fail[InspectError], Fail[Refusal] {
+  match request.path()? {
+    path"/inspect/processor" => file(Inspect.cpu_profile(Duration.seconds(10))?)
+    path"/inspect/memory" => file(Inspect.memory_profile())
     _ => http.text(Inspect.tasks())
   }
 }

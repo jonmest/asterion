@@ -1,7 +1,7 @@
 /// The real code behind the effect `Notes` of `notes_shared`, and the function that answers each request.
 
 import std/async (Async, Channel, Publisher)
-import std/net/http (Http, HttpStream, Method, Request, Response)
+import std/net/http (Http, HttpStream, Method, Request, Response, path)
 import std/net/remote (Feed, Versioned)
 import std/system/files (FileError)
 
@@ -167,9 +167,9 @@ pub fn route(
   request: Request,
 ) -> Response does Store, Requests, Changes, Http, HttpStream, Async, Fail[FileError] {
   let _ = Requests.next()
-  match request.raw_path() {
-    "/import" => importer.answer(request)?
-    path if path.starts_with("/api/notes/") => {
+  match request.path() {
+    Ok(path"/import") => importer.answer(request)?
+    Ok(path"/api/notes/${..}") => {
       with notes?
       notes_shared.answer(request)
     }

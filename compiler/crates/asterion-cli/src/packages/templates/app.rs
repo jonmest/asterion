@@ -202,7 +202,7 @@ button { font: inherit; margin: 0.5rem 0; padding: 0.25rem 1rem; }
 const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sends the files of the page.
 
 import PACKAGE_NAME_api (Tasks)
-import std/net/http (Route)
+import std/net/http (path)
 import std/net/http/static
 import std/observe/log
 import std/system/env (Env)
@@ -224,10 +224,10 @@ fn main() {
   with log.to_standard_error
   let folder = Env.variable("PACKAGE_UPPER_FILES")?
   with in_memory
-  http.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, http.routed([
-    Route.at("/api/tasks/*call", PACKAGE_NAME_api.answer),
-    static.files("/", folder),
-  ]))?
+  http.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, fn(request) match request.path()? {
+    path"/api/tasks/${..}" => PACKAGE_NAME_api.answer(request)
+    path"/${..rest}" => static.file(request, folder, rest.steps())?
+  })?
 }
 
 test "a task that was added is in the list" {
