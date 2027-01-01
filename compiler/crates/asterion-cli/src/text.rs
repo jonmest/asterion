@@ -5,6 +5,7 @@ use std::fmt;
 use std::io::{self, IsTerminal, StderrLock, StdoutLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use clap::ArgMatches;
@@ -214,18 +215,46 @@ pub(crate) fn color_variable() -> Option<&'static str> {
     (color == Color::Ansi).then_some("ASTERION_COLORS")
 }
 
+/// What `--color` asks for, read from the command line once because it cannot change in a process.
+#[derive(Clone, Copy)]
+enum Asked {
+    Auto,
+    Always,
+    Never,
+}
+
 /// Whether messages have colors: as `--color` says, and with `auto`, only if `output` is a terminal
 /// and without `NO_COLOR`. Every command accepts `--color`, and only messages and the results of
 /// tests read it, so it is read here from the command line again instead of being passed through
 /// every command.
 pub(crate) fn color(output: &impl IsTerminal) -> Color {
-    let matches = command_line::command().try_get_matches_from(disk::arguments());
-    let chosen = matches.ok().and_then(|matches| chosen(&matches));
-    match chosen.as_deref() {
-        Some("always") => Color::Ansi,
-        Some("never") => Color::Plain,
-        Some(_) | None if output.is_terminal() && !disk::wants_no_color() => Color::Ansi,
-        Some(_) | None => Color::Plain,
+    static NO_COLOR: OnceLock<bool> = OnceLock::new();
+    let no_color = *NO_COLOR.get_or_init(disk::wants_no_color);
+    color_for(asked(), output.is_terminal(), no_color)
+}
+
+/// What `--color` on the command line says, parsed once.
+fn asked() -> Asked {
+    static ASKED: OnceLock<Asked> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let matches = command_line::command().try_get_matches_from(disk::arguments());
+        let chosen = matches.ok().and_then(|matches| chosen(&matches));
+        match chosen.as_deref() {
+            Some("always") => Asked::Always,
+            Some("never") => Asked::Never,
+            Some(_) | None => Asked::Auto,
+        }
+    })
+}
+
+/// Whether messages have colors, when `--color` says `asked`, `is_terminal` says whether the stream
+/// is a terminal, and `no_color` says whether `NO_COLOR` is set.
+fn color_for(asked: Asked, is_terminal: bool, no_color: bool) -> Color {
+    match asked {
+        Asked::Always => Color::Ansi,
+        Asked::Never => Color::Plain,
+        Asked::Auto if is_terminal && !no_color => Color::Ansi,
+        Asked::Auto => Color::Plain,
     }
 }
 
@@ -327,7 +356,9 @@ pub(crate) fn no_package(path: &Path) -> &'static str {
 mod tests {
     use std::io::Write as _;
 
-    use super::{Shown, shell_word};
+    use asterion_render::Color;
+
+    use super::{Asked, Shown, color_for, shell_word};
 
     // [ARC-22]
     #[test]
@@ -343,6 +374,16 @@ mod tests {
             shown("\u{1b}]0;x\u{7}\u{1b}[2J\u{1b}[1;34m\u{1b}\u{9b}"),
             "\\u{1b}]0;x\\u{7}\\u{1b}[2J\u{1b}[1;34m\\u{1b}\\u{9b}"
         );
+    }
+
+    // [ARC-22]
+    #[test]
+    fn colors_follow_the_choice_the_terminal_and_no_color() {
+        assert_eq!(color_for(Asked::Always, false, true), Color::Ansi);
+        assert_eq!(color_for(Asked::Never, true, false), Color::Plain);
+        assert_eq!(color_for(Asked::Auto, true, false), Color::Ansi);
+        assert_eq!(color_for(Asked::Auto, false, false), Color::Plain);
+        assert_eq!(color_for(Asked::Auto, true, true), Color::Plain);
     }
 
     // [PKG-31]
