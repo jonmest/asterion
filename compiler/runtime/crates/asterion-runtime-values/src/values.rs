@@ -61,6 +61,7 @@ pub fn tag(object: u64) -> u16 {
 #[cfg(test)]
 mod tests {
     use asterion_abi::{Kind, SHAPE, Shape};
+    use asterion_runtime_objects::{memory, objects};
 
     use super::{fields, object_array, object_array_filled};
     use crate::text;
