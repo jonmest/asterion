@@ -102,23 +102,13 @@ pub fn unfold[S, T, E](
   next: kept fn(S) -> Option[(T, S)] does E,
   close: kept fn(S) -> Unit does E,
 ) -> Stream[T, E] {
-  unfolded(start, Unfold { next, close })
-}
-
-/// The functions of `unfold`, together, so that each step passes on one thing.
-type Unfold[S, T, E] = {
-  next: fn(S) -> Option[(T, S)] does E,
-  close: fn(S) -> Unit does E,
-}
-
-fn unfolded[S, T, E](state: S, how: Unfold[S, T, E]) -> Stream[T, E] {
   Stream(fn(wish) match wish {
-    GoOn => match (how.next)(state) {
-      Some((value, state)) => Item(value, unfolded(state, how))
+    GoOn => match next(start) {
+      Some((value, after)) => Item(value, unfold(after, next, close)),
       None => Over
     }
     End => {
-      (how.close)(state)
+      close(start)
       Over
     }
   })
