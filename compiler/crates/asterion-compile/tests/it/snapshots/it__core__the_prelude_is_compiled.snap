@@ -35334,39 +35334,69 @@ fn is_number_name(#0 name: String) {
     true => usize.subtract(#2, 1usize)
     false => #2
   }
-  let mut #4 start: usize = #3
-  loop0 match match usize.greater(#4, 0usize) {
-    true => u32.not_equal(unit(#1, usize.subtract(#4, 1usize)), 46u32)
+  let #4 last: u32 = match usize.greater(#3, 0usize) {
+    true => unit(#1, usize.subtract(#3, 1usize))
+    false => 0u32
+  }
+  let #5 could_be_number: Bool = match match match match match u32.greater_or_equal(#4, 48u32) {
+    true => u32.less_or_equal(#4, 57u32)
+    false => false
+  } {
+    true => true
+    false => match u32.greater_or_equal(#4, 97u32) {
+      true => u32.less_or_equal(#4, 102u32)
+      false => false
+    }
+  } {
+    true => true
+    false => match u32.greater_or_equal(#4, 65u32) {
+      true => u32.less_or_equal(#4, 70u32)
+      false => false
+    }
+  } {
+    true => true
+    false => u32.equal(#4, 120u32)
+  } {
+    true => true
+    false => u32.equal(#4, 88u32)
+  }
+  match not(#5) {
+    true => return false
+    false => ()
+  }
+  let mut #6 start: usize = #3
+  loop0 match match usize.greater(#6, 0usize) {
+    true => u32.not_equal(unit(#1, usize.subtract(#6, 1usize)), 46u32)
     false => false
   } {
     true => {
-      #4 = usize.subtract(#4, 1usize)
+      #6 = usize.subtract(#6, 1usize)
       ()
     }
     false => break loop0
   }
-  match usize.equal(#4, #3) {
+  match usize.equal(#6, #3) {
     true => return false
     false => ()
   }
-  let (#5 digits: usize, #6 base: u32) = match match match usize.greater_or_equal(usize.subtract(#3, #4), 2usize) {
-    true => u32.equal(unit(#1, #4), 48u32)
+  let (#7 digits: usize, #8 base: u32) = match match match usize.greater_or_equal(usize.subtract(#3, #6), 2usize) {
+    true => u32.equal(unit(#1, #6), 48u32)
     false => false
   } {
-    true => u32.equal(unit(#1, usize.add(#4, 1usize)), 120u32)
+    true => u32.equal(unit(#1, usize.add(#6, 1usize)), 120u32)
     false => false
   } {
-    true => (usize.add(#4, 2usize), 16u32)
-    false => (#4, 10u32)
+    true => (usize.add(#6, 2usize), 16u32)
+    false => (#6, 10u32)
   }
-  let mut #7 at: usize = #5
-  loop1 match usize.less(#7, #3) {
+  let mut #9 at: usize = #7
+  loop1 match usize.less(#9, #3) {
     true => {
-      match not(is_digit(unit(#1, #7), #6)) {
+      match not(is_digit(unit(#1, #9), #8)) {
         true => return false
         false => ()
       }
-      #7 = usize.add(#7, 1usize)
+      #9 = usize.add(#9, 1usize)
       ()
     }
     false => break loop1
@@ -35422,71 +35452,44 @@ fn host(#0 text: String) {
     }
     false => ()
   }
-  let mut #6 at: usize = 0usize
-  let mut #7 state: u32 = 1u32
-  let mut #8 has_code: Bool = false
-  loop0 match usize.less(#6, #2) {
-    true => {
-      let #9 code: u32 = unit(#1, #6)
-      match u32.equal(#9, 37u32) {
-        true => {
-          #8 = true
-          break loop0
-        }
-        false => ()
-      }
-      match match match u32.less_or_equal(#9, 32u32) {
-        true => true
-        false => u32.greater_or_equal(#9, 127u32)
-      } {
-        true => true
-        false => is_forbidden(#9)
-      } {
-        true => return Option[String].None { }
-        false => ()
-      }
-      match match u32.greater_or_equal(#9, 65u32) {
-        true => u32.less_or_equal(#9, 90u32)
-        false => false
-      } {
-        true => {
-          #7 = 3u32
-          ()
-        }
-        false => ()
-      }
-      #6 = usize.add(#6, 1usize)
-      ()
-    }
-    false => break loop0
-  }
-  let mut #10 name: String = #0
-  match #8 {
-    true => {
-      #10 = decoded(#0, 43u8)
-      #7 = checked_host(new(#10))
-      ()
-    }
-    false => ()
-  }
-  match u32.equal(#7, 0u32) {
+  match usize.not_equal(byte_len(#0), char_len(#0)) {
     true => return Option[String].None { }
     false => ()
   }
-  let #11 name: String = match u32.equal(#7, 3u32) {
-    true => to_lower(#10)
-    false => #10
+  let #6 code_at: usize = until(#1, 0usize, " #%/:<>?@[\\]^|\u{7f}")
+  let #7 has_code: Bool = match usize.less(#6, #2) {
+    true => u32.equal(unit(#1, #6), 37u32)
+    false => false
   }
-  match is_number_name(#11) {
+  match match usize.less(#6, #2) {
+    true => not(#7)
+    false => false
+  } {
+    true => return Option[String].None { }
+    false => ()
+  }
+  let mut #8 name: String = #0
+  match #7 {
     true => {
-      let #12 parts: Array[String] = split(#11, ".")
-      let #13 parts: Array[String] = match ends_with(#11, ".") {
-        true => skip_last[String](#12, 1usize)
-        false => #12
+      #8 = decoded(#0, 43u8)
+      match u32.equal(checked_host(new(#8)), 0u32) {
+        true => return Option[String].None { }
+        false => ()
       }
-      old_address(#13)
     }
-    false => Option[String].Some { _0: #11 }
+    false => ()
+  }
+  let #9 name: String = to_lower(#8)
+  match is_number_name(#9) {
+    true => {
+      let #10 parts: Array[String] = split(#9, ".")
+      let #11 parts: Array[String] = match ends_with(#9, ".") {
+        true => skip_last[String](#10, 1usize)
+        false => #10
+      }
+      old_address(#11)
+    }
+    false => Option[String].Some { _0: #9 }
   }
 }
 fn other_host(#0 text: String) {
@@ -35704,99 +35707,89 @@ fn is_scheme(#0 code: u32) match match match match is_letter(#0) {
   false => u32.equal(#0, 46u32)
 }
 fn lower_scheme(#0 text: Source, #1 to: usize) {
-  let mut #2 at: usize = 0usize
-  let mut #3 needs: Bool = false
-  loop0 match usize.less(#2, #1) {
+  match usize.equal(#1, 4usize) {
     true => {
-      let #4 code: u32 = unit(#0, #2)
-      match match u32.greater_or_equal(#4, 65u32) {
-        true => u32.less_or_equal(#4, 90u32)
-        false => false
-      } {
-        true => {
-          #3 = true
-          break loop0
+      match stands_at(#0, 0usize, "http") {
+        true => return "http"
+        false => ()
+      }
+      match stands_at(#0, 0usize, "file") {
+        true => return "file"
+        false => ()
+      }
+    }
+    false => match usize.equal(#1, 5usize) {
+      true => match stands_at(#0, 0usize, "https") {
+        true => return "https"
+        false => ()
+      }
+      false => match usize.equal(#1, 2usize) {
+        true => match stands_at(#0, 0usize, "ws") {
+          true => return "ws"
+          false => ()
         }
-        false => ()
+        false => match usize.equal(#1, 3usize) {
+          true => {
+            match stands_at(#0, 0usize, "wss") {
+              true => return "wss"
+              false => ()
+            }
+            match stands_at(#0, 0usize, "ftp") {
+              true => return "ftp"
+              false => ()
+            }
+          }
+          false => ()
+        }
       }
-      #2 = usize.add(#2, 1usize)
-      ()
     }
-    false => break loop0
   }
-  let #5 scheme: String = part(#0, 0usize, #1)
-  match #3 {
-    true => to_lower(#5)
-    false => #5
-  }
+  to_lower(part(#0, 0usize, #1))
 }
-fn has_space_in(#0 text: Source, #1 from: usize, #2 to: usize) {
-  let mut #3 at: usize = #1
-  loop0 match usize.less(#3, #2) {
-    true => {
-      let #4 code: u32 = unit(#0, #3)
-      match match u32.less_or_equal(#4, 32u32) {
-        true => true
-        false => u32.equal(#4, 127u32)
-      } {
-        true => return true
-        false => ()
-      }
-      #3 = usize.add(#3, 1usize)
-      ()
-    }
-    false => break loop0
-  }
-  false
-}
+fn has_space_in(#0 text: Source, #1 from: usize, #2 to: usize) usize.less(until(#0, #1, " \u{7f}"), #2)
 fn has_space(#0 text: String) {
   let #1 source: Source = new(#0)
   has_space_in(#1, 0usize, units(#1))
 }
 fn find_slash(#0 text: Source, #1 from: usize, #2 to: usize, #3 backslash: Bool) {
-  let mut #4 at: usize = #1
-  loop0 match match match usize.less(#4, #2) {
-    true => u32.not_equal(unit(#0, #4), 47u32)
-    false => false
-  } {
-    true => not(match #3 {
-      true => u32.equal(unit(#0, #4), 92u32)
-      false => false
-    })
-    false => false
-  } {
+  let #4 marks: String = match #3 {
+    true => "/\\"
+    false => "/"
+  }
+  let mut #5 at: usize = #1
+  loop0 match usize.less(#5, #2) {
     true => {
-      #4 = usize.add(#4, 1usize)
+      let #6 found: usize = until(#0, #5, #4)
+      match usize.greater_or_equal(#6, #2) {
+        true => return #2
+        false => ()
+      }
+      let #7 code: u32 = unit(#0, #6)
+      match match u32.equal(#7, 47u32) {
+        true => true
+        false => match #3 {
+          true => u32.equal(#7, 92u32)
+          false => false
+        }
+      } {
+        true => return #6
+        false => ()
+      }
+      #5 = usize.add(#6, 1usize)
       ()
     }
     false => break loop0
   }
-  #4
+  #2
 }
 fn path_of(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) {
-  let mut #4 at: usize = #1
-  let mut #5 has_backslash: Bool = false
-  match #3 {
-    true => loop0 match usize.less(#4, #2) {
-      true => {
-        match u32.equal(unit(#0, #4), 92u32) {
-          true => {
-            #5 = true
-            break loop0
-          }
-          false => ()
-        }
-        #4 = usize.add(#4, 1usize)
-        ()
-      }
-      false => break loop0
-    }
-    false => ()
-  }
-  let #6 path: String = part(#0, #1, #2)
-  match #5 {
-    true => replace(#6, "\\", "/")
-    false => #6
+  let #4 path: String = part(#0, #1, #2)
+  match match #3 {
+    true => contains(#4, "\\")
+    false => false
+  } {
+    true => replace(#4, "\\", "/")
+    false => #4
   }
 }
 fn cut(#0 text: String, #1 sign: String) match split_once(#0, #1) {
@@ -38749,67 +38742,77 @@ fn parse(#0 text: String) does Fail[UrlError] {
   match scheme_end(#1) {
     Some{_0: #2 colon: usize} => {
       let #3 scheme: String = lower_scheme(#1, #2)
-      let #4 is_web: Bool = is_web(#3)
-      let mut #5 start: usize = usize.add(#2, 1usize)
-      match match u32.not_equal(unit(#1, #5), 47u32) {
+      let #4 usual: u32 = usual_port(#3)
+      let #5 is_web: Bool = u32.not_equal(#4, no_port)
+      let mut #6 start: usize = usize.add(#2, 1usize)
+      match match u32.not_equal(unit(#1, #6), 47u32) {
         true => true
-        false => u32.not_equal(unit(#1, usize.add(#5, 1usize)), 47u32)
+        false => u32.not_equal(unit(#1, usize.add(#6, 1usize)), 47u32)
       } {
         true => return perform Fail[UrlError].raise(problem_without(#0))
         false => ()
       }
-      #5 = usize.add(#5, 2usize)
-      match #4 {
-        true => loop0 match match u32.equal(unit(#1, #5), 47u32) {
+      #6 = usize.add(#6, 2usize)
+      match #5 {
+        true => loop0 match match u32.equal(unit(#1, #6), 47u32) {
           true => true
-          false => u32.equal(unit(#1, #5), 92u32)
+          false => u32.equal(unit(#1, #6), 92u32)
         } {
           true => {
-            #5 = usize.add(#5, 1usize)
+            #6 = usize.add(#6, 1usize)
             ()
           }
           false => break loop0
         }
         false => ()
       }
-      let #6 total: usize = units(#1)
-      let mut #7 hash: usize = #5
-      let mut #8 question: usize = #5
-      let mut #9 found_question: Bool = false
-      loop1 match usize.less(#7, #6) {
+      let #7 total: usize = units(#1)
+      let mut #8 hash: usize = #7
+      let mut #9 question: usize = #6
+      let mut #10 found_question: Bool = false
+      let mut #11 scanning: usize = #6
+      loop1 match usize.less(#11, #7) {
         true => {
-          let #10 code: u32 = unit(#1, #7)
-          match u32.equal(#10, 35u32) {
+          let #12 found: usize = until(#1, #11, "#?")
+          match usize.greater_or_equal(#12, #7) {
             true => break loop1
             false => ()
           }
-          match match u32.equal(#10, 63u32) {
-            true => not(#9)
+          let #13 code: u32 = unit(#1, #12)
+          match u32.equal(#13, 35u32) {
+            true => {
+              #8 = #12
+              break loop1
+            }
+            false => ()
+          }
+          match match u32.equal(#13, 63u32) {
+            true => not(#10)
             false => false
           } {
             true => {
-              #8 = #7
-              #9 = true
+              #9 = #12
+              #10 = true
               ()
             }
             false => ()
           }
-          #7 = usize.add(#7, 1usize)
+          #11 = usize.add(#12, 1usize)
           ()
         }
         false => break loop1
       }
-      match not(#9) {
+      match not(#10) {
         true => {
-          #8 = #7
+          #9 = #8
           ()
         }
         false => ()
       }
-      let #11 slash: usize = find_slash(#1, #5, #8, #4)
-      let #12 path: String = match usize.equal(#11, #8) {
+      let #14 slash: usize = find_slash(#1, #6, #9, #5)
+      let #15 path: String = match usize.equal(#14, #9) {
         true => "/"
-        false => path_of(#1, #11, #8, #4)
+        false => path_of(#1, #14, #9, #5)
       }
       match match usize.equal(byte_len(#3), 4usize) {
         true => String.equal(#3, "file")
@@ -38818,9 +38821,16 @@ fn parse(#0 text: String) does Fail[UrlError] {
         true => perform Fail[UrlError].raise(UrlError.NoHost { })
         false => ()
       }
-      let (#13 host: String, #14 port: Option[u16]) = place(#1, #5, #11, #4)
-      let #16 port: Option[u16] = filter[u16, ()](#14, fn(#15 port: u16) not(impl Eq for Option[T].eq(usual_port(#3), Option[u16].Some { _0: #15 })))
-      match has_space(#12) {
+      let (#16 host: String, #17 port: Option[u16]) = place(#1, #6, #14, #5)
+      let #19 port: Option[u16] = filter[u16, ()](#17, fn(#18 port: u16) u32.not_equal(convert_u16_to_u32(#18), #4))
+      match has_space(#15) {
+        true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
+        false => ()
+      }
+      match match usize.less(#9, #8) {
+        true => has_space_in(#1, usize.add(#9, 1usize), #8)
+        false => false
+      } {
         true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
         false => ()
       }
@@ -38831,26 +38841,19 @@ fn parse(#0 text: String) does Fail[UrlError] {
         true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
         false => ()
       }
-      match match usize.less(#7, #6) {
-        true => has_space_in(#1, usize.add(#7, 1usize), #6)
-        false => false
-      } {
-        true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
-        false => ()
-      }
-      let #17 of_query: String = match #4 {
+      let #20 of_query: String = match #5 {
         true => signs_of_web_query
         false => signs_of_query
       }
-      let #18 query: Option[String] = match usize.less(#8, #7) {
-        true => Option[String].Some { _0: encoded(part(#1, usize.add(#8, 1usize), #7), #17) }
+      let #21 query: Option[String] = match usize.less(#9, #8) {
+        true => Option[String].Some { _0: encoded(part(#1, usize.add(#9, 1usize), #8), #20) }
         false => Option[String].None { }
       }
-      let #19 fragment: Option[String] = match usize.less(#7, #6) {
-        true => Option[String].Some { _0: encoded(part(#1, usize.add(#7, 1usize), #6), signs_of_fragment) }
+      let #22 fragment: Option[String] = match usize.less(#8, #7) {
+        true => Option[String].Some { _0: encoded(part(#1, usize.add(#8, 1usize), #7), signs_of_fragment) }
         false => Option[String].None { }
       }
-      Url { scheme: #3, host: #13, port: #16, path: encoded(followed(#12), signs_of_path), query: #18, fragment: #19 }
+      Url { scheme: #3, host: #16, port: #19, path: encoded(followed(#15), signs_of_path), query: #21, fragment: #22 }
     }
     _ => return perform Fail[UrlError].raise(problem_without(#0))
   }
@@ -38952,101 +38955,98 @@ fn is_start(#0 text: String) match try #1 handler: Fail[UrlError] parse(#0) with
   Err{_0: _} => false
 }
 fn without_password(#0 text: String) without_password(#0)
+fn no_port() 65536u32
 fn usual_port(#0 scheme: String) match byte_len(#0) {
   2usize => match String.equal(#0, "ws") {
-    true => Option[u16].Some { _0: 80u16 }
-    false => Option[u16].None { }
+    true => 80u32
+    false => no_port
   }
   3usize => match String.equal(#0, "wss") {
-    true => Option[u16].Some { _0: 443u16 }
+    true => 443u32
     false => match String.equal(#0, "ftp") {
-      true => Option[u16].Some { _0: 21u16 }
-      false => Option[u16].None { }
+      true => 21u32
+      false => no_port
     }
   }
   4usize => match String.equal(#0, "http") {
-    true => Option[u16].Some { _0: 80u16 }
-    false => Option[u16].None { }
+    true => 80u32
+    false => no_port
   }
   5usize => match String.equal(#0, "https") {
-    true => Option[u16].Some { _0: 443u16 }
-    false => Option[u16].None { }
+    true => 443u32
+    false => no_port
   }
-  _ => Option[u16].None { }
+  _ => no_port
 }
-fn is_web(#0 scheme: String) is_some[u16](usual_port(#0))
+fn is_web(#0 scheme: String) u32.not_equal(usual_port(#0), no_port)
 fn problem_without(#0 text: String) match has_space(#0) {
   true => UrlError.BadCharacter { }
   false => UrlError.NoScheme { }
 }
 fn place(#0 text: Source, #1 from: usize, #2 to: usize, #3 is_web: Bool) does Fail[UrlError] {
   let mut #4 at: usize = #1
-  let mut #5 space: Bool = false
-  let mut #6 password: Bool = false
-  let mut #7 closing: usize = #2
-  let mut #8 colon: usize = #2
+  let mut #5 password: Bool = false
+  let mut #6 closing: usize = #2
+  let mut #7 colon: usize = #2
   loop0 match usize.less(#4, #2) {
     true => {
-      let #9 code: u32 = unit(#0, #4)
+      let #8 found: usize = until(#0, #4, " @:]\u{7f}")
+      match usize.greater_or_equal(#8, #2) {
+        true => break loop0
+        false => ()
+      }
+      let #9 code: u32 = unit(#0, #8)
       match match u32.less_or_equal(#9, 32u32) {
         true => true
         false => u32.equal(#9, 127u32)
       } {
+        true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
+        false => ()
+      }
+      match u32.equal(#9, 64u32) {
         true => {
           #5 = true
           ()
         }
-        false => match u32.equal(#9, 64u32) {
+        false => match match u32.equal(#9, 93u32) {
+          true => usize.equal(#6, #2)
+          false => false
+        } {
           true => {
-            #6 = true
+            #6 = #8
             ()
           }
-          false => ()
+          false => match match u32.equal(#9, 58u32) {
+            true => usize.equal(#7, #2)
+            false => false
+          } {
+            true => {
+              #7 = #8
+              ()
+            }
+            false => ()
+          }
         }
       }
-      match match u32.equal(#9, 93u32) {
-        true => usize.equal(#7, #2)
-        false => false
-      } {
-        true => {
-          #7 = #4
-          ()
-        }
-        false => ()
-      }
-      match match u32.equal(#9, 58u32) {
-        true => usize.equal(#8, #2)
-        false => false
-      } {
-        true => {
-          #8 = #4
-          ()
-        }
-        false => ()
-      }
-      #4 = usize.add(#4, 1usize)
+      #4 = usize.add(#8, 1usize)
       ()
     }
     false => break loop0
   }
   match #5 {
-    true => perform Fail[UrlError].raise(UrlError.BadCharacter { })
-    false => ()
-  }
-  match #6 {
     true => perform Fail[UrlError].raise(UrlError.HasPassword { })
     false => ()
   }
-  let (#10 name_end: usize, #11 port_from: usize) = match usize.less(#7, #2) {
-    true => match usize.equal(usize.add(#7, 1usize), #2) {
+  let (#10 name_end: usize, #11 port_from: usize) = match usize.less(#6, #2) {
+    true => match usize.equal(usize.add(#6, 1usize), #2) {
       true => (#2, #2)
-      false => match u32.equal(unit(#0, usize.add(#7, 1usize)), 58u32) {
-        true => (usize.add(#7, 1usize), usize.add(#7, 2usize))
+      false => match u32.equal(unit(#0, usize.add(#6, 1usize)), 58u32) {
+        true => (usize.add(#6, 1usize), usize.add(#6, 2usize))
         false => return perform Fail[UrlError].raise(UrlError.BadHost { })
       }
     }
-    false => match usize.less(#8, #2) {
-      true => (#8, usize.add(#8, 1usize))
+    false => match usize.less(#7, #2) {
+      true => (#7, usize.add(#7, 1usize))
       false => (#2, #2)
     }
   }
@@ -39114,70 +39114,49 @@ fn checked_parts(#0 path: String, #1 query: Option[String], #2 fragment: Option[
 }
 fn followed(#0 path: String) {
   let #1 source: Source = new(#0)
-  let #2 count: usize = units(#1)
-  let mut #3 at: usize = 0usize
-  let mut #4 special: Bool = false
-  loop0 match usize.less(#3, #2) {
-    true => {
-      let #5 code: u32 = unit(#1, #3)
-      match match u32.equal(#5, 46u32) {
-        true => true
-        false => u32.equal(#5, 37u32)
-      } {
-        true => {
-          #4 = true
-          break loop0
-        }
-        false => ()
-      }
-      #3 = usize.add(#3, 1usize)
-      ()
-    }
-    false => break loop0
-  }
-  match not(#4) {
+  match usize.greater_or_equal(until(#1, 0usize, ".%"), units(#1)) {
     true => return #0
     false => ()
   }
-  let #6 steps: Array[String] = split(skip(#0, 1usize), "/")
-  let mut #7 taken: List[String] = List[String].of()
+  let #2 steps: Array[String] = split(skip(#0, 1usize), "/")
+  let mut #3 taken: List[String] = List[String].of()
   {
-    let #8 items: Array[(usize, String)] = enumerate[String](#6)
-    let mut #9 state: usize = impl Iter for Array[T].start[(usize, String)](#8)
-    loop1 match impl Iter for Array[T].next[(usize, String)](#8, #9) {
-      Some{_0: ((#11 at: usize, #12 step: String), #10 next: usize)} => {
-        #9 = #10
+    let #4 items: Array[(usize, String)] = enumerate[String](#2)
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, String)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#4, #5) {
+      Some{_0: ((#7 at: usize, #8 step: String), #6 next: usize)} => {
+        #5 = #6
         {
-          let #13 is_last: Bool = usize.equal(usize.add(#11, 1usize), len[String](#6))
-          match replace(to_lower(#12), "%2e", ".") {
+          let #9 is_last: Bool = usize.equal(usize.add(#7, 1usize), len[String](#2))
+          match replace(to_lower(#8), "%2e", ".") {
             ".." => {
-              #7 = match #7 {
-                Link{_0: _, _1: #14 before: List[String]} => #14
+              #3 = match #3 {
+                Link{_0: _, _1: #10 before: List[String]} => #10
                 Empty{} => List[String].of()
               }
-              match #13 {
+              match #9 {
                 true => {
-                  #7 = List[String].of("").before(#7)
+                  #3 = List[String].of("").before(#3)
                   ()
                 }
                 false => ()
               }
             }
-            "." => match #13 {
+            "." => match #9 {
               true => {
-                #7 = List[String].of("").before(#7)
+                #3 = List[String].of("").before(#3)
                 ()
               }
               false => ()
             }
-            _ => #7 = List[String].of(#12).before(#7)
+            _ => #3 = List[String].of(#8).before(#3)
           }
         }
       }
-      _ => break loop1
+      _ => break loop0
     }
   }
-  join("/", join(impl Iter for List[T].to_array[String](reverse[String](#7)), "/"))
+  join("/", join(impl Iter for List[T].to_array[String](reverse[String](#3)), "/"))
 }
 fn folder(#0 path: String) {
   let #1 steps: Array[String] = split(#0, "/")
@@ -50572,150 +50551,189 @@ fn scheme(#0 address: String) match split_once(#0, ":") {
   }
   _ => return Option[String].None { }
 }
-fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) String.equal(written(#0), written(#1))
-fn impl Debug for Html.debug(#0 self: Html) join("Html { text: ", impl Debug for String.debug(written(#0)), " }")
-fn impl Display for Html.display(#0 self: Html) written(#0)
+fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) {
+  let wrapped(#2 one: String) = #0
+  let wrapped(#3 two: String) = #1
+  String.equal(#2, #3)
+}
+fn impl Debug for Html.debug(#0 self: Html) {
+  let wrapped(#1 text: String) = #0
+  join("Html { text: ", impl Debug for String.debug(#1), " }")
+}
+fn impl Display for Html.display(#0 self: Html) {
+  let wrapped(#1 text: String) = #0
+  #1
+}
 fn written(#0 html: Html) {
-  let wrapped(#1 parts: List[String]) = #0
-  match #1 {
-    Empty{} => ""
-    Link{_0: #2 text: String, _1: Empty{}} => #2
-    #3 parts: List[String] => join(impl Iter for List[T].to_array[String](reverse[String](#3)), "")
-  }
+  let wrapped(#1 text: String) = #0
+  #1
 }
-fn followed(#0 html: Html, #1 text: String) {
-  match is_empty(#1) {
-    true => return #0
-    false => ()
-  }
-  let wrapped(#2 initial: List[String]) = #0
-  let mut #3 last: String = #1
-  let mut #4 parts: List[String] = #2
-  loop0 match #4 {
-    Link{_0: #5 part: String, _1: #6 others: List[String]} => {
-      match usize.greater(byte_len(#5), byte_len(#3)) {
-        true => break loop0
-        false => ()
-      }
-      #3 = join(#5, #3)
-      #4 = #6
-      ()
-    }
-    _ => break loop0
-  }
-  Html(List[String].of(#3).before(#4))
+fn impl ToHtml for Html.to_html(#0 self: Html) {
+  let wrapped(#1 text: String) = #0
+  HtmlPart(#1)
 }
-fn impl ToHtml for Html.to_html(#0 self: Html) HtmlPart.Piece { _0: #0 }
-fn impl ToHtml for String.to_html(#0 self: String) HtmlPart.Text { _0: escaped(#0) }
-fn impl ToHtml for Char.to_html(#0 self: Char) HtmlPart.Text { _0: escaped(join(Char.text(#0))) }
-fn impl ToHtml for Bool.to_html(#0 self: Bool) HtmlPart.Text { _0: join(Bool.text(#0)) }
-fn impl ToHtml for i8.to_html(#0 self: i8) HtmlPart.Text { _0: join(i8.text(#0)) }
-fn impl ToHtml for i16.to_html(#0 self: i16) HtmlPart.Text { _0: join(i16.text(#0)) }
-fn impl ToHtml for i32.to_html(#0 self: i32) HtmlPart.Text { _0: join(i32.text(#0)) }
-fn impl ToHtml for i64.to_html(#0 self: i64) HtmlPart.Text { _0: join(i64.text(#0)) }
-fn impl ToHtml for u8.to_html(#0 self: u8) HtmlPart.Text { _0: join(u8.text(#0)) }
-fn impl ToHtml for u16.to_html(#0 self: u16) HtmlPart.Text { _0: join(u16.text(#0)) }
-fn impl ToHtml for u32.to_html(#0 self: u32) HtmlPart.Text { _0: join(u32.text(#0)) }
-fn impl ToHtml for u64.to_html(#0 self: u64) HtmlPart.Text { _0: join(u64.text(#0)) }
-fn impl ToHtml for usize.to_html(#0 self: usize) HtmlPart.Text { _0: join(usize.text(#0)) }
-fn impl ToHtml for f32.to_html(#0 self: f32) HtmlPart.Text { _0: join(f32.text(#0)) }
-fn impl ToHtml for f64.to_html(#0 self: f64) HtmlPart.Text { _0: join(f64.text(#0)) }
-fn impl ToHtml for Decimal.to_html(#0 self: Decimal) HtmlPart.Text { _0: join(impl Display for Decimal.display(#0)) }
-fn impl ToHtml for Duration.to_html(#0 self: Duration) HtmlPart.Text { _0: join(impl Display for Duration.display(#0)) }
-fn impl ToHtml for Time.to_html(#0 self: Time) HtmlPart.Text { _0: join(impl Display for Time.display(#0)) }
-fn impl ToHtml for Date.to_html(#0 self: Date) HtmlPart.Text { _0: join(impl Display for Date.display(#0)) }
-fn impl ToHtml for TimeOfDay.to_html(#0 self: TimeOfDay) HtmlPart.Text { _0: join(impl Display for TimeOfDay.display(#0)) }
-fn impl ToHtml for LocalDateTime.to_html(#0 self: LocalDateTime) HtmlPart.Text { _0: join(impl Display for LocalDateTime.display(#0)) }
+fn impl ToHtml for String.to_html(#0 self: String) HtmlPart(escaped(#0))
+fn impl ToHtml for Char.to_html(#0 self: Char) HtmlPart(escaped(join(Char.text(#0))))
+fn impl ToHtml for Bool.to_html(#0 self: Bool) HtmlPart(join(Bool.text(#0)))
+fn impl ToHtml for i8.to_html(#0 self: i8) HtmlPart(join(i8.text(#0)))
+fn impl ToHtml for i16.to_html(#0 self: i16) HtmlPart(join(i16.text(#0)))
+fn impl ToHtml for i32.to_html(#0 self: i32) HtmlPart(join(i32.text(#0)))
+fn impl ToHtml for i64.to_html(#0 self: i64) HtmlPart(join(i64.text(#0)))
+fn impl ToHtml for u8.to_html(#0 self: u8) HtmlPart(join(u8.text(#0)))
+fn impl ToHtml for u16.to_html(#0 self: u16) HtmlPart(join(u16.text(#0)))
+fn impl ToHtml for u32.to_html(#0 self: u32) HtmlPart(join(u32.text(#0)))
+fn impl ToHtml for u64.to_html(#0 self: u64) HtmlPart(join(u64.text(#0)))
+fn impl ToHtml for usize.to_html(#0 self: usize) HtmlPart(join(usize.text(#0)))
+fn impl ToHtml for f32.to_html(#0 self: f32) HtmlPart(join(f32.text(#0)))
+fn impl ToHtml for f64.to_html(#0 self: f64) HtmlPart(join(f64.text(#0)))
+fn impl ToHtml for Decimal.to_html(#0 self: Decimal) HtmlPart(join(impl Display for Decimal.display(#0)))
+fn impl ToHtml for Duration.to_html(#0 self: Duration) HtmlPart(join(impl Display for Duration.display(#0)))
+fn impl ToHtml for Time.to_html(#0 self: Time) HtmlPart(join(impl Display for Time.display(#0)))
+fn impl ToHtml for Date.to_html(#0 self: Date) HtmlPart(join(impl Display for Date.display(#0)))
+fn impl ToHtml for TimeOfDay.to_html(#0 self: TimeOfDay) HtmlPart(join(impl Display for TimeOfDay.display(#0)))
+fn impl ToHtml for LocalDateTime.to_html(#0 self: LocalDateTime) HtmlPart(join(impl Display for LocalDateTime.display(#0)))
 fn impl ToHtml for Option[T].to_html[T: ToHtml](#0 self: Option[T]) match #0 {
   Some{_0: #1 value: T} => to_html[T] by {#0}(#1)
-  None{} => HtmlPart.Text { _0: "" }
+  None{} => HtmlPart("")
 }
-fn impl ToHtml for Array[T].to_html[T: ToHtml](#0 self: Array[T]) HtmlPart.Piece { _0: trusted(join(impl Iter for Array[T].map[T, String, ()](#0, fn(#1 item: T) text_of(to_html[T] by {#0}(#1))), "")) }
-fn text_of(#0 part: HtmlPart) match #0 {
-  Text{_0: #1 text: String} => #1
-  Piece{_0: #2 html: Html} => written(#2)
+fn impl ToHtml for Array[T].to_html[T: ToHtml](#0 self: Array[T]) HtmlPart(join(impl Iter for Array[T].map[T, String, ()](#0, fn(#1 item: T) text_of(to_html[T] by {#0}(#1))), ""))
+fn text_of(#0 part: HtmlPart) {
+  let wrapped(#1 text: String) = #0
+  #1
 }
 fn escaped(#0 text: String) text_to_html(#0)
 fn join(#0 pieces: Array[Html]) trusted(join(impl Iter for Array[T].map[Html, String, ()](#0, written), ""))
-fn trusted(#0 text: String) match is_empty(#0) {
-  true => Html(List[String].of())
-  false => Html(List[String].of(#0))
-}
+fn trusted(#0 text: String) Html(#0)
 fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
-  let mut #2 before: List[String] = List[String].of()
-  let mut #3 has_before: Bool = false
-  let mut #4 joined: String = ""
-  let mut #5 has_text: Bool = false
-  let mut #6 at: At = start()
+  match match usize.equal(len[HtmlPart](#1), 0usize) {
+    true => usize.equal(len[String](#0), 1usize)
+    false => false
+  } {
+    true => {
+      let #2 text: String = array_element(#0, 0usize)
+      match match is_empty(#2) {
+        true => true
+        false => text_html_plain(#2)
+      } {
+        true => return Html(#2)
+        false => ()
+      }
+    }
+    false => ()
+  }
+  match match usize.equal(len[HtmlPart](#1), 1usize) {
+    true => usize.equal(len[String](#0), 2usize)
+    false => false
+  } {
+    true => {
+      let #3 before: String = array_element(#0, 0usize)
+      let #4 tail: String = array_element(#0, 1usize)
+      let #5 before_ok: Bool = match is_empty(#3) {
+        true => true
+        false => text_html_plain(#3)
+      }
+      let #6 tail_ok: Bool = match is_empty(#4) {
+        true => true
+        false => text_html_plain(#4)
+      }
+      match match #5 {
+        true => #6
+        false => false
+      } {
+        true => return Html(three(#3, text_of(array_element(#1, 0usize)), #4))
+        false => ()
+      }
+    }
+    false => ()
+  }
+  html_many(#0, #1)
+}
+fn html_many(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
+  match match usize.equal(len[HtmlPart](#1), 1usize) {
+    true => usize.equal(len[String](#0), 2usize)
+    false => false
+  } {
+    true => {
+      let #2 before: String = array_element(#0, 0usize)
+      let #3 tail: String = array_element(#0, 1usize)
+      let mut #4 at: At = start()
+      match match not(is_empty(#2)) {
+        true => not(text_html_plain(#2))
+        false => false
+      } {
+        true => {
+          #4 = after(#4, #2)
+          ()
+        }
+        false => ()
+      }
+      let #5 in_content: Bool = match #4.place {
+        Content{} => true
+        _ => false
+      }
+      match match #5 {
+        true => match is_empty(#3) {
+          true => true
+          false => text_html_plain(#3)
+        }
+        false => false
+      } {
+        true => return Html(three(#2, text_of(array_element(#1, 0usize)), #3))
+        false => ()
+      }
+    }
+    false => ()
+  }
+  let mut #6 joined: String = ""
+  let mut #7 has_text: Bool = false
+  let mut #8 at: At = start()
   {
-    let #7 items: Array[(usize, String)] = enumerate[String](#0)
-    let mut #8 state: usize = impl Iter for Array[T].start[(usize, String)](#7)
-    loop0 match impl Iter for Array[T].next[(usize, String)](#7, #8) {
-      Some{_0: ((#10 index: usize, #11 fragment: String), #9 next: usize)} => {
-        #8 = #9
+    let #9 items: Array[(usize, String)] = enumerate[String](#0)
+    let mut #10 state: usize = impl Iter for Array[T].start[(usize, String)](#9)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#9, #10) {
+      Some{_0: ((#12 index: usize, #13 fragment: String), #11 next: usize)} => {
+        #10 = #11
         {
-          match not(is_empty(#11)) {
+          match not(is_empty(#13)) {
             true => {
-              #6 = after(#6, #11)
-              ()
-            }
-            false => ()
-          }
-          match match match usize.equal(#10, 0usize) {
-            true => is_empty(#11)
-            false => false
-          } {
-            true => not(is_empty[HtmlPart](#1))
-            false => false
-          } {
-            true => match array_element(#1, 0usize) {
-              Piece{_0: #12 page: Html} => {
-                let wrapped(#13 parts: List[String]) = #12
-                #2 = #13
-                #3 = true
-                continue loop0
-              }
-              _ => ()
-            }
-            false => ()
-          }
-          match not(is_empty(#11)) {
-            true => match #5 {
-              true => {
-                #4 = text_append_owned(#4, #11)
-                ()
-              }
-              false => {
-                #4 = #11
-                #5 = true
-                ()
-              }
-            }
-            false => ()
-          }
-          match usize.less(#10, len[HtmlPart](#1)) {
-            true => {
-              let #14 value: HtmlPart = array_element(#1, #10)
-              let #17 text: String = match impl Eq for Place.eq(#6.place, Place.Content { }) {
-                true => text_of(#14)
+              #8 = after(#8, #13)
+              match #7 {
+                true => {
+                  #6 = text_append_owned(#6, #13)
+                  ()
+                }
                 false => {
-                  let #15 text: String = placed(#6, #14)
-                  #6 = {
-                    let #16 record: At = #6
-                    At { so_far: text_append_owned(#6.so_far, #15), place: #16.place, tag: #16.tag, attribute: #16.attribute, own: #16.own }
+                  #6 = #13
+                  #7 = true
+                  ()
+                }
+              }
+            }
+            false => ()
+          }
+          match usize.less(#12, len[HtmlPart](#1)) {
+            true => {
+              let #14 value: HtmlPart = array_element(#1, #12)
+              let #17 text: String = match #8.place {
+                Content{} => text_of(#14)
+                _ => {
+                  let #15 text: String = placed(#8, #14)
+                  #8 = {
+                    let #16 record: At = #8
+                    At { so_far: text_append_owned(#8.so_far, #15), place: #16.place, tag: #16.tag, attribute: #16.attribute, own: #16.own }
                   }
                   #15
                 }
               }
               match not(is_empty(#17)) {
-                true => match #5 {
+                true => match #7 {
                   true => {
-                    #4 = text_append_owned(#4, #17)
+                    #6 = text_append_owned(#6, #17)
                     ()
                   }
                   false => {
-                    #4 = #17
-                    #5 = true
+                    #6 = #17
+                    #7 = true
                     ()
                   }
                 }
@@ -50729,15 +50747,32 @@ fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
       _ => break loop0
     }
   }
-  match not(impl Eq for Place.eq(#6.place, Place.Content { })) {
-    true => panic(join("the text of `html\"...\"` ends inside ", name_of(#6), ", which has to be closed"))
+  let #18 closed: Bool = match #8.place {
+    Content{} => true
+    _ => false
+  }
+  match not(#18) {
+    true => panic(join("the text of `html\"...\"` ends inside ", name_of(#8), ", which has to be closed"))
     false => ()
   }
-  match #3 {
-    true => followed(Html(#2), #4)
-    false => match #5 {
-      true => Html(List[String].of(#4))
-      false => Html(List[String].of())
+  Html(#6)
+}
+fn three(#0 first: String, #1 second: String, #2 third: String) match is_empty(#0) {
+  true => match is_empty(#1) {
+    true => #2
+    false => match is_empty(#2) {
+      true => #1
+      false => join(#1, #2)
+    }
+  }
+  false => match is_empty(#1) {
+    true => match is_empty(#2) {
+      true => #0
+      false => join(#0, #2)
+    }
+    false => match is_empty(#2) {
+      true => join(#0, #1)
+      false => join(#0, #1, #2)
     }
   }
 }
@@ -50844,282 +50879,259 @@ fn is_code_tag(#0 tag: String) match u32.equal(unit(new(#0), 0usize), 115u32) {
   false => false
 }
 fn is_code_range(#0 text: Source, #1 from: usize, #2 to: usize) match usize.equal(usize.subtract(#2, #1), 6usize) {
-  true => match match match match match u32.equal(unit(#0, #1), 115u32) {
-    true => u32.equal(unit(#0, usize.add(#1, 1usize)), 99u32)
+  true => match match match match match u32.equal(bit_or_u32(unit(#0, #1), 32u32), 115u32) {
+    true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 1usize)), 32u32), 99u32)
     false => false
   } {
-    true => u32.equal(unit(#0, usize.add(#1, 2usize)), 114u32)
+    true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 2usize)), 32u32), 114u32)
     false => false
   } {
-    true => u32.equal(unit(#0, usize.add(#1, 3usize)), 105u32)
+    true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 3usize)), 32u32), 105u32)
     false => false
   } {
-    true => u32.equal(unit(#0, usize.add(#1, 4usize)), 112u32)
+    true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 4usize)), 32u32), 112u32)
     false => false
   } {
-    true => u32.equal(unit(#0, usize.add(#1, 5usize)), 116u32)
+    true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 5usize)), 32u32), 116u32)
     false => false
   }
   false => match usize.equal(usize.subtract(#2, #1), 5usize) {
-    true => match match match match u32.equal(unit(#0, #1), 115u32) {
-      true => u32.equal(unit(#0, usize.add(#1, 1usize)), 116u32)
+    true => match match match match u32.equal(bit_or_u32(unit(#0, #1), 32u32), 115u32) {
+      true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 1usize)), 32u32), 116u32)
       false => false
     } {
-      true => u32.equal(unit(#0, usize.add(#1, 2usize)), 121u32)
+      true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 2usize)), 32u32), 121u32)
       false => false
     } {
-      true => u32.equal(unit(#0, usize.add(#1, 3usize)), 108u32)
+      true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 3usize)), 32u32), 108u32)
       false => false
     } {
-      true => u32.equal(unit(#0, usize.add(#1, 4usize)), 101u32)
+      true => u32.equal(bit_or_u32(unit(#0, usize.add(#1, 4usize)), 32u32), 101u32)
       false => false
     }
     false => false
   }
 }
 fn after(#0 at: At, #1 text: String) {
-  let #2 raw: Source = new(#1)
-  match match match impl Eq for Place.eq(#0.place, Place.Content { }) {
-    true => u32.not_equal(unit(#2, 0usize), 60u32)
+  let #2 in_content: Bool = match #0.place {
+    Content{} => true
+    _ => false
+  }
+  match match #2 {
+    true => text_html_plain(#1)
     false => false
   } {
-    true => not(contains(#1, "<"))
-    false => false
-  } {
-    true => return #0
+    true => return content_at
     false => ()
   }
-  let #3 count: usize = units(#2)
-  let mut #4 needs_lower: Bool = false
-  let mut #5 checked: usize = 0usize
-  loop0 match usize.less(#5, #3) {
+  let #3 source: Source = new(to_lower(#1))
+  let #4 units: usize = units(#3)
+  let {place: #5 place: Place, tag: #6 tag: String, attribute: #7 attribute: String, so_far: #8 so_far: String, own: #9 own: String} = #0
+  let mut #10 place: Place = #5
+  let mut #11 tag: String = #6
+  let mut #12 tag_from: usize = 0usize
+  let mut #13 tag_to: usize = 0usize
+  let mut #14 tag_pending: Bool = false
+  let mut #15 attribute: String = #7
+  let mut #16 so_far: String = #8
+  let mut #17 own: String = #9
+  let mut #18 index: usize = 0usize
+  loop0 match usize.less(#18, #4) {
     true => {
-      let #6 code: u32 = unit(#2, #5)
-      match match u32.greater_or_equal(#6, 128u32) {
-        true => true
-        false => match u32.greater_or_equal(#6, 65u32) {
-          true => u32.less_or_equal(#6, 90u32)
-          false => false
-        }
-      } {
-        true => {
-          #4 = true
-          break loop0
-        }
-        false => ()
-      }
-      #5 = usize.add(#5, 1usize)
-      ()
-    }
-    false => break loop0
-  }
-  let #7 source: Source = match #4 {
-    true => new(to_lower(#1))
-    false => #2
-  }
-  let {place: #8 place: Place, tag: #9 tag: String, attribute: #10 attribute: String, so_far: #11 so_far: String, own: #12 own: String} = #0
-  let mut #13 place: Place = #8
-  let mut #14 tag: String = #9
-  let mut #15 tag_from: usize = 0usize
-  let mut #16 tag_to: usize = 0usize
-  let mut #17 tag_pending: Bool = false
-  let mut #18 attribute: String = #10
-  let mut #19 so_far: String = #11
-  let mut #20 own: String = #12
-  let mut #21 index: usize = 0usize
-  let #22 units: usize = units(#7)
-  loop1 match usize.less(#21, #22) {
-    true => {
-      let #23 from: usize = #21
-      let #24 byte: u32 = unit(#7, #21)
-      #21 = usize.add(#21, 1usize)
-      match #13 {
+      let #19 from: usize = #18
+      let #20 byte: u32 = unit(#3, #18)
+      #18 = usize.add(#18, 1usize)
+      match #10 {
         Content{} => {
-          #21 = usize.add(until_unit(#7, #23, 60u32), 1usize)
-          match match u32.equal(unit(#7, #21), 33u32) {
-            true => stands_at(#7, #21, "!--")
+          #18 = usize.add(until_unit(#3, #19, 60u32, "<", #4), 1usize)
+          match match u32.equal(unit(#3, #18), 33u32) {
+            true => stands_at(#3, #18, "!--")
             false => false
           } {
             true => {
-              let #25 is_over: Bool = match stands_at(#7, #21, "!-->") {
+              let #21 is_over: Bool = match stands_at(#3, #18, "!-->") {
                 true => true
-                false => stands_at(#7, #21, "!--->")
+                false => stands_at(#3, #18, "!--->")
               }
-              #21 = usize.add(#21, match #25 {
+              #18 = usize.add(#18, match #21 {
                 true => 1usize
                 false => 3usize
               })
-              #13 = Place.Comment { }
+              #10 = Place.Comment { }
               ()
             }
-            false => match usize.less_or_equal(#21, #22) {
+            false => match usize.less_or_equal(#18, #4) {
               true => {
-                #13 = begun(unit(#7, #21), unit(#7, usize.add(#21, 1usize)))
-                #14 = ""
-                #17 = false
+                #10 = begun(unit(#3, #18), unit(#3, usize.add(#18, 1usize)))
+                #11 = ""
+                #14 = false
                 ()
               }
               false => ()
             }
           }
         }
-        Comment{} if match u32.equal(#24, 45u32) {
-          true => stands_at(#7, #21, "->")
+        Comment{} if match u32.equal(#20, 45u32) {
+          true => stands_at(#3, #18, "->")
           false => false
         } => {
-          #21 = usize.add(#21, 2usize)
-          #13 = Place.Content { }
+          #18 = usize.add(#18, 2usize)
+          #10 = Place.Content { }
           ()
         }
-        Comment{} if match u32.equal(#24, 45u32) {
-          true => stands_at(#7, #21, "-!>")
+        Comment{} if match u32.equal(#20, 45u32) {
+          true => stands_at(#3, #18, "-!>")
           false => false
         } => {
-          #21 = usize.add(#21, 3usize)
-          #13 = Place.Content { }
+          #18 = usize.add(#18, 3usize)
+          #10 = Place.Content { }
           ()
         }
-        Code{} if match u32.equal(#24, 60u32) {
-          true => ends_element(#7, #21, #14)
+        Code{} if match u32.equal(#20, 60u32) {
+          true => ends_element(#3, #18, #11)
           false => false
         } => {
-          #21 = usize.add(#21, usize.add(length(#14), 1usize))
-          #13 = Place.Tag { }
-          #14 = join("/", #14)
-          #17 = false
-          #18 = ""
+          #18 = usize.add(#18, usize.add(length(#11), 1usize))
+          #10 = Place.Tag { }
+          #11 = join("/", #11)
+          #14 = false
+          #15 = ""
           ()
         }
         (Comment{} | Code{}) => ()
-        Quoted{_0: #26 quote: u8} if u32.equal(#24, convert_u8_to_u32(#26)) => {
-          #13 = Place.Tag { }
-          #18 = ""
+        Quoted{_0: #22 quote: u8} if u32.equal(#20, convert_u8_to_u32(#22)) => {
+          #10 = Place.Tag { }
+          #15 = ""
           ()
         }
-        Quoted{_0: #27 quote: u8} => {
-          #21 = until_unit(#7, #21, convert_u8_to_u32(#27))
-          let #28 more: String = part(#7, #23, #21)
-          #19 = together(#19, #28)
-          #20 = together(#20, #28)
-          ()
-        }
-        _ if u32.equal(#24, 62u32) => {
-          let #29 has_code: Bool = match #17 {
-            true => is_code_range(#7, #15, #16)
-            false => is_code_tag(#14)
+        Quoted{_0: #23 quote: u8} => {
+          let #24 mark: String = match u8.equal(#23, 34u8) {
+            true => "\""
+            false => "'"
           }
-          match #29 {
+          #18 = until_unit(#3, #18, convert_u8_to_u32(#23), #24, #4)
+          let #25 more: String = part(#3, #19, #18)
+          #16 = together(#16, #25)
+          #17 = together(#17, #25)
+          ()
+        }
+        _ if u32.equal(#20, 62u32) => {
+          let #26 has_code: Bool = match #14 {
+            true => is_code_range(#3, #12, #13)
+            false => is_code_tag(#11)
+          }
+          match #26 {
             true => {
-              #14 = match match #17 {
-                true => usize.equal(usize.subtract(#16, #15), 6usize)
+              #11 = match match #14 {
+                true => usize.equal(usize.subtract(#13, #12), 6usize)
                 false => false
               } {
                 true => "script"
                 false => "style"
               }
-              #17 = false
-              #13 = Place.Code { }
+              #14 = false
+              #10 = Place.Code { }
               ()
             }
             false => {
-              #13 = Place.Content { }
+              #10 = Place.Content { }
               ()
             }
           }
         }
-        Remark{} => #21 = until_unit(#7, #21, 62u32)
-        Name{} if match is_space(#24) {
+        Remark{} => #18 = until_unit(#3, #18, 62u32, ">", #4)
+        Name{} if match is_space(#20) {
           true => true
-          false => match u32.equal(#24, 47u32) {
-            true => match #17 {
+          false => match u32.equal(#20, 47u32) {
+            true => match #14 {
               true => true
-              false => not(is_empty(#14))
+              false => not(is_empty(#11))
             }
             false => false
           }
         } => {
-          #13 = Place.Tag { }
-          #18 = ""
+          #10 = Place.Tag { }
+          #15 = ""
           ()
         }
         Name{} => {
-          #21 = until_ends_name(#7, #21)
-          match not(is_empty(#14)) {
+          #18 = until_ends_name(#3, #18, #4)
+          match not(is_empty(#11)) {
             true => {
-              #14 = together(#14, part(#7, #23, #21))
+              #11 = together(#11, part(#3, #19, #18))
               ()
             }
-            false => match not(#17) {
+            false => match not(#14) {
               true => {
-                #17 = true
-                #15 = #23
-                #16 = #21
+                #14 = true
+                #12 = #19
+                #13 = #18
                 ()
               }
-              false => match usize.equal(#16, #23) {
+              false => match usize.equal(#13, #19) {
                 true => {
-                  #16 = #21
+                  #13 = #18
                   ()
                 }
                 false => {
-                  #14 = together(part(#7, #15, #16), part(#7, #23, #21))
-                  #17 = false
+                  #11 = together(part(#3, #12, #13), part(#3, #19, #18))
+                  #14 = false
                   ()
                 }
               }
             }
           }
         }
-        Tag{} if match u32.equal(#24, 61u32) {
-          true => String.not_equal(#18, "")
+        Tag{} if match u32.equal(#20, 61u32) {
+          true => String.not_equal(#15, "")
           false => false
-        } => #13 = Place.Before { }
-        Tag{} if u32.equal(#24, 47u32) => #18 = ""
-        Tag{} if is_space(#24) => ()
+        } => #10 = Place.Before { }
+        Tag{} if u32.equal(#20, 47u32) => #15 = ""
+        Tag{} if is_space(#20) => ()
         Tag{} => {
-          #21 = until_ends_name(#7, #21)
-          #18 = part(#7, #23, #21)
+          #18 = until_ends_name(#3, #18, #4)
+          #15 = part(#3, #19, #18)
           ()
         }
-        Before{} if match u32.equal(#24, 34u32) {
+        Before{} if match u32.equal(#20, 34u32) {
           true => true
-          false => u32.equal(#24, 39u32)
+          false => u32.equal(#20, 39u32)
         } => {
-          #13 = Place.Quoted { _0: impl Numeric for u32.to_u8(#24) }
-          #19 = ""
-          #20 = ""
+          #10 = Place.Quoted { _0: impl Numeric for u32.to_u8(#20) }
+          #16 = ""
+          #17 = ""
           ()
         }
-        Before{} => match not(is_space(#24)) {
+        Before{} => match not(is_space(#20)) {
           true => {
-            #13 = Place.Bare { }
+            #10 = Place.Bare { }
             ()
           }
           false => ()
         }
-        Bare{} => match is_space(#24) {
+        Bare{} => match is_space(#20) {
           true => {
-            #13 = Place.Tag { }
-            #18 = ""
+            #10 = Place.Tag { }
+            #15 = ""
             ()
           }
           false => ()
         }
       }
     }
-    false => break loop1
+    false => break loop0
   }
-  match impl Eq for Place.eq(#13, Place.Content { }) {
+  match impl Eq for Place.eq(#10, Place.Content { }) {
     true => content_at
     false => {
-      match #17 {
+      match #14 {
         true => {
-          #14 = part(#7, #15, #16)
+          #11 = part(#3, #12, #13)
           ()
         }
         false => ()
       }
-      At { place: #13, tag: #14, attribute: #18, so_far: #19, own: #20 }
+      At { place: #10, tag: #11, attribute: #15, so_far: #16, own: #17 }
     }
   }
 }
@@ -51145,32 +51157,41 @@ fn begun(#0 next: u32, #1 after: u32) match u32.equal(#0, end) {
     }
   }
 }
-fn until_unit(#0 text: Source, #1 from: usize, #2 wanted: u32) {
-  let mut #3 index: usize = #1
-  let mut #4 code: u32 = unit(#0, #3)
-  loop0 match match u32.not_equal(#4, #2) {
-    true => u32.not_equal(#4, end)
-    false => false
-  } {
+fn until_unit(#0 text: Source, #1 from: usize, #2 wanted: u32, #3 mark: String, #4 units: usize) {
+  let mut #5 at: usize = #1
+  loop0 match usize.less(#5, #4) {
     true => {
-      #3 = usize.add(#3, 1usize)
-      #4 = unit(#0, #3)
+      let #6 found: usize = until(#0, #5, #3)
+      match usize.greater_or_equal(#6, #4) {
+        true => return #4
+        false => ()
+      }
+      match u32.equal(unit(#0, #6), #2) {
+        true => return #6
+        false => ()
+      }
+      #5 = usize.add(#6, 1usize)
       ()
     }
     false => break loop0
   }
-  #3
+  #4
 }
-fn until_ends_name(#0 text: Source, #1 from: usize) {
-  let mut #2 index: usize = #1
-  let mut #3 code: u32 = unit(#0, #2)
-  loop0 match match u32.not_equal(#3, end) {
-    true => not(ends_name(#3))
-    false => false
-  } {
+fn until_ends_name(#0 text: Source, #1 from: usize, #2 units: usize) {
+  let mut #3 at: usize = #1
+  loop0 match usize.less(#3, #2) {
     true => {
-      #2 = usize.add(#2, 1usize)
-      #3 = unit(#0, #2)
+      let #4 found: usize = until(#0, #3, " /=>")
+      match usize.greater_or_equal(#4, #2) {
+        true => return #2
+        false => ()
+      }
+      let #5 code: u32 = unit(#0, #4)
+      match ends_name(#5) {
+        true => return #4
+        false => ()
+      }
+      #3 = usize.add(#4, 1usize)
       ()
     }
     false => break loop0
@@ -62140,6 +62161,7 @@ fn contains(#0 items: Array[i32], #1 item: i32) {
   }
   false
 }
+fn impl Numeric for u16.to_u32(#0 self: u16) convert_u16_to_u32(#0)
 fn impl Eq for Array[T].eq(#0 self: Array[f64], #1 other: Array[f64]) {
   match usize.not_equal(len[f64](#0), len[f64](#1)) {
     true => return false
@@ -63375,6 +63397,7 @@ let empty
 let here
 let longest_url
 let on_the_way
+let no_port
 let signs_of_path
 let signs_of_query
 let signs_of_web_query
