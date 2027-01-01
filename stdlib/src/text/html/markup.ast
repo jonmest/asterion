@@ -199,19 +199,13 @@ fn html_many(fragments: Array[String], values: Array[HtmlPart] from ToHtml) -> H
     }
   }
 
-  let mut joined = ""
-  let mut has_text = false
+  let mut parts: Array[String] = []
   let mut at = places.start()
 
   for (index, fragment) in fragments.enumerate() {
     if !fragment.is_empty() {
       at = places.after(at, fragment)
-      if has_text {
-        joined = "${joined}${fragment}"
-      } else {
-        joined = fragment
-        has_text = true
-      }
+      parts = parts.push(fragment)
     }
 
     if index < values.len() {
@@ -225,14 +219,7 @@ fn html_many(fragments: Array[String], values: Array[HtmlPart] from ToHtml) -> H
         }
       }
 
-      if !text.is_empty() {
-        if has_text {
-          joined = "${joined}${text}"
-        } else {
-          joined = text
-          has_text = true
-        }
-      }
+      if !text.is_empty() { parts = parts.push(text) }
     }
   }
 
@@ -245,7 +232,7 @@ fn html_many(fragments: Array[String], values: Array[HtmlPart] from ToHtml) -> H
     panic("the text of `html\"...\"` ends inside ${name_of(at)}, which has to be closed")
   }
 
-  Html(joined)
+  Html(parts.join(""))
 }
 
 /// Three texts after each other, which copies only when there is something to join.

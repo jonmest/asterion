@@ -1,5 +1,7 @@
 /// What a page consists of, and the one writer of it as HTML.
 
+import std/core/list (List)
+import std/core/units (Source)
 import std/text/html/addresses
 import std/text/html/markup as safe
 import std/web/page/inner/effects (Attribute)
@@ -49,12 +51,37 @@ pub(pkg) fn element_name(name: String) -> String {
   }
 }
 
+/// Whether an attribute name has only characters that HTML allows in it.
+fn is_attribute_name(name: String) -> Bool {
+  let source = Source.new(name)
+  let length = source.units()
+  if length == 0 { return false }
+
+  let mut at = 0
+  while at < length {
+    let code = source.unit(at)
+    if code <= 32 ||
+      code == 34 ||
+      code == 39 ||
+      code == 60 ||
+      code == 62 ||
+      code == 47 ||
+      code == 61 {
+      return false
+    }
+
+    at += 1
+  }
+
+  true
+}
+
 /// `name` and `value` as an attribute that a page can have. An address that is code, such as
 /// `javascript:alert(1)`, becomes `about:invalid`, because it can come from somebody else. An
 /// attribute whose value is code, such as `onclick`, is a panic, and so is a name that is none.
 pub(pkg) fn property(name: String, value: String) -> Attribute {
   let small = name.to_lower()
-  if small.is_empty() || small.chars().any(fn(one) one <= ' ' || "\"'<>/=".contains("${one}")) {
+  if !is_attribute_name(small) {
     panic("an attribute cannot have the name ${name.debug()}")
   }
 
@@ -92,62 +119,99 @@ pub(pkg) fn children(node: Html) -> Array[Html] {
 
 /// The nodes as HTML, as a service sends them and as a browser would write them.
 pub(pkg) fn written(nodes: Array[Html]) -> String {
-  nodes.map(fn(node) text_of_node(node, None)).join("")
+  let mut parts: List[String] = []
+  for node in nodes { parts = write_node(node, None, parts) }
+  parts.reverse().to_array().join("")
 }
 
-/// `chosen` is the value of the `select` around the node.
-fn text_of_node(node: Html, chosen: Option[String]) -> String {
+/// Puts the HTML of `node` before `parts`, with the rest reversed at the end.
+fn write_node(node: Html, chosen: Option[String], parts: List[String]) -> List[String] {
   let Element { name, attributes, children, .. } = node else {
     return match node {
-      Text(content) => safe.escaped(content)
-      Element { .. } => ""
+      Text(content) => if content.is_empty() {
+        parts
+      } else {
+        [safe.escaped(content), ..parts]
+      }
+      Element { .. } => parts
     }
   }
 
   let value = value_of(node, "value")
-  let shown = attributes.map(fn(attribute) match attribute {
-    // The value of these two is not an attribute in HTML, but what is in them.
-    Property { name: "value", .. } if name == "textarea" || name == "select" => ""
-    Property { name, value: "" } => " ${name}"
-    Property { name, value } => " ${name}=\"${safe.escaped(value)}\""
-    _ => ""
-  })
+  let mut shown: Array[String] = []
+
+  for attribute in attributes {
+    let piece = match attribute {
+      // The value of these two is not an attribute in HTML, but what is in them.
+      Property { name: "value", .. } if name == "textarea" || name == "select" => ""
+      Property { name, value: "" } => " ${name}"
+      Property { name, value } => " ${name}=\"${safe.escaped(value)}\""
+      _ => ""
+    }
+    if !piece.is_empty() { shown = shown.push(piece) }
+  }
 
   // The value of an option without one is its text.
-  let is_chosen = fn(chosen: String) value.unwrap_or_else(fn() text_of(children)) == chosen
+  let children_chosen = if name == "select" { value } else { chosen }
+  let is_chosen = fn(other: String) {
+    value.unwrap_or_else(fn() text_of(children)) == other
+  }
+
   let mark = if name == "option" && chosen.map(is_chosen).unwrap_or(false) {
     " selected"
   } else {
     ""
   }
 
-  let start = "<${name}${shown.join("")}${mark}>"
-  if is_void(name) { return start }
+  let mut parts = ["<${name}${shown.join("")}${mark}>", ..parts]
+  if is_void(name) { return parts }
 
-  let inside = match name {
-    "textarea" => safe.escaped(value.unwrap_or_else(fn() text_of(children)))
-    "select" => children.map(fn(child) text_of_node(child, value)).join("")
-    _ => children.map(fn(child) text_of_node(child, chosen)).join("")
+  if name == "textarea" {
+    let inside = safe.escaped(value.unwrap_or_else(fn() text_of(children)))
+    if inside.starts_with("\n") { parts = ["\n", ..parts] }
+    if !inside.is_empty() { parts = [inside, ..parts] }
+    return ["</${name}>", ..parts]
   }
 
-  // HTML leaves out a line end right after these two begin.
-  let line = if (name == "textarea" || name == "pre") && inside.starts_with("\n") {
-    "\n"
-  } else {
-    ""
+  if name == "pre" && starts_with_line(children) {
+    parts = ["\n", ..parts]
   }
 
-  "${start}${line}${inside}</${name}>"
+  for child in children {
+    parts = write_node(child, children_chosen, parts)
+  }
+
+  ["</${name}>", ..parts]
+}
+
+/// Whether the first text that children write begins with a line end.
+fn starts_with_line(nodes: Array[Html]) -> Bool {
+  for node in nodes {
+    match node {
+      Text(content) if content.is_empty() => continue
+      Text(content) => return content.starts_with("\n")
+      Element { .. } => return false
+    }
+  }
+  false
 }
 
 /// The text of the nodes, without the elements.
 pub(pkg) fn text_of(nodes: Array[Html]) -> String {
-  nodes
-    .map(fn(node) match node {
-      Text(content) => content
-      Element { children, .. } => text_of(children)
-    })
-    .join("")
+  let mut parts: List[String] = []
+  for node in nodes { parts = text_parts(node, parts) }
+  parts.reverse().to_array().join("")
+}
+
+fn text_parts(node: Html, parts: List[String]) -> List[String] {
+  match node {
+    Text(content) => if content.is_empty() { parts } else { [content, ..parts] }
+    Element { children, .. } => {
+      let mut parts = parts
+      for child in children { parts = text_parts(child, parts) }
+      parts
+    }
+  }
 }
 
 /// Elements that stand inside of a line. Every other one has lines of its own.

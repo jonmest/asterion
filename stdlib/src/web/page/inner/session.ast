@@ -154,12 +154,12 @@ pub(pkg) fn drawn(session: Session) -> Session {
     failures: session.failures,
   }
 
-  let found = match routes.found(session.app, path) {
-    Some((view, parts)) => with_session(session, fn() draw.drawn(around(parts), view))
-    None => session.drawn
+  let (has_route, found) = match routes.found(session.app, path) {
+    Some((view, parts)) => (true, with_session(session, fn() draw.drawn(around(parts), view)))
+    None => (false, session.drawn)
   }
 
-  let is_there = !found.is_missing && routes.found(session.app, path).is_some()
+  let is_there = has_route && !found.is_missing
   let now = if is_there {
     found
   } else {
