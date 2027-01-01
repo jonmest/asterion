@@ -293,7 +293,7 @@ mod tests {
     use asterion_runtime_fibers::frames::Frame;
 
     use super::super::super::cells::{Cell, Counts, NewTask, Origin, Thread};
-    use super::super::super::outside::Work;
+    use super::super::super::outside::{Abort, Work};
     use super::super::super::scopes::{Code, Reason, State};
     use super::super::super::{Clock, registry};
     use super::{Deliver, Outside, Slot};
@@ -334,6 +334,25 @@ mod tests {
             assert!(last.is_ready());
         }
         took
+    }
+
+    // [EFF-36]
+    #[test]
+    fn a_stop_of_the_work_runs_without_the_slot_locked() {
+        let slot = Slot::<u32>::new();
+        let inside = Arc::clone(&slot);
+        let abort: Abort = Box::new(move || {
+            let _ = inside.take_result();
+        });
+        slot.keep_abort(abort);
+        assert!(slot.cancel());
+
+        let late = Slot::<u32>::new();
+        assert!(late.cancel());
+        let inside = Arc::clone(&late);
+        late.keep_abort(Box::new(move || {
+            let _ = inside.take_result();
+        }));
     }
 
     // [EFF-36]
