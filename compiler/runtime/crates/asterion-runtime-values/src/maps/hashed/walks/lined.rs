@@ -8,9 +8,9 @@
 //! The leaf of a small map can have its entries in this form already.
 
 use asterion_abi::Kind;
-use asterion_runtime_objects::{objects, once};
+use asterion_runtime_objects::objects::{self, Own};
+use asterion_runtime_objects::once;
 
-use crate::arrays;
 use crate::maps::hashed::leaves::{BYTES, Leaf};
 use crate::maps::hashed::nodes::{ENTRIES, LINED, NodeKind, ROOT, kind};
 use crate::maps::hashed::walks::stretches::{self, From};
@@ -38,10 +38,17 @@ pub(super) fn note_end(map: u64) {
 /// A new array with all keys and values, or `None` if nobody knows their order.
 fn made(map: u64) -> Option<u64> {
     let count = usize::try_from(objects::field(map, ENTRIES)).ok()?;
-    let mut all = vec![0; count * 2];
-    stretches::with_places(map, |leaves| {
+    let length = u64::try_from(count.checked_mul(2)?).ok()?;
+    let mut array = Own::new(length, Kind::Numbers);
+    let words = array.words();
+    let written = stretches::with_places(map, |leaves| {
         let from = From::start_of(map);
-        stretches::write_from(map, leaves, from, &mut all);
-    })?;
-    Some(arrays::new(&all, Kind::Numbers))
+        stretches::write_from(map, leaves, from, words);
+    });
+    if written.is_none() {
+        array.set_length(0);
+        objects::release(array.done());
+        return None;
+    }
+    Some(array.done())
 }

@@ -282,7 +282,12 @@ pub(super) fn start_in_wide(whole: u64, array: u64) -> u64 {
 
 /// Where a grown wide whole counts the places that others took.
 pub(super) fn taken_place_wide(whole: u64) -> u64 {
-    own_elements(whole) + (shape(whole) >> 32) * 16
+    taken_place_wide_with(whole, shape(whole))
+}
+
+/// Where a grown wide whole with this shape counts the places that others took.
+pub(super) fn taken_place_wide_with(whole: u64, shape: u64) -> u64 {
+    own_elements(whole) + (shape >> 32) * 16
 }
 
 /// A new array of `length` elements of two words each, which compiled code fills in.
@@ -447,7 +452,12 @@ pub(super) fn start_in(whole: u64, array: u64) -> u64 {
 
 /// Where a grown whole counts the places that others took.
 pub(super) fn taken_place(whole: u64) -> u64 {
-    own_elements(whole) + (shape(whole) >> 32) * 8
+    taken_place_with(whole, shape(whole))
+}
+
+/// Where a grown whole with this shape counts the places that others took.
+pub(super) fn taken_place_with(whole: u64, shape: u64) -> u64 {
+    own_elements(whole) + (shape >> 32) * 8
 }
 
 /// How many elements a whole has: its own, and those that others put behind them.

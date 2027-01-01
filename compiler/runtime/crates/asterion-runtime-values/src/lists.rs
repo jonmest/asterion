@@ -2,38 +2,58 @@
 //! the rest of the list, or the empty list.
 
 use asterion_abi::Kind;
-use asterion_runtime_objects::objects;
+use asterion_runtime_objects::objects::{self, Own};
 
-use crate::arrays;
+/// How many links of a list whose rest is at field `rest` have the variant `link`.
+fn list_length(list: u64, link: u64, rest: u32) -> u64 {
+    let mut length: u64 = 0;
+    let mut next = list;
+    while u64::from(objects::tag_of(next)) == link {
+        length = length.saturating_add(1);
+        next = objects::field(next, rest);
+    }
+    length
+}
 
 /// An array with the elements of a list, whose links are the variant at position `link`.
 #[must_use]
 pub fn to_array(list: u64, link: u64, objects: u64) -> u64 {
-    let mut elements = Vec::new();
-    let mut rest = list;
-    while u64::from(objects::tag_of(rest)) == link {
-        elements.push(objects::field(rest, 0));
-        rest = objects::field(rest, 1);
-    }
     let kind = if objects == 0 {
         Kind::Numbers
     } else {
         Kind::Objects
     };
-    arrays::new(&elements, kind)
+    let length = list_length(list, link, 1);
+    let mut array = Own::new(length, kind);
+    let mut rest = list;
+    let mut position = 0;
+    while u64::from(objects::tag_of(rest)) == link {
+        let item = objects::field(rest, 0);
+        if kind == Kind::Objects {
+            objects::retain(item);
+        }
+        array.set(position, item);
+        position = position.saturating_add(1);
+        rest = objects::field(rest, 1);
+    }
+    array.done()
 }
 
 /// An array of pairs of words from a list whose links have two words for the element and the
 /// rest after them.
 #[must_use]
 pub fn to_array_wide(list: u64, link: u64) -> u64 {
-    let mut pairs = Vec::new();
+    let length = list_length(list, link, 2);
+    let mut array = Own::new_words(length, Kind::Numbers, 2);
     let mut rest = list;
+    let mut position = 0;
     while u64::from(objects::tag_of(rest)) == link {
-        pairs.push([objects::field(rest, 0), objects::field(rest, 1)]);
+        let pair = [objects::field(rest, 0), objects::field(rest, 1)];
+        array.set_words(position, &pair);
+        position = position.saturating_add(1);
         rest = objects::field(rest, 2);
     }
-    arrays::from_words(pairs)
+    array.done()
 }
 
 #[cfg(test)]
@@ -42,8 +62,8 @@ mod tests {
     use asterion_abi::{Kind, Shape};
     use asterion_runtime_objects::objects;
 
-    use super::to_array;
-    use crate::arrays;
+    use super::{to_array, to_array_wide};
+    use crate::{arrays, text, values};
 
     fn variant(tag: u16, fields: &[u64]) -> u64 {
         let count = u32::try_from(fields.len()).unwrap_or_default();
@@ -73,5 +93,30 @@ mod tests {
         );
         objects::release(array);
         objects::release(list);
+    }
+
+    // [TYP-60]
+    #[test]
+    fn a_wide_list_becomes_an_array_of_pairs() {
+        let empty = variant(0, &[]);
+        let tail = values::fields(1, &[8, 9, empty], 0b100);
+        let list = values::fields(1, &[7, 11, tail], 0b100);
+        let array = to_array_wide(list, 1);
+        assert_eq!(arrays::length(array), 2);
+        assert_eq!(arrays::wide_words(array), [7, 11, 8, 9]);
+        objects::release(array);
+        objects::release(list);
+    }
+
+    // [TYP-60]
+    #[test]
+    fn a_list_of_objects_gives_the_array_its_own_references() {
+        let item = text::new("a");
+        let list = values::fields(1, &[item, variant(0, &[])], 0b11);
+        let array = to_array(list, 1, 1);
+        assert_eq!(objects::count(item), 2);
+        objects::release(list);
+        assert_eq!(objects::count(item), 1);
+        objects::release(array);
     }
 }

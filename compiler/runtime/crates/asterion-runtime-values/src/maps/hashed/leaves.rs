@@ -38,7 +38,8 @@ impl Columns {
         Self(Self::new(kinds).0 | hashes)
     }
 
-    /// Those of a leaf that never gets an entry.
+    /// Those of a leaf that never gets an entry, for tests that make an empty map.
+    #[cfg(test)]
     pub(super) fn none() -> Self {
         Self(0)
     }
@@ -218,15 +219,9 @@ impl Leaf {
         self.mask() >> field & 1 != 0
     }
 
-    /// The bytes of the hashes, eight in each word.
-    #[inline]
-    pub(super) fn bytes(self) -> [u64; 2] {
-        [0, 1].map(|field| objects::field(self.node, field))
-    }
-
+    /// The byte of the hash at a position.
     pub(super) fn byte(self, at: u32) -> u8 {
-        let [first, second] = self.bytes();
-        let word = if at < 8 { first } else { second };
+        let word = objects::field(self.node, at / 8);
         u8::try_from(word >> (at % 8 * 8) & 0xff).unwrap_or(0)
     }
 
@@ -286,8 +281,9 @@ impl Leaf {
     /// Lets go of what is at a position, before it is closed.
     pub(super) fn drop_entry(self, at: u32) {
         let value = self.has.has_values().then(|| self.value_field(at));
+        let mask = self.mask();
         for field in [Some(self.key_field(at)), value].into_iter().flatten() {
-            if self.holds_object(field) {
+            if mask >> field & 1 != 0 {
                 objects::drop_reference(objects::field(self.node, field));
             }
         }
@@ -337,13 +333,9 @@ impl Leaf {
                 objects::set_field(self.node, to_field, word);
                 objects::set_field(self.node, from_field, from_word & !(0xff << from_shift));
             }
-            let width = self.has.count();
             let from_start = self.key_field(last);
             let to_start = self.key_field(at);
-            for part in 0..width {
-                let value = objects::field(self.node, from_start + part);
-                objects::set_field(self.node, to_start + part, value);
-            }
+            nodes::move_fields(self.node, from_start, to_start, self.has.count());
         } else {
             self.set_byte(last, 0);
         }
@@ -388,32 +380,30 @@ impl Leaf {
     /// the one there, whose references are gone already.
     pub(super) fn close(&mut self, at: u32) {
         let last = self.count.saturating_sub(1);
-        let byte = self.byte(last);
-        self.set_byte(at, byte);
+        let each = self.has.count();
+        self.set_byte(at, self.byte(last));
         self.set_byte(last, 0);
-        for part in 0..self.has.count() {
-            self.move_field(self.key_field(last) + part, self.key_field(at) + part);
+        let from = self.key_field(last);
+        let to = self.key_field(at);
+        let entry = (1_u64 << each) - 1;
+        let mask = objects::mask(self.node);
+        if from == to {
+            objects::set_mask(self.node, mask & !(entry << from));
+        } else {
+            nodes::move_fields(self.node, from, to, each);
+            let moved = (mask >> from) & entry;
+            let cleared = mask & !(entry << from) & !(entry << to);
+            objects::set_mask(self.node, cleared | moved << to);
         }
         self.set_count(last);
-    }
-
-    /// Moves a word and its bit of the mask. If both places are one, nothing is there afterwards.
-    fn move_field(self, from: u32, to: u32) {
-        let word = objects::field(self.node, from);
-        objects::set_field(self.node, to, word);
-        let mask = objects::mask(self.node);
-        let moved = if from == to { 0 } else { mask >> from & 1 };
-        let left = mask & !(1 << from) & !(1 << to);
-        objects::set_mask(self.node, left | moved << to);
     }
 
     /// Makes a gap at a position, into which an entry can be written. There has to be room.
     pub(super) fn open(&mut self, at: u32) {
         let each = self.has.count();
         let start = self.key_field(at);
-        for field in (start..self.key_field(self.count)).rev() {
-            objects::set_field(self.node, field + each, objects::field(self.node, field));
-        }
+        let count = self.key_field(self.count).saturating_sub(start);
+        nodes::move_fields(self.node, start, start + each, count);
         let mask = objects::mask(self.node);
         let before = mask & ((1 << start) - 1);
         objects::set_mask(self.node, before | mask >> start << (start + each));
@@ -425,9 +415,8 @@ impl Leaf {
         let last = self.count.saturating_sub(1);
         let each = self.has.count();
         let start = self.key_field(at);
-        for field in start..self.key_field(last) {
-            objects::set_field(self.node, field, objects::field(self.node, field + each));
-        }
+        let count = self.key_field(last).saturating_sub(start);
+        nodes::move_fields(self.node, start + each, start, count);
         let mask = objects::mask(self.node);
         let before = mask & ((1 << start) - 1);
         objects::set_mask(self.node, before | mask >> (start + each) << start);
@@ -468,9 +457,7 @@ impl Leaf {
 
     /// Moves the entries into a new leaf with enough room. If somebody else has this one, they stay here too.
     pub(super) fn moved(self, mut to: Self) -> Self {
-        for field in 0..self.key_field(self.count) {
-            objects::set_field(to.node, field, objects::field(self.node, field));
-        }
+        nodes::copy_fields(self.node, to.node, self.key_field(self.count));
         objects::set_mask(to.node, objects::mask(self.node));
         to.set_count(self.count);
         if objects::is_only(self.node) {

@@ -18,7 +18,8 @@ pub(crate) use arrays::{bytes_of, each_held, holds_nothing as array_holds_nothin
 pub(crate) use base::check;
 pub use base::{
     allocate, allocate_here, count, field, field_count, field_offset, is_only, read_cell,
-    replace_cell, retain, retain_shared, set_aside, set_field, swap_cell, take_up, try_allocate,
+    replace_cell, retain, retain_many, retain_shared, set_aside, set_field, swap_cell, take_up,
+    try_allocate,
 };
 pub use header::{
     compact_tag, is_fields_with, is_marked, is_marked_of_fields, kind as kind_of, mask,

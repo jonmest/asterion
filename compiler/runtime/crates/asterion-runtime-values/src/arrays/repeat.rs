@@ -1,6 +1,6 @@
 //! An array with the same element in each of its places (TYP-60).
 
-use asterion_abi::{Kind, STATIC};
+use asterion_abi::Kind;
 use asterion_runtime_objects::objects::{self, Own};
 
 /// An array with `item` in each of `count` places. `objects` is not zero if the elements are
@@ -15,10 +15,8 @@ pub fn repeat(item: u64, count: u64, objects: u64) -> u64 {
     // This checks the count before any reference to the item is added.
     let mut array = Own::new(count, kind);
     array.words().fill(item);
-    if kind == Kind::Objects && objects::count(item) != STATIC {
-        for _ in 0..count {
-            objects::retain(item);
-        }
+    if kind == Kind::Objects {
+        objects::retain_many(item, count);
     }
     array.done()
 }
@@ -30,10 +28,15 @@ pub fn repeat(item: u64, count: u64, objects: u64) -> u64 {
 #[must_use]
 pub fn repeat_wide(first: u64, second: u64, count: u64) -> u64 {
     let mut array = Own::new_words(count, Kind::Numbers, 2);
-    for pair in array.words_wide().chunks_exact_mut(2) {
-        if let [one, two] = pair {
-            *one = first;
-            *two = second;
+    let words = array.words_wide();
+    if first == second {
+        words.fill(first);
+    } else {
+        for pair in words.chunks_exact_mut(2) {
+            if let [one, two] = pair {
+                *one = first;
+                *two = second;
+            }
         }
     }
     array.done()
@@ -117,6 +120,17 @@ mod tests {
             for pair in arrays::wide_words(array).chunks_exact(2) {
                 assert_eq!(pair, &[7, 11]);
             }
+            objects::release(array);
+        }
+    }
+
+    // [TYP-60]
+    #[test]
+    fn wide_elements_with_two_equal_words_are_filled_in_one_pass() {
+        for count in [0_u64, 1, 5, 1_000] {
+            let array = repeat_wide(5, 5, count);
+            assert_eq!(arrays::length(array), count);
+            assert!(arrays::wide_words(array).iter().all(|word| *word == 5));
             objects::release(array);
         }
     }

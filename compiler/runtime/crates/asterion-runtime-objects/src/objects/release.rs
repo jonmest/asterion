@@ -16,7 +16,7 @@ use super::{array_holds_nothing, check};
 
 /// The smallest count of an object that tasks share, as a number of the count. A count there
 /// stays for ever, as one at [`MOST_REFERENCES`] does.
-const LEAST_SHARED: i64 = -2_147_483_648;
+pub(super) const LEAST_SHARED: i64 = -2_147_483_648;
 
 /// Lets go of a reference whose count is not above one.
 #[inline(never)]

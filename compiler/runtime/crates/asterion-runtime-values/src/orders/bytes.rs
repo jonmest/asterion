@@ -12,6 +12,8 @@ const FEW: usize = 200;
 const MORE: usize = 2_048;
 /// Shorter runs of one word are sorted in place before a radix sort.
 const RADIX_FEW: usize = 64;
+/// Near pairs up to this many are kept on the stack while they are sorted.
+const NEAR_FEW: usize = 64;
 
 /// Sorts words from the smallest to the largest by a number that `key` makes of each. Equal keys keep
 /// their order, and with `descending` they keep it too.
@@ -248,6 +250,9 @@ pub(super) fn sort_near(pairs: &mut [Keyed], place: impl Fn(u64) -> u64, key: im
     if of_first + of_second > u64::BITS || of_second == u64::BITS {
         return sort(pairs, place);
     }
+    if pairs.len() <= NEAR_FEW && sort_near_small(pairs, &place, &key, least, of_second) {
+        return;
+    }
     let words = pairs
         .iter()
         .map(|pair| (place(pair.key) - least) << of_second | pair.value);
@@ -266,6 +271,34 @@ pub(super) fn sort_near(pairs: &mut [Keyed], place: impl Fn(u64) -> u64, key: im
             value: word & ((1 << of_second) - 1),
         };
     }
+}
+
+/// Sorts a few near pairs with the words on the stack, if all of them fit.
+fn sort_near_small(
+    pairs: &mut [Keyed],
+    place: &impl Fn(u64) -> u64,
+    key: &impl Fn(u64) -> u64,
+    least: u64,
+    of_second: u32,
+) -> bool {
+    let mut near = [0_u64; NEAR_FEW];
+    let Some(words) = near.get_mut(..pairs.len()) else {
+        return false;
+    };
+    for (slot, pair) in words.iter_mut().zip(pairs.iter()) {
+        *slot = (place(pair.key) - least) << of_second | pair.value;
+    }
+    if !words.is_sorted() {
+        words.sort_unstable();
+    }
+    let mask = (1_u64 << of_second) - 1;
+    for (pair, word) in pairs.iter_mut().zip(words.iter().copied()) {
+        *pair = Keyed {
+            key: key((word >> of_second) + least),
+            value: word & mask,
+        };
+    }
+    true
 }
 
 /// The words in the order of their bits from `first` up to `end`.

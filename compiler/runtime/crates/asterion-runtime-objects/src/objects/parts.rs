@@ -31,6 +31,10 @@ pub struct Behind {
     count: u64,
     /// The array is a part that only the caller has, so it can become longer itself.
     is_ours: bool,
+    /// The elements are objects, as the shape of the whole said.
+    objects: bool,
+    /// The whole is shared by tasks, as its count said.
+    shared: bool,
 }
 
 impl Behind {
@@ -42,7 +46,8 @@ impl Behind {
         let whole = arrays::whole_of(array);
         let shape = arrays::shape(whole);
         let fits = shape & (0xff | GROWN | SECRET) == kind.code() | GROWN;
-        if !fits || can_close(holds) || objects::count(whole) == STATIC {
+        let whole_count = objects::count(whole);
+        if !fits || can_close(holds) || whole_count == STATIC {
             return None;
         }
         let end = arrays::start_in(whole, array) + arrays::length(array);
@@ -50,7 +55,7 @@ impl Behind {
         if end + count > shape >> 32 {
             return None;
         }
-        let places = memory::atomic_word(arrays::taken_place(whole), 0);
+        let places = memory::atomic_word(arrays::taken_place_with(whole, shape), 0);
         // Tasks that share the whole can do this at the same time, and one of them gets the places. Whoever sees the
         // new number has nothing to do with what is in them: a part comes to others in another way.
         let before = places.load(Ordering::Relaxed);
@@ -59,7 +64,8 @@ impl Behind {
         }
         let is_ours = whole != array && objects::is_only(array);
         let new = before + count + if is_ours { 0 } else { ONE_PART };
-        if objects::count(whole) < 0 {
+        let shared = whole_count < 0;
+        if shared {
             // Before the places are taken, because whoever sees them looks at this first.
             memory::atomic_word(whole, SHAPE).fetch_or(TAKEN, Ordering::Relaxed);
             // Another task that makes or loses a part at this moment is a reason to copy as well. That is rare.
@@ -74,15 +80,17 @@ impl Behind {
             whole,
             count,
             is_ours,
+            objects: shape & 0xff == Kind::Objects.code(),
+            shared,
         })
     }
 
     /// Puts an element into one of the places, counted from zero. It takes the reference to an object.
     pub fn set(&mut self, position: u64, word: u64) {
         let end = arrays::length(self.array);
-        if arrays::shape(self.whole) & 0xff == Kind::Objects.code() {
+        if self.objects {
             base::check_closes_nothing(word);
-            if objects::count(self.whole) < 0 {
+            if self.shared {
                 // Another task can be the one that lets go of it.
                 objects::share(word);
             }
@@ -139,7 +147,8 @@ impl Behind {
         let whole = arrays::whole_of(array);
         let shape = arrays::shape(whole);
         let fits = shape & (0xff | WIDE | GROWN | SECRET) == Kind::Numbers.code() | WIDE | GROWN;
-        if !fits || objects::count(whole) == STATIC {
+        let whole_count = objects::count(whole);
+        if !fits || whole_count == STATIC {
             return None;
         }
         let end = arrays::start_in_wide(whole, array) + arrays::length(array);
@@ -147,14 +156,15 @@ impl Behind {
         if end + count > shape >> 32 {
             return None;
         }
-        let places = memory::atomic_word(arrays::taken_place_wide(whole), 0);
+        let places = memory::atomic_word(arrays::taken_place_wide_with(whole, shape), 0);
         let before = places.load(Ordering::Relaxed);
         if before % ONE_PART != taken {
             return None;
         }
         let is_ours = whole != array && objects::is_only(array);
         let new = before + count + if is_ours { 0 } else { ONE_PART };
-        if objects::count(whole) < 0 {
+        let shared = whole_count < 0;
+        if shared {
             memory::atomic_word(whole, SHAPE).fetch_or(TAKEN, Ordering::Relaxed);
             let (yes, no) = (Ordering::AcqRel, Ordering::Relaxed);
             places.compare_exchange(before, new, yes, no).ok()?;
@@ -167,6 +177,8 @@ impl Behind {
             whole,
             count,
             is_ours,
+            objects: false,
+            shared,
         })
     }
 

@@ -56,7 +56,7 @@ fn done(value: u64) -> Pair {
 
 /// A map without entries.
 fn empty() -> u64 {
-    nodes::new_map(Leaf::new(0, Columns::none()).node, 0, 0)
+    nodes::new_map(nodes::empty_leaf(), 0, 0)
 }
 
 struct Given {

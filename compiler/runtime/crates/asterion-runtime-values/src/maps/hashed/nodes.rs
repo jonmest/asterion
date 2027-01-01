@@ -1,6 +1,8 @@
 //! The nodes of the tree and the record of a map, and how they are read and written.
 
-use asterion_abi::{Kind, LAST_ORDER_TAG, MAP_FIELDS, Shape};
+use std::sync::OnceLock;
+
+use asterion_abi::{FIELDS, Kind, LAST_ORDER_TAG, MAP_FIELDS, Shape, WORD};
 use asterion_runtime_objects::{memory, objects, once};
 
 use crate::maps::hashed::place::Class;
@@ -89,6 +91,37 @@ pub(super) fn free_shell(node: u64) {
     objects::release(node);
 }
 
+/// Where a field of an object starts, in bytes from the object.
+fn field_offset_bytes(field: u32) -> usize {
+    let word = usize::try_from(WORD.unsigned_abs()).unwrap_or(8);
+    let start = usize::try_from(FIELDS.unsigned_abs()).unwrap_or(0);
+    usize::try_from(field)
+        .unwrap_or(0)
+        .saturating_mul(word)
+        .saturating_add(start)
+}
+
+/// Copies `fields` fields from one object to another at the same fields.
+pub(super) fn copy_fields(from: u64, to: u64, fields: u32) {
+    let bytes = usize::try_from(fields).unwrap_or(0).saturating_mul(8);
+    if bytes != 0 {
+        memory::copy(to, FIELDS, memory::bytes(from, FIELDS, bytes));
+    }
+}
+
+/// Moves `fields` fields of an object to another field of the same object, which may overlap.
+pub(super) fn move_fields(object: u64, from: u32, to: u32, fields: u32) {
+    let bytes = usize::try_from(fields).unwrap_or(0).saturating_mul(8);
+    if bytes != 0 {
+        memory::copy_within(
+            object,
+            field_offset_bytes(from),
+            field_offset_bytes(to),
+            bytes,
+        );
+    }
+}
+
 /// An object with these fields that hold nothing yet.
 pub(super) fn with_fields(tag: u32, fields: u32) -> u64 {
     let object = objects::allocate(asterion_abi::allocation_bytes(fields));
@@ -99,6 +132,16 @@ pub(super) fn with_fields(tag: u32, fields: u32) -> u64 {
     };
     objects::write_header(object, shape, 0);
     object
+}
+
+/// The leaf of a map without entries, which every such map shares.
+pub(super) fn empty_leaf() -> u64 {
+    static EMPTY: OnceLock<u64> = OnceLock::new();
+    *EMPTY.get_or_init(|| {
+        let leaf = values::fields(0, &[0, 0], 0);
+        objects::make_static(leaf);
+        leaf
+    })
 }
 
 /// Takes a reference to each object that a node with at most 64 fields holds.
@@ -135,9 +178,7 @@ fn own_shared(node: u64) -> u64 {
     let fields = shape.fields;
     let copy = objects::allocate(asterion_abi::allocation_bytes(fields));
     objects::write_header(copy, shape, objects::mask(node));
-    for field in (0..fields).map(objects::field_offset) {
-        memory::write(copy, field, memory::read(node, field));
-    }
+    copy_fields(node, copy, fields);
     retain_marked(copy);
     objects::release(node);
     copy

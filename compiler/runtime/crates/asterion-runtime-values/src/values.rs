@@ -1,9 +1,23 @@
 //! Objects of the shapes that the system effects of the program answer with.
 
-use asterion_abi::{Kind, Shape};
+use asterion_abi::{FIELDS, Kind, Shape};
 use asterion_runtime_objects::{memory, objects};
 
 use crate::arrays;
+
+/// Copies `values` into the fields of a new object at its first field.
+fn copy_fields(object: u64, values: &[u64], count: u32) {
+    let copied = usize::try_from(count).unwrap_or(0);
+    if copied == 0 {
+        return;
+    }
+    let start = object.wrapping_add(u64::from(FIELDS.unsigned_abs()));
+    let slots = memory::words_mut(start, copied);
+    let source = values.get(..copied).unwrap_or(values);
+    if let Some(dest) = slots.get_mut(..source.len()) {
+        dest.copy_from_slice(source);
+    }
+}
 
 /// A record or variant with fields at a variant position. `mask` has bit `i` set for each
 /// field that holds an object.
@@ -17,11 +31,7 @@ pub fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
         fields: count,
     };
     objects::write_header(object, shape, mask);
-    for (position, value) in values.iter().enumerate() {
-        if let Ok(position) = u32::try_from(position) {
-            memory::write(object, objects::field_offset(position), *value);
-        }
-    }
+    copy_fields(object, values, count);
     object
 }
 
@@ -44,6 +54,20 @@ mod tests {
 
     use super::{fields, object_array};
     use crate::text;
+
+    // [TYP-60]
+    #[test]
+    fn a_record_copies_every_field() {
+        let values: Vec<u64> = (1..=64).collect();
+        let object = fields(3, &values, 0);
+        assert_eq!(objects::tag_of(object), 3);
+        assert_eq!(objects::field_count(object), 64);
+        for (at, value) in values.iter().enumerate() {
+            let field = u32::try_from(at).unwrap_or(0);
+            assert_eq!(objects::field(object, field), *value);
+        }
+        objects::release(object);
+    }
 
     #[test]
     fn a_variant_holds_its_fields_and_lets_them_go() {

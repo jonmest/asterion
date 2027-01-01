@@ -1,37 +1,48 @@
 //! What a `Map` does with one of these trees inside of it, for keys without a hash. Each function has the root
 //! of the tree, and not the record of a map.
 
-use asterion_abi::Kind;
-use asterion_runtime_objects::objects;
+use std::sync::OnceLock;
 
+use asterion_abi::Kind;
+use asterion_runtime_objects::objects::{self, Own};
+
+use crate::arrays;
 use crate::maps::ordered::nodes::{self, BRANCH, KEYS, LEAF, REST, Reach};
 use crate::maps::ordered::place::Place;
 use crate::maps::ordered::{find, put, remove};
 use crate::orders::{Compares, Keyed};
-use crate::{arrays, values};
+use crate::places;
 
-/// The root of a tree without entries.
+/// The root of a tree without entries. Every empty tree shares the same static leaf.
 pub(crate) fn empty() -> u64 {
-    let array = || arrays::new(&[], Kind::Numbers);
-    nodes::new(LEAF, array(), array())
+    static EMPTY: OnceLock<u64> = OnceLock::new();
+    *EMPTY.get_or_init(|| {
+        let array = places::nothing();
+        let root = nodes::new(LEAF, array, array);
+        objects::make_static(root);
+        root
+    })
+}
+
+/// The kind of an array whose elements are objects when `is_object` is not zero.
+fn array_kind(is_object: bool) -> Kind {
+    if is_object {
+        Kind::Objects
+    } else {
+        Kind::Numbers
+    }
 }
 
 /// The root of a tree with entries that fit into one leaf and are in their order. It takes the references to them.
-pub(crate) fn of_few(entries: impl Iterator<Item = Keyed> + Clone, kinds: u64) -> u64 {
-    let array = |words: Vec<u64>, is_object: bool| {
-        let kind = if is_object {
-            Kind::Objects
-        } else {
-            Kind::Numbers
-        };
-        arrays::taking(&words, kind)
-    };
-    let keys = array(
-        entries.clone().map(|entry| entry.key).collect(),
-        kinds & 1 != 0,
-    );
-    let rest = array(entries.map(|entry| entry.value).collect(), kinds & 2 != 0);
-    nodes::new(LEAF, keys, rest)
+pub(crate) fn of_few(entries: impl ExactSizeIterator<Item = Keyed>, kinds: u64) -> u64 {
+    let length = u64::try_from(entries.len()).unwrap_or(u64::MAX);
+    let mut keys = Own::new(length, array_kind(kinds & 1 != 0));
+    let mut rest = Own::new(length, array_kind(kinds & 2 != 0));
+    for (position, entry) in (0..).zip(entries) {
+        keys.set(position, entry.key);
+        rest.set(position, entry.value);
+    }
+    nodes::new(LEAF, keys.done(), rest.done())
 }
 
 /// A tree with the same keys and other values, in the order of the keys.
@@ -47,16 +58,15 @@ fn copied(node: u64, left: &mut &[u64], kinds: u64) -> u64 {
     if nodes::tag_of(node) == LEAF {
         let (own, others) = left.split_at(children.len().min(left.len()));
         *left = others;
-        let kind = if kinds & 2 == 0 {
-            Kind::Numbers
-        } else {
-            Kind::Objects
-        };
-        return nodes::new(LEAF, keys, arrays::new(own, kind));
+        return nodes::new(LEAF, keys, arrays::new(own, array_kind(kinds & 2 != 0)));
     }
-    let children = children.iter();
-    let children: Vec<u64> = children.map(|child| copied(*child, left, kinds)).collect();
-    nodes::new(BRANCH, keys, values::object_array(&children))
+    let count = u64::try_from(children.len()).unwrap_or(0);
+    let mut changed = Own::new(count, Kind::Objects);
+    for (position, child) in (0..).zip(children) {
+        let child = copied(*child, left, kinds);
+        changed.set(position, child);
+    }
+    nodes::new(BRANCH, keys, changed.done())
 }
 
 /// A way through the entries of a tree.

@@ -171,13 +171,25 @@ struct SortingByKeysOwned {
     direction: Direction,
 }
 
+/// The most places that are kept on the stack when an array is sorted by keys.
+const NEAR: usize = 32;
+
 impl WithOrder for SortingByKeysOwned {
     type Result = u64;
 
     fn with(self, order: &mut impl Compares) -> u64 {
         let length = base::length(self.array);
         if let Some(mut own) = Own::of(self.array) {
-            let mut places = vec![0u64; usize::try_from(length).unwrap_or(0)];
+            let count = usize::try_from(length).unwrap_or(0);
+            let mut near = [0_u64; NEAR];
+            if count <= NEAR
+                && let Some(places) = near.get_mut(..count)
+            {
+                order.places(base::words(self.keys), places, self.direction);
+                orders::permute(own.words(), places);
+                return own.done();
+            }
+            let mut places = vec![0u64; count];
             order.places(base::words(self.keys), &mut places, self.direction);
             orders::permute(own.words(), &mut places);
             return own.done();
@@ -195,16 +207,19 @@ impl WithOrder for SortingByKeysOwned {
 /// objects.
 fn fill_from_places(result: &mut Own, array: u64, length: u64) {
     let kind = base::kind(array);
-    let words = result.array();
-    let mut position = 0u64;
-    while position < length {
-        let place = base::element(words, position);
-        let item = base::element(array, place);
+    let source = base::words(array);
+    let count = usize::try_from(length).unwrap_or(0);
+    let slots = result.words();
+    for position in 0..count {
+        let place = slots.get(position).copied().unwrap_or(0);
+        let at = usize::try_from(place).unwrap_or(usize::MAX);
+        let item = source.get(at).copied().unwrap_or(0);
         if kind == Kind::Objects {
             objects::retain(item);
         }
-        result.set(position, item);
-        position = position.saturating_add(1);
+        if let Some(slot) = slots.get_mut(position) {
+            *slot = item;
+        }
     }
     result.set_kind(kind);
 }

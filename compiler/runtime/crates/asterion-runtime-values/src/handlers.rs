@@ -13,16 +13,21 @@ const PARENT: &[u8] = b"*";
 /// handlers, which compiled code and the tasks use.
 #[must_use]
 pub fn find(handlers: u64, key: u64) -> Option<u64> {
+    let key_bytes = text::bytes(key);
     let mut handlers = handlers;
     'objects: while handlers != 0 {
         let pairs = objects::field_count(handlers) / 2;
         for pair in 0..pairs {
             let found = objects::field(handlers, pair * 2);
             let value = objects::field(handlers, pair * 2 + 1);
-            if found == key || text::bytes(found) == text::bytes(key) {
+            if found == key {
                 return Some(value);
             }
-            if text::bytes(found) == PARENT {
+            let found_bytes = text::bytes(found);
+            if found_bytes == key_bytes {
+                return Some(value);
+            }
+            if found_bytes == PARENT {
                 handlers = value;
                 continue 'objects;
             }
@@ -69,9 +74,28 @@ fn shape(object: u64) -> Option<Shape> {
 #[cfg(test)]
 mod tests {
     use asterion_abi::HANDLERS;
+    use asterion_runtime_objects::objects;
 
-    use super::have_clause;
+    use super::{find, have_clause};
     use crate::{text, values};
+
+    // [PRG-100]
+    #[test]
+    fn a_key_is_found_before_its_parent_and_by_its_text() {
+        let same = text::new("a");
+        let key = text::new("a");
+        let missing = text::new("b");
+        let star = text::new("*");
+        let value = values::fields(0, &[], 0);
+        let parent = values::fields(HANDLERS, &[same, value], 0b11);
+        let handlers = values::fields(HANDLERS, &[text::new("x"), 0, star, parent], 0b1101);
+        let found = find(handlers, key).unwrap_or(0);
+        assert_eq!(found, value);
+        assert_eq!(find(handlers, missing), None);
+        objects::release(handlers);
+        objects::release(key);
+        objects::release(missing);
+    }
 
     // [PRG-100]
     #[test]
