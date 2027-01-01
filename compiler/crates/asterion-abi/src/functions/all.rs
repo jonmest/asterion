@@ -246,6 +246,8 @@ macro_rules! with_runtime_functions {
             fn ast_text_trim_start(text) -> Word = TextTrimStart;
             /// The text without spaces, tabs, and line ends at the end.
             fn ast_text_trim_end(text) -> Word = TextTrimEnd;
+            /// The text without spaces, tabs, and line ends at either end.
+            fn ast_text_trim(text) -> Word = TextTrim;
             /// The texts of an array with a separator between them, or a panic if that is too long.
             fn ast_text_join_parts(separator, parts) -> Pair = TextJoinParts;
             /// The text repeated a number of times, or a panic if that is too long.

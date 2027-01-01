@@ -127,20 +127,17 @@ pub fn join_all<const COUNT: usize>(texts: [u64; COUNT]) -> u64 {
 /// a time that fits what it adds. The shape has the room in bytes, or 0 for a text that never grew.
 #[must_use]
 pub fn append_owned(text: u64, more: u64) -> u64 {
-    if !objects::is_only(text) || text == more {
-        let joined = join_all([text, more]);
-        objects::release(text);
-        return joined;
-    }
-    let (old, added) = (bytes(text).len(), bytes(more));
-    let Some(total) = old.checked_add(added.len()) else {
+    let (old, added) = (bytes(text).len(), bytes(more).len());
+    let Some(total) = old.checked_add(added) else {
         upward::panic(TOO_LONG)
     };
-    let room = Shape::from_word(memory::read(text, SHAPE)).map_or(0, |shape| shape.fields);
-    if usize::try_from(room).is_ok_and(|room| total <= room) {
-        put(text, old, added);
-        memory::write(text, LENGTH, u64::try_from(total).unwrap_or(u64::MAX));
-        return text;
+    if text != more && objects::is_only(text) {
+        let room = Shape::from_word(memory::read(text, SHAPE)).map_or(0, |shape| shape.fields);
+        if usize::try_from(room).is_ok_and(|room| total <= room) {
+            put(text, old, bytes(more));
+            memory::write(text, LENGTH, u64::try_from(total).unwrap_or(u64::MAX));
+            return text;
+        }
     }
     let room = u32::try_from(total.saturating_mul(2).max(SMALLEST_ROOM)).unwrap_or(0);
     let roomy = u64::from(room).max(u64::try_from(total).unwrap_or(u64::MAX));
@@ -150,7 +147,7 @@ pub fn append_owned(text: u64, more: u64) -> u64 {
     memory::write(object, SHAPE, text_shape(room));
     memory::write(object, LENGTH, u64::try_from(total).unwrap_or(u64::MAX));
     put(object, 0, bytes(text));
-    put(object, old, added);
+    put(object, old, bytes(more));
     objects::release(text);
     object
 }
@@ -173,9 +170,37 @@ pub(crate) fn text_shape(room: u32) -> u64 {
 #[must_use]
 pub fn find(text: &str, part: &str) -> Option<usize> {
     if let [byte] = part.as_bytes() {
-        return text.bytes().position(|other| other == *byte);
+        return find_byte(text.as_bytes(), *byte);
     }
     text.find(part)
+}
+
+/// The first place of one byte, eight bytes at a time. The subtraction puts the highest bit of a byte
+/// up when its bits were zero in `wanted ^ bytes`.
+fn find_byte(text: &[u8], wanted: u8) -> Option<usize> {
+    let mut chunks = text.chunks_exact(8);
+    let pattern = u64::from_ne_bytes([wanted; 8]);
+    let mut at = 0usize;
+    for chunk in &mut chunks {
+        let Ok(bytes) = <[u8; 8]>::try_from(chunk) else {
+            continue;
+        };
+        let difference = u64::from_ne_bytes(bytes) ^ pattern;
+        let has_zero =
+            difference.wrapping_sub(0x0101_0101_0101_0101) & !difference & 0x8080_8080_8080_8080;
+        if has_zero != 0
+            && let Some(within) = chunk.iter().position(|byte| *byte == wanted)
+            && let Some(place) = at.checked_add(within)
+        {
+            return Some(place);
+        }
+        at = at.saturating_add(chunk.len());
+    }
+    chunks
+        .remainder()
+        .iter()
+        .position(|byte| *byte == wanted)
+        .and_then(|within| at.checked_add(within))
 }
 
 /// The text with every part, which is not empty, changed to `by`, from the left.
@@ -279,6 +304,13 @@ mod tests {
         assert_eq!(find("banana", "an"), Some(1));
         assert_eq!(find("banana", ""), Some(0));
         assert_eq!(find("banana", "x"), None);
+        for count in 0..40 {
+            let mut text = "a".repeat(count);
+            assert_eq!(find(&text, "a"), (count > 0).then_some(0));
+            text.push('b');
+            assert_eq!(find(&text, "b"), Some(count));
+            assert_eq!(find(&text, "c"), None);
+        }
         let (text, part, by) = (super::new("aaa"), super::new("aa"), super::new("o"));
         let replaced = replace(text, part, by);
         assert_eq!(string(replaced), "oa");

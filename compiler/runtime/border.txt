@@ -60,7 +60,7 @@ ast_text_ends_with 35
 ast_text_stands_at 38
 
 ## searches a text
-ast_text_contains 478
+ast_text_contains 504
 ast_text_until 134
 ast_text_char_count 106
 ast_is_whole_number 67
@@ -129,6 +129,7 @@ ast_text_take 202
 ast_text_skip 206
 ast_text_trim_start 206
 ast_text_trim_end 197
+ast_text_trim 254
 ast_text_without_start 160
 ast_text_without_end 150
 ast_text_repeat 247
@@ -140,8 +141,8 @@ ast_text_split_first 671
 ast_text_split_last 652
 ast_text_lines 356
 ast_text_words 1018
-ast_text_to_upper 485
-ast_text_to_lower 486
+ast_text_to_upper 459
+ast_text_to_lower 247
 ast_text_json_escaped 202
 ast_quote 1986
 ast_quote_character 908

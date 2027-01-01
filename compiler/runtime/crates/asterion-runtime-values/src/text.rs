@@ -30,5 +30,5 @@ pub use make::{none, some_object};
 pub use numbers::{char_is_letter, is_decimal_number, is_whole_number};
 pub use pad::{pad_end, pad_start, repeat};
 pub use split::{join_parts, lines, split, split_first, split_last, words};
-pub use trim::{trim_end, trim_start, without_end, without_start};
+pub use trim::{trim, trim_end, trim_start, without_end, without_start};
 pub use units::{part, stands_at, unit, until};

@@ -1476,6 +1476,13 @@ const $ = (() => {
       while (end > 0 && isSpace(text.charCodeAt(end - 1))) end -= 1;
       return text.slice(0, end);
     },
+    text_trim: (text) => {
+      let start = 0;
+      while (start < text.length && isSpace(text.charCodeAt(start))) start += 1;
+      let end = text.length;
+      while (end > start && isSpace(text.charCodeAt(end - 1))) end -= 1;
+      return text.slice(start, end);
+    },
     // A function, because `$&` in a text would stand for what was found.
     text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
     text_join: (separator, parts) => parts.join(separator),

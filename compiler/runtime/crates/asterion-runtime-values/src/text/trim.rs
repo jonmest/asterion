@@ -14,6 +14,12 @@ pub fn trim_end(text: u64) -> u64 {
     trimmed(text, base::as_str(text).trim_end())
 }
 
+/// The text without white space at both ends.
+#[must_use]
+pub fn trim(text: u64) -> u64 {
+    trimmed(text, base::as_str(text).trim())
+}
+
 /// A part of a text as a new one, or the text itself if the part is all of it.
 fn trimmed(text: u64, part: &str) -> u64 {
     if part.len() == base::bytes(text).len() {
@@ -52,28 +58,31 @@ pub fn without_end(text: u64, end: u64) -> u64 {
 mod tests {
     use asterion_runtime_objects::objects;
 
-    use super::{trim_end, trim_start, without_end, without_start};
+    use super::{trim, trim_end, trim_start, without_end, without_start};
     use crate::text::base;
 
     // [TYP-92]
     #[test]
     fn trimming_removes_all_white_space_of_unicode() {
-        for (input, start, end) in [
-            (" \t\r\n a \n\r\t ", "a \n\r\t ", " \t\r\n a"),
-            ("\u{a0}a\u{2003}\u{85}", "a\u{2003}\u{85}", "\u{a0}a"),
+        for (input, both, start, end) in [
+            (" \t\r\n a \n\r\t ", "a", "a \n\r\t ", " \t\r\n a"),
+            ("\u{a0}a\u{2003}\u{85}", "a", "a\u{2003}\u{85}", "\u{a0}a"),
             (
                 "\u{feff}a\u{200b}",
                 "\u{feff}a\u{200b}",
                 "\u{feff}a\u{200b}",
+                "\u{feff}a\u{200b}",
             ),
-            ("   ", "", ""),
+            ("   ", "", "", ""),
         ] {
             let text = base::new(input);
+            let all = trim(text);
             let started = trim_start(text);
             let ended = trim_end(text);
+            assert_eq!(base::string(all), both);
             assert_eq!(base::string(started), start);
             assert_eq!(base::string(ended), end);
-            for object in [text, started, ended] {
+            for object in [text, all, started, ended] {
                 objects::release(object);
             }
         }
