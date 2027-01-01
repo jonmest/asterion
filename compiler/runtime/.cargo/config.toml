@@ -1,7 +1,6 @@
 # A panic lists the calls that have not ended, which it finds through the frame pointers (`frames.rs`).
-# The start program aborts on a panic, so it needs no tables for exceptions or unwinding.
 [build]
-rustflags = ["-C", "force-frame-pointers=yes", "-C", "force-unwind-tables=no"]
+rustflags = ["-C", "force-frame-pointers=yes"]
 
 # `ring`, ML-KEM, and SQLite are C, which is compiled for musl. The headers of musl are in this repository, in
 # `musl/`, and come before those of this computer, so the C compiler of the system does and no
