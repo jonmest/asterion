@@ -2,251 +2,251 @@
 
 use std::mem::MaybeUninit;
 
-use asterion_abi::{HEADER, Kind, Shape};
+use asterion_abi::{
+    HEADER, HEADER_MASKED, Kind, MASKED, Shape, header_fields, header_mask, mask_offset, mask_words,
+};
 
 use crate::left;
 use crate::memory;
 use crate::objects::{arrays, parts};
 
-use super::release::{Children, leaf_from_header, native_freed, take_last};
+use super::release::{native_freed, take_last};
 use super::{each_held, field};
 
-/// The objects that a part of an array lets go of, in the order that it lets go of them.
-#[inline(never)]
-fn collect_part(object: u64) -> Vec<u64> {
-    let mut children = Vec::new();
-    parts::part_is_gone(object, |inner| children.push(inner));
-    children
+/// How many pending objects are kept on the stack before the rest go to a vector.
+const NEAR: usize = 32;
+
+/// An object that nobody has a reference to and that is not freed yet, with the header word that
+/// says how to let go of what it holds.
+#[derive(Clone, Copy)]
+struct Pending {
+    object: u64,
+    header: u64,
 }
 
-/// The objects that an object of more than four fields lets go of.
-#[inline(never)]
-fn collect_fields(object: u64, header: u64, fields: u32) -> Vec<u64> {
-    let mut children = Vec::new();
-    left::visit_fields_header(object, header, fields, |inner| children.push(inner));
-    children
-}
-
-/// The objects that a wide object lets go of.
-#[inline(never)]
-fn collect_wide(object: u64, shape: Shape) -> Vec<u64> {
-    let mut children = Vec::new();
-    if matches!(shape.kind, Kind::Numbers | Kind::Objects) {
-        parts::part_is_gone(object, |inner| children.push(inner));
-    }
-    left::visit_objects(object, shape, |inner| children.push(inner));
-    children
-}
-
-/// A small stack of objects to visit, with the first objects on the stack and the rest in a
-/// vector.
-pub(super) struct Stack {
-    near: MaybeUninit<[u64; 16]>,
+/// A small stack of pending objects, the last one first, with the first in `near` and the rest
+/// in a vector.
+struct Stack {
+    /// The first [`NEAR`] places, which belong to the caller of [`release_unchecked_last`].
+    near: *mut Pending,
     used: usize,
-    far: Option<Vec<u64>>,
-    spilled: bool,
+    far: Vec<Pending>,
 }
 
 impl Stack {
-    const fn new() -> Stack {
+    /// A stack whose first places are at `near`.
+    fn new(near: *mut Pending) -> Stack {
         Stack {
-            near: MaybeUninit::uninit(),
+            near,
             used: 0,
-            far: None,
-            spilled: false,
+            far: Vec::new(),
         }
     }
 
     #[inline]
-    pub(super) fn push(&mut self, object: u64) {
-        if !self.spilled && self.used < 16 {
-            let slot = self.near.as_mut_ptr().cast::<u64>().wrapping_add(self.used);
-            // SAFETY: `used` is below the sixteen places of `near`.
-            unsafe { slot.write(object) };
+    fn push(&mut self, object: u64, header: u64) {
+        let pending = Pending { object, header };
+        if self.far.is_empty() && self.used < NEAR {
+            let slot = self.near.wrapping_add(self.used);
+            // SAFETY: `used` is below the places of `near`, which the caller keeps alive.
+            unsafe { slot.write(pending) };
             self.used += 1;
         } else {
-            self.spilled = true;
-            self.far.get_or_insert_with(Vec::new).push(object);
+            self.push_far(pending);
         }
     }
 
+    /// Puts a pending object in the vector, when the places on the stack are full.
+    #[cold]
+    #[inline(never)]
+    fn push_far(&mut self, pending: Pending) {
+        self.far.push(pending);
+    }
+
     #[inline]
-    fn pop(&mut self) -> Option<u64> {
-        if self.spilled {
-            if let Some(object) = self.far.as_mut().and_then(Vec::pop) {
-                return Some(object);
-            }
-            self.spilled = false;
+    fn pop(&mut self) -> Option<Pending> {
+        if let Some(pending) = self.far.pop() {
+            return Some(pending);
         }
         self.used = self.used.checked_sub(1)?;
-        let slot = self.near.as_ptr().cast::<u64>().wrapping_add(self.used);
+        let slot = self.near.wrapping_add(self.used);
         // SAFETY: `used` was written by `push` and is read only once.
         Some(unsafe { slot.read() })
     }
 
+    /// Lets go of a reference to an object, which comes to the others if that was the last one.
     #[inline]
     fn let_go(&mut self, object: u64) {
-        if take_last(object) != 0 {
-            self.push(object);
+        let header = take_last(object);
+        if header != 0 {
+            self.push(object, header);
         }
     }
 }
 
-/// Adds a child that became last to `children` while all are leaves, or pushes it on `stack` if
-/// some earlier child is not a leaf.
+/// The bits of a mask word for a group of fields that stand for fields of the object.
 #[inline]
-fn add_child<const COUNT: usize>(
-    children: &mut Children<COUNT>,
-    stack: &mut Stack,
-    all_leaves: &mut bool,
-    child: u64,
-) {
-    let header = take_last(child);
-    if header == 0 {
+fn first_mask(fields: u32) -> u64 {
+    u64::MAX
+        .checked_shr(MASKED.saturating_sub(fields))
+        .unwrap_or(0)
+}
+
+/// Lets go of what a wide object holds.
+#[cold]
+#[inline(never)]
+fn let_go_wide(object: u64, head_mask: u32, stack: &mut Stack) {
+    let Some(shape) = Shape::from_legacy(memory::read(object, -8)) else {
+        return;
+    };
+    let kind = shape.kind;
+    if matches!(kind, Kind::Numbers | Kind::Objects) {
+        parts::part_is_gone(object, |inner| stack.let_go(inner));
+    }
+    match kind {
+        Kind::Fields | Kind::Closure => {
+            let head_fields = shape.fields.min(HEADER_MASKED);
+            let mut mask = u64::from(head_mask) & ((1_u64 << head_fields) - 1);
+            while mask != 0 {
+                let position = mask.trailing_zeros();
+                mask &= mask - 1;
+                stack.let_go(field(object, position));
+            }
+            if shape.fields > HEADER_MASKED {
+                let rest = shape.fields - HEADER_MASKED;
+                let groups = mask_words(shape.fields);
+                for group in 0..groups {
+                    let start = HEADER_MASKED + group * MASKED;
+                    let remaining = rest.saturating_sub(group * MASKED);
+                    let Some(offset) = mask_offset(shape.fields, start) else {
+                        continue;
+                    };
+                    let mut mask = memory::read(object, offset) & first_mask(remaining);
+                    while mask != 0 {
+                        let position = start + mask.trailing_zeros();
+                        mask &= mask - 1;
+                        stack.let_go(field(object, position));
+                    }
+                }
+            }
+        }
+        Kind::Numbers | Kind::Objects => each_held(object, |inner| stack.let_go(inner)),
+        Kind::Text | Kind::Native => {}
+    }
+    match kind {
+        Kind::Native => native_freed(object),
+        Kind::Numbers => arrays::wipe_secret(object),
+        Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects => {}
+    }
+}
+
+/// Lets go of what an array holds, before its memory is freed.
+#[inline]
+fn let_go_array(object: u64, code: u64, stack: &mut Stack) {
+    let shape = arrays::shape(object);
+    if code == 5
+        && shape & (arrays::PART | arrays::TAKEN) == 0
+        && shape & 0xff == Kind::Objects.code()
+    {
+        let elements = arrays::elements(object);
+        let used = arrays::length(object);
+        for position in 0..used {
+            stack.let_go(memory::read(
+                elements.wrapping_add(position.wrapping_mul(8)),
+                0,
+            ));
+        }
         return;
     }
-    if *all_leaves && !leaf_from_header(child, header) {
-        *all_leaves = false;
-        children.flush_into(stack);
+    if code == 4 && shape & (arrays::PART | arrays::SECRET) == 0 {
+        return;
     }
-    if *all_leaves {
-        children.push(child);
-    } else {
-        stack.push(child);
-    }
+    let_go_array_slow(object, code, shape, stack);
 }
 
-/// Frees `block`, then the leaves in `children` from the last to the first.
-#[inline]
-fn free_leaves<const COUNT: usize>(
-    block: u64,
-    children: &mut Children<COUNT>,
-    free: &impl Fn(*mut u8),
-) {
-    free(memory::pointer(block));
-    while let Some(child) = children.pop() {
-        free(memory::pointer(child));
-    }
-}
-
-/// Lets go of the fields of an object with fields or a closure, and gives back whether it freed
-/// the object itself.
-#[inline]
-fn release_fields(
-    object: u64,
-    header: u64,
-    block: u64,
-    stack: &mut Stack,
-    free: &impl Fn(*mut u8),
-) -> bool {
-    let fields = u32::try_from((header >> 19) & 0x1ff).unwrap_or(0);
-    if fields > 4 {
-        for child in collect_fields(object, header, fields) {
-            stack.let_go(child);
-        }
-        return false;
-    }
-    let mut mask = (header >> 28) & ((1_u64 << fields) - 1);
-    let mut children = Children::<4>::new();
-    let mut all_leaves = true;
-    while mask != 0 {
-        let position = mask.trailing_zeros();
-        let child = field(object, position);
-        add_child(&mut children, stack, &mut all_leaves, child);
-        mask &= mask - 1;
-    }
-    if all_leaves {
-        free_leaves(block, &mut children, free);
-    }
-    all_leaves
-}
-
-/// Lets go of the elements of an array, and gives back whether it freed the array itself.
-#[inline]
-fn release_array(
-    object: u64,
-    code: u64,
-    block: u64,
-    stack: &mut Stack,
-    free: &impl Fn(*mut u8),
-) -> bool {
-    let shape = arrays::shape(object);
+/// Lets go of what an array with parts, free places, or secrecy holds.
+#[inline(never)]
+fn let_go_array_slow(object: u64, code: u64, shape: u64, stack: &mut Stack) {
     if shape & arrays::PART != 0 {
-        for child in collect_part(object) {
-            stack.let_go(child);
-        }
-        stack.let_go(memory::read(object, arrays::WHOLE));
-    } else if code == 5 {
-        let elements = arrays::elements(object);
-        let used = arrays::used(object);
-        if used <= 8 {
-            let mut children = Children::<8>::new();
-            let mut all_leaves = true;
-            for position in 0..used {
-                let child = memory::read(elements.wrapping_add(position.wrapping_mul(8)), 0);
-                add_child(&mut children, stack, &mut all_leaves, child);
-            }
-            if all_leaves {
-                free_leaves(block, &mut children, free);
-                return true;
-            }
-        } else {
-            for position in 0..used {
-                let child = memory::read(elements.wrapping_add(position.wrapping_mul(8)), 0);
-                stack.let_go(child);
-            }
-        }
+        parts::part_is_gone(object, |inner| stack.let_go(inner));
     }
-    if code == 4 && shape & arrays::SECRET != 0 {
+    each_held(object, |inner| stack.let_go(inner));
+    if code == 4 {
         arrays::wipe_secret(object);
     }
-    false
 }
 
-/// `release` while objects are not checked: the same objects are freed, in the same order, but
-/// what is checked or counted for the check is left out, and only the fields that hold objects are
-/// visited.
+/// Lets go of the objects in the fields of an object with more than four fields.
+#[cold]
 #[inline(never)]
-pub(super) fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
-    let mut stack = Stack::new();
-    if take_last(object) != 0 {
-        stack.push(object);
+fn let_go_many_fields(object: u64, header: u64, fields: u32, stack: &mut Stack) {
+    let head_fields = fields.min(HEADER_MASKED);
+    let mut mask = u64::from(header_mask(header)) & ((1_u64 << head_fields) - 1);
+    while mask != 0 {
+        let position = mask.trailing_zeros();
+        mask &= mask - 1;
+        stack.let_go(field(object, position));
     }
-    while let Some(object) = stack.pop() {
-        let header = memory::read(object, HEADER);
-        let code = header & 7;
-        let block = if code == 7 {
-            object.wrapping_sub(8)
-        } else {
-            object
+    let rest = fields - HEADER_MASKED;
+    for group in 0..mask_words(fields) {
+        let start = HEADER_MASKED + group * MASKED;
+        let remaining = rest.saturating_sub(group * MASKED);
+        let Some(offset) = mask_offset(fields, start) else {
+            continue;
         };
-        let freed = match code {
-            1 | 2 => release_fields(object, header, block, &mut stack, &free),
-            4 | 5 => release_array(object, code, block, &mut stack, &free),
-            6 => {
-                native_freed(object);
-                false
-            }
-            7 => {
-                let Some(shape) = Shape::from_legacy(memory::read(object, -8)) else {
-                    free(memory::pointer(block));
-                    continue;
-                };
-                for child in collect_wide(object, shape) {
-                    stack.let_go(child);
-                }
-                match shape.kind {
-                    Kind::Native => native_freed(object),
-                    Kind::Numbers => arrays::wipe_secret(object),
-                    Kind::Fields | Kind::Closure | Kind::Text | Kind::Objects => {}
-                }
-                false
-            }
-            _ => false,
-        };
-        if !freed {
-            free(memory::pointer(block));
+        let mut mask = memory::read(object, offset) & first_mask(remaining);
+        while mask != 0 {
+            let position = start + mask.trailing_zeros();
+            mask &= mask - 1;
+            stack.let_go(field(object, position));
         }
+    }
+}
+
+/// Frees an object whose reference was the last one, and then what it holds.
+fn let_go_of_object(object: u64, header: u64, stack: &mut Stack, free: &impl Fn(*mut u8)) {
+    let code = header & 7;
+    match code {
+        1 | 2 => {
+            let fields = header_fields(header);
+            if fields <= HEADER_MASKED {
+                let mut mask = u64::from(header_mask(header)) & ((1_u64 << fields) - 1);
+                while mask != 0 {
+                    let position = mask.trailing_zeros();
+                    mask &= mask - 1;
+                    stack.let_go(field(object, position));
+                }
+            } else {
+                let_go_many_fields(object, header, fields, stack);
+            }
+        }
+        3 => {}
+        4 | 5 => let_go_array(object, code, stack),
+        6 => native_freed(object),
+        7 => {
+            let mask = u32::try_from((header >> 28) & 0xf).unwrap_or(0);
+            let_go_wide(object, mask, stack);
+        }
+        _ => {}
+    }
+    let block = if code == 7 {
+        object.wrapping_sub(8)
+    } else {
+        object
+    };
+    free(memory::pointer(block));
+}
+
+/// `release` of an object whose reference was the last one: the same objects are freed, in the
+/// same order, but what is checked or counted for the check is left out, and only the fields that
+/// hold objects are visited.
+#[inline(never)]
+pub(super) fn release_unchecked_last<F: Fn(*mut u8)>(object: u64, header: u64, free: F) {
+    let mut near: MaybeUninit<[Pending; NEAR]> = MaybeUninit::uninit();
+    let mut stack = Stack::new(near.as_mut_ptr().cast::<Pending>());
+    stack.push(object, header);
+    while let Some(pending) = stack.pop() {
+        let_go_of_object(pending.object, pending.header, &mut stack, &free);
     }
 }
 

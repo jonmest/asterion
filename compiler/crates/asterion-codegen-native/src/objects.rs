@@ -131,7 +131,7 @@ impl Translator<'_, '_> {
     ) -> Made<Value> {
         let count = u32::try_from(values.len()).map_err(|_| Problem::TooLarge)?;
         let wide = count > MAX_FIELDS;
-        let bytes = u64::from(asterion_abi::bytes_of(count)) | if wide { WIDE_ALLOC } else { 0 };
+        let bytes = asterion_abi::bytes_of(count) | if wide { WIDE_ALLOC } else { 0 };
         let bytes = self.builder.ins().iconst(I64, bytes.cast_signed());
         let object = self.runtime(RuntimeFunction::Alloc, &[bytes])?;
         let shape = Shape {

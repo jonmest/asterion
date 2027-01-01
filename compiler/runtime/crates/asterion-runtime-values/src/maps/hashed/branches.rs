@@ -61,8 +61,8 @@ impl Branch {
     }
 
     fn set_count(self, count: u32) {
-        let fields = objects::field_count(self.node);
-        objects::set_shape(self.node, nodes::shape(1 << 12 | count, fields));
+        let tag = u16::try_from(1 << 12 | count).unwrap_or(0);
+        objects::set_compact_tag(self.node, tag);
     }
 
     fn set_which(self, part: u32, which: u32) {
@@ -142,8 +142,9 @@ impl Branch {
         objects::set_field(self.node, gone, objects::field(self.node, last));
         let there = objects::field(self.node, THERE);
         nodes::store(self.node, THERE, there & !(1 << part), Class::Number);
-        let mask = objects::mask(self.node);
-        objects::set_mask(self.node, mask & !(1 << last));
+        let fields = objects::field_count(self.node);
+        let mask = objects::mask_of_fields(self.node, fields);
+        objects::set_mask_of_fields(self.node, fields, mask & !(1 << last));
         self.set_count(last - FIRST_CHILD);
     }
 }

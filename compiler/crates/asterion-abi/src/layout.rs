@@ -88,15 +88,20 @@ pub const fn words_of(fields: u32) -> u32 {
 /// The bytes of an object with this many fields, without the word before the header of a wide
 /// object.
 #[must_use]
-pub const fn bytes_of(fields: u32) -> u32 {
-    words_of(fields).saturating_mul(8)
+pub fn bytes_of(fields: u32) -> u64 {
+    let masks = if fields <= HEADER_MASKED {
+        0
+    } else {
+        (u64::from(fields) - u64::from(HEADER_MASKED) + u64::from(MASKED - 1)) / u64::from(MASKED)
+    };
+    (u64::from(fields) + 1 + masks) * u64::from(WORD.unsigned_abs())
 }
 
 /// The bytes to ask for an object with this many fields, with [`WIDE_ALLOC`] set when the object
 /// needs a word before its header.
 #[must_use]
 pub fn allocation_bytes(fields: u32) -> u64 {
-    let bytes = u64::from(bytes_of(fields));
+    let bytes = bytes_of(fields);
     if fields > MAX_FIELDS {
         bytes | WIDE_ALLOC
     } else {

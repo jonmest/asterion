@@ -51,13 +51,12 @@ pub(super) const SMALL: u32 = 3 << 12;
 #[must_use]
 #[inline]
 pub(crate) fn is_hashed(map: u64) -> bool {
-    objects::shape_of(map)
-        .is_some_and(|shape| shape.kind == Kind::Fields && shape.fields == MAP_FIELDS)
+    objects::is_fields_with(map, MAP_FIELDS)
 }
 
 #[inline]
 pub(super) fn tag_of(node: u64) -> u32 {
-    u32::from(objects::tag_of(node))
+    u32::from(objects::compact_tag(node))
 }
 
 #[inline]
@@ -84,7 +83,7 @@ pub(super) fn store(node: u64, field: u32, word: u64, class: Class) {
 
 /// Lets go of a node whose fields went to others.
 pub(super) fn free_shell(node: u64) {
-    objects::set_mask(node, 0);
+    objects::set_mask_of_fields(node, objects::field_count(node), 0);
     objects::release(node);
 }
 
@@ -105,7 +104,8 @@ pub(super) fn shape(tag: u32, fields: u32) -> Shape {
 
 /// Takes a reference to each object that a node with at most 64 fields holds.
 pub(super) fn retain_marked(node: u64) {
-    let mut mask = objects::mask(node);
+    let fields = objects::field_count(node);
+    let mut mask = objects::mask_of_fields(node, fields);
     while mask != 0 {
         objects::retain(objects::field(node, mask.trailing_zeros()));
         mask &= mask - 1;
@@ -128,7 +128,7 @@ pub(super) fn own(node: u64) -> u64 {
     };
     let fields = shape.fields;
     let copy = objects::allocate(asterion_abi::allocation_bytes(fields));
-    objects::write_header(copy, shape, objects::mask(node));
+    objects::write_header(copy, shape, objects::mask_of_fields(node, fields));
     for field in (0..fields).map(objects::field_offset) {
         memory::write(copy, field, memory::read(node, field));
     }
@@ -182,8 +182,8 @@ fn forget(map: u64, field: u32) {
     }
     objects::set_field(map, field, 0);
     if kept != once::NOTED {
-        let mask = objects::mask(map);
-        objects::set_mask(map, mask & !(1 << field));
+        let mask = objects::mask_of_fields(map, MAP_FIELDS);
+        objects::set_mask_of_fields(map, MAP_FIELDS, mask & !(1 << field));
         objects::drop_reference(kept);
     }
 }

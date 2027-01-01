@@ -100,13 +100,19 @@ pub fn allocate(bytes: u64) -> u64 {
 #[must_use]
 #[inline]
 pub fn allocate_here(bytes: u64) -> u64 {
-    if bytes & WIDE_ALLOC == 0 {
-        let block = reuse::take(usize::try_from(bytes).unwrap_or(usize::MAX));
-        if block.is_null() {
-            return allocate_another(bytes);
-        }
-        return memory::address(block);
+    if bytes & WIDE_ALLOC != 0 {
+        return allocate_wide(bytes);
     }
+    let block = reuse::take(usize::try_from(bytes).unwrap_or(usize::MAX));
+    if block.is_null() {
+        return allocate_another(bytes);
+    }
+    memory::address(block)
+}
+
+/// `allocate_here` for a wide object, with a word before its header.
+#[inline(never)]
+fn allocate_wide(bytes: u64) -> u64 {
     let payload = (bytes & !WIDE_ALLOC).max(8);
     let block = reuse::take(usize::try_from(payload.saturating_add(8)).unwrap_or(usize::MAX));
     if block.is_null() {

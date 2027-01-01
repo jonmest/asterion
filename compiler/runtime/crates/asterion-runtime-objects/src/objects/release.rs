@@ -11,7 +11,7 @@ use crate::objects::{arrays, header};
 use crate::{entries, memory, reuse, upward};
 
 use super::base::free;
-use super::freeing::{Stack, let_go_of_held, release_unchecked};
+use super::freeing::{let_go_of_held, release_unchecked_last};
 use super::{array_holds_nothing, check};
 
 /// The smallest count of an object that tasks share, as a number of the count. A count there
@@ -42,6 +42,8 @@ pub fn release_here(object: u64) {
             && release_array_of_leaves(object)
         {
             return;
+        } else if checks::is_off() {
+            return release_unchecked_last(object, word, reuse::free);
         }
     }
     release_any(object);
@@ -80,22 +82,11 @@ impl<const COUNT: usize> Children<COUNT> {
         // SAFETY: each place below `len` was written by `push` and is read once.
         Some(unsafe { slot.read() })
     }
-
-    /// Pushes the children on `stack` in the order in which they are, and empties this.
-    #[inline]
-    pub(super) fn flush_into(&mut self, stack: &mut Stack) {
-        for index in 0..self.len {
-            let slot = self.places.as_ptr().cast::<u64>().wrapping_add(index);
-            // SAFETY: each place below `len` was written by `push` and is read once.
-            stack.push(unsafe { slot.read() });
-        }
-        self.len = 0;
-    }
 }
 
 /// Lets go of an array of objects that are static or leaves, in the order of `release_any`, and
 /// gives back whether it did. Only the usual case without a check.
-#[inline]
+#[inline(never)]
 fn release_array_of_leaves(object: u64) -> bool {
     let shape = arrays::shape(object);
     if shape & (arrays::SECRET | arrays::PART | arrays::TAKEN) != 0
@@ -136,8 +127,20 @@ fn release_array_of_leaves(object: u64) -> bool {
 #[inline(never)]
 fn release_any(object: u64) {
     match checks::checking() {
-        Checking::No => return release_unchecked(object, reuse::free),
-        Checking::Sampled => return release_unchecked(object, reuse::free_sampled),
+        Checking::No => {
+            let header = take_last(object);
+            if header != 0 {
+                release_unchecked_last(object, header, reuse::free);
+            }
+            return;
+        }
+        Checking::Sampled => {
+            let header = take_last(object);
+            if header != 0 {
+                release_unchecked_last(object, header, reuse::free_sampled);
+            }
+            return;
+        }
         Checking::Counted | Checking::Marked => {}
     }
     let mut left = Left::new();

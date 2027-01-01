@@ -23,8 +23,8 @@ pub(crate) fn take(map: u64, place: u64) -> u64 {
             // `put_owned` comes next, and lets the map forget what it keeps of its entries.
             let taken = objects::field(leaf.node, field);
             objects::set_field(leaf.node, field, 0);
-            let mask = objects::mask(leaf.node);
-            objects::set_mask(leaf.node, mask & !(1 << field));
+            let mask = leaf.mask();
+            leaf.set_mask(mask & !(1 << field));
             return taken;
         }
     }

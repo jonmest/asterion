@@ -21,8 +21,10 @@ pub use base::{
     replace_cell, retain, retain_shared, set_aside, set_field, swap_cell, take_up, try_allocate,
 };
 pub use header::{
-    is_marked, kind as kind_of, mask, set_kind, set_mark, set_mask, set_shape, shape as shape_of,
-    tag as tag_of, write as write_header, write_plain_header,
+    compact_tag, is_fields_with, is_marked, is_marked_of_fields, kind as kind_of, mask,
+    mask_of_fields, set_compact_tag, set_kind, set_mark, set_mark_compact, set_mask,
+    set_mask_of_fields, set_shape, shape as shape_of, tag as tag_of, write as write_header,
+    write_plain_header,
 };
 pub use release::{drop_reference, release, release_here};
 
