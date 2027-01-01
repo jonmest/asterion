@@ -185,8 +185,6 @@ impl Arguments {
             "digits" => Some(1234),
             "places" => Some(2),
             "negative" => Some(1),
-            "digits" => Some(1234),
-            "places" => Some(2),
             _ => None,
         };
         self.words.extend(number);
